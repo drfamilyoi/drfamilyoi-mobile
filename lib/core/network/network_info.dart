@@ -13,7 +13,7 @@ class NetworkInfoImpl implements NetworkInfo {
   @override
   Future<bool> get isConnected {
     if (kIsWeb) {
-      return Future.value(true); // Trình duyệt không hỗ trợ InternetAddress lookup
+      return Future.value(true);
     }
     return connectionChecker.hasConnection;
   }
