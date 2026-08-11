@@ -1,0 +1,11 @@
+{
+  "_example_users.role": {
+    "name": "UserRole",
+    "values": [
+      "PATIENT",
+      "CAREGIVER",
+      "PHARMACIST",
+      "ADMIN"
+    ]
+  }
+}
