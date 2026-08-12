@@ -1,6 +1,7 @@
 // An Dược prototype — Broadsheet design system (tokens, type, primitives).
 // ponytail: one file for the whole DS; split when a second app needs it.
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:google_fonts/google_fonts.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
@@ -234,10 +235,15 @@ class GestureIndicator extends StatelessWidget {
 
 // ponytail: full-bleed a row to screen width past Screen's T.pageH side padding.
 // Container.margin can't be negative (debug assert), so overflow the parent instead.
-Widget bleed(BuildContext context, Widget child) => OverflowBox(
-      maxWidth: double.infinity,
-      alignment: Alignment.center,
-      child: SizedBox(width: MediaQuery.sizeOf(context).width, child: child),
+// deferToChild: without it the box takes constraints.biggest = infinite height in a scroll view.
+Widget bleed(BuildContext context, Widget child) => Transform.translate(
+      offset: const Offset(-T.pageH, 0),
+      child: OverflowBox(
+        fit: OverflowBoxFit.deferToChild,
+        maxWidth: double.infinity,
+        alignment: Alignment.centerLeft,
+        child: SizedBox(width: MediaQuery.sizeOf(context).width, child: child),
+      ),
     );
 
 // ---------------------------------------------------------------------------
