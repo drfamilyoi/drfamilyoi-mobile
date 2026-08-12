@@ -161,17 +161,19 @@ class Masthead extends StatelessWidget {
 
 // ---------------------------------------------------------------------------
 // Bottom 5-tab bar + gesture indicator.
+// Tab order is owned by TabShell in app.dart; this just renders index `active`.
 class BottomTabBar extends StatelessWidget {
-  final String active; // route of active tab
-  const BottomTabBar({super.key, required this.active});
+  final int active; // index into kTabRoutes
+  final ValueChanged<int> onTap;
+  const BottomTabBar({super.key, required this.active, required this.onTap});
   @override
   Widget build(BuildContext context) {
     final tabs = [
-      (PhosphorIconsDuotone.house, 'Hôm nay', 's14'),
-      (PhosphorIconsDuotone.pill, 'Thuốc', 's18'),
-      (PhosphorIconsDuotone.sparkle, 'Trợ lý', 's28'),
-      (PhosphorIconsDuotone.usersThree, 'Gia đình', 's11'),
-      (PhosphorIconsDuotone.userCircle, 'Tôi', 's07'),
+      (PhosphorIconsDuotone.house, 'Hôm nay'),
+      (PhosphorIconsDuotone.pill, 'Thuốc'),
+      (PhosphorIconsDuotone.sparkle, 'Trợ lý'),
+      (PhosphorIconsDuotone.usersThree, 'Gia đình'),
+      (PhosphorIconsDuotone.userCircle, 'Tôi'),
     ];
     return Container(
       decoration: const BoxDecoration(
@@ -185,21 +187,21 @@ class BottomTabBar extends StatelessWidget {
             padding: const EdgeInsets.only(top: 8, bottom: 4),
             child: Row(
               children: [
-                for (final (icon, label, route) in tabs)
+                for (final (i, (icon, label)) in tabs.indexed)
                   Expanded(
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTap: () => goRoot(context, route),
+                      onTap: () => onTap(i),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(icon, size: 22, color: route == active ? T.green : T.n500),
+                          Icon(icon, size: 22, color: i == active ? T.green : T.n500),
                           const SizedBox(height: 4),
                           Text(label.toUpperCase(),
                               style: serif(10.5,
                                   weight: FontWeight.w600,
                                   spacing: 1.15,
-                                  color: route == active ? T.green : T.n500)),
+                                  color: i == active ? T.green : T.n500)),
                         ],
                       ),
                     ),
@@ -251,7 +253,8 @@ Widget bleed(BuildContext context, Widget child) => Transform.translate(
 class Screen extends StatelessWidget {
   final Widget masthead;
   final Widget body;
-  final String? tab; // route -> shows bottom bar highlighted on this tab
+  // ponytail: kept so the 40-odd screens don't need touching; the bar now lives in TabShell.
+  final String? tab; // route of the tab this screen belongs to (unused here)
   final EdgeInsets padding;
   const Screen({
     super.key,
@@ -275,8 +278,7 @@ class Screen extends StatelessWidget {
                 child: body,
               ),
             ),
-            if (tab != null) BottomTabBar(active: tab!),
-          ],
+],
         ),
       ),
     );

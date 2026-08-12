@@ -19,18 +19,18 @@ final Map<String, WidgetBuilder> kRoutes = {
   's04': (_) => const S04(),
   's05': (_) => const S05(),
   's06': (_) => const S06(),
-  's07': (_) => const S07(),
+  's07': (_) => const TabShell(4),
   's08': (_) => const S08(),
   's09': (_) => const S09(),
   's10': (_) => const S10(),
-  's11': (_) => const S11(),
+  's11': (_) => const TabShell(3),
   's12': (_) => const S12(),
   's13': (_) => const S13(),
-  's14': (_) => const S14(),
+  's14': (_) => const TabShell(0),
   's15': (_) => const S15(),
   's16': (_) => const S16(),
   's17': (_) => const S17(),
-  's18': (_) => const S18(),
+  's18': (_) => const TabShell(1),
   's19': (_) => const S19(),
   's20': (_) => const S20(),
   's21': (_) => const S21(),
@@ -40,7 +40,7 @@ final Map<String, WidgetBuilder> kRoutes = {
   's25': (_) => const S25(),
   's26': (_) => const S26(),
   's27': (_) => const S27(),
-  's28': (_) => const S28(),
+  's28': (_) => const TabShell(2),
   's29': (_) => const S29(),
   's30': (_) => const S30(),
   's31': (_) => const S31(),
@@ -57,6 +57,50 @@ final Map<String, WidgetBuilder> kRoutes = {
   's43': (_) => const S43(),
   's44': (_) => const S44(),
 };
+
+// Persistent tab shell: content swipes/slides, the bottom bar stays put.
+class TabShell extends StatefulWidget {
+  final int initial;
+  const TabShell(this.initial, {super.key});
+  @override
+  State<TabShell> createState() => _TabShellState();
+}
+
+class _TabShellState extends State<TabShell> {
+  late final PageController _pages = PageController(initialPage: widget.initial);
+  late int _active = widget.initial;
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: T.ground,
+      body: Column(
+        children: [
+          Expanded(
+            child: PageView(
+              controller: _pages,
+              onPageChanged: (i) => setState(() => _active = i),
+              // ponytail: PageView drops a tab's scroll offset once it's 2 pages away.
+              // Wrap children in AutomaticKeepAliveClientMixin if that starts to bite.
+              children: const [S14(), S18(), S28(), S11(), S07()],
+            ),
+          ),
+          BottomTabBar(
+            active: _active,
+            onTap: (i) => _pages.animateToPage(i,
+                duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class AnDuocApp extends StatelessWidget {
   const AnDuocApp({super.key});
