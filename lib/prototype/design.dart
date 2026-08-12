@@ -232,6 +232,14 @@ class GestureIndicator extends StatelessWidget {
       );
 }
 
+// ponytail: full-bleed a row to screen width past Screen's T.pageH side padding.
+// Container.margin can't be negative (debug assert), so overflow the parent instead.
+Widget bleed(BuildContext context, Widget child) => OverflowBox(
+      maxWidth: double.infinity,
+      alignment: Alignment.center,
+      child: SizedBox(width: MediaQuery.sizeOf(context).width, child: child),
+    );
+
 // ---------------------------------------------------------------------------
 // Page scaffold: fixed masthead + scrolling body + optional bottom tab bar.
 class Screen extends StatelessWidget {
@@ -353,12 +361,10 @@ class HairlineRow extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) {
-    final content = Container(
-      color: highlight ? T.greenTint : null,
-      // bleed to page edges when highlighted
-      margin: highlight ? const EdgeInsets.symmetric(horizontal: -T.pageH) : EdgeInsets.zero,
+    final row = Container(
       padding: EdgeInsets.fromLTRB(highlight ? T.pageH : 0, 12, highlight ? T.pageH : 0, 12),
       decoration: BoxDecoration(
+        color: highlight ? T.greenTint : null,
         border: Border(
           bottom: BorderSide(color: highlight ? T.ink : T.n300, width: 1),
         ),
@@ -388,6 +394,7 @@ class HairlineRow extends StatelessWidget {
         ],
       ),
     );
+    final content = highlight ? bleed(context, row) : row;
     return onTap == null
         ? content
         : GestureDetector(onTap: onTap, behavior: HitTestBehavior.opaque, child: content);
