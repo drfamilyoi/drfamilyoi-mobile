@@ -214,8 +214,9 @@ class _S05State extends State<S05> {
       return GestureDetector(
         onTap: () => setState(() => sel = i),
         behavior: HitTestBehavior.opaque,
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: -T.pageH),
+        child: bleed(
+          context,
+          Container(
           padding: const EdgeInsets.fromLTRB(T.pageH, 16, T.pageH, 16),
           decoration: BoxDecoration(
             color: selected ? T.greenTint : null,
@@ -241,6 +242,7 @@ class _S05State extends State<S05> {
               if (selected) Icon(PhosphorIconsDuotone.checkCircle, size: 22, color: T.green),
             ],
           ),
+        ),
         ),
       );
     }

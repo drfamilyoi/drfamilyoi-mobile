@@ -284,8 +284,8 @@ class S22 extends StatelessWidget {
   const S22({super.key});
   @override
   Widget build(BuildContext context) {
-    Widget drug(String name, String schedule, String conf, {bool low = false}) => Container(
-          margin: low ? const EdgeInsets.symmetric(horizontal: -T.pageH) : EdgeInsets.zero,
+    Widget drug(String name, String schedule, String conf, {bool low = false}) {
+      final row = Container(
           padding: EdgeInsets.fromLTRB(low ? T.pageH : 0, 12, low ? T.pageH : 0, 12),
           decoration: BoxDecoration(
             color: low ? T.redTint : null,
@@ -312,6 +312,8 @@ class S22 extends StatelessWidget {
             ],
           ),
         );
+      return low ? bleed(context, row) : row;
+    }
     return Screen(
       masthead: Masthead(kicker: 'OCR REVIEW · DFOI-10', title: 'Xác nhận kết quả', back: true, onBack: () => go(context, 's20'), trailing: '94% KHỚP'),
       body: Column(

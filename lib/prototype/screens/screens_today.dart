@@ -29,8 +29,7 @@ class S14 extends StatelessWidget {
     } else {
       right = Text('Chưa đến', style: serif(12.5, color: T.n500));
     }
-    return Container(
-      margin: due ? const EdgeInsets.symmetric(horizontal: -T.pageH) : EdgeInsets.zero,
+    final row = Container(
       padding: EdgeInsets.fromLTRB(due ? T.pageH : 0, 12, due ? T.pageH : 0, 12),
       decoration: BoxDecoration(
         color: due ? T.greenTint : null,
@@ -59,6 +58,7 @@ class S14 extends StatelessWidget {
         ],
       ),
     );
+    return due ? bleed(context, row) : row;
   }
 
   @override
