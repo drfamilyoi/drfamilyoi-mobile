@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="_ds/broadsheet-8ddedd65-74b7-4667-a37b-717743497bb8/styles.css">
+<script src="_ds/broadsheet-8ddedd65-74b7-4667-a37b-717743497bb8/_ds_bundle.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/duotone/style.css">
+</helmet>
+<div style="flex:none;background:var(--color-bg)">
+  <div style="height:1px;background:var(--color-text)"></div>
+  <div style="display:grid;grid-template-columns:repeat(5,1fr);padding:0 6px">
+    <button onClick="{{ goHome }}" style="{{ sHome }}"><i class="ph-duotone ph-list-checks" style="font-size:19px"></i><span style="font-size:10.5px;letter-spacing:.11em;text-transform:uppercase;font-weight:600">Hôm nay</span></button>
+    <button onClick="{{ goMed }}" style="{{ sMed }}"><i class="ph-duotone ph-pill" style="font-size:19px"></i><span style="font-size:10.5px;letter-spacing:.11em;text-transform:uppercase;font-weight:600">Thuốc</span></button>
+    <button onClick="{{ goAi }}" style="{{ sAi }}"><i class="ph-duotone ph-sparkle" style="font-size:19px"></i><span style="font-size:10.5px;letter-spacing:.11em;text-transform:uppercase;font-weight:600">Trợ lý</span></button>
+    <button onClick="{{ goFamily }}" style="{{ sFamily }}"><i class="ph-duotone ph-users-three" style="font-size:19px"></i><span style="font-size:10.5px;letter-spacing:.11em;text-transform:uppercase;font-weight:600">Gia đình</span></button>
+    <button onClick="{{ goMe }}" style="{{ sMe }}"><i class="ph-duotone ph-user-circle" style="font-size:19px"></i><span style="font-size:10.5px;letter-spacing:.11em;text-transform:uppercase;font-weight:600">Tôi</span></button>
+  </div>
+  <div style="display:flex;justify-content:center;padding:7px 0 9px"><span style="width:104px;height:3px;border-radius:2px;background:rgba(32,30,29,.42)"></span></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:390,&quot;height&quot;:80},&quot;active&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;home&quot;,&quot;med&quot;,&quot;ai&quot;,&quot;family&quot;,&quot;me&quot;],&quot;default&quot;:&quot;home&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;nav&quot;:{&quot;editor&quot;:null,&quot;tsType&quot;:&quot;Record&lt;string, () =&gt; void&gt;&quot;}}">
+class Component extends DCLogic {
+  renderVals() {
+    const nav = this.props.nav || {};
+    const base = "display:flex;flex-direction:column;align-items:center;gap:4px;padding:9px 0 6px;background:transparent;border:0;border-top:2px solid transparent;cursor:pointer;font-family:var(--font-body);";
+    const st = k => base + (this.props.active === k
+      ? "color:#1a391a;border-top-color:#1a391a;"
+      : "color:var(--color-neutral-600);");
+    const go = k => nav[k] || (() => {});
+    return {
+      sHome: st("home"), sMed: st("med"), sAi: st("ai"), sFamily: st("family"), sMe: st("me"),
+      goHome: go("s14"), goMed: go("s18"), goAi: go("s28"), goFamily: go("s11"), goMe: go("s07")
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,650 @@
+// An Dược prototype — Broadsheet design system (tokens, type, primitives).
+// ponytail: one file for the whole DS; split when a second app needs it.
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
+
+/// Design tokens from the handoff's Broadsheet system.
+class T {
+  T._();
+  // Brand
+  static const ink = Color(0xFF201E1D); // text
+  static const ground = Color(0xFFF3F2F2); // page
+  static const green = Color(0xFF1A391A); // primary
+  static const greenHover = Color(0xFF2B5527);
+  static const greenTint = Color(0xFFEDF1EB);
+  static const greenTint2 = Color(0xFFD5DFD1); // avatar fill
+  static const greenMid = Color(0xFF4A7343);
+  static const greenMid2 = Color(0xFF7D9A76);
+  static const greenMid3 = Color(0xFFADC0A7);
+  static const red = Color(0xFFC01813); // accent
+  static const redDeep = Color(0xFF9C110D);
+  static const redDeeper = Color(0xFF740D0A);
+  static const redTint = Color(0xFFFDEEED);
+  static const redTint2 = Color(0xFFF9D5D3);
+  static const surface = Color(0xFFEAE9E9); // incoming bubbles, placeholders
+  // Neutral ramp
+  static const n200 = Color(0xFFEAE7E7);
+  static const n300 = Color(0xFFD7D3D3); // hairline
+  static const n400 = Color(0xFFBAB6B6);
+  static const n500 = Color(0xFF9B9797);
+  static const n600 = Color(0xFF7D7979);
+  static const n700 = Color(0xFF605D5D);
+  static const n800 = Color(0xFF444141);
+  static const n900 = Color(0xFF2D2B2B);
+  // Dark surfaces
+  static const dark1 = Color(0xFF141312);
+  static const dark2 = Color(0xFF242220);
+  static const dark3 = Color(0xFF2F2C2A);
+  static const scrim = Color(0x73201E1D); // rgba(32,30,29,.45)
+  static const pageH = 20.0; // page horizontal padding
+}
+
+/// Source Serif 4 text — the app uses this serif everywhere, no sans.
+TextStyle serif(
+  double size, {
+  FontWeight weight = FontWeight.w400,
+  double? height,
+  double? spacing,
+  Color color = T.ink,
+  bool italic = false,
+  TextDecoration? decoration,
+}) =>
+    GoogleFonts.sourceSerif4(
+      fontSize: size,
+      fontWeight: weight,
+      height: height,
+      letterSpacing: spacing,
+      color: color,
+      fontStyle: italic ? FontStyle.italic : FontStyle.normal,
+      decoration: decoration,
+      decorationColor: color,
+    );
+
+/// Uppercase letterspaced micro-label (kickers, section headers, tags).
+Widget microLabel(String text, {Color color = T.n700, double size = 10.5}) => Text(
+      text.toUpperCase(),
+      style: serif(size, weight: FontWeight.w600, color: color, spacing: size * 0.16),
+    );
+
+/// Masthead title (23px signature).
+TextStyle get titleStyle => serif(23, weight: FontWeight.w600, height: 1.06, spacing: -0.28);
+
+// ---------------------------------------------------------------------------
+// Faux device status bar (9:41 · signal/wifi/battery).
+class StatusBar extends StatelessWidget {
+  final bool dark;
+  final bool airplane;
+  const StatusBar({super.key, this.dark = false, this.airplane = false});
+  @override
+  Widget build(BuildContext context) {
+    final c = dark ? T.ground : T.ink;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 12, 18, 6),
+      child: Row(
+        children: [
+          Text('9:41', style: serif(13, weight: FontWeight.w600, color: c)),
+          const Spacer(),
+          if (airplane)
+            Icon(PhosphorIconsDuotone.airplaneTilt, size: 15, color: c)
+          else
+            Icon(PhosphorIconsDuotone.cellSignalFull, size: 15, color: c),
+          const SizedBox(width: 5),
+          Icon(PhosphorIconsDuotone.wifiHigh, size: 15, color: c),
+          const SizedBox(width: 5),
+          Icon(PhosphorIconsDuotone.batteryHigh, size: 17, color: c),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The newspaper masthead: status bar → 4px ink bar → kicker+title → 1px rule.
+class Masthead extends StatelessWidget {
+  final String kicker;
+  final String title;
+  final bool back;
+  final VoidCallback? onBack;
+  final String? trailing;
+  final bool accent; // screen 23: red masthead
+  const Masthead({
+    super.key,
+    required this.kicker,
+    required this.title,
+    this.back = false,
+    this.onBack,
+    this.trailing,
+    this.accent = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final bar = accent ? T.red : T.ink;
+    final kickerColor = accent ? T.red : T.green;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const StatusBar(),
+        Container(height: 4, color: bar),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(T.pageH, 14, T.pageH, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (back)
+                GestureDetector(
+                  onTap: onBack ?? () => Navigator.of(context).maybePop(),
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Icon(PhosphorIconsDuotone.arrowLeft, size: 22, color: T.ink),
+                  ),
+                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: microLabel(kicker, color: kickerColor)),
+                  if (trailing != null) microLabel(trailing!, color: T.n600),
+                ],
+              ),
+              const SizedBox(height: 7),
+              Text(title, style: titleStyle),
+            ],
+          ),
+        ),
+        Container(height: 1, color: bar),
+      ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Bottom 5-tab bar + gesture indicator.
+class BottomTabBar extends StatelessWidget {
+  final String active; // route of active tab
+  const BottomTabBar({super.key, required this.active});
+  @override
+  Widget build(BuildContext context) {
+    final tabs = [
+      (PhosphorIconsDuotone.house, 'Hôm nay', 's14'),
+      (PhosphorIconsDuotone.pill, 'Thuốc', 's18'),
+      (PhosphorIconsDuotone.sparkle, 'Trợ lý', 's28'),
+      (PhosphorIconsDuotone.usersThree, 'Gia đình', 's11'),
+      (PhosphorIconsDuotone.userCircle, 'Tôi', 's07'),
+    ];
+    return Container(
+      decoration: const BoxDecoration(
+        color: T.ground,
+        border: Border(top: BorderSide(color: T.ink, width: 1)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 4),
+            child: Row(
+              children: [
+                for (final (icon, label, route) in tabs)
+                  Expanded(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => goRoot(context, route),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(icon, size: 22, color: route == active ? T.green : T.n500),
+                          const SizedBox(height: 4),
+                          Text(label.toUpperCase(),
+                              style: serif(10.5,
+                                  weight: FontWeight.w600,
+                                  spacing: 1.15,
+                                  color: route == active ? T.green : T.n500)),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const GestureIndicator(),
+        ],
+      ),
+    );
+  }
+}
+
+class GestureIndicator extends StatelessWidget {
+  final bool light;
+  const GestureIndicator({super.key, this.light = false});
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 8, top: 6),
+        child: Center(
+          child: Container(
+            width: 104,
+            height: 3,
+            decoration: BoxDecoration(
+              color: light ? const Color(0x66F3F2F2) : const Color(0x6B201E1D),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+        ),
+      );
+}
+
+// ---------------------------------------------------------------------------
+// Page scaffold: fixed masthead + scrolling body + optional bottom tab bar.
+class Screen extends StatelessWidget {
+  final Widget masthead;
+  final Widget body;
+  final String? tab; // route -> shows bottom bar highlighted on this tab
+  final EdgeInsets padding;
+  const Screen({
+    super.key,
+    required this.masthead,
+    required this.body,
+    this.tab,
+    this.padding = const EdgeInsets.fromLTRB(T.pageH, 16, T.pageH, 28),
+  });
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: T.ground,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            masthead,
+            Expanded(
+              child: SingleChildScrollView(
+                padding: padding,
+                child: body,
+              ),
+            ),
+            if (tab != null) BottomTabBar(active: tab!),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Buttons.
+class PrimaryButton extends StatelessWidget {
+  final String label;
+  final VoidCallback? onTap;
+  final Color color;
+  final Color textColor;
+  const PrimaryButton(this.label, {super.key, this.onTap, this.color = T.green, this.textColor = T.ground});
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2)),
+          child: Center(
+            child: Text(label,
+                style: serif(14.5, weight: FontWeight.w600, color: textColor, spacing: 0.6)),
+          ),
+        ),
+      );
+}
+
+class SecondaryButton extends StatelessWidget {
+  final String label;
+  final VoidCallback? onTap;
+  final Color border;
+  final Color text;
+  const SecondaryButton(this.label, {super.key, this.onTap, this.border = T.ink, this.text = T.ink});
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: BoxDecoration(
+            border: Border.all(color: border, width: 1),
+            borderRadius: BorderRadius.circular(2),
+          ),
+          child: Center(
+            child: Text(label, style: serif(13.5, color: text)),
+          ),
+        ),
+      );
+}
+
+class GhostButton extends StatelessWidget {
+  final String label;
+  final VoidCallback? onTap;
+  final Color text;
+  const GhostButton(this.label, {super.key, this.onTap, this.text = T.n700});
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Center(child: Text(label, style: serif(13.5, color: text))),
+        ),
+      );
+}
+
+// ---------------------------------------------------------------------------
+// Hairline list row: title + optional subtitle on left, trailing on right.
+class HairlineRow extends StatelessWidget {
+  final Widget? leading;
+  final String? title;
+  final String? subtitle;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final bool highlight; // tinted full-bleed
+  final bool chevron;
+  const HairlineRow({
+    super.key,
+    this.leading,
+    this.title,
+    this.subtitle,
+    this.trailing,
+    this.onTap,
+    this.highlight = false,
+    this.chevron = false,
+  });
+  @override
+  Widget build(BuildContext context) {
+    final content = Container(
+      color: highlight ? T.greenTint : null,
+      // bleed to page edges when highlighted
+      margin: highlight ? const EdgeInsets.symmetric(horizontal: -T.pageH) : EdgeInsets.zero,
+      padding: EdgeInsets.fromLTRB(highlight ? T.pageH : 0, 12, highlight ? T.pageH : 0, 12),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: highlight ? T.ink : T.n300, width: 1),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          if (leading != null) ...[leading!, const SizedBox(width: 12)],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (title != null)
+                  Text(title!, style: serif(15.5, weight: FontWeight.w600, height: 1.2)),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 2),
+                  Text(subtitle!, style: serif(12.5, color: T.n700, height: 1.45)),
+                ],
+              ],
+            ),
+          ),
+          if (trailing != null) trailing!,
+          if (chevron) ...[
+            const SizedBox(width: 6),
+            Icon(PhosphorIconsDuotone.caretRight, size: 16, color: T.n500),
+          ],
+        ],
+      ),
+    );
+    return onTap == null
+        ? content
+        : GestureDetector(onTap: onTap, behavior: HitTestBehavior.opaque, child: content);
+  }
+}
+
+/// Section micro-label with top spacing.
+class SectionLabel extends StatelessWidget {
+  final String text;
+  final Color color;
+  final Widget? trailing;
+  const SectionLabel(this.text, {super.key, this.color = T.n700, this.trailing});
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 22, bottom: 8),
+        child: Row(
+          children: [
+            Expanded(child: microLabel(text, color: color)),
+            if (trailing != null) trailing!,
+          ],
+        ),
+      );
+}
+
+/// 1px ink rule.
+class InkRule extends StatelessWidget {
+  final double top;
+  final double bottom;
+  final Color color;
+  const InkRule({super.key, this.top = 0, this.bottom = 0, this.color = T.ink});
+  @override
+  Widget build(BuildContext context) =>
+      Padding(padding: EdgeInsets.only(top: top, bottom: bottom), child: Container(height: 1, color: color));
+}
+
+/// Circular avatar with initials.
+class Avatar extends StatelessWidget {
+  final String initials;
+  final double size;
+  final Color fill;
+  final Color border;
+  final Color text;
+  const Avatar(this.initials,
+      {super.key, this.size = 42, this.fill = T.greenTint2, this.border = T.greenMid3, this.text = T.green});
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: fill,
+          shape: BoxShape.circle,
+          border: Border.all(color: border, width: 1),
+        ),
+        child: Text(initials, style: serif(size * 0.34, weight: FontWeight.w600, color: text)),
+      );
+}
+
+/// A small tag / pill.
+class Tag extends StatelessWidget {
+  final String text;
+  final Color bg;
+  final Color fg;
+  const Tag(this.text, {super.key, this.bg = T.greenTint, this.fg = T.green});
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(2)),
+        child: Text(text.toUpperCase(),
+            style: serif(9.5, weight: FontWeight.w600, color: fg, spacing: 1.2)),
+      );
+}
+
+/// A selectable chip (segmented / choice).
+class Chip2 extends StatelessWidget {
+  final String text;
+  final bool selected;
+  final VoidCallback? onTap;
+  final bool dashed;
+  const Chip2(this.text, {super.key, this.selected = false, this.onTap, this.dashed = false});
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            color: selected ? T.greenTint : Colors.transparent,
+            border: Border.all(color: selected ? T.green : T.n400, width: 1),
+            borderRadius: BorderRadius.circular(2),
+          ),
+          child: Text(text,
+              style: serif(13, weight: selected ? FontWeight.w600 : FontWeight.w400, color: selected ? T.green : T.n700)),
+        ),
+      );
+}
+
+/// On/off toggle pill (static presentation).
+class Toggle extends StatelessWidget {
+  final bool value;
+  const Toggle(this.value, {super.key});
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 40,
+        height: 22,
+        padding: const EdgeInsets.all(2),
+        decoration: BoxDecoration(color: value ? T.green : T.n300, borderRadius: BorderRadius.circular(12)),
+        child: Align(
+          alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+          child: Container(width: 18, height: 18, decoration: const BoxDecoration(color: T.ground, shape: BoxShape.circle)),
+        ),
+      );
+}
+
+/// Toggle row: title + rationale + toggle.
+class ToggleRow extends StatelessWidget {
+  final String title;
+  final String? rationale;
+  final bool value;
+  final Widget? leadingNum;
+  const ToggleRow({super.key, required this.title, this.rationale, required this.value, this.leadingNum});
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(vertical: 13),
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (leadingNum != null) ...[leadingNum!, const SizedBox(width: 12)],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: serif(15, weight: FontWeight.w600, height: 1.25)),
+                  if (rationale != null) ...[
+                    const SizedBox(height: 3),
+                    Text(rationale!, style: serif(12.5, color: T.n700, height: 1.45)),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Padding(padding: const EdgeInsets.only(top: 2), child: Toggle(value)),
+          ],
+        ),
+      );
+}
+
+/// Alert / info panel with a colored left border.
+class Panel extends StatelessWidget {
+  final Widget child;
+  final Color bg;
+  final Color border;
+  const Panel({super.key, required this.child, this.bg = T.greenTint, this.border = T.green});
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+        decoration: BoxDecoration(
+          color: bg,
+          border: Border(left: BorderSide(color: border, width: 4)),
+        ),
+        child: child,
+      );
+}
+
+/// Segmented control (2-3 up). Static selection by index.
+class Segmented extends StatelessWidget {
+  final List<String> options;
+  final int selected;
+  final void Function(int)? onTap;
+  const Segmented(this.options, {super.key, this.selected = 0, this.onTap});
+  @override
+  Widget build(BuildContext context) => Container(
+        decoration: BoxDecoration(
+          border: Border.all(color: T.ink, width: 1),
+          borderRadius: BorderRadius.circular(2),
+        ),
+        child: Row(
+          children: [
+            for (var i = 0; i < options.length; i++)
+              Expanded(
+                child: GestureDetector(
+                  onTap: onTap == null ? null : () => onTap!(i),
+                  behavior: HitTestBehavior.opaque,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    color: i == selected ? T.green : Colors.transparent,
+                    child: Center(
+                      child: Text(options[i].toUpperCase(),
+                          style: serif(12,
+                              weight: FontWeight.w600,
+                              spacing: 0.6,
+                              color: i == selected ? T.ground : T.n700)),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+}
+
+/// A labeled value on an underline (focused = 1.5px ink, idle = 1px n400).
+class UnderlineField extends StatelessWidget {
+  final String label;
+  final String value;
+  final bool focused;
+  final Widget? prefix;
+  final Widget? suffix;
+  final Color valueColor;
+  const UnderlineField(this.label, this.value,
+      {super.key, this.focused = false, this.prefix, this.suffix, this.valueColor = T.ink});
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          microLabel(label, color: T.n600, size: 10),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.only(bottom: 8),
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(color: focused ? T.ink : T.n400, width: focused ? 1.5 : 1),
+              ),
+            ),
+            child: Row(
+              children: [
+                if (prefix != null) ...[prefix!, const SizedBox(width: 8)],
+                Expanded(child: Text(value, style: serif(16, color: valueColor))),
+                if (suffix != null) suffix!,
+              ],
+            ),
+          ),
+        ],
+      );
+}
+
+/// "hoặc" style divider: hairline — label — hairline.
+class LabeledDivider extends StatelessWidget {
+  final String label;
+  const LabeledDivider(this.label, {super.key});
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          const Expanded(child: Divider(color: T.n300, height: 1)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Text(label, style: serif(12, color: T.n600)),
+          ),
+          const Expanded(child: Divider(color: T.n300, height: 1)),
+        ],
+      );
+}
+
+// ---------------------------------------------------------------------------
+// Navigation helpers.
+void go(BuildContext context, String route) => Navigator.of(context).pushNamed(route);
+void goRoot(BuildContext context, String route) =>
+    Navigator.of(context).pushNamedAndRemoveUntil(route, (r) => false);
+void back(BuildContext context) => Navigator.of(context).maybePop();

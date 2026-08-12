@@ -1,0 +1,469 @@
+// Groups I–L — Dược thư, Ví, Báo cáo, Hỗ trợ & Cài đặt (36–39, 41–44).
+// Screen 40 (Chỉ số theo dõi / Vitals) removed per requirement.
+import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
+import '../design.dart';
+
+// 36 · Tra cứu dược thư (Dictionary).
+class S36 extends StatelessWidget {
+  const S36({super.key});
+  @override
+  Widget build(BuildContext context) {
+    Widget cls(String name, String examples, VoidCallback onTap) => GestureDetector(
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
+            child: Row(children: [
+              Container(width: 34, height: 34, color: T.greenTint, child: Icon(PhosphorIconsDuotone.pill, size: 18, color: T.green)),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(name, style: serif(15.5, weight: FontWeight.w600)),
+                const SizedBox(height: 2),
+                Text(examples, style: serif(12, color: T.n700)),
+              ])),
+              Icon(PhosphorIconsDuotone.arrowRight, size: 16, color: T.green),
+            ]),
+          ),
+        );
+    return Screen(
+      masthead: Masthead(kicker: 'DƯỢC THƯ · DFOI-19', title: 'Tra cứu dược thư', back: true, onBack: () => go(context, 's18')),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(11),
+            decoration: BoxDecoration(border: Border.all(color: T.ink, width: 1), borderRadius: BorderRadius.circular(2)),
+            child: Row(children: [
+              Icon(PhosphorIconsDuotone.magnifyingGlass, size: 20, color: T.green),
+              const SizedBox(width: 10),
+              Text('Tìm thuốc, hoạt chất…', style: serif(14, color: T.n500)),
+            ]),
+          ),
+          const SectionLabel('TÌM GẦN ĐÂY'),
+          Wrap(spacing: 8, runSpacing: 8, children: const [
+            Tag('Amoxicillin', bg: T.surface, fg: T.n800),
+            Tag('Metformin', bg: T.surface, fg: T.n800),
+            Tag('Insulin', bg: T.surface, fg: T.n800),
+          ]),
+          const SectionLabel('NHÓM THUỐC PHỔ BIẾN'),
+          const InkRule(bottom: 4),
+          cls('Kháng sinh beta-lactam', 'Amoxicillin, Cephalexin · 42 chuyên luận', () => go(context, 's37')),
+          cls('Hạ đường huyết', 'Metformin, Insulin · 28 chuyên luận', () => go(context, 's37')),
+          cls('Hạ huyết áp', 'Amlodipine, Losartan · 35 chuyên luận', () => go(context, 's37')),
+          cls('Hạ mỡ máu (statin)', 'Atorvastatin, Rosuvastatin · 12 chuyên luận', () => go(context, 's37')),
+          const SizedBox(height: 16),
+          Text('Nội dung trích từ Dược thư Quốc gia (PDF admin tải lên, DFOI-23) và lập chỉ mục vector cho tìm kiếm & RAG.', style: serif(11.5, color: T.n600, height: 1.45)),
+        ],
+      ),
+    );
+  }
+}
+
+// 37 · Chi tiết thuốc (Drug detail).
+class S37 extends StatelessWidget {
+  const S37({super.key});
+  @override
+  Widget build(BuildContext context) {
+    Widget section(String label, String body, {Color color = T.n700}) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SectionLabel(label, color: color),
+            const InkRule(bottom: 8),
+            Text(body, style: serif(14, color: T.n900, height: 1.6)),
+          ],
+        );
+    return Screen(
+      masthead: Masthead(kicker: 'CHUYÊN LUẬN · DFOI-19', title: 'Amoxicillin', back: true, onBack: () => go(context, 's36'), trailing: '500MG'),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(spacing: 8, runSpacing: 8, children: const [
+            Tag('Kháng sinh'),
+            Tag('Beta-lactam'),
+            Tag('Bạn dị ứng nhóm này', bg: T.redTint, fg: T.red),
+          ]),
+          const SizedBox(height: 12),
+          Text('Amoxicillinum', style: serif(15, italic: true, color: T.n700)),
+          const SizedBox(height: 12),
+          section('CHỈ ĐỊNH', 'Nhiễm khuẩn đường hô hấp, tiết niệu, tai mũi họng do vi khuẩn nhạy cảm.'),
+          section('LIỀU DÙNG NGƯỜI LỚN', '500mg mỗi 8 giờ, hoặc theo chỉ định của bác sĩ. Uống trước hoặc sau ăn.'),
+          const SizedBox(height: 12),
+          Panel(
+            bg: T.redTint,
+            border: T.red,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              microLabel('CHỐNG CHỈ ĐỊNH', color: T.red, size: 10),
+              const SizedBox(height: 6),
+              Text('Hồ sơ của bạn ghi nhận dị ứng Penicillin (Cao). Không dùng Amoxicillin.', style: serif(13.5, color: T.redDeep, height: 1.5)),
+            ]),
+          ),
+          section('TƯƠNG TÁC ĐÁNG CHÚ Ý', ''),
+          _inter('Với Allopurinol', 'Tăng nguy cơ phát ban.', T.redDeep),
+          _inter('Với thức ăn', 'Không ảnh hưởng đáng kể hấp thu.', T.n700),
+          const SizedBox(height: 20),
+          Row(children: [
+            Expanded(child: PrimaryButton('Hỏi dược sĩ', onTap: () => go(context, 's31'))),
+            const SizedBox(width: 12),
+            Expanded(child: SecondaryButton('Thêm vào lịch', onTap: () => go(context, 's19'))),
+          ]),
+          const SizedBox(height: 16),
+          Center(child: Text('Dược thư Quốc gia · Cập nhật 06/2025', style: serif(11, color: T.n600))),
+        ],
+      ),
+    );
+  }
+
+  Widget _inter(String k, String v, Color color) => Container(
+        padding: const EdgeInsets.symmetric(vertical: 11),
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
+        child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          Text(k, style: serif(13.5, weight: FontWeight.w600)),
+          Flexible(child: Text(v, textAlign: TextAlign.right, style: serif(12.5, color: color))),
+        ]),
+      );
+}
+
+// 38 · Nạp tiền vào ví (Top up).
+class S38 extends StatefulWidget {
+  const S38({super.key});
+  @override
+  State<S38> createState() => _S38State();
+}
+
+class _S38State extends State<S38> {
+  int amount = 1;
+  int method = 0;
+  @override
+  Widget build(BuildContext context) {
+    Widget radio(int i, String title, String sub) => GestureDetector(
+          onTap: () => setState(() => method = i),
+          behavior: HitTestBehavior.opaque,
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 13),
+            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
+            child: Row(children: [
+              Icon(method == i ? PhosphorIconsDuotone.radioButton : PhosphorIconsDuotone.circle, size: 20, color: method == i ? T.green : T.n400),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: serif(15, weight: FontWeight.w600)),
+                Text(sub, style: serif(12, color: T.n600)),
+              ])),
+            ]),
+          ),
+        );
+    return Screen(
+      masthead: Masthead(kicker: 'NẠP VÍ · DFOI-20', title: 'Nạp tiền vào ví', back: true, onBack: () => go(context, 's39')),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.only(bottom: 12),
+            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.ink, width: 1))),
+            child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Text('Số dư hiện tại', style: serif(13, color: T.n700)),
+              RichText(text: TextSpan(children: [
+                TextSpan(text: '320.000', style: serif(34, weight: FontWeight.w600)),
+                TextSpan(text: ' ₫', style: serif(19, color: T.n700)),
+              ])),
+            ]),
+          ),
+          const SectionLabel('SỐ TIỀN'),
+          Row(children: [
+            Expanded(child: Chip2('100.000₫', selected: amount == 0, onTap: () => setState(() => amount = 0))),
+            const SizedBox(width: 10),
+            Expanded(child: Chip2('200.000₫', selected: amount == 1, onTap: () => setState(() => amount = 1))),
+            const SizedBox(width: 10),
+            Expanded(child: Chip2('500.000₫', selected: amount == 2, onTap: () => setState(() => amount = 2))),
+          ]),
+          const SizedBox(height: 16),
+          const UnderlineField('Số tiền nạp', '200.000 ₫', focused: true),
+          const SectionLabel('PHƯƠNG THỨC'),
+          radio(0, 'MoMo', '**** 4821'),
+          radio(1, 'VNPay QR', 'Quét mã để thanh toán'),
+          radio(2, 'Thẻ ngân hàng', 'Visa / Mastercard'),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(12),
+            color: T.surface,
+            child: Column(children: [
+              _sum('Nạp', '200.000₫'),
+              _sum('Phí', '0₫'),
+              const InkRule(top: 8, bottom: 8, color: T.n300),
+              _sum('Số dư sau nạp', '520.000₫', bold: true),
+            ]),
+          ),
+          const SizedBox(height: 16),
+          PrimaryButton('Nạp 200.000₫', onTap: () => go(context, 's39')),
+          const SizedBox(height: 12),
+          Text('Tiền trong ví dùng làm tiền cọc tư vấn, hoàn lại nếu không ghép được dược sĩ.', style: serif(11.5, color: T.n600, height: 1.45)),
+        ],
+      ),
+    );
+  }
+
+  Widget _sum(String k, String v, {bool bold = false}) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          Text(k, style: serif(13, color: bold ? T.ink : T.n700, weight: bold ? FontWeight.w600 : FontWeight.w400)),
+          Text(v, style: serif(14, weight: bold ? FontWeight.w700 : FontWeight.w600)),
+        ]),
+      );
+}
+
+// 39 · Ví & giao dịch (Wallet).
+class S39 extends StatelessWidget {
+  const S39({super.key});
+  @override
+  Widget build(BuildContext context) {
+    Widget tx(String desc, String meta, String amount, bool incoming) => Container(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
+          child: Row(children: [
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(desc, style: serif(14.5, weight: FontWeight.w600)),
+              const SizedBox(height: 2),
+              Text(meta, style: serif(11.5, color: T.n600)),
+            ])),
+            Text(amount, style: serif(14.5, weight: FontWeight.w700, color: incoming ? T.green : T.red)),
+          ]),
+        );
+    return Screen(
+      masthead: Masthead(kicker: 'VÍ · DFOI-20/21', title: 'Ví & giao dịch', back: true, onBack: () => go(context, 's07')),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.only(bottom: 12),
+            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.ink, width: 1))),
+            child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, crossAxisAlignment: CrossAxisAlignment.end, children: [
+              RichText(text: TextSpan(children: [
+                TextSpan(text: '320.000', style: serif(34, weight: FontWeight.w600)),
+                TextSpan(text: ' ₫', style: serif(19, color: T.n700)),
+              ])),
+              Text('Đang tạm giữ 50.000₫', style: serif(12, color: T.n600)),
+            ]),
+          ),
+          const SizedBox(height: 16),
+          Row(children: [
+            Expanded(child: PrimaryButton('Nạp tiền', onTap: () => go(context, 's38'))),
+            const SizedBox(width: 12),
+            Expanded(child: SecondaryButton('Rút tiền')),
+          ]),
+          const SectionLabel('GIAO DỊCH GẦN ĐÂY'),
+          tx('Tư vấn DS. Hoàng Mai', '04/08 · Hoàn tất', '−50.000₫', false),
+          tx('Nạp tiền MoMo', '03/08 · Thành công', '+200.000₫', true),
+          tx('Tư vấn DS. Lê Tuấn', '01/08 · Hoàn tất', '−45.000₫', false),
+          tx('Hoàn tiền (không ghép ca)', '31/07 · Hoàn tất', '+50.000₫', true),
+          const SizedBox(height: 16),
+          Text('Ví dược sĩ và yêu cầu rút tiền (DFOI-21) dùng chung hạ tầng này nhưng nằm trong app dược sĩ và console admin (DFOI-27).', style: serif(11, color: T.n600, height: 1.45)),
+        ],
+      ),
+    );
+  }
+}
+
+// 41 · Xuất báo cáo PDF (Report export).
+class S41 extends StatelessWidget {
+  const S41({super.key});
+  @override
+  Widget build(BuildContext context) {
+    Widget check(String label, bool on) => Container(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
+          child: Row(children: [
+            Icon(on ? PhosphorIconsDuotone.checkSquare : PhosphorIconsDuotone.square, size: 20, color: on ? T.green : T.n400),
+            const SizedBox(width: 12),
+            Text(label, style: serif(14.5)),
+          ]),
+        );
+    return Screen(
+      masthead: Masthead(kicker: 'BÁO CÁO · DFOI-32', title: 'Xuất báo cáo PDF', back: true, onBack: () => back(context)),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Expanded(child: Chip2('7 ngày')),
+            const SizedBox(width: 10),
+            Expanded(child: Chip2('30 ngày', selected: true)),
+            const SizedBox(width: 10),
+            Expanded(child: Chip2('90 ngày')),
+          ]),
+          const SectionLabel('NỘI DUNG ĐƯA VÀO BÁO CÁO'),
+          check('Lịch sử tuân thủ thuốc', true),
+          check('Danh sách đơn thuốc', true),
+          check('Tiền sử dị ứng & bệnh mãn tính', true),
+          check('Ghi chú của dược sĩ', true),
+          check('Nhật ký khiếu nại', false),
+          const InkRule(top: 20, bottom: 16),
+          Row(children: [
+            Container(width: 88, height: 88, padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: Colors.white, border: Border.all(color: T.ink, width: 1)), child: Icon(PhosphorIconsDuotone.qrCode, size: 60, color: T.ink)),
+            const SizedBox(width: 14),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Kèm mã QR xác thực', style: serif(14.5, weight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              Text('Bác sĩ quét để mở bản online gốc — chống giả mạo.', style: serif(12, color: T.n700, height: 1.45)),
+            ])),
+          ]),
+          const SizedBox(height: 20),
+          PrimaryButton('Tạo PDF (4 trang)'),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(border: Border.all(color: T.n400, width: 1), borderRadius: BorderRadius.circular(2)),
+            child: Row(children: [
+              Icon(PhosphorIconsDuotone.filePdf, size: 24, color: T.red),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('bao-cao-an-duoc-30ngay.pdf', style: serif(13.5, weight: FontWeight.w600)),
+                Text('312 KB · 04/08 12:40', style: serif(11.5, color: T.n600)),
+              ])),
+              Icon(PhosphorIconsDuotone.shareNetwork, size: 22, color: T.green),
+            ]),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// 42 · Gửi khiếu nại (Report issue).
+class S42 extends StatelessWidget {
+  const S42({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return Screen(
+      masthead: Masthead(kicker: 'KHIẾU NẠI · DFOI-28', title: 'Gửi khiếu nại', back: true, onBack: () => go(context, 's44')),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          microLabel('LOẠI', color: T.n600, size: 10),
+          const SizedBox(height: 10),
+          Wrap(spacing: 10, runSpacing: 10, children: [
+            Chip2('Chất lượng tư vấn', selected: true),
+            Chip2('Thanh toán'),
+            Chip2('Kỹ thuật'),
+            Chip2('Khác'),
+          ]),
+          const SizedBox(height: 20),
+          Container(
+            padding: const EdgeInsets.only(bottom: 8),
+            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.ink, width: 1))),
+            child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              Text('Liên quan tới · Phiên DS. Hoàng Mai', style: serif(14)),
+              Icon(PhosphorIconsDuotone.caretDown, size: 18, color: T.n500),
+            ]),
+          ),
+          const SizedBox(height: 20),
+          Container(
+            height: 118,
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(border: Border.all(color: T.n400, width: 1), borderRadius: BorderRadius.circular(2)),
+            child: Text('Mô tả vấn đề (tối thiểu 20 ký tự)…', style: serif(13.5, color: T.n500)),
+          ),
+          const SizedBox(height: 12),
+          Row(children: [
+            Container(width: 64, height: 64, decoration: BoxDecoration(border: Border.all(color: T.n400, width: 1, style: BorderStyle.solid)), child: Icon(PhosphorIconsDuotone.plus, size: 22, color: T.n500)),
+            const SizedBox(width: 12),
+            Container(width: 64, height: 64, color: T.surface, child: Icon(PhosphorIconsDuotone.images, size: 22, color: T.n400)),
+          ]),
+          const SectionLabel('KHIẾU NẠI TRƯỚC ĐÓ'),
+          const InkRule(bottom: 4),
+          HairlineRow(title: 'Lỗi thanh toán trùng', subtitle: '28/07 · Đã giải quyết', trailing: const Tag('Đã xong')),
+          const SizedBox(height: 20),
+          PrimaryButton('Gửi khiếu nại', onTap: () => go(context, 's44')),
+          const SizedBox(height: 12),
+          Text('Chúng tôi phản hồi trong vòng 24 giờ.', style: serif(11.5, color: T.n600)),
+        ],
+      ),
+    );
+  }
+}
+
+// 43 · Đồng bộ offline (Sync queue).
+class S43 extends StatelessWidget {
+  const S43({super.key});
+  @override
+  Widget build(BuildContext context) {
+    Widget item(String action, String entity, {bool synced = false}) => Opacity(
+          opacity: synced ? 0.6 : 1,
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
+            child: Row(children: [
+              Icon(synced ? PhosphorIconsDuotone.checkCircle : PhosphorIconsDuotone.clockCountdown, size: 20, color: synced ? T.green : T.red),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(action, style: serif(14.5, weight: FontWeight.w600)),
+                Text(entity, style: serif(11.5, color: T.n600)),
+              ])),
+            ]),
+          ),
+        );
+    return Screen(
+      masthead: Masthead(kicker: 'SYNC · DFOI-24/25', title: 'Đồng bộ offline', back: true, onBack: () => go(context, 's44')),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Panel(
+            bg: T.redTint,
+            border: T.red,
+            child: Row(children: [
+              Icon(PhosphorIconsDuotone.cloudSlash, size: 22, color: T.red),
+              const SizedBox(width: 12),
+              Expanded(child: Text('Đang ngoại tuyến — 3 thay đổi đang chờ đẩy lên máy chủ.', style: serif(13, color: T.redDeep, height: 1.45))),
+            ]),
+          ),
+          const SectionLabel('HÀNG ĐỢI GHI'),
+          item('Ghi nhận đã uống Insulin', 'dose_log · tạo offline'),
+          item('Cập nhật hồ sơ dị ứng', 'health_profile · tạo offline'),
+          item('Đổi giờ nhắc', 'reminder · 19:00 → 19:30'),
+          item('Ghi nhận đã uống Metformin', 'dose_log · đã đồng bộ', synced: true),
+          const SectionLabel('THIẾT BỊ CỦA BẠN'),
+          const InkRule(bottom: 4),
+          HairlineRow(leading: Icon(PhosphorIconsDuotone.house, size: 20, color: T.n700), title: 'Android này', subtitle: 'Samsung A54', trailing: const Tag('Chờ sync', bg: T.redTint, fg: T.red)),
+          HairlineRow(leading: Icon(PhosphorIconsDuotone.house, size: 20, color: T.n700), title: 'Phiên web', subtitle: 'Chrome · máy tính', trailing: const Tag('Mới nhất 12:58')),
+          const SizedBox(height: 12),
+          Text('Báo thức đã tắt trên thiết bị khác qua FCM im lặng (DFOI-25).', style: serif(11.5, color: T.n600, height: 1.45)),
+          const SizedBox(height: 20),
+          PrimaryButton('Thử đồng bộ ngay', onTap: () => go(context, 's14')),
+          const SizedBox(height: 12),
+          Text('Xung đột giải quyết theo nguyên tắc ghi sau thắng (last-write-wins).', style: serif(11, color: T.n600, height: 1.45)),
+        ],
+      ),
+    );
+  }
+}
+
+// 44 · Cài đặt (Settings). Tab: Tôi. (No vitals entry per requirement.)
+class S44 extends StatelessWidget {
+  const S44({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return Screen(
+      tab: 's07',
+      masthead: Masthead(kicker: 'CÀI ĐẶT · DFOI-13', title: 'Cài đặt', back: true, onBack: () => go(context, 's07')),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionLabel('THÔNG BÁO'),
+          const ToggleRow(title: 'Báo thức uống thuốc', rationale: 'Chạy cả khi không có mạng.', value: true),
+          const ToggleRow(title: 'Cảnh báo cho người nhà (FCM)', rationale: 'Báo nếu bỏ liều sau 30 phút.', value: true),
+          const ToggleRow(title: 'Báo thức đa thiết bị', rationale: 'FCM im lặng đồng bộ giữa thiết bị.', value: true),
+          const ToggleRow(title: 'Mẹo hằng ngày', value: false),
+          const SectionLabel('ỨNG DỤNG'),
+          HairlineRow(title: 'Ngôn ngữ', trailing: Text('Tiếng Việt · EN', style: serif(13, color: T.n600)), chevron: true),
+          HairlineRow(title: 'Cỡ chữ', trailing: Text('Lớn', style: serif(13, color: T.n600)), chevron: true),
+          HairlineRow(title: 'Đồng bộ & dữ liệu offline', trailing: const Tag('3 chờ', bg: T.redTint, fg: T.red), chevron: true, onTap: () => go(context, 's43')),
+          HairlineRow(title: 'Khiếu nại', chevron: true, onTap: () => go(context, 's42')),
+          HairlineRow(title: 'Quyền & bảo mật', chevron: true, onTap: () => go(context, 's06')),
+          const SizedBox(height: 24),
+          SecondaryButton('Đăng xuất', border: T.red, text: T.red, onTap: () => goRoot(context, 's02')),
+          const SizedBox(height: 16),
+          Center(child: Text('v1.0 · Prototype · Khoá tài khoản (DFOI-26) là chức năng admin web.', textAlign: TextAlign.center, style: serif(11, color: T.n600, height: 1.45))),
+        ],
+      ),
+    );
+  }
+}
