@@ -27,7 +27,7 @@ import 'dart:io';
 import 'dart:convert';
 
 void main(List<String> args) {
-  final schemaPath = args.isNotEmpty ? args[0] : 'schema.sql';
+  final schemaPath = args.isNotEmpty ? args[0] : 'database/schema.sql';
   final outputDir = args.length > 1 ? args[1] : 'lib/data/models';
   final enumConfigPath = args.length > 2 ? args[2] : null;
 

@@ -67,7 +67,7 @@ CREATE TABLE public.commercial_drugs (
   so_dang_ky character varying,
   so_dang_ky_cu character varying,
   so_quyet_dinh character varying,
-  ngay_cap_so_dang_ky character varying,
+  ngay_cap_so_dang_ky timestamp with time zone,
   cong_ty_dang_ky character varying,
   nuoc_dang_ky character varying,
   cong_ty_san_xuat character varying,
@@ -82,9 +82,9 @@ CREATE TABLE public.commercial_drugs (
   is_duoc_phep boolean DEFAULT false,
   is_het_han boolean DEFAULT false,
   ma_so_ho_so_gia_han character varying,
-  ngay_gia_han_so_dang_ky character varying,
-  ngay_het_han_so_dang_ky character varying,
-  ngay_tiep_nhan_hs_gia_han character varying,
+  ngay_gia_han_so_dang_ky timestamp with time zone,
+  ngay_het_han_so_dang_ky timestamp with time zone,
+  ngay_tiep_nhan_hs_gia_han timestamp with time zone,
   CONSTRAINT commercial_drugs_pkey PRIMARY KEY (id),
   CONSTRAINT commercial_drugs_monograph_id_fkey FOREIGN KEY (monograph_id) REFERENCES public.clinical_monographs(id)
 );
