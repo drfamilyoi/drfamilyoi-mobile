@@ -1,0 +1,605 @@
+// Group M — màn hình bổ sung theo danh sách use case (40, 49–53).
+// ponytail: một file cho các UC còn thiếu; tách theo nhóm khi file này quá 600 dòng.
+import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
+import '../design.dart';
+
+// 40 · Chỉ số sức khỏe (Track Vitals · UC-34).
+class S40 extends StatefulWidget {
+  const S40({super.key});
+  @override
+  State<S40> createState() => _S40State();
+}
+
+class _S40State extends State<S40> {
+  int metric = 0; // 0 huyết áp, 1 đường huyết
+
+  // (nhãn cột, giá trị 0..1 để vẽ cột, text hiển thị, ngoài ngưỡng?)
+  static const _bp = [
+    ('T2', 0.52, '128/82', false),
+    ('T3', 0.58, '134/86', false),
+    ('T4', 0.49, '125/80', false),
+    ('T5', 0.86, '158/95', true),
+    ('T6', 0.63, '138/88', false),
+    ('T7', 0.55, '130/84', false),
+    ('CN', 0.60, '136/85', false),
+  ];
+  static const _bg = [
+    ('T2', 0.44, '5.6', false),
+    ('T3', 0.51, '6.2', false),
+    ('T4', 0.78, '8.9', true),
+    ('T5', 0.58, '6.8', false),
+    ('T6', 0.47, '5.9', false),
+    ('T7', 0.53, '6.4', false),
+    ('CN', 0.50, '6.1', false),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final data = metric == 0 ? _bp : _bg;
+    final unit = metric == 0 ? 'mmHg' : 'mmol/L';
+    return Screen(
+      masthead: Masthead(
+          kicker: 'CHỈ SỐ · UC-34', title: 'Chỉ số sức khỏe', back: true, onBack: () => go(context, 's07')),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Segmented(const ['Huyết áp', 'Đường huyết'], selected: metric, onTap: (i) => setState(() => metric = i)),
+          const SectionLabel('7 NGÀY GẦN NHẤT'),
+          const InkRule(bottom: 14),
+          SizedBox(
+            height: 168,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (final (label, v, text, hot) in data)
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        Text(text,
+                            style: serif(10, weight: FontWeight.w600, color: hot ? T.red : T.n600)),
+                        const SizedBox(height: 5),
+                        Container(
+                          height: 108 * v,
+                          margin: const EdgeInsets.symmetric(horizontal: 4),
+                          decoration: BoxDecoration(
+                            color: hot ? T.red : T.greenMid,
+                            border: Border.all(color: hot ? T.redDeep : T.green, width: 1),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(label, style: serif(11, color: T.n700)),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const InkRule(top: 12, bottom: 12),
+          Row(children: [
+            Text('Đơn vị · $unit', style: serif(12, color: T.n600)),
+            const Spacer(),
+            const Tag('1 lần vượt ngưỡng', bg: T.redTint, fg: T.red),
+          ]),
+          const SizedBox(height: 16),
+          Panel(
+            bg: T.redTint,
+            border: T.red,
+            child: Row(children: [
+              Icon(PhosphorIconsDuotone.warning, size: 20, color: T.red),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                    metric == 0
+                        ? 'Ngày 05/08 huyết áp 158/95 — cao hơn ngưỡng 140/90. Nên hỏi dược sĩ.'
+                        : 'Ngày 04/08 đường huyết 8.9 — cao hơn ngưỡng 7.0 sau ăn 2 giờ.',
+                    style: serif(12.5, color: T.redDeep, height: 1.45)),
+              ),
+            ]),
+          ),
+          const SectionLabel('GHI CHỈ SỐ MỚI'),
+          if (metric == 0)
+            Row(children: [
+              const Expanded(child: UnderlineField('Tâm thu', '130', focused: true)),
+              const SizedBox(width: 16),
+              const Expanded(child: UnderlineField('Tâm trương', '84')),
+            ])
+          else
+            const UnderlineField('Đường huyết', '6.1', focused: true),
+          const SizedBox(height: 20),
+          UnderlineField('Thời điểm', 'Hôm nay · 07:15',
+              suffix: Icon(PhosphorIconsDuotone.clock, size: 20, color: T.n500)),
+          const SizedBox(height: 24),
+          PrimaryButton('Lưu chỉ số', onTap: () => go(context, 's07')),
+          const SizedBox(height: 10),
+          GhostButton('Gặp dược sĩ về chỉ số này', onTap: () => go(context, 's31')),
+        ],
+      ),
+    );
+  }
+}
+
+// 49 · Nhật ký uống thuốc (View Medication Log · UC-32).
+class S49 extends StatefulWidget {
+  const S49({super.key});
+  @override
+  State<S49> createState() => _S49State();
+}
+
+class _S49State extends State<S49> {
+  int range = 0;
+
+  // (ngày, thuốc, giờ lịch, trạng thái: 0 đúng giờ, 1 trễ, 2 bỏ liều)
+  static const _log = [
+    ('04/08', 'Metformin 500mg', '07:00 · uống 07:04', 0),
+    ('04/08', 'Amlodipine 5mg', '07:00 · uống 07:04', 0),
+    ('04/08', 'Insulin Mixtard', '12:00 · uống 12:41', 1),
+    ('03/08', 'Metformin 500mg', '19:00 · không xác nhận', 2),
+    ('03/08', 'Atorvastatin 20mg', '21:00 · uống 21:10', 0),
+    ('02/08', 'Insulin Mixtard', '12:00 · uống 12:02', 0),
+    ('02/08', 'Amlodipine 5mg', '07:00 · không xác nhận', 2),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    Widget entry(String day, String drug, String meta, int state) {
+      final (label, color) = switch (state) {
+        0 => ('Đúng giờ', T.green),
+        1 => ('Trễ', T.n700),
+        _ => ('Bỏ liều', T.red),
+      };
+      return Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(width: 44, child: Text(day, style: serif(13, weight: FontWeight.w600, color: T.n700))),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(drug, style: serif(15, weight: FontWeight.w600)),
+              const SizedBox(height: 2),
+              Text(meta, style: serif(12, color: T.n700)),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          Tag(label,
+              bg: state == 2 ? T.redTint : (state == 0 ? T.greenTint : T.n200),
+              fg: color),
+        ]),
+      );
+    }
+
+    return Screen(
+      masthead: Masthead(
+          kicker: 'NHẬT KÝ · UC-32',
+          title: 'Nhật ký uống thuốc',
+          back: true,
+          onBack: () => go(context, 's18'),
+          trailing: '86% TUÂN THỦ'),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Segmented(const ['7 ngày', '30 ngày', 'Tất cả'], selected: range, onTap: (i) => setState(() => range = i)),
+          const SectionLabel('TỔNG QUAN'),
+          const InkRule(bottom: 12),
+          Row(children: [
+            _stat('42', 'ĐÚNG GIỜ', T.green),
+            _stat('5', 'TRỄ', T.n700),
+            _stat('2', 'BỎ LIỀU', T.red),
+          ]),
+          const SizedBox(height: 14),
+          Stack(children: [
+            Container(height: 4, color: T.n300),
+            FractionallySizedBox(widthFactor: 0.86, child: Container(height: 4, color: T.green)),
+          ]),
+          const SectionLabel('LỌC THEO THUỐC'),
+          Wrap(spacing: 10, runSpacing: 10, children: [
+            Chip2('Tất cả', selected: true),
+            Chip2('Metformin'),
+            Chip2('Insulin'),
+            Chip2('Amlodipine'),
+          ]),
+          const SectionLabel('LỊCH SỬ LIỀU'),
+          const InkRule(bottom: 4),
+          for (final (day, drug, meta, state) in _log) entry(day, drug, meta, state),
+          const SizedBox(height: 20),
+          SecondaryButton('Xuất báo cáo PDF', onTap: () => go(context, 's41')),
+        ],
+      ),
+    );
+  }
+
+  Widget _stat(String n, String label, Color color) => Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(n, style: serif(30, weight: FontWeight.w600, color: color, height: 1)),
+          const SizedBox(height: 5),
+          microLabel(label, color: T.n600, size: 9.5),
+        ]),
+      );
+}
+
+// 50 · Lịch sử trò chuyện AI (View AI Chat History · UC-37).
+class S50 extends StatelessWidget {
+  const S50({super.key});
+  @override
+  Widget build(BuildContext context) {
+    Widget session(String title, String date, String preview, int msgs) => GestureDetector(
+          onTap: () => goRoot(context, 's28'),
+          behavior: HitTestBehavior.opaque,
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 13),
+            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(child: Text(title, style: serif(15.5, weight: FontWeight.w600, height: 1.25))),
+                const SizedBox(width: 8),
+                Text('$msgs tin', style: serif(11.5, color: T.n600)),
+              ]),
+              const SizedBox(height: 3),
+              Text(date, style: serif(11.5, color: T.n600)),
+              const SizedBox(height: 6),
+              Text(preview, style: serif(12.5, color: T.n800, height: 1.45), maxLines: 2, overflow: TextOverflow.ellipsis),
+            ]),
+          ),
+        );
+    return Screen(
+      masthead: Masthead(
+          kicker: 'TRỢ LÝ · UC-37', title: 'Lịch sử trò chuyện', back: true, onBack: () => goRoot(context, 's28')),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            decoration: BoxDecoration(border: Border.all(color: T.n400, width: 1), borderRadius: BorderRadius.circular(2)),
+            child: Row(children: [
+              Icon(PhosphorIconsDuotone.magnifyingGlass, size: 18, color: T.n500),
+              const SizedBox(width: 10),
+              Text('Tìm trong lịch sử…', style: serif(14, color: T.n500)),
+            ]),
+          ),
+          const SectionLabel('HÔM NAY'),
+          const InkRule(bottom: 4),
+          session('Amoxicillin và dị ứng Penicillin', '04/08 · 12:20',
+              'Hồ sơ của bà có dị ứng Penicillin. Amoxicillin cùng nhóm beta-lactam…', 8),
+          const SectionLabel('TUẦN NÀY'),
+          const InkRule(bottom: 4),
+          session('Uống Metformin trước hay sau ăn?', '02/08 · 08:41',
+              'Nên uống cùng hoặc ngay sau bữa ăn để giảm khó chịu dạ dày…', 6),
+          session('Tạo lịch nhắc Atorvastatin', '01/08 · 21:05',
+              'Em đã tạo lịch nhắc: Atorvastatin 20mg · 21:00 · hằng ngày.', 4),
+          const SectionLabel('CŨ HƠN'),
+          const InkRule(bottom: 4),
+          session('Huyết áp 158/95 có nguy hiểm không?', '28/07 · 07:30',
+              'Chỉ số này cao hơn ngưỡng khuyến nghị. Em khuyên bà nên hỏi dược sĩ…', 11),
+          const SizedBox(height: 20),
+          GhostButton('Xoá toàn bộ lịch sử', text: T.red, onTap: () => goRoot(context, 's28')),
+        ],
+      ),
+    );
+  }
+}
+
+// 51 · Lịch sử tư vấn (View Consultation History · UC-51).
+class S51 extends StatelessWidget {
+  const S51({super.key});
+  @override
+  Widget build(BuildContext context) {
+    Widget item(String initials, String name, String date, String topic, String fee, String rating,
+            {String? note}) =>
+        Container(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Avatar(initials, size: 40),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(name, style: serif(15.5, weight: FontWeight.w600)),
+                  const SizedBox(height: 2),
+                  Text('$date · $topic', style: serif(12, color: T.n700)),
+                  const SizedBox(height: 4),
+                  Text(rating, style: serif(12, color: rating.startsWith('Chưa') ? T.red : T.green)),
+                ]),
+              ),
+              const SizedBox(width: 8),
+              Text(fee, style: serif(14.5, weight: FontWeight.w600)),
+            ]),
+            if (note != null) ...[
+              const SizedBox(height: 10),
+              Panel(
+                bg: T.greenTint,
+                border: T.green,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  microLabel('GHI CHÚ CỦA DƯỢC SĨ', color: T.green, size: 9.5),
+                  const SizedBox(height: 6),
+                  Text(note, style: serif(13, color: T.n800, height: 1.45)),
+                ]),
+              ),
+            ],
+            const SizedBox(height: 10),
+            Row(children: [
+              GestureDetector(
+                onTap: () => go(context, 's33'),
+                child: Text('Xem lại hội thoại →', style: serif(13, weight: FontWeight.w600, color: T.green)),
+              ),
+              const Spacer(),
+              if (rating.startsWith('Chưa'))
+                GestureDetector(
+                  onTap: () => go(context, 's35'),
+                  child: Text('Đánh giá', style: serif(13, color: T.ink, decoration: TextDecoration.underline)),
+                ),
+            ]),
+          ]),
+        );
+
+    return Screen(
+      masthead: Masthead(
+          kicker: 'TƯ VẤN · UC-51', title: 'Lịch sử tư vấn', back: true, onBack: () => go(context, 's07'), trailing: '6 PHIÊN'),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Segmented(const ['Đã xong', 'Đang mở'], selected: 0),
+          const SectionLabel('THÁNG 08/2026'),
+          const InkRule(bottom: 4),
+          item('HM', 'DS. Hoàng Mai', '04/08', 'Xung đột dị ứng', '50.000₫', '★ 5.0 · bạn đã đánh giá',
+              note: 'Tránh nhóm beta-lactam. Đổi Amoxicillin sang Azithromycin, theo dõi 3 ngày.'),
+          item('LT', 'DS. Lê Tuấn', '01/08', 'Liều dùng Insulin', '45.000₫', 'Chưa đánh giá'),
+          const SectionLabel('THÁNG 07/2026'),
+          const InkRule(bottom: 4),
+          item('PV', 'DS. Phạm Vy', '26/07', 'Giải thích đơn', '50.000₫', '★ 4.0 · bạn đã đánh giá'),
+          const SizedBox(height: 20),
+          SecondaryButton('Xem ví & giao dịch', onTap: () => go(context, 's39')),
+        ],
+      ),
+    );
+  }
+}
+
+// 52 · Nhóm gia đình (UC-13 tạo, 14 tham gia, 15 rời, 16 giải tán, 17 thu hồi lời mời).
+class S52 extends StatefulWidget {
+  const S52({super.key});
+  @override
+  State<S52> createState() => _S52State();
+}
+
+class _S52State extends State<S52> {
+  int role = 0; // 0 = Host (chủ nhóm), 1 = Member (thành viên)
+  bool confirmDanger = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final host = role == 0;
+    return Screen(
+      masthead: Masthead(
+          kicker: 'NHÓM · UC-13…17', title: 'Nhóm gia đình', back: true, onBack: () => goRoot(context, 's11')),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // ponytail: một màn hình, hai vai — prototype không có auth thật để tự suy ra vai.
+          Segmented(const ['Tôi là chủ nhóm', 'Tôi là thành viên'],
+              selected: role, onTap: (i) => setState(() { role = i; confirmDanger = false; })),
+          const SectionLabel('NHÓM HIỆN TẠI'),
+          const InkRule(bottom: 12),
+          Row(children: [
+            Container(
+              width: 48,
+              height: 48,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: T.greenTint, border: Border.all(color: T.green, width: 1)),
+              child: Icon(PhosphorIconsDuotone.usersThree, size: 26, color: T.green),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Gia đình bà Lan', style: serif(18, weight: FontWeight.w600)),
+                const SizedBox(height: 3),
+                Text(host ? 'Bạn là chủ nhóm · 3 thành viên' : 'Chủ nhóm: Nguyễn Thị Lan · 3 thành viên',
+                    style: serif(12.5, color: T.n700)),
+              ]),
+            ),
+          ]),
+          if (host) ...[
+            const SectionLabel('LỜI MỜI ĐANG MỞ · UC-17'),
+            const InkRule(bottom: 4),
+            HairlineRow(
+              leading: Icon(PhosphorIconsDuotone.qrCode, size: 22, color: T.green),
+              title: 'Mã QR · AD-10482',
+              subtitle: 'Hết hạn sau 23:14 · chưa ai quét',
+              trailing: GestureDetector(
+                onTap: () => go(context, 's11'),
+                child: Text('Thu hồi', style: serif(13, color: T.red, decoration: TextDecoration.underline)),
+              ),
+            ),
+            HairlineRow(
+              leading: Icon(PhosphorIconsDuotone.paperPlaneTilt, size: 22, color: T.green),
+              title: '+84 903 555 666',
+              subtitle: 'Gửi 02/08 · Phạm Thảo chưa xác nhận',
+              trailing: GestureDetector(
+                onTap: () => go(context, 's11'),
+                child: Text('Thu hồi', style: serif(13, color: T.red, decoration: TextDecoration.underline)),
+              ),
+            ),
+            const SizedBox(height: 18),
+            PrimaryButton('Mời thêm thành viên', onTap: () => go(context, 's12')),
+            const SectionLabel('VÙNG NGUY HIỂM · UC-16', color: T.red),
+            const InkRule(bottom: 12, color: T.red),
+            Panel(
+              bg: T.redTint,
+              border: T.red,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Giải tán nhóm sẽ gỡ toàn bộ 3 thành viên và thu hồi mọi quyền Caregiver. '
+                    'Dữ liệu thuốc của từng người vẫn được giữ lại trong tài khoản của họ.',
+                    style: serif(12.5, color: T.redDeep, height: 1.45)),
+                const SizedBox(height: 12),
+                GestureDetector(
+                  onTap: () => setState(() => confirmDanger = !confirmDanger),
+                  behavior: HitTestBehavior.opaque,
+                  child: Row(children: [
+                    Icon(confirmDanger ? PhosphorIconsDuotone.checkSquare : PhosphorIconsDuotone.square,
+                        size: 20, color: T.red),
+                    const SizedBox(width: 9),
+                    Expanded(child: Text('Tôi hiểu và muốn giải tán nhóm', style: serif(13, color: T.redDeep))),
+                  ]),
+                ),
+              ]),
+            ),
+            const SizedBox(height: 14),
+            SecondaryButton('Giải tán nhóm',
+                border: confirmDanger ? T.red : T.n400,
+                text: confirmDanger ? T.red : T.n500,
+                onTap: confirmDanger ? () => goRoot(context, 's11') : null),
+          ] else ...[
+            const SectionLabel('THAM GIA NHÓM KHÁC · UC-14'),
+            const InkRule(bottom: 12),
+            const UnderlineField('Mã mời hoặc số điện thoại chủ nhóm', 'AD-10482', focused: true),
+            const SizedBox(height: 16),
+            SecondaryButton('Quét mã QR', onTap: () => go(context, 's12')),
+            const SizedBox(height: 12),
+            PrimaryButton('Gửi yêu cầu tham gia', onTap: () => goRoot(context, 's11')),
+            const SectionLabel('QUYỀN BẠN ĐÃ CẤP'),
+            const InkRule(bottom: 4),
+            HairlineRow(
+                title: 'Trần Văn Hùng',
+                subtitle: 'Xem lịch, nhận cảnh báo chéo',
+                trailing: const Tag('Caregiver'),
+                chevron: true,
+                onTap: () => go(context, 's13')),
+            const SectionLabel('RỜI NHÓM · UC-15', color: T.red),
+            const InkRule(bottom: 12, color: T.red),
+            Panel(
+              bg: T.redTint,
+              border: T.red,
+              child: Text('Khi bạn rời nhóm, chủ nhóm sẽ nhận được thông báo và mất quyền xem lịch '
+                  'thuốc của bạn ngay lập tức.',
+                  style: serif(12.5, color: T.redDeep, height: 1.45)),
+            ),
+            const SizedBox(height: 14),
+            SecondaryButton('Rời nhóm Gia đình bà Lan',
+                border: T.red, text: T.red, onTap: () => goRoot(context, 's11')),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+// 53 · Tài khoản & bảo mật (UC-10 đổi mật khẩu, 21 gỡ Google, 12 xuất dữ liệu, 11 xoá tài khoản).
+class S53 extends StatefulWidget {
+  const S53({super.key});
+  @override
+  State<S53> createState() => _S53State();
+}
+
+class _S53State extends State<S53> {
+  bool confirmDelete = false;
+  @override
+  Widget build(BuildContext context) {
+    return Screen(
+      masthead: Masthead(
+          kicker: 'TÀI KHOẢN · UC-10…12, 21',
+          title: 'Tài khoản & bảo mật',
+          back: true,
+          onBack: () => go(context, 's44')),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionLabel('ĐĂNG NHẬP'),
+          const InkRule(bottom: 4),
+          HairlineRow(
+              leading: Icon(PhosphorIconsDuotone.phone, size: 22, color: T.green),
+              title: 'Số điện thoại',
+              subtitle: '+84 912 345 678 · đã xác thực',
+              trailing: const Tag('Chính')),
+          HairlineRow(
+              leading: Icon(PhosphorIconsDuotone.lockKey, size: 22, color: T.green),
+              title: 'Đổi mật khẩu',
+              subtitle: 'Lần đổi gần nhất: 12/06/2026',
+              chevron: true,
+              onTap: () => go(context, 's45', 'change')),
+          HairlineRow(
+            leading: Icon(PhosphorIconsDuotone.googleLogo, size: 22, color: T.n700),
+            title: 'Liên kết Google',
+            subtitle: 'lan.nguyen@gmail.com',
+            trailing: GestureDetector(
+              onTap: () => go(context, 's53'),
+              child: Text('Gỡ liên kết', style: serif(13, color: T.red, decoration: TextDecoration.underline)),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Panel(
+            bg: T.greenTint,
+            border: T.green,
+            child: Text('Gỡ liên kết Google vẫn giữ tài khoản — bạn đăng nhập bằng số điện thoại '
+                'và mật khẩu như bình thường.',
+                style: serif(12.5, color: T.n800, height: 1.45)),
+          ),
+          const SectionLabel('PHIÊN ĐANG HOẠT ĐỘNG'),
+          const InkRule(bottom: 4),
+          HairlineRow(
+              title: 'Samsung Galaxy A54',
+              subtitle: 'TP.HCM · thiết bị này',
+              trailing: const Tag('Hiện tại')),
+          HairlineRow(
+            title: 'iPad của Hùng',
+            subtitle: 'Hà Nội · hoạt động 2 ngày trước',
+            trailing: GestureDetector(
+              onTap: () => go(context, 's53'),
+              child: Text('Đăng xuất', style: serif(13, color: T.red, decoration: TextDecoration.underline)),
+            ),
+          ),
+          const SectionLabel('DỮ LIỆU CÁ NHÂN · UC-12'),
+          const InkRule(bottom: 4),
+          HairlineRow(
+              leading: Icon(PhosphorIconsDuotone.downloadSimple, size: 22, color: T.green),
+              title: 'Yêu cầu xuất dữ liệu',
+              subtitle: 'Hồ sơ, đơn thuốc, nhật ký, hội thoại — gửi qua email trong 48 giờ.',
+              chevron: true,
+              onTap: () => go(context, 's41')),
+          HairlineRow(
+              leading: Icon(PhosphorIconsDuotone.fileArrowDown, size: 22, color: T.n700),
+              title: 'Yêu cầu gần nhất',
+              subtitle: '20/07/2026 · đã gửi · hết hạn tải sau 7 ngày',
+              trailing: const Tag('Đã xong', bg: T.n200, fg: T.n700)),
+          const SectionLabel('XOÁ TÀI KHOẢN · UC-11', color: T.red),
+          const InkRule(bottom: 12, color: T.red),
+          Panel(
+            bg: T.redTint,
+            border: T.red,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Icon(PhosphorIconsDuotone.warning, size: 20, color: T.red),
+                const SizedBox(width: 10),
+                Expanded(child: Text('Tài khoản bị khoá ngay, dữ liệu xoá vĩnh viễn sau 30 ngày.',
+                    style: serif(13, weight: FontWeight.w600, color: T.redDeep, height: 1.4))),
+              ]),
+              const SizedBox(height: 8),
+              Text('Trong 30 ngày đó bạn có thể đăng nhập lại để huỷ yêu cầu. Số dư ví '
+                  '(320.000₫) cần được rút hoặc dùng hết trước khi xoá.',
+                  style: serif(12.5, color: T.redDeep, height: 1.45)),
+              const SizedBox(height: 12),
+              GestureDetector(
+                onTap: () => setState(() => confirmDelete = !confirmDelete),
+                behavior: HitTestBehavior.opaque,
+                child: Row(children: [
+                  Icon(confirmDelete ? PhosphorIconsDuotone.checkSquare : PhosphorIconsDuotone.square,
+                      size: 20, color: T.red),
+                  const SizedBox(width: 9),
+                  Expanded(child: Text('Tôi hiểu và muốn xoá tài khoản', style: serif(13, color: T.redDeep))),
+                ]),
+              ),
+            ]),
+          ),
+          const SizedBox(height: 14),
+          SecondaryButton('Gửi yêu cầu xoá tài khoản',
+              border: confirmDelete ? T.red : T.n400,
+              text: confirmDelete ? T.red : T.n500,
+              onTap: confirmDelete ? () => goRoot(context, 's02') : null),
+          const SizedBox(height: 16),
+          Center(child: Text('Cần trợ giúp? Gửi khiếu nại trước khi xoá.', style: serif(11.5, color: T.n600))),
+        ],
+      ),
+    );
+  }
+}

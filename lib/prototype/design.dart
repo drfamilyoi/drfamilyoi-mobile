@@ -1,4 +1,4 @@
-// An Dược prototype — Broadsheet design system (tokens, type, primitives).
+// DrFamilyOi prototype — Broadsheet design system (tokens, type, primitives).
 // ponytail: one file for the whole DS; split when a second app needs it.
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
@@ -657,9 +657,36 @@ class LabeledDivider extends StatelessWidget {
       );
 }
 
+/// Step dots for multi-step flows (đăng ký, onboarding).
+class StepDots extends StatelessWidget {
+  final int step; // 1-based
+  final int total;
+  const StepDots(this.step, this.total, {super.key});
+  @override
+  Widget build(BuildContext context) => Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          for (var i = 1; i <= total; i++)
+            Container(
+              width: i == step ? 20 : 6,
+              height: 6,
+              margin: const EdgeInsets.symmetric(horizontal: 3),
+              decoration: BoxDecoration(
+                color: i <= step ? T.green : T.n300,
+                borderRadius: BorderRadius.circular(3),
+              ),
+            ),
+        ],
+      );
+}
+
 // ---------------------------------------------------------------------------
 // Navigation helpers.
-void go(BuildContext context, String route) => Navigator.of(context).pushNamed(route);
+void go(BuildContext context, String route, [Object? args]) =>
+    Navigator.of(context).pushNamed(route, arguments: args);
+
+/// ponytail: one string arg is the whole prototype's state. Swap for a model when it isn't.
+String? routeArg(BuildContext context) => ModalRoute.of(context)?.settings.arguments as String?;
 void goRoot(BuildContext context, String route) =>
     Navigator.of(context).pushNamedAndRemoveUntil(route, (r) => false);
 void back(BuildContext context) => Navigator.of(context).maybePop();

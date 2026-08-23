@@ -103,7 +103,15 @@ class S14 extends StatelessWidget {
           _dose(context, '12:00', 'Insulin Mixtard', '10 UI · trước ăn trưa', state: 1),
           _dose(context, '19:00', 'Metformin 500mg', '1 viên · sau ăn tối', state: 2),
           _dose(context, '21:00', 'Atorvastatin 20mg', '1 viên · trước khi ngủ', state: 2),
-          const InkRule(top: 20, bottom: 12),
+          const InkRule(top: 20, bottom: 4),
+          HairlineRow(
+            leading: Icon(PhosphorIconsDuotone.heartbeat, size: 22, color: T.green),
+            title: 'Ghi chỉ số hôm nay',
+            subtitle: 'Huyết áp · đường huyết — chưa ghi hôm nay',
+            chevron: true,
+            onTap: () => go(context, 's40'),
+          ),
+          const SizedBox(height: 16),
           GestureDetector(
             onTap: () => go(context, 's17'),
             child: Row(children: [

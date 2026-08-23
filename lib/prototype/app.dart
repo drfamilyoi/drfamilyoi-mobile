@@ -1,4 +1,4 @@
-// An Dược prototype — route registry + app entry.
+// DrFamilyOi prototype — route registry + app entry.
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'design.dart';
@@ -10,8 +10,8 @@ import 'screens/screens_safety.dart';
 import 'screens/screens_ai.dart';
 import 'screens/screens_pharmacist.dart';
 import 'screens/screens_misc.dart';
+import 'screens/screens_extra.dart';
 
-// Screen 40 (Vitals) intentionally omitted per requirement.
 final Map<String, WidgetBuilder> kRoutes = {
   's01': (_) => const S01(),
   's02': (_) => const S02(),
@@ -55,7 +55,17 @@ final Map<String, WidgetBuilder> kRoutes = {
   's41': (_) => const S41(),
   's42': (_) => const S42(),
   's43': (_) => const S43(),
+  's40': (_) => const S40(),
   's44': (_) => const S44(),
+  's45': (_) => const S45(),
+  's46': (_) => const S46(),
+  's47': (_) => const S47(),
+  's48': (_) => const S48(),
+  's49': (_) => const S49(),
+  's50': (_) => const S50(),
+  's51': (_) => const S51(),
+  's52': (_) => const S52(),
+  's53': (_) => const S53(),
 };
 
 // Persistent tab shell: content swipes/slides, the bottom bar stays put.
@@ -102,12 +112,12 @@ class _TabShellState extends State<TabShell> {
   }
 }
 
-class AnDuocApp extends StatelessWidget {
-  const AnDuocApp({super.key});
+class DrFamilyOiApp extends StatelessWidget {
+  const DrFamilyOiApp({super.key});
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'An Dược',
+      title: 'DrFamilyOi',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         scaffoldBackgroundColor: T.ground,

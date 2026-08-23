@@ -42,7 +42,11 @@ class S18 extends StatelessWidget {
             children: [
               Row(children: [
                 Expanded(child: Text(title, style: serif(16, weight: FontWeight.w600))),
-                if (alerts > 0) Tag('$alerts cảnh báo', bg: T.redTint, fg: T.red),
+                if (alerts > 0) ...[Tag('$alerts cảnh báo', bg: T.redTint, fg: T.red), const SizedBox(width: 10)],
+                GestureDetector(
+                  onTap: () => go(c, 's19', 'edit'),
+                  child: Icon(PhosphorIconsDuotone.pencilSimple, size: 18, color: T.n600),
+                ),
               ]),
               const SizedBox(height: 4),
               Text(source, style: serif(12, color: T.n600)),
@@ -76,6 +80,7 @@ class S18 extends StatelessWidget {
           _rx(context, 'Đơn kháng sinh', 'Phòng khám An Khang · 03/08', 'Amoxicillin 500mg · Paracetamol', 1, () => go(context, 's23')),
           const SectionLabel('CÔNG CỤ'),
           HairlineRow(leading: Icon(PhosphorIconsDuotone.listChecks, size: 22, color: T.green), title: 'Tương tác đa thuốc', chevron: true, onTap: () => go(context, 's24')),
+          HairlineRow(leading: Icon(PhosphorIconsDuotone.clockCounterClockwise, size: 22, color: T.green), title: 'Nhật ký uống thuốc', subtitle: 'Liều đã uống / bỏ lỡ · UC-32', chevron: true, onTap: () => go(context, 's49')),
           HairlineRow(leading: Icon(PhosphorIconsDuotone.bellRinging, size: 22, color: T.green), title: 'Nhắc mua thêm thuốc', chevron: true, onTap: () => go(context, 's26')),
           HairlineRow(leading: Icon(PhosphorIconsDuotone.magnifyingGlass, size: 22, color: T.green), title: 'Tra cứu dược thư', chevron: true, onTap: () => go(context, 's36')),
         ],
@@ -95,6 +100,7 @@ class _S19State extends State<S19> {
   int doses = 2;
   @override
   Widget build(BuildContext context) {
+    final edit = routeArg(context) == 'edit';
     Widget stepBtn(IconData i, bool filled, VoidCallback onTap) => GestureDetector(
           onTap: onTap,
           child: Container(
@@ -109,7 +115,11 @@ class _S19State extends State<S19> {
           ),
         );
     return Screen(
-      masthead: Masthead(kicker: 'NHẬP TAY', title: 'Thêm thuốc', back: true, onBack: () => go(context, 's18')),
+      masthead: Masthead(
+          kicker: edit ? 'SỬA LỊCH · UC-30' : 'NHẬP TAY · UC-29',
+          title: edit ? 'Sửa lịch nhắc' : 'Thêm thuốc',
+          back: true,
+          onBack: () => go(context, 's18')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -143,7 +153,14 @@ class _S19State extends State<S19> {
           const ToggleRow(title: 'Nhắc trước 10 phút', value: true),
           const ToggleRow(title: 'Báo thức chạy offline', rationale: 'Vẫn kêu khi không có mạng.', value: true),
           const SizedBox(height: 24),
-          PrimaryButton('Lưu lịch nhắc', onTap: () => go(context, 's18')),
+          PrimaryButton(edit ? 'Lưu thay đổi' : 'Lưu lịch nhắc', onTap: () => go(context, 's18')),
+          if (edit) ...[
+            const SizedBox(height: 10),
+            SecondaryButton('Xoá lịch nhắc này', border: T.red, text: T.red, onTap: () => go(context, 's18')),
+            const SizedBox(height: 10),
+            Text('Xoá lịch nhắc không xoá nhật ký liều đã ghi trước đó (UC-31).',
+                style: serif(11.5, color: T.n600, height: 1.45)),
+          ],
         ],
       ),
     );

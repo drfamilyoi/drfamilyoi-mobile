@@ -30,11 +30,23 @@ class S28 extends StatelessWidget {
   Widget build(BuildContext context) {
     return Screen(
       tab: 's28',
-      masthead: const Masthead(kicker: 'TRỢ LÝ · DFOI-14', title: 'Trợ lý An Dược', trailing: 'GEMINI'),
+      masthead: const Masthead(kicker: 'TRỢ LÝ · UC-36', title: 'Trợ lý DrFamilyOi', trailing: 'GEMINI'),
       padding: const EdgeInsets.fromLTRB(T.pageH, 16, T.pageH, 16),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // UC-37 · lối vào lịch sử hội thoại.
+          GestureDetector(
+            onTap: () => go(context, 's50'),
+            behavior: HitTestBehavior.opaque,
+            child: Row(children: [
+              Icon(PhosphorIconsDuotone.clockCounterClockwise, size: 18, color: T.n700),
+              const SizedBox(width: 8),
+              Expanded(child: Text('Lịch sử trò chuyện · 12 phiên', style: serif(13, color: T.n700))),
+              Icon(PhosphorIconsDuotone.caretRight, size: 15, color: T.n500),
+            ]),
+          ),
+          const InkRule(top: 10, bottom: 14, color: T.n300),
           _incoming(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             microLabel('TRỢ LÝ', color: T.green, size: 9.5),
             const SizedBox(height: 6),
@@ -53,6 +65,18 @@ class S28 extends StatelessWidget {
             Wrap(spacing: 8, runSpacing: 8, children: [
               Chip2('Gặp dược sĩ', selected: true, onTap: () => go(context, 's31')),
               Chip2('Tra dược thư', onTap: () => go(context, 's36')),
+            ]),
+            const SizedBox(height: 10),
+            const InkRule(bottom: 8, color: T.n300),
+            // UC-38 · đánh giá câu trả lời của AI.
+            Row(children: [
+              Text('Câu trả lời có hữu ích?', style: serif(11.5, color: T.n600)),
+              const Spacer(),
+              Icon(PhosphorIconsDuotone.thumbsUp, size: 18, color: T.green),
+              const SizedBox(width: 14),
+              Icon(PhosphorIconsDuotone.thumbsDown, size: 18, color: T.n500),
+              const SizedBox(width: 14),
+              Icon(PhosphorIconsDuotone.copySimple, size: 18, color: T.n500),
             ]),
           ])),
           const SizedBox(height: 11),
