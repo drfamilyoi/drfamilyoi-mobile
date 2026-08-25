@@ -61,7 +61,7 @@ class S18 extends StatelessWidget {
   Widget build(BuildContext context) {
     return Screen(
       tab: 's18',
-      masthead: const Masthead(kicker: 'ĐƠN THUỐC · DFOI-09', title: 'Đơn thuốc của tôi', trailing: '2 đơn'),
+      masthead: const Masthead(kicker: 'THUỐC · UC-32', title: 'Đơn thuốc của tôi', trailing: '2 đơn'),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -69,7 +69,7 @@ class S18 extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _tile(context, PhosphorIconsDuotone.scan, 'Quét đơn thuốc', 'OCR · DFOI-10', filled: true, onTap: () => go(context, 's20')),
+                _tile(context, PhosphorIconsDuotone.scan, 'Quét đơn thuốc', 'OCR · UC-37', filled: true, onTap: () => go(context, 's20')),
                 const SizedBox(width: 12),
                 _tile(context, PhosphorIconsDuotone.plusCircle, 'Thêm thủ công', 'NHẬP TAY', filled: false, onTap: () => go(context, 's19')),
               ],
@@ -80,7 +80,7 @@ class S18 extends StatelessWidget {
           _rx(context, 'Đơn kháng sinh', 'Phòng khám An Khang · 03/08', 'Amoxicillin 500mg · Paracetamol', 1, () => go(context, 's23')),
           const SectionLabel('CÔNG CỤ'),
           HairlineRow(leading: Icon(PhosphorIconsDuotone.listChecks, size: 22, color: T.green), title: 'Tương tác đa thuốc', chevron: true, onTap: () => go(context, 's24')),
-          HairlineRow(leading: Icon(PhosphorIconsDuotone.clockCounterClockwise, size: 22, color: T.green), title: 'Nhật ký uống thuốc', subtitle: 'Liều đã uống / bỏ lỡ · UC-32', chevron: true, onTap: () => go(context, 's49')),
+          HairlineRow(leading: Icon(PhosphorIconsDuotone.clockCounterClockwise, size: 22, color: T.green), title: 'Nhật ký uống thuốc', subtitle: 'Liều đã uống / bỏ lỡ · UC-36', chevron: true, onTap: () => go(context, 's49')),
           HairlineRow(leading: Icon(PhosphorIconsDuotone.bellRinging, size: 22, color: T.green), title: 'Nhắc mua thêm thuốc', chevron: true, onTap: () => go(context, 's26')),
           HairlineRow(leading: Icon(PhosphorIconsDuotone.magnifyingGlass, size: 22, color: T.green), title: 'Tra cứu dược thư', chevron: true, onTap: () => go(context, 's36')),
         ],
@@ -116,7 +116,7 @@ class _S19State extends State<S19> {
         );
     return Screen(
       masthead: Masthead(
-          kicker: edit ? 'SỬA LỊCH · UC-30' : 'NHẬP TAY · UC-29',
+          kicker: edit ? 'SỬA LỊCH · UC-34' : 'NHẬP TAY · UC-33',
           title: edit ? 'Sửa lịch nhắc' : 'Thêm thuốc',
           back: true,
           onBack: () => go(context, 's18')),
@@ -158,7 +158,7 @@ class _S19State extends State<S19> {
             const SizedBox(height: 10),
             SecondaryButton('Xoá lịch nhắc này', border: T.red, text: T.red, onTap: () => go(context, 's18')),
             const SizedBox(height: 10),
-            Text('Xoá lịch nhắc không xoá nhật ký liều đã ghi trước đó (UC-31).',
+            Text('Xoá lịch nhắc không xoá nhật ký liều đã ghi trước đó (UC-35).',
                 style: serif(11.5, color: T.n600, height: 1.45)),
           ],
         ],
@@ -183,7 +183,7 @@ class S20 extends StatelessWidget {
               child: Row(children: [
                 GestureDetector(onTap: () => go(context, 's18'), child: Icon(PhosphorIconsDuotone.x, size: 24, color: T.ground)),
                 Expanded(child: Column(children: [
-                  microLabel('OCR CAPTURE · DFOI-10', color: T.greenMid3),
+                  microLabel('QUÉT ĐƠN · UC-37', color: T.greenMid3),
                   const SizedBox(height: 4),
                   Text('Quét đơn thuốc', style: serif(16, weight: FontWeight.w600, color: T.ground)),
                 ])),
@@ -263,7 +263,7 @@ class S21 extends StatelessWidget {
     }
 
     return Screen(
-      masthead: Masthead(kicker: 'AI PIPELINE · DFOI-10', title: 'AI đang xử lý', back: true, onBack: () => go(context, 's20')),
+      masthead: Masthead(kicker: 'OCR · UC-37', title: 'AI đang xử lý', back: true, onBack: () => go(context, 's20')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -332,7 +332,7 @@ class S22 extends StatelessWidget {
       return low ? bleed(context, row) : row;
     }
     return Screen(
-      masthead: Masthead(kicker: 'OCR REVIEW · DFOI-10', title: 'Xác nhận kết quả', back: true, onBack: () => go(context, 's20'), trailing: '94% KHỚP'),
+      masthead: Masthead(kicker: 'DUYỆT OCR · UC-37', title: 'Xác nhận kết quả', back: true, onBack: () => go(context, 's20'), trailing: '94% KHỚP'),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

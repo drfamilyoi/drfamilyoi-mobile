@@ -19,11 +19,11 @@ final Map<String, WidgetBuilder> kRoutes = {
   's04': (_) => const S04(),
   's05': (_) => const S05(),
   's06': (_) => const S06(),
-  's07': (_) => const TabShell(4),
+  's07': (_) => const TabShell(5),
   's08': (_) => const S08(),
   's09': (_) => const S09(),
   's10': (_) => const S10(),
-  's11': (_) => const TabShell(3),
+  's11': (_) => const TabShell(4),
   's12': (_) => const S12(),
   's13': (_) => const S13(),
   's14': (_) => const TabShell(0),
@@ -40,10 +40,10 @@ final Map<String, WidgetBuilder> kRoutes = {
   's25': (_) => const S25(),
   's26': (_) => const S26(),
   's27': (_) => const S27(),
-  's28': (_) => const TabShell(2),
+  's28': (_) => const TabShell(3),
   's29': (_) => const S29(),
   's30': (_) => const S30(),
-  's31': (_) => const S31(),
+  's31': (_) => const TabShell(2),
   's32': (_) => const S32(),
   's33': (_) => const S33(),
   's34': (_) => const S34(),
@@ -66,6 +66,8 @@ final Map<String, WidgetBuilder> kRoutes = {
   's51': (_) => const S51(),
   's52': (_) => const S52(),
   's53': (_) => const S53(),
+  's54': (_) => const S54(),
+  's55': (_) => const S55(),
 };
 
 // Persistent tab shell: content swipes/slides, the bottom bar stays put.
@@ -98,7 +100,7 @@ class _TabShellState extends State<TabShell> {
               onPageChanged: (i) => setState(() => _active = i),
               // ponytail: PageView drops a tab's scroll offset once it's 2 pages away.
               // Wrap children in AutomaticKeepAliveClientMixin if that starts to bite.
-              children: const [S14(), S18(), S28(), S11(), S07()],
+              children: const [S14(), S18(), S31(), S28(), S11(), S07()],
             ),
           ),
           BottomTabBar(

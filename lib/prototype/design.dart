@@ -171,6 +171,7 @@ class BottomTabBar extends StatelessWidget {
     final tabs = [
       (PhosphorIconsDuotone.house, 'Hôm nay'),
       (PhosphorIconsDuotone.pill, 'Thuốc'),
+      (PhosphorIconsDuotone.firstAidKit, 'Dược sĩ'),
       (PhosphorIconsDuotone.sparkle, 'Trợ lý'),
       (PhosphorIconsDuotone.usersThree, 'Gia đình'),
       (PhosphorIconsDuotone.userCircle, 'Tôi'),

@@ -30,12 +30,12 @@ class S28 extends StatelessWidget {
   Widget build(BuildContext context) {
     return Screen(
       tab: 's28',
-      masthead: const Masthead(kicker: 'TRỢ LÝ · UC-36', title: 'Trợ lý DrFamilyOi', trailing: 'GEMINI'),
+      masthead: const Masthead(kicker: 'TRỢ LÝ · UC-43', title: 'Trợ lý DrFamilyOi', trailing: 'GEMINI'),
       padding: const EdgeInsets.fromLTRB(T.pageH, 16, T.pageH, 16),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // UC-37 · lối vào lịch sử hội thoại.
+          // UC-44 · lối vào lịch sử hội thoại.
           GestureDetector(
             onTap: () => go(context, 's50'),
             behavior: HitTestBehavior.opaque,
@@ -68,10 +68,10 @@ class S28 extends StatelessWidget {
             ]),
             const SizedBox(height: 10),
             const InkRule(bottom: 8, color: T.n300),
-            // UC-38 · đánh giá câu trả lời của AI.
+            // UC-45 · đánh giá câu trả lời của AI.
             Row(children: [
-              Text('Câu trả lời có hữu ích?', style: serif(11.5, color: T.n600)),
-              const Spacer(),
+              Expanded(child: Text('Câu trả lời có hữu ích?', style: serif(11.5, color: T.n600))),
+              const SizedBox(width: 8),
               Icon(PhosphorIconsDuotone.thumbsUp, size: 18, color: T.green),
               const SizedBox(width: 14),
               Icon(PhosphorIconsDuotone.thumbsDown, size: 18, color: T.n500),
@@ -84,7 +84,7 @@ class S28 extends StatelessWidget {
             decoration: const BoxDecoration(border: Border(left: BorderSide(color: T.green, width: 3))),
             padding: const EdgeInsets.only(left: 10),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              microLabel('AGENT ACTION · DFOI-15', color: T.green, size: 9.5),
+              microLabel('TÁC VỤ TRỢ LÝ · UC-41', color: T.green, size: 9.5),
               const SizedBox(height: 6),
               Text('Em đã soạn lịch nhắc: Metformin 500mg · 20:00 · hằng ngày.', style: serif(14, height: 1.5)),
               const SizedBox(height: 8),
@@ -121,7 +121,7 @@ class S29 extends StatelessWidget {
     final heights = <double>[26, 44, 68, 104, 82, 50, 92, 60, 104, 74, 40, 30];
     final ramp = [T.greenMid3, T.greenMid2, T.greenMid, T.green];
     return Screen(
-      masthead: Masthead(kicker: 'SPEECH TO TEXT · TIẾNG VIỆT', title: 'Nói với trợ lý', back: true, onBack: () => go(context, 's28')),
+      masthead: Masthead(kicker: 'GIỌNG NÓI · UC-43', title: 'Nói với trợ lý', back: true, onBack: () => go(context, 's28')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -181,7 +181,7 @@ class S30 extends StatelessWidget {
           ]),
         );
     return Screen(
-      masthead: Masthead(kicker: 'AGENT CRUD · DFOI-15', title: 'AI tạo lịch nhắc', back: true, onBack: () => go(context, 's28')),
+      masthead: Masthead(kicker: 'TRỢ LÝ · UC-41', title: 'AI tạo lịch nhắc', back: true, onBack: () => go(context, 's28')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

@@ -38,7 +38,7 @@ class S01 extends StatelessWidget {
                   children: [
                     Icon(PhosphorIconsDuotone.circleNotch, size: 17, color: T.green),
                     const SizedBox(width: 10),
-                    Text('Đang khởi tạo phiên Supabase Auth…', style: serif(12.5, color: T.n700)),
+                    Expanded(child: Text('Đang khởi tạo phiên Supabase Auth…', style: serif(12.5, color: T.n700))),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -65,7 +65,7 @@ class S02 extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Screen(
-      masthead: const Masthead(kicker: 'AUTHENTICATION · UC-02', title: 'Đăng nhập'),
+      masthead: const Masthead(kicker: 'AUTHENTICATION · UC-05', title: 'Đăng nhập'),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -95,7 +95,7 @@ class S02 extends StatelessWidget {
           const SizedBox(height: 22),
           const LabeledDivider('hoặc'),
           const SizedBox(height: 20),
-          // UC-08 · Login with Google.
+          // UC-06 · Login with Google.
           SecondaryButton('Tiếp tục với Google', onTap: () => goRoot(context, 's14')),
           const SizedBox(height: 28),
           Center(
@@ -115,7 +115,7 @@ class S02 extends StatelessWidget {
   }
 }
 
-// 03 · Xác thực OTP (UC-06). arg 'reset' → nhánh quên mật khẩu.
+// 03 · Xác thực OTP (UC-04). arg 'reset' → nhánh quên mật khẩu.
 class S03 extends StatelessWidget {
   const S03({super.key});
   @override
@@ -139,7 +139,7 @@ class S03 extends StatelessWidget {
         );
     return Screen(
       masthead: Masthead(
-          kicker: reset ? 'OTP · UC-09' : 'ĐĂNG KÝ · BƯỚC 2/5',
+          kicker: reset ? 'OTP · UC-07' : 'ĐĂNG KÝ · BƯỚC 2/5',
           title: 'Xác thực OTP',
           back: true,
           onBack: () => go(context, reset ? 's04' : 's05')),
@@ -170,13 +170,13 @@ class S03 extends StatelessWidget {
   }
 }
 
-// 04 · Quên mật khẩu (UC-09).
+// 04 · Quên mật khẩu (UC-07).
 class S04 extends StatelessWidget {
   const S04({super.key});
   @override
   Widget build(BuildContext context) {
     return Screen(
-      masthead: Masthead(kicker: 'RESET · UC-09', title: 'Quên mật khẩu', back: true, onBack: () => go(context, 's02')),
+      masthead: Masthead(kicker: 'RESET · UC-07', title: 'Quên mật khẩu', back: true, onBack: () => go(context, 's02')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -200,7 +200,7 @@ class S04 extends StatelessWidget {
   }
 }
 
-// 05 · Đăng ký · số điện thoại (UC-03, bước 1/5).
+// 05 · Đăng ký · số điện thoại (UC-02, bước 1/5).
 class S05 extends StatelessWidget {
   const S05({super.key});
   @override
@@ -268,7 +268,7 @@ class S06 extends StatelessWidget {
   }
 }
 
-// 45 · Mật khẩu — dùng chung cho tạo (UC-03), đặt lại (UC-09), đổi (UC-10).
+// 45 · Mật khẩu — dùng chung cho tạo (UC-02), đặt lại (UC-07), đổi (UC-08).
 class S45 extends StatelessWidget {
   const S45({super.key});
   @override
@@ -276,7 +276,7 @@ class S45 extends StatelessWidget {
     final mode = routeArg(context); // null = đăng ký, 'reset', 'change'
     final reset = mode == 'reset';
     final change = mode == 'change';
-    final kicker = change ? 'BẢO MẬT · UC-10' : (reset ? 'RESET · UC-09' : 'ĐĂNG KÝ · BƯỚC 3/5');
+    final kicker = change ? 'BẢO MẬT · UC-08' : (reset ? 'RESET · UC-07' : 'ĐĂNG KÝ · BƯỚC 3/5');
     final title = change ? 'Đổi mật khẩu' : (reset ? 'Đặt lại mật khẩu' : 'Tạo mật khẩu');
     return Screen(
       masthead: Masthead(
@@ -330,7 +330,7 @@ class S45 extends StatelessWidget {
       );
 }
 
-// 46 · Thông tin cá nhân (UC-03) — users.full_name, health_profiles.date_of_birth/gender.
+// 46 · Thông tin cá nhân (UC-02) — users.full_name, health_profiles.date_of_birth/gender.
 class S46 extends StatefulWidget {
   const S46({super.key});
   @override
@@ -368,7 +368,7 @@ class _S46State extends State<S46> {
   }
 }
 
-// 47 · Điều khoản & quyền riêng tư (UC-03 bước cuối, UC-05).
+// 47 · Điều khoản & quyền riêng tư (UC-02 bước cuối, UC-03).
 class S47 extends StatefulWidget {
   const S47({super.key});
   @override

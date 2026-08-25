@@ -10,7 +10,7 @@ class S23 extends StatelessWidget {
   Widget build(BuildContext context) {
     return Screen(
       masthead: Masthead(
-        kicker: 'CONFLICT ALERT · RAG AI · DFOI-11',
+        kicker: 'CẢNH BÁO · RAG AI · UC-46',
         title: 'Xung đột với tiền sử dị ứng',
         back: true,
         onBack: () => go(context, 's22'),
@@ -102,7 +102,7 @@ class S24 extends StatelessWidget {
           ),
         );
     return Screen(
-      masthead: Masthead(kicker: 'INTERACTIONS · DFOI-33', title: 'Tương tác đa thuốc', back: true, onBack: () => go(context, 's18'), trailing: '5 THUỐC'),
+      masthead: Masthead(kicker: 'TƯƠNG TÁC · UC-46', title: 'Tương tác đa thuốc', back: true, onBack: () => go(context, 's18'), trailing: '5 THUỐC'),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -156,7 +156,7 @@ class S25 extends StatelessWidget {
             children: [
               const StatusBar(dark: true, airplane: true),
               const Spacer(flex: 2),
-              microLabel('OFFLINE ALARM · DFOI-12', color: T.greenMid3),
+              microLabel('BÁO THỨC OFFLINE · UC-38', color: T.greenMid3),
               const SizedBox(height: 20),
               Text('19:00', style: serif(64, weight: FontWeight.w600, height: 0.9, spacing: -2, color: T.ground)),
               const SizedBox(height: 20),
@@ -174,7 +174,7 @@ class S25 extends StatelessWidget {
               const SizedBox(height: 12),
               SecondaryButton('Nhắc lại sau 10 phút', border: const Color(0x55FFFFFF), text: T.ground, onTap: () => go(context, 's14')),
               const SizedBox(height: 16),
-              Text('Người nhà sẽ được báo nếu bạn không uống sau 30 phút.', style: serif(11.5, color: T.greenMid3, height: 1.45)),
+              Text('Chủ nhóm gia đình sẽ được báo nếu bạn không xác nhận sau 30 phút.', style: serif(11.5, color: T.greenMid3, height: 1.45)),
               const SizedBox(height: 12),
               const GestureIndicator(light: true),
             ],
@@ -211,7 +211,7 @@ class S26 extends StatelessWidget {
           ),
         );
     return Screen(
-      masthead: Masthead(kicker: 'REFILL · DFOI-34', title: 'Nhắc mua thêm thuốc', back: true, onBack: () => go(context, 's18')),
+      masthead: Masthead(kicker: 'NHẮC MUA THÊM · UC-40', title: 'Nhắc mua thêm thuốc', back: true, onBack: () => go(context, 's18')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -255,7 +255,7 @@ class S27 extends StatelessWidget {
           ),
         );
     return Screen(
-      masthead: Masthead(kicker: 'AI EXPLAINER · DFOI-30', title: 'AI giải thích đơn', back: true, onBack: () => go(context, 's18')),
+      masthead: Masthead(kicker: 'GIẢI THÍCH ĐƠN · UC-43', title: 'AI giải thích đơn', back: true, onBack: () => go(context, 's18')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

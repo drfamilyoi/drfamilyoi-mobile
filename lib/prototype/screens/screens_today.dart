@@ -78,7 +78,7 @@ class S14 extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(children: [
-                    Expanded(child: microLabel('CONFLICT ALERT · DFOI-11', color: T.red)),
+                    Expanded(child: microLabel('CẢNH BÁO XUNG ĐỘT · UC-46', color: T.red)),
                     Icon(PhosphorIconsDuotone.arrowRight, size: 18, color: T.red),
                   ]),
                   const SizedBox(height: 6),
@@ -119,7 +119,7 @@ class S14 extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    microLabel('DAILY TIP · DFOI-31', color: T.green),
+                    microLabel('MẸO HÔM NAY · UC-42', color: T.green),
                     const SizedBox(height: 6),
                     Text('Uống Metformin cùng bữa ăn để giảm khó chịu dạ dày',
                         style: serif(17, weight: FontWeight.w600, height: 1.2)),
@@ -175,7 +175,7 @@ class S15 extends StatelessWidget {
                   const SizedBox(height: 20),
                   Center(child: Container(width: 56, height: 56, decoration: const BoxDecoration(color: T.green, shape: BoxShape.circle), child: Icon(PhosphorIconsDuotone.checkCircle, size: 32, color: T.ground))),
                   const SizedBox(height: 16),
-                  Center(child: microLabel('DOSE LOGGED · DFOI-06', color: T.green)),
+                  Center(child: microLabel('ĐÃ GHI NHẬN LIỀU · UC-36', color: T.green)),
                   const SizedBox(height: 8),
                   Center(child: Text('Đã ghi nhận liều Insulin Mixtard', textAlign: TextAlign.center, style: serif(24, weight: FontWeight.w600, height: 1.2))),
                   const SizedBox(height: 20),
@@ -184,7 +184,7 @@ class S15 extends StatelessWidget {
                   _row('Ghi nhận lúc', '12:04 · đúng giờ', color: T.green),
                   _row('Đồng bộ', 'Đã lưu offline · chờ sync', color: T.n700),
                   const SizedBox(height: 12),
-                  Text('Người nhà sẽ thấy cập nhật này trong vài giây (DFOI-13).', style: serif(12, color: T.n600, height: 1.45)),
+                  Text('Chủ nhóm gia đình sẽ thấy cập nhật này trong vài giây (UC-26).', style: serif(12, color: T.n600, height: 1.45)),
                   const SizedBox(height: 20),
                   PrimaryButton('Xong', onTap: () => go(context, 's14')),
                   const SizedBox(height: 6),
@@ -199,7 +199,7 @@ class S15 extends StatelessWidget {
   }
 }
 
-// 16 · Chế độ Người nhà (Caregiver mode). Tab: Hôm nay.
+// 16 · Tổng quan nhóm gia đình (UC-26 lịch thuốc gộp, UC-27 tuân thủ, UC-39 cảnh báo bỏ liều). Tab: Hôm nay.
 class S16 extends StatelessWidget {
   const S16({super.key});
   @override
@@ -219,11 +219,11 @@ class S16 extends StatelessWidget {
     final colors = [T.green, T.green, T.red, T.green, T.green, T.green, T.greenMid2];
     return Screen(
       tab: 's14',
-      masthead: const Masthead(kicker: 'CAREGIVER · DFOI-06', title: 'Chế độ Người nhà'),
+      masthead: const Masthead(kicker: 'NHÓM · UC-26/27', title: 'Tổng quan nhóm'),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Segmented(const ['Tôi là bệnh nhân', 'Người nhà'], selected: 1, onTap: (i) { if (i == 0) goRoot(context, 's14'); }),
+          Segmented(const ['Của tôi', 'Nhóm gia đình'], selected: 1, onTap: (i) { if (i == 0) goRoot(context, 's14'); }),
           const SizedBox(height: 16),
           GestureDetector(
             onTap: () {},
@@ -258,14 +258,14 @@ class S16 extends StatelessWidget {
                 children: [
                   microLabel('PUSH FCM · 12:34', color: T.red),
                   const SizedBox(height: 6),
-                  Text('Mẹ chưa uống Insulin Mixtard — trễ 34 phút.', style: serif(13.5, color: T.redDeep, height: 1.45)),
+                  Text('Thành viên chưa xác nhận Insulin Mixtard — trễ 34 phút.', style: serif(13.5, color: T.redDeep, height: 1.45)),
                 ],
               ),
             ),
           ),
           const SectionLabel('TUÂN THỦ 7 NGÀY'),
           SizedBox(
-            height: 74,
+            height: 84,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -288,7 +288,7 @@ class S16 extends StatelessWidget {
           dose('12:00', 'Insulin Mixtard', 'Bỏ liều', T.red),
           dose('19:00', 'Metformin 500mg', 'Chưa đến', T.n500),
           const SizedBox(height: 20),
-          SecondaryButton('Gọi nhắc mẹ', onTap: () => go(context, 's33')),
+          SecondaryButton('Xem tuân thủ chi tiết', onTap: () => go(context, 's13')),
         ],
       ),
     );
@@ -301,7 +301,7 @@ class S17 extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Screen(
-      masthead: Masthead(kicker: 'DAILY TIP · DFOI-31', title: 'Mẹo hôm nay', back: true, onBack: () => go(context, 's14')),
+      masthead: Masthead(kicker: 'MẸO HÔM NAY · UC-42', title: 'Mẹo hôm nay', back: true, onBack: () => go(context, 's14')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
