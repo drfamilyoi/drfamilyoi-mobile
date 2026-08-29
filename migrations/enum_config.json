@@ -1,9 +1,9 @@
 {
-  "_example_users.role": {
+  "users.role": {
     "name": "UserRole",
     "values": [
-      "PATIENT",
-      "CAREGIVER",
+      "FAMILY_MEMBER",
+      "FAMILY_HOST",
       "PHARMACIST",
       "ADMIN"
     ]
