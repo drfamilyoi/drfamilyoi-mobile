@@ -12,7 +12,7 @@ import 'dart:io';
 /// {
 ///   "users.role": {
 ///     "name": "UserRole",
-///     "values": ["PATIENT", "CAREGIVER", "PHARMACIST", "ADMIN"]
+///     "values": ["FAMILY_MEMBER", "FAMILY_HOST", "PHARMACIST", "ADMIN"]
 ///   },
 ///   "medication_plans.status": {
 ///     "name": "MedicationPlanStatus",
