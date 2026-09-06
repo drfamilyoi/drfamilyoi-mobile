@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'design.dart';
+import '../features/auth/auth_screens.dart';
 import 'screens/screens_auth.dart';
 import 'screens/screens_profile.dart';
 import 'screens/screens_today.dart';

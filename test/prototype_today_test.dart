@@ -2,7 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_today.dart';
-import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_auth.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/auth/auth_screens.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_rx.dart';
 
 void main() {

@@ -1,0 +1,72 @@
+// The bits of auth with actual branching. Everything else is a call to Supabase.
+import 'package:flutter_test/flutter_test.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/auth/auth_service.dart';
+
+void main() {
+  group('normalizePhone', () {
+    test('accepts every shape a Vietnamese user types', () {
+      for (final input in [
+        '0912345678',
+        '912345678',
+        '84912345678',
+        '+84912345678',
+        '+84 912 345 678',
+        '0912.345.678',
+        '(84) 912-345-678',
+      ]) {
+        expect(normalizePhone(input), '+84912345678', reason: input);
+      }
+    });
+
+    test('does not eat a leading 8 that is part of the number', () {
+      // 0812345678 is a real prefix; stripping "84" would corrupt it.
+      expect(normalizePhone('0812345678'), '+84812345678');
+    });
+  });
+
+  group('validatePassword', () {
+    test('accepts a password meeting all four on-screen rules', () {
+      expect(validatePassword('Thuoc2024'), isNull);
+    });
+
+    test('rejects each rule violation with its own message', () {
+      expect(validatePassword(''), contains('nhập mật khẩu'));
+      expect(validatePassword('Ab1'), contains('8 ký tự'));
+      expect(validatePassword('thuoc2024'), contains('chữ hoa'));
+      expect(validatePassword('ThuocThuoc'), contains('chữ số'));
+    });
+
+    test('the rule helpers agree with the validator', () {
+      const good = 'Thuoc2024';
+      expect(hasMinLength(good) && hasBothCases(good) && hasDigit(good), isTrue);
+      expect(hasDigit('ThuocThuoc'), isFalse);
+      expect(hasBothCases('thuoc2024'), isFalse);
+    });
+  });
+
+  group('validateEmail', () {
+    test('accepts ordinary addresses', () {
+      for (final e in ['a@b.co', 'ban.lan+rx@drfamilyoi.com', 'x@sub.domain.vn']) {
+        expect(validateEmail(e), isNull, reason: e);
+      }
+    });
+
+    test('rejects malformed ones', () {
+      for (final e in ['', 'nope', 'a@b', 'a@@b.co', '@b.co']) {
+        expect(validateEmail(e), isNotNull, reason: e);
+      }
+    });
+  });
+
+  test('signUpDraft.clear wipes the password after account creation', () {
+    signUpDraft
+      ..email = 'a@b.co'
+      ..password = 'Thuoc2024'
+      ..fullName = 'Lan'
+      ..acceptedTerms = true;
+    signUpDraft.clear();
+    expect(signUpDraft.password, isEmpty);
+    expect(signUpDraft.email, isEmpty);
+    expect(signUpDraft.acceptedTerms, isFalse);
+  });
+}

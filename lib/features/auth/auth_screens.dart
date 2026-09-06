@@ -1,0 +1,958 @@
+// Group A — live auth screens. These replace the mockup versions of S01–S05 and
+// S45–S47; S06 (permissions) and S48 (onboarding) stay in prototype/screens_auth.
+//
+// Route names are unchanged on purpose: the 55-entry registry and every
+// go(context, 'sNN') call elsewhere keeps working untouched.
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:pinput/pinput.dart';
+
+import '../../prototype/design.dart';
+import 'auth_service.dart';
+
+// ---------------------------------------------------------------------------
+// Shared bits.
+
+/// UnderlineField's twin that can actually be typed into. Same ink, same rules:
+/// 1.5px ink underline when focused, 1px n400 when idle, red when errored.
+class LiveField extends StatefulWidget {
+  final String label;
+  final String hint;
+  final TextEditingController controller;
+  final bool obscure;
+  final TextInputType? keyboard;
+  final Widget? prefix;
+  final String? error;
+  final bool autofocus;
+  final VoidCallback? onTap;
+  final bool readOnly;
+  final List<TextInputFormatter>? formatters;
+  const LiveField(
+    this.label,
+    this.hint, {
+    super.key,
+    required this.controller,
+    this.obscure = false,
+    this.keyboard,
+    this.prefix,
+    this.error,
+    this.autofocus = false,
+    this.onTap,
+    this.readOnly = false,
+    this.formatters,
+  });
+
+  @override
+  State<LiveField> createState() => _LiveFieldState();
+}
+
+class _LiveFieldState extends State<LiveField> {
+  final _focus = FocusNode();
+  late bool _hidden = widget.obscure;
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bad = widget.error != null;
+    final active = _focus.hasFocus;
+    final line = bad ? T.red : (active ? T.ink : T.n400);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        microLabel(widget.label, color: bad ? T.red : T.n600, size: 10),
+        const SizedBox(height: 8),
+        Container(
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: line, width: active || bad ? 1.5 : 1)),
+          ),
+          child: Row(
+            children: [
+              if (widget.prefix != null) ...[widget.prefix!, const SizedBox(width: 8)],
+              Expanded(
+                child: TextField(
+                  controller: widget.controller,
+                  focusNode: _focus,
+                  obscureText: _hidden,
+                  keyboardType: widget.keyboard,
+                  autofocus: widget.autofocus,
+                  readOnly: widget.readOnly,
+                  onTap: widget.onTap,
+                  inputFormatters: widget.formatters,
+                  style: serif(16, color: T.ink),
+                  cursorColor: T.green,
+                  cursorWidth: 1.5,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    border: InputBorder.none,
+                    contentPadding: const EdgeInsets.only(bottom: 8),
+                    hintText: widget.hint,
+                    hintStyle: serif(16, color: T.n400),
+                  ),
+                ),
+              ),
+              if (widget.obscure)
+                GestureDetector(
+                  onTap: () => setState(() => _hidden = !_hidden),
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 8, bottom: 8),
+                    child: Icon(_hidden ? PhosphorIconsDuotone.eye : PhosphorIconsDuotone.eyeSlash,
+                        size: 20, color: T.n500),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (bad) ...[
+          const SizedBox(height: 7),
+          Text(widget.error!, style: serif(12, color: T.red, height: 1.35)),
+        ],
+      ],
+    );
+  }
+}
+
+/// Inline failure banner. Sits above the submit button, never a toast — a
+/// message that disappears is no use to someone re-reading what they typed.
+class ErrorNote extends StatelessWidget {
+  final String? message;
+  const ErrorNote(this.message, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    if (message == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Panel(
+        bg: T.redTint,
+        border: T.red,
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(PhosphorIconsDuotone.warningCircle, size: 18, color: T.red),
+          const SizedBox(width: 9),
+          Expanded(child: Text(message!, style: serif(13, color: T.n800, height: 1.45))),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Busy/error plumbing shared by the six live forms.
+// W, not T: T is the design system's colour palette and a type parameter
+// named T would shadow it inside every method here.
+mixin AuthForm<W extends StatefulWidget> on State<W> {
+  bool busy = false;
+  String? error;
+
+  /// Runs [action], parking the screen in a busy state and turning whatever it
+  /// throws into Vietnamese under the button.
+  Future<void> run(Future<void> Function() action) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await action();
+    } catch (e) {
+      if (mounted) setState(() => error = authErrorText(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Widget submitButton(String label, VoidCallback onTap) => PrimaryButton(
+        busy ? 'Đang xử lý…' : label,
+        color: busy ? T.n400 : T.green,
+        onTap: busy ? null : onTap,
+      );
+}
+
+// ---------------------------------------------------------------------------
+// 01 · Khởi động (Splash) — now a real auth gate.
+
+class S01 extends StatefulWidget {
+  const S01({super.key});
+  @override
+  State<S01> createState() => _S01State();
+}
+
+class _S01State extends State<S01> {
+  // Held so it can be cancelled: without this the gate fires into a disposed
+  // tree if the user taps through first.
+  Timer? _gate;
+
+  @override
+  void initState() {
+    super.initState();
+    // Long enough to read the wordmark, short enough not to annoy.
+    _gate = Timer(const Duration(milliseconds: 900), _decide);
+  }
+
+  @override
+  void dispose() {
+    _gate?.cancel();
+    super.dispose();
+  }
+
+  void _decide() {
+    if (!mounted) return;
+    // Unconfigured (no --dart-define) keeps the standalone tap-through alive.
+    if (!supabaseReady) return;
+    goRoot(context, isSignedIn ? 's14' : 's48');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: T.ground,
+      body: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => go(context, 's48'),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 34),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                    height: 5,
+                    width: 64,
+                    color: T.ink,
+                    margin: const EdgeInsets.only(top: 24, bottom: 40)),
+                const Spacer(flex: 2),
+                microLabel('MEDICATION ADHERENCE · TELEHEALTH', color: T.green),
+                const SizedBox(height: 20),
+                Text('Dr\nFamilyOi',
+                    style: serif(52, weight: FontWeight.w600, height: 0.96, spacing: -1.6)),
+                const SizedBox(height: 20),
+                Container(height: 1, width: 60, color: T.ink),
+                const SizedBox(height: 16),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 250),
+                  child: Text(
+                      'Nhắc thuốc đúng giờ, cảnh báo an toàn và tư vấn dược sĩ — cho cả gia đình.',
+                      style: serif(15, color: T.n800, height: 1.5)),
+                ),
+                const Spacer(flex: 3),
+                Row(
+                  children: [
+                    Icon(PhosphorIconsDuotone.circleNotch, size: 17, color: T.green),
+                    const SizedBox(width: 10),
+                    Expanded(
+                        child: Text(
+                            supabaseReady
+                                ? 'Đang khôi phục phiên đăng nhập…'
+                                : 'Chế độ prototype · chưa kết nối Supabase',
+                            style: serif(12.5, color: T.n700))),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Stack(children: [
+                  Container(height: 2, color: T.n300),
+                  FractionallySizedBox(
+                      widthFactor: 0.64, child: Container(height: 2, color: T.green)),
+                ]),
+                const SizedBox(height: 12),
+                Text('v1.0 · Chạm để tiếp tục', style: serif(11.5, color: T.n600)),
+                const SizedBox(height: 20),
+                const GestureIndicator(),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 02 · Đăng nhập (UC-05 email/mật khẩu, UC-06 Google).
+
+class S02 extends StatefulWidget {
+  const S02({super.key});
+  @override
+  State<S02> createState() => _S02State();
+}
+
+class _S02State extends State<S02> with AuthForm {
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  String? _emailError;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  void _signIn() {
+    final bad = validateEmail(_email.text);
+    setState(() => _emailError = bad);
+    if (bad != null) return;
+    if (_password.text.isEmpty) {
+      setState(() => error = 'Vui lòng nhập mật khẩu.');
+      return;
+    }
+    if (!supabaseReady) return goRoot(context, 's14');
+    run(() async {
+      await signIn(_email.text, _password.text);
+      if (mounted) goRoot(context, 's14');
+    });
+  }
+
+  void _google() {
+    if (!supabaseReady) return goRoot(context, 's14');
+    run(() async {
+      if (await signInWithGoogle() && mounted) goRoot(context, 's14');
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Screen(
+      masthead: const Masthead(kicker: 'AUTHENTICATION · UC-05', title: 'Đăng nhập'),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Đăng nhập bằng email đã đăng ký.', style: serif(14, color: T.n800, height: 1.5)),
+          const SizedBox(height: 24),
+          LiveField('Email', 'ban@email.com',
+              controller: _email,
+              keyboard: TextInputType.emailAddress,
+              error: _emailError,
+              autofocus: true),
+          const SizedBox(height: 20),
+          LiveField('Mật khẩu', '••••••••', controller: _password, obscure: true),
+          const SizedBox(height: 16),
+          // ponytail: no "ghi nhớ đăng nhập" toggle — supabase_flutter persists the
+          // session either way. Honouring an unchecked box means swapping the auth
+          // local storage; add it when someone actually asks for shared devices.
+          Align(
+            alignment: Alignment.centerRight,
+            child: GestureDetector(
+              onTap: () => go(context, 's04'),
+              child: Text('Quên mật khẩu?',
+                  style: serif(13, color: T.ink, decoration: TextDecoration.underline)),
+            ),
+          ),
+          const SizedBox(height: 24),
+          ErrorNote(error),
+          submitButton('Đăng nhập', _signIn),
+          const SizedBox(height: 22),
+          const LabeledDivider('hoặc'),
+          const SizedBox(height: 20),
+          SecondaryButton('Tiếp tục với Google', onTap: busy ? null : _google),
+          const SizedBox(height: 28),
+          Center(
+            child: GestureDetector(
+              onTap: () => go(context, 's05'),
+              child: RichText(
+                text: TextSpan(style: serif(13, color: T.n700), children: [
+                  const TextSpan(text: 'Chưa có tài khoản? '),
+                  TextSpan(text: 'Đăng ký ngay',
+                      style: serif(13, weight: FontWeight.w600, color: T.green)),
+                ]),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 03 · Xác thực OTP (UC-07) — the 6-digit code emailed by the reset flow.
+// Reached with the email as route arg; this is the only path that uses it now
+// that sign-up is email/password.
+
+class S03 extends StatefulWidget {
+  const S03({super.key});
+  @override
+  State<S03> createState() => _S03State();
+}
+
+class _S03State extends State<S03> with AuthForm {
+  final _otp = TextEditingController();
+
+  @override
+  void dispose() {
+    _otp.dispose();
+    super.dispose();
+  }
+
+  void _verify(String email) {
+    if (_otp.text.length < 6) {
+      setState(() => error = 'Nhập đủ 6 chữ số.');
+      return;
+    }
+    if (!supabaseReady) return go(context, 's45', 'reset');
+    run(() async {
+      await verifyRecoveryOtp(email, _otp.text);
+      if (mounted) go(context, 's45', 'reset');
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final email = routeArg(context) ?? '';
+    final theme = PinTheme(
+      width: 48,
+      height: 56,
+      textStyle: serif(24, weight: FontWeight.w600),
+      decoration: BoxDecoration(
+        border: Border.all(color: T.n300, width: 1),
+        borderRadius: BorderRadius.circular(2),
+      ),
+    );
+    return Screen(
+      masthead: Masthead(
+          kicker: 'OTP · UC-07',
+          title: 'Xác thực OTP',
+          back: true,
+          onBack: () => go(context, 's04')),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Nhập mã 6 số vừa gửi tới $email', style: serif(14, color: T.n800, height: 1.5)),
+          const SizedBox(height: 24),
+          Pinput(
+            length: 6,
+            controller: _otp,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            defaultPinTheme: theme,
+            focusedPinTheme: theme.copyWith(
+              decoration: BoxDecoration(
+                color: T.greenTint,
+                border: Border.all(color: T.green, width: 1.5),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            submittedPinTheme: theme.copyWith(
+              decoration: BoxDecoration(
+                border: Border.all(color: T.ink, width: 1.5),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            onCompleted: (_) => _verify(email),
+          ),
+          const SizedBox(height: 20),
+          Center(
+            child: GestureDetector(
+              onTap: busy ? null : () => run(() => sendPasswordReset(email)),
+              child: Text('Gửi lại mã',
+                  style: serif(13, color: T.ink, decoration: TextDecoration.underline)),
+            ),
+          ),
+          const SizedBox(height: 28),
+          ErrorNote(error),
+          submitButton('Xác thực', () => _verify(email)),
+          const SizedBox(height: 20),
+          const InkRule(bottom: 12, color: T.n300),
+          Row(children: [
+            Icon(PhosphorIconsDuotone.shieldCheck, size: 18, color: T.green),
+            const SizedBox(width: 8),
+            Expanded(
+                child: Text('Mã bảo mật hết hạn sau 60 phút. Không chia sẻ với bất kỳ ai.',
+                    style: serif(11.5, color: T.n600, height: 1.45))),
+          ]),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 04 · Quên mật khẩu (UC-07).
+
+class S04 extends StatefulWidget {
+  const S04({super.key});
+  @override
+  State<S04> createState() => _S04State();
+}
+
+class _S04State extends State<S04> with AuthForm {
+  final _email = TextEditingController();
+  String? _emailError;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  void _send() {
+    final bad = validateEmail(_email.text);
+    setState(() => _emailError = bad);
+    if (bad != null) return;
+    final email = _email.text.trim();
+    if (!supabaseReady) return go(context, 's03', email);
+    run(() async {
+      await sendPasswordReset(email);
+      if (mounted) go(context, 's03', email);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Screen(
+      masthead: Masthead(
+          kicker: 'RESET · UC-07',
+          title: 'Quên mật khẩu',
+          back: true,
+          onBack: () => go(context, 's02')),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Nhập email đã đăng ký để nhận mã đặt lại mật khẩu.',
+              style: serif(14, color: T.n800, height: 1.5)),
+          const SizedBox(height: 24),
+          LiveField('Email', 'ban@email.com',
+              controller: _email,
+              keyboard: TextInputType.emailAddress,
+              error: _emailError,
+              autofocus: true),
+          const SizedBox(height: 24),
+          ErrorNote(error),
+          submitButton('Gửi mã', _send),
+          const SizedBox(height: 20),
+          Panel(
+            bg: T.greenTint,
+            border: T.green,
+            child: Text('Mã gồm 6 chữ số và có hiệu lực trong 60 phút. Kiểm tra hộp thư của bạn.',
+                style: serif(13.5, color: T.n800, height: 1.5)),
+          ),
+          const SizedBox(height: 40),
+          SecondaryButton('Quay lại đăng nhập', onTap: () => go(context, 's02')),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 05 · Đăng ký · email (UC-02, bước 1/4).
+// Four steps now, not five: OTP left the chain when identity became email.
+
+class S05 extends StatefulWidget {
+  const S05({super.key});
+  @override
+  State<S05> createState() => _S05State();
+}
+
+class _S05State extends State<S05> with AuthForm {
+  final _email = TextEditingController(text: signUpDraft.email);
+  String? _emailError;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  void _next() {
+    final bad = validateEmail(_email.text);
+    setState(() => _emailError = bad);
+    if (bad != null) return;
+    signUpDraft.email = _email.text.trim();
+    go(context, 's45');
+  }
+
+  void _google() {
+    if (!supabaseReady) return go(context, 's46');
+    run(() async {
+      if (await signInWithGoogle() && mounted) goRoot(context, 's06');
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Screen(
+      masthead: Masthead(
+          kicker: 'ĐĂNG KÝ · BƯỚC 1/4',
+          title: 'Email',
+          back: true,
+          onBack: () => go(context, 's02')),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Email là tên đăng nhập của bạn. Số điện thoại có thể thêm sau trong Hồ sơ.',
+              style: serif(14, color: T.n800, height: 1.5)),
+          const SizedBox(height: 24),
+          LiveField('Email', 'ban@email.com',
+              controller: _email,
+              keyboard: TextInputType.emailAddress,
+              error: _emailError,
+              autofocus: true),
+          const SizedBox(height: 28),
+          ErrorNote(error),
+          submitButton('Tiếp tục', _next),
+          const SizedBox(height: 22),
+          const LabeledDivider('hoặc'),
+          const SizedBox(height: 20),
+          SecondaryButton('Đăng ký với Google', onTap: busy ? null : _google),
+          const SizedBox(height: 24),
+          const StepDots(1, 4),
+          const SizedBox(height: 16),
+          Center(
+            child: GestureDetector(
+              onTap: () => go(context, 's02'),
+              child: Text('Đã có tài khoản? Đăng nhập', style: serif(13, color: T.n700)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 45 · Mật khẩu — tạo (UC-02 bước 2/4), đặt lại (UC-07), đổi (UC-08).
+
+class S45 extends StatefulWidget {
+  const S45({super.key});
+  @override
+  State<S45> createState() => _S45State();
+}
+
+class _S45State extends State<S45> with AuthForm {
+  final _current = TextEditingController();
+  final _next = TextEditingController();
+  final _confirm = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    // Live checkmarks as the rules are met.
+    _next.addListener(() => setState(() {}));
+    _confirm.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _current.dispose();
+    _next.dispose();
+    _confirm.dispose();
+    super.dispose();
+  }
+
+  bool get _matches => _next.text.isNotEmpty && _next.text == _confirm.text;
+
+  bool _ready(String? mode) =>
+      validatePassword(_next.text) == null &&
+      _matches &&
+      (mode != 'change' || _current.text.isNotEmpty);
+
+  void _submit(String? mode) {
+    final bad = validatePassword(_next.text);
+    if (bad != null) return setState(() => error = bad);
+    if (!_matches) return setState(() => error = 'Hai ô mật khẩu chưa trùng khớp.');
+
+    switch (mode) {
+      case 'change':
+        if (!supabaseReady) return go(context, 's53');
+        run(() async {
+          await changePassword(_current.text, _next.text);
+          if (mounted) go(context, 's53');
+        });
+      case 'reset':
+        if (!supabaseReady) return goRoot(context, 's02');
+        run(() async {
+          await updatePassword(_next.text);
+          await signOut();
+          if (mounted) goRoot(context, 's02');
+        });
+      default:
+        signUpDraft.password = _next.text;
+        go(context, 's46');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mode = routeArg(context);
+    final reset = mode == 'reset';
+    final change = mode == 'change';
+    final kicker = change ? 'BẢO MẬT · UC-08' : (reset ? 'RESET · UC-07' : 'ĐĂNG KÝ · BƯỚC 2/4');
+    final title = change ? 'Đổi mật khẩu' : (reset ? 'Đặt lại mật khẩu' : 'Tạo mật khẩu');
+    final p = _next.text;
+    final ready = _ready(mode) && !busy;
+    return Screen(
+      masthead: Masthead(
+          kicker: kicker,
+          title: title,
+          back: true,
+          onBack: () => go(context, change ? 's53' : (reset ? 's04' : 's05'))),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (change) ...[
+            LiveField('Mật khẩu hiện tại', '••••••••',
+                controller: _current, obscure: true, autofocus: true),
+            const SizedBox(height: 22),
+          ],
+          LiveField('Mật khẩu mới', '••••••••••',
+              controller: _next, obscure: true, autofocus: !change),
+          const SizedBox(height: 22),
+          LiveField('Xác nhận mật khẩu mới', '••••••••••', controller: _confirm, obscure: true),
+          const SectionLabel('YÊU CẦU'),
+          _rule('Tối thiểu 8 ký tự', hasMinLength(p)),
+          _rule('Có chữ hoa và chữ thường', hasBothCases(p)),
+          _rule('Có ít nhất một chữ số', hasDigit(p)),
+          _rule('Hai ô mật khẩu phải trùng khớp', _matches),
+          const SizedBox(height: 24),
+          ErrorNote(error),
+          PrimaryButton(
+            busy
+                ? 'Đang xử lý…'
+                : (change ? 'Đổi mật khẩu' : (reset ? 'Đặt lại & đăng nhập' : 'Tiếp tục')),
+            color: ready ? T.green : T.n400,
+            onTap: ready ? () => _submit(mode) : null,
+          ),
+          if (!change && !reset) ...[
+            const SizedBox(height: 24),
+            const StepDots(2, 4),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _rule(String text, bool ok) => Container(
+        padding: const EdgeInsets.symmetric(vertical: 9),
+        decoration:
+            const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
+        child: Row(children: [
+          Icon(ok ? PhosphorIconsDuotone.checkCircle : PhosphorIconsDuotone.circle,
+              size: 17, color: ok ? T.green : T.n400),
+          const SizedBox(width: 9),
+          Text(text, style: serif(13, color: ok ? T.n800 : T.n600)),
+        ]),
+      );
+}
+
+// ---------------------------------------------------------------------------
+// 46 · Thông tin cá nhân (UC-02 bước 3/4) — users.full_name + health_profiles.
+
+class S46 extends StatefulWidget {
+  const S46({super.key});
+  @override
+  State<S46> createState() => _S46State();
+}
+
+class _S46State extends State<S46> with AuthForm {
+  final _name = TextEditingController(text: signUpDraft.fullName);
+  final _dob = TextEditingController();
+  DateTime? _birthday;
+  int _gender = 1;
+  String? _nameError;
+
+  static const _genders = ['Nam', 'Nữ', 'Khác'];
+  static const _genderCodes = ['MALE', 'FEMALE', 'OTHER'];
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _dob.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickBirthday() async {
+    final now = DateTime.now();
+    // ponytail: showDatePicker is the platform's own — already localised, already
+    // accessible, already handles leap years. No calendar package.
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _birthday ?? DateTime(now.year - 30),
+      firstDate: DateTime(now.year - 120),
+      lastDate: now,
+      helpText: 'Chọn ngày sinh',
+    );
+    if (picked == null) return;
+    setState(() {
+      _birthday = picked;
+      _dob.text = '${picked.day.toString().padLeft(2, '0')}/'
+          '${picked.month.toString().padLeft(2, '0')}/${picked.year}';
+    });
+  }
+
+  void _next() {
+    if (_name.text.trim().isEmpty) {
+      return setState(() => _nameError = 'Vui lòng nhập họ và tên.');
+    }
+    setState(() => _nameError = null);
+    signUpDraft
+      ..fullName = _name.text.trim()
+      ..gender = _genderCodes[_gender]
+      ..dateOfBirth = _birthday == null
+          ? null
+          : '${_birthday!.year}-${_birthday!.month.toString().padLeft(2, '0')}-'
+              '${_birthday!.day.toString().padLeft(2, '0')}';
+    go(context, 's47');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Screen(
+      masthead: Masthead(
+          kicker: 'ĐĂNG KÝ · BƯỚC 3/4',
+          title: 'Thông tin cá nhân',
+          back: true,
+          onBack: () => go(context, 's45')),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+              'Tên và ngày sinh giúp dược sĩ tư vấn đúng liều. Bạn có thể sửa lại sau trong Hồ sơ.',
+              style: serif(14, color: T.n800, height: 1.5)),
+          const SizedBox(height: 24),
+          LiveField('Họ và tên', 'Nguyễn Thị Lan',
+              controller: _name, error: _nameError, autofocus: true),
+          const SizedBox(height: 22),
+          LiveField('Ngày sinh', 'dd/mm/yyyy',
+              controller: _dob, readOnly: true, onTap: _pickBirthday),
+          const SectionLabel('GIỚI TÍNH'),
+          Wrap(spacing: 10, runSpacing: 10, children: [
+            for (final (i, g) in _genders.indexed)
+              Chip2(g, selected: _gender == i, onTap: () => setState(() => _gender = i)),
+          ]),
+          const SizedBox(height: 28),
+          ErrorNote(error),
+          submitButton('Tiếp tục', _next),
+          const SizedBox(height: 24),
+          const StepDots(3, 4),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 47 · Điều khoản (UC-02 bước 4/4, UC-03) — the account is created here.
+
+class S47 extends StatefulWidget {
+  const S47({super.key});
+  @override
+  State<S47> createState() => _S47State();
+}
+
+class _S47State extends State<S47> with AuthForm {
+  bool terms = false;
+  bool health = false;
+  bool marketing = false;
+
+  void _create() {
+    signUpDraft
+      ..acceptedTerms = terms
+      ..acceptedHealthData = health
+      ..acceptedMarketing = marketing;
+    if (!supabaseReady) return go(context, 's06');
+    run(() async {
+      await createAccount();
+      if (mounted) goRoot(context, 's06');
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget check(String title, String sub, bool value, VoidCallback onTap,
+            {bool required = true}) =>
+        GestureDetector(
+          onTap: onTap,
+          behavior: HitTestBehavior.opaque,
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 13),
+            decoration:
+                const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(value ? PhosphorIconsDuotone.checkSquare : PhosphorIconsDuotone.square,
+                  size: 22, color: value ? T.green : T.n400),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Flexible(
+                        child:
+                            Text(title, style: serif(15, weight: FontWeight.w600, height: 1.25))),
+                    const SizedBox(width: 8),
+                    Tag(required ? 'Bắt buộc' : 'Tuỳ chọn',
+                        bg: required ? T.redTint : T.n200, fg: required ? T.red : T.n700),
+                  ]),
+                  const SizedBox(height: 3),
+                  Text(sub, style: serif(12.5, color: T.n700, height: 1.45)),
+                ]),
+              ),
+            ]),
+          ),
+        );
+    final ready = terms && health && !busy;
+    return Screen(
+      masthead: Masthead(
+          kicker: 'ĐĂNG KÝ · BƯỚC 4/4',
+          title: 'Điều khoản sử dụng',
+          back: true,
+          onBack: () => go(context, 's46')),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            height: 190,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+                border: Border.all(color: T.n400, width: 1),
+                borderRadius: BorderRadius.circular(2)),
+            child: SingleChildScrollView(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                microLabel('ĐIỀU KHOẢN & CHÍNH SÁCH QUYỀN RIÊNG TƯ · v1.0',
+                    color: T.green, size: 9.5),
+                const SizedBox(height: 10),
+                Text(
+                    'DrFamilyOi là công cụ hỗ trợ tuân thủ điều trị, không thay thế chẩn đoán '
+                    'hay chỉ định của bác sĩ. Dữ liệu sức khoẻ của bạn (dị ứng, bệnh nền, chỉ số, '
+                    'đơn thuốc) được mã hoá khi lưu trữ và chỉ hiển thị cho: chính bạn, người nhà '
+                    'bạn cấp quyền, và dược sĩ trong thời gian phiên tư vấn đang diễn ra.\n\n'
+                    'Bạn có quyền yêu cầu xuất toàn bộ dữ liệu cá nhân hoặc xoá tài khoản bất kỳ '
+                    'lúc nào trong mục Tài khoản & bảo mật. Yêu cầu xoá có thời gian chờ 30 ngày '
+                    'trước khi dữ liệu bị xoá vĩnh viễn.\n\n'
+                    'Cuộc trò chuyện với trợ lý AI được lưu để cải thiện chất lượng và có thể được '
+                    'ẩn danh hoá phục vụ huấn luyện mô hình.',
+                    style: serif(13, color: T.n800, height: 1.6)),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text('Cuộn để đọc toàn văn.', style: serif(11.5, color: T.n600)),
+          const SizedBox(height: 12),
+          check('Tôi đồng ý với Điều khoản sử dụng',
+              'Bao gồm giới hạn trách nhiệm và quy tắc cộng đồng.', terms,
+              () => setState(() => terms = !terms)),
+          check('Tôi đồng ý cho xử lý dữ liệu sức khoẻ',
+              'Cần thiết cho cảnh báo tương tác thuốc và tư vấn dược sĩ.', health,
+              () => setState(() => health = !health)),
+          check('Nhận tin khuyến mãi', 'Có thể tắt bất cứ lúc nào trong Cài đặt.', marketing,
+              () => setState(() => marketing = !marketing), required: false),
+          const SizedBox(height: 24),
+          ErrorNote(error),
+          PrimaryButton(busy ? 'Đang tạo tài khoản…' : 'Tạo tài khoản',
+              color: ready ? T.green : T.n400, onTap: ready ? _create : null),
+          const SizedBox(height: 24),
+          const StepDots(4, 4),
+        ],
+      ),
+    );
+  }
+}

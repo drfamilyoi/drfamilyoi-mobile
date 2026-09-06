@@ -1,0 +1,205 @@
+// Supabase Auth — the whole auth surface for the app.
+//
+// Firebase stays in this project for FCM only; every identity and every row
+// lives in Supabase Postgres. See migrations/001_auth.sql for the auth.users →
+// public.users link and the RLS policies that make this safe to ship.
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+/// Set by main.dart. False when the app runs without --dart-define credentials,
+/// which is how the 55-screen prototype still tap-throughs standalone.
+bool supabaseReady = false;
+
+/// Web OAuth client ID from Google Cloud Console — the *Web* one, even on
+/// Android. The Android client ID must exist in the console but is never named
+/// here. Pass with --dart-define=GOOGLE_WEB_CLIENT_ID=...
+const _googleWebClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
+
+SupabaseClient get _db => Supabase.instance.client;
+
+User? get currentUser => supabaseReady ? _db.auth.currentUser : null;
+bool get isSignedIn => currentUser != null;
+
+// ---------------------------------------------------------------------------
+// Email + password.
+
+Future<void> signIn(String email, String password) async {
+  await _db.auth.signInWithPassword(email: email.trim(), password: password);
+}
+
+Future<void> signOut() => _db.auth.signOut();
+
+Future<void> sendPasswordReset(String email) =>
+    _db.auth.resetPasswordForEmail(email.trim());
+
+/// UC-08. Supabase has no "verify old password" call, so we re-authenticate
+/// with it first — otherwise a stolen unlocked phone can change the password.
+Future<void> changePassword(String current, String next) async {
+  final email = currentUser?.email;
+  if (email == null) throw const AuthException('Chưa đăng nhập.');
+  await _db.auth.signInWithPassword(email: email, password: current);
+  await _db.auth.updateUser(UserAttributes(password: next));
+}
+
+/// UC-07 step 2. Supabase emails a 6-digit recovery token; verifying it opens a
+/// short-lived session, which is what lets updatePassword() below succeed.
+/// Requires the "Reset Password" email template to contain {{ .Token }} —
+/// the stock template only has the magic link.
+Future<void> verifyRecoveryOtp(String email, String token) async {
+  await _db.auth.verifyOTP(
+    email: email.trim(),
+    token: token,
+    type: OtpType.recovery,
+  );
+}
+
+/// Used by the reset flow, where the recovery session is already active.
+Future<void> updatePassword(String next) =>
+    _db.auth.updateUser(UserAttributes(password: next));
+
+// ---------------------------------------------------------------------------
+// Google. google_sign_in 6.x API — the current Supabase docs show the 7.x
+// `initialize()` flow, which this pinned version does not have.
+
+Future<bool> signInWithGoogle() async {
+  if (_googleWebClientId.isEmpty) {
+    throw const AuthException('Chưa cấu hình GOOGLE_WEB_CLIENT_ID.');
+  }
+  final google = GoogleSignIn(serverClientId: _googleWebClientId);
+  final account = await google.signIn();
+  if (account == null) return false; // user backed out of the sheet
+  final tokens = await account.authentication;
+  final idToken = tokens.idToken;
+  if (idToken == null) throw const AuthException('Google không trả về idToken.');
+  await _db.auth.signInWithIdToken(
+    provider: OAuthProvider.google,
+    idToken: idToken,
+    accessToken: tokens.accessToken,
+  );
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Sign-up. The wizard spans five screens, so the draft outlives each of them
+// and the account is only created on the final "Tạo tài khoản" tap.
+
+class SignUpDraft {
+  String email = '';
+  String password = '';
+  String fullName = '';
+  String? dateOfBirth; // ISO yyyy-MM-dd
+  String? gender;
+  bool acceptedTerms = false;
+  bool acceptedHealthData = false;
+  bool acceptedMarketing = false;
+
+  void clear() {
+    email = password = fullName = '';
+    dateOfBirth = gender = null;
+    acceptedTerms = acceptedHealthData = acceptedMarketing = false;
+  }
+}
+
+/// ponytail: a module-level draft is the whole state layer for a linear wizard
+/// you can only walk forwards. Promote to a provider if the flow ever branches.
+final signUpDraft = SignUpDraft();
+
+Future<void> createAccount() async {
+  final d = signUpDraft;
+  final res = await _db.auth.signUp(
+    email: d.email.trim(),
+    password: d.password,
+    data: {'full_name': d.fullName.trim()},
+  );
+
+  // No session means "Confirm email" is ON in the dashboard: the account exists
+  // but is unusable until the link is clicked. Say so instead of walking the
+  // user into a signed-out home screen.
+  if (res.session == null) {
+    d.clear();
+    throw const AuthException(
+        'Tài khoản đã được tạo. Vui lòng xác nhận email rồi đăng nhập.');
+  }
+
+  // public.users is written by the on_auth_user_created trigger, not from here.
+  // health_profiles is ours to write, and needs a session for RLS to allow it.
+  if (d.dateOfBirth != null || d.gender != null) {
+    await _db.from('health_profiles').insert({
+      'user_id': res.user!.id,
+      'date_of_birth': d.dateOfBirth,
+      'gender': d.gender,
+    });
+  }
+  d.clear();
+}
+
+// ---------------------------------------------------------------------------
+// Phone verification — the optional step after sign-up.
+// Inert until an SMS provider (Twilio/Vonage/MessageBird) is enabled in
+// Supabase → Auth → Providers → Phone. Both calls below are correct as written;
+// they will start returning success the moment that switch is flipped.
+
+Future<void> startPhoneVerification(String rawPhone) =>
+    _db.auth.updateUser(UserAttributes(phone: normalizePhone(rawPhone)));
+
+Future<void> confirmPhoneVerification(String rawPhone, String otp) async {
+  await _db.auth.verifyOTP(
+    phone: normalizePhone(rawPhone),
+    token: otp,
+    type: OtpType.phoneChange,
+  );
+  await _db.from('users').update({'phone': normalizePhone(rawPhone)}).eq('id', currentUser!.id);
+}
+
+/// Vietnamese numbers to E.164. Accepts 0912…, 912…, 84912…, +84 912 345 678.
+String normalizePhone(String input) {
+  var d = input.replaceAll(RegExp(r'[^0-9]'), '');
+  if (d.startsWith('84')) {
+    d = d.substring(2);
+  } else if (d.startsWith('0')) {
+    d = d.substring(1);
+  }
+  return '+84$d';
+}
+
+// ---------------------------------------------------------------------------
+// Validation. Mirrors the rules S45 already lists on screen.
+
+String? validateEmail(String? v) {
+  final s = (v ?? '').trim();
+  if (s.isEmpty) return 'Vui lòng nhập email.';
+  if (!RegExp(r'^[\w.+-]+@[\w-]+(\.[\w-]+)+$').hasMatch(s)) return 'Email không hợp lệ.';
+  return null;
+}
+
+bool hasMinLength(String p) => p.length >= 8;
+bool hasBothCases(String p) => RegExp(r'[a-z]').hasMatch(p) && RegExp(r'[A-Z]').hasMatch(p);
+bool hasDigit(String p) => RegExp(r'[0-9]').hasMatch(p);
+
+String? validatePassword(String? v) {
+  final p = v ?? '';
+  if (p.isEmpty) return 'Vui lòng nhập mật khẩu.';
+  if (!hasMinLength(p)) return 'Mật khẩu cần tối thiểu 8 ký tự.';
+  if (!hasBothCases(p)) return 'Mật khẩu cần có chữ hoa và chữ thường.';
+  if (!hasDigit(p)) return 'Mật khẩu cần ít nhất một chữ số.';
+  return null;
+}
+
+/// Vietnamese text for whatever the SDK threw, so no screen has to know the
+/// shape of a Supabase error.
+String authErrorText(Object e) {
+  if (e is AuthException) {
+    final m = e.message.toLowerCase();
+    if (m.contains('invalid login credentials')) return 'Email hoặc mật khẩu không đúng.';
+    if (m.contains('already registered') || m.contains('already been registered')) {
+      return 'Email này đã được đăng ký.';
+    }
+    if (m.contains('email not confirmed')) return 'Email chưa được xác nhận.';
+    if (m.contains('rate limit') || m.contains('too many')) {
+      return 'Bạn thử quá nhiều lần. Vui lòng đợi một lát.';
+    }
+    return e.message;
+  }
+  if (e is PostgrestException) return e.message;
+  return 'Không kết nối được máy chủ. Kiểm tra mạng và thử lại.';
+}
