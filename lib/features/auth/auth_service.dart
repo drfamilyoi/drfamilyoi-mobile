@@ -27,7 +27,13 @@ Future<void> signIn(String email, String password) async {
   await _db.auth.signInWithPassword(email: email.trim(), password: password);
 }
 
-Future<void> signOut() => _db.auth.signOut();
+/// Google is signed out too, or the plugin keeps the cached account and the
+/// next "Tiếp tục với Google" silently signs the same person back in with no
+/// picker — so nobody can switch accounts and sign-out doesn't look like one.
+Future<void> signOut() async {
+  await GoogleSignIn().signOut();
+  await _db.auth.signOut();
+}
 
 Future<void> sendPasswordReset(String email) =>
     _db.auth.resetPasswordForEmail(email.trim());

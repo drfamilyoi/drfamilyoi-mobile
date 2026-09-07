@@ -1,5 +1,6 @@
 // The bits of auth with actual branching. Everything else is a call to Supabase.
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 import 'package:drfamilyoi_mobile_pharmacist/features/auth/auth_service.dart';
 
 void main() {
@@ -56,6 +57,13 @@ void main() {
         expect(validateEmail(e), isNotNull, reason: e);
       }
     });
+  });
+
+  test('Google sign-in refuses to open a picker it cannot finish', () async {
+    // GOOGLE_WEB_CLIENT_ID is unset here, as it is in any build that forgot
+    // --dart-define-from-file. Without it Google returns a token Supabase
+    // rejects, so fail loudly before the account sheet appears.
+    expect(signInWithGoogle(), throwsA(isA<AuthException>()));
   });
 
   test('signUpDraft.clear wipes the password after account creation', () {
