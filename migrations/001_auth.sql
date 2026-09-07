@@ -20,7 +20,12 @@ begin
   ) then
     alter table public.users
       add constraint users_id_fkey foreign key (id)
-      references auth.users (id) on delete cascade;
+      references auth.users (id) on delete cascade
+      -- ponytail: NOT VALID skips the 8 pre-existing seed rows (a demo family +
+      -- 2 pharmacists, seeded 2026-07-20) that have no auth identity. New rows
+      -- are still enforced. To let those seed accounts log in, create matching
+      -- auth.users rows with the same ids, then `validate constraint`.
+      not valid;
   end if;
 end $$;
 
