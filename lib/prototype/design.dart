@@ -614,8 +614,21 @@ class UnderlineField extends StatelessWidget {
   final Widget? prefix;
   final Widget? suffix;
   final Color valueColor;
+
+  /// Non-null turns the field from a mockup label into a real input. The
+  /// prototype passes nothing and keeps its flat painted look; the account
+  /// screens pass a controller and get the same look that types.
+  final TextEditingController? controller;
+  final TextInputType? keyboardType;
+
   const UnderlineField(this.label, this.value,
-      {super.key, this.focused = false, this.prefix, this.suffix, this.valueColor = T.ink});
+      {super.key,
+      this.focused = false,
+      this.prefix,
+      this.suffix,
+      this.valueColor = T.ink,
+      this.controller,
+      this.keyboardType});
   @override
   Widget build(BuildContext context) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -632,7 +645,22 @@ class UnderlineField extends StatelessWidget {
             child: Row(
               children: [
                 if (prefix != null) ...[prefix!, const SizedBox(width: 8)],
-                Expanded(child: Text(value, style: serif(16, color: valueColor))),
+                Expanded(
+                  child: controller == null
+                      ? Text(value, style: serif(16, color: valueColor))
+                      : TextField(
+                          controller: controller,
+                          keyboardType: keyboardType,
+                          style: serif(16, color: valueColor),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            border: InputBorder.none,
+                            contentPadding: EdgeInsets.zero,
+                            hintText: value,
+                            hintStyle: serif(16, color: T.n500),
+                          ),
+                        ),
+                ),
                 if (suffix != null) suffix!,
               ],
             ),

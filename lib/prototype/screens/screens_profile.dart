@@ -1,30 +1,136 @@
 // Groups B & C — Hồ sơ, Sức khỏe, Gia đình (screens 07–13).
+//
+// S07/S08/S09 read and write Supabase when there is a session; without one they
+// fall back to the original mockup content so the 55-screen tap-through still
+// demos standalone. S10–S13 are still mockup only.
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../design.dart';
+import '../../data/models/health_profiles_model.dart';
+import '../../data/models/users_model.dart';
+import '../../features/auth/auth_service.dart' show authErrorText;
+import '../../features/profile/profile_service.dart';
+
+typedef _Row = (UsersModel, HealthProfilesModel?);
+
+/// One FutureBuilder shape for all three account screens: spinner, a retryable
+/// error, or the content. ponytail: three call sites share this — a state
+/// management package would be more machinery than it saves.
+class _Load extends StatelessWidget {
+  final Future<_Row> future;
+  final Widget Function(BuildContext, UsersModel, HealthProfilesModel?) builder;
+  final VoidCallback onRetry;
+  const _Load({required this.future, required this.builder, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<_Row>(
+        future: future,
+        builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done) {
+            return const Padding(
+              padding: EdgeInsets.symmetric(vertical: 56),
+              child: Center(child: CircularProgressIndicator(color: T.green)),
+            );
+          }
+          if (snap.hasError) {
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 40),
+              child: Column(children: [
+                Text(authErrorText(snap.error!),
+                    textAlign: TextAlign.center,
+                    style: serif(13.5, color: T.red, height: 1.45)),
+                const SizedBox(height: 18),
+                SecondaryButton('Thử lại', onTap: onRetry),
+              ]),
+            );
+          }
+          final (u, h) = snap.data!;
+          return builder(context, u, h);
+        },
+      );
+}
+
+/// Real photo when users.avatar_url is set, initials otherwise.
+Widget _avatar(String name, String? url, {double size = 74}) =>
+    url == null || url.isEmpty
+        ? Avatar(initials(name), size: size)
+        : ClipOval(
+            child: Image.network(url,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+                // A dead URL must not blank the screen — fall back to initials.
+                errorBuilder: (_, __, ___) => Avatar(initials(name), size: size)),
+          );
 
 // 07 · Hồ sơ của tôi (Profile). Tab: Tôi. (Vitals link removed per requirement.)
-class S07 extends StatelessWidget {
+class S07 extends StatefulWidget {
   const S07({super.key});
   @override
-  Widget build(BuildContext context) {
-    return Screen(
-      tab: 's07',
-      masthead: const Masthead(kicker: 'HỒ SƠ · UC-13', title: 'Hồ sơ của tôi'),
-      body: Column(
+  State<S07> createState() => _S07State();
+}
+
+class _S07State extends State<S07> {
+  late Future<_Row> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    if (profileLive) _future = loadProfile();
+  }
+
+  @override
+  Widget build(BuildContext context) => Screen(
+        tab: 's07',
+        masthead: const Masthead(kicker: 'HỒ SƠ · UC-13', title: 'Hồ sơ của tôi'),
+        body: profileLive
+            ? _Load(
+                future: _future,
+                onRetry: () => setState(() => _future = loadProfile()),
+                builder: (context, u, h) => _body(
+                  context,
+                  name: u.fullName,
+                  caption: u.email,
+                  avatarUrl: u.avatarUrl,
+                  phone: text(u.phone) ?? '—',
+                  birthday: dmy(h?.dateOfBirth),
+                  gender: genderLabels[h?.gender] ?? '—',
+                  address: text(u.address) ?? '—',
+                ),
+              )
+            : _body(context,
+                name: 'Nguyễn Thị Lan',
+                caption: 'ID #AD-10482',
+                phone: '+84 912 345 678',
+                birthday: '12/05/1957',
+                gender: 'Nữ',
+                address: 'Quận 3, TP.HCM'),
+      );
+
+  Widget _body(
+    BuildContext context, {
+    required String name,
+    required String caption,
+    String? avatarUrl,
+    required String phone,
+    required String birthday,
+    required String gender,
+    required String address,
+  }) =>
+      Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Avatar('NL', size: 74),
+              _avatar(name, avatarUrl),
               const SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Nguyễn Thị Lan', style: serif(21, weight: FontWeight.w600)),
+                    Text(name, style: serif(21, weight: FontWeight.w600)),
                     const SizedBox(height: 6),
-                    microLabel('ID #AD-10482', color: T.green, size: 10),
+                    microLabel(caption, color: T.green, size: 10),
                   ],
                 ),
               ),
@@ -33,10 +139,10 @@ class S07 extends StatelessWidget {
           const SizedBox(height: 16),
           SecondaryButton('Chỉnh sửa hồ sơ', onTap: () => go(context, 's08')),
           const SectionLabel('THÔNG TIN CÁ NHÂN'),
-          _kv('Số điện thoại', '+84 912 345 678'),
-          _kv('Ngày sinh', '12/05/1957'),
-          _kv('Giới tính', 'Nữ'),
-          _kv('Địa chỉ', 'Quận 3, TP.HCM'),
+          _kv('Số điện thoại', phone),
+          _kv('Ngày sinh', birthday),
+          _kv('Giới tính', gender),
+          _kv('Địa chỉ', address),
           const SectionLabel('SỨC KHỎE'),
           HairlineRow(title: 'Hồ sơ sức khỏe', chevron: true, onTap: () => go(context, 's09')),
           HairlineRow(title: 'Chỉ số sức khỏe', subtitle: 'Huyết áp, đường huyết · UC-30', chevron: true, onTap: () => go(context, 's40')),
@@ -47,31 +153,135 @@ class S07 extends StatelessWidget {
           HairlineRow(title: 'Đăng ký làm dược sĩ', subtitle: 'Nộp chứng chỉ hành nghề & thông tin nhận tiền · UC-15', chevron: true, onTap: () => go(context, 's54')),
           HairlineRow(title: 'Cài đặt', chevron: true, onTap: () => go(context, 's44')),
         ],
-      ),
-    );
-  }
+      );
 
   Widget _kv(String k, String v) => Container(
         padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
+        decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: T.n300, width: 1))),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(k, style: serif(13.5, color: T.n700)),
-            Text(v, style: serif(14.5, weight: FontWeight.w600)),
+            Flexible(
+              child: Text(v,
+                  textAlign: TextAlign.right,
+                  style: serif(14.5, weight: FontWeight.w600)),
+            ),
           ],
         ),
       );
 }
 
 // 08 · Sửa hồ sơ & avatar.
-class S08 extends StatelessWidget {
+class S08 extends StatefulWidget {
   const S08({super.key});
   @override
-  Widget build(BuildContext context) {
-    return Screen(
-      masthead: Masthead(kicker: 'CHỈNH SỬA · UC-14', title: 'Sửa hồ sơ', back: true, onBack: () => go(context, 's07')),
-      body: Column(
+  State<S08> createState() => _S08State();
+}
+
+class _S08State extends State<S08> {
+  late Future<_Row> _future;
+  final _name = TextEditingController();
+  final _phone = TextEditingController();
+  final _address = TextEditingController();
+  DateTime? _birthday;
+  // -1 = never chosen. The signup screen can default to a chip because it asks
+  // outright; here a silent default would stamp a gender on every profile whose
+  // owner only came in to fix their phone number.
+  int _gender = -1;
+  bool _seeded = false;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (profileLive) _future = loadProfile();
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _phone.dispose();
+    _address.dispose();
+    super.dispose();
+  }
+
+  /// Fills the controllers from the loaded row exactly once. FutureBuilder
+  /// rebuilds on every setState, and re-seeding there would wipe out whatever
+  /// the user is halfway through typing.
+  void _seed(UsersModel u, HealthProfilesModel? h) {
+    if (_seeded) return;
+    _seeded = true;
+    _name.text = u.fullName;
+    _phone.text = u.phone ?? '';
+    _address.text = u.address ?? '';
+    _birthday = h?.dateOfBirth;
+    final i = genderCodes.indexOf(h?.gender ?? '');
+    if (i >= 0) _gender = i;
+  }
+
+  Future<void> _pickBirthday() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _birthday ?? DateTime(now.year - 40),
+      firstDate: DateTime(1900),
+      lastDate: now,
+      helpText: 'Chọn ngày sinh',
+    );
+    if (picked != null) setState(() => _birthday = picked);
+  }
+
+  Future<void> _save() async {
+    final name = _name.text.trim();
+    // users.full_name is NOT NULL — catch it here so the user sees Vietnamese
+    // instead of a Postgres constraint message.
+    if (name.isEmpty) {
+      setState(() => _error = 'Vui lòng nhập họ và tên.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await saveProfile(
+        fullName: name,
+        phone: _phone.text,
+        address: _address.text,
+        dateOfBirth: isoDate(_birthday),
+        gender: _gender < 0 ? null : genderCodes[_gender],
+      );
+      if (mounted) go(context, 's07');
+    } catch (e) {
+      if (mounted) setState(() => _error = authErrorText(e));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Screen(
+        masthead: Masthead(
+            kicker: 'CHỈNH SỬA · UC-14',
+            title: 'Sửa hồ sơ',
+            back: true,
+            onBack: () => go(context, 's07')),
+        body: profileLive
+            ? _Load(
+                future: _future,
+                onRetry: () => setState(() => _future = loadProfile()),
+                builder: (context, u, h) {
+                  _seed(u, h);
+                  return _form(context, u.fullName, u.avatarUrl);
+                },
+              )
+            : _form(context, 'Nguyễn Thị Lan', null),
+      );
+
+  Widget _form(BuildContext context, String name, String? avatarUrl) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Center(
@@ -80,54 +290,153 @@ class S08 extends StatelessWidget {
                 Stack(
                   clipBehavior: Clip.none,
                   children: [
-                    const Avatar('NL', size: 88),
+                    _avatar(name, avatarUrl, size: 88),
                     Positioned(
                       right: -2,
                       bottom: -2,
                       child: Container(
                         width: 30,
                         height: 30,
-                        decoration: const BoxDecoration(color: T.green, shape: BoxShape.circle),
-                        child: Icon(PhosphorIconsDuotone.camera, size: 16, color: T.ground),
+                        decoration: const BoxDecoration(
+                            color: T.green, shape: BoxShape.circle),
+                        child: Icon(PhosphorIconsDuotone.camera,
+                            size: 16, color: T.ground),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 12),
+                // ponytail: upload is still a mockup. It needs an image picker
+                // dependency and INSERT policies on storage.objects, neither of
+                // which exists yet.
                 microLabel('TẢI LÊN CLOUD STORAGE', color: T.n600, size: 10),
               ],
             ),
           ),
           const SizedBox(height: 28),
-          const UnderlineField('Họ và tên', 'Nguyễn Thị Lan', focused: true),
+          UnderlineField('Họ và tên', 'Nguyễn Thị Lan',
+              focused: true, controller: profileLive ? _name : null),
           const SizedBox(height: 20),
-          const UnderlineField('Số điện thoại', '+84 912 345 678'),
+          UnderlineField('Số điện thoại', '+84 912 345 678',
+              controller: profileLive ? _phone : null,
+              keyboardType: TextInputType.phone),
           const SizedBox(height: 20),
-          const UnderlineField('Ngày sinh', '12/05/1957'),
+          UnderlineField('Địa chỉ', 'Quận 3, TP.HCM',
+              controller: profileLive ? _address : null),
+          const SizedBox(height: 20),
+          GestureDetector(
+            onTap: profileLive ? _pickBirthday : null,
+            child: UnderlineField(
+              'Ngày sinh',
+              profileLive ? dmy(_birthday) : '12/05/1957',
+              suffix: Icon(PhosphorIconsDuotone.calendarBlank,
+                  size: 18, color: T.n600),
+            ),
+          ),
           const SizedBox(height: 20),
           microLabel('GIỚI TÍNH', color: T.n600, size: 10),
           const SizedBox(height: 10),
           Row(children: [
-            Expanded(child: Chip2('Nam')),
-            const SizedBox(width: 10),
-            Expanded(child: Chip2('Nữ', selected: true)),
-            const SizedBox(width: 10),
-            Expanded(child: Chip2('Khác')),
+            for (final (i, g) in ['Nam', 'Nữ', 'Khác'].indexed) ...[
+              if (i > 0) const SizedBox(width: 10),
+              Expanded(
+                child: Chip2(g,
+                    // The mockup keeps a chip lit for looks; the live form
+                    // shows nothing selected until the user picks.
+                    selected: profileLive ? _gender == i : i == 1,
+                    onTap: profileLive
+                        ? () => setState(() => _gender = i)
+                        : null),
+              ),
+            ],
           ]),
+          if (_error != null) ...[
+            const SizedBox(height: 18),
+            Text(_error!, style: serif(13, color: T.red, height: 1.45)),
+          ],
           const SizedBox(height: 28),
-          PrimaryButton('Lưu thay đổi', onTap: () => go(context, 's07')),
+          PrimaryButton(_saving ? 'Đang lưu…' : 'Lưu thay đổi',
+              color: _saving ? T.n400 : T.green,
+              onTap: _saving
+                  ? null
+                  : (profileLive ? _save : () => go(context, 's07'))),
         ],
-      ),
-    );
-  }
+      );
 }
 
 // 09 · Hồ sơ sức khỏe (Health record).
-class S09 extends StatelessWidget {
+class S09 extends StatefulWidget {
   const S09({super.key});
   @override
-  Widget build(BuildContext context) {
-    Widget stat(String label, String value, String unit, {Color color = T.ink}) => Container(
+  State<S09> createState() => _S09State();
+}
+
+class _S09State extends State<S09> {
+  late Future<_Row> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    if (profileLive) _future = loadProfile();
+  }
+
+  /// Tolerates both `["Penicillin"]` and `[{"name": "Penicillin", …}]`, since
+  /// nothing writes this column yet and the shape is not pinned down.
+  static List<String> _list(Map<String, dynamic>? data, String key) {
+    final raw = data?[key];
+    if (raw is! List) return const [];
+    return raw
+        .map((e) => e is Map ? (e['name'] ?? '').toString() : e.toString())
+        .where((s) => s.isNotEmpty)
+        .toList();
+  }
+
+  @override
+  Widget build(BuildContext context) => Screen(
+        masthead: Masthead(
+            kicker: 'SỨC KHỎE · UC-28',
+            title: 'Hồ sơ sức khỏe',
+            back: true,
+            onBack: () => go(context, 's07'),
+            trailing: 'JSON'),
+        body: profileLive
+            ? _Load(
+                future: _future,
+                onRetry: () => setState(() => _future = loadProfile()),
+                builder: (context, u, h) => _body(
+                  context,
+                  bloodType: text(h?.bloodType) ?? '—',
+                  heightCm: h?.heightCm,
+                  weightKg: h?.weightKg,
+                  // medical_data is free-form jsonb. These two keys are the
+                  // shape the app reads; anything else in there is left alone.
+                  allergies: _list(h?.medicalData, 'allergies'),
+                  chronic: _list(h?.medicalData, 'chronic'),
+                ),
+              )
+            : _body(context,
+                bloodType: 'O+',
+                heightCm: 158,
+                weightKg: 54,
+                allergies: const [
+                  'Penicillin · Cao',
+                  'Aspirin · Trung bình',
+                  'Tôm cua · Cao'
+                ],
+                chronic: const ['Đái tháo đường type 2', 'Tăng huyết áp']),
+      );
+
+  Widget _body(
+    BuildContext context, {
+    required String bloodType,
+    num? heightCm,
+    num? weightKg,
+    required List<String> allergies,
+    required List<String> chronic,
+  }) {
+    Widget stat(String label, String value, String unit,
+            {Color color = T.ink}) =>
+        Container(
           color: T.ground,
           padding: const EdgeInsets.all(14),
           child: Column(
@@ -137,53 +446,70 @@ class S09 extends StatelessWidget {
               const SizedBox(height: 8),
               RichText(
                 text: TextSpan(children: [
-                  TextSpan(text: value, style: serif(25, weight: FontWeight.w600, color: color)),
+                  TextSpan(
+                      text: value,
+                      style: serif(25, weight: FontWeight.w600, color: color)),
                   TextSpan(text: ' $unit', style: serif(12, color: T.n600)),
                 ]),
               ),
             ],
           ),
         );
-    Widget tag(String t, {bool severe = false}) => Tag(t, bg: severe ? T.redTint2 : T.redTint, fg: severe ? T.redDeeper : T.redDeep);
-    return Screen(
-      masthead: Masthead(kicker: 'SỨC KHỎE · UC-28', title: 'Hồ sơ sức khỏe', back: true, onBack: () => go(context, 's07'), trailing: 'JSON'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            color: T.n300,
-            child: Column(children: [
-              Row(children: [
-                Expanded(child: stat('NHÓM MÁU', 'O+', '', color: T.green)),
-                Container(width: 1, height: 76, color: T.n300),
-                Expanded(child: stat('CHIỀU CAO', '158', 'cm')),
-              ]),
-              Container(height: 1, color: T.n300),
-              Row(children: [
-                Expanded(child: stat('CÂN NẶNG', '54', 'kg')),
-                Container(width: 1, height: 76, color: T.n300),
-                Expanded(child: stat('BMI', '21.6', '')),
-              ]),
+    Widget tag(String t) {
+      final severe = t.toLowerCase().contains('cao');
+      return Tag(t,
+          bg: severe ? T.redTint2 : T.redTint,
+          fg: severe ? T.redDeeper : T.redDeep);
+    }
+
+    final b = bmi(weightKg, heightCm);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          color: T.n300,
+          child: Column(children: [
+            Row(children: [
+              Expanded(child: stat('NHÓM MÁU', bloodType, '', color: T.green)),
+              Container(width: 1, height: 76, color: T.n300),
+              Expanded(
+                  child: stat('CHIỀU CAO', heightCm?.toStringAsFixed(0) ?? '—',
+                      heightCm == null ? '' : 'cm')),
             ]),
-          ),
-          SectionLabel('TIỀN SỬ DỊ ỨNG · 3', color: T.red),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            tag('Penicillin · Cao', severe: true),
-            tag('Aspirin · Trung bình'),
-            tag('Tôm cua · Cao', severe: true),
+            Container(height: 1, color: T.n300),
+            Row(children: [
+              Expanded(
+                  child: stat('CÂN NẶNG', weightKg?.toStringAsFixed(0) ?? '—',
+                      weightKg == null ? '' : 'kg')),
+              Container(width: 1, height: 76, color: T.n300),
+              Expanded(child: stat('BMI', b?.toStringAsFixed(1) ?? '—', '')),
+            ]),
           ]),
-          const SectionLabel('BỆNH MÃN TÍNH', color: T.green),
-          Wrap(spacing: 8, runSpacing: 8, children: const [
-            Tag('Đái tháo đường type 2'),
-            Tag('Tăng huyết áp'),
-          ]),
-          const SectionLabel('LƯU TRỮ'),
-          Text('Hồ sơ lưu dạng JSON linh hoạt (health_profile.allergies[]) và là nguồn cho kiểm tra xung đột RAG (UC-46).',
-              style: serif(12.5, color: T.n700, height: 1.5)),
-          const SizedBox(height: 24),
-          PrimaryButton('Thêm bản ghi sức khỏe', onTap: () => go(context, 's10')),
-        ],
-      ),
+        ),
+        SectionLabel('TIỀN SỬ DỊ ỨNG · ${allergies.length}', color: T.red),
+        if (allergies.isEmpty)
+          Text('Chưa có ghi nhận dị ứng.', style: serif(12.5, color: T.n600))
+        else
+          Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [for (final a in allergies) tag(a)]),
+        const SectionLabel('BỆNH MÃN TÍNH', color: T.green),
+        if (chronic.isEmpty)
+          Text('Chưa có ghi nhận bệnh mãn tính.',
+              style: serif(12.5, color: T.n600))
+        else
+          Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [for (final c in chronic) Tag(c)]),
+        const SectionLabel('LƯU TRỮ'),
+        Text(
+            'Hồ sơ lưu dạng JSON linh hoạt (health_profile.allergies[]) và là nguồn cho kiểm tra xung đột RAG (UC-46).',
+            style: serif(12.5, color: T.n700, height: 1.5)),
+        const SizedBox(height: 24),
+        PrimaryButton('Thêm bản ghi sức khỏe', onTap: () => go(context, 's10')),
+      ],
     );
   }
 }
