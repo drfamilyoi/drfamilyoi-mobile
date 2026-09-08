@@ -11,8 +11,15 @@ Future<void> main() async {
   // Only initialize Supabase when credentials are supplied via --dart-define,
   // so the prototype still runs standalone.
   if (supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty) {
-    await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
+    await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseAnonKey);
     auth.supabaseReady = true;
+    debugPrint('Supabase: $supabaseUrl');
+  } else {
+    // Said out loud because the fallback is silent otherwise: pressing Run in
+    // Android Studio without --dart-define-from-file=env.json gives you the
+    // mockup tap-through and no error anywhere.
+    debugPrint('Supabase: NOT configured — mockup mode. '
+        'Run with --dart-define-from-file=env.json');
   }
 
   runApp(const DrFamilyOiApp());
