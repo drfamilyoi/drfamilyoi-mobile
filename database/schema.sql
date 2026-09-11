@@ -240,3 +240,27 @@ CREATE TABLE public.daily_tips (
   created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT daily_tips_pkey PRIMARY KEY (id)
 );
+
+-- Added by migrations/007_pharmacist_applications.sql. UC-15 / S54: users.role
+-- stopped being client-writable in 004, so promotion to PHARMACIST now runs
+-- through an application an admin reviews.
+CREATE TABLE public.pharmacist_applications (
+  id uuid NOT NULL DEFAULT uuid_generate_v4(),
+  user_id uuid NOT NULL,
+  specialty character varying,
+  years_experience integer,
+  license_path text NOT NULL,
+  diploma_path text,
+  bank_name character varying NOT NULL,
+  bank_account_number character varying NOT NULL,
+  bank_account_name character varying NOT NULL,
+  payout_qr_path text,
+  status character varying NOT NULL DEFAULT 'PENDING'::character varying,
+  admin_notes text,
+  reviewed_by uuid,
+  reviewed_at timestamp with time zone,
+  created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT pharmacist_applications_pkey PRIMARY KEY (id),
+  CONSTRAINT pharmacist_applications_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id),
+  CONSTRAINT pharmacist_applications_reviewed_by_fkey FOREIGN KEY (reviewed_by) REFERENCES public.users(id)
+);
