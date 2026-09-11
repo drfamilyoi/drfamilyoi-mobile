@@ -20,7 +20,9 @@
 -- constant here if the app ever ships outside VN; do not do time zone maths in
 -- TypeScript.
 --
--- Run in the Supabase SQL editor. Safe to re-run.
+-- Run in the Supabase SQL editor. Safe to re-run — everything here is
+-- `create or replace` / `if not exists`, and it was re-run on 2026-09-11 to fix
+-- the 42702 ambiguity described at #variable_conflict below.
 
 begin;
 
@@ -53,6 +55,17 @@ returns table (
 language plpgsql
 set search_path = ''
 as $fn$
+-- `returns table (...)` declares OUT parameters, which are PL/pgSQL variables.
+-- Two of them are named scheduled_date and scheduled_time, which are also the
+-- column names in the `on conflict` target below — and PL/pgSQL substitutes
+-- variables into a query before Postgres parses it, so that bare column list
+-- comes out ambiguous and the function fails at runtime with 42702. Qualifying
+-- the columns does not help: the conflict target cannot take a qualified name.
+--
+-- This tells PL/pgSQL that a bare identifier matching a column IS that column.
+-- Safe here because every local is v_-prefixed and every argument p_-prefixed,
+-- so no variable can be shadowed by accident. Keep that naming if you edit.
+#variable_conflict use_column
 declare
   v_now   timestamp := (now() at time zone 'Asia/Ho_Chi_Minh');
   v_today date      := (now() at time zone 'Asia/Ho_Chi_Minh')::date;
