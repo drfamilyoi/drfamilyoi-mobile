@@ -1,0 +1,123 @@
+# DrFamilyOi — app Flutter
+
+App quản lý thuốc cho gia đình Việt. Flutter (Android) + Supabase, kèm một BE
+server riêng trên Render cho những thứ client không giữ được.
+
+Đọc hết file này trước khi wire màn hình đầu tiên. Phần lớn thời gian debug của
+dự án này rơi vào đúng những chỗ ghi dưới đây.
+
+## Bước 0 trước mọi màn hình: kiểm tra RLS
+
+**14 trong 17 bảng đang bật RLS mà không có policy nào.** RLS bật + 0 policy =
+chặn tất cả: đọc trả về mảng rỗng **không báo lỗi**, ghi thì fail, log không nói
+gì cả. Nhìn y hệt bug client.
+
+Trước khi nối một màn hình vào bảng nào, chạy:
+
+```sql
+select policyname, cmd from pg_policies where tablename = '<tên bảng>';
+```
+
+Ra 0 dòng thì **viết policy là một phần công việc của màn hình đó**, chưa phải
+lúc đi sửa Dart.
+
+Chỉ `users`, `health_profiles`, `chat_messages` là đã có policy.
+
+### File `migrations/005_feature_policies.sql`
+
+Bản nháp cho 14 bảng còn lại: 26 policy, 5 hàm helper, 10 index.
+
+- **KHÔNG chạy cả file.** Chưa ai review, và mỗi bảng một mô hình truy cập khác
+  nhau — own-row cho `medication_*`, theo người tham gia cho
+  `consultation_sessions`, theo quan hệ chăm sóc cho `family_relationships`,
+  đọc công khai cho các bảng tra cứu.
+- Lấy block của bảng mình, đối chiếu với màn hình mình đang làm, chạy block đó.
+- Ba bảng tra cứu (`daily_tips`, `commercial_drugs`, `clinical_monographs`) chỉ
+  cần cho đọc công khai, không có gì tranh cãi — ai làm màn tra dược thư cứ chạy.
+
+## Gọi Supabase hay gọi BE server?
+
+Mặc định là **gọi thẳng Supabase**. Client giữ `sb_publishable_...`, đó là định
+danh chứ không phải mật khẩu, và RLS mới là lớp bảo vệ. Đừng dựng proxy cho
+những thứ client tự làm được.
+
+BE server chỉ ôm những gì client không thể giữ: key của nhà cung cấp, URL webhook
+công khai, và việc phải chạy khi app đã đóng.
+
+```
+https://node-ts-be-server.onrender.com
+```
+
+| Endpoint | Dùng khi |
+|---|---|
+| `GET /me` | Kiểm tra nhanh cả chuỗi auth có chạy không |
+| `POST /ai/chat` | Trợ lý AI (S28) — giữ key Gemini |
+| `POST /payments` | Mở một khoản thanh toán cho phiên tư vấn |
+| `ALL /payments/webhook/:gateway` | MoMo / VNPay gọi vào, không phải client |
+| `POST /withdrawals` | Dược sĩ rút tiền |
+| `POST /pharmacist/apply` | Nộp hồ sơ dược sĩ (S54) |
+| `POST /pharmacist/applications/:id/review` | Admin duyệt |
+| `POST /jobs/reminders` | Cron gọi, không phải client |
+
+Gọi kèm access token của user: `Authorization: Bearer <access_token>`. Repo BE ở
+`github.com/drfamilyoi/node-ts-be-server`, `CLAUDE.md` trong đó ghi chi tiết.
+
+## Ba thứ không được làm
+
+**1. Không ghi `users.role` từ bất kỳ đâu.** Trước đây user tự set mình thành
+`PHARMACIST` được — lỗ đó đã bịt bằng column grant trong `migrations/004`. Giờ
+role chỉ đổi qua `review_pharmacist_application()` trên BE. Client chỉ được ghi
+6 cột: `full_name, phone, address, avatar_url, fcm_token, updated_at`.
+
+**2. Không tính tiền ở client.** Giá tư vấn là 30.000₫, do server quyết
+(`CONSULTATION_PRICE_VND`). Sàn giữ 30%, dược sĩ nhận 21.000₫, tính trong
+`settle_payment` (`migrations/009`). Client không gửi số tiền lên.
+
+**3. Không upload file ra ngoài thư mục của mình.** Cả ba bucket (`avatars`,
+`certificates`, `prescriptions`) khoá theo uuid của chủ sở hữu ở segment đầu:
+
+```
+avatars/<user_id>/photo.jpg
+```
+
+Sai dạng này là bị RLS từ chối với một lỗi permission rất khó hiểu. Chưa có code
+upload nào tồn tại, nên ai làm S08 là người đặt tiền lệ.
+
+## Migration
+
+Nguồn sự thật của schema nằm ở `database/schema.sql` (bản dump, không chạy được)
+và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự số.
+
+| | |
+|---|---|
+| 001–003 | Auth, đóng 2 policy hở, unique index |
+| 004 | Bịt lỗ `users.role`, mở policy cho `storage.objects` |
+| 005 | **Bản nháp, chưa chạy** — xem phần trên |
+| 006, 009 | Hàm tiền: `settle_payment`, `request_withdrawal`, hoa hồng 30% |
+| 007 | `pharmacist_applications` + đường duy nhất đổi role |
+| 008 | `claim_due_reminders` cho job nhắc thuốc |
+
+Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
+cho chạy lại được, và ghi câu query kiểm tra ở cuối file.
+
+## Git
+
+Repo này có **hai remote với lịch sử không liên quan nhau**:
+
+- `origin` → `drfamilyoi-mobile-pharmacist`, nhánh `user-app` — **chỗ làm việc**
+- `mobile` → `drfamilyoi-mobile`, một project khác
+
+Push nhầm remote là một mớ khó gỡ. Kiểm tra `git remote -v` trước khi push lần đầu.
+
+## Cấu trúc
+
+```
+lib/prototype/   55 màn tap-through, bám theo danh sách 100 use case
+lib/features/    phần đã nối thật (auth, profile)
+lib/data/models/ model sinh từ schema
+migrations/      SQL, chạy tay trong Supabase
+docs/            backend-boundary.md — bảng phân chia từng bảng
+```
+
+Màn prototype đặt tên theo số (S07, S28, S54…) và use case (UC-15, UC-43…). Nối
+một màn vào dữ liệu thật thì giữ nguyên số đó để còn tra ngược.
