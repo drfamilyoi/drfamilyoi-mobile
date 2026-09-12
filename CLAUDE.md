@@ -35,6 +35,16 @@ Bản nháp cho 14 bảng còn lại: 26 policy, 5 hàm helper, 10 index.
 - Ba bảng tra cứu (`daily_tips`, `commercial_drugs`, `clinical_monographs`) chỉ
   cần cho đọc công khai, không có gì tranh cãi — ai làm màn tra dược thư cứ chạy.
 
+## Quên mật khẩu cần một bước trên dashboard
+
+S03/S04 chờ mã 6 số, mà template mặc định của Supabase chỉ có magic link — mail
+gửi đi sẽ không kèm mã nào. Dán `docs/email-recovery.html` vào Authentication →
+Emails → Templates → Reset Password → Source.
+
+Dashboard không mở được ô Source cho tới khi cấu hình SMTP riêng (Project
+Settings → Authentication → SMTP Settings). Sender email phải trùng đúng địa chỉ
+đã verify bên nhà cung cấp, sai là mail rơi im lặng, dashboard không báo gì.
+
 ## Gọi Supabase hay gọi BE server?
 
 Mặc định là **gọi thẳng Supabase**. Client giữ `sb_publishable_...`, đó là định

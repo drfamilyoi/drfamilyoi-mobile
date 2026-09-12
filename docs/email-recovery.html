@@ -1,0 +1,40 @@
+<!-- Dán nguyên file này vào: Supabase → Authentication → Emails → Templates
+     → Reset Password → Source. Subject: Mã đặt lại mật khẩu DrFamilyOi
+
+     {{ .Token }} là placeholder của GoTrue, không phải chỗ trống để điền —
+     giữ nguyên từng ký tự, kể cả dấu cách trong ngoặc. GoTrue thay nó bằng mã
+     6 số lúc gửi, và đó chính là mã S03 chờ người dùng nhập.
+
+     KHÔNG dùng {{ .ConfirmationURL }} ở đây. Link đó cần deep link mở lại app;
+     luồng này cố tình chọn mã 6 số để khỏi phải dựng deep link. -->
+<table width="100%" cellpadding="0" cellspacing="0" style="background:#faf8f4;padding:32px 0;font-family:Georgia,'Times New Roman',serif">
+  <tr>
+    <td align="center">
+      <table width="440" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e5e0d8">
+        <tr>
+          <td style="padding:32px 36px 8px">
+            <div style="font-size:11px;letter-spacing:1.4px;color:#7a7468;text-transform:uppercase">DrFamilyOi</div>
+            <h1 style="margin:14px 0 0;font-size:21px;font-weight:600;color:#1c1a17">Đặt lại mật khẩu</h1>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:16px 36px 0;font-size:14px;line-height:1.6;color:#3d3932">
+            Nhập mã dưới đây vào màn hình xác thực của ứng dụng để đặt mật khẩu mới.
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:24px 36px">
+            <div style="background:#f4f1ea;border:1px solid #e5e0d8;padding:20px;text-align:center;font-size:30px;letter-spacing:9px;font-weight:700;color:#1c1a17">{{ .Token }}</div>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:0 36px 32px;font-size:12.5px;line-height:1.6;color:#7a7468">
+            Mã có hiệu lực trong 1 giờ và chỉ dùng được một lần.<br>
+            Nếu bạn không yêu cầu đặt lại mật khẩu, bỏ qua email này — mật khẩu hiện tại không đổi.
+          </td>
+        </tr>
+      </table>
+      <div style="padding:16px 0;font-size:11px;color:#9a9488">Email tự động, vui lòng không trả lời.</div>
+    </td>
+  </tr>
+</table>
