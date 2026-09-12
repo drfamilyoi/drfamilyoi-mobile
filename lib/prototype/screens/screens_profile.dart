@@ -2,8 +2,9 @@
 //
 // S07/S08/S09 read and write Supabase when there is a session; without one they
 // fall back to the original mockup content so the 55-screen tap-through still
-// demos standalone. S10–S13 are still mockup only.
+// demos standalone. S10 ghi được dị ứng/bệnh mãn tính; S11–S13 vẫn là mockup.
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../design.dart';
 import '../../data/models/health_profiles_model.dart';
@@ -185,7 +186,13 @@ class _S08State extends State<S08> {
   final _name = TextEditingController();
   final _phone = TextEditingController();
   final _address = TextEditingController();
+  final _blood = TextEditingController();
+  final _height = TextEditingController();
+  final _weight = TextEditingController();
   DateTime? _birthday;
+  /// Set after an upload so the new photo shows without reloading the row.
+  String? _avatarUrl;
+  bool _uploading = false;
   // -1 = never chosen. The signup screen can default to a chip because it asks
   // outright; here a silent default would stamp a gender on every profile whose
   // owner only came in to fix their phone number.
@@ -205,6 +212,9 @@ class _S08State extends State<S08> {
     _name.dispose();
     _phone.dispose();
     _address.dispose();
+    _blood.dispose();
+    _height.dispose();
+    _weight.dispose();
     super.dispose();
   }
 
@@ -217,9 +227,36 @@ class _S08State extends State<S08> {
     _name.text = u.fullName;
     _phone.text = u.phone ?? '';
     _address.text = u.address ?? '';
+    _blood.text = h?.bloodType ?? '';
+    // Whole numbers: nobody types 158.0 cm, and toString() on a num would.
+    _height.text = h?.heightCm?.toStringAsFixed(0) ?? '';
+    _weight.text = h?.weightKg?.toStringAsFixed(0) ?? '';
     _birthday = h?.dateOfBirth;
     final i = genderCodes.indexOf(h?.gender ?? '');
     if (i >= 0) _gender = i;
+  }
+
+  /// UC-14. Gallery only — a camera path would need its own runtime permission
+  /// and this screen is "sửa hồ sơ", not a camera.
+  Future<void> _pickAvatar() async {
+    final file = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 800, // an avatar renders at 88px; anything bigger is upload time
+      imageQuality: 85,
+    );
+    if (file == null) return; // user backed out of the picker
+    setState(() {
+      _uploading = true;
+      _error = null;
+    });
+    try {
+      final url = await uploadAvatar(file.path);
+      if (mounted) setState(() => _avatarUrl = url);
+    } catch (e) {
+      if (mounted) setState(() => _error = authErrorText(e));
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
   }
 
   Future<void> _pickBirthday() async {
@@ -253,6 +290,11 @@ class _S08State extends State<S08> {
         address: _address.text,
         dateOfBirth: isoDate(_birthday),
         gender: _gender < 0 ? null : genderCodes[_gender],
+        bloodType: _blood.text,
+        // tryParse, not parse: a blank field and a typo both mean "leave it
+        // unset", and neither should throw on the way to Postgres.
+        heightCm: num.tryParse(_height.text.trim()),
+        weightKg: num.tryParse(_weight.text.trim()),
       );
       if (mounted) go(context, 's07');
     } catch (e) {
@@ -285,32 +327,36 @@ class _S08State extends State<S08> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Center(
-            child: Column(
-              children: [
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    _avatar(name, avatarUrl, size: 88),
-                    Positioned(
-                      right: -2,
-                      bottom: -2,
-                      child: Container(
-                        width: 30,
-                        height: 30,
-                        decoration: const BoxDecoration(
-                            color: T.green, shape: BoxShape.circle),
-                        child: Icon(PhosphorIconsDuotone.camera,
-                            size: 16, color: T.ground),
+            child: GestureDetector(
+              onTap: profileLive && !_uploading ? _pickAvatar : null,
+              behavior: HitTestBehavior.opaque,
+              child: Column(
+                children: [
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      _avatar(name, _avatarUrl ?? avatarUrl, size: 88),
+                      Positioned(
+                        right: -2,
+                        bottom: -2,
+                        child: Container(
+                          width: 30,
+                          height: 30,
+                          decoration: const BoxDecoration(
+                              color: T.green, shape: BoxShape.circle),
+                          child: Icon(PhosphorIconsDuotone.camera,
+                              size: 16, color: T.ground),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                // ponytail: upload is still a mockup. It needs an image picker
-                // dependency and INSERT policies on storage.objects, neither of
-                // which exists yet.
-                microLabel('TẢI LÊN CLOUD STORAGE', color: T.n600, size: 10),
-              ],
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  microLabel(
+                      _uploading ? 'ĐANG TẢI LÊN…' : 'TẢI LÊN CLOUD STORAGE',
+                      color: T.n600,
+                      size: 10),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 28),
@@ -350,6 +396,25 @@ class _S08State extends State<S08> {
               ),
             ],
           ]),
+          // S09 chỉ hiển thị ba chỉ số này; chỗ sửa chúng là đây, dùng chung
+          // một lần lưu với phần còn lại của hồ sơ.
+          const SizedBox(height: 20),
+          UnderlineField('Nhóm máu', 'O+',
+              controller: profileLive ? _blood : null),
+          const SizedBox(height: 20),
+          Row(children: [
+            Expanded(
+              child: UnderlineField('Chiều cao (cm)', '158',
+                  controller: profileLive ? _height : null,
+                  keyboardType: TextInputType.number),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: UnderlineField('Cân nặng (kg)', '54',
+                  controller: profileLive ? _weight : null,
+                  keyboardType: TextInputType.number),
+            ),
+          ]),
           if (_error != null) ...[
             const SizedBox(height: 18),
             Text(_error!, style: serif(13, color: T.red, height: 1.45)),
@@ -380,17 +445,6 @@ class _S09State extends State<S09> {
     if (profileLive) _future = loadProfile();
   }
 
-  /// Tolerates both `["Penicillin"]` and `[{"name": "Penicillin", …}]`, since
-  /// nothing writes this column yet and the shape is not pinned down.
-  static List<String> _list(Map<String, dynamic>? data, String key) {
-    final raw = data?[key];
-    if (raw is! List) return const [];
-    return raw
-        .map((e) => e is Map ? (e['name'] ?? '').toString() : e.toString())
-        .where((s) => s.isNotEmpty)
-        .toList();
-  }
-
   @override
   Widget build(BuildContext context) => Screen(
         masthead: Masthead(
@@ -410,8 +464,8 @@ class _S09State extends State<S09> {
                   weightKg: h?.weightKg,
                   // medical_data is free-form jsonb. These two keys are the
                   // shape the app reads; anything else in there is left alone.
-                  allergies: _list(h?.medicalData, 'allergies'),
-                  chronic: _list(h?.medicalData, 'chronic'),
+                  allergies: healthList(h?.medicalData, 'allergies'),
+                  chronic: healthList(h?.medicalData, 'chronic'),
                 ),
               )
             : _body(context,
@@ -524,6 +578,44 @@ class S10 extends StatefulWidget {
 class _S10State extends State<S10> {
   int seg = 0;
   int sev = 2;
+  final _agent = TextEditingController();
+  bool _saving = false;
+  String? _error;
+
+  static const _severities = ['Nhẹ', 'Trung bình', 'Cao'];
+
+  @override
+  void dispose() {
+    _agent.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final name = _agent.text.trim();
+    if (name.isEmpty) {
+      setState(() => _error = 'Vui lòng nhập hoạt chất hoặc tác nhân.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await addHealthRecord(
+        key: seg == 0 ? 'allergies' : 'chronic',
+        name: name,
+        // Severity is an allergy field. A chronic condition carries none, and
+        // storing one would show up as "Tăng huyết áp · Cao" on S09.
+        severity: seg == 0 ? _severities[sev] : null,
+      );
+      if (mounted) go(context, 's09');
+    } catch (e) {
+      if (mounted) setState(() => _error = authErrorText(e));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     Widget suggestion(String bold, String rest, String cls) => Container(
@@ -564,18 +656,31 @@ class _S10State extends State<S10> {
           Segmented(const ['Dị ứng', 'Bệnh mãn tính'], selected: seg, onTap: (i) => setState(() => seg = i)),
           const SizedBox(height: 22),
           UnderlineField('Hoạt chất / tác nhân', 'Ceph|',
-              focused: true, suffix: Icon(PhosphorIconsDuotone.magnifyingGlass, size: 18, color: T.n500)),
+              focused: true,
+              controller: profileLive ? _agent : null,
+              suffix: Icon(PhosphorIconsDuotone.magnifyingGlass, size: 18, color: T.n500)),
           const SizedBox(height: 12),
+          // ponytail: gợi ý vẫn là hai dòng cứng. Nối vào commercial_drugs khi
+          // bảng tra cứu đó có policy đọc công khai (migrations/005).
           suggestion('Ceph', 'alexin', 'Cephalosporin'),
           suggestion('Ceph', 'triaxone', 'Cephalosporin'),
           const SizedBox(height: 10),
           Text('Chọn đúng hoạt chất — nhập tự do sẽ làm sai kiểm tra xung đột.', style: serif(11.5, color: T.red, height: 1.45)),
-          const SectionLabel('MỨC ĐỘ'),
-          severity(0, 'Nhẹ'),
-          severity(1, 'Trung bình'),
-          severity(2, 'Cao'),
+          // Mức độ chỉ áp dụng cho dị ứng.
+          if (seg == 0) ...[
+            const SectionLabel('MỨC ĐỘ'),
+            for (final (i, s) in _severities.indexed) severity(i, s),
+          ],
+          if (_error != null) ...[
+            const SizedBox(height: 18),
+            Text(_error!, style: serif(13, color: T.red, height: 1.45)),
+          ],
           const SizedBox(height: 24),
-          PrimaryButton('Lưu vào hồ sơ', onTap: () => go(context, 's09')),
+          PrimaryButton(_saving ? 'Đang lưu…' : 'Lưu vào hồ sơ',
+              color: _saving ? T.n400 : T.green,
+              onTap: _saving
+                  ? null
+                  : (profileLive ? _save : () => go(context, 's09'))),
         ],
       ),
     );

@@ -33,6 +33,32 @@ void main() {
     expect(text('Quận 3'), 'Quận 3');
   });
 
+  group('healthList reads whatever medical_data holds', () {
+    test('the shape S10 writes, with and without a severity', () {
+      final data = {
+        'allergies': [
+          {'name': 'Penicillin', 'severity': 'Cao'},
+          {'name': 'Tôm cua'},
+        ],
+      };
+      expect(healthList(data, 'allergies'), ['Penicillin · Cao', 'Tôm cua']);
+    });
+
+    test('bare strings, from anything that wrote the column before us', () {
+      expect(healthList({'chronic': ['Tăng huyết áp']}, 'chronic'),
+          ['Tăng huyết áp']);
+    });
+
+    test('a missing, null or wrong-typed key is an empty list, not a crash', () {
+      expect(healthList(null, 'allergies'), isEmpty);
+      expect(healthList({}, 'allergies'), isEmpty);
+      expect(healthList({'allergies': 'Penicillin'}, 'allergies'), isEmpty);
+      // Nameless entries would render as a stray "· Cao" bullet.
+      expect(healthList({'allergies': [{'severity': 'Cao'}, '']}, 'allergies'),
+          isEmpty);
+    });
+  });
+
   test('profile screens stay offline without a session', () {
     // supabaseReady is false in a test binary, exactly as in a build that
     // forgot --dart-define-from-file. The screens must not call _uid then.

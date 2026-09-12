@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../design.dart';
+import '../../features/auth/auth_service.dart' show signOut, supabaseReady;
 
 // 36 · Tra cứu dược thư (Dictionary).
 class S36 extends StatelessWidget {
@@ -554,8 +555,12 @@ class S44 extends StatelessWidget {
           HairlineRow(title: 'Tài khoản & bảo mật', subtitle: 'Mật khẩu, Google, xuất/xoá dữ liệu', chevron: true, onTap: () => go(context, 's53')),
           HairlineRow(title: 'Điều khoản & quyền riêng tư', chevron: true, onTap: () => go(context, 's47')),
           const SizedBox(height: 24),
-          // UC-09 · đăng xuất, thu hồi phiên và access token.
-          SecondaryButton('Đăng xuất', border: T.red, text: T.red, onTap: () => goRoot(context, 's02')),
+          // UC-09 · đăng xuất, thu hồi phiên và access token. Không có
+          // supabaseReady thì đây là bản tap-through, chưa có phiên nào để huỷ.
+          SecondaryButton('Đăng xuất', border: T.red, text: T.red, onTap: () async {
+            if (supabaseReady) await signOut();
+            if (context.mounted) goRoot(context, 's02');
+          }),
           const SizedBox(height: 16),
           Center(child: Text('v1.0 · Prototype · Khoá/mở khoá tài khoản, duyệt dược sĩ và thống kê là chức năng admin web.', textAlign: TextAlign.center, style: serif(11, color: T.n600, height: 1.45))),
         ],

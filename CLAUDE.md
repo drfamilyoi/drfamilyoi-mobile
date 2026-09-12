@@ -80,8 +80,11 @@ role chỉ đổi qua `review_pharmacist_application()` trên BE. Client chỉ �
 avatars/<user_id>/photo.jpg
 ```
 
-Sai dạng này là bị RLS từ chối với một lỗi permission rất khó hiểu. Chưa có code
-upload nào tồn tại, nên ai làm S08 là người đặt tiền lệ.
+Sai dạng này là bị RLS từ chối với một lỗi permission rất khó hiểu. Tiền lệ đã
+có: `uploadAvatar()` trong `lib/features/profile/profile_service.dart` — dùng
+`image_picker`, ghi đúng `avatars/<uid>/avatar.<ext>`, ghi ngược URL vào
+`users.avatar_url` kèm query cache-bust. Bucket `avatars` phải bật Public trong
+dashboard thì URL công khai mới đọc được.
 
 ## Migration
 

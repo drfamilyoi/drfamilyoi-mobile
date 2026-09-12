@@ -149,24 +149,13 @@ Future<void> createAccount() async {
 }
 
 // ---------------------------------------------------------------------------
-// Phone verification — the optional step after sign-up.
-// Inert until an SMS provider (Twilio/Vonage/MessageBird) is enabled in
-// Supabase → Auth → Providers → Phone. Both calls below are correct as written;
-// they will start returning success the moment that switch is flipped.
+// Phone. There is no SMS verification: no provider is enabled in Supabase →
+// Auth → Providers → Phone, and the two updateUser/verifyOTP calls that used to
+// sit here had no screen behind them. The number is a profile field the user
+// types in S08 — see git history if an SMS provider ever gets turned on.
 
-Future<void> startPhoneVerification(String rawPhone) =>
-    _db.auth.updateUser(UserAttributes(phone: normalizePhone(rawPhone)));
-
-Future<void> confirmPhoneVerification(String rawPhone, String otp) async {
-  await _db.auth.verifyOTP(
-    phone: normalizePhone(rawPhone),
-    token: otp,
-    type: OtpType.phoneChange,
-  );
-  await _db.from('users').update({'phone': normalizePhone(rawPhone)}).eq('id', currentUser!.id);
-}
-
-/// Vietnamese numbers to E.164. Accepts 0912…, 912…, 84912…, +84 912 345 678.
+/// Vietnamese numbers to E.164, so users.phone (UNIQUE) holds one form per
+/// person. Accepts 0912…, 912…, 84912…, +84 912 345 678.
 String normalizePhone(String input) {
   var d = input.replaceAll(RegExp(r'[^0-9]'), '');
   if (d.startsWith('84')) {

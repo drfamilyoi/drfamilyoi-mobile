@@ -5,11 +5,13 @@
 // session and the RLS policies from 001 ("users read own", "users update own",
 // "health_profiles read/insert/update own") enforce the same thing server-side,
 // so a screen cannot read or write anyone else's record even by mistake.
+import 'dart:io';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../data/models/health_profiles_model.dart';
 import '../../data/models/users_model.dart';
-import '../auth/auth_service.dart' show isSignedIn, supabaseReady;
+import '../auth/auth_service.dart' show isSignedIn, normalizePhone, supabaseReady;
 
 SupabaseClient get _db => Supabase.instance.client;
 String get _uid => _db.auth.currentUser!.id;
@@ -46,22 +48,82 @@ Future<void> saveProfile({
   String? address,
   String? dateOfBirth, // ISO yyyy-MM-dd
   String? gender, // MALE | FEMALE | OTHER
+  String? bloodType,
+  num? heightCm,
+  num? weightKg,
 }) async {
+  final p = _orNull(phone);
   await _db.from('users').update({
     'full_name': fullName.trim(),
     // users.phone is UNIQUE, and '' collides with every other blank row —
     // an empty field has to go in as NULL or the second user to clear their
-    // phone gets a duplicate key error instead of a saved profile.
-    'phone': _orNull(phone),
+    // phone gets a duplicate key error instead of a saved profile. Normalized
+    // for the same reason: 0912…, +84912… and 84912… are one person, and the
+    // unique index only sees them as one if they are stored one way.
+    'phone': p == null ? null : normalizePhone(p),
     'address': _orNull(address),
     'updated_at': DateTime.now().toUtc().toIso8601String(),
   }).eq('id', _uid);
 
+  // Only the columns listed here are touched on conflict, so medical_data —
+  // written by addHealthRecord below, never by this form — survives a save.
   await _db.from('health_profiles').upsert({
     'user_id': _uid,
     'date_of_birth': dateOfBirth,
     'gender': gender,
+    'blood_type': _orNull(bloodType),
+    'height_cm': heightCm,
+    'weight_kg': weightKg,
   }, onConflict: 'user_id');
+}
+
+/// S10. medical_data is free-form jsonb with no row-level structure, so an
+/// append is read-modify-write.
+/// ponytail: last write wins if the same account edits from two devices at
+/// once. A jsonb_set RPC would close that; one person editing their own
+/// allergy list does not need it.
+Future<void> addHealthRecord({
+  required String key, // 'allergies' | 'chronic'
+  required String name,
+  String? severity,
+}) async {
+  final row = await _db
+      .from('health_profiles')
+      .select('medical_data')
+      .eq('user_id', _uid)
+      .maybeSingle();
+  final data = Map<String, dynamic>.from(
+      (row?['medical_data'] as Map?) ?? const <String, dynamic>{});
+  final list = List<dynamic>.from((data[key] as List?) ?? const []);
+  list.add({
+    'name': name.trim(),
+    if (severity != null) 'severity': severity,
+  });
+  data[key] = list;
+  await _db.from('health_profiles')
+      .upsert({'user_id': _uid, 'medical_data': data}, onConflict: 'user_id');
+}
+
+/// S08. The bucket keys every object by owner uuid in the first path segment —
+/// anything else is rejected by the "avatars write own folder" policy in 004.
+/// Requires the `avatars` bucket to be marked Public in the dashboard; the
+/// stored URL is a plain public one, and a private bucket would need signed
+/// URLs that expire out from under the column.
+Future<String> uploadAvatar(String filePath) async {
+  final ext = filePath.split('.').last.toLowerCase();
+  final key = '$_uid/avatar.$ext';
+  final store = _db.storage.from('avatars');
+  await store.upload(key, File(filePath),
+      fileOptions: const FileOptions(upsert: true));
+  // Same key on every upload, so the URL never changes and both the CDN and
+  // Flutter's image cache would keep serving the old photo without this.
+  final url = '${store.getPublicUrl(key)}'
+      '?v=${DateTime.now().millisecondsSinceEpoch}';
+  await _db.from('users').update({
+    'avatar_url': url,
+    'updated_at': DateTime.now().toUtc().toIso8601String(),
+  }).eq('id', _uid);
+  return url;
 }
 
 String? _orNull(String? s) {
@@ -105,4 +167,22 @@ double? bmi(num? weightKg, num? heightCm) {
 String? text(Object? v) {
   final s = v?.toString().trim() ?? '';
   return s.isEmpty ? null : s;
+}
+
+/// medical_data.allergies / .chronic → nhãn hiển thị cho S09.
+/// S10 ghi `{"name": …, "severity": …}`, nhưng cột này là jsonb tự do và có thể
+/// đã chứa chuỗi trần từ nơi khác, nên đọc được cả hai dạng. Có mức độ thì nối
+/// vào đúng kiểu bản mockup: "Penicillin · Cao".
+List<String> healthList(Map<String, dynamic>? data, String key) {
+  final raw = data?[key];
+  if (raw is! List) return const [];
+  return raw
+      .map((e) {
+        if (e is! Map) return e.toString().trim();
+        final name = (e['name'] ?? '').toString().trim();
+        final sev = (e['severity'] ?? '').toString().trim();
+        return name.isEmpty || sev.isEmpty ? name : '$name · $sev';
+      })
+      .where((s) => s.isNotEmpty)
+      .toList();
 }

@@ -74,6 +74,9 @@ dependencies:
   url_launcher: ^6.3.2
   pinput: ^6.0.2
 
+  # ảnh đại diện — S08 upload lên bucket avatars
+  image_picker: ^1.1.2
+
   mocktail: ^0.3.0
   bloc_test: ^9.1.4
 
