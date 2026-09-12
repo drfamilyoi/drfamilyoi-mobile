@@ -42,7 +42,15 @@ create unique index if not exists medication_logs_one_per_dose
 --
 -- Candidate days are today and yesterday in local time, so a run just after
 -- midnight still catches a 23:55 dose instead of losing it to the date change.
-create or replace function public.claim_due_reminders(p_window_minutes integer default 15)
+--
+-- Dropped first, not just replaced: the OUT parameters define the function's row
+-- type, and `create or replace` refuses to change that (42P13). Renaming
+-- scheduled_date/scheduled_time to due_date/due_time is exactly such a change.
+-- Safe to drop — nothing in the database depends on this function; only the
+-- backend calls it, by name, over rpc.
+drop function if exists public.claim_due_reminders(integer);
+
+create function public.claim_due_reminders(p_window_minutes integer default 15)
 returns table (
   log_id         uuid,
   patient_id     uuid,
