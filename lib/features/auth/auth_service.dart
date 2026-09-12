@@ -6,6 +6,8 @@
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'push_notification_service.dart';
+
 /// Set by main.dart. False when the app runs without --dart-define credentials,
 /// which is how the 55-screen prototype still tap-throughs standalone.
 bool supabaseReady = false;
@@ -25,6 +27,7 @@ bool get isSignedIn => currentUser != null;
 
 Future<void> signIn(String email, String password) async {
   await _db.auth.signInWithPassword(email: email.trim(), password: password);
+  await registerPushToken();
 }
 
 /// Google is signed out too, or the plugin keeps the cached account and the
@@ -82,6 +85,7 @@ Future<bool> signInWithGoogle() async {
     idToken: idToken,
     accessToken: tokens.accessToken,
   );
+  await registerPushToken();
   return true;
 }
 
@@ -136,6 +140,11 @@ Future<void> createAccount() async {
       'gender': d.gender,
     });
   }
+  // Only reached when "Confirm email" is off, so this session is already the
+  // user's real, ongoing login — not a preview of one they still have to
+  // complete. The confirm-email path registers the token from signIn() above
+  // once they actually log in.
+  await registerPushToken();
   d.clear();
 }
 

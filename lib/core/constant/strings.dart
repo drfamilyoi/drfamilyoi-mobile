@@ -16,7 +16,11 @@ const String defaultSources = '';
 const String articlesTableName = '';
 const String databaseName = '';
 
-const String notificationChannelId = 'gear_store_high_importance_channel_v4';
-const String notificationChannelName = 'Gear Store Notifications';
-const String notificationChannelDesc = 'Thông báo quan trọng từ Gear Store.';
-const String notificationRingtoneName = 'special_ringtone';
+// Must match the channel_id the reminder job hardcodes in
+// drfamilyoi-backend/src/fcm.ts, and the default channel meta-data in
+// android/app/src/main/AndroidManifest.xml. All three have to agree or a
+// medication push lands on a channel Android silently defaults instead.
+const String notificationChannelId = 'medication_reminders';
+const String notificationChannelName = 'Nhắc uống thuốc';
+const String notificationChannelDesc =
+    'Thông báo nhắc giờ uống thuốc từ DrFamilyOi.';

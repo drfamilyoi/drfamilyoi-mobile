@@ -1,4 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Android 13+ (API 33) requires this to show any notification, including
+         FCM pushes — without it the reminder job's push arrives but nothing
+         appears. flutter_local_notifications' permission request at runtime
+         is what actually triggers the prompt; this just makes it grantable. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
         android:label="drfamilyoi_mobile_pharmacist"
         android:name="${applicationName}"
@@ -30,6 +35,15 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- Value must match notificationChannelId in
+             lib/core/constant/strings.dart and the channel_id the reminder job
+             sends (drfamilyoi-backend/src/fcm.ts). This is only the fallback
+             FCM uses for a notification that arrives while the app is fully
+             backgrounded; the foreground path creates the same channel itself
+             in push_notification_service.dart. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="medication_reminders" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

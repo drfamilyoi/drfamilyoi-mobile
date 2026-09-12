@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+    // Requires google-services.json in this directory (android/app/) — added
+    // when the Android app is registered in the Firebase console. The build
+    // fails without that file once this plugin is applied.
+    id("com.google.gms.google-services")
 }
 
 android {
