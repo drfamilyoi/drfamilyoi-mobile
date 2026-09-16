@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'design.dart';
 import '../features/auth/auth_screens.dart';
+import '../screens/health_profile/health_profile_view.dart';
 import 'screens/screens_auth.dart';
 import 'screens/screens_profile.dart';
 import 'screens/screens_today.dart';
@@ -22,7 +23,7 @@ final Map<String, WidgetBuilder> kRoutes = {
   's06': (_) => const S06(),
   's07': (_) => const TabShell(5),
   's08': (_) => const S08(),
-  's09': (_) => const S09(),
+  's09': (_) => const HealthProfileView(),
   's10': (_) => const S10(),
   's11': (_) => const TabShell(4),
   's12': (_) => const S12(),
@@ -80,7 +81,9 @@ class TabShell extends StatefulWidget {
 }
 
 class _TabShellState extends State<TabShell> {
-  late final PageController _pages = PageController(initialPage: widget.initial);
+  late final PageController _pages = PageController(
+    initialPage: widget.initial,
+  );
   late int _active = widget.initial;
 
   @override
@@ -106,8 +109,11 @@ class _TabShellState extends State<TabShell> {
           ),
           BottomTabBar(
             active: _active,
-            onTap: (i) => _pages.animateToPage(i,
-                duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic),
+            onTap: (i) => _pages.animateToPage(
+              i,
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+            ),
           ),
         ],
       ),
@@ -125,7 +131,11 @@ class DrFamilyOiApp extends StatelessWidget {
       theme: ThemeData(
         scaffoldBackgroundColor: T.ground,
         textTheme: GoogleFonts.sourceSerif4TextTheme(),
-        colorScheme: ColorScheme.fromSeed(seedColor: T.green, primary: T.green, surface: T.ground),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: T.green,
+          primary: T.green,
+          surface: T.ground,
+        ),
         useMaterial3: true,
       ),
       initialRoute: 's01',
