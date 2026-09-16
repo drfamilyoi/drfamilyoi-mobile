@@ -730,10 +730,6 @@ class _EntryEditorState extends State<_EntryEditor> {
                 key: const Key('entry-name-field'),
                 controller: name,
                 autofocus: !widget.editing,
-                keyboardType: TextInputType.text,
-                textCapitalization: TextCapitalization.sentences,
-                autocorrect: true,
-                enableSuggestions: true,
                 decoration: InputDecoration(
                   labelText: allergy ? 'Hoạt chất / tác nhân' : 'Bệnh mãn tính',
                 ),
