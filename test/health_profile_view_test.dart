@@ -25,6 +25,7 @@ void main() {
       expect(find.text('Hồ sơ sức khỏe'), findsOneWidget);
       expect(find.text('SỨC KHỎE · DFOI-37'), findsNothing);
       expect(find.text('JSON'), findsNothing);
+      expect(find.textContaining('JSON linh hoạt'), findsNothing);
       expect(find.text('O+', findRichText: true), findsOneWidget);
       expect(find.text('21.6', findRichText: true), findsOneWidget);
 

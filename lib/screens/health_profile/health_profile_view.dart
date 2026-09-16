@@ -127,18 +127,6 @@ class _HealthProfileViewState extends State<HealthProfileView> {
                 onDelete: (index) => _deleteEntry(allergy: false, index: index),
               ),
               const SizedBox(height: 28),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: const BoxDecoration(
-                  color: Color(0xFFE9EEE4),
-                  border: Border(left: BorderSide(color: _green, width: 3)),
-                ),
-                child: const Text(
-                  'Dị ứng và bệnh mãn tính được lưu trong JSON linh hoạt. '
-                  'Đây là nguồn dữ liệu cho kiểm tra xung đột thuốc và tư vấn RAG/AI.',
-                  style: TextStyle(color: _green, fontSize: 12.5, height: 1.45),
-                ),
-              ),
               if (controller.error != null) ...[
                 const SizedBox(height: 16),
                 Text(
