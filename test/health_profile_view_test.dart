@@ -64,13 +64,13 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const Key('entry-name-field')),
-        'Penicillin',
+        'Dị ứng phấn hoa',
       );
       await tester.tap(find.byKey(const Key('save-entry')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Penicillin · Cao'), findsOneWidget);
-      expect(repository.current!.allergies.single.name, 'Penicillin');
+      expect(find.text('Dị ứng phấn hoa · Cao'), findsOneWidget);
+      expect(repository.current!.allergies.single.name, 'Dị ứng phấn hoa');
 
       final chip = find.byKey(const Key('allergy-0'));
       await tester.ensureVisible(chip);
