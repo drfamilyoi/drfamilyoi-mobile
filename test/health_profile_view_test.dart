@@ -23,13 +23,31 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Hồ sơ sức khỏe'), findsOneWidget);
-      expect(find.text('JSON'), findsOneWidget);
+      expect(find.text('SỨC KHỎE · DFOI-37'), findsNothing);
+      expect(find.text('JSON'), findsNothing);
       expect(find.text('O+', findRichText: true), findsOneWidget);
       expect(find.text('21.6', findRichText: true), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('edit-vitals')));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('blood-type-field')), 'A+');
+      await tester.tap(find.byKey(const Key('blood-type-field')));
+      await tester.pumpAndSettle();
+
+      for (final type in const [
+        'A+',
+        'A-',
+        'B+',
+        'B-',
+        'AB+',
+        'AB-',
+        'O+',
+        'O-',
+      ]) {
+        expect(find.text(type), findsWidgets);
+      }
+
+      await tester.tap(find.text('A+').last);
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('save-vitals')));
       await tester.pumpAndSettle();
 

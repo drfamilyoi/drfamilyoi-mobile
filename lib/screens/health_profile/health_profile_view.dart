@@ -14,6 +14,7 @@ const _line = Color(0xFFD7D3CD);
 const _muted = Color(0xFF6B6862);
 const _red = Color(0xFF9C110D);
 const _redTint = Color(0xFFFDE5E3);
+const _bloodTypes = <String>['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
 class HealthProfileView extends StatefulWidget {
   final HealthRecordRepository? repository;
@@ -63,51 +64,14 @@ class _HealthProfileViewState extends State<HealthProfileView> {
               )
             : null,
         titleSpacing: Navigator.of(context).canPop() ? 0 : 20,
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'SỨC KHỎE · DFOI-37',
-              style: TextStyle(
-                color: _muted,
-                fontSize: 10,
-                letterSpacing: 1.4,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            Text(
-              'Hồ sơ sức khỏe',
-              style: TextStyle(
-                color: _ink,
-                fontSize: 23,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 18),
-            child: Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                decoration: BoxDecoration(
-                  border: Border.all(color: _green),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-                child: const Text(
-                  'JSON',
-                  style: TextStyle(
-                    color: _green,
-                    fontSize: 10,
-                    letterSpacing: 1.2,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
+        title: const Text(
+          'Hồ sơ sức khỏe',
+          style: TextStyle(
+            color: _ink,
+            fontSize: 23,
+            fontWeight: FontWeight.w700,
           ),
-        ],
+        ),
       ),
       body: _body(),
     );
@@ -558,21 +522,21 @@ class _VitalsEditor extends StatefulWidget {
 
 class _VitalsEditorState extends State<_VitalsEditor> {
   final formKey = GlobalKey<FormState>();
-  late final TextEditingController blood;
+  late String bloodType;
   late final TextEditingController height;
   late final TextEditingController weight;
 
   @override
   void initState() {
     super.initState();
-    blood = TextEditingController(text: widget.record.bloodType ?? '');
+    final initialBloodType = widget.record.bloodType?.trim().toUpperCase();
+    bloodType = _bloodTypes.contains(initialBloodType) ? initialBloodType! : '';
     height = TextEditingController(text: _initial(widget.record.heightCm));
     weight = TextEditingController(text: _initial(widget.record.weightKg));
   }
 
   @override
   void dispose() {
-    blood.dispose();
     height.dispose();
     weight.dispose();
     super.dispose();
@@ -599,30 +563,20 @@ class _VitalsEditorState extends State<_VitalsEditor> {
                 style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 20),
-              TextFormField(
+              DropdownButtonFormField<String>(
                 key: const Key('blood-type-field'),
-                controller: blood,
-                textCapitalization: TextCapitalization.characters,
-                decoration: const InputDecoration(
-                  labelText: 'Nhóm máu (ví dụ O+)',
-                ),
-                validator: (value) {
-                  final text = value?.trim().toUpperCase() ?? '';
-                  if (text.isEmpty) return null;
-                  const allowed = {
-                    'A+',
-                    'A-',
-                    'B+',
-                    'B-',
-                    'AB+',
-                    'AB-',
-                    'O+',
-                    'O-',
-                  };
-                  return allowed.contains(text)
-                      ? null
-                      : 'Nhóm máu không hợp lệ.';
-                },
+                initialValue: bloodType,
+                decoration: const InputDecoration(labelText: 'Nhóm máu'),
+                isExpanded: true,
+                items: [
+                  const DropdownMenuItem(
+                    value: '',
+                    child: Text('Chưa xác định'),
+                  ),
+                  for (final type in _bloodTypes)
+                    DropdownMenuItem(value: type, child: Text(type)),
+                ],
+                onChanged: (value) => setState(() => bloodType = value ?? ''),
               ),
               const SizedBox(height: 12),
               Row(
@@ -644,7 +598,7 @@ class _VitalsEditorState extends State<_VitalsEditor> {
                   Navigator.pop(
                     context,
                     _VitalsValue(
-                      bloodType: _nullable(blood.text)?.toUpperCase(),
+                      bloodType: _nullable(bloodType),
                       heightCm: _parseNumber(height.text),
                       weightKg: _parseNumber(weight.text),
                     ),
