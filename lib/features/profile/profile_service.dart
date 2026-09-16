@@ -11,7 +11,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../data/models/health_profiles_model.dart';
 import '../../data/models/users_model.dart';
-import '../auth/auth_service.dart' show isSignedIn, normalizePhone, supabaseReady;
+import '../auth/auth_service.dart'
+    show isSignedIn, normalizePhone, supabaseReady;
 
 SupabaseClient get _db => Supabase.instance.client;
 String get _uid => _db.auth.currentUser!.id;
@@ -36,7 +37,8 @@ Future<(UsersModel, HealthProfilesModel?)> loadProfile() async {
     health.isEmpty
         ? null
         : HealthProfilesModel.fromJson(
-            Map<String, dynamic>.from(health.first as Map)),
+            Map<String, dynamic>.from(health.first as Map),
+          ),
   );
 }
 
@@ -53,17 +55,20 @@ Future<void> saveProfile({
   num? weightKg,
 }) async {
   final p = _orNull(phone);
-  await _db.from('users').update({
-    'full_name': fullName.trim(),
-    // users.phone is UNIQUE, and '' collides with every other blank row —
-    // an empty field has to go in as NULL or the second user to clear their
-    // phone gets a duplicate key error instead of a saved profile. Normalized
-    // for the same reason: 0912…, +84912… and 84912… are one person, and the
-    // unique index only sees them as one if they are stored one way.
-    'phone': p == null ? null : normalizePhone(p),
-    'address': _orNull(address),
-    'updated_at': DateTime.now().toUtc().toIso8601String(),
-  }).eq('id', _uid);
+  await _db
+      .from('users')
+      .update({
+        'full_name': fullName.trim(),
+        // users.phone is UNIQUE, and '' collides with every other blank row —
+        // an empty field has to go in as NULL or the second user to clear their
+        // phone gets a duplicate key error instead of a saved profile. Normalized
+        // for the same reason: 0912…, +84912… and 84912… are one person, and the
+        // unique index only sees them as one if they are stored one way.
+        'phone': p == null ? null : normalizePhone(p),
+        'address': _orNull(address),
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      })
+      .eq('id', _uid);
 
   // Only the columns listed here are touched on conflict, so medical_data —
   // written by addHealthRecord below, never by this form — survives a save.
@@ -74,6 +79,31 @@ Future<void> saveProfile({
     'blood_type': _orNull(bloodType),
     'height_cm': heightCm,
     'weight_kg': weightKg,
+  }, onConflict: 'user_id');
+}
+
+/// DFOI-36. Updates only personal-profile fields. Phone intentionally remains
+/// untouched until the team implements the required OTP verification flow.
+/// Health-record fields belong to DFOI-37 and must not be overwritten here.
+Future<void> savePersonalProfile({
+  required String fullName,
+  String? address,
+  String? dateOfBirth,
+  String? gender,
+}) async {
+  await _db
+      .from('users')
+      .update({
+        'full_name': fullName.trim(),
+        'address': _orNull(address),
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      })
+      .eq('id', _uid);
+
+  await _db.from('health_profiles').upsert({
+    'user_id': _uid,
+    'date_of_birth': dateOfBirth,
+    'gender': gender,
   }, onConflict: 'user_id');
 }
 
@@ -93,15 +123,15 @@ Future<void> addHealthRecord({
       .eq('user_id', _uid)
       .maybeSingle();
   final data = Map<String, dynamic>.from(
-      (row?['medical_data'] as Map?) ?? const <String, dynamic>{});
+    (row?['medical_data'] as Map?) ?? const <String, dynamic>{},
+  );
   final list = List<dynamic>.from((data[key] as List?) ?? const []);
-  list.add({
-    'name': name.trim(),
-    if (severity != null) 'severity': severity,
-  });
+  list.add({'name': name.trim(), if (severity != null) 'severity': severity});
   data[key] = list;
-  await _db.from('health_profiles')
-      .upsert({'user_id': _uid, 'medical_data': data}, onConflict: 'user_id');
+  await _db.from('health_profiles').upsert({
+    'user_id': _uid,
+    'medical_data': data,
+  }, onConflict: 'user_id');
 }
 
 /// S08. The bucket keys every object by owner uuid in the first path segment —
@@ -113,18 +143,29 @@ Future<String> uploadAvatar(String filePath) async {
   final ext = filePath.split('.').last.toLowerCase();
   final key = '$_uid/avatar.$ext';
   final store = _db.storage.from('avatars');
-  await store.upload(key, File(filePath),
-      fileOptions: const FileOptions(upsert: true));
+  await store.upload(
+    key,
+    File(filePath),
+    fileOptions: const FileOptions(upsert: true),
+  );
   // Same key on every upload, so the URL never changes and both the CDN and
   // Flutter's image cache would keep serving the old photo without this.
-  final url = '${store.getPublicUrl(key)}'
+  final url =
+      '${store.getPublicUrl(key)}'
       '?v=${DateTime.now().millisecondsSinceEpoch}';
-  await _db.from('users').update({
-    'avatar_url': url,
-    'updated_at': DateTime.now().toUtc().toIso8601String(),
-  }).eq('id', _uid);
+  await _db
+      .from('users')
+      .update({
+        'avatar_url': url,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      })
+      .eq('id', _uid);
   return url;
 }
+
+/// Named adapter used by the production DFOI-36 repository. The older S08
+/// prototype still calls [uploadAvatar] directly.
+Future<String> uploadAvatarFile(String filePath) => uploadAvatar(filePath);
 
 String? _orNull(String? s) {
   final t = s?.trim() ?? '';
@@ -142,7 +183,7 @@ const genderCodes = ['MALE', 'FEMALE', 'OTHER'];
 String dmy(DateTime? d) => d == null
     ? '—'
     : '${d.day.toString().padLeft(2, '0')}/'
-        '${d.month.toString().padLeft(2, '0')}/${d.year}';
+          '${d.month.toString().padLeft(2, '0')}/${d.year}';
 
 /// Postgres `date` wants yyyy-MM-dd, and it wants NULL rather than '' when the
 /// user never picked a birthday.
@@ -151,7 +192,10 @@ String? isoDate(DateTime? d) => d?.toIso8601String().split('T').first;
 /// Initials for the avatar. Vietnamese names are family-name-first, so the last
 /// two words are the ones people actually go by — "Nguyễn Thị Lan" → "TL".
 String initials(String fullName) {
-  final parts = fullName.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty);
+  final parts = fullName
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((p) => p.isNotEmpty);
   if (parts.isEmpty) return '?';
   final tail = parts.length <= 2 ? parts : parts.skip(parts.length - 2);
   return tail.map((p) => p[0].toUpperCase()).join();

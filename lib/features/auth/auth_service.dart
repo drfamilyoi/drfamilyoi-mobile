@@ -4,6 +4,7 @@
 // lives in Supabase Postgres. See migrations/001_auth.sql for the auth.users →
 // public.users link and the RLS policies that make this safe to ship.
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'push_notification_service.dart';
@@ -79,14 +80,57 @@ Future<bool> signInWithGoogle() async {
   if (account == null) return false; // user backed out of the sheet
   final tokens = await account.authentication;
   final idToken = tokens.idToken;
-  if (idToken == null) throw const AuthException('Google không trả về idToken.');
+  if (idToken == null) {
+    throw const AuthException('Google không trả về idToken.');
+  }
   await _db.auth.signInWithIdToken(
     provider: OAuthProvider.google,
     idToken: idToken,
     accessToken: tokens.accessToken,
   );
+  try {
+    await _adoptGoogleAvatarWhenMissing(account.photoUrl);
+  } catch (e) {
+    // Authentication succeeded already. A transient profile-photo sync failure
+    // must not turn a valid Google login into a login error.
+    debugPrint('Google avatar sync skipped: $e');
+  }
   await registerPushToken();
   return true;
+}
+
+/// Copies the Google account photo into the app profile only when the user has
+/// never chosen an avatar here. A later Google login must not overwrite a
+/// photo the user deliberately cropped and uploaded in DFOI-36.
+Future<void> _adoptGoogleAvatarWhenMissing(String? googlePhotoUrl) async {
+  final uid = currentUser?.id;
+  if (uid == null) return;
+  final row = await _db
+      .from('users')
+      .select('avatar_url')
+      .eq('id', uid)
+      .maybeSingle();
+  if (row == null) return;
+
+  final avatar = googleAvatarToAdopt(
+    row['avatar_url']?.toString(),
+    googlePhotoUrl,
+  );
+  if (avatar == null) return;
+  await _db
+      .from('users')
+      .update({
+        'avatar_url': avatar,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      })
+      .eq('id', uid);
+}
+
+/// Pure decision used by the Google-login sync and its unit tests.
+String? googleAvatarToAdopt(String? existingAvatar, String? googlePhotoUrl) {
+  if ((existingAvatar ?? '').trim().isNotEmpty) return null;
+  final candidate = (googlePhotoUrl ?? '').trim();
+  return candidate.isEmpty ? null : candidate;
 }
 
 // ---------------------------------------------------------------------------
@@ -197,12 +241,15 @@ String normalizePhone(String input) {
 String? validateEmail(String? v) {
   final s = (v ?? '').trim();
   if (s.isEmpty) return 'Vui lòng nhập email.';
-  if (!RegExp(r'^[\w.+-]+@[\w-]+(\.[\w-]+)+$').hasMatch(s)) return 'Email không hợp lệ.';
+  if (!RegExp(r'^[\w.+-]+@[\w-]+(\.[\w-]+)+$').hasMatch(s)) {
+    return 'Email không hợp lệ.';
+  }
   return null;
 }
 
 bool hasMinLength(String p) => p.length >= 8;
-bool hasBothCases(String p) => RegExp(r'[a-z]').hasMatch(p) && RegExp(r'[A-Z]').hasMatch(p);
+bool hasBothCases(String p) =>
+    RegExp(r'[a-z]').hasMatch(p) && RegExp(r'[A-Z]').hasMatch(p);
 bool hasDigit(String p) => RegExp(r'[0-9]').hasMatch(p);
 
 String? validatePassword(String? v) {
@@ -219,8 +266,11 @@ String? validatePassword(String? v) {
 String authErrorText(Object e) {
   if (e is AuthException) {
     final m = e.message.toLowerCase();
-    if (m.contains('invalid login credentials')) return 'Email hoặc mật khẩu không đúng.';
-    if (m.contains('already registered') || m.contains('already been registered')) {
+    if (m.contains('invalid login credentials')) {
+      return 'Email hoặc mật khẩu không đúng.';
+    }
+    if (m.contains('already registered') ||
+        m.contains('already been registered')) {
       return 'Email này đã được đăng ký.';
     }
     if (m.contains('email not confirmed')) return 'Email chưa được xác nhận.';
