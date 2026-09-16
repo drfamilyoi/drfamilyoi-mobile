@@ -1,4 +1,4 @@
-import 'package:eshop/core/constant/colors.dart';
+import 'package:drfamilyoi_mobile_pharmacist/core/constant/colors.dart';
 import 'package:flutter/material.dart';
 
 class AppTheme {
@@ -15,9 +15,11 @@ class AppTheme {
       // elevation: 0,
     ),
     textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: kLightSecondaryColor)),
-    colorScheme: ColorScheme.light(secondary: kLightSecondaryColor)
-        .copyWith(surface: kLightBackgroundColor),
+      style: TextButton.styleFrom(foregroundColor: kLightSecondaryColor),
+    ),
+    colorScheme: ColorScheme.light(
+      secondary: kLightSecondaryColor,
+    ).copyWith(surface: kLightBackgroundColor),
   );
 
   static final darkTheme = ThemeData(
@@ -32,7 +34,8 @@ class AppTheme {
       elevation: 0,
     ),
     textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: kLightPrimaryColor)),
+      style: TextButton.styleFrom(foregroundColor: kLightPrimaryColor),
+    ),
     colorScheme: ColorScheme.dark(
       primary: kLightPrimaryColor,
       secondary: kLightPrimaryColor,
