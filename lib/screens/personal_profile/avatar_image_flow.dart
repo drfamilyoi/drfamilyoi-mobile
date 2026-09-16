@@ -32,13 +32,18 @@ class NativeAvatarImageFlow implements AvatarImageFlow {
           toolbarTitle: 'Cắt ảnh đại diện',
           toolbarColor: T.green,
           toolbarWidgetColor: T.ground,
+          cropStyle: CropStyle.circle,
           lockAspectRatio: true,
           hideBottomControls: false,
+          showCropGrid: false,
         ),
         IOSUiSettings(
           title: 'Cắt ảnh đại diện',
+          cropStyle: CropStyle.circle,
           aspectRatioLockEnabled: true,
           resetAspectRatioEnabled: false,
+          doneButtonTitle: 'Chọn',
+          cancelButtonTitle: 'Huỷ',
         ),
       ],
     );

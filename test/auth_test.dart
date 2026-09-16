@@ -39,7 +39,10 @@ void main() {
 
     test('the rule helpers agree with the validator', () {
       const good = 'Thuoc2024';
-      expect(hasMinLength(good) && hasBothCases(good) && hasDigit(good), isTrue);
+      expect(
+        hasMinLength(good) && hasBothCases(good) && hasDigit(good),
+        isTrue,
+      );
       expect(hasDigit('ThuocThuoc'), isFalse);
       expect(hasBothCases('thuoc2024'), isFalse);
     });
@@ -47,7 +50,11 @@ void main() {
 
   group('validateEmail', () {
     test('accepts ordinary addresses', () {
-      for (final e in ['a@b.co', 'ban.lan+rx@drfamilyoi.com', 'x@sub.domain.vn']) {
+      for (final e in [
+        'a@b.co',
+        'ban.lan+rx@drfamilyoi.com',
+        'x@sub.domain.vn',
+      ]) {
         expect(validateEmail(e), isNull, reason: e);
       }
     });
@@ -64,6 +71,27 @@ void main() {
     // --dart-define-from-file. Without it Google returns a token Supabase
     // rejects, so fail loudly before the account sheet appears.
     expect(signInWithGoogle(), throwsA(isA<AuthException>()));
+  });
+
+  group('Google profile photo', () {
+    const googlePhoto = 'https://lh3.googleusercontent.com/avatar';
+
+    test('is adopted when the app profile has no avatar', () {
+      expect(googleAvatarToAdopt(null, googlePhoto), googlePhoto);
+      expect(googleAvatarToAdopt('  ', googlePhoto), googlePhoto);
+    });
+
+    test('never overwrites an avatar selected inside the app', () {
+      expect(
+        googleAvatarToAdopt('https://storage.example/custom.jpg', googlePhoto),
+        isNull,
+      );
+    });
+
+    test('ignores a missing Google photo', () {
+      expect(googleAvatarToAdopt(null, null), isNull);
+      expect(googleAvatarToAdopt(null, '  '), isNull);
+    });
   });
 
   test('signUpDraft.clear wipes the password after account creation', () {
