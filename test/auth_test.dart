@@ -1,6 +1,7 @@
 // The bits of auth with actual branching. Everything else is a call to Supabase.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
+import 'package:drfamilyoi_mobile_pharmacist/features/auth/auth_screens.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/auth/auth_service.dart';
 
 void main() {
@@ -76,5 +77,22 @@ void main() {
     expect(signUpDraft.password, isEmpty);
     expect(signUpDraft.email, isEmpty);
     expect(signUpDraft.acceptedTerms, isFalse);
+  });
+
+  group('parseOtpArg', () {
+    test('tells the sign-up code apart from the recovery code', () {
+      // Wrong branch here means S03 calls verifyOTP with the wrong OtpType and
+      // every correct code the user types comes back "invalid".
+      expect(parseOtpArg('signup:lan@drfamilyoi.com'),
+          (signup: true, email: 'lan@drfamilyoi.com'));
+      expect(parseOtpArg('recovery:lan@drfamilyoi.com'),
+          (signup: false, email: 'lan@drfamilyoi.com'));
+    });
+
+    test('a bare address stays the recovery flow it used to be', () {
+      expect(parseOtpArg('lan@drfamilyoi.com'),
+          (signup: false, email: 'lan@drfamilyoi.com'));
+      expect(parseOtpArg(null), (signup: false, email: ''));
+    });
   });
 }

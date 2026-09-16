@@ -109,6 +109,9 @@ class Masthead extends StatelessWidget {
   final VoidCallback? onBack;
   final String? trailing;
   final bool accent; // screen 23: red masthead
+  // ponytail: the faux 9:41/wifi/battery bar is prototype chrome. Live screens
+  // sit under the real Android status bar and pass status: false.
+  final bool status;
   const Masthead({
     super.key,
     required this.kicker,
@@ -117,6 +120,7 @@ class Masthead extends StatelessWidget {
     this.onBack,
     this.trailing,
     this.accent = false,
+    this.status = true,
   });
 
   @override
@@ -126,7 +130,7 @@ class Masthead extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const StatusBar(),
+        if (status) const StatusBar(),
         Container(height: 4, color: bar),
         Padding(
           padding: const EdgeInsets.fromLTRB(T.pageH, 14, T.pageH, 12),

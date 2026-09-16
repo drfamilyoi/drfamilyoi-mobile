@@ -45,6 +45,37 @@ Dashboard không mở được ô Source cho tới khi cấu hình SMTP riêng (
 Settings → Authentication → SMTP Settings). Sender email phải trùng đúng địa chỉ
 đã verify bên nhà cung cấp, sai là mail rơi im lặng, dashboard không báo gì.
 
+## Thứ tự đăng ký: OTP trước, mật khẩu sau
+
+5 bước: email (S05) → OTP (S03) → mật khẩu (S45) → hồ sơ (S46) → điều khoản
+(S47). `auth.users` sinh ra ở bước OTP, không phải ở bước cuối — đổi lại là
+không bao giờ tồn tại tài khoản gắn với một email chưa chứng minh được quyền sở
+hữu. `createAccount()` giờ chỉ `updateUser` + ghi `users.full_name`, không còn
+`signUp()`.
+
+Hệ quả cần biết:
+
+- Bỏ dở giữa chừng để lại một auth user chưa có mật khẩu. Quay lại S05 với cùng
+  email sẽ nhận OTP mới và đi tiếp từ chỗ đó — Supabase trả về đúng user cũ.
+- Phân biệt "đã đăng ký xong" bằng `users.full_name` có giá trị
+  (`hasCompletedSignUp()`). Gõ email đã có tài khoản vào S05 là đăng nhập, S03
+  đẩy thẳng về S14 chứ không cho đặt lại mật khẩu.
+- **Chưa chạy được trên dashboard hiện tại.** `signInWithOtp()` cần template
+  "Confirm signup" *và* "Magic Link" có `{{ .Token }}`, mà cả hai vẫn đang là
+  magic link mặc định. Màn S03 sẽ chờ một mã không bao giờ tới cho tới khi phần
+  SMTP + template được dựng xong.
+
+### Đăng ký email rồi đăng nhập Google cùng địa chỉ
+
+Supabase tự liên kết hai identity vào cùng một `auth.users` khi email của
+provider đã verified — Google luôn verified, và luồng trên đảm bảo email của ta
+cũng vậy. Không có code liên kết nào ở client, và cũng không nên có.
+
+Chỗ nguy hiểm duy nhất là liên kết vào một email **chưa** verified: ai đó đăng ký
+trước bằng email người khác rồi chờ chủ thật đăng nhập Google là chiếm được tài
+khoản. Luồng OTP-trước đóng đúng lỗ đó. Giữ nguyên hai thứ: **Confirm email bật**
+trong dashboard, và không bao giờ tạo user bằng `signUp()` mà bỏ qua xác thực.
+
 ## Gọi Supabase hay gọi BE server?
 
 Mặc định là **gọi thẳng Supabase**. Client giữ `sb_publishable_...`, đó là định
@@ -116,12 +147,23 @@ cho chạy lại được, và ghi câu query kiểm tra ở cuối file.
 
 ## Git
 
-Repo này có **hai remote với lịch sử không liên quan nhau**:
+Repo này có hai remote, và nhánh `main` của chúng đúng là hai lịch sử không
+liên quan nhau. Nhánh `user-app` thì **không**:
 
-- `origin` → `drfamilyoi-mobile-pharmacist`, nhánh `user-app` — **chỗ làm việc**
-- `mobile` → `drfamilyoi-mobile`, một project khác
+- `mobile` → `drfamilyoi-mobile`, nhánh `user-app` — **chỗ làm việc**, nơi PR
+  của cả nhóm merge vào
+- `origin` → `drfamilyoi-mobile-pharmacist`, nhánh `user-app` — cùng lịch sử,
+  nhưng đứng yên từ `8821904`; coi như bản sao cũ
 
-Push nhầm remote là một mớ khó gỡ. Kiểm tra `git remote -v` trước khi push lần đầu.
+Trước 2026-09-16 file này ghi ngược lại (origin là chỗ làm việc). Kiểm chứng
+bằng `git merge-base HEAD mobile/user-app` chứ đừng tin trí nhớ: ra một commit
+có thật nghĩa là hai nhánh cùng gốc và merge được.
+
+Nhánh local vẫn đang track `origin/user-app`, nên `git push` trơ sẽ đẩy nhầm
+chỗ. Push có ghi rõ remote: `git push mobile user-app`.
+
+`mobile/user-app` đã bị force-push ít nhất một lần (`8bf23c2...d33b4fb`). Fetch
+trước khi làm gì, và đừng rebase nhánh chung.
 
 ## Cấu trúc
 

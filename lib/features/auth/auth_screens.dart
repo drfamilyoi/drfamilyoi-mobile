@@ -323,7 +323,8 @@ class _S02State extends State<S02> with AuthForm {
   @override
   Widget build(BuildContext context) {
     return Screen(
-      masthead: const Masthead(kicker: 'AUTHENTICATION · UC-05', title: 'Đăng nhập'),
+      masthead: const Masthead(
+          kicker: 'AUTHENTICATION · UC-05', title: 'Đăng nhập', status: false),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -332,8 +333,7 @@ class _S02State extends State<S02> with AuthForm {
           LiveField('Email', 'ban@email.com',
               controller: _email,
               keyboard: TextInputType.emailAddress,
-              error: _emailError,
-              autofocus: true),
+              error: _emailError),
           const SizedBox(height: 20),
           LiveField('Mật khẩu', '••••••••', controller: _password, obscure: true),
           const SizedBox(height: 16),
@@ -375,9 +375,19 @@ class _S02State extends State<S02> with AuthForm {
 }
 
 // ---------------------------------------------------------------------------
-// 03 · Xác thực OTP (UC-07) — the 6-digit code emailed by the reset flow.
-// Reached with the email as route arg; this is the only path that uses it now
-// that sign-up is email/password.
+// 03 · Xác thực OTP — the 6-digit code emailed by sign-up (UC-02 bước 2/5) and
+// by "quên mật khẩu" (UC-07). Route arg is '<mode>:<email>', mode being
+// 'signup' or 'recovery'; e-mail addresses cannot contain ':' so one split does.
+
+/// Splits S03's '<mode>:<email>' route arg. Email addresses cannot contain ':'
+/// so the first one is always the separator; a bare address (old links, the
+/// prototype tap-through) reads as recovery, which is what it used to be.
+({bool signup, String email}) parseOtpArg(String? arg) {
+  final a = arg ?? '';
+  final i = a.indexOf(':');
+  if (i < 0) return (signup: false, email: a);
+  return (signup: a.substring(0, i) == 'signup', email: a.substring(i + 1));
+}
 
 class S03 extends StatefulWidget {
   const S03({super.key});
@@ -394,21 +404,33 @@ class _S03State extends State<S03> with AuthForm {
     super.dispose();
   }
 
-  void _verify(String email) {
+  void _verify(bool signup, String email) {
     if (_otp.text.length < 6) {
       setState(() => error = 'Nhập đủ 6 chữ số.');
       return;
     }
-    if (!supabaseReady) return go(context, 's45', 'reset');
+    if (!supabaseReady) return go(context, 's45', signup ? null : 'reset');
     run(() async {
-      await verifyRecoveryOtp(email, _otp.text);
-      if (mounted) go(context, 's45', 'reset');
+      if (!signup) {
+        await verifyRecoveryOtp(email, _otp.text);
+        if (mounted) go(context, 's45', 'reset');
+        return;
+      }
+      await verifySignUpOtp(email, _otp.text);
+      // Typing an address that already has an account is a login, not a second
+      // account: Supabase hands back the same auth user either way, so send
+      // them home instead of walking them through resetting their own password.
+      if (await hasCompletedSignUp()) {
+        if (mounted) goRoot(context, 's14');
+        return;
+      }
+      if (mounted) go(context, 's45');
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final email = routeArg(context) ?? '';
+    final (:signup, :email) = parseOtpArg(routeArg(context));
     final theme = PinTheme(
       width: 48,
       height: 56,
@@ -420,10 +442,11 @@ class _S03State extends State<S03> with AuthForm {
     );
     return Screen(
       masthead: Masthead(
-          kicker: 'OTP · UC-07',
+          kicker: signup ? 'ĐĂNG KÝ · BƯỚC 2/5' : 'OTP · UC-07',
           title: 'Xác thực OTP',
+          status: false,
           back: true,
-          onBack: () => go(context, 's04')),
+          onBack: () => go(context, signup ? 's05' : 's04')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -432,7 +455,6 @@ class _S03State extends State<S03> with AuthForm {
           Pinput(
             length: 6,
             controller: _otp,
-            autofocus: true,
             keyboardType: TextInputType.number,
             defaultPinTheme: theme,
             focusedPinTheme: theme.copyWith(
@@ -448,19 +470,22 @@ class _S03State extends State<S03> with AuthForm {
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
-            onCompleted: (_) => _verify(email),
+            onCompleted: (_) => _verify(signup, email),
           ),
           const SizedBox(height: 20),
           Center(
             child: GestureDetector(
-              onTap: busy ? null : () => run(() => sendPasswordReset(email)),
+              onTap: busy
+                  ? null
+                  : () => run(() =>
+                      signup ? sendSignUpOtp(email) : sendPasswordReset(email)),
               child: Text('Gửi lại mã',
                   style: serif(13, color: T.ink, decoration: TextDecoration.underline)),
             ),
           ),
           const SizedBox(height: 28),
           ErrorNote(error),
-          submitButton('Xác thực', () => _verify(email)),
+          submitButton('Xác thực', () => _verify(signup, email)),
           const SizedBox(height: 20),
           const InkRule(bottom: 12, color: T.n300),
           Row(children: [
@@ -470,6 +495,10 @@ class _S03State extends State<S03> with AuthForm {
                 child: Text('Mã bảo mật hết hạn sau 60 phút. Không chia sẻ với bất kỳ ai.',
                     style: serif(11.5, color: T.n600, height: 1.45))),
           ]),
+          if (signup) ...[
+            const SizedBox(height: 24),
+            const StepDots(2, 5),
+          ],
         ],
       ),
     );
@@ -500,10 +529,10 @@ class _S04State extends State<S04> with AuthForm {
     setState(() => _emailError = bad);
     if (bad != null) return;
     final email = _email.text.trim();
-    if (!supabaseReady) return go(context, 's03', email);
+    if (!supabaseReady) return go(context, 's03', 'recovery:$email');
     run(() async {
       await sendPasswordReset(email);
-      if (mounted) go(context, 's03', email);
+      if (mounted) go(context, 's03', 'recovery:$email');
     });
   }
 
@@ -513,6 +542,7 @@ class _S04State extends State<S04> with AuthForm {
       masthead: Masthead(
           kicker: 'RESET · UC-07',
           title: 'Quên mật khẩu',
+          status: false,
           back: true,
           onBack: () => go(context, 's02')),
       body: Column(
@@ -524,8 +554,7 @@ class _S04State extends State<S04> with AuthForm {
           LiveField('Email', 'ban@email.com',
               controller: _email,
               keyboard: TextInputType.emailAddress,
-              error: _emailError,
-              autofocus: true),
+              error: _emailError),
           const SizedBox(height: 24),
           ErrorNote(error),
           submitButton('Gửi mã', _send),
@@ -545,8 +574,9 @@ class _S04State extends State<S04> with AuthForm {
 }
 
 // ---------------------------------------------------------------------------
-// 05 · Đăng ký · email (UC-02, bước 1/4).
-// Four steps now, not five: OTP left the chain when identity became email.
+// 05 · Đăng ký · email (UC-02, bước 1/5).
+// The OTP sits *before* the password: nothing is stored until the address is
+// proven, and an unverified address can never own an account.
 
 class S05 extends StatefulWidget {
   const S05({super.key});
@@ -568,8 +598,13 @@ class _S05State extends State<S05> with AuthForm {
     final bad = validateEmail(_email.text);
     setState(() => _emailError = bad);
     if (bad != null) return;
-    signUpDraft.email = _email.text.trim();
-    go(context, 's45');
+    final email = _email.text.trim();
+    signUpDraft.email = email;
+    if (!supabaseReady) return go(context, 's03', 'signup:$email');
+    run(() async {
+      await sendSignUpOtp(email);
+      if (mounted) go(context, 's03', 'signup:$email');
+    });
   }
 
   void _google() {
@@ -583,30 +618,31 @@ class _S05State extends State<S05> with AuthForm {
   Widget build(BuildContext context) {
     return Screen(
       masthead: Masthead(
-          kicker: 'ĐĂNG KÝ · BƯỚC 1/4',
+          kicker: 'ĐĂNG KÝ · BƯỚC 1/5',
           title: 'Email',
+          status: false,
           back: true,
           onBack: () => go(context, 's02')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Email là tên đăng nhập của bạn. Số điện thoại có thể thêm sau trong Hồ sơ.',
+          Text('Email là tên đăng nhập của bạn. Chúng tôi gửi một mã 6 số tới địa chỉ này '
+              'để xác thực trước khi bạn đặt mật khẩu.',
               style: serif(14, color: T.n800, height: 1.5)),
           const SizedBox(height: 24),
           LiveField('Email', 'ban@email.com',
               controller: _email,
               keyboard: TextInputType.emailAddress,
-              error: _emailError,
-              autofocus: true),
+              error: _emailError),
           const SizedBox(height: 28),
           ErrorNote(error),
-          submitButton('Tiếp tục', _next),
+          submitButton('Gửi mã xác thực', _next),
           const SizedBox(height: 22),
           const LabeledDivider('hoặc'),
           const SizedBox(height: 20),
           SecondaryButton('Đăng ký với Google', onTap: busy ? null : _google),
           const SizedBox(height: 24),
-          const StepDots(1, 4),
+          const StepDots(1, 5),
           const SizedBox(height: 16),
           Center(
             child: GestureDetector(
@@ -621,7 +657,7 @@ class _S05State extends State<S05> with AuthForm {
 }
 
 // ---------------------------------------------------------------------------
-// 45 · Mật khẩu — tạo (UC-02 bước 2/4), đặt lại (UC-07), đổi (UC-08).
+// 45 · Mật khẩu — tạo (UC-02 bước 3/5), đặt lại (UC-07), đổi (UC-08).
 
 class S45 extends StatefulWidget {
   const S45({super.key});
@@ -687,7 +723,7 @@ class _S45State extends State<S45> with AuthForm {
     final mode = routeArg(context);
     final reset = mode == 'reset';
     final change = mode == 'change';
-    final kicker = change ? 'BẢO MẬT · UC-08' : (reset ? 'RESET · UC-07' : 'ĐĂNG KÝ · BƯỚC 2/4');
+    final kicker = change ? 'BẢO MẬT · UC-08' : (reset ? 'RESET · UC-07' : 'ĐĂNG KÝ · BƯỚC 3/5');
     final title = change ? 'Đổi mật khẩu' : (reset ? 'Đặt lại mật khẩu' : 'Tạo mật khẩu');
     final p = _next.text;
     final ready = _ready(mode) && !busy;
@@ -695,18 +731,17 @@ class _S45State extends State<S45> with AuthForm {
       masthead: Masthead(
           kicker: kicker,
           title: title,
+          status: false,
           back: true,
           onBack: () => go(context, change ? 's53' : (reset ? 's04' : 's05'))),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (change) ...[
-            LiveField('Mật khẩu hiện tại', '••••••••',
-                controller: _current, obscure: true, autofocus: true),
+            LiveField('Mật khẩu hiện tại', '••••••••', controller: _current, obscure: true),
             const SizedBox(height: 22),
           ],
-          LiveField('Mật khẩu mới', '••••••••••',
-              controller: _next, obscure: true, autofocus: !change),
+          LiveField('Mật khẩu mới', '••••••••••', controller: _next, obscure: true),
           const SizedBox(height: 22),
           LiveField('Xác nhận mật khẩu mới', '••••••••••', controller: _confirm, obscure: true),
           const SectionLabel('YÊU CẦU'),
@@ -725,7 +760,7 @@ class _S45State extends State<S45> with AuthForm {
           ),
           if (!change && !reset) ...[
             const SizedBox(height: 24),
-            const StepDots(2, 4),
+            const StepDots(3, 5),
           ],
         ],
       ),
@@ -809,8 +844,9 @@ class _S46State extends State<S46> with AuthForm {
   Widget build(BuildContext context) {
     return Screen(
       masthead: Masthead(
-          kicker: 'ĐĂNG KÝ · BƯỚC 3/4',
+          kicker: 'ĐĂNG KÝ · BƯỚC 4/5',
           title: 'Thông tin cá nhân',
+          status: false,
           back: true,
           onBack: () => go(context, 's45')),
       body: Column(
@@ -821,7 +857,7 @@ class _S46State extends State<S46> with AuthForm {
               style: serif(14, color: T.n800, height: 1.5)),
           const SizedBox(height: 24),
           LiveField('Họ và tên', 'Nguyễn Thị Lan',
-              controller: _name, error: _nameError, autofocus: true),
+              controller: _name, error: _nameError),
           const SizedBox(height: 22),
           LiveField('Ngày sinh', 'dd/mm/yyyy',
               controller: _dob, readOnly: true, onTap: _pickBirthday),
@@ -834,7 +870,7 @@ class _S46State extends State<S46> with AuthForm {
           ErrorNote(error),
           submitButton('Tiếp tục', _next),
           const SizedBox(height: 24),
-          const StepDots(3, 4),
+          const StepDots(4, 5),
         ],
       ),
     );
@@ -842,7 +878,91 @@ class _S46State extends State<S46> with AuthForm {
 }
 
 // ---------------------------------------------------------------------------
-// 47 · Điều khoản (UC-02 bước 4/4, UC-03) — the account is created here.
+// 47 · Điều khoản (UC-02 bước 5/5, UC-03) — the account is finished here.
+
+const _termsBody =
+    'DrFamilyOi là công cụ hỗ trợ tuân thủ điều trị, không thay thế chẩn đoán '
+    'hay chỉ định của bác sĩ. Ứng dụng không đưa ra chẩn đoán y khoa và không '
+    'thay thế việc thăm khám trực tiếp trong trường hợp khẩn cấp.\n\n'
+    'Dữ liệu sức khoẻ của bạn (dị ứng, bệnh nền, chỉ số, đơn thuốc) được mã hoá '
+    'khi lưu trữ và chỉ hiển thị cho: chính bạn, người nhà bạn cấp quyền, và '
+    'dược sĩ trong thời gian phiên tư vấn đang diễn ra. Khi phiên tư vấn kết '
+    'thúc, quyền xem của dược sĩ tự động chấm dứt.\n\n'
+    'Bạn có quyền yêu cầu xuất toàn bộ dữ liệu cá nhân hoặc xoá tài khoản bất '
+    'kỳ lúc nào trong mục Tài khoản & bảo mật. Yêu cầu xoá có thời gian chờ 30 '
+    'ngày trước khi dữ liệu bị xoá vĩnh viễn; trong thời gian đó bạn có thể huỷ '
+    'yêu cầu bằng cách đăng nhập lại.\n\n'
+    'Phí tư vấn dược sĩ được hiển thị trước khi bạn xác nhận thanh toán và do '
+    'máy chủ quyết định, không do ứng dụng trên máy bạn tính. Giao dịch thực '
+    'hiện qua cổng thanh toán của bên thứ ba theo điều khoản riêng của họ.\n\n'
+    'Cuộc trò chuyện với trợ lý AI được lưu để cải thiện chất lượng và có thể '
+    'được ẩn danh hoá phục vụ huấn luyện mô hình. Trợ lý AI có thể trả lời sai; '
+    'mọi quyết định dùng thuốc cần được dược sĩ hoặc bác sĩ xác nhận.\n\n'
+    'Bạn chịu trách nhiệm giữ bí mật mật khẩu và mã OTP của mình. DrFamilyOi '
+    'không bao giờ hỏi mã OTP qua điện thoại, tin nhắn hay email.\n\n'
+    'Chúng tôi có thể cập nhật điều khoản này; bản cập nhật sẽ được thông báo '
+    'trong ứng dụng và bạn cần đồng ý lại trước khi tiếp tục sử dụng.';
+
+/// UC-03. Full text in a modal, with the agree button as the *last* widget
+/// inside the scroll view.
+///
+/// ponytail: the layout is the gate — there is no scroll controller and no
+/// "has reached the end" listener, because a button below the text simply
+/// cannot be tapped before you scroll to it. Add the listener only if the
+/// button ever has to live outside the scroll view.
+Future<bool> showTermsDialog(BuildContext context) async {
+  final agreed = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => Dialog(
+      backgroundColor: T.ground,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 48),
+      shape: const RoundedRectangleBorder(
+        side: BorderSide(color: T.ink, width: 1),
+        borderRadius: BorderRadius.zero,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(height: 4, color: T.ink),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 14, 14, 12),
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  microLabel('ĐIỀU KHOẢN & CHÍNH SÁCH QUYỀN RIÊNG TƯ · v1.0',
+                      color: T.green, size: 9.5),
+                  const SizedBox(height: 6),
+                  Text('Điều khoản sử dụng', style: serif(19, weight: FontWeight.w600)),
+                ]),
+              ),
+              GestureDetector(
+                onTap: () => Navigator.of(ctx).pop(false),
+                behavior: HitTestBehavior.opaque,
+                child: const Padding(
+                  padding: EdgeInsets.all(6),
+                  child: Icon(PhosphorIconsDuotone.x, size: 20, color: T.n700),
+                ),
+              ),
+            ]),
+          ),
+          Container(height: 1, color: T.n300),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(_termsBody, style: serif(13, color: T.n800, height: 1.65)),
+                const SizedBox(height: 26),
+                PrimaryButton('Tôi đã đọc và đồng ý',
+                    onTap: () => Navigator.of(ctx).pop(true)),
+              ]),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+  return agreed ?? false;
+}
 
 class S47 extends StatefulWidget {
   const S47({super.key});
@@ -854,6 +974,11 @@ class _S47State extends State<S47> with AuthForm {
   bool terms = false;
   bool health = false;
   bool marketing = false;
+
+  Future<void> _readTerms() async {
+    final agreed = await showTermsDialog(context);
+    if (agreed && mounted) setState(() => terms = true);
+  }
 
   void _create() {
     signUpDraft
@@ -902,44 +1027,40 @@ class _S47State extends State<S47> with AuthForm {
     final ready = terms && health && !busy;
     return Screen(
       masthead: Masthead(
-          kicker: 'ĐĂNG KÝ · BƯỚC 4/4',
+          kicker: 'ĐĂNG KÝ · BƯỚC 5/5',
           title: 'Điều khoản sử dụng',
+          status: false,
           back: true,
           onBack: () => go(context, 's46')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            height: 190,
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-                border: Border.all(color: T.n400, width: 1),
-                borderRadius: BorderRadius.circular(2)),
-            child: SingleChildScrollView(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                microLabel('ĐIỀU KHOẢN & CHÍNH SÁCH QUYỀN RIÊNG TƯ · v1.0',
-                    color: T.green, size: 9.5),
-                const SizedBox(height: 10),
-                Text(
-                    'DrFamilyOi là công cụ hỗ trợ tuân thủ điều trị, không thay thế chẩn đoán '
-                    'hay chỉ định của bác sĩ. Dữ liệu sức khoẻ của bạn (dị ứng, bệnh nền, chỉ số, '
-                    'đơn thuốc) được mã hoá khi lưu trữ và chỉ hiển thị cho: chính bạn, người nhà '
-                    'bạn cấp quyền, và dược sĩ trong thời gian phiên tư vấn đang diễn ra.\n\n'
-                    'Bạn có quyền yêu cầu xuất toàn bộ dữ liệu cá nhân hoặc xoá tài khoản bất kỳ '
-                    'lúc nào trong mục Tài khoản & bảo mật. Yêu cầu xoá có thời gian chờ 30 ngày '
-                    'trước khi dữ liệu bị xoá vĩnh viễn.\n\n'
-                    'Cuộc trò chuyện với trợ lý AI được lưu để cải thiện chất lượng và có thể được '
-                    'ẩn danh hoá phục vụ huấn luyện mô hình.',
-                    style: serif(13, color: T.n800, height: 1.6)),
+          Text('Đọc toàn văn rồi bấm đồng ý ở cuối. Hai mục bắt buộc phải được tích.',
+              style: serif(14, color: T.n800, height: 1.5)),
+          const SizedBox(height: 20),
+          GestureDetector(
+            onTap: _readTerms,
+            behavior: HitTestBehavior.opaque,
+            child: Panel(
+              bg: T.greenTint,
+              border: T.green,
+              child: Row(children: [
+                Icon(PhosphorIconsDuotone.fileText, size: 20, color: T.green),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text('Điều khoản & Chính sách quyền riêng tư · v1.0',
+                      style: serif(13.5, weight: FontWeight.w600, color: T.n800, height: 1.4)),
+                ),
+                Icon(PhosphorIconsDuotone.arrowUpRight, size: 18, color: T.green),
               ]),
             ),
           ),
-          const SizedBox(height: 8),
-          Text('Cuộn để đọc toàn văn.', style: serif(11.5, color: T.n600)),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
+          // Ticking this one is the modal's job — you cannot agree to text you
+          // were never shown, so the box only opens the reader.
           check('Tôi đồng ý với Điều khoản sử dụng',
               'Bao gồm giới hạn trách nhiệm và quy tắc cộng đồng.', terms,
-              () => setState(() => terms = !terms)),
+              () => terms ? setState(() => terms = false) : _readTerms()),
           check('Tôi đồng ý cho xử lý dữ liệu sức khoẻ',
               'Cần thiết cho cảnh báo tương tác thuốc và tư vấn dược sĩ.', health,
               () => setState(() => health = !health)),
@@ -950,7 +1071,7 @@ class _S47State extends State<S47> with AuthForm {
           PrimaryButton(busy ? 'Đang tạo tài khoản…' : 'Tạo tài khoản',
               color: ready ? T.green : T.n400, onTap: ready ? _create : null),
           const SizedBox(height: 24),
-          const StepDots(4, 4),
+          const StepDots(5, 5),
         ],
       ),
     );

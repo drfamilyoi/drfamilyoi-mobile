@@ -53,7 +53,7 @@ Future<void> changePassword(String current, String next) async {
 /// UC-07 step 2. Supabase emails a 6-digit recovery token; verifying it opens a
 /// short-lived session, which is what lets updatePassword() below succeed.
 /// Requires the "Reset Password" email template to contain {{ .Token }} —
-/// the stock template only has the magic link.
+/// the stock template only has the magic link. See docs/email-recovery.html.
 Future<void> verifyRecoveryOtp(String email, String token) async {
   await _db.auth.verifyOTP(
     email: email.trim(),
@@ -90,8 +90,9 @@ Future<bool> signInWithGoogle() async {
 }
 
 // ---------------------------------------------------------------------------
-// Sign-up. The wizard spans five screens, so the draft outlives each of them
-// and the account is only created on the final "Tạo tài khoản" tap.
+// Sign-up. Five screens: email → OTP → password → profile → terms. The auth
+// user is born at OTP (email proven before anything is stored); the draft
+// outlives the screens and lands on the final "Tạo tài khoản" tap.
 
 class SignUpDraft {
   String email = '';
@@ -114,37 +115,61 @@ class SignUpDraft {
 /// you can only walk forwards. Promote to a provider if the flow ever branches.
 final signUpDraft = SignUpDraft();
 
+/// UC-02 step 1. Emails a 6-digit code and creates nothing yet.
+///
+/// Requires the "Confirm signup" *and* "Magic Link" email templates to contain
+/// {{ .Token }} — two templates, because GoTrue picks by whether the address is
+/// already in auth.users. Neither is set up yet: until they are, this sends a
+/// magic link and S03 waits for a code that never arrives.
+Future<void> sendSignUpOtp(String email) =>
+    _db.auth.signInWithOtp(email: email.trim(), shouldCreateUser: true);
+
+/// UC-02 step 2. Verifying opens the session the rest of the wizard writes
+/// through, so the account only ever exists with a proven email behind it.
+Future<void> verifySignUpOtp(String email, String token) async {
+  await _db.auth.verifyOTP(
+    email: email.trim(),
+    token: token,
+    type: OtpType.email,
+  );
+  await registerPushToken();
+}
+
+/// Tells a finished account apart from one that stopped mid-wizard, and from a
+/// returning user who typed a known email into sign-up. full_name is written
+/// on the last step and nowhere else, so its presence is the flag.
+Future<bool> hasCompletedSignUp() async {
+  final id = currentUser?.id;
+  if (id == null) return false;
+  final row = await _db.from('users').select('full_name').eq('id', id).maybeSingle();
+  final name = row?['full_name'] as String?;
+  return name != null && name.trim().isNotEmpty;
+}
+
+/// Last step. The auth user already exists (OTP created it); this is what turns
+/// it into a usable account — password, name, health profile.
 Future<void> createAccount() async {
   final d = signUpDraft;
-  final res = await _db.auth.signUp(
-    email: d.email.trim(),
-    password: d.password,
-    data: {'full_name': d.fullName.trim()},
-  );
-
-  // No session means "Confirm email" is ON in the dashboard: the account exists
-  // but is unusable until the link is clicked. Say so instead of walking the
-  // user into a signed-out home screen.
-  if (res.session == null) {
-    d.clear();
-    throw const AuthException(
-        'Tài khoản đã được tạo. Vui lòng xác nhận email rồi đăng nhập.');
+  final id = currentUser?.id;
+  if (id == null) {
+    throw const AuthException('Phiên xác thực đã hết hạn. Vui lòng nhập lại email.');
   }
 
-  // public.users is written by the on_auth_user_created trigger, not from here.
-  // health_profiles is ours to write, and needs a session for RLS to allow it.
+  await _db.auth.updateUser(
+    UserAttributes(password: d.password, data: {'full_name': d.fullName.trim()}),
+  );
+
+  // public.users was written by the on_auth_user_created trigger back at OTP
+  // time, when the metadata was still empty — so the name lands here.
+  await _db.from('users').update({'full_name': d.fullName.trim()}).eq('id', id);
+
   if (d.dateOfBirth != null || d.gender != null) {
     await _db.from('health_profiles').insert({
-      'user_id': res.user!.id,
+      'user_id': id,
       'date_of_birth': d.dateOfBirth,
       'gender': d.gender,
     });
   }
-  // Only reached when "Confirm email" is off, so this session is already the
-  // user's real, ongoing login — not a preview of one they still have to
-  // complete. The confirm-email path registers the token from signIn() above
-  // once they actually log in.
-  await registerPushToken();
   d.clear();
 }
 
@@ -199,6 +224,9 @@ String authErrorText(Object e) {
       return 'Email này đã được đăng ký.';
     }
     if (m.contains('email not confirmed')) return 'Email chưa được xác nhận.';
+    if (m.contains('expired') || m.contains('invalid') && m.contains('token')) {
+      return 'Mã không đúng hoặc đã hết hạn. Bấm "Gửi lại mã".';
+    }
     if (m.contains('rate limit') || m.contains('too many')) {
       return 'Bạn thử quá nhiều lần. Vui lòng đợi một lát.';
     }
