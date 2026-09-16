@@ -147,23 +147,30 @@ cho chạy lại được, và ghi câu query kiểm tra ở cuối file.
 
 ## Git
 
-Repo này có hai remote, và nhánh `main` của chúng đúng là hai lịch sử không
-liên quan nhau. Nhánh `user-app` thì **không**:
+**Hai repo là hai sản phẩm đang phát triển song song, không phải một vụ nhầm
+repo chờ gộp.** Cả hai mọc từ cùng bản prototype 55 màn rồi rẽ đôi tại
+`376941f`:
 
-- `mobile` → `drfamilyoi-mobile`, nhánh `user-app` — **chỗ làm việc**, nơi PR
-  của cả nhóm merge vào
-- `origin` → `drfamilyoi-mobile-pharmacist`, nhánh `user-app` — cùng lịch sử,
-  nhưng đứng yên từ `8821904`; coi như bản sao cũ
+| Sản phẩm | Repo | Remote | Nhánh chính |
+|---|---|---|---|
+| App người dùng | `drfamilyoi-mobile` | `mobile` | `user-app` |
+| App dược sĩ | `drfamilyoi-mobile-pharmacist` | `origin` | `dev` |
 
-Trước 2026-09-16 file này ghi ngược lại (origin là chỗ làm việc). Kiểm chứng
-bằng `git merge-base HEAD mobile/user-app` chứ đừng tin trí nhớ: ra một commit
-có thật nghĩa là hai nhánh cùng gốc và merge được.
+Clone này là **app người dùng**: `user-app` track `mobile/user-app`, nên
+`git push` trơ đi đúng chỗ. Tên thư mục local (`drfamilyoi-mobile-pharmacist`)
+là di sản của lần clone đầu, đừng đọc nó như chỉ dẫn.
 
-Nhánh local vẫn đang track `origin/user-app`, nên `git push` trơ sẽ đẩy nhầm
-chỗ. Push có ghi rõ remote: `git push mobile user-app`.
+`origin/user-app` là bản sao cũ đứng yên từ `8821904` — không phải chỗ làm việc.
+Đừng nhầm nó với `origin/dev` của app dược sĩ.
 
-`mobile/user-app` đã bị force-push ít nhất một lần (`8bf23c2...d33b4fb`). Fetch
-trước khi làm gì, và đừng rebase nhánh chung.
+Hai thứ dễ mất việc người khác:
+
+- `mobile/user-app` đã bị force-push ít nhất hai lần (`7550add` → `8bf23c2` →
+  `d33b4fb`), mỗi lần đổi hẳn lịch sử. `git fetch` trước khi làm gì, đừng rebase
+  nhánh chung, đừng force-push nhánh chung.
+- Đẩy code app người dùng sang repo dược sĩ (hoặc ngược lại) merge được về mặt
+  kỹ thuật vì chung gốc `376941f` — git sẽ không cản. Nhìn `git branch -vv`
+  trước, đừng dựa vào git báo lỗi.
 
 ## Cấu trúc
 
