@@ -1,6 +1,6 @@
 # Required configuration
 
-1. Copy `env.json.example` to a new file named `env.json`.
+1. Rename `env.json.example` to `env.json`.
 2. Replace every placeholder in `env.json`:
    - `SUPABASE_URL`: Supabase project API URL.
    - `SUPABASE_ANON_KEY`: Supabase publishable or legacy anon key.
