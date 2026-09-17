@@ -13,9 +13,10 @@ import 'push_notification_service.dart';
 /// which is how the 55-screen prototype still tap-throughs standalone.
 bool supabaseReady = false;
 
-/// Web OAuth client ID from Google Cloud Console — the *Web* one, even on
-/// Android. The Android client ID must exist in the console but is never named
-/// here. Pass with --dart-define=GOOGLE_WEB_CLIENT_ID=...
+/// Paste the Google OAuth *Web application client ID* into
+/// GOOGLE_WEB_CLIENT_ID in env.json (copied from env.json.example). Android
+/// also needs its registered OAuth client and android/app/google-services.json,
+/// but neither the Android client ID nor the Web client secret belongs here.
 const _googleWebClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
 
 SupabaseClient get _db => Supabase.instance.client;

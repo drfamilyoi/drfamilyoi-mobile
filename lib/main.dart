@@ -7,6 +7,10 @@ import 'features/auth/push_notification_service.dart';
 import 'prototype/app.dart';
 
 Future<void> main() async {
+  // Local setup: copy env.json.example to env.json, replace its three
+  // placeholders, then run with --dart-define-from-file=env.json.
+  // SUPABASE_URL is the project API endpoint. SUPABASE_ANON_KEY is the
+  // client-safe publishable/anon key; never paste a service-role key here.
   const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
   const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 
