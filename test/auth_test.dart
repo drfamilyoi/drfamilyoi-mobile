@@ -1,10 +1,36 @@
 // The bits of auth with actual branching. Everything else is a call to Supabase.
+import 'dart:async';
+import 'dart:io' show SocketException;
+
 import 'package:flutter_test/flutter_test.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show AuthException, AuthRetryableFetchException;
 import 'package:drfamilyoi_mobile_pharmacist/features/auth/auth_screens.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/auth/auth_service.dart';
 
 void main() {
+  group('authErrorText · mất mạng', () {
+    test('timeout 10s đọc ra câu báo lỗi kết nối, không phải văn bản Anh ngữ', () {
+      expect(authErrorText(TimeoutException('', const Duration(seconds: 10))),
+          contains('Kiểm tra mạng'));
+      expect(authErrorText(const SocketException('Failed host lookup')),
+          contains('Kiểm tra mạng'));
+      // gotrue gói lỗi socket lại thành AuthException: nếu không nhận ra, màn
+      // hình sẽ hiện nguyên câu "ClientException with SocketException…".
+      expect(
+          authErrorText(AuthRetryableFetchException(
+              message: 'ClientException with SocketException')),
+          contains('Kiểm tra mạng'));
+    });
+
+    test('lỗi auth thật vẫn giữ nguyên câu tiếng Việt của nó', () {
+      expect(authErrorText(const AuthException('Invalid login credentials')),
+          contains('mật khẩu không đúng'));
+      expect(authErrorText(const AuthException('Email already registered')),
+          contains('đã được đăng ký'));
+    });
+  });
+
   group('normalizePhone', () {
     test('accepts every shape a Vietnamese user types', () {
       for (final input in [

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'features/auth/auth_service.dart' as auth;
+import 'features/auth/timeout_client.dart';
 import 'features/auth/push_notification_service.dart';
 import 'prototype/app.dart';
 
@@ -31,6 +32,8 @@ Future<void> main() async {
     await Supabase.initialize(
       url: supabaseUrl,
       publishableKey: supabaseAnonKey,
+      // Mất mạng thì báo lỗi sau 10s thay vì treo tới khi TCP bỏ cuộc.
+      httpClient: TimeoutClient(),
     );
     auth.supabaseReady = true;
     debugPrint('Supabase: $supabaseUrl');

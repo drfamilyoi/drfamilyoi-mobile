@@ -155,6 +155,7 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 007 | `pharmacist_applications` + đường duy nhất đổi role |
 | 008 | `claim_due_reminders` cho job nhắc thuốc |
 | 010 | Ba bucket storage. `avatars` public, hai bucket kia private |
+| 011 | `email_taken()` — S05 báo "email đã tồn tại", S04 báo "email chưa đăng ký". **Chưa chạy thì S05/S04 lỗi ngay ở nút gửi mã.** |
 
 Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
 cho chạy lại được, và ghi câu query kiểm tra ở cuối file.

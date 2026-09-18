@@ -573,6 +573,14 @@ class _S04State extends State<S04> with AuthForm {
     final email = _email.text.trim();
     if (!supabaseReady) return go(context, 's03', 'recovery:$email');
     run(() async {
+      // resetPasswordForEmail() im lặng với địa chỉ chưa có tài khoản, nên
+      // không hỏi trước là đẩy người dùng sang S03 ngồi chờ một mã không tới.
+      if (!await emailTaken(email)) {
+        if (mounted) {
+          setState(() => _emailError = 'Email này chưa đăng ký tài khoản.');
+        }
+        return;
+      }
       await sendPasswordReset(email);
       if (mounted) go(context, 's03', 'recovery:$email');
     });
@@ -644,6 +652,15 @@ class _S05State extends State<S05> with AuthForm {
     signUpDraft.email = email;
     if (!supabaseReady) return go(context, 's03', 'signup:$email');
     run(() async {
+      // signInWithOtp() không bao giờ báo "already registered" — nó nhận cả
+      // email đã có tài khoản và lặng lẽ đăng nhập người đó ở S03. Hỏi trước
+      // (migrations/011) thì mới nói được câu đúng.
+      if (await emailTaken(email)) {
+        if (mounted) {
+          setState(() => _emailError = 'Email này đã tồn tại. Hãy đăng nhập.');
+        }
+        return;
+      }
       await sendSignUpOtp(email);
       if (mounted) go(context, 's03', 'signup:$email');
     });

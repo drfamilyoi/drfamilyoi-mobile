@@ -3,7 +3,11 @@
 // Firebase stays in this project for FCM only; every identity and every row
 // lives in Supabase Postgres. See migrations/001_auth.sql for the auth.users →
 // public.users link and the RLS policies that make this safe to ship.
+import 'dart:async';
+import 'dart:io' show SocketException;
+
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:http/http.dart' show ClientException;
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -160,6 +164,17 @@ class SignUpDraft {
 /// you can only walk forwards. Promote to a provider if the flow ever branches.
 final signUpDraft = SignUpDraft();
 
+/// True only for an address that finished the wizard (users.full_name set) —
+/// see migrations/011. An auth user abandoned mid-wizard reads as false so the
+/// same person can come back to S05 and carry on.
+///
+/// Throws like any other Supabase call; callers must not swallow that into
+/// "false" or an offline phone looks exactly like a free email address.
+Future<bool> emailTaken(String email) async {
+  final taken = await _db.rpc('email_taken', params: {'p_email': email.trim()});
+  return taken == true;
+}
+
 /// UC-02 step 1. Emails a 6-digit code and creates nothing yet.
 ///
 /// Requires the "Confirm signup" *and* "Magic Link" email templates to contain
@@ -264,7 +279,23 @@ String? validatePassword(String? v) {
 
 /// Vietnamese text for whatever the SDK threw, so no screen has to know the
 /// shape of a Supabase error.
+const _offlineText = 'Không kết nối được máy chủ. Kiểm tra mạng và thử lại.';
+
+/// A request that never came back inside kRequestTimeout, a DNS lookup that
+/// failed, a socket that died: all one thing to the person holding the phone.
+bool _isOffline(Object e) =>
+    e is TimeoutException ||
+    e is SocketException ||
+    // gotrue wraps the socket failure instead of rethrowing it, so the type is
+    // an AuthException and only the text says the network was the problem.
+    e is AuthRetryableFetchException ||
+    e is ClientException ||
+    RegExp('timeout|timed out|socketexception|failed host lookup',
+            caseSensitive: false)
+        .hasMatch(e.toString());
+
 String authErrorText(Object e) {
+  if (_isOffline(e)) return _offlineText;
   if (e is AuthException) {
     final m = e.message.toLowerCase();
     if (m.contains('invalid login credentials')) {
@@ -284,5 +315,5 @@ String authErrorText(Object e) {
     return e.message;
   }
   if (e is PostgrestException) return e.message;
-  return 'Không kết nối được máy chủ. Kiểm tra mạng và thử lại.';
+  return _offlineText;
 }
