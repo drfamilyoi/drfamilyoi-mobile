@@ -487,25 +487,30 @@ class _S03State extends State<S03> with AuthForm {
         children: [
           Text('Nhập mã 6 số vừa gửi tới $email', style: serif(14, color: T.n800, height: 1.5)),
           const SizedBox(height: 24),
-          Pinput(
-            length: 6,
-            controller: _otp,
-            keyboardType: TextInputType.number,
-            defaultPinTheme: theme,
-            focusedPinTheme: theme.copyWith(
-              decoration: BoxDecoration(
-                color: T.greenTint,
-                border: Border.all(color: T.green, width: 1.5),
-                borderRadius: BorderRadius.circular(2),
+          // Column này là crossAxisAlignment.start và Pinput tự co theo nội
+          // dung, nên không bọc thì 6 ô dính lề trái. Center giống hệt link
+          // "Gửi lại mã" ngay dưới.
+          Center(
+            child: Pinput(
+              length: 6,
+              controller: _otp,
+              keyboardType: TextInputType.number,
+              defaultPinTheme: theme,
+              focusedPinTheme: theme.copyWith(
+                decoration: BoxDecoration(
+                  color: T.greenTint,
+                  border: Border.all(color: T.green, width: 1.5),
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
-            ),
-            submittedPinTheme: theme.copyWith(
-              decoration: BoxDecoration(
-                border: Border.all(color: T.ink, width: 1.5),
-                borderRadius: BorderRadius.circular(2),
+              submittedPinTheme: theme.copyWith(
+                decoration: BoxDecoration(
+                  border: Border.all(color: T.ink, width: 1.5),
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
+              onCompleted: (_) => _verify(signup, email),
             ),
-            onCompleted: (_) => _verify(signup, email),
           ),
           const SizedBox(height: 20),
           Center(
