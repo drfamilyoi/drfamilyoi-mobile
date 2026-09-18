@@ -119,8 +119,8 @@ final signUpDraft = SignUpDraft();
 ///
 /// Requires the "Confirm signup" *and* "Magic Link" email templates to contain
 /// {{ .Token }} — two templates, because GoTrue picks by whether the address is
-/// already in auth.users. Neither is set up yet: until they are, this sends a
-/// magic link and S03 waits for a code that never arrives.
+/// already in auth.users. Both are set (see CLAUDE.md). Six digits is a
+/// dashboard setting, not a default: S03's Pinput has exactly six boxes.
 Future<void> sendSignUpOtp(String email) =>
     _db.auth.signInWithOtp(email: email.trim(), shouldCreateUser: true);
 

@@ -35,15 +35,30 @@ Bản nháp cho 14 bảng còn lại: 26 policy, 5 hàm helper, 10 index.
 - Ba bảng tra cứu (`daily_tips`, `commercial_drugs`, `clinical_monographs`) chỉ
   cần cho đọc công khai, không có gì tranh cãi — ai làm màn tra dược thư cứ chạy.
 
-## Quên mật khẩu cần một bước trên dashboard
+## Mail OTP — đã dựng xong (18/09/2026)
 
-S03/S04 chờ mã 6 số, mà template mặc định của Supabase chỉ có magic link — mail
-gửi đi sẽ không kèm mã nào. Dán `docs/email-recovery.html` vào Authentication →
-Emails → Templates → Reset Password → Source.
+S03/S04 chờ mã 6 số. Template mặc định của Supabase chỉ có magic link, nên cả ba
+template đã được thay bằng bản trong `docs/`, và SMTP trỏ sang Brevo:
 
-Dashboard không mở được ô Source cho tới khi cấu hình SMTP riêng (Project
-Settings → Authentication → SMTP Settings). Sender email phải trùng đúng địa chỉ
-đã verify bên nhà cung cấp, sai là mail rơi im lặng, dashboard không báo gì.
+| | |
+|---|---|
+| SMTP | `smtp-relay.brevo.com:587`, user `b90324001@smtp-brevo.com` |
+| Sender | `DrFamilyOi <anhkhoadovan@gmail.com>` — **tạm**, đổi sang domain thật trước khi phát hành |
+| Confirm signup + Magic Link | `docs/email-otp-signup.html` |
+| Reset Password | `docs/email-recovery.html` |
+| Email OTP length | **6** — mặc định của project là 8, app hardcode 6 |
+| Giới hạn | Brevo free 300 mail/ngày; Supabase 30 mail/giờ, mỗi user cách nhau 60s |
+
+`scripts/setup-email-otp.sh` set lại đúng chừng đó bằng một lệnh Management API —
+dùng khi đổi sender sang domain thật hoặc dựng project mới.
+
+Ba cái bẫy, đều im lặng:
+
+- Ô Source không mở cho tới khi SMTP riêng đã lưu. Làm bằng script thì khỏi vướng.
+- Sender phải trùng đúng địa chỉ đã verify bên Brevo, sai là mail rơi im lặng.
+- **Đổi "Email OTP length" là hỏng S03.** Pinput ở `auth_screens.dart` khoá cứng
+  6 ô; mã 8 số về thì không gõ vào đâu được. Một chỗ chỉnh duy nhất là dashboard.
+- SMTP key của Brevo hết hạn sau 90 ngày không dùng.
 
 ## Thứ tự đăng ký: OTP trước, mật khẩu sau
 
@@ -60,10 +75,9 @@ Hệ quả cần biết:
 - Phân biệt "đã đăng ký xong" bằng `users.full_name` có giá trị
   (`hasCompletedSignUp()`). Gõ email đã có tài khoản vào S05 là đăng nhập, S03
   đẩy thẳng về S14 chứ không cho đặt lại mật khẩu.
-- **Chưa chạy được trên dashboard hiện tại.** `signInWithOtp()` cần template
-  "Confirm signup" *và* "Magic Link" có `{{ .Token }}`, mà cả hai vẫn đang là
-  magic link mặc định. Màn S03 sẽ chờ một mã không bao giờ tới cho tới khi phần
-  SMTP + template được dựng xong.
+- `signInWithOtp()` cần **cả hai** template "Confirm signup" và "Magic Link" có
+  `{{ .Token }}` — GoTrue chọn cái nào là tuỳ email đã có trong `auth.users`
+  chưa. Bỏ sót một cái thì đúng nửa số người dùng nhận link và S03 chờ mãi.
 
 ### Đăng ký email rồi đăng nhập Google cùng địa chỉ
 
