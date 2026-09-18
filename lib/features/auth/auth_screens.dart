@@ -398,8 +398,43 @@ class S03 extends StatefulWidget {
 class _S03State extends State<S03> with AuthForm {
   final _otp = TextEditingController();
 
+  // Supabase's "minimum interval per user" (Auth -> Emails -> SMTP) is 60s, and
+  // it counts from the send that *brought us here* — S04/S05 both mail a code
+  // and then push this screen. So the clock starts on entry, not on first tap:
+  // otherwise the very first "Gửi lại mã" is the one that gets rejected, and a
+  // rejected resend looks identical to a code that never arrived.
+  static const _cooldownSeconds = 60;
+  int _cooldown = _cooldownSeconds;
+  Timer? _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    _startCooldown();
+  }
+
+  /// ponytail: one int and one periodic timer. No animation, no progress ring —
+  /// the number counting down is the whole affordance.
+  void _startCooldown() {
+    _ticker?.cancel();
+    _cooldown = _cooldownSeconds;
+    _ticker = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) return t.cancel();
+      setState(() => _cooldown--);
+      if (_cooldown <= 0) t.cancel();
+    });
+  }
+
+  void _resend(bool signup, String email) {
+    run(() async {
+      await (signup ? sendSignUpOtp(email) : sendPasswordReset(email));
+      _startCooldown();
+    });
+  }
+
   @override
   void dispose() {
+    _ticker?.cancel();
     _otp.dispose();
     super.dispose();
   }
@@ -475,12 +510,14 @@ class _S03State extends State<S03> with AuthForm {
           const SizedBox(height: 20),
           Center(
             child: GestureDetector(
-              onTap: busy
-                  ? null
-                  : () => run(() =>
-                      signup ? sendSignUpOtp(email) : sendPasswordReset(email)),
-              child: Text('Gửi lại mã',
-                  style: serif(13, color: T.ink, decoration: TextDecoration.underline)),
+              onTap: busy || _cooldown > 0 ? null : () => _resend(signup, email),
+              child: Text(
+                  _cooldown > 0 ? 'Gửi lại mã sau ${_cooldown}s' : 'Gửi lại mã',
+                  style: serif(13,
+                      color: _cooldown > 0 ? T.n600 : T.ink,
+                      decoration: _cooldown > 0
+                          ? TextDecoration.none
+                          : TextDecoration.underline)),
             ),
           ),
           const SizedBox(height: 28),
