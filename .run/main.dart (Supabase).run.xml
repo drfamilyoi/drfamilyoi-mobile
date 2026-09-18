@@ -1,5 +1,6 @@
 <component name="ProjectRunConfigurationManager">
-  <!-- Android Studio's Run button does not know about env.json. Without these
+  <!-- First copy env.json.example to env.json and replace all placeholders.
+       Android Studio's Run button does not know about env.json. Without these
        args SUPABASE_URL is empty, so main.dart skips Supabase.initialize() and
        every auth screen falls back to the mockup tap-through. Shared in .run/
        so it shows up in the dropdown for everyone. -->

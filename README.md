@@ -1,3 +1,22 @@
+# Required configuration
+
+1. Rename `env.json.example` to `env.json`.
+2. Replace every placeholder in `env.json`:
+   - `SUPABASE_URL`: Supabase project API URL.
+   - `SUPABASE_ANON_KEY`: Supabase publishable or legacy anon key.
+   - `GOOGLE_WEB_CLIENT_ID`: Google OAuth **Web application** client ID.
+3. For Android Firebase/Google services, place the matching project file at `android/app/google-services.json`.
+4. Run the app with:
+
+   ```powershell
+   flutter pub get
+   flutter run --dart-define-from-file=env.json
+   ```
+
+   In Android Studio, select the shared **main.dart (Supabase)** run configuration.
+
+`env.json` is ignored by Git. Do not put a Google client secret, Supabase service-role key, Firebase service-account file, cron secret, or other server-only secret in this Flutter app.
+
 # drfamilyoi_mobile_pharmacist
 
 DrFamilyOi Pharmacist is a mobile application designed for licensed pharmacists to manage consultation requests, communicate with patients, provide professional medication guidance, review consultation history, and support safer medication management for families.

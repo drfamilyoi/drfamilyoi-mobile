@@ -98,6 +98,27 @@ void main() {
     expect(find.textContaining('Mất kết nối'), findsOneWidget);
     expect(find.byKey(const Key('retry-load')), findsOneWidget);
   });
+
+  testWidgets('opens report export from the health record screen', (
+    tester,
+  ) async {
+    final repository = MemoryHealthRecordRepository(
+      const HealthRecord(id: 'health-1', bloodType: 'AB+'),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(home: HealthProfileView(repository: repository)),
+    );
+    await tester.pumpAndSettle();
+
+    final export = find.byKey(const Key('export-health-report'));
+    await tester.ensureVisible(export);
+    await tester.tap(export);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Xuất báo cáo sức khỏe'), findsOneWidget);
+    expect(find.byKey(const Key('health-record-section')), findsOneWidget);
+  });
 }
 
 class MemoryHealthRecordRepository implements HealthRecordRepository {

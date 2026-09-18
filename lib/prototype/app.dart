@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'design.dart';
 import '../features/auth/auth_screens.dart';
 import '../screens/health_profile/health_profile_view.dart';
+import '../screens/personal_profile/personal_profile_views.dart';
 import 'screens/screens_auth.dart';
 import 'screens/screens_profile.dart';
 import 'screens/screens_today.dart';
@@ -22,7 +23,7 @@ final Map<String, WidgetBuilder> kRoutes = {
   's05': (_) => const S05(),
   's06': (_) => const S06(),
   's07': (_) => const TabShell(5),
-  's08': (_) => const S08(),
+  's08': (_) => const PersonalProfileEditView(),
   's09': (_) => const HealthProfileView(),
   's10': (_) => const S10(),
   's11': (_) => const TabShell(4),
@@ -104,7 +105,14 @@ class _TabShellState extends State<TabShell> {
               onPageChanged: (i) => setState(() => _active = i),
               // ponytail: PageView drops a tab's scroll offset once it's 2 pages away.
               // Wrap children in AutomaticKeepAliveClientMixin if that starts to bite.
-              children: const [S14(), S18(), S31(), S28(), S11(), S07()],
+              children: const [
+                S14(),
+                S18(),
+                S31(),
+                S28(),
+                S11(),
+                PersonalProfileView(),
+              ],
             ),
           ),
           BottomTabBar(

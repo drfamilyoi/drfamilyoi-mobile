@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../features/auth/auth_service.dart' show supabaseReady;
+import '../health_report/health_report_export_screen.dart';
 import 'bloc/health_record_controller.dart';
 import 'health_record.dart';
 import 'health_record_repository.dart';
@@ -145,6 +146,27 @@ class _HealthProfileViewState extends State<HealthProfileView> {
                   backgroundColor: _green,
                   foregroundColor: _paper,
                   minimumSize: const Size.fromHeight(52),
+                  shape: const RoundedRectangleBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                key: const Key('export-health-report'),
+                onPressed: controller.saving
+                    ? null
+                    : () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => HealthReportExportScreen(
+                            record: controller.record,
+                          ),
+                        ),
+                      ),
+                icon: const Icon(Icons.picture_as_pdf_outlined),
+                label: const Text('Xuất báo cáo sức khỏe'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _green,
+                  minimumSize: const Size.fromHeight(52),
+                  side: const BorderSide(color: _green),
                   shape: const RoundedRectangleBorder(),
                 ),
               ),
