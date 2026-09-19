@@ -72,8 +72,9 @@ Hệ quả cần biết:
 
 - Bỏ dở giữa chừng để lại một auth user chưa có mật khẩu. Quay lại S05 với cùng
   email sẽ nhận OTP mới và đi tiếp từ chỗ đó — Supabase trả về đúng user cũ.
-- Phân biệt "đã đăng ký xong" bằng `users.full_name` có giá trị
-  (`hasCompletedSignUp()`). Gõ email đã có tài khoản vào S05 là đăng nhập, S03
+- Phân biệt "đã đăng ký xong" bằng `full_name` trong **metadata của auth user**
+  (`hasCompletedSignUp()`, `email_taken()` từ 012). Không dùng `users.full_name`:
+  trigger 001 điền nó bằng phần trước `@` nên luôn có giá trị. Gõ email đã có tài khoản vào S05 là đăng nhập, S03
   đẩy thẳng về S14 chứ không cho đặt lại mật khẩu.
 - `signInWithOtp()` cần **cả hai** template "Confirm signup" và "Magic Link" có
   `{{ .Token }}` — GoTrue chọn cái nào là tuỳ email đã có trong `auth.users`
@@ -156,6 +157,7 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 008 | `claim_due_reminders` cho job nhắc thuốc |
 | 010 | Ba bucket storage. `avatars` public, hai bucket kia private |
 | 011 | `email_taken()` — S05 báo "email đã tồn tại", S04 báo "email chưa đăng ký". **Chưa chạy thì S05/S04 lỗi ngay ở nút gửi mã.** |
+| 012 | `email_taken()` đọc `full_name` từ metadata auth thay vì `users.full_name` (trigger 001 điền cột đó bằng phần trước `@`, nên nó không bao giờ rỗng). **Chưa chạy thì người bỏ dở wizard bị S05 báo "email đã tồn tại".** |
 
 Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
 cho chạy lại được, và ghi câu query kiểm tra ở cuối file.

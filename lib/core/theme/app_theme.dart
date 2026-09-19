@@ -1,4 +1,4 @@
-import 'package:drfamilyoi_mobile_pharmacist/core/constant/colors.dart';
+import '../constant/colors.dart';
 import 'package:flutter/material.dart';
 
 class AppTheme {

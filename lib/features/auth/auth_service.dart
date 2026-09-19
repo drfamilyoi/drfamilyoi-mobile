@@ -164,8 +164,8 @@ class SignUpDraft {
 /// you can only walk forwards. Promote to a provider if the flow ever branches.
 final signUpDraft = SignUpDraft();
 
-/// True only for an address that finished the wizard (users.full_name set) —
-/// see migrations/011. An auth user abandoned mid-wizard reads as false so the
+/// True only for an address that finished the wizard (full_name in the auth
+/// user's metadata) — see migrations/011 and 012. An auth user abandoned mid-wizard reads as false so the
 /// same person can come back to S05 and carry on.
 ///
 /// Throws like any other Supabase call; callers must not swallow that into
@@ -196,13 +196,19 @@ Future<void> verifySignUpOtp(String email, String token) async {
 }
 
 /// Tells a finished account apart from one that stopped mid-wizard, and from a
-/// returning user who typed a known email into sign-up. full_name is written
-/// on the last step and nowhere else, so its presence is the flag.
+/// returning user who typed a known email into sign-up.
+///
+/// The flag is `full_name` in the *auth* user's metadata, not `users.full_name`:
+/// the on_auth_user_created trigger (migrations/001) fills the table column with
+/// the email's local part because it is NOT NULL, so it is never empty — even
+/// one second after OTP. Reading it here sent every brand-new user to S14 and
+/// skipped S45–S47. Metadata is written only by createAccount()'s updateUser
+/// (and by Google, whose accounts are complete on arrival), so its presence
+/// really does mean "finished". migrations/012 applies the same rule to
+/// email_taken() so S05 agrees with this.
 Future<bool> hasCompletedSignUp() async {
-  final id = currentUser?.id;
-  if (id == null) return false;
-  final row = await _db.from('users').select('full_name').eq('id', id).maybeSingle();
-  final name = row?['full_name'] as String?;
+  final meta = currentUser?.userMetadata ?? const {};
+  final name = (meta['full_name'] ?? meta['name']) as String?;
   return name != null && name.trim().isNotEmpty;
 }
 
