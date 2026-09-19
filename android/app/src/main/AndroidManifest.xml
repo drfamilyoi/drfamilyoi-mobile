@@ -5,7 +5,7 @@
          is what actually triggers the prompt; this just makes it grantable. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
-        android:label="drfamilyoi_mobile_pharmacist"
+        android:label="DrFamilyOi"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
