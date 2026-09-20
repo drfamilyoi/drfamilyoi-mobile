@@ -251,6 +251,7 @@ class _S08State extends State<S08> {
     });
     try {
       final url = await uploadAvatar(file.path);
+      toast('Đã cập nhật ảnh đại diện.');
       if (mounted) setState(() => _avatarUrl = url);
     } catch (e) {
       if (mounted) setState(() => _error = authErrorText(e));
@@ -296,6 +297,7 @@ class _S08State extends State<S08> {
         heightCm: num.tryParse(_height.text.trim()),
         weightKg: num.tryParse(_weight.text.trim()),
       );
+      toast('Đã lưu hồ sơ.');
       if (mounted) go(context, 's07');
     } catch (e) {
       if (mounted) setState(() => _error = authErrorText(e));

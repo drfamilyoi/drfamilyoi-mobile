@@ -309,6 +309,7 @@ class _S02State extends State<S02> with AuthForm {
     if (!supabaseReady) return goRoot(context, 's14');
     run(() async {
       await signIn(_email.text, _password.text);
+      toast('Đăng nhập thành công.');
       if (mounted) goRoot(context, 's14');
     });
   }
@@ -316,7 +317,9 @@ class _S02State extends State<S02> with AuthForm {
   void _google() {
     if (!supabaseReady) return goRoot(context, 's14');
     run(() async {
-      if (await signInWithGoogle() && mounted) goRoot(context, 's14');
+      if (!await signInWithGoogle()) return;
+      toast('Đăng nhập bằng Google thành công.');
+      if (mounted) goRoot(context, 's14');
     });
   }
 
@@ -428,6 +431,7 @@ class _S03State extends State<S03> with AuthForm {
   void _resend(bool signup, String email) {
     run(() async {
       await (signup ? sendSignUpOtp(email) : sendPasswordReset(email));
+      toast('Đã gửi lại mã tới $email.');
       _startCooldown();
     });
   }
@@ -448,6 +452,7 @@ class _S03State extends State<S03> with AuthForm {
     run(() async {
       if (!signup) {
         await verifyRecoveryOtp(email, _otp.text);
+        toast('Xác thực thành công. Hãy đặt mật khẩu mới.');
         if (mounted) go(context, 's45', 'reset');
         return;
       }
@@ -456,9 +461,11 @@ class _S03State extends State<S03> with AuthForm {
       // account: Supabase hands back the same auth user either way, so send
       // them home instead of walking them through resetting their own password.
       if (await hasCompletedSignUp()) {
+        toast('Đăng nhập thành công.');
         if (mounted) goRoot(context, 's14');
         return;
       }
+      toast('Xác thực email thành công.');
       if (mounted) go(context, 's45');
     });
   }
@@ -582,6 +589,7 @@ class _S04State extends State<S04> with AuthForm {
         return;
       }
       await sendPasswordReset(email);
+      toast('Đã gửi mã đặt lại mật khẩu tới $email.');
       if (mounted) go(context, 's03', 'recovery:$email');
     });
   }
@@ -662,6 +670,7 @@ class _S05State extends State<S05> with AuthForm {
         return;
       }
       await sendSignUpOtp(email);
+      toast('Đã gửi mã xác thực tới $email.');
       if (mounted) go(context, 's03', 'signup:$email');
     });
   }
@@ -669,7 +678,9 @@ class _S05State extends State<S05> with AuthForm {
   void _google() {
     if (!supabaseReady) return go(context, 's46');
     run(() async {
-      if (await signInWithGoogle() && mounted) goRoot(context, 's06');
+      if (!await signInWithGoogle()) return;
+      toast('Đăng nhập bằng Google thành công.');
+      if (mounted) goRoot(context, 's06');
     });
   }
 
@@ -762,6 +773,7 @@ class _S45State extends State<S45> with AuthForm {
         if (!supabaseReady) return go(context, 's53');
         run(() async {
           await changePassword(_current.text, _next.text);
+          toast('Đổi mật khẩu thành công.');
           if (mounted) go(context, 's53');
         });
       case 'reset':
@@ -769,6 +781,7 @@ class _S45State extends State<S45> with AuthForm {
         run(() async {
           await updatePassword(_next.text);
           await signOut();
+          toast('Đặt lại mật khẩu thành công. Hãy đăng nhập lại.');
           if (mounted) goRoot(context, 's02');
         });
       default:
@@ -1047,6 +1060,7 @@ class _S47State extends State<S47> with AuthForm {
     if (!supabaseReady) return go(context, 's06');
     run(() async {
       await createAccount();
+      toast('Tạo tài khoản thành công. Chào mừng bạn đến với DrFamilyOi!');
       if (mounted) goRoot(context, 's06');
     });
   }

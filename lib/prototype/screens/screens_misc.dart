@@ -559,6 +559,7 @@ class S44 extends StatelessWidget {
           // supabaseReady thì đây là bản tap-through, chưa có phiên nào để huỷ.
           SecondaryButton('Đăng xuất', border: T.red, text: T.red, onTap: () async {
             if (supabaseReady) await signOut();
+            toast('Đã đăng xuất.');
             if (context.mounted) goRoot(context, 's02');
           }),
           const SizedBox(height: 16),

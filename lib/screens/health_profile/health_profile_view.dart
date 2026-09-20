@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../features/auth/auth_service.dart' show supabaseReady;
+import '../../prototype/design.dart' show toast;
 import '../health_report/health_report_export_screen.dart';
 import 'bloc/health_record_controller.dart';
 import 'health_record.dart';
@@ -252,16 +253,7 @@ class _HealthProfileViewState extends State<HealthProfileView> {
     if (saved && mounted) _showSaved();
   }
 
-  void _showSaved() {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('Đã cập nhật hồ sơ sức khỏe.'),
-          backgroundColor: _green,
-        ),
-      );
-  }
+  void _showSaved() => toast('Đã cập nhật hồ sơ sức khỏe.');
 }
 
 HealthRecordRepository _appRepository() {

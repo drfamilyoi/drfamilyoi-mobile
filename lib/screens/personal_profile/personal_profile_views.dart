@@ -222,7 +222,9 @@ class _PersonalProfileEditViewState extends State<PersonalProfileEditView> {
     _controller.clearError();
     final croppedPath = await _avatarImageFlow.pickAndCrop();
     if (croppedPath == null) return;
-    await _controller.uploadCroppedAvatar(croppedPath);
+    if (await _controller.uploadCroppedAvatar(croppedPath)) {
+      toast('Đã cập nhật ảnh đại diện.');
+    }
   }
 
   Future<void> _pickBirthday() async {
@@ -244,7 +246,9 @@ class _PersonalProfileEditViewState extends State<PersonalProfileEditView> {
       dateOfBirth: _birthday,
       gender: _gender < 0 ? null : genderCodes[_gender],
     );
-    if (saved && mounted) Navigator.of(context).maybePop();
+    if (!saved) return;
+    toast('Đã lưu hồ sơ.');
+    if (mounted) Navigator.of(context).maybePop();
   }
 
   @override

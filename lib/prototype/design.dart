@@ -718,6 +718,36 @@ class StepDots extends StatelessWidget {
 void go(BuildContext context, String route, [Object? args]) =>
     Navigator.of(context).pushNamed(route, arguments: args);
 
+/// Handed to MaterialApp so [toast] can reach the messenger above the Navigator
+/// without a BuildContext. Almost every success path in the app navigates in
+/// the same breath (sign in → S14, create account → S06, save → pop), so a
+/// snackbar keyed off the *old* screen's context would either fail on an
+/// unmounted widget or be torn down with the route it was born in.
+final scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
+
+/// Success toast. Short-lived by design — anything the user needs to re-read
+/// (errors) goes in ErrorNote, not here. Safe to call right before go()/goRoot():
+/// the messenger sits above the Navigator, so the toast rides across the route
+/// change and shows on the destination screen.
+void toast(String message) {
+  final m = scaffoldMessengerKey.currentState;
+  if (m == null) return; // before the first frame, or in a test without the app
+  m
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: T.dark2,
+      duration: const Duration(milliseconds: 2500),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(2))),
+      margin: const EdgeInsets.fromLTRB(T.pageH, 0, T.pageH, 24),
+      content: Row(children: [
+        Icon(PhosphorIconsDuotone.checkCircle, size: 18, color: T.greenMid3),
+        const SizedBox(width: 10),
+        Expanded(child: Text(message, style: serif(13.5, color: Colors.white, height: 1.35))),
+      ]),
+    ));
+}
+
 /// ponytail: one string arg is the whole prototype's state. Swap for a model when it isn't.
 String? routeArg(BuildContext context) => ModalRoute.of(context)?.settings.arguments as String?;
 void goRoot(BuildContext context, String route) =>

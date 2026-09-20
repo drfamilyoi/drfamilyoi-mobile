@@ -136,6 +136,7 @@ class DrFamilyOiApp extends StatelessWidget {
     return MaterialApp(
       title: 'DrFamilyOi',
       debugShowCheckedModeBanner: false,
+      scaffoldMessengerKey: scaffoldMessengerKey,
       theme: ThemeData(
         scaffoldBackgroundColor: T.ground,
         textTheme: GoogleFonts.sourceSerif4TextTheme(),
