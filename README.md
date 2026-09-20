@@ -15,6 +15,16 @@
 
    In Android Studio, select the shared **main.dart (Supabase)** run configuration.
 
+## Migration đã chạy trên Supabase
+
+Chạy tay trong SQL editor, theo thứ tự số. Ghi lại ở đây khi chạy xong.
+
+| Migration | Trạng thái |
+|---|---|
+| 001–004, 006–011 | đã chạy |
+| 005 | **bản nháp, chưa chạy** — chạy từng block theo màn hình |
+| 012 `email_taken_metadata` | đã chạy 20/09/2026 |
+
 `env.json` is ignored by Git. Do not put a Google client secret, Supabase service-role key, Firebase service-account file, cron secret, or other server-only secret in this Flutter app.
 
 # drfamilyoi_mobile_pharmacist
