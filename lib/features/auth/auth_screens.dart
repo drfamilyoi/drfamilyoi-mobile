@@ -167,6 +167,11 @@ mixin AuthForm<W extends StatefulWidget> on State<W> {
     try {
       await action();
     } catch (e) {
+      // authErrorText() gộp mọi lỗi lạ về một câu "không kết nối được máy
+      // chủ", kể cả khi mạng hoàn toàn bình thường — nhánh cuối của nó là
+      // catch-all. Không log bản gốc ở đây thì lúc đi tìm nguyên nhân chỉ còn
+      // đúng câu tiếng Việt đó, không biết thật sự hỏng ở đâu.
+      debugPrint('auth: ${e.runtimeType} — $e');
       if (mounted) setState(() => error = authErrorText(e));
     } finally {
       if (mounted) setState(() => busy = false);
