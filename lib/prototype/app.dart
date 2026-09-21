@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'design.dart';
 import '../features/auth/auth_screens.dart';
+import '../mode_switch.dart';
 import '../screens/health_profile/health_profile_view.dart';
 import '../screens/personal_profile/personal_profile_views.dart';
 import 'screens/screens_auth.dart';
@@ -136,6 +137,7 @@ class DrFamilyOiApp extends StatelessWidget {
     return MaterialApp(
       title: 'DrFamilyOi',
       debugShowCheckedModeBanner: false,
+      navigatorKey: rootNavigatorKey,
       scaffoldMessengerKey: scaffoldMessengerKey,
       theme: ThemeData(
         scaffoldBackgroundColor: T.ground,

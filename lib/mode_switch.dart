@@ -10,6 +10,14 @@ import 'pharmacist/app.dart' as pharm;
 
 const _kLastModePharmacist = 'last_mode_pharmacist';
 
+/// Khoá cho Navigator gốc của app người dùng.
+///
+/// Lần mở app vào thẳng chế độ dược sĩ vẫn phải đẩy chế độ đó LÊN TRÊN app
+/// người dùng chứ không thay thế nó. Thay thế thì `PharmacistApp` thành widget
+/// gốc, `rootNavigator: true` trỏ vào chính Navigator của nó, và dòng "chuyển
+/// về chế độ người dùng" ở p36 không còn gì để pop — người dùng kẹt lại.
+final rootNavigatorKey = GlobalKey<NavigatorState>();
+
 /// Chế độ dùng lần trước. Chưa chọn bao giờ — máy mới, vừa cài lại — thì là
 /// chế độ người dùng.
 Future<bool> lastModeWasPharmacist() async {
@@ -34,6 +42,13 @@ Future<void> enterPharmacistMode(BuildContext context,
   await rememberMode(pharmacist: false);
 }
 
-/// Widget dựng thẳng chế độ dược sĩ, dùng cho lần mở app vào thẳng chế độ cũ.
-Widget pharmacistRoot({String route = 'p11'}) =>
-    pharm.PharmacistApp(initialRoute: route);
+/// Mở thẳng chế độ dược sĩ ngay sau khung hình đầu của app người dùng.
+///
+/// Đi qua `enterPharmacistMode` để chỉ có một đường vào duy nhất: cùng một
+/// ngăn xếp điều hướng dù người dùng tự chuyển chế độ hay app tự mở vào đó.
+void openPharmacistModeOnLaunch({String route = 'p11'}) {
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final context = rootNavigatorKey.currentContext;
+    if (context != null) enterPharmacistMode(context, route: route);
+  });
+}
