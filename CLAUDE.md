@@ -158,7 +158,7 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 010 | Ba bucket storage. `avatars` public, hai bucket kia private |
 | 011 | `email_taken()` — S05 báo "email đã tồn tại", S04 báo "email chưa đăng ký". **Chưa chạy thì S05/S04 lỗi ngay ở nút gửi mã.** |
 | 012 | `email_taken()` đọc `full_name` từ metadata auth thay vì `users.full_name` (trigger 001 điền cột đó bằng phần trước `@`, nên nó không bao giờ rỗng). **Chưa chạy thì người bỏ dở wizard bị S05 báo "email đã tồn tại".** |
-| 013 | Gộp schema dược sĩ: 5 bảng mới, thay hẳn `pharmacist_applications` của 007, bucket `pharmacist-docs`. Kèm `auto_approve_application()` **chỉ dành cho dev** |
+| 013 | **Đã chạy 21/09/2026.** Gộp schema dược sĩ: 5 bảng mới, thay hẳn `pharmacist_applications` của 007 (bảng cũ đếm được 0 dòng trước khi drop), bucket `pharmacist-docs`. Kiểm tra sau khi chạy ra đủ 6 bảng có policy. Kèm `auto_approve_application()` **chỉ dành cho dev** |
 | 014 | **Chưa chạy** — gỡ tự duyệt. Điều kiện chặn trước khi phát hành |
 
 Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
