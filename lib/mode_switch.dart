@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'pharmacist/app.dart' as pharm;
+import 'pharmacist/data/session.dart' show clearPharmSignupFlow;
 
 const _kLastModePharmacist = 'last_mode_pharmacist';
 
@@ -62,6 +63,12 @@ Widget wrapNestedSystemBack({
 /// Mở chế độ dược sĩ chồng lên app người dùng. Trả về khi người dùng thoát ra.
 Future<void> enterPharmacistMode(BuildContext context,
     {String route = 'p11'}) async {
+  // Mỗi lần vào chế độ dược sĩ là một khởi đầu sạch, bất kể lần trước thoát ra
+  // bằng đường nào. Không dọn ở đây, một `pharmSignupFlow` còn kẹt `true` từ
+  // một wizard đăng ký dược sĩ bỏ dở ở lần trước sẽ hỏng luồng quên-mật-khẩu
+  // thật ở lần vào này (Defect A) — `_P37State.initState()` cũng dọn cờ, nhưng
+  // đây là lối vào chung cho MỌI route, không riêng p37.
+  clearPharmSignupFlow();
   await rememberMode(pharmacist: true);
   if (!context.mounted) return;
   // Khoá riêng cho lần mở này, không phải hằng số cấp module.

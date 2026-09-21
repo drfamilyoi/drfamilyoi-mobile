@@ -7,6 +7,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../features/auth/auth_service.dart' as auth;
 import 'backend.dart';
 
 /// Trạng thái hiệu lực của tài khoản, theo BR-07/BR-09/BR-11/BR-12.
@@ -122,8 +123,14 @@ class Auth {
     return currentSession.value;
   }
 
+  /// Đăng xuất. Google dùng chung một `google_sign_in` cho cả hai nửa app từ
+  /// sau khi gộp, nên "cũng đăng xuất Google, kẻo lần 'Tiếp tục với Google' kế
+  /// tiếp âm thầm đăng nhập lại đúng người đó mà không có bộ chọn tài khoản"
+  /// chỉ nên nằm ở một chỗ — xem comment tại `signOut()` của
+  /// `features/auth/auth_service.dart`. Gọi thẳng nó thay vì lặp lại
+  /// `GoogleSignIn().signOut()` ở đây.
   static Future<void> signOut() async {
-    if (Backend.ready) await guard(() => Backend.auth.signOut());
+    if (Backend.ready) await guard(() => auth.signOut());
     currentSession.value = PharmSession.guest;
   }
 
@@ -276,3 +283,14 @@ Map<String, dynamic>? _firstRow(dynamic value) => switch (value) {
 /// ponytail: một biến module cho một wizard đi thẳng, không rẽ nhánh — cùng
 /// kiểu với `_resetEmail` ở screens_k.dart. Đổi sang provider khi nào nó rẽ.
 bool pharmSignupFlow = false;
+
+/// Dọn cờ về `false`. Trước đây chỉ ba lối ra khỏi wizard đăng ký tự dọn cờ
+/// (`P50.onBack`, link đăng nhập ở `P50`, và hai nhánh thành công/offline của
+/// `P41`) — bỏ dở wizard bằng đường nào khác (ví dụ thoát chế độ dược sĩ giữa
+/// chừng) để cờ kẹt `true`. Lần sau `p38`/`p39` phục vụ luồng quên-mật-khẩu
+/// thật sẽ đọc nhầm `_email` từ `signUpDraft` và gọi nhầm `verifySignUpOtp()`
+/// thay vì `verifyResetCode()`, không bao giờ khớp mã (Defect A). Gọi hàm này
+/// ở hai điểm KHÔNG phụ thuộc lối ra trước đó: đầu `_P37State` (điểm vào của
+/// luồng quên-mật-khẩu, screens_k.dart) và đầu `enterPharmacistMode()`
+/// (mode_switch.dart, điểm vào chung cho mọi lần mở chế độ dược sĩ).
+void clearPharmSignupFlow() => pharmSignupFlow = false;

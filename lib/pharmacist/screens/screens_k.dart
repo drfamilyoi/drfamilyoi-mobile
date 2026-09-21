@@ -33,6 +33,18 @@ class _P37State extends State<P37> {
   String? _error;
 
   @override
+  void initState() {
+    super.initState();
+    // Điểm vào của luồng quên-mật-khẩu — dọn cờ wizard đăng ký ngay khi màn
+    // này mở, không chờ tới lúc bấm gửi mã. Một `pharmSignupFlow` còn kẹt
+    // `true` từ một lần đăng ký dược sĩ bỏ dở khiến p38 đọc `_email` từ
+    // `signUpDraft` thay vì `_resetEmail`, và `_verify()` gọi
+    // `verifySignUpOtp()` (OtpType.email) thay vì `verifyResetCode()`
+    // (OtpType.recovery) — mã xác thực không bao giờ khớp (Defect A).
+    clearPharmSignupFlow();
+  }
+
+  @override
   void dispose() {
     _email.dispose();
     super.dispose();
@@ -468,7 +480,7 @@ class _P41State extends State<P41> {
 
     auth.signUpDraft.acceptedTerms = true;
     if (!auth.supabaseReady) {
-      pharmSignupFlow = false;
+      clearPharmSignupFlow();
       return goRoot(context, 'p03');
     }
 
@@ -478,21 +490,45 @@ class _P41State extends State<P41> {
     });
     try {
       // Tài khoản auth đã ra đời ở bước OTP; đây là chỗ biến nó thành tài khoản
-      // dùng được — mật khẩu, tên, hồ sơ sức khoẻ.
+      // dùng được — mật khẩu, tên, hồ sơ sức khoẻ. `createAccount()` kết thúc
+      // bằng `signUpDraft.clear()`, nên một khi dòng này chạy xong, tài khoản
+      // đã có thật rồi — lỗi từ đây trở đi không còn là "không tạo được tài
+      // khoản" nữa.
       await auth.createAccount();
-      await Auth.resolve();
-      if (!mounted) return;
-      pharmSignupFlow = false;
-      notify(context, 'Tạo tài khoản thành công. Tiếp tục nộp hồ sơ hành nghề.');
-      goRoot(context, 'p03');
-    } catch (_) {
+    } catch (e) {
+      // createAccount() chưa chạy xong: draft còn nguyên, bấm lại nút vẫn thử
+      // đúng dữ liệu cũ. authErrorText() là hàm dịch lỗi Supabase → tiếng
+      // Việt app người dùng đã dùng (auth_screens.dart, screens_profile.dart)
+      // — một người bị chặn rate limit cần biết đúng vậy, không phải bị bảo
+      // "kiểm tra kết nối".
       if (mounted) {
-        setState(() => _error =
-            'Không tạo được tài khoản. Kiểm tra kết nối rồi thử lại.');
+        setState(() {
+          _error = auth.authErrorText(e);
+          _busy = false;
+        });
       }
-    } finally {
-      if (mounted) setState(() => _busy = false);
+      return;
     }
+
+    // Tài khoản đã tạo xong. Auth.resolve() chỉ làm mới phiên dược sĩ cục bộ —
+    // không phải một phần của việc tạo tài khoản — nên lỗi ở đây (mất mạng
+    // đúng lúc request tạo tài khoản vừa xong) không được báo lại là "không
+    // tạo được tài khoản": báo vậy thì signUpDraft đã rỗng, bấm lại nút gọi
+    // createAccount() với password: '' và fullName: '', GoTrue từ chối mãi
+    // mãi và không có đường nào thoát ngoài bỏ cả wizard (Defect B). Bỏ qua
+    // lỗi và đi tiếp — Auth.listen() (main.dart) tự phân giải lại phiên ở lần
+    // đổi trạng thái auth kế tiếp.
+    try {
+      await Auth.resolve();
+    } catch (e) {
+      debugPrint('P41: Auth.resolve() lỗi sau khi tạo tài khoản xong, bỏ qua ($e)');
+    }
+
+    if (!mounted) return;
+    clearPharmSignupFlow();
+    setState(() => _busy = false);
+    notify(context, 'Tạo tài khoản thành công. Tiếp tục nộp hồ sơ hành nghề.');
+    goRoot(context, 'p03');
   }
 
   @override
