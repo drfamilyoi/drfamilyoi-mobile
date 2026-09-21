@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:pinput/pinput.dart';
 
+import '../../mode_switch.dart';
 import '../../prototype/design.dart';
 import 'auth_service.dart';
 
@@ -366,6 +367,21 @@ class _S02State extends State<S02> with AuthForm {
                 text: TextSpan(style: serif(13, color: T.n700), children: [
                   const TextSpan(text: 'Chưa có tài khoản? '),
                   TextSpan(text: 'Đăng ký ngay',
+                      style: serif(13, weight: FontWeight.w600, color: T.green)),
+                ]),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Center(
+            child: GestureDetector(
+              // Vào thẳng wizard đăng ký dược sĩ. Nhãn nói "đăng ký" nên một
+              // chạm phải tới được đó; p02 vẫn mở được từ p50.
+              onTap: () => enterPharmacistMode(context, route: 'p50'),
+              child: RichText(
+                text: TextSpan(style: serif(13, color: T.n700), children: [
+                  const TextSpan(text: 'Hoặc '),
+                  TextSpan(text: 'đăng ký làm dược sĩ?',
                       style: serif(13, weight: FontWeight.w600, color: T.green)),
                 ]),
               ),
