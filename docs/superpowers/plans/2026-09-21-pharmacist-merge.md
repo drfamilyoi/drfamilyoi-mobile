@@ -4,7 +4,7 @@
 
 **Goal:** Ship one APK containing both the user app and the pharmacist app, with the pharmacist side reachable from the profile row and from a new line on the sign-in screen.
 
-**Architecture:** `lib/pharmacist/` is copied in wholesale — it is self-contained and collides with nothing. Pharmacist mode is a full-screen route holding a nested `MaterialApp`, so both themes and both route maps survive untouched and "exit pharmacist mode" is a `pop`. One Supabase client, one `auth.users` row, one JWT; the pharmacist sign-up wizard is re-ordered to email-verify-first and calls the *existing* `features/auth/auth_service.dart` rather than growing a second auth implementation.
+**Architecture:** `lib/pharmacist/` (19 files) is copied in wholesale — it is self-contained and collides with nothing. Pharmacist mode is a full-screen route holding a nested `MaterialApp`, so both themes and both route maps survive untouched and "exit pharmacist mode" is a `pop`. One Supabase client, one `auth.users` row, one JWT; the pharmacist sign-up wizard is re-ordered to email-verify-first and calls the *existing* `features/auth/auth_service.dart` rather than growing a second auth implementation.
 
 **Tech Stack:** Flutter (Android), Supabase (`jneuoddkouwtrlaepgpc`), `shared_preferences`, `flutter_test`.
 
@@ -30,7 +30,7 @@
 
 **Copied from `origin/dev`**
 
-`lib/pharmacist/**` (51 files), `test/pharmacist_routes_test.dart`, `test/rules_test.dart`.
+`lib/pharmacist/**` (19 files — `app.dart`, `design.dart`, 6 under `data/`, 11 `screens_*.dart` holding 49 routes), `test/pharmacist_routes_test.dart`, `test/rules_test.dart`.
 
 **Modified**
 
@@ -57,7 +57,7 @@
 Copy only. Nothing is wired; the app still boots into user mode exactly as before. This task exists on its own so that if anything later goes wrong, the "did the copy break it?" question is already answered.
 
 **Files:**
-- Create: `lib/pharmacist/**` (51 files, from `origin/dev`)
+- Create: `lib/pharmacist/**` (19 files, from `origin/dev`)
 - Create: `test/pharmacist_routes_test.dart`, `test/rules_test.dart` (from `origin/dev`)
 
 - [ ] **Step 1: Confirm the branches are where we think they are**
@@ -86,7 +86,7 @@ git checkout origin/dev -- lib/pharmacist test/pharmacist_routes_test.dart test/
 git status --short
 ```
 
-Expected: 53 files staged as `A` (added).
+Expected: 21 files staged as `A` (added) — 19 under `lib/pharmacist/`, plus the two test files.
 
 - [ ] **Step 4: Verify it compiles against the user app's pubspec**
 

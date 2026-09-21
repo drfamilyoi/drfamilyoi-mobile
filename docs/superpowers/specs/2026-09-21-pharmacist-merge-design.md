@@ -17,7 +17,7 @@ vào nhau — auth, schema, điều hướng — viết tay.
 
 | | App người dùng (`user-app`) | App dược sĩ (`origin/dev`) |
 |---|---|---|
-| Code | `lib/prototype/` + `lib/features/` + `lib/screens/` | `lib/pharmacist/` (51 file, khép kín) |
+| Code | `lib/prototype/` + `lib/features/` + `lib/screens/` | `lib/pharmacist/` (19 file, khép kín) |
 | Entry | `main.dart` → `DrFamilyOiApp`, route `s01` | `main.dart` → `PharmacistApp`, route `p01` |
 | Theme | `prototype/design.dart`, `T.green` | `pharmacist/design.dart`, `T.primary` |
 | Auth | `features/auth/auth_service.dart` — OTP trước, mật khẩu sau | `pharmacist/data/session.dart` — `Auth`, `PharmStage` |
@@ -121,8 +121,12 @@ Port từ `database/pharmacist.sql` sang project `jneuoddkouwtrlaepgpc`:
 
 - Bảng: `pharmacist_profiles`, `pharmacist_credentials`, `payout_accounts`,
   `availability_periods`, `account_requests`, kèm RLS của từng bảng.
-- Đối chiếu `pharmacist_applications` với bản trong `007` — cột nào thiếu thì
-  `alter table ... add column if not exists`, không drop bảng.
+- **Thay hẳn** `pharmacist_applications` của `007`, không bồi cột. Hai bên khác
+  tên cột (`license_path` vs `certificate_path`, `bank_account_number` vs
+  `account_number`) và mỗi bên có NOT NULL bên kia không có — không thêm được
+  cột NOT NULL vào bảng đã có dữ liệu, và các NOT NULL của `007` sẽ chặn mọi
+  insert từ `p03/p04/p44`. Bảng của `007` chưa từng có dòng nào; migration chốt
+  điều đó bằng một câu đếm trước khi drop.
 - Policy `storage.objects` cho bucket giấy tờ hành nghề.
 - `touch_updated_at()`, `is_admin()`.
 - `auto_approve_application()` kèm comment `ponytail:` ghi rõ đây là bản dev.
