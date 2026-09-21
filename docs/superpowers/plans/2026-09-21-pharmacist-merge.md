@@ -1891,3 +1891,19 @@ Report which steps passed and which did not, with the actual error text for any 
 - **`flutter test` after every task**, not just at the end. The pharmacist route test builds all 51 screens and is the fastest way to catch a broken import.
 - **RLS failures are silent.** A screen showing an empty list is more likely a missing policy than a Dart bug. `select policyname, cmd from pg_policies where tablename = '<table>';` before debugging Dart.
 - **`014` is a release gate, not a suggestion.** While `auto_approve_application()` is live, any signed-in user can grant themselves `PHARMACIST` by inserting an application row.
+
+---
+
+## Follow-up after the merge lands
+
+Not in scope for the 9 tasks. Recorded here so it does not evaporate with the branch.
+
+1. **Delete the dead `S07` / `S08` / `S09`** in `lib/prototype/screens/screens_profile.dart` (~300 lines). They are declared but never instantiated: route `'s07'` builds `TabShell(5)` → `PersonalProfileView`, and `'s08'` / `'s09'` build `PersonalProfileEditView` / `HealthProfileView` from `lib/screens/`. Pre-existing dead code, but Task 5 had to put the pharmacist row in **both** the dead `S07` and the live `PersonalProfileView`, so there are now two copies to keep in sync and only one that runs. Deleting `S07` removes the hazard.
+
+2. **One shared debug keystore for Google sign-in** (decided 21/09/2026). Native Google sign-in needs the app's package name + signing SHA-1 registered as an Android OAuth client in GCP project `drfamilyoi-fa28`; today `android/app/google-services.json` has zero `oauth_client` entries, so it fails for everyone with `ApiException: 10 DEVELOPER_ERROR` while email/password keeps working. Registering each developer's own debug fingerprint is a recurring tax — distribute one `debug.keystore` and reference it from `android/app/build.gradle.kts` instead. Check that `GOOGLE_WEB_CLIENT_ID` in `env.json` belongs to the same GCP project. For release, Play App Signing re-signs the APK, so register the SHA-1 Play Console shows, not the upload key's.
+
+3. **Two different Google sign-in mechanisms now live in one app.** The user half uses native `google_sign_in` → `signInWithIdToken` (needs SHA-1). The pharmacist half uses `signInWithOAuth` with an external browser (needs no SHA-1, but needs a deep link back). `AndroidManifest.xml` has **no** `VIEW`/`BROWSABLE` intent-filter, so the pharmacist half's Google login likely cannot return to the app at all. Pick one mechanism.
+
+4. **Drop `firebase_auth`** from `pubspec.yaml`. It is declared but imported nowhere — Firebase is here for FCM only.
+
+5. **Run `migrations/014_drop_auto_approve.sql` before any release.** While `auto_approve_application()` is live, any signed-in user can grant themselves `PHARMACIST` by inserting an application row. A real approval path (admin screen, or `review_pharmacist_application()` rebuilt against 013's columns) must exist first, or nobody can become a pharmacist afterwards.
