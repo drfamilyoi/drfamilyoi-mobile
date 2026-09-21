@@ -1277,7 +1277,24 @@ Future<void> go(BuildContext context, String route) =>
     Navigator.of(context).pushNamed(route);
 void goRoot(BuildContext context, String route) =>
     Navigator.of(context).pushNamedAndRemoveUntil(route, (r) => false);
-void back(BuildContext context) => Navigator.of(context).maybePop();
+/// Lùi một màn. Hết màn để lùi thì lối ra là rời hẳn chế độ dược sĩ.
+///
+/// Chế độ dược sĩ là một MaterialApp lồng, nên `maybePop()` ở đây chỉ nói
+/// chuyện với Navigator của chính nó. Ở route đầu tiên — mà `enterPharmacistMode`
+/// đặt thẳng vào, và mà 33 lời gọi `goRoot` đưa người dùng về — Navigator đó
+/// rỗng, `maybePop()` không làm gì cả, và nút back chết câm. Không có tab bar
+/// (p03, p05, p49, p50) thì đó là kẹt hẳn trong chế độ dược sĩ.
+///
+/// Rơi xuống navigator gốc là đúng ngữ nghĩa: lùi khỏi màn đầu của chế độ dược
+/// sĩ chính là thoát chế độ dược sĩ.
+void back(BuildContext context) {
+  final nested = Navigator.of(context);
+  if (nested.canPop()) {
+    nested.pop();
+    return;
+  }
+  Navigator.of(context, rootNavigator: true).maybePop();
+}
 
 // ---------------------------------------------------------------------------
 // Trạng thái async: báo lỗi, ô OTP nhập được.

@@ -1,10 +1,13 @@
-import 'package:flutter/widgets.dart';
+import 'dart:async';
+
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:drfamilyoi_mobile_pharmacist/mode_switch.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/app.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/design.dart' show back;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -60,5 +63,39 @@ void main() {
     // độ dược sĩ chỉ được đẩy lên trên nó, nên root Navigator luôn có route
     // dược sĩ để pop về.
     expect(rootNavigatorKey.currentState!.canPop(), isTrue);
+  });
+
+  testWidgets(
+      'hết màn để lùi thì back() rời chế độ dược sĩ thay vì đứng im',
+      (tester) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    SharedPreferences.setMockInitialValues({});
+
+    await tester.pumpWidget(const DrFamilyOiApp());
+    await tester.pump();
+
+    // Đẩy một MaterialApp lồng lên trên, đúng hình dạng của chế độ dược sĩ.
+    late BuildContext nestedContext;
+    unawaited(Navigator.of(rootNavigatorKey.currentContext!).push(
+      MaterialPageRoute(
+        builder: (_) => MaterialApp(
+          home: Builder(builder: (c) {
+            nestedContext = c;
+            return const SizedBox.shrink();
+          }),
+        ),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(rootNavigatorKey.currentState!.canPop(), isTrue);
+
+    // Navigator lồng không còn gì để pop — back() phải rơi xuống navigator gốc.
+    back(nestedContext);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(rootNavigatorKey.currentState!.canPop(), isFalse,
+        reason: 'back() ở route đầu của app lồng phải thoát hẳn ra ngoài');
   });
 }
