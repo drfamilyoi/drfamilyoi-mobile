@@ -128,22 +128,6 @@ class Auth {
   }
 
   // -------------------------------------------------------------------------
-  // Đăng ký (bước 0 của DFOI-23: ứng viên phải là User trước đã)
-
-  static Future<void> signUp({
-    required String email,
-    required String password,
-    required String fullName,
-  }) async {
-    if (!Backend.ready) return;
-    await guard(() => Backend.auth.signUp(
-          email: email,
-          password: password,
-          data: {'full_name': fullName},
-        ));
-  }
-
-  // -------------------------------------------------------------------------
   // Mật khẩu (UC 07, 08 — p37/p38/p39/p40)
 
   /// Gửi mã 6 số đặt lại mật khẩu.
@@ -283,3 +267,12 @@ Map<String, dynamic>? _firstRow(dynamic value) => switch (value) {
       final Map m => m.cast<String, dynamic>(),
       _ => null,
     };
+
+/// Bật trong lúc wizard đăng ký dược sĩ đang chạy (p50 → p38 → p39 → p51 → p41).
+///
+/// p38, p39 và p41 phục vụ cả luồng quên-mật-khẩu lẫn luồng đăng ký; cờ này là
+/// thứ duy nhất phân biệt chúng.
+///
+/// ponytail: một biến module cho một wizard đi thẳng, không rẽ nhánh — cùng
+/// kiểu với `_resetEmail` ở screens_k.dart. Đổi sang provider khi nào nó rẽ.
+bool pharmSignupFlow = false;

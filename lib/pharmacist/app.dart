@@ -16,6 +16,7 @@ import 'screens/screens_h.dart';
 import 'screens/screens_i.dart';
 import 'screens/screens_j.dart';
 import 'screens/screens_k.dart';
+import 'screens/screens_l.dart';
 
 final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
   // A — Registration & vetting (UC 02, 04, 05, 16)
@@ -77,6 +78,9 @@ final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
   'p47': (_) => const P47(),
   'p48': (_) => const P48(),
   'p49': (_) => const P49(),
+  // L — đăng ký dược sĩ, hai bước app dược sĩ chưa có
+  'p50': (_) => const P50(),
+  'p51': (_) => const P51(),
 };
 
 /// Screens 13 and 45 are sheets: they sit over the screen below them.

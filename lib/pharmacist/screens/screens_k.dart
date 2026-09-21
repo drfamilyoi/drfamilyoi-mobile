@@ -9,6 +9,7 @@
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show UserIdentity;
+import '../../features/auth/auth_service.dart' as auth;
 import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
 import '../data/rules.dart';
@@ -111,6 +112,10 @@ class _P38State extends State<P38> {
   bool _busy = false;
   String? _error;
 
+  /// Email đang xác thực: luồng đăng ký dùng bản nháp dùng chung với app
+  /// người dùng, luồng quên mật khẩu dùng biến của riêng screens_k.
+  String get _email => pharmSignupFlow ? auth.signUpDraft.email : _resetEmail;
+
   Future<void> _verify() async {
     if (_code.length != 6) return;
     setState(() {
@@ -118,11 +123,19 @@ class _P38State extends State<P38> {
       _error = null;
     });
     try {
-      await Auth.verifyResetCode(email: _resetEmail, token: _code);
+      if (pharmSignupFlow) {
+        // Xác thực xong là tài khoản ra đời, và phiên mở ra ở đây chính là thứ
+        // cho hai bước sau ghi mật khẩu và tên vào.
+        await auth.verifySignUpOtp(_email, _code);
+      } else {
+        await Auth.verifyResetCode(email: _email, token: _code);
+      }
       if (!mounted) return;
       go(context, 'p39');
     } on PharmError catch (e) {
       if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Mã xác thực không đúng.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -130,17 +143,23 @@ class _P38State extends State<P38> {
 
   Future<void> _resend() async {
     try {
-      await Auth.sendResetCode(_resetEmail);
+      if (pharmSignupFlow) {
+        await auth.sendSignUpOtp(_email);
+      } else {
+        await Auth.sendResetCode(_email);
+      }
       if (mounted) notify(context, 'Đã gửi lại mã.');
     } on PharmError catch (e) {
       if (mounted) notify(context, e.message, bad: true);
+    } catch (_) {
+      if (mounted) notify(context, 'Không gửi lại được mã.', bad: true);
     }
   }
 
   @override
   Widget build(BuildContext context) => PScreen(
         top: PharmTopBar(
-          kicker: 'Verify OTP · UC-06',
+          kicker: pharmSignupFlow ? 'Đăng ký · bước 2/5' : 'Verify OTP · UC-06',
           title: 'Xác thực danh tính',
           back: true,
           onBack: () => back(context),
@@ -154,9 +173,7 @@ class _P38State extends State<P38> {
               children: [
                 const TextSpan(text: 'Mã 6 số đã gửi tới '),
                 TextSpan(
-                    text: _resetEmail.isEmpty
-                        ? 'email đã đăng ký'
-                        : _resetEmail,
+                    text: _email.isEmpty ? 'email đã đăng ký' : _email,
                     style: serif(14,
                         weight: FontWeight.w600, height: 1.55, color: T.n800)),
                 const TextSpan(text: '. Nhập mã để tiếp tục.'),
@@ -223,6 +240,17 @@ class _P39State extends State<P39> {
       _error = null;
     });
     try {
+      if (pharmSignupFlow) {
+        // Wizard đăng ký: mật khẩu chỉ vào bản nháp. createAccount() ở p41 mới
+        // là chỗ ghi nó lên Supabase, cùng một lượt với tên — đúng như S45/S47
+        // của app người dùng. Ghi ngay ở đây thì bỏ dở p51 sẽ để lại một tài
+        // khoản có mật khẩu mà không có tên, tức là không phân biệt được với
+        // tài khoản đã đăng ký xong.
+        auth.signUpDraft.password = _password.text;
+        if (!mounted) return;
+        go(context, 'p51');
+        return;
+      }
       await Auth.setPassword(_password.text);
       if (!mounted) return;
       await Auth.signOut();
@@ -247,8 +275,8 @@ class _P39State extends State<P39> {
     final rules = _rules;
     return PScreen(
       top: PharmTopBar(
-        kicker: 'New password · UC-09',
-        title: 'Đặt mật khẩu mới',
+        kicker: pharmSignupFlow ? 'Đăng ký · bước 3/5' : 'New password · UC-09',
+        title: pharmSignupFlow ? 'Đặt mật khẩu' : 'Đặt mật khẩu mới',
         back: true,
         onBack: () => back(context),
       ),
@@ -284,7 +312,7 @@ class _P39State extends State<P39> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ErrorNote(_error),
-          Btn('Đổi mật khẩu & đăng nhập',
+          Btn(pharmSignupFlow ? 'Tiếp tục' : 'Đổi mật khẩu & đăng nhập',
               busy: _busy, enabled: rules.ok && _matches, onTap: _save),
         ],
       ),
@@ -417,26 +445,69 @@ class _P40State extends State<P40> {
 }
 
 /// 41 · Điều khoản & quyền riêng tư — consent record (UC 03, BR-04).
-/// Đồng ý ở đây ghi vào bản nháp hồ sơ; `pharmacist_applications` lưu
-/// `terms_version` + `terms_accepted_at` khi nộp.
-class P41 extends StatelessWidget {
+///
+/// Hai vai: bước 5/5 của wizard đăng ký (tạo tài khoản rồi đi tiếp sang hồ sơ
+/// hành nghề), và một màn đọc lại mở từ p36. `pharmSignupFlow` phân biệt.
+class P41 extends StatefulWidget {
   const P41({super.key});
 
   static const version = 'v2.1';
 
   @override
+  State<P41> createState() => _P41State();
+}
+
+class _P41State extends State<P41> {
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _accept() async {
+    ApplicationDraft.current.termsAccepted = true;
+
+    if (!pharmSignupFlow) return back(context);
+
+    auth.signUpDraft.acceptedTerms = true;
+    if (!auth.supabaseReady) {
+      pharmSignupFlow = false;
+      return goRoot(context, 'p03');
+    }
+
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      // Tài khoản auth đã ra đời ở bước OTP; đây là chỗ biến nó thành tài khoản
+      // dùng được — mật khẩu, tên, hồ sơ sức khoẻ.
+      await auth.createAccount();
+      await Auth.resolve();
+      if (!mounted) return;
+      pharmSignupFlow = false;
+      notify(context, 'Tạo tài khoản thành công. Tiếp tục nộp hồ sơ hành nghề.');
+      goRoot(context, 'p03');
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error =
+            'Không tạo được tài khoản. Kiểm tra kết nối rồi thử lại.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) => PScreen(
         top: PharmTopBar(
-          kicker: 'Privacy · UC-05',
+          kicker: pharmSignupFlow ? 'Đăng ký · bước 5/5' : 'Privacy · UC-05',
           title: 'Điều khoản & quyền riêng tư',
           back: true,
           onBack: () => back(context),
-          trailing: version,
+          trailing: P41.version,
         ),
         bottom: const HomePill(),
         body: gap(15, [
           body(
-              'Bản $version là bản đang có hiệu lực. Bản mới có hiệu lực sau 30 ngày kể từ khi thông báo.'),
+              'Bản ${P41.version} là bản đang có hiệu lực. Bản mới có hiệu lực sau 30 ngày kể từ khi thông báo.'),
           Column(
             children: [
               const SectionHead('Bạn đồng ý những gì'),
@@ -459,11 +530,11 @@ class P41 extends StatelessWidget {
               icon: PhosphorIconsDuotone.info),
         ]),
         footer: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Btn('Tôi đã đọc và đồng ý', onTap: () {
-              ApplicationDraft.current.termsAccepted = true;
-              back(context);
-            }),
+            ErrorNote(_error),
+            Btn(pharmSignupFlow ? 'Đồng ý & tạo tài khoản' : 'Tôi đã đọc và đồng ý',
+                busy: _busy, onTap: _accept),
             const SizedBox(height: 9),
             Btn('Tải bản PDF',
                 bg: Colors.transparent,

@@ -290,7 +290,7 @@ class _P02State extends State<P02> {
                   style: serif(13, color: T.n700, height: 1.4)),
               const SizedBox(height: 10),
               Btn.outline('Đăng ký & tải bằng cấp',
-                  onTap: () => go(context, 'p03')),
+                  onTap: () => go(context, 'p50')),
             ],
           ),
         ),
