@@ -92,10 +92,28 @@ class PharmacistApp extends StatelessWidget {
   /// Người dùng chuyển chế độ từ app chính thì đã biết trạng thái rồi, truyền
   /// đích vào đây để khỏi nháy qua splash.
   final String initialRoute;
-  const PharmacistApp({super.key, this.initialRoute = 'p01'});
+
+  /// Khoá cho Navigator của MaterialApp lồng này. `mode_switch.dart` cần nó
+  /// để đưa hệ thống back (nút vật lý / vuốt cạnh Android) vào đúng navigator
+  /// lồng trước khi rơi xuống navigator gốc — xem `enterPharmacistMode`.
+  final GlobalKey<NavigatorState>? navigatorKey;
+  const PharmacistApp(
+      {super.key, this.initialRoute = 'p01', this.navigatorKey});
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: navigatorKey,
+      // MaterialApp lồng vẫn là một WidgetsApp đầy đủ, và WidgetsApp mặc định
+      // TỰ NUỐT NavigationNotification của Navigator bên trong nó
+      // (`_defaultOnNavigationNotification` trả `true`, nghĩa là "dừng nổi
+      // lên"). `NavigatorPopHandler` mà `enterPharmacistMode` bọc ngoài
+      // route này lại cần chính notification đó nổi hết lên tới nó để biết
+      // navigator lồng còn route để lùi hay không. Trả `false` ở đây để
+      // notification tiếp tục nổi lên qua khỏi WidgetsApp này. Thiếu dòng
+      // này: `NavigatorPopHandler` không bao giờ biết navigator lồng còn gì
+      // để lùi, và nút back hệ thống lại pop thẳng toàn bộ route dược sĩ —
+      // y hệt Defect 1 dù đã bọc `NavigatorPopHandler`.
+      onNavigationNotification: (_) => false,
       title: 'An Dược Dược sĩ',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(

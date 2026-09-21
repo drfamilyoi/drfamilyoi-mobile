@@ -30,13 +30,56 @@ Future<void> rememberMode({required bool pharmacist}) async {
   await prefs.setBool(_kLastModePharmacist, pharmacist);
 }
 
+/// Bọc [child] — chứa Navigator lồng gắn với [navigatorKey] — sao cho nút
+/// back hệ thống (phím vật lý Android / vuốt cạnh) lùi Navigator LỒNG đó
+/// trước, cùng ngữ nghĩa `back()` trong `pharmacist/design.dart` đã có cho
+/// nút back vẽ trong app. Chỉ khi Navigator lồng rỗng thì pop mới rơi xuống
+/// Navigator gốc.
+///
+/// Lý do cần cái này: `WidgetsApp` của app người dùng đăng ký làm
+/// `WidgetsBindingObserver` từ lúc `runApp()`, sớm hơn route chứa `child` rất
+/// nhiều. `WidgetsBinding.handlePopRoute()` hỏi observer theo đúng thứ tự đăng
+/// ký, nên observer của app người dùng luôn được hỏi trước — nhưng
+/// `didPopRoute()` của nó chỉ gọi `maybePop()` trên chính Navigator gốc, và
+/// `maybePop()` tôn trọng `popDisposition` của ROUTE đang đứng đầu, không
+/// quan tâm ai được hỏi trước. `NavigatorPopHandler` đặt một `PopScope` vào
+/// đúng route đó (route bọc `child`, được `push` lên Navigator gốc) — nên dù
+/// observer nào thắng cuộc đua, `maybePop()` trên Navigator gốc vẫn thấy route
+/// này chặn pop và gọi [onPopWithResult] thay vì pop thẳng.
+///
+/// Tách khỏi `enterPharmacistMode` để test được bằng một `MaterialApp` lồng
+/// bất kỳ, không phải dựng cả `PharmacistApp` với hơn năm mươi màn thật.
+Widget wrapNestedSystemBack({
+  required GlobalKey<NavigatorState> navigatorKey,
+  required Widget child,
+}) {
+  return NavigatorPopHandler(
+    onPopWithResult: (_) => navigatorKey.currentState?.maybePop(),
+    child: child,
+  );
+}
+
 /// Mở chế độ dược sĩ chồng lên app người dùng. Trả về khi người dùng thoát ra.
 Future<void> enterPharmacistMode(BuildContext context,
     {String route = 'p11'}) async {
   await rememberMode(pharmacist: true);
   if (!context.mounted) return;
+  // Khoá riêng cho lần mở này, không phải hằng số cấp module.
+  // `enterPharmacistMode` luôn được `await`, và route nó push ra là toàn màn
+  // hình che hết app người dùng — không có đường nào gọi lại hàm này lần hai
+  // trước khi lần push trước đó pop xong. Một GlobalKey vẫn không được gắn
+  // vào hai widget cùng lúc, nhưng ở đây chỉ có tối đa một `PharmacistApp` tồn
+  // tại tại một thời điểm, nên khoá theo lần push là an toàn — và rõ ràng hơn
+  // một hằng số dùng chung, phòng khi giả định "chỉ mở một lần" sau này không
+  // còn đúng.
+  final navKey = GlobalKey<NavigatorState>();
   await Navigator.of(context, rootNavigator: true).push(
-    MaterialPageRoute(builder: (_) => pharm.PharmacistApp(initialRoute: route)),
+    MaterialPageRoute(
+      builder: (_) => wrapNestedSystemBack(
+        navigatorKey: navKey,
+        child: pharm.PharmacistApp(initialRoute: route, navigatorKey: navKey),
+      ),
+    ),
   );
   // Về được tới đây nghĩa là đã pop khỏi chế độ dược sĩ.
   await rememberMode(pharmacist: false);

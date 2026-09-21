@@ -214,8 +214,11 @@ class _P02State extends State<P02> {
 
   @override
   Widget build(BuildContext context) => PScreen(
-        top: const PharmTopBar(
-            kicker: 'Authentication · UC-PHAR-02', title: 'Đăng nhập dược sĩ'),
+        top: PharmTopBar(
+            kicker: 'Authentication · UC-PHAR-02',
+            title: 'Đăng nhập dược sĩ',
+            back: true,
+            onBack: () => back(context)),
         padding: const EdgeInsets.all(T.pageH),
         bottom: const HomePill(),
         body: gap(17, [
@@ -641,6 +644,8 @@ class _P05State extends State<P05> {
         kicker: rejected ? 'Rejected · UC 16' : 'Pending review · UC 16',
         title: rejected ? 'Hồ sơ chưa được duyệt' : 'Hồ sơ đang được thẩm định',
         trailing: 'Bước 4/4',
+        back: true,
+        onBack: () => back(context),
       ),
       padding: const EdgeInsets.all(T.pageH),
       bottom: const HomePill(),

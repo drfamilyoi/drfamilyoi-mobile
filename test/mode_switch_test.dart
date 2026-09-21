@@ -98,4 +98,74 @@ void main() {
     expect(rootNavigatorKey.currentState!.canPop(), isFalse,
         reason: 'back() ở route đầu của app lồng phải thoát hẳn ra ngoài');
   });
+
+  testWidgets(
+      'nút back HỆ THỐNG lùi navigator lồng trước, hết mới thoát chế độ dược sĩ',
+      (tester) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    SharedPreferences.setMockInitialValues({});
+
+    await tester.pumpWidget(const DrFamilyOiApp());
+    await tester.pump();
+
+    // Đúng hình dạng enterPharmacistMode đẩy ra — wrapNestedSystemBack bọc
+    // Navigator lồng — nhưng dựng MaterialApp lồng ngay tại đây với hai route
+    // giả, không đụng tới PharmacistApp hay bất kỳ màn p* thật nào.
+    final navKey = GlobalKey<NavigatorState>();
+    unawaited(
+        Navigator.of(rootNavigatorKey.currentContext!, rootNavigator: true)
+            .push(MaterialPageRoute(
+      builder: (_) => wrapNestedSystemBack(
+        navigatorKey: navKey,
+        child: MaterialApp(
+          navigatorKey: navKey,
+          // Không có dòng này, WidgetsApp của MaterialApp lồng tự nuốt
+          // NavigationNotification của Navigator bên trong nó — xem chú thích
+          // ở PharmacistApp trong lib/pharmacist/app.dart.
+          onNavigationNotification: (_) => false,
+          initialRoute: '/a',
+          routes: {
+            '/a': (_) => const Scaffold(body: Text('nested-a')),
+            '/b': (_) => const Scaffold(body: Text('nested-b')),
+          },
+        ),
+      ),
+    )));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(rootNavigatorKey.currentState!.canPop(), isTrue,
+        reason: 'chế độ dược sĩ (giả) đã được đẩy lên trên app người dùng');
+
+    // Mô phỏng đi sâu như p11 → p14 → p16: đẩy thêm một route trong navigator
+    // lồng.
+    navKey.currentState!.pushNamed('/b');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('nested-b'), findsOneWidget);
+
+    // Nút back HỆ THỐNG — khác back(context) — đúng cái WidgetsBinding gọi khi
+    // bấm nút vật lý Android / vuốt cạnh.
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // Phải lùi trong navigator lồng, còn nguyên trong chế độ dược sĩ (giả) —
+    // đây chính là chỗ Defect 1 hỏng: không có wrapNestedSystemBack, nút back
+    // hệ thống rơi thẳng vào observer của navigator gốc và pop nguyên route
+    // toàn màn hình, xoá sạch cả navigator lồng dù nó còn route để lùi.
+    expect(find.text('nested-a'), findsOneWidget,
+        reason: 'system back phải lùi navigator lồng trước, không thoát thẳng');
+    expect(rootNavigatorKey.currentState!.canPop(), isTrue,
+        reason: 'vẫn còn trong chế độ dược sĩ (giả), chưa thoát');
+
+    // Ở route đầu của app lồng — system back lần nữa phải thoát hẳn ra ngoài,
+    // đúng ngữ nghĩa back() đã có.
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(rootNavigatorKey.currentState!.canPop(), isFalse,
+        reason:
+            'hết route trong navigator lồng thì system back phải thoát chế độ dược sĩ (giả)');
+  });
 }
