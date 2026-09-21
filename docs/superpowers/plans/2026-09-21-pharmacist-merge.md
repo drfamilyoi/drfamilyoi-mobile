@@ -1907,3 +1907,9 @@ Not in scope for the 9 tasks. Recorded here so it does not evaporate with the br
 4. **Drop `firebase_auth`** from `pubspec.yaml`. It is declared but imported nowhere — Firebase is here for FCM only.
 
 5. **Run `migrations/014_drop_auto_approve.sql` before any release.** While `auto_approve_application()` is live, any signed-in user can grant themselves `PHARMACIST` by inserting an application row. A real approval path (admin screen, or `review_pharmacist_application()` rebuilt against 013's columns) must exist first, or nobody can become a pharmacist afterwards.
+
+6. **`ApplicationDraft.current.termsAccepted` is set before the account attempt** (`screens_k.dart`, `_P41State._accept`), so an abandoned or failed `p41` still leaves the application draft marked as consented. Harmless given the pre-set behaviour is intended, but it decouples the flag from any actually recorded consent.
+
+7. **Migration 013 dropped `review_pharmacist_application()`** — the function `CLAUDE.md` names as the only legitimate path for a role change, and the one the live BE's `POST /pharmacist/applications/:id/review` calls. Stated plainly for handover: once `014` removes auto-approve and `013` has already removed the review function, **nobody can become a pharmacist by any route** until that path is rebuilt against 013's column names. This is an ordering constraint on item 1, not a separate defect.
+
+8. **`build.gradle.kts:38` signs release builds with the debug key.** Pre-existing (`// TODO: Add your own signing config`), but it now matters more: the shared debug keystore from item 3 would become the release signing key. A key cannot be changed after the first Play upload, so a real release `signingConfig` must land before shipping.

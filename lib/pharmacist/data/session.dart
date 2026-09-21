@@ -257,7 +257,14 @@ class Auth {
       if (data.session == null) {
         currentSession.value = PharmSession.guest;
       } else {
-        resolve();
+        // resolve() đi qua guard() nên nó NÉM khi mất mạng. Gọi trống tay ở
+        // đây là một unhandled async error mỗi lần token hết hạn giữa lúc sóng
+        // yếu. Phiên cũ giữ nguyên cho tới lần resolve sau — main.dart bọc
+        // try/catch quanh cùng lời gọi này vì đúng lý do đó.
+        resolve().catchError((Object e) {
+          debugPrint('Không phân giải được phiên dược sĩ ($e)');
+          return currentSession.value;
+        });
       }
     });
   }
