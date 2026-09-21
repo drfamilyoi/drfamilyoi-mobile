@@ -684,7 +684,7 @@ flutter analyze lib
 flutter test
 ```
 
-Expected: `No issues found!` and all tests pass.
+Expected: 22 pre-existing `info` issues (the baseline — see Notes), none in lines this task wrote, and all tests pass.
 
 - [ ] **Step 4: Commit**
 
@@ -839,7 +839,7 @@ flutter analyze lib
 flutter test
 ```
 
-Expected: `No issues found!` and all tests pass.
+Expected: 22 pre-existing `info` issues (the baseline — see Notes), none in lines this task wrote, and all tests pass.
 
 - [ ] **Step 7: Commit**
 
@@ -1053,7 +1053,7 @@ flutter analyze lib
 flutter test
 ```
 
-Expected: `No issues found!` and all tests pass, including `prototype_today_test.dart` which pumps prototype routes.
+Expected: 22 pre-existing `info` issues (the baseline — see Notes), none in lines this task wrote, and all tests pass, including `prototype_today_test.dart` which pumps prototype routes.
 
 - [ ] **Step 9: Commit**
 
@@ -1702,14 +1702,16 @@ class _P41State extends State<P41> {
 }
 ```
 
-- [ ] **Step 9: Verify all 51 pharmacist routes still build**
+- [ ] **Step 9: Verify all 50 pharmacist routes still build**
 
 ```bash
 flutter analyze lib
 flutter test test/pharmacist_routes_test.dart
 ```
 
-Expected: `No issues found!` and the route test passes with `p50`/`p51` now included — 51 routes.
+Expected: the 22-issue analyze baseline (see Notes), none of them in lines this task wrote, and the route test passes with `p50`/`p51` now included.
+
+`kRoutes` holds **48** entries before this task (`p01`–`p49`, with no `p28`), so expect **50** after. The "49 routes" in `pharmacist_routes_test.dart`'s own comment is that file being slightly off about itself; the test iterates `kRoutes.keys`, so it adapts either way.
 
 - [ ] **Step 10: Run the full suite**
 
@@ -1792,7 +1794,7 @@ flutter analyze lib
 flutter test
 ```
 
-Expected: `No issues found!` and all tests pass, including `auth_test.dart`.
+Expected: 22 pre-existing `info` issues (the baseline — see Notes), none in lines this task wrote, and all tests pass, including `auth_test.dart`.
 
 - [ ] **Step 3: Commit**
 
@@ -1858,6 +1860,23 @@ Report which steps passed and which did not, with the actual error text for any 
 ---
 
 ## Notes for whoever executes this
+
+- **`flutter analyze lib` reports 22 pre-existing issues, all `info`.** That is the baseline, measured after Task 3. "No issues found!" is only true for `flutter analyze lib/pharmacist`. Do not fix these — they are outside every task in this plan. The ones that matter, because later tasks edit the same files:
+
+  | File | Issues | Touched by |
+  |---|---|---|
+  | `prototype/design.dart` | 3 × `use_null_aware_elements` | — |
+  | `prototype/screens/screens_profile.dart` | 3 × `unnecessary_underscores` (lines 64, 725) | Task 5 |
+  | `prototype/screens/screens_rx.dart` | 3 × `curly_braces_in_flow_control_structures` | — |
+  | `prototype/screens/screens_today.dart` | 2 × `unnecessary_underscores` | — |
+  | `features/auth/auth_screens.dart` | 2 × `unintended_html_in_doc_comment` (line 385) | Task 8 |
+  | `prototype/screens/screens_pharmacist.dart` | 1 × `unnecessary_underscores` | — |
+  | `features/profile/profile_service.dart` | 1 × `use_null_aware_elements` | — |
+  | `screens/mocks/chat/widgets/chat_input.dart` | 1 × `deprecated_member_use` | — |
+
+  The gate for each task is **"22 issues, and none of them in a line you wrote"** — not zero.
+
+- **`flutter pub get` on some machines rewrites `pubspec.lock` downward** (`test` 1.18.0 → 1.17.0, `test_api`, `test_core`, `vm_service`). Never commit that; `git checkout -- pubspec.lock` discards it. Committing it would downgrade dev dependencies for everyone.
 
 - **Never `git push`.** `mobile/user-app` is shared and has been force-pushed at least twice. Ask first, every time.
 - **`flutter test` after every task**, not just at the end. The pharmacist route test builds all 51 screens and is the fastest way to catch a broken import.
