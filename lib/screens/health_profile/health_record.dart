@@ -1,4 +1,4 @@
-class MedicalEntry {
+﻿class MedicalEntry {
   final String name;
   final String? severity;
 

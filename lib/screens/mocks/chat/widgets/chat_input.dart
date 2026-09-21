@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
 class ChatInput extends StatelessWidget {
   const ChatInput({super.key});

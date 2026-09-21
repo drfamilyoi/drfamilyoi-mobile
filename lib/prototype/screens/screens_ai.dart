@@ -1,6 +1,6 @@
-// Group G — Trợ lý AI (screens 28–30).
+﻿// Group G — Trợ lý AI (screens 28–30).
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
 
 // 28 · Trợ lý AI · chat. Tab: Trợ lý.
@@ -40,10 +40,10 @@ class S28 extends StatelessWidget {
             onTap: () => go(context, 's50'),
             behavior: HitTestBehavior.opaque,
             child: Row(children: [
-              Icon(PhosphorIconsDuotone.clockCounterClockwise, size: 18, color: T.n700),
+              PhosphorIcon(PhosphorIconsDuotone.clockCounterClockwise, size: 18, color: T.n700),
               const SizedBox(width: 8),
               Expanded(child: Text('Lịch sử trò chuyện · 12 phiên', style: serif(13, color: T.n700))),
-              Icon(PhosphorIconsDuotone.caretRight, size: 15, color: T.n500),
+              PhosphorIcon(PhosphorIconsDuotone.caretRight, size: 15, color: T.n500),
             ]),
           ),
           const InkRule(top: 10, bottom: 14, color: T.n300),
@@ -72,11 +72,11 @@ class S28 extends StatelessWidget {
             Row(children: [
               Expanded(child: Text('Câu trả lời có hữu ích?', style: serif(11.5, color: T.n600))),
               const SizedBox(width: 8),
-              Icon(PhosphorIconsDuotone.thumbsUp, size: 18, color: T.green),
+              PhosphorIcon(PhosphorIconsDuotone.thumbsUp, size: 18, color: T.green),
               const SizedBox(width: 14),
-              Icon(PhosphorIconsDuotone.thumbsDown, size: 18, color: T.n500),
+              PhosphorIcon(PhosphorIconsDuotone.thumbsDown, size: 18, color: T.n500),
               const SizedBox(width: 14),
-              Icon(PhosphorIconsDuotone.copySimple, size: 18, color: T.n500),
+              PhosphorIcon(PhosphorIconsDuotone.copySimple, size: 18, color: T.n500),
             ]),
           ])),
           const SizedBox(height: 11),
@@ -104,7 +104,7 @@ class S28 extends StatelessWidget {
             const SizedBox(width: 10),
             GestureDetector(
               onTap: () => go(context, 's29'),
-              child: Container(width: 42, height: 42, decoration: const BoxDecoration(color: T.green, shape: BoxShape.circle), child: Icon(PhosphorIconsDuotone.microphone, size: 20, color: T.ground)),
+              child: Container(width: 42, height: 42, decoration: const BoxDecoration(color: T.green, shape: BoxShape.circle), child: PhosphorIcon(PhosphorIconsDuotone.microphone, size: 20, color: T.ground)),
             ),
           ]),
         ],
@@ -152,7 +152,7 @@ class S29 extends StatelessWidget {
     );
   }
 
-  Widget _circle(IconData icon, double size, Color color, bool filled, VoidCallback onTap) => GestureDetector(
+  Widget _circle(dynamic icon, double size, Color color, bool filled, VoidCallback onTap) => GestureDetector(
         onTap: onTap,
         child: Container(
           width: size,

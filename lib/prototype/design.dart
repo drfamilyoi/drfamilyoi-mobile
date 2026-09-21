@@ -1,9 +1,9 @@
-// DrFamilyOi prototype — Broadsheet design system (tokens, type, primitives).
+﻿// DrFamilyOi prototype — Broadsheet design system (tokens, type, primitives).
 // ponytail: one file for the whole DS; split when a second app needs it.
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:google_fonts/google_fonts.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 /// Design tokens from the handoff's Broadsheet system.
 class T {
@@ -87,13 +87,13 @@ class StatusBar extends StatelessWidget {
           Text('9:41', style: serif(13, weight: FontWeight.w600, color: c)),
           const Spacer(),
           if (airplane)
-            Icon(PhosphorIconsDuotone.airplaneTilt, size: 15, color: c)
+            PhosphorIcon(PhosphorIconsDuotone.airplaneTilt, size: 15, color: c)
           else
-            Icon(PhosphorIconsDuotone.cellSignalFull, size: 15, color: c),
+            PhosphorIcon(PhosphorIconsDuotone.cellSignalFull, size: 15, color: c),
           const SizedBox(width: 5),
-          Icon(PhosphorIconsDuotone.wifiHigh, size: 15, color: c),
+          PhosphorIcon(PhosphorIconsDuotone.wifiHigh, size: 15, color: c),
           const SizedBox(width: 5),
-          Icon(PhosphorIconsDuotone.batteryHigh, size: 17, color: c),
+          PhosphorIcon(PhosphorIconsDuotone.batteryHigh, size: 17, color: c),
         ],
       ),
     );
@@ -142,7 +142,7 @@ class Masthead extends StatelessWidget {
                   onTap: onBack ?? () => Navigator.of(context).maybePop(),
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 8),
-                    child: Icon(PhosphorIconsDuotone.arrowLeft, size: 22, color: T.ink),
+                    child: PhosphorIcon(PhosphorIconsDuotone.arrowLeft, size: 22, color: T.ink),
                   ),
                 ),
               Row(
@@ -200,7 +200,7 @@ class BottomTabBar extends StatelessWidget {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(icon, size: 22, color: i == active ? T.green : T.n500),
+                          PhosphorIcon(icon, size: 22, color: i == active ? T.green : T.n500),
                           const SizedBox(height: 4),
                           Text(label.toUpperCase(),
                               style: serif(10.5,
@@ -402,7 +402,7 @@ class HairlineRow extends StatelessWidget {
           if (trailing != null) trailing!,
           if (chevron) ...[
             const SizedBox(width: 6),
-            Icon(PhosphorIconsDuotone.caretRight, size: 16, color: T.n500),
+            PhosphorIcon(PhosphorIconsDuotone.caretRight, size: 16, color: T.n500),
           ],
         ],
       ),
@@ -741,7 +741,7 @@ void toast(String message) {
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(2))),
       margin: const EdgeInsets.fromLTRB(T.pageH, 0, T.pageH, 24),
       content: Row(children: [
-        Icon(PhosphorIconsDuotone.checkCircle, size: 18, color: T.greenMid3),
+        PhosphorIcon(PhosphorIconsDuotone.checkCircle, size: 18, color: T.greenMid3),
         const SizedBox(width: 10),
         Expanded(child: Text(message, style: serif(13.5, color: Colors.white, height: 1.35))),
       ]),

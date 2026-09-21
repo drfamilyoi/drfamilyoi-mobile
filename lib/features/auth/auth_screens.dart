@@ -1,4 +1,4 @@
-// Group A — live auth screens. These replace the mockup versions of S01–S05 and
+﻿// Group A — live auth screens. These replace the mockup versions of S01–S05 and
 // S45–S47; S06 (permissions) and S48 (onboarding) stay in prototype/screens_auth.
 //
 // Route names are unchanged on purpose: the 55-entry registry and every
@@ -7,7 +7,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:pinput/pinput.dart';
 
 import '../../prototype/design.dart';
@@ -109,7 +109,7 @@ class _LiveFieldState extends State<LiveField> {
                   onTap: () => setState(() => _hidden = !_hidden),
                   child: Padding(
                     padding: const EdgeInsets.only(left: 8, bottom: 8),
-                    child: Icon(_hidden ? PhosphorIconsDuotone.eye : PhosphorIconsDuotone.eyeSlash,
+                    child: PhosphorIcon(_hidden ? PhosphorIconsDuotone.eye : PhosphorIconsDuotone.eyeSlash,
                         size: 20, color: T.n500),
                   ),
                 ),
@@ -139,7 +139,7 @@ class ErrorNote extends StatelessWidget {
         bg: T.redTint,
         border: T.red,
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(PhosphorIconsDuotone.warningCircle, size: 18, color: T.red),
+          PhosphorIcon(PhosphorIconsDuotone.warningCircle, size: 18, color: T.red),
           const SizedBox(width: 9),
           Expanded(child: Text(message!, style: serif(13, color: T.n800, height: 1.45))),
         ]),
@@ -248,7 +248,7 @@ class _S01State extends State<S01> {
                 const Spacer(flex: 3),
                 Row(
                   children: [
-                    Icon(PhosphorIconsDuotone.circleNotch, size: 17, color: T.green),
+                    PhosphorIcon(PhosphorIconsDuotone.circleNotch, size: 17, color: T.green),
                     const SizedBox(width: 10),
                     Expanded(
                         child: Text(
@@ -538,7 +538,7 @@ class _S03State extends State<S03> with AuthForm {
           const SizedBox(height: 20),
           const InkRule(bottom: 12, color: T.n300),
           Row(children: [
-            Icon(PhosphorIconsDuotone.shieldCheck, size: 18, color: T.green),
+            PhosphorIcon(PhosphorIconsDuotone.shieldCheck, size: 18, color: T.green),
             const SizedBox(width: 8),
             Expanded(
                 child: Text('Mã bảo mật hết hạn sau 60 phút. Không chia sẻ với bất kỳ ai.',
@@ -844,7 +844,7 @@ class _S45State extends State<S45> with AuthForm {
         decoration:
             const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
         child: Row(children: [
-          Icon(ok ? PhosphorIconsDuotone.checkCircle : PhosphorIconsDuotone.circle,
+          PhosphorIcon(ok ? PhosphorIconsDuotone.checkCircle : PhosphorIconsDuotone.circle,
               size: 17, color: ok ? T.green : T.n400),
           const SizedBox(width: 9),
           Text(text, style: serif(13, color: ok ? T.n800 : T.n600)),
@@ -1012,7 +1012,7 @@ Future<bool> showTermsDialog(BuildContext context) async {
                 behavior: HitTestBehavior.opaque,
                 child: const Padding(
                   padding: EdgeInsets.all(6),
-                  child: Icon(PhosphorIconsDuotone.x, size: 20, color: T.n700),
+                  child: PhosphorIcon(PhosphorIconsDuotone.x, size: 20, color: T.n700),
                 ),
               ),
             ]),
@@ -1077,7 +1077,7 @@ class _S47State extends State<S47> with AuthForm {
             decoration:
                 const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Icon(value ? PhosphorIconsDuotone.checkSquare : PhosphorIconsDuotone.square,
+              PhosphorIcon(value ? PhosphorIconsDuotone.checkSquare : PhosphorIconsDuotone.square,
                   size: 22, color: value ? T.green : T.n400),
               const SizedBox(width: 12),
               Expanded(
@@ -1118,13 +1118,13 @@ class _S47State extends State<S47> with AuthForm {
               bg: T.greenTint,
               border: T.green,
               child: Row(children: [
-                Icon(PhosphorIconsDuotone.fileText, size: 20, color: T.green),
+                PhosphorIcon(PhosphorIconsDuotone.fileText, size: 20, color: T.green),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text('Điều khoản & Chính sách quyền riêng tư · v1.0',
                       style: serif(13.5, weight: FontWeight.w600, color: T.n800, height: 1.4)),
                 ),
-                Icon(PhosphorIconsDuotone.arrowUpRight, size: 18, color: T.green),
+                PhosphorIcon(PhosphorIconsDuotone.arrowUpRight, size: 18, color: T.green),
               ]),
             ),
           ),

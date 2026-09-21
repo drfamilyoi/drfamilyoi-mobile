@@ -1,7 +1,7 @@
-// Groups I–L — Dược thư, Ví, Báo cáo, Hỗ trợ & Cài đặt (36–39, 41–44).
+﻿// Groups I–L — Dược thư, Ví, Báo cáo, Hỗ trợ & Cài đặt (36–39, 41–44).
 // Screen 40 (Chỉ số theo dõi / Vitals) removed per requirement.
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
 import '../../features/auth/auth_service.dart' show signOut, supabaseReady;
 
@@ -16,14 +16,14 @@ class S36 extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 12),
             decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
             child: Row(children: [
-              Container(width: 34, height: 34, color: T.greenTint, child: Icon(PhosphorIconsDuotone.pill, size: 18, color: T.green)),
+              Container(width: 34, height: 34, color: T.greenTint, child: PhosphorIcon(PhosphorIconsDuotone.pill, size: 18, color: T.green)),
               const SizedBox(width: 12),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(name, style: serif(15.5, weight: FontWeight.w600)),
                 const SizedBox(height: 2),
                 Text(examples, style: serif(12, color: T.n700)),
               ])),
-              Icon(PhosphorIconsDuotone.arrowRight, size: 16, color: T.green),
+              PhosphorIcon(PhosphorIconsDuotone.arrowRight, size: 16, color: T.green),
             ]),
           ),
         );
@@ -36,7 +36,7 @@ class S36 extends StatelessWidget {
             padding: const EdgeInsets.all(11),
             decoration: BoxDecoration(border: Border.all(color: T.ink, width: 1), borderRadius: BorderRadius.circular(2)),
             child: Row(children: [
-              Icon(PhosphorIconsDuotone.magnifyingGlass, size: 20, color: T.green),
+              PhosphorIcon(PhosphorIconsDuotone.magnifyingGlass, size: 20, color: T.green),
               const SizedBox(width: 10),
               Text('Tìm thuốc, hoạt chất…', style: serif(14, color: T.n500)),
             ]),
@@ -151,7 +151,7 @@ class _S38State extends State<S38> {
             padding: const EdgeInsets.symmetric(vertical: 13),
             decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
             child: Row(children: [
-              Icon(on ? PhosphorIconsDuotone.radioButton : PhosphorIconsDuotone.circle,
+              PhosphorIcon(on ? PhosphorIconsDuotone.radioButton : PhosphorIconsDuotone.circle,
                   size: 20, color: on ? T.green : T.n400),
               const SizedBox(width: 12),
               Expanded(
@@ -297,11 +297,11 @@ class S39 extends StatelessWidget {
           const SectionLabel('QUYỀN LỢI HIỆN CÓ'),
           const InkRule(bottom: 4),
           HairlineRow(
-              leading: Icon(PhosphorIconsDuotone.usersThree, size: 22, color: T.green),
+              leading: PhosphorIcon(PhosphorIconsDuotone.usersThree, size: 22, color: T.green),
               title: 'Nhóm gia đình không giới hạn',
               subtitle: 'Tối đa 7 người mỗi nhóm, kể cả chủ nhóm'),
           HairlineRow(
-              leading: Icon(PhosphorIconsDuotone.firstAidKit, size: 22, color: T.green),
+              leading: PhosphorIcon(PhosphorIconsDuotone.firstAidKit, size: 22, color: T.green),
               title: 'Tư vấn dược sĩ không giới hạn',
               subtitle: 'Đặt lịch và tư vấn ngay, thoại/video/nhắn tin — cho bạn và thành viên nhóm bạn làm chủ'),
           const SizedBox(height: 16),
@@ -355,7 +355,7 @@ class S41 extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 12),
           decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
           child: Row(children: [
-            Icon(on ? PhosphorIconsDuotone.checkSquare : PhosphorIconsDuotone.square, size: 20, color: on ? T.green : T.n400),
+            PhosphorIcon(on ? PhosphorIconsDuotone.checkSquare : PhosphorIconsDuotone.square, size: 20, color: on ? T.green : T.n400),
             const SizedBox(width: 12),
             Text(label, style: serif(14.5)),
           ]),
@@ -380,7 +380,7 @@ class S41 extends StatelessWidget {
           check('Nhật ký khiếu nại', false),
           const InkRule(top: 20, bottom: 16),
           Row(children: [
-            Container(width: 88, height: 88, padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: Colors.white, border: Border.all(color: T.ink, width: 1)), child: Icon(PhosphorIconsDuotone.qrCode, size: 60, color: T.ink)),
+            Container(width: 88, height: 88, padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: Colors.white, border: Border.all(color: T.ink, width: 1)), child: PhosphorIcon(PhosphorIconsDuotone.qrCode, size: 60, color: T.ink)),
             const SizedBox(width: 14),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('Kèm mã QR xác thực', style: serif(14.5, weight: FontWeight.w600)),
@@ -395,13 +395,13 @@ class S41 extends StatelessWidget {
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(border: Border.all(color: T.n400, width: 1), borderRadius: BorderRadius.circular(2)),
             child: Row(children: [
-              Icon(PhosphorIconsDuotone.filePdf, size: 24, color: T.red),
+              PhosphorIcon(PhosphorIconsDuotone.filePdf, size: 24, color: T.red),
               const SizedBox(width: 12),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('bao-cao-an-duoc-30ngay.pdf', style: serif(13.5, weight: FontWeight.w600)),
                 Text('312 KB · 04/08 12:40', style: serif(11.5, color: T.n600)),
               ])),
-              Icon(PhosphorIconsDuotone.shareNetwork, size: 22, color: T.green),
+              PhosphorIcon(PhosphorIconsDuotone.shareNetwork, size: 22, color: T.green),
             ]),
           ),
         ],
@@ -434,7 +434,7 @@ class S42 extends StatelessWidget {
             decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.ink, width: 1))),
             child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
               Text('Liên quan tới · Phiên DS. Hoàng Mai', style: serif(14)),
-              Icon(PhosphorIconsDuotone.caretDown, size: 18, color: T.n500),
+              PhosphorIcon(PhosphorIconsDuotone.caretDown, size: 18, color: T.n500),
             ]),
           ),
           const SizedBox(height: 20),
@@ -447,9 +447,9 @@ class S42 extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Row(children: [
-            Container(width: 64, height: 64, decoration: BoxDecoration(border: Border.all(color: T.n400, width: 1, style: BorderStyle.solid)), child: Icon(PhosphorIconsDuotone.plus, size: 22, color: T.n500)),
+            Container(width: 64, height: 64, decoration: BoxDecoration(border: Border.all(color: T.n400, width: 1, style: BorderStyle.solid)), child: PhosphorIcon(PhosphorIconsDuotone.plus, size: 22, color: T.n500)),
             const SizedBox(width: 12),
-            Container(width: 64, height: 64, color: T.surface, child: Icon(PhosphorIconsDuotone.images, size: 22, color: T.n400)),
+            Container(width: 64, height: 64, color: T.surface, child: PhosphorIcon(PhosphorIconsDuotone.images, size: 22, color: T.n400)),
           ]),
           const SectionLabel('KHIẾU NẠI TRƯỚC ĐÓ'),
           const InkRule(bottom: 4),
@@ -475,7 +475,7 @@ class S43 extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 12),
             decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
             child: Row(children: [
-              Icon(synced ? PhosphorIconsDuotone.checkCircle : PhosphorIconsDuotone.clockCountdown, size: 20, color: synced ? T.green : T.red),
+              PhosphorIcon(synced ? PhosphorIconsDuotone.checkCircle : PhosphorIconsDuotone.clockCountdown, size: 20, color: synced ? T.green : T.red),
               const SizedBox(width: 12),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(action, style: serif(14.5, weight: FontWeight.w600)),
@@ -493,7 +493,7 @@ class S43 extends StatelessWidget {
             bg: T.redTint,
             border: T.red,
             child: Row(children: [
-              Icon(PhosphorIconsDuotone.cloudSlash, size: 22, color: T.red),
+              PhosphorIcon(PhosphorIconsDuotone.cloudSlash, size: 22, color: T.red),
               const SizedBox(width: 12),
               Expanded(child: Text('Đang ngoại tuyến — 3 thay đổi đang chờ đẩy lên máy chủ.', style: serif(13, color: T.redDeep, height: 1.45))),
             ]),
@@ -505,8 +505,8 @@ class S43 extends StatelessWidget {
           item('Ghi nhận đã uống Metformin', 'dose_log · đã đồng bộ', synced: true),
           const SectionLabel('THIẾT BỊ CỦA BẠN'),
           const InkRule(bottom: 4),
-          HairlineRow(leading: Icon(PhosphorIconsDuotone.house, size: 20, color: T.n700), title: 'Android này', subtitle: 'Samsung A54', trailing: const Tag('Chờ sync', bg: T.redTint, fg: T.red)),
-          HairlineRow(leading: Icon(PhosphorIconsDuotone.house, size: 20, color: T.n700), title: 'Phiên web', subtitle: 'Chrome · máy tính', trailing: const Tag('Mới nhất 12:58')),
+          HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.house, size: 20, color: T.n700), title: 'Android này', subtitle: 'Samsung A54', trailing: const Tag('Chờ sync', bg: T.redTint, fg: T.red)),
+          HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.house, size: 20, color: T.n700), title: 'Phiên web', subtitle: 'Chrome · máy tính', trailing: const Tag('Mới nhất 12:58')),
           const SizedBox(height: 12),
           Text('Báo thức đã tắt trên thiết bị khác qua FCM im lặng (UC-38).', style: serif(11.5, color: T.n600, height: 1.45)),
           const SizedBox(height: 20),

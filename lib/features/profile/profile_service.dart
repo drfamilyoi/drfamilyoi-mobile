@@ -1,4 +1,4 @@
-// The data half of the account screens — S07 (Hồ sơ), S08 (Sửa hồ sơ),
+﻿// The data half of the account screens — S07 (Hồ sơ), S08 (Sửa hồ sơ),
 // S09 (Hồ sơ sức khỏe).
 //
 // Own-row only, always. No function here takes a user id: the id comes from the

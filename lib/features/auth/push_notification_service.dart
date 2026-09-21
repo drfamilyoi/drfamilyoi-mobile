@@ -1,4 +1,4 @@
-// FCM token registration — the missing half of firebase_messaging in
+﻿// FCM token registration — the missing half of firebase_messaging in
 // pubspec.yaml. The reminder job (drfamilyoi-backend/src/jobs.ts) reads
 // users.fcm_token and pushes through FCM; migrations/004 made that column
 // client-writable for exactly this reason. Nothing ever called this, so every

@@ -1,11 +1,11 @@
-// Groups B & C — Hồ sơ, Sức khỏe, Gia đình (screens 07–13).
+﻿// Groups B & C — Hồ sơ, Sức khỏe, Gia đình (screens 07–13).
 //
 // S07/S08/S09 read and write Supabase when there is a session; without one they
 // fall back to the original mockup content so the 55-screen tap-through still
 // demos standalone. S10 ghi được dị ứng/bệnh mãn tính; S11–S13 vẫn là mockup.
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
 import '../../data/models/health_profiles_model.dart';
 import '../../data/models/users_model.dart';
@@ -346,7 +346,7 @@ class _S08State extends State<S08> {
                           height: 30,
                           decoration: const BoxDecoration(
                               color: T.green, shape: BoxShape.circle),
-                          child: Icon(PhosphorIconsDuotone.camera,
+                          child: PhosphorIcon(PhosphorIconsDuotone.camera,
                               size: 16, color: T.ground),
                         ),
                       ),
@@ -377,7 +377,7 @@ class _S08State extends State<S08> {
             child: UnderlineField(
               'Ngày sinh',
               profileLive ? dmy(_birthday) : '12/05/1957',
-              suffix: Icon(PhosphorIconsDuotone.calendarBlank,
+              suffix: PhosphorIcon(PhosphorIconsDuotone.calendarBlank,
                   size: 18, color: T.n600),
             ),
           ),
@@ -643,7 +643,7 @@ class _S10State extends State<S10> {
             padding: const EdgeInsets.symmetric(vertical: 13),
             decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.ink, width: 1))),
             child: Row(children: [
-              Icon(sev == i ? PhosphorIconsDuotone.radioButton : PhosphorIconsDuotone.circle,
+              PhosphorIcon(sev == i ? PhosphorIconsDuotone.radioButton : PhosphorIconsDuotone.circle,
                   size: 20, color: sev == i ? T.red : T.n400),
               const SizedBox(width: 10),
               Text(label, style: serif(15, weight: sev == i ? FontWeight.w700 : FontWeight.w400, color: sev == i ? T.red : T.ink)),
@@ -660,7 +660,7 @@ class _S10State extends State<S10> {
           UnderlineField('Hoạt chất / tác nhân', 'Ceph|',
               focused: true,
               controller: profileLive ? _agent : null,
-              suffix: Icon(PhosphorIconsDuotone.magnifyingGlass, size: 18, color: T.n500)),
+              suffix: PhosphorIcon(PhosphorIconsDuotone.magnifyingGlass, size: 18, color: T.n500)),
           const SizedBox(height: 12),
           // ponytail: gợi ý vẫn là hai dòng cứng. Nối vào commercial_drugs khi
           // bảng tra cứu đó có policy đọc công khai (migrations/005).
@@ -835,7 +835,7 @@ class S12 extends StatelessWidget {
               decoration: BoxDecoration(color: Colors.white, border: Border.all(color: T.ink, width: 1)),
               child: Container(
                 color: const Color(0xFFF7F7F7),
-                child: Icon(PhosphorIconsDuotone.qrCode, size: 96, color: T.ink),
+                child: PhosphorIcon(PhosphorIconsDuotone.qrCode, size: 96, color: T.ink),
               ),
             ),
           ),
@@ -851,7 +851,7 @@ class S12 extends StatelessWidget {
             decoration: BoxDecoration(border: Border.all(color: T.n400, width: 1)),
             child: Row(children: [
               Expanded(child: Text('drfamilyoi.vn/join/AD-10482-XK9', style: serif(13.5))),
-              Icon(PhosphorIconsDuotone.copy, size: 20, color: T.green),
+              PhosphorIcon(PhosphorIconsDuotone.copy, size: 20, color: T.green),
             ]),
           ),
           const SizedBox(height: 8),
@@ -982,13 +982,13 @@ class _S54State extends State<S54> {
 
   @override
   Widget build(BuildContext context) {
-    Widget upload(String title, String sub, IconData icon, {bool done = false}) => HairlineRow(
+    Widget upload(String title, String sub, dynamic icon, {bool done = false}) => HairlineRow(
           leading: Icon(icon, size: 22, color: done ? T.green : T.n500),
           title: title,
           subtitle: sub,
           trailing: done
               ? const Tag('Đã tải lên')
-              : Icon(PhosphorIconsDuotone.uploadSimple, size: 20, color: T.green),
+              : PhosphorIcon(PhosphorIconsDuotone.uploadSimple, size: 20, color: T.green),
         );
     return Screen(
       masthead: Masthead(
@@ -1035,7 +1035,7 @@ class _S54State extends State<S54> {
             onTap: () => setState(() => agree = !agree),
             behavior: HitTestBehavior.opaque,
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Icon(agree ? PhosphorIconsDuotone.checkSquare : PhosphorIconsDuotone.square,
+              PhosphorIcon(agree ? PhosphorIconsDuotone.checkSquare : PhosphorIconsDuotone.square,
                   size: 20, color: T.green),
               const SizedBox(width: 9),
               Expanded(
