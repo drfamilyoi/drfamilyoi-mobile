@@ -11,6 +11,9 @@ import '../../data/models/health_profiles_model.dart';
 import '../../data/models/users_model.dart';
 import '../../features/auth/auth_service.dart' show authErrorText;
 import '../../features/profile/profile_service.dart';
+import '../../mode_switch.dart';
+import '../../pharmacist/data/session.dart';
+import 'pharmacist_entry.dart';
 
 typedef _Row = (UsersModel, HealthProfilesModel?);
 
@@ -151,7 +154,18 @@ class _S07State extends State<S07> {
           const SectionLabel('KHÁC'),
           HairlineRow(title: 'Lịch hẹn & lịch sử tư vấn', subtitle: '1 lịch sắp tới · 6 phiên đã xong · UC-74', chevron: true, onTap: () => go(context, 's51')),
           HairlineRow(title: 'Gói dịch vụ', subtitle: 'Gold Health · còn 18 ngày · UC-51/53', chevron: true, onTap: () => go(context, 's39')),
-          HairlineRow(title: 'Đăng ký làm dược sĩ', subtitle: 'Nộp chứng chỉ hành nghề & thông tin nhận tiền · UC-15', chevron: true, onTap: () => go(context, 's54')),
+          ValueListenableBuilder<PharmSession>(
+            valueListenable: currentSession,
+            builder: (context, session, _) {
+              final entry = pharmacistEntryFor(session.stage);
+              return HairlineRow(
+                title: entry.title,
+                subtitle: entry.subtitle,
+                chevron: true,
+                onTap: () => enterPharmacistMode(context, route: entry.route),
+              );
+            },
+          ),
           HairlineRow(title: 'Cài đặt', chevron: true, onTap: () => go(context, 's44')),
         ],
       );
@@ -964,91 +978,6 @@ class _S13State extends State<S13> {
           HairlineRow(title: 'Metformin 500mg · 19:00', subtitle: '18/08 · bỏ liều'),
           const SizedBox(height: 20),
           SecondaryButton('Xem tổng quan thuốc cả nhóm', onTap: () => go(context, 's16')),
-        ],
-      ),
-    );
-  }
-}
-
-// 54 · Đăng ký làm dược sĩ (UC-15) — chứng chỉ + thông tin nhận tiền, chờ Admin duyệt (BR-14/15).
-class S54 extends StatefulWidget {
-  const S54({super.key});
-  @override
-  State<S54> createState() => _S54State();
-}
-
-class _S54State extends State<S54> {
-  bool agree = false;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget upload(String title, String sub, IconData icon, {bool done = false}) => HairlineRow(
-          leading: Icon(icon, size: 22, color: done ? T.green : T.n500),
-          title: title,
-          subtitle: sub,
-          trailing: done
-              ? const Tag('Đã tải lên')
-              : Icon(PhosphorIconsDuotone.uploadSimple, size: 20, color: T.green),
-        );
-    return Screen(
-      masthead: Masthead(
-          kicker: 'DƯỢC SĨ · UC-15', title: 'Đăng ký làm dược sĩ', back: true, onBack: () => go(context, 's07')),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Panel(
-            bg: T.greenTint,
-            border: T.green,
-            child: Text('Trong khi hồ sơ ở trạng thái Chờ duyệt, bạn vẫn là Người dùng và chưa dùng được các '
-                'tính năng dược sĩ. Admin duyệt cả chứng chỉ hành nghề lẫn thông tin nhận tiền.',
-                style: serif(12.5, color: T.n800, height: 1.45)),
-          ),
-          const SectionLabel('CHỨNG CHỈ HÀNH NGHỀ'),
-          const InkRule(bottom: 4),
-          upload('Chứng chỉ hành nghề dược', 'CCHN-2019-04412.pdf · 1.2 MB', PhosphorIconsDuotone.certificate,
-              done: true),
-          upload('Bằng cấp / văn bằng chuyên môn', 'Ảnh hoặc PDF, tối đa 5 MB', PhosphorIconsDuotone.graduationCap),
-          const SizedBox(height: 14),
-          const UnderlineField('Chuyên môn', 'Dược lâm sàng'),
-          const SizedBox(height: 18),
-          const UnderlineField('Số năm kinh nghiệm', '6'),
-          const SectionLabel('THÔNG TIN NHẬN TIỀN'),
-          const InkRule(bottom: 12),
-          const UnderlineField('Ngân hàng', 'Vietcombank'),
-          const SizedBox(height: 18),
-          const UnderlineField('Số tài khoản', '0071 0004 12345'),
-          const SizedBox(height: 18),
-          const UnderlineField('Chủ tài khoản', 'NGUYEN THI LAN'),
-          const SizedBox(height: 18),
-          upload('Ảnh mã QR nhận tiền', 'qr-vietcombank.png · 320 KB', PhosphorIconsDuotone.qrCode, done: true),
-          const SizedBox(height: 18),
-          Panel(
-            bg: T.greenTint,
-            border: T.green,
-            child: Text('Thù lao dược sĩ tính 500₫ cho mỗi phút kết nối trọn vẹn của cuộc gọi thoại/video. '
-                'Phần giây lẻ và hoạt động nhắn tin không được tính. Admin chuyển khoản thủ công vào ngày 5 '
-                'hằng tháng cho các cuộc gọi của tháng trước.',
-                style: serif(12.5, color: T.n800, height: 1.45)),
-          ),
-          const SizedBox(height: 16),
-          GestureDetector(
-            onTap: () => setState(() => agree = !agree),
-            behavior: HitTestBehavior.opaque,
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Icon(agree ? PhosphorIconsDuotone.checkSquare : PhosphorIconsDuotone.square,
-                  size: 20, color: T.green),
-              const SizedBox(width: 9),
-              Expanded(
-                  child: Text('Tôi cam kết thông tin và giấy tờ nộp lên là chính xác.',
-                      style: serif(13, color: T.n800, height: 1.45))),
-            ]),
-          ),
-          const SizedBox(height: 16),
-          PrimaryButton('Gửi hồ sơ đăng ký',
-              color: agree ? T.green : T.n400, onTap: agree ? () => go(context, 's07') : null),
-          const SizedBox(height: 12),
-          Text('Hồ sơ bị từ chối vẫn giữ nguyên tài khoản Người dùng và bạn sẽ nhận được thông báo lý do.',
-              style: serif(11.5, color: T.n600, height: 1.45)),
         ],
       ),
     );
