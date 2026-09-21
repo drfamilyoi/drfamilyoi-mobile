@@ -83,7 +83,12 @@ final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
 const _transparent = {'p13', 'p45'};
 
 class PharmacistApp extends StatelessWidget {
-  const PharmacistApp({super.key});
+  /// Chế độ dược sĩ mở thẳng vào đâu. Mặc định `p01` — màn splash tự phân giải
+  /// trạng thái rồi đẩy tiếp, đúng hành vi khi app dược sĩ còn chạy riêng.
+  /// Người dùng chuyển chế độ từ app chính thì đã biết trạng thái rồi, truyền
+  /// đích vào đây để khỏi nháy qua splash.
+  final String initialRoute;
+  const PharmacistApp({super.key, this.initialRoute = 'p01'});
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -96,7 +101,7 @@ class PharmacistApp extends StatelessWidget {
             seedColor: T.primary, primary: T.primary, surface: T.ground),
         useMaterial3: true,
       ),
-      initialRoute: 'p01',
+      initialRoute: initialRoute,
       onGenerateRoute: (settings) {
         final b = kRoutes[settings.name];
         if (b == null) return null;

@@ -5,6 +5,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'features/auth/auth_service.dart' as auth;
 import 'features/auth/timeout_client.dart';
 import 'features/auth/push_notification_service.dart';
+import 'pharmacist/data/backend.dart';
+import 'pharmacist/data/session.dart' show Auth;
 import 'prototype/app.dart';
 
 Future<void> main() async {
@@ -36,6 +38,11 @@ Future<void> main() async {
       httpClient: TimeoutClient(),
     );
     auth.supabaseReady = true;
+    // Một client, hai nửa app. Backend.ready là cờ tương đương của phía dược
+    // sĩ; không bật thì mọi màn p* rơi về dữ liệu mẫu và không ai biết vì sao.
+    Backend.ready = true;
+    // Phiên dược sĩ tự cập nhật sau OAuth redirect và khi token hết hạn.
+    Auth.listen();
     debugPrint('Supabase: $supabaseUrl');
     if (firebaseReady && auth.isSignedIn) await registerPushToken();
   } else {
