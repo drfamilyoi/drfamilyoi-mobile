@@ -1,0 +1,954 @@
+// Group K — account, auth & compliance.
+// Not in the design handoff: these close the shared use cases the UC document
+// assigns to the Pharmacist actor (03 terms, 04 OTP, 06 Google sign-in,
+// 07 reset password, 08 change password, 10 delete account, 11 data export,
+// 12 unlink Google, 50 complaints).
+//
+// Mật khẩu và danh tính do Supabase Auth giữ — app không bao giờ tự băm mật
+// khẩu hay tự sinh JWT.
+import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show UserIdentity;
+import '../data/backend.dart';
+import '../data/pharmacist_repo.dart';
+import '../data/rules.dart';
+import '../data/session.dart';
+import '../design.dart';
+
+/// Email đang đặt lại mật khẩu, mang qua p37 → p38 → p39.
+/// ponytail: một biến thay vì route arguments — luồng ba màn, một lần dùng.
+String _resetEmail = '';
+
+/// 37 · Quên mật khẩu — request a reset code (UC 07).
+class P37 extends StatefulWidget {
+  const P37({super.key});
+  @override
+  State<P37> createState() => _P37State();
+}
+
+class _P37State extends State<P37> {
+  final _email = TextEditingController(text: _resetEmail);
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      _resetEmail = normalizeEmail(_email.text);
+      await Auth.sendResetCode(_resetEmail);
+      if (!mounted) return;
+      go(context, 'p38');
+    } on PharmError catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PScreen(
+        top: PharmTopBar(
+          kicker: 'Reset password · UC-09',
+          title: 'Quên mật khẩu',
+          back: true,
+          onBack: () => back(context),
+        ),
+        padding: const EdgeInsets.all(T.pageH),
+        bottom: const HomePill(),
+        body: gap(17, [
+          body(
+              'Nhập email hành nghề đã đăng ký. Chúng tôi gửi mã 6 số để xác thực trước khi bạn đặt mật khẩu mới.'),
+          Field.input('Email hành nghề',
+              controller: _email,
+              hint: 'khoa.tran@anduoc.vn',
+              keyboardType: TextInputType.emailAddress,
+              onChanged: (_) => setState(() {}),
+              size: 17),
+          const Panel(
+            'Mã có hiệu lực 10 phút. Đổi mật khẩu sẽ đăng xuất mọi thiết bị khác và huỷ phiên tư vấn đang mở.',
+            icon: PhosphorIconsDuotone.clock,
+            iconColor: T.primary,
+          ),
+        ]),
+        footer: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ErrorNote(_error),
+            Btn('Gửi mã xác thực',
+                busy: _busy, enabled: isValidEmail(_email.text), onTap: _send),
+            const SizedBox(height: 9),
+            Btn('Dùng số điện thoại thay email',
+                bg: Colors.transparent,
+                fg: T.ink,
+                border: T.ink,
+                pad: 12,
+                size: 13.5,
+                onTap: () => notify(context,
+                    'Đặt lại qua SMS sẽ mở khi số điện thoại được bật trong Supabase Auth.')),
+          ],
+        ),
+      );
+}
+
+/// 38 · Xác thực OTP — shared verify step for register & reset (UC 04).
+class P38 extends StatefulWidget {
+  const P38({super.key});
+  @override
+  State<P38> createState() => _P38State();
+}
+
+class _P38State extends State<P38> {
+  String _code = '';
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _verify() async {
+    if (_code.length != 6) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await Auth.verifyResetCode(email: _resetEmail, token: _code);
+      if (!mounted) return;
+      go(context, 'p39');
+    } on PharmError catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _resend() async {
+    try {
+      await Auth.sendResetCode(_resetEmail);
+      if (mounted) notify(context, 'Đã gửi lại mã.');
+    } on PharmError catch (e) {
+      if (mounted) notify(context, e.message, bad: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PScreen(
+        top: PharmTopBar(
+          kicker: 'Verify OTP · UC-06',
+          title: 'Xác thực danh tính',
+          back: true,
+          onBack: () => back(context),
+        ),
+        padding: const EdgeInsets.all(T.pageH),
+        bottom: const HomePill(),
+        body: gap(18, [
+          RichText(
+            text: TextSpan(
+              style: serif(14, height: 1.55, color: T.n800),
+              children: [
+                const TextSpan(text: 'Mã 6 số đã gửi tới '),
+                TextSpan(
+                    text: _resetEmail.isEmpty
+                        ? 'email đã đăng ký'
+                        : _resetEmail,
+                    style: serif(14,
+                        weight: FontWeight.w600, height: 1.55, color: T.n800)),
+                const TextSpan(text: '. Nhập mã để tiếp tục.'),
+              ],
+            ),
+          ),
+          OtpInput(
+            onChanged: (code) => setState(() => _code = code),
+            onCompleted: (_) => _verify(),
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: Text('Không nhận được mã?',
+                    style: serif(13, color: T.n700)),
+              ),
+              LinkBtn('Gửi lại', size: 13, onTap: _resend),
+            ],
+          ),
+          const Panel.alert(
+              'Không ai từ An Dược hỏi mã này qua điện thoại hay tin nhắn. Nếu có, hãy báo trong Hỗ trợ.'),
+        ]),
+        footer: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ErrorNote(_error),
+            Btn('Xác nhận',
+                busy: _busy, enabled: _code.length == 6, onTap: _verify),
+          ],
+        ),
+      );
+}
+
+/// 39 · Đặt mật khẩu mới — after OTP (UC 07, BR-06).
+class P39 extends StatefulWidget {
+  const P39({super.key});
+  @override
+  State<P39> createState() => _P39State();
+}
+
+class _P39State extends State<P39> {
+  final _password = TextEditingController();
+  final _confirm = TextEditingController();
+  bool _busy = false;
+  bool _reused = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    _confirm.dispose();
+    super.dispose();
+  }
+
+  PasswordRules get _rules =>
+      PasswordRules.of(_password.text, notReused: !_reused);
+
+  bool get _matches =>
+      _confirm.text.isNotEmpty && _confirm.text == _password.text;
+
+  Future<void> _save() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await Auth.setPassword(_password.text);
+      if (!mounted) return;
+      await Auth.signOut();
+      if (!mounted) return;
+      notify(context, 'Đã đổi mật khẩu. Đăng nhập lại để tiếp tục.');
+      goRoot(context, 'p02');
+    } on PharmError catch (e) {
+      if (!mounted) return;
+      // Supabase là bên duy nhất biết mật khẩu cũ — luật "không trùng" chỉ
+      // hiện ra sau khi nó từ chối.
+      setState(() {
+        _reused = e.message.contains('khác mật khẩu');
+        _error = e.message;
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rules = _rules;
+    return PScreen(
+      top: PharmTopBar(
+        kicker: 'New password · UC-09',
+        title: 'Đặt mật khẩu mới',
+        back: true,
+        onBack: () => back(context),
+      ),
+      padding: const EdgeInsets.all(T.pageH),
+      bottom: const HomePill(),
+      body: gap(17, [
+        Field.input('Mật khẩu mới',
+            controller: _password,
+            hint: '••••••••••••',
+            obscure: true,
+            onChanged: (_) => setState(() => _reused = false),
+            size: 17),
+        Field.input('Nhập lại mật khẩu mới',
+            controller: _confirm,
+            hint: '••••••••••••',
+            obscure: true,
+            onChanged: (_) => setState(() {}),
+            error: _confirm.text.isNotEmpty && !_matches
+                ? 'Hai ô mật khẩu chưa khớp.'
+                : null,
+            size: 17),
+        Column(
+          children: [
+            _Rule('Ít nhất ${PasswordRules.minLength} ký tự', rules.longEnough),
+            _Rule('Có chữ hoa, chữ thường và số', rules.mixedCase),
+            _Rule('Khác mật khẩu đang dùng', rules.notReused),
+          ],
+        ),
+        const Panel.neutral(
+            'Sau khi đổi, mọi thiết bị khác bị đăng xuất. Ca tư vấn đang mở vẫn giữ nguyên và cần đăng nhập lại để tiếp tục.'),
+      ]),
+      footer: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ErrorNote(_error),
+          Btn('Đổi mật khẩu & đăng nhập',
+              busy: _busy, enabled: rules.ok && _matches, onTap: _save),
+        ],
+      ),
+    );
+  }
+}
+
+class _Rule extends StatelessWidget {
+  final String text;
+  final bool ok;
+  const _Rule(this.text, this.ok);
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Row(
+          children: [
+            Icon(ok ? PhosphorIconsDuotone.checkCircle : PhosphorIconsDuotone.circle,
+                size: 16, color: ok ? T.primary : T.n400),
+            const SizedBox(width: 8),
+            Expanded(
+                child: Text(text,
+                    style: serif(12.5, color: ok ? T.n800 : T.n600))),
+          ],
+        ),
+      );
+}
+
+/// 40 · Đổi mật khẩu — while signed in (UC 08).
+/// Xác thực lại mật khẩu hiện tại trước, để một máy bị bỏ quên không đổi được.
+class P40 extends StatefulWidget {
+  const P40({super.key});
+  @override
+  State<P40> createState() => _P40State();
+}
+
+class _P40State extends State<P40> {
+  final _current = TextEditingController();
+  final _password = TextEditingController();
+  final _confirm = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    for (final c in [_current, _password, _confirm]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  bool get _ready =>
+      _current.text.isNotEmpty &&
+      PasswordRules.of(_password.text).ok &&
+      _confirm.text == _password.text;
+
+  Future<void> _save() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await Auth.changePassword(
+          currentPassword: _current.text, newPassword: _password.text);
+      if (!mounted) return;
+      notify(context, 'Đã lưu mật khẩu mới.');
+      back(context);
+    } on PharmError catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PScreen(
+        top: PharmTopBar(
+          kicker: 'Change password · UC-10',
+          title: 'Đổi mật khẩu',
+          back: true,
+          onBack: () => back(context),
+        ),
+        padding: const EdgeInsets.all(T.pageH),
+        bottom: const HomePill(),
+        body: gap(17, [
+          Field.input('Mật khẩu hiện tại',
+              controller: _current,
+              hint: '••••••••••',
+              obscure: true,
+              onChanged: (_) => setState(() {}),
+              size: 17),
+          Field.input('Mật khẩu mới',
+              controller: _password,
+              hint: '••••••••••••',
+              obscure: true,
+              onChanged: (_) => setState(() {}),
+              size: 17),
+          Field.input('Nhập lại mật khẩu mới',
+              controller: _confirm,
+              hint: '••••••••••••',
+              obscure: true,
+              onChanged: (_) => setState(() {}),
+              error: _confirm.text.isNotEmpty && _confirm.text != _password.text
+                  ? 'Hai ô mật khẩu chưa khớp.'
+                  : null,
+              size: 17),
+          if (_password.text.isNotEmpty && !PasswordRules.of(_password.text).ok)
+            Text(
+                'Mật khẩu cần ít nhất ${PasswordRules.minLength} ký tự, có chữ hoa, chữ thường và số.',
+                style: serif(11.5, color: T.n700, height: 1.45)),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: LinkBtn('Quên mật khẩu hiện tại?',
+                onTap: () => go(context, 'p37')),
+          ),
+          const Panel(
+            'Đổi mật khẩu sẽ thu hồi phiên đăng nhập trên các thiết bị khác. Bạn cần đăng nhập lại trên máy này.',
+            icon: PhosphorIconsDuotone.shieldCheck,
+            iconColor: T.primary,
+          ),
+        ]),
+        footer: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ErrorNote(_error),
+            Btn('Lưu mật khẩu mới',
+                busy: _busy, enabled: _ready, onTap: _save),
+          ],
+        ),
+      );
+}
+
+/// 41 · Điều khoản & quyền riêng tư — consent record (UC 03, BR-04).
+/// Đồng ý ở đây ghi vào bản nháp hồ sơ; `pharmacist_applications` lưu
+/// `terms_version` + `terms_accepted_at` khi nộp.
+class P41 extends StatelessWidget {
+  const P41({super.key});
+
+  static const version = 'v2.1';
+
+  @override
+  Widget build(BuildContext context) => PScreen(
+        top: PharmTopBar(
+          kicker: 'Privacy · UC-05',
+          title: 'Điều khoản & quyền riêng tư',
+          back: true,
+          onBack: () => back(context),
+          trailing: version,
+        ),
+        bottom: const HomePill(),
+        body: gap(15, [
+          body(
+              'Bản $version là bản đang có hiệu lực. Bản mới có hiệu lực sau 30 ngày kể từ khi thông báo.'),
+          Column(
+            children: [
+              const SectionHead('Bạn đồng ý những gì'),
+              _Clause('Xử lý dữ liệu y tế của bệnh nhân',
+                  'Chỉ trong phạm vi phiên tư vấn đang diễn ra. Quyền xem EMR bị thu hồi ngay khi phiên kết thúc và mọi lần mở đều ghi nhật ký.'),
+              _Clause('Lưu trữ nội dung tư vấn',
+                  'Tin nhắn, ghi chú SOAP và lời khuyên được lưu tối thiểu 5 năm theo quy định hồ sơ hành nghề.'),
+              _Clause('Ghi hình cuộc gọi video',
+                  'Cuộc gọi được ghi và cả hai bên đều thấy chỉ báo "Đang ghi hình" trong suốt cuộc gọi.'),
+              _Clause('Trách nhiệm chuyên môn',
+                  'Bạn tư vấn trong phạm vi hành nghề dược. Ca cần chẩn đoán phải chuyển sang bác sĩ.'),
+              _Clause('Thù lao & hợp đồng cộng tác',
+                  'Thù lao tính 500 đ cho mỗi phút gọi thoại/video kết nối trọn vẹn. Admin chuyển khoản thủ công vào ngày 05 hằng tháng cho tháng liền trước.'),
+              _Clause('Giấy tờ hành nghề',
+                  'CCHN, CCCD và ảnh mã QR nhận tiền lưu ở bucket riêng tư, chỉ Admin thẩm định xem được (BR-13).'),
+            ],
+          ),
+          const Panel.neutral(
+              'Rút lại chấp thuận đồng nghĩa với việc ngừng nhận tư vấn. Lịch sử phiên và các kỳ thanh toán vẫn xem được.',
+              icon: PhosphorIconsDuotone.info),
+        ]),
+        footer: Column(
+          children: [
+            Btn('Tôi đã đọc và đồng ý', onTap: () {
+              ApplicationDraft.current.termsAccepted = true;
+              back(context);
+            }),
+            const SizedBox(height: 9),
+            Btn('Tải bản PDF',
+                bg: Colors.transparent,
+                fg: T.ink,
+                border: T.ink,
+                pad: 12,
+                size: 13,
+                caps: true,
+                icon: PhosphorIconsDuotone.arrowSquareOut,
+                onTap: () => notify(
+                    context, 'Bản PDF sẽ được gửi tới email hành nghề của bạn.')),
+          ],
+        ),
+      );
+}
+
+class _Clause extends StatelessWidget {
+  final String title;
+  final String text;
+  const _Clause(this.title, this.text);
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration:
+            const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(PhosphorIconsDuotone.checkCircle, size: 18, color: T.primary),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: serif(14.5, weight: FontWeight.w600)),
+                  const SizedBox(height: 3),
+                  Text(text, style: serif(12, height: 1.5, color: T.n700)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
+/// 42 · Dữ liệu & tài khoản — unlink Google, data export, account deletion
+/// (UC 12, 11, 10 — BR-09 keeps a reversible waiting period).
+class P42 extends StatefulWidget {
+  const P42({super.key});
+  @override
+  State<P42> createState() => _P42State();
+}
+
+class _P42State extends State<P42> {
+  List<UserIdentity> _identities = const [];
+  List<AccountRequest> _requests = const [];
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final identities = await Auth.identities();
+      final requests = await PharmacistRepo.accountRequests();
+      if (!mounted) return;
+      setState(() {
+        _identities = identities;
+        _requests = requests;
+      });
+    } on PharmError catch (e) {
+      if (mounted) notify(context, e.message, bad: true);
+    }
+  }
+
+  AccountRequest? _request(String kind) =>
+      _requests.where((r) => r.kind == kind).firstOrNull;
+
+  Future<void> _run(Future<void> Function() action, String done) async {
+    setState(() => _busy = true);
+    try {
+      await action();
+      if (!mounted) return;
+      notify(context, done);
+      await _load();
+    } on PharmError catch (e) {
+      if (mounted) notify(context, e.message, bad: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _unlink(UserIdentity identity) async {
+    // Gỡ liên kết khi đó là cách đăng nhập duy nhất sẽ khoá tài khoản ra ngoài.
+    if (_identities.length < 2) {
+      notify(context,
+          'Đặt mật khẩu thường trước khi gỡ liên kết, nếu không bạn sẽ mất quyền truy cập.',
+          bad: true);
+      return;
+    }
+    await _run(() => Auth.unlink(identity), 'Đã gỡ liên kết.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final google =
+        _identities.where((i) => i.provider == 'google').firstOrNull;
+    final exportRequest = _request('EXPORT');
+    final deleteRequest = _request('DELETE');
+
+    return PScreen(
+      top: PharmTopBar(
+        kicker: 'Account & data · UC-11/12/21',
+        title: 'Dữ liệu & tài khoản',
+        back: true,
+        onBack: () => back(context),
+      ),
+      bottom: const HomePill(),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionHead('Đăng nhập liên kết'),
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 13),
+            decoration: const BoxDecoration(
+                border: Border(bottom: BorderSide(color: T.n300))),
+            child: Row(
+              children: [
+                const Icon(PhosphorIconsDuotone.googleLogo,
+                    size: 22, color: T.primary),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                          google == null
+                              ? 'Google · chưa liên kết'
+                              : 'Google · ${google.identityData?['email'] ?? currentSession.value.email}',
+                          style: serif(14.5, weight: FontWeight.w600)),
+                      const SizedBox(height: 2),
+                      Text(
+                          google == null
+                              ? 'Đăng nhập bằng Google để liên kết tài khoản'
+                              : 'Đang dùng để đăng nhập',
+                          style: serif(11.5, color: T.n700)),
+                    ],
+                  ),
+                ),
+                if (google != null)
+                  LinkBtn('Gỡ liên kết',
+                      color: T.red, size: 12, onTap: () => _unlink(google)),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+                'Gỡ liên kết yêu cầu bạn đặt mật khẩu thường trước, để không mất quyền truy cập tài khoản.',
+                style: serif(11.5, height: 1.5, color: T.n700)),
+          ),
+          const SizedBox(height: 10),
+          Btn.outline('Đổi mật khẩu',
+              pad: 11, onTap: () => go(context, 'p40')),
+          const SectionHead('Dữ liệu cá nhân', top: 18),
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 13),
+            decoration: const BoxDecoration(
+                border: Border(bottom: BorderSide(color: T.n300))),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Yêu cầu bản sao dữ liệu',
+                          style: serif(14.5, weight: FontWeight.w600)),
+                      const SizedBox(height: 2),
+                      Text(
+                          'Hồ sơ, ca tư vấn, ghi chú, các kỳ thanh toán và nhật ký truy cập — gửi qua email trong 48 giờ.',
+                          style: serif(11.5, height: 1.5, color: T.n700)),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                exportRequest == null
+                    ? const Pill.neutral('Chưa yêu cầu')
+                    : const Pill('Đang xử lý'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Btn.outline('Yêu cầu xuất dữ liệu',
+              icon: PhosphorIconsDuotone.uploadSimple,
+              busy: _busy,
+              enabled: exportRequest == null,
+              onTap: () => _run(
+                  () => PharmacistRepo.requestAccountAction('EXPORT'),
+                  'Đã ghi nhận yêu cầu xuất dữ liệu.')),
+          const SectionHead('Xoá tài khoản', color: T.red, top: 18),
+          const SizedBox(height: 12),
+          // BR-09 · 30 ngày chờ, huỷ được trong thời gian đó.
+          if (deleteRequest != null)
+            Panel.alert(
+                'Yêu cầu xoá đang chờ. Tài khoản sẽ bị xoá vào '
+                '${_date(deleteRequest.effectiveAt)}. Bạn có thể huỷ trước thời điểm đó.')
+          else
+            const Panel.alert(
+                'Yêu cầu xoá có 30 ngày chờ. Trong thời gian đó bạn có thể huỷ. Sau đó hồ sơ bị xoá, nhưng ghi chú tư vấn đã ký vẫn được lưu ẩn danh theo quy định hồ sơ y tế.'),
+          const SizedBox(height: 12),
+          Text(
+              'Không thể gửi yêu cầu khi còn ca đang mở hoặc còn kỳ thanh toán chưa được chi trả.',
+              style: serif(11.5, height: 1.5, color: T.n700)),
+          const SizedBox(height: 14),
+          if (deleteRequest != null)
+            Btn('Huỷ yêu cầu xoá',
+                pad: 12,
+                size: 13,
+                caps: true,
+                busy: _busy,
+                onTap: () => _run(
+                    () => PharmacistRepo.cancelAccountRequest(deleteRequest.id),
+                    'Đã huỷ yêu cầu xoá tài khoản.'))
+          else
+            Btn('Yêu cầu xoá tài khoản',
+                bg: Colors.transparent,
+                fg: T.red,
+                border: T.red,
+                pad: 12,
+                size: 13,
+                caps: true,
+                busy: _busy,
+                onTap: () => _confirmDelete(context)),
+        ],
+      ),
+    );
+  }
+
+  void _confirmDelete(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        backgroundColor: T.ground,
+        shape: const RoundedRectangleBorder(),
+        title: Text('Xoá tài khoản?',
+            style: serif(19, weight: FontWeight.w600)),
+        content: Text(
+            'Yêu cầu có 30 ngày chờ. Trong thời gian đó bạn vẫn đăng nhập và huỷ được.',
+            style: serif(13.5, height: 1.5, color: T.n800)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text('Ở lại', style: serif(13.5, color: T.n700)),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(dialog);
+              _run(() => PharmacistRepo.requestAccountAction('DELETE'),
+                  'Đã gửi yêu cầu xoá. Bạn có 30 ngày để đổi ý.');
+            },
+            child: Text('Gửi yêu cầu',
+                style: serif(13.5, weight: FontWeight.w600, color: T.red)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _date(DateTime? at) {
+    if (at == null) return 'sau 30 ngày';
+    final d = at.toLocal();
+    return '${d.day.toString().padLeft(2, '0')}.'
+        '${d.month.toString().padLeft(2, '0')}.${d.year}';
+  }
+}
+
+/// 43 · Khiếu nại & hỗ trợ — submit and track complaints (UC 50).
+class P43 extends StatefulWidget {
+  const P43({super.key});
+  @override
+  State<P43> createState() => _P43State();
+}
+
+class _P43State extends State<P43> {
+  static const _topics = [
+    'Thanh toán',
+    'Lịch hẹn',
+    'Bệnh nhân',
+    'Đánh giá',
+    'Tạm ngưng tài khoản',
+    'Kỹ thuật',
+  ];
+  static const _maxChars = 1000;
+
+  final _reference = TextEditingController();
+  final _reason = TextEditingController();
+  String _topic = _topics.first;
+  late Future<List<Complaint>> _complaints;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _complaints = PharmacistRepo.complaints();
+  }
+
+  @override
+  void dispose() {
+    _reference.dispose();
+    _reason.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await PharmacistRepo.fileComplaint(
+          topic: _topic,
+          reason: _reason.text,
+          reference: _reference.text.trim().isEmpty ? null : _reference.text);
+      if (!mounted) return;
+      notify(context, 'Đã gửi khiếu nại. Admin phản hồi trong 2 ngày làm việc.');
+      _reason.clear();
+      _reference.clear();
+      setState(() => _complaints = PharmacistRepo.complaints());
+    } on PharmError catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  static Pill _status(String status) => switch (status) {
+        'RESOLVED' => const Pill('Đã giải quyết'),
+        'CLOSED' => const Pill.neutral('Đã đóng'),
+        _ => const Pill.alert('Đang xử lý'),
+      };
+
+  Widget _report(Complaint c) => Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration:
+            const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(c.reference?.isNotEmpty == true ? c.reference! : c.topic,
+                      style: serif(14.5, weight: FontWeight.w600)),
+                  const SizedBox(height: 2),
+                  Text('${c.shortId} · ${_short(c.createdAt)}',
+                      style: serif(11.5, color: T.n700)),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            _status(c.status),
+          ],
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) => PScreen(
+        top: PharmTopBar(
+          kicker: 'Support · UC-68',
+          title: 'Khiếu nại & hỗ trợ',
+          back: true,
+          onBack: () => back(context),
+        ),
+        bottom: const HomePill(),
+        body: gap(15, [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              microLabel('Loại khiếu nại', size: 9.5, track: 0.16),
+              const SizedBox(height: 8),
+              chips([
+                for (final t in _topics)
+                  Chip2(t,
+                      selected: _topic == t,
+                      size: 12,
+                      onTap: () => setState(() => _topic = t)),
+              ]),
+            ],
+          ),
+          Field.input('Mã tham chiếu (không bắt buộc)',
+              controller: _reference, hint: 'Ví dụ: kỳ 07.2026 hoặc ca #2611'),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              microLabel('Mô tả', size: 9.5, track: 0.16),
+              const SizedBox(height: 7),
+              Container(
+                width: double.infinity,
+                constraints: const BoxConstraints(minHeight: 96),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(border: Border.all(color: T.ink)),
+                child: TextField(
+                  controller: _reason,
+                  maxLines: null,
+                  minLines: 3,
+                  maxLength: _maxChars,
+                  onChanged: (_) => setState(() {}),
+                  style: serif(14, height: 1.55),
+                  cursorColor: T.primary,
+                  cursorWidth: 1.5,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    border: InputBorder.none,
+                    counterText: '',
+                    contentPadding: EdgeInsets.zero,
+                    hintText: 'Mô tả càng cụ thể càng xử lý nhanh…',
+                    hintStyle: serif(14, height: 1.55, color: T.n500),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  const Expanded(child: SizedBox.shrink()),
+                  Text('${_reason.text.length} / $_maxChars',
+                      style: serif(11,
+                          color: _reason.text.length < 20 ? T.n700 : T.primary)),
+                ],
+              ),
+            ],
+          ),
+          Column(
+            children: [
+              const SectionHead('Khiếu nại của bạn'),
+              FutureBuilder<List<Complaint>>(
+                future: _complaints,
+                builder: (context, snap) {
+                  final items = snap.data ?? const <Complaint>[];
+                  if (snap.connectionState == ConnectionState.waiting) {
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 20),
+                      child: Center(
+                          child: SizedBox(
+                              width: 18,
+                              height: 18,
+                              child:
+                                  CircularProgressIndicator(strokeWidth: 1.8))),
+                    );
+                  }
+                  if (items.isEmpty) {
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 18),
+                      child: Text('Bạn chưa gửi khiếu nại nào.',
+                          style: serif(13, color: T.n700)),
+                    );
+                  }
+                  return Column(children: [for (final c in items) _report(c)]);
+                },
+              ),
+            ],
+          ),
+          footnote(
+              'Admin phản hồi trong 2 ngày làm việc. Khiếu nại về giao dịch phải gửi trong 30 ngày kèm mã giao dịch.'),
+        ]),
+        footer: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ErrorNote(_error),
+            Btn('Gửi khiếu nại',
+                busy: _busy,
+                enabled: _reason.text.trim().length >= 20,
+                onTap: _submit),
+          ],
+        ),
+      );
+
+  static String _short(DateTime? at) {
+    if (at == null) return '—';
+    final d = at.toLocal();
+    return '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}';
+  }
+}

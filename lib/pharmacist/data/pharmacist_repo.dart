@@ -1,0 +1,787 @@
+// DFOI-23 · Nộp hồ sơ hành nghề, và toàn bộ phần đọc/ghi của module hồ sơ
+// (p07–p10, p32, p42, p43).
+//
+// Không có Supabase thì mọi hàm đọc trả dữ liệu mẫu và mọi hàm ghi là no-op —
+// prototype vẫn bấm xuyên được và widget test vẫn dựng được cả 49 route.
+import 'dart:typed_data';
+
+import 'package:supabase_flutter/supabase_flutter.dart' show FileOptions;
+
+import 'backend.dart';
+import 'rules.dart';
+
+// ---------------------------------------------------------------------------
+// Tệp người dùng chọn, giữ trong bộ nhớ cho tới lúc nộp.
+
+class PickedDoc {
+  final String name;
+  final Uint8List bytes;
+  const PickedDoc(this.name, this.bytes);
+
+  static const _maxBytes = 5 * 1024 * 1024;
+
+  String get sizeLabel {
+    final kb = bytes.length / 1024;
+    return kb < 1024
+        ? '${kb.toStringAsFixed(0)} KB'
+        : '${(kb / 1024).toStringAsFixed(1)} MB';
+  }
+
+  String get extension {
+    final dot = name.lastIndexOf('.');
+    return dot == -1 ? 'jpg' : name.substring(dot + 1).toLowerCase();
+  }
+
+  String get contentType => switch (extension) {
+        'png' => 'image/png',
+        'webp' => 'image/webp',
+        'pdf' => 'application/pdf',
+        _ => 'image/jpeg',
+      };
+
+  bool get tooLarge => bytes.length > _maxBytes;
+
+  /// Bucket chỉ nhận jpg/png/webp/pdf. Chặn ở đây để báo được câu rõ ràng thay
+  /// vì để Storage trả 400 trống.
+  ///
+  /// Tên không có đuôi thì **không** chặn: máy ảnh trên vài thiết bị trả về tên
+  /// trống đuôi, và ảnh chụp thật bị chặn thì tệ hơn nhiều so với việc đẩy nó
+  /// lên như jpeg. Chỉ chặn khi có đuôi và đuôi đó nằm ngoài danh sách.
+  bool get unsupported =>
+      name.contains('.') && !supportedDocExtensions.contains(extension);
+}
+
+// ---------------------------------------------------------------------------
+// Bản nháp hồ sơ, sống xuyên p03 → p04 → p44.
+// ponytail: một singleton thay cho state management — luồng tuyến tính, một
+// lần dùng, và bị xoá ngay khi nộp xong.
+
+class ApplicationDraft {
+  static final ApplicationDraft current = ApplicationDraft._();
+  ApplicationDraft._();
+
+  // Bước 1 · thông tin hành nghề
+  String certificateName = '';
+  String licenceNumber = '';
+  String licenceIssuer = '';
+  int? licenceYear;
+  List<String> specialties = [];
+  String workplace = '';
+  int? yearsExperience;
+
+  // Bước 2 · giấy tờ
+  PickedDoc? certificate;
+  List<PickedDoc> idDocuments = [];
+  PickedDoc? portrait;
+  List<PickedDoc> extraCertificates = [];
+  bool termsAccepted = false;
+
+  // Bước 3 · thông tin nhận thanh toán
+  String bankName = '';
+  String accountNumber = '';
+  String accountHolderName = '';
+  PickedDoc? paymentQr;
+
+  bool get step1Complete =>
+      certificateName.trim().isNotEmpty &&
+      isValidLicenceNumber(licenceNumber) &&
+      specialties.isNotEmpty;
+
+  /// Ảnh chân dung và CCHN là bắt buộc; chứng chỉ chuyên môn thì không.
+  bool get step2Complete =>
+      certificate != null &&
+      idDocuments.isNotEmpty &&
+      portrait != null &&
+      termsAccepted;
+
+  bool get step3Complete =>
+      bankName.trim().isNotEmpty &&
+      accountNumber.trim().isNotEmpty &&
+      accountHolderName.trim().isNotEmpty &&
+      paymentQr != null;
+
+  /// BR-14 · chặn trước khi bất kỳ tệp nào được ghi lên Storage.
+  bool get payoutNameMatches =>
+      payoutNameMatchesCertificate(accountHolderName, certificateName);
+
+  void clear() {
+    certificateName = '';
+    licenceNumber = '';
+    licenceIssuer = '';
+    licenceYear = null;
+    specialties = [];
+    workplace = '';
+    yearsExperience = null;
+    certificate = null;
+    idDocuments = [];
+    portrait = null;
+    extraCertificates = [];
+    termsAccepted = false;
+    bankName = '';
+    accountNumber = '';
+    accountHolderName = '';
+    paymentQr = null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+
+class PharmacistRepo {
+  PharmacistRepo._();
+
+  /// DFOI-23 · Nộp hồ sơ. Thứ tự cố ý: kiểm BR-14 trước, rồi mới tải tệp, rồi
+  /// mới tạo bản ghi — hồ sơ sai tên không bao giờ để lại rác trong Storage.
+  static Future<String> submitApplication(ApplicationDraft draft,
+      {String termsVersion = 'v2.1'}) async {
+    if (!draft.step1Complete || !draft.step2Complete || !draft.step3Complete) {
+      throw const PharmError('Hồ sơ còn thiếu thông tin bắt buộc.');
+    }
+    if (!draft.payoutNameMatches) {
+      throw const PharmError(
+          'Tên chủ tài khoản không trùng tên trên chứng chỉ hành nghề. '
+          'Sửa lại trước khi gửi hồ sơ.');
+    }
+    final files = [
+      draft.certificate!,
+      ...draft.idDocuments,
+      draft.portrait!,
+      ...draft.extraCertificates,
+      draft.paymentQr!,
+    ];
+    final oversize = files.where((d) => d.tooLarge);
+    if (oversize.isNotEmpty) {
+      throw PharmError('${oversize.first.name} vượt quá 5 MB.');
+    }
+    final badType = files.where((d) => d.unsupported);
+    if (badType.isNotEmpty) {
+      throw PharmError('${badType.first.name} có định dạng không được hỗ trợ. '
+          'Chỉ nhận JPG, PNG, WEBP hoặc PDF.');
+    }
+
+    if (!Backend.ready) return 'sample-application';
+    final uid = Backend.uid;
+    if (uid == null) throw const PharmError('Phiên đăng nhập đã hết hạn.');
+
+    final certificatePath = await _upload(uid, 'cchn', draft.certificate!);
+    final idPaths = <String>[];
+    for (final (i, doc) in draft.idDocuments.indexed) {
+      idPaths.add(await _upload(uid, 'cccd-$i', doc));
+    }
+    final portraitPath = await _upload(uid, 'chan-dung', draft.portrait!);
+    final extraPaths = <String>[];
+    for (final (i, doc) in draft.extraCertificates.indexed) {
+      extraPaths.add(await _upload(uid, 'chung-chi-$i', doc));
+    }
+    final qrPath = await _upload(uid, 'qr', draft.paymentQr!);
+
+    final row = await guard(() => Backend.db
+        .from('pharmacist_applications')
+        .insert({
+          'user_id': uid,
+          'status': 'PENDING',
+          'certificate_name': draft.certificateName.trim(),
+          'licence_number': draft.licenceNumber.trim(),
+          'licence_issuer': draft.licenceIssuer.trim(),
+          'licence_year': draft.licenceYear,
+          'specialties': draft.specialties,
+          'workplace': draft.workplace.trim(),
+          'years_experience': draft.yearsExperience,
+          'certificate_path': certificatePath,
+          'id_document_paths': idPaths,
+          'portrait_path': portraitPath,
+          'extra_certificate_paths': extraPaths,
+          'terms_version': termsVersion,
+          'terms_accepted_at': DateTime.now().toUtc().toIso8601String(),
+          'bank_name': draft.bankName.trim(),
+          'account_number': draft.accountNumber.trim(),
+          'account_holder_name': draft.accountHolderName.trim(),
+          'payment_qr_path': qrPath,
+        })
+        .select('id')
+        .single());
+
+    draft.clear();
+    return row['id'] as String;
+  }
+
+  /// Đường dẫn luôn bắt đầu bằng uid — chính sách Storage dựa vào đó (BR-13).
+  static Future<String> _upload(String uid, String slug, PickedDoc doc) async {
+    final path = '$uid/$slug-${DateTime.now().millisecondsSinceEpoch}.${doc.extension}';
+    await guard(() => Backend.db.storage.from(Backend.docsBucket).uploadBinary(
+        path, doc.bytes,
+        fileOptions: FileOptions(contentType: doc.contentType)));
+    return path;
+  }
+
+  /// p05 · trạng thái thẩm định, để màn chờ làm mới được.
+  static Future<ApplicationStatus> applicationStatus() async {
+    if (!Backend.ready || Backend.uid == null) return ApplicationStatus.sample;
+    final row = await guard(() => Backend.db
+        .from('pharmacist_applications')
+        .select('status, rejection_reason, created_at, reviewed_at')
+        .eq('user_id', Backend.uid!)
+        .order('created_at', ascending: false)
+        .limit(1)
+        .maybeSingle());
+    if (row == null) return ApplicationStatus.none;
+    return ApplicationStatus(
+      status: row['status'] as String,
+      reason: row['rejection_reason'] as String?,
+      submittedAt: DateTime.tryParse(row['created_at'] as String? ?? ''),
+      reviewedAt: DateTime.tryParse(row['reviewed_at'] as String? ?? ''),
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // p07/p08 · hồ sơ dược sĩ
+
+  static Future<PharmProfile> profile() async {
+    if (!Backend.ready || Backend.uid == null) return PharmProfile.sample;
+    final row = await guard(() => Backend.db
+        .from('pharmacist_profiles')
+        .select('*, users(full_name, avatar_url, rating_avg, rating_count), '
+            'pharmacist_applications(certificate_name)')
+        .eq('user_id', Backend.uid!)
+        .maybeSingle());
+    if (row == null) return PharmProfile.sample;
+    return PharmProfile.fromRow(row);
+  }
+
+  static Future<void> saveProfile(
+      {String? bio, List<String>? specialties, List<String>? languages}) async {
+    if (!Backend.ready || Backend.uid == null) return;
+    await guard(() => Backend.db.from('pharmacist_profiles').update({
+          if (bio != null) 'bio': bio.trim(),
+          'specialties': ?specialties,
+          'languages': ?languages,
+        }).eq('user_id', Backend.uid!));
+  }
+
+  /// BR-59 · toggle Trong ca / Ngoài ca.
+  static Future<void> setDuty(bool onDuty) async {
+    if (!Backend.ready || Backend.uid == null) return;
+    await guard(() => Backend.db
+        .from('pharmacist_profiles')
+        .update({'on_duty': onDuty}).eq('user_id', Backend.uid!));
+  }
+
+  // -------------------------------------------------------------------------
+  // p09 · chứng chỉ & giấy phép
+
+  static Future<List<Credential>> credentials() async {
+    if (!Backend.ready || Backend.uid == null) return Credential.sample;
+    final rows = await guard(() => Backend.db
+        .from('pharmacist_credentials')
+        .select()
+        .eq('user_id', Backend.uid!)
+        .order('created_at'));
+    return rows.map(Credential.fromRow).toList();
+  }
+
+  static Future<void> addCredential(
+      {required String kind, required String title, required PickedDoc file,
+      String? reference, String? issuer, DateTime? expiresOn}) async {
+    if (file.tooLarge) throw PharmError('${file.name} vượt quá 5 MB.');
+    if (file.unsupported) {
+      throw PharmError('${file.name} có định dạng không được hỗ trợ. '
+          'Chỉ nhận JPG, PNG, WEBP hoặc PDF.');
+    }
+    if (!Backend.ready || Backend.uid == null) return;
+    final path = await _upload(Backend.uid!, kind.toLowerCase(), file);
+    await guard(() => Backend.db.from('pharmacist_credentials').insert({
+          'user_id': Backend.uid,
+          'kind': kind,
+          'title': title,
+          'reference': reference,
+          'issuer': issuer,
+          'expires_on': expiresOn?.toIso8601String().split('T').first,
+          'file_path': path,
+          'verified': false,
+        }));
+  }
+
+  // -------------------------------------------------------------------------
+  // p10 · khung giờ nhận đặt lịch (BR-58)
+
+  static Future<List<Period>> periods() async {
+    if (!Backend.ready || Backend.uid == null) return Period.sample;
+    final rows = await guard(() => Backend.db
+        .from('availability_periods')
+        .select()
+        .eq('user_id', Backend.uid!)
+        .order('weekday')
+        .order('starts_at'));
+    return rows.map(Period.fromRow).toList();
+  }
+
+  /// Ghi đè toàn bộ khung giờ trong một lần lưu — màn p10 sửa cả tuần cùng lúc.
+  static Future<void> savePeriods(List<Period> periods, int slotMinutes) async {
+    // DFOI-192 AC2 · khung rỗng hoặc chồng nhau đều bị chặn trước khi ghi.
+    final bad = firstBadPeriod([
+      for (final p in periods)
+        (weekday: p.weekday, startsAt: p.startsAt, endsAt: p.endsAt)
+    ]);
+    if (bad != null) {
+      final p = periods[bad];
+      throw PharmError(!p.endsAfterStart
+          ? 'Khung ${p.label} có giờ kết thúc không sau giờ bắt đầu.'
+          : 'Khung ${p.label} chồng lên một khung khác trong cùng ngày.');
+    }
+    if (!Backend.ready || Backend.uid == null) return;
+    final uid = Backend.uid!;
+    await guard(() async {
+      await Backend.db.from('availability_periods').delete().eq('user_id', uid);
+      if (periods.isNotEmpty) {
+        await Backend.db.from('availability_periods').insert([
+          for (final p in periods)
+            {
+              'user_id': uid,
+              'weekday': p.weekday,
+              'starts_at': p.startsAt,
+              'ends_at': p.endsAt,
+            }
+        ]);
+      }
+      await Backend.db
+          .from('pharmacist_profiles')
+          .update({'booking_slot_minutes': slotMinutes}).eq('user_id', uid);
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // p32 · thông tin nhận thanh toán (UC 19, BR-74)
+
+  /// Bản đang dùng để trả tiền, và bản đang chờ Admin xác minh (nếu có).
+  static Future<(PayoutAccount?, PayoutAccount?)> payoutAccounts() async {
+    if (!Backend.ready || Backend.uid == null) {
+      return (PayoutAccount.sampleVerified, PayoutAccount.samplePending);
+    }
+    final rows = await guard(() => Backend.db
+        .from('payout_accounts')
+        .select()
+        .eq('user_id', Backend.uid!)
+        .order('created_at', ascending: false));
+    final all = rows.map(PayoutAccount.fromRow).toList();
+    return (
+      all.where((a) => a.status == 'VERIFIED').firstOrNull,
+      all.where((a) => a.status == 'PENDING').firstOrNull,
+    );
+  }
+
+  /// BR-74 · đề nghị thay đổi; bản mới không được dùng cho tới khi Admin duyệt.
+  /// BR-14 vẫn áp dụng: tên chủ tài khoản phải trùng tên trên CCHN.
+  static Future<void> proposePayoutChange({
+    required String bankName,
+    required String accountNumber,
+    required String accountHolderName,
+    required PickedDoc qr,
+    required String certificateName,
+  }) async {
+    if (!payoutNameMatchesCertificate(accountHolderName, certificateName)) {
+      throw const PharmError(
+          'Tên chủ tài khoản không trùng tên trên chứng chỉ hành nghề.');
+    }
+    if (qr.tooLarge) throw const PharmError('Ảnh QR vượt quá 5 MB.');
+    if (qr.unsupported) {
+      throw const PharmError(
+          'Ảnh QR có định dạng không được hỗ trợ. Chỉ nhận JPG, PNG, WEBP hoặc PDF.');
+    }
+    if (!Backend.ready || Backend.uid == null) return;
+    // DFOI-193 AC4 · mỗi lần chỉ một đề nghị chờ Admin. Kiểm trước khi tải tệp
+    // để không bỏ lại rác trong Storage; chốt chặn thật là partial unique index
+    // `one_pending_payout_per_user` trong database/pharmacist.sql.
+    final (_, pending) = await payoutAccounts();
+    if (pending != null) {
+      throw const PharmError(
+          'Bạn đang có một đề nghị đổi thông tin nhận tiền chờ Admin xác minh. '
+          'Đợi kết quả rồi mới gửi đề nghị mới.');
+    }
+    final path = await _upload(Backend.uid!, 'qr', qr);
+    await guard(() => Backend.db.from('payout_accounts').insert({
+          'user_id': Backend.uid,
+          'bank_name': bankName.trim(),
+          'account_number': accountNumber.trim(),
+          'account_holder_name': accountHolderName.trim(),
+          'payment_qr_path': path,
+          'status': 'PENDING',
+        }));
+  }
+
+  // -------------------------------------------------------------------------
+  // p42 · dữ liệu & tài khoản
+
+  static Future<List<AccountRequest>> accountRequests() async {
+    if (!Backend.ready || Backend.uid == null) return const [];
+    final rows = await guard(() => Backend.db
+        .from('account_requests')
+        .select()
+        .eq('user_id', Backend.uid!)
+        .eq('status', 'PENDING'));
+    return rows.map(AccountRequest.fromRow).toList();
+  }
+
+  /// BR-09 · yêu cầu xoá có 30 ngày chờ và huỷ được trong thời gian đó.
+  static Future<void> requestAccountAction(String kind) async {
+    if (!Backend.ready || Backend.uid == null) return;
+    await guard(() => Backend.db.from('account_requests').insert({
+          'user_id': Backend.uid,
+          'kind': kind,
+          'effective_at': kind == 'DELETE'
+              ? DateTime.now().add(const Duration(days: 30)).toUtc().toIso8601String()
+              : null,
+        }));
+  }
+
+  static Future<void> cancelAccountRequest(String id) async {
+    if (!Backend.ready) return;
+    await guard(() => Backend.db
+        .from('account_requests')
+        .update({'status': 'CANCELLED'}).eq('id', id));
+  }
+
+  // -------------------------------------------------------------------------
+  // p43 · khiếu nại (UC 50)
+
+  static Future<List<Complaint>> complaints() async {
+    if (!Backend.ready || Backend.uid == null) return Complaint.sample;
+    final rows = await guard(() => Backend.db
+        .from('reports')
+        .select('id, topic, reference, reason, status, created_at')
+        .eq('reporter_id', Backend.uid!)
+        .order('created_at', ascending: false));
+    return rows.map(Complaint.fromRow).toList();
+  }
+
+  static Future<void> fileComplaint(
+      {required String topic, required String reason, String? reference}) async {
+    if (reason.trim().length < 20) {
+      throw const PharmError('Mô tả cần ít nhất 20 ký tự để Admin xử lý được.');
+    }
+    if (reason.trim().length > 2000) {
+      throw const PharmError(
+          'Mô tả tối đa 2000 ký tự. Rút gọn lại hoặc đính kèm ở phần trao đổi sau.');
+    }
+    if (!Backend.ready || Backend.uid == null) return;
+    await guard(() => Backend.db.from('reports').insert({
+          'reporter_id': Backend.uid,
+          'topic': topic,
+          'reference': reference,
+          'reason': reason.trim(),
+        }));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Kiểu dữ liệu đọc ra. Dữ liệu mẫu trùng với số liệu prototype đang hiển thị.
+
+class ApplicationStatus {
+  final String status;
+  final String? reason;
+  final DateTime? submittedAt;
+  final DateTime? reviewedAt;
+  const ApplicationStatus(
+      {required this.status, this.reason, this.submittedAt, this.reviewedAt});
+
+  static const none = ApplicationStatus(status: 'NONE');
+  static const sample = ApplicationStatus(status: 'PENDING');
+
+  bool get isPending => status == 'PENDING';
+  bool get isApproved => status == 'APPROVED';
+  bool get isRejected => status == 'REJECTED';
+}
+
+class PharmProfile {
+  final String fullName;
+
+  /// Tên đúng như trên CCHN đã thẩm định. BR-14 đối chiếu với **cái này**, chứ
+  /// không phải `fullName` (người dùng sửa được tên hiển thị).
+  final String certificateName;
+  final String licenceNumber;
+  final String? licenceIssuer;
+  final String workplace;
+  final String bio;
+  final List<String> specialties;
+  final List<String> languages;
+  final int yearsExperience;
+  final bool onDuty;
+  final bool suspended;
+  final int slotMinutes;
+  final double ratingAvg;
+  final int ratingCount;
+
+  const PharmProfile({
+    required this.fullName,
+    String? certificateName,
+    required this.licenceNumber,
+    this.licenceIssuer,
+    this.workplace = '',
+    this.bio = '',
+    this.specialties = const [],
+    this.languages = const ['Tiếng Việt'],
+    this.yearsExperience = 0,
+    this.onDuty = false,
+    this.suspended = false,
+    this.slotMinutes = 30,
+    this.ratingAvg = 0,
+    this.ratingCount = 0,
+  }) : certificateName = certificateName ?? fullName;
+
+  static const sample = PharmProfile(
+    fullName: 'DS. Trần Minh Khoa',
+    certificateName: 'Trần Minh Khoa',
+    licenceNumber: '04-1198/HCM',
+    licenceIssuer: 'Sở Y tế TP.HCM',
+    workplace: 'Long Châu · Q.3',
+    bio: '6 năm dược lâm sàng, tập trung vào bệnh nhân mãn tính dùng nhiều '
+        'thuốc cùng lúc (đa trị liệu).',
+    specialties: ['Dược lâm sàng', 'Tim mạch', 'Nội tiết · ĐTĐ'],
+    languages: ['Tiếng Việt', 'English'],
+    yearsExperience: 6,
+    onDuty: true,
+    slotMinutes: 30,
+    ratingAvg: 4.9,
+    ratingCount: 213,
+  );
+
+  factory PharmProfile.fromRow(Map<String, dynamic> row) {
+    final user = (row['users'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final application = _firstRow(row['pharmacist_applications']);
+    return PharmProfile(
+      fullName: (user['full_name'] as String?) ?? '',
+      certificateName: application?['certificate_name'] as String?,
+      licenceNumber: (row['licence_number'] as String?) ?? '',
+      licenceIssuer: row['licence_issuer'] as String?,
+      workplace: (row['workplace'] as String?) ?? '',
+      bio: (row['bio'] as String?) ?? '',
+      specialties: _strings(row['specialties']),
+      languages: _strings(row['languages']),
+      yearsExperience: (row['years_experience'] as int?) ?? 0,
+      onDuty: row['on_duty'] == true,
+      suspended: row['suspended'] == true,
+      slotMinutes: (row['booking_slot_minutes'] as int?) ?? 30,
+      ratingAvg: ((user['rating_avg'] as num?) ?? 0).toDouble(),
+      ratingCount: (user['rating_count'] as int?) ?? 0,
+    );
+  }
+}
+
+class Credential {
+  final String id;
+  final String kind;
+  final String title;
+  final String? reference;
+  final String? issuer;
+  final DateTime? expiresOn;
+  final bool verified;
+
+  const Credential(
+      {required this.id,
+      required this.kind,
+      required this.title,
+      this.reference,
+      this.issuer,
+      this.expiresOn,
+      this.verified = false});
+
+  factory Credential.fromRow(Map<String, dynamic> row) => Credential(
+        id: row['id'] as String,
+        kind: row['kind'] as String,
+        title: row['title'] as String,
+        reference: row['reference'] as String?,
+        issuer: row['issuer'] as String?,
+        expiresOn: DateTime.tryParse(row['expires_on'] as String? ?? ''),
+        verified: row['verified'] == true,
+      );
+
+  /// Số ngày còn hiệu lực; âm là đã hết hạn.
+  int? get daysLeft => expiresOn?.difference(DateTime.now()).inDays;
+
+  /// BR: CME hết hiệu lực thì tài khoản chuyển sang chỉ đọc.
+  bool get expiringSoon {
+    final d = daysLeft;
+    return d != null && d <= 60;
+  }
+
+  bool get expired => (daysLeft ?? 1) < 0;
+
+  static final sample = [
+    Credential(
+        id: '1',
+        kind: 'CCHN',
+        title: 'Chứng chỉ hành nghề',
+        reference: '04-1198/HCM-CCHN',
+        issuer: 'Sở Y tế TP.HCM',
+        expiresOn: DateTime(2029, 8, 31),
+        verified: true),
+    Credential(
+        id: '2',
+        kind: 'CME',
+        title: 'Chứng nhận đào tạo liên tục (CME)',
+        reference: '24 tiết',
+        issuer: 'Hội Dược học TP.HCM',
+        expiresOn: DateTime.now().add(const Duration(days: 41)),
+        verified: true),
+    const Credential(
+        id: '3',
+        kind: 'CCCD',
+        title: 'CCCD',
+        reference: '079xxxxxx412 · hai mặt',
+        verified: true),
+  ];
+}
+
+class Period {
+  final String? id;
+  final int weekday; // 1 = T2 … 7 = CN
+  final String startsAt; // 'HH:mm'
+  final String endsAt;
+  const Period(
+      {this.id, required this.weekday, required this.startsAt, required this.endsAt});
+
+  factory Period.fromRow(Map<String, dynamic> row) => Period(
+        id: row['id'] as String?,
+        weekday: row['weekday'] as int,
+        startsAt: _hhmm(row['starts_at'] as String),
+        endsAt: _hhmm(row['ends_at'] as String),
+      );
+
+  static String _hhmm(String time) => time.length >= 5 ? time.substring(0, 5) : time;
+
+  bool get endsAfterStart => endsAt.compareTo(startsAt) > 0;
+  String get label => '$startsAt — $endsAt';
+
+  /// BR-58 · số slot đặt lịch mà khung này sinh ra.
+  int slots(int minutes) {
+    final from = _minutes(startsAt), to = _minutes(endsAt);
+    return minutes <= 0 ? 0 : ((to - from) ~/ minutes).clamp(0, 999);
+  }
+
+  static int _minutes(String hhmm) {
+    final parts = hhmm.split(':');
+    return int.parse(parts[0]) * 60 + int.parse(parts[1]);
+  }
+
+  static const sample = [
+    Period(weekday: 4, startsAt: '08:00', endsAt: '12:00'),
+    Period(weekday: 4, startsAt: '14:00', endsAt: '18:00'),
+    Period(weekday: 1, startsAt: '08:00', endsAt: '12:00'),
+    Period(weekday: 1, startsAt: '14:00', endsAt: '18:00'),
+    Period(weekday: 2, startsAt: '08:00', endsAt: '12:00'),
+    Period(weekday: 2, startsAt: '14:00', endsAt: '18:00'),
+    Period(weekday: 3, startsAt: '08:00', endsAt: '12:00'),
+    Period(weekday: 5, startsAt: '08:00', endsAt: '12:00'),
+    Period(weekday: 5, startsAt: '14:00', endsAt: '18:00'),
+    Period(weekday: 6, startsAt: '09:00', endsAt: '12:00'),
+  ];
+}
+
+class PayoutAccount {
+  final String id;
+  final String bankName;
+  final String accountNumber;
+  final String accountHolderName;
+  final String status;
+  final DateTime? verifiedAt;
+
+  const PayoutAccount({
+    required this.id,
+    required this.bankName,
+    required this.accountNumber,
+    required this.accountHolderName,
+    required this.status,
+    this.verifiedAt,
+  });
+
+  factory PayoutAccount.fromRow(Map<String, dynamic> row) => PayoutAccount(
+        id: row['id'] as String,
+        bankName: row['bank_name'] as String,
+        accountNumber: row['account_number'] as String,
+        accountHolderName: row['account_holder_name'] as String,
+        status: row['status'] as String,
+        verifiedAt: DateTime.tryParse(row['verified_at'] as String? ?? ''),
+      );
+
+  /// Số tài khoản che bớt — màn chỉ hiện 4 số cuối.
+  String get masked {
+    final digits = accountNumber.replaceAll(RegExp(r'\s'), '');
+    return digits.length <= 4 ? digits : '••••${digits.substring(digits.length - 4)}';
+  }
+
+  static final sampleVerified = PayoutAccount(
+      id: 'v',
+      bankName: 'Vietcombank',
+      accountNumber: '0071 0004 1274',
+      accountHolderName: 'TRAN MINH KHOA',
+      status: 'VERIFIED',
+      verifiedAt: DateTime(2026, 3, 12));
+
+  static const PayoutAccount? samplePending = null;
+}
+
+class AccountRequest {
+  final String id;
+  final String kind;
+  final DateTime? effectiveAt;
+  const AccountRequest({required this.id, required this.kind, this.effectiveAt});
+
+  factory AccountRequest.fromRow(Map<String, dynamic> row) => AccountRequest(
+        id: row['id'] as String,
+        kind: row['kind'] as String,
+        effectiveAt: DateTime.tryParse(row['effective_at'] as String? ?? ''),
+      );
+}
+
+class Complaint {
+  final String id;
+  final String topic;
+  final String? reference;
+  final String status;
+  final DateTime? createdAt;
+  const Complaint(
+      {required this.id,
+      required this.topic,
+      this.reference,
+      required this.status,
+      this.createdAt});
+
+  factory Complaint.fromRow(Map<String, dynamic> row) => Complaint(
+        id: row['id'] as String,
+        topic: (row['topic'] as String?) ?? 'Khác',
+        reference: row['reference'] as String?,
+        status: (row['status'] as String?) ?? 'PENDING',
+        createdAt: DateTime.tryParse(row['created_at'] as String? ?? ''),
+      );
+
+  String get shortId => '#R-${id.length >= 4 ? id.substring(0, 4).toUpperCase() : id}';
+
+  static final sample = [
+    Complaint(
+        id: '0084',
+        topic: 'Thanh toán',
+        reference: 'Kỳ 07.2026 chưa về tài khoản',
+        status: 'PENDING',
+        createdAt: DateTime(2026, 7, 8)),
+    Complaint(
+        id: '0071',
+        topic: 'Bệnh nhân',
+        reference: 'Gửi ảnh không liên quan',
+        status: 'RESOLVED',
+        createdAt: DateTime(2026, 6, 19)),
+    Complaint(
+        id: '0058',
+        topic: 'Kỹ thuật',
+        reference: 'Mất kết nối giữa ca #2611',
+        status: 'CLOSED',
+        createdAt: DateTime(2026, 5, 2)),
+  ];
+}
+
+List<String> _strings(dynamic value) =>
+    value is List ? value.map((e) => e.toString()).toList() : const [];
+
+/// Supabase trả quan hệ 1-n về dạng list, 1-1 về dạng map — chịu cả hai.
+Map<String, dynamic>? _firstRow(dynamic value) => switch (value) {
+      final List l => l.isEmpty ? null : l.first as Map<String, dynamic>,
+      final Map m => m.cast<String, dynamic>(),
+      _ => null,
+    };

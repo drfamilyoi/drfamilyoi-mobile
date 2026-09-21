@@ -1,0 +1,238 @@
+// ponytail: một file test cho toàn bộ logic thuần — BR-14 và BR-06.
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/backend.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/pharmacist_repo.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/rules.dart';
+
+PickedDoc _doc([int bytes = 1024]) =>
+    PickedDoc('anh.jpg', Uint8List(bytes));
+
+/// Hồ sơ đủ cả ba bước, tên chủ tài khoản khớp CCHN.
+ApplicationDraft _completeDraft() => ApplicationDraft.current
+  ..clear()
+  ..certificateName = 'Trần Minh Khoa'
+  ..licenceNumber = '04-1198/HCM-CCHN'
+  ..specialties = ['Dược lâm sàng']
+  ..certificate = _doc()
+  ..idDocuments = [_doc(), _doc()]
+  ..portrait = _doc()
+  ..termsAccepted = true
+  ..bankName = 'Vietcombank'
+  ..accountNumber = '0071000412'
+  ..accountHolderName = 'TRAN MINH KHOA'
+  ..paymentQr = _doc();
+
+void main() {
+  group('BR-14 · tên chủ tài khoản phải trùng CCHN', () {
+    test('khớp khi ngân hàng in không dấu', () {
+      expect(
+          payoutNameMatchesCertificate('TRAN MINH KHOA', 'Trần Minh Khoa'), isTrue);
+    });
+
+    test('khớp khi chứng chỉ có học hàm DS.', () {
+      expect(payoutNameMatchesCertificate('TRAN MINH KHOA', 'DS. Trần Minh Khoa'),
+          isTrue);
+    });
+
+    test('khớp khi thừa khoảng trắng', () {
+      expect(
+          payoutNameMatchesCertificate('  tran   minh  khoa ', 'Trần Minh Khoa'),
+          isTrue);
+    });
+
+    test('chặn khi khác người', () {
+      expect(payoutNameMatchesCertificate('NGUYEN VAN A', 'Trần Minh Khoa'),
+          isFalse);
+    });
+
+    test('chặn khi thiếu tên đệm', () {
+      expect(payoutNameMatchesCertificate('TRAN KHOA', 'Trần Minh Khoa'), isFalse);
+    });
+
+    test('chặn khi chuỗi rỗng', () {
+      expect(payoutNameMatchesCertificate('', ''), isFalse);
+      expect(payoutNameMatchesCertificate('   ', 'Trần Minh Khoa'), isFalse);
+    });
+
+    test('đ không bị nuốt thành rỗng', () {
+      expect(normalizeName('Đỗ Văn Anh Khoa'), 'DO VAN ANH KHOA');
+    });
+  });
+
+  group('BR-06 · mật khẩu', () {
+    test('đủ 12 ký tự, có hoa/thường/số', () {
+      final r = PasswordRules.of('MatKhauManh12');
+      expect(r.longEnough, isTrue);
+      expect(r.mixedCase, isTrue);
+      expect(r.ok, isTrue);
+    });
+
+    test('ngắn hơn 12 thì trượt', () {
+      expect(PasswordRules.of('MatKhau12').longEnough, isFalse);
+    });
+
+    test('thiếu số thì trượt', () {
+      expect(PasswordRules.of('MatKhauRatDaiNhung').mixedCase, isFalse);
+    });
+
+    test('Supabase báo trùng mật khẩu cũ thì không ok', () {
+      expect(PasswordRules.of('MatKhauManh12', notReused: false).ok, isFalse);
+    });
+  });
+
+  group('chuẩn hoá đầu vào', () {
+    test('email', () {
+      expect(normalizeEmail('  Khoa@AnDuoc.VN '), 'khoa@anduoc.vn');
+      expect(isValidEmail('khoa.tran@anduoc.vn'), isTrue);
+      expect(isValidEmail('khoa@anduoc'), isFalse);
+      expect(isValidEmail('khoa tran@anduoc.vn'), isFalse);
+    });
+
+    test('số điện thoại về E.164', () {
+      expect(normalizePhone('0901234567'), '+84901234567');
+      expect(normalizePhone('+84 901 234 567'), '+84901234567');
+      expect(normalizePhone('84901234567'), '+84901234567');
+      expect(normalizePhone('012345'), isNull);
+      expect(normalizePhone('0001234567'), isNull);
+    });
+
+    test('số CCHN', () {
+      expect(isValidLicenceNumber('04-1198/HCM-CCHN'), isTrue);
+      expect(isValidLicenceNumber('04-1198/HCM'), isTrue);
+      expect(isValidLicenceNumber('linh tinh'), isFalse);
+    });
+  });
+
+  // DFOI-23 · cổng nộp hồ sơ. `Backend.ready` là false trong test nên không có
+  // lời gọi mạng nào — đúng thứ cần kiểm: mọi ràng buộc phải chặn TRƯỚC khi
+  // chạm Supabase Storage.
+  group('DFOI-23 · nộp hồ sơ', () {
+    tearDown(ApplicationDraft.current.clear);
+
+    test('hồ sơ đầy đủ và khớp tên thì qua', () async {
+      final draft = _completeDraft();
+      expect(draft.step1Complete, isTrue);
+      expect(draft.step2Complete, isTrue);
+      expect(draft.step3Complete, isTrue);
+      await expectLater(PharmacistRepo.submitApplication(draft), completes);
+    });
+
+    test('BR-14 · sai tên chủ tài khoản thì chặn, không tải tệp nào lên', () {
+      final draft = _completeDraft()..accountHolderName = 'NGUYEN VAN A';
+      expect(draft.payoutNameMatches, isFalse);
+      expect(
+          PharmacistRepo.submitApplication(draft),
+          throwsA(isA<PharmError>().having((e) => e.message, 'message',
+              contains('không trùng tên trên chứng chỉ'))));
+    });
+
+    test('thiếu ảnh chân dung thì chặn', () {
+      final draft = _completeDraft()..portrait = null;
+      expect(draft.step2Complete, isFalse);
+      expect(PharmacistRepo.submitApplication(draft),
+          throwsA(isA<PharmError>()));
+    });
+
+    test('chưa tick điều khoản thì chặn', () {
+      final draft = _completeDraft()..termsAccepted = false;
+      expect(draft.step2Complete, isFalse);
+      expect(PharmacistRepo.submitApplication(draft),
+          throwsA(isA<PharmError>()));
+    });
+
+    test('tệp quá 5 MB thì chặn', () {
+      final draft = _completeDraft()..certificate = _doc(6 * 1024 * 1024);
+      expect(
+          PharmacistRepo.submitApplication(draft),
+          throwsA(isA<PharmError>()
+              .having((e) => e.message, 'message', contains('5 MB'))));
+    });
+  });
+
+  group('BR-58 · khung giờ sinh slot đặt lịch', () {
+    test('08:00–12:00 với lượt 30 phút cho 8 slot', () {
+      const p = Period(weekday: 4, startsAt: '08:00', endsAt: '12:00');
+      expect(p.slots(30), 8);
+      expect(p.slots(45), 5);
+      expect(p.endsAfterStart, isTrue);
+    });
+
+    test('giờ kết thúc trước giờ bắt đầu bị từ chối', () {
+      const p = Period(weekday: 4, startsAt: '14:00', endsAt: '09:00');
+      expect(p.endsAfterStart, isFalse);
+      expect(PharmacistRepo.savePeriods([p], 30), throwsA(isA<PharmError>()));
+    });
+  });
+
+  group('DFOI-192 AC2 · khung giờ chồng nhau', () {
+    ({int weekday, String startsAt, String endsAt}) p(
+            int d, String a, String b) =>
+        (weekday: d, startsAt: a, endsAt: b);
+
+    test('tuần sạch thì không có khung nào xấu', () {
+      expect(
+          firstBadPeriod([p(2, '08:00', '12:00'), p(3, '13:00', '17:00')]),
+          isNull);
+    });
+
+    test('hai khung nối đuôi nhau không tính là chồng', () {
+      expect(firstBadPeriod([p(2, '08:00', '12:00'), p(2, '12:00', '17:00')]),
+          isNull);
+    });
+
+    test('chồng một phần bị bắt', () {
+      expect(firstBadPeriod([p(2, '08:00', '12:00'), p(2, '11:00', '15:00')]),
+          1);
+    });
+
+    test('khung nằm gọn trong khung khác bị bắt', () {
+      expect(firstBadPeriod([p(5, '08:00', '18:00'), p(5, '10:00', '11:00')]),
+          1);
+    });
+
+    test('cùng giờ nhưng khác ngày thì không sao', () {
+      expect(firstBadPeriod([p(2, '08:00', '12:00'), p(6, '08:00', '12:00')]),
+          isNull);
+    });
+
+    test('khung rỗng bị bắt', () {
+      expect(firstBadPeriod([p(4, '09:00', '09:00')]), 0);
+    });
+
+    test('savePeriods từ chối khung chồng nhau', () {
+      expect(
+          PharmacistRepo.savePeriods(const [
+            Period(weekday: 2, startsAt: '08:00', endsAt: '12:00'),
+            Period(weekday: 2, startsAt: '11:30', endsAt: '14:00'),
+          ], 30),
+          throwsA(isA<PharmError>()));
+    });
+  });
+
+  group('BR-13 · định dạng tệp được chấp nhận', () {
+    PickedDoc doc(String name) => PickedDoc(name, Uint8List(8));
+
+    test('jpg, png, webp, pdf đều qua', () {
+      for (final n in ['cchn.jpg', 'a.JPEG', 'b.png', 'c.webp', 'd.pdf']) {
+        expect(doc(n).unsupported, isFalse, reason: n);
+      }
+    });
+
+    test('định dạng khác bị chặn', () {
+      for (final n in ['cchn.heic', 'a.docx', 'b.zip']) {
+        expect(doc(n).unsupported, isTrue, reason: n);
+      }
+    });
+
+    test('tên không có đuôi được cho qua, không chặn ảnh máy ảnh', () {
+      expect(doc('khong-co-duoi').unsupported, isFalse);
+      expect(doc('khong-co-duoi').contentType, 'image/jpeg');
+    });
+  });
+
+  test('số tài khoản chỉ lộ 4 số cuối', () {
+    expect(PayoutAccount.sampleVerified.masked, '••••1274');
+  });
+}

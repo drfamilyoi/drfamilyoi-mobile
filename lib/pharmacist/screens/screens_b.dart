@@ -1,0 +1,807 @@
+// Group B — Profile, credentials & availability (UC 17, 18, 54).
+// Đọc/ghi thật qua `pharmacist_profiles`, `pharmacist_credentials` và
+// `availability_periods`; không có Supabase thì rơi về dữ liệu mẫu.
+import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
+import '../data/backend.dart';
+import '../data/pharmacist_repo.dart';
+import '../data/picker.dart';
+import '../data/session.dart';
+import '../design.dart';
+
+/// 07 · Hồ sơ dược sĩ — professional profile (UC 17, 18). Tab **Tôi**.
+class P07 extends StatefulWidget {
+  const P07({super.key});
+  @override
+  State<P07> createState() => _P07State();
+}
+
+class _P07State extends State<P07> {
+  late Future<PharmProfile> _profile;
+
+  @override
+  void initState() {
+    super.initState();
+    _profile = PharmacistRepo.profile();
+  }
+
+  void _reload() => setState(() => _profile = PharmacistRepo.profile());
+
+  Future<void> _setDuty(bool value) async {
+    try {
+      await PharmacistRepo.setDuty(value);
+      _reload();
+    } on PharmError catch (e) {
+      if (mounted) notify(context, e.message, bad: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PScreen(
+        top: const PharmTopBar(
+            kicker: 'Profile · UC-PHAR-03', title: 'Hồ sơ dược sĩ'),
+        padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
+        bottom: const PharmTabBar(active: 'p07'),
+        body: FutureBuilder<PharmProfile>(
+          future: _profile,
+          builder: (context, snap) {
+            final p = snap.data ?? PharmProfile.sample;
+            return gap(14, [
+              Row(
+                children: [
+                  Avatar(currentSession.value.initials, size: 74),
+                  const SizedBox(width: 15),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(p.fullName,
+                            style:
+                                serif(20, weight: FontWeight.w600, height: 1.1)),
+                        const SizedBox(height: 4),
+                        microLabel(
+                            '${p.specialties.isEmpty ? 'Dược sĩ' : p.specialties.first}'
+                            ' · ${p.yearsExperience} năm',
+                            color: T.primary,
+                            size: 11.5,
+                            track: 0.1),
+                        const SizedBox(height: 5),
+                        Row(
+                          children: [
+                            const Icon(PhosphorIconsDuotone.star,
+                                size: 14, color: T.primary),
+                            const SizedBox(width: 6),
+                            Text(p.ratingAvg.toStringAsFixed(1),
+                                style: serif(12.5,
+                                    weight: FontWeight.w600, color: T.n800)),
+                            Flexible(
+                              child: Text(' · ${p.ratingCount} đánh giá',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: serif(12.5, color: T.n800)),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              cellGrid([
+                statCell('Phiên tư vấn', '486'),
+                statCell('Phút tính công', '9.2k', valueColor: T.primary),
+                statCell('Đánh giá TB', p.ratingAvg.toStringAsFixed(1)),
+              ]),
+              Btn.outline('Chỉnh sửa hồ sơ công khai', pad: 11, onTap: () async {
+                await go(context, 'p08');
+                _reload();
+              }),
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: microLabel('Hành nghề'),
+              ),
+              Column(
+                children: [
+                  KV('Số CCHN', Text(p.licenceNumber, style: serif(14))),
+                  KV('Nơi làm việc',
+                      Text(p.workplace.isEmpty ? '—' : p.workplace,
+                          style: serif(14))),
+                  KV('Trạng thái', DutyBadge(p.onDuty)),
+                  if (p.suspended)
+                    KV('Tạm ngưng', const Pill.alert('Khoá tư vấn')),
+                ],
+              ),
+              // BR-59 · toggle nhị phân, chỉ ảnh hưởng tư vấn tức thì.
+              // BR-12 · đang tạm ngưng thì khoá, nhưng phần còn lại vẫn dùng được.
+              ToggleRow(
+                p.onDuty ? 'Trong ca' : 'Ngoài ca',
+                rationale: p.suspended
+                    ? 'Tài khoản đang tạm ngưng — không nhận được ca mới.'
+                    : 'Bệnh nhân Gold chỉ gọi tức thì được khi bạn Trong ca.',
+                value: p.onDuty,
+                locked: p.suspended,
+                onChanged: _setDuty,
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: microLabel('Khác'),
+              ),
+              Column(
+                children: [
+                  NavRow('Chứng chỉ & giấy phép', onTap: () => go(context, 'p09')),
+                  NavRow('Khung giờ nhận đặt lịch',
+                      onTap: () => go(context, 'p10')),
+                  NavRow('Đánh giá & nhận xét', onTap: () => go(context, 'p27')),
+                  NavRow('Lịch sử tư vấn', onTap: () => go(context, 'p34')),
+                  NavRow('Tra cứu dược thư', onTap: () => go(context, 'p35')),
+                  NavRow('Thông tin nhận thanh toán',
+                      onTap: () => go(context, 'p32')),
+                  NavRow('Dữ liệu & tài khoản', onTap: () => go(context, 'p42')),
+                  NavRow('Khiếu nại & hỗ trợ', onTap: () => go(context, 'p43')),
+                  NavRow('Cài đặt & thông báo', onTap: () => go(context, 'p36')),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Btn.outline('Đăng xuất', color: T.red, onTap: () async {
+                await Auth.signOut();
+                if (context.mounted) goRoot(context, 'p02');
+              }),
+            ]);
+          },
+        ),
+      );
+}
+
+/// 08 · Hồ sơ công khai — the patient-facing view (UC 17, 18).
+/// BR-72: Gold covers consultations, so there is no per-session fee to set.
+/// Tên và số CCHN đến từ giấy tờ đã thẩm định nên khoá cứng — chỉ phần mô tả,
+/// chuyên môn hiển thị và ngôn ngữ là sửa được.
+class P08 extends StatefulWidget {
+  const P08({super.key});
+  @override
+  State<P08> createState() => _P08State();
+}
+
+class _P08State extends State<P08> {
+  final _bio = TextEditingController();
+  final _languages = TextEditingController();
+  PharmProfile _profile = PharmProfile.sample;
+  List<String> _specialties = [];
+  bool _loading = true;
+  bool _busy = false;
+  String? _error;
+
+  static const _catalogue = [
+    'Dược lâm sàng',
+    'Tim mạch',
+    'Nội tiết · ĐTĐ',
+    'Nhi khoa',
+    'Ung thư',
+    'Sản phụ khoa',
+    'Hô hấp',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _bio.dispose();
+    _languages.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final p = await PharmacistRepo.profile();
+      if (!mounted) return;
+      setState(() {
+        _profile = p;
+        _bio.text = p.bio;
+        _languages.text = p.languages.join(' · ');
+        _specialties = [...p.specialties];
+        _loading = false;
+      });
+    } on PharmError catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.message;
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await PharmacistRepo.saveProfile(
+        bio: _bio.text,
+        specialties: _specialties,
+        languages: _languages.text
+            .split(RegExp(r'[·,]'))
+            .map((s) => s.trim())
+            .where((s) => s.isNotEmpty)
+            .toList(),
+      );
+      if (!mounted) return;
+      notify(context, 'Đã lưu hồ sơ công khai.');
+      back(context);
+    } on PharmError catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PScreen(
+        top: PharmTopBar(
+          kicker: 'Public profile · UC 18',
+          title: 'Hồ sơ công khai',
+          back: true,
+          onBack: () => back(context),
+        ),
+        padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
+        bottom: const HomePill(),
+        body: gap(15, [
+          Text(
+              'Đây là những gì bệnh nhân thấy khi chọn dược sĩ. Tên và số CCHN lấy từ giấy tờ đã thẩm định — không sửa được.',
+              style: serif(13, color: T.n700, height: 1.5)),
+          Center(
+            child: GestureDetector(
+              onTap: () async {
+                final doc = await askForDoc(context, title: 'Ảnh đại diện');
+                if (doc != null && context.mounted) {
+                  notify(context,
+                      'Ảnh mới cần Admin duyệt trước khi bệnh nhân nhìn thấy.');
+                }
+              },
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Avatar(currentSession.value.initials, size: 84),
+                  Positioned(
+                    right: -4,
+                    bottom: -4,
+                    child: Container(
+                      width: 30,
+                      height: 30,
+                      alignment: Alignment.center,
+                      decoration: const BoxDecoration(
+                          color: T.primary, shape: BoxShape.circle),
+                      child: const Icon(PhosphorIconsDuotone.camera,
+                          size: 14, color: T.ground),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Field('Họ tên · đã xác thực', _profile.fullName,
+              valueColor: T.n600,
+              rule: T.n300,
+              suffix: const Icon(PhosphorIconsDuotone.lockSimple,
+                  size: 16, color: T.n600)),
+          Field.input('Giới thiệu ngắn',
+              controller: _bio,
+              hint: _loading ? 'Đang tải…' : 'Vài dòng về thế mạnh của bạn',
+              maxLines: 4,
+              size: 14.5,
+              height: 1.5),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              microLabel('Chuyên môn hiển thị', size: 9.5, track: 0.16),
+              const SizedBox(height: 8),
+              chips([
+                for (final s in _catalogue)
+                  Chip2(s,
+                      selected: _specialties.contains(s),
+                      onTap: () => setState(() => _specialties.contains(s)
+                          ? _specialties.remove(s)
+                          : _specialties.add(s))),
+              ]),
+            ],
+          ),
+          Field.input('Ngôn ngữ tư vấn',
+              controller: _languages, hint: 'Tiếng Việt · English'),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              microLabel('Bệnh nhân thấy gì thêm', size: 9.5, track: 0.16),
+              const SizedBox(height: 8),
+              KV('Trạng thái trực', DutyBadge(_profile.onDuty),
+                  size: 13.5, kColor: T.ink, pad: 10),
+              KV(
+                  'Đánh giá trung bình',
+                  Text('${_profile.ratingAvg.toStringAsFixed(1)} · '
+                      '${_profile.ratingCount} lượt', style: serif(13.5)),
+                  size: 13.5,
+                  kColor: T.ink,
+                  pad: 10),
+              KV('Khung giờ nhận đặt lịch',
+                  Text('Theo lịch', style: serif(13.5, color: T.n700)),
+                  size: 13.5,
+                  kColor: T.ink,
+                  pad: 10,
+                  onTap: () => go(context, 'p10')),
+            ],
+          ),
+          const Panel(
+              'Tư vấn nằm trong gói Gold Health của bệnh nhân — bạn không đặt phí riêng cho từng phiên. Thu nhập tính theo phút gọi thoại/video.'),
+        ]),
+        footer: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ErrorNote(_error),
+            Btn('Lưu thay đổi', busy: _busy, enabled: !_loading, onTap: _save),
+          ],
+        ),
+      );
+}
+
+/// 09 · Chứng chỉ & giấy phép — credentials (Supabase Storage).
+class P09 extends StatefulWidget {
+  const P09({super.key});
+  @override
+  State<P09> createState() => _P09State();
+}
+
+class _P09State extends State<P09> {
+  late Future<List<Credential>> _credentials;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _credentials = PharmacistRepo.credentials();
+  }
+
+  Future<void> _upload() async {
+    final doc = await askForDoc(context, title: 'Chứng chỉ mới');
+    if (doc == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await PharmacistRepo.addCredential(
+          kind: 'CME', title: 'Chứng nhận đào tạo liên tục (CME)', file: doc);
+      if (!mounted) return;
+      notify(context, 'Đã tải lên. Admin sẽ xác minh trước khi hiển thị.');
+      setState(() => _credentials = PharmacistRepo.credentials());
+    } on PharmError catch (e) {
+      if (mounted) notify(context, e.message, bad: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  static IconData _icon(String kind) => switch (kind) {
+        'CCHN' => PhosphorIconsDuotone.fileText,
+        'CME' => PhosphorIconsDuotone.certificate,
+        'CCCD' => PhosphorIconsDuotone.identificationCard,
+        _ => PhosphorIconsDuotone.file,
+      };
+
+  Widget _row(Credential c, {bool first = false}) {
+    final alert = c.expiringSoon || c.expired;
+    final meta = <String>[
+      [c.reference, c.issuer].where((s) => s != null && s.isNotEmpty).join(' · '),
+      if (c.expired)
+        'Đã hết hiệu lực'
+      else if (c.daysLeft != null && c.expiringSoon)
+        'Hết hiệu lực sau ${c.daysLeft} ngày'
+      else if (c.expiresOn != null)
+        'Hiệu lực đến ${c.expiresOn!.month.toString().padLeft(2, '0')} · ${c.expiresOn!.year}',
+    ].where((s) => s.isNotEmpty).toList();
+
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      decoration: BoxDecoration(
+        border: Border(
+          top: first ? const BorderSide(color: T.ink) : BorderSide.none,
+          bottom: const BorderSide(color: T.n300),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 52,
+            height: 66,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: alert ? T.redTint : T.tint,
+              border: Border.all(color: alert ? T.red : T.primary),
+            ),
+            child: Icon(_icon(c.kind),
+                size: 20, color: alert ? T.red : T.primary),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(c.title, style: serif(15, weight: FontWeight.w600)),
+                for (final (i, m) in meta.indexed)
+                  Padding(
+                    padding: EdgeInsets.only(top: i == 0 ? 3 : 2),
+                    child: Text(m,
+                        style: serif(i == 0 ? 12 : 11.5,
+                            color: i > 0 && alert ? T.redDeep : T.n700)),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          if (!c.verified)
+            const Pill.neutral('Chờ duyệt')
+          else if (c.expired)
+            const Pill.alert('Hết hạn')
+          else if (c.expiringSoon)
+            const Pill.alert('Sắp hết')
+          else
+            const Pill('Hợp lệ'),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => PScreen(
+        top: PharmTopBar(
+          kicker: 'Credentials · UC-PHAR-01/03',
+          title: 'Chứng chỉ & giấy phép',
+          back: true,
+          onBack: () => back(context),
+          trailing: 'Storage',
+        ),
+        padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
+        bottom: const HomePill(),
+        body: FutureBuilder<List<Credential>>(
+          future: _credentials,
+          builder: (context, snap) {
+            final items = snap.data ?? const <Credential>[];
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (snap.connectionState == ConnectionState.waiting)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 28),
+                    child: Center(
+                        child: SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 1.8))),
+                  )
+                else if (items.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 28),
+                    child: Text(
+                        'Chưa có giấy tờ nào. Tải CCHN lên để Admin thẩm định.',
+                        textAlign: TextAlign.center,
+                        style: serif(13, color: T.n700, height: 1.5)),
+                  )
+                else
+                  for (final (i, c) in items.indexed) _row(c, first: i == 0),
+                const SizedBox(height: 18),
+                Panel.alert('',
+                    icon: PhosphorIconsDuotone.warning,
+                    child: RichText(
+                      text: TextSpan(
+                        style: serif(12, height: 1.5, color: T.redDeepest),
+                        children: [
+                          const TextSpan(
+                              text: 'Nếu CME hết hiệu lực, tài khoản chuyển sang '),
+                          TextSpan(
+                              text: 'chỉ đọc',
+                              style: serif(12,
+                                  weight: FontWeight.w600,
+                                  height: 1.5,
+                                  color: T.redDeepest)),
+                          const TextSpan(
+                              text:
+                                  ': bạn vẫn xem được ca cũ và các kỳ thanh toán, nhưng không nhận ca mới.'),
+                        ],
+                      ),
+                    )),
+                const SizedBox(height: 16),
+                Btn.outline('Tải chứng chỉ mới',
+                    icon: PhosphorIconsDuotone.uploadSimple,
+                    busy: _busy,
+                    onTap: _upload),
+              ],
+            );
+          },
+        ),
+        footer: footnote(
+            'Giấy tờ lưu ở bucket riêng tư, có nhật ký truy cập. Bệnh nhân chỉ thấy trạng thái "đã xác thực", không thấy ảnh gốc.'),
+      );
+}
+
+/// 10 · Khung giờ nhận đặt lịch — daily consultation periods (UC 54).
+/// BR-58: these periods are what produce bookable future slots.
+class P10 extends StatefulWidget {
+  const P10({super.key});
+  @override
+  State<P10> createState() => _P10State();
+}
+
+class _P10State extends State<P10> {
+  static const _labels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+
+  List<Period> _periods = [];
+  int _day = DateTime.now().weekday;
+  int _slotMinutes = 30;
+  bool _loading = true;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final periods = await PharmacistRepo.periods();
+      final profile = await PharmacistRepo.profile();
+      if (!mounted) return;
+      setState(() {
+        _periods = periods;
+        _slotMinutes = profile.slotMinutes;
+        _loading = false;
+      });
+    } on PharmError catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.message;
+        _loading = false;
+      });
+    }
+  }
+
+  List<Period> get _today =>
+      _periods.where((p) => p.weekday == _day).toList()
+        ..sort((a, b) => a.startsAt.compareTo(b.startsAt));
+
+  int _countFor(int weekday) => _periods.where((p) => p.weekday == weekday).length;
+
+  Future<void> _addPeriod() async {
+    final start = await showTimePicker(
+        context: context,
+        initialTime: const TimeOfDay(hour: 8, minute: 0),
+        helpText: 'Giờ bắt đầu');
+    if (start == null || !mounted) return;
+    final end = await showTimePicker(
+        context: context,
+        initialTime: TimeOfDay(hour: (start.hour + 4) % 24, minute: start.minute),
+        helpText: 'Giờ kết thúc');
+    if (end == null || !mounted) return;
+
+    final period = Period(
+        weekday: _day, startsAt: _hhmm(start), endsAt: _hhmm(end));
+    if (!period.endsAfterStart) {
+      notify(context, 'Giờ kết thúc phải sau giờ bắt đầu.', bad: true);
+      return;
+    }
+    setState(() => _periods = [..._periods, period]);
+  }
+
+  static String _hhmm(TimeOfDay t) =>
+      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+  Future<void> _save() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await PharmacistRepo.savePeriods(_periods, _slotMinutes);
+      if (!mounted) return;
+      notify(context, 'Đã lưu khung giờ nhận đặt lịch.');
+      goRoot(context, 'p46');
+    } on PharmError catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _dayBlock(int count) => Container(
+        height: 40,
+        decoration: BoxDecoration(
+          color: count >= 2 ? T.primary : (count == 1 ? T.tint2 : null),
+          border: count == 0 ? Border.all(color: T.n300) : null,
+        ),
+      );
+
+  Widget _legend(int kind, String label) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                color: kind == 2 ? T.primary : (kind == 1 ? T.tint2 : null),
+                border: kind == 0 ? Border.all(color: T.n300) : null,
+              )),
+          const SizedBox(width: 5),
+          Text(label, style: serif(11, color: T.n700)),
+        ],
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final today = _today;
+    return PScreen(
+      top: PharmTopBar(
+        kicker: 'Availability · UC 54',
+        title: 'Khung giờ nhận đặt lịch',
+        back: true,
+        onBack: () => back(context),
+      ),
+      padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
+      bottom: const HomePill(),
+      body: gap(16, [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            microLabel('Khung giờ trong tuần'),
+            const SizedBox(height: 9),
+            Row(
+              children: [
+                for (final (i, label) in _labels.indexed) ...[
+                  if (i > 0) const SizedBox(width: 4),
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () => setState(() => _day = i + 1),
+                      behavior: HitTestBehavior.opaque,
+                      child: Column(
+                        children: [
+                          Text(label,
+                              style: serif(10,
+                                  weight: _day == i + 1
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                  color: _day == i + 1 ? T.ink : T.n700)),
+                          const SizedBox(height: 5),
+                          Container(
+                            decoration: BoxDecoration(
+                              border: Border.all(
+                                  color: _day == i + 1
+                                      ? T.ink
+                                      : Colors.transparent,
+                                  width: 1.5),
+                            ),
+                            padding: const EdgeInsets.all(1.5),
+                            child: _dayBlock(_countFor(i + 1)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 9),
+            Row(children: [
+              _legend(2, '2 khung'),
+              const SizedBox(width: 14),
+              _legend(1, '1 khung'),
+              const SizedBox(width: 14),
+              _legend(0, 'Nghỉ'),
+            ]),
+          ],
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SectionHead('Khung giờ · ${_labels[_day - 1]}',
+                trailing: LinkBtn('+ Thêm', size: 12, onTap: _addPeriod)),
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 22),
+                child: Center(
+                    child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 1.8))),
+              )
+            else if (today.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Text('Ngày này đang để nghỉ — không nhận đặt lịch.',
+                    style: serif(13, color: T.n700, height: 1.5)),
+              )
+            else
+              for (final (i, p) in today.indexed)
+                KV(
+                    'Khung ${i + 1}',
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      money(p.label, size: 14.5),
+                      const SizedBox(width: 10),
+                      GestureDetector(
+                        onTap: () => setState(() => _periods = [
+                              for (final q in _periods)
+                                if (!identical(q, p)) q
+                            ]),
+                        child: const Icon(PhosphorIconsDuotone.trash,
+                            size: 16, color: T.red),
+                      ),
+                    ]),
+                    size: 14.5,
+                    kColor: T.ink,
+                    pad: 11),
+            const SizedBox(height: 8),
+            Text(
+                'Mỗi khung phải có giờ bắt đầu và giờ kết thúc hợp lệ. Bệnh nhân chỉ đặt được lịch trong các khung này.',
+                style: serif(11.5, color: T.n700, height: 1.5)),
+          ],
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SectionHead('Độ dài mỗi lượt hẹn'),
+            const SizedBox(height: 8),
+            Row(children: [
+              for (final (i, m) in const [20, 30, 45].indexed) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(
+                  child: _CountCell('$m phút',
+                      selected: _slotMinutes == m,
+                      onTap: () => setState(() => _slotMinutes = m)),
+                ),
+              ],
+            ]),
+            const SizedBox(height: 8),
+            Text(
+                today.isEmpty
+                    ? 'Chọn một khung giờ để biết số slot mỗi ngày.'
+                    : 'Khung ${today.first.label} sinh ra '
+                        '${today.first.slots(_slotMinutes)} slot đặt lịch mỗi ngày.',
+                style: serif(11.5, color: T.n700, height: 1.5)),
+          ],
+        ),
+        const Panel(
+            'Khi một khung giờ bắt đầu mà bạn đang Ngoài ca, hệ thống hỏi bạn có muốn vào ca không. Trạng thái không bao giờ tự đổi.'),
+      ]),
+      footer: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ErrorNote(_error),
+          Btn('Lưu khung giờ', busy: _busy, enabled: !_loading, onTap: _save),
+        ],
+      ),
+    );
+  }
+}
+
+class _CountCell extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+  const _CountCell(this.label, {this.selected = false, this.onTap});
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? T.tint : null,
+            border: Border.all(color: selected ? T.primary : T.n300),
+            borderRadius: BorderRadius.circular(2),
+          ),
+          child: Text(label,
+              style: serif(14,
+                  weight: selected ? FontWeight.w600 : FontWeight.w400,
+                  color: selected ? T.deep : T.n700)),
+        ),
+      );
+}
