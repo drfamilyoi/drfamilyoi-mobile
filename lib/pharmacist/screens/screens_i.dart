@@ -5,6 +5,7 @@ import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
 import '../data/picker.dart';
 import '../data/rules.dart';
+import '../data/session.dart';
 import '../design.dart';
 
 /// 32 · Thông tin nhận thanh toán — payout info (UC 19, BR-74).
@@ -660,6 +661,10 @@ class P36 extends StatelessWidget {
             NavRow('Điều khoản cộng tác & quyền riêng tư',
                 icon: PhosphorIconsDuotone.arrowSquareOut,
                 onTap: () => go(context, 'p41')),
+            const SectionHead('Chế độ', top: 16),
+            NavRow('Chuyển sang chế độ người dùng',
+                icon: PhosphorIconsDuotone.arrowsLeftRight,
+                onTap: () => Navigator.of(context, rootNavigator: true).pop()),
             const SizedBox(height: 18),
             Btn('Đăng xuất',
                 bg: Colors.transparent,
@@ -668,7 +673,14 @@ class P36 extends StatelessWidget {
                 pad: 12,
                 size: 13,
                 caps: true,
-                onTap: () => goRoot(context, 'p02')),
+                onTap: () async {
+                  // Huỷ phiên trước, rồi rời hẳn chế độ dược sĩ. goRoot('p02')
+                  // như trước chỉ đổi màn bên trong MaterialApp lồng: người
+                  // dùng vẫn đăng nhập, và vẫn kẹt trong chế độ dược sĩ.
+                  await Auth.signOut();
+                  if (!context.mounted) return;
+                  Navigator.of(context, rootNavigator: true).pop();
+                }),
             const SizedBox(height: 12),
             Center(
               child: microLabel('An Dược Dược sĩ · v1.0 · build 2026.08',
