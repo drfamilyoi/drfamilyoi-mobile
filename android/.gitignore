@@ -12,3 +12,15 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# Ngoại lệ hẹp: debug keystore dùng chung cho cả nhóm.
+#
+# Google bắt cặp (package name + SHA-1) là duy nhất trên toàn hệ thống, nên mỗi
+# máy một debug keystore riêng nghĩa là mỗi lần có người mới lại phải đăng ký
+# thêm một vân tay — và chỉ một người đăng nhập Google được tại một thời điểm.
+# File này chỉ ký bản debug, và mật khẩu của nó là mặc định công khai của
+# Android (android/androiddebugkey), không bảo vệ gì cả.
+#
+# Keystore RELEASE thì tuyệt đối không thêm ngoại lệ kiểu này — luật ** ở trên
+# vẫn đang chặn, giữ nguyên như vậy.
+!keystore/debug.keystore

@@ -31,10 +31,34 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        // Debug keystore dùng chung cho cả nhóm, thay vì mỗi máy một cái.
+        //
+        // Đăng nhập Google dạng native chỉ chạy khi cặp package name + SHA-1
+        // của bản build đã được đăng ký làm Android OAuth client trong project
+        // Google Cloud. Google bắt cặp đó là duy nhất trên toàn hệ thống, nên
+        // mỗi dev một debug keystore riêng nghĩa là chỉ một người đăng nhập
+        // Google được. Một keystore dùng chung: đăng ký một lần, cả nhóm chạy.
+        //
+        // Mật khẩu ở đây đúng là mặc định công khai của Android debug keystore
+        // — nó không bảo vệ gì cả, và keystore này chỉ ký bản debug.
+        getByName("debug") {
+            storeFile = file("../keystore/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
+            //
+            // ponytail: bản release đang ký bằng debug key để `flutter run
+            // --release` chạy được. TRẦN: khoá ký KHÔNG đổi được sau lần đầu
+            // upload lên Play, nên phải có signingConfig release thật trước
+            // khi phát hành — xem mục 8 trong
+            // docs/superpowers/plans/2026-09-21-pharmacist-merge.md.
             signingConfig = signingConfigs.getByName("debug")
         }
     }
