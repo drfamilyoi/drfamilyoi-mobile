@@ -209,7 +209,12 @@ class Auth {
     final row = await guard(() => Backend.db
         .from('users')
         .select('full_name, email, avatar_url, role, '
-            'pharmacist_applications(status, rejection_reason), '
+            // Hint FK bắt buộc: pharmacist_applications trỏ về users bằng HAI
+            // khoá ngoại (user_id và reviewed_by), nên embed trống tay là
+            // PGRST201 — guard() dịch thành 'Máy chủ từ chối yêu cầu' và không
+            // ai đăng nhập được.
+            'pharmacist_applications!pharmacist_applications_user_id_fkey'
+            '(status, rejection_reason), '
             'pharmacist_profiles(suspended, suspension_reason)')
         .eq('id', user.id)
         .maybeSingle());
