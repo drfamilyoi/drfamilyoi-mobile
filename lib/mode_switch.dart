@@ -92,7 +92,35 @@ Future<void> enterPharmacistMode(BuildContext context,
   await rememberMode(pharmacist: false);
 }
 
-/// Mở thẳng chế độ dược sĩ ngay sau khung hình đầu của app người dùng.
+/// Route dược sĩ mà `main()` muốn mở thẳng khi bật app, hoặc `null` nếu lần
+/// này vào chế độ người dùng.
+///
+/// Là một biến chờ chứ không phải một lời gọi ngay, vì thời điểm mới là chỗ
+/// khó: `main()` biết câu trả lời TRƯỚC `runApp()`, nhưng app người dùng khởi
+/// động vào splash `s01`, và sau 900ms splash gọi `goRoot()` —
+/// `pushNamedAndRemoveUntil(..., (r) => false)` trên navigator GỐC, tức xoá
+/// sạch mọi route đang có. Đẩy chế độ dược sĩ lên trước mốc đó thì nó nằm
+/// trong đống bị xoá: người dùng thấy màn dược sĩ nháy một cái rồi rơi về app
+/// người dùng, và tệ hơn, `enterPharmacistMode` thấy route của mình bị pop
+/// nên chạy nốt `rememberMode(pharmacist: false)` — cờ ghi nhớ chế độ bị xoá
+/// ngay trong lúc khởi động, lần mở sau không còn gì để nhớ.
+///
+/// `s01` gọi [openPharmacistModeIfRemembered] ngay sau `goRoot()` của nó.
+///
+/// ponytail: một biến module cho một lần bàn giao đi thẳng, cùng kiểu với
+/// `pharmSignupFlow`. Đổi sang provider khi nào có màn thứ hai cần đọc nó.
+String? pharmacistRouteOnLaunch;
+
+/// Bàn giao từ splash: mở chế độ dược sĩ nếu [pharmacistRouteOnLaunch] còn
+/// hàng. Gọi SAU khi splash đã thay mình bằng màn chính, không sớm hơn.
+void openPharmacistModeIfRemembered() {
+  final route = pharmacistRouteOnLaunch;
+  if (route == null) return;
+  pharmacistRouteOnLaunch = null;
+  openPharmacistModeOnLaunch(route: route);
+}
+
+/// Mở thẳng chế độ dược sĩ ngay sau khung hình kế tiếp của app người dùng.
 ///
 /// Đi qua `enterPharmacistMode` để chỉ có một đường vào duy nhất: cùng một
 /// ngăn xếp điều hướng dù người dùng tự chuyển chế độ hay app tự mở vào đó.

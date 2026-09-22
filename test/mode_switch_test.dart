@@ -66,6 +66,47 @@ void main() {
   });
 
   testWidgets(
+      'splash dọn ngăn xếp xong mới đẩy chế độ dược sĩ, không thì nó bị xoá theo',
+      (tester) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    SharedPreferences.setMockInitialValues({});
+
+    await tester.pumpWidget(const DrFamilyOiApp());
+    await tester.pump();
+
+    // --- Thứ tự CŨ: đẩy chế độ dược sĩ ngay sau runApp(), lúc splash s01 còn
+    // đứng đó với hẹn giờ 900ms chưa nổ.
+    openPharmacistModeOnLaunch(route: 'p11');
+    WidgetsBinding.instance.scheduleFrame();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(rootNavigatorKey.currentState!.canPop(), isTrue);
+
+    // Hẹn giờ của s01 nổ: goRoot('s14') = pushNamedAndRemoveUntil((r) => false).
+    rootNavigatorKey.currentState!
+        .pushNamedAndRemoveUntil('s14', (r) => false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(rootNavigatorKey.currentState!.canPop(), isFalse,
+        reason: 'đây là bug: chế độ dược sĩ bị goRoot() của splash xoá theo, '
+            'người dùng chỉ thấy nó nháy một cái');
+
+    // --- Thứ tự MỚI: main() để lại cờ, splash đẩy hộ sau khi đã dọn mình.
+    pharmacistRouteOnLaunch = 'p11';
+    rootNavigatorKey.currentState!
+        .pushNamedAndRemoveUntil('s14', (r) => false);
+    openPharmacistModeIfRemembered();
+    WidgetsBinding.instance.scheduleFrame();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(rootNavigatorKey.currentState!.canPop(), isTrue,
+        reason: 'đẩy sau goRoot() thì chế độ dược sĩ sống sót');
+    expect(pharmacistRouteOnLaunch, isNull,
+        reason: 'cờ dùng một lần, không được mở lại ở lần điều hướng sau');
+  });
+
+  testWidgets(
       'hết màn để lùi thì back() rời chế độ dược sĩ thay vì đứng im',
       (tester) async {
     GoogleFonts.config.allowRuntimeFetching = false;

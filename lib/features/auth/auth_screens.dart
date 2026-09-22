@@ -217,6 +217,10 @@ class _S01State extends State<S01> {
     // Unconfigured (no --dart-define) keeps the standalone tap-through alive.
     if (!supabaseReady) return;
     goRoot(context, isSignedIn ? 's14' : 's48');
+    // Chỉ sau dòng trên mới đẩy được chế độ dược sĩ lên: goRoot() là
+    // pushNamedAndRemoveUntil(..., (r) => false), nó xoá sạch mọi route đang
+    // có, kể cả route dược sĩ nếu nó được đẩy sớm hơn.
+    openPharmacistModeIfRemembered();
   }
 
   @override

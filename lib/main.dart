@@ -76,9 +76,11 @@ Future<void> main() async {
     }
   }
 
-  runApp(const DrFamilyOiApp());
-
   // Đẩy chế độ dược sĩ LÊN TRÊN app người dùng chứ không thay nó: p36 phải còn
-  // thứ để pop khi người dùng chuyển về.
-  if (openPharmacist) openPharmacistModeOnLaunch();
+  // thứ để pop khi người dùng chuyển về. Đặt cờ chứ không đẩy ngay — splash
+  // `s01` đẩy hộ sau khi nó đã dọn mình khỏi ngăn xếp; xem
+  // `pharmacistRouteOnLaunch`.
+  if (openPharmacist) pharmacistRouteOnLaunch = 'p11';
+
+  runApp(const DrFamilyOiApp());
 }
