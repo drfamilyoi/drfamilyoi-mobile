@@ -167,7 +167,7 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 013 | **Đã chạy 21/09/2026.** Gộp schema dược sĩ: 5 bảng mới, thay hẳn `pharmacist_applications` của 007 (bảng cũ đếm được 0 dòng trước khi drop), bucket `pharmacist-docs`. Kiểm tra sau khi chạy ra đủ 6 bảng có policy. Kèm `auto_approve_application()` **chỉ dành cho dev** |
 | 014 | **Chưa chạy** — gỡ tự duyệt. Điều kiện chặn trước khi phát hành |
 | 015 | Trả lại khoá ngoại `pharmacist_profiles.application_id` |
-| 016 | **Chưa chạy.** `email_taken()` đọc `terms_accepted_at` thay cho `full_name`, backfill cờ cho mọi tài khoản đã có mật khẩu. Chưa chạy thì người đăng ký email trước đây, lần đầu đăng nhập Google, bị bắt đi lại S46/S47 |
+| 016 | **Đã chạy 24/09/2026.** `email_taken()` đọc `terms_accepted_at` thay cho `full_name`, backfill cờ cho mọi tài khoản đã có mật khẩu. Chưa chạy thì người đăng ký email trước đây, lần đầu đăng nhập Google, bị bắt đi lại S46/S47 |
 
 Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
 cho chạy lại được, và ghi câu query kiểm tra ở cuối file.
