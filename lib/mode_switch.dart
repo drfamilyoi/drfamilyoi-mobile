@@ -7,9 +7,11 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'features/auth/auth_service.dart' show hasCompletedSignUp;
 import 'pharmacist/app.dart' as pharm;
 import 'pharmacist/data/backend.dart';
-import 'pharmacist/data/session.dart' show Auth, clearPharmSignupFlow;
+import 'pharmacist/data/session.dart'
+    show Auth, PharmStage, PharmStageX, clearPharmSignupFlow, currentSession;
 import 'prototype/design.dart' show toast;
 
 const _kLastModePharmacist = 'last_mode_pharmacist';
@@ -143,6 +145,16 @@ Widget wrapNestedSystemBack({
 /// Mở chế độ dược sĩ chồng lên app người dùng. Trả về khi người dùng thoát ra.
 Future<void> enterPharmacistMode(BuildContext context,
     {String route = 'p11'}) async {
+  // Chế độ dược sĩ không có cửa đăng nhập riêng: S02 là cổng chung. Tới đây
+  // mà chưa có phiên thì đi đăng nhập, và mở chế độ dược sĩ ngay khi vào được
+  // app. Ngoại lệ duy nhất là wizard đăng ký dược sĩ — nó tạo ra phiên.
+  if (Backend.ready && Backend.user == null && route != _signUpRoute) {
+    pharmacistModePending = true;
+    returnToSignIn();
+    return;
+  }
+  // Đã vào được thì lời hẹn cũ, nếu còn, đã xong việc.
+  pharmacistModePending = false;
   // Mỗi lần vào chế độ dược sĩ là một khởi đầu sạch, bất kể lần trước thoát ra
   // bằng đường nào. Không dọn ở đây, một `pharmSignupFlow` còn kẹt `true` từ
   // một wizard đăng ký dược sĩ bỏ dở ở lần trước sẽ hỏng luồng quên-mật-khẩu
@@ -170,43 +182,76 @@ Future<void> enterPharmacistMode(BuildContext context,
   );
   // Về được tới đây nghĩa là đã pop khỏi chế độ dược sĩ.
   await rememberMode(pharmacist: false);
+  await _settleUserAppAfterSignUp();
 }
 
-/// Route dược sĩ mà `main()` muốn mở thẳng khi bật app, hoặc `null` nếu lần
-/// này vào chế độ người dùng.
+/// Route đầu của wizard đăng ký dược sĩ (p50 → p38 → p39 → p51 → p41).
+const _signUpRoute = 'p50';
+
+/// Wizard đăng ký dược sĩ mở phiên ngay ở bước OTP, trong khi app người dùng
+/// bên dưới vẫn đứng ở S02. Thoát chế độ dược sĩ mà để nguyên thì người dùng
+/// thấy màn đăng nhập dù đang đăng nhập. Đăng ký xong thì đưa về S14; bỏ dở
+/// giữa chừng thì đăng xuất, giống S01 làm với wizard của app người dùng.
+Future<void> _settleUserAppAfterSignUp() async {
+  if (!Backend.ready || Backend.user == null) return;
+  if (!_signedOutRoutes.contains(rootRouteObserver.top?.settings.name)) return;
+  if (await hasCompletedSignUp()) {
+    rootNavigatorKey.currentState?.pushNamedAndRemoveUntil('s14', (_) => false);
+    return;
+  }
+  try {
+    await Auth.signOut();
+  } catch (e) {
+    debugPrint('Không đăng xuất được tài khoản đăng ký dở ($e)');
+  }
+}
+
+/// Có một lần mở chế độ dược sĩ đang chờ người dùng vào được app.
+///
+/// Đặt cờ: `main()` khi lần trước dùng chế độ dược sĩ và hồ sơ đã duyệt;
+/// [enterPharmacistMode] khi bị gọi lúc chưa đăng nhập; và "Đã có tài khoản?
+/// Đăng nhập" ở p50, đưa người đang đăng ký dược sĩ về S02. Tiêu cờ: [goHome],
+/// tức mọi đường vào S14.
 ///
 /// Là một biến chờ chứ không phải một lời gọi ngay, vì thời điểm mới là chỗ
-/// khó: `main()` biết câu trả lời TRƯỚC `runApp()`, nhưng app người dùng khởi
-/// động vào splash `s01`, và sau 900ms splash gọi `goRoot()` —
-/// `pushNamedAndRemoveUntil(..., (r) => false)` trên navigator GỐC, tức xoá
-/// sạch mọi route đang có. Đẩy chế độ dược sĩ lên trước mốc đó thì nó nằm
-/// trong đống bị xoá: người dùng thấy màn dược sĩ nháy một cái rồi rơi về app
-/// người dùng, và tệ hơn, `enterPharmacistMode` thấy route của mình bị pop
-/// nên chạy nốt `rememberMode(pharmacist: false)` — cờ ghi nhớ chế độ bị xoá
-/// ngay trong lúc khởi động, lần mở sau không còn gì để nhớ.
-///
-/// `s01` gọi [openPharmacistModeIfRemembered] ngay sau `goRoot()` của nó.
+/// khó: `goRoot('s14')` là `pushNamedAndRemoveUntil(..., (r) => false)` trên
+/// navigator GỐC, tức xoá sạch mọi route đang có. Đẩy chế độ dược sĩ lên trước
+/// mốc đó thì nó nằm trong đống bị xoá: người dùng thấy màn dược sĩ nháy một
+/// cái rồi rơi về app người dùng, và tệ hơn, `enterPharmacistMode` thấy route
+/// của mình bị pop nên chạy nốt `rememberMode(pharmacist: false)` — cờ ghi nhớ
+/// chế độ bị xoá ngay trong lúc khởi động, lần mở sau không còn gì để nhớ.
 ///
 /// ponytail: một biến module cho một lần bàn giao đi thẳng, cùng kiểu với
 /// `pharmSignupFlow`. Đổi sang provider khi nào có màn thứ hai cần đọc nó.
-String? pharmacistRouteOnLaunch;
+bool pharmacistModePending = false;
 
-/// Bàn giao từ splash: mở chế độ dược sĩ nếu [pharmacistRouteOnLaunch] còn
-/// hàng. Gọi SAU khi splash đã thay mình bằng màn chính, không sớm hơn.
-void openPharmacistModeIfRemembered() {
-  final route = pharmacistRouteOnLaunch;
-  if (route == null) return;
-  pharmacistRouteOnLaunch = null;
-  openPharmacistModeOnLaunch(route: route);
+/// Vào app người dùng sau khi đăng nhập hoặc đăng ký xong. Mọi đường tới S14
+/// từ cửa đăng nhập đi qua đây để không bỏ sót [pharmacistModePending].
+void goHome(BuildContext context) {
+  Navigator.of(context).pushNamedAndRemoveUntil('s14', (_) => false);
+  openPendingPharmacistMode();
 }
 
-/// Mở thẳng chế độ dược sĩ ngay sau khung hình kế tiếp của app người dùng.
+/// Mở chế độ dược sĩ nếu [pharmacistModePending] còn hàng. Gọi SAU khi đã
+/// thay cửa đăng nhập bằng S14, không sớm hơn.
 ///
-/// Đi qua `enterPharmacistMode` để chỉ có một đường vào duy nhất: cùng một
-/// ngăn xếp điều hướng dù người dùng tự chuyển chế độ hay app tự mở vào đó.
-void openPharmacistModeOnLaunch({String route = 'p11'}) {
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    final context = rootNavigatorKey.currentContext;
-    if (context != null) enterPharmacistMode(context, route: route);
-  });
+/// Đích tính theo trạng thái lúc này chứ không định sẵn: người chạm "đăng ký
+/// làm dược sĩ" rồi đăng nhập bằng một tài khoản đã duyệt phải vào p11, không
+/// phải p03.
+Future<void> openPendingPharmacistMode() async {
+  if (!pharmacistModePending) return;
+  pharmacistModePending = false;
+  var stage = currentSession.value.stage;
+  try {
+    stage = (await Auth.resolve()).stage;
+  } catch (e) {
+    // Mất mạng: dùng trạng thái đã biết (main() vừa phân giải xong khi mở
+    // app). Chưa biết gì thì ở lại S14, dòng trong Hồ sơ vẫn là đường vào.
+    debugPrint('Không phân giải được phiên dược sĩ, ở lại S14 ($e)');
+  }
+  if (stage == PharmStage.guest) return;
+  final context = rootNavigatorKey.currentContext;
+  if (context != null && context.mounted) {
+    enterPharmacistMode(context, route: stage.landingRoute);
+  }
 }

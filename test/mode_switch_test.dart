@@ -40,16 +40,9 @@ void main() {
     expect(rootNavigatorKey.currentState!.canPop(), isFalse,
         reason: 'app người dùng mới mở, chưa có gì để pop');
 
-    // Đây đúng là đường main.dart đi khi mở thẳng vào chế độ dược sĩ (Change
-    // 3 của bản sửa lỗi này) — openPharmacistModeOnLaunch thay cho việc dựng
-    // thẳng PharmacistApp làm widget gốc như trước.
-    openPharmacistModeOnLaunch(route: 'p11');
-    // addPostFrameCallback chỉ chạy sau một khung hình THỰC SỰ được vẽ. Ở app
-    // thật, khung đầu tiên sau runApp() vẫn đang treo lúc gọi hàm này nên nó
-    // tự nhận được callback. Trong widget test, khung đó đã vẽ xong và không
-    // có gì đổi để tự lên lịch khung mới — phải tự ép một khung để mô phỏng
-    // đúng thời điểm đó.
-    WidgetsBinding.instance.scheduleFrame();
+    // Mở thẳng vào chế độ dược sĩ đi qua đúng enterPharmacistMode, thay cho
+    // việc dựng thẳng PharmacistApp làm widget gốc như trước.
+    unawaited(enterPharmacistMode(rootNavigatorKey.currentContext!, route: 'p11'));
     await tester.pump();
     // Các màn p* có animation không bao giờ dừng nên không dùng được
     // pumpAndSettle — bơm thêm một khoảng để transition đẩy route xong.
@@ -76,8 +69,7 @@ void main() {
 
     // --- Thứ tự CŨ: đẩy chế độ dược sĩ ngay sau runApp(), lúc splash s01 còn
     // đứng đó với hẹn giờ 900ms chưa nổ.
-    openPharmacistModeOnLaunch(route: 'p11');
-    WidgetsBinding.instance.scheduleFrame();
+    unawaited(enterPharmacistMode(rootNavigatorKey.currentContext!, route: 'p11'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(rootNavigatorKey.currentState!.canPop(), isTrue);
@@ -92,17 +84,14 @@ void main() {
             'người dùng chỉ thấy nó nháy một cái');
 
     // --- Thứ tự MỚI: main() để lại cờ, splash đẩy hộ sau khi đã dọn mình.
-    pharmacistRouteOnLaunch = 'p11';
-    rootNavigatorKey.currentState!
-        .pushNamedAndRemoveUntil('s14', (r) => false);
-    openPharmacistModeIfRemembered();
-    WidgetsBinding.instance.scheduleFrame();
+    pharmacistModePending = true;
+    goHome(rootNavigatorKey.currentContext!);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(rootNavigatorKey.currentState!.canPop(), isTrue,
         reason: 'đẩy sau goRoot() thì chế độ dược sĩ sống sót');
-    expect(pharmacistRouteOnLaunch, isNull,
+    expect(pharmacistModePending, isFalse,
         reason: 'cờ dùng một lần, không được mở lại ở lần điều hướng sau');
   });
 

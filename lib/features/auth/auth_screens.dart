@@ -191,7 +191,7 @@ mixin AuthForm<W extends StatefulWidget> on State<W> {
         return;
       }
       toast('Đăng nhập bằng Google thành công.');
-      if (mounted) goRoot(context, 's14');
+      if (mounted) goHome(context);
     });
   }
 
@@ -245,11 +245,8 @@ class _S01State extends State<S01> {
       }
     }
     if (!mounted) return;
-    goRoot(context, isSignedIn ? 's14' : 's48');
-    // Chỉ sau dòng trên mới đẩy được chế độ dược sĩ lên: goRoot() là
-    // pushNamedAndRemoveUntil(..., (r) => false), nó xoá sạch mọi route đang
-    // có, kể cả route dược sĩ nếu nó được đẩy sớm hơn.
-    openPharmacistModeIfRemembered();
+    // goHome() mở luôn chế độ dược sĩ nếu main() nhớ lần trước ở đó.
+    isSignedIn ? goHome(context) : goRoot(context, 's48');
   }
 
   @override
@@ -345,11 +342,11 @@ class _S02State extends State<S02> with AuthForm {
       setState(() => error = 'Vui lòng nhập mật khẩu.');
       return;
     }
-    if (!supabaseReady) return goRoot(context, 's14');
+    if (!supabaseReady) return goHome(context);
     run(() async {
       await signIn(_email.text, _password.text);
       toast('Đăng nhập thành công.');
-      if (mounted) goRoot(context, 's14');
+      if (mounted) goHome(context);
     });
   }
 
@@ -391,7 +388,10 @@ class _S02State extends State<S02> with AuthForm {
           const SizedBox(height: 28),
           Center(
             child: GestureDetector(
-              onTap: () => go(context, 's05'),
+              onTap: () {
+                pharmacistModePending = false;
+                go(context, 's05');
+              },
               child: RichText(
                 text: TextSpan(style: serif(13, color: T.n700), children: [
                   const TextSpan(text: 'Chưa có tài khoản? '),
@@ -404,8 +404,9 @@ class _S02State extends State<S02> with AuthForm {
           const SizedBox(height: 12),
           Center(
             child: GestureDetector(
-              // Vào thẳng wizard đăng ký dược sĩ. Nhãn nói "đăng ký" nên một
-              // chạm phải tới được đó; p02 vẫn mở được từ p50.
+              // Wizard đăng ký dược sĩ (p50 → p41) là màn dược sĩ duy nhất mở
+              // được khi chưa đăng nhập. "Đã có tài khoản? Đăng nhập" ở p50
+              // quay về đây, không có màn đăng nhập riêng nào cho dược sĩ.
               onTap: () => enterPharmacistMode(context, route: 'p50'),
               child: RichText(
                 text: TextSpan(style: serif(13, color: T.n700), children: [
@@ -507,7 +508,7 @@ class _S03State extends State<S03> with AuthForm {
       // them home instead of walking them through resetting their own password.
       if (await hasCompletedSignUp()) {
         toast('Đăng nhập thành công.');
-        if (mounted) goRoot(context, 's14');
+        if (mounted) goHome(context);
         return;
       }
       toast('Xác thực email thành công.');

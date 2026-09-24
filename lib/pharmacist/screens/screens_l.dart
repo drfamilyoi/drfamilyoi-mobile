@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../features/auth/auth_service.dart' as auth;
+import '../../mode_switch.dart' show pharmacistModePending, returnToSignIn;
 import '../data/rules.dart';
 import '../data/session.dart';
 import '../design.dart';
@@ -105,11 +106,15 @@ class _P50State extends State<P50> {
             Btn('Gửi mã xác thực',
                 busy: _busy, enabled: isValidEmail(_email.text), onTap: _next),
             const SizedBox(height: 9),
+            // Không có màn đăng nhập riêng cho dược sĩ: S02 là cổng chung,
+            // đăng nhập xong goHome() mở lại chế độ dược sĩ ở đúng bước theo
+            // trạng thái hồ sơ (p03 nếu chưa nộp).
             LinkBtn('Đã có tài khoản? Đăng nhập',
                 size: 13,
                 onTap: () {
                   pharmSignupFlow = false;
-                  goRoot(context, 'p02');
+                  pharmacistModePending = true;
+                  returnToSignIn();
                 }),
           ],
         ),
