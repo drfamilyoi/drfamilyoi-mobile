@@ -102,16 +102,16 @@ class _P44State extends State<P44> {
         Field.input('Tên ngân hàng',
             controller: _bank,
             hint: 'Ngân hàng TMCP Ngoại thương Việt Nam',
-            onChanged: (_) => setState(() {})),
+            onChanged: (_) => setState(_commit)),
         Field.input('Số tài khoản',
             controller: _account,
             hint: '0071 0004 1274',
             keyboardType: TextInputType.number,
-            onChanged: (_) => setState(() {})),
+            onChanged: (_) => setState(_commit)),
         Field.input('Chủ tài khoản',
             controller: _holder,
             hint: 'TRAN MINH KHOA',
-            onChanged: (_) => setState(() {}),
+            onChanged: (_) => setState(_commit),
             error: blocked
                 ? 'Không trùng tên trên chứng chỉ hành nghề'
                     '${_draft.certificateName.isEmpty ? '.' : ' (${_draft.certificateName}).'}'
