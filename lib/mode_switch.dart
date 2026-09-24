@@ -5,9 +5,12 @@
 // import phải có prefix: hai design.dart cùng khai báo T, serif, go.
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'pharmacist/app.dart' as pharm;
-import 'pharmacist/data/session.dart' show clearPharmSignupFlow;
+import 'pharmacist/data/backend.dart';
+import 'pharmacist/data/session.dart' show Auth, clearPharmSignupFlow;
+import 'prototype/design.dart' show toast;
 
 const _kLastModePharmacist = 'last_mode_pharmacist';
 
@@ -18,6 +21,83 @@ const _kLastModePharmacist = 'last_mode_pharmacist';
 /// gốc, `rootNavigator: true` trỏ vào chính Navigator của nó, và dòng "chuyển
 /// về chế độ người dùng" ở p36 không còn gì để pop — người dùng kẹt lại.
 final rootNavigatorKey = GlobalKey<NavigatorState>();
+
+/// Route trên cùng của Navigator gốc. `null` trước khung hình đầu tiên; route
+/// chế độ dược sĩ không có tên, nên đứng trên cùng thì `settings.name` là
+/// `null`.
+class TopRouteObserver extends NavigatorObserver {
+  Route<dynamic>? top;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      top = route;
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route == top) top = previousRoute;
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route == top) top = previousRoute;
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    if (oldRoute == top) top = newRoute;
+  }
+}
+
+/// Gắn vào `navigatorObservers` của app người dùng, cùng Navigator với
+/// [rootNavigatorKey].
+final rootRouteObserver = TopRouteObserver();
+
+// ---------------------------------------------------------------------------
+// Đăng xuất
+//
+// Cả app chỉ có MỘT phiên Supabase. Trước đây mỗi nút đăng xuất tự điều hướng
+// trong nửa app của nó: p05/p07 `goRoot('p02')` trên Navigator lồng, nên app
+// người dùng bên dưới vẫn đứng ở S14 như chưa có gì, thoát chế độ dược sĩ ra
+// là thấy một app "đang đăng nhập" không có phiên. Giờ chỉ còn một đường:
+// phiên mất → Navigator gốc về s02, bất kể ai làm mất nó — nút đăng xuất,
+// refresh token bị thu hồi, hay token hết hạn giữa phiên tư vấn.
+
+/// Route gốc không cần phiên. Phiên mất khi đang đứng ở đây là việc của chính
+/// màn đó — S01 đăng xuất người bỏ dở wizard rồi tự đi s48, S45 đặt lại mật
+/// khẩu xong rồi tự đi s02 — nên [onSignedOut] không chen vào.
+const _signedOutRoutes = {
+  's01', 's02', 's03', 's04', 's05', 's45', 's46', 's47', 's48',
+};
+
+/// Xoá sạch Navigator gốc, kể cả chế độ dược sĩ đang đè lên, và mở s02.
+void returnToSignIn() =>
+    rootNavigatorKey.currentState?.pushNamedAndRemoveUntil('s02', (_) => false);
+
+/// Phản ứng với việc phiên vừa mất. Tách khỏi [listenForSignOut] để test được
+/// mà không cần Supabase.
+void onSignedOut() {
+  if (_signedOutRoutes.contains(rootRouteObserver.top?.settings.name)) return;
+  returnToSignIn();
+}
+
+/// `main()` gọi một lần, ngay sau `Supabase.initialize`.
+void listenForSignOut() {
+  Backend.auth.onAuthStateChange
+      .where((s) => s.event == AuthChangeEvent.signedOut)
+      .listen((_) => onSignedOut());
+}
+
+/// Nút "Đăng xuất" ở bất kỳ nửa nào của app.
+///
+/// Có Supabase thì chỉ huỷ phiên; [listenForSignOut] lo điều hướng. Chế độ
+/// prototype không có sự kiện nào để nghe, nên tự đưa về s02. [message] hiện
+/// ở s02 — `toast` treo trên ScaffoldMessenger gốc nên sống qua lần chuyển
+/// route, còn `notify` của màn dược sĩ thì chết cùng Navigator lồng.
+Future<void> signOutEverywhere({String? message}) async {
+  await Auth.signOut();
+  if (message != null) toast(message);
+  if (!Backend.ready) returnToSignIn();
+}
 
 /// Chế độ dùng lần trước. Chưa chọn bao giờ — máy mới, vừa cài lại — thì là
 /// chế độ người dùng.

@@ -3,6 +3,7 @@
 // `availability_periods`; không có Supabase thì rơi về dữ liệu mẫu.
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import '../../mode_switch.dart' show signOutEverywhere;
 import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
 import '../data/picker.dart';
@@ -141,10 +142,7 @@ class _P07State extends State<P07> {
                 ],
               ),
               const SizedBox(height: 4),
-              Btn.outline('Đăng xuất', color: T.red, onTap: () async {
-                await Auth.signOut();
-                if (context.mounted) goRoot(context, 'p02');
-              }),
+              Btn.outline('Đăng xuất', color: T.red, onTap: signOutEverywhere),
             ]);
           },
         ),

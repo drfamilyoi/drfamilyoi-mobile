@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show UserIdentity;
 import '../../features/auth/auth_service.dart' as auth;
+import '../../mode_switch.dart' show signOutEverywhere;
 import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
 import '../data/rules.dart';
@@ -264,11 +265,8 @@ class _P39State extends State<P39> {
         return;
       }
       await Auth.setPassword(_password.text);
-      if (!mounted) return;
-      await Auth.signOut();
-      if (!mounted) return;
-      notify(context, 'Đã đổi mật khẩu. Đăng nhập lại để tiếp tục.');
-      goRoot(context, 'p02');
+      await signOutEverywhere(
+          message: 'Đã đổi mật khẩu. Đăng nhập lại để tiếp tục.');
     } on PharmError catch (e) {
       if (!mounted) return;
       // Supabase là bên duy nhất biết mật khẩu cũ — luật "không trùng" chỉ

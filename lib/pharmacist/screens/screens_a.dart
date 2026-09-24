@@ -5,6 +5,7 @@
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../../features/auth/auth_service.dart' as auth;
+import '../../mode_switch.dart' show signOutEverywhere;
 import '../data/backend.dart';
 import '../data/notifications.dart';
 import '../data/pharmacist_repo.dart';
@@ -758,10 +759,7 @@ class _P05State extends State<P05> {
           else
             Btn('Kiểm tra lại trạng thái', busy: _busy, onTap: _refresh),
           const SizedBox(height: 8),
-          LinkBtn('Đăng xuất', color: T.n700, onTap: () async {
-            await Auth.signOut();
-            if (context.mounted) goRoot(context, 'p02');
-          }),
+          LinkBtn('Đăng xuất', color: T.n700, onTap: signOutEverywhere),
         ],
       ),
     );

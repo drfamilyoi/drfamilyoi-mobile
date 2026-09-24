@@ -44,6 +44,8 @@ Future<void> main() async {
     Backend.ready = true;
     // Phiên dược sĩ tự cập nhật sau OAuth redirect và khi token hết hạn.
     Auth.listen();
+    // Phiên mất ở đâu thì cả app cũng về s02 — xem mode_switch.dart.
+    listenForSignOut();
     debugPrint('Supabase: $supabaseUrl');
     if (firebaseReady && auth.isSignedIn) await registerPushToken();
   } else {

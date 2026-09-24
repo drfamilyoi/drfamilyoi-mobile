@@ -1,12 +1,11 @@
 // Group I — Payout information & records (UC 19 · 90 · 74 · 47) + settings (UC 49).
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
-import '../../mode_switch.dart' show rootNavigatorKey;
+import '../../mode_switch.dart' show signOutEverywhere;
 import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
 import '../data/picker.dart';
 import '../data/rules.dart';
-import '../data/session.dart';
 import '../design.dart';
 
 /// 32 · Thông tin nhận thanh toán — payout info (UC 19, BR-74).
@@ -674,30 +673,11 @@ class P36 extends StatelessWidget {
                 pad: 12,
                 size: 13,
                 caps: true,
-                onTap: () async {
-                  // Auth.signOut() giờ đăng xuất cả Google (qua signOut() của
-                  // app người dùng — features/auth/auth_service.dart), không
-                  // chỉ Supabase: thiếu bước đó, lần "Tiếp tục với Google" kế
-                  // tiếp âm thầm đăng nhập lại đúng người vừa đăng xuất, không
-                  // có bộ chọn tài khoản.
-                  await Auth.signOut();
-                  if (!context.mounted) return;
-                  // Phải đẩy NAVIGATOR GỐC — của app người dùng — về s02, chứ
-                  // không chỉ pop khỏi chế độ dược sĩ. Pop đơn thuần bỏ người
-                  // dùng lại đúng màn họ rời đi (thường là tab Hồ sơ); vì
-                  // `profileLive` giờ là false, `PersonalProfileView` rơi về
-                  // nhánh dữ liệu mẫu và vẽ tên/ngày sinh giả cho một người đã
-                  // đăng xuất, mà app vẫn điều hướng được như đang đăng nhập.
-                  // `goRoot()` của design.dart dược sĩ KHÔNG dùng được ở đây —
-                  // nó nhắm vào navigator lồng, và 's02' không có trong bảng
-                  // route dược sĩ nên `onGenerateRoute` trả `null`, push không
-                  // làm gì cả, âm thầm. `rootNavigatorKey` (mode_switch.dart)
-                  // mới là Navigator của chính app người dùng — cùng cái
-                  // `pushNamedAndRemoveUntil` gốc app người dùng tự dùng khi
-                  // đăng xuất (prototype/screens/screens_misc.dart).
-                  rootNavigatorKey.currentState
-                      ?.pushNamedAndRemoveUntil('s02', (route) => false);
-                }),
+                // Không chỉ pop khỏi chế độ dược sĩ: pop bỏ người dùng lại
+                // đúng màn họ rời đi (thường là tab Hồ sơ) với dữ liệu mẫu cho
+                // một người đã đăng xuất. signOutEverywhere() đưa Navigator
+                // GỐC về s02.
+                onTap: signOutEverywhere),
             const SizedBox(height: 12),
             Center(
               child: microLabel('An Dược Dược sĩ · v1.0 · build 2026.08',

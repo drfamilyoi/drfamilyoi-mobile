@@ -137,6 +137,7 @@ class DrFamilyOiApp extends StatelessWidget {
       title: 'DrFamilyOi',
       debugShowCheckedModeBanner: false,
       navigatorKey: rootNavigatorKey,
+      navigatorObservers: [rootRouteObserver],
       scaffoldMessengerKey: scaffoldMessengerKey,
       theme: ThemeData(
         scaffoldBackgroundColor: T.ground,
