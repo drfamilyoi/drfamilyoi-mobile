@@ -200,30 +200,29 @@ cho chạy lại được, và ghi câu query kiểm tra ở cuối file.
 
 ## Git
 
-**Hai repo là hai sản phẩm đang phát triển song song, không phải một vụ nhầm
-repo chờ gộp.** Cả hai mọc từ cùng bản prototype 55 màn rồi rẽ đôi tại
-`376941f`:
+**Nhánh chính giờ là `feat/merge-pharmacist`** trên remote `mobile`
+(`drfamilyoi-mobile`), cả local lẫn GitHub. Hai app đã gộp thành một APK ở đây;
+chế độ dược sĩ nằm trong `lib/pharmacist/`, vào qua `enterPharmacistMode()`.
+Làm việc, build APK, push đều từ nhánh này.
 
-| Sản phẩm | Repo | Remote | Nhánh chính |
-|---|---|---|---|
-| App người dùng | `drfamilyoi-mobile` | `mobile` | `user-app` |
-| App dược sĩ | `drfamilyoi-mobile-pharmacist` | `origin` | `dev` |
+| | |
+|---|---|
+| `mobile/feat/merge-pharmacist` | **Nhánh chính** |
+| `mobile/user-app` | Đã bỏ. Bản app người dùng trước khi gộp, không có các fix sau đó |
+| `origin/dev` (`drfamilyoi-mobile-pharmacist`) | App dược sĩ trước khi gộp, đã chép nguyên vào `lib/pharmacist/` |
+| `origin/user-app` | Bản sao cũ đứng yên từ `8821904` |
 
-Clone này là **app người dùng**: `user-app` track `mobile/user-app`, nên
-`git push` trơ đi đúng chỗ. Tên thư mục local (`drfamilyoi-mobile-pharmacist`)
-là di sản của lần clone đầu, đừng đọc nó như chỉ dẫn.
-
-`origin/user-app` là bản sao cũ đứng yên từ `8821904` — không phải chỗ làm việc.
-Đừng nhầm nó với `origin/dev` của app dược sĩ.
+Build từ thư mục/nhánh nào thì ra APK đó. Một clone còn đứng ở `user-app` sẽ
+build ra app cũ: không có fix màn dược sĩ nháy lúc khởi động, không có luồng
+Google mới. Nhìn `git branch -vv` trước khi build, tên thư mục không nói gì.
 
 Hai thứ dễ mất việc người khác:
 
-- `mobile/user-app` đã bị force-push ít nhất hai lần (`7550add` → `8bf23c2` →
-  `d33b4fb`), mỗi lần đổi hẳn lịch sử. `git fetch` trước khi làm gì, đừng rebase
-  nhánh chung, đừng force-push nhánh chung.
-- Đẩy code app người dùng sang repo dược sĩ (hoặc ngược lại) merge được về mặt
-  kỹ thuật vì chung gốc `376941f` — git sẽ không cản. Nhìn `git branch -vv`
-  trước, đừng dựa vào git báo lỗi.
+- `mobile/user-app` từng bị force-push ít nhất hai lần (`7550add` → `8bf23c2` →
+  `d33b4fb`). `git fetch` trước khi làm gì, đừng rebase nhánh chung, đừng
+  force-push nhánh chung.
+- Mọi nhánh ở đây chung gốc `376941f`, nên git merge được bất kỳ cặp nào mà
+  không cản. Đừng merge `user-app` hay `origin/dev` ngược vào nhánh chính.
 
 ## Cấu trúc
 
