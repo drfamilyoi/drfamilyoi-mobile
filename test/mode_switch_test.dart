@@ -14,20 +14,50 @@ void main() {
 
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  test('chưa chọn gì thì mặc định là chế độ người dùng', () async {
-    expect(await lastModeWasPharmacist(), isFalse);
+  testWidgets('khoá chế độ dược sĩ thì không còn app người dùng bên dưới',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      navigatorKey: rootNavigatorKey,
+      navigatorObservers: [rootRouteObserver],
+      initialRoute: 's14',
+      onGenerateRoute: (s) => MaterialPageRoute(
+          settings: s, builder: (_) => Text('route ${s.name}')),
+    ));
+    rootNavigatorKey.currentState!.pushNamed('s07');
+    // Route chế độ dược sĩ không có tên.
+    rootNavigatorKey.currentState!
+        .push(MaterialPageRoute(builder: (_) => const Text('p06')));
+    await tester.pumpAndSettle();
+    expect(rootNavigatorKey.currentState!.canPop(), isTrue);
+
+    lockPharmacistMode();
+    await tester.pumpAndSettle();
+
+    expect(rootNavigatorKey.currentState!.canPop(), isFalse,
+        reason: 'back ở màn đầu chế độ dược sĩ phải đóng app, không về S14');
+    expect(find.text('p06'), findsOneWidget);
   });
 
-  test('ghi rồi đọc lại ra đúng giá trị', () async {
-    await rememberMode(pharmacist: true);
-    expect(await lastModeWasPharmacist(), isTrue);
+  testWidgets('khoá khi route trên cùng là app người dùng thì không làm gì',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      navigatorKey: rootNavigatorKey,
+      navigatorObservers: [rootRouteObserver],
+      initialRoute: 's14',
+      onGenerateRoute: (s) => MaterialPageRoute(
+          settings: s, builder: (_) => Text('route ${s.name}')),
+    ));
+    rootNavigatorKey.currentState!.pushNamed('s07');
+    await tester.pumpAndSettle();
 
-    await rememberMode(pharmacist: false);
-    expect(await lastModeWasPharmacist(), isFalse);
+    lockPharmacistMode();
+    await tester.pumpAndSettle();
+
+    expect(rootNavigatorKey.currentState!.canPop(), isTrue);
   });
 
   testWidgets(
-      'mở app vào thẳng chế độ dược sĩ thì app người dùng vẫn nằm dưới để pop về',
+      'chế độ dược sĩ là route trên Navigator của DrFamilyOiApp, không thay app gốc',
       (tester) async {
     GoogleFonts.config.allowRuntimeFetching = false;
     SharedPreferences.setMockInitialValues({});

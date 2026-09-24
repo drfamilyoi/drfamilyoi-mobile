@@ -17,7 +17,7 @@ void main() {
     for (final name in kRoutes.keys) {
       await tester.pumpWidget(
         // ValueKey bắt buộc: đổi initialRoute trên một MaterialApp đã mount
-        // KHÔNG điều hướng lại — không có key thì vòng lặp chỉ dựng lại p01.
+        // KHÔNG điều hướng lại — không có key thì vòng lặp chỉ dựng lại route đầu tiên.
         MaterialApp(
           key: ValueKey(name),
           initialRoute: name,

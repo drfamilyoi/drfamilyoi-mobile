@@ -191,7 +191,7 @@ mixin AuthForm<W extends StatefulWidget> on State<W> {
         return;
       }
       toast('Đăng nhập bằng Google thành công.');
-      if (mounted) goHome(context);
+      if (mounted) await goHome(context);
     });
   }
 
@@ -245,8 +245,12 @@ class _S01State extends State<S01> {
       }
     }
     if (!mounted) return;
-    // goHome() mở luôn chế độ dược sĩ nếu main() nhớ lần trước ở đó.
-    isSignedIn ? goHome(context) : goRoot(context, 's48');
+    // Tài khoản dược sĩ mở lại app là vào thẳng chế độ dược sĩ — goHome() lo.
+    if (isSignedIn) {
+      await goHome(context);
+    } else {
+      goRoot(context, 's48');
+    }
   }
 
   @override
@@ -342,11 +346,14 @@ class _S02State extends State<S02> with AuthForm {
       setState(() => error = 'Vui lòng nhập mật khẩu.');
       return;
     }
-    if (!supabaseReady) return goHome(context);
+    if (!supabaseReady) {
+      goHome(context);
+      return;
+    }
     run(() async {
       await signIn(_email.text, _password.text);
       toast('Đăng nhập thành công.');
-      if (mounted) goHome(context);
+      if (mounted) await goHome(context);
     });
   }
 
@@ -508,7 +515,7 @@ class _S03State extends State<S03> with AuthForm {
       // them home instead of walking them through resetting their own password.
       if (await hasCompletedSignUp()) {
         toast('Đăng nhập thành công.');
-        if (mounted) goHome(context);
+        if (mounted) await goHome(context);
         return;
       }
       toast('Xác thực email thành công.');

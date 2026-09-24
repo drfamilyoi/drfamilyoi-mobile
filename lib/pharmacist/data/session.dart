@@ -1,6 +1,7 @@
-// DFOI-24 · Đăng nhập dược sĩ.
+// DFOI-24 · Phiên dược sĩ.
 //
-// Supabase Auth xác thực danh tính và cấp JWT. Trạng thái dược sĩ
+// Supabase Auth xác thực danh tính và cấp JWT — ở S02, cổng đăng nhập chung
+// của cả app; chế độ dược sĩ không có màn đăng nhập riêng. Trạng thái dược sĩ
 // (Chờ duyệt / Đã duyệt / Tạm ngưng) là chuyện của tầng ứng dụng mà Supabase
 // Auth không biết gì — nó được phân giải ở đây từ `pharmacist_applications` và
 // `pharmacist_profiles`, đúng vai trò mà DFOI-169 mô tả cho Spring Boot.
@@ -35,9 +36,15 @@ extension PharmStageX on PharmStage {
   bool get canConsult => this == PharmStage.approved;
   bool get isSignedIn => this != PharmStage.guest;
 
-  /// Route mà `p01` đẩy tới sau khi phân giải phiên.
+  /// `users.role = PHARMACIST`. Tạm ngưng vẫn là dược sĩ — chỉ phần tư vấn bị
+  /// khoá (BR-12) — nên cũng vào thẳng chế độ dược sĩ khi đăng nhập.
+  bool get isPharmacist =>
+      this == PharmStage.approved || this == PharmStage.suspended;
+
+  /// Màn đầu tiên khi mở chế độ dược sĩ ở trạng thái này. Khách chỉ vào được
+  /// wizard đăng ký; đăng nhập là việc của S02.
   String get landingRoute => switch (this) {
-        PharmStage.guest => 'p02',
+        PharmStage.guest => 'p50',
         PharmStage.user => 'p03',
         PharmStage.pending => 'p05',
         PharmStage.rejected => 'p05',
@@ -99,33 +106,6 @@ final ValueNotifier<PharmSession> currentSession =
 
 class Auth {
   Auth._();
-
-  // -------------------------------------------------------------------------
-  // Đăng nhập (AC1–AC3)
-
-  /// Đăng nhập bằng email hoặc số điện thoại. Supabase Auth xác thực; phân giải
-  /// trạng thái dược sĩ là bước riêng sau đó, nên tài khoản Chờ duyệt / Tạm
-  /// ngưng vẫn đăng nhập thành công rồi mới bị chặn đúng chỗ (AC2, AC3).
-  static Future<PharmSession> signIn(
-      {String? email, String? phone, required String password}) async {
-    if (!Backend.ready) return _offline();
-    await guard(() => Backend.auth.signInWithPassword(
-        email: email, phone: phone, password: password));
-    return resolve();
-  }
-
-  /// UC-08 · Đăng nhập với Google — cùng luồng native của app người dùng, nên
-  /// trả về khi phiên đã mở thật (luồng OAuth qua trình duyệt cũ trả về ngay,
-  /// trước deep link, và p02 không bao giờ điều hướng được).
-  ///
-  /// `null` khi người dùng đóng bảng chọn tài khoản. [PharmStage.user] kèm
-  /// `!auth.hasCompletedSignUp()` nghĩa là tài khoản Google mới: nó phải đi
-  /// tiếp p51 → p41 như luồng email, xem `_P02State._signInWithGoogle`.
-  static Future<PharmSession?> signInWithGoogle() async {
-    if (!Backend.ready) return _offline();
-    if (!await guard(auth.signInWithGoogle)) return null;
-    return resolve();
-  }
 
   /// Đăng xuất. Google dùng chung một `google_sign_in` cho cả hai nửa app từ
   /// sau khi gộp, nên "cũng đăng xuất Google, kẻo lần 'Tiếp tục với Google' kế

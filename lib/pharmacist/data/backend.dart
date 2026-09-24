@@ -8,7 +8,7 @@
 //
 // `ready` sai nghĩa là chưa có `--dart-define=SUPABASE_URL/...`: prototype vẫn
 // chạy và mọi màn rơi về dữ liệu mẫu. Widget test dựa vào đúng điều đó — nó
-// dựng cả 49 route mà không có Supabase nào.
+// dựng mọi route mà không có Supabase nào.
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class Backend {

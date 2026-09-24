@@ -78,10 +78,9 @@ Hệ quả cần biết:
   (đó là lỗi cũ: tài khoản Google mới bỏ qua S46/S47). Cũng không dùng
   `users.full_name`: trigger 001 điền nó bằng phần trước `@`. Gõ email đã có tài
   khoản vào S05 là đăng nhập, S03 đẩy thẳng về S14 chứ không cho đặt lại mật khẩu.
-- Google đi cùng wizard: lần đầu đăng nhập Google (S02/S05, p02) nhảy vào S46 →
-  S47 (p51 → p41 bên dược sĩ), chỉ bỏ email/OTP/mật khẩu vì Google thay cho cả
-  ba. Splash S01 đăng xuất phiên nào chưa xong wizard, nếu không thì mở lại app
-  là vào thẳng S14.
+- Google đi cùng wizard: lần đầu đăng nhập Google (S02/S05) nhảy vào S46 →
+  S47, chỉ bỏ email/OTP/mật khẩu vì Google thay cho cả ba. Splash S01 đăng xuất
+  phiên nào chưa xong wizard, nếu không thì mở lại app là vào thẳng S14.
 - `signInWithOtp()` cần **cả hai** template "Confirm signup" và "Magic Link" có
   `{{ .Token }}` — GoTrue chọn cái nào là tuỳ email đã có trong `auth.users`
   chưa. Bỏ sót một cái thì đúng nửa số người dùng nhận link và S03 chờ mãi.
@@ -96,6 +95,33 @@ Chỗ nguy hiểm duy nhất là liên kết vào một email **chưa** verified
 trước bằng email người khác rồi chờ chủ thật đăng nhập Google là chiếm được tài
 khoản. Luồng OTP-trước đóng đúng lỗ đó. Giữ nguyên hai thứ: **Confirm email bật**
 trong dashboard, và không bao giờ tạo user bằng `signUp()` mà bỏ qua xác thực.
+
+## Hai chế độ, một cổng đăng nhập
+
+Cả app có **một** phiên Supabase. Dược sĩ là user có hồ sơ đã duyệt, không phải
+một kiểu đăng nhập khác, nên chỉ S02 là màn đăng nhập. p01/p02 của app dược sĩ
+cũ đã bỏ. Mọi thứ nối hai nửa app nằm trong `lib/mode_switch.dart`:
+
+- Chế độ dược sĩ là một route đè lên app người dùng (`enterPharmacistMode`).
+  Chưa có phiên thì chỉ vào được **p50**, tức wizard đăng ký dược sĩ riêng
+  (p50 → p38 → p39 → p51 → p41 → p03). Route khác sẽ bị đưa về S02.
+- **Tài khoản dược sĩ (đã duyệt hoặc tạm ngưng) luôn ở trong chế độ dược sĩ**,
+  cả lúc đăng nhập lẫn lúc mở lại app. Khi vào, app người dùng bên dưới bị gỡ
+  đi. p36 không có dòng chuyển chế độ, back ở màn đầu thì đóng app, và cách duy
+  nhất để thoát là đăng xuất. Hồ sơ vừa được duyệt ngay trong chế độ dược sĩ
+  (p05) cũng khoá luôn bằng `lockPharmacistMode()`. Người chưa được duyệt vẫn
+  lùi về app người dùng được.
+- "Đã có tài khoản? Đăng nhập" ở p50 về S02 và bật `pharmacistModePending`.
+  Mọi đường ra khỏi cửa đăng nhập (kể cả S01 khi còn phiên) phải đi qua
+  `goHome()`, không `goRoot('s14')` trống tay. `goHome()` phân giải trạng thái
+  trước khi điều hướng: dược sĩ vào thẳng p11/p49; ai đang có cờ hẹn thì vào
+  S14 rồi mở chế độ dược sĩ ở p03/p05; còn lại vào S14.
+- Mất phiên ở đâu cũng về S02: `listenForSignOut()` nghe `signedOut` ở gốc.
+  Nút đăng xuất gọi `signOutEverywhere()` và **không tự điều hướng**. Riêng
+  S01/S45 tự đăng xuất rồi tự đi tiếp, nên listener bỏ qua các route
+  `s01–s05, s45–s48`.
+- Thoát chế độ dược sĩ sau khi wizard p50 đã mở phiên: đăng ký xong thì app
+  người dùng về S14, bỏ dở thì đăng xuất.
 
 ## Gọi Supabase hay gọi BE server?
 

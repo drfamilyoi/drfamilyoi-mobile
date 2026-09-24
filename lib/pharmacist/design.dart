@@ -1286,7 +1286,9 @@ void goRoot(BuildContext context, String route) =>
 /// (p03, p05, p49, p50) thì đó là kẹt hẳn trong chế độ dược sĩ.
 ///
 /// Rơi xuống navigator gốc là đúng ngữ nghĩa: lùi khỏi màn đầu của chế độ dược
-/// sĩ chính là thoát chế độ dược sĩ.
+/// sĩ chính là thoát chế độ dược sĩ. Tài khoản dược sĩ bị khoá trong chế độ này
+/// (`lockPharmacistMode`), nên với họ Navigator gốc không còn gì để pop và nút
+/// này đứng yên — lối ra là đăng xuất.
 void back(BuildContext context) {
   final nested = Navigator.of(context);
   if (nested.canPop()) {

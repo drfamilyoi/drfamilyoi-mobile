@@ -7,7 +7,7 @@ import 'features/auth/timeout_client.dart';
 import 'features/auth/push_notification_service.dart';
 import 'mode_switch.dart';
 import 'pharmacist/data/backend.dart';
-import 'pharmacist/data/session.dart' show Auth, PharmStage;
+import 'pharmacist/data/session.dart' show Auth;
 import 'prototype/app.dart';
 
 Future<void> main() async {
@@ -55,34 +55,8 @@ Future<void> main() async {
     );
   }
 
-  // Vào thẳng chế độ dược sĩ chỉ khi cờ bật VÀ hồ sơ đã được duyệt. Cờ bật
-  // nhưng đang chờ duyệt, bị từ chối, bị tạm ngưng, hoặc chưa đăng nhập đều
-  // rơi về chế độ người dùng — dòng trong hồ sơ vẫn là đường vào, và không ai
-  // bị thả vào một màn bị khoá ngay khi mở app.
-  var openPharmacist = false;
-  if (auth.supabaseReady && await lastModeWasPharmacist()) {
-    try {
-      // Auth.resolve() đi qua guard(), tức là mất mạng thì nó NÉM. Ở trong
-      // main() một cú ném không bắt là app không mở được — mở app lúc offline
-      // hoá ra lại là đường crash. Hỏng ở đây chỉ nên rơi về chế độ người dùng.
-      final session = await Auth.resolve();
-      if (session.stage == PharmStage.approved) {
-        openPharmacist = true;
-      } else {
-        // Chỉ xoá cờ khi thật sự biết trạng thái là gì. Xoá ở nhánh lỗi thì
-        // một lần mở app lúc mất mạng sẽ quên luôn chế độ dược sĩ của người ta.
-        await rememberMode(pharmacist: false);
-      }
-    } catch (e) {
-      debugPrint('Không phân giải được phiên dược sĩ, mở chế độ người dùng ($e)');
-    }
-  }
-
-  // Đẩy chế độ dược sĩ LÊN TRÊN app người dùng chứ không thay nó: p36 phải còn
-  // thứ để pop khi người dùng chuyển về. Đặt cờ chứ không đẩy ngay — splash
-  // `s01` đẩy hộ sau khi nó đã dọn mình khỏi ngăn xếp; xem
-  // `pharmacistModePending`.
-  pharmacistModePending = openPharmacist;
-
+  // Tài khoản dược sĩ mở lại app là vào thẳng chế độ dược sĩ: splash S01
+  // gọi goHome(), goHome() phân giải trạng thái rồi quyết định — xem
+  // mode_switch.dart.
   runApp(const DrFamilyOiApp());
 }

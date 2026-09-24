@@ -1,5 +1,6 @@
 // An Dược Dược sĩ — route registry + app entry.
-// Screen ids match the handoff (`p01`–`p36`); `p37`+ come from the UC doc.
+// Screen ids match the handoff (`p03`–`p36`; p01/p02 splash + login were
+// dropped for S01/S02); `p37`+ come from the UC doc.
 // The widget test pumps every entry, so a route is dead the moment it stops
 // building.
 import 'package:flutter/material.dart';
@@ -20,8 +21,6 @@ import 'screens/screens_l.dart';
 
 final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
   // A — Registration & vetting (UC 02, 04, 05, 16)
-  'p01': (_) => const P01(),
-  'p02': (_) => const P02(),
   'p03': (_) => const P03(),
   'p04': (_) => const P04(),
   'p05': (_) => const P05(),
@@ -87,10 +86,9 @@ final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
 const _transparent = {'p13', 'p45'};
 
 class PharmacistApp extends StatelessWidget {
-  /// Chế độ dược sĩ mở thẳng vào đâu. Mặc định `p01` — màn splash tự phân giải
-  /// trạng thái rồi đẩy tiếp, đúng hành vi khi app dược sĩ còn chạy riêng.
-  /// Người dùng chuyển chế độ từ app chính thì đã biết trạng thái rồi, truyền
-  /// đích vào đây để khỏi nháy qua splash.
+  /// Chế độ dược sĩ mở thẳng vào đâu. Người gọi đã biết trạng thái hồ sơ
+  /// (`PharmStage.landingRoute`, `pharmacistEntryFor`), nên không còn splash
+  /// p01 tự phân giải như thời app dược sĩ chạy riêng.
   final String initialRoute;
 
   /// Khoá cho Navigator của MaterialApp lồng này. `mode_switch.dart` cần nó
@@ -98,7 +96,7 @@ class PharmacistApp extends StatelessWidget {
   /// lồng trước khi rơi xuống navigator gốc — xem `enterPharmacistMode`.
   final GlobalKey<NavigatorState>? navigatorKey;
   const PharmacistApp(
-      {super.key, this.initialRoute = 'p01', this.navigatorKey});
+      {super.key, this.initialRoute = 'p11', this.navigatorKey});
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
