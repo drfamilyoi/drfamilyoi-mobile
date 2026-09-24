@@ -23,8 +23,8 @@ String get _uid => _db.auth.currentUser!.id;
 bool get profileLive => supabaseReady && isSignedIn;
 
 /// Both tables in one round trip — PostgREST embeds the child rows through the
-/// health_profiles.user_id foreign key. The health record is null for anyone who
-/// signed up with Google, since that path never collects a birthday.
+/// health_profiles.user_id foreign key. The health record can be null for an
+/// account that signed in with Google before S46 was part of that path.
 Future<(UsersModel, HealthProfilesModel?)> loadProfile() async {
   final row = await _db
       .from('users')

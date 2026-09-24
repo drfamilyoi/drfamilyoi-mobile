@@ -72,10 +72,16 @@ Hệ quả cần biết:
 
 - Bỏ dở giữa chừng để lại một auth user chưa có mật khẩu. Quay lại S05 với cùng
   email sẽ nhận OTP mới và đi tiếp từ chỗ đó — Supabase trả về đúng user cũ.
-- Phân biệt "đã đăng ký xong" bằng `full_name` trong **metadata của auth user**
-  (`hasCompletedSignUp()`, `email_taken()` từ 012). Không dùng `users.full_name`:
-  trigger 001 điền nó bằng phần trước `@` nên luôn có giá trị. Gõ email đã có tài khoản vào S05 là đăng nhập, S03
-  đẩy thẳng về S14 chứ không cho đặt lại mật khẩu.
+- Phân biệt "đã đăng ký xong" bằng `terms_accepted_at` trong **metadata của auth
+  user** (`hasCompletedSignUp()`, `email_taken()` từ 016), chỉ `createAccount()`
+  ghi ở bước cuối. Không dùng `full_name`: Google điền nó ngay lần đăng nhập đầu
+  (đó là lỗi cũ: tài khoản Google mới bỏ qua S46/S47). Cũng không dùng
+  `users.full_name`: trigger 001 điền nó bằng phần trước `@`. Gõ email đã có tài
+  khoản vào S05 là đăng nhập, S03 đẩy thẳng về S14 chứ không cho đặt lại mật khẩu.
+- Google đi cùng wizard: lần đầu đăng nhập Google (S02/S05, p02) nhảy vào S46 →
+  S47 (p51 → p41 bên dược sĩ), chỉ bỏ email/OTP/mật khẩu vì Google thay cho cả
+  ba. Splash S01 đăng xuất phiên nào chưa xong wizard, nếu không thì mở lại app
+  là vào thẳng S14.
 - `signInWithOtp()` cần **cả hai** template "Confirm signup" và "Magic Link" có
   `{{ .Token }}` — GoTrue chọn cái nào là tuỳ email đã có trong `auth.users`
   chưa. Bỏ sót một cái thì đúng nửa số người dùng nhận link và S03 chờ mãi.
@@ -160,6 +166,8 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 012 | `email_taken()` đọc `full_name` từ metadata auth thay vì `users.full_name` (trigger 001 điền cột đó bằng phần trước `@`, nên nó không bao giờ rỗng). **Chưa chạy thì người bỏ dở wizard bị S05 báo "email đã tồn tại".** |
 | 013 | **Đã chạy 21/09/2026.** Gộp schema dược sĩ: 5 bảng mới, thay hẳn `pharmacist_applications` của 007 (bảng cũ đếm được 0 dòng trước khi drop), bucket `pharmacist-docs`. Kiểm tra sau khi chạy ra đủ 6 bảng có policy. Kèm `auto_approve_application()` **chỉ dành cho dev** |
 | 014 | **Chưa chạy** — gỡ tự duyệt. Điều kiện chặn trước khi phát hành |
+| 015 | Trả lại khoá ngoại `pharmacist_profiles.application_id` |
+| 016 | **Chưa chạy.** `email_taken()` đọc `terms_accepted_at` thay cho `full_name`, backfill cờ cho mọi tài khoản đã có mật khẩu. Chưa chạy thì người đăng ký email trước đây, lần đầu đăng nhập Google, bị bắt đi lại S46/S47 |
 
 Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
 cho chạy lại được, và ghi câu query kiểm tra ở cuối file.

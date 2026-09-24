@@ -114,13 +114,17 @@ class Auth {
     return resolve();
   }
 
-  /// UC-08 · Đăng nhập với Google qua OAuth của Supabase.
-  static Future<PharmSession> signInWithGoogle() async {
+  /// UC-08 · Đăng nhập với Google — cùng luồng native của app người dùng, nên
+  /// trả về khi phiên đã mở thật (luồng OAuth qua trình duyệt cũ trả về ngay,
+  /// trước deep link, và p02 không bao giờ điều hướng được).
+  ///
+  /// `null` khi người dùng đóng bảng chọn tài khoản. [PharmStage.user] kèm
+  /// `!auth.hasCompletedSignUp()` nghĩa là tài khoản Google mới: nó phải đi
+  /// tiếp p51 → p41 như luồng email, xem `_P02State._signInWithGoogle`.
+  static Future<PharmSession?> signInWithGoogle() async {
     if (!Backend.ready) return _offline();
-    await guard(() => Backend.auth.signInWithOAuth(OAuthProvider.google,
-        authScreenLaunchMode: LaunchMode.externalApplication));
-    // OAuth quay lại app qua deep link; `onAuthStateChange` sẽ gọi `resolve`.
-    return currentSession.value;
+    if (!await guard(auth.signInWithGoogle)) return null;
+    return resolve();
   }
 
   /// Đăng xuất. Google dùng chung một `google_sign_in` cho cả hai nửa app từ

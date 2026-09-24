@@ -4,6 +4,7 @@
 // được phân giải ở tầng ứng dụng (`data/session.dart`).
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import '../../features/auth/auth_service.dart' as auth;
 import '../data/backend.dart';
 import '../data/notifications.dart';
 import '../data/pharmacist_repo.dart';
@@ -185,9 +186,19 @@ class _P02State extends State<P02> {
     });
     try {
       final session = await Auth.signInWithGoogle();
+      if (session == null || !mounted) return;
+      // Lần đầu đăng nhập Google: email đã được Google chứng minh và Google
+      // thay cho mật khẩu, nên nhập wizard ở bước hồ sơ (p51 → p41) — đúng
+      // những bước luồng email đi sau p39 — thay vì nhảy thẳng vào p03.
+      if (auth.supabaseReady && !await auth.hasCompletedSignUp()) {
+        auth.draftFromGoogle();
+        pharmSignupFlow = true;
+        if (mounted) go(context, 'p51');
+        return;
+      }
       await Notifications.register();
       if (!mounted) return;
-      if (session.stage.isSignedIn) _route(session);
+      _route(session);
     } on PharmError catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {

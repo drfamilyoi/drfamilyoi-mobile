@@ -100,6 +100,23 @@ void main() {
     expect(signInWithGoogle(), throwsA(isA<AuthException>()));
   });
 
+  group('sign-up completion flag', () {
+    test('Google metadata alone is not a finished account', () {
+      // What GoTrue writes on a first Google sign-in. Reading full_name as the
+      // flag is what let Google skip S46/S47.
+      expect(
+        signUpCompleted({'full_name': 'Nguyễn Thị Lan', 'name': 'Lan', 'email_verified': true}),
+        isFalse,
+      );
+      expect(signUpCompleted(null), isFalse);
+      expect(signUpCompleted({'terms_accepted_at': ' '}), isFalse);
+    });
+
+    test('only the terms step marks it finished', () {
+      expect(signUpCompleted({'terms_accepted_at': '2026-09-24T03:00:00Z'}), isTrue);
+    });
+  });
+
   group('Google profile photo', () {
     const googlePhoto = 'https://lh3.googleusercontent.com/avatar';
 
