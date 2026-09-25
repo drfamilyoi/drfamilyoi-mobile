@@ -126,7 +126,7 @@ class _P38State extends State<P38> {
   String? _error;
 
   /// Email đang xác thực: luồng đăng ký dùng bản nháp dùng chung với app
-  /// người dùng, luồng quên mật khẩu dùng biến của riêng screens_k.
+  /// người dùng, luồng quên mật khẩu dùng biến của riêng account.dart.
   String get _email => pharmSignupFlow ? auth.signUpDraft.email : _resetEmail;
 
   Future<void> _verify() async {

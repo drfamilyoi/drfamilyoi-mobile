@@ -8,7 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:drfamilyoi_mobile_pharmacist/mode_switch.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/app.dart'
     show PharmacistApp;
-import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/screens_l.dart'
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/signup.dart'
     show P50;
 import 'package:drfamilyoi_mobile_pharmacist/prototype/app.dart';
 

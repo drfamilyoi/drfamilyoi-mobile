@@ -6,18 +6,18 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'design.dart';
-import 'screens/screens_a.dart';
-import 'screens/screens_b.dart';
-import 'screens/screens_c.dart';
-import 'screens/screens_d.dart';
-import 'screens/screens_e.dart';
-import 'screens/screens_f.dart';
-import 'screens/screens_g.dart';
-import 'screens/screens_h.dart';
-import 'screens/screens_i.dart';
-import 'screens/screens_j.dart';
-import 'screens/screens_k.dart';
-import 'screens/screens_l.dart';
+import 'screens/registration.dart';
+import 'screens/profile.dart';
+import 'screens/duty.dart';
+import 'screens/consult_requests.dart';
+import 'screens/consult_room.dart';
+import 'screens/consult_notes.dart';
+import 'screens/reviews.dart';
+import 'screens/earnings.dart';
+import 'screens/records_settings.dart';
+import 'screens/bookings.dart';
+import 'screens/account.dart';
+import 'screens/signup.dart';
 
 final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
   // A — Registration & vetting (UC 02, 04, 05, 16)

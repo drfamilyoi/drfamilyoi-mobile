@@ -277,7 +277,7 @@ Map<String, dynamic>? _firstRow(dynamic value) => switch (value) {
 /// thứ duy nhất phân biệt chúng.
 ///
 /// ponytail: một biến module cho một wizard đi thẳng, không rẽ nhánh — cùng
-/// kiểu với `_resetEmail` ở screens_k.dart. Đổi sang provider khi nào nó rẽ.
+/// kiểu với `_resetEmail` ở account.dart. Đổi sang provider khi nào nó rẽ.
 bool pharmSignupFlow = false;
 
 /// Dọn cờ về `false`. Trước đây chỉ ba lối ra khỏi wizard đăng ký tự dọn cờ
@@ -287,6 +287,6 @@ bool pharmSignupFlow = false;
 /// thật sẽ đọc nhầm `_email` từ `signUpDraft` và gọi nhầm `verifySignUpOtp()`
 /// thay vì `verifyResetCode()`, không bao giờ khớp mã (Defect A). Gọi hàm này
 /// ở hai điểm KHÔNG phụ thuộc lối ra trước đó: đầu `_P37State` (điểm vào của
-/// luồng quên-mật-khẩu, screens_k.dart) và đầu `enterPharmacistMode()`
+/// luồng quên-mật-khẩu, account.dart) và đầu `enterPharmacistMode()`
 /// (mode_switch.dart, điểm vào chung cho mọi lần mở chế độ dược sĩ).
 void clearPharmSignupFlow() => pharmSignupFlow = false;
