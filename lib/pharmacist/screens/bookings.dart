@@ -7,6 +7,7 @@ import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
 import '../data/picker.dart';
 import '../data/rules.dart';
+import '../data/session.dart';
 import '../design.dart';
 
 /// 44 · Thông tin nhận thanh toán — application step 3/4 (BR-14).
@@ -618,7 +619,7 @@ class P49Suspended extends StatelessWidget {
                     style: serif(23,
                         weight: FontWeight.w600, height: 1.08, color: T.onInk)),
                 const SizedBox(height: 6),
-                Text('Từ 20.08.2026 · do khiếu nại #R-118 đang xử lý',
+                Text(currentSession.value.reason ?? 'Admin chưa ghi lý do',
                     style: serif(12, color: T.onInk70)),
               ],
             ),
