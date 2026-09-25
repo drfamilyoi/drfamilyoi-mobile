@@ -15,13 +15,13 @@ import '../design.dart';
 ///
 /// Đây là chốt chặn BR-14: tên chủ tài khoản phải trùng tên trên CCHN, và
 /// kiểm tra đó chạy **trước** khi bất kỳ tệp nào được tải lên Storage.
-class P44 extends StatefulWidget {
-  const P44({super.key});
+class P44ApplicationPayout extends StatefulWidget {
+  const P44ApplicationPayout({super.key});
   @override
-  State<P44> createState() => _P44State();
+  State<P44ApplicationPayout> createState() => _P44ApplicationPayoutState();
 }
 
-class _P44State extends State<P44> {
+class _P44ApplicationPayoutState extends State<P44ApplicationPayout> {
   final _draft = ApplicationDraft.current;
   late final _bank = TextEditingController(text: _draft.bankName);
   late final _account = TextEditingController(text: _draft.accountNumber);
@@ -172,8 +172,8 @@ class _P44State extends State<P44> {
 
 /// 45 · Nhắc vào ca theo lịch — the scheduled-duty prompt (BR-60/61/62).
 /// The notification never flips the status by itself; only this button does.
-class P45 extends StatelessWidget {
-  const P45({super.key});
+class P45ScheduledDutyPrompt extends StatelessWidget {
+  const P45ScheduledDutyPrompt({super.key});
   @override
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: Colors.transparent,
@@ -257,8 +257,8 @@ class P45 extends StatelessWidget {
 
 /// 46 · Lịch hẹn — pending booking requests + confirmed appointments
 /// (UC 58, sorted by appointment time). Tab **Lịch hẹn**.
-class P46 extends StatelessWidget {
-  const P46({super.key});
+class P46Appointments extends StatelessWidget {
+  const P46Appointments({super.key});
 
   Widget _request(BuildContext context,
           {required String initials,
@@ -394,8 +394,8 @@ class P46 extends StatelessWidget {
 }
 
 /// 47 · Yêu cầu đặt lịch — accept or reject one request (UC 59, 60, BR-65).
-class P47 extends StatelessWidget {
-  const P47({super.key});
+class P47BookingRequest extends StatelessWidget {
+  const P47BookingRequest({super.key});
   @override
   Widget build(BuildContext context) => PScreen(
         top: PharmTopBar(
@@ -486,8 +486,8 @@ class P47 extends StatelessWidget {
 
 /// 48 · Lịch hẹn đã xác nhận — the confirmed appointment, cancellable
 /// before it starts (UC 63, BR-85 for the Gold-expiry auto-cancel).
-class P48 extends StatelessWidget {
-  const P48({super.key});
+class P48ConfirmedAppointment extends StatelessWidget {
+  const P48ConfirmedAppointment({super.key});
   @override
   Widget build(BuildContext context) => PScreen(
         top: PharmTopBar(
@@ -579,8 +579,8 @@ class P48 extends StatelessWidget {
 
 /// 49 · Tài khoản bị tạm ngưng — suspended pharmacist (BR-12).
 /// Non-consultation features stay open; consultations do not.
-class P49 extends StatelessWidget {
-  const P49({super.key});
+class P49Suspended extends StatelessWidget {
+  const P49Suspended({super.key});
 
   Widget _line(IconData icon, Color color, String text) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 7),

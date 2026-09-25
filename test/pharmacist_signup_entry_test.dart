@@ -9,7 +9,7 @@ import 'package:drfamilyoi_mobile_pharmacist/mode_switch.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/app.dart'
     show PharmacistApp;
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/signup.dart'
-    show P50;
+    show P50SignupEmail;
 import 'package:drfamilyoi_mobile_pharmacist/prototype/app.dart';
 
 Widget _app() => MaterialApp(
@@ -47,7 +47,7 @@ void main() {
     await _tap(tester, find.text('Hoặc đăng ký làm dược sĩ?', findRichText: true));
 
     expect(find.byType(PharmacistApp), findsOneWidget);
-    expect(find.byType(P50), findsOneWidget);
+    expect(find.byType(P50SignupEmail), findsOneWidget);
   });
 
   testWidgets('"Đã có tài khoản? Đăng nhập" ở p50 về S02, hẹn mở lại chế độ dược sĩ',

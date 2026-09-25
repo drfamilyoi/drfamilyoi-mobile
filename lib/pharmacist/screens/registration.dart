@@ -14,13 +14,13 @@ import '../data/session.dart';
 import '../design.dart';
 
 /// 03 · Thông tin hành nghề — pharmacist application step 1/4 (UC 16).
-class P03 extends StatefulWidget {
-  const P03({super.key});
+class P03ApplicationInfo extends StatefulWidget {
+  const P03ApplicationInfo({super.key});
   @override
-  State<P03> createState() => _P03State();
+  State<P03ApplicationInfo> createState() => _P03ApplicationInfoState();
 }
 
-class _P03State extends State<P03> {
+class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
   final _draft = ApplicationDraft.current;
   late final _name = TextEditingController(text: _draft.certificateName);
   late final _licence = TextEditingController(text: _draft.licenceNumber);
@@ -132,13 +132,13 @@ class _P03State extends State<P03> {
 /// 04 · Tải bằng cấp & giấy tờ — step 2/4 (Supabase Storage, private bucket).
 /// Tệp chỉ nằm trong bộ nhớ tới lúc nộp: BR-14 phải chặn được hồ sơ sai tên
 /// **trước khi** bất kỳ byte nào chạm Storage.
-class P04 extends StatefulWidget {
-  const P04({super.key});
+class P04DocumentUpload extends StatefulWidget {
+  const P04DocumentUpload({super.key});
   @override
-  State<P04> createState() => _P04State();
+  State<P04DocumentUpload> createState() => _P04DocumentUploadState();
 }
 
-class _P04State extends State<P04> {
+class _P04DocumentUploadState extends State<P04DocumentUpload> {
   final _draft = ApplicationDraft.current;
 
   Future<void> _pickOne(void Function(PickedDoc) assign, String title) async {
@@ -316,13 +316,13 @@ class _P04State extends State<P04> {
 /// 05 · Chờ thẩm định — pending review, step 4/4 (BR-14).
 /// Admin verifies credentials AND payout information before granting the
 /// Pharmacist actor; until then the account stays a plain User.
-class P05 extends StatefulWidget {
-  const P05({super.key});
+class P05PendingReview extends StatefulWidget {
+  const P05PendingReview({super.key});
   @override
-  State<P05> createState() => _P05State();
+  State<P05PendingReview> createState() => _P05PendingReviewState();
 }
 
-class _P05State extends State<P05> {
+class _P05PendingReviewState extends State<P05PendingReview> {
   ApplicationStatus _status = ApplicationStatus.sample;
   bool _busy = false;
 
@@ -477,8 +477,8 @@ class _P05State extends State<P05> {
 }
 
 /// 06 · Đã xác thực hành nghề — approved.
-class P06 extends StatelessWidget {
-  const P06({super.key});
+class P06Approved extends StatelessWidget {
+  const P06Approved({super.key});
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
         valueListenable: currentSession,

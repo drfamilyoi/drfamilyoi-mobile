@@ -17,13 +17,13 @@ import '../data/session.dart';
 import '../design.dart';
 
 /// 50 · Email hành nghề — bước 1/5 của đăng ký dược sĩ.
-class P50 extends StatefulWidget {
-  const P50({super.key});
+class P50SignupEmail extends StatefulWidget {
+  const P50SignupEmail({super.key});
   @override
-  State<P50> createState() => _P50State();
+  State<P50SignupEmail> createState() => _P50SignupEmailState();
 }
 
-class _P50State extends State<P50> {
+class _P50SignupEmailState extends State<P50SignupEmail> {
   final _email = TextEditingController(text: auth.signUpDraft.email);
   bool _busy = false;
   String? _error;
@@ -123,13 +123,13 @@ class _P50State extends State<P50> {
 
 /// 51 · Hồ sơ cá nhân — bước 4/5. Tên thật, để đối chiếu với tên trên CCHN
 /// ở bước nộp hồ sơ (BR-14).
-class P51 extends StatefulWidget {
-  const P51({super.key});
+class P51SignupProfile extends StatefulWidget {
+  const P51SignupProfile({super.key});
   @override
-  State<P51> createState() => _P51State();
+  State<P51SignupProfile> createState() => _P51SignupProfileState();
 }
 
-class _P51State extends State<P51> {
+class _P51SignupProfileState extends State<P51SignupProfile> {
   final _name = TextEditingController(text: auth.signUpDraft.fullName);
   final _dob = TextEditingController();
   DateTime? _birthday;

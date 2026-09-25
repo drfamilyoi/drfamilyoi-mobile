@@ -10,13 +10,13 @@ import '../design.dart';
 /// 15 · Yêu cầu tư vấn tức thì · 18 giây — accept or reject (UC 64).
 /// The countdown is real: it decrements once a second, pulses at 5s, and on
 /// expiry the offer forwards to the next pharmacist (back to the console).
-class P15 extends StatefulWidget {
-  const P15({super.key});
+class P15ConsultRequest extends StatefulWidget {
+  const P15ConsultRequest({super.key});
   @override
-  State<P15> createState() => _P15State();
+  State<P15ConsultRequest> createState() => _P15ConsultRequestState();
 }
 
-class _P15State extends State<P15> {
+class _P15ConsultRequestState extends State<P15ConsultRequest> {
   static const _total = 18;
   int _left = _total;
   Timer? _t;
@@ -185,8 +185,8 @@ class _P15State extends State<P15> {
 }
 
 /// 16 · Từ chối yêu cầu — reject reasons (UC 64).
-class P16 extends StatelessWidget {
-  const P16({super.key});
+class P16RejectReasons extends StatelessWidget {
+  const P16RejectReasons({super.key});
 
   Widget _reason(BuildContext context, IconData icon, String label,
           {bool first = false, bool alert = false}) =>
@@ -273,8 +273,8 @@ class P16 extends StatelessWidget {
 /// 17 · Hàng đợi gọi — Users waiting for an instant voice/video consultation,
 /// in queue order (UC 66). Text sessions are listed separately, never queued.
 /// Tab **Hàng đợi**.
-class P17 extends StatelessWidget {
-  const P17({super.key});
+class P17CallQueue extends StatelessWidget {
+  const P17CallQueue({super.key});
 
   Widget _case(BuildContext context,
           {required String initials,
@@ -424,8 +424,8 @@ class P17 extends StatelessWidget {
 }
 
 /// 18 · Đang kết nối bệnh nhân — the session opening (UC 70).
-class P18 extends StatelessWidget {
-  const P18({super.key});
+class P18Connecting extends StatelessWidget {
+  const P18Connecting({super.key});
 
   Widget _step(IconData icon, Color iconColor, String label, Color labelColor) =>
       Padding(

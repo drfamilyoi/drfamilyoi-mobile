@@ -5,8 +5,8 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../design.dart';
 
 /// 11 · Trang chủ · trong ca — duty console, On Duty. Tab **Ca trực**.
-class P11 extends StatelessWidget {
-  const P11({super.key});
+class P11OnDuty extends StatelessWidget {
+  const P11OnDuty({super.key});
 
   // ponytail: Expanded — the three stats share the row width like the CSS flex row.
   Widget _inlineStat(String label, Widget value) => Expanded(
@@ -249,8 +249,8 @@ class _Todo extends StatelessWidget {
 }
 
 /// 12 · Trang chủ · ngoài ca — Off Duty (BR-59, red).
-class P12 extends StatelessWidget {
-  const P12({super.key});
+class P12OffDuty extends StatelessWidget {
+  const P12OffDuty({super.key});
   @override
   Widget build(BuildContext context) => PScreen(
         bottom: const PharmTabBar(active: 'p11'),
@@ -341,8 +341,8 @@ class P12 extends StatelessWidget {
 
 /// 13 · Trạng thái trực — the single manual On Duty / Off Duty toggle
 /// (UC 55, BR-59). Bottom sheet.
-class P13 extends StatelessWidget {
-  const P13({super.key});
+class P13DutyToggle extends StatelessWidget {
+  const P13DutyToggle({super.key});
 
   Widget _option(BuildContext context,
           {required IconData icon,
@@ -493,8 +493,8 @@ class P13 extends StatelessWidget {
 
 /// 14 · Thống kê của tôi — pharmacist dashboard analytics (UC 79):
 /// consultation counts, payable call minutes, earnings and average rating.
-class P14 extends StatelessWidget {
-  const P14({super.key});
+class P14Stats extends StatelessWidget {
+  const P14Stats({super.key});
   @override
   Widget build(BuildContext context) => PScreen(
         bottom: const PharmTabBar(active: 'p11'),

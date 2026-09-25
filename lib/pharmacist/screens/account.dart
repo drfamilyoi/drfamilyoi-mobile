@@ -22,13 +22,13 @@ import '../design.dart';
 String _resetEmail = '';
 
 /// 37 · Quên mật khẩu — request a reset code (UC 07).
-class P37 extends StatefulWidget {
-  const P37({super.key});
+class P37ForgotPassword extends StatefulWidget {
+  const P37ForgotPassword({super.key});
   @override
-  State<P37> createState() => _P37State();
+  State<P37ForgotPassword> createState() => _P37ForgotPasswordState();
 }
 
-class _P37State extends State<P37> {
+class _P37ForgotPasswordState extends State<P37ForgotPassword> {
   final _email = TextEditingController(text: _resetEmail);
   bool _busy = false;
   String? _error;
@@ -114,13 +114,13 @@ class _P37State extends State<P37> {
 }
 
 /// 38 · Xác thực OTP — shared verify step for register & reset (UC 04).
-class P38 extends StatefulWidget {
-  const P38({super.key});
+class P38Otp extends StatefulWidget {
+  const P38Otp({super.key});
   @override
-  State<P38> createState() => _P38State();
+  State<P38Otp> createState() => _P38OtpState();
 }
 
-class _P38State extends State<P38> {
+class _P38OtpState extends State<P38Otp> {
   String _code = '';
   bool _busy = false;
   String? _error;
@@ -221,13 +221,13 @@ class _P38State extends State<P38> {
 }
 
 /// 39 · Đặt mật khẩu mới — after OTP (UC 07, BR-06).
-class P39 extends StatefulWidget {
-  const P39({super.key});
+class P39NewPassword extends StatefulWidget {
+  const P39NewPassword({super.key});
   @override
-  State<P39> createState() => _P39State();
+  State<P39NewPassword> createState() => _P39NewPasswordState();
 }
 
-class _P39State extends State<P39> {
+class _P39NewPasswordState extends State<P39NewPassword> {
   final _password = TextEditingController();
   final _confirm = TextEditingController();
   bool _busy = false;
@@ -352,13 +352,13 @@ class _Rule extends StatelessWidget {
 
 /// 40 · Đổi mật khẩu — while signed in (UC 08).
 /// Xác thực lại mật khẩu hiện tại trước, để một máy bị bỏ quên không đổi được.
-class P40 extends StatefulWidget {
-  const P40({super.key});
+class P40ChangePassword extends StatefulWidget {
+  const P40ChangePassword({super.key});
   @override
-  State<P40> createState() => _P40State();
+  State<P40ChangePassword> createState() => _P40ChangePasswordState();
 }
 
-class _P40State extends State<P40> {
+class _P40ChangePasswordState extends State<P40ChangePassword> {
   final _current = TextEditingController();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
@@ -458,16 +458,16 @@ class _P40State extends State<P40> {
 ///
 /// Hai vai: bước 5/5 của wizard đăng ký (tạo tài khoản rồi đi tiếp sang hồ sơ
 /// hành nghề), và một màn đọc lại mở từ p36. `pharmSignupFlow` phân biệt.
-class P41 extends StatefulWidget {
-  const P41({super.key});
+class P41Terms extends StatefulWidget {
+  const P41Terms({super.key});
 
   static const version = 'v2.1';
 
   @override
-  State<P41> createState() => _P41State();
+  State<P41Terms> createState() => _P41TermsState();
 }
 
-class _P41State extends State<P41> {
+class _P41TermsState extends State<P41Terms> {
   bool _busy = false;
   String? _error;
 
@@ -519,7 +519,7 @@ class _P41State extends State<P41> {
     try {
       await Auth.resolve();
     } catch (e) {
-      debugPrint('P41: Auth.resolve() lỗi sau khi tạo tài khoản xong, bỏ qua ($e)');
+      debugPrint('P41Terms: Auth.resolve() lỗi sau khi tạo tài khoản xong, bỏ qua ($e)');
     }
 
     if (!mounted) return;
@@ -536,12 +536,12 @@ class _P41State extends State<P41> {
           title: 'Điều khoản & quyền riêng tư',
           back: true,
           onBack: () => back(context),
-          trailing: P41.version,
+          trailing: P41Terms.version,
         ),
         bottom: const HomePill(),
         body: gap(15, [
           body(
-              'Bản ${P41.version} là bản đang có hiệu lực. Bản mới có hiệu lực sau 30 ngày kể từ khi thông báo.'),
+              'Bản ${P41Terms.version} là bản đang có hiệu lực. Bản mới có hiệu lực sau 30 ngày kể từ khi thông báo.'),
           Column(
             children: [
               const SectionHead('Bạn đồng ý những gì'),
@@ -616,13 +616,13 @@ class _Clause extends StatelessWidget {
 
 /// 42 · Dữ liệu & tài khoản — unlink Google, data export, account deletion
 /// (UC 12, 11, 10 — BR-09 keeps a reversible waiting period).
-class P42 extends StatefulWidget {
-  const P42({super.key});
+class P42DataAccount extends StatefulWidget {
+  const P42DataAccount({super.key});
   @override
-  State<P42> createState() => _P42State();
+  State<P42DataAccount> createState() => _P42DataAccountState();
 }
 
-class _P42State extends State<P42> {
+class _P42DataAccountState extends State<P42DataAccount> {
   List<UserIdentity> _identities = const [];
   List<AccountRequest> _requests = const [];
   bool _busy = false;
@@ -850,13 +850,13 @@ class _P42State extends State<P42> {
 }
 
 /// 43 · Khiếu nại & hỗ trợ — submit and track complaints (UC 50).
-class P43 extends StatefulWidget {
-  const P43({super.key});
+class P43Complaints extends StatefulWidget {
+  const P43Complaints({super.key});
   @override
-  State<P43> createState() => _P43State();
+  State<P43Complaints> createState() => _P43ComplaintsState();
 }
 
-class _P43State extends State<P43> {
+class _P43ComplaintsState extends State<P43Complaints> {
   static const _topics = [
     'Thanh toán',
     'Lịch hẹn',

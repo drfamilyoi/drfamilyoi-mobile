@@ -229,6 +229,7 @@ Hai thứ dễ mất việc người khác:
 ```
 lib/prototype/   55 màn tap-through, bám theo danh sách 100 use case
 lib/features/    phần đã nối thật (auth, profile)
+lib/pharmacist/  chế độ dược sĩ; screens/ chia file theo chức năng (duty, bookings…)
 lib/data/models/ model sinh từ schema
 migrations/      SQL, chạy tay trong Supabase
 docs/            backend-boundary.md — bảng phân chia từng bảng
@@ -236,3 +237,6 @@ docs/            backend-boundary.md — bảng phân chia từng bảng
 
 Màn prototype đặt tên theo số (S07, S28, S54…) và use case (UC-15, UC-43…). Nối
 một màn vào dữ liệu thật thì giữ nguyên số đó để còn tra ngược.
+
+Bên dược sĩ, class là **số + chức năng** (`P11OnDuty`, `P36Settings`), route key
+vẫn chỉ là số (`'p11'`). Màn mới đặt theo đúng kiểu đó; đừng bỏ số.

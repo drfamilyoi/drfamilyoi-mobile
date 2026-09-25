@@ -5,8 +5,8 @@ import '../design.dart';
 
 /// 19 · Phòng tư vấn · chat — text consultation and file sharing
 /// (UC 68, 69). BR-68: text generates no payout and never enters the call queue.
-class P19 extends StatelessWidget {
-  const P19({super.key});
+class P19Chat extends StatelessWidget {
+  const P19Chat({super.key});
 
   Widget _tab(BuildContext context, String label, String to, {bool sides = false}) =>
       Expanded(
@@ -290,8 +290,8 @@ class _Dot extends StatelessWidget {
 
 /// 20 · EMR · hồ sơ bệnh nhân — read-only, scoped to the active session only
 /// (UC 71, BR-34: access is revoked when the session ends).
-class P20 extends StatelessWidget {
-  const P20({super.key});
+class P20PatientRecord extends StatelessWidget {
+  const P20PatientRecord({super.key});
   @override
   Widget build(BuildContext context) => PScreen(
         top: PharmTopBar(
@@ -420,8 +420,8 @@ class P20 extends StatelessWidget {
 }
 
 /// 21 · Thuốc đang dùng — current meds + interaction summary.
-class P21 extends StatelessWidget {
-  const P21({super.key});
+class P21CurrentMeds extends StatelessWidget {
+  const P21CurrentMeds({super.key});
 
   Widget _med(String name, Widget badge, String regimen,
           {String? note, Color noteColor = T.n700, bool isNew = false, bool first = false}) =>
@@ -561,8 +561,8 @@ class P21 extends StatelessWidget {
 
 /// 22 · Gọi video — voice/video consultation (UC 70). The connected duration
 /// shown here is what BR-76 turns into payable whole minutes.
-class P22 extends StatelessWidget {
-  const P22({super.key});
+class P22VideoCall extends StatelessWidget {
+  const P22VideoCall({super.key});
 
   Widget _ctl(IconData icon, {VoidCallback? onTap, bool end = false}) =>
       GestureDetector(
@@ -736,8 +736,8 @@ class P22 extends StatelessWidget {
 }
 
 /// 23 · Tra dược thư trong ca — in-call monograph lookup (UC 47).
-class P23 extends StatelessWidget {
-  const P23({super.key});
+class P23InCallDrugLookup extends StatelessWidget {
+  const P23InCallDrugLookup({super.key});
   @override
   Widget build(BuildContext context) => PScreen(
         top: PharmTopBar(

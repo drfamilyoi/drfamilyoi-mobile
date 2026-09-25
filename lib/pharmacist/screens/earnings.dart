@@ -6,8 +6,8 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../design.dart';
 
 /// 29 · Thu nhập & thanh toán — earnings and payout status (UC 78). Tab **Thu nhập**.
-class P29 extends StatelessWidget {
-  const P29({super.key});
+class P29Earnings extends StatelessWidget {
+  const P29Earnings({super.key});
 
   Widget _headStat(String label, String value, {Color color = T.onInk}) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -129,8 +129,8 @@ class P29 extends StatelessWidget {
 }
 
 /// 30 · Lịch sử thanh toán — payout periods (UC 90, BR-80).
-class P30 extends StatelessWidget {
-  const P30({super.key});
+class P30PayoutHistory extends StatelessWidget {
+  const P30PayoutHistory({super.key});
 
   Widget _period(BuildContext context, String period, String minutes, String amount,
           String status, String paid,
@@ -228,8 +228,8 @@ class P30 extends StatelessWidget {
 }
 
 /// 31 · Chi tiết cuộc gọi tính công — one payable call record (BR-81).
-class P31 extends StatelessWidget {
-  const P31({super.key});
+class P31CallRecord extends StatelessWidget {
+  const P31CallRecord({super.key});
   @override
   Widget build(BuildContext context) => PScreen(
         top: PharmTopBar(

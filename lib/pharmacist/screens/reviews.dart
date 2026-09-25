@@ -6,8 +6,8 @@ import '../design.dart';
 
 /// 27 · Đánh giá & nhận xét — ratings left by Users, with the aggregate
 /// rating and review count (UC 76). Tab **Tôi**.
-class P27 extends StatelessWidget {
-  const P27({super.key});
+class P27Reviews extends StatelessWidget {
+  const P27Reviews({super.key});
 
   Widget _histo(String label, double fill, String count, {bool alert = false}) =>
       Padding(

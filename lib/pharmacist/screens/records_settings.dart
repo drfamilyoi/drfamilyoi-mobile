@@ -11,13 +11,13 @@ import '../design.dart';
 /// 32 · Thông tin nhận thanh toán — payout info (UC 19, BR-74).
 /// A change stays unverified and unused until Admin approves it: bản đã xác
 /// minh vẫn là bản dùng để trả tiền cho tới khi Admin duyệt bản mới.
-class P32 extends StatefulWidget {
-  const P32({super.key});
+class P32PayoutInfo extends StatefulWidget {
+  const P32PayoutInfo({super.key});
   @override
-  State<P32> createState() => _P32State();
+  State<P32PayoutInfo> createState() => _P32PayoutInfoState();
 }
 
-class _P32State extends State<P32> {
+class _P32PayoutInfoState extends State<P32PayoutInfo> {
   final _bank = TextEditingController();
   final _account = TextEditingController();
   final _holder = TextEditingController();
@@ -301,8 +301,8 @@ class _P32State extends State<P32> {
 }
 
 /// 33 · Chi tiết kỳ thanh toán — one payout period (UC 90, BR-80/81).
-class P33 extends StatelessWidget {
-  const P33({super.key});
+class P33PayoutPeriod extends StatelessWidget {
+  const P33PayoutPeriod({super.key});
 
   Widget _call(BuildContext context, String id, String who, String meta, String dur,
           String amount) =>
@@ -396,8 +396,8 @@ class P33 extends StatelessWidget {
 }
 
 /// 34 · Lịch sử tư vấn — completed sessions (UC 74, BR-70).
-class P34 extends StatelessWidget {
-  const P34({super.key});
+class P34ConsultHistory extends StatelessWidget {
+  const P34ConsultHistory({super.key});
 
   Widget _session(BuildContext context,
           {required String initials,
@@ -511,8 +511,8 @@ class P34 extends StatelessWidget {
 }
 
 /// 35 · Tra cứu dược thư — drug dictionary, outside a session (UC 47).
-class P35 extends StatelessWidget {
-  const P35({super.key});
+class P35DrugLookup extends StatelessWidget {
+  const P35DrugLookup({super.key});
 
   Widget _hit(BuildContext context, String name, String generic, String note,
           {bool first = false}) =>
@@ -608,8 +608,8 @@ class P35 extends StatelessWidget {
 }
 
 /// 36 · Cài đặt & thông báo — settings (UC 49, BR-54). Tab **Tôi**.
-class P36 extends StatelessWidget {
-  const P36({super.key});
+class P36Settings extends StatelessWidget {
+  const P36Settings({super.key});
   @override
   Widget build(BuildContext context) => PScreen(
         bottom: const PharmTabBar(active: 'p07'),

@@ -281,12 +281,12 @@ Map<String, dynamic>? _firstRow(dynamic value) => switch (value) {
 bool pharmSignupFlow = false;
 
 /// Dọn cờ về `false`. Trước đây chỉ ba lối ra khỏi wizard đăng ký tự dọn cờ
-/// (`P50.onBack`, link đăng nhập ở `P50`, và hai nhánh thành công/offline của
-/// `P41`) — bỏ dở wizard bằng đường nào khác (ví dụ thoát chế độ dược sĩ giữa
+/// (`P50SignupEmail.onBack`, link đăng nhập ở `P50SignupEmail`, và hai nhánh thành công/offline của
+/// `P41Terms`) — bỏ dở wizard bằng đường nào khác (ví dụ thoát chế độ dược sĩ giữa
 /// chừng) để cờ kẹt `true`. Lần sau `p38`/`p39` phục vụ luồng quên-mật-khẩu
 /// thật sẽ đọc nhầm `_email` từ `signUpDraft` và gọi nhầm `verifySignUpOtp()`
 /// thay vì `verifyResetCode()`, không bao giờ khớp mã (Defect A). Gọi hàm này
-/// ở hai điểm KHÔNG phụ thuộc lối ra trước đó: đầu `_P37State` (điểm vào của
+/// ở hai điểm KHÔNG phụ thuộc lối ra trước đó: đầu `_P37ForgotPasswordState` (điểm vào của
 /// luồng quên-mật-khẩu, account.dart) và đầu `enterPharmacistMode()`
 /// (mode_switch.dart, điểm vào chung cho mọi lần mở chế độ dược sĩ).
 void clearPharmSignupFlow() => pharmSignupFlow = false;

@@ -147,7 +147,7 @@ Future<void> enterPharmacistMode(BuildContext context,
   // Mỗi lần vào chế độ dược sĩ là một khởi đầu sạch, bất kể lần trước thoát ra
   // bằng đường nào. Không dọn ở đây, một `pharmSignupFlow` còn kẹt `true` từ
   // một wizard đăng ký dược sĩ bỏ dở ở lần trước sẽ hỏng luồng quên-mật-khẩu
-  // thật ở lần vào này (Defect A) — `_P37State.initState()` cũng dọn cờ, nhưng
+  // thật ở lần vào này (Defect A) — `_P37ForgotPasswordState.initState()` cũng dọn cờ, nhưng
   // đây là lối vào chung cho MỌI route, không riêng p37.
   clearPharmSignupFlow();
   // Khoá riêng cho lần mở này, không phải hằng số cấp module.

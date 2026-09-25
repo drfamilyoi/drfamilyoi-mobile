@@ -11,13 +11,13 @@ import '../data/session.dart';
 import '../design.dart';
 
 /// 07 · Hồ sơ dược sĩ — professional profile (UC 17, 18). Tab **Tôi**.
-class P07 extends StatefulWidget {
-  const P07({super.key});
+class P07Profile extends StatefulWidget {
+  const P07Profile({super.key});
   @override
-  State<P07> createState() => _P07State();
+  State<P07Profile> createState() => _P07ProfileState();
 }
 
-class _P07State extends State<P07> {
+class _P07ProfileState extends State<P07Profile> {
   late Future<PharmProfile> _profile;
 
   @override
@@ -153,13 +153,13 @@ class _P07State extends State<P07> {
 /// BR-72: Gold covers consultations, so there is no per-session fee to set.
 /// Tên và số CCHN đến từ giấy tờ đã thẩm định nên khoá cứng — chỉ phần mô tả,
 /// chuyên môn hiển thị và ngôn ngữ là sửa được.
-class P08 extends StatefulWidget {
-  const P08({super.key});
+class P08PublicProfile extends StatefulWidget {
+  const P08PublicProfile({super.key});
   @override
-  State<P08> createState() => _P08State();
+  State<P08PublicProfile> createState() => _P08PublicProfileState();
 }
 
-class _P08State extends State<P08> {
+class _P08PublicProfileState extends State<P08PublicProfile> {
   final _bio = TextEditingController();
   final _languages = TextEditingController();
   PharmProfile _profile = PharmProfile.sample;
@@ -344,13 +344,13 @@ class _P08State extends State<P08> {
 }
 
 /// 09 · Chứng chỉ & giấy phép — credentials (Supabase Storage).
-class P09 extends StatefulWidget {
-  const P09({super.key});
+class P09Credentials extends StatefulWidget {
+  const P09Credentials({super.key});
   @override
-  State<P09> createState() => _P09State();
+  State<P09Credentials> createState() => _P09CredentialsState();
 }
 
-class _P09State extends State<P09> {
+class _P09CredentialsState extends State<P09Credentials> {
   late Future<List<Credential>> _credentials;
   bool _busy = false;
 
@@ -522,13 +522,13 @@ class _P09State extends State<P09> {
 
 /// 10 · Khung giờ nhận đặt lịch — daily consultation periods (UC 54).
 /// BR-58: these periods are what produce bookable future slots.
-class P10 extends StatefulWidget {
-  const P10({super.key});
+class P10Availability extends StatefulWidget {
+  const P10Availability({super.key});
   @override
-  State<P10> createState() => _P10State();
+  State<P10Availability> createState() => _P10AvailabilityState();
 }
 
-class _P10State extends State<P10> {
+class _P10AvailabilityState extends State<P10Availability> {
   static const _labels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
   List<Period> _periods = [];

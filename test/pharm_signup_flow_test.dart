@@ -1,9 +1,9 @@
 // Defect A · `pharmSignupFlow` phải không bao giờ kẹt `true` khi luồng
 // quên-mật-khẩu (p37 → p38 → p39) có thể chạy sau đó. `clearPharmSignupFlow()`
 // là seam duy nhất cả hai điểm vào không phụ thuộc lối ra trước đó gọi tới:
-// `_P37State.initState()` (account.dart) và `enterPharmacistMode()`
+// `_P37ForgotPasswordState.initState()` (account.dart) và `enterPharmacistMode()`
 // (mode_switch.dart). Test này chứng minh chính hàm đó dọn cờ đúng, mà không
-// cần dựng widget P37 hay cả `PharmacistApp`.
+// cần dựng widget P37ForgotPassword hay cả `PharmacistApp`.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/session.dart';
 

@@ -4,13 +4,13 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../design.dart';
 
 /// 24 · Ghi chú SOAP — the legal record. Signing is gated on the checkbox.
-class P24 extends StatefulWidget {
-  const P24({super.key});
+class P24SoapNote extends StatefulWidget {
+  const P24SoapNote({super.key});
   @override
-  State<P24> createState() => _P24State();
+  State<P24SoapNote> createState() => _P24SoapNoteState();
 }
 
-class _P24State extends State<P24> {
+class _P24SoapNoteState extends State<P24SoapNote> {
   bool _signed = false;
 
   Widget _soap(String letter, String caption, String text, {bool emphasis = false}) =>
@@ -130,8 +130,8 @@ class _P24State extends State<P24> {
 }
 
 /// 25 · Lời khuyên gửi bệnh nhân — the patient-facing advice document.
-class P25 extends StatelessWidget {
-  const P25({super.key});
+class P25PatientAdvice extends StatelessWidget {
+  const P25PatientAdvice({super.key});
 
   Widget _item(String num, List<InlineSpan> spans,
           {bool escalation = false, bool last = false}) =>
@@ -291,8 +291,8 @@ class P25 extends StatelessWidget {
 
 /// 26 · Kết thúc phiên — session Completed (UC 73) and the payable-minute
 /// record it produces (BR-76, BR-81).
-class P26 extends StatelessWidget {
-  const P26({super.key});
+class P26SessionEnd extends StatelessWidget {
+  const P26SessionEnd({super.key});
   @override
   Widget build(BuildContext context) => PScreen(
         top: const PharmTopBar(
