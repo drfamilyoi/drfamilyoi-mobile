@@ -248,12 +248,22 @@ class PharmacistRepo {
   }
 
   static Future<void> saveProfile(
-      {String? bio, List<String>? specialties, List<String>? languages}) async {
+      {String? bio,
+      List<String>? specialties,
+      List<String>? languages,
+      String? workplace,
+      int? yearsExperience}) async {
+    // Cùng biên với BE (/pharmacist/apply cũ): 0–80 năm.
+    if (yearsExperience != null && (yearsExperience < 0 || yearsExperience > 80)) {
+      throw const PharmError('Số năm kinh nghiệm phải từ 0 đến 80.');
+    }
     if (!Backend.ready || Backend.uid == null) return;
     await guard(() => Backend.db.from('pharmacist_profiles').update({
           if (bio != null) 'bio': bio.trim(),
           'specialties': ?specialties,
           'languages': ?languages,
+          if (workplace != null) 'workplace': workplace.trim(),
+          'years_experience': ?yearsExperience,
         }).eq('user_id', Backend.uid!));
   }
 

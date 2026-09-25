@@ -162,6 +162,8 @@ class P08PublicProfile extends StatefulWidget {
 class _P08PublicProfileState extends State<P08PublicProfile> {
   final _bio = TextEditingController();
   final _languages = TextEditingController();
+  final _workplace = TextEditingController();
+  final _years = TextEditingController();
   PharmProfile _profile = PharmProfile.sample;
   List<String> _specialties = [];
   bool _loading = true;
@@ -188,6 +190,8 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
   void dispose() {
     _bio.dispose();
     _languages.dispose();
+    _workplace.dispose();
+    _years.dispose();
     super.dispose();
   }
 
@@ -199,6 +203,8 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
         _profile = p;
         _bio.text = p.bio;
         _languages.text = p.languages.join(' · ');
+        _workplace.text = p.workplace;
+        _years.text = p.yearsExperience == 0 ? '' : '${p.yearsExperience}';
         _specialties = [...p.specialties];
         _loading = false;
       });
@@ -217,6 +223,7 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
       _error = null;
     });
     try {
+      final years = _years.text.trim();
       await PharmacistRepo.saveProfile(
         bio: _bio.text,
         specialties: _specialties,
@@ -225,6 +232,8 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
             .map((s) => s.trim())
             .where((s) => s.isNotEmpty)
             .toList(),
+        workplace: _workplace.text,
+        yearsExperience: years.isEmpty ? null : int.tryParse(years) ?? -1,
       );
       if (!mounted) return;
       notify(context, 'Đã lưu hồ sơ công khai.');
@@ -291,6 +300,12 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
               maxLines: 4,
               size: 14.5,
               height: 1.5),
+          Field.input('Nơi làm việc',
+              controller: _workplace, hint: 'Nhà thuốc · quận'),
+          Field.input('Số năm kinh nghiệm',
+              controller: _years,
+              hint: '0',
+              keyboardType: TextInputType.number),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

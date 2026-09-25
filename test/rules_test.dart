@@ -235,4 +235,18 @@ void main() {
   test('số tài khoản chỉ lộ 4 số cuối', () {
     expect(PayoutAccount.sampleVerified.masked, '••••1274');
   });
+
+  group('DFOI-25 AC2 · số năm kinh nghiệm', () {
+    test('chặn số âm và số vô lý trước khi ghi', () async {
+      for (final bad in [-1, 81]) {
+        await expectLater(PharmacistRepo.saveProfile(yearsExperience: bad),
+            throwsA(isA<PharmError>()), reason: '$bad');
+      }
+    });
+
+    test('0 và 80 hợp lệ', () async {
+      await PharmacistRepo.saveProfile(yearsExperience: 0);
+      await PharmacistRepo.saveProfile(yearsExperience: 80);
+    });
+  });
 }
