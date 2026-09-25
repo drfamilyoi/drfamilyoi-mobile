@@ -230,15 +230,6 @@ class Auth {
     return session;
   }
 
-  /// AC4 · Đăng ký FCM token sau khi đăng nhập, để nhận yêu cầu tư vấn và nhắc
-  /// thanh toán.
-  static Future<void> registerFcmToken(String token) async {
-    if (!Backend.ready || Backend.uid == null || token.isEmpty) return;
-    await guard(() => Backend.db
-        .from('users')
-        .update({'fcm_token': token}).eq('id', Backend.uid!));
-  }
-
   /// Nghe Supabase để phiên tự cập nhật sau OAuth redirect hoặc khi token hết hạn.
   static void listen() {
     if (!Backend.ready) return;
