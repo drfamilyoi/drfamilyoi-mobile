@@ -370,21 +370,19 @@ class PharmacistRepo {
   // -------------------------------------------------------------------------
   // p32 · thông tin nhận thanh toán (UC 19, BR-74)
 
-  /// Bản đang dùng để trả tiền, và bản đang chờ Admin xác minh (nếu có).
-  static Future<(PayoutAccount?, PayoutAccount?)> payoutAccounts() async {
+  /// Bản đang dùng để trả tiền, bản đang chờ Admin xác minh, và bản bị từ
+  /// chối gần nhất (nếu có).
+  static Future<({PayoutAccount? verified, PayoutAccount? pending, PayoutAccount? rejected})>
+      payoutAccounts() async {
     if (!Backend.ready || Backend.uid == null) {
-      return (PayoutAccount.sampleVerified, PayoutAccount.samplePending);
+      return PayoutAccount.split([PayoutAccount.sampleVerified]);
     }
     final rows = await guard(() => Backend.db
         .from('payout_accounts')
         .select()
         .eq('user_id', Backend.uid!)
         .order('created_at', ascending: false));
-    final all = rows.map(PayoutAccount.fromRow).toList();
-    return (
-      all.where((a) => a.status == 'VERIFIED').firstOrNull,
-      all.where((a) => a.status == 'PENDING').firstOrNull,
-    );
+    return PayoutAccount.split(rows.map(PayoutAccount.fromRow).toList());
   }
 
   /// BR-74 · đề nghị thay đổi; bản mới không được dùng cho tới khi Admin duyệt.
@@ -409,7 +407,7 @@ class PharmacistRepo {
     // DFOI-193 AC4 · mỗi lần chỉ một đề nghị chờ Admin. Kiểm trước khi tải tệp
     // để không bỏ lại rác trong Storage; chốt chặn thật là partial unique index
     // `one_pending_payout_per_user` trong database/pharmacist.sql.
-    final (_, pending) = await payoutAccounts();
+    final pending = (await payoutAccounts()).pending;
     if (pending != null) {
       throw const PharmError(
           'Bạn đang có một đề nghị đổi thông tin nhận tiền chờ Admin xác minh. '
@@ -714,6 +712,7 @@ class PayoutAccount {
   final String accountHolderName;
   final String status;
   final DateTime? verifiedAt;
+  final String? rejectionReason;
 
   const PayoutAccount({
     required this.id,
@@ -722,6 +721,7 @@ class PayoutAccount {
     required this.accountHolderName,
     required this.status,
     this.verifiedAt,
+    this.rejectionReason,
   });
 
   factory PayoutAccount.fromRow(Map<String, dynamic> row) => PayoutAccount(
@@ -731,6 +731,7 @@ class PayoutAccount {
         accountHolderName: row['account_holder_name'] as String,
         status: row['status'] as String,
         verifiedAt: DateTime.tryParse(row['verified_at'] as String? ?? ''),
+        rejectionReason: row['rejection_reason'] as String?,
       );
 
   /// Số tài khoản che bớt — màn chỉ hiện 4 số cuối.
@@ -747,7 +748,14 @@ class PayoutAccount {
       status: 'VERIFIED',
       verifiedAt: DateTime(2026, 3, 12));
 
-  static const PayoutAccount? samplePending = null;
+  /// Bản đang dùng, bản chờ duyệt, và bản bị từ chối — bản cuối chỉ khi nó là
+  /// đề nghị mới nhất, tức dược sĩ chưa gửi lại. [rows] mới nhất đứng đầu.
+  static ({PayoutAccount? verified, PayoutAccount? pending, PayoutAccount? rejected})
+      split(List<PayoutAccount> rows) => (
+            verified: rows.where((a) => a.status == 'VERIFIED').firstOrNull,
+            pending: rows.where((a) => a.status == 'PENDING').firstOrNull,
+            rejected: rows.firstOrNull?.status == 'REJECTED' ? rows.first : null,
+          );
 }
 
 class AccountRequest {

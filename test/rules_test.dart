@@ -283,4 +283,37 @@ void main() {
       expect(sorted.map((c) => c.id), ['3', '2', '4', '5', '1']);
     });
   });
+
+  group('DFOI-208 AC4 · đề nghị bị từ chối', () {
+    Map<String, dynamic> row(String id, String status, {String? reason}) => {
+          'id': id,
+          'bank_name': 'VCB',
+          'account_number': '0071000412',
+          'account_holder_name': 'TRAN MINH KHOA',
+          'status': status,
+          'rejection_reason': reason,
+        };
+
+    test('đọc lý do từ chối', () {
+      final a = PayoutAccount.fromRow(row('r', 'REJECTED', reason: 'QR mờ'));
+      expect(a.rejectionReason, 'QR mờ');
+    });
+
+    test('chỉ báo từ chối khi đó là đề nghị mới nhất', () {
+      // Mới nhất đứng đầu, như payoutAccounts() sắp.
+      final rejectedLast = PayoutAccount.split([
+        PayoutAccount.fromRow(row('r', 'REJECTED', reason: 'QR mờ')),
+        PayoutAccount.fromRow(row('v', 'VERIFIED')),
+      ]);
+      expect(rejectedLast.rejected?.id, 'r');
+      expect(rejectedLast.verified?.id, 'v');
+
+      final fixedSince = PayoutAccount.split([
+        PayoutAccount.fromRow(row('v2', 'VERIFIED')),
+        PayoutAccount.fromRow(row('r', 'REJECTED', reason: 'QR mờ')),
+      ]);
+      expect(fixedSince.rejected, isNull);
+      expect(fixedSince.verified?.id, 'v2');
+    });
+  });
 }

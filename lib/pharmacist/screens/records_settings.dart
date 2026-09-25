@@ -24,6 +24,7 @@ class _P32PayoutInfoState extends State<P32PayoutInfo> {
   PickedDoc? _qr;
   PayoutAccount? _verified;
   PayoutAccount? _pending;
+  PayoutAccount? _rejected;
   String _certificateName = '';
   bool _confirmed = false;
   bool _loading = true;
@@ -46,12 +47,14 @@ class _P32PayoutInfoState extends State<P32PayoutInfo> {
 
   Future<void> _load() async {
     try {
-      final (verified, pending) = await PharmacistRepo.payoutAccounts();
+      final accounts = await PharmacistRepo.payoutAccounts();
+      final verified = accounts.verified, pending = accounts.pending;
       final profile = await PharmacistRepo.profile();
       if (!mounted) return;
       setState(() {
         _verified = verified;
         _pending = pending;
+        _rejected = accounts.rejected;
         // BR-14 vẫn áp dụng cho thay đổi: đối chiếu tên trên CCHN đã thẩm
         // định, không phải tên hiển thị.
         _certificateName = profile.certificateName;
@@ -168,6 +171,12 @@ class _P32PayoutInfoState extends State<P32PayoutInfo> {
               ],
             ),
           ),
+        if (pending == null && _rejected != null)
+          Panel.alert(
+              'Đề nghị đổi sang ${_rejected!.bankName} ${_rejected!.masked} '
+              'bị từ chối: ${_rejected!.rejectionReason ?? 'Admin không ghi lý do'}. '
+              'Tài khoản đang dùng giữ nguyên. Sửa lại và gửi đề nghị mới bên dưới.',
+              icon: PhosphorIconsDuotone.warning),
         if (pending != null)
           Container(
             padding: const EdgeInsets.all(14),
