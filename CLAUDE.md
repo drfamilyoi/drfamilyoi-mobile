@@ -194,9 +194,34 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 014 | **Chưa chạy** — gỡ tự duyệt. Điều kiện chặn trước khi phát hành |
 | 015 | Trả lại khoá ngoại `pharmacist_profiles.application_id` |
 | 016 | **Đã chạy 24/09/2026.** `email_taken()` đọc `terms_accepted_at` thay cho `full_name`, backfill cờ cho mọi tài khoản đã có mật khẩu. Chưa chạy thì người đăng ký email trước đây, lần đầu đăng nhập Google, bị bắt đi lại S46/S47 |
+| 017 | **Đã chạy 25/09/2026.** Ba hàm duyệt của Admin, chỉ `service_role`/SQL editor gọi được — xem mục dưới. Thêm `payout_accounts.rejection_reason`. Có 017 rồi thì chạy 014 lúc nào cũng được mà không khoá cửa vào chế độ dược sĩ |
 
 Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
 cho chạy lại được, và ghi câu query kiểm tra ở cuối file.
+
+## Việc của Admin trong lúc dev
+
+Chưa có web Admin. Ba việc Admin làm bằng tay trong SQL editor, qua các hàm của
+017. Mỗi hàm kiểm `p_admin` có role ADMIN, nên cần một tài khoản ADMIN trước:
+
+```sql
+update public.users set role = 'ADMIN' where email = '<email của bạn>';
+```
+
+| Việc | Gọi |
+|---|---|
+| Duyệt / từ chối đề nghị đổi tài khoản nhận tiền (p32) | `select review_payout_change('<payout id>', '<admin id>', true, null);` — từ chối: `false, '<lý do>'`, lý do hiện trên p32 |
+| Xác minh chứng chỉ tải sau (p09) | `select verify_credential('<credential id>', '<admin id>');` |
+| Duyệt / từ chối hồ sơ dược sĩ | `select review_pharmacist_application('<application id>', '<admin id>', true, null);` — **hiện chưa cần**: trigger tự duyệt của 013 duyệt mọi hồ sơ ngay khi nộp. Muốn thử p05 thì đặt hồ sơ về `PENDING` và `users.role` về `PATIENT` bằng tay |
+
+Từ chối không gửi push, dược sĩ thấy lý do khi mở p32. Từ chối phải có lý do,
+thiếu thì hàm báo `reason required`.
+
+Đừng đổi tên tham số của `review_pharmacist_application`: `PharmacistService`
+của Spring Boot (`drfamilyoi/drfamilyoi-backend`) gọi đúng
+`p_application, p_admin, p_approve, p_notes`.
+
+Flow test đầy đủ cho màn dược sĩ: `docs/qa/2026-09-25-sprint2-pharmacist.md`.
 
 ## Git
 
