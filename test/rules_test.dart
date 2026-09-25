@@ -249,4 +249,22 @@ void main() {
       await PharmacistRepo.saveProfile(yearsExperience: 80);
     });
   });
+
+  group('DFOI-25 AC3 · ảnh đại diện', () {
+    test('nhận ảnh jpg/png/webp dưới 5 MB', () {
+      for (final name in ['a.jpg', 'a.jpeg', 'a.png', 'a.webp', 'khong-duoi']) {
+        expect(PickedDoc(name, Uint8List(1024)).avatarProblem, isNull,
+            reason: name);
+      }
+    });
+
+    test('chặn PDF — bucket avatars công khai, không phải chỗ để giấy tờ', () {
+      expect(PickedDoc('a.pdf', Uint8List(1024)).avatarProblem, isNotNull);
+    });
+
+    test('chặn ảnh quá 5 MB', () {
+      expect(PickedDoc('a.jpg', Uint8List(5 * 1024 * 1024 + 1)).avatarProblem,
+          isNotNull);
+    });
+  });
 }

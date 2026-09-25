@@ -3,6 +3,7 @@
 // `availability_periods`; không có Supabase thì rơi về dữ liệu mẫu.
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import '../../features/profile/profile_service.dart' show uploadAvatarBytes;
 import '../../mode_switch.dart' show signOutEverywhere;
 import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
@@ -50,7 +51,8 @@ class _P07ProfileState extends State<P07Profile> {
             return gap(14, [
               Row(
                 children: [
-                  Avatar(currentSession.value.initials, size: 74),
+                  Avatar(currentSession.value.initials,
+                      size: 74, url: currentSession.value.avatarUrl),
                   const SizedBox(width: 15),
                   Expanded(
                     child: Column(
@@ -245,6 +247,29 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
     }
   }
 
+  Future<void> _changeAvatar() async {
+    final doc = await askForDoc(context, title: 'Ảnh đại diện');
+    if (doc == null || !mounted) return;
+    final problem = doc.avatarProblem;
+    if (problem != null) {
+      notify(context, problem, bad: true);
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      if (Backend.ready) {
+        await guard(() => uploadAvatarBytes(doc.bytes, ext: doc.extension));
+        // currentSession giữ avatarUrl — đọc lại để p07 và mọi Avatar khác đổi theo.
+        await Auth.resolve();
+      }
+      if (mounted) notify(context, 'Đã đổi ảnh đại diện.');
+    } on PharmError catch (e) {
+      if (mounted) notify(context, e.message, bad: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => PScreen(
         top: PharmTopBar(
@@ -261,17 +286,12 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
               style: serif(13, color: T.n700, height: 1.5)),
           Center(
             child: GestureDetector(
-              onTap: () async {
-                final doc = await askForDoc(context, title: 'Ảnh đại diện');
-                if (doc != null && context.mounted) {
-                  notify(context,
-                      'Ảnh mới cần Admin duyệt trước khi bệnh nhân nhìn thấy.');
-                }
-              },
+              onTap: _busy ? null : _changeAvatar,
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  Avatar(currentSession.value.initials, size: 84),
+                  Avatar(currentSession.value.initials,
+                      size: 84, url: currentSession.value.avatarUrl),
                   Positioned(
                     right: -4,
                     bottom: -4,

@@ -742,25 +742,40 @@ class Avatar extends StatelessWidget {
   final Color fill;
   final Color? border;
   final Color text;
+
+  /// `users.avatar_url`. Không có, hoặc tải hỏng, thì vẽ chữ tắt.
+  final String? url;
   const Avatar(this.initials,
       {super.key,
       this.size = 40,
       this.fill = T.tint2,
       this.border = T.primary,
-      this.text = T.deep});
+      this.text = T.deep,
+      this.url});
+
   @override
-  Widget build(BuildContext context) => Container(
-        width: size,
-        height: size,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: fill,
-          shape: BoxShape.circle,
-          border: border == null ? null : Border.all(color: border!),
-        ),
-        child: Text(initials,
-            style: serif(size * 0.32, weight: FontWeight.w600, color: text)),
-      );
+  Widget build(BuildContext context) {
+    final letters = Text(initials,
+        style: serif(size * 0.32, weight: FontWeight.w600, color: text));
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: fill,
+        shape: BoxShape.circle,
+        border: border == null ? null : Border.all(color: border!),
+      ),
+      child: url == null
+          ? letters
+          : Image.network(url!,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => letters),
+    );
+  }
 }
 
 /// Uppercase status pill (Đã tải · Còn thiếu · Tạm giữ…).

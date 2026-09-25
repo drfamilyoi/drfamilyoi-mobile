@@ -49,6 +49,15 @@ class PickedDoc {
   /// lên như jpeg. Chỉ chặn khi có đuôi và đuôi đó nằm ngoài danh sách.
   bool get unsupported =>
       name.contains('.') && !supportedDocExtensions.contains(extension);
+
+  /// Lý do không dùng được làm ảnh đại diện, hoặc `null` nếu dùng được.
+  String? get avatarProblem {
+    if (tooLarge) return 'Ảnh vượt quá 5 MB.';
+    if (unsupported || extension == 'pdf') {
+      return 'Ảnh đại diện chỉ nhận JPG, PNG hoặc WEBP.';
+    }
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------------------

@@ -6,6 +6,7 @@
 // "health_profiles read/insert/update own") enforce the same thing server-side,
 // so a screen cannot read or write anyone else's record even by mistake.
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -139,14 +140,27 @@ Future<void> addHealthRecord({
 /// Requires the `avatars` bucket to be marked Public in the dashboard; the
 /// stored URL is a plain public one, and a private bucket would need signed
 /// URLs that expire out from under the column.
-Future<String> uploadAvatar(String filePath) async {
-  final ext = filePath.split('.').last.toLowerCase();
+Future<String> uploadAvatar(String filePath) async => uploadAvatarBytes(
+      await File(filePath).readAsBytes(),
+      ext: filePath.split('.').last.toLowerCase(),
+    );
+
+/// Same as [uploadAvatar] for callers that hold bytes, not a path — the
+/// pharmacist half's picker (p08) returns bytes.
+Future<String> uploadAvatarBytes(Uint8List bytes, {required String ext}) async {
   final key = '$_uid/avatar.$ext';
   final store = _db.storage.from('avatars');
-  await store.upload(
+  await store.uploadBinary(
     key,
-    File(filePath),
-    fileOptions: const FileOptions(upsert: true),
+    bytes,
+    fileOptions: FileOptions(
+      upsert: true,
+      contentType: switch (ext) {
+        'png' => 'image/png',
+        'webp' => 'image/webp',
+        _ => 'image/jpeg',
+      },
+    ),
   );
   // Same key on every upload, so the URL never changes and both the CDN and
   // Flutter's image cache would keep serving the old photo without this.
