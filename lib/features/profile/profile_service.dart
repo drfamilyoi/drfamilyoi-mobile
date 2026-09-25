@@ -153,14 +153,7 @@ Future<String> uploadAvatarBytes(Uint8List bytes, {required String ext}) async {
   await store.uploadBinary(
     key,
     bytes,
-    fileOptions: FileOptions(
-      upsert: true,
-      contentType: switch (ext) {
-        'png' => 'image/png',
-        'webp' => 'image/webp',
-        _ => 'image/jpeg',
-      },
-    ),
+    fileOptions: const FileOptions(upsert: true),
   );
   // Same key on every upload, so the URL never changes and both the CDN and
   // Flutter's image cache would keep serving the old photo without this.
