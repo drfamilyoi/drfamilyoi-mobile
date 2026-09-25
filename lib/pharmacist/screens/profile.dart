@@ -395,13 +395,54 @@ class _P09CredentialsState extends State<P09Credentials> {
     _credentials = PharmacistRepo.credentials();
   }
 
+  static const _kinds = {
+    'CME': 'Chứng nhận đào tạo liên tục (CME)',
+    'CCHN': 'Chứng chỉ hành nghề (gia hạn)',
+    'OTHER': 'Giấy tờ khác',
+  };
+
   Future<void> _upload() async {
-    final doc = await askForDoc(context, title: 'Chứng chỉ mới');
+    final kind = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: T.ground,
+      shape: const RoundedRectangleBorder(),
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final e in _kinds.entries)
+              ListTile(
+                leading: Icon(_icon(e.key), color: T.primary),
+                title: Text(e.value, style: serif(15)),
+                onTap: () => Navigator.pop(sheet, e.key),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (kind == null || !mounted) return;
+
+    // CME và CCHN có hạn — thiếu hạn thì cảnh báo "sắp hết hiệu lực" không bao
+    // giờ bật. Bỏ qua bộ chọn ngày (bấm Huỷ) thì lưu không hạn.
+    DateTime? expiresOn;
+    if (kind != 'OTHER') {
+      final now = DateTime.now();
+      expiresOn = await showDatePicker(
+        context: context,
+        helpText: 'Hiệu lực đến',
+        initialDate: DateTime(now.year + 2, now.month, now.day),
+        firstDate: now,
+        lastDate: DateTime(now.year + 10),
+      );
+      if (!mounted) return;
+    }
+
+    final doc = await askForDoc(context, title: _kinds[kind]);
     if (doc == null || !mounted) return;
     setState(() => _busy = true);
     try {
       await PharmacistRepo.addCredential(
-          kind: 'CME', title: 'Chứng nhận đào tạo liên tục (CME)', file: doc);
+          kind: kind, title: _kinds[kind]!, file: doc, expiresOn: expiresOn);
       if (!mounted) return;
       notify(context, 'Đã tải lên. Admin sẽ xác minh trước khi hiển thị.');
       setState(() => _credentials = PharmacistRepo.credentials());

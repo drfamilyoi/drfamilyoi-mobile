@@ -267,4 +267,20 @@ void main() {
           isNotNull);
     });
   });
+
+  group('DFOI-194 AC1 · liệt kê theo loại', () {
+    Credential c(String id, String kind) =>
+        Credential(id: id, kind: kind, title: kind);
+
+    test('CCHN → CME → CCCD → OTHER, giữ thứ tự tải lên trong cùng loại', () {
+      final sorted = Credential.byKind([
+        c('1', 'OTHER'),
+        c('2', 'CME'),
+        c('3', 'CCHN'),
+        c('4', 'CME'),
+        c('5', 'CCCD'),
+      ]);
+      expect(sorted.map((c) => c.id), ['3', '2', '4', '5', '1']);
+    });
+  });
 }

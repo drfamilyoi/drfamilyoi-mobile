@@ -288,13 +288,13 @@ class PharmacistRepo {
   // p09 · chứng chỉ & giấy phép
 
   static Future<List<Credential>> credentials() async {
-    if (!Backend.ready || Backend.uid == null) return Credential.sample;
+    if (!Backend.ready || Backend.uid == null) return Credential.byKind(Credential.sample);
     final rows = await guard(() => Backend.db
         .from('pharmacist_credentials')
         .select()
         .eq('user_id', Backend.uid!)
         .order('created_at'));
-    return rows.map(Credential.fromRow).toList();
+    return Credential.byKind(rows.map(Credential.fromRow).toList());
   }
 
   static Future<void> addCredential(
@@ -611,6 +611,19 @@ class Credential {
         expiresOn: DateTime.tryParse(row['expires_on'] as String? ?? ''),
         verified: row['verified'] == true,
       );
+
+  static const kindOrder = ['CCHN', 'CME', 'CCCD', 'OTHER'];
+
+  /// AC1 · sắp theo loại. `List.sort` của Dart không ổn định, nên kéo theo
+  /// vị trí gốc để giữ thứ tự tải lên trong cùng một loại.
+  static List<Credential> byKind(List<Credential> items) {
+    final indexed = items.indexed.toList()
+      ..sort((a, b) {
+        final k = kindOrder.indexOf(a.$2.kind).compareTo(kindOrder.indexOf(b.$2.kind));
+        return k != 0 ? k : a.$1.compareTo(b.$1);
+      });
+    return [for (final (_, c) in indexed) c];
+  }
 
   /// Số ngày còn hiệu lực; âm là đã hết hạn.
   int? get daysLeft => expiresOn?.difference(DateTime.now()).inDays;
