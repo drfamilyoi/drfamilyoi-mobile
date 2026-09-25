@@ -4,22 +4,21 @@
 
 **Goal:** Đưa DFOI-24, DFOI-25, DFOI-194, DFOI-208, DFOI-209 (DFOI Sprint 2, hết hạn 05/10/2026) từ In Review sang Done, bằng cách đóng đúng những AC còn hở trong code hiện tại, không làm lại phần đã chạy.
 
-**Architecture:** App gọi thẳng Supabase, RLS là ranh giới (CLAUDE.md). Việc của Admin (duyệt hồ sơ, duyệt đổi tài khoản nhận tiền, xác minh chứng chỉ) đi qua hàm SQL chỉ `service_role` gọi được, và BE Node trên Render là nơi duy nhất gọi chúng, sau khi xác thực JWT qua JWKS. Cùng khuôn với `review_pharmacist_application()` của 007.
+**Architecture:** App gọi thẳng Supabase, RLS là ranh giới (CLAUDE.md). Việc của Admin (duyệt hồ sơ, duyệt đổi tài khoản nhận tiền, xác minh chứng chỉ) đi qua hàm SQL chỉ `service_role` gọi được. Trong lúc dev, người gọi là SQL editor (chạy bằng `postgres`); về sau là web Admin qua Spring Boot. Cùng khuôn với `review_pharmacist_application()` của 007, và **giữ nguyên chữ ký của nó** vì `PharmacistService.java` của Spring Boot (`drfamilyoi/drfamilyoi-backend`, nhánh `dev`) gọi đúng `p_application, p_admin, p_approve, p_notes`.
 
-**Tech Stack:** Flutter 3 / Dart, `supabase_flutter`, Postgres (Supabase SQL editor), Node 22 + TypeScript + Express (`drfamilyoi-backend`), `node:test`.
+**Tech Stack:** Flutter 3 / Dart, `supabase_flutter`, Postgres (Supabase SQL editor).
 
 ---
 
-## 0 · Cần bạn chốt trước khi chạy plan
+## 0 · Quyết định đã chốt (25/09/2026)
 
-Plan dưới đây viết theo phương án **in đậm**. Đổi phương án nào thì task tương ứng đổi theo.
-
-| # | Câu hỏi | Đề xuất | Ảnh hưởng |
+| # | Câu hỏi | Chốt | Ảnh hưởng |
 |---|---|---|---|
-| D1 | DoD của DFOI-24 (và DFOI-169, DFOI-197) ghi "Spring Boot verifies JWT via JWKS". Dự án không có Spring Boot — quyết định 09/09 là app gọi thẳng Supabase, RLS là ranh giới, BE Node chỉ giữ bí mật. | **Sửa DoD cho khớp kiến trúc thật; DFOI-169 đóng (JWKS đã có ở `src/auth.ts`, gate trạng thái ở `Auth.resolve()` + RLS); DFOI-197 chuyển Won't Do.** Việc của cả nhóm, cần báo trước. | Task 12 |
-| D2 | DFOI-24 AC1 ghi đăng nhập bằng **số điện thoại** + mật khẩu. S02 chỉ nhận email (luồng OTP email đã chốt trong CLAUDE.md). | **Sửa AC1 thành email.** Không làm đăng nhập bằng SĐT. | Task 12 |
-| D3 | Chưa có màn Admin (DFOI-11/DFOI-14 còn To Do, ngoài sprint). DFOI-194 AC5, DFOI-208 AC3/AC4 cần Admin làm được việc. | **Dựng đường Admin tối thiểu: 3 hàm SQL (migration 017) + 2 endpoint BE, gọi bằng curl.** Màn Admin thật vẫn là DFOI-14. Kèm theo: chạy được 014 (điều kiện chặn phát hành). | Task 6, 7, 9 |
-| D4 | DFOI-208 AC4 "Pharmacist is notified with the rejection reason". | **Hiện lý do ngay trên p32** (đọc từ `payout_accounts`). Không gửi push — BE chưa có luồng gửi FCM theo sự kiện, dựng riêng cho một thông báo là thừa. | Task 8 |
+| D1 | DoD của DFOI-24 ghi "Spring Boot verifies JWT via JWKS". | **Dự án có Spring Boot** (`drfamilyoi/drfamilyoi-backend`, Java, nhánh `dev` — Thịnh port từ BE Node ngày 13/09). Hiện mới xong phần auth, chưa nối endpoint dược sĩ nào. DoD giữ nguyên; DFOI-169 và DFOI-197 giữ nguyên, là việc nối Spring Boot sau. | Task 12 |
+| D2 | DFOI-24 AC1 ghi đăng nhập bằng số điện thoại. | **Giữ email bây giờ.** Sau này thêm đăng nhập SĐT, xác thực qua Zalo ZNS — story riêng. | Task 12 |
+| D3 | Chưa có màn Admin. | **Dựng các hàm SQL để chỉnh tay trong lúc dev** (gọi từ SQL editor), ghi cách dùng vào CLAUDE.md cho cả nhóm. Web Admin làm sau. **Không** thêm endpoint BE. | Task 6, 9 |
+| D4 | DFOI-208 AC4 báo từ chối. | **Code màn hiện đề nghị bị từ chối trên p32, ghi chú lại.** Không push. | Task 8 |
+| — | Tự duyệt hồ sơ dược sĩ (trigger của 013). | **Giữ nguyên trong lúc dev.** Không chạy 014. | Task 9 |
 
 ---
 
@@ -28,7 +27,7 @@ Plan dưới đây viết theo phương án **in đậm**. Đổi phương án n
 | Task | AC | Tình trạng | Việc còn lại |
 |---|---|---|---|
 | DFOI-24 | AC1 đăng nhập | Chạy — S02 là cổng chung, `goHome()` đưa dược sĩ đã duyệt vào p11 | D2 |
-| | AC2 Pending | Code đúng (`PharmStage.pending` → p05) nhưng **không quan sát được**: trigger tự duyệt của 013 duyệt mọi hồ sơ ngay khi nộp | Task 9 |
+| | AC2 Pending | Code đúng (`PharmStage.pending` → p05). Trigger tự duyệt của 013 duyệt mọi hồ sơ ngay khi nộp, nên muốn thấy p05 thì đặt tay một hồ sơ về PENDING trong SQL editor | Task 11 |
 | | AC3 Suspended | p49 chạy, nhưng dòng lý do là chữ cứng `Từ 20.08.2026 · do khiếu nại #R-118` | Task 2 |
 | | AC4 FCM | **Đã chạy** — `registerPushToken()` gọi sau mọi lần đăng nhập ở `auth_service.dart`. `lib/pharmacist/data/notifications.dart` + `Auth.registerFcmToken` là code chết, không ai gọi | Task 1 |
 | DFOI-25 | AC1 hiển thị | Xong (p07, p08, p09) | — |
@@ -48,7 +47,7 @@ Plan dưới đây viết theo phương án **in đậm**. Đổi phương án n
 
 Phát hiện thêm khi rà, nằm trong đường đi của plan:
 
-- **BE `POST /pharmacist/apply` và `POST /pharmacist/applications/:id/review` đều hỏng từ khi chạy 013.** 013 drop bảng cũ và hàm `review_pharmacist_application()`; `apply` ghi các cột không còn tồn tại (`specialty`, `license_path`, `bank_account_number`…). App không gọi `apply` (nộp hồ sơ ghi thẳng dưới RLS). Task 6 dựng lại hàm review, Task 7 xoá `apply`.
+- **`POST /pharmacist/apply` và `POST /pharmacist/applications/:id/review` hỏng từ khi chạy 013, ở cả BE Node lẫn Spring Boot.** 013 drop bảng cũ và hàm `review_pharmacist_application()`; `apply` ghi các cột không còn tồn tại (`specialty`, `license_path`, `bank_account_number`…). App không gọi `apply` (nộp hồ sơ ghi thẳng dưới RLS). Task 6 dựng lại hàm review với đúng chữ ký cũ, nên endpoint review sống lại. `apply` là việc của Spring Boot (Thịnh) — Task 12 báo, plan này không sửa.
 - Memory follow-up #4 (hai cơ chế Google) đã hết: `signInWithOAuth` không còn trong `lib/` sau khi bỏ p01/p02.
 
 ## 2 · File sẽ đụng
@@ -64,9 +63,8 @@ Phát hiện thêm khi rà, nằm trong đường đi của plan:
 | `lib/features/profile/profile_service.dart` | `uploadAvatarBytes()`; `uploadAvatar()` gọi qua nó (4) |
 | `lib/pharmacist/screens/records_settings.dart` | P32 hiện đề nghị bị từ chối (8) |
 | `migrations/017_admin_reviews.sql` | Tạo mới (6) |
-| `drfamilyoi-backend/src/pharmacist.ts`, `src/index.ts`, `src/pharmacist.test.ts`, `CLAUDE.md` | 2 endpoint mới, xoá `apply` (7) |
 | `lib/prototype/screens/screens_profile.dart`, `pubspec.yaml` | Dọn code chết (10) |
-| `CLAUDE.md` | Bảng migration + bảng endpoint (7, 9) |
+| `CLAUDE.md` | Bảng migration + mục "Việc của Admin trong lúc dev" (9) |
 | `test/rules_test.dart`, `test/pharmacist_screens_test.dart` (mới) | Test (2–5, 8) |
 
 Lệnh kiểm tra dùng xuyên suốt (chạy ở `D:\Claudecode-android\drfamilyoi-merge-pharmacist`):
@@ -710,7 +708,9 @@ git commit -m "feat(pharmacist): p09 chọn loại và hạn hiệu lực khi t�
 
 ### Task 6: Migration 017 · Đường duyệt của Admin
 
-Ba hàm cùng khuôn với `review_pharmacist_application()` của 007: chỉ `service_role` gọi được, kiểm vai trò ADMIN của người duyệt **trong SQL**, cạnh quyền mà nó giữ. Hàm hồ sơ chỉ đổi `status` — trigger `grant_pharmacist_on_approval` của 013 lo cấp role, tạo hồ sơ, tài khoản nhận tiền, CCHN. Không nhân bản đường cấp quyền.
+Ba hàm cùng khuôn với `review_pharmacist_application()` của 007: chỉ `service_role` (và `postgres`, tức SQL editor) gọi được, kiểm vai trò ADMIN của người duyệt **trong SQL**, cạnh quyền mà nó giữ. Hàm hồ sơ chỉ đổi `status` — trigger `grant_pharmacist_on_approval` của 013 lo cấp role, tạo hồ sơ, tài khoản nhận tiền, CCHN. Không nhân bản đường cấp quyền.
+
+Chữ ký `review_pharmacist_application(p_application, p_admin, p_approve, p_notes)` giữ y nguyên 007 — Spring Boot gọi đúng bốn tên đó.
 
 **Files:**
 - Create: `migrations/017_admin_reviews.sql`
@@ -722,17 +722,21 @@ Ba hàm cùng khuôn với `review_pharmacist_application()` của 007: chỉ `s
 ```sql
 -- 017 · Đường duyệt của Admin
 --
--- Ba việc chỉ Admin được làm, mỗi việc một hàm, chỉ service_role gọi được —
--- BE (drfamilyoi-backend/src/pharmacist.ts) là bên duy nhất gọi, sau khi đã
--- xác thực JWT qua JWKS. Vai trò ADMIN của người duyệt được kiểm ở đây, cạnh
--- quyền mà hàm nắm giữ, chứ không ở TypeScript.
+-- Ba việc chỉ Admin được làm, mỗi việc một hàm, chỉ service_role gọi được.
+-- Trong lúc dev: gọi thẳng từ SQL editor (chạy bằng postgres) — cách dùng ở
+-- mục "Việc của Admin trong lúc dev" của CLAUDE.md. Về sau: web Admin qua
+-- Spring Boot, sau khi đã xác thực JWT. Vai trò ADMIN của người duyệt được
+-- kiểm ở đây, cạnh quyền mà hàm nắm giữ, chứ không ở tầng gọi.
 --
---   review_pharmacist_application  · DFOI-14, dựng lại theo cột của 013
+--   review_pharmacist_application  · DFOI-14, dựng lại theo cột của 013.
+--                                    Chữ ký giữ y nguyên 007: PharmacistService
+--                                    của Spring Boot gọi đúng bốn tham số này.
 --   review_payout_change           · DFOI-208 AC3/AC4
 --   verify_credential              · DFOI-194 AC5
 --
--- Chạy được 017 thì mới chạy được 014 (gỡ tự duyệt) mà không khoá cửa vào
--- chế độ dược sĩ của tất cả mọi người.
+-- Trigger tự duyệt của 013 vẫn còn (dev), nên hồ sơ mới không bao giờ đứng
+-- PENDING để review_pharmacist_application có việc làm. Có 017 rồi thì chạy
+-- 014 lúc nào cũng được mà không khoá cửa vào chế độ dược sĩ.
 --
 -- Chạy trong Supabase SQL editor. Chạy lại được.
 
@@ -906,166 +910,11 @@ git commit -m "feat(db): 017 — hàm duyệt hồ sơ, đổi tài khoản nh�
 
 ---
 
-### Task 7: BE · Hai endpoint duyệt, bỏ `/pharmacist/apply`
+### Task 7: (bỏ theo D3)
 
-Repo khác: `D:\Claudecode-android\drfamilyoi-backend` (nhánh `master`). `git fetch` trước.
-
-`/pharmacist/apply` ghi vào các cột 013 đã xoá — gọi là 502. App không gọi nó (p03/p04/p44 ghi thẳng dưới RLS), S54 đã xoá. Bỏ luôn, kèm `ownsPath` chỉ nó dùng.
-
-**Files:**
-- Modify: `src/pharmacist.ts`, `src/index.ts`, `src/pharmacist.test.ts`, `CLAUDE.md`
-
-- [ ] **Step 1: Viết test hỏng**
-
-Trong `src/pharmacist.test.ts`: xoá 5 test `ownsPath …`, đổi dòng import thành
-
-```ts
-const { classifyReviewError } = await import('./pharmacist.js');
-```
-
-xoá hai hằng `ME`, `SOMEONE_ELSE`, sửa comment đầu file thành:
-
-```ts
-// ponytail: classifyReviewError is the one piece of logic here that is not a
-// database round trip. Everything else — the ADMIN role, the PENDING check —
-// is checked by Postgres in migrations/017 and is not worth a mock.
-```
-
-và thay test `review errors map to the right status` bằng:
-
-```ts
-test('review errors map to the right status', () => {
-  assert.equal(classifyReviewError('not an admin'), 403);
-  assert.equal(classifyReviewError('application not found'), 404);
-  assert.equal(classifyReviewError('payout change not found'), 404);
-  assert.equal(classifyReviewError('credential not found or already verified'), 404);
-  assert.equal(classifyReviewError('already reviewed'), 409);
-  assert.equal(classifyReviewError('reason required'), 400);
-  // Anything the function did not raise on purpose is our problem, not theirs.
-  assert.equal(classifyReviewError('deadlock detected'), 502);
-});
-```
-
-- [ ] **Step 2: Chạy, kỳ vọng hỏng**
-
-Run: `npm test`
-Expected: FAIL ở `payout change not found` (ra 502, muốn 404) hoặc `reason required` (ra 502, muốn 400).
-
-- [ ] **Step 3: Sửa `src/pharmacist.ts`**
-
-Xoá `ownsPath` và `applyAsPharmacist` (cùng mọi hằng/kiểu chỉ chúng dùng; giữ `UUID`). Thay `reviewApplication` và `classifyReviewError` bằng:
-
-```ts
-/// POST /pharmacist/applications/:id/review — DFOI-14. Approving is the only
-/// thing in the system that turns a USER into a PHARMACIST; the role flip itself
-/// is the grant_pharmacist_on_approval trigger (migrations/013).
-export async function reviewApplication(req: Request, res: Response): Promise<void> {
-  await review(req, res, 'review_pharmacist_application', (id, body) => ({
-    p_application: id,
-    p_approve: body.approve,
-    p_notes: typeof body.reason === 'string' ? body.reason : null,
-  }));
-}
-
-/// POST /pharmacist/payouts/:id/review — DFOI-208 AC3/AC4.
-export async function reviewPayoutChange(req: Request, res: Response): Promise<void> {
-  await review(req, res, 'review_payout_change', (id, body) => ({
-    p_payout: id,
-    p_approve: body.approve,
-    p_reason: typeof body.reason === 'string' ? body.reason : null,
-  }));
-}
-
-/// POST /pharmacist/credentials/:id/verify — DFOI-194 AC5. No body.
-export async function verifyCredential(req: Request, res: Response): Promise<void> {
-  await review(req, res, 'verify_credential', (id) => ({ p_credential: id }), false);
-}
-
-type ReviewBody = { approve: boolean; reason?: unknown };
-
-/// The three admin decisions share everything but the function name and its
-/// arguments. The reviewer is always the verified token holder: p_admin comes
-/// from req.userId, never from the body.
-async function review(
-  req: Request,
-  res: Response,
-  fn: string,
-  args: (id: string, body: ReviewBody) => Record<string, unknown>,
-  needsDecision = true,
-): Promise<void> {
-  const id = String(req.params.id ?? '');
-  if (!UUID.test(id)) {
-    res.status(400).json({ error: 'id must be a uuid' });
-    return;
-  }
-  const body = (req.body ?? {}) as { approve?: unknown; reason?: unknown };
-  if (needsDecision && typeof body.approve !== 'boolean') {
-    res.status(400).json({ error: 'approve must be true or false' });
-    return;
-  }
-
-  const { data, error } = await adminDb().rpc(fn, {
-    ...args(id, body as ReviewBody),
-    p_admin: req.userId,
-  });
-
-  if (error) {
-    const status = classifyReviewError(error.message);
-    if (status === 502) console.error(`[${fn}]`, error);
-    res
-      .status(status)
-      .json({ error: status === 502 ? 'could not review' : error.message });
-    return;
-  }
-  res.json({ status: data ?? 'VERIFIED' });
-}
-
-export function classifyReviewError(message: string): 400 | 403 | 404 | 409 | 502 {
-  if (message.includes('not an admin')) return 403;
-  if (message.includes('not found')) return 404;
-  if (message.includes('already reviewed')) return 409;
-  if (message.includes('reason required')) return 400;
-  return 502;
-}
-```
-
-Chú ý: body của endpoint review hồ sơ đổi `notes` → `reason` cho đồng bộ ba endpoint. Chưa client nào gọi nó (hàm SQL đã mất từ 013), nên không vỡ ai.
-
-- [ ] **Step 4: Sửa route trong `src/index.ts`**
-
-Thay khối UC-15:
-
-```ts
-// Admin decisions (DFOI-14, DFOI-194, DFOI-208). Each is a SQL function only
-// service_role may execute, and each checks the caller's ADMIN role itself —
-// next to the power it guards (migrations/017). Pharmacists submit
-// applications, payout changes and credentials straight to Postgres under RLS,
-// so there is no submit endpoint here.
-app.post('/pharmacist/applications/:id/review', requireUser, route(reviewApplication));
-app.post('/pharmacist/payouts/:id/review', requireUser, route(reviewPayoutChange));
-app.post('/pharmacist/credentials/:id/verify', requireUser, route(verifyCredential));
-```
-
-và dòng import từ `./pharmacist.js` thành `import { reviewApplication, reviewPayoutChange, verifyCredential } from './pharmacist.js';`.
-
-- [ ] **Step 5: Test + build**
-
-Run: `npm test && npm run build`
-Expected: mọi test pass, `tsc` không lỗi.
-
-- [ ] **Step 6: Sửa `CLAUDE.md` của BE**
-
-Mục liệt kê endpoint (quanh dòng 58): thay dòng `POST /pharmacist/apply` và `POST /pharmacist/applications/:id/review` bằng ba endpoint mới ở Step 4, ghi "hàm SQL ở `migrations/017` của repo Flutter". Mục quanh dòng 93: đổi "`review_pharmacist_application()` in `migrations/007`" thành "`migrations/017` (dựng lại theo cột của 013)".
-
-- [ ] **Step 7: Commit (chưa push — Task 9 push cùng lúc chạy 017)**
-
-```bash
-git add -A
-git commit -m "feat(pharmacist): endpoint duyệt đổi tài khoản nhận tiền và xác minh chứng chỉ; bỏ /pharmacist/apply đã hỏng từ 013"
-```
+Không thêm endpoint BE. Trong lúc dev, Admin gọi thẳng các hàm của 017 từ SQL editor (Task 9). Web Admin làm sau, qua Spring Boot.
 
 ---
-
 ### Task 8: DFOI-208 AC4 · p32 hiện đề nghị bị từ chối và lý do
 
 **Files:**
@@ -1194,9 +1043,9 @@ git commit -m "feat(pharmacist): p32 hiện đề nghị đổi tài khoản b�
 
 ---
 
-### Task 9: Chạy 017, deploy BE, rồi chạy 014
+### Task 9: Chạy 017, ghi cách dùng cho cả nhóm
 
-Việc tay trên Supabase và Render. Thứ tự là bắt buộc: chạy 014 trước khi có đường duyệt thì không ai vào được chế độ dược sĩ nữa.
+Việc tay trên Supabase. **Không chạy 014** — tự duyệt hồ sơ giữ nguyên trong lúc dev.
 
 - [ ] **Step 1: Chạy 017** — dán `migrations/017_admin_reviews.sql` vào SQL editor, chạy. Chạy hai câu kiểm tra ở cuối file: mỗi hàm chỉ ra `postgres` và `service_role`; `rejection_reason` ra 1 dòng.
 
@@ -1207,43 +1056,61 @@ update public.users set role = 'ADMIN' where email = '<email tài khoản admin 
 select id, role from public.users where role = 'ADMIN';
 ```
 
-- [ ] **Step 3: Push BE, chờ Render deploy**
+- [ ] **Step 3: Thử từng hàm trên dữ liệu thật** (thay `<admin>` bằng id vừa lấy):
 
-```bash
-cd D:/Claudecode-android/drfamilyoi-backend && git push origin master
-curl -s https://node-ts-be-server.onrender.com/health
-curl -s -o /dev/null -w '%{http_code}\n' -X POST https://node-ts-be-server.onrender.com/pharmacist/payouts/00000000-0000-0000-0000-000000000000/review
+1. Trên p32 gửi đề nghị đổi tài khoản. Trong SQL editor:
+   ```sql
+   select public.review_payout_change(
+     (select id from public.payout_accounts where status = 'PENDING' order by created_at desc limit 1),
+     '<admin>', false, 'QR mờ, chụp lại giúp');
+   ```
+   → `REJECTED`. Mở lại p32 → panel "bị từ chối: QR mờ, chụp lại giúp" (DFOI-208 AC4). Gửi lại, gọi với `true, null` → `VERIFIED`; "Đang dùng để trả tiền" đổi sang tài khoản mới (AC3).
+2. Trên p09 tải một CME. Rồi:
+   ```sql
+   select public.verify_credential(
+     (select id from public.pharmacist_credentials where not verified order by created_at desc limit 1),
+     '<admin>');
+   ```
+   → p09 đổi "Chờ duyệt" thành "Hợp lệ" (DFOI-194 AC5).
+3. Gọi một hàm với id của một user **không** phải Admin → lỗi `not an admin`.
+
+- [ ] **Step 4: Ghi vào `CLAUDE.md` cho cả nhóm**
+
+Bảng migration: thêm dòng
+
+```
+| 017 | **Đã chạy <ngày>.** Ba hàm duyệt của Admin: `review_pharmacist_application` (chữ ký giữ nguyên 007, Spring Boot gọi), `review_payout_change`, `verify_credential`. Chỉ `service_role`/SQL editor gọi được. Có 017 thì chạy 014 lúc nào cũng được |
 ```
 
-Expected: `/health` trả 200; endpoint mới trả `401` (có route, thiếu token). `404` nghĩa là bản mới chưa lên.
+Thêm mục mới ngay sau mục "Migration":
 
-- [ ] **Step 4: Chạy 014** — dán `migrations/014_drop_auto_approve.sql`, chạy, rồi chạy câu kiểm tra ở cuối file: 0 dòng.
+````markdown
+## Việc của Admin trong lúc dev
 
-- [ ] **Step 5: Thử cả chuỗi** (lấy token Admin qua REST của Supabase Auth; `$URL`, `$KEY` lấy từ `env.json`):
+Chưa có web Admin. Ba việc Admin làm được bằng tay trong SQL editor — hàm kiểm
+vai trò ADMIN của `p_admin`, nên cần một tài khoản ADMIN trước:
 
-```bash
-TOKEN=$(curl -s "$URL/auth/v1/token?grant_type=password" -H "apikey: $KEY" \
-  -H 'Content-Type: application/json' \
-  -d '{"email":"<admin>","password":"<mật khẩu>"}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).access_token')
+```sql
+update public.users set role = 'ADMIN' where email = '<email của bạn>';
 ```
 
-1. Trên máy: đăng ký dược sĩ mới đến p05 → **đứng ở "Chờ thẩm định"** (DFOI-24 AC2 quan sát được).
-2. Lấy id hồ sơ: `select id from pharmacist_applications where status = 'PENDING' order by created_at desc limit 1;`
-3. `curl -s -X POST https://node-ts-be-server.onrender.com/pharmacist/applications/<id>/review -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"approve":true}'` → `{"status":"APPROVED"}`. Mở lại app → p11.
-4. Trên p32 gửi đề nghị đổi tài khoản; lấy id `payout_accounts` PENDING; gọi `/pharmacist/payouts/<id>/review` với `{"approve":false,"reason":"QR mờ"}` → p32 hiện panel từ chối (DFOI-208 AC4). Gửi lại, duyệt với `{"approve":true}` → "Đang dùng để trả tiền" đổi sang tài khoản mới (AC3).
-5. Trên p09 tải một CME; lấy id `pharmacist_credentials` chưa xác minh; gọi `/pharmacist/credentials/<id>/verify` → p09 đổi "Chờ duyệt" thành "Hợp lệ" (DFOI-194 AC5).
-6. Gọi lại bất kỳ endpoint nào với token của một tài khoản **không** phải Admin → `403 not an admin`.
+| Việc | Gọi |
+|---|---|
+| Duyệt / từ chối đề nghị đổi tài khoản nhận tiền (p32) | `select review_payout_change('<payout id>', '<admin id>', true, null);` — từ chối: `false, '<lý do>'`, lý do hiện trên p32 |
+| Xác minh chứng chỉ tải sau (p09) | `select verify_credential('<credential id>', '<admin id>');` |
+| Duyệt / từ chối hồ sơ dược sĩ | `select review_pharmacist_application('<application id>', '<admin id>', true, null);` — **hiện chưa cần**: trigger tự duyệt của 013 duyệt mọi hồ sơ ngay khi nộp. Muốn thử p05 thì `update pharmacist_applications set status = 'PENDING' where id = …` |
 
-- [ ] **Step 6: Cập nhật `CLAUDE.md` của repo Flutter**
+Từ chối không gửi push — dược sĩ thấy lý do khi mở p32.
 
-Bảng migration: dòng 014 thành "**Đã chạy <ngày>.** Gỡ tự duyệt"; thêm dòng `| 017 | **Đã chạy <ngày>.** Ba hàm duyệt cho Admin (hồ sơ, đổi tài khoản nhận tiền, chứng chỉ), chỉ BE gọi. Phải chạy trước 014 |`. Bảng endpoint: bỏ `POST /pharmacist/apply`, thêm `POST /pharmacist/payouts/:id/review` và `POST /pharmacist/credentials/:id/verify` với cột "Dùng khi" là "Admin duyệt". Cập nhật memory `pharmacist-merge-followups`: mục #1 xong, mục #4 hết (không còn `signInWithOAuth`).
+Đừng đổi tên tham số của `review_pharmacist_application`: `PharmacistService`
+của Spring Boot gọi đúng `p_application, p_admin, p_approve, p_notes`.
+````
 
 ```bash
-git add CLAUDE.md && git commit -m "docs: 017 và 014 đã chạy, endpoint duyệt của Admin"
+git add CLAUDE.md && git commit -m "docs: 017 đã chạy, cách làm việc của Admin trong lúc dev"
 ```
 
 ---
-
 ### Task 10: DFOI-209 · Dọn phần dư sau khi gộp
 
 Follow-up #2 và #5 của lần gộp.
@@ -1289,7 +1156,7 @@ Không có test tự động nào bắt được những chỗ này. Cài APK t�
 - [ ] Tài khoản dược sĩ đã duyệt, đăng nhập ở S02 → vào thẳng p11. Tắt app, mở lại → vẫn p11.
 - [ ] Đăng xuất ở p36 → về S02; "Tiếp tục với Google" hiện bộ chọn tài khoản.
 - [ ] Tài khoản thường, dòng dược sĩ ở màn hồ sơ → p03; bỏ dở, back → về app người dùng.
-- [ ] Hồ sơ đang chờ (sau Task 9) → p05, lùi về app người dùng được.
+- [ ] DFOI-24 AC2: trong SQL editor `update pharmacist_applications set status = 'PENDING' where user_id = '<id>'` và `update users set role = 'USER' where id = '<id>'` → đăng nhập vào S14, mở chế độ dược sĩ thấy p05, lùi về app người dùng được. Xong thì `select review_pharmacist_application('<application id>', '<admin id>', true, null);` → mở lại app vào p11.
 - [ ] Đặt `suspended = true` cho một dược sĩ trong SQL editor, ghi `suspension_reason` → mở app vào p49 với đúng lý do đó (Task 2); "Xem thu nhập" vẫn mở được p29.
 - [ ] Đổi ảnh ở p08 → p07 đổi ngay; sang app người dùng (nếu còn đường sang) thấy cùng ảnh.
 - [ ] `select fcm_token from users where email = '<tài khoản vừa đăng nhập>'` khác null (DFOI-24 AC4).
@@ -1298,22 +1165,23 @@ Không có test tự động nào bắt được những chỗ này. Cài APK t�
 
 ### Task 12: Cập nhật Jira
 
-Làm sau khi bạn đã review plan và Task 1–11 xong. Mỗi comment theo khuôn đã dùng (bảng AC | Tình trạng | Ở đâu), tiếng Việt, ghi commit.
+Làm sau khi Task 1–11 xong. Mỗi comment theo khuôn đã dùng (bảng AC | Tình trạng | Ở đâu), tiếng Việt, ghi commit.
 
-- [ ] **DFOI-24:** comment trạng thái AC1–AC4. Theo D1/D2: đề nghị sửa AC1 (email thay SĐT) và DoD (bỏ Spring Boot, ghi RLS + `Auth.resolve()` + JWKS ở BE Node). DFOI-169: comment "JWKS ở `src/auth.ts`, gate trạng thái ở `Auth.resolve()` + RLS", chuyển Done.
+- [ ] **DFOI-24:** comment trạng thái AC1–AC4. AC1: đăng nhập email; đăng nhập SĐT xác thực qua Zalo ZNS để sau (D2). DoD Spring Boot: Spring Boot mới xong phần auth, chưa có endpoint dược sĩ nào đi qua nó — gate trạng thái hiện nằm ở `Auth.resolve()` + RLS; DFOI-169 và DFOI-197 giữ nguyên để nối sau (D1).
 - [ ] **DFOI-25:** comment AC2/AC3 xong; đề nghị sửa lời AC2 ("`pharmacist_profiles`" thay "`users`").
-- [ ] **DFOI-194:** comment AC1–AC5, AC5 qua `POST /pharmacist/credentials/:id/verify`, màn Admin thật thuộc DFOI-14.
-- [ ] **DFOI-208:** comment AC1–AC4; AC5 ghi rõ: chưa có job trả tiền tháng (Sec 3.7.3) — khi dựng, đọc `payout_accounts` VERIFIED có `verified_at` mới nhất, đừng đọc PENDING.
+- [ ] **DFOI-194:** comment AC1–AC5. AC5 hiện qua `verify_credential()` trong SQL editor (mục "Việc của Admin trong lúc dev" của CLAUDE.md); web Admin làm sau.
+- [ ] **DFOI-208:** comment AC1–AC4. AC3/AC4 qua `review_payout_change()`; AC4 báo trên p32, không push (D4). AC5: chưa có job trả tiền tháng (Sec 3.7.3) — khi dựng, đọc `payout_accounts` VERIFIED có `verified_at` mới nhất, đừng đọc PENDING.
 - [ ] **DFOI-209:** thay comment 21/09 (còn ghi "chưa merge vào `user-app`"): nhánh chính giờ là `feat/merge-pharmacist`, kết quả Task 11.
-- [ ] **DFOI-197:** theo D1, đề nghị Won't Do kèm lý do — báo nhóm trước, không tự chuyển.
+- [ ] **Báo Thịnh** (comment trên DFOI-197 hoặc nhắn): `POST /pharmacist/apply` của Spring Boot ghi vào cột 013 đã xoá (`specialty`, `license_path`, `bank_account_*`) nên luôn lỗi; `/review` sống lại sau 017.
 - [ ] Chuyển DFOI-24, 25, 194, 208, 209 sang Done — **hỏi bạn trước khi chuyển**.
 
 ---
 
 ## Không nằm trong plan
 
-- Màn Admin thật (web) — DFOI-11/DFOI-14, To Do, ngoài sprint. Plan chỉ dựng đường gọi được.
-- Đăng nhập bằng số điện thoại — theo D2.
-- Push FCM khi đề nghị bị từ chối — theo D4. Thêm khi BE có luồng gửi FCM theo sự kiện.
+- Web Admin — làm sau (D3). Plan chỉ dựng hàm SQL gọi tay.
+- Gỡ tự duyệt hồ sơ (014) — giữ trong lúc dev. Vẫn là điều kiện chặn phát hành.
+- Đăng nhập bằng số điện thoại + Zalo ZNS — story riêng (D2).
+- Push FCM khi đề nghị bị từ chối (D4).
+- Sửa `POST /pharmacist/apply` của Spring Boot — repo của Thịnh.
 - Tài khoản chỉ đọc khi CME hết hạn — DFOI-194 ghi rõ là ngoài phạm vi.
-- Gọi `/pharmacist/*` từ BE bằng JWT Admin qua màn hình — cần màn Admin.
