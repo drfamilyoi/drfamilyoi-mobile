@@ -195,7 +195,7 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 015 | Trả lại khoá ngoại `pharmacist_profiles.application_id` |
 | 016 | **Đã chạy 24/09/2026.** `email_taken()` đọc `terms_accepted_at` thay cho `full_name`, backfill cờ cho mọi tài khoản đã có mật khẩu. Chưa chạy thì người đăng ký email trước đây, lần đầu đăng nhập Google, bị bắt đi lại S46/S47 |
 | 017 | **Đã chạy 25/09/2026.** Ba hàm duyệt của Admin, chỉ `service_role`/SQL editor gọi được — xem mục dưới. Thêm `payout_accounts.rejection_reason`. Có 017 rồi thì chạy 014 lúc nào cũng được mà không khoá cửa vào chế độ dược sĩ |
-| 018 | **Chưa chạy.** Khoá cột `pharmacist_profiles`: trước đó dược sĩ PATCH được mọi cột hàng của mình, kể cả `suspended` (tự gỡ tạm ngưng) và `licence_number`. Chỉ mở 7 cột app ghi. Thêm cột mới mà app cần ghi thì phải thêm vào grant |
+| 018 | **Đã chạy 25/09/2026.** Khoá cột `pharmacist_profiles`: trước đó dược sĩ PATCH được mọi cột hàng của mình, kể cả `suspended` (tự gỡ tạm ngưng) và `licence_number`. Chỉ mở 7 cột app ghi. Thêm cột mới mà app cần ghi thì phải thêm vào grant |
 
 Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
 cho chạy lại được, và ghi câu query kiểm tra ở cuối file.
