@@ -1156,7 +1156,7 @@ Không có test tự động nào bắt được những chỗ này. Cài APK t�
 - [ ] Tài khoản dược sĩ đã duyệt, đăng nhập ở S02 → vào thẳng p11. Tắt app, mở lại → vẫn p11.
 - [ ] Đăng xuất ở p36 → về S02; "Tiếp tục với Google" hiện bộ chọn tài khoản.
 - [ ] Tài khoản thường, dòng dược sĩ ở màn hồ sơ → p03; bỏ dở, back → về app người dùng.
-- [ ] DFOI-24 AC2: trong SQL editor `update pharmacist_applications set status = 'PENDING' where user_id = '<id>'` và `update users set role = 'USER' where id = '<id>'` → đăng nhập vào S14, mở chế độ dược sĩ thấy p05, lùi về app người dùng được. Xong thì `select review_pharmacist_application('<application id>', '<admin id>', true, null);` → mở lại app vào p11.
+- [ ] DFOI-24 AC2: trong SQL editor `update pharmacist_applications set status = 'PENDING' where user_id = '<id>'` và `update users set role = 'PATIENT' where id = '<id>'` → đăng nhập vào S14, mở chế độ dược sĩ thấy p05, lùi về app người dùng được. Xong thì `select review_pharmacist_application('<application id>', '<admin id>', true, null);` → mở lại app vào p11.
 - [ ] Đặt `suspended = true` cho một dược sĩ trong SQL editor, ghi `suspension_reason` → mở app vào p49 với đúng lý do đó (Task 2); "Xem thu nhập" vẫn mở được p29.
 - [ ] Đổi ảnh ở p08 → p07 đổi ngay; sang app người dùng (nếu còn đường sang) thấy cùng ảnh.
 - [ ] `select fcm_token from users where email = '<tài khoản vừa đăng nhập>'` khác null (DFOI-24 AC4).
