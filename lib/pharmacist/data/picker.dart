@@ -8,16 +8,22 @@ import 'pharmacist_repo.dart';
 
 final _picker = ImagePicker();
 
-/// Ảnh giấy tờ nén sẵn: 5 MB là trần của bucket, ảnh gốc từ camera thường vượt.
+/// Ảnh chụp từ máy ảnh được nén sẵn: người dùng không chọn "một tệp" nào nên
+/// không có kích thước nào để vượt, và ảnh gốc 12 MP thường quá 5 MB.
+/// Ảnh chọn từ thư viện thì giữ nguyên — đó là tệp người dùng chọn, trần 5 MB
+/// áp lên đúng tệp đó (DFOI-215 B2/C4: nén trước khi kiểm làm tệp 8 MB lọt qua).
 Future<PickedDoc?> pickDoc(ImageSource source) async {
+  final camera = source == ImageSource.camera;
   final file = await _picker.pickImage(
-      source: source, maxWidth: 2200, imageQuality: 85);
+      source: source,
+      maxWidth: camera ? 2200 : null,
+      imageQuality: camera ? 85 : null);
   if (file == null) return null;
   return PickedDoc(file.name, await file.readAsBytes());
 }
 
 Future<List<PickedDoc>> pickDocs() async {
-  final files = await _picker.pickMultiImage(maxWidth: 2200, imageQuality: 85);
+  final files = await _picker.pickMultiImage();
   return [
     for (final f in files) PickedDoc(f.name, await f.readAsBytes()),
   ];
