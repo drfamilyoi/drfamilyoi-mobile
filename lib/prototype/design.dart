@@ -3,7 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:google_fonts/google_fonts.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 /// Design tokens from the handoff's Broadsheet system.
 class T {
@@ -72,35 +72,6 @@ Widget microLabel(String text, {Color color = T.n700, double size = 10.5}) => Te
 TextStyle get titleStyle => serif(23, weight: FontWeight.w600, height: 1.06, spacing: -0.28);
 
 // ---------------------------------------------------------------------------
-// Faux device status bar (9:41 · signal/wifi/battery).
-class StatusBar extends StatelessWidget {
-  final bool dark;
-  final bool airplane;
-  const StatusBar({super.key, this.dark = false, this.airplane = false});
-  @override
-  Widget build(BuildContext context) {
-    final c = dark ? T.ground : T.ink;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 18, 6),
-      child: Row(
-        children: [
-          Text('9:41', style: serif(13, weight: FontWeight.w600, color: c)),
-          const Spacer(),
-          if (airplane)
-            Icon(PhosphorIconsDuotone.airplaneTilt, size: 15, color: c)
-          else
-            Icon(PhosphorIconsDuotone.cellSignalFull, size: 15, color: c),
-          const SizedBox(width: 5),
-          Icon(PhosphorIconsDuotone.wifiHigh, size: 15, color: c),
-          const SizedBox(width: 5),
-          Icon(PhosphorIconsDuotone.batteryHigh, size: 17, color: c),
-        ],
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
 // The newspaper masthead: status bar → 4px ink bar → kicker+title → 1px rule.
 class Masthead extends StatelessWidget {
   final String kicker;
@@ -109,9 +80,6 @@ class Masthead extends StatelessWidget {
   final VoidCallback? onBack;
   final String? trailing;
   final bool accent; // screen 23: red masthead
-  // ponytail: the faux 9:41/wifi/battery bar is prototype chrome. Live screens
-  // sit under the real Android status bar and pass status: false.
-  final bool status;
   const Masthead({
     super.key,
     required this.kicker,
@@ -120,7 +88,6 @@ class Masthead extends StatelessWidget {
     this.onBack,
     this.trailing,
     this.accent = false,
-    this.status = true,
   });
 
   @override
@@ -130,7 +97,6 @@ class Masthead extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (status) const StatusBar(),
         Container(height: 4, color: bar),
         Padding(
           padding: const EdgeInsets.fromLTRB(T.pageH, 14, T.pageH, 12),
@@ -142,7 +108,7 @@ class Masthead extends StatelessWidget {
                   onTap: onBack ?? () => Navigator.of(context).maybePop(),
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 8),
-                    child: Icon(PhosphorIconsDuotone.arrowLeft, size: 22, color: T.ink),
+                    child: PhosphorIcon(PhosphorIconsDuotone.arrowLeft, size: 22, color: T.ink),
                   ),
                 ),
               Row(
@@ -200,7 +166,7 @@ class BottomTabBar extends StatelessWidget {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(icon, size: 22, color: i == active ? T.green : T.n500),
+                          PhosphorIcon(icon, size: 22, color: i == active ? T.green : T.n500),
                           const SizedBox(height: 4),
                           Text(label.toUpperCase(),
                               style: serif(10.5,
@@ -214,31 +180,13 @@ class BottomTabBar extends StatelessWidget {
               ],
             ),
           ),
-          const GestureIndicator(),
         ],
       ),
     );
   }
 }
 
-class GestureIndicator extends StatelessWidget {
-  final bool light;
-  const GestureIndicator({super.key, this.light = false});
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 8, top: 6),
-        child: Center(
-          child: Container(
-            width: 104,
-            height: 3,
-            decoration: BoxDecoration(
-              color: light ? const Color(0x66F3F2F2) : const Color(0x6B201E1D),
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-        ),
-      );
-}
+
 
 // ponytail: full-bleed a row to screen width past Screen's T.pageH side padding.
 // Container.margin can't be negative (debug assert), so overflow the parent instead.
@@ -399,10 +347,10 @@ class HairlineRow extends StatelessWidget {
               ],
             ),
           ),
-          if (trailing != null) trailing!,
+          ?trailing,
           if (chevron) ...[
             const SizedBox(width: 6),
-            Icon(PhosphorIconsDuotone.caretRight, size: 16, color: T.n500),
+            PhosphorIcon(PhosphorIconsDuotone.caretRight, size: 16, color: T.n500),
           ],
         ],
       ),
@@ -426,7 +374,7 @@ class SectionLabel extends StatelessWidget {
         child: Row(
           children: [
             Expanded(child: microLabel(text, color: color)),
-            if (trailing != null) trailing!,
+            ?trailing,
           ],
         ),
       );
@@ -665,7 +613,7 @@ class UnderlineField extends StatelessWidget {
                           ),
                         ),
                 ),
-                if (suffix != null) suffix!,
+                ?suffix,
               ],
             ),
           ),
@@ -741,7 +689,7 @@ void toast(String message) {
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(2))),
       margin: const EdgeInsets.fromLTRB(T.pageH, 0, T.pageH, 24),
       content: Row(children: [
-        Icon(PhosphorIconsDuotone.checkCircle, size: 18, color: T.greenMid3),
+        PhosphorIcon(PhosphorIconsDuotone.checkCircle, size: 18, color: T.greenMid3),
         const SizedBox(width: 10),
         Expanded(child: Text(message, style: serif(13.5, color: Colors.white, height: 1.35))),
       ]),

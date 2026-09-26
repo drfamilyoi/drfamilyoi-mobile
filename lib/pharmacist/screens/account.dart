@@ -7,7 +7,7 @@
 // Mật khẩu và danh tính do Supabase Auth giữ — app không bao giờ tự băm mật
 // khẩu hay tự sinh JWT.
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show UserIdentity;
 import '../../features/auth/auth_service.dart' as auth;
 import '../../mode_switch.dart' show signOutEverywhere;
@@ -339,7 +339,7 @@ class _Rule extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: 6),
         child: Row(
           children: [
-            Icon(ok ? PhosphorIconsDuotone.checkCircle : PhosphorIconsDuotone.circle,
+            PhosphorIcon(ok ? PhosphorIconsDuotone.checkCircle : PhosphorIconsDuotone.circle,
                 size: 16, color: ok ? T.primary : T.n400),
             const SizedBox(width: 8),
             Expanded(
@@ -597,7 +597,7 @@ class _Clause extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(PhosphorIconsDuotone.checkCircle, size: 18, color: T.primary),
+            const PhosphorIcon(PhosphorIconsDuotone.checkCircle, size: 18, color: T.primary),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -700,7 +700,7 @@ class _P42DataAccountState extends State<P42DataAccount> {
                 border: Border(bottom: BorderSide(color: T.n300))),
             child: Row(
               children: [
-                const Icon(PhosphorIconsDuotone.googleLogo,
+                const PhosphorIcon(PhosphorIconsDuotone.googleLogo,
                     size: 22, color: T.primary),
                 const SizedBox(width: 12),
                 Expanded(

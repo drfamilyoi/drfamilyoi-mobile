@@ -48,7 +48,6 @@ dependencies:
 
   #ui
   google_fonts: ^6.2.1
-  phosphor_flutter: ^2.1.0
   oktoast: ^3.3.1
   flutter_snake_navigationbar: ^0.6.1
   shimmer: ^3.0.0
@@ -86,6 +85,7 @@ dependencies:
   image_cropper: 12.2.1
   pdf: ^3.12.0
   printing: ^5.14.3
+  phosphoricons_flutter: ^1.0.0
 
 dev_dependencies:
   flutter_test:

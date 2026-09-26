@@ -1,7 +1,7 @@
 // Group A — mockup leftovers: S06 (cấp quyền) and S48 (giới thiệu).
 // S01-S05 and S45-S47 are live now and live in features/auth/auth_screens.dart.
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
 import '../../mode_switch.dart' show goHome;
 
@@ -71,7 +71,7 @@ class _S48State extends State<S48> {
         bottom: false,
         child: Column(
           children: [
-            const StatusBar(),
+
             Container(height: 4, color: T.ink),
             Padding(
               padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 12),
@@ -95,7 +95,7 @@ class _S48State extends State<S48> {
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(num, style: serif(64, weight: FontWeight.w600, color: T.greenMid3, height: 1)),
                         const SizedBox(height: 18),
-                        Icon(icon, size: 44, color: T.green),
+                        PhosphorIcon(icon, size: 44, color: T.green),
                         const SizedBox(height: 22),
                         Text(title, style: serif(28, weight: FontWeight.w600, height: 1.15, spacing: -0.4)),
                         const SizedBox(height: 14),
@@ -120,7 +120,7 @@ class _S48State extends State<S48> {
                 GhostButton('Đã có tài khoản? Đăng nhập', onTap: () => go(context, 's02')),
               ]),
             ),
-            const GestureIndicator(),
+
           ],
         ),
       ),

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../data/models/health_profiles_model.dart';
 import '../../data/models/users_model.dart';
@@ -320,7 +320,7 @@ class _PersonalProfileEditViewState extends State<PersonalProfileEditView> {
                             color: T.green,
                             shape: BoxShape.circle,
                           ),
-                          child: Icon(
+                          child: PhosphorIcon(
                             PhosphorIconsDuotone.camera,
                             size: 16,
                             color: T.ground,
@@ -354,7 +354,7 @@ class _PersonalProfileEditViewState extends State<PersonalProfileEditView> {
           UnderlineField(
             'Số điện thoại',
             text(snapshot.user.phone) ?? 'Chưa cập nhật',
-            suffix: Icon(
+            suffix: PhosphorIcon(
               PhosphorIconsDuotone.lockSimple,
               size: 17,
               color: T.n500,
@@ -374,7 +374,7 @@ class _PersonalProfileEditViewState extends State<PersonalProfileEditView> {
             child: UnderlineField(
               'Ngày sinh',
               dmy(_birthday),
-              suffix: Icon(
+              suffix: PhosphorIcon(
                 PhosphorIconsDuotone.calendarBlank,
                 size: 18,
                 color: T.n600,

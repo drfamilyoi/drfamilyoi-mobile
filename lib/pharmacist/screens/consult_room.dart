@@ -1,6 +1,6 @@
 // Group E — Consultation room (UC-PHAR-06/07 · UC 54, 55, 56, 58, 67).
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
 
 /// 19 · Phòng tư vấn · chat — text consultation and file sharing
@@ -81,7 +81,7 @@ class P19Chat extends StatelessWidget {
                           border: Border.all(color: T.onInk45),
                           borderRadius: BorderRadius.circular(2),
                         ),
-                        child: const Icon(PhosphorIconsDuotone.arrowLeft,
+                        child: const PhosphorIcon(PhosphorIconsDuotone.arrowLeft,
                             size: 14, color: T.onInk),
                       ),
                     ),
@@ -113,7 +113,7 @@ class P19Chat extends StatelessWidget {
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                             color: T.primary, borderRadius: BorderRadius.circular(2)),
-                        child: const Icon(PhosphorIconsDuotone.videoCamera,
+                        child: const PhosphorIcon(PhosphorIconsDuotone.videoCamera,
                             size: 16, color: T.ground),
                       ),
                     ),
@@ -145,7 +145,7 @@ class P19Chat extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(PhosphorIconsDuotone.warning, size: 17, color: T.red),
+                const PhosphorIcon(PhosphorIconsDuotone.warning, size: 17, color: T.red),
                 const SizedBox(width: 9),
                 Expanded(
                   child: Column(
@@ -180,7 +180,7 @@ class P19Chat extends StatelessWidget {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(PhosphorIconsDuotone.paperclip,
+                      const PhosphorIcon(PhosphorIconsDuotone.paperclip,
                           size: 13, color: T.n700),
                       const SizedBox(width: 7),
                       Text('don-thuoc-0308.jpg', style: serif(11, color: T.n700)),
@@ -251,7 +251,7 @@ class P19Chat extends StatelessWidget {
             top: false,
             child: Row(
               children: [
-                const Icon(PhosphorIconsDuotone.paperclip, size: 19, color: T.n700),
+                const PhosphorIcon(PhosphorIconsDuotone.paperclip, size: 19, color: T.n700),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Container(
@@ -268,7 +268,7 @@ class P19Chat extends StatelessWidget {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                       color: T.primary, borderRadius: BorderRadius.circular(2)),
-                  child: const Icon(PhosphorIconsDuotone.paperPlaneRight,
+                  child: const PhosphorIcon(PhosphorIconsDuotone.paperPlaneRight,
                       size: 17, color: T.ground),
                 ),
               ],
@@ -564,7 +564,7 @@ class P21CurrentMeds extends StatelessWidget {
 class P22VideoCall extends StatelessWidget {
   const P22VideoCall({super.key});
 
-  Widget _ctl(IconData icon, {VoidCallback? onTap, bool end = false}) =>
+  Widget _ctl(dynamic icon, {VoidCallback? onTap, bool end = false}) =>
       GestureDetector(
         onTap: onTap,
         child: Container(
@@ -695,7 +695,7 @@ class P22VideoCall extends StatelessWidget {
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Icon(PhosphorIconsDuotone.warning,
+                              const PhosphorIcon(PhosphorIconsDuotone.warning,
                                   size: 17, color: T.reminder),
                               const SizedBox(width: 9),
                               Expanded(
@@ -753,7 +753,7 @@ class P23InCallDrugLookup extends StatelessWidget {
                 border: Border(bottom: BorderSide(color: T.ink, width: 1.5))),
             child: Row(
               children: [
-                const Icon(PhosphorIconsDuotone.magnifyingGlass,
+                const PhosphorIcon(PhosphorIconsDuotone.magnifyingGlass,
                     size: 18, color: T.primary),
                 const SizedBox(width: 9),
                 Expanded(child: Text('amlodipin', style: serif(16.5))),

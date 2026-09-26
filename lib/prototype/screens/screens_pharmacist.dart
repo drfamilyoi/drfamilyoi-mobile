@@ -1,6 +1,6 @@
 // Group H — Tư vấn dược sĩ (screens 31–35, 55).
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
 
 // 31 · Gặp dược sĩ — UC-56 xem/chọn, UC-63 tư vấn ngay, lối vào UC-57 đặt lịch. Tab: Dược sĩ.
@@ -154,7 +154,7 @@ class _S31State extends State<S31> {
               if (busy)
                 Text('2 người chờ', style: serif(11, color: T.n600))
               else if (i == picked)
-                Icon(PhosphorIconsDuotone.checkCircle, size: 17, color: T.green),
+                PhosphorIcon(PhosphorIconsDuotone.checkCircle, size: 17, color: T.green),
             ]),
           ]),
         ),
@@ -174,11 +174,11 @@ class S32 extends StatelessWidget {
           height: size,
           decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: color, width: 1)),
         );
-    Widget check(IconData icon, String text, {bool spin = false}) => Container(
+    Widget check(dynamic icon, String text, {bool spin = false}) => Container(
           padding: const EdgeInsets.symmetric(vertical: 12),
           decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
           child: Row(children: [
-            Icon(icon, size: 20, color: spin ? T.n500 : T.green),
+            PhosphorIcon(icon, size: 20, color: spin ? T.n500 : T.green),
             const SizedBox(width: 12),
             Expanded(child: Text(text, style: serif(14, height: 1.4))),
           ]),
@@ -250,12 +250,12 @@ class S33 extends StatelessWidget {
         bottom: false,
         child: Column(
           children: [
-            const StatusBar(),
+
             Container(height: 4, color: T.ink),
             Padding(
               padding: const EdgeInsets.fromLTRB(T.pageH, 10, T.pageH, 12),
               child: Row(children: [
-                GestureDetector(onTap: () => go(context, 's31'), child: Icon(PhosphorIconsDuotone.arrowLeft, size: 22)),
+                GestureDetector(onTap: () => go(context, 's31'), child: PhosphorIcon(PhosphorIconsDuotone.arrowLeft, size: 22)),
                 const SizedBox(width: 12),
                 Stack(children: [
                   const Avatar('HM', size: 34),
@@ -270,7 +270,7 @@ class S33 extends StatelessWidget {
                 ),
                 GestureDetector(
                   onTap: () => go(context, 's34'),
-                  child: Container(width: 34, height: 34, decoration: const BoxDecoration(color: T.green, shape: BoxShape.circle), child: Icon(PhosphorIconsDuotone.videoCamera, size: 18, color: T.ground)),
+                  child: Container(width: 34, height: 34, decoration: const BoxDecoration(color: T.green, shape: BoxShape.circle), child: PhosphorIcon(PhosphorIconsDuotone.videoCamera, size: 18, color: T.ground)),
                 ),
               ]),
             ),
@@ -286,7 +286,7 @@ class S33 extends StatelessWidget {
                   _outgoing('Tôi lo về Amoxicillin ạ.'),
                   const SizedBox(height: 11),
                   Align(alignment: Alignment.centerRight, child: Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(border: Border.all(color: T.ink, width: 1), borderRadius: BorderRadius.circular(2)), child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(PhosphorIconsDuotone.fileText, size: 18, color: T.green),
+                    PhosphorIcon(PhosphorIconsDuotone.fileText, size: 18, color: T.green),
                     const SizedBox(width: 8),
                     Text('don-thuoc-02-08.pdf · 240 KB', style: serif(12.5)),
                   ]))),
@@ -309,7 +309,7 @@ class S33 extends StatelessWidget {
               child: SafeArea(
                 top: false,
                 child: Row(children: [
-                  Icon(PhosphorIconsDuotone.paperclip, size: 22, color: T.n600),
+                  PhosphorIcon(PhosphorIconsDuotone.paperclip, size: 22, color: T.n600),
                   const SizedBox(width: 10),
                   Expanded(child: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), decoration: BoxDecoration(border: Border.all(color: T.n400, width: 1), borderRadius: BorderRadius.circular(2)), child: Text('Nhắn tin…', style: serif(14, color: T.n500)))),
                   const SizedBox(width: 10),
@@ -330,7 +330,7 @@ class S33 extends StatelessWidget {
 // 34 · Gọi thoại/video (UC-70; UC-73 kết thúc phiên) — dark full-bleed.
 class S34 extends StatelessWidget {
   const S34({super.key});
-  Widget _ctrl(IconData icon, double size, Color color, bool filled, VoidCallback onTap) => GestureDetector(
+  Widget _ctrl(dynamic icon, double size, Color color, bool filled, VoidCallback onTap) => GestureDetector(
         onTap: onTap,
         child: Container(width: size, height: size, decoration: BoxDecoration(color: filled ? color : const Color(0x22FFFFFF), shape: BoxShape.circle), child: Icon(icon, size: size * 0.4, color: T.ground)),
       );
@@ -344,7 +344,7 @@ class S34 extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const StatusBar(dark: true),
+
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: T.pageH),
                 child: Row(children: [
@@ -357,7 +357,7 @@ class S34 extends StatelessWidget {
                       Text('04:32 · kết nối tốt', style: serif(12, color: T.greenMid3)),
                     ]),
                   ),
-                  Container(width: 96, height: 128, decoration: BoxDecoration(color: T.dark3, border: Border.all(color: const Color(0x33FFFFFF), width: 1)), child: Icon(PhosphorIconsDuotone.user, size: 30, color: const Color(0x55FFFFFF))),
+                  Container(width: 96, height: 128, decoration: BoxDecoration(color: T.dark3, border: Border.all(color: const Color(0x33FFFFFF), width: 1)), child: PhosphorIcon(PhosphorIconsDuotone.user, size: 30, color: const Color(0x55FFFFFF))),
                 ]),
               ),
               const Spacer(),
@@ -379,7 +379,7 @@ class S34 extends StatelessWidget {
                 ]),
               ),
               const SizedBox(height: 12),
-              const GestureIndicator(light: true),
+
             ],
           ),
         ),
@@ -413,7 +413,7 @@ class S35 extends StatelessWidget {
           const SectionLabel('BẠN ĐÁNH GIÁ PHIÊN NÀY'),
           Row(children: [
             for (var i = 0; i < 5; i++)
-              Padding(padding: const EdgeInsets.only(right: 8), child: Icon(i < 4 ? PhosphorIconsFill.star : PhosphorIconsDuotone.star, size: 33, color: i < 4 ? T.green : T.n400)),
+              Padding(padding: const EdgeInsets.only(right: 8), child: PhosphorIcon(i < 4 ? PhosphorIconsFill.star : PhosphorIconsDuotone.star, size: 33, color: i < 4 ? T.green : T.n400)),
             const SizedBox(width: 8),
             Text('4/5 · Hữu ích', style: serif(13, color: T.n700)),
           ]),
@@ -515,7 +515,7 @@ class _S55State extends State<S55> {
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: _days.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 10),
+              separatorBuilder: (_, _) => const SizedBox(width: 10),
               itemBuilder: (_, i) {
                 final (dow, date, open) = _days[i];
                 final on = i == day;

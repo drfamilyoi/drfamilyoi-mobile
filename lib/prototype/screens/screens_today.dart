@@ -1,6 +1,6 @@
 // Group D — Hôm nay & Theo dõi (screens 14–17).
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
 
 // 14 · Trang chủ · Timeline (Today). App home. Tab: Hôm nay.
@@ -13,7 +13,7 @@ class S14 extends StatelessWidget {
     Widget right;
     if (state == 0) {
       right = Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(PhosphorIconsDuotone.checkCircle, size: 18, color: T.green),
+        PhosphorIcon(PhosphorIconsDuotone.checkCircle, size: 18, color: T.green),
         const SizedBox(width: 6),
         Text('Đã uống', style: serif(12.5, color: T.green, weight: FontWeight.w600)),
       ]);
@@ -79,7 +79,7 @@ class S14 extends StatelessWidget {
                 children: [
                   Row(children: [
                     Expanded(child: microLabel('CẢNH BÁO XUNG ĐỘT · UC-46', color: T.red)),
-                    Icon(PhosphorIconsDuotone.arrowRight, size: 18, color: T.red),
+                    PhosphorIcon(PhosphorIconsDuotone.arrowRight, size: 18, color: T.red),
                   ]),
                   const SizedBox(height: 6),
                   Text('Amoxicillin vừa thêm có thể xung đột với dị ứng Penicillin của bạn.',
@@ -105,7 +105,7 @@ class S14 extends StatelessWidget {
           _dose(context, '21:00', 'Atorvastatin 20mg', '1 viên · trước khi ngủ', state: 2),
           const InkRule(top: 20, bottom: 4),
           HairlineRow(
-            leading: Icon(PhosphorIconsDuotone.heartbeat, size: 22, color: T.green),
+            leading: PhosphorIcon(PhosphorIconsDuotone.heartbeat, size: 22, color: T.green),
             title: 'Ghi chỉ số hôm nay',
             subtitle: 'Huyết áp · đường huyết — chưa ghi hôm nay',
             chevron: true,
@@ -126,7 +126,7 @@ class S14 extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(PhosphorIconsDuotone.arrowRight, size: 18, color: T.green),
+              PhosphorIcon(PhosphorIconsDuotone.arrowRight, size: 18, color: T.green),
             ]),
           ),
         ],
@@ -140,7 +140,7 @@ void showS15(BuildContext context) => Navigator.of(context).push(
       PageRouteBuilder(
         opaque: false,
         barrierColor: T.scrim,
-        pageBuilder: (_, __, ___) => const S15(),
+        pageBuilder: (_, _, _) => const S15(),
       ),
     );
 
@@ -173,7 +173,7 @@ class S15 extends StatelessWidget {
                 children: [
                   Center(child: Container(width: 46, height: 4, decoration: BoxDecoration(color: T.n300, borderRadius: BorderRadius.circular(2)))),
                   const SizedBox(height: 20),
-                  Center(child: Container(width: 56, height: 56, decoration: const BoxDecoration(color: T.green, shape: BoxShape.circle), child: Icon(PhosphorIconsDuotone.checkCircle, size: 32, color: T.ground))),
+                  Center(child: Container(width: 56, height: 56, decoration: const BoxDecoration(color: T.green, shape: BoxShape.circle), child: PhosphorIcon(PhosphorIconsDuotone.checkCircle, size: 32, color: T.ground))),
                   const SizedBox(height: 16),
                   Center(child: microLabel('ĐÃ GHI NHẬN LIỀU · UC-36', color: T.green)),
                   const SizedBox(height: 8),
@@ -243,7 +243,7 @@ class S16 extends StatelessWidget {
                     ],
                   ),
                 ),
-                Icon(PhosphorIconsDuotone.caretDown, size: 18, color: T.n500),
+                PhosphorIcon(PhosphorIconsDuotone.caretDown, size: 18, color: T.n500),
               ]),
             ),
           ),
@@ -317,7 +317,7 @@ class S17 extends StatelessWidget {
           Container(
             height: 150,
             decoration: const BoxDecoration(color: T.surface),
-            child: Center(child: Icon(PhosphorIconsDuotone.images, size: 40, color: T.n400)),
+            child: Center(child: PhosphorIcon(PhosphorIconsDuotone.images, size: 40, color: T.n400)),
           ),
           const SizedBox(height: 16),
           Text('Metformin là thuốc nền cho đái tháo đường type 2. Tác dụng phụ thường gặp nhất là rối loạn tiêu hóa, và phần lớn có thể tránh được bằng cách uống thuốc ngay sau bữa ăn.',

@@ -4,7 +4,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
 
 /// 15 · Yêu cầu tư vấn tức thì · 18 giây — accept or reject (UC 64).
@@ -188,7 +188,7 @@ class _P15ConsultRequestState extends State<P15ConsultRequest> {
 class P16RejectReasons extends StatelessWidget {
   const P16RejectReasons({super.key});
 
-  Widget _reason(BuildContext context, IconData icon, String label,
+  Widget _reason(BuildContext context, dynamic icon, String label,
           {bool first = false, bool alert = false}) =>
       GestureDetector(
         onTap: () => goRoot(context, 'p11'),
@@ -206,7 +206,7 @@ class P16RejectReasons extends StatelessWidget {
               Icon(icon, size: 21, color: alert ? T.red : T.primary),
               const SizedBox(width: 12),
               Expanded(child: Text(label, style: serif(15))),
-              const Icon(PhosphorIconsDuotone.arrowRight, size: 16, color: T.n600),
+              const PhosphorIcon(PhosphorIconsDuotone.arrowRight, size: 16, color: T.n600),
             ],
           ),
         ),
@@ -327,7 +327,7 @@ class P17CallQueue extends StatelessWidget {
               ),
               const Padding(
                 padding: EdgeInsets.only(top: 11, left: 8),
-                child: Icon(PhosphorIconsDuotone.arrowRight, size: 16, color: T.primary),
+                child: PhosphorIcon(PhosphorIconsDuotone.arrowRight, size: 16, color: T.primary),
               ),
             ],
           ),
@@ -427,7 +427,7 @@ class P17CallQueue extends StatelessWidget {
 class P18Connecting extends StatelessWidget {
   const P18Connecting({super.key});
 
-  Widget _step(IconData icon, Color iconColor, String label, Color labelColor) =>
+  Widget _step(dynamic icon, Color iconColor, String label, Color labelColor) =>
       Padding(
         padding: const EdgeInsets.symmetric(vertical: 9),
         child: Row(

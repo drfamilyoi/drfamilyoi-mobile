@@ -1,6 +1,6 @@
 // Group I — Payout information & records (UC 19 · 90 · 74 · 47) + settings (UC 49).
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../mode_switch.dart' show signOutEverywhere;
 import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
@@ -149,7 +149,7 @@ class _P32PayoutInfoState extends State<P32PayoutInfo> {
                 BoxDecoration(border: Border.all(color: T.primary), color: T.tint),
             child: Row(
               children: [
-                const Icon(PhosphorIconsDuotone.sealCheck,
+                const PhosphorIcon(PhosphorIconsDuotone.sealCheck,
                     size: 24, color: T.primary),
                 const SizedBox(width: 12),
                 Expanded(
@@ -183,7 +183,7 @@ class _P32PayoutInfoState extends State<P32PayoutInfo> {
             decoration: BoxDecoration(border: Border.all(color: T.n400)),
             child: Row(
               children: [
-                const Icon(PhosphorIconsDuotone.hourglassMedium,
+                const PhosphorIcon(PhosphorIconsDuotone.hourglassMedium,
                     size: 22, color: T.n700),
                 const SizedBox(width: 12),
                 Expanded(
@@ -225,7 +225,7 @@ class _P32PayoutInfoState extends State<P32PayoutInfo> {
                       ? 'Không trùng tên trên chứng chỉ hành nghề.'
                       : null,
                   suffix: _holderTyped && _holderMatches
-                      ? const Icon(PhosphorIconsDuotone.sealCheck,
+                      ? const PhosphorIcon(PhosphorIconsDuotone.sealCheck,
                           size: 17, color: T.primary)
                       : null),
               const SizedBox(height: 14),
@@ -241,7 +241,7 @@ class _P32PayoutInfoState extends State<P32PayoutInfo> {
                       color: _qr == null ? null : T.tint),
                   child: Column(
                     children: [
-                      const Icon(PhosphorIconsDuotone.qrCode,
+                      const PhosphorIcon(PhosphorIconsDuotone.qrCode,
                           size: 34, color: T.primary),
                       const SizedBox(height: 8),
                       Text(_qr == null ? 'Tải ảnh QR' : _qr!.name,
@@ -449,7 +449,7 @@ class P34ConsultHistory extends StatelessWidget {
               ),
               const Padding(
                 padding: EdgeInsets.only(top: 10, left: 8),
-                child: Icon(PhosphorIconsDuotone.arrowRight, size: 16, color: T.primary),
+                child: PhosphorIcon(PhosphorIconsDuotone.arrowRight, size: 16, color: T.primary),
               ),
             ],
           ),
@@ -553,7 +553,7 @@ class P35DrugLookup extends StatelessWidget {
               ),
               const Padding(
                 padding: EdgeInsets.only(top: 10, left: 8),
-                child: Icon(PhosphorIconsDuotone.arrowRight, size: 16, color: T.primary),
+                child: PhosphorIcon(PhosphorIconsDuotone.arrowRight, size: 16, color: T.primary),
               ),
             ],
           ),
@@ -576,12 +576,12 @@ class P35DrugLookup extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
               decoration: BoxDecoration(border: Border.all(color: T.ink)),
               child: Row(children: [
-                const Icon(PhosphorIconsDuotone.magnifyingGlass,
+                const PhosphorIcon(PhosphorIconsDuotone.magnifyingGlass,
                     size: 18, color: T.primary),
                 const SizedBox(width: 9),
                 Expanded(
                     child: Text('amlodipin', style: serif(15, weight: FontWeight.w600))),
-                const Icon(PhosphorIconsDuotone.x, size: 16, color: T.n600),
+                const PhosphorIcon(PhosphorIconsDuotone.x, size: 16, color: T.n600),
               ]),
             ),
             const SizedBox(height: 12),

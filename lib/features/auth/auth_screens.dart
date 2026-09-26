@@ -7,7 +7,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:pinput/pinput.dart';
 
 import '../../mode_switch.dart';
@@ -110,7 +110,7 @@ class _LiveFieldState extends State<LiveField> {
                   onTap: () => setState(() => _hidden = !_hidden),
                   child: Padding(
                     padding: const EdgeInsets.only(left: 8, bottom: 8),
-                    child: Icon(_hidden ? PhosphorIconsDuotone.eye : PhosphorIconsDuotone.eyeSlash,
+                    child: PhosphorIcon(_hidden ? PhosphorIconsDuotone.eye : PhosphorIconsDuotone.eyeSlash,
                         size: 20, color: T.n500),
                   ),
                 ),
@@ -140,7 +140,7 @@ class ErrorNote extends StatelessWidget {
         bg: T.redTint,
         border: T.red,
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(PhosphorIconsDuotone.warningCircle, size: 18, color: T.red),
+          PhosphorIcon(PhosphorIconsDuotone.warningCircle, size: 18, color: T.red),
           const SizedBox(width: 9),
           Expanded(child: Text(message!, style: serif(13, color: T.n800, height: 1.45))),
         ]),
@@ -288,7 +288,7 @@ class _S01State extends State<S01> {
                 const Spacer(flex: 3),
                 Row(
                   children: [
-                    Icon(PhosphorIconsDuotone.circleNotch, size: 17, color: T.green),
+                    PhosphorIcon(PhosphorIconsDuotone.circleNotch, size: 17, color: T.green),
                     const SizedBox(width: 10),
                     Expanded(
                         child: Text(
@@ -307,7 +307,7 @@ class _S01State extends State<S01> {
                 const SizedBox(height: 12),
                 Text('v1.0 · Chạm để tiếp tục', style: serif(11.5, color: T.n600)),
                 const SizedBox(height: 20),
-                const GestureIndicator(),
+
               ],
             ),
           ),
@@ -361,7 +361,7 @@ class _S02State extends State<S02> with AuthForm {
   Widget build(BuildContext context) {
     return Screen(
       masthead: const Masthead(
-          kicker: 'AUTHENTICATION · UC-05', title: 'Đăng nhập', status: false),
+          kicker: 'AUTHENTICATION · UC-05', title: 'Đăng nhập'),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -539,7 +539,6 @@ class _S03State extends State<S03> with AuthForm {
       masthead: Masthead(
           kicker: signup ? 'ĐĂNG KÝ · BƯỚC 2/5' : 'OTP · UC-07',
           title: 'Xác thực OTP',
-          status: false,
           back: true,
           onBack: () => go(context, signup ? 's05' : 's04')),
       body: Column(
@@ -591,7 +590,7 @@ class _S03State extends State<S03> with AuthForm {
           const SizedBox(height: 20),
           const InkRule(bottom: 12, color: T.n300),
           Row(children: [
-            Icon(PhosphorIconsDuotone.shieldCheck, size: 18, color: T.green),
+            PhosphorIcon(PhosphorIconsDuotone.shieldCheck, size: 18, color: T.green),
             const SizedBox(width: 8),
             Expanded(
                 child: Text('Mã bảo mật hết hạn sau 60 phút. Không chia sẻ với bất kỳ ai.',
@@ -653,7 +652,6 @@ class _S04State extends State<S04> with AuthForm {
       masthead: Masthead(
           kicker: 'RESET · UC-07',
           title: 'Quên mật khẩu',
-          status: false,
           back: true,
           onBack: () => go(context, 's02')),
       body: Column(
@@ -734,7 +732,6 @@ class _S05State extends State<S05> with AuthForm {
       masthead: Masthead(
           kicker: 'ĐĂNG KÝ · BƯỚC 1/5',
           title: 'Email',
-          status: false,
           back: true,
           onBack: () => go(context, 's02')),
       body: Column(
@@ -847,7 +844,6 @@ class _S45State extends State<S45> with AuthForm {
       masthead: Masthead(
           kicker: kicker,
           title: title,
-          status: false,
           back: true,
           onBack: () => go(context, change ? 's53' : (reset ? 's04' : 's05'))),
       body: Column(
@@ -888,7 +884,7 @@ class _S45State extends State<S45> with AuthForm {
         decoration:
             const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
         child: Row(children: [
-          Icon(ok ? PhosphorIconsDuotone.checkCircle : PhosphorIconsDuotone.circle,
+          PhosphorIcon(ok ? PhosphorIconsDuotone.checkCircle : PhosphorIconsDuotone.circle,
               size: 17, color: ok ? T.green : T.n400),
           const SizedBox(width: 9),
           Text(text, style: serif(13, color: ok ? T.n800 : T.n600)),
@@ -962,7 +958,6 @@ class _S46State extends State<S46> with AuthForm {
       masthead: Masthead(
           kicker: 'ĐĂNG KÝ · BƯỚC 4/5',
           title: 'Thông tin cá nhân',
-          status: false,
           back: true,
           // No password in the draft means the Google path, which never saw S45.
           onBack: () => go(context, signUpDraft.password.isEmpty ? 's02' : 's45')),
@@ -1057,7 +1052,7 @@ Future<bool> showTermsDialog(BuildContext context) async {
                 behavior: HitTestBehavior.opaque,
                 child: const Padding(
                   padding: EdgeInsets.all(6),
-                  child: Icon(PhosphorIconsDuotone.x, size: 20, color: T.n700),
+                  child: PhosphorIcon(PhosphorIconsDuotone.x, size: 20, color: T.n700),
                 ),
               ),
             ]),
@@ -1122,7 +1117,7 @@ class _S47State extends State<S47> with AuthForm {
             decoration:
                 const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Icon(value ? PhosphorIconsDuotone.checkSquare : PhosphorIconsDuotone.square,
+              PhosphorIcon(value ? PhosphorIconsDuotone.checkSquare : PhosphorIconsDuotone.square,
                   size: 22, color: value ? T.green : T.n400),
               const SizedBox(width: 12),
               Expanded(
@@ -1147,7 +1142,6 @@ class _S47State extends State<S47> with AuthForm {
       masthead: Masthead(
           kicker: 'ĐĂNG KÝ · BƯỚC 5/5',
           title: 'Điều khoản sử dụng',
-          status: false,
           back: true,
           onBack: () => go(context, 's46')),
       body: Column(
@@ -1163,13 +1157,13 @@ class _S47State extends State<S47> with AuthForm {
               bg: T.greenTint,
               border: T.green,
               child: Row(children: [
-                Icon(PhosphorIconsDuotone.fileText, size: 20, color: T.green),
+                PhosphorIcon(PhosphorIconsDuotone.fileText, size: 20, color: T.green),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text('Điều khoản & Chính sách quyền riêng tư · v1.0',
                       style: serif(13.5, weight: FontWeight.w600, color: T.n800, height: 1.4)),
                 ),
-                Icon(PhosphorIconsDuotone.arrowUpRight, size: 18, color: T.green),
+                PhosphorIcon(PhosphorIconsDuotone.arrowUpRight, size: 18, color: T.green),
               ]),
             ),
           ),

@@ -127,7 +127,7 @@ Future<void> addHealthRecord({
     (row?['medical_data'] as Map?) ?? const <String, dynamic>{},
   );
   final list = List<dynamic>.from((data[key] as List?) ?? const []);
-  list.add({'name': name.trim(), if (severity != null) 'severity': severity});
+  list.add({'name': name.trim(), 'severity': ?severity});
   data[key] = list;
   await _db.from('health_profiles').upsert({
     'user_id': _uid,

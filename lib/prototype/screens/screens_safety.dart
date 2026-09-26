@@ -1,6 +1,6 @@
 // Group F — An toàn thuốc & Báo thức (screens 23–27).
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
 
 // 23 · Cảnh báo xung đột (Conflict alert) — red masthead.
@@ -33,7 +33,7 @@ class S23 extends StatelessWidget {
                 const SizedBox(height: 12),
                 Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
                   Flexible(child: Text('Amoxicillin 500mg', style: serif(16, weight: FontWeight.w600, color: T.redDeeper))),
-                  Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Icon(PhosphorIconsDuotone.arrowsLeftRight, size: 18, color: T.redDeeper)),
+                  Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: PhosphorIcon(PhosphorIconsDuotone.arrowsLeftRight, size: 18, color: T.redDeeper)),
                   Flexible(child: Text('Dị ứng Penicillin', style: serif(16, weight: FontWeight.w600, color: T.redDeeper))),
                 ]),
               ],
@@ -154,7 +154,7 @@ class S25 extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const StatusBar(dark: true, airplane: true),
+
               const Spacer(flex: 2),
               microLabel('BÁO THỨC OFFLINE · UC-38', color: T.greenMid3),
               const SizedBox(height: 20),
@@ -176,7 +176,7 @@ class S25 extends StatelessWidget {
               const SizedBox(height: 16),
               Text('Chủ nhóm gia đình sẽ được báo nếu bạn không xác nhận sau 30 phút.', style: serif(11.5, color: T.greenMid3, height: 1.45)),
               const SizedBox(height: 12),
-              const GestureIndicator(light: true),
+
             ],
           ),
         ),
@@ -263,7 +263,7 @@ class S27 extends StatelessWidget {
             bg: T.greenTint,
             border: T.green,
             child: Row(children: [
-              Icon(PhosphorIconsDuotone.sparkle, size: 20, color: T.green),
+              PhosphorIcon(PhosphorIconsDuotone.sparkle, size: 20, color: T.green),
               const SizedBox(width: 10),
               Expanded(child: Text('Giải thích cho đơn "ĐTĐ + Tăng huyết áp" · BV Chợ Rẫy.', style: serif(13, color: T.n800, height: 1.45))),
             ]),

@@ -1,13 +1,13 @@
 // Group E — Đơn thuốc & OCR (screens 18–22).
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
 
 // 18 · Đơn thuốc của tôi (Prescriptions). Tab: Thuốc.
 class S18 extends StatelessWidget {
   const S18({super.key});
 
-  Widget _tile(BuildContext c, IconData icon, String label, String sub, {required bool filled, required VoidCallback onTap}) =>
+  Widget _tile(BuildContext c, dynamic icon, String label, String sub, {required bool filled, required VoidCallback onTap}) =>
       Expanded(
         child: GestureDetector(
           onTap: onTap,
@@ -21,7 +21,7 @@ class S18 extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(icon, size: 30, color: filled ? T.ground : T.green),
+                PhosphorIcon(icon, size: 30, color: filled ? T.ground : T.green),
                 const SizedBox(height: 30),
                 Text(label, style: serif(15.5, weight: FontWeight.w600, color: filled ? T.ground : T.ink)),
                 const SizedBox(height: 4),
@@ -45,7 +45,7 @@ class S18 extends StatelessWidget {
                 if (alerts > 0) ...[Tag('$alerts cảnh báo', bg: T.redTint, fg: T.red), const SizedBox(width: 10)],
                 GestureDetector(
                   onTap: () => go(c, 's19', 'edit'),
-                  child: Icon(PhosphorIconsDuotone.pencilSimple, size: 18, color: T.n600),
+                  child: PhosphorIcon(PhosphorIconsDuotone.pencilSimple, size: 18, color: T.n600),
                 ),
               ]),
               const SizedBox(height: 4),
@@ -79,10 +79,10 @@ class S18 extends StatelessWidget {
           _rx(context, 'Đơn ĐTĐ + Tăng huyết áp', 'BV Chợ Rẫy · 02/08', 'Metformin · Amlodipine · Insulin Mixtard · Atorvastatin', 0, () => go(context, 's27')),
           _rx(context, 'Đơn kháng sinh', 'Phòng khám An Khang · 03/08', 'Amoxicillin 500mg · Paracetamol', 1, () => go(context, 's23')),
           const SectionLabel('CÔNG CỤ'),
-          HairlineRow(leading: Icon(PhosphorIconsDuotone.listChecks, size: 22, color: T.green), title: 'Tương tác đa thuốc', chevron: true, onTap: () => go(context, 's24')),
-          HairlineRow(leading: Icon(PhosphorIconsDuotone.clockCounterClockwise, size: 22, color: T.green), title: 'Nhật ký uống thuốc', subtitle: 'Liều đã uống / bỏ lỡ · UC-36', chevron: true, onTap: () => go(context, 's49')),
-          HairlineRow(leading: Icon(PhosphorIconsDuotone.bellRinging, size: 22, color: T.green), title: 'Nhắc mua thêm thuốc', chevron: true, onTap: () => go(context, 's26')),
-          HairlineRow(leading: Icon(PhosphorIconsDuotone.magnifyingGlass, size: 22, color: T.green), title: 'Tra cứu dược thư', chevron: true, onTap: () => go(context, 's36')),
+          HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.listChecks, size: 22, color: T.green), title: 'Tương tác đa thuốc', chevron: true, onTap: () => go(context, 's24')),
+          HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.clockCounterClockwise, size: 22, color: T.green), title: 'Nhật ký uống thuốc', subtitle: 'Liều đã uống / bỏ lỡ · UC-36', chevron: true, onTap: () => go(context, 's49')),
+          HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.bellRinging, size: 22, color: T.green), title: 'Nhắc mua thêm thuốc', chevron: true, onTap: () => go(context, 's26')),
+          HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.magnifyingGlass, size: 22, color: T.green), title: 'Tra cứu dược thư', chevron: true, onTap: () => go(context, 's36')),
         ],
       ),
     );
@@ -101,7 +101,7 @@ class _S19State extends State<S19> {
   @override
   Widget build(BuildContext context) {
     final edit = routeArg(context) == 'edit';
-    Widget stepBtn(IconData i, bool filled, VoidCallback onTap) => GestureDetector(
+    Widget stepBtn(dynamic i, bool filled, VoidCallback onTap) => GestureDetector(
           onTap: onTap,
           child: Container(
             width: 34,
@@ -111,7 +111,7 @@ class _S19State extends State<S19> {
               border: Border.all(color: filled ? T.green : T.ink, width: 1),
               borderRadius: BorderRadius.circular(2),
             ),
-            child: Icon(i, size: 18, color: filled ? T.ground : T.ink),
+            child: PhosphorIcon(i, size: 18, color: filled ? T.ground : T.ink),
           ),
         );
     return Screen(
@@ -124,7 +124,7 @@ class _S19State extends State<S19> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           UnderlineField('Tên thuốc', 'Metformin 500mg',
-              focused: true, suffix: Icon(PhosphorIconsDuotone.magnifyingGlass, size: 18, color: T.n500)),
+              focused: true, suffix: PhosphorIcon(PhosphorIconsDuotone.magnifyingGlass, size: 18, color: T.n500)),
           const SizedBox(height: 20),
           Row(children: const [
             Expanded(child: UnderlineField('Dạng', 'Viên nén')),
@@ -177,17 +177,17 @@ class S20 extends StatelessWidget {
       body: SafeArea(
         child: Column(
           children: [
-            const StatusBar(dark: true),
+
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: T.pageH, vertical: 8),
               child: Row(children: [
-                GestureDetector(onTap: () => go(context, 's18'), child: Icon(PhosphorIconsDuotone.x, size: 24, color: T.ground)),
+                GestureDetector(onTap: () => go(context, 's18'), child: PhosphorIcon(PhosphorIconsDuotone.x, size: 24, color: T.ground)),
                 Expanded(child: Column(children: [
                   microLabel('QUÉT ĐƠN · UC-37', color: T.greenMid3),
                   const SizedBox(height: 4),
                   Text('Quét đơn thuốc', style: serif(16, weight: FontWeight.w600, color: T.ground)),
                 ])),
-                Icon(PhosphorIconsDuotone.lightning, size: 22, color: T.ground),
+                PhosphorIcon(PhosphorIconsDuotone.lightning, size: 22, color: T.ground),
               ]),
             ),
             Expanded(
@@ -220,15 +220,15 @@ class S20 extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-              Container(width: 44, height: 44, decoration: BoxDecoration(color: T.dark3, borderRadius: BorderRadius.circular(2)), child: Icon(PhosphorIconsDuotone.images, size: 22, color: T.ground)),
+              Container(width: 44, height: 44, decoration: BoxDecoration(color: T.dark3, borderRadius: BorderRadius.circular(2)), child: PhosphorIcon(PhosphorIconsDuotone.images, size: 22, color: T.ground)),
               GestureDetector(
                 onTap: () => go(context, 's21'),
-                child: Container(width: 74, height: 74, decoration: BoxDecoration(color: T.ground, shape: BoxShape.circle, border: Border.all(color: const Color(0x55FFFFFF), width: 5)), child: Icon(PhosphorIconsDuotone.camera, size: 30, color: T.green)),
+                child: Container(width: 74, height: 74, decoration: BoxDecoration(color: T.ground, shape: BoxShape.circle, border: Border.all(color: const Color(0x55FFFFFF), width: 5)), child: PhosphorIcon(PhosphorIconsDuotone.camera, size: 30, color: T.green)),
               ),
-              Icon(PhosphorIconsDuotone.arrowsClockwise, size: 26, color: T.ground),
+              PhosphorIcon(PhosphorIconsDuotone.arrowsClockwise, size: 26, color: T.ground),
             ]),
             const SizedBox(height: 12),
-            const GestureIndicator(light: true),
+
           ],
         ),
       ),
@@ -244,9 +244,10 @@ class S21 extends StatelessWidget {
     Widget step(String label, String meta, int state) {
       // 0 done, 1 running, 2 pending
       Widget icon;
-      if (state == 0) icon = Icon(PhosphorIconsDuotone.checkCircle, size: 20, color: T.green);
-      else if (state == 1) icon = Icon(PhosphorIconsDuotone.circleNotch, size: 20, color: T.green);
-      else icon = Icon(PhosphorIconsDuotone.circle, size: 20, color: T.n400);
+      if (state == 0) {
+        icon = PhosphorIcon(PhosphorIconsDuotone.checkCircle, size: 20, color: T.green);
+      } else if (state == 1) icon = PhosphorIcon(PhosphorIconsDuotone.circleNotch, size: 20, color: T.green);
+      else icon = PhosphorIcon(PhosphorIconsDuotone.circle, size: 20, color: T.n400);
       return Opacity(
         opacity: state == 2 ? 0.5 : 1,
         child: Container(
@@ -317,7 +318,7 @@ class S22 extends StatelessWidget {
                   children: [
                     Row(children: [
                       Text(name, style: serif(15.5, weight: FontWeight.w600, color: low ? T.redDeep : T.ink)),
-                      if (low) ...[const SizedBox(width: 6), Icon(PhosphorIconsDuotone.pencilSimple, size: 15, color: T.red)],
+                      if (low) ...[const SizedBox(width: 6), PhosphorIcon(PhosphorIconsDuotone.pencilSimple, size: 15, color: T.red)],
                     ]),
                     const SizedBox(height: 3),
                     Text(schedule, style: serif(12.5, color: low ? T.redDeep : T.n700)),
@@ -340,7 +341,7 @@ class S22 extends StatelessWidget {
             bg: T.redTint,
             border: T.red,
             child: Row(children: [
-              Icon(PhosphorIconsDuotone.warning, size: 18, color: T.red),
+              PhosphorIcon(PhosphorIconsDuotone.warning, size: 18, color: T.red),
               const SizedBox(width: 10),
               Expanded(child: Text('2 dòng có độ tin cậy thấp — cần xác nhận.', style: serif(13, color: T.redDeep))),
             ]),

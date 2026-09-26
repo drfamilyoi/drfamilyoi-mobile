@@ -2,7 +2,7 @@
 // There is no wallet and no balance: Admin transfers manually on the 5th for
 // the previous calendar month. Voice/video only, 500 đ per whole minute.
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
 
 /// 29 · Thu nhập & thanh toán — earnings and payout status (UC 78). Tab **Thu nhập**.

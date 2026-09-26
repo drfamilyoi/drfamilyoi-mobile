@@ -1,7 +1,7 @@
 // Group M — màn hình bổ sung theo danh sách use case (40, 49–53).
 // ponytail: một file cho các UC còn thiếu; tách theo nhóm khi file này quá 600 dòng.
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
 
 // 40 · Chỉ số sức khỏe (Track Vitals · UC-30).
@@ -87,7 +87,7 @@ class _S40State extends State<S40> {
             bg: T.redTint,
             border: T.red,
             child: Row(children: [
-              Icon(PhosphorIconsDuotone.warning, size: 20, color: T.red),
+              PhosphorIcon(PhosphorIconsDuotone.warning, size: 20, color: T.red),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -109,7 +109,7 @@ class _S40State extends State<S40> {
             const UnderlineField('Đường huyết', '6.1', focused: true),
           const SizedBox(height: 20),
           UnderlineField('Thời điểm', 'Hôm nay · 07:15',
-              suffix: Icon(PhosphorIconsDuotone.clock, size: 20, color: T.n500)),
+              suffix: PhosphorIcon(PhosphorIconsDuotone.clock, size: 20, color: T.n500)),
           const SizedBox(height: 24),
           PrimaryButton('Lưu chỉ số', onTap: () => go(context, 's07')),
           const SizedBox(height: 10),
@@ -253,7 +253,7 @@ class S50 extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
             decoration: BoxDecoration(border: Border.all(color: T.n400, width: 1), borderRadius: BorderRadius.circular(2)),
             child: Row(children: [
-              Icon(PhosphorIconsDuotone.magnifyingGlass, size: 18, color: T.n500),
+              PhosphorIcon(PhosphorIconsDuotone.magnifyingGlass, size: 18, color: T.n500),
               const SizedBox(width: 10),
               Text('Tìm trong lịch sử…', style: serif(14, color: T.n500)),
             ]),
@@ -477,7 +477,7 @@ class _S52State extends State<S52> {
             const SectionLabel('LỜI MỜI ĐANG MỞ · UC-22'),
             const InkRule(bottom: 4),
             HairlineRow(
-              leading: Icon(PhosphorIconsDuotone.qrCode, size: 22, color: T.green),
+              leading: PhosphorIcon(PhosphorIconsDuotone.qrCode, size: 22, color: T.green),
               title: 'Mã QR · Gia đình bà Lan',
               subtitle: 'Hết hạn sau 23:14 · chưa ai quét',
               trailing: GestureDetector(
@@ -486,7 +486,7 @@ class _S52State extends State<S52> {
               ),
             ),
             HairlineRow(
-              leading: Icon(PhosphorIconsDuotone.link, size: 22, color: T.green),
+              leading: PhosphorIcon(PhosphorIconsDuotone.link, size: 22, color: T.green),
               title: 'Liên kết · Gia đình bà Lan',
               subtitle: 'Gửi 02/08 · Phạm Thảo chưa mở',
               trailing: GestureDetector(
@@ -509,7 +509,7 @@ class _S52State extends State<S52> {
                   onTap: () => setState(() => confirmDanger = !confirmDanger),
                   behavior: HitTestBehavior.opaque,
                   child: Row(children: [
-                    Icon(confirmDanger ? PhosphorIconsDuotone.checkSquare : PhosphorIconsDuotone.square,
+                    PhosphorIcon(confirmDanger ? PhosphorIconsDuotone.checkSquare : PhosphorIconsDuotone.square,
                         size: 20, color: T.red),
                     const SizedBox(width: 9),
                     Expanded(child: Text('Tôi hiểu và muốn giải tán nhóm', style: serif(13, color: T.redDeep))),
@@ -566,7 +566,7 @@ class _S52State extends State<S52> {
           height: 44,
           alignment: Alignment.center,
           decoration: BoxDecoration(color: bg, border: Border.all(color: fg, width: 1)),
-          child: Icon(PhosphorIconsDuotone.usersThree, size: 24, color: fg),
+          child: PhosphorIcon(PhosphorIconsDuotone.usersThree, size: 24, color: fg),
         ),
         title: name,
         subtitle: meta,
@@ -597,18 +597,18 @@ class _S53State extends State<S53> {
           const SectionLabel('ĐĂNG NHẬP'),
           const InkRule(bottom: 4),
           HairlineRow(
-              leading: Icon(PhosphorIconsDuotone.phone, size: 22, color: T.green),
+              leading: PhosphorIcon(PhosphorIconsDuotone.phone, size: 22, color: T.green),
               title: 'Số điện thoại',
               subtitle: '+84 912 345 678 · đã xác thực',
               trailing: const Tag('Chính')),
           HairlineRow(
-              leading: Icon(PhosphorIconsDuotone.lockKey, size: 22, color: T.green),
+              leading: PhosphorIcon(PhosphorIconsDuotone.lockKey, size: 22, color: T.green),
               title: 'Đổi mật khẩu',
               subtitle: 'Lần đổi gần nhất: 12/06/2026',
               chevron: true,
               onTap: () => go(context, 's45', 'change')),
           HairlineRow(
-            leading: Icon(PhosphorIconsDuotone.googleLogo, size: 22, color: T.n700),
+            leading: PhosphorIcon(PhosphorIconsDuotone.googleLogo, size: 22, color: T.n700),
             title: 'Liên kết Google',
             subtitle: 'lan.nguyen@gmail.com',
             trailing: GestureDetector(
@@ -641,13 +641,13 @@ class _S53State extends State<S53> {
           const SectionLabel('DỮ LIỆU CÁ NHÂN · UC-11'),
           const InkRule(bottom: 4),
           HairlineRow(
-              leading: Icon(PhosphorIconsDuotone.downloadSimple, size: 22, color: T.green),
+              leading: PhosphorIcon(PhosphorIconsDuotone.downloadSimple, size: 22, color: T.green),
               title: 'Yêu cầu xuất dữ liệu',
               subtitle: 'Hồ sơ, đơn thuốc, nhật ký, hội thoại — gửi qua email trong 48 giờ.',
               chevron: true,
               onTap: () => go(context, 's41')),
           HairlineRow(
-              leading: Icon(PhosphorIconsDuotone.fileArrowDown, size: 22, color: T.n700),
+              leading: PhosphorIcon(PhosphorIconsDuotone.fileArrowDown, size: 22, color: T.n700),
               title: 'Yêu cầu gần nhất',
               subtitle: '20/07/2026 · đã gửi · hết hạn tải sau 7 ngày',
               trailing: const Tag('Đã xong', bg: T.n200, fg: T.n700)),
@@ -658,7 +658,7 @@ class _S53State extends State<S53> {
             border: T.red,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Icon(PhosphorIconsDuotone.warning, size: 20, color: T.red),
+                PhosphorIcon(PhosphorIconsDuotone.warning, size: 20, color: T.red),
                 const SizedBox(width: 10),
                 Expanded(child: Text('Tài khoản bị khoá ngay, dữ liệu xoá vĩnh viễn sau 30 ngày.',
                     style: serif(13, weight: FontWeight.w600, color: T.redDeep, height: 1.4))),
@@ -672,7 +672,7 @@ class _S53State extends State<S53> {
                 onTap: () => setState(() => confirmDelete = !confirmDelete),
                 behavior: HitTestBehavior.opaque,
                 child: Row(children: [
-                  Icon(confirmDelete ? PhosphorIconsDuotone.checkSquare : PhosphorIconsDuotone.square,
+                  PhosphorIcon(confirmDelete ? PhosphorIconsDuotone.checkSquare : PhosphorIconsDuotone.square,
                       size: 20, color: T.red),
                   const SizedBox(width: 9),
                   Expanded(child: Text('Tôi hiểu và muốn xoá tài khoản', style: serif(13, color: T.redDeep))),

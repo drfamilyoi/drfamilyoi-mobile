@@ -1,7 +1,7 @@
 // Group C — Duty console (UC 55 On/Off Duty, UC 79 analytics).
 // BR-59: a single manual toggle, green on duty and red off duty.
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
 
 /// 11 · Trang chủ · trong ca — duty console, On Duty. Tab **Ca trực**.
@@ -94,7 +94,7 @@ class P11OnDuty extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const Icon(PhosphorIconsDuotone.broadcast,
+                    const PhosphorIcon(PhosphorIconsDuotone.broadcast,
                         size: 15, color: T.deep),
                     const SizedBox(width: 8),
                     microLabel('Nhận tư vấn tức thì',
@@ -241,7 +241,7 @@ class _Todo extends StatelessWidget {
             children: [
               Expanded(child: child),
               const SizedBox(width: 10),
-              Icon(PhosphorIconsDuotone.arrowRight, size: 17, color: arrow),
+              PhosphorIcon(PhosphorIconsDuotone.arrowRight, size: 17, color: arrow),
             ],
           ),
         ),
@@ -345,7 +345,7 @@ class P13DutyToggle extends StatelessWidget {
   const P13DutyToggle({super.key});
 
   Widget _option(BuildContext context,
-          {required IconData icon,
+          {required dynamic icon,
           required String title,
           required String desc,
           required String to,
@@ -382,7 +382,7 @@ class P13DutyToggle extends StatelessWidget {
               ),
               if (selected) ...[
                 const SizedBox(width: 8),
-                Icon(PhosphorIconsDuotone.checkCircle, size: 20, color: color),
+                PhosphorIcon(PhosphorIconsDuotone.checkCircle, size: 20, color: color),
               ],
             ],
           ),
