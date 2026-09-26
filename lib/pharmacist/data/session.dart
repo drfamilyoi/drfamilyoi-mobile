@@ -199,7 +199,7 @@ class Auth {
             // ai đăng nhập được.
             'pharmacist_applications!pharmacist_applications_user_id_fkey'
             '(status, rejection_reason), '
-            'pharmacist_profiles(suspended, suspension_reason)')
+            'pharmacist_profiles(suspended)')
         .eq('id', user.id)
         .maybeSingle());
 
@@ -216,6 +216,12 @@ class Auth {
       _ => PharmStage.user,
     };
 
+    // 020 · suspension_reason không cho đọc thẳng (profiles_read mở hàng cho
+    // mọi người đăng nhập); chỉ chủ hồ sơ đọc được, qua hàm này.
+    final suspensionReason = stage == PharmStage.suspended
+        ? await guard(() => Backend.db.rpc<String?>('my_suspension_reason'))
+        : null;
+
     final session = PharmSession(
       stage: stage,
       userId: user.id,
@@ -223,7 +229,7 @@ class Auth {
       email: (row?['email'] as String?) ?? user.email ?? '',
       avatarUrl: row?['avatar_url'] as String?,
       reason: stage == PharmStage.suspended
-          ? (profile?['suspension_reason'] as String?)
+          ? suspensionReason
           : (application?['rejection_reason'] as String?),
     );
     currentSession.value = session;

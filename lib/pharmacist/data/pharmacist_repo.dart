@@ -234,7 +234,11 @@ class PharmacistRepo {
     if (!Backend.ready || Backend.uid == null) return PharmProfile.sample;
     final row = await guard(() => Backend.db
         .from('pharmacist_profiles')
-        .select('*, users(full_name, avatar_url, rating_avg, rating_count), '
+        // Không `*`: 020 không cấp SELECT cột suspension_reason, và `*` gồm
+        // cột đó thì cả câu bị từ chối.
+        .select('licence_number, licence_issuer, workplace, bio, specialties, '
+            'languages, years_experience, on_duty, suspended, booking_slot_minutes, '
+            'users(full_name, avatar_url, rating_avg, rating_count), '
             'pharmacist_applications(certificate_name)')
         .eq('user_id', Backend.uid!)
         .maybeSingle());
