@@ -1,0 +1,231 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:drfamilyoi_mobile_pharmacist/mode_switch.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype/app.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/design.dart' show back;
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('khoá chế độ dược sĩ thì không còn app người dùng bên dưới',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      navigatorKey: rootNavigatorKey,
+      navigatorObservers: [rootRouteObserver],
+      initialRoute: 's14',
+      onGenerateRoute: (s) => MaterialPageRoute(
+          settings: s, builder: (_) => Text('route ${s.name}')),
+    ));
+    rootNavigatorKey.currentState!.pushNamed('s07');
+    // Route chế độ dược sĩ không có tên.
+    rootNavigatorKey.currentState!
+        .push(MaterialPageRoute(builder: (_) => const Text('p06')));
+    await tester.pumpAndSettle();
+    expect(rootNavigatorKey.currentState!.canPop(), isTrue);
+
+    lockPharmacistMode();
+    await tester.pumpAndSettle();
+
+    expect(rootNavigatorKey.currentState!.canPop(), isFalse,
+        reason: 'back ở màn đầu chế độ dược sĩ phải đóng app, không về S14');
+    expect(find.text('p06'), findsOneWidget);
+  });
+
+  testWidgets('khoá khi route trên cùng là app người dùng thì không làm gì',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      navigatorKey: rootNavigatorKey,
+      navigatorObservers: [rootRouteObserver],
+      initialRoute: 's14',
+      onGenerateRoute: (s) => MaterialPageRoute(
+          settings: s, builder: (_) => Text('route ${s.name}')),
+    ));
+    rootNavigatorKey.currentState!.pushNamed('s07');
+    await tester.pumpAndSettle();
+
+    lockPharmacistMode();
+    await tester.pumpAndSettle();
+
+    expect(rootNavigatorKey.currentState!.canPop(), isTrue);
+  });
+
+  testWidgets(
+      'chế độ dược sĩ là route trên Navigator của DrFamilyOiApp, không thay app gốc',
+      (tester) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    SharedPreferences.setMockInitialValues({});
+
+    // DrFamilyOiApp phải luôn là widget gốc — kể cả khi mở app thẳng vào chế
+    // độ dược sĩ. Đây là điều bug cũ vi phạm: main.dart từng dựng thẳng
+    // PharmacistApp làm widget gốc thay vì DrFamilyOiApp.
+    await tester.pumpWidget(const DrFamilyOiApp());
+    await tester.pump();
+    expect(rootNavigatorKey.currentState!.canPop(), isFalse,
+        reason: 'app người dùng mới mở, chưa có gì để pop');
+
+    // Mở thẳng vào chế độ dược sĩ đi qua đúng enterPharmacistMode, thay cho
+    // việc dựng thẳng PharmacistApp làm widget gốc như trước.
+    unawaited(enterPharmacistMode(rootNavigatorKey.currentContext!, route: 'p11'));
+    await tester.pump();
+    // Các màn p* có animation không bao giờ dừng nên không dùng được
+    // pumpAndSettle — bơm thêm một khoảng để transition đẩy route xong.
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // Đây là thứ hỏng dưới bug cũ: dựng thẳng PharmacistApp làm widget gốc
+    // của toàn app khiến rootNavigatorKey — được gắn vào MaterialApp của
+    // DrFamilyOiApp — không còn được build ra Navigator nào cả, nên
+    // rootNavigatorKey.currentState là null (test sẽ ném lỗi ngay ở dòng
+    // trên, hoặc ở dòng dưới). Sau khi sửa, DrFamilyOiApp luôn là gốc và chế
+    // độ dược sĩ chỉ được đẩy lên trên nó, nên root Navigator luôn có route
+    // dược sĩ để pop về.
+    expect(rootNavigatorKey.currentState!.canPop(), isTrue);
+  });
+
+  testWidgets(
+      'splash dọn ngăn xếp xong mới đẩy chế độ dược sĩ, không thì nó bị xoá theo',
+      (tester) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    SharedPreferences.setMockInitialValues({});
+
+    await tester.pumpWidget(const DrFamilyOiApp());
+    await tester.pump();
+
+    // --- Thứ tự CŨ: đẩy chế độ dược sĩ ngay sau runApp(), lúc splash s01 còn
+    // đứng đó với hẹn giờ 900ms chưa nổ.
+    unawaited(enterPharmacistMode(rootNavigatorKey.currentContext!, route: 'p11'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(rootNavigatorKey.currentState!.canPop(), isTrue);
+
+    // Hẹn giờ của s01 nổ: goRoot('s14') = pushNamedAndRemoveUntil((r) => false).
+    rootNavigatorKey.currentState!
+        .pushNamedAndRemoveUntil('s14', (r) => false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(rootNavigatorKey.currentState!.canPop(), isFalse,
+        reason: 'đây là bug: chế độ dược sĩ bị goRoot() của splash xoá theo, '
+            'người dùng chỉ thấy nó nháy một cái');
+
+    // --- Thứ tự MỚI: main() để lại cờ, splash đẩy hộ sau khi đã dọn mình.
+    pharmacistModePending = true;
+    goHome(rootNavigatorKey.currentContext!);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(rootNavigatorKey.currentState!.canPop(), isTrue,
+        reason: 'đẩy sau goRoot() thì chế độ dược sĩ sống sót');
+    expect(pharmacistModePending, isFalse,
+        reason: 'cờ dùng một lần, không được mở lại ở lần điều hướng sau');
+  });
+
+  testWidgets(
+      'hết màn để lùi thì back() rời chế độ dược sĩ thay vì đứng im',
+      (tester) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    SharedPreferences.setMockInitialValues({});
+
+    await tester.pumpWidget(const DrFamilyOiApp());
+    await tester.pump();
+
+    // Đẩy một MaterialApp lồng lên trên, đúng hình dạng của chế độ dược sĩ.
+    late BuildContext nestedContext;
+    unawaited(Navigator.of(rootNavigatorKey.currentContext!).push(
+      MaterialPageRoute(
+        builder: (_) => MaterialApp(
+          home: Builder(builder: (c) {
+            nestedContext = c;
+            return const SizedBox.shrink();
+          }),
+        ),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(rootNavigatorKey.currentState!.canPop(), isTrue);
+
+    // Navigator lồng không còn gì để pop — back() phải rơi xuống navigator gốc.
+    back(nestedContext);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(rootNavigatorKey.currentState!.canPop(), isFalse,
+        reason: 'back() ở route đầu của app lồng phải thoát hẳn ra ngoài');
+  });
+
+  testWidgets(
+      'nút back HỆ THỐNG lùi navigator lồng trước, hết mới thoát chế độ dược sĩ',
+      (tester) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    SharedPreferences.setMockInitialValues({});
+
+    await tester.pumpWidget(const DrFamilyOiApp());
+    await tester.pump();
+
+    // Đúng hình dạng enterPharmacistMode đẩy ra — wrapNestedSystemBack bọc
+    // Navigator lồng — nhưng dựng MaterialApp lồng ngay tại đây với hai route
+    // giả, không đụng tới PharmacistApp hay bất kỳ màn p* thật nào.
+    final navKey = GlobalKey<NavigatorState>();
+    unawaited(
+        Navigator.of(rootNavigatorKey.currentContext!, rootNavigator: true)
+            .push(MaterialPageRoute(
+      builder: (_) => wrapNestedSystemBack(
+        navigatorKey: navKey,
+        child: MaterialApp(
+          navigatorKey: navKey,
+          // Không có dòng này, WidgetsApp của MaterialApp lồng tự nuốt
+          // NavigationNotification của Navigator bên trong nó — xem chú thích
+          // ở PharmacistApp trong lib/pharmacist/app.dart.
+          onNavigationNotification: (_) => false,
+          initialRoute: '/a',
+          routes: {
+            '/a': (_) => const Scaffold(body: Text('nested-a')),
+            '/b': (_) => const Scaffold(body: Text('nested-b')),
+          },
+        ),
+      ),
+    )));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(rootNavigatorKey.currentState!.canPop(), isTrue,
+        reason: 'chế độ dược sĩ (giả) đã được đẩy lên trên app người dùng');
+
+    // Mô phỏng đi sâu như p11 → p14 → p16: đẩy thêm một route trong navigator
+    // lồng.
+    navKey.currentState!.pushNamed('/b');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('nested-b'), findsOneWidget);
+
+    // Nút back HỆ THỐNG — khác back(context) — đúng cái WidgetsBinding gọi khi
+    // bấm nút vật lý Android / vuốt cạnh.
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // Phải lùi trong navigator lồng, còn nguyên trong chế độ dược sĩ (giả) —
+    // đây chính là chỗ Defect 1 hỏng: không có wrapNestedSystemBack, nút back
+    // hệ thống rơi thẳng vào observer của navigator gốc và pop nguyên route
+    // toàn màn hình, xoá sạch cả navigator lồng dù nó còn route để lùi.
+    expect(find.text('nested-a'), findsOneWidget,
+        reason: 'system back phải lùi navigator lồng trước, không thoát thẳng');
+    expect(rootNavigatorKey.currentState!.canPop(), isTrue,
+        reason: 'vẫn còn trong chế độ dược sĩ (giả), chưa thoát');
+
+    // Ở route đầu của app lồng — system back lần nữa phải thoát hẳn ra ngoài,
+    // đúng ngữ nghĩa back() đã có.
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(rootNavigatorKey.currentState!.canPop(), isFalse,
+        reason:
+            'hết route trong navigator lồng thì system back phải thoát chế độ dược sĩ (giả)');
+  });
+}

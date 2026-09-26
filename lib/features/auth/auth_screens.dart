@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:pinput/pinput.dart';
 
+import '../../mode_switch.dart';
 import '../../prototype/design.dart';
 import 'auth_service.dart';
 
@@ -166,10 +167,32 @@ mixin AuthForm<W extends StatefulWidget> on State<W> {
     try {
       await action();
     } catch (e) {
+      // authErrorText() gộp mọi lỗi lạ về một câu "không kết nối được máy
+      // chủ", kể cả khi mạng hoàn toàn bình thường — nhánh cuối của nó là
+      // catch-all. Không log bản gốc ở đây thì lúc đi tìm nguyên nhân chỉ còn
+      // đúng câu tiếng Việt đó, không biết thật sự hỏng ở đâu.
+      debugPrint('auth: ${e.runtimeType} — $e');
       if (mounted) setState(() => error = authErrorText(e));
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  /// UC-06, from S02 and S05 alike. A returning account goes home; a first
+  /// Google sign-in joins the email wizard at S46 — Google has proven the email
+  /// and stands in for the password, so S05/S03/S45 are the only steps it skips.
+  void google() {
+    if (!supabaseReady) return go(context, 's46');
+    run(() async {
+      if (!await signInWithGoogle()) return;
+      if (!await hasCompletedSignUp()) {
+        draftFromGoogle();
+        if (mounted) go(context, 's46');
+        return;
+      }
+      toast('Đăng nhập bằng Google thành công.');
+      if (mounted) await goHome(context);
+    });
   }
 
   Widget submitButton(String label, VoidCallback onTap) => PrimaryButton(
@@ -206,11 +229,28 @@ class _S01State extends State<S01> {
     super.dispose();
   }
 
-  void _decide() {
+  Future<void> _decide() async {
     if (!mounted) return;
     // Unconfigured (no --dart-define) keeps the standalone tap-through alive.
     if (!supabaseReady) return;
-    goRoot(context, isSignedIn ? 's14' : 's48');
+    // OTP (and Google) open a session before S46/S47, so a wizard abandoned
+    // there comes back as a signed-in user. Without this the next launch lands
+    // on S14 and the profile and terms steps are skipped for good. Signing out
+    // is enough: S05 or Google picks the same auth user back up.
+    if (isSignedIn && !await hasCompletedSignUp()) {
+      try {
+        await signOut();
+      } catch (e) {
+        debugPrint('splash: signOut failed ($e)');
+      }
+    }
+    if (!mounted) return;
+    // Tài khoản dược sĩ mở lại app là vào thẳng chế độ dược sĩ — goHome() lo.
+    if (isSignedIn) {
+      await goHome(context);
+    } else {
+      goRoot(context, 's48');
+    }
   }
 
   @override
@@ -306,20 +346,14 @@ class _S02State extends State<S02> with AuthForm {
       setState(() => error = 'Vui lòng nhập mật khẩu.');
       return;
     }
-    if (!supabaseReady) return goRoot(context, 's14');
+    if (!supabaseReady) {
+      goHome(context);
+      return;
+    }
     run(() async {
       await signIn(_email.text, _password.text);
       toast('Đăng nhập thành công.');
-      if (mounted) goRoot(context, 's14');
-    });
-  }
-
-  void _google() {
-    if (!supabaseReady) return goRoot(context, 's14');
-    run(() async {
-      if (!await signInWithGoogle()) return;
-      toast('Đăng nhập bằng Google thành công.');
-      if (mounted) goRoot(context, 's14');
+      if (mounted) await goHome(context);
     });
   }
 
@@ -357,15 +391,34 @@ class _S02State extends State<S02> with AuthForm {
           const SizedBox(height: 22),
           const LabeledDivider('hoặc'),
           const SizedBox(height: 20),
-          SecondaryButton('Tiếp tục với Google', onTap: busy ? null : _google),
+          SecondaryButton('Tiếp tục với Google', onTap: busy ? null : google),
           const SizedBox(height: 28),
           Center(
             child: GestureDetector(
-              onTap: () => go(context, 's05'),
+              onTap: () {
+                pharmacistModePending = false;
+                go(context, 's05');
+              },
               child: RichText(
                 text: TextSpan(style: serif(13, color: T.n700), children: [
                   const TextSpan(text: 'Chưa có tài khoản? '),
                   TextSpan(text: 'Đăng ký ngay',
+                      style: serif(13, weight: FontWeight.w600, color: T.green)),
+                ]),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Center(
+            child: GestureDetector(
+              // Wizard đăng ký dược sĩ (p50 → p41) là màn dược sĩ duy nhất mở
+              // được khi chưa đăng nhập. "Đã có tài khoản? Đăng nhập" ở p50
+              // quay về đây, không có màn đăng nhập riêng nào cho dược sĩ.
+              onTap: () => enterPharmacistMode(context, route: 'p50'),
+              child: RichText(
+                text: TextSpan(style: serif(13, color: T.n700), children: [
+                  const TextSpan(text: 'Hoặc '),
+                  TextSpan(text: 'đăng ký làm dược sĩ?',
                       style: serif(13, weight: FontWeight.w600, color: T.green)),
                 ]),
               ),
@@ -462,7 +515,7 @@ class _S03State extends State<S03> with AuthForm {
       // them home instead of walking them through resetting their own password.
       if (await hasCompletedSignUp()) {
         toast('Đăng nhập thành công.');
-        if (mounted) goRoot(context, 's14');
+        if (mounted) await goHome(context);
         return;
       }
       toast('Xác thực email thành công.');
@@ -675,15 +728,6 @@ class _S05State extends State<S05> with AuthForm {
     });
   }
 
-  void _google() {
-    if (!supabaseReady) return go(context, 's46');
-    run(() async {
-      if (!await signInWithGoogle()) return;
-      toast('Đăng nhập bằng Google thành công.');
-      if (mounted) goRoot(context, 's06');
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     return Screen(
@@ -710,7 +754,7 @@ class _S05State extends State<S05> with AuthForm {
           const SizedBox(height: 22),
           const LabeledDivider('hoặc'),
           const SizedBox(height: 20),
-          SecondaryButton('Đăng ký với Google', onTap: busy ? null : _google),
+          SecondaryButton('Đăng ký với Google', onTap: busy ? null : google),
           const SizedBox(height: 24),
           const StepDots(1, 5),
           const SizedBox(height: 16),
@@ -920,7 +964,8 @@ class _S46State extends State<S46> with AuthForm {
           title: 'Thông tin cá nhân',
           status: false,
           back: true,
-          onBack: () => go(context, 's45')),
+          // No password in the draft means the Google path, which never saw S45.
+          onBack: () => go(context, signUpDraft.password.isEmpty ? 's02' : 's45')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

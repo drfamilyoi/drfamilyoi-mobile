@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
+import '../../mode_switch.dart' show goHome;
 
 // 06 · Cấp quyền (Permissions).
 class S06 extends StatelessWidget {
@@ -27,9 +28,9 @@ class S06 extends StatelessWidget {
           row('02', 'Máy ảnh', 'Quét đơn thuốc bằng OCR.', true),
           row('03', 'Đồng bộ nền', 'Cập nhật lịch nhắc trên nhiều thiết bị.', false),
           const SizedBox(height: 24),
-          PrimaryButton('Bắt đầu dùng DrFamilyOi', onTap: () => goRoot(context, 's14')),
+          PrimaryButton('Bắt đầu dùng DrFamilyOi', onTap: () => goHome(context)),
           const SizedBox(height: 6),
-          GhostButton('Để sau', onTap: () => goRoot(context, 's14')),
+          GhostButton('Để sau', onTap: () => goHome(context)),
         ],
       ),
     );

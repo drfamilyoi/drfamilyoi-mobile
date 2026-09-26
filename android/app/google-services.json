@@ -12,7 +12,20 @@
           "package_name": "com.drfamilyoi.drfamilyoi_mobile_pharmacist"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "1002411461896-c5ervi32dqe21agqg2vsq8tb2ffpfps5.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.drfamilyoi.drfamilyoi_mobile_pharmacist",
+            "certificate_hash": "c5a457cd462cbd00c126a99a3fe7b0134d0ff2e7"
+          }
+        },
+        {
+          "client_id": "1002411461896-vi3aesegs5rptrjomc9egf74t3at6m7k.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyAJNFB2gHz-8QPoPKzVr4YkpAwIzOeydmM"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1002411461896-vi3aesegs5rptrjomc9egf74t3at6m7k.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

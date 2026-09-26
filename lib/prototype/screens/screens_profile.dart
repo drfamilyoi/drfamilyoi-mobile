@@ -1,4 +1,4 @@
-﻿// Groups B & C — Hồ sơ, Sức khỏe, Gia đình (screens 07–13).
+// Groups B & C — Hồ sơ, Sức khỏe, Gia đình (screens 07–13).
 //
 // S07/S08/S09 read and write Supabase when there is a session; without one they
 // fall back to the original mockup content so the 55-screen tap-through still
@@ -7,8 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
-import '../../data/models/health_profiles_model.dart';
-import '../../data/models/users_model.dart';
 import '../../features/auth/auth_service.dart' show authErrorText;
 import '../../features/profile/profile_service.dart';
 
@@ -969,6 +967,7 @@ class _S13State extends State<S13> {
     );
   }
 }
+<<<<<<< HEAD
 
 // 54 · Đăng ký làm dược sĩ (UC-15) — chứng chỉ + thông tin nhận tiền, chờ Admin duyệt (BR-14/15).
 class S54 extends StatefulWidget {
@@ -1054,3 +1053,5 @@ class _S54State extends State<S54> {
     );
   }
 }
+=======
+>>>>>>> 30789fe1ef68fe3dc4e458d3c1406fc052fd7d1b

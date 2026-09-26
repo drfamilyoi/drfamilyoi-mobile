@@ -72,10 +72,15 @@ Hệ quả cần biết:
 
 - Bỏ dở giữa chừng để lại một auth user chưa có mật khẩu. Quay lại S05 với cùng
   email sẽ nhận OTP mới và đi tiếp từ chỗ đó — Supabase trả về đúng user cũ.
-- Phân biệt "đã đăng ký xong" bằng `full_name` trong **metadata của auth user**
-  (`hasCompletedSignUp()`, `email_taken()` từ 012). Không dùng `users.full_name`:
-  trigger 001 điền nó bằng phần trước `@` nên luôn có giá trị. Gõ email đã có tài khoản vào S05 là đăng nhập, S03
-  đẩy thẳng về S14 chứ không cho đặt lại mật khẩu.
+- Phân biệt "đã đăng ký xong" bằng `terms_accepted_at` trong **metadata của auth
+  user** (`hasCompletedSignUp()`, `email_taken()` từ 016), chỉ `createAccount()`
+  ghi ở bước cuối. Không dùng `full_name`: Google điền nó ngay lần đăng nhập đầu
+  (đó là lỗi cũ: tài khoản Google mới bỏ qua S46/S47). Cũng không dùng
+  `users.full_name`: trigger 001 điền nó bằng phần trước `@`. Gõ email đã có tài
+  khoản vào S05 là đăng nhập, S03 đẩy thẳng về S14 chứ không cho đặt lại mật khẩu.
+- Google đi cùng wizard: lần đầu đăng nhập Google (S02/S05) nhảy vào S46 →
+  S47, chỉ bỏ email/OTP/mật khẩu vì Google thay cho cả ba. Splash S01 đăng xuất
+  phiên nào chưa xong wizard, nếu không thì mở lại app là vào thẳng S14.
 - `signInWithOtp()` cần **cả hai** template "Confirm signup" và "Magic Link" có
   `{{ .Token }}` — GoTrue chọn cái nào là tuỳ email đã có trong `auth.users`
   chưa. Bỏ sót một cái thì đúng nửa số người dùng nhận link và S03 chờ mãi.
@@ -90,6 +95,33 @@ Chỗ nguy hiểm duy nhất là liên kết vào một email **chưa** verified
 trước bằng email người khác rồi chờ chủ thật đăng nhập Google là chiếm được tài
 khoản. Luồng OTP-trước đóng đúng lỗ đó. Giữ nguyên hai thứ: **Confirm email bật**
 trong dashboard, và không bao giờ tạo user bằng `signUp()` mà bỏ qua xác thực.
+
+## Hai chế độ, một cổng đăng nhập
+
+Cả app có **một** phiên Supabase. Dược sĩ là user có hồ sơ đã duyệt, không phải
+một kiểu đăng nhập khác, nên chỉ S02 là màn đăng nhập. p01/p02 của app dược sĩ
+cũ đã bỏ. Mọi thứ nối hai nửa app nằm trong `lib/mode_switch.dart`:
+
+- Chế độ dược sĩ là một route đè lên app người dùng (`enterPharmacistMode`).
+  Chưa có phiên thì chỉ vào được **p50**, tức wizard đăng ký dược sĩ riêng
+  (p50 → p38 → p39 → p51 → p41 → p03). Route khác sẽ bị đưa về S02.
+- **Tài khoản dược sĩ (đã duyệt hoặc tạm ngưng) luôn ở trong chế độ dược sĩ**,
+  cả lúc đăng nhập lẫn lúc mở lại app. Khi vào, app người dùng bên dưới bị gỡ
+  đi. p36 không có dòng chuyển chế độ, back ở màn đầu thì đóng app, và cách duy
+  nhất để thoát là đăng xuất. Hồ sơ vừa được duyệt ngay trong chế độ dược sĩ
+  (p05) cũng khoá luôn bằng `lockPharmacistMode()`. Người chưa được duyệt vẫn
+  lùi về app người dùng được.
+- "Đã có tài khoản? Đăng nhập" ở p50 về S02 và bật `pharmacistModePending`.
+  Mọi đường ra khỏi cửa đăng nhập (kể cả S01 khi còn phiên) phải đi qua
+  `goHome()`, không `goRoot('s14')` trống tay. `goHome()` phân giải trạng thái
+  trước khi điều hướng: dược sĩ vào thẳng p11/p49; ai đang có cờ hẹn thì vào
+  S14 rồi mở chế độ dược sĩ ở p03/p05; còn lại vào S14.
+- Mất phiên ở đâu cũng về S02: `listenForSignOut()` nghe `signedOut` ở gốc.
+  Nút đăng xuất gọi `signOutEverywhere()` và **không tự điều hướng**. Riêng
+  S01/S45 tự đăng xuất rồi tự đi tiếp, nên listener bỏ qua các route
+  `s01–s05, s45–s48`.
+- Thoát chế độ dược sĩ sau khi wizard p50 đã mở phiên: đăng ký xong thì app
+  người dùng về S14, bỏ dở thì đăng xuất.
 
 ## Gọi Supabase hay gọi BE server?
 
@@ -158,42 +190,72 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 010 | Ba bucket storage. `avatars` public, hai bucket kia private |
 | 011 | `email_taken()` — S05 báo "email đã tồn tại", S04 báo "email chưa đăng ký". **Chưa chạy thì S05/S04 lỗi ngay ở nút gửi mã.** |
 | 012 | `email_taken()` đọc `full_name` từ metadata auth thay vì `users.full_name` (trigger 001 điền cột đó bằng phần trước `@`, nên nó không bao giờ rỗng). **Chưa chạy thì người bỏ dở wizard bị S05 báo "email đã tồn tại".** |
+| 013 | **Đã chạy 21/09/2026.** Gộp schema dược sĩ: 5 bảng mới, thay hẳn `pharmacist_applications` của 007 (bảng cũ đếm được 0 dòng trước khi drop), bucket `pharmacist-docs`. Kiểm tra sau khi chạy ra đủ 6 bảng có policy. Kèm `auto_approve_application()` **chỉ dành cho dev** |
+| 014 | **Chưa chạy** — gỡ tự duyệt. Điều kiện chặn trước khi phát hành |
+| 015 | Trả lại khoá ngoại `pharmacist_profiles.application_id` |
+| 016 | **Đã chạy 24/09/2026.** `email_taken()` đọc `terms_accepted_at` thay cho `full_name`, backfill cờ cho mọi tài khoản đã có mật khẩu. Chưa chạy thì người đăng ký email trước đây, lần đầu đăng nhập Google, bị bắt đi lại S46/S47 |
+| 017 | **Đã chạy 25/09/2026.** Ba hàm duyệt của Admin, chỉ `service_role`/SQL editor gọi được — xem mục dưới. Thêm `payout_accounts.rejection_reason`. Có 017 rồi thì chạy 014 lúc nào cũng được mà không khoá cửa vào chế độ dược sĩ |
+| 018 | **Đã chạy 25/09/2026.** Khoá cột `pharmacist_profiles`: trước đó dược sĩ PATCH được mọi cột hàng của mình, kể cả `suspended` (tự gỡ tạm ngưng) và `licence_number`. Chỉ mở 7 cột app ghi. Thêm cột mới mà app cần ghi thì phải thêm vào grant |
 
 Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
 cho chạy lại được, và ghi câu query kiểm tra ở cuối file.
 
+## Việc của Admin trong lúc dev
+
+Chưa có web Admin. Ba việc Admin làm bằng tay trong SQL editor, qua các hàm của
+017. Mỗi hàm kiểm `p_admin` có role ADMIN, nên cần một tài khoản ADMIN trước:
+
+```sql
+update public.users set role = 'ADMIN' where email = '<email của bạn>';
+```
+
+| Việc | Gọi |
+|---|---|
+| Duyệt / từ chối đề nghị đổi tài khoản nhận tiền (p32) | `select review_payout_change('<payout id>', '<admin id>', true, null);` — từ chối: `false, '<lý do>'`, lý do hiện trên p32 |
+| Xác minh chứng chỉ tải sau (p09) | `select verify_credential('<credential id>', '<admin id>');` |
+| Duyệt / từ chối hồ sơ dược sĩ | `select review_pharmacist_application('<application id>', '<admin id>', true, null);` — **hiện chưa cần**: trigger tự duyệt của 013 duyệt mọi hồ sơ ngay khi nộp. Muốn thử p05 thì đặt hồ sơ về `PENDING` và `users.role` về `PATIENT` bằng tay |
+
+Từ chối không gửi push, dược sĩ thấy lý do khi mở p32. Từ chối phải có lý do,
+thiếu thì hàm báo `reason required`.
+
+Đừng đổi tên tham số của `review_pharmacist_application`: `PharmacistService`
+của Spring Boot (`drfamilyoi/drfamilyoi-backend`) gọi đúng
+`p_application, p_admin, p_approve, p_notes`.
+
+Flow test đầy đủ cho màn dược sĩ: `docs/qa/2026-09-25-sprint2-pharmacist.md`.
+
 ## Git
 
-**Hai repo là hai sản phẩm đang phát triển song song, không phải một vụ nhầm
-repo chờ gộp.** Cả hai mọc từ cùng bản prototype 55 màn rồi rẽ đôi tại
-`376941f`:
+**Nhánh chính giờ là `feat/merge-pharmacist`** trên remote `mobile`
+(`drfamilyoi-mobile`), cả local lẫn GitHub. Hai app đã gộp thành một APK ở đây;
+chế độ dược sĩ nằm trong `lib/pharmacist/`, vào qua `enterPharmacistMode()`.
+Làm việc, build APK, push đều từ nhánh này.
 
-| Sản phẩm | Repo | Remote | Nhánh chính |
-|---|---|---|---|
-| App người dùng | `drfamilyoi-mobile` | `mobile` | `user-app` |
-| App dược sĩ | `drfamilyoi-mobile-pharmacist` | `origin` | `dev` |
+| | |
+|---|---|
+| `mobile/feat/merge-pharmacist` | **Nhánh chính** |
+| `mobile/user-app` | Đã bỏ. Bản app người dùng trước khi gộp, không có các fix sau đó |
+| `origin/dev` (`drfamilyoi-mobile-pharmacist`) | App dược sĩ trước khi gộp, đã chép nguyên vào `lib/pharmacist/` |
+| `origin/user-app` | Bản sao cũ đứng yên từ `8821904` |
 
-Clone này là **app người dùng**: `user-app` track `mobile/user-app`, nên
-`git push` trơ đi đúng chỗ. Tên thư mục local (`drfamilyoi-mobile-pharmacist`)
-là di sản của lần clone đầu, đừng đọc nó như chỉ dẫn.
-
-`origin/user-app` là bản sao cũ đứng yên từ `8821904` — không phải chỗ làm việc.
-Đừng nhầm nó với `origin/dev` của app dược sĩ.
+Build từ thư mục/nhánh nào thì ra APK đó. Một clone còn đứng ở `user-app` sẽ
+build ra app cũ: không có fix màn dược sĩ nháy lúc khởi động, không có luồng
+Google mới. Nhìn `git branch -vv` trước khi build, tên thư mục không nói gì.
 
 Hai thứ dễ mất việc người khác:
 
-- `mobile/user-app` đã bị force-push ít nhất hai lần (`7550add` → `8bf23c2` →
-  `d33b4fb`), mỗi lần đổi hẳn lịch sử. `git fetch` trước khi làm gì, đừng rebase
-  nhánh chung, đừng force-push nhánh chung.
-- Đẩy code app người dùng sang repo dược sĩ (hoặc ngược lại) merge được về mặt
-  kỹ thuật vì chung gốc `376941f` — git sẽ không cản. Nhìn `git branch -vv`
-  trước, đừng dựa vào git báo lỗi.
+- `mobile/user-app` từng bị force-push ít nhất hai lần (`7550add` → `8bf23c2` →
+  `d33b4fb`). `git fetch` trước khi làm gì, đừng rebase nhánh chung, đừng
+  force-push nhánh chung.
+- Mọi nhánh ở đây chung gốc `376941f`, nên git merge được bất kỳ cặp nào mà
+  không cản. Đừng merge `user-app` hay `origin/dev` ngược vào nhánh chính.
 
 ## Cấu trúc
 
 ```
 lib/prototype/   55 màn tap-through, bám theo danh sách 100 use case
 lib/features/    phần đã nối thật (auth, profile)
+lib/pharmacist/  chế độ dược sĩ; screens/ chia file theo chức năng (duty, bookings…)
 lib/data/models/ model sinh từ schema
 migrations/      SQL, chạy tay trong Supabase
 docs/            backend-boundary.md — bảng phân chia từng bảng
@@ -201,3 +263,6 @@ docs/            backend-boundary.md — bảng phân chia từng bảng
 
 Màn prototype đặt tên theo số (S07, S28, S54…) và use case (UC-15, UC-43…). Nối
 một màn vào dữ liệu thật thì giữ nguyên số đó để còn tra ngược.
+
+Bên dược sĩ, class là **số + chức năng** (`P11OnDuty`, `P36Settings`), route key
+vẫn chỉ là số (`'p11'`). Màn mới đặt theo đúng kiểu đó; đừng bỏ số.

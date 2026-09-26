@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'design.dart';
 import '../features/auth/auth_screens.dart';
+import '../mode_switch.dart';
 import '../screens/health_profile/health_profile_view.dart';
 import '../screens/personal_profile/personal_profile_views.dart';
 import 'screens/screens_auth.dart';
@@ -69,7 +70,6 @@ final Map<String, WidgetBuilder> kRoutes = {
   's51': (_) => const S51(),
   's52': (_) => const S52(),
   's53': (_) => const S53(),
-  's54': (_) => const S54(),
   's55': (_) => const S55(),
 };
 
@@ -136,6 +136,8 @@ class DrFamilyOiApp extends StatelessWidget {
     return MaterialApp(
       title: 'DrFamilyOi',
       debugShowCheckedModeBanner: false,
+      navigatorKey: rootNavigatorKey,
+      navigatorObservers: [rootRouteObserver],
       scaffoldMessengerKey: scaffoldMessengerKey,
       theme: ThemeData(
         scaffoldBackgroundColor: T.ground,

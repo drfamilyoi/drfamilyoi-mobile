@@ -6,7 +6,10 @@ import '../../data/models/users_model.dart';
 import '../../features/auth/auth_service.dart' show currentUser;
 import '../../features/profile/profile_service.dart'
     show dmy, genderCodes, genderLabels, initials, profileLive, text;
+import '../../mode_switch.dart';
+import '../../pharmacist/data/session.dart';
 import '../../prototype/design.dart';
+import '../../prototype/screens/pharmacist_entry.dart';
 import 'avatar_image_flow.dart';
 import 'personal_profile_controller.dart';
 import 'personal_profile_repository.dart';
@@ -125,10 +128,17 @@ class _PersonalProfileViewState extends State<PersonalProfileView> {
           chevron: true,
           onTap: () => go(context, 's39'),
         ),
-        HairlineRow(
-          title: 'Đăng ký làm dược sĩ',
-          chevron: true,
-          onTap: () => go(context, 's54'),
+        ValueListenableBuilder<PharmSession>(
+          valueListenable: currentSession,
+          builder: (context, session, _) {
+            final entry = pharmacistEntryFor(session.stage);
+            return HairlineRow(
+              title: entry.title,
+              subtitle: entry.subtitle,
+              chevron: true,
+              onTap: () => enterPharmacistMode(context, route: entry.route),
+            );
+          },
         ),
         HairlineRow(
           title: 'Cài đặt',

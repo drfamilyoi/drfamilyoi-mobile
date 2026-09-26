@@ -198,22 +198,32 @@ Future<void> verifySignUpOtp(String email, String token) async {
 /// Tells a finished account apart from one that stopped mid-wizard, and from a
 /// returning user who typed a known email into sign-up.
 ///
-/// The flag is `full_name` in the *auth* user's metadata, not `users.full_name`:
-/// the on_auth_user_created trigger (migrations/001) fills the table column with
-/// the email's local part because it is NOT NULL, so it is never empty — even
-/// one second after OTP. Reading it here sent every brand-new user to S14 and
-/// skipped S45–S47. Metadata is written only by createAccount()'s updateUser
-/// (and by Google, whose accounts are complete on arrival), so its presence
-/// really does mean "finished". migrations/012 applies the same rule to
-/// email_taken() so S05 agrees with this.
-Future<bool> hasCompletedSignUp() async {
+/// The flag is `terms_accepted_at` in the *auth* user's metadata, written only
+/// by createAccount() at the last step (S47 / p41). Not `full_name`: Google
+/// fills that in on the first sign-in, which let a brand-new Google account
+/// skip S46–S47 entirely. Not `users.full_name` either: the trigger in 001
+/// fills it with the email's local part. migrations/016 applies the same rule
+/// to email_taken() so S05 agrees with this, and backfills accounts that
+/// finished before the flag existed.
+Future<bool> hasCompletedSignUp() async => signUpCompleted(currentUser?.userMetadata);
+
+/// Pure half of hasCompletedSignUp(), for the unit tests.
+bool signUpCompleted(Map<String, dynamic>? meta) =>
+    (meta?['terms_accepted_at'] as String?)?.trim().isNotEmpty ?? false;
+
+/// A first Google sign-in has already proven the email and stands in for the
+/// password, so it joins the wizard at the profile step (S46 / p51) — the same
+/// forms the email path walks through after S45.
+void draftFromGoogle() {
   final meta = currentUser?.userMetadata ?? const {};
-  final name = (meta['full_name'] ?? meta['name']) as String?;
-  return name != null && name.trim().isNotEmpty;
+  signUpDraft
+    ..clear()
+    ..email = currentUser?.email ?? ''
+    ..fullName = ((meta['full_name'] ?? meta['name']) as String?)?.trim() ?? '';
 }
 
-/// Last step. The auth user already exists (OTP created it); this is what turns
-/// it into a usable account — password, name, health profile.
+/// Last step. The auth user already exists (OTP or Google created it); this is
+/// what turns it into a usable account — password, name, health profile.
 Future<void> createAccount() async {
   final d = signUpDraft;
   final id = currentUser?.id;
@@ -221,21 +231,29 @@ Future<void> createAccount() async {
     throw const AuthException('Phiên xác thực đã hết hạn. Vui lòng nhập lại email.');
   }
 
-  await _db.auth.updateUser(
-    UserAttributes(password: d.password, data: {'full_name': d.fullName.trim()}),
-  );
-
   // public.users was written by the on_auth_user_created trigger back at OTP
   // time, when the metadata was still empty — so the name lands here.
   await _db.from('users').update({'full_name': d.fullName.trim()}).eq('id', id);
 
-  if (d.dateOfBirth != null || d.gender != null) {
-    await _db.from('health_profiles').insert({
-      'user_id': id,
-      'date_of_birth': d.dateOfBirth,
-      'gender': d.gender,
-    });
-  }
+  // Upsert: an account that signed in with Google before S46 existed may have
+  // saved a health row from S08 already. Only the columns listed are touched.
+  await _db.from('health_profiles').upsert({
+    'user_id': id,
+    if (d.dateOfBirth != null) 'date_of_birth': d.dateOfBirth,
+    if (d.gender != null) 'gender': d.gender,
+  }, onConflict: 'user_id');
+
+  // Last, because terms_accepted_at is what hasCompletedSignUp() reads: if a
+  // write above fails, the account still reads as unfinished and a retry runs
+  // the whole thing again. No password on the Google path — Google is the
+  // credential there.
+  await _db.auth.updateUser(UserAttributes(
+    password: d.password.isEmpty ? null : d.password,
+    data: {
+      'full_name': d.fullName.trim(),
+      'terms_accepted_at': DateTime.now().toUtc().toIso8601String(),
+    },
+  ));
   d.clear();
 }
 

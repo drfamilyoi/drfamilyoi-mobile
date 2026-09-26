@@ -3,7 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
-import '../../features/auth/auth_service.dart' show signOut, supabaseReady;
+import '../../mode_switch.dart' show signOutEverywhere;
 
 // 36 · Tra cứu dược thư (Dictionary).
 class S36 extends StatelessWidget {
@@ -555,13 +555,10 @@ class S44 extends StatelessWidget {
           HairlineRow(title: 'Tài khoản & bảo mật', subtitle: 'Mật khẩu, Google, xuất/xoá dữ liệu', chevron: true, onTap: () => go(context, 's53')),
           HairlineRow(title: 'Điều khoản & quyền riêng tư', chevron: true, onTap: () => go(context, 's47')),
           const SizedBox(height: 24),
-          // UC-09 · đăng xuất, thu hồi phiên và access token. Không có
-          // supabaseReady thì đây là bản tap-through, chưa có phiên nào để huỷ.
-          SecondaryButton('Đăng xuất', border: T.red, text: T.red, onTap: () async {
-            if (supabaseReady) await signOut();
-            toast('Đã đăng xuất.');
-            if (context.mounted) goRoot(context, 's02');
-          }),
+          // UC-09 · đăng xuất, thu hồi phiên và access token. Chung một hàm
+          // với nút đăng xuất bên chế độ dược sĩ — xem mode_switch.dart.
+          SecondaryButton('Đăng xuất', border: T.red, text: T.red,
+              onTap: () => signOutEverywhere(message: 'Đã đăng xuất.')),
           const SizedBox(height: 16),
           Center(child: Text('v1.0 · Prototype · Khoá/mở khoá tài khoản, duyệt dược sĩ và thống kê là chức năng admin web.', textAlign: TextAlign.center, style: serif(11, color: T.n600, height: 1.45))),
         ],
