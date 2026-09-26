@@ -42,6 +42,7 @@ class FamilyRelationshipsModel {
       'relationship': relationship,
       'can_edit': canEdit,
       'created_at': createdAt?.toIso8601String(),
+      'leave_requested': leaveRequested,
     };
   }
 
@@ -67,6 +68,9 @@ class FamilyRelationshipsModel {
     if (createdAt != null) {
       json['created_at'] = createdAt?.toIso8601String();
     }
+    if (leaveRequested != null) {
+      json['leave_requested'] = leaveRequested;
+    }
     return json;
   }
 
@@ -89,6 +93,9 @@ class FamilyRelationshipsModel {
     if (includeNulls || createdAt != null) {
       json['created_at'] = createdAt?.toIso8601String();
     }
+    if (includeNulls || leaveRequested != null) {
+      json['leave_requested'] = leaveRequested;
+    }
     return json;
   }
 
@@ -99,6 +106,7 @@ class FamilyRelationshipsModel {
     Object? relationship = _unset,
     Object? canEdit = _unset,
     Object? createdAt = _unset,
+    Object? leaveRequested = _unset,
   }) {
     return FamilyRelationshipsModel(
       id: id == _unset ? this.id : id as String,
@@ -107,6 +115,7 @@ class FamilyRelationshipsModel {
       relationship: relationship == _unset ? this.relationship : relationship as String?,
       canEdit: canEdit == _unset ? this.canEdit : canEdit as bool?,
       createdAt: createdAt == _unset ? this.createdAt : createdAt as DateTime?,
+      leaveRequested: leaveRequested == _unset ? this.leaveRequested : leaveRequested as bool?,
     );
   }
 

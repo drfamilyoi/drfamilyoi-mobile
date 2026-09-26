@@ -5,7 +5,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../design.dart';
 import '../../features/auth/auth_service.dart' show authErrorText;
-import '../../features/profile/profile_service.dart' show profileLive;
+import '../../features/profile/profile_service.dart' show profileLive, initials;
 import '../../features/family/family_service.dart';
 import '../../data/models/users_model.dart';
 import '../../data/models/family_invites_model.dart';
@@ -462,6 +462,7 @@ class _S52State extends State<S52> {
       loadMyFamily(),
       loadJoinedGroup(),
       getActiveInvite(),
+      hasHostedGroup(),
     ]);
   }
 
@@ -481,6 +482,7 @@ class _S52State extends State<S52> {
         final hosted = data[0] as List<(FamilyRelationshipsModel, UsersModel)>;
         final joined = data[1] as Map<String, dynamic>?;
         final invite = data[2] as FamilyInvitesModel?;
+        final hasGroup = data[3] as bool;
         
         // ponytail: If not a host of any group and no invite exists, they can't manage a hosted group.
         // We render what they have.
@@ -497,7 +499,7 @@ class _S52State extends State<S52> {
               if (host) ...[
                 const SectionLabel('NHÓM BẠN LÀM CHỦ · UC-19'),
                 const InkRule(bottom: 4),
-                if (hosted.isEmpty && (invite == null || invite.status != 'pending')) ...[
+                if (!hasGroup) ...[
                   Text('Hiện tại bạn chưa phải là chủ nhóm của gia đình nào.', style: serif(14, color: T.n700)),
                   const SizedBox(height: 16),
                   PrimaryButton('Tạo nhóm mới', onTap: () => go(context, 's12')),
@@ -524,6 +526,103 @@ class _S52State extends State<S52> {
                         child: Text('Thu hồi', style: serif(13, color: T.red, decoration: TextDecoration.underline)),
                       ),
                     ),
+                  ],
+                  // --- Yêu cầu rời nhóm: chủ nhóm duyệt/từ chối tại đây (chuyển từ S11) ---
+                  if (hosted.any((m) => m.$1.leaveRequested == true)) ...[
+                    const SectionLabel('YÊU CẦU RỜI NHÓM', color: Color(0xFFE65100)),
+                    const InkRule(bottom: 4, color: Color(0xFFE65100)),
+                    for (final m in hosted.where((m) => m.$1.leaveRequested == true))
+                      HairlineRow(
+                        leading: Avatar(initials(m.$2.fullName)),
+                        title: m.$2.fullName,
+                        subtitle: '${m.$1.relationship ?? 'Thành viên'} · Xin rời nhóm',
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              icon: const PhosphorIcon(PhosphorIconsDuotone.check, color: T.green, size: 22),
+                              tooltip: 'Chấp nhận',
+                              onPressed: () async {
+                                final confirm = await showDialog<bool>(
+                                  context: context,
+                                  builder: (c) => AlertDialog(
+                                    title: Text('Chấp nhận rời nhóm', style: serif(18, weight: FontWeight.w700)),
+                                    content: Text('Xác nhận cho ${m.$2.fullName} rời khỏi nhóm gia đình?', style: serif(15)),
+                                    actions: [
+                                      TextButton(onPressed: () => Navigator.pop(c, false), child: Text('Hủy', style: serif(15, color: T.n600))),
+                                      TextButton(onPressed: () => Navigator.pop(c, true), child: Text('Chấp nhận', style: serif(15, color: T.green, weight: FontWeight.w700))),
+                                    ],
+                                  ),
+                                );
+                                if (confirm != true) return;
+                                await removeFamilyMember(m.$1.id);
+                                if (context.mounted) setState(() => _load());
+                              },
+                            ),
+                            IconButton(
+                              icon: const PhosphorIcon(PhosphorIconsDuotone.x, color: T.red, size: 22),
+                              tooltip: 'Từ chối',
+                              onPressed: () async {
+                                final confirm = await showDialog<bool>(
+                                  context: context,
+                                  builder: (c) => AlertDialog(
+                                    title: Text('Từ chối yêu cầu', style: serif(18, weight: FontWeight.w700)),
+                                    content: Text('Từ chối yêu cầu rời nhóm của ${m.$2.fullName}?', style: serif(15)),
+                                    actions: [
+                                      TextButton(onPressed: () => Navigator.pop(c, false), child: Text('Hủy', style: serif(15, color: T.n600))),
+                                      TextButton(onPressed: () => Navigator.pop(c, true), child: Text('Từ chối', style: serif(15, color: T.red, weight: FontWeight.w700))),
+                                    ],
+                                  ),
+                                );
+                                if (confirm != true) return;
+                                await rejectLeaveRequest(m.$1.id);
+                                if (context.mounted) setState(() => _load());
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: 14),
+                  ],
+                  // --- Quản lý thành viên: xóa với dialog xác nhận ---
+                  if (hosted.where((m) => m.$1.leaveRequested != true).isNotEmpty) ...[
+                    const SectionLabel('THÀNH VIÊN'),
+                    const InkRule(bottom: 4),
+                    for (final m in hosted.where((m) => m.$1.leaveRequested != true))
+                      HairlineRow(
+                        leading: Avatar(initials(m.$2.fullName)),
+                        title: m.$2.fullName,
+                        subtitle: m.$1.relationship ?? 'Thành viên',
+                        trailing: IconButton(
+                          icon: const PhosphorIcon(PhosphorIconsDuotone.trash, color: T.red, size: 20),
+                          tooltip: 'Xóa thành viên',
+                          onPressed: () async {
+                            final confirm = await showDialog<bool>(
+                              context: context,
+                              builder: (c) => AlertDialog(
+                                title: Text('Xác nhận xóa', style: serif(18, weight: FontWeight.w700)),
+                                content: Text('Bạn có chắc chắn muốn xóa ${m.$2.fullName} khỏi nhóm gia đình?', style: serif(15)),
+                                actions: [
+                                  TextButton(onPressed: () => Navigator.pop(c, false), child: Text('Hủy', style: serif(15, color: T.n600))),
+                                  TextButton(onPressed: () => Navigator.pop(c, true), child: Text('Xóa', style: serif(15, color: T.red, weight: FontWeight.w700))),
+                                ],
+                              ),
+                            );
+                            if (confirm != true) return;
+                            try {
+                              await removeFamilyMember(m.$1.id);
+                              if (context.mounted) setState(() => _load());
+                            } catch (e) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text(authErrorText(e)), backgroundColor: T.red),
+                                );
+                              }
+                            }
+                          },
+                        ),
+                      ),
+                    const SizedBox(height: 14),
                   ],
                   const SectionLabel('VÙNG NGUY HIỂM · UC-25', color: T.red),
                   const InkRule(bottom: 12, color: T.red),

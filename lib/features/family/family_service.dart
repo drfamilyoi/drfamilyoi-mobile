@@ -10,6 +10,17 @@ String get _uid => _db.auth.currentUser!.id;
 /// DFOI-38: Family Group CRUD.
 /// ponytail: minimum viable implementation leveraging RLS.
 
+/// Kiểm tra xem user có phải là chủ nhóm không (dù nhóm không có thành viên nào khác)
+Future<bool> hasHostedGroup() async {
+  if (_db.auth.currentUser == null) return false;
+  // Chủ nhóm nếu có người khác trong nhóm
+  final countRel = await _db.from('family_relationships').select('id').eq('caregiver_id', _uid).limit(1);
+  if (countRel.isNotEmpty) return true;
+  // Hoặc nếu đã từng tạo lời mời (có nghĩa là đã tạo nhóm)
+  final countInv = await _db.from('family_invites').select('id').eq('caregiver_id', _uid).limit(1);
+  return countInv.isNotEmpty;
+}
+
 /// Lấy danh sách thành viên trong nhóm do mình làm chủ (host).
 Future<List<(FamilyRelationshipsModel, UsersModel)>> loadMyFamily() async {
   if (_db.auth.currentUser == null) return [];

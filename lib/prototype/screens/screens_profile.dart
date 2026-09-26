@@ -723,6 +723,7 @@ class _S11State extends State<S11> {
         loadMyFamily(),
         loadJoinedGroup(),
         getActiveInvite(),
+        hasHostedGroup(),
       ]);
     }
   }
@@ -761,6 +762,7 @@ class _S11State extends State<S11> {
                       loadMyFamily(), 
                       loadJoinedGroup(),
                       getActiveInvite(),
+                      hasHostedGroup(),
                     ]);
                   })),
                 ]),
@@ -771,11 +773,12 @@ class _S11State extends State<S11> {
           final hosted = snap.data![0] as List<(FamilyRelationshipsModel, UsersModel)>;
           final joined = snap.data![1] as Map<String, dynamic>?;
           final activeInvite = snap.data![2] as FamilyInvitesModel?;
+          final hasGroup = snap.data![3] as bool;
 
           // Map real data to UI format for minimum viable display
           final liveGroups = <(String, bool, int, int, String, UsersModel, List<(FamilyRelationshipsModel, UsersModel)>)>[];
           
-          if (hosted.isNotEmpty || activeInvite != null) {
+          if (hasGroup) {
              final myUser = UsersModel(id: '', email: '', fullName: 'Bạn');
              liveGroups.add(('Gia đình của tôi', true, 5, hosted.length + 1, 'active', myUser, hosted));
           }
@@ -967,7 +970,9 @@ class _S11State extends State<S11> {
         child: HairlineRow(
           leading: Avatar(initials),
           title: name,
-          subtitle: locked ? '$rel · bị khoá do vượt hạn mức gói' : (leaveRequested && !isHost ? '$rel · Đang xin rời nhóm' : rel),
+          subtitle: locked
+              ? '$rel · bị khoá do vượt hạn mức gói'
+              : (leaveRequested ? '$rel · Đang xin rời nhóm' : rel),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -976,28 +981,18 @@ class _S11State extends State<S11> {
                 Text(pct, style: serif(15.5, weight: FontWeight.w700, color: color)),
                 Text('tuân thủ 30 ngày', style: serif(10.5, color: T.n600)),
               ]),
-              if (relId != null && profileLive) ...[
+              // Nếu thành viên đang chờ duyệt rời nhóm, chỉ hiện tag thông báo (không ✅/❌ ở đây).
+              // Chủ nhóm duyệt/từ chối trong màn hình Quản lý nhóm (S52).
+              if (relId != null && profileLive && leaveRequested && isHost) ...[
                 const SizedBox(width: 8),
-                if (isHost && leaveRequested) ...[
-                  IconButton(
-                    icon: const PhosphorIcon(PhosphorIconsDuotone.check, color: T.green, size: 20),
-                    onPressed: () async {
-                      await removeFamilyMember(relId);
-                      if (mounted) setState(() { _future = Future.wait([loadMyFamily(), loadJoinedGroup(), getActiveInvite()]); });
-                    },
-                  ),
-                  IconButton(
-                    icon: const PhosphorIcon(PhosphorIconsDuotone.x, color: T.red, size: 20),
-                    onPressed: () async {
-                      await rejectLeaveRequest(relId);
-                      if (mounted) setState(() { _future = Future.wait([loadMyFamily(), loadJoinedGroup(), getActiveInvite()]); });
-                    },
-                  ),
-                ] else if (!isHost && name == 'Bạn') ...[
+                const Tag('Chờ duyệt', bg: Color(0xFFFFF3E0), fg: Color(0xFFE65100)),
+              ] else if (relId != null && profileLive && !leaveRequested) ...[
+                const SizedBox(width: 8),
+                if (!isHost && name == 'Bạn') ...[
+                  // Thành viên tự xin rời — giữ dialog xác nhận
                   IconButton(
                     icon: const PhosphorIcon(PhosphorIconsDuotone.signOut, color: T.red, size: 20),
                     onPressed: () async {
-                      if (leaveRequested) return;
                       final confirm = await showDialog<bool>(
                         context: context,
                         builder: (c) => AlertDialog(
@@ -1011,44 +1006,7 @@ class _S11State extends State<S11> {
                       );
                       if (confirm != true) return;
                       await requestLeaveFamilyMember(relId);
-                      if (mounted) setState(() { _future = Future.wait([loadMyFamily(), loadJoinedGroup(), getActiveInvite()]); });
-                    },
-                  ),
-                ] else ...[
-                  IconButton(
-                    icon: const PhosphorIcon(PhosphorIconsDuotone.trash, color: T.red, size: 20),
-                    onPressed: () async {
-                      final confirm = await showDialog<bool>(
-                        context: context,
-                        builder: (c) => AlertDialog(
-                          title: Text('Xác nhận', style: serif(18, weight: FontWeight.w700)),
-                          content: Text('Bạn có chắc chắn muốn xóa thành viên này khỏi nhóm gia đình?', style: serif(15)),
-                          actions: [
-                            TextButton(onPressed: () => Navigator.pop(c, false), child: Text('Hủy', style: serif(15, color: T.n600))),
-                            TextButton(onPressed: () => Navigator.pop(c, true), child: Text('Xóa', style: serif(15, color: T.red, weight: FontWeight.w700))),
-                          ],
-                        ),
-                      );
-                      if (confirm != true) return;
-                      
-                      try {
-                        await removeFamilyMember(relId);
-                        if (mounted) {
-                          setState(() {
-                            _future = Future.wait([
-                              loadMyFamily(), 
-                              loadJoinedGroup(),
-                              getActiveInvite(),
-                            ]);
-                          });
-                        }
-                      } catch (e) {
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(authErrorText(e)), backgroundColor: T.red),
-                          );
-                        }
-                      }
+                      if (mounted) setState(() { _future = Future.wait([loadMyFamily(), loadJoinedGroup(), getActiveInvite(), hasHostedGroup()]); });
                     },
                   ),
                 ]
@@ -1380,9 +1338,32 @@ class S99 extends StatefulWidget {
 
 class _S99State extends State<S99> {
   final _token = TextEditingController();
-  final _rel = TextEditingController();
   bool _loading = false;
-  String? _err;
+  String? _tokenErr;   // Lỗi inline dưới field mã mời
+  String? _submitErr;  // Lỗi từ server (mã không tồn tại / hết hạn)
+  String? _selectedRel;
+
+  // Danh sách mối quan hệ có sẵn để chọn
+  static const _relationships = [
+    'Con trai',
+    'Con gái',
+    'Vợ',
+    'Chồng',
+    'Bố',
+    'Mẹ',
+    'Anh',
+    'Chị',
+    'Em',
+    'Ông',
+    'Bà',
+    'Cháu',
+    'Con dâu',
+    'Con rể',
+    'Khác',
+  ];
+
+  // Regex: mã hợp lệ = DFOI-XXXXXX hoặc 6 ký tự chữ/số hoặc URL chứa mã
+  static final _tokenPattern = RegExp(r'(?:DFOI-)?([A-Z0-9]{6})', caseSensitive: false);
 
   @override
   void initState() {
@@ -1390,8 +1371,36 @@ class _S99State extends State<S99> {
     if (widget.initialToken != null) {
       _token.text = widget.initialToken!;
     }
+    _token.addListener(_onTokenChanged);
     _checkMembership();
   }
+
+  @override
+  void dispose() {
+    _token.removeListener(_onTokenChanged);
+    _token.dispose();
+    super.dispose();
+  }
+
+  /// Validate format realtime khi người dùng gõ
+  void _onTokenChanged() {
+    final t = _token.text.trim();
+    if (t.isEmpty) {
+      if (_tokenErr != null || _submitErr != null) setState(() { _tokenErr = null; _submitErr = null; });
+      return;
+    }
+    final valid = _tokenPattern.hasMatch(t);
+    setState(() {
+      _tokenErr = valid ? null : 'Mã mời không hợp lệ.';
+      _submitErr = null; // Xoá lỗi server khi người dùng sửa input
+    });
+  }
+
+  bool get _canSubmit =>
+      _token.text.trim().isNotEmpty &&
+      _selectedRel != null &&
+      _tokenErr == null &&
+      !_loading;
 
   void _checkMembership() async {
     if (!profileLive) return;
@@ -1402,14 +1411,13 @@ class _S99State extends State<S99> {
   }
 
   void _submit() async {
+    if (!_canSubmit) return;
     final t = _token.text.trim();
-    final r = _rel.text.trim();
-    if (t.isEmpty || r.isEmpty) return;
-    
-    // Robust token extraction (handles drfamilyoi.vn/join/DFOI-123456, dfoi-123456, 123456)
-    final match = RegExp(r'(?:DFOI-)?([A-Z0-9]{6})', caseSensitive: false).firstMatch(t);
+    final r = _selectedRel!;
+
+    final match = _tokenPattern.firstMatch(t);
     if (match == null) {
-      setState(() => _err = 'Mã mời không hợp lệ.');
+      setState(() => _tokenErr = 'Mã mời không hợp lệ.');
       return;
     }
     final cleanToken = 'DFOI-${match.group(1)!.toUpperCase()}';
@@ -1419,7 +1427,7 @@ class _S99State extends State<S99> {
       return;
     }
 
-    setState(() { _loading = true; _err = null; });
+    setState(() { _loading = true; _submitErr = null; });
     try {
       await acceptInvite(cleanToken, r);
       if (mounted) goRoot(context, 's11');
@@ -1428,7 +1436,7 @@ class _S99State extends State<S99> {
       if (msg.contains('đã là thành viên của nhóm này') && mounted) {
         goRoot(context, 's11');
       } else {
-        setState(() => _err = msg);
+        setState(() => _submitErr = msg);
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -1456,15 +1464,20 @@ class _S99State extends State<S99> {
           Text('Nhập mã mời 6 chữ số hoặc toàn bộ mã DFOI để tham gia vào nhóm.',
               style: serif(12.5, color: T.n700, height: 1.45)),
           const SizedBox(height: 22),
+          // --- Field mã mời với inline validation ---
           Row(
             children: [
               Expanded(
                 child: TextField(
                   controller: _token,
-                  decoration: const InputDecoration(
-                    labelText: 'Mã mời (Ví dụ: DFOI-XXXXXX)', 
-                    border: OutlineInputBorder(),
-                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: InputDecoration(
+                    labelText: 'Mã mời (Ví dụ: DFOI-XXXXXX)',
+                    border: const OutlineInputBorder(),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                    // Hiện lỗi format ngay bên dưới field
+                    errorText: _tokenErr,
+                    errorStyle: serif(12, color: T.red),
                   ),
                 ),
               ),
@@ -1477,22 +1490,39 @@ class _S99State extends State<S99> {
             ],
           ),
           const SizedBox(height: 16),
-          TextField(
-            controller: _rel,
+          // --- Dropdown mối quan hệ ---
+          DropdownButtonFormField<String>(
+            value: _selectedRel,
             decoration: const InputDecoration(
-              labelText: 'Mối quan hệ của bạn với chủ nhóm (ví dụ: Con trai)', 
+              labelText: 'Mối quan hệ của bạn với chủ nhóm',
               border: OutlineInputBorder(),
               contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
             ),
+            items: _relationships.map((r) => DropdownMenuItem(value: r, child: Text(r))).toList(),
+            onChanged: (v) => setState(() => _selectedRel = v),
           ),
-          if (_err != null) ...[
+          // --- Lỗi server (mã không tồn tại / hết hạn) hiển thị inline giống auth error ---
+          if (_submitErr != null) ...[
             const SizedBox(height: 12),
-            Text(_err!, style: serif(12.5, color: T.red)),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.only(top: 1),
+                  child: PhosphorIcon(PhosphorIconsDuotone.warningCircle, color: T.red, size: 16),
+                ),
+                const SizedBox(width: 6),
+                Expanded(child: Text(_submitErr!, style: serif(12.5, color: T.red, height: 1.4))),
+              ],
+            ),
           ],
           const SizedBox(height: 24),
-          _loading 
+          // --- Nút Tham gia: mờ khi chưa nhập đủ ---
+          _loading
             ? const Center(child: CircularProgressIndicator(color: T.green))
-            : PrimaryButton('Tham gia', onTap: _submit),
+            : PrimaryButton('Tham gia',
+                color: _canSubmit ? T.green : T.n400,
+                onTap: _canSubmit ? _submit : null),
           const SizedBox(height: 12),
           SecondaryButton('Quét mã QR', onTap: _scanQR),
         ],
