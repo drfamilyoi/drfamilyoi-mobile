@@ -259,8 +259,12 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
     try {
       if (Backend.ready) {
         await guard(() => uploadAvatarBytes(doc.bytes, ext: doc.extension));
-        // currentSession giữ avatarUrl — đọc lại để p07 và mọi Avatar khác đổi theo.
-        await Auth.resolve();
+        // currentSession giữ avatarUrl — đọc lại để p07 và mọi Avatar khác đổi
+        // theo. Ảnh đã lên rồi, nên đọc lại hỏng không phải lỗi của lần đổi ảnh:
+        // lần mở app sau tự đọc đúng.
+        try {
+          await Auth.resolve();
+        } catch (_) {}
       }
       if (mounted) notify(context, 'Đã đổi ảnh đại diện.');
     } on PharmError catch (e) {

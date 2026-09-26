@@ -247,7 +247,8 @@ class PharmacistRepo {
       List<String>? specialties,
       List<String>? languages,
       String? workplace,
-      int? yearsExperience}) async {
+      // Bắt buộc truyền: `null` nghĩa là xoá (ô để trống), không phải "giữ nguyên".
+      required int? yearsExperience}) async {
     // Cùng biên với BE (/pharmacist/apply cũ): 0–80 năm.
     if (yearsExperience != null && (yearsExperience < 0 || yearsExperience > 80)) {
       throw const PharmError('Số năm kinh nghiệm phải từ 0 đến 80.');
@@ -258,7 +259,7 @@ class PharmacistRepo {
           'specialties': ?specialties,
           'languages': ?languages,
           if (workplace != null) 'workplace': workplace.trim(),
-          'years_experience': ?yearsExperience,
+          'years_experience': yearsExperience,
         }).eq('user_id', Backend.uid!));
   }
 
