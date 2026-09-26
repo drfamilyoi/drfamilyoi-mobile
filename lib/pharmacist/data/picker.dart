@@ -85,7 +85,7 @@ class _SourceRow extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(icon, size: 20, color: T.primary),
+              PhosphorIcon(icon, size: 20, color: T.primary),
               const SizedBox(width: 12),
               Text(label, style: serif(15, weight: FontWeight.w600)),
             ],

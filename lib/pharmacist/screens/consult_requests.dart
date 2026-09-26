@@ -203,7 +203,7 @@ class P16RejectReasons extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(icon, size: 21, color: alert ? T.red : T.primary),
+              PhosphorIcon(icon, size: 21, color: alert ? T.red : T.primary),
               const SizedBox(width: 12),
               Expanded(child: Text(label, style: serif(15))),
               const PhosphorIcon(PhosphorIconsDuotone.arrowRight, size: 16, color: T.n600),
@@ -433,7 +433,7 @@ class P18Connecting extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 20, color: iconColor),
+            PhosphorIcon(icon, size: 20, color: iconColor),
             const SizedBox(width: 11),
             Expanded(child: Text(label, style: serif(14.5, color: labelColor))),
           ],

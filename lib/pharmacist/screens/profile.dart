@@ -412,7 +412,7 @@ class _P09CredentialsState extends State<P09Credentials> {
           children: [
             for (final e in _kinds.entries)
               ListTile(
-                leading: Icon(_icon(e.key), color: T.primary),
+                leading: PhosphorIcon(_icon(e.key), color: T.primary),
                 title: Text(e.value, style: serif(15)),
                 onTap: () => Navigator.pop(sheet, e.key),
               ),
@@ -491,7 +491,7 @@ class _P09CredentialsState extends State<P09Credentials> {
               color: alert ? T.redTint : T.tint,
               border: Border.all(color: alert ? T.red : T.primary),
             ),
-            child: Icon(_icon(c.kind),
+            child: PhosphorIcon(_icon(c.kind),
                 size: 20, color: alert ? T.red : T.primary),
           ),
           const SizedBox(width: 12),

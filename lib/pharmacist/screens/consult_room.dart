@@ -576,7 +576,7 @@ class P22VideoCall extends StatelessWidget {
             shape: BoxShape.circle,
             border: end ? null : Border.all(color: T.onInk30),
           ),
-          child: Icon(icon, size: end ? 22 : 20, color: T.onInk),
+          child: PhosphorIcon(icon, size: end ? 22 : 20, color: T.onInk),
         ),
       );
 

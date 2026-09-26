@@ -191,7 +191,7 @@ class _P04DocumentUploadState extends State<P04DocumentUpload> {
                   border: Border.all(color: uploaded ? T.primary : T.n400),
                 ),
                 child:
-                    Icon(icon, size: 18, color: uploaded ? T.primary : T.n600),
+                    PhosphorIcon(icon, size: 18, color: uploaded ? T.primary : T.n600),
               ),
               const SizedBox(width: 12),
               Expanded(

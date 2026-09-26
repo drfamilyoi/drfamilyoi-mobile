@@ -588,7 +588,7 @@ class P49Suspended extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 18, color: color),
+            PhosphorIcon(icon, size: 18, color: color),
             const SizedBox(width: 10),
             Expanded(child: Text(text, style: serif(13.5, height: 1.45))),
           ],
