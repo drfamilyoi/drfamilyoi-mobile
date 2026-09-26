@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import '../design.dart';
 import '../../features/auth/auth_service.dart' show authErrorText;
 import '../../features/profile/profile_service.dart';
@@ -1107,15 +1109,15 @@ class _S12State extends State<S12> {
           final timeLeft = invite.expiresAt.difference(DateTime.now());
           final hours = timeLeft.inHours > 0 ? '${timeLeft.inHours} giờ' : '${timeLeft.inMinutes} phút';
 
-          return _body(context, link, 'Hết hạn sau $hours');
+          return _body(context, invite.token, link, 'Hết hạn sau $hours');
         }
       );
     }
 
-    return _body(context, 'drfamilyoi.vn/join/AD-10482-XK9', 'Hết hạn sau 23:14 · chưa ai dùng');
+    return _body(context, 'DFOI-AD10482', 'drfamilyoi.vn/join/DFOI-AD10482', 'Hết hạn sau 23:14 · chưa ai dùng');
   }
 
-  Widget _body(BuildContext context, String linkText, String expiryText) {
+  Widget _body(BuildContext context, String tokenText, String linkText, String expiryText) {
     return Screen(
       masthead: Masthead(kicker: 'MỜI · UC-21', title: 'Mời thành viên', back: true, onBack: () => go(context, 's11')),
       body: Column(
@@ -1136,12 +1138,17 @@ class _S12State extends State<S12> {
               decoration: BoxDecoration(color: Colors.white, border: Border.all(color: T.ink, width: 1)),
               child: Container(
                 color: const Color(0xFFF7F7F7),
-                child: const PhosphorIcon(PhosphorIconsDuotone.qrCode, size: 96, color: T.ink),
+                child: QrImageView(
+                  data: tokenText,
+                  version: QrVersions.auto,
+                  size: 196,
+                  gapless: false,
+                ),
               ),
             ),
           ),
           const SizedBox(height: 12),
-          Center(child: Text('Mã QR mời đã được tạo. Mã có hiệu lực trong 24 giờ.', style: serif(12.5, color: T.n700))),
+          Center(child: Text('Mã QR: $tokenText ($expiryText)', style: serif(12.5, color: T.n700))),
           const SizedBox(height: 22),
           const LabeledDivider('hoặc'),
           const SizedBox(height: 22),
@@ -1428,6 +1435,17 @@ class _S99State extends State<S99> {
     }
   }
 
+  Future<void> _scanQR() async {
+    final result = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (context) => const QRScannerScreen()),
+    );
+    if (result != null && result.isNotEmpty) {
+      setState(() {
+        _token.text = result;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Screen(
@@ -1438,13 +1456,25 @@ class _S99State extends State<S99> {
           Text('Nhập mã mời 6 chữ số hoặc toàn bộ mã DFOI để tham gia vào nhóm.',
               style: serif(12.5, color: T.n700, height: 1.45)),
           const SizedBox(height: 22),
-          TextField(
-            controller: _token,
-            decoration: const InputDecoration(
-              labelText: 'Mã mời (Ví dụ: DFOI-XXXXXX)', 
-              border: OutlineInputBorder(),
-              contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _token,
+                  decoration: const InputDecoration(
+                    labelText: 'Mã mời (Ví dụ: DFOI-XXXXXX)', 
+                    border: OutlineInputBorder(),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton(
+                onPressed: _scanQR,
+                icon: const PhosphorIcon(PhosphorIconsDuotone.qrCode, color: T.green, size: 28),
+                tooltip: 'Quét mã QR',
+              )
+            ],
           ),
           const SizedBox(height: 16),
           TextField(
@@ -1463,7 +1493,79 @@ class _S99State extends State<S99> {
           _loading 
             ? const Center(child: CircularProgressIndicator(color: T.green))
             : PrimaryButton('Tham gia', onTap: _submit),
+          const SizedBox(height: 12),
+          SecondaryButton('Quét mã QR', onTap: _scanQR),
         ],
+      ),
+    );
+  }
+}
+
+class QRScannerScreen extends StatefulWidget {
+  const QRScannerScreen({super.key});
+  @override
+  State<QRScannerScreen> createState() => _QRScannerScreenState();
+}
+
+class _QRScannerScreenState extends State<QRScannerScreen> {
+  final MobileScannerController _controller = MobileScannerController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _scanFromGallery() async {
+    final picker = ImagePicker();
+    final file = await picker.pickImage(source: ImageSource.gallery);
+    if (file == null) return;
+
+    final barcodeCapture = await _controller.analyzeImage(file.path);
+    if (barcodeCapture != null && barcodeCapture.barcodes.isNotEmpty) {
+      final barcode = barcodeCapture.barcodes.first;
+      if (barcode.rawValue != null && mounted) {
+        Navigator.of(context).pop(barcode.rawValue);
+      }
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Không tìm thấy mã QR trong ảnh này.'), backgroundColor: T.red),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('Quét mã QR', style: serif(18, weight: FontWeight.w600, color: T.ink)),
+        backgroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: T.ink),
+        elevation: 1,
+        actions: [
+          IconButton(
+            icon: const PhosphorIcon(PhosphorIconsDuotone.image, color: T.green),
+            onPressed: _scanFromGallery,
+            tooltip: 'Chọn ảnh từ thư viện',
+          ),
+        ],
+      ),
+      body: MobileScanner(
+        controller: _controller,
+        onDetect: (capture) {
+          final List<Barcode> barcodes = capture.barcodes;
+          for (final barcode in barcodes) {
+            if (barcode.rawValue != null) {
+              // Ensure we only pop once
+              if (mounted) {
+                Navigator.of(context).pop(barcode.rawValue);
+              }
+              break;
+            }
+          }
+        },
       ),
     );
   }
