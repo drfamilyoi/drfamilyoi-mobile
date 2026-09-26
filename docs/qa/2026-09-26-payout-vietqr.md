@@ -1,7 +1,6 @@
 # QA · nhánh `feat/payout-vietqr` (26/09/2026)
 
-Trước khi test: chạy **019** và **020** trong SQL editor. Thiếu 019 thì p44/p32
-gửi lỗi; thiếu 020 thì ca S1 không đúng.
+019 và 020 đã chạy 27/09/2026 — không cần làm gì trước khi test.
 
 Cần: một ảnh chụp màn hình "QR nhận tiền của tôi" từ app ngân hàng bất kỳ
 (lưu vào thư viện ảnh), một ảnh QR không phải ngân hàng (QR link web), một ảnh
