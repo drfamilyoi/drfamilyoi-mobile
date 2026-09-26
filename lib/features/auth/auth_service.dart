@@ -1,4 +1,4 @@
-﻿// Supabase Auth — the whole auth surface for the app.
+// Supabase Auth — the whole auth surface for the app.
 //
 // Firebase stays in this project for FCM only; every identity and every row
 // lives in Supabase Postgres. See migrations/001_auth.sql for the auth.users →

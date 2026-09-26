@@ -1,4 +1,4 @@
-﻿// Một giới hạn thời gian cho mọi lời gọi Supabase.
+// Một giới hạn thời gian cho mọi lời gọi Supabase.
 //
 // Không có nó, máy mất mạng giữa chừng (wifi còn nối nhưng không ra được
 // Internet) làm request treo tới khi TCP tự bỏ cuộc — hàng phút, trong lúc màn

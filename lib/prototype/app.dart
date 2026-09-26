@@ -1,4 +1,4 @@
-﻿// DrFamilyOi prototype — route registry + app entry.
+// DrFamilyOi prototype — route registry + app entry.
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'design.dart';

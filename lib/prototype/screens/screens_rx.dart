@@ -1,4 +1,4 @@
-﻿// Group E — Đơn thuốc & OCR (screens 18–22).
+// Group E — Đơn thuốc & OCR (screens 18–22).
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';

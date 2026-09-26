@@ -1,4 +1,4 @@
-﻿// Group A — live auth screens. These replace the mockup versions of S01–S05 and
+// Group A — live auth screens. These replace the mockup versions of S01–S05 and
 // S45–S47; S06 (permissions) and S48 (onboarding) stay in prototype/screens_auth.
 //
 // Route names are unchanged on purpose: the 55-entry registry and every

@@ -5,7 +5,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 /// Design tokens from the handoff's Broadsheet system (pharmacist palette).
 class T {
@@ -109,11 +109,11 @@ class StatusBar extends StatelessWidget {
                   color: dark ? T.onInk : T.ink,
                   tabular: true)),
           const Spacer(),
-          Icon(PhosphorIconsDuotone.cellSignalFull, size: 12, color: c),
+          PhosphorIcon(PhosphorIconsDuotone.cellSignalFull, size: 12, color: c),
           const SizedBox(width: 5),
-          Icon(PhosphorIconsDuotone.wifiHigh, size: 12, color: c),
+          PhosphorIcon(PhosphorIconsDuotone.wifiHigh, size: 12, color: c),
           const SizedBox(width: 5),
-          Icon(PhosphorIconsDuotone.batteryHigh, size: 12, color: c),
+          PhosphorIcon(PhosphorIconsDuotone.batteryHigh, size: 12, color: c),
         ],
       ),
     );
@@ -160,7 +160,7 @@ class PharmTopBar extends StatelessWidget {
                             border: Border.all(color: T.onInk45),
                             borderRadius: BorderRadius.circular(2),
                           ),
-                          child: const Icon(PhosphorIconsDuotone.arrowLeft,
+                          child: const PhosphorIcon(PhosphorIconsDuotone.arrowLeft,
                               size: 14, color: T.onInk),
                         ),
                       ),
@@ -220,7 +220,7 @@ class InkHeader extends StatelessWidget {
 }
 
 /// The five destinations, in tab order.
-const kTabs = <(IconData, String, String)>[
+const kTabs = <(dynamic, String, String)>[
   (PhosphorIconsDuotone.broadcast, 'Ca trực', 'p11'),
   (PhosphorIconsDuotone.queue, 'Hàng đợi', 'p17'),
   (PhosphorIconsDuotone.calendarCheck, 'Lịch hẹn', 'p46'),
@@ -366,7 +366,7 @@ class Btn extends StatelessWidget {
   final double pad;
   final double size;
   final bool caps;
-  final IconData? icon;
+  final dynamic icon;
 
   /// Đang gửi: nút mờ đi, hiện spinner, và không nhận chạm nữa.
   final bool busy;
@@ -397,7 +397,7 @@ class Btn extends StatelessWidget {
       double pad = 12,
       double size = 13,
       bool caps = true,
-      IconData? icon,
+      dynamic icon,
       bool busy = false,
       bool enabled = true})
       : this(label,
@@ -566,7 +566,7 @@ class NavRow extends StatelessWidget {
   final VoidCallback? onTap;
   final Color color;
   final Color arrow;
-  final IconData icon;
+  final dynamic icon;
   const NavRow(this.label,
       {super.key,
       this.onTap,
@@ -594,7 +594,7 @@ class NavRow extends StatelessWidget {
 
 /// Timeline / checklist row: icon + title + subtitle (screens 05, 18, 35).
 class StepRow extends StatelessWidget {
-  final IconData icon;
+  final dynamic icon;
   final Color iconColor;
   final String title;
   final String? subtitle;
@@ -691,7 +691,7 @@ class ToggleRow extends StatelessWidget {
               Row(mainAxisSize: MainAxisSize.min, children: [
                 microLabel('Bắt buộc', color: T.n600, size: 9.5, track: 0.12),
                 const SizedBox(width: 6),
-                const Icon(PhosphorIconsDuotone.lockSimple, size: 17, color: T.n500),
+                const PhosphorIcon(PhosphorIconsDuotone.lockSimple, size: 17, color: T.n500),
               ])
             else
               Toggle(value, onChanged: onChanged),
@@ -847,7 +847,7 @@ Widget chips(List<Widget> items) =>
 /// Info / warning panel: tinted block with a leading icon.
 class Panel extends StatelessWidget {
   final String text;
-  final IconData icon;
+  final dynamic icon;
   final Color bg;
   final Color fg;
   final Color iconColor;
@@ -864,7 +864,7 @@ class Panel extends StatelessWidget {
     this.border,
   }) : iconColor = iconColor ?? fg;
   const Panel.alert(String text,
-      {Key? key, IconData icon = PhosphorIconsDuotone.warning, Widget? child})
+      {Key? key, dynamic icon = PhosphorIconsDuotone.warning, Widget? child})
       : this(text,
             key: key,
             icon: icon,
@@ -873,7 +873,7 @@ class Panel extends StatelessWidget {
             iconColor: T.red,
             child: child);
   const Panel.neutral(String text,
-      {Key? key, IconData icon = PhosphorIconsDuotone.info, Widget? child})
+      {Key? key, dynamic icon = PhosphorIconsDuotone.info, Widget? child})
       : this(text, key: key, bg: T.n200, fg: T.n800, child: child);
   @override
   Widget build(BuildContext context) => Container(
@@ -1031,7 +1031,7 @@ class _FieldState extends State<Field> {
               if (widget.obscure && widget.controller != null)
                 GestureDetector(
                   onTap: () => setState(() => _hidden = !_hidden),
-                  child: Icon(
+                  child: PhosphorIcon(
                       _hidden
                           ? PhosphorIconsDuotone.eye
                           : PhosphorIconsDuotone.eyeSlash,
@@ -1198,7 +1198,7 @@ Widget checkRow(String text,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(value ? PhosphorIconsDuotone.checkSquare : PhosphorIconsDuotone.square,
+            PhosphorIcon(value ? PhosphorIconsDuotone.checkSquare : PhosphorIconsDuotone.square,
                 size: 18, color: value ? T.primary : T.n500),
             const SizedBox(width: 9),
             Expanded(child: Text(text, style: serif(size, height: 1.45, color: T.n800))),
@@ -1330,7 +1330,7 @@ class ErrorNote extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(PhosphorIconsDuotone.warningCircle, size: 18, color: T.red),
+          const PhosphorIcon(PhosphorIconsDuotone.warningCircle, size: 18, color: T.red),
           const SizedBox(width: 9),
           Expanded(
             child: Text(message!,

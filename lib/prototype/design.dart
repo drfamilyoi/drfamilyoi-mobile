@@ -1,4 +1,4 @@
-﻿// DrFamilyOi prototype — Broadsheet design system (tokens, type, primitives).
+// DrFamilyOi prototype — Broadsheet design system (tokens, type, primitives).
 // ponytail: one file for the whole DS; split when a second app needs it.
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;

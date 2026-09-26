@@ -1,4 +1,4 @@
-﻿// Group D — Hôm nay & Theo dõi (screens 14–17).
+// Group D — Hôm nay & Theo dõi (screens 14–17).
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';

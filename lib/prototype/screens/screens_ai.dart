@@ -1,4 +1,4 @@
-﻿// Group G — Trợ lý AI (screens 28–30).
+// Group G — Trợ lý AI (screens 28–30).
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';

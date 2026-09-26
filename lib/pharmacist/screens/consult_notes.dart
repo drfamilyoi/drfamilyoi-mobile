@@ -1,6 +1,6 @@
 // Group F — Notes & advice (UC-PHAR-08 · UC 59, 50).
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
 
 /// 24 · Ghi chú SOAP — the legal record. Signing is gated on the checkbox.
@@ -86,7 +86,7 @@ class _P24SoapNoteState extends State<P24SoapNote> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
+                  PhosphorIcon(
                       _signed
                           ? PhosphorIconsDuotone.checkSquare
                           : PhosphorIconsDuotone.square,
@@ -315,7 +315,7 @@ class P26SessionEnd extends StatelessWidget {
                     shape: BoxShape.circle,
                     border: Border.all(color: T.primary),
                   ),
-                  child: const Icon(PhosphorIconsDuotone.checkCircle,
+                  child: const PhosphorIcon(PhosphorIconsDuotone.checkCircle,
                       size: 20, color: T.primary),
                 ),
                 const SizedBox(width: 12),

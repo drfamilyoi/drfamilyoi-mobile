@@ -1,4 +1,4 @@
-﻿// Group F — An toàn thuốc & Báo thức (screens 23–27).
+// Group F — An toàn thuốc & Báo thức (screens 23–27).
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';

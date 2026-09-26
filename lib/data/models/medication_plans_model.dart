@@ -1,4 +1,4 @@
-﻿// GENERATED CODE - DO NOT MODIFY BY HAND.
+// GENERATED CODE - DO NOT MODIFY BY HAND.
 // Source table: medication_plans
 
 class MedicationPlansModel {

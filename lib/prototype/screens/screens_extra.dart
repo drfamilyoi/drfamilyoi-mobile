@@ -1,4 +1,4 @@
-﻿// Group M — màn hình bổ sung theo danh sách use case (40, 49–53).
+// Group M — màn hình bổ sung theo danh sách use case (40, 49–53).
 // ponytail: một file cho các UC còn thiếu; tách theo nhóm khi file này quá 600 dòng.
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';

@@ -4,7 +4,7 @@
 // (`data/session.dart`). Không có p01/p02: đăng nhập chỉ có một cổng là S02
 // của app người dùng — xem `mode_switch.dart`.
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../mode_switch.dart' show lockPharmacistMode, signOutEverywhere;
 import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
@@ -82,7 +82,7 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
                 ? 'Định dạng chưa đúng, ví dụ 04-1198/HCM-CCHN.'
                 : null,
             suffix: licenceOk
-                ? const Icon(PhosphorIconsDuotone.sealCheck,
+                ? const PhosphorIcon(PhosphorIconsDuotone.sealCheck,
                     size: 17, color: T.primary)
                 : null),
         Field.input('Nơi cấp · Năm cấp',
@@ -162,7 +162,7 @@ class _P04DocumentUploadState extends State<P04DocumentUpload> {
     setState(() => _draft.idDocuments = docs);
   }
 
-  Widget _doc(IconData icon, String title, String sub,
+  Widget _doc(dynamic icon, String title, String sub,
           {required bool uploaded,
           Pill? status,
           bool first = false,
@@ -379,7 +379,7 @@ class _P05PendingReviewState extends State<P05PendingReview> {
                   shape: BoxShape.circle,
                   border: Border.all(color: rejected ? T.red : T.primary),
                 ),
-                child: Icon(
+                child: PhosphorIcon(
                     rejected
                         ? PhosphorIconsDuotone.xCircle
                         : PhosphorIconsDuotone.hourglassMedium,

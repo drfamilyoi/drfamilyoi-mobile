@@ -1,4 +1,4 @@
-﻿// Group H — Tư vấn dược sĩ (screens 31–35, 55).
+// Group H — Tư vấn dược sĩ (screens 31–35, 55).
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';

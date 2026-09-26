@@ -8,7 +8,7 @@
 // Toàn bộ logic gọi features/auth/auth_service.dart của app người dùng. Đây
 // chỉ là vỏ giao diện theo phong cách dược sĩ: một luật OTP, một bản cài đặt.
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../features/auth/auth_service.dart' as auth;
 import '../../mode_switch.dart' show pharmacistModePending, returnToSignIn;

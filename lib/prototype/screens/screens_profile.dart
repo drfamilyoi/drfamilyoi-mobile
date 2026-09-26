@@ -9,6 +9,8 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
 import '../../features/auth/auth_service.dart' show authErrorText;
 import '../../features/profile/profile_service.dart';
+import '../../data/models/health_profiles_model.dart';
+import '../../data/models/users_model.dart';
 
 typedef _Row = (UsersModel, HealthProfilesModel?);
 
@@ -967,7 +969,7 @@ class _S13State extends State<S13> {
     );
   }
 }
-<<<<<<< HEAD
+
 
 // 54 · Đăng ký làm dược sĩ (UC-15) — chứng chỉ + thông tin nhận tiền, chờ Admin duyệt (BR-14/15).
 class S54 extends StatefulWidget {
@@ -1053,5 +1055,4 @@ class _S54State extends State<S54> {
     );
   }
 }
-=======
->>>>>>> 30789fe1ef68fe3dc4e458d3c1406fc052fd7d1b
+

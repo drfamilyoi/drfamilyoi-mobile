@@ -2,7 +2,7 @@
 // payout info in the application (BR-14), the scheduled-duty prompt
 // (BR-60…62), scheduled bookings (UC 58 · 59 · 60 · 63) and suspension (BR-12).
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
 import '../data/picker.dart';
@@ -118,7 +118,7 @@ class _P44ApplicationPayoutState extends State<P44ApplicationPayout> {
                     '${_draft.certificateName.isEmpty ? '.' : ' (${_draft.certificateName}).'}'
                 : null,
             suffix: _holderTyped && _holderMatches
-                ? const Icon(PhosphorIconsDuotone.sealCheck,
+                ? const PhosphorIcon(PhosphorIconsDuotone.sealCheck,
                     size: 17, color: T.primary)
                 : null),
         Column(
@@ -136,7 +136,7 @@ class _P44ApplicationPayoutState extends State<P44ApplicationPayout> {
                     color: qr == null ? null : T.tint),
                 child: Column(
                   children: [
-                    const Icon(PhosphorIconsDuotone.qrCode,
+                    const PhosphorIcon(PhosphorIconsDuotone.qrCode,
                         size: 34, color: T.primary),
                     const SizedBox(height: 9),
                     Text(qr == null ? 'Tải ảnh QR' : qr.name,
@@ -204,7 +204,7 @@ class P45ScheduledDutyPrompt extends StatelessWidget {
                       const SizedBox(height: 16),
                       Row(
                         children: [
-                          const Icon(PhosphorIconsDuotone.bellRinging,
+                          const PhosphorIcon(PhosphorIconsDuotone.bellRinging,
                               size: 22, color: T.primary),
                           const SizedBox(width: 9),
                           microLabel('Khung giờ trực đã bắt đầu',
@@ -305,7 +305,7 @@ class P46Appointments extends StatelessWidget {
               ),
               const Padding(
                 padding: EdgeInsets.only(top: 11, left: 8),
-                child: Icon(PhosphorIconsDuotone.arrowRight, size: 16, color: T.primary),
+                child: PhosphorIcon(PhosphorIconsDuotone.arrowRight, size: 16, color: T.primary),
               ),
             ],
           ),
@@ -583,7 +583,7 @@ class P48ConfirmedAppointment extends StatelessWidget {
 class P49Suspended extends StatelessWidget {
   const P49Suspended({super.key});
 
-  Widget _line(IconData icon, Color color, String text) => Padding(
+  Widget _line(dynamic icon, Color color, String text) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 7),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,

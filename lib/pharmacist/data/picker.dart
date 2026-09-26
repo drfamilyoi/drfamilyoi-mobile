@@ -1,7 +1,7 @@
 // Chọn ảnh giấy tờ. Tách khỏi repo để widget test không phải giả lập plugin.
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../design.dart';
 import 'pharmacist_repo.dart';
@@ -61,7 +61,7 @@ Future<PickedDoc?> askForDoc(BuildContext context, {String? title}) async {
 }
 
 class _SourceRow extends StatelessWidget {
-  final IconData icon;
+  final dynamic icon;
   final String label;
   final VoidCallback onTap;
   final bool first;

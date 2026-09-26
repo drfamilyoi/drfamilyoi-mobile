@@ -2,7 +2,7 @@
 // Đọc/ghi thật qua `pharmacist_profiles`, `pharmacist_credentials` và
 // `availability_periods`; không có Supabase thì rơi về dữ liệu mẫu.
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/profile/profile_service.dart' show uploadAvatarBytes;
 import '../../mode_switch.dart' show signOutEverywhere;
 import '../data/backend.dart';
@@ -71,7 +71,7 @@ class _P07ProfileState extends State<P07Profile> {
                         const SizedBox(height: 5),
                         Row(
                           children: [
-                            const Icon(PhosphorIconsDuotone.star,
+                            const PhosphorIcon(PhosphorIconsDuotone.star,
                                 size: 14, color: T.primary),
                             const SizedBox(width: 6),
                             Text(p.ratingAvg.toStringAsFixed(1),
@@ -301,7 +301,7 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
                       alignment: Alignment.center,
                       decoration: const BoxDecoration(
                           color: T.primary, shape: BoxShape.circle),
-                      child: const Icon(PhosphorIconsDuotone.camera,
+                      child: const PhosphorIcon(PhosphorIconsDuotone.camera,
                           size: 14, color: T.ground),
                     ),
                   ),
@@ -312,7 +312,7 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
           Field('Họ tên · đã xác thực', _profile.fullName,
               valueColor: T.n600,
               rule: T.n300,
-              suffix: const Icon(PhosphorIconsDuotone.lockSimple,
+              suffix: const PhosphorIcon(PhosphorIconsDuotone.lockSimple,
                   size: 16, color: T.n600)),
           Field.input('Giới thiệu ngắn',
               controller: _bio,
@@ -453,7 +453,7 @@ class _P09CredentialsState extends State<P09Credentials> {
     }
   }
 
-  static IconData _icon(String kind) => switch (kind) {
+  static dynamic _icon(String kind) => switch (kind) {
         'CCHN' => PhosphorIconsDuotone.fileText,
         'CME' => PhosphorIconsDuotone.certificate,
         'CCCD' => PhosphorIconsDuotone.identificationCard,
@@ -804,7 +804,7 @@ class _P10AvailabilityState extends State<P10Availability> {
                               for (final q in _periods)
                                 if (!identical(q, p)) q
                             ]),
-                        child: const Icon(PhosphorIconsDuotone.trash,
+                        child: const PhosphorIcon(PhosphorIconsDuotone.trash,
                             size: 16, color: T.red),
                       ),
                     ]),
