@@ -191,14 +191,25 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 011 | `email_taken()` — S05 báo "email đã tồn tại", S04 báo "email chưa đăng ký". **Chưa chạy thì S05/S04 lỗi ngay ở nút gửi mã.** |
 | 012 | `email_taken()` đọc `full_name` từ metadata auth thay vì `users.full_name` (trigger 001 điền cột đó bằng phần trước `@`, nên nó không bao giờ rỗng). **Chưa chạy thì người bỏ dở wizard bị S05 báo "email đã tồn tại".** |
 | 013 | **Đã chạy 21/09/2026.** Gộp schema dược sĩ: 5 bảng mới, thay hẳn `pharmacist_applications` của 007 (bảng cũ đếm được 0 dòng trước khi drop), bucket `pharmacist-docs`. Kiểm tra sau khi chạy ra đủ 6 bảng có policy. Kèm `auto_approve_application()` **chỉ dành cho dev** |
-| 014 | **Chưa chạy** — gỡ tự duyệt. Điều kiện chặn trước khi phát hành |
+| 014 | **Chưa chạy, cố ý** — gỡ tự duyệt. Đồ án capstone, không phát hành, nên tự duyệt giữ tới khi cần thử luồng duyệt thật |
 | 015 | Trả lại khoá ngoại `pharmacist_profiles.application_id` |
 | 016 | **Đã chạy 24/09/2026.** `email_taken()` đọc `terms_accepted_at` thay cho `full_name`, backfill cờ cho mọi tài khoản đã có mật khẩu. Chưa chạy thì người đăng ký email trước đây, lần đầu đăng nhập Google, bị bắt đi lại S46/S47 |
 | 017 | **Đã chạy 25/09/2026.** Ba hàm duyệt của Admin, chỉ `service_role`/SQL editor gọi được — xem mục dưới. Thêm `payout_accounts.rejection_reason`. Có 017 rồi thì chạy 014 lúc nào cũng được mà không khoá cửa vào chế độ dược sĩ |
 | 018 | **Đã chạy 25/09/2026.** Khoá cột `pharmacist_profiles`: trước đó dược sĩ PATCH được mọi cột hàng của mình, kể cả `suspended` (tự gỡ tạm ngưng) và `licence_number`. Chỉ mở 7 cột app ghi. Thêm cột mới mà app cần ghi thì phải thêm vào grant |
+| 019 | **Chưa chạy.** Thông tin nhận tiền lưu dạng thô: thêm `bank_bin` (BIN NAPAS 6 số), bỏ `not null` ở `payment_qr_path`. p44/p32 đọc ảnh VietQR ngay trên máy hoặc cho nhập tay, không tải ảnh QR lên nữa; QR dựng lại bằng `buildVietQr` (`lib/pharmacist/data/vietqr.dart`). **Chưa chạy thì nộp hồ sơ dược sĩ và đề nghị đổi tài khoản đều lỗi** |
+| 020 | **Chưa chạy.** Giấu `pharmacist_profiles.suspension_reason` khỏi người khác (grant SELECT theo cột), chủ hồ sơ đọc qua `my_suspension_reason()`. Hệ quả: **`select=*` trên `pharmacist_profiles` bị từ chối** — liệt kê cột. Thêm cột mới thì thêm vào grant SELECT. Chạy cùng bản app có nó (p49 gọi hàm mới) |
+| 021 | **Chưa chạy.** Bảng token Zalo OA cho OTP qua ZNS — RLS bật, 0 policy **cố ý** (chỉ service_role). Xem `docs/zns-setup.md` |
 
 Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
 cho chạy lại được, và ghi câu query kiểm tra ở cuối file.
+
+## OTP qua Zalo ZNS — code xong, chưa bật
+
+Supabase Auth sinh OTP số điện thoại như thường; Send SMS Hook gọi Edge Function
+`supabase/functions/send-sms-zns` để gửi mã qua một template ZNS thay vì SMS.
+Edge Function chứ không phải BE Render: hook chỉ chờ vài giây, Render free ngủ
+dậy mất ~30s. Toàn bộ việc ngoài code (OA, template, secret, bật hook, token
+đầu tiên) ở `docs/zns-setup.md`. Màn đăng nhập bằng SĐT chưa làm.
 
 ## Việc của Admin trong lúc dev
 
@@ -226,17 +237,23 @@ Flow test đầy đủ cho màn dược sĩ: `docs/qa/2026-09-25-sprint2-pharmac
 
 ## Git
 
-**Nhánh chính giờ là `feat/merge-pharmacist`** trên remote `mobile`
-(`drfamilyoi-mobile`), cả local lẫn GitHub. Hai app đã gộp thành một APK ở đây;
-chế độ dược sĩ nằm trong `lib/pharmacist/`, vào qua `enterPharmacistMode()`.
-Làm việc, build APK, push đều từ nhánh này.
+**Nhánh chính giờ là `dev`** trên remote `mobile` (`drfamilyoi-mobile`), từ
+26/09/2026. `dev` = `feat/merge-pharmacist` + PR #17 của Phú (dựng lại nền,
+đổi sang `phosphoricons_flutter`). Mở nhánh mới từ `mobile/dev` cho mỗi việc,
+PR về `dev`. Hai app đã gộp thành một APK; chế độ dược sĩ nằm trong
+`lib/pharmacist/`, vào qua `enterPharmacistMode()`.
 
 | | |
 |---|---|
-| `mobile/feat/merge-pharmacist` | **Nhánh chính** |
+| `mobile/dev` | **Nhánh chính** |
+| `mobile/feat/merge-pharmacist` | Đứng yên ở `30789fe`, đã nằm trong `dev` |
 | `mobile/user-app` | Đã bỏ. Bản app người dùng trước khi gộp, không có các fix sau đó |
-| `origin/dev` (`drfamilyoi-mobile-pharmacist`) | App dược sĩ trước khi gộp, đã chép nguyên vào `lib/pharmacist/` |
+| `origin/dev` (`drfamilyoi-mobile-pharmacist`) | App dược sĩ trước khi gộp, đã chép nguyên vào `lib/pharmacist/`. **Khác `mobile/dev`** — cùng tên, khác repo |
 | `origin/user-app` | Bản sao cũ đứng yên từ `8821904` |
+
+Icon: `phosphoricons_flutter` trả `PhosphorDuotoneIconData`, **không phải
+`IconData`**. Truyền nó vào `Icon(...)` là TypeError lúc build (không lỗi lúc
+analyze khi biến là `dynamic`). Dùng `PhosphorIcon(...)`.
 
 Build từ thư mục/nhánh nào thì ra APK đó. Một clone còn đứng ở `user-app` sẽ
 build ra app cũ: không có fix màn dược sĩ nháy lúc khởi động, không có luồng
