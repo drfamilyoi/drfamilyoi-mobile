@@ -264,3 +264,14 @@ CREATE TABLE public.pharmacist_applications (
   CONSTRAINT pharmacist_applications_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id),
   CONSTRAINT pharmacist_applications_reviewed_by_fkey FOREIGN KEY (reviewed_by) REFERENCES public.users(id)
 );
+
+CREATE TABLE public.family_invites (
+  id uuid NOT NULL DEFAULT uuid_generate_v4(),
+  caregiver_id uuid NOT NULL,
+  token character varying NOT NULL UNIQUE,
+  status character varying DEFAULT 'pending'::character varying,
+  expires_at timestamp with time zone NOT NULL,
+  created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT family_invites_pkey PRIMARY KEY (id),
+  CONSTRAINT family_invites_caregiver_id_fkey FOREIGN KEY (caregiver_id) REFERENCES public.users(id)
+);

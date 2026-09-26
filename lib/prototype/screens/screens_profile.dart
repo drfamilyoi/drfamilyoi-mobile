@@ -6,11 +6,15 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../design.dart';
 import '../../features/auth/auth_service.dart' show authErrorText;
 import '../../features/profile/profile_service.dart';
 import '../../data/models/health_profiles_model.dart';
 import '../../data/models/users_model.dart';
+import '../../data/models/family_invites_model.dart';
+import '../../data/models/family_relationships_model.dart';
+import '../../features/family/family_service.dart';
 
 typedef _Row = (UsersModel, HealthProfilesModel?);
 
@@ -699,6 +703,8 @@ class S11 extends StatefulWidget {
 
 class _S11State extends State<S11> {
   int group = 0;
+  
+  late Future<List<dynamic>> _future;
 
   // (tên nhóm, vai trò chủ nhóm?, hạn mức, số người, trạng thái)
   static const _groups = [
@@ -708,8 +714,141 @@ class _S11State extends State<S11> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    if (profileLive) {
+      _future = Future.wait([
+        loadMyFamily(),
+        loadJoinedGroup(),
+        getActiveInvite(),
+      ]);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    if (profileLive) {
+      return FutureBuilder<List<dynamic>>(
+        future: _future,
+        builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done) {
+            return Screen(
+              tab: 's11',
+              masthead: const Masthead(kicker: 'NHÓM · UC-20', title: 'Gia đình'),
+              body: const Center(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 56),
+                  child: CircularProgressIndicator(color: T.green),
+                ),
+              ),
+            );
+          }
+          if (snap.hasError) {
+            return Screen(
+              tab: 's11',
+              masthead: const Masthead(kicker: 'NHÓM · UC-20', title: 'Gia đình'),
+              body: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 40),
+                child: Column(children: [
+                  Text(authErrorText(snap.error!),
+                      textAlign: TextAlign.center,
+                      style: serif(13.5, color: T.red, height: 1.45)),
+                  const SizedBox(height: 18),
+                  SecondaryButton('Thử lại', onTap: () => setState(() {
+                    _future = Future.wait([
+                      loadMyFamily(), 
+                      loadJoinedGroup(),
+                      getActiveInvite(),
+                    ]);
+                  })),
+                ]),
+              ),
+            );
+          }
+
+          final hosted = snap.data![0] as List<(FamilyRelationshipsModel, UsersModel)>;
+          final joined = snap.data![1] as Map<String, dynamic>?;
+          final activeInvite = snap.data![2] as FamilyInvitesModel?;
+
+          // Map real data to UI format for minimum viable display
+          final liveGroups = <(String, bool, int, int, String, UsersModel, List<(FamilyRelationshipsModel, UsersModel)>)>[];
+          
+          if (hosted.isNotEmpty || activeInvite != null) {
+             final myUser = UsersModel(id: '', email: '', fullName: 'Bạn');
+             liveGroups.add(('Gia đình của tôi', true, 5, hosted.length + 1, 'active', myUser, hosted));
+          }
+          if (joined != null) {
+             final cg = joined['caregiver'] as UsersModel;
+             final members = joined['members'] as List<(FamilyRelationshipsModel, UsersModel)>;
+             liveGroups.add(('Nhà ${cg.fullName}', false, 5, members.length + 1, 'member', cg, members));
+          }
+
+          if (liveGroups.isEmpty) {
+             // Empty state
+             return Screen(
+               tab: 's11',
+               masthead: const Masthead(kicker: 'NHÓM · UC-20', title: 'Gia đình'),
+               body: Column(
+                 children: [
+                   const SizedBox(height: 40),
+                   Text('Bạn chưa tham gia nhóm gia đình nào.', style: serif(14, color: T.n700)),
+                   const SizedBox(height: 20),
+                   PrimaryButton('Tạo nhóm / Mời thành viên', onTap: () => go(context, 's12')),
+                   const SizedBox(height: 12),
+                   SecondaryButton('Tham gia bằng mã mời', onTap: () => go(context, 's99')),
+                 ]
+               ),
+             );
+          }
+
+          final selectedIdx = group < liveGroups.length ? group : 0;
+          final (name, host, cap, count, state, hostUser, members) = liveGroups[selectedIdx];
+          
+          return _body(
+            context,
+            name: name,
+            host: host,
+            cap: cap,
+            count: count,
+            state: state,
+            isLive: true,
+            hostUser: hostUser,
+            liveGroups: liveGroups.map((g) => g.$1).toList(),
+            selectedGroup: selectedIdx,
+            membersList: members,
+          );
+        }
+      );
+    }
+
     final (name, host, cap, count, state) = _groups[group];
+    return _body(
+      context, 
+      name: name, 
+      host: host, 
+      cap: cap, 
+      count: count, 
+      state: state, 
+      isLive: false,
+      hostUser: UsersModel(id: '', email: '', fullName: 'Mock Host'),
+      liveGroups: _groups.map((g) => g.$1).toList(),
+      selectedGroup: group,
+      membersList: const [],
+    );
+  }
+
+  Widget _body(BuildContext context, {
+    required String name,
+    required bool host,
+    required int cap,
+    required int count,
+    required String state,
+    required bool isLive,
+    required dynamic hostUser,
+    required List<String> liveGroups,
+    required int selectedGroup,
+    required List<(FamilyRelationshipsModel, UsersModel)> membersList,
+  }) {
     final frozen = state == 'frozen';
     return Screen(
       tab: 's11',
@@ -721,10 +860,10 @@ class _S11State extends State<S11> {
             height: 36,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              itemCount: _groups.length,
+              itemCount: liveGroups.length,
               separatorBuilder: (_, _) => const SizedBox(width: 10),
-              itemBuilder: (_, i) => Chip2(_groups[i].$1,
-                  selected: i == group, onTap: () => setState(() => group = i)),
+              itemBuilder: (_, i) => Chip2(liveGroups[i],
+                  selected: i == selectedGroup, onTap: () => setState(() => group = i)),
             ),
           ),
           const SizedBox(height: 16),
@@ -761,11 +900,29 @@ class _S11State extends State<S11> {
           ],
           const SectionLabel('THÀNH VIÊN & TUÂN THỦ'),
           const InkRule(bottom: 4),
-          _member(context, 'NL', 'Nguyễn Thị Lan', 'Chủ nhóm · 68 tuổi', '94%', T.green, frozen),
-          _member(context, 'TH', 'Trần Văn Hùng', 'Con trai · 41 tuổi', '88%', T.green, frozen),
-          _member(context, 'NM', 'Nguyễn Minh', 'Con gái · 37 tuổi', '61%', T.red, frozen),
-          if (count > 3)
-            _member(context, 'PT', 'Phạm Thảo', 'Con dâu · tham gia 02/08', '—', T.n500, frozen, locked: frozen),
+          if (isLive) ...[
+            _member(context, initials((hostUser as UsersModel).fullName.isNotEmpty ? hostUser.fullName : 'Host'), 
+              (hostUser as UsersModel).fullName.isNotEmpty ? hostUser.fullName : 'Chủ nhóm', 
+              'Chủ nhóm', '—', T.green, frozen),
+            for (final m in membersList) 
+              _member(context, 
+                initials(m.$2.id == Supabase.instance.client.auth.currentUser?.id ? 'Bạn' : m.$2.fullName), 
+                m.$2.id == Supabase.instance.client.auth.currentUser?.id ? 'Bạn' : m.$2.fullName, 
+                m.$1.relationship ?? 'Thành viên', 
+                '—', 
+                T.green, 
+                frozen, 
+                relId: m.$1.id,
+                isHost: host,
+                leaveRequested: m.$1.leaveRequested ?? false,
+              )
+          ] else ...[
+            _member(context, 'NL', 'Nguyễn Thị Lan', 'Chủ nhóm · 68 tuổi', '94%', T.green, frozen),
+            _member(context, 'TH', 'Trần Văn Hùng', 'Con trai · 41 tuổi', '88%', T.green, frozen),
+            _member(context, 'NM', 'Nguyễn Minh', 'Con gái · 37 tuổi', '61%', T.red, frozen),
+            if (count > 3)
+              _member(context, 'PT', 'Phạm Thảo', 'Con dâu · tham gia 02/08', '—', T.n500, frozen, locked: frozen),
+          ],
           const SizedBox(height: 18),
           if (host) ...[
             PrimaryButton(frozen ? 'Nhóm đang đóng băng — không mời được' : 'Mời thành viên',
@@ -776,6 +933,16 @@ class _S11State extends State<S11> {
             const SizedBox(height: 12),
           ],
           SecondaryButton('Quản lý nhóm gia đình', onTap: () => go(context, 's52')),
+          const SizedBox(height: 12),
+          SecondaryButton('Tham gia bằng mã mời', onTap: () {
+            if (!host && name.isNotEmpty && name != 'Mock Host') {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Muốn tham gia nhóm khác với tư cách là thành viên, hãy vui lòng rời nhóm.'), backgroundColor: T.red),
+              );
+            } else {
+              go(context, 's99');
+            }
+          }),
           const SizedBox(height: 16),
           Panel(
             bg: T.greenTint,
@@ -792,36 +959,170 @@ class _S11State extends State<S11> {
   }
 
   Widget _member(BuildContext context, String initials, String name, String rel, String pct, Color color,
-          bool frozen, {bool locked = false}) =>
+          bool frozen, {bool locked = false, String? relId, bool isHost = false, bool leaveRequested = false}) =>
       Opacity(
         opacity: locked ? 0.5 : 1,
         child: HairlineRow(
           leading: Avatar(initials),
           title: name,
-          subtitle: locked ? '$rel · bị khoá do vượt hạn mức gói' : rel,
-          trailing: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text(pct, style: serif(15.5, weight: FontWeight.w700, color: color)),
-            Text('tuân thủ 30 ngày', style: serif(10.5, color: T.n600)),
-          ]),
-          chevron: true,
+          subtitle: locked ? '$rel · bị khoá do vượt hạn mức gói' : (leaveRequested && !isHost ? '$rel · Đang xin rời nhóm' : rel),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Text(pct, style: serif(15.5, weight: FontWeight.w700, color: color)),
+                Text('tuân thủ 30 ngày', style: serif(10.5, color: T.n600)),
+              ]),
+              if (relId != null && profileLive) ...[
+                const SizedBox(width: 8),
+                if (isHost && leaveRequested) ...[
+                  IconButton(
+                    icon: const PhosphorIcon(PhosphorIconsDuotone.check, color: T.green, size: 20),
+                    onPressed: () async {
+                      await removeFamilyMember(relId);
+                      if (mounted) setState(() { _future = Future.wait([loadMyFamily(), loadJoinedGroup(), getActiveInvite()]); });
+                    },
+                  ),
+                  IconButton(
+                    icon: const PhosphorIcon(PhosphorIconsDuotone.x, color: T.red, size: 20),
+                    onPressed: () async {
+                      await rejectLeaveRequest(relId);
+                      if (mounted) setState(() { _future = Future.wait([loadMyFamily(), loadJoinedGroup(), getActiveInvite()]); });
+                    },
+                  ),
+                ] else if (!isHost && name == 'Bạn') ...[
+                  IconButton(
+                    icon: const PhosphorIcon(PhosphorIconsDuotone.signOut, color: T.red, size: 20),
+                    onPressed: () async {
+                      if (leaveRequested) return;
+                      final confirm = await showDialog<bool>(
+                        context: context,
+                        builder: (c) => AlertDialog(
+                          title: Text('Xác nhận', style: serif(18, weight: FontWeight.w700)),
+                          content: Text('Bạn muốn gửi yêu cầu rời nhóm cho chủ nhóm?', style: serif(15)),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(c, false), child: Text('Hủy', style: serif(15, color: T.n600))),
+                            TextButton(onPressed: () => Navigator.pop(c, true), child: Text('Gửi', style: serif(15, color: T.red, weight: FontWeight.w700))),
+                          ],
+                        ),
+                      );
+                      if (confirm != true) return;
+                      await requestLeaveFamilyMember(relId);
+                      if (mounted) setState(() { _future = Future.wait([loadMyFamily(), loadJoinedGroup(), getActiveInvite()]); });
+                    },
+                  ),
+                ] else ...[
+                  IconButton(
+                    icon: const PhosphorIcon(PhosphorIconsDuotone.trash, color: T.red, size: 20),
+                    onPressed: () async {
+                      final confirm = await showDialog<bool>(
+                        context: context,
+                        builder: (c) => AlertDialog(
+                          title: Text('Xác nhận', style: serif(18, weight: FontWeight.w700)),
+                          content: Text('Bạn có chắc chắn muốn xóa thành viên này khỏi nhóm gia đình?', style: serif(15)),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(c, false), child: Text('Hủy', style: serif(15, color: T.n600))),
+                            TextButton(onPressed: () => Navigator.pop(c, true), child: Text('Xóa', style: serif(15, color: T.red, weight: FontWeight.w700))),
+                          ],
+                        ),
+                      );
+                      if (confirm != true) return;
+                      
+                      try {
+                        await removeFamilyMember(relId);
+                        if (mounted) {
+                          setState(() {
+                            _future = Future.wait([
+                              loadMyFamily(), 
+                              loadJoinedGroup(),
+                              getActiveInvite(),
+                            ]);
+                          });
+                        }
+                      } catch (e) {
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(authErrorText(e)), backgroundColor: T.red),
+                          );
+                        }
+                      }
+                    },
+                  ),
+                ]
+              ],
+            ],
+          ),
+          chevron: relId == null,
           onTap: () => go(context, 's13'),
         ),
       );
 }
 
 // 12 · Mời vào nhóm bằng link / QR (UC-21), thu hồi ở UC-22.
-class S12 extends StatelessWidget {
+// 12 · Mời vào nhóm bằng link / QR (UC-21), thu hồi ở UC-22.
+class S12 extends StatefulWidget {
   const S12({super.key});
   @override
+  State<S12> createState() => _S12State();
+}
+
+class _S12State extends State<S12> {
+  Future<FamilyInvitesModel>? _future;
+
+  @override
+  void initState() {
+    super.initState();
+    if (profileLive) {
+      _future = _loadOrCreateInvite();
+    }
+  }
+
+  Future<FamilyInvitesModel> _loadOrCreateInvite() async {
+    final active = await getActiveInvite();
+    if (active != null) return active;
+    return await createInvite();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    if (profileLive) {
+      return FutureBuilder<FamilyInvitesModel>(
+        future: _future,
+        builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done) {
+            return const Screen(
+              masthead: Masthead(kicker: 'MỜI · UC-21', title: 'Mời thành viên', back: true),
+              body: Center(child: CircularProgressIndicator(color: T.green)),
+            );
+          }
+          if (snap.hasError) {
+            return Screen(
+              masthead: const Masthead(kicker: 'MỜI · UC-21', title: 'Mời thành viên', back: true),
+              body: Center(child: Text(authErrorText(snap.error!))),
+            );
+          }
+          final invite = snap.data!;
+          final link = 'drfamilyoi.vn/join/${invite.token}';
+          final timeLeft = invite.expiresAt.difference(DateTime.now());
+          final hours = timeLeft.inHours > 0 ? '${timeLeft.inHours} giờ' : '${timeLeft.inMinutes} phút';
+
+          return _body(context, link, 'Hết hạn sau $hours');
+        }
+      );
+    }
+
+    return _body(context, 'drfamilyoi.vn/join/AD-10482-XK9', 'Hết hạn sau 23:14 · chưa ai dùng');
+  }
+
+  Widget _body(BuildContext context, String linkText, String expiryText) {
     return Screen(
       masthead: Masthead(kicker: 'MỜI · UC-21', title: 'Mời thành viên', back: true, onBack: () => go(context, 's11')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            Expanded(child: Text('Gia đình bà Lan', style: serif(18, weight: FontWeight.w600))),
-            const Tag('4/7 người'),
+            Expanded(child: Text('Gia đình của tôi', style: serif(18, weight: FontWeight.w600))),
           ]),
           const SizedBox(height: 6),
           Text('Lời mời gắn với đúng nhóm này. Người nhận chỉ tham gia được nếu nhóm còn chỗ.',
@@ -835,7 +1136,7 @@ class S12 extends StatelessWidget {
               decoration: BoxDecoration(color: Colors.white, border: Border.all(color: T.ink, width: 1)),
               child: Container(
                 color: const Color(0xFFF7F7F7),
-                child: PhosphorIcon(PhosphorIconsDuotone.qrCode, size: 96, color: T.ink),
+                child: const PhosphorIcon(PhosphorIconsDuotone.qrCode, size: 96, color: T.ink),
               ),
             ),
           ),
@@ -850,16 +1151,22 @@ class S12 extends StatelessWidget {
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(border: Border.all(color: T.n400, width: 1)),
             child: Row(children: [
-              Expanded(child: Text('drfamilyoi.vn/join/AD-10482-XK9', style: serif(13.5))),
-              PhosphorIcon(PhosphorIconsDuotone.copy, size: 20, color: T.green),
+              Expanded(child: Text(linkText, style: serif(13.5))),
+              const PhosphorIcon(PhosphorIconsDuotone.copy, size: 20, color: T.green),
             ]),
           ),
           const SizedBox(height: 8),
-          Text('Hết hạn sau 23:14 · chưa ai dùng', style: serif(11.5, color: T.n600)),
+          Text(expiryText, style: serif(11.5, color: T.n600)),
           const SizedBox(height: 24),
           PrimaryButton('Chia sẻ liên kết mời', onTap: () => go(context, 's11')),
           const SizedBox(height: 12),
-          SecondaryButton('Thu hồi lời mời này', border: T.red, text: T.red, onTap: () => go(context, 's52')),
+          SecondaryButton('Thu hồi lời mời này', border: T.red, text: T.red, onTap: () async {
+            if (profileLive) {
+               final invite = await _future;
+               if (invite != null) await revokeInvite(invite.id);
+            }
+            if (mounted) go(context, 's11');
+          }),
           const SizedBox(height: 14),
           Text('Thu hồi trước khi có người chấp nhận sẽ vô hiệu hoá cả mã QR lẫn liên kết.',
               style: serif(11.5, color: T.n600, height: 1.45)),
@@ -1056,3 +1363,108 @@ class _S54State extends State<S54> {
   }
 }
 
+// 99 · Tham gia nhóm bằng mã mời (Deep Link / Nhập tay) (UC-22)
+class S99 extends StatefulWidget {
+  final String? initialToken;
+  const S99({super.key, this.initialToken});
+  @override
+  State<S99> createState() => _S99State();
+}
+
+class _S99State extends State<S99> {
+  final _token = TextEditingController();
+  final _rel = TextEditingController();
+  bool _loading = false;
+  String? _err;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialToken != null) {
+      _token.text = widget.initialToken!;
+    }
+    _checkMembership();
+  }
+
+  void _checkMembership() async {
+    if (!profileLive) return;
+    final joined = await loadJoinedGroup();
+    if (joined != null && mounted) {
+      goRoot(context, 's11');
+    }
+  }
+
+  void _submit() async {
+    final t = _token.text.trim();
+    final r = _rel.text.trim();
+    if (t.isEmpty || r.isEmpty) return;
+    
+    // Robust token extraction (handles drfamilyoi.vn/join/DFOI-123456, dfoi-123456, 123456)
+    final match = RegExp(r'(?:DFOI-)?([A-Z0-9]{6})', caseSensitive: false).firstMatch(t);
+    if (match == null) {
+      setState(() => _err = 'Mã mời không hợp lệ.');
+      return;
+    }
+    final cleanToken = 'DFOI-${match.group(1)!.toUpperCase()}';
+
+    if (!profileLive) {
+      goRoot(context, 's11');
+      return;
+    }
+
+    setState(() { _loading = true; _err = null; });
+    try {
+      await acceptInvite(cleanToken, r);
+      if (mounted) goRoot(context, 's11');
+    } catch (ex) {
+      final msg = authErrorText(ex);
+      if (msg.contains('đã là thành viên của nhóm này') && mounted) {
+        goRoot(context, 's11');
+      } else {
+        setState(() => _err = msg);
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Screen(
+      masthead: Masthead(kicker: 'THAM GIA · UC-22', title: 'Nhập mã mời', back: true, onBack: () => go(context, 's11')),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Nhập mã mời 6 chữ số hoặc toàn bộ mã DFOI để tham gia vào nhóm.',
+              style: serif(12.5, color: T.n700, height: 1.45)),
+          const SizedBox(height: 22),
+          TextField(
+            controller: _token,
+            decoration: const InputDecoration(
+              labelText: 'Mã mời (Ví dụ: DFOI-XXXXXX)', 
+              border: OutlineInputBorder(),
+              contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            ),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _rel,
+            decoration: const InputDecoration(
+              labelText: 'Mối quan hệ của bạn với chủ nhóm (ví dụ: Con trai)', 
+              border: OutlineInputBorder(),
+              contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            ),
+          ),
+          if (_err != null) ...[
+            const SizedBox(height: 12),
+            Text(_err!, style: serif(12.5, color: T.red)),
+          ],
+          const SizedBox(height: 24),
+          _loading 
+            ? const Center(child: CircularProgressIndicator(color: T.green))
+            : PrimaryButton('Tham gia', onTap: _submit),
+        ],
+      ),
+    );
+  }
+}

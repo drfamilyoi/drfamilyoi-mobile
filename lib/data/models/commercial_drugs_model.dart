@@ -16,7 +16,7 @@ class CommercialDrugsModel {
   final String? soDangKy;
   final String? soDangKyCu;
   final String? soQuyetDinh;
-  final DateTime? ngayCapSoDangKy;
+  final String? ngayCapSoDangKy;
   final String? congTyDangKy;
   final String? nuocDangKy;
   final String? congTySanXuat;
@@ -31,9 +31,9 @@ class CommercialDrugsModel {
   final bool? isDuocPhep;
   final bool? isHetHan;
   final String? maSoHoSoGiaHan;
-  final DateTime? ngayGiaHanSoDangKy;
-  final DateTime? ngayHetHanSoDangKy;
-  final DateTime? ngayTiepNhanHsGiaHan;
+  final String? ngayGiaHanSoDangKy;
+  final String? ngayHetHanSoDangKy;
+  final String? ngayTiepNhanHsGiaHan;
 
   const CommercialDrugsModel({
     required this.id,
@@ -88,7 +88,7 @@ class CommercialDrugsModel {
       soDangKy: json['so_dang_ky'] as String?,
       soDangKyCu: json['so_dang_ky_cu'] as String?,
       soQuyetDinh: json['so_quyet_dinh'] as String?,
-      ngayCapSoDangKy: json['ngay_cap_so_dang_ky'] == null ? null : DateTime.parse(json['ngay_cap_so_dang_ky'] as String),
+      ngayCapSoDangKy: json['ngay_cap_so_dang_ky'] as String?,
       congTyDangKy: json['cong_ty_dang_ky'] as String?,
       nuocDangKy: json['nuoc_dang_ky'] as String?,
       congTySanXuat: json['cong_ty_san_xuat'] as String?,
@@ -103,9 +103,9 @@ class CommercialDrugsModel {
       isDuocPhep: json['is_duoc_phep'] as bool?,
       isHetHan: json['is_het_han'] as bool?,
       maSoHoSoGiaHan: json['ma_so_ho_so_gia_han'] as String?,
-      ngayGiaHanSoDangKy: json['ngay_gia_han_so_dang_ky'] == null ? null : DateTime.parse(json['ngay_gia_han_so_dang_ky'] as String),
-      ngayHetHanSoDangKy: json['ngay_het_han_so_dang_ky'] == null ? null : DateTime.parse(json['ngay_het_han_so_dang_ky'] as String),
-      ngayTiepNhanHsGiaHan: json['ngay_tiep_nhan_hs_gia_han'] == null ? null : DateTime.parse(json['ngay_tiep_nhan_hs_gia_han'] as String),
+      ngayGiaHanSoDangKy: json['ngay_gia_han_so_dang_ky'] as String?,
+      ngayHetHanSoDangKy: json['ngay_het_han_so_dang_ky'] as String?,
+      ngayTiepNhanHsGiaHan: json['ngay_tiep_nhan_hs_gia_han'] as String?,
     );
   }
 
@@ -125,7 +125,7 @@ class CommercialDrugsModel {
       'so_dang_ky': soDangKy,
       'so_dang_ky_cu': soDangKyCu,
       'so_quyet_dinh': soQuyetDinh,
-      'ngay_cap_so_dang_ky': ngayCapSoDangKy?.toIso8601String(),
+      'ngay_cap_so_dang_ky': ngayCapSoDangKy,
       'cong_ty_dang_ky': congTyDangKy,
       'nuoc_dang_ky': nuocDangKy,
       'cong_ty_san_xuat': congTySanXuat,
@@ -140,9 +140,9 @@ class CommercialDrugsModel {
       'is_duoc_phep': isDuocPhep,
       'is_het_han': isHetHan,
       'ma_so_ho_so_gia_han': maSoHoSoGiaHan,
-      'ngay_gia_han_so_dang_ky': ngayGiaHanSoDangKy?.toIso8601String(),
-      'ngay_het_han_so_dang_ky': ngayHetHanSoDangKy?.toIso8601String(),
-      'ngay_tiep_nhan_hs_gia_han': ngayTiepNhanHsGiaHan?.toIso8601String(),
+      'ngay_gia_han_so_dang_ky': ngayGiaHanSoDangKy,
+      'ngay_het_han_so_dang_ky': ngayHetHanSoDangKy,
+      'ngay_tiep_nhan_hs_gia_han': ngayTiepNhanHsGiaHan,
     };
   }
 
@@ -191,7 +191,7 @@ class CommercialDrugsModel {
       json['so_quyet_dinh'] = soQuyetDinh;
     }
     if (ngayCapSoDangKy != null) {
-      json['ngay_cap_so_dang_ky'] = ngayCapSoDangKy?.toIso8601String();
+      json['ngay_cap_so_dang_ky'] = ngayCapSoDangKy;
     }
     if (congTyDangKy != null) {
       json['cong_ty_dang_ky'] = congTyDangKy;
@@ -236,13 +236,13 @@ class CommercialDrugsModel {
       json['ma_so_ho_so_gia_han'] = maSoHoSoGiaHan;
     }
     if (ngayGiaHanSoDangKy != null) {
-      json['ngay_gia_han_so_dang_ky'] = ngayGiaHanSoDangKy?.toIso8601String();
+      json['ngay_gia_han_so_dang_ky'] = ngayGiaHanSoDangKy;
     }
     if (ngayHetHanSoDangKy != null) {
-      json['ngay_het_han_so_dang_ky'] = ngayHetHanSoDangKy?.toIso8601String();
+      json['ngay_het_han_so_dang_ky'] = ngayHetHanSoDangKy;
     }
     if (ngayTiepNhanHsGiaHan != null) {
-      json['ngay_tiep_nhan_hs_gia_han'] = ngayTiepNhanHsGiaHan?.toIso8601String();
+      json['ngay_tiep_nhan_hs_gia_han'] = ngayTiepNhanHsGiaHan;
     }
     return json;
   }
@@ -289,7 +289,7 @@ class CommercialDrugsModel {
       json['so_quyet_dinh'] = soQuyetDinh;
     }
     if (includeNulls || ngayCapSoDangKy != null) {
-      json['ngay_cap_so_dang_ky'] = ngayCapSoDangKy?.toIso8601String();
+      json['ngay_cap_so_dang_ky'] = ngayCapSoDangKy;
     }
     if (includeNulls || congTyDangKy != null) {
       json['cong_ty_dang_ky'] = congTyDangKy;
@@ -334,13 +334,13 @@ class CommercialDrugsModel {
       json['ma_so_ho_so_gia_han'] = maSoHoSoGiaHan;
     }
     if (includeNulls || ngayGiaHanSoDangKy != null) {
-      json['ngay_gia_han_so_dang_ky'] = ngayGiaHanSoDangKy?.toIso8601String();
+      json['ngay_gia_han_so_dang_ky'] = ngayGiaHanSoDangKy;
     }
     if (includeNulls || ngayHetHanSoDangKy != null) {
-      json['ngay_het_han_so_dang_ky'] = ngayHetHanSoDangKy?.toIso8601String();
+      json['ngay_het_han_so_dang_ky'] = ngayHetHanSoDangKy;
     }
     if (includeNulls || ngayTiepNhanHsGiaHan != null) {
-      json['ngay_tiep_nhan_hs_gia_han'] = ngayTiepNhanHsGiaHan?.toIso8601String();
+      json['ngay_tiep_nhan_hs_gia_han'] = ngayTiepNhanHsGiaHan;
     }
     return json;
   }
@@ -394,7 +394,7 @@ class CommercialDrugsModel {
       soDangKy: soDangKy == _unset ? this.soDangKy : soDangKy as String?,
       soDangKyCu: soDangKyCu == _unset ? this.soDangKyCu : soDangKyCu as String?,
       soQuyetDinh: soQuyetDinh == _unset ? this.soQuyetDinh : soQuyetDinh as String?,
-      ngayCapSoDangKy: ngayCapSoDangKy == _unset ? this.ngayCapSoDangKy : ngayCapSoDangKy as DateTime?,
+      ngayCapSoDangKy: ngayCapSoDangKy == _unset ? this.ngayCapSoDangKy : ngayCapSoDangKy as String?,
       congTyDangKy: congTyDangKy == _unset ? this.congTyDangKy : congTyDangKy as String?,
       nuocDangKy: nuocDangKy == _unset ? this.nuocDangKy : nuocDangKy as String?,
       congTySanXuat: congTySanXuat == _unset ? this.congTySanXuat : congTySanXuat as String?,
@@ -409,9 +409,9 @@ class CommercialDrugsModel {
       isDuocPhep: isDuocPhep == _unset ? this.isDuocPhep : isDuocPhep as bool?,
       isHetHan: isHetHan == _unset ? this.isHetHan : isHetHan as bool?,
       maSoHoSoGiaHan: maSoHoSoGiaHan == _unset ? this.maSoHoSoGiaHan : maSoHoSoGiaHan as String?,
-      ngayGiaHanSoDangKy: ngayGiaHanSoDangKy == _unset ? this.ngayGiaHanSoDangKy : ngayGiaHanSoDangKy as DateTime?,
-      ngayHetHanSoDangKy: ngayHetHanSoDangKy == _unset ? this.ngayHetHanSoDangKy : ngayHetHanSoDangKy as DateTime?,
-      ngayTiepNhanHsGiaHan: ngayTiepNhanHsGiaHan == _unset ? this.ngayTiepNhanHsGiaHan : ngayTiepNhanHsGiaHan as DateTime?,
+      ngayGiaHanSoDangKy: ngayGiaHanSoDangKy == _unset ? this.ngayGiaHanSoDangKy : ngayGiaHanSoDangKy as String?,
+      ngayHetHanSoDangKy: ngayHetHanSoDangKy == _unset ? this.ngayHetHanSoDangKy : ngayHetHanSoDangKy as String?,
+      ngayTiepNhanHsGiaHan: ngayTiepNhanHsGiaHan == _unset ? this.ngayTiepNhanHsGiaHan : ngayTiepNhanHsGiaHan as String?,
     );
   }
 

@@ -70,7 +70,7 @@ final Map<String, WidgetBuilder> kRoutes = {
   's51': (_) => const S51(),
   's52': (_) => const S52(),
   's53': (_) => const S53(),
-  's55': (_) => const S55(),
+  's99': (_) => const S99(),
 };
 
 // Persistent tab shell: content swipes/slides, the bottom bar stays put.
@@ -151,6 +151,10 @@ class DrFamilyOiApp extends StatelessWidget {
       ),
       initialRoute: 's01',
       onGenerateRoute: (settings) {
+        if (settings.name != null && settings.name!.startsWith('/join/')) {
+           final token = settings.name!.split('/').last;
+           return MaterialPageRoute(builder: (_) => S99(initialToken: token), settings: settings);
+        }
         final b = kRoutes[settings.name];
         if (b == null) return null;
         return MaterialPageRoute(builder: b, settings: settings);
