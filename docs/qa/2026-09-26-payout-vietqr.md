@@ -7,15 +7,22 @@ Cần: một ảnh chụp màn hình "QR nhận tiền của tôi" từ app ngâ
 (lưu vào thư viện ảnh), một ảnh QR không phải ngân hàng (QR link web), một ảnh
 > 5 MB.
 
-## Làm lại hai ca hỏng của DFOI-215
+## B2, C4 · AC4 đổi (27/09): ảnh luôn được nén, không còn lỗi kích thước
+
+Nhóm quyết: mọi ảnh (máy ảnh lẫn thư viện) được nén về JPEG ≤ 2200px trước khi
+tải. Người dùng không gặp lỗi "vượt quá 5 MB" với ảnh; 5 MB chỉ còn là trần
+phía máy chủ. **Ảnh > 5 MB được nhận là đúng, không phải lỗi.**
 
 **B2** · p08 → đổi ảnh đại diện → Thư viện → ảnh > 5 MB.
-→ Báo **"Ảnh vượt quá 5 MB."**, ảnh không đổi.
+→ Đổi ảnh được. Ảnh trong bucket `avatars` < 5 MB.
 
 **C4** · p09 → tải chứng chỉ → Thư viện → ảnh > 5 MB.
-→ Báo **"… vượt quá 5 MB."**, không có dòng mới.
+→ Tải được, có dòng mới "Chờ duyệt".
 
-(Chụp bằng máy ảnh thì ảnh vẫn được nén rồi mới tải — đúng ý, không phải lỗi.)
+**H1 · Ảnh HEIC** (máy nào lưu ảnh dạng HEIC/HEIF — Samsung, Pixel có tuỳ
+chọn này). Tải một ảnh HEIC ở p04, p08, p09.
+→ Tải được, không báo "định dạng không được hỗ trợ". Tệp trên Storage có đuôi
+`.jpg`.
 
 ## V · Thông tin nhận tiền (p44 khi đăng ký, p32 khi đổi)
 
@@ -68,6 +75,7 @@ xem kiểm tra 2 ở cuối `migrations/020_hide_suspension_reason.sql`.
 |---|---|---|
 | B2 | | |
 | C4 | | |
+| H1 | | |
 | V1 | | |
 | V2 | | |
 | V3 | | |

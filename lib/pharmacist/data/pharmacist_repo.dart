@@ -28,9 +28,30 @@ class PickedDoc {
         : '${(kb / 1024).toStringAsFixed(1)} MB';
   }
 
-  String get extension {
+  /// Loại tệp theo mấy byte đầu, rồi mới tới tên. image_picker nén HEIC
+  /// thành JPEG nhưng giữ tên `IMG_1234.heic` — đọc theo tên thì ảnh đó bị
+  /// chặn oan.
+  String get extension => _sniffed ?? _nameExtension;
+
+  String get _nameExtension {
     final dot = name.lastIndexOf('.');
     return dot == -1 ? 'jpg' : name.substring(dot + 1).toLowerCase();
+  }
+
+  String? get _sniffed {
+    bool at(int i, List<int> sig) {
+      if (bytes.length < i + sig.length) return false;
+      for (var k = 0; k < sig.length; k++) {
+        if (bytes[i + k] != sig[k]) return false;
+      }
+      return true;
+    }
+
+    if (at(0, [0xFF, 0xD8, 0xFF])) return 'jpg';
+    if (at(0, [0x89, 0x50, 0x4E, 0x47])) return 'png';
+    if (at(0, 'RIFF'.codeUnits) && at(8, 'WEBP'.codeUnits)) return 'webp';
+    if (at(0, '%PDF'.codeUnits)) return 'pdf';
+    return null;
   }
 
   String get contentType => switch (extension) {
@@ -47,9 +68,12 @@ class PickedDoc {
   ///
   /// Tên không có đuôi thì **không** chặn: máy ảnh trên vài thiết bị trả về tên
   /// trống đuôi, và ảnh chụp thật bị chặn thì tệ hơn nhiều so với việc đẩy nó
-  /// lên như jpeg. Chỉ chặn khi có đuôi và đuôi đó nằm ngoài danh sách.
+  /// lên như jpeg. Nội dung nhận ra được thì không bao giờ chặn; không nhận ra
+  /// thì mới xét đuôi, và chỉ chặn khi có đuôi nằm ngoài danh sách.
   bool get unsupported =>
-      name.contains('.') && !supportedDocExtensions.contains(extension);
+      _sniffed == null &&
+      name.contains('.') &&
+      !supportedDocExtensions.contains(_nameExtension);
 
   /// Lý do không dùng được làm ảnh đại diện, hoặc `null` nếu dùng được.
   String? get avatarProblem {

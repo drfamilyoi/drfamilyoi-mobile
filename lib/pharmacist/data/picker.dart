@@ -8,7 +8,9 @@ import 'pharmacist_repo.dart';
 
 final _picker = ImagePicker();
 
-/// Ảnh giấy tờ nén sẵn: 5 MB là trần của bucket, ảnh gốc từ camera thường vượt.
+/// Mọi ảnh đều nén về JPEG ≤ 2200px trước khi tải: người dùng không gặp lỗi
+/// kích thước, và ảnh HEIC ra JPEG. 5 MB chỉ còn là trần của bucket — ảnh PNG
+/// có nền trong suốt không nén được nên vẫn có thể chạm trần đó.
 Future<PickedDoc?> pickDoc(ImageSource source) async {
   final file = await _picker.pickImage(
       source: source, maxWidth: 2200, imageQuality: 85);

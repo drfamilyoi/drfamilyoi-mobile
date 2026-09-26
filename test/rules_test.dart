@@ -365,4 +365,35 @@ void main() {
       expect(PayoutAccount.fromRow(row(null)).qrPayload, isNull);
     });
   });
+
+  group('PickedDoc · loại tệp theo nội dung', () {
+    PickedDoc doc(String name, List<int> head) =>
+        PickedDoc(name, Uint8List.fromList([...head, ...List.filled(32, 0)]));
+
+    test('HEIC đã bị image_picker nén thành JPEG nhưng giữ tên .heic', () {
+      final d = doc('scaled_IMG_1234.heic', [0xFF, 0xD8, 0xFF, 0xE0]);
+      expect(d.unsupported, isFalse);
+      expect(d.extension, 'jpg');
+      expect(d.contentType, 'image/jpeg');
+      expect(d.avatarProblem, isNull);
+    });
+
+    test('HEIC thật (chưa nén) vẫn bị chặn', () {
+      final d = doc('IMG_1234.heic', [0, 0, 0, 0x18, ...'ftypheic'.codeUnits]);
+      expect(d.unsupported, isTrue);
+    });
+
+    test('nhận PNG, WEBP, PDF theo nội dung dù tên sai', () {
+      expect(doc('a.heic', [0x89, 0x50, 0x4E, 0x47]).extension, 'png');
+      expect(doc('a.bin', [...'RIFF'.codeUnits, 0, 0, 0, 0, ...'WEBP'.codeUnits]).extension,
+          'webp');
+      expect(doc('a', '%PDF-1.7'.codeUnits).extension, 'pdf');
+    });
+
+    test('không nhận ra nội dung thì xét tên như cũ', () {
+      expect(doc('anh.jpg', [1, 2, 3]).unsupported, isFalse);
+      expect(doc('anh', [1, 2, 3]).unsupported, isFalse);
+      expect(doc('anh.gif', [1, 2, 3]).unsupported, isTrue);
+    });
+  });
 }
