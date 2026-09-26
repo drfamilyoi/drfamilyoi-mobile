@@ -64,7 +64,8 @@ class PickedDoc {
   bool get tooLarge => bytes.length > _maxBytes;
 
   /// Bucket chỉ nhận jpg/png/webp/pdf. Chặn ở đây để báo được câu rõ ràng thay
-  /// vì để Storage trả 400 trống.
+  /// vì để Storage trả 400 trống. Lời báo chỉ nói ảnh: app chưa có đường chọn
+  /// PDF (chỉ image_picker), PDF tạm hoãn tới khi nhóm quyết.
   ///
   /// Tên không có đuôi thì **không** chặn: máy ảnh trên vài thiết bị trả về tên
   /// trống đuôi, và ảnh chụp thật bị chặn thì tệ hơn nhiều so với việc đẩy nó
@@ -178,7 +179,7 @@ class PharmacistRepo {
     final badType = files.where((d) => d.unsupported);
     if (badType.isNotEmpty) {
       throw PharmError('${badType.first.name} có định dạng không được hỗ trợ. '
-          'Chỉ nhận JPG, PNG, WEBP hoặc PDF.');
+          'Chỉ nhận ảnh JPG, PNG hoặc WEBP.');
     }
 
     if (!Backend.ready) return 'sample-application';
@@ -318,7 +319,7 @@ class PharmacistRepo {
     if (file.tooLarge) throw PharmError('${file.name} vượt quá 5 MB.');
     if (file.unsupported) {
       throw PharmError('${file.name} có định dạng không được hỗ trợ. '
-          'Chỉ nhận JPG, PNG, WEBP hoặc PDF.');
+          'Chỉ nhận ảnh JPG, PNG hoặc WEBP.');
     }
     if (!Backend.ready || Backend.uid == null) return;
     final path = await _upload(Backend.uid!, kind.toLowerCase(), file);

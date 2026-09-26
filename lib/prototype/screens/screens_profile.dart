@@ -1008,7 +1008,7 @@ class _S54State extends State<S54> {
           const InkRule(bottom: 4),
           upload('Chứng chỉ hành nghề dược', 'CCHN-2019-04412.pdf · 1.2 MB', PhosphorIconsDuotone.certificate,
               done: true),
-          upload('Bằng cấp / văn bằng chuyên môn', 'Ảnh hoặc PDF, tối đa 5 MB', PhosphorIconsDuotone.graduationCap),
+          upload('Bằng cấp / văn bằng chuyên môn', 'Ảnh chụp rõ nét, JPG hoặc PNG', PhosphorIconsDuotone.graduationCap),
           const SizedBox(height: 14),
           const UnderlineField('Chuyên môn', 'Dược lâm sàng'),
           const SizedBox(height: 18),
