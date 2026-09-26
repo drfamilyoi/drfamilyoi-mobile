@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show FileOptions;
 
 import 'backend.dart';
 import 'rules.dart';
+import 'vietqr.dart';
 
 // ---------------------------------------------------------------------------
 // Tệp người dùng chọn, giữ trong bộ nhớ cho tới lúc nộp.
@@ -85,11 +86,8 @@ class ApplicationDraft {
   List<PickedDoc> extraCertificates = [];
   bool termsAccepted = false;
 
-  // Bước 3 · thông tin nhận thanh toán
-  String bankName = '';
-  String accountNumber = '';
-  String accountHolderName = '';
-  PickedDoc? paymentQr;
+  // Bước 3 · thông tin nhận thanh toán — nhập tay hoặc đọc từ VietQR.
+  PayoutInput payout = const PayoutInput();
 
   bool get step1Complete =>
       certificateName.trim().isNotEmpty &&
@@ -103,15 +101,11 @@ class ApplicationDraft {
       portrait != null &&
       termsAccepted;
 
-  bool get step3Complete =>
-      bankName.trim().isNotEmpty &&
-      accountNumber.trim().isNotEmpty &&
-      accountHolderName.trim().isNotEmpty &&
-      paymentQr != null;
+  bool get step3Complete => payout.complete;
 
   /// BR-14 · chặn trước khi bất kỳ tệp nào được ghi lên Storage.
   bool get payoutNameMatches =>
-      payoutNameMatchesCertificate(accountHolderName, certificateName);
+      payoutNameMatchesCertificate(payout.holder, certificateName);
 
   void clear() {
     certificateName = '';
@@ -126,10 +120,7 @@ class ApplicationDraft {
     portrait = null;
     extraCertificates = [];
     termsAccepted = false;
-    bankName = '';
-    accountNumber = '';
-    accountHolderName = '';
-    paymentQr = null;
+    payout = const PayoutInput();
   }
 }
 
@@ -155,7 +146,6 @@ class PharmacistRepo {
       ...draft.idDocuments,
       draft.portrait!,
       ...draft.extraCertificates,
-      draft.paymentQr!,
     ];
     final oversize = files.where((d) => d.tooLarge);
     if (oversize.isNotEmpty) {
@@ -181,7 +171,6 @@ class PharmacistRepo {
     for (final (i, doc) in draft.extraCertificates.indexed) {
       extraPaths.add(await _upload(uid, 'chung-chi-$i', doc));
     }
-    final qrPath = await _upload(uid, 'qr', draft.paymentQr!);
 
     final row = await guard(() => Backend.db
         .from('pharmacist_applications')
@@ -201,10 +190,7 @@ class PharmacistRepo {
           'extra_certificate_paths': extraPaths,
           'terms_version': termsVersion,
           'terms_accepted_at': DateTime.now().toUtc().toIso8601String(),
-          'bank_name': draft.bankName.trim(),
-          'account_number': draft.accountNumber.trim(),
-          'account_holder_name': draft.accountHolderName.trim(),
-          'payment_qr_path': qrPath,
+          ..._payoutColumns(draft.payout),
         })
         .select('id')
         .single());
@@ -387,42 +373,39 @@ class PharmacistRepo {
 
   /// BR-74 · đề nghị thay đổi; bản mới không được dùng cho tới khi Admin duyệt.
   /// BR-14 vẫn áp dụng: tên chủ tài khoản phải trùng tên trên CCHN.
-  static Future<void> proposePayoutChange({
-    required String bankName,
-    required String accountNumber,
-    required String accountHolderName,
-    required PickedDoc qr,
-    required String certificateName,
-  }) async {
-    if (!payoutNameMatchesCertificate(accountHolderName, certificateName)) {
+  static Future<void> proposePayoutChange(PayoutInput input,
+      {required String certificateName}) async {
+    if (!input.complete) {
+      throw const PharmError('Chọn ngân hàng và nhập đúng số tài khoản.');
+    }
+    if (!payoutNameMatchesCertificate(input.holder, certificateName)) {
       throw const PharmError(
           'Tên chủ tài khoản không trùng tên trên chứng chỉ hành nghề.');
     }
-    if (qr.tooLarge) throw const PharmError('Ảnh QR vượt quá 5 MB.');
-    if (qr.unsupported) {
-      throw const PharmError(
-          'Ảnh QR có định dạng không được hỗ trợ. Chỉ nhận JPG, PNG, WEBP hoặc PDF.');
-    }
     if (!Backend.ready || Backend.uid == null) return;
-    // DFOI-193 AC4 · mỗi lần chỉ một đề nghị chờ Admin. Kiểm trước khi tải tệp
-    // để không bỏ lại rác trong Storage; chốt chặn thật là partial unique index
-    // `one_pending_payout_per_user` trong database/pharmacist.sql.
+    // DFOI-193 AC4 · mỗi lần chỉ một đề nghị chờ Admin. Báo sớm bằng câu rõ
+    // ràng; chốt chặn thật là partial unique index `one_pending_payout_per_user`.
     final pending = (await payoutAccounts()).pending;
     if (pending != null) {
       throw const PharmError(
           'Bạn đang có một đề nghị đổi thông tin nhận tiền chờ Admin xác minh. '
           'Đợi kết quả rồi mới gửi đề nghị mới.');
     }
-    final path = await _upload(Backend.uid!, 'qr', qr);
     await guard(() => Backend.db.from('payout_accounts').insert({
           'user_id': Backend.uid,
-          'bank_name': bankName.trim(),
-          'account_number': accountNumber.trim(),
-          'account_holder_name': accountHolderName.trim(),
-          'payment_qr_path': path,
+          ..._payoutColumns(input),
           'status': 'PENDING',
         }));
   }
+
+  /// Lưu dạng thô (BIN + số tài khoản), không lưu ảnh QR — QR dựng lại bằng
+  /// [buildVietQr] khi cần. `bank_name` giữ cho Admin đọc trong SQL editor.
+  static Map<String, dynamic> _payoutColumns(PayoutInput p) => {
+        'bank_bin': p.bin,
+        'bank_name': p.bank!.shortName,
+        'account_number': p.accountNumber,
+        'account_holder_name': p.holder.trim(),
+      };
 
   // -------------------------------------------------------------------------
   // p42 · dữ liệu & tài khoản
@@ -707,6 +690,7 @@ class Period {
 
 class PayoutAccount {
   final String id;
+  final String? bankBin;
   final String bankName;
   final String accountNumber;
   final String accountHolderName;
@@ -716,6 +700,7 @@ class PayoutAccount {
 
   const PayoutAccount({
     required this.id,
+    this.bankBin,
     required this.bankName,
     required this.accountNumber,
     required this.accountHolderName,
@@ -726,6 +711,7 @@ class PayoutAccount {
 
   factory PayoutAccount.fromRow(Map<String, dynamic> row) => PayoutAccount(
         id: row['id'] as String,
+        bankBin: row['bank_bin'] as String?,
         bankName: row['bank_name'] as String,
         accountNumber: row['account_number'] as String,
         accountHolderName: row['account_holder_name'] as String,
@@ -733,6 +719,10 @@ class PayoutAccount {
         verifiedAt: DateTime.tryParse(row['verified_at'] as String? ?? ''),
         rejectionReason: row['rejection_reason'] as String?,
       );
+
+  /// Chuỗi VietQR dựng từ dữ liệu đã lưu. `null` với bản ghi cũ trước 019,
+  /// khi chưa có BIN.
+  String? get qrPayload => bankBin == null ? null : buildVietQr(bankBin!, accountNumber);
 
   /// Số tài khoản che bớt — màn chỉ hiện 4 số cuối.
   String get masked {
@@ -742,8 +732,9 @@ class PayoutAccount {
 
   static final sampleVerified = PayoutAccount(
       id: 'v',
+      bankBin: '970436',
       bankName: 'Vietcombank',
-      accountNumber: '0071 0004 1274',
+      accountNumber: '0071000412',
       accountHolderName: 'TRAN MINH KHOA',
       status: 'VERIFIED',
       verifiedAt: DateTime(2026, 3, 12));

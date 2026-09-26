@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/backend.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/pharmacist_repo.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/rules.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/vietqr.dart';
 
 PickedDoc _doc([int bytes = 1024]) =>
     PickedDoc('anh.jpg', Uint8List(bytes));
@@ -19,10 +20,8 @@ ApplicationDraft _completeDraft() => ApplicationDraft.current
   ..idDocuments = [_doc(), _doc()]
   ..portrait = _doc()
   ..termsAccepted = true
-  ..bankName = 'Vietcombank'
-  ..accountNumber = '0071000412'
-  ..accountHolderName = 'TRAN MINH KHOA'
-  ..paymentQr = _doc();
+  ..payout = const PayoutInput(
+      bin: '970436', account: '0071 000 412', holder: 'TRAN MINH KHOA');
 
 void main() {
   group('BR-14 · tên chủ tài khoản phải trùng CCHN', () {
@@ -120,7 +119,8 @@ void main() {
     });
 
     test('BR-14 · sai tên chủ tài khoản thì chặn, không tải tệp nào lên', () {
-      final draft = _completeDraft()..accountHolderName = 'NGUYEN VAN A';
+      final draft = _completeDraft();
+      draft.payout = draft.payout.copyWith(holder: 'NGUYEN VAN A');
       expect(draft.payoutNameMatches, isFalse);
       expect(
           PharmacistRepo.submitApplication(draft),
@@ -233,7 +233,7 @@ void main() {
   });
 
   test('số tài khoản chỉ lộ 4 số cuối', () {
-    expect(PayoutAccount.sampleVerified.masked, '••••1274');
+    expect(PayoutAccount.sampleVerified.masked, '••••0412');
   });
 
   group('DFOI-25 AC2 · số năm kinh nghiệm', () {
@@ -314,6 +314,55 @@ void main() {
       ]);
       expect(fixedSince.rejected, isNull);
       expect(fixedSince.verified?.id, 'v2');
+    });
+  });
+
+  group('VietQR', () {
+    // Dựng độc lập bằng Python (CRC-16/CCITT-FALSE, kiểm "123456789" → 29B1).
+    const vcb = '00020101021138540010A00000072701240006970436011000710004120208'
+        'QRIBFTTA53037045802VN63049253';
+
+    test('dựng đúng từng ký tự', () {
+      expect(buildVietQr('970436', '0071 000 412'), vcb);
+    });
+
+    test('đọc ra BIN và số tài khoản', () {
+      final r = parseVietQr(vcb)!;
+      expect(r.bin, '970436');
+      expect(r.account, '0071000412');
+      expect(bankByBin(r.bin)!.shortName, 'Vietcombank');
+    });
+
+    test('từ chối CRC sai, QR thẻ, và chuỗi bất kỳ', () {
+      expect(parseVietQr(vcb.replaceRange(vcb.length - 4, null, '0000')), isNull);
+      final card = buildVietQr('970436', '0071000412')
+          .replaceFirst('QRIBFTTA', 'QRIBFTTC');
+      expect(parseVietQr(card), isNull);
+      expect(parseVietQr('https://example.com'), isNull);
+      expect(parseVietQr(''), isNull);
+    });
+
+    test('QR có số tiền vẫn đọc được tài khoản', () {
+      final r = parseVietQr(buildVietQr('970422', '123456789', amount: 30000))!;
+      expect((r.bin, r.account), ('970422', '123456789'));
+    });
+
+    test('PayoutInput cần ngân hàng có thật và số tài khoản hợp lệ', () {
+      const ok = PayoutInput(bin: '970436', account: '0071 000 412', holder: 'A');
+      expect(ok.complete, isTrue);
+      expect(ok.copyWith(bin: '000000').complete, isFalse);
+      expect(ok.copyWith(account: '12').complete, isFalse);
+      expect(ok.copyWith(holder: ' ').complete, isFalse);
+    });
+
+    test('PayoutAccount dựng QR khi có BIN, không có thì thôi', () {
+      Map<String, dynamic> row(String? bin) => {
+            'id': 'x', 'bank_bin': bin, 'bank_name': 'VCB',
+            'account_number': '0071000412', 'account_holder_name': 'A',
+            'status': 'VERIFIED',
+          };
+      expect(PayoutAccount.fromRow(row('970436')).qrPayload, vcb);
+      expect(PayoutAccount.fromRow(row(null)).qrPayload, isNull);
     });
   });
 }

@@ -75,6 +75,11 @@ dependencies:
   # ảnh đại diện — S08 upload lên bucket avatars
   image_picker: ^1.1.2
 
+  # p44/p32 — đọc ảnh VietQR và vẽ lại QR từ (BIN, số tài khoản). Cùng bản với
+  # nhánh family (DFOI-38) để khỏi xung đột khi gộp.
+  mobile_scanner: ^7.4.2
+  qr_flutter: ^4.1.0
+
   mocktail: ^0.3.0
   bloc_test: ^9.1.4
 
