@@ -307,7 +307,7 @@ class _S01State extends State<S01> {
                 const SizedBox(height: 12),
                 Text('v1.0 · Chạm để tiếp tục', style: serif(11.5, color: T.n600)),
                 const SizedBox(height: 20),
-                const GestureIndicator(),
+
               ],
             ),
           ),
@@ -361,7 +361,7 @@ class _S02State extends State<S02> with AuthForm {
   Widget build(BuildContext context) {
     return Screen(
       masthead: const Masthead(
-          kicker: 'AUTHENTICATION · UC-05', title: 'Đăng nhập', status: false),
+          kicker: 'AUTHENTICATION · UC-05', title: 'Đăng nhập'),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -539,7 +539,6 @@ class _S03State extends State<S03> with AuthForm {
       masthead: Masthead(
           kicker: signup ? 'ĐĂNG KÝ · BƯỚC 2/5' : 'OTP · UC-07',
           title: 'Xác thực OTP',
-          status: false,
           back: true,
           onBack: () => go(context, signup ? 's05' : 's04')),
       body: Column(
@@ -653,7 +652,6 @@ class _S04State extends State<S04> with AuthForm {
       masthead: Masthead(
           kicker: 'RESET · UC-07',
           title: 'Quên mật khẩu',
-          status: false,
           back: true,
           onBack: () => go(context, 's02')),
       body: Column(
@@ -734,7 +732,6 @@ class _S05State extends State<S05> with AuthForm {
       masthead: Masthead(
           kicker: 'ĐĂNG KÝ · BƯỚC 1/5',
           title: 'Email',
-          status: false,
           back: true,
           onBack: () => go(context, 's02')),
       body: Column(
@@ -847,7 +844,6 @@ class _S45State extends State<S45> with AuthForm {
       masthead: Masthead(
           kicker: kicker,
           title: title,
-          status: false,
           back: true,
           onBack: () => go(context, change ? 's53' : (reset ? 's04' : 's05'))),
       body: Column(
@@ -962,7 +958,6 @@ class _S46State extends State<S46> with AuthForm {
       masthead: Masthead(
           kicker: 'ĐĂNG KÝ · BƯỚC 4/5',
           title: 'Thông tin cá nhân',
-          status: false,
           back: true,
           // No password in the draft means the Google path, which never saw S45.
           onBack: () => go(context, signUpDraft.password.isEmpty ? 's02' : 's45')),
@@ -1147,7 +1142,6 @@ class _S47State extends State<S47> with AuthForm {
       masthead: Masthead(
           kicker: 'ĐĂNG KÝ · BƯỚC 5/5',
           title: 'Điều khoản sử dụng',
-          status: false,
           back: true,
           onBack: () => go(context, 's46')),
       body: Column(

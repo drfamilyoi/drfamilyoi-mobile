@@ -69,8 +69,8 @@ class PharmacistProfilesModel {
       'languages': languages,
       'suspension_reason': suspensionReason,
       'booking_slot_minutes': bookingSlotMinutes,
-      'created_at': createdAt?.toIso8601String(),
-      'updated_at': updatedAt?.toIso8601String(),
+      'created_at': createdAt.toIso8601String(),
+      'updated_at': updatedAt.toIso8601String(),
     };
   }
 
@@ -106,8 +106,8 @@ class PharmacistProfilesModel {
       json['suspension_reason'] = suspensionReason;
     }
     json['booking_slot_minutes'] = bookingSlotMinutes;
-    json['created_at'] = createdAt?.toIso8601String();
-    json['updated_at'] = updatedAt?.toIso8601String();
+    json['created_at'] = createdAt.toIso8601String();
+    json['updated_at'] = updatedAt.toIso8601String();
     return json;
   }
 
@@ -140,8 +140,8 @@ class PharmacistProfilesModel {
       json['suspension_reason'] = suspensionReason;
     }
     json['booking_slot_minutes'] = bookingSlotMinutes;
-    json['created_at'] = createdAt?.toIso8601String();
-    json['updated_at'] = updatedAt?.toIso8601String();
+    json['created_at'] = createdAt.toIso8601String();
+    json['updated_at'] = updatedAt.toIso8601String();
     return json;
   }
 

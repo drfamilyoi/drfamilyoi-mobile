@@ -54,7 +54,7 @@ class PayoutAccountsModel {
       'status': status,
       'verified_by': verifiedBy,
       'verified_at': verifiedAt?.toIso8601String(),
-      'created_at': createdAt?.toIso8601String(),
+      'created_at': createdAt.toIso8601String(),
     };
   }
 
@@ -77,7 +77,7 @@ class PayoutAccountsModel {
     if (verifiedAt != null) {
       json['verified_at'] = verifiedAt?.toIso8601String();
     }
-    json['created_at'] = createdAt?.toIso8601String();
+    json['created_at'] = createdAt.toIso8601String();
     return json;
   }
 
@@ -97,7 +97,7 @@ class PayoutAccountsModel {
     if (includeNulls || verifiedAt != null) {
       json['verified_at'] = verifiedAt?.toIso8601String();
     }
-    json['created_at'] = createdAt?.toIso8601String();
+    json['created_at'] = createdAt.toIso8601String();
     return json;
   }
 

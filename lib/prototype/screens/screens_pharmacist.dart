@@ -178,7 +178,7 @@ class S32 extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 12),
           decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
           child: Row(children: [
-            Icon(icon, size: 20, color: spin ? T.n500 : T.green),
+            PhosphorIcon(icon, size: 20, color: spin ? T.n500 : T.green),
             const SizedBox(width: 12),
             Expanded(child: Text(text, style: serif(14, height: 1.4))),
           ]),
@@ -250,7 +250,7 @@ class S33 extends StatelessWidget {
         bottom: false,
         child: Column(
           children: [
-            const StatusBar(),
+
             Container(height: 4, color: T.ink),
             Padding(
               padding: const EdgeInsets.fromLTRB(T.pageH, 10, T.pageH, 12),
@@ -344,7 +344,7 @@ class S34 extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const StatusBar(dark: true),
+
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: T.pageH),
                 child: Row(children: [
@@ -379,7 +379,7 @@ class S34 extends StatelessWidget {
                 ]),
               ),
               const SizedBox(height: 12),
-              const GestureIndicator(light: true),
+
             ],
           ),
         ),
@@ -515,7 +515,7 @@ class _S55State extends State<S55> {
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: _days.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 10),
+              separatorBuilder: (_, _) => const SizedBox(width: 10),
               itemBuilder: (_, i) {
                 final (dow, date, open) = _days[i];
                 final on = i == day;

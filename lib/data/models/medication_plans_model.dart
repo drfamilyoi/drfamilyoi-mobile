@@ -63,8 +63,8 @@ class MedicationPlansModel {
       'instructions': instructions,
       'frequency_type': frequencyType,
       'stock_quantity': stockQuantity,
-      'start_date': startDate?.toIso8601String(),
-      'end_date': endDate?.toIso8601String(),
+      'start_date': startDate.toIso8601String(),
+      'end_date': endDate.toIso8601String(),
       'status': status,
       'created_at': createdAt?.toIso8601String(),
     };
@@ -99,8 +99,8 @@ class MedicationPlansModel {
     if (stockQuantity != null) {
       json['stock_quantity'] = stockQuantity;
     }
-    json['start_date'] = startDate?.toIso8601String();
-    json['end_date'] = endDate?.toIso8601String();
+    json['start_date'] = startDate.toIso8601String();
+    json['end_date'] = endDate.toIso8601String();
     if (status != null) {
       json['status'] = status;
     }
@@ -136,8 +136,8 @@ class MedicationPlansModel {
     if (includeNulls || stockQuantity != null) {
       json['stock_quantity'] = stockQuantity;
     }
-    json['start_date'] = startDate?.toIso8601String();
-    json['end_date'] = endDate?.toIso8601String();
+    json['start_date'] = startDate.toIso8601String();
+    json['end_date'] = endDate.toIso8601String();
     if (includeNulls || status != null) {
       json['status'] = status;
     }

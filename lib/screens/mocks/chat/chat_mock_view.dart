@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import '../../../data/mocks/fake_chat_repository.dart';
 import '../../../data/models/chat_messages_model.dart';
 import 'widgets/chat_bubble.dart';

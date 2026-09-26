@@ -154,7 +154,7 @@ class S25 extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const StatusBar(dark: true, airplane: true),
+
               const Spacer(flex: 2),
               microLabel('BÁO THỨC OFFLINE · UC-38', color: T.greenMid3),
               const SizedBox(height: 20),
@@ -176,7 +176,7 @@ class S25 extends StatelessWidget {
               const SizedBox(height: 16),
               Text('Chủ nhóm gia đình sẽ được báo nếu bạn không xác nhận sau 30 phút.', style: serif(11.5, color: T.greenMid3, height: 1.45)),
               const SizedBox(height: 12),
-              const GestureIndicator(light: true),
+
             ],
           ),
         ),

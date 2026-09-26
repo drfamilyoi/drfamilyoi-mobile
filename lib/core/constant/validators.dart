@@ -1,4 +1,4 @@
-﻿class Validators {
+class Validators {
   static String? validateField(String? value, String fieldName) {
     if (value == null || value.isEmpty) {
       return "$fieldName can't be empty";

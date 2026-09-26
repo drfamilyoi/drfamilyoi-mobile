@@ -1,4 +1,4 @@
-﻿extension ExtString on String {
+extension ExtString on String {
   String capitalize() {
     return "${this[0].toUpperCase()}${substring(1).toLowerCase()}";
   }

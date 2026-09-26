@@ -101,8 +101,8 @@ class PharmacistApplicationsModel {
       'rejection_reason': rejectionReason,
       'reviewed_by': reviewedBy,
       'reviewed_at': reviewedAt?.toIso8601String(),
-      'created_at': createdAt?.toIso8601String(),
-      'updated_at': updatedAt?.toIso8601String(),
+      'created_at': createdAt.toIso8601String(),
+      'updated_at': updatedAt.toIso8601String(),
     };
   }
 
@@ -150,8 +150,8 @@ class PharmacistApplicationsModel {
     if (reviewedAt != null) {
       json['reviewed_at'] = reviewedAt?.toIso8601String();
     }
-    json['created_at'] = createdAt?.toIso8601String();
-    json['updated_at'] = updatedAt?.toIso8601String();
+    json['created_at'] = createdAt.toIso8601String();
+    json['updated_at'] = updatedAt.toIso8601String();
     return json;
   }
 
@@ -196,8 +196,8 @@ class PharmacistApplicationsModel {
     if (includeNulls || reviewedAt != null) {
       json['reviewed_at'] = reviewedAt?.toIso8601String();
     }
-    json['created_at'] = createdAt?.toIso8601String();
-    json['updated_at'] = updatedAt?.toIso8601String();
+    json['created_at'] = createdAt.toIso8601String();
+    json['updated_at'] = updatedAt.toIso8601String();
     return json;
   }
 

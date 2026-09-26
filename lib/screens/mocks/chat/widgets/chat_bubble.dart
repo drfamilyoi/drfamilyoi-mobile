@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import '../../../../data/models/chat_messages_model.dart';
 
 class ChatBubble extends StatelessWidget {

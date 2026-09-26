@@ -1,4 +1,4 @@
-﻿import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../features/auth/auth_service.dart' show authErrorText;
 import 'personal_profile_repository.dart';

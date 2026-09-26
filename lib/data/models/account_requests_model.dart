@@ -34,7 +34,7 @@ class AccountRequestsModel {
       'user_id': userId,
       'kind': kind,
       'status': status,
-      'created_at': createdAt?.toIso8601String(),
+      'created_at': createdAt.toIso8601String(),
     };
   }
 
@@ -48,7 +48,7 @@ class AccountRequestsModel {
     json['user_id'] = userId;
     json['kind'] = kind;
     json['status'] = status;
-    json['created_at'] = createdAt?.toIso8601String();
+    json['created_at'] = createdAt.toIso8601String();
     return json;
   }
 
@@ -59,7 +59,7 @@ class AccountRequestsModel {
     json['user_id'] = userId;
     json['kind'] = kind;
     json['status'] = status;
-    json['created_at'] = createdAt?.toIso8601String();
+    json['created_at'] = createdAt.toIso8601String();
     return json;
   }
 

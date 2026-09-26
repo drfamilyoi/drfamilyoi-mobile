@@ -71,7 +71,7 @@ class _S48State extends State<S48> {
         bottom: false,
         child: Column(
           children: [
-            const StatusBar(),
+
             Container(height: 4, color: T.ink),
             Padding(
               padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 12),
@@ -120,7 +120,7 @@ class _S48State extends State<S48> {
                 GhostButton('Đã có tài khoản? Đăng nhập', onTap: () => go(context, 's02')),
               ]),
             ),
-            const GestureIndicator(),
+
           ],
         ),
       ),

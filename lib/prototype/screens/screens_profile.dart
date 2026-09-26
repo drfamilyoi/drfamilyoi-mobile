@@ -61,7 +61,7 @@ Widget _avatar(String name, String? url, {double size = 74}) =>
                 height: size,
                 fit: BoxFit.cover,
                 // A dead URL must not blank the screen — fall back to initials.
-                errorBuilder: (_, __, ___) => Avatar(initials(name), size: size)),
+                errorBuilder: (_, _, _) => Avatar(initials(name), size: size)),
           );
 
 // 07 · Hồ sơ của tôi (Profile). Tab: Tôi. (Vitals link removed per requirement.)
@@ -722,7 +722,7 @@ class _S11State extends State<S11> {
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: _groups.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 10),
+              separatorBuilder: (_, _) => const SizedBox(width: 10),
               itemBuilder: (_, i) => Chip2(_groups[i].$1,
                   selected: i == group, onTap: () => setState(() => group = i)),
             ),
@@ -984,7 +984,7 @@ class _S54State extends State<S54> {
   @override
   Widget build(BuildContext context) {
     Widget upload(String title, String sub, dynamic icon, {bool done = false}) => HairlineRow(
-          leading: Icon(icon, size: 22, color: done ? T.green : T.n500),
+          leading: PhosphorIcon(icon, size: 22, color: done ? T.green : T.n500),
           title: title,
           subtitle: sub,
           trailing: done

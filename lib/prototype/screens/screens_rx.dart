@@ -21,7 +21,7 @@ class S18 extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(icon, size: 30, color: filled ? T.ground : T.green),
+                PhosphorIcon(icon, size: 30, color: filled ? T.ground : T.green),
                 const SizedBox(height: 30),
                 Text(label, style: serif(15.5, weight: FontWeight.w600, color: filled ? T.ground : T.ink)),
                 const SizedBox(height: 4),
@@ -111,7 +111,7 @@ class _S19State extends State<S19> {
               border: Border.all(color: filled ? T.green : T.ink, width: 1),
               borderRadius: BorderRadius.circular(2),
             ),
-            child: Icon(i, size: 18, color: filled ? T.ground : T.ink),
+            child: PhosphorIcon(i, size: 18, color: filled ? T.ground : T.ink),
           ),
         );
     return Screen(
@@ -177,7 +177,7 @@ class S20 extends StatelessWidget {
       body: SafeArea(
         child: Column(
           children: [
-            const StatusBar(dark: true),
+
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: T.pageH, vertical: 8),
               child: Row(children: [
@@ -228,7 +228,7 @@ class S20 extends StatelessWidget {
               PhosphorIcon(PhosphorIconsDuotone.arrowsClockwise, size: 26, color: T.ground),
             ]),
             const SizedBox(height: 12),
-            const GestureIndicator(light: true),
+
           ],
         ),
       ),
@@ -244,8 +244,9 @@ class S21 extends StatelessWidget {
     Widget step(String label, String meta, int state) {
       // 0 done, 1 running, 2 pending
       Widget icon;
-      if (state == 0) icon = PhosphorIcon(PhosphorIconsDuotone.checkCircle, size: 20, color: T.green);
-      else if (state == 1) icon = PhosphorIcon(PhosphorIconsDuotone.circleNotch, size: 20, color: T.green);
+      if (state == 0) {
+        icon = PhosphorIcon(PhosphorIconsDuotone.checkCircle, size: 20, color: T.green);
+      } else if (state == 1) icon = PhosphorIcon(PhosphorIconsDuotone.circleNotch, size: 20, color: T.green);
       else icon = PhosphorIcon(PhosphorIconsDuotone.circle, size: 20, color: T.n400);
       return Opacity(
         opacity: state == 2 ? 0.5 : 1,

@@ -34,7 +34,7 @@ class AvailabilityPeriodsModel {
       'user_id': userId,
       'starts_at': startsAt,
       'ends_at': endsAt,
-      'created_at': createdAt?.toIso8601String(),
+      'created_at': createdAt.toIso8601String(),
     };
   }
 
@@ -48,7 +48,7 @@ class AvailabilityPeriodsModel {
     json['user_id'] = userId;
     json['starts_at'] = startsAt;
     json['ends_at'] = endsAt;
-    json['created_at'] = createdAt?.toIso8601String();
+    json['created_at'] = createdAt.toIso8601String();
     return json;
   }
 
@@ -59,7 +59,7 @@ class AvailabilityPeriodsModel {
     json['user_id'] = userId;
     json['starts_at'] = startsAt;
     json['ends_at'] = endsAt;
-    json['created_at'] = createdAt?.toIso8601String();
+    json['created_at'] = createdAt.toIso8601String();
     return json;
   }
 

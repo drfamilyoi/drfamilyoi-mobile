@@ -1,4 +1,4 @@
-﻿// App
+// App
 const String appTitle = 'Gear Store';
 
 // Networking and APIs

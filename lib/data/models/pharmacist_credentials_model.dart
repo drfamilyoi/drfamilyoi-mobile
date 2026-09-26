@@ -58,7 +58,7 @@ class PharmacistCredentialsModel {
       'expires_on': expiresOn?.toIso8601String(),
       'file_path': filePath,
       'verified': verified,
-      'created_at': createdAt?.toIso8601String(),
+      'created_at': createdAt.toIso8601String(),
     };
   }
 
@@ -86,7 +86,7 @@ class PharmacistCredentialsModel {
     }
     json['file_path'] = filePath;
     json['verified'] = verified;
-    json['created_at'] = createdAt?.toIso8601String();
+    json['created_at'] = createdAt.toIso8601String();
     return json;
   }
 
@@ -111,7 +111,7 @@ class PharmacistCredentialsModel {
     }
     json['file_path'] = filePath;
     json['verified'] = verified;
-    json['created_at'] = createdAt?.toIso8601String();
+    json['created_at'] = createdAt.toIso8601String();
     return json;
   }
 
