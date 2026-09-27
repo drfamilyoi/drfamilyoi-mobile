@@ -614,9 +614,7 @@ class _S52State extends State<S52> {
                               if (context.mounted) setState(() => _load());
                             } catch (e) {
                               if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text(authErrorText(e)), backgroundColor: T.red),
-                                );
+                                toast(authErrorText(e), error: true);
                               }
                             }
                           },
@@ -678,12 +676,16 @@ class _S52State extends State<S52> {
                         border: isPending ? T.n400 : T.red, 
                         text: isPending ? T.n500 : T.red, 
                         onTap: isPending ? null : () async {
-                          await requestLeaveFamilyMember(myMembership.$1.id);
-                          setState(() => _load());
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Đã gửi yêu cầu rời nhóm.'), backgroundColor: T.green),
-                            );
+                          try {
+                            await requestLeaveFamilyMember(myMembership.$1.id);
+                            setState(() => _load());
+                            if (context.mounted) {
+                              toast('Đã gửi yêu cầu rời nhóm.');
+                            }
+                          } catch (e) {
+                            if (context.mounted) {
+                              toast(authErrorText(e), error: true);
+                            }
                           }
                         });
                   }),

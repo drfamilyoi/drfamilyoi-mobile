@@ -677,7 +677,7 @@ final scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
 /// (errors) goes in ErrorNote, not here. Safe to call right before go()/goRoot():
 /// the messenger sits above the Navigator, so the toast rides across the route
 /// change and shows on the destination screen.
-void toast(String message) {
+void toast(String message, {bool error = false}) {
   final m = scaffoldMessengerKey.currentState;
   if (m == null) return; // before the first frame, or in a test without the app
   m
@@ -689,7 +689,7 @@ void toast(String message) {
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(2))),
       margin: const EdgeInsets.fromLTRB(T.pageH, 0, T.pageH, 24),
       content: Row(children: [
-        PhosphorIcon(PhosphorIconsDuotone.checkCircle, size: 18, color: T.greenMid3),
+        PhosphorIcon(error ? PhosphorIconsDuotone.warningCircle : PhosphorIconsDuotone.checkCircle, size: 18, color: error ? T.red : T.greenMid3),
         const SizedBox(width: 10),
         Expanded(child: Text(message, style: serif(13.5, color: Colors.white, height: 1.35))),
       ]),

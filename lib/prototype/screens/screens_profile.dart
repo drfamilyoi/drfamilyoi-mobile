@@ -988,28 +988,6 @@ class _S11State extends State<S11> {
                 const Tag('Chờ duyệt', bg: Color(0xFFFFF3E0), fg: Color(0xFFE65100)),
               ] else if (relId != null && profileLive && !leaveRequested) ...[
                 const SizedBox(width: 8),
-                if (!isHost && name == 'Bạn') ...[
-                  // Thành viên tự xin rời — giữ dialog xác nhận
-                  IconButton(
-                    icon: const PhosphorIcon(PhosphorIconsDuotone.signOut, color: T.red, size: 20),
-                    onPressed: () async {
-                      final confirm = await showDialog<bool>(
-                        context: context,
-                        builder: (c) => AlertDialog(
-                          title: Text('Xác nhận', style: serif(18, weight: FontWeight.w700)),
-                          content: Text('Bạn muốn gửi yêu cầu rời nhóm cho chủ nhóm?', style: serif(15)),
-                          actions: [
-                            TextButton(onPressed: () => Navigator.pop(c, false), child: Text('Hủy', style: serif(15, color: T.n600))),
-                            TextButton(onPressed: () => Navigator.pop(c, true), child: Text('Gửi', style: serif(15, color: T.red, weight: FontWeight.w700))),
-                          ],
-                        ),
-                      );
-                      if (confirm != true) return;
-                      await requestLeaveFamilyMember(relId);
-                      if (mounted) setState(() { _future = Future.wait([loadMyFamily(), loadJoinedGroup(), getActiveInvite(), hasHostedGroup()]); });
-                    },
-                  ),
-                ]
               ],
             ],
           ),

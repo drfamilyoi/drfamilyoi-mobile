@@ -72,11 +72,7 @@ BEGIN
     RAISE EXCEPTION 'Nhóm gia đình này đã đạt số lượng thành viên tối đa.';
   END IF;
 
-  -- Cập nhật lời mời và thêm thành viên
-  UPDATE public.family_invites 
-  SET status = 'accepted' 
-  WHERE id = invite_row.id;
-
+  -- Thêm thành viên mới (mã mời không thay đổi trạng thái để tiếp tục dùng được)
   INSERT INTO public.family_relationships (caregiver_id, patient_id, relationship, can_edit)
   VALUES (invite_row.caregiver_id, auth.uid(), patient_relationship, false);
 END;
