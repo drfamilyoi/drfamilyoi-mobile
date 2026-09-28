@@ -342,6 +342,14 @@ void main() {
       expect(parseVietQr(''), isNull);
     });
 
+    test('đọc tên chủ tài khoản ở tag 59 nếu QR có', () {
+      expect(parseVietQr(vcb)!.holder, isNull);
+      const named = '00020101021138540010A00000072701240006970436011000710004120208'
+          'QRIBFTTA53037045802VN5914TRAN MINH KHOA63045B0A';
+      final r = parseVietQr(named)!;
+      expect((r.bin, r.account, r.holder), ('970436', '0071000412', 'TRAN MINH KHOA'));
+    });
+
     test('QR có số tiền vẫn đọc được tài khoản', () {
       final r = parseVietQr(buildVietQr('970422', '123456789', amount: 30000))!;
       expect((r.bin, r.account), ('970422', '123456789'));

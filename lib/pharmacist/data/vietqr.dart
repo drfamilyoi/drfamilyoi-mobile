@@ -112,7 +112,11 @@ const _toAccount = 'QRIBFTTA';
 
 /// Đọc chuỗi QR. Trả `null` nếu không phải VietQR chuyển tới **tài khoản**
 /// (QR thẻ, QR merchant, sai CRC, hay chuỗi bất kỳ).
-({String bin, String account})? parseVietQr(String payload) {
+///
+/// [holder] là tag 59 (Merchant Name) — tuỳ chọn trong chuẩn, nên chỉ một số
+/// app ngân hàng in tên vào QR; không có thì `null`. App ngân hàng hiện tên cho
+/// mọi QR là nhờ tra NAPAS, không phải đọc từ QR.
+({String bin, String account, String? holder})? parseVietQr(String payload) {
   final p = payload.trim();
   if (p.length < 8 || !p.substring(p.length - 8, p.length - 4).startsWith('6304')) {
     return null;
@@ -130,7 +134,8 @@ const _toAccount = 'QRIBFTTA';
   final beneficiary = _tlv(m['01'] ?? '');
   final bin = beneficiary?['00'], account = beneficiary?['01'];
   if (bin == null || account == null || !isValidAccountNumber(account)) return null;
-  return (bin: bin, account: account);
+  final holder = top!['59']?.trim();
+  return (bin: bin, account: account, holder: holder == null || holder.isEmpty ? null : holder);
 }
 
 /// Dựng chuỗi VietQR tĩnh (không số tiền) — quét bằng app ngân hàng nào cũng ra

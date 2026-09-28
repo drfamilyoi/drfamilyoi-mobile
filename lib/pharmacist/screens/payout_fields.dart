@@ -1,6 +1,6 @@
 // Phần nhập thông tin nhận tiền, dùng chung cho p44 (hồ sơ) và p32 (đề nghị
 // đổi). Hai cách, một kết quả: đọc ảnh VietQR, hoặc chọn ngân hàng rồi gõ số
-// tài khoản. Cả hai chỉ ra (BIN, số tài khoản) — không ảnh nào được lưu.
+// tài khoản. Cả hai chỉ ra (BIN, số tài khoản), QR có tên thì kèm tên — không ảnh nào được lưu.
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -66,8 +66,11 @@ class _PayoutFieldsState extends State<PayoutFields> {
         return;
       }
       _account.text = parsed.account;
-      widget.onChanged(_v.copyWith(bin: parsed.bin, account: parsed.account));
-      notify(context, 'Đã đọc: ${bank.shortName} ${parsed.account}.');
+      if (parsed.holder != null) _holder.text = parsed.holder!;
+      widget.onChanged(_v.copyWith(
+          bin: parsed.bin, account: parsed.account, holder: parsed.holder));
+      notify(context, 'Đã đọc: ${bank.shortName} ${parsed.account}'
+          '${parsed.holder == null ? '. QR không kèm tên, nhập chủ tài khoản bên dưới.' : ' — ${parsed.holder}.'}');
     } catch (_) {
       // MobileScannerBarcodeException, hoặc thiết bị không đọc được ảnh.
       if (mounted) {
