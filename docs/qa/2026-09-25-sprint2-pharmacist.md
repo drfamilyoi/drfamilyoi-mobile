@@ -54,9 +54,9 @@ trực, **p07** tab "Tôi" bên dược sĩ.
    update public.users set role = 'PATIENT' where id = '<D id>';
    ```
 2. Vuốt tắt app, mở lại.
-   → Vào **S14** (app người dùng), không vào p11.
-3. Tab hồ sơ → dòng "Hồ sơ dược sĩ đang chờ duyệt".
-   → Mở **p05 · Chờ thẩm định**.
+   → Vào **p05 · Chờ thẩm định** (đổi 28/09 theo góp ý A2), không vào p11.
+3. Back → S14. Tab hồ sơ → dòng "Hồ sơ dược sĩ đang chờ duyệt".
+   → Mở lại **p05**.
 4. Bấm back hệ thống.
    → Về app người dùng, không thoát app.
 5. Duyệt lại:

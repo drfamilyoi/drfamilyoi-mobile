@@ -8,6 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:drfamilyoi_mobile_pharmacist/mode_switch.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/app.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/design.dart' show back;
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/session.dart'
+    show PharmStage;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -227,5 +229,13 @@ void main() {
     expect(rootNavigatorKey.currentState!.canPop(), isFalse,
         reason:
             'hết route trong navigator lồng thì system back phải thoát chế độ dược sĩ (giả)');
+  });
+
+  test('A2 · hồ sơ chờ duyệt mở app là vào p05, không cần hẹn', () {
+    expect(opensPharmacistModeOnHome(PharmStage.pending, pending: false), isTrue);
+    expect(opensPharmacistModeOnHome(PharmStage.rejected, pending: false), isFalse);
+    expect(opensPharmacistModeOnHome(PharmStage.user, pending: false), isFalse);
+    expect(opensPharmacistModeOnHome(PharmStage.user, pending: true), isTrue);
+    expect(opensPharmacistModeOnHome(PharmStage.guest, pending: true), isFalse);
   });
 }

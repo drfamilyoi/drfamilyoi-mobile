@@ -1,8 +1,9 @@
 // Groups B & C — Hồ sơ, Sức khỏe, Gia đình (screens 07–13).
 //
-// S07/S08/S09 read and write Supabase when there is a session; without one they
-// fall back to the original mockup content so the 55-screen tap-through still
-// demos standalone. S10 ghi được dị ứng/bệnh mãn tính; S11–S13 vẫn là mockup.
+// Route s07/s08/s09 giờ trỏ sang TabShell(5), PersonalProfileEditView và
+// HealthProfileView (prototype/app.dart). Các class S07/S08/S09 bên dưới không
+// còn route nào dùng — xoá được khi chắc không ai cần. S10 ghi được dị ứng/bệnh
+// mãn tính; S11–S13 vẫn là mockup.
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';

@@ -68,6 +68,16 @@ update public.pharmacist_profiles
 → p49 hiện "Thử QA" (như DFOI-24 AC3). Người khác không đọc được cột này:
 xem kiểm tra 2 ở cuối `migrations/020_hide_suspension_reason.sql`.
 
+**A2 · Hồ sơ chờ duyệt mở app là vào màn chờ** (góp ý A2 của lần trước) ·
+Đưa D về chờ duyệt bằng SQL ở bước 1 của A2 (`docs/qa/2026-09-25-sprint2-pharmacist.md`),
+rồi vuốt tắt app, mở lại.
+→ Vào **p05 · Hồ sơ đang được thẩm định**, không phải S14. Màn nói rõ: vẫn
+là User, tính năng dược sĩ mở khi được duyệt, xem lại ở đâu.
+→ Bấm **"Dùng DrFamilyOi trong lúc chờ"** (hoặc back hệ thống) → về S14,
+không thoát app. Mở lại app → lại p05.
+→ Duyệt bằng bước 5 của A2 cũ, mở lại app → **p11**.
+Bị từ chối (`status = 'REJECTED'`) thì mở app vẫn vào S14 như cũ.
+
 ## Kết quả
 
 | Ca | Đạt / Không đạt | Ghi chú |
@@ -84,3 +94,4 @@ xem kiểm tra 2 ở cuối `migrations/020_hide_suspension_reason.sql`.
 | V7 | | |
 | Y1 | | |
 | S1 | | |
+| A2 | | |
