@@ -4,9 +4,10 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../mode_switch.dart' show signOutEverywhere;
 import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
-import '../data/picker.dart';
 import '../data/rules.dart';
+import '../data/vietqr.dart';
 import '../design.dart';
+import 'payout_fields.dart';
 
 /// 32 · Thông tin nhận thanh toán — payout info (UC 19, BR-74).
 /// A change stays unverified and unused until Admin approves it: bản đã xác
@@ -18,10 +19,7 @@ class P32PayoutInfo extends StatefulWidget {
 }
 
 class _P32PayoutInfoState extends State<P32PayoutInfo> {
-  final _bank = TextEditingController();
-  final _account = TextEditingController();
-  final _holder = TextEditingController();
-  PickedDoc? _qr;
+  PayoutInput _input = const PayoutInput();
   PayoutAccount? _verified;
   PayoutAccount? _pending;
   PayoutAccount? _rejected;
@@ -35,14 +33,6 @@ class _P32PayoutInfoState extends State<P32PayoutInfo> {
   void initState() {
     super.initState();
     _load();
-  }
-
-  @override
-  void dispose() {
-    for (final c in [_bank, _account, _holder]) {
-      c.dispose();
-    }
-    super.dispose();
   }
 
   Future<void> _load() async {
@@ -70,27 +60,11 @@ class _P32PayoutInfoState extends State<P32PayoutInfo> {
     }
   }
 
-  bool get _holderTyped => _holder.text.trim().isNotEmpty;
-  bool get _holderMatches =>
-      payoutNameMatchesCertificate(_holder.text, _certificateName);
-
   bool get _canSubmit =>
-      _bank.text.trim().isNotEmpty &&
-      _account.text.trim().isNotEmpty &&
-      _holderMatches &&
-      _qr != null &&
+      _input.complete &&
+      payoutNameMatchesCertificate(_input.holder, _certificateName) &&
       _confirmed &&
       _pending == null;
-
-  Future<void> _pickQr() async {
-    final doc = await askForDoc(context, title: 'Ảnh mã QR nhận tiền');
-    if (doc == null || !mounted) return;
-    if (doc.tooLarge) {
-      notify(context, 'Ảnh QR vượt quá 5 MB.', bad: true);
-      return;
-    }
-    setState(() => _qr = doc);
-  }
 
   Future<void> _submit() async {
     setState(() {
@@ -98,13 +72,8 @@ class _P32PayoutInfoState extends State<P32PayoutInfo> {
       _error = null;
     });
     try {
-      await PharmacistRepo.proposePayoutChange(
-        bankName: _bank.text,
-        accountNumber: _account.text,
-        accountHolderName: _holder.text,
-        qr: _qr!,
-        certificateName: _certificateName,
-      );
+      await PharmacistRepo.proposePayoutChange(_input,
+          certificateName: _certificateName);
       if (!mounted) return;
       notify(context,
           'Đã gửi Admin xác minh. Tiền vẫn về tài khoản cũ tới khi duyệt.');
@@ -168,6 +137,10 @@ class _P32PayoutInfoState extends State<P32PayoutInfo> {
                     ],
                   ),
                 ),
+                if (verified.qrPayload case final qr?) ...[
+                  const SizedBox(width: 10),
+                  VietQrImage(qr, size: 64),
+                ],
               ],
             ),
           ),
@@ -206,56 +179,10 @@ class _P32PayoutInfoState extends State<P32PayoutInfo> {
             children: [
               const SectionHead('Đề nghị thay đổi'),
               const SizedBox(height: 4),
-              Field.input('Tên ngân hàng',
-                  controller: _bank,
-                  hint: 'Ngân hàng TMCP Á Châu (ACB)',
-                  onChanged: (_) => setState(() {})),
-              const SizedBox(height: 14),
-              Field.input('Số tài khoản',
-                  controller: _account,
-                  hint: '0123 4567 8901',
-                  keyboardType: TextInputType.number,
-                  onChanged: (_) => setState(() {})),
-              const SizedBox(height: 14),
-              Field.input('Chủ tài khoản',
-                  controller: _holder,
-                  hint: 'TRAN MINH KHOA',
-                  onChanged: (_) => setState(() {}),
-                  error: _holderTyped && !_holderMatches
-                      ? 'Không trùng tên trên chứng chỉ hành nghề.'
-                      : null,
-                  suffix: _holderTyped && _holderMatches
-                      ? const PhosphorIcon(PhosphorIconsDuotone.sealCheck,
-                          size: 17, color: T.primary)
-                      : null),
-              const SizedBox(height: 14),
-              microLabel('Ảnh mã QR nhận tiền', size: 9.5, track: 0.16),
-              const SizedBox(height: 8),
-              GestureDetector(
-                onTap: _pickQr,
-                behavior: HitTestBehavior.opaque,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 18),
-                  decoration: BoxDecoration(
-                      border: Border.all(color: _qr == null ? T.n400 : T.primary),
-                      color: _qr == null ? null : T.tint),
-                  child: Column(
-                    children: [
-                      const PhosphorIcon(PhosphorIconsDuotone.qrCode,
-                          size: 34, color: T.primary),
-                      const SizedBox(height: 8),
-                      Text(_qr == null ? 'Tải ảnh QR' : _qr!.name,
-                          style: serif(13, weight: FontWeight.w600)),
-                      const SizedBox(height: 3),
-                      Text(
-                          _qr == null
-                              ? 'PNG hoặc JPG · tối đa 5 MB'
-                              : '${_qr!.sizeLabel} · chạm để thay ảnh khác',
-                          style: serif(11.5, color: T.n700)),
-                    ],
-                  ),
-                ),
-              ),
+              PayoutFields(
+                  value: _input,
+                  certificateName: _certificateName,
+                  onChanged: (v) => setState(() => _input = v)),
             ],
           ),
           Panel.alert('',

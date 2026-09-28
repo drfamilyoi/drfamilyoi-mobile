@@ -231,8 +231,8 @@ bool pharmacistModePending = false;
 /// Phân giải trạng thái TRƯỚC khi điều hướng, để tài khoản dược sĩ đi thẳng
 /// vào chế độ dược sĩ mà không nháy qua S14:
 /// - dược sĩ (đã duyệt / tạm ngưng) → p11 / p49, khoá trong chế độ đó;
-/// - người đang hẹn mở chế độ dược sĩ → S14, rồi chế độ dược sĩ ở đúng bước
-///   hồ sơ (p03 / p05) đè lên, lùi về S14 được;
+/// - người đang hẹn mở chế độ dược sĩ, hoặc có hồ sơ chờ duyệt → S14, rồi chế
+///   độ dược sĩ ở đúng bước hồ sơ (p03 / p05) đè lên, lùi về S14 được;
 /// - còn lại → S14.
 ///
 /// Chế độ prototype (không Supabase) không khoá ai: phiên mẫu là dược sĩ đã
@@ -250,10 +250,17 @@ Future<void> goHome(BuildContext context) async {
   // Đẩy SAU dòng trên: pushNamedAndRemoveUntil xoá sạch mọi route đang có,
   // kể cả chế độ dược sĩ nếu nó lên trước.
   final root = rootNavigatorKey.currentContext;
-  if (pending && stage != PharmStage.guest && root != null) {
+  if (opensPharmacistModeOnHome(stage, pending: pending) && root != null) {
     enterPharmacistMode(root, route: stage.landingRoute);
   }
 }
+
+/// Ngoài dược sĩ, ai được mở chế độ dược sĩ đè lên S14 khi vào app: người đang
+/// hẹn, và người có hồ sơ đang chờ duyệt (DFOI-215 A2) — mở app là thấy p05
+/// thay vì S14 như chưa nộp gì. Họ vẫn là User, nên không khoá: p05 có nút về
+/// app người dùng. Bị từ chối thì không tự mở mỗi lần; dòng trong Hồ sơ đã báo.
+bool opensPharmacistModeOnHome(PharmStage stage, {required bool pending}) =>
+    stage == PharmStage.pending || (pending && stage != PharmStage.guest);
 
 /// Mất mạng thì dùng trạng thái đã biết; chưa biết gì (mở app lúc offline) là
 /// `guest`, tức vào S14 — dòng trong Hồ sơ vẫn là đường vào chế độ dược sĩ.

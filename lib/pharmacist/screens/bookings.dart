@@ -5,9 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
-import '../data/picker.dart';
-import '../data/rules.dart';
 import '../data/session.dart';
+import 'payout_fields.dart';
 import '../design.dart';
 
 /// 44 · Thông tin nhận thanh toán — application step 3/4 (BR-14).
@@ -24,46 +23,10 @@ class P44ApplicationPayout extends StatefulWidget {
 
 class _P44ApplicationPayoutState extends State<P44ApplicationPayout> {
   final _draft = ApplicationDraft.current;
-  late final _bank = TextEditingController(text: _draft.bankName);
-  late final _account = TextEditingController(text: _draft.accountNumber);
-  late final _holder = TextEditingController(text: _draft.accountHolderName);
   bool _busy = false;
   String? _error;
 
-  @override
-  void dispose() {
-    for (final c in [_bank, _account, _holder]) {
-      c.dispose();
-    }
-    super.dispose();
-  }
-
-  void _commit() {
-    _draft
-      ..bankName = _bank.text
-      ..accountNumber = _account.text
-      ..accountHolderName = _holder.text;
-  }
-
-  bool get _holderTyped => _holder.text.trim().isNotEmpty;
-
-  /// BR-14 — so sánh sau khi bỏ dấu; ngân hàng in `TRAN MINH KHOA`, chứng chỉ
-  /// ghi `Trần Minh Khoa`.
-  bool get _holderMatches =>
-      payoutNameMatchesCertificate(_holder.text, _draft.certificateName);
-
-  Future<void> _pickQr() async {
-    final doc = await askForDoc(context, title: 'Ảnh mã QR nhận tiền');
-    if (doc == null || !mounted) return;
-    if (doc.tooLarge) {
-      notify(context, 'Ảnh QR vượt quá 5 MB.', bad: true);
-      return;
-    }
-    setState(() => _draft.paymentQr = doc);
-  }
-
   Future<void> _submit() async {
-    _commit();
     setState(() {
       _busy = true;
       _error = null;
@@ -80,95 +43,39 @@ class _P44ApplicationPayoutState extends State<P44ApplicationPayout> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final qr = _draft.paymentQr;
-    final blocked = _holderTyped && !_holderMatches;
-    return PScreen(
-      top: PharmTopBar(
-        kicker: 'Application · UC 16',
-        title: 'Thông tin nhận thanh toán',
-        back: true,
-        onBack: () {
-          _commit();
-          back(context);
-        },
-        trailing: 'Bước 3/4',
-      ),
-      padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
-      bottom: const HomePill(),
-      body: gap(15, [
-        steps(3, of: 4),
-        body(
-            'Nền tảng trả tiền cho bạn bằng chuyển khoản thủ công mỗi tháng. Admin xét duyệt chứng chỉ và thông tin nhận tiền cùng lúc — thiếu phần này thì hồ sơ chưa hợp lệ.'),
-        Field.input('Tên ngân hàng',
-            controller: _bank,
-            hint: 'Ngân hàng TMCP Ngoại thương Việt Nam',
-            onChanged: (_) => setState(_commit)),
-        Field.input('Số tài khoản',
-            controller: _account,
-            hint: '0071 0004 1274',
-            keyboardType: TextInputType.number,
-            onChanged: (_) => setState(_commit)),
-        Field.input('Chủ tài khoản',
-            controller: _holder,
-            hint: 'TRAN MINH KHOA',
-            onChanged: (_) => setState(_commit),
-            error: blocked
-                ? 'Không trùng tên trên chứng chỉ hành nghề'
-                    '${_draft.certificateName.isEmpty ? '.' : ' (${_draft.certificateName}).'}'
-                : null,
-            suffix: _holderTyped && _holderMatches
-                ? const PhosphorIcon(PhosphorIconsDuotone.sealCheck,
-                    size: 17, color: T.primary)
-                : null),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) => PScreen(
+        top: PharmTopBar(
+          kicker: 'Application · UC 16',
+          title: 'Thông tin nhận thanh toán',
+          back: true,
+          onBack: () => back(context),
+          trailing: 'Bước 3/4',
+        ),
+        padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
+        bottom: const HomePill(),
+        body: gap(15, [
+          steps(3, of: 4),
+          body(
+              'Nền tảng trả tiền cho bạn bằng chuyển khoản thủ công mỗi tháng. Admin xét duyệt chứng chỉ và thông tin nhận tiền cùng lúc — thiếu phần này thì hồ sơ chưa hợp lệ.'),
+          PayoutFields(
+              value: _draft.payout,
+              certificateName: _draft.certificateName,
+              onChanged: (v) => setState(() => _draft.payout = v)),
+          const Panel(
+              'Tên chủ tài khoản phải trùng với tên trên chứng chỉ hành nghề. Sai lệch sẽ khiến hồ sơ bị từ chối.'),
+        ]),
+        footer: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            microLabel('Ảnh mã QR nhận tiền', size: 9.5, track: 0.16),
-            const SizedBox(height: 8),
-            GestureDetector(
-              onTap: _pickQr,
-              behavior: HitTestBehavior.opaque,
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 22),
-                decoration: BoxDecoration(
-                    border: Border.all(color: qr == null ? T.n400 : T.primary),
-                    color: qr == null ? null : T.tint),
-                child: Column(
-                  children: [
-                    const PhosphorIcon(PhosphorIconsDuotone.qrCode,
-                        size: 34, color: T.primary),
-                    const SizedBox(height: 9),
-                    Text(qr == null ? 'Tải ảnh QR' : qr.name,
-                        style: serif(14, weight: FontWeight.w600)),
-                    const SizedBox(height: 3),
-                    Text(
-                        qr == null
-                            ? 'PNG hoặc JPG · tối đa 5 MB'
-                            : '${qr.sizeLabel} · chạm để thay ảnh khác',
-                        style: serif(11.5, color: T.n700)),
-                  ],
-                ),
-              ),
-            ),
+            ErrorNote(_error),
+            Btn('Gửi hồ sơ thẩm định',
+                busy: _busy,
+                // BR-14 chặn ngay ở nút, không để tệp nào lên Storage rồi mới báo.
+                enabled: _draft.step3Complete && _draft.payoutNameMatches,
+                onTap: _submit),
           ],
         ),
-        const Panel(
-            'Tên chủ tài khoản phải trùng với tên trên chứng chỉ hành nghề. Sai lệch sẽ khiến hồ sơ bị từ chối.'),
-      ]),
-      footer: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ErrorNote(_error),
-          Btn('Gửi hồ sơ thẩm định',
-              busy: _busy,
-              // BR-14 chặn ngay ở nút, không để tệp nào lên Storage rồi mới báo.
-              enabled: _draft.step3Complete && _holderMatches,
-              onTap: _submit),
-        ],
-      ),
-    );
-  }
+      );
 }
 
 /// 45 · Nhắc vào ca theo lịch — the scheduled-duty prompt (BR-60/61/62).
@@ -588,7 +495,7 @@ class P49Suspended extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 18, color: color),
+            PhosphorIcon(icon, size: 18, color: color),
             const SizedBox(width: 10),
             Expanded(child: Text(text, style: serif(13.5, height: 1.45))),
           ],

@@ -262,7 +262,7 @@ class PharmTabBar extends StatelessWidget {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(icon,
+                              PhosphorIcon(icon,
                                   size: 19,
                                   color: route == active
                                       ? T.accent
@@ -442,7 +442,7 @@ class Btn extends StatelessWidget {
                 ),
                 const SizedBox(width: 9),
               ] else if (icon != null) ...[
-                Icon(icon, size: 18, color: fg),
+                PhosphorIcon(icon, size: 18, color: fg),
                 const SizedBox(width: 8),
               ],
               // ponytail: Flexible so a long Vietnamese label wraps like the
@@ -585,7 +585,7 @@ class NavRow extends StatelessWidget {
           child: Row(
             children: [
               Expanded(child: Text(label, style: serif(14.5, color: color))),
-              Icon(icon, size: 17, color: arrow),
+              PhosphorIcon(icon, size: 17, color: arrow),
             ],
           ),
         ),
@@ -621,7 +621,7 @@ class StepRow extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 19, color: iconColor),
+            PhosphorIcon(icon, size: 19, color: iconColor),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -883,7 +883,7 @@ class Panel extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 18, color: iconColor),
+            PhosphorIcon(icon, size: 18, color: iconColor),
             const SizedBox(width: 10),
             Expanded(
               child: child ??

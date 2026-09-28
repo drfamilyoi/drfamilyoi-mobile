@@ -1,8 +1,9 @@
 // Groups B & C — Hồ sơ, Sức khỏe, Gia đình (screens 07–13).
 //
-// S07/S08/S09 read and write Supabase when there is a session; without one they
-// fall back to the original mockup content so the 55-screen tap-through still
-// demos standalone. S10 ghi được dị ứng/bệnh mãn tính; S11–S13 vẫn là mockup.
+// Route s07/s08/s09 giờ trỏ sang TabShell(5), PersonalProfileEditView và
+// HealthProfileView (prototype/app.dart). Các class S07/S08/S09 bên dưới không
+// còn route nào dùng — xoá được khi chắc không ai cần. S10 ghi được dị ứng/bệnh
+// mãn tính; S11–S13 vẫn là mockup.
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -1008,7 +1009,7 @@ class _S54State extends State<S54> {
           const InkRule(bottom: 4),
           upload('Chứng chỉ hành nghề dược', 'CCHN-2019-04412.pdf · 1.2 MB', PhosphorIconsDuotone.certificate,
               done: true),
-          upload('Bằng cấp / văn bằng chuyên môn', 'Ảnh hoặc PDF, tối đa 5 MB', PhosphorIconsDuotone.graduationCap),
+          upload('Bằng cấp / văn bằng chuyên môn', 'Ảnh chụp rõ nét, JPG hoặc PNG', PhosphorIconsDuotone.graduationCap),
           const SizedBox(height: 14),
           const UnderlineField('Chuyên môn', 'Dược lâm sàng'),
           const SizedBox(height: 18),

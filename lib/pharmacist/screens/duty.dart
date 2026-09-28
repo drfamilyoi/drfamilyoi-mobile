@@ -364,7 +364,7 @@ class P13DutyToggle extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, size: 22, color: selected ? color : T.n800),
+              PhosphorIcon(icon, size: 22, color: selected ? color : T.n800),
               const SizedBox(width: 13),
               Expanded(
                 child: Column(

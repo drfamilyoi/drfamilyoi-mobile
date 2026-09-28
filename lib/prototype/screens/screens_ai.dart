@@ -162,7 +162,7 @@ class S29 extends StatelessWidget {
             shape: BoxShape.circle,
             border: filled ? null : Border.all(color: color, width: 1),
           ),
-          child: Icon(icon, size: size * 0.4, color: filled ? T.ground : color),
+          child: PhosphorIcon(icon, size: size * 0.4, color: filled ? T.ground : color),
         ),
       );
 }
