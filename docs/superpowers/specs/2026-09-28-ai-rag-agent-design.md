@@ -99,7 +99,7 @@ không gọi mạng):
 | Trường | Cách tính |
 |---|---|
 | `citations` | chuyên luận / thuốc đã tra mà tên xuất hiện trong `reply` |
-| `unverified` | tên thuốc trong câu trả lời mà không có gì đã tra đứng sau: tên `find_drugs` trả `none`, hoặc tên chuyên luận (từ `monograph_names()`, ≥ 5 ký tự) không được tra và không xuất hiện trong nội dung chuyên luận đã tra. Mỗi tên thêm một dòng "Thông tin về X chưa được đối chiếu với dữ liệu thuốc của DrFamilyOi." |
+| `unverified` | tên thuốc không có gì đã tra đứng sau: **mọi** tên `find_drugs` trả `none` hoặc trả `product` mà không có chuyên luận nào (dù câu trả lời có nhắc hay không), và tên chuyên luận (từ `monograph_names()`, ≥ 5 ký tự) có trong câu trả lời mà không được tra và không xuất hiện trong nội dung chuyên luận đã tra. Tên câu trả lời có dùng (so không dấu, hoặc khớp từ đầu ≥ 4 chữ) thêm một dòng "Thông tin về X chưa được đối chiếu với dữ liệu thuốc của DrFamilyOi."; các tên còn lại chung một dòng "Một số thuốc bạn hỏi chưa được đối chiếu…" |
 | `risk` | max(risk của model, lưới xung đột). Code nâng được, không hạ được |
 | `actions` | `ASK_PHARMACIST` khi risk ≥ CAUTION hoặc có `unverified` |
 | `trace` | một dòng mỗi bước, theo kiểu "Nhật ký agent" của S30: `find_drugs ["Amoxicillin"] → Amoxicilin`, `check_allergy Penicillin ↔ Amoxicilin → HIGH`, `answer risk=HIGH` |
