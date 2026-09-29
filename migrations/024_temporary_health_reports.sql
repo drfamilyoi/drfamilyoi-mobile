@@ -27,6 +27,8 @@ create index if not exists temporary_health_reports_expires_at_idx
 
 alter table public.temporary_health_reports enable row level security;
 revoke all on public.temporary_health_reports from public, anon, authenticated;
+-- service_role is the fixed Supabase database role. A modern sb_secret_ key
+-- authorizes the backend as this role; it is not the legacy key's variable name.
 grant select, insert, update, delete on public.temporary_health_reports to service_role;
 
 -- Serialize replacement per owner across every backend instance. Returning the
