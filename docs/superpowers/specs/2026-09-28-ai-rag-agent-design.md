@@ -99,7 +99,7 @@ không gọi mạng):
 | Trường | Cách tính |
 |---|---|
 | `citations` | chuyên luận / thuốc đã tra mà tên xuất hiện trong `reply` |
-| `unverified` | tên thuốc không có gì đã tra đứng sau: **mọi** tên `find_drugs` trả `none` hoặc trả `product` mà không có chuyên luận nào (dù câu trả lời có nhắc hay không), và tên chuyên luận (từ `monograph_names()`, ≥ 5 ký tự) có trong câu trả lời mà không được tra và không xuất hiện trong nội dung chuyên luận đã tra. Tên câu trả lời có dùng (so không dấu, hoặc khớp từ đầu ≥ 4 chữ) thêm một dòng "Thông tin về X chưa được đối chiếu với dữ liệu thuốc của DrFamilyOi."; các tên còn lại chung một dòng "Một số thuốc bạn hỏi chưa được đối chiếu…" |
+| `unverified` | tên thuốc không có gì đã tra đứng sau: **mọi** tên `find_drugs` trả `none` hoặc trả `product` mà không có chuyên luận nào (dù câu trả lời có nhắc hay không), và tên chuyên luận (từ `monograph_names()`, ≥ 5 ký tự) có trong câu trả lời mà không được tra và không xuất hiện trong nội dung chuyên luận đã tra. Tên câu trả lời có dùng (so không dấu, hoặc khớp từ đầu ≥ 4 chữ) thêm một dòng "Thông tin về X chưa được đối chiếu với dữ liệu thuốc của DrFamilyOi."; các tên còn lại chung một dòng "Một số thuốc bạn hỏi chưa được đối chiếu…". Trước khi Verifier chạy, code (không phải model, không gọi thêm Gemini) tra lại một lần bằng `find_drugs` các tên chuyên luận câu trả lời nhắc mà chưa được tra (tối đa 10, trace ghi `find_drugs (kiểm lại) […]`); tên tra ra thì vào lưới xung đột và không còn là `unverified`, tên vẫn `none` thì giữ `unverified`. Thuốc đang dùng mà code tự thêm vào lần tra đầu (model không hỏi) nếu không có trong DB thì không tính là `unverified` |
 | `risk` | max(risk của model, lưới xung đột). Code nâng được, không hạ được |
 | `actions` | `ASK_PHARMACIST` khi risk ≥ CAUTION hoặc có `unverified` |
 | `trace` | một dòng mỗi bước, theo kiểu "Nhật ký agent" của S30: `find_drugs ["Amoxicillin"] → Amoxicilin`, `check_allergy Penicillin ↔ Amoxicilin → HIGH`, `answer risk=HIGH` |
@@ -166,4 +166,8 @@ tháo đường"), gắn dị ứng với hoạt chất ở S10, người thân 
 - Lưới xung đột là so chuỗi: bỏ sót khi tên khác hẳn nhau (dị ứng "Aspirin" ↔
   chuyên luận "Acid acetylsalicylic"). Phần đó dựa vào model, eval theo dõi.
 - Thuốc model nhắc tới mà không có trong DB và cũng không được tra thì không dò ra.
+- Tên biệt dược mà model không tra và câu trả lời có nhắc thì không được kiểm
+  (monograph_names chỉ có hoạt chất). Hướng làm sau: hàm SQL
+  `mentioned_drugs(text)` quét câu hỏi tìm tên thuốc + hoạt chất, thêm vào lần tra
+  đầu như thuốc đang dùng — cần chỉnh ngưỡng trên dữ liệu thật.
 - Cache tên chuyên luận theo từng instance, làm mới mỗi giờ.
