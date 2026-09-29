@@ -63,7 +63,7 @@ void main() {
     expect(find.byKey(const Key('health-record-section')), findsOneWidget);
     expect(find.byKey(const Key('medication-section')), findsOneWidget);
     expect(find.byKey(const Key('vitals-history-section')), findsOneWidget);
-    expect(find.textContaining('liên kết tải xuống tạm thời'), findsOneWidget);
+    expect(find.textContaining('liên kết tải xuống tạm thời'), findsNothing);
 
     await tester.tap(find.byKey(const Key('generate-health-report')));
     await tester.pumpAndSettle();
@@ -224,11 +224,13 @@ void main() {
     await _generateAndOpenQr(tester);
 
     expect(find.byKey(const Key('health-report-qr-image')), findsOneWidget);
+    expect(find.byKey(const Key('qr-temporary-link-info')), findsOneWidget);
+    expect(find.textContaining('tự động hết hạn sau 10 phút'), findsOneWidget);
     expect(
       find.text(
         'https://reports.example/health-reports/download/temporary-token',
       ),
-      findsOneWidget,
+      findsNothing,
     );
     expect(find.text('Còn hiệu lực 10:00'), findsOneWidget);
     expect(uploads, 1);

@@ -229,64 +229,140 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: _paper,
-        title: const Text('Mã QR báo cáo sức khỏe'),
+        surfaceTintColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
+        contentPadding: const EdgeInsets.fromLTRB(24, 18, 24, 8),
+        actionsPadding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+        title: const Text(
+          'Chia sẻ bằng mã QR',
+          style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+        ),
         content: ValueListenableBuilder<int>(
           valueListenable: _remainingSeconds,
           builder: (context, seconds, _) {
             final active = seconds > 0;
             return SizedBox(
               width: 300,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (active)
-                    Semantics(
-                      label: 'Mã QR tải báo cáo sức khỏe',
-                      child: QrImageView(
-                        key: const Key('health-report-qr-image'),
-                        data: report.downloadUrl.toString(),
-                        size: 220,
-                        backgroundColor: Colors.white,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (active)
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFD8D8D0)),
+                        ),
+                        child: Semantics(
+                          label: 'Mã QR tải báo cáo sức khỏe',
+                          child: QrImageView(
+                            key: const Key('health-report-qr-image'),
+                            data: report.downloadUrl.toString(),
+                            size: 200,
+                            backgroundColor: Colors.white,
+                          ),
+                        ),
+                      )
+                    else
+                      const Icon(
+                        Icons.timer_off_outlined,
+                        size: 64,
+                        color: _muted,
                       ),
-                    )
-                  else
-                    const Icon(
-                      Icons.timer_off_outlined,
-                      size: 64,
-                      color: _muted,
+                    if (active) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        key: const Key('qr-temporary-link-info'),
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Color(0xFFEDF1EB),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(Icons.timer_outlined, color: _green, size: 19),
+                            SizedBox(width: 9),
+                            Expanded(
+                              child: Text(
+                                'Quét mã để tải báo cáo. Liên kết tự động hết hạn sau 10 phút.',
+                                style: TextStyle(
+                                  color: _green,
+                                  height: 1.4,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          active
+                              ? Icons.schedule_outlined
+                              : Icons.timer_off_outlined,
+                          size: 18,
+                          color: active ? _green : _red,
+                        ),
+                        const SizedBox(width: 7),
+                        Text(
+                          active
+                              ? 'Còn hiệu lực ${_formatRemaining(seconds)}'
+                              : 'Mã QR đã hết hạn',
+                          key: const Key('qr-countdown'),
+                          style: TextStyle(
+                            color: active ? _green : _red,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
                     ),
-                  const SizedBox(height: 12),
-                  Text(
-                    active
-                        ? 'Còn hiệu lực ${_formatRemaining(seconds)}'
-                        : 'Mã QR đã hết hạn',
-                    key: const Key('qr-countdown'),
-                    style: TextStyle(
-                      color: active ? _green : _red,
-                      fontWeight: FontWeight.w700,
+                    const SizedBox(height: 4),
+                    Text(
+                      'Hết hạn lúc ${DateFormat('HH:mm, dd/MM/yyyy').format(report.expiresAt.toLocal())}',
+                      style: const TextStyle(color: _muted, fontSize: 12),
                     ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    'Hết hạn lúc ${DateFormat('HH:mm dd/MM/yyyy').format(report.expiresAt.toLocal())}',
-                    style: const TextStyle(color: _muted, fontSize: 12),
-                  ),
-                  if (active) ...[
-                    const SizedBox(height: 10),
-                    SelectableText(
-                      report.downloadUrl.toString(),
-                      key: const Key('qr-download-url'),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 11, color: _muted),
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Bất kỳ ai có mã này đều có thể tải báo cáo trong thời gian còn hiệu lực. Mã không chứa thông tin đăng nhập hay dữ liệu cá nhân.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 12, height: 1.4),
-                    ),
+                    if (active) ...[
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF2F0E9),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(Icons.lock_outline, size: 18, color: _muted),
+                            SizedBox(width: 9),
+                            Expanded(
+                              child: Text(
+                                'Chỉ chia sẻ mã này với người bạn tin tưởng. Bất kỳ ai có mã đều có thể tải báo cáo trước khi hết hạn.',
+                                style: TextStyle(
+                                  color: _muted,
+                                  fontSize: 12,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             );
           },
@@ -294,7 +370,7 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
         actions: [
           ValueListenableBuilder<int>(
             valueListenable: _remainingSeconds,
-            builder: (context, seconds, _) => TextButton(
+            builder: (context, seconds, _) => FilledButton(
               key: seconds == 0 ? const Key('regenerate-qr') : null,
               onPressed: () {
                 Navigator.of(dialogContext).pop();
@@ -306,6 +382,11 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
                   Future<void>.microtask(_openQr);
                 }
               },
+              style: FilledButton.styleFrom(
+                backgroundColor: _green,
+                foregroundColor: _paper,
+                minimumSize: const Size(112, 44),
+              ),
               child: Text(seconds == 0 ? 'Tạo mã mới' : 'Đóng'),
             ),
           ),
@@ -371,18 +452,6 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
             title: 'Lịch sử chỉ số sức khỏe',
             subtitle: 'Sắp có',
             available: false,
-          ),
-          const SizedBox(height: 22),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: const BoxDecoration(
-              color: Color(0xFFEDF1EB),
-              border: Border(left: BorderSide(color: _green, width: 3)),
-            ),
-            child: const Text(
-              'Mã QR tạo một liên kết tải xuống tạm thời trong 10 phút. Chia sẻ qua thiết bị vẫn hoạt động độc lập, kể cả khi máy chủ QR không khả dụng.',
-              style: TextStyle(color: _green, height: 1.45),
-            ),
           ),
           if (_error != null) ...[
             const SizedBox(height: 18),
