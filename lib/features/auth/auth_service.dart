@@ -339,5 +339,6 @@ String authErrorText(Object e) {
     return e.message;
   }
   if (e is PostgrestException) return e.message;
+  if (e is Exception) return e.toString().replaceFirst('Exception: ', '');
   return _offlineText;
 }

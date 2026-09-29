@@ -4,50 +4,36 @@
 class PharmacistApplicationsModel {
   final String id;
   final String userId;
-  final String status;
-  final String licenceNumber;
-  final String? licenceIssuer;
-  final int? licenceYear;
-  final dynamic specialties;
-  final String? workplace;
+  final String? specialty;
   final int? yearsExperience;
-  final dynamic idDocumentPaths;
-  final String portraitPath;
-  final dynamic extraCertificatePaths;
-  final String? termsVersion;
-  final DateTime? termsAcceptedAt;
-  final String accountNumber;
-  final String accountHolderName;
-  final String paymentQrPath;
-  final String? rejectionReason;
+  final String licensePath;
+  final String? diplomaPath;
+  final String bankName;
+  final String bankAccountNumber;
+  final String bankAccountName;
+  final String? payoutQrPath;
+  final String status;
+  final String? adminNotes;
   final String? reviewedBy;
   final DateTime? reviewedAt;
-  final DateTime createdAt;
-  final DateTime updatedAt;
+  final DateTime? createdAt;
 
   const PharmacistApplicationsModel({
     required this.id,
     required this.userId,
-    required this.status,
-    required this.licenceNumber,
-    this.licenceIssuer,
-    this.licenceYear,
-    required this.specialties,
-    this.workplace,
+    this.specialty,
     this.yearsExperience,
-    required this.idDocumentPaths,
-    required this.portraitPath,
-    required this.extraCertificatePaths,
-    this.termsVersion,
-    this.termsAcceptedAt,
-    required this.accountNumber,
-    required this.accountHolderName,
-    required this.paymentQrPath,
-    this.rejectionReason,
+    required this.licensePath,
+    this.diplomaPath,
+    required this.bankName,
+    required this.bankAccountNumber,
+    required this.bankAccountName,
+    this.payoutQrPath,
+    required this.status,
+    this.adminNotes,
     this.reviewedBy,
     this.reviewedAt,
-    required this.createdAt,
-    required this.updatedAt,
+    this.createdAt,
   });
 
   factory PharmacistApplicationsModel.fromJson(
@@ -56,26 +42,19 @@ class PharmacistApplicationsModel {
     return PharmacistApplicationsModel(
       id: json['id'] as String,
       userId: json['user_id'] as String,
-      status: json['status'] as String,
-      licenceNumber: json['licence_number'] as String,
-      licenceIssuer: json['licence_issuer'] as String?,
-      licenceYear: json['licence_year'] as int?,
-      specialties: json['specialties'],
-      workplace: json['workplace'] as String?,
+      specialty: json['specialty'] as String?,
       yearsExperience: json['years_experience'] as int?,
-      idDocumentPaths: json['id_document_paths'],
-      portraitPath: json['portrait_path'] as String,
-      extraCertificatePaths: json['extra_certificate_paths'],
-      termsVersion: json['terms_version'] as String?,
-      termsAcceptedAt: json['terms_accepted_at'] == null ? null : DateTime.parse(json['terms_accepted_at'] as String),
-      accountNumber: json['account_number'] as String,
-      accountHolderName: json['account_holder_name'] as String,
-      paymentQrPath: json['payment_qr_path'] as String,
-      rejectionReason: json['rejection_reason'] as String?,
+      licensePath: json['license_path'] as String,
+      diplomaPath: json['diploma_path'] as String?,
+      bankName: json['bank_name'] as String,
+      bankAccountNumber: json['bank_account_number'] as String,
+      bankAccountName: json['bank_account_name'] as String,
+      payoutQrPath: json['payout_qr_path'] as String?,
+      status: json['status'] as String,
+      adminNotes: json['admin_notes'] as String?,
       reviewedBy: json['reviewed_by'] as String?,
       reviewedAt: json['reviewed_at'] == null ? null : DateTime.parse(json['reviewed_at'] as String),
-      createdAt: DateTime.parse(json['created_at'] as String),
-      updatedAt: DateTime.parse(json['updated_at'] as String),
+      createdAt: json['created_at'] == null ? null : DateTime.parse(json['created_at'] as String),
     );
   }
 
@@ -83,26 +62,19 @@ class PharmacistApplicationsModel {
     return {
       'id': id,
       'user_id': userId,
-      'status': status,
-      'licence_number': licenceNumber,
-      'licence_issuer': licenceIssuer,
-      'licence_year': licenceYear,
-      'specialties': specialties,
-      'workplace': workplace,
+      'specialty': specialty,
       'years_experience': yearsExperience,
-      'id_document_paths': idDocumentPaths,
-      'portrait_path': portraitPath,
-      'extra_certificate_paths': extraCertificatePaths,
-      'terms_version': termsVersion,
-      'terms_accepted_at': termsAcceptedAt?.toIso8601String(),
-      'account_number': accountNumber,
-      'account_holder_name': accountHolderName,
-      'payment_qr_path': paymentQrPath,
-      'rejection_reason': rejectionReason,
+      'license_path': licensePath,
+      'diploma_path': diplomaPath,
+      'bank_name': bankName,
+      'bank_account_number': bankAccountNumber,
+      'bank_account_name': bankAccountName,
+      'payout_qr_path': payoutQrPath,
+      'status': status,
+      'admin_notes': adminNotes,
       'reviewed_by': reviewedBy,
       'reviewed_at': reviewedAt?.toIso8601String(),
-      'created_at': createdAt.toIso8601String(),
-      'updated_at': updatedAt.toIso8601String(),
+      'created_at': createdAt?.toIso8601String(),
     };
   }
 
@@ -114,35 +86,25 @@ class PharmacistApplicationsModel {
       json['id'] = id;
     }
     json['user_id'] = userId;
-    json['status'] = status;
-    json['licence_number'] = licenceNumber;
-    if (licenceIssuer != null) {
-      json['licence_issuer'] = licenceIssuer;
-    }
-    if (licenceYear != null) {
-      json['licence_year'] = licenceYear;
-    }
-    json['specialties'] = specialties;
-    if (workplace != null) {
-      json['workplace'] = workplace;
+    if (specialty != null) {
+      json['specialty'] = specialty;
     }
     if (yearsExperience != null) {
       json['years_experience'] = yearsExperience;
     }
-    json['id_document_paths'] = idDocumentPaths;
-    json['portrait_path'] = portraitPath;
-    json['extra_certificate_paths'] = extraCertificatePaths;
-    if (termsVersion != null) {
-      json['terms_version'] = termsVersion;
+    json['license_path'] = licensePath;
+    if (diplomaPath != null) {
+      json['diploma_path'] = diplomaPath;
     }
-    if (termsAcceptedAt != null) {
-      json['terms_accepted_at'] = termsAcceptedAt?.toIso8601String();
+    json['bank_name'] = bankName;
+    json['bank_account_number'] = bankAccountNumber;
+    json['bank_account_name'] = bankAccountName;
+    if (payoutQrPath != null) {
+      json['payout_qr_path'] = payoutQrPath;
     }
-    json['account_number'] = accountNumber;
-    json['account_holder_name'] = accountHolderName;
-    json['payment_qr_path'] = paymentQrPath;
-    if (rejectionReason != null) {
-      json['rejection_reason'] = rejectionReason;
+    json['status'] = status;
+    if (adminNotes != null) {
+      json['admin_notes'] = adminNotes;
     }
     if (reviewedBy != null) {
       json['reviewed_by'] = reviewedBy;
@@ -150,8 +112,9 @@ class PharmacistApplicationsModel {
     if (reviewedAt != null) {
       json['reviewed_at'] = reviewedAt?.toIso8601String();
     }
-    json['created_at'] = createdAt.toIso8601String();
-    json['updated_at'] = updatedAt.toIso8601String();
+    if (createdAt != null) {
+      json['created_at'] = createdAt?.toIso8601String();
+    }
     return json;
   }
 
@@ -160,35 +123,25 @@ class PharmacistApplicationsModel {
   }) {
     final json = <String, dynamic>{};
     json['user_id'] = userId;
-    json['status'] = status;
-    json['licence_number'] = licenceNumber;
-    if (includeNulls || licenceIssuer != null) {
-      json['licence_issuer'] = licenceIssuer;
-    }
-    if (includeNulls || licenceYear != null) {
-      json['licence_year'] = licenceYear;
-    }
-    json['specialties'] = specialties;
-    if (includeNulls || workplace != null) {
-      json['workplace'] = workplace;
+    if (includeNulls || specialty != null) {
+      json['specialty'] = specialty;
     }
     if (includeNulls || yearsExperience != null) {
       json['years_experience'] = yearsExperience;
     }
-    json['id_document_paths'] = idDocumentPaths;
-    json['portrait_path'] = portraitPath;
-    json['extra_certificate_paths'] = extraCertificatePaths;
-    if (includeNulls || termsVersion != null) {
-      json['terms_version'] = termsVersion;
+    json['license_path'] = licensePath;
+    if (includeNulls || diplomaPath != null) {
+      json['diploma_path'] = diplomaPath;
     }
-    if (includeNulls || termsAcceptedAt != null) {
-      json['terms_accepted_at'] = termsAcceptedAt?.toIso8601String();
+    json['bank_name'] = bankName;
+    json['bank_account_number'] = bankAccountNumber;
+    json['bank_account_name'] = bankAccountName;
+    if (includeNulls || payoutQrPath != null) {
+      json['payout_qr_path'] = payoutQrPath;
     }
-    json['account_number'] = accountNumber;
-    json['account_holder_name'] = accountHolderName;
-    json['payment_qr_path'] = paymentQrPath;
-    if (includeNulls || rejectionReason != null) {
-      json['rejection_reason'] = rejectionReason;
+    json['status'] = status;
+    if (includeNulls || adminNotes != null) {
+      json['admin_notes'] = adminNotes;
     }
     if (includeNulls || reviewedBy != null) {
       json['reviewed_by'] = reviewedBy;
@@ -196,58 +149,45 @@ class PharmacistApplicationsModel {
     if (includeNulls || reviewedAt != null) {
       json['reviewed_at'] = reviewedAt?.toIso8601String();
     }
-    json['created_at'] = createdAt.toIso8601String();
-    json['updated_at'] = updatedAt.toIso8601String();
+    if (includeNulls || createdAt != null) {
+      json['created_at'] = createdAt?.toIso8601String();
+    }
     return json;
   }
 
   PharmacistApplicationsModel copyWith({
     Object? id = _unset,
     Object? userId = _unset,
-    Object? status = _unset,
-    Object? licenceNumber = _unset,
-    Object? licenceIssuer = _unset,
-    Object? licenceYear = _unset,
-    Object? specialties = _unset,
-    Object? workplace = _unset,
+    Object? specialty = _unset,
     Object? yearsExperience = _unset,
-    Object? idDocumentPaths = _unset,
-    Object? portraitPath = _unset,
-    Object? extraCertificatePaths = _unset,
-    Object? termsVersion = _unset,
-    Object? termsAcceptedAt = _unset,
-    Object? accountNumber = _unset,
-    Object? accountHolderName = _unset,
-    Object? paymentQrPath = _unset,
-    Object? rejectionReason = _unset,
+    Object? licensePath = _unset,
+    Object? diplomaPath = _unset,
+    Object? bankName = _unset,
+    Object? bankAccountNumber = _unset,
+    Object? bankAccountName = _unset,
+    Object? payoutQrPath = _unset,
+    Object? status = _unset,
+    Object? adminNotes = _unset,
     Object? reviewedBy = _unset,
     Object? reviewedAt = _unset,
     Object? createdAt = _unset,
-    Object? updatedAt = _unset,
   }) {
     return PharmacistApplicationsModel(
       id: id == _unset ? this.id : id as String,
       userId: userId == _unset ? this.userId : userId as String,
-      status: status == _unset ? this.status : status as String,
-      licenceNumber: licenceNumber == _unset ? this.licenceNumber : licenceNumber as String,
-      licenceIssuer: licenceIssuer == _unset ? this.licenceIssuer : licenceIssuer as String?,
-      licenceYear: licenceYear == _unset ? this.licenceYear : licenceYear as int?,
-      specialties: specialties == _unset ? this.specialties : specialties as dynamic,
-      workplace: workplace == _unset ? this.workplace : workplace as String?,
+      specialty: specialty == _unset ? this.specialty : specialty as String?,
       yearsExperience: yearsExperience == _unset ? this.yearsExperience : yearsExperience as int?,
-      idDocumentPaths: idDocumentPaths == _unset ? this.idDocumentPaths : idDocumentPaths as dynamic,
-      portraitPath: portraitPath == _unset ? this.portraitPath : portraitPath as String,
-      extraCertificatePaths: extraCertificatePaths == _unset ? this.extraCertificatePaths : extraCertificatePaths as dynamic,
-      termsVersion: termsVersion == _unset ? this.termsVersion : termsVersion as String?,
-      termsAcceptedAt: termsAcceptedAt == _unset ? this.termsAcceptedAt : termsAcceptedAt as DateTime?,
-      accountNumber: accountNumber == _unset ? this.accountNumber : accountNumber as String,
-      accountHolderName: accountHolderName == _unset ? this.accountHolderName : accountHolderName as String,
-      paymentQrPath: paymentQrPath == _unset ? this.paymentQrPath : paymentQrPath as String,
-      rejectionReason: rejectionReason == _unset ? this.rejectionReason : rejectionReason as String?,
+      licensePath: licensePath == _unset ? this.licensePath : licensePath as String,
+      diplomaPath: diplomaPath == _unset ? this.diplomaPath : diplomaPath as String?,
+      bankName: bankName == _unset ? this.bankName : bankName as String,
+      bankAccountNumber: bankAccountNumber == _unset ? this.bankAccountNumber : bankAccountNumber as String,
+      bankAccountName: bankAccountName == _unset ? this.bankAccountName : bankAccountName as String,
+      payoutQrPath: payoutQrPath == _unset ? this.payoutQrPath : payoutQrPath as String?,
+      status: status == _unset ? this.status : status as String,
+      adminNotes: adminNotes == _unset ? this.adminNotes : adminNotes as String?,
       reviewedBy: reviewedBy == _unset ? this.reviewedBy : reviewedBy as String?,
       reviewedAt: reviewedAt == _unset ? this.reviewedAt : reviewedAt as DateTime?,
-      createdAt: createdAt == _unset ? this.createdAt : createdAt as DateTime,
-      updatedAt: updatedAt == _unset ? this.updatedAt : updatedAt as DateTime,
+      createdAt: createdAt == _unset ? this.createdAt : createdAt as DateTime?,
     );
   }
 

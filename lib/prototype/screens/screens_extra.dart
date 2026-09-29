@@ -2,7 +2,14 @@
 // ponytail: một file cho các UC còn thiếu; tách theo nhóm khi file này quá 600 dòng.
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../design.dart';
+import '../../features/auth/auth_service.dart' show authErrorText;
+import '../../features/profile/profile_service.dart' show profileLive, initials;
+import '../../features/family/family_service.dart';
+import '../../data/models/users_model.dart';
+import '../../data/models/family_invites_model.dart';
+import '../../data/models/family_relationships_model.dart';
 
 // 40 · Chỉ số sức khỏe (Track Vitals · UC-30).
 class S40 extends StatefulWidget {
@@ -432,7 +439,6 @@ class _S51State extends State<S51> {
 }
 
 // 52 · Nhóm gia đình (UC-19 tạo, 21/22 mời & thu hồi, 23 tham gia, 24 rời, 25 giải tán).
-// Chủ nhóm nhiều nhóm (BR-16) · thành viên đúng một nhóm (BR-17) · nhóm đầu tiên miễn phí (BR-22).
 class S52 extends StatefulWidget {
   const S52({super.key});
   @override
@@ -442,121 +448,284 @@ class S52 extends StatefulWidget {
 class _S52State extends State<S52> {
   int role = 0; // 0 = chủ nhóm, 1 = thành viên
   bool confirmDanger = false;
+  Future<dynamic>? _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  void _load() {
+    if (!profileLive) return;
+    _future = Future.wait([
+      loadMyFamily(),
+      loadJoinedGroup(),
+      getActiveInvite(),
+      hasHostedGroup(),
+    ]);
+  }
 
   @override
   Widget build(BuildContext context) {
+    if (!profileLive) return _renderMock(context);
+
+    return FutureBuilder(
+      future: _future,
+      builder: (context, snap) {
+        if (snap.connectionState != ConnectionState.done) {
+          return const Screen(masthead: Masthead(kicker: 'NHÓM', title: 'Nhóm gia đình', back: true), body: Center(child: CircularProgressIndicator()));
+        }
+        if (snap.hasError) return Screen(masthead: const Masthead(kicker: 'NHÓM', title: 'Lỗi', back: true), body: Center(child: Text(authErrorText(snap.error!))));
+
+        final data = snap.data as List;
+        final hosted = data[0] as List<(FamilyRelationshipsModel, UsersModel)>;
+        final joined = data[1] as Map<String, dynamic>?;
+        final invite = data[2] as FamilyInvitesModel?;
+        final hasGroup = data[3] as bool;
+        
+        // ponytail: If not a host of any group and no invite exists, they can't manage a hosted group.
+        // We render what they have.
+        final host = role == 0;
+
+        return Screen(
+          masthead: Masthead(kicker: 'NHÓM · UC-19…25', title: 'Nhóm gia đình', back: true, onBack: () => goRoot(context, 's11')),
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Segmented(const ['Nhóm tôi làm chủ', 'Nhóm tôi tham gia'],
+                  selected: role,
+                  onTap: (i) => setState(() { role = i; confirmDanger = false; })),
+              if (host) ...[
+                const SectionLabel('NHÓM BẠN LÀM CHỦ · UC-19'),
+                const InkRule(bottom: 4),
+                if (!hasGroup) ...[
+                  Text('Hiện tại bạn chưa phải là chủ nhóm của gia đình nào.', style: serif(14, color: T.n700)),
+                  const SizedBox(height: 16),
+                  PrimaryButton('Tạo nhóm mới', onTap: () => go(context, 's12')),
+                ] else ...[
+                  _group('Gia đình của tôi', 'Tạo gần đây · ${hosted.length + 1} người', 'Đang hoạt động', T.green, T.greenTint),
+                  const SizedBox(height: 14),
+                  Panel(
+                    bg: T.greenTint, border: T.green,
+                    child: Text('Nhóm tạo đầu tiên luôn dùng được theo hạn mức Miễn phí (5 người).', style: serif(12.5, color: T.n800, height: 1.45)),
+                  ),
+                  const SizedBox(height: 14),
+                  if (invite != null && invite.status == 'pending') ...[
+                    const SectionLabel('LỜI MỜI ĐANG MỞ · UC-22'),
+                    const InkRule(bottom: 4),
+                    HairlineRow(
+                      leading: const PhosphorIcon(PhosphorIconsDuotone.link, size: 22, color: T.green),
+                      title: 'Mã QR / Liên kết mời',
+                      subtitle: 'Mã: ${invite.token} · Hết hạn: ${invite.expiresAt.toString().substring(0, 16)}',
+                      trailing: GestureDetector(
+                        onTap: () async {
+                          await revokeInvite(invite.id);
+                          setState(() => _load());
+                        },
+                        child: Text('Thu hồi', style: serif(13, color: T.red, decoration: TextDecoration.underline)),
+                      ),
+                    ),
+                  ],
+                  // --- Yêu cầu rời nhóm: chủ nhóm duyệt/từ chối tại đây (chuyển từ S11) ---
+                  if (hosted.any((m) => m.$1.leaveRequested == true)) ...[
+                    const SectionLabel('YÊU CẦU RỜI NHÓM', color: Color(0xFFE65100)),
+                    const InkRule(bottom: 4, color: Color(0xFFE65100)),
+                    for (final m in hosted.where((m) => m.$1.leaveRequested == true))
+                      HairlineRow(
+                        leading: Avatar(initials(m.$2.fullName)),
+                        title: m.$2.fullName,
+                        subtitle: '${m.$1.relationship ?? 'Thành viên'} · Xin rời nhóm',
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              icon: const PhosphorIcon(PhosphorIconsDuotone.check, color: T.green, size: 22),
+                              tooltip: 'Chấp nhận',
+                              onPressed: () async {
+                                final confirm = await showDialog<bool>(
+                                  context: context,
+                                  builder: (c) => AlertDialog(
+                                    title: Text('Chấp nhận rời nhóm', style: serif(18, weight: FontWeight.w700)),
+                                    content: Text('Xác nhận cho ${m.$2.fullName} rời khỏi nhóm gia đình?', style: serif(15)),
+                                    actions: [
+                                      TextButton(onPressed: () => Navigator.pop(c, false), child: Text('Hủy', style: serif(15, color: T.n600))),
+                                      TextButton(onPressed: () => Navigator.pop(c, true), child: Text('Chấp nhận', style: serif(15, color: T.green, weight: FontWeight.w700))),
+                                    ],
+                                  ),
+                                );
+                                if (confirm != true) return;
+                                await removeFamilyMember(m.$1.id);
+                                if (context.mounted) setState(() => _load());
+                              },
+                            ),
+                            IconButton(
+                              icon: const PhosphorIcon(PhosphorIconsDuotone.x, color: T.red, size: 22),
+                              tooltip: 'Từ chối',
+                              onPressed: () async {
+                                final confirm = await showDialog<bool>(
+                                  context: context,
+                                  builder: (c) => AlertDialog(
+                                    title: Text('Từ chối yêu cầu', style: serif(18, weight: FontWeight.w700)),
+                                    content: Text('Từ chối yêu cầu rời nhóm của ${m.$2.fullName}?', style: serif(15)),
+                                    actions: [
+                                      TextButton(onPressed: () => Navigator.pop(c, false), child: Text('Hủy', style: serif(15, color: T.n600))),
+                                      TextButton(onPressed: () => Navigator.pop(c, true), child: Text('Từ chối', style: serif(15, color: T.red, weight: FontWeight.w700))),
+                                    ],
+                                  ),
+                                );
+                                if (confirm != true) return;
+                                await rejectLeaveRequest(m.$1.id);
+                                if (context.mounted) setState(() => _load());
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: 14),
+                  ],
+                  // --- Quản lý thành viên: xóa với dialog xác nhận ---
+                  if (hosted.where((m) => m.$1.leaveRequested != true).isNotEmpty) ...[
+                    const SectionLabel('THÀNH VIÊN'),
+                    const InkRule(bottom: 4),
+                    for (final m in hosted.where((m) => m.$1.leaveRequested != true))
+                      HairlineRow(
+                        leading: Avatar(initials(m.$2.fullName)),
+                        title: m.$2.fullName,
+                        subtitle: m.$1.relationship ?? 'Thành viên',
+                        trailing: IconButton(
+                          icon: const PhosphorIcon(PhosphorIconsDuotone.trash, color: T.red, size: 20),
+                          tooltip: 'Xóa thành viên',
+                          onPressed: () async {
+                            final confirm = await showDialog<bool>(
+                              context: context,
+                              builder: (c) => AlertDialog(
+                                title: Text('Xác nhận xóa', style: serif(18, weight: FontWeight.w700)),
+                                content: Text('Bạn có chắc chắn muốn xóa ${m.$2.fullName} khỏi nhóm gia đình?', style: serif(15)),
+                                actions: [
+                                  TextButton(onPressed: () => Navigator.pop(c, false), child: Text('Hủy', style: serif(15, color: T.n600))),
+                                  TextButton(onPressed: () => Navigator.pop(c, true), child: Text('Xóa', style: serif(15, color: T.red, weight: FontWeight.w700))),
+                                ],
+                              ),
+                            );
+                            if (confirm != true) return;
+                            try {
+                              await removeFamilyMember(m.$1.id);
+                              if (context.mounted) setState(() => _load());
+                            } catch (e) {
+                              if (context.mounted) {
+                                toast(authErrorText(e), error: true);
+                              }
+                            }
+                          },
+                        ),
+                      ),
+                    const SizedBox(height: 14),
+                  ],
+                  const SectionLabel('VÙNG NGUY HIỂM · UC-25', color: T.red),
+                  const InkRule(bottom: 12, color: T.red),
+                  Panel(
+                    bg: T.redTint, border: T.red,
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('Giải tán nhóm sẽ gỡ toàn bộ thành viên. Dữ liệu thuốc của từng người vẫn nằm trong tài khoản của họ.', style: serif(12.5, color: T.redDeep, height: 1.45)),
+                      const SizedBox(height: 12),
+                      GestureDetector(
+                        onTap: () => setState(() => confirmDanger = !confirmDanger),
+                        behavior: HitTestBehavior.opaque,
+                        child: Row(children: [
+                          PhosphorIcon(confirmDanger ? PhosphorIconsDuotone.checkSquare : PhosphorIconsDuotone.square, size: 20, color: T.red),
+                          const SizedBox(width: 9),
+                          Expanded(child: Text('Tôi hiểu và muốn giải tán nhóm', style: serif(13, color: T.redDeep))),
+                        ]),
+                      ),
+                    ]),
+                  ),
+                  const SizedBox(height: 14),
+                  SecondaryButton('Giải tán nhóm',
+                      border: confirmDanger ? T.red : T.n400,
+                      text: confirmDanger ? T.red : T.n500,
+                      onTap: confirmDanger ? () async {
+                        await Supabase.instance.client.rpc('disband_family_group');
+                        if (context.mounted) goRoot(context, 's11');
+                      } : null),
+                ],
+              ] else ...[
+                const SectionLabel('NHÓM BẠN ĐANG THAM GIA'),
+                const InkRule(bottom: 4),
+                if (joined != null) ...[
+                  _group('Nhà ${(joined['caregiver'] as UsersModel).fullName}', 'Chủ nhóm: ${(joined['caregiver'] as UsersModel).fullName}', 'Thành viên', T.green, T.greenTint),
+                  const SizedBox(height: 14),
+                  Panel(
+                    bg: T.greenTint, border: T.green,
+                    child: Text('Bạn chỉ có thể là thành viên của đúng một nhóm. Muốn tham gia nhóm khác, hãy rời nhóm hiện tại trước.', style: serif(12.5, color: T.n800, height: 1.45)),
+                  ),
+                  const SectionLabel('RỜI NHÓM · UC-24', color: T.red),
+                  const InkRule(bottom: 12, color: T.red),
+                  Panel(
+                    bg: T.redTint, border: T.red,
+                    child: Text('Gửi yêu cầu rời nhóm. Chủ nhóm sẽ duyệt và bạn sẽ mất quyền xem lịch thuốc sau đó.', style: serif(12.5, color: T.redDeep, height: 1.45)),
+                  ),
+                  const SizedBox(height: 14),
+                  Builder(builder: (context) {
+                    final currentUserId = Supabase.instance.client.auth.currentUser?.id;
+                    final membersList = joined['members'] as List<(FamilyRelationshipsModel, UsersModel)>;
+                    final myMembership = membersList.firstWhere((m) => m.$2.id == currentUserId);
+                    final isPending = myMembership.$1.leaveRequested == true; // fix nullable boolean
+
+                    return SecondaryButton(isPending ? 'Đang chờ duyệt rời nhóm...' : 'Gửi yêu cầu rời nhóm',
+                        border: isPending ? T.n400 : T.red, 
+                        text: isPending ? T.n500 : T.red, 
+                        onTap: isPending ? null : () async {
+                          try {
+                            await requestLeaveFamilyMember(myMembership.$1.id);
+                            setState(() => _load());
+                            if (context.mounted) {
+                              toast('Đã gửi yêu cầu rời nhóm.');
+                            }
+                          } catch (e) {
+                            if (context.mounted) {
+                              toast(authErrorText(e), error: true);
+                            }
+                          }
+                        });
+                  }),
+                ] else ...[
+                  Text('Bạn chưa tham gia nhóm nào.', style: serif(14, color: T.n700)),
+                  const SizedBox(height: 16),
+                  SecondaryButton('Tham gia bằng mã mời', onTap: () => go(context, 's99')),
+                ]
+              ],
+            ],
+          ),
+        );
+      }
+    );
+  }
+
+  Widget _renderMock(BuildContext context) {
+    // ponytail: keeping the static mock here for isolated prototype mode
     final host = role == 0;
     return Screen(
-      masthead: Masthead(
-          kicker: 'NHÓM · UC-19…25', title: 'Nhóm gia đình', back: true, onBack: () => goRoot(context, 's11')),
+      masthead: Masthead(kicker: 'NHÓM · UC-19…25', title: 'Nhóm gia đình', back: true, onBack: () => goRoot(context, 's11')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ponytail: một màn hình, hai vai — prototype không có auth thật để tự suy ra vai.
           Segmented(const ['Nhóm tôi làm chủ', 'Nhóm tôi tham gia'],
-              selected: role,
-              onTap: (i) => setState(() {
-                    role = i;
-                    confirmDanger = false;
-                  })),
+              selected: role, onTap: (i) => setState(() { role = i; confirmDanger = false; })),
           if (host) ...[
             const SectionLabel('NHÓM BẠN LÀM CHỦ · UC-19'),
             const InkRule(bottom: 4),
             _group('Gia đình bà Lan', 'Tạo 12/05/2026 · 4/7 người', 'Đang hoạt động', T.green, T.greenTint),
-            _group('Nhà Quận 3', 'Tạo 02/07/2026 · 6 người · giữ nguyên dữ liệu', 'Đóng băng', T.red, T.redTint),
+            _group('Nhà Quận 3', 'Tạo 02/07/2026 · 6 người', 'Đóng băng', T.red, T.redTint),
             const SizedBox(height: 14),
-            Panel(
-              bg: T.greenTint,
-              border: T.green,
-              child: Text('Nhóm tạo đầu tiên luôn dùng được theo hạn mức Miễn phí (5 người). Tạo và vận hành '
-                  'thêm nhóm cần gói Gia đình hoặc Gold Health đang hoạt động.',
-                  style: serif(12.5, color: T.n800, height: 1.45)),
-            ),
-            const SizedBox(height: 14),
-            PrimaryButton('Tạo nhóm mới', onTap: () => go(context, 's12')),
-            const SectionLabel('LỜI MỜI ĐANG MỞ · UC-22'),
-            const InkRule(bottom: 4),
-            HairlineRow(
-              leading: PhosphorIcon(PhosphorIconsDuotone.qrCode, size: 22, color: T.green),
-              title: 'Mã QR · Gia đình bà Lan',
-              subtitle: 'Hết hạn sau 23:14 · chưa ai quét',
-              trailing: GestureDetector(
-                onTap: () => go(context, 's11'),
-                child: Text('Thu hồi', style: serif(13, color: T.red, decoration: TextDecoration.underline)),
-              ),
-            ),
-            HairlineRow(
-              leading: PhosphorIcon(PhosphorIconsDuotone.link, size: 22, color: T.green),
-              title: 'Liên kết · Gia đình bà Lan',
-              subtitle: 'Gửi 02/08 · Phạm Thảo chưa mở',
-              trailing: GestureDetector(
-                onTap: () => go(context, 's11'),
-                child: Text('Thu hồi', style: serif(13, color: T.red, decoration: TextDecoration.underline)),
-              ),
-            ),
-            const SectionLabel('VÙNG NGUY HIỂM · UC-25', color: T.red),
-            const InkRule(bottom: 12, color: T.red),
-            Panel(
-              bg: T.redTint,
-              border: T.red,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Giải tán "Gia đình bà Lan" sẽ gỡ toàn bộ vai trò trong nhóm. Dữ liệu thuốc của từng '
-                    'người vẫn nằm trong tài khoản của họ. Nếu đây là nhóm miễn phí đầu tiên, nhóm cũ nhất '
-                    'còn lại sẽ trở thành nhóm miễn phí.',
-                    style: serif(12.5, color: T.redDeep, height: 1.45)),
-                const SizedBox(height: 12),
-                GestureDetector(
-                  onTap: () => setState(() => confirmDanger = !confirmDanger),
-                  behavior: HitTestBehavior.opaque,
-                  child: Row(children: [
-                    PhosphorIcon(confirmDanger ? PhosphorIconsDuotone.checkSquare : PhosphorIconsDuotone.square,
-                        size: 20, color: T.red),
-                    const SizedBox(width: 9),
-                    Expanded(child: Text('Tôi hiểu và muốn giải tán nhóm', style: serif(13, color: T.redDeep))),
-                  ]),
-                ),
-              ]),
-            ),
-            const SizedBox(height: 14),
-            SecondaryButton('Giải tán nhóm',
-                border: confirmDanger ? T.red : T.n400,
-                text: confirmDanger ? T.red : T.n500,
-                onTap: confirmDanger ? () => goRoot(context, 's11') : null),
+            SecondaryButton('Giải tán nhóm', border: confirmDanger ? T.red : T.n400, text: confirmDanger ? T.red : T.n500, onTap: null),
           ] else ...[
             const SectionLabel('NHÓM BẠN ĐANG THAM GIA'),
             const InkRule(bottom: 4),
-            _group('Nhà anh Hùng', 'Chủ nhóm: Trần Văn Hùng · tham gia 14/06/2026', 'Thành viên', T.green,
-                T.greenTint),
-            const SizedBox(height: 14),
-            Panel(
-              bg: T.greenTint,
-              border: T.green,
-              child: Text('Bạn chỉ có thể là thành viên của đúng một nhóm. Muốn tham gia nhóm khác, hãy rời '
-                  'nhóm hiện tại trước. Việc này không ảnh hưởng đến các nhóm bạn làm chủ.',
-                  style: serif(12.5, color: T.n800, height: 1.45)),
-            ),
-            const SectionLabel('THAM GIA NHÓM KHÁC · UC-23'),
-            const InkRule(bottom: 12),
-            const UnderlineField('Liên kết hoặc mã mời', 'drfamilyoi.vn/join/…', focused: true),
-            const SizedBox(height: 16),
-            SecondaryButton('Quét mã QR mời', onTap: () => go(context, 's12')),
-            const SizedBox(height: 12),
-            SecondaryButton('Tham gia — cần rời nhóm hiện tại trước', border: T.n400, text: T.n500),
-            const SectionLabel('RỜI NHÓM · UC-24', color: T.red),
-            const InkRule(bottom: 12, color: T.red),
-            Panel(
-              bg: T.redTint,
-              border: T.red,
-              child: Text('Chủ nhóm sẽ nhận thông báo và mất quyền xem lịch thuốc của bạn ngay lập tức. '
-                  'Bạn rời được cả khi nhóm đang đóng băng hoặc tài khoản bạn đang bị khoá vì vượt hạn mức.',
-                  style: serif(12.5, color: T.redDeep, height: 1.45)),
-            ),
-            const SizedBox(height: 14),
-            SecondaryButton('Rời nhóm Nhà anh Hùng',
-                border: T.red, text: T.red, onTap: () => goRoot(context, 's11')),
+            _group('Nhà anh Hùng', 'Chủ nhóm: Trần Văn Hùng', 'Thành viên', T.green, T.greenTint),
           ],
-        ],
-      ),
+        ]
+      )
     );
   }
 

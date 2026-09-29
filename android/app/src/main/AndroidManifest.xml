@@ -4,6 +4,8 @@
          appears. flutter_local_notifications' permission request at runtime
          is what actually triggers the prompt; this just makes it grantable. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- <uses-permission android:name="android.permission.VIBRATE"/> -->
     <application
         android:label="DrFamilyOi"
         android:name="${applicationName}"

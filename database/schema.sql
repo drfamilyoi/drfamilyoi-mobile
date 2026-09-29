@@ -24,6 +24,7 @@ CREATE TABLE public.family_relationships (
   relationship character varying,
   can_edit boolean DEFAULT false,
   created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
+  leave_requested boolean DEFAULT false,
   CONSTRAINT family_relationships_pkey PRIMARY KEY (id),
   CONSTRAINT family_relationships_caregiver_id_fkey FOREIGN KEY (caregiver_id) REFERENCES public.users(id),
   CONSTRAINT family_relationships_patient_id_fkey FOREIGN KEY (patient_id) REFERENCES public.users(id)
@@ -67,7 +68,7 @@ CREATE TABLE public.commercial_drugs (
   so_dang_ky character varying,
   so_dang_ky_cu character varying,
   so_quyet_dinh character varying,
-  ngay_cap_so_dang_ky character varying,
+  ngay_cap_so_dang_ky timestamp with time zone,
   cong_ty_dang_ky character varying,
   nuoc_dang_ky character varying,
   cong_ty_san_xuat character varying,
@@ -82,9 +83,9 @@ CREATE TABLE public.commercial_drugs (
   is_duoc_phep boolean DEFAULT false,
   is_het_han boolean DEFAULT false,
   ma_so_ho_so_gia_han character varying,
-  ngay_gia_han_so_dang_ky character varying,
-  ngay_het_han_so_dang_ky character varying,
-  ngay_tiep_nhan_hs_gia_han character varying,
+  ngay_gia_han_so_dang_ky timestamp with time zone,
+  ngay_het_han_so_dang_ky timestamp with time zone,
+  ngay_tiep_nhan_hs_gia_han timestamp with time zone,
   CONSTRAINT commercial_drugs_pkey PRIMARY KEY (id),
   CONSTRAINT commercial_drugs_monograph_id_fkey FOREIGN KEY (monograph_id) REFERENCES public.clinical_monographs(id)
 );
@@ -263,4 +264,15 @@ CREATE TABLE public.pharmacist_applications (
   CONSTRAINT pharmacist_applications_pkey PRIMARY KEY (id),
   CONSTRAINT pharmacist_applications_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id),
   CONSTRAINT pharmacist_applications_reviewed_by_fkey FOREIGN KEY (reviewed_by) REFERENCES public.users(id)
+);
+
+CREATE TABLE public.family_invites (
+  id uuid NOT NULL DEFAULT uuid_generate_v4(),
+  caregiver_id uuid NOT NULL,
+  token character varying NOT NULL UNIQUE,
+  status character varying DEFAULT 'pending'::character varying,
+  expires_at timestamp with time zone NOT NULL,
+  created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT family_invites_pkey PRIMARY KEY (id),
+  CONSTRAINT family_invites_caregiver_id_fkey FOREIGN KEY (caregiver_id) REFERENCES public.users(id)
 );
