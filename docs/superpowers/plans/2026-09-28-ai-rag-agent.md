@@ -4,7 +4,7 @@
 
 **Goal:** `POST /ai/chat` luôn tra cơ sở dữ liệu thuốc (`commercial_drugs`, `clinical_monographs`) trước khi trả lời, và code — không phải prompt — bảo đảm điều đó.
 
-**Architecture:** Hai nửa harness trong gói `ai` của Spring Boot. `AgentLoop` điều khiển model: tối đa 3 lần gọi Gemini, `mode ANY` nên model chỉ được gọi hàm, lần 1 chỉ được `find_drugs`, lần 3 chỉ được `answer`. `Verifier` không tin model: trích nguồn, tên chưa đối chiếu, đối chiếu dị ứng / tương tác và mức rủi ro cuối cùng đều tính từ những gì đã tra. Việc tra là RPC `find_drugs` (migration 022) gọi qua PostgREST bằng JWT người dùng — RLS vẫn quyết định, không có `service_role` trong đường chat.
+**Architecture:** Hai nửa harness trong gói `ai` của Spring Boot. `AgentLoop` điều khiển model: tối đa 3 lần gọi Gemini, `mode ANY` nên model chỉ được gọi hàm, lần 1 chỉ được `find_drugs`, lần 3 chỉ được `answer`. `Verifier` không tin model: trích nguồn, tên chưa đối chiếu, đối chiếu dị ứng / tương tác và mức rủi ro cuối cùng đều tính từ những gì đã tra. Việc tra là RPC `find_drugs` (migration 025) gọi qua PostgREST bằng JWT người dùng — RLS vẫn quyết định, không có `service_role` trong đường chat.
 
 **Tech Stack:** Spring Boot 4.0.7 / Java 21, Jackson 3 (`tools.jackson`), Gemini REST `generateContent` (function calling), Supabase Postgres + PostgREST (`pg_trgm`, `unaccent`), JUnit 5.
 
@@ -16,7 +16,7 @@
 
 **Đã kiểm chứng ngày 28/09/2026** — kế hoạch này chép đúng code đã chạy:
 
-- SQL 022 chạy trên PGlite (Postgres chạy bằng WASM) với dữ liệu mẫu kiểu Supabase: chạy lại được, RLS trước/sau đúng, `anon` bị từ chối, index trigram được dùng, mọi ca khớp tên đều đúng (gõ sai, biệt dược → hoạt chất, không dấu, Amlodipin ≠ Amiodaron). Công cụ kiểm ở **Phụ lục A** — chỉ cần khi sửa SQL.
+- SQL 025 chạy trên PGlite (Postgres chạy bằng WASM) với dữ liệu mẫu kiểu Supabase: chạy lại được, RLS trước/sau đúng, `anon` bị từ chối, index trigram được dùng, mọi ca khớp tên đều đúng (gõ sai, biệt dược → hoạt chất, không dấu, Amlodipin ≠ Amiodaron). Công cụ kiểm ở **Phụ lục A** — chỉ cần khi sửa SQL.
 - Code Java build và test xanh trên clone `dev` của BE (commit `fb61cec`), theo đúng thứ tự task dưới đây — mỗi task tự compile được.
 - **Chưa** chạy được: eval với Gemini thật (cần key, Task 7) và curl trên Render (Task 12).
 
@@ -24,7 +24,7 @@
 
 | Repo | Thư mục | Nhánh từ | Việc |
 |---|---|---|---|
-| mobile (`drfamilyoi-mobile`, remote `mobile`) | `D:\Claudecode-android\drfamilyoi-merge-pharmacist` (đang ở `feat/ai-rag-agent`, đã có spec) | `mobile/dev` | migration 022, docs |
+| mobile (`drfamilyoi-mobile`, remote `mobile`) | `D:\Claudecode-android\drfamilyoi-merge-pharmacist` (đang ở `feat/ai-rag-agent`, đã có spec) | `mobile/dev` | migration 025, docs |
 | BE (`drfamilyoi/drfamilyoi-backend`, remote `origin`) | `D:\Claudecode-android\drfamilyoi-backend-java` (clone mới ở Task 2) | `origin/dev` | agent |
 
 `D:\Claudecode-android\drfamilyoi-backend` là repo **Node đã bỏ** — đừng làm ở đó.
@@ -60,18 +60,18 @@
 
 | File | | |
 |---|---|---|
-| `migrations/022_ai_drug_lookup.sql` | mới | Policy đọc, `pg_trgm`/`unaccent`, `find_drugs`, `monograph_names` |
-| `CLAUDE.md` | sửa | Dòng 022, URL BE Spring Boot |
-| `docs/backend-boundary.md` | sửa | Hai bảng tra cứu → 022; mô tả `/ai/chat` |
+| `migrations/025_ai_drug_lookup.sql` | mới | Policy đọc, `pg_trgm`/`unaccent`, `find_drugs`, `monograph_names` |
+| `CLAUDE.md` | sửa | Dòng 025, URL BE Spring Boot |
+| `docs/backend-boundary.md` | sửa | Hai bảng tra cứu → 025; mô tả `/ai/chat` |
 
 ---
 
 ## Phần A — Supabase (repo mobile)
 
-### Task 1: Migration 022
+### Task 1: Migration 025
 
 **Files:**
-- Create: `migrations/022_ai_drug_lookup.sql`
+- Create: `migrations/025_ai_drug_lookup.sql`
 
 - [ ] **Step 1: Kiểm tra đang đứng đúng nhánh**
 
@@ -80,10 +80,10 @@ Expected: `feat/ai-rag-agent`; hai commit trên cùng là plan này (`docs: plan
 
 - [ ] **Step 2: Tạo file migration**
 
-`migrations/022_ai_drug_lookup.sql`:
+`migrations/025_ai_drug_lookup.sql`:
 
 ```sql
--- 022 · Tra thuốc cho trợ lý AI (S28): find_drugs(), monograph_names().
+-- 025 · Tra thuốc cho trợ lý AI (S28): find_drugs(), monograph_names().
 --
 -- VÌ SAO CẦN
 -- POST /ai/chat (Spring Boot) phải tra dữ liệu thuốc trước khi trả lời. BE không
@@ -277,9 +277,9 @@ commit;
 - [ ] **Step 3: Commit**
 
 ```bash
-git add migrations/022_ai_drug_lookup.sql
+git add migrations/025_ai_drug_lookup.sql
 git commit -F - <<'EOF'
-feat(db): 022 — find_drugs() cho trợ lý AI tra thuốc (S28)
+feat(db): 025 — find_drugs() cho trợ lý AI tra thuốc (S28)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 EOF
@@ -1285,7 +1285,7 @@ import java.util.Set;
  *
  * Why it is on the server: the LLM provider key is metered money and cannot
  * ship in an APK. That is the whole justification. Every read below — profile,
- * current meds, the drug lookups (migration 022) — goes through the caller's
+ * current meds, the drug lookups (migration 025) — goes through the caller's
  * own token, so RLS still decides what this endpoint can see.
  *
  * Stateless: the client sends the transcript. There is no table for AI chats.
@@ -1419,7 +1419,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * The assistant (S28). Needs GEMINI_API_KEY — without it this answers 503 and the
- * rest of the service still works — and migration 022's find_drugs in Supabase.
+ * rest of the service still works — and migration 025's find_drugs in Supabase.
  */
 @RestController
 public class AiController {
@@ -1488,7 +1488,7 @@ git commit -F - <<'EOF'
 feat(ai): /ai/chat runs the harness — lookup under the user's token, verified reply
 
 Answers {reply, risk, citations, unverified, actions, trace}. Needs migration
-022 (find_drugs, monograph_names) in the Flutter repo.
+025 (find_drugs, monograph_names) in the Flutter repo.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 EOF
@@ -1875,7 +1875,7 @@ Thay:
 bằng:
 
 ```
-| `POST /ai/chat` | bearer | S28. A small agent: Gemini function calling with a forced `find_drugs` lookup (migration 022 in the Flutter repo) under the caller's own token, the answer checked by `Verifier`. Answers `{reply, risk, citations, unverified, actions, trace}`. Stateless; the client sends the transcript. Capped at 30/user/hour in memory. |
+| `POST /ai/chat` | bearer | S28. A small agent: Gemini function calling with a forced `find_drugs` lookup (migration 025 in the Flutter repo) under the caller's own token, the answer checked by `Verifier`. Answers `{reply, risk, citations, unverified, actions, trace}`. Stateless; the client sends the transcript. Capped at 30/user/hour in memory. |
 ```
 
 - [ ] **Step 2: README — cách chạy eval**
@@ -1923,7 +1923,7 @@ bằng:
 ```
 Ran on the live project: 001–004, 006–013, 015–020. Not run: 005 (draft
 policies, unreviewed), 014 (on purpose, see below), 021 (Zalo ZNS tokens),
-022 (the assistant's `find_drugs` — **must run before `/ai/chat` deploys**).
+025 (the assistant's `find_drugs` — **must run before `/ai/chat` deploys**).
 ```
 
 - [ ] **Step 5: CLAUDE.md — mục trợ lý**
@@ -1940,12 +1940,12 @@ not trust the model: citations, unverified names, the allergy / interaction net
 and the final risk come from what was actually looked up. Design:
 `docs/superpowers/specs/2026-09-28-ai-rag-agent-design.md` in the Flutter repo.
 
-- Needs migration 022 (`find_drugs`, `monograph_names`) on the live project;
+- Needs migration 025 (`find_drugs`, `monograph_names`) on the live project;
   without it every question is a 502.
 - `./mvnw test -Pevals` runs 12 real-Gemini cases (billed, needs
   `GEMINI_API_KEY`). Change the prompt, run them again.
 - No `service_role` anywhere in the chat path. An empty lookup means check the
-  022 policies, not reach for `asAdmin()`.
+  025 policies, not reach for `asAdmin()`.
 
 ```
 
@@ -1954,7 +1954,7 @@ and the final risk come from what was actually looked up. Design:
 ```bash
 git add README.md CLAUDE.md
 git commit -F - <<'EOF'
-docs: /ai/chat is an agent now — harness, evals, and the 022 dependency
+docs: /ai/chat is an agent now — harness, evals, and the 025 dependency
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 EOF
@@ -1986,7 +1986,7 @@ bằng:
 ```
 - Ba bảng tra cứu (`daily_tips`, `commercial_drugs`, `clinical_monographs`) chỉ
   cần cho đọc công khai, không có gì tranh cãi — ai làm màn tra dược thư cứ chạy.
-  022 đã gồm block của hai bảng sau.
+  025 đã gồm block của hai bảng sau.
 ```
 
 - [ ] **Step 2: CLAUDE.md — URL BE (BE Node đã bỏ từ 28/09/2026)**
@@ -2012,7 +2012,7 @@ Thay:
 bằng:
 
 ```
-| `POST /ai/chat` | Trợ lý AI (S28) — giữ key Gemini; agent tra `find_drugs` (022) trước khi trả lời |
+| `POST /ai/chat` | Trợ lý AI (S28) — giữ key Gemini; agent tra `find_drugs` (025) trước khi trả lời |
 ```
 
 Thay:
@@ -2030,12 +2030,12 @@ Gọi kèm access token của user: `Authorization: Bearer <access_token>`. Repo
 đã bỏ từ 28/09/2026), `CLAUDE.md` trong đó ghi chi tiết.
 ```
 
-- [ ] **Step 3: CLAUDE.md — dòng 022 trong bảng migration**
+- [ ] **Step 3: CLAUDE.md — dòng 025 trong bảng migration**
 
 Ngay sau dòng bắt đầu bằng `| 021 |`, thêm:
 
 ```
-| 022 | **Chưa chạy.** Tra thuốc cho trợ lý AI: mở đọc `commercial_drugs` + `clinical_monographs` (block 6 của 005), `pg_trgm` + `unaccent`, RPC `find_drugs(names[])` và `monograph_names()` (security invoker, chỉ `authenticated`). **Chạy trước khi deploy BE có agent** — thiếu thì mọi câu hỏi AI trả 502 |
+| 025 | **Chưa chạy.** Tra thuốc cho trợ lý AI: mở đọc `commercial_drugs` + `clinical_monographs` (block 6 của 005), `pg_trgm` + `unaccent`, RPC `find_drugs(names[])` và `monograph_names()` (security invoker, chỉ `authenticated`). **Chạy trước khi deploy BE có agent** — thiếu thì mọi câu hỏi AI trả 502 |
 ```
 
 - [ ] **Step 4: backend-boundary.md**
@@ -2050,8 +2050,8 @@ Thay hai dòng:
 bằng:
 
 ```
-| `clinical_monographs` | select all | ingest | 022 |
-| `commercial_drugs` | select all | ingest | 022 |
+| `clinical_monographs` | select all | ingest | 025 |
+| `commercial_drugs` | select all | ingest | 025 |
 ```
 
 Thay:
@@ -2063,7 +2063,7 @@ Thay:
 bằng:
 
 ```
-- `POST /ai/chat` — LLM key; looks drugs up through `find_drugs` (022) with the
+- `POST /ai/chat` — LLM key; looks drugs up through `find_drugs` (025) with the
   user's JWT. Vectors over `medicine_knowledge_vectors` come later, if ever
 ```
 
@@ -2072,7 +2072,7 @@ bằng:
 ```bash
 git add CLAUDE.md docs/backend-boundary.md
 git commit -F - <<'EOF'
-docs: 022 và agent trợ lý AI; URL BE giờ là Spring Boot
+docs: 025 và agent trợ lý AI; URL BE giờ là Spring Boot
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 EOF
@@ -2082,9 +2082,9 @@ EOF
 
 ## Phần D — Đưa lên
 
-Thứ tự bắt buộc: **022 chạy trên Supabase → rồi mới merge BE** (Render tự deploy từ `dev`).
+Thứ tự bắt buộc: **025 chạy trên Supabase → rồi mới merge BE** (Render tự deploy từ `dev`).
 
-### Task 10: Chạy 022 trên Supabase
+### Task 10: Chạy 025 trên Supabase
 
 Người dùng chạy trong SQL editor — hoặc agent, nếu người dùng xác thực Supabase MCP (`mcp__plugin_supabase_supabase__authenticate`) và đồng ý. Chạy nguyên file: nó nằm trong một transaction.
 
@@ -2096,7 +2096,7 @@ select extname, extnamespace::regnamespace from pg_extension where extname in ('
 
 Không dòng nào, hoặc cột hai = `extensions` → chạy file nguyên văn. Có dòng ở `public` → làm theo ghi chú ở câu 0 cuối file trước.
 
-- [ ] **Step 2: Chạy `migrations/022_ai_drug_lookup.sql`**
+- [ ] **Step 2: Chạy `migrations/025_ai_drug_lookup.sql`**
 
 Expected: `Success. No rows returned`.
 
@@ -2106,12 +2106,12 @@ Expected đúng như ghi trong file. Câu 2 ra đúng thuốc là quan trọng n
 
 - [ ] **Step 4: Ghi lại là đã chạy**
 
-`CLAUDE.md` (mobile), trong dòng `| 022 |`: đổi `**Chưa chạy.**` thành `**Đã chạy <dd/mm/yyyy>.**`, rồi commit:
+`CLAUDE.md` (mobile), trong dòng `| 025 |`: đổi `**Chưa chạy.**` thành `**Đã chạy <dd/mm/yyyy>.**`, rồi commit:
 
 ```bash
 git add CLAUDE.md
 git commit -F - <<'EOF'
-docs: 022 đã chạy
+docs: 025 đã chạy
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 EOF
@@ -2122,17 +2122,17 @@ EOF
 ```
 Ran on the live project: 001–004, 006–013, 015–020. Not run: 005 (draft
 policies, unreviewed), 014 (on purpose, see below), 021 (Zalo ZNS tokens),
-022 (the assistant's `find_drugs` — **must run before `/ai/chat` deploys**).
+025 (the assistant's `find_drugs` — **must run before `/ai/chat` deploys**).
 ```
 
 bằng:
 
 ```
-Ran on the live project: 001–004, 006–013, 015–020, 022. Not run: 005 (draft
+Ran on the live project: 001–004, 006–013, 015–020, 025. Not run: 005 (draft
 policies, unreviewed), 014 (on purpose, see below), 021 (Zalo ZNS tokens).
 ```
 
-rồi `git add CLAUDE.md && git commit` với message `docs: 022 ran on the live project` (kèm dòng `Co-Authored-By` như các commit khác).
+rồi `git add CLAUDE.md && git commit` với message `docs: 025 ran on the live project` (kèm dòng `Co-Authored-By` như các commit khác).
 
 ### Task 11: Push và mở PR — hỏi trước
 
@@ -2145,11 +2145,11 @@ cd /d/Claudecode-android/drfamilyoi-merge-pharmacist
 git fetch mobile && git log --oneline mobile/dev..HEAD
 git push -u mobile feat/ai-rag-agent
 gh pr create --repo drfamilyoi/drfamilyoi-mobile --base dev --head feat/ai-rag-agent \
-  --title "Trợ lý AI tra dữ liệu thuốc: migration 022 + spec" --body-file - <<'EOF'
-Migration 022 (`find_drugs`, `monograph_names`, policy đọc cho hai bảng tra cứu) và spec/plan cho agent của `/ai/chat`.
+  --title "Trợ lý AI tra dữ liệu thuốc: migration 025 + spec" --body-file - <<'EOF'
+Migration 025 (`find_drugs`, `monograph_names`, policy đọc cho hai bảng tra cứu) và spec/plan cho agent của `/ai/chat`.
 
 - Spec: `docs/superpowers/specs/2026-09-28-ai-rag-agent-design.md`
-- 022 đã chạy trên Supabase: <có / chưa>
+- 025 đã chạy trên Supabase: <có / chưa>
 - BE: drfamilyoi/drfamilyoi-backend PR <số>
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
@@ -2166,7 +2166,7 @@ gh pr create --repo drfamilyoi/drfamilyoi-backend --base dev --head feat/ai-rag-
   --title "/ai/chat: agent that looks drugs up before answering" --body-file - <<'EOF'
 `AgentLoop` forces a `find_drugs` lookup first and an `answer` last (≤ 3 Gemini calls, function calling only); `Verifier` computes citations, unverified names, the allergy/interaction net and the final risk from what was looked up. Response is now `{reply, risk, citations, unverified, actions, trace}`.
 
-- **Merge only after migration 022 has run** (Flutter repo) — otherwise every question is a 502.
+- **Merge only after migration 025 has run** (Flutter repo) — otherwise every question is a 502.
 - Unit tests: `./mvnw test` green. Evals (`-Pevals`, real Gemini): <x>/12.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
@@ -2222,8 +2222,8 @@ Lỗi thường gặp:
 
 | Triệu chứng | Nguyên nhân |
 |---|---|
-| 502 `assistant unavailable` ở mọi câu | Xem log Render: `function find_drugs does not exist` → 022 chưa chạy; `gemini 4xx` → key/model |
-| `"match":"none"` với thuốc chắc chắn có | Chạy câu 4 của 022 xem điểm; cân nhắc hạ ngưỡng |
+| 502 `assistant unavailable` ở mọi câu | Xem log Render: `function find_drugs does not exist` → 025 chưa chạy; `gemini 4xx` → key/model |
+| `"match":"none"` với thuốc chắc chắn có | Chạy câu 4 của 025 xem điểm; cân nhắc hạ ngưỡng |
 | `citations` rỗng dù tra được | Model không nhắc tên thuốc đã tra — xem `reply` |
 | 401 | Token hết hạn, lấy lại |
 
@@ -2231,22 +2231,22 @@ Lỗi thường gặp:
 
 ---
 
-## Phụ lục A — Smoke test 022 bằng PGlite (chỉ khi sửa SQL)
+## Phụ lục A — Smoke test 025 bằng PGlite (chỉ khi sửa SQL)
 
-Chạy 022 trên Postgres thật (WASM) với dữ liệu mẫu kiểu Supabase. Không commit — để trong thư mục tạm.
+Chạy 025 trên Postgres thật (WASM) với dữ liệu mẫu kiểu Supabase. Không commit — để trong thư mục tạm.
 
 ```bash
-mkdir -p /tmp/pg022 && cd /tmp/pg022
+mkdir -p /tmp/pg025 && cd /tmp/pg025
 npm init -y >/dev/null && npm i @electric-sql/pglite
-cp /d/Claudecode-android/drfamilyoi-merge-pharmacist/migrations/022_ai_drug_lookup.sql .
-# tạo setup.sql và test022.mjs như dưới, rồi:
-node test022.mjs   # → in bảng kết quả, dòng cuối "022 OK"
+cp /d/Claudecode-android/drfamilyoi-merge-pharmacist/migrations/025_ai_drug_lookup.sql .
+# tạo setup.sql và test025.mjs như dưới, rồi:
+node test025.mjs   # → in bảng kết quả, dòng cuối "025 OK"
 ```
 
 `setup.sql`:
 
 ```sql
--- Supabase-shaped starting point: what exists before 022 runs.
+-- Supabase-shaped starting point: what exists before 025 runs.
 create schema if not exists extensions;
 create role anon nologin;
 create role authenticated nologin;
@@ -2302,10 +2302,10 @@ insert into public.commercial_drugs
   ('Hoạt huyết dưỡng não', 'Cao đinh lăng, Cao bạch quả', null, 'VD-6666-66', null, false, true);
 ```
 
-`test022.mjs`:
+`test025.mjs`:
 
 ```js
-// Smoke test for migrations/022 in PGlite (real Postgres, WASM). Not committed.
+// Smoke test for migrations/025 in PGlite (real Postgres, WASM). Not committed.
 import { PGlite } from '@electric-sql/pglite';
 import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 import { unaccent } from '@electric-sql/pglite/contrib/unaccent';
@@ -2315,14 +2315,14 @@ import assert from 'node:assert/strict';
 const db = await PGlite.create({ extensions: { pg_trgm, unaccent } });
 await db.exec(readFileSync('setup.sql', 'utf8'));
 
-// Before 022: RLS on, zero policies → an authenticated read sees nothing.
+// Before 025: RLS on, zero policies → an authenticated read sees nothing.
 async function as(role, sql) {
   await db.exec(`begin; set local role ${role};`);
   try { return await db.query(sql); } finally { await db.exec('rollback;'); }
 }
 assert.equal((await as('authenticated', 'select count(*)::int n from commercial_drugs')).rows[0].n, 0);
 
-const mig = readFileSync('022_ai_drug_lookup.sql', 'utf8');
+const mig = readFileSync('025_ai_drug_lookup.sql', 'utf8');
 await db.exec(mig);
 await db.exec(mig); // "Chạy lại được."
 
@@ -2374,5 +2374,5 @@ const plan = (await db.query(
 console.log(plan);
 assert.match(plan, /commercial_drugs_name_trgm/);
 
-console.log('\n022 OK');
+console.log('\n025 OK');
 ```

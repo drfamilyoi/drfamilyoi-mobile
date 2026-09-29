@@ -72,7 +72,7 @@ dùng thấy nếu khớp sai; thuốc không tra được chỉ nói thông tin
 liều khi dữ liệu không có; không gợi ý thuốc thay thế; dấu hiệu cấp cứu → gọi
 115. Kèm danh sách thuốc đang dùng, hoặc một dòng nói app chưa có danh sách đó.
 
-### Dữ liệu: `migrations/022_ai_drug_lookup.sql`
+### Dữ liệu: `migrations/025_ai_drug_lookup.sql`
 
 - Block 6 của 005 cho `commercial_drugs` và `clinical_monographs`: mọi người đã
   đăng nhập đều đọc được (CLAUDE.md đã cho chạy block này).
@@ -142,12 +142,12 @@ cấu trúc để S28 sau này tô màu và hiện nút.
   cố định + Gemini thật: dị ứng penicillin ↔ Amoxicillin, Augmentin + Warfarin,
   gõ sai tên, thuốc không có trong DB, hỏi liều, "cảm ơn", prompt injection đòi
   kê đơn, dấu hiệu quá liều…
-- **Migration:** 022 kết thúc bằng các câu query kiểm tra, như mọi migration.
+- **Migration:** 025 kết thúc bằng các câu query kiểm tra, như mọi migration.
 - **Sau deploy:** curl `/ai/chat` bằng token thật với ba câu hỏi chuẩn.
 
 ## Thứ tự triển khai
 
-1. Chạy 022 trong SQL editor, rồi chạy phần kiểm tra ở cuối file.
+1. Chạy 025 trong SQL editor, rồi chạy phần kiểm tra ở cuối file.
 2. Sau đó mới merge BE vào `dev` (Render tự deploy). Làm ngược lại thì thiếu
    `find_drugs` → mọi câu hỏi AI trả 502.
 
