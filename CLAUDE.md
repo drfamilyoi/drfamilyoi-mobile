@@ -117,9 +117,15 @@ cũ đã bỏ. Mọi thứ nối hai nửa app nằm trong `lib/mode_switch.dart
   trước khi điều hướng: dược sĩ vào thẳng p11/p49; ai đang có cờ hẹn thì vào
   S14 rồi mở chế độ dược sĩ ở p03/p05; còn lại vào S14.
 - Mất phiên ở đâu cũng về S02: `listenForSignOut()` nghe `signedOut` ở gốc.
-  Nút đăng xuất gọi `signOutEverywhere()` và **không tự điều hướng**. Riêng
-  S01/S45 tự đăng xuất rồi tự đi tiếp, nên listener bỏ qua các route
-  `s01–s05, s45–s48`.
+  Nút đăng xuất gọi `signOutEverywhere()` và **không tự điều hướng**. Cửa
+  đăng nhập và wizard đăng ký tự lo việc mất phiên (S01 tự đăng xuất rồi tự đi
+  tiếp), nên listener bỏ qua các route `s01–s05, s45–s48` — trừ S45 có route
+  arg (`reset`, `change`, `change-otp`): ở đó đang đăng nhập thật.
+- Mật khẩu không bao giờ đá người dùng ra: đặt lại xong (S45 `reset`, sau mã ở
+  S03) là vào app qua `goHome()`; đổi mật khẩu (S45 `change`, hoặc bằng mã
+  email: S45 → S03 `change:` → S45 `change-otp`) thì về S53. Bên dược sĩ, p40
+  (mật khẩu hiện tại, hoặc mã email: p40 → p38 → p39) lưu xong về màn đã mở p40
+  và đăng xuất **các máy khác** (`SignOutScope.others`), máy này giữ phiên.
 - Thoát chế độ dược sĩ sau khi wizard p50 đã mở phiên: đăng ký xong thì app
   người dùng về S14, bỏ dở thì đăng xuất.
 
