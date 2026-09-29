@@ -116,7 +116,8 @@ as $$
     select d.*, word_similarity(q.k, f_unaccent(lower(d.ten_thuoc))) as score
       from commercial_drugs d
      where q.k <% f_unaccent(lower(d.ten_thuoc))
-     order by score desc, coalesce(d.is_da_rut_so_dang_ky, false), coalesce(d.is_het_han, false)
+     order by score desc, coalesce(d.is_da_rut_so_dang_ky, false), coalesce(d.is_het_han, false),
+              length(d.ten_thuoc)
      limit 1) prod on true
 $$;
 
