@@ -46,8 +46,9 @@ void main() {
     expect(rootNavigatorKey.currentState!.canPop(), isFalse);
   });
 
-  for (final route in ['s01', 's45']) {
-    testWidgets('$route tự đăng xuất rồi tự điều hướng, không bị chen vào',
+  // s45 không arg là bước 3/5 của wizard đăng ký, thuộc cửa đăng nhập như s46.
+  for (final route in ['s01', 's45', 's46']) {
+    testWidgets('$route thuộc cửa đăng nhập, không bị chen vào',
         (tester) async {
       await tester.pumpWidget(_app(initial: route));
       await tester.pumpAndSettle();
@@ -57,6 +58,23 @@ void main() {
 
       expect(_top(), route);
       expect(find.text('route $route'), findsOneWidget);
+    });
+  }
+
+  // Ba chế độ còn lại của S45 đều đang đăng nhập thật, và S45 không còn tự
+  // đăng xuất ở chế độ nào — mất phiên ở đó phải về s02 như mọi màn khác.
+  for (final mode in ['reset', 'change', 'change-otp']) {
+    testWidgets('mất phiên ở s45 "$mode" thì về s02', (tester) async {
+      await tester.pumpWidget(_app());
+      rootNavigatorKey.currentState!.pushNamed('s45', arguments: mode);
+      await tester.pumpAndSettle();
+      expect(_top(), 's45');
+
+      onSignedOut();
+      await tester.pumpAndSettle();
+
+      expect(_top(), 's02');
+      expect(rootNavigatorKey.currentState!.canPop(), isFalse);
     });
   }
 

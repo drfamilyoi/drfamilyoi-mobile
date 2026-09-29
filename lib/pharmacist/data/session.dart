@@ -158,9 +158,18 @@ class Auth {
       // hiện tại sai, nên nói thẳng ra (DFOI-190 AC2).
       throw const PharmError('Mật khẩu hiện tại không đúng.');
     }
+    await resetPassword(newPassword);
+  }
+
+  /// UC 07/08 · Đặt mật khẩu mới trên phiên đang có — sau khi xác thực lại
+  /// bằng mật khẩu hiện tại ([changePassword]) hoặc bằng mã gửi qua email
+  /// (p38 → p39). Máy này giữ nguyên phiên; chỉ các máy khác bị đăng xuất.
+  static Future<void> resetPassword(String newPassword) async {
+    if (!Backend.ready) return;
     await setPassword(newPassword);
     // DFOI-190 AC6 · đá mọi thiết bị khác ra. Đổi mật khẩu vì nghi bị lộ mà
-    // phiên cũ vẫn sống thì việc đổi gần như vô nghĩa.
+    // phiên cũ vẫn sống thì việc đổi gần như vô nghĩa. `others` không phát
+    // signedOut trên máy này, nên listenForSignOut() không đá ai về S02.
     await guard(() => Backend.auth.signOut(scope: SignOutScope.others));
   }
 

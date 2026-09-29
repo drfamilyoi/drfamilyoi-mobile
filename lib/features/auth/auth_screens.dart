@@ -818,12 +818,19 @@ class _S45State extends State<S45> with AuthForm {
           if (mounted) go(context, 's53');
         });
       case 'reset':
-        if (!supabaseReady) return goRoot(context, 's02');
+        // S03 đã mở phiên recovery — một lần đăng nhập thật. Đặt mật khẩu
+        // xong thì vào app luôn như nút hứa ("Đặt lại & đăng nhập"), qua
+        // goHome() như mọi lối ra khỏi cửa đăng nhập: dược sĩ vào thẳng chế độ
+        // dược sĩ, còn lại S14. Trước đây đăng xuất rồi đá về S02, bắt gõ lại
+        // đúng mật khẩu vừa đặt.
+        if (!supabaseReady) {
+          goHome(context);
+          return;
+        }
         run(() async {
-          await updatePassword(_next.text);
-          await signOut();
-          toast('Đặt lại mật khẩu thành công. Hãy đăng nhập lại.');
-          if (mounted) goRoot(context, 's02');
+          await resetPassword(_next.text);
+          toast('Đặt lại mật khẩu thành công.');
+          if (mounted) await goHome(context);
         });
       default:
         signUpDraft.password = _next.text;

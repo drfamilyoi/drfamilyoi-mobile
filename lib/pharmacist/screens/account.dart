@@ -10,7 +10,6 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show UserIdentity;
 import '../../features/auth/auth_service.dart' as auth;
-import '../../mode_switch.dart' show signOutEverywhere;
 import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
 import '../data/rules.dart';
@@ -264,9 +263,15 @@ class _P39NewPasswordState extends State<P39NewPassword> {
         go(context, 'p51');
         return;
       }
-      await Auth.setPassword(_password.text);
-      await signOutEverywhere(
-          message: 'Đã đổi mật khẩu. Đăng nhập lại để tiếp tục.');
+      // Ngoài wizard, p39 chỉ tới được từ p40 — đang đăng nhập, đang ở trong
+      // chế độ dược sĩ (chưa có phiên thì chế độ này chỉ mở p50). Mã ở p38 đã
+      // xác minh chủ tài khoản, nên máy này giữ phiên như p40; các máy khác
+      // bị đăng xuất như panel bên dưới hứa. Trước đây đăng xuất cả máy này
+      // rồi bắt đăng nhập lại bằng đúng mật khẩu vừa đặt.
+      await Auth.resetPassword(_password.text);
+      if (!mounted) return;
+      notify(context, 'Đã lưu mật khẩu mới.');
+      leavePasswordFlow(context);
     } on PharmError catch (e) {
       if (!mounted) return;
       // Supabase là bên duy nhất biết mật khẩu cũ — luật "không trùng" chỉ
@@ -322,13 +327,22 @@ class _P39NewPasswordState extends State<P39NewPassword> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ErrorNote(_error),
-          Btn(pharmSignupFlow ? 'Tiếp tục' : 'Đổi mật khẩu & đăng nhập',
+          Btn(pharmSignupFlow ? 'Tiếp tục' : 'Lưu mật khẩu mới',
               busy: _busy, enabled: rules.ok && _matches, onTap: _save),
         ],
       ),
     );
   }
 }
+
+/// Các màn của luồng mật khẩu khi đang đăng nhập: p40 → (p37) → p38 → p39.
+const _passwordFlowRoutes = {'p37', 'p38', 'p39', 'p40'};
+
+/// Lưu mật khẩu mới xong thì về đúng màn đã mở p40 — p36 Cài đặt hoặc màn Tài
+/// khoản — trong Navigator lồng của chế độ dược sĩ, không để lại màn nhập mã
+/// đã dùng trên ngăn xếp. Không gọi goHome(): người này chưa từng ra khỏi app.
+void leavePasswordFlow(BuildContext context) => Navigator.of(context).popUntil(
+    (r) => r.isFirst || !_passwordFlowRoutes.contains(r.settings.name));
 
 class _Rule extends StatelessWidget {
   final String text;

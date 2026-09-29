@@ -72,6 +72,14 @@ Future<void> verifyRecoveryOtp(String email, String token) async {
 Future<void> updatePassword(String next) =>
     _db.auth.updateUser(UserAttributes(password: next));
 
+/// UC-07 last step. The recovery session verifyRecoveryOtp() opened is a real
+/// sign-in, so the user stays in (S45's button says "Đặt lại & đăng nhập") —
+/// which means this device also needs its push token, like signIn() does.
+Future<void> resetPassword(String next) async {
+  await updatePassword(next);
+  await registerPushToken();
+}
+
 // ---------------------------------------------------------------------------
 // Google. google_sign_in 6.x API — the current Supabase docs show the 7.x
 // `initialize()` flow, which this pinned version does not have.
