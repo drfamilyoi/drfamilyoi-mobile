@@ -34,6 +34,7 @@ Bản nháp cho 14 bảng còn lại: 26 policy, 5 hàm helper, 10 index.
 - Lấy block của bảng mình, đối chiếu với màn hình mình đang làm, chạy block đó.
 - Ba bảng tra cứu (`daily_tips`, `commercial_drugs`, `clinical_monographs`) chỉ
   cần cho đọc công khai, không có gì tranh cãi — ai làm màn tra dược thư cứ chạy.
+  025 đã gồm block của hai bảng sau.
 
 ## Mail OTP — đã dựng xong (18/09/2026)
 
@@ -139,7 +140,7 @@ https://node-ts-be-server.onrender.com
 | Endpoint | Dùng khi |
 |---|---|
 | `GET /me` | Kiểm tra nhanh cả chuỗi auth có chạy không |
-| `POST /ai/chat` | Trợ lý AI (S28) — giữ key Gemini |
+| `POST /ai/chat` | Trợ lý AI (S28) — giữ key Gemini; agent tra `find_drugs` (025) trước khi trả lời |
 | `POST /payments` | Mở một khoản thanh toán cho phiên tư vấn |
 | `ALL /payments/webhook/:gateway` | MoMo / VNPay gọi vào, không phải client |
 | `POST /withdrawals` | Dược sĩ rút tiền |
@@ -199,6 +200,7 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 019 | **Đã chạy 27/09/2026.** Thông tin nhận tiền lưu dạng thô: thêm `bank_bin` (BIN NAPAS 6 số), bỏ `not null` ở `payment_qr_path`. p44/p32 đọc ảnh VietQR ngay trên máy hoặc cho nhập tay, không tải ảnh QR lên nữa; QR dựng lại bằng `buildVietQr` (`lib/pharmacist/data/vietqr.dart`). **Chưa chạy thì nộp hồ sơ dược sĩ và đề nghị đổi tài khoản đều lỗi** |
 | 020 | **Đã chạy 27/09/2026.** Giấu `pharmacist_profiles.suspension_reason` khỏi người khác (grant SELECT theo cột), chủ hồ sơ đọc qua `my_suspension_reason()`. Hệ quả: **`select=*` trên `pharmacist_profiles` bị từ chối** — liệt kê cột. Thêm cột mới thì thêm vào grant SELECT. Chạy cùng bản app có nó (p49 gọi hàm mới) |
 | 021 | **Chưa chạy.** Bảng token Zalo OA cho OTP qua ZNS — RLS bật, 0 policy **cố ý** (chỉ service_role). Xem `docs/zns-setup.md` |
+| 025 | **Chưa chạy.** Tra thuốc cho trợ lý AI: mở đọc `commercial_drugs` + `clinical_monographs` (block 6 của 005), `pg_trgm` + `unaccent`, RPC `find_drugs(names[])` và `monograph_names()` (security invoker, chỉ `authenticated`). **Chạy trước khi deploy BE có agent** — thiếu thì mọi câu hỏi AI trả 502 |
 
 Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
 cho chạy lại được, và ghi câu query kiểm tra ở cuối file.
