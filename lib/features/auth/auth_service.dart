@@ -68,7 +68,9 @@ Future<void> verifyRecoveryOtp(String email, String token) async {
   );
 }
 
-/// Used by the reset flow, where the recovery session is already active.
+/// Used where a session is already active: the recovery session from
+/// verifyRecoveryOtp(), or S45 'change-otp' after the same code stood in for
+/// the current password.
 Future<void> updatePassword(String next) =>
     _db.auth.updateUser(UserAttributes(password: next));
 
@@ -338,10 +340,18 @@ String authErrorText(Object e) {
       return 'Email này đã được đăng ký.';
     }
     if (m.contains('email not confirmed')) return 'Email chưa được xác nhận.';
+    // Chỉ lộ ra khi Supabase từ chối — app không biết mật khẩu cũ.
+    if (m.contains('should be different')) {
+      return 'Mật khẩu mới phải khác mật khẩu đang dùng.';
+    }
     if (m.contains('expired') || m.contains('invalid') && m.contains('token')) {
       return 'Mã không đúng hoặc đã hết hạn. Bấm "Gửi lại mã".';
     }
-    if (m.contains('rate limit') || m.contains('too many')) {
+    // "For security purposes, you can only request this after 42 seconds." —
+    // khoảng cách 60s mỗi user giữa hai mail, không chứa chữ "rate limit".
+    if (m.contains('rate limit') ||
+        m.contains('too many') ||
+        m.contains('security purposes')) {
       return 'Bạn thử quá nhiều lần. Vui lòng đợi một lát.';
     }
     return e.message;

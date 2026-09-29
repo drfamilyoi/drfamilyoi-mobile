@@ -43,6 +43,34 @@ void main() {
     expect(find.text('MẬT KHẨU HIỆN TẠI'), findsNothing);
   });
 
+  const byEmail = 'Không nhớ mật khẩu hiện tại? Xác minh bằng mã qua email';
+
+  testWidgets('S45 đổi mật khẩu có lối xác minh bằng mã email', (tester) async {
+    await tester.pumpWidget(_app('s45', 'change'));
+    await tester.pump();
+    expect(find.text('MẬT KHẨU HIỆN TẠI'), findsOneWidget);
+    expect(find.text(byEmail), findsOneWidget);
+  });
+
+  testWidgets('S45 change-otp không hỏi mật khẩu hiện tại', (tester) async {
+    // Mã email ở S03 đã đứng thay mật khẩu cũ.
+    await tester.pumpWidget(_app('s45', 'change-otp'));
+    await tester.pump();
+    expect(find.text('Đổi mật khẩu'), findsWidgets);
+    expect(find.text('MẬT KHẨU MỚI'), findsOneWidget);
+    expect(find.text('MẬT KHẨU HIỆN TẠI'), findsNothing);
+    expect(find.text(byEmail), findsNothing);
+  });
+
+  testWidgets('S03 mở từ đổi mật khẩu đếm ngược gửi lại 60s', (tester) async {
+    await tester.pumpWidget(_app('s03', 'change:lan@drfamilyoi.com'));
+    await tester.pump();
+    expect(find.text('BẢO MẬT · UC-08'), findsOneWidget);
+    expect(find.text('Gửi lại mã sau 60s'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 60));
+    expect(find.text('Gửi lại mã'), findsOneWidget);
+  });
+
   testWidgets('nhánh thứ hai của Segmented dựng được', (tester) async {
     for (final (route, label) in const [
       ('s31', 'ĐẶT LỊCH'),

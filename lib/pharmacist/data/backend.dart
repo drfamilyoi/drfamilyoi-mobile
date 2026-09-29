@@ -79,7 +79,11 @@ String _authMessage(AuthException e) {
   if (m.contains('invalid token') || m.contains('otp')) {
     return 'Mã xác thực không đúng.';
   }
-  if (m.contains('rate limit') || m.contains('too many')) {
+  // "For security purposes, you can only request this after 42 seconds." —
+  // khoảng cách 60s mỗi user giữa hai mail, không chứa chữ "rate limit".
+  if (m.contains('rate limit') ||
+      m.contains('too many') ||
+      m.contains('security purposes')) {
     return 'Bạn thử quá nhiều lần. Đợi một phút rồi thử lại.';
   }
   return 'Không đăng nhập được. Thử lại sau ít phút.';

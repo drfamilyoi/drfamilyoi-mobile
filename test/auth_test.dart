@@ -29,6 +29,23 @@ void main() {
       expect(authErrorText(const AuthException('Email already registered')),
           contains('đã được đăng ký'));
     });
+
+    test('khoảng cách 60s giữa hai mail đọc ra câu chờ, không phải tiếng Anh', () {
+      // Câu thật của GoTrue khi bấm gửi mã lần hai trong vòng 60s.
+      expect(
+          authErrorText(const AuthException(
+              'For security purposes, you can only request this after 42 seconds.')),
+          contains('đợi'));
+    });
+
+    test('mật khẩu mới trùng mật khẩu cũ có câu tiếng Việt', () {
+      // S45 'change-otp' / 'reset' không hỏi mật khẩu cũ, nên chỉ Supabase
+      // biết hai cái trùng nhau.
+      expect(
+          authErrorText(const AuthException(
+              'New password should be different from the old password.')),
+          'Mật khẩu mới phải khác mật khẩu đang dùng.');
+    });
   });
 
   group('normalizePhone', () {
@@ -155,15 +172,24 @@ void main() {
       // Wrong branch here means S03 calls verifyOTP with the wrong OtpType and
       // every correct code the user types comes back "invalid".
       expect(parseOtpArg('signup:lan@drfamilyoi.com'),
-          (signup: true, email: 'lan@drfamilyoi.com'));
+          (purpose: OtpPurpose.signup, email: 'lan@drfamilyoi.com'));
       expect(parseOtpArg('recovery:lan@drfamilyoi.com'),
-          (signup: false, email: 'lan@drfamilyoi.com'));
+          (purpose: OtpPurpose.recovery, email: 'lan@drfamilyoi.com'));
     });
 
-    test('a bare address stays the recovery flow it used to be', () {
+    test('change is its own purpose, so S03 returns to S45 not S14', () {
+      // Same recovery code as UC-07, but the next screen is S45 'change-otp'
+      // (stay signed in, back to S53) instead of S45 'reset' (goHome).
+      expect(parseOtpArg('change:lan@drfamilyoi.com'),
+          (purpose: OtpPurpose.change, email: 'lan@drfamilyoi.com'));
+    });
+
+    test('a bare address or unknown purpose stays the recovery flow', () {
       expect(parseOtpArg('lan@drfamilyoi.com'),
-          (signup: false, email: 'lan@drfamilyoi.com'));
-      expect(parseOtpArg(null), (signup: false, email: ''));
+          (purpose: OtpPurpose.recovery, email: 'lan@drfamilyoi.com'));
+      expect(parseOtpArg(null), (purpose: OtpPurpose.recovery, email: ''));
+      expect(parseOtpArg('whatever:lan@drfamilyoi.com'),
+          (purpose: OtpPurpose.recovery, email: 'lan@drfamilyoi.com'));
     });
   });
 }
