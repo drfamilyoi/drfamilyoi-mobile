@@ -200,7 +200,7 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 019 | **Đã chạy 27/09/2026.** Thông tin nhận tiền lưu dạng thô: thêm `bank_bin` (BIN NAPAS 6 số), bỏ `not null` ở `payment_qr_path`. p44/p32 đọc ảnh VietQR ngay trên máy hoặc cho nhập tay, không tải ảnh QR lên nữa; QR dựng lại bằng `buildVietQr` (`lib/pharmacist/data/vietqr.dart`). **Chưa chạy thì nộp hồ sơ dược sĩ và đề nghị đổi tài khoản đều lỗi** |
 | 020 | **Đã chạy 27/09/2026.** Giấu `pharmacist_profiles.suspension_reason` khỏi người khác (grant SELECT theo cột), chủ hồ sơ đọc qua `my_suspension_reason()`. Hệ quả: **`select=*` trên `pharmacist_profiles` bị từ chối** — liệt kê cột. Thêm cột mới thì thêm vào grant SELECT. Chạy cùng bản app có nó (p49 gọi hàm mới) |
 | 021 | **Chưa chạy.** Bảng token Zalo OA cho OTP qua ZNS — RLS bật, 0 policy **cố ý** (chỉ service_role). Xem `docs/zns-setup.md` |
-| 025 | **Chưa chạy.** Tra thuốc cho trợ lý AI: mở đọc `commercial_drugs` + `clinical_monographs` (block 6 của 005), `pg_trgm` + `unaccent`, RPC `find_drugs(names[])` và `monograph_names()` (security invoker, chỉ `authenticated`). **Chạy trước khi deploy BE có agent** — thiếu thì mọi câu hỏi AI trả 502 |
+| 025 | **Đã chạy 29/09/2026.** Tra thuốc cho trợ lý AI: mở đọc `commercial_drugs` + `clinical_monographs` (block 6 của 005), `pg_trgm` + `unaccent`, RPC `find_drugs(names[])` và `monograph_names()` (security invoker, chỉ `authenticated`). **Chạy trước khi deploy BE có agent** — thiếu thì mọi câu hỏi AI trả 502 |
 
 Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
 cho chạy lại được, và ghi câu query kiểm tra ở cuối file.
