@@ -572,7 +572,20 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
   late DateTime _measuredAt = widget.now();
 
   @override
+  void initState() {
+    super.initState();
+    _first.addListener(_refreshSubmitState);
+    _second.addListener(_refreshSubmitState);
+    _heartRate.addListener(_refreshSubmitState);
+    _note.addListener(_refreshSubmitState);
+  }
+
+  @override
   void dispose() {
+    _first.removeListener(_refreshSubmitState);
+    _second.removeListener(_refreshSubmitState);
+    _heartRate.removeListener(_refreshSubmitState);
+    _note.removeListener(_refreshSubmitState);
     _first.dispose();
     _second.dispose();
     _heartRate.dispose();
@@ -733,10 +746,12 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
             const SizedBox(height: 12),
             FilledButton(
               key: const Key('save-vital-reading'),
-              onPressed: _submit,
+              onPressed: _canSubmit ? _submit : null,
               style: FilledButton.styleFrom(
                 backgroundColor: T.green,
                 foregroundColor: T.ground,
+                disabledBackgroundColor: T.n300,
+                disabledForegroundColor: T.n600,
                 minimumSize: const Size.fromHeight(50),
               ),
               child: const Text('Lưu chỉ số'),
@@ -797,6 +812,34 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
       return 'Đường huyết phải từ 1,0 đến 60,0 mmol/L.';
     }
     return null;
+  }
+
+  bool get _canSubmit {
+    if (_note.text.trim().length > 500 || _measuredAt.isAfter(widget.now())) {
+      return false;
+    }
+
+    if (widget.metric == VitalMetricType.bloodGlucose) {
+      return _glucoseRangeError(_first.text) == null;
+    }
+
+    final systolic = int.tryParse(_first.text.trim());
+    final diastolic = int.tryParse(_second.text.trim());
+    final heartRate = int.tryParse(_heartRate.text.trim());
+    return systolic != null &&
+        systolic >= 20 &&
+        systolic <= 300 &&
+        diastolic != null &&
+        diastolic >= 15 &&
+        diastolic <= 250 &&
+        systolic > diastolic &&
+        heartRate != null &&
+        heartRate >= 15 &&
+        heartRate <= 300;
+  }
+
+  void _refreshSubmitState() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _pickDateTime() async {

@@ -115,6 +115,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('vitals-safety-note')), findsOneWidget);
     await tester.enterText(find.byKey(const Key('glucose-field')), '5.5');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('save-vital-reading')));
     await tester.pumpAndSettle();
 
@@ -183,6 +184,7 @@ void main() {
     await tester.tap(find.byKey(const Key('add-vital-reading')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('glucose-field')), '5.6');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('save-vital-reading')));
     await tester.pumpAndSettle();
 
@@ -206,6 +208,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('add-vital-reading')));
     await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('save-vital-reading')))
+          .onPressed,
+      isNull,
+    );
     for (final key in ['systolic-field', 'diastolic-field']) {
       final decorator = tester.widget<InputDecorator>(
         find.descendant(
@@ -237,7 +245,38 @@ void main() {
     await tester.enterText(find.byKey(const Key('diastolic-field')), '80');
     await tester.pump();
     expect(find.text('Tâm trương phải nhỏ hơn tâm thu.'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('save-vital-reading')))
+          .onPressed,
+      isNull,
+    );
     expect(repository.values, isEmpty);
+  });
+
+  testWidgets('enables save only when blood-pressure fields are valid', (
+    tester,
+  ) async {
+    final repository = MemoryVitalRepository([]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: VitalsTrackingView(repository: repository, now: () => now),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add-vital-reading')));
+    await tester.pumpAndSettle();
+
+    final saveButton = find.byKey(const Key('save-vital-reading'));
+    expect(tester.widget<FilledButton>(saveButton).onPressed, isNull);
+    await tester.enterText(find.byKey(const Key('systolic-field')), '120');
+    await tester.enterText(find.byKey(const Key('diastolic-field')), '80');
+    await tester.pump();
+    expect(tester.widget<FilledButton>(saveButton).onPressed, isNull);
+    await tester.enterText(find.byKey(const Key('heart-rate-field')), '72');
+    await tester.pump();
+
+    expect(tester.widget<FilledButton>(saveButton).onPressed, isNotNull);
   });
 
   testWidgets('rejects glucose values outside the supported input range', (
@@ -254,6 +293,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('add-vital-reading')));
     await tester.pumpAndSettle();
+    final saveButton = find.byKey(const Key('save-vital-reading'));
+    expect(tester.widget<FilledButton>(saveButton).onPressed, isNull);
     final glucoseDecorator = tester.widget<InputDecorator>(
       find.descendant(
         of: find.byKey(const Key('glucose-field')),
@@ -272,6 +313,10 @@ void main() {
       find.text('Đường huyết phải từ 1,0 đến 60,0 mmol/L.'),
       findsOneWidget,
     );
+    expect(tester.widget<FilledButton>(saveButton).onPressed, isNull);
+    await tester.enterText(find.byKey(const Key('glucose-field')), '5.5');
+    await tester.pump();
+    expect(tester.widget<FilledButton>(saveButton).onPressed, isNotNull);
     expect(repository.values, isEmpty);
   });
 
@@ -290,6 +335,7 @@ void main() {
     await tester.tap(find.byKey(const Key('add-vital-reading')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('glucose-field')), '50');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('save-vital-reading')));
     await tester.pumpAndSettle();
 
