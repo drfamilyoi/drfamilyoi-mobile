@@ -14,11 +14,11 @@ const _line = Color(0xFFD7D3CD);
 const _muted = Color(0xFF6B6862);
 const _red = Color(0xFF9C110D);
 const _redTint = Color(0xFFFDE5E3);
-const _amber = Color(0xFF9A6700);
-const _orange = Color(0xFFB45309);
-const _obesityOne = Color(0xFFC2410C);
-const _obesityTwo = Color(0xFFB91C1C);
-const _obesityThree = Color(0xFF7F1D1D);
+const _bmiUnderweight = Color(0xFF277EAF);
+const _bmiOverweight = Color(0xFF9A7400);
+const _bmiObesityOne = Color(0xFFC65C12);
+const _bmiObesityTwo = Color(0xFFC93F32);
+const _bmiObesityThree = Color(0xFF8F2424);
 const _bloodTypes = <String>['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
 class HealthProfileView extends StatefulWidget {
@@ -338,12 +338,12 @@ class _VitalsGrid extends StatelessWidget {
   }
 
   static Color _bmiColor(BmiStatus status) => switch (status) {
-    BmiStatus.underweight => _amber,
+    BmiStatus.underweight => _bmiUnderweight,
     BmiStatus.normal => _green,
-    BmiStatus.overweight => _orange,
-    BmiStatus.obesityClassI => _obesityOne,
-    BmiStatus.obesityClassII => _obesityTwo,
-    BmiStatus.obesityClassIII => _obesityThree,
+    BmiStatus.overweight => _bmiOverweight,
+    BmiStatus.obesityClassI => _bmiObesityOne,
+    BmiStatus.obesityClassII => _bmiObesityTwo,
+    BmiStatus.obesityClassIII => _bmiObesityThree,
   };
 
   static String _number(double? value) {
@@ -437,13 +437,12 @@ class _BmiRangeBar extends StatelessWidget {
                           borderRadius: BorderRadius.circular(3),
                           child: const Row(
                             children: [
-                              _BmiRangeSegment(Color(0xFFB91C1C)),
-                              _BmiRangeSegment(Color(0xFFEA580C)),
-                              _BmiRangeSegment(Color(0xFFF2C94C)),
-                              _BmiRangeSegment(Color(0xFF3F8F55), flex: 2),
-                              _BmiRangeSegment(Color(0xFFF2C94C)),
-                              _BmiRangeSegment(Color(0xFFEA580C)),
-                              _BmiRangeSegment(Color(0xFFB91C1C)),
+                              _BmiRangeSegment(Color(0xFF2F91C8), flex: 2),
+                              _BmiRangeSegment(Color(0xFF78B86B), flex: 2),
+                              _BmiRangeSegment(Color(0xFFF0D44E)),
+                              _BmiRangeSegment(Color(0xFFF29A3A)),
+                              _BmiRangeSegment(Color(0xFFE66750)),
+                              _BmiRangeSegment(Color(0xFFC93D3D)),
                             ],
                           ),
                         ),
@@ -488,15 +487,15 @@ class _BmiRangeBar extends StatelessWidget {
 
   static double _positionFor(double value) {
     if (value < 18.5) {
-      return ((value.clamp(12, 18.5) - 12) / 6.5) * 0.375;
+      return ((value.clamp(12, 18.5) - 12) / 6.5) * 0.25;
     }
     if (value < 25) {
-      return 0.375 + ((value - 18.5) / 6.5) * 0.25;
+      return 0.25 + ((value - 18.5) / 6.5) * 0.25;
     }
-    if (value < 30) return 0.625 + ((value - 25) / 5) * 0.125;
-    if (value < 35) return 0.75 + ((value - 30) / 5) * 0.083;
-    if (value < 40) return 0.833 + ((value - 35) / 5) * 0.067;
-    return 0.9 + ((value.clamp(40, 50) - 40) / 10) * 0.1;
+    if (value < 30) return 0.5 + ((value - 25) / 5) * 0.125;
+    if (value < 35) return 0.625 + ((value - 30) / 5) * 0.125;
+    if (value < 40) return 0.75 + ((value - 35) / 5) * 0.125;
+    return 0.875 + ((value.clamp(40, 50) - 40) / 10) * 0.125;
   }
 }
 
