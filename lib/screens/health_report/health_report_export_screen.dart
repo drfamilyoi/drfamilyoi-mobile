@@ -26,7 +26,7 @@ typedef HealthReportUpload =
 typedef HealthReportVitalsLoad =
     Future<List<VitalReading>> Function(DateTime from, DateTime to);
 
-const _paper = Color(0xFFF7F3EA);
+const _paper = Color(0xFFFFFFFF);
 const _ink = Color(0xFF22211F);
 const _green = Color(0xFF1A391A);
 const _line = Color(0xFFD7D3CD);
@@ -466,11 +466,6 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 7),
-          const Text(
-            'Báo cáo gồm hồ sơ sức khỏe và lịch sử huyết áp, đường huyết trong 90 ngày gần nhất.',
-            style: TextStyle(color: _muted, height: 1.5),
-          ),
           const SizedBox(height: 18),
           const _ReportSectionRow(
             key: Key('health-record-section'),
@@ -480,16 +475,16 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
             available: true,
           ),
           const _ReportSectionRow(
-            key: Key('medication-section'),
-            title: 'Lịch sử dùng thuốc',
-            subtitle: 'Sắp có',
-            available: false,
-          ),
-          const _ReportSectionRow(
             key: Key('vitals-history-section'),
             title: 'Lịch sử chỉ số sức khỏe',
             subtitle: 'Huyết áp và đường huyết · 90 ngày gần nhất',
             available: true,
+          ),
+          const _ReportSectionRow(
+            key: Key('medication-section'),
+            title: 'Lịch sử dùng thuốc',
+            subtitle: 'Sắp có',
+            available: false,
           ),
           if (_error != null) ...[
             const SizedBox(height: 18),

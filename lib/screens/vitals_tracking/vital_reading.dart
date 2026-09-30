@@ -134,11 +134,11 @@ class VitalReading {
       if (systolic == null || diastolic == null) {
         return 'Vui lòng nhập đủ huyết áp tâm thu và tâm trương.';
       }
-      if (systolic! < 50 ||
+      if (systolic! < 20 ||
           systolic! > 300 ||
-          diastolic! < 30 ||
-          diastolic! > 200) {
-        return 'Giá trị huyết áp không hợp lệ.';
+          diastolic! < 10 ||
+          diastolic! > 250) {
+        return 'Tâm thu phải trong khoảng 20–300 mmHg và tâm trương trong khoảng 10–250 mmHg.';
       }
       if (systolic! <= diastolic!) {
         return 'Huyết áp tâm thu phải lớn hơn tâm trương.';
@@ -147,8 +147,8 @@ class VitalReading {
       if (glucoseValue == null || glucoseContext == null) {
         return 'Vui lòng nhập đường huyết và bối cảnh đo.';
       }
-      if (glucoseValue! < 1 || glucoseValue! > 40) {
-        return 'Giá trị đường huyết không hợp lệ.';
+      if (glucoseValue! < 0.1 || glucoseValue! > 60) {
+        return 'Đường huyết phải trong khoảng 0,1–60,0 mmol/L.';
       }
     }
     return null;

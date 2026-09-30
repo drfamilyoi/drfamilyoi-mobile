@@ -6,17 +6,28 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../features/auth/auth_service.dart' show supabaseReady;
 import '../../prototype/design.dart';
+import '../health_profile/health_record.dart';
+import '../health_profile/health_record_repository.dart';
+import '../health_report/health_report_export_screen.dart';
 import 'supabase_vital_reading_repository.dart';
 import 'vital_reading.dart';
 import 'vital_reading_repository.dart';
 import 'vital_reference_ranges.dart';
 import 'vitals_tracking_controller.dart';
 
+const _paper = Color(0xFFF7F3EA);
+
 class VitalsTrackingView extends StatefulWidget {
   final VitalReadingRepository? repository;
+  final HealthRecordRepository? healthRecordRepository;
   final DateTime Function()? now;
 
-  const VitalsTrackingView({super.key, this.repository, this.now});
+  const VitalsTrackingView({
+    super.key,
+    this.repository,
+    this.healthRecordRepository,
+    this.now,
+  });
 
   @override
   State<VitalsTrackingView> createState() => _VitalsTrackingViewState();
@@ -24,6 +35,7 @@ class VitalsTrackingView extends StatefulWidget {
 
 class _VitalsTrackingViewState extends State<VitalsTrackingView> {
   late final VitalsTrackingController controller;
+  bool _openingReport = false;
 
   @override
   void initState() {
@@ -49,12 +61,13 @@ class _VitalsTrackingViewState extends State<VitalsTrackingView> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: T.ground,
+    backgroundColor: _paper,
     appBar: AppBar(
-      backgroundColor: T.ground,
+      backgroundColor: _paper,
       foregroundColor: T.ink,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
+      centerTitle: true,
       title: Text('Chỉ số sức khỏe', style: titleStyle),
     ),
     body: Stack(
@@ -81,8 +94,6 @@ class _VitalsTrackingViewState extends State<VitalsTrackingView> {
               ),
               const SizedBox(height: 8),
               _content(),
-              const SizedBox(height: 18),
-              _ReferenceNote(metric: controller.metric),
               const SizedBox(height: 22),
               PrimaryButton(
                 'Ghi chỉ số mới',
@@ -109,10 +120,23 @@ class _VitalsTrackingViewState extends State<VitalsTrackingView> {
                     onDelete: () => _confirmDelete(reading),
                   ),
                 ),
+              const SizedBox(height: 24),
+              OutlinedButton.icon(
+                key: const Key('export-health-report-from-vitals'),
+                onPressed: _openingReport ? null : _openHealthReport,
+                icon: const Icon(Icons.picture_as_pdf_outlined),
+                label: const Text('Xuất báo cáo sức khỏe'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: T.green,
+                  minimumSize: const Size.fromHeight(52),
+                  side: const BorderSide(color: T.green),
+                  shape: const RoundedRectangleBorder(),
+                ),
+              ),
             ],
           ),
         ),
-        if (controller.saving)
+        if (controller.saving || _openingReport)
           const Positioned(
             top: 0,
             left: 0,
@@ -122,6 +146,38 @@ class _VitalsTrackingViewState extends State<VitalsTrackingView> {
       ],
     ),
   );
+
+  Future<void> _openHealthReport() async {
+    setState(() => _openingReport = true);
+    try {
+      final repository =
+          widget.healthRecordRepository ?? _appHealthRecordRepository();
+      final record = await repository.load();
+      if (!mounted) return;
+      if (record == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Hãy tạo hồ sơ sức khỏe trước khi xuất báo cáo.'),
+          ),
+        );
+        return;
+      }
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => HealthReportExportScreen(record: record),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Không thể tải hồ sơ sức khỏe. Vui lòng thử lại.'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _openingReport = false);
+    }
+  }
 
   Widget _content() {
     if (controller.loading) {
@@ -180,9 +236,43 @@ class _VitalsTrackingViewState extends State<VitalsTrackingView> {
     final saved = await controller.save(reading);
     if (!mounted) return;
     if (saved) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Đã lưu chỉ số sức khỏe.')));
+      final flag = VitalReferenceRanges.classify(reading);
+      if (flag.isOutside) {
+        final urgentMessage =
+            reading.metricType == VitalMetricType.bloodPressure
+            ? 'Hãy đo lại ngay. Nếu kết quả vẫn ở mức này, hãy liên hệ cơ sở y tế ngay. '
+                  'Nếu có đau ngực, khó thở, yếu hoặc tê, thay đổi thị lực, khó nói, lú lẫn hoặc ngất, hãy gọi 115.'
+            : 'Hãy đo lại ngay. Nếu kết quả vẫn ở mức này hoặc bạn có triệu chứng bất thường, '
+                  'hãy đến cơ sở y tế gần nhất hoặc gọi 115.';
+        await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            icon: const Icon(Icons.warning_amber_rounded, color: T.red),
+            title: Text(
+              flag.isUrgent
+                  ? 'Chỉ số có thể cần xử trí khẩn cấp'
+                  : 'Chỉ số cần lưu ý',
+            ),
+            content: Text(
+              flag.isUrgent
+                  ? '${flag.label}. $urgentMessage Kết quả này không phải chẩn đoán y tế.'
+                  : '${flag.label}. ${flag.advice} '
+                        'Kết quả này không phải chẩn đoán y tế.',
+            ),
+            actions: [
+              FilledButton(
+                key: const Key('dismiss-vital-warning'),
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Đã hiểu'),
+              ),
+            ],
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Đã lưu chỉ số sức khỏe.')),
+        );
+      }
     }
   }
 
@@ -368,16 +458,30 @@ class _VitalsLineChart extends StatelessWidget {
 }
 
 class _ReferenceNote extends StatelessWidget {
-  final VitalMetricType metric;
-  const _ReferenceNote({required this.metric});
+  const _ReferenceNote();
 
   @override
   Widget build(BuildContext context) => Panel(
-    bg: T.greenTint,
-    border: T.green,
-    child: Text(
-      '${VitalReferenceRanges.referenceText(metric)} Đây chỉ là khoảng tham chiếu hiển thị, không phải chẩn đoán. Hãy hỏi nhân viên y tế nếu bạn lo lắng về kết quả.',
-      style: serif(12.5, color: T.green, height: 1.45),
+    bg: const Color(0xFFFFF7D6),
+    border: const Color(0xFFB7791F),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Icon(
+          Icons.warning_amber_rounded,
+          color: Color(0xFF8A5A00),
+          size: 21,
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            'Ứng dụng đánh dấu các chỉ số cần lưu ý để hỗ trợ theo dõi. '
+            'Kết quả không thay thế chẩn đoán y tế.',
+            key: const Key('vitals-safety-note'),
+            style: serif(12.5, color: const Color(0xFF6B4700), height: 1.45),
+          ),
+        ),
+      ],
     ),
   );
 }
@@ -422,7 +526,7 @@ class _ReadingRow extends StatelessWidget {
                   style: serif(12, color: T.n600),
                 ),
                 Text(
-                  flag.label,
+                  flag.isOutside ? '${flag.label}. ${flag.advice}' : flag.label,
                   style: serif(11.5, color: flag.isOutside ? T.red : T.green),
                 ),
               ],
@@ -481,6 +585,8 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Ghi ${widget.metric.label.toLowerCase()}', style: titleStyle),
+            const SizedBox(height: 14),
+            const _ReferenceNote(),
             const SizedBox(height: 18),
             if (widget.metric == VitalMetricType.bloodPressure)
               Row(
@@ -491,6 +597,12 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
                       'Tâm thu',
                       'mmHg',
                       key: const Key('systolic-field'),
+                      validator: (value) => _wholeNumberRangeError(
+                        value,
+                        label: 'Tâm thu',
+                        minimum: 20,
+                        maximum: 300,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -500,6 +612,23 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
                       'Tâm trương',
                       'mmHg',
                       key: const Key('diastolic-field'),
+                      validator: (value) {
+                        final rangeError = _wholeNumberRangeError(
+                          value,
+                          label: 'Tâm trương',
+                          minimum: 10,
+                          maximum: 250,
+                        );
+                        if (rangeError != null) return rangeError;
+                        final systolic = int.tryParse(_first.text.trim());
+                        final diastolic = int.tryParse(value!.trim());
+                        if (systolic != null &&
+                            diastolic != null &&
+                            systolic <= diastolic) {
+                          return 'Tâm thu phải lớn hơn tâm trương.';
+                        }
+                        return null;
+                      },
                     ),
                   ),
                 ],
@@ -511,6 +640,7 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
                 'mmol/L',
                 decimal: true,
                 key: const Key('glucose-field'),
+                validator: _glucoseRangeError,
               ),
               const SizedBox(height: 14),
               DropdownButtonFormField<GlucoseContext>(
@@ -570,6 +700,7 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
     String suffix, {
     bool decimal = false,
     Key? key,
+    String? Function(String?)? validator,
   }) => TextFormField(
     key: key,
     controller: controller,
@@ -582,11 +713,36 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
     decoration: InputDecoration(
       labelText: label,
       suffixText: suffix,
+      floatingLabelBehavior: FloatingLabelBehavior.always,
       border: const OutlineInputBorder(),
     ),
-    validator: (value) =>
-        value == null || value.trim().isEmpty ? 'Bắt buộc' : null,
+    validator:
+        validator ??
+        (value) => value == null || value.trim().isEmpty ? 'Bắt buộc' : null,
   );
+
+  String? _wholeNumberRangeError(
+    String? value, {
+    required String label,
+    required int minimum,
+    required int maximum,
+  }) {
+    if (value == null || value.trim().isEmpty) return 'Bắt buộc';
+    final parsed = int.tryParse(value.trim());
+    if (parsed == null || parsed < minimum || parsed > maximum) {
+      return '$label phải từ $minimum đến $maximum mmHg.';
+    }
+    return null;
+  }
+
+  String? _glucoseRangeError(String? value) {
+    if (value == null || value.trim().isEmpty) return 'Bắt buộc';
+    final parsed = double.tryParse(value.trim().replaceAll(',', '.'));
+    if (parsed == null || parsed < 0.1 || parsed > 60) {
+      return 'Đường huyết phải từ 0,1 đến 60,0 mmol/L.';
+    }
+    return null;
+  }
 
   Future<void> _pickDateTime() async {
     final date = await showDatePicker(
@@ -644,6 +800,23 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
 VitalReadingRepository _appRepository() {
   if (!supabaseReady) return const _UnavailableVitalReadingRepository();
   return SupabaseVitalReadingRepository(Supabase.instance.client);
+}
+
+HealthRecordRepository _appHealthRecordRepository() {
+  if (!supabaseReady) return const _UnavailableHealthRecordRepository();
+  return SupabaseHealthRecordRepository(Supabase.instance.client);
+}
+
+class _UnavailableHealthRecordRepository implements HealthRecordRepository {
+  const _UnavailableHealthRecordRepository();
+
+  @override
+  Future<HealthRecord?> load() =>
+      Future.error(StateError('Chưa cấu hình Supabase.'));
+
+  @override
+  Future<HealthRecord> save(HealthRecord record) =>
+      Future.error(UnsupportedError('Không thể lưu hồ sơ từ màn hình chỉ số.'));
 }
 
 class _UnavailableVitalReadingRepository implements VitalReadingRepository {

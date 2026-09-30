@@ -51,13 +51,13 @@ void main() {
         '17/09/2026 08:15',
         '150/95 mmHg',
         '—',
-        'Cao hơn khoảng tham chiếu',
+        'Chỉ số thuộc vùng tăng huyết áp độ 2',
       ]);
       expect(HealthReportDocumentBuilder.vitalReportRow(glucose), [
         '16/09/2026 20:05',
         '8.2 mmol/L',
         'Sau ăn 2 giờ',
-        'Cao hơn khoảng tham chiếu',
+        'Đường huyết cao hơn ngưỡng tham chiếu',
       ]);
       final bytes = await const HealthReportDocumentBuilder().build(
         record: record,
@@ -97,10 +97,31 @@ void main() {
       ),
     );
 
+    final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
+    expect(scaffold.backgroundColor, const Color(0xFFFFFFFF));
+
     expect(find.text('Xuất báo cáo sức khỏe'), findsOneWidget);
+    expect(
+      find.text(
+        'Báo cáo gồm hồ sơ sức khỏe và lịch sử huyết áp, đường huyết trong 90 ngày gần nhất.',
+      ),
+      findsNothing,
+    );
     expect(find.byKey(const Key('health-record-section')), findsOneWidget);
     expect(find.byKey(const Key('medication-section')), findsOneWidget);
     expect(find.byKey(const Key('vitals-history-section')), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.byKey(const Key('health-record-section'))).dy,
+      lessThan(
+        tester.getTopLeft(find.byKey(const Key('vitals-history-section'))).dy,
+      ),
+    );
+    expect(
+      tester.getTopLeft(find.byKey(const Key('vitals-history-section'))).dy,
+      lessThan(
+        tester.getTopLeft(find.byKey(const Key('medication-section'))).dy,
+      ),
+    );
     expect(find.textContaining('90 ngày gần nhất'), findsWidgets);
     expect(find.textContaining('liên kết tải xuống tạm thời'), findsNothing);
 

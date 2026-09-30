@@ -1,3 +1,5 @@
+import 'package:drfamilyoi_mobile_pharmacist/screens/health_profile/health_record.dart';
+import 'package:drfamilyoi_mobile_pharmacist/screens/health_profile/health_record_repository.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/vitals_tracking/vital_reading.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/vitals_tracking/vital_reading_repository.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/vitals_tracking/vitals_tracking_view.dart';
@@ -38,12 +40,18 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('vitals-line-chart')), findsOneWidget);
+    expect(find.byKey(const Key('vitals-safety-note')), findsNothing);
     await tester.drag(
       find.byKey(const Key('vitals-scroll')),
       const Offset(0, -520),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Cao hơn khoảng tham chiếu'), findsOneWidget);
+    expect(
+      find.text(
+        'Chỉ số thuộc vùng tăng huyết áp độ 2. Nên liên hệ bác sĩ hoặc cơ sở y tế để được tư vấn.',
+      ),
+      findsOneWidget,
+    );
     await tester.drag(
       find.byKey(const Key('vitals-scroll')),
       const Offset(0, 520),
@@ -60,7 +68,98 @@ void main() {
     expect(find.textContaining('Lúc đói'), findsOneWidget);
   });
 
+  testWidgets('uses health-profile paper and opens report export', (
+    tester,
+  ) async {
+    final repository = MemoryVitalRepository([]);
+    final healthRepository = MemoryHealthRecordRepository(
+      const HealthRecord(id: 'health-1', bloodType: 'O+'),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: VitalsTrackingView(
+          repository: repository,
+          healthRecordRepository: healthRepository,
+          now: () => now,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
+    expect(scaffold.backgroundColor, const Color(0xFFF7F3EA));
+    final appBar = tester.widget<AppBar>(find.byType(AppBar).first);
+    expect(appBar.centerTitle, isTrue);
+    final export = find.byKey(const Key('export-health-report-from-vitals'));
+    await tester.scrollUntilVisible(export, 180);
+    await tester.tap(export);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Xuất báo cáo sức khỏe'), findsOneWidget);
+    expect(healthRepository.loads, 1);
+  });
+
   testWidgets('saves a glucose reading and confirms deletion', (tester) async {
+    final repository = MemoryVitalRepository([]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: VitalsTrackingView(repository: repository, now: () => now),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Đường huyết').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add-vital-reading')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('vitals-safety-note')), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('glucose-field')), '5.5');
+    await tester.tap(find.byKey(const Key('save-vital-reading')));
+    await tester.pumpAndSettle();
+
+    await tester.drag(
+      find.byKey(const Key('vitals-scroll')),
+      const Offset(0, -520),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('5.5 mmol/L'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('delete-vital-created-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Xóa chỉ số này?'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('confirm-delete-vital')));
+    await tester.pumpAndSettle();
+    expect(find.text('5.5 mmol/L'), findsNothing);
+  });
+
+  testWidgets('saves an out-of-reference reading and recommends a doctor', (
+    tester,
+  ) async {
+    final repository = MemoryVitalRepository([]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: VitalsTrackingView(repository: repository, now: () => now),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add-vital-reading')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('systolic-field')), '150');
+    await tester.enterText(find.byKey(const Key('diastolic-field')), '95');
+    await tester.tap(find.byKey(const Key('save-vital-reading')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Chỉ số cần lưu ý'), findsOneWidget);
+    expect(
+      find.textContaining('Nên liên hệ bác sĩ hoặc cơ sở y tế để được tư vấn.'),
+      findsOneWidget,
+    );
+    expect(repository.values, hasLength(1));
+    await tester.tap(find.byKey(const Key('dismiss-vital-warning')));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('warns when fasting glucose is in the elevated range', (
+    tester,
+  ) async {
     final repository = MemoryVitalRepository([]);
     await tester.pumpWidget(
       MaterialApp(
@@ -76,18 +175,128 @@ void main() {
     await tester.tap(find.byKey(const Key('save-vital-reading')));
     await tester.pumpAndSettle();
 
-    await tester.drag(
-      find.byKey(const Key('vitals-scroll')),
-      const Offset(0, -520),
+    expect(find.text('Chỉ số cần lưu ý'), findsOneWidget);
+    expect(
+      find.textContaining('Đường huyết lúc đói ở mức cần lưu ý.'),
+      findsOneWidget,
+    );
+    expect(repository.values, hasLength(1));
+  });
+
+  testWidgets('rejects blood-pressure values outside supported input ranges', (
+    tester,
+  ) async {
+    final repository = MemoryVitalRepository([]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: VitalsTrackingView(repository: repository, now: () => now),
+      ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('5.6 mmol/L'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('delete-vital-created-1')));
+    await tester.tap(find.byKey(const Key('add-vital-reading')));
     await tester.pumpAndSettle();
-    expect(find.text('Xóa chỉ số này?'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('confirm-delete-vital')));
+    for (final key in ['systolic-field', 'diastolic-field']) {
+      final decorator = tester.widget<InputDecorator>(
+        find.descendant(
+          of: find.byKey(Key(key)),
+          matching: find.byType(InputDecorator),
+        ),
+      );
+      expect(decorator.decoration.suffixText, 'mmHg');
+      expect(
+        decorator.decoration.floatingLabelBehavior,
+        FloatingLabelBehavior.always,
+      );
+    }
+    await tester.enterText(find.byKey(const Key('systolic-field')), '400');
+    await tester.enterText(find.byKey(const Key('diastolic-field')), '5');
+    await tester.tap(find.byKey(const Key('save-vital-reading')));
     await tester.pumpAndSettle();
-    expect(find.text('5.6 mmol/L'), findsNothing);
+
+    expect(find.text('Tâm thu phải từ 20 đến 300 mmHg.'), findsOneWidget);
+    expect(find.text('Tâm trương phải từ 10 đến 250 mmHg.'), findsOneWidget);
+    expect(repository.values, isEmpty);
+  });
+
+  testWidgets('rejects glucose values outside the supported input range', (
+    tester,
+  ) async {
+    final repository = MemoryVitalRepository([]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: VitalsTrackingView(repository: repository, now: () => now),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Đường huyết').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add-vital-reading')));
+    await tester.pumpAndSettle();
+    final glucoseDecorator = tester.widget<InputDecorator>(
+      find.descendant(
+        of: find.byKey(const Key('glucose-field')),
+        matching: find.byType(InputDecorator),
+      ),
+    );
+    expect(glucoseDecorator.decoration.suffixText, 'mmol/L');
+    expect(
+      glucoseDecorator.decoration.floatingLabelBehavior,
+      FloatingLabelBehavior.always,
+    );
+    await tester.enterText(find.byKey(const Key('glucose-field')), '61');
+    await tester.tap(find.byKey(const Key('save-vital-reading')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Đường huyết phải từ 0,1 đến 60,0 mmol/L.'),
+      findsOneWidget,
+    );
+    expect(repository.values, isEmpty);
+  });
+
+  testWidgets('accepts extreme glucose and shows urgent medical warning', (
+    tester,
+  ) async {
+    final repository = MemoryVitalRepository([]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: VitalsTrackingView(repository: repository, now: () => now),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Đường huyết').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add-vital-reading')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('glucose-field')), '50');
+    await tester.tap(find.byKey(const Key('save-vital-reading')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Chỉ số có thể cần xử trí khẩn cấp'), findsOneWidget);
+    expect(find.textContaining('hãy đến cơ sở y tế gần nhất'), findsOneWidget);
+    expect(repository.values, hasLength(1));
+  });
+
+  testWidgets('accepts severe blood pressure and shows symptom guidance', (
+    tester,
+  ) async {
+    final repository = MemoryVitalRepository([]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: VitalsTrackingView(repository: repository, now: () => now),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add-vital-reading')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('systolic-field')), '190');
+    await tester.enterText(find.byKey(const Key('diastolic-field')), '125');
+    await tester.tap(find.byKey(const Key('save-vital-reading')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Chỉ số có thể cần xử trí khẩn cấp'), findsOneWidget);
+    expect(find.textContaining('Nếu có đau ngực, khó thở'), findsOneWidget);
+    expect(repository.values, hasLength(1));
   });
 
   testWidgets('shows empty, error and retry states', (tester) async {
@@ -171,4 +380,20 @@ class MemoryVitalRepository implements VitalReadingRepository {
         .toList()
       ..sort((a, b) => b.measuredAt.compareTo(a.measuredAt));
   }
+}
+
+class MemoryHealthRecordRepository implements HealthRecordRepository {
+  final HealthRecord? value;
+  int loads = 0;
+
+  MemoryHealthRecordRepository(this.value);
+
+  @override
+  Future<HealthRecord?> load() async {
+    loads++;
+    return value;
+  }
+
+  @override
+  Future<HealthRecord> save(HealthRecord record) async => record;
 }

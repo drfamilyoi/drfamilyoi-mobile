@@ -51,6 +51,38 @@ void main() {
   test('rejects impossible values but not out-of-reference values', () {
     expect(
       VitalReading.bloodPressure(
+        systolic: 400,
+        diastolic: 5,
+        measuredAt: now,
+      ).validationError(now: now),
+      'Tâm thu phải trong khoảng 20–300 mmHg và tâm trương trong khoảng 10–250 mmHg.',
+    );
+    expect(
+      VitalReading.bloodGlucose(
+        value: 60.1,
+        context: GlucoseContext.random,
+        measuredAt: now,
+      ).validationError(now: now),
+      'Đường huyết phải trong khoảng 0,1–60,0 mmol/L.',
+    );
+    expect(
+      VitalReading.bloodPressure(
+        systolic: 30,
+        diastolic: 10,
+        measuredAt: now,
+      ).validationError(now: now),
+      isNull,
+    );
+    expect(
+      VitalReading.bloodGlucose(
+        value: 50,
+        context: GlucoseContext.random,
+        measuredAt: now,
+      ).validationError(now: now),
+      isNull,
+    );
+    expect(
+      VitalReading.bloodPressure(
         systolic: 70,
         diastolic: 80,
         measuredAt: now,
@@ -67,37 +99,68 @@ void main() {
     );
   });
 
-  test('reference thresholds cover BP and every glucose context', () {
+  test('blood pressure thresholds cover every warning category', () {
     expect(
       VitalReferenceRanges.classifyBloodPressure(89, 70),
       VitalReferenceFlag.low,
     );
     expect(
-      VitalReferenceRanges.classifyBloodPressure(139, 89),
+      VitalReferenceRanges.classifyBloodPressure(119, 79),
       VitalReferenceFlag.withinReference,
     );
     expect(
-      VitalReferenceRanges.classifyBloodPressure(140, 89),
-      VitalReferenceFlag.high,
+      VitalReferenceRanges.classifyBloodPressure(120, 79),
+      VitalReferenceFlag.bloodPressureElevated,
     );
+    expect(
+      VitalReferenceRanges.classifyBloodPressure(129, 80),
+      VitalReferenceFlag.bloodPressureStage1,
+    );
+    expect(
+      VitalReferenceRanges.classifyBloodPressure(139, 89),
+      VitalReferenceFlag.bloodPressureStage1,
+    );
+    expect(
+      VitalReferenceRanges.classifyBloodPressure(140, 89),
+      VitalReferenceFlag.bloodPressureStage2,
+    );
+    expect(
+      VitalReferenceRanges.classifyBloodPressure(180, 100),
+      VitalReferenceFlag.urgentHigh,
+    );
+  });
+
+  test('glucose thresholds cover fasting and other measurement contexts', () {
     expect(
       VitalReferenceRanges.classifyGlucose(3.8, GlucoseContext.fasting),
       VitalReferenceFlag.low,
     );
     expect(
-      VitalReferenceRanges.classifyGlucose(6.9, GlucoseContext.fasting),
+      VitalReferenceRanges.classifyGlucose(2.9, GlucoseContext.fasting),
+      VitalReferenceFlag.urgentLow,
+    );
+    expect(
+      VitalReferenceRanges.classifyGlucose(5.5, GlucoseContext.fasting),
       VitalReferenceFlag.withinReference,
     );
     expect(
+      VitalReferenceRanges.classifyGlucose(5.6, GlucoseContext.fasting),
+      VitalReferenceFlag.glucoseElevated,
+    );
+    expect(
+      VitalReferenceRanges.classifyGlucose(6.9, GlucoseContext.fasting),
+      VitalReferenceFlag.glucoseElevated,
+    );
+    expect(
       VitalReferenceRanges.classifyGlucose(7.0, GlucoseContext.fasting),
-      VitalReferenceFlag.high,
+      VitalReferenceFlag.glucoseHigh,
     );
     expect(
       VitalReferenceRanges.classifyGlucose(
         7.8,
         GlucoseContext.twoHoursAfterMeal,
       ),
-      VitalReferenceFlag.high,
+      VitalReferenceFlag.glucoseHigh,
     );
     expect(
       VitalReferenceRanges.classifyGlucose(11.0, GlucoseContext.random),
@@ -105,7 +168,11 @@ void main() {
     );
     expect(
       VitalReferenceRanges.classifyGlucose(11.1, GlucoseContext.random),
-      VitalReferenceFlag.high,
+      VitalReferenceFlag.glucoseHigh,
+    );
+    expect(
+      VitalReferenceRanges.classifyGlucose(33.3, GlucoseContext.random),
+      VitalReferenceFlag.urgentHigh,
     );
   });
 }

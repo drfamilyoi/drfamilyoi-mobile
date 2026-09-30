@@ -39,4 +39,5 @@ Run manually in the Supabase SQL editor, in numerical order. Record the status h
 | 012 `email_taken_metadata` | Executed on 2026-09-20 |
 | 013-018 | Executed |
 | 024 `temporary_health_reports` | Executed on 2026-09-29 |
-| 027 `vital_readings` | Pending - run before testing vitals on a signed-in device |
+| 027 `vital_readings` | Applied manually to hosted Supabase as saved query 028 |
+| 029 `expand_vital_reading_ranges` | Pending - run before accepting extreme BP/glucose readings |
