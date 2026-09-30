@@ -2,9 +2,12 @@ import 'dart:typed_data';
 
 import 'package:drfamilyoi_mobile_pharmacist/screens/health_profile/health_record.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/health_report/health_report_document.dart';
+import 'package:drfamilyoi_mobile_pharmacist/screens/health_report/health_report_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/health_report/health_report_export_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -60,7 +63,7 @@ void main() {
     expect(find.byKey(const Key('health-record-section')), findsOneWidget);
     expect(find.byKey(const Key('medication-section')), findsOneWidget);
     expect(find.byKey(const Key('vitals-history-section')), findsOneWidget);
-    expect(find.textContaining('chưa kèm mã QR xác thực'), findsOneWidget);
+    expect(find.textContaining('liên kết tải xuống tạm thời'), findsNothing);
 
     await tester.tap(find.byKey(const Key('generate-health-report')));
     await tester.pumpAndSettle();
@@ -101,4 +104,249 @@ void main() {
       findsOneWidget,
     );
   });
+
+  test('uploads the exact PDF with the current bearer token', () async {
+    final staged = Uint8List.fromList('%PDF-staged\n%%EOF'.codeUnits);
+    late http.Request captured;
+    final client = MockClient((request) async {
+      captured = request;
+      return http.Response(
+        '{"downloadUrl":"https://reports.example/health-reports/download/token",'
+        '"expiresAt":"2026-09-29T10:10:00Z","expiresInSeconds":600}',
+        201,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+    final api = HealthReportApiClient(
+      client: client,
+      baseUrl: 'https://reports.example',
+      accessToken: () => 'signed-user-token',
+    );
+
+    final result = await api.upload(staged, 'report.pdf');
+
+    expect(captured.method, 'POST');
+    expect(
+      captured.url.toString(),
+      'https://reports.example/health-reports/temporary',
+    );
+    expect(captured.headers['authorization'], 'Bearer signed-user-token');
+    expect(captured.bodyBytes, containsAllInOrder(staged));
+    expect(captured.body, contains('filename="report.pdf"'));
+    expect(
+      result.downloadUrl.toString(),
+      'https://reports.example/health-reports/download/token',
+    );
+    expect(result.expiresInSeconds, 600);
+  });
+
+  test(
+    'maps missing sessions and backend failures to Vietnamese messages',
+    () async {
+      final noSession = HealthReportApiClient(
+        client: MockClient((_) async => http.Response('', 500)),
+        baseUrl: 'https://reports.example',
+        accessToken: () => null,
+      );
+      await expectLater(
+        noSession.upload(Uint8List(1), 'report.pdf'),
+        throwsA(
+          isA<HealthReportApiException>().having(
+            (error) => error.message,
+            'message',
+            contains('đăng nhập lại'),
+          ),
+        ),
+      );
+
+      final unauthorized = HealthReportApiClient(
+        client: MockClient((_) async => http.Response('{}', 401)),
+        baseUrl: 'https://reports.example',
+        accessToken: () => 'expired-token',
+      );
+      await expectLater(
+        unauthorized.upload(Uint8List(1), 'report.pdf'),
+        throwsA(
+          isA<HealthReportApiException>().having(
+            (error) => error.message,
+            'message',
+            contains('đăng nhập lại'),
+          ),
+        ),
+      );
+
+      final offline = HealthReportApiClient(
+        client: MockClient((_) => throw Exception('offline')),
+        baseUrl: 'https://reports.example',
+        accessToken: () => 'token',
+      );
+      await expectLater(
+        offline.upload(Uint8List(1), 'report.pdf'),
+        throwsA(
+          isA<HealthReportApiException>().having(
+            (error) => error.message,
+            'message',
+            contains('Không thể kết nối'),
+          ),
+        ),
+      );
+    },
+  );
+
+  testWidgets('shows and reuses an unexpired QR for the staged PDF', (
+    tester,
+  ) async {
+    var current = DateTime.utc(2026, 9, 29, 10);
+    var uploads = 0;
+    final staged = Uint8List.fromList('%PDF-staged'.codeUnits);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HealthReportExportScreen(
+          record: record,
+          now: () => current,
+          buildReport: (_, _) async => staged,
+          uploadReport: (bytes, filename) async {
+            uploads++;
+            expect(bytes, same(staged));
+            expect(filename, 'bao-cao-suc-khoe-20260929-1000.pdf');
+            return TemporaryHealthReport(
+              downloadUrl: Uri.parse(
+                'https://reports.example/health-reports/download/temporary-token',
+              ),
+              expiresAt: current.add(const Duration(minutes: 10)),
+              expiresInSeconds: 600,
+            );
+          },
+        ),
+      ),
+    );
+    await _generateAndOpenQr(tester);
+
+    expect(find.byKey(const Key('health-report-qr-image')), findsOneWidget);
+    expect(find.byKey(const Key('qr-temporary-link-info')), findsOneWidget);
+    expect(find.textContaining('tự động hết hạn sau 10 phút'), findsOneWidget);
+    expect(
+      find.text(
+        'https://reports.example/health-reports/download/temporary-token',
+      ),
+      findsNothing,
+    );
+    expect(find.text('Còn hiệu lực 10:00'), findsOneWidget);
+    expect(uploads, 1);
+
+    await tester.tap(find.text('Đóng'));
+    await _pumpDialogTransition(tester);
+    await tester.tap(find.byKey(const Key('qr-health-report')));
+    await _pumpDialogTransition(tester);
+    expect(uploads, 1);
+  });
+
+  testWidgets('expires the QR and regenerates it on demand', (tester) async {
+    var current = DateTime.utc(2026, 9, 29, 10);
+    var uploads = 0;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HealthReportExportScreen(
+          record: record,
+          now: () => current,
+          buildReport: (_, _) async => Uint8List.fromList('%PDF-x'.codeUnits),
+          uploadReport: (_, _) async {
+            uploads++;
+            return TemporaryHealthReport(
+              downloadUrl: Uri.parse(
+                'https://reports.example/health-reports/download/token-$uploads',
+              ),
+              expiresAt: current.add(const Duration(minutes: 10)),
+              expiresInSeconds: 600,
+            );
+          },
+        ),
+      ),
+    );
+    await _generateAndOpenQr(tester);
+
+    current = current.add(const Duration(minutes: 10));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Mã QR đã hết hạn'), findsOneWidget);
+    expect(find.byKey(const Key('health-report-qr-image')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('regenerate-qr')));
+    await _pumpDialogTransition(tester);
+    expect(uploads, 2);
+    expect(find.text('Còn hiệu lực 10:00'), findsOneWidget);
+  });
+
+  testWidgets('QR failure leaves native sharing available', (tester) async {
+    var shared = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HealthReportExportScreen(
+          record: record,
+          now: () => generatedAt,
+          buildReport: (_, _) async => Uint8List.fromList('%PDF-x'.codeUnits),
+          uploadReport: (_, _) => throw const HealthReportApiException(
+            'Không thể kết nối máy chủ. Bạn vẫn có thể chia sẻ tệp PDF.',
+          ),
+          shareReport: (_, _) async {
+            shared = true;
+            return true;
+          },
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('generate-health-report')));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -500));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('qr-health-report')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('qr-upload-error')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('share-health-report')));
+    await tester.pump();
+    expect(shared, isTrue);
+  });
+
+  testWidgets('disposing the QR screen cancels its countdown timer', (
+    tester,
+  ) async {
+    final current = DateTime.utc(2026, 9, 29, 10);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HealthReportExportScreen(
+          record: record,
+          now: () => current,
+          buildReport: (_, _) async => Uint8List.fromList('%PDF-x'.codeUnits),
+          uploadReport: (_, _) async => TemporaryHealthReport(
+            downloadUrl: Uri.parse('https://reports.example/download/token'),
+            expiresAt: current.add(const Duration(minutes: 10)),
+            expiresInSeconds: 600,
+          ),
+        ),
+      ),
+    );
+    await _generateAndOpenQr(tester);
+    await tester.tap(find.text('Đóng'));
+    await _pumpDialogTransition(tester);
+
+    await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+    await tester.pump(const Duration(seconds: 2));
+    expect(tester.takeException(), isNull);
+  });
+}
+
+Future<void> _generateAndOpenQr(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('generate-health-report')));
+  await tester.pumpAndSettle();
+  await tester.drag(find.byType(ListView), const Offset(0, -500));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('qr-health-report')));
+  await _pumpDialogTransition(tester);
+}
+
+Future<void> _pumpDialogTransition(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
 }

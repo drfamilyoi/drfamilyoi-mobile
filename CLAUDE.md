@@ -134,8 +134,12 @@ BE server chỉ ôm những gì client không thể giữ: key của nhà cung c
 công khai, và việc phải chạy khi app đã đóng.
 
 ```
-https://node-ts-be-server.onrender.com
+https://drfamilyoi-backend.onrender.com
 ```
+
+Spring Boot, deploy từ nhánh `dev` của repo BE, từ 28/09/2026. Server Node cũ
+(`node-ts-be-server.onrender.com`) đã xoá. Render free ngủ khi rảnh, request đầu
+có thể mất ~30s.
 
 | Endpoint | Dùng khi |
 |---|---|
@@ -144,12 +148,13 @@ https://node-ts-be-server.onrender.com
 | `POST /payments` | Mở một khoản thanh toán cho phiên tư vấn |
 | `ALL /payments/webhook/:gateway` | MoMo / VNPay gọi vào, không phải client |
 | `POST /withdrawals` | Dược sĩ rút tiền |
-| `POST /pharmacist/apply` | Nộp hồ sơ dược sĩ (S54) |
+| `POST /pharmacist/apply` | **Hỏng, cố ý** — còn ghi cột thời 007. App ghi thẳng Supabase |
 | `POST /pharmacist/applications/:id/review` | Admin duyệt |
 | `POST /jobs/reminders` | Cron gọi, không phải client |
 
 Gọi kèm access token của user: `Authorization: Bearer <access_token>`. Repo BE ở
-`github.com/drfamilyoi/node-ts-be-server`, `CLAUDE.md` trong đó ghi chi tiết.
+`github.com/drfamilyoi/drfamilyoi-backend` (nhánh `dev`), `CLAUDE.md` trong đó ghi
+chi tiết.
 
 ## Ba thứ không được làm
 
@@ -200,6 +205,8 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 019 | **Đã chạy 27/09/2026.** Thông tin nhận tiền lưu dạng thô: thêm `bank_bin` (BIN NAPAS 6 số), bỏ `not null` ở `payment_qr_path`. p44/p32 đọc ảnh VietQR ngay trên máy hoặc cho nhập tay, không tải ảnh QR lên nữa; QR dựng lại bằng `buildVietQr` (`lib/pharmacist/data/vietqr.dart`). **Chưa chạy thì nộp hồ sơ dược sĩ và đề nghị đổi tài khoản đều lỗi** |
 | 020 | **Đã chạy 27/09/2026.** Giấu `pharmacist_profiles.suspension_reason` khỏi người khác (grant SELECT theo cột), chủ hồ sơ đọc qua `my_suspension_reason()`. Hệ quả: **`select=*` trên `pharmacist_profiles` bị từ chối** — liệt kê cột. Thêm cột mới thì thêm vào grant SELECT. Chạy cùng bản app có nó (p49 gọi hàm mới) |
 | 021 | **Chưa chạy.** Bảng token Zalo OA cho OTP qua ZNS — RLS bật, 0 policy **cố ý** (chỉ service_role). Xem `docs/zns-setup.md` |
+| 023 | **Chưa chạy.** `monthly_active_users()` — số người dùng hoạt động 30 ngày, đếm từ `auth.sessions` + `last_sign_in_at`, chỉ trả một con số. Grant `authenticated`; hiện ở S02 thì phải thêm `anon`. App gọi `supabase.rpc('monthly_active_users')` |
+| 024 | **Đã chạy 29/09/2026.** Bucket riêng tư `temporary-health-reports`, bảng metadata chỉ dành cho database role `service_role`, và RPC thay báo cáo theo user cho DFOI-59. Backend dùng `SUPABASE_SECRET_KEY=sb_secret_...`; không đưa key này vào Flutter. |
 | 025 | **Đã chạy 29/09/2026.** Tra thuốc cho trợ lý AI: mở đọc `commercial_drugs` + `clinical_monographs` (block 6 của 005), `pg_trgm` + `unaccent`, RPC `find_drugs(names[])` và `monograph_names()` (security invoker, chỉ `authenticated`). **Chạy trước khi deploy BE có agent** — thiếu thì mọi câu hỏi AI trả 502 |
 | 026 | **Chưa chạy.** `find_drugs` khớp tên hoạt chất theo khoá chính tả (`drug_key()`: Amoxicillin = Amoxicilin, chl→cl, y→i, muối kali/natri), tách `hoat_chat_chinh` theo `; , + / & :` và "và". `commercial_drugs.monograph_id` rỗng ở mọi dòng nên thuốc chỉ nối được tới chuyên luận qua bước này — **chưa chạy thì trợ lý không biết Augmentin có amoxicilin, kiểm dị ứng theo biệt dược không chạy**. Chạy sau 025, chạy lại được |
 
