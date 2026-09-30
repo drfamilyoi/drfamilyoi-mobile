@@ -62,7 +62,7 @@ void main() {
     final requests = <http.Request>[];
     final client = _client((request) async {
       requests.add(request);
-      if (request.method == 'POST') {
+      if (request.method == 'POST' || request.method == 'PATCH') {
         return http.Response(
           jsonEncode(row),
           201,
@@ -85,12 +85,26 @@ void main() {
         measuredAt: DateTime(2026, 9, 20, 15),
       ),
     );
+    await repository.update(
+      VitalReading.bloodPressure(
+        id: 'bp-1',
+        systolic: 130,
+        diastolic: 84,
+        heartRate: 74,
+        measuredAt: DateTime(2026, 9, 20, 16, 30),
+      ),
+    );
     await repository.delete('bp-1');
 
     expect(jsonDecode(requests.first.body)['user_id'], 'user-1');
     expect(jsonDecode(requests.first.body)['heart_rate'], 72);
     expect(jsonDecode(requests.first.body)['is_medication_taken'], isTrue);
     expect(jsonDecode(requests.first.body)['insulin_units'], isNull);
+    final update = requests.firstWhere((request) => request.method == 'PATCH');
+    final updateUrl = Uri.decodeFull(update.url.toString());
+    expect(updateUrl, contains('id=eq.bp-1'));
+    expect(updateUrl, contains('user_id=eq.user-1'));
+    expect(jsonDecode(update.body)['systolic'], 130);
     final deleteUrl = Uri.decodeFull(requests.last.url.toString());
     expect(deleteUrl, contains('id=eq.bp-1'));
     expect(deleteUrl, contains('user_id=eq.user-1'));

@@ -13,8 +13,11 @@ import 'package:http/testing.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const record = HealthRecord(
+  final record = HealthRecord(
     id: 'health-1',
+    patientName: 'Nguyễn Thị Lan',
+    dateOfBirth: DateTime(1957, 5, 12),
+    gender: 'FEMALE',
     bloodType: 'O+',
     heightCm: 158,
     weightKg: 54,
@@ -24,6 +27,11 @@ void main() {
   final generatedAt = DateTime(2026, 9, 17, 10, 30);
 
   test('builds a real PDF from the DFOI-37 health record', () async {
+    expect(HealthReportDocumentBuilder.patientIdentityLines(record), [
+      'Họ và tên: Nguyễn Thị Lan',
+      'Giới tính: Nữ',
+      'Ngày sinh: 12/05/1957',
+    ]);
     final bytes = await const HealthReportDocumentBuilder().build(
       record: record,
       generatedAt: generatedAt,

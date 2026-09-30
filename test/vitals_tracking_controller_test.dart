@@ -38,11 +38,28 @@ void main() {
       );
       expect(await controller.save(glucose), isTrue);
       expect(repository.created, [glucose]);
+      expect(await controller.update(glucose), isTrue);
+      expect(repository.updated, [glucose]);
       expect(await controller.remove(glucose), isTrue);
       expect(repository.deleted, ['g1']);
       expect(repository.calls.length, greaterThanOrEqualTo(4));
     },
   );
+
+  test('custom range loads the exact selected date and time', () async {
+    final repository = RecordingVitalRepository();
+    final controller = VitalsTrackingController(repository, now: () => now);
+    final from = DateTime(2026, 8, 12, 7, 35);
+    final to = DateTime(2026, 9, 21, 18, 10);
+
+    expect(await controller.selectCustomRange(from, to), isTrue);
+    expect(controller.hasCustomRange, isTrue);
+    expect(repository.calls.last.from, from);
+    expect(repository.calls.last.to, to);
+    await controller.selectPeriod(VitalPeriod.month);
+    expect(controller.hasCustomRange, isFalse);
+    expect(repository.calls.last.from, VitalPeriod.month.start(now));
+  });
 
   test('repository errors become retryable controller errors', () async {
     final controller = VitalsTrackingController(
@@ -66,6 +83,7 @@ class RecordingVitalRepository implements VitalReadingRepository {
   final Object? error;
   final calls = <RangeCall>[];
   final created = <VitalReading>[];
+  final updated = <VitalReading>[];
   final deleted = <String>[];
 
   RecordingVitalRepository({this.error});
@@ -81,6 +99,13 @@ class RecordingVitalRepository implements VitalReadingRepository {
   Future<void> delete(String id) async {
     if (error != null) throw error!;
     deleted.add(id);
+  }
+
+  @override
+  Future<VitalReading> update(VitalReading reading) async {
+    if (error != null) throw error!;
+    updated.add(reading);
+    return reading;
   }
 
   @override

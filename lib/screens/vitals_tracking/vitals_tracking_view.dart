@@ -67,8 +67,22 @@ class _VitalsTrackingViewState extends State<VitalsTrackingView> {
       foregroundColor: T.ink,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
-      centerTitle: true,
-      title: Text('Chỉ số sức khỏe', style: titleStyle),
+      centerTitle: false,
+      leading: Navigator.of(context).canPop()
+          ? IconButton(
+              icon: const Icon(Icons.arrow_back),
+              onPressed: () => Navigator.of(context).pop(),
+            )
+          : null,
+      titleSpacing: Navigator.of(context).canPop() ? 0 : 20,
+      title: const Text(
+        'Chỉ số sức khỏe',
+        style: TextStyle(
+          color: T.ink,
+          fontSize: 23,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
     ),
     body: Stack(
       children: [
@@ -81,7 +95,19 @@ class _VitalsTrackingViewState extends State<VitalsTrackingView> {
             children: [
               _MetricSwitch(controller: controller),
               const SizedBox(height: 12),
-              _PeriodSwitch(controller: controller),
+              _PeriodSwitch(
+                controller: controller,
+                onCustomRange: _openCustomRange,
+              ),
+              if (controller.hasCustomRange) ...[
+                const SizedBox(height: 10),
+                Text(
+                  'Từ ${DateFormat('dd/MM/yyyy HH:mm').format(controller.customFrom!)} '
+                  'đến ${DateFormat('dd/MM/yyyy HH:mm').format(controller.customTo!)}',
+                  key: const Key('custom-range-summary'),
+                  style: serif(12, color: T.n600),
+                ),
+              ],
               const SizedBox(height: 22),
               SectionLabel(
                 'XU HƯỚNG',
@@ -117,6 +143,7 @@ class _VitalsTrackingViewState extends State<VitalsTrackingView> {
                 ...controller.readings.map(
                   (reading) => _ReadingRow(
                     reading: reading,
+                    onEdit: () => _openEntryForm(reading),
                     onDelete: () => _confirmDelete(reading),
                   ),
                 ),
@@ -224,16 +251,21 @@ class _VitalsTrackingViewState extends State<VitalsTrackingView> {
     );
   }
 
-  Future<void> _openEntryForm() async {
+  Future<void> _openEntryForm([VitalReading? existing]) async {
     final reading = await showModalBottomSheet<VitalReading>(
       context: context,
       isScrollControlled: true,
       backgroundColor: T.ground,
-      builder: (_) =>
-          _VitalEntrySheet(metric: controller.metric, now: controller.now),
+      builder: (_) => _VitalEntrySheet(
+        metric: controller.metric,
+        now: controller.now,
+        initial: existing,
+      ),
     );
     if (reading == null) return;
-    final saved = await controller.save(reading);
+    final saved = existing == null
+        ? await controller.save(reading)
+        : await controller.update(reading);
     if (!mounted) return;
     if (saved) {
       final flag = VitalReferenceRanges.classify(reading);
@@ -270,10 +302,33 @@ class _VitalsTrackingViewState extends State<VitalsTrackingView> {
         );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đã lưu chỉ số sức khỏe.')),
+          SnackBar(
+            content: Text(
+              existing == null
+                  ? 'Đã lưu chỉ số sức khỏe.'
+                  : 'Đã cập nhật chỉ số sức khỏe.',
+            ),
+          ),
         );
       }
     }
+  }
+
+  Future<void> _openCustomRange() async {
+    final current = controller.now();
+    final range = await showModalBottomSheet<({DateTime from, DateTime to})>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: T.ground,
+      builder: (_) => _CustomRangeSheet(
+        now: controller.now,
+        initialFrom:
+            controller.customFrom ?? VitalPeriod.quarter.start(current),
+        initialTo: controller.customTo ?? current,
+      ),
+    );
+    if (range == null) return;
+    await controller.selectCustomRange(range.from, range.to);
   }
 
   Future<void> _confirmDelete(VitalReading reading) async {
@@ -332,7 +387,8 @@ class _MetricSwitch extends StatelessWidget {
 
 class _PeriodSwitch extends StatelessWidget {
   final VitalsTrackingController controller;
-  const _PeriodSwitch({required this.controller});
+  final VoidCallback onCustomRange;
+  const _PeriodSwitch({required this.controller, required this.onCustomRange});
 
   @override
   Widget build(BuildContext context) => Wrap(
@@ -343,11 +399,19 @@ class _PeriodSwitch extends StatelessWidget {
         ChoiceChip(
           key: Key('period-${period.name}'),
           label: Text(period.label),
-          selected: controller.period == period,
+          selected: !controller.hasCustomRange && controller.period == period,
           onSelected: (_) => controller.selectPeriod(period),
           selectedColor: T.greenTint2,
           side: const BorderSide(color: T.n400),
         ),
+      ChoiceChip(
+        key: const Key('period-custom'),
+        label: const Text('Tùy chỉnh'),
+        selected: controller.hasCustomRange,
+        onSelected: (_) => onCustomRange(),
+        selectedColor: T.greenTint2,
+        side: const BorderSide(color: T.n400),
+      ),
     ],
   );
 }
@@ -457,6 +521,145 @@ class _VitalsLineChart extends StatelessWidget {
       );
 }
 
+class _CustomRangeSheet extends StatefulWidget {
+  final DateTime Function() now;
+  final DateTime initialFrom;
+  final DateTime initialTo;
+
+  const _CustomRangeSheet({
+    required this.now,
+    required this.initialFrom,
+    required this.initialTo,
+  });
+
+  @override
+  State<_CustomRangeSheet> createState() => _CustomRangeSheetState();
+}
+
+class _CustomRangeSheetState extends State<_CustomRangeSheet> {
+  late DateTime _from = widget.initialFrom;
+  late DateTime _to = widget.initialTo;
+  String? _error;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(
+      20,
+      20,
+      20,
+      MediaQuery.viewInsetsOf(context).bottom + 24,
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Tùy chỉnh khoảng biểu đồ', style: titleStyle),
+        const SizedBox(height: 18),
+        _rangeRow('Từ', _from, true),
+        const SizedBox(height: 16),
+        _rangeRow('Đến', _to, false),
+        if (_error != null) ...[
+          const SizedBox(height: 10),
+          Text(_error!, style: serif(12, color: T.red)),
+        ],
+        const SizedBox(height: 18),
+        FilledButton(
+          key: const Key('apply-custom-range'),
+          onPressed: _apply,
+          style: FilledButton.styleFrom(
+            backgroundColor: T.green,
+            foregroundColor: T.ground,
+            minimumSize: const Size.fromHeight(50),
+          ),
+          child: const Text('Áp dụng'),
+        ),
+      ],
+    ),
+  );
+
+  Widget _rangeRow(String label, DateTime value, bool isFrom) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(label, style: serif(14, weight: FontWeight.w600)),
+      const SizedBox(height: 8),
+      Row(
+        children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              key: Key('custom-${isFrom ? 'from' : 'to'}-date'),
+              onPressed: () => _pickDate(isFrom),
+              icon: const Icon(Icons.calendar_month_outlined),
+              label: Text(DateFormat('dd/MM/yyyy').format(value)),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: OutlinedButton.icon(
+              key: Key('custom-${isFrom ? 'from' : 'to'}-time'),
+              onPressed: () => _pickTime(isFrom),
+              icon: const Icon(Icons.schedule_outlined),
+              label: Text(DateFormat('HH:mm').format(value)),
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
+
+  Future<void> _pickDate(bool isFrom) async {
+    final value = isFrom ? _from : _to;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: value,
+      firstDate: DateTime(1900),
+      lastDate: widget.now(),
+    );
+    if (picked == null) return;
+    _setValue(
+      isFrom,
+      DateTime(picked.year, picked.month, picked.day, value.hour, value.minute),
+    );
+  }
+
+  Future<void> _pickTime(bool isFrom) async {
+    final value = isFrom ? _from : _to;
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(value),
+    );
+    if (picked == null) return;
+    _setValue(
+      isFrom,
+      DateTime(value.year, value.month, value.day, picked.hour, picked.minute),
+    );
+  }
+
+  void _setValue(bool isFrom, DateTime value) {
+    setState(() {
+      if (isFrom) {
+        _from = value;
+      } else {
+        _to = value;
+      }
+      _error = null;
+    });
+  }
+
+  void _apply() {
+    final now = widget.now();
+    final error = _from.isAfter(_to)
+        ? 'Thời điểm bắt đầu phải trước thời điểm kết thúc.'
+        : _to.isAfter(now)
+        ? 'Khoảng thời gian không thể kết thúc trong tương lai.'
+        : null;
+    if (error != null) {
+      setState(() => _error = error);
+      return;
+    }
+    Navigator.pop(context, (from: _from, to: _to));
+  }
+}
+
 class _ReferenceNote extends StatelessWidget {
   const _ReferenceNote();
 
@@ -488,8 +691,13 @@ class _ReferenceNote extends StatelessWidget {
 
 class _ReadingRow extends StatelessWidget {
   final VitalReading reading;
+  final VoidCallback onEdit;
   final VoidCallback onDelete;
-  const _ReadingRow({required this.reading, required this.onDelete});
+  const _ReadingRow({
+    required this.reading,
+    required this.onEdit,
+    required this.onDelete,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -540,11 +748,21 @@ class _ReadingRow extends StatelessWidget {
               ],
             ),
           ),
-          IconButton(
-            key: Key('delete-vital-${reading.id}'),
-            tooltip: 'Xóa',
-            onPressed: onDelete,
-            icon: const Icon(Icons.delete_outline, color: T.n600),
+          Column(
+            children: [
+              IconButton(
+                key: Key('edit-vital-${reading.id}'),
+                tooltip: 'Sửa',
+                onPressed: onEdit,
+                icon: const Icon(Icons.edit_outlined, color: T.green),
+              ),
+              IconButton(
+                key: Key('delete-vital-${reading.id}'),
+                tooltip: 'Xóa',
+                onPressed: onDelete,
+                icon: const Icon(Icons.delete_outline, color: T.n600),
+              ),
+            ],
           ),
         ],
       ),
@@ -559,7 +777,9 @@ String _formatInsulinUnits(double units) => units == units.roundToDouble()
 class _VitalEntrySheet extends StatefulWidget {
   final VitalMetricType metric;
   final DateTime Function() now;
-  const _VitalEntrySheet({required this.metric, required this.now});
+  final VitalReading? initial;
+  _VitalEntrySheet({required this.metric, required this.now, this.initial})
+    : assert(initial == null || initial.metricType == metric);
 
   @override
   State<_VitalEntrySheet> createState() => _VitalEntrySheetState();
@@ -567,18 +787,41 @@ class _VitalEntrySheet extends StatefulWidget {
 
 class _VitalEntrySheetState extends State<_VitalEntrySheet> {
   final _formKey = GlobalKey<FormState>();
-  final _first = TextEditingController();
-  final _second = TextEditingController();
-  final _heartRate = TextEditingController();
-  final _insulinUnits = TextEditingController();
-  final _note = TextEditingController();
-  GlucoseContext _context = GlucoseContext.fasting;
-  _MedicationStatus _medicationStatus = _MedicationStatus.unknown;
-  late DateTime _measuredAt = widget.now();
+  late final TextEditingController _first;
+  late final TextEditingController _second;
+  late final TextEditingController _heartRate;
+  late final TextEditingController _insulinUnits;
+  late final TextEditingController _note;
+  late GlucoseContext _context;
+  late _MedicationStatus _medicationStatus;
+  late DateTime _measuredAt;
 
   @override
   void initState() {
     super.initState();
+    final initial = widget.initial;
+    _first = TextEditingController(
+      text: widget.metric == VitalMetricType.bloodPressure
+          ? initial?.systolic?.toString() ?? ''
+          : initial?.glucoseValue == null
+          ? ''
+          : initial!.glucoseValue!.toString(),
+    );
+    _second = TextEditingController(text: initial?.diastolic?.toString() ?? '');
+    _heartRate = TextEditingController(
+      text: initial?.heartRate?.toString() ?? '',
+    );
+    _insulinUnits = TextEditingController(
+      text: initial?.insulinUnits == null
+          ? ''
+          : _formatInsulinUnits(initial!.insulinUnits!),
+    );
+    _note = TextEditingController(text: initial?.note ?? '');
+    _context = initial?.glucoseContext ?? GlucoseContext.fasting;
+    _medicationStatus = _MedicationStatusValue.fromDatabase(
+      initial?.isMedicationTaken,
+    );
+    _measuredAt = initial?.measuredAt ?? widget.now();
     _first.addListener(_refreshSubmitState);
     _second.addListener(_refreshSubmitState);
     _heartRate.addListener(_refreshSubmitState);
@@ -617,7 +860,10 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Ghi ${widget.metric.label.toLowerCase()}', style: titleStyle),
+            Text(
+              '${widget.initial == null ? 'Ghi' : 'Sửa'} ${widget.metric.label.toLowerCase()}',
+              style: titleStyle,
+            ),
             const SizedBox(height: 14),
             const _ReferenceNote(),
             const SizedBox(height: 18),
@@ -786,7 +1032,9 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
                 disabledForegroundColor: T.n600,
                 minimumSize: const Size.fromHeight(50),
               ),
-              child: const Text('Lưu chỉ số'),
+              child: Text(
+                widget.initial == null ? 'Lưu chỉ số' : 'Cập nhật chỉ số',
+              ),
             ),
           ],
         ),
@@ -957,6 +1205,7 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
     final VitalReading reading;
     if (widget.metric == VitalMetricType.bloodPressure) {
       reading = VitalReading.bloodPressure(
+        id: widget.initial?.id,
         systolic: int.parse(_first.text),
         diastolic: int.parse(_second.text),
         heartRate: int.parse(_heartRate.text),
@@ -966,6 +1215,7 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
       );
     } else {
       reading = VitalReading.bloodGlucose(
+        id: widget.initial?.id,
         value: double.parse(_first.text.replaceAll(',', '.')),
         context: _context,
         insulinUnits: _insulinUnits.text.trim().isEmpty
@@ -988,7 +1238,13 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
 
 enum _MedicationStatus { unknown, taken, notTaken }
 
-extension on _MedicationStatus {
+extension _MedicationStatusValue on _MedicationStatus {
+  static _MedicationStatus fromDatabase(bool? value) => switch (value) {
+    true => _MedicationStatus.taken,
+    false => _MedicationStatus.notTaken,
+    null => _MedicationStatus.unknown,
+  };
+
   String get label => switch (this) {
     _MedicationStatus.unknown => 'Không rõ / Không ghi nhận',
     _MedicationStatus.taken => 'Đã dùng thuốc',
@@ -1029,6 +1285,10 @@ class _UnavailableVitalReadingRepository implements VitalReadingRepository {
 
   @override
   Future<VitalReading> create(VitalReading reading) =>
+      Future.error(StateError('Chưa cấu hình Supabase.'));
+
+  @override
+  Future<VitalReading> update(VitalReading reading) =>
       Future.error(StateError('Chưa cấu hình Supabase.'));
 
   @override

@@ -84,7 +84,22 @@ class HealthReportDocumentBuilder {
               color: const PdfColor.fromInt(0xFF22211F),
             ),
           ),
-          pw.SizedBox(height: 7),
+          pw.SizedBox(height: 12),
+          for (final (index, line) in patientIdentityLines(record).indexed)
+            pw.Padding(
+              padding: pw.EdgeInsets.only(bottom: index == 0 ? 4 : 2),
+              child: pw.Text(
+                line,
+                style: pw.TextStyle(
+                  fontSize: index == 0 ? 13 : 10,
+                  fontWeight: index == 0
+                      ? pw.FontWeight.bold
+                      : pw.FontWeight.normal,
+                  color: const PdfColor.fromInt(0xFF22211F),
+                ),
+              ),
+            ),
+          pw.SizedBox(height: 6),
           pw.Text(
             'Được tạo lúc $generatedLabel',
             style: const pw.TextStyle(
@@ -174,6 +189,17 @@ class HealthReportDocumentBuilder {
       color: const PdfColor.fromInt(0xFF1A391A),
     ),
   );
+
+  static List<String> patientIdentityLines(HealthRecord record) => [
+    'Họ và tên: ${record.patientName ?? 'Chưa cập nhật'}',
+    'Giới tính: ${switch (record.gender) {
+      'MALE' => 'Nam',
+      'FEMALE' => 'Nữ',
+      'OTHER' => 'Khác',
+      _ => 'Chưa cập nhật',
+    }}',
+    'Ngày sinh: ${record.dateOfBirth == null ? 'Chưa cập nhật' : DateFormat('dd/MM/yyyy').format(record.dateOfBirth!)}',
+  ];
 
   static pw.Widget _metric(String label, String value) => pw.Container(
     padding: const pw.EdgeInsets.all(12),

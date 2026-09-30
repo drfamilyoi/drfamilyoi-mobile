@@ -24,11 +24,18 @@ class SupabaseHealthRecordRepository implements HealthRecordRepository {
   @override
   Future<HealthRecord?> load() async {
     final row = await client
-        .from('health_profiles')
-        .select('id, blood_type, height_cm, weight_kg, medical_data')
-        .eq('user_id', _userId)
-        .maybeSingle();
-    return row == null ? null : HealthRecord.fromDatabaseJson(row);
+        .from('users')
+        .select(
+          'full_name, health_profiles('
+          'id, date_of_birth, gender, blood_type, height_cm, weight_kg, medical_data)',
+        )
+        .eq('id', _userId)
+        .single();
+    final profiles = (row['health_profiles'] as List?) ?? const [];
+    if (profiles.isEmpty) return null;
+    final profile = Map<String, dynamic>.from(profiles.first as Map)
+      ..['patient_name'] = row['full_name'];
+    return HealthRecord.fromDatabaseJson(profile);
   }
 
   @override
@@ -49,7 +56,9 @@ class SupabaseHealthRecordRepository implements HealthRecordRepository {
       row = await client
           .from('health_profiles')
           .insert(payload)
-          .select('id, blood_type, height_cm, weight_kg, medical_data')
+          .select(
+            'id, date_of_birth, gender, blood_type, height_cm, weight_kg, medical_data',
+          )
           .single();
     } else {
       row = await client
@@ -57,9 +66,13 @@ class SupabaseHealthRecordRepository implements HealthRecordRepository {
           .update(payload)
           .eq('id', existingId)
           .eq('user_id', userId)
-          .select('id, blood_type, height_cm, weight_kg, medical_data')
+          .select(
+            'id, date_of_birth, gender, blood_type, height_cm, weight_kg, medical_data',
+          )
           .single();
     }
-    return HealthRecord.fromDatabaseJson(row);
+    return HealthRecord.fromDatabaseJson(
+      Map<String, dynamic>.from(row)..['patient_name'] = record.patientName,
+    );
   }
 }

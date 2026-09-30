@@ -56,6 +56,9 @@ extension BmiStatusLabel on BmiStatus {
 
 class HealthRecord {
   final String? id;
+  final String? patientName;
+  final DateTime? dateOfBirth;
+  final String? gender;
   final String? bloodType;
   final double? heightCm;
   final double? weightKg;
@@ -65,6 +68,9 @@ class HealthRecord {
 
   const HealthRecord({
     this.id,
+    this.patientName,
+    this.dateOfBirth,
+    this.gender,
     this.bloodType,
     this.heightCm,
     this.weightKg,
@@ -79,6 +85,9 @@ class HealthRecord {
     );
     return HealthRecord(
       id: json['id'] as String?,
+      patientName: _text(json['patient_name'] ?? json['full_name']),
+      dateOfBirth: _date(json['date_of_birth']),
+      gender: _text(json['gender']),
       bloodType: _text(json['blood_type']),
       heightCm: _number(json['height_cm']),
       weightKg: _number(json['weight_kg']),
@@ -135,6 +144,9 @@ class HealthRecord {
 
   HealthRecord copyWith({
     Object? id = _unset,
+    Object? patientName = _unset,
+    Object? dateOfBirth = _unset,
+    Object? gender = _unset,
     Object? bloodType = _unset,
     Object? heightCm = _unset,
     Object? weightKg = _unset,
@@ -144,6 +156,13 @@ class HealthRecord {
   }) {
     return HealthRecord(
       id: id == _unset ? this.id : id as String?,
+      patientName: patientName == _unset
+          ? this.patientName
+          : _text(patientName),
+      dateOfBirth: dateOfBirth == _unset
+          ? this.dateOfBirth
+          : dateOfBirth as DateTime?,
+      gender: gender == _unset ? this.gender : _text(gender),
       bloodType: bloodType == _unset ? this.bloodType : _text(bloodType),
       heightCm: heightCm == _unset ? this.heightCm : heightCm as double?,
       weightKg: weightKg == _unset ? this.weightKg : weightKg as double?,
@@ -164,6 +183,11 @@ class HealthRecord {
   static double? _number(Object? value) {
     if (value is num) return value.toDouble();
     return double.tryParse(value?.toString() ?? '');
+  }
+
+  static DateTime? _date(Object? value) {
+    if (value is DateTime) return value;
+    return DateTime.tryParse(value?.toString() ?? '');
   }
 
   static String? _text(Object? value) {

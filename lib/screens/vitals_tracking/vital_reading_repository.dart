@@ -9,5 +9,7 @@ abstract interface class VitalReadingRepository {
 
   Future<VitalReading> create(VitalReading reading);
 
+  Future<VitalReading> update(VitalReading reading);
+
   Future<void> delete(String id);
 }

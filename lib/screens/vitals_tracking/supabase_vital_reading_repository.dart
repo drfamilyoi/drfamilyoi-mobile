@@ -59,6 +59,28 @@ class SupabaseVitalReadingRepository implements VitalReadingRepository {
   }
 
   @override
+  Future<VitalReading> update(VitalReading reading) async {
+    if (reading.id == null) {
+      throw ArgumentError('Không thể cập nhật chỉ số chưa được lưu.');
+    }
+    final validation = reading.validationError();
+    if (validation != null) throw ArgumentError(validation);
+    final payload = reading.toInsertJson(_userId)..remove('user_id');
+    final row = await client
+        .from('vital_readings')
+        .update(payload)
+        .eq('id', reading.id!)
+        .eq('user_id', _userId)
+        .select(
+          'id, metric_type, systolic, diastolic, heart_rate, '
+          'is_medication_taken, glucose_value, glucose_context, '
+          'insulin_units, measured_at, note',
+        )
+        .single();
+    return VitalReading.fromJson(row);
+  }
+
+  @override
   Future<void> delete(String id) async {
     await client
         .from('vital_readings')

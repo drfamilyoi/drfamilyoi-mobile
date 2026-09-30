@@ -2,6 +2,7 @@ import 'package:drfamilyoi_mobile_pharmacist/screens/health_profile/health_recor
 import 'package:drfamilyoi_mobile_pharmacist/screens/health_profile/health_record_repository.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/vitals_tracking/vital_reading.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/vitals_tracking/vital_reading_repository.dart';
+import 'package:drfamilyoi_mobile_pharmacist/screens/vitals_tracking/vitals_tracking_controller.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/vitals_tracking/vitals_tracking_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -91,7 +92,7 @@ void main() {
     final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
     expect(scaffold.backgroundColor, const Color(0xFFF7F3EA));
     final appBar = tester.widget<AppBar>(find.byType(AppBar).first);
-    expect(appBar.centerTitle, isTrue);
+    expect(appBar.centerTitle, isFalse);
     final export = find.byKey(const Key('export-health-report-from-vitals'));
     await tester.scrollUntilVisible(export, 180);
     await tester.tap(export);
@@ -356,6 +357,68 @@ void main() {
     expect(find.byType(TimePickerDialog), findsOneWidget);
   });
 
+  testWidgets('edits a saved reading from measurement history', (tester) async {
+    final repository = MemoryVitalRepository([
+      VitalReading.bloodPressure(
+        id: 'bp-edit',
+        systolic: 118,
+        diastolic: 78,
+        heartRate: 72,
+        measuredAt: now.subtract(const Duration(hours: 2)),
+      ),
+    ]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: VitalsTrackingView(repository: repository, now: () => now),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final edit = find.byKey(const Key('edit-vital-bp-edit'));
+    await tester.scrollUntilVisible(edit, 180);
+    await tester.tap(edit);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sửa huyết áp'), findsOneWidget);
+    expect(
+      tester
+          .widget<TextFormField>(find.byKey(const Key('systolic-field')))
+          .controller!
+          .text,
+      '118',
+    );
+    await tester.enterText(find.byKey(const Key('systolic-field')), '119');
+    await tester.ensureVisible(find.byKey(const Key('save-vital-reading')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('save-vital-reading')));
+    await tester.pumpAndSettle();
+
+    expect(repository.values.single.systolic, 119);
+    expect(find.text('Đã cập nhật chỉ số sức khỏe.'), findsOneWidget);
+  });
+
+  testWidgets('applies a custom graph date and time range', (tester) async {
+    final repository = MemoryVitalRepository([]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: VitalsTrackingView(repository: repository, now: () => now),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('period-custom')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('custom-from-date')), findsOneWidget);
+    expect(find.byKey(const Key('custom-from-time')), findsOneWidget);
+    expect(find.byKey(const Key('custom-to-date')), findsOneWidget);
+    expect(find.byKey(const Key('custom-to-time')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('apply-custom-range')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('custom-range-summary')), findsOneWidget);
+    expect(repository.lastFrom, VitalPeriod.quarter.start(now));
+    expect(repository.lastTo, now);
+  });
+
   testWidgets('accepts extreme glucose and shows urgent medical warning', (
     tester,
   ) async {
@@ -441,6 +504,8 @@ class MemoryVitalRepository implements VitalReadingRepository {
   final Object? error;
   int loads = 0;
   int next = 1;
+  DateTime? lastFrom;
+  DateTime? lastTo;
   MemoryVitalRepository(this.values, {this.error});
 
   @override
@@ -472,12 +537,22 @@ class MemoryVitalRepository implements VitalReadingRepository {
       values.removeWhere((reading) => reading.id == id);
 
   @override
+  Future<VitalReading> update(VitalReading reading) async {
+    final index = values.indexWhere((value) => value.id == reading.id);
+    if (index < 0) throw StateError('Không tìm thấy chỉ số.');
+    values[index] = reading;
+    return reading;
+  }
+
+  @override
   Future<List<VitalReading>> load({
     VitalMetricType? metricType,
     required DateTime from,
     required DateTime to,
   }) async {
     loads++;
+    lastFrom = from;
+    lastTo = to;
     if (error != null) throw error!;
     return values
         .where(

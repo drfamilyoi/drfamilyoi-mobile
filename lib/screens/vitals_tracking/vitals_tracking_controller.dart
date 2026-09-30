@@ -35,6 +35,8 @@ class VitalsTrackingController extends ChangeNotifier {
 
   VitalMetricType metric = VitalMetricType.bloodPressure;
   VitalPeriod period = VitalPeriod.week;
+  DateTime? customFrom;
+  DateTime? customTo;
   List<VitalReading> readings = const [];
   bool loading = true;
   bool saving = false;
@@ -46,11 +48,9 @@ class VitalsTrackingController extends ChangeNotifier {
     notifyListeners();
     try {
       final current = now();
-      readings = await repository.load(
-        metricType: metric,
-        from: period.start(current),
-        to: current,
-      );
+      final from = hasCustomRange ? customFrom! : period.start(current);
+      final to = hasCustomRange ? customTo! : current;
+      readings = await repository.load(metricType: metric, from: from, to: to);
     } catch (exception) {
       error = _message(exception);
     } finally {
@@ -66,9 +66,31 @@ class VitalsTrackingController extends ChangeNotifier {
   }
 
   Future<void> selectPeriod(VitalPeriod value) async {
-    if (period == value) return;
+    if (period == value && !hasCustomRange) return;
     period = value;
+    customFrom = null;
+    customTo = null;
     await load();
+  }
+
+  bool get hasCustomRange => customFrom != null && customTo != null;
+
+  Future<bool> selectCustomRange(DateTime from, DateTime to) async {
+    final current = now();
+    if (from.isAfter(to)) {
+      error = 'Thời điểm bắt đầu phải trước thời điểm kết thúc.';
+      notifyListeners();
+      return false;
+    }
+    if (to.isAfter(current)) {
+      error = 'Khoảng thời gian không thể kết thúc trong tương lai.';
+      notifyListeners();
+      return false;
+    }
+    customFrom = from;
+    customTo = to;
+    await load();
+    return error == null;
   }
 
   Future<bool> save(VitalReading reading) async {
@@ -83,6 +105,30 @@ class VitalsTrackingController extends ChangeNotifier {
     notifyListeners();
     try {
       await repository.create(reading);
+      await load();
+      return true;
+    } catch (exception) {
+      error = _message(exception);
+      return false;
+    } finally {
+      saving = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> update(VitalReading reading) async {
+    if (reading.id == null) return false;
+    final validation = reading.validationError(now: now());
+    if (validation != null) {
+      error = validation;
+      notifyListeners();
+      return false;
+    }
+    saving = true;
+    error = null;
+    notifyListeners();
+    try {
+      await repository.update(reading);
       await load();
       return true;
     } catch (exception) {
