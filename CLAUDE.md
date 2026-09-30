@@ -201,6 +201,7 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 020 | **Đã chạy 27/09/2026.** Giấu `pharmacist_profiles.suspension_reason` khỏi người khác (grant SELECT theo cột), chủ hồ sơ đọc qua `my_suspension_reason()`. Hệ quả: **`select=*` trên `pharmacist_profiles` bị từ chối** — liệt kê cột. Thêm cột mới thì thêm vào grant SELECT. Chạy cùng bản app có nó (p49 gọi hàm mới) |
 | 021 | **Chưa chạy.** Bảng token Zalo OA cho OTP qua ZNS — RLS bật, 0 policy **cố ý** (chỉ service_role). Xem `docs/zns-setup.md` |
 | 025 | **Đã chạy 29/09/2026.** Tra thuốc cho trợ lý AI: mở đọc `commercial_drugs` + `clinical_monographs` (block 6 của 005), `pg_trgm` + `unaccent`, RPC `find_drugs(names[])` và `monograph_names()` (security invoker, chỉ `authenticated`). **Chạy trước khi deploy BE có agent** — thiếu thì mọi câu hỏi AI trả 502 |
+| 026 | **Chưa chạy.** `find_drugs` khớp tên hoạt chất theo khoá chính tả (`drug_key()`: Amoxicillin = Amoxicilin, chl→cl, y→i, muối kali/natri), tách `hoat_chat_chinh` theo `; , + / & :` và "và". `commercial_drugs.monograph_id` rỗng ở mọi dòng nên thuốc chỉ nối được tới chuyên luận qua bước này — **chưa chạy thì trợ lý không biết Augmentin có amoxicilin, kiểm dị ứng theo biệt dược không chạy**. Chạy sau 025, chạy lại được |
 
 Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
 cho chạy lại được, và ghi câu query kiểm tra ở cuối file.
