@@ -1290,6 +1290,11 @@ Widget payoutPill(String status) => switch (status) {
 /// Trả về Future để màn gọi có thể `await` rồi tải lại dữ liệu khi quay về.
 Future<void> go(BuildContext context, String route) =>
     Navigator.of(context).pushNamed(route);
+
+/// Như [go] nhưng thay màn hiện tại: back ở màn mới không lùi về màn cũ. Cho
+/// màn đã hết việc, như p38 sau khi mã đã dùng.
+void goReplace(BuildContext context, String route) =>
+    Navigator.of(context).pushReplacementNamed(route);
 void goRoot(BuildContext context, String route) =>
     Navigator.of(context).pushNamedAndRemoveUntil(route, (r) => false);
 /// Lùi một màn. Hết màn để lùi thì lối ra là rời hẳn chế độ dược sĩ.

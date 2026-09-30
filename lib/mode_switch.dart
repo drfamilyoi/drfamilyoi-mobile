@@ -6,6 +6,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'features/ai/ai_chat_controller.dart' show aiChat;
 import 'features/auth/auth_service.dart' show hasCompletedSignUp;
 import 'pharmacist/app.dart' as pharm;
 import 'pharmacist/data/backend.dart';
@@ -60,12 +61,32 @@ final rootRouteObserver = TopRouteObserver();
 // phiên mất → Navigator gốc về s02, bất kể ai làm mất nó — nút đăng xuất,
 // refresh token bị thu hồi, hay token hết hạn giữa phiên tư vấn.
 
-/// Route gốc không cần phiên. Phiên mất khi đang đứng ở đây là việc của chính
-/// màn đó — S01 đăng xuất người bỏ dở wizard rồi tự đi s48, S45 đặt lại mật
-/// khẩu xong rồi tự đi s02 — nên [onSignedOut] không chen vào.
+/// Route gốc không cần phiên: cửa đăng nhập và wizard đăng ký. Phiên mất khi
+/// đang đứng ở đây là việc của chính màn đó — S01 đăng xuất người bỏ dở wizard
+/// rồi tự đi s48, S47 báo "phiên đã hết hạn" ngay ở nút tạo tài khoản — nên
+/// [onSignedOut] không chen vào.
 const _signedOutRoutes = {
   's01', 's02', 's03', 's04', 's05', 's45', 's46', 's47', 's48',
 };
+
+/// Route trên cùng có thuộc cửa đăng nhập không (xem [_signedOutRoutes]).
+///
+/// S45 chỉ thuộc cửa đăng nhập khi là bước 3/5 của wizard (không route arg).
+/// Ba chế độ còn lại — 'reset' sau khi S03 mở phiên recovery, 'change' và
+/// 'change-otp' mở từ S53 — đều đang đăng nhập thật, và S45 không còn tự đăng
+/// xuất ở chế độ nào: mất phiên ở đó thì về S02 như mọi màn khác.
+///
+/// S03 cũng vậy khi arg là `change:` — đổi mật khẩu bằng mã email, mở từ S45
+/// 'change' lúc đang đăng nhập. 'signup:'/'recovery:' thì vẫn là cửa đăng nhập.
+bool _atSignInDoor(Route<dynamic>? route) {
+  final settings = route?.settings;
+  final args = settings?.arguments;
+  return switch (settings?.name) {
+    's45' => args == null,
+    's03' => !(args is String && args.startsWith('change:')),
+    final name => _signedOutRoutes.contains(name),
+  };
+}
 
 /// Xoá sạch Navigator gốc, kể cả chế độ dược sĩ đang đè lên, và mở s02.
 void returnToSignIn() =>
@@ -74,7 +95,8 @@ void returnToSignIn() =>
 /// Phản ứng với việc phiên vừa mất. Tách khỏi [listenForSignOut] để test được
 /// mà không cần Supabase.
 void onSignedOut() {
-  if (_signedOutRoutes.contains(rootRouteObserver.top?.settings.name)) return;
+  aiChat.clear();
+  if (_atSignInDoor(rootRouteObserver.top)) return;
   returnToSignIn();
 }
 
@@ -202,7 +224,7 @@ const _signUpRoute = 'p50';
 /// giữa chừng thì đăng xuất, giống S01 làm với wizard của app người dùng.
 Future<void> _settleUserAppAfterSignUp() async {
   if (!Backend.ready || Backend.user == null) return;
-  if (!_signedOutRoutes.contains(rootRouteObserver.top?.settings.name)) return;
+  if (!_atSignInDoor(rootRouteObserver.top)) return;
   if (await hasCompletedSignUp()) {
     rootNavigatorKey.currentState?.pushNamedAndRemoveUntil('s14', (_) => false);
     return;

@@ -15,7 +15,7 @@ DrFamilyOi is a comprehensive Healthcare, Medication Reminder, and Online Pharma
    - `SUPABASE_URL`: Supabase project API URL.
    - `SUPABASE_ANON_KEY`: Supabase publishable or legacy anon key.
    - `GOOGLE_WEB_CLIENT_ID`: Google OAuth Web application client ID.
-   - `BACKEND_BASE_URL`: Public HTTPS base URL of the Spring Boot Render service, used only for temporary health-report QR links.
+   - `BACKEND_BASE_URL`: Public HTTPS base URL of the Spring Boot Render service, used for temporary health-report QR links and the AI assistant (S28). The assistant falls back to `https://drfamilyoi-backend.onrender.com` when unset.
 3. For Android Firebase/Google services, place the matching project file at `android/app/google-services.json`.
 4. Run the app with:
 
@@ -39,4 +39,4 @@ Run manually in the Supabase SQL editor, in numerical order. Record the status h
 | 012 `email_taken_metadata` | Executed on 2026-09-20 |
 | 013-018 | Executed |
 | 024 `temporary_health_reports` | Executed on 2026-09-29 |
-| 026 `vital_readings` | Pending - run before testing vitals on a signed-in device |
+| 027 `vital_readings` | Pending - run before testing vitals on a signed-in device |

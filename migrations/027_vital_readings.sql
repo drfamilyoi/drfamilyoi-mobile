@@ -1,4 +1,4 @@
--- 026 · Timestamped blood-pressure and blood-glucose readings.
+-- 027 · Timestamped blood-pressure and blood-glucose readings.
 -- Apply manually in the hosted Supabase SQL editor before device testing.
 
 begin;

@@ -1,113 +1,285 @@
 // Group G — Trợ lý AI (screens 28–30).
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import '../../features/ai/ai_chat_api.dart';
+import '../../features/ai/ai_chat_controller.dart';
 import '../design.dart';
 
-// 28 · Trợ lý AI · chat. Tab: Trợ lý.
-class S28 extends StatelessWidget {
-  const S28({super.key});
+/// `**đậm**` và gạch đầu dòng `- ` / `* ` của Gemini thành TextSpan. Không phải
+/// markdown đầy đủ — đủ cho những gì BE trả.
+TextSpan aiRichText(String text) {
+  final parts = text.replaceAll(RegExp(r'^[ \t]*[-*] ', multiLine: true), '• ').split('**');
+  return TextSpan(children: [
+    for (var i = 0; i < parts.length; i++)
+      if (parts[i].isNotEmpty)
+        TextSpan(text: parts[i], style: i.isOdd ? const TextStyle(fontWeight: FontWeight.w600) : null),
+  ]);
+}
 
-  Widget _incoming(Widget child) => Align(
+// ponytail: bảng màu không có vàng; CAUTION cần khác HIGH (đỏ) nên dùng một mã riêng.
+const _amber = Color(0xFFB7791F);
+
+// 28 · Trợ lý AI · chat. Tab: Trợ lý. Nối POST /ai/chat (DFOI-45).
+class S28 extends StatefulWidget {
+  /// Chỉ test truyền vào; app dùng [aiChat].
+  final AiChatController? chat;
+  const S28({super.key, this.chat});
+  @override
+  State<S28> createState() => _S28State();
+}
+
+class _S28State extends State<S28> {
+  final _input = TextEditingController();
+  final _scroll = ScrollController();
+  AiChatController get _chat => widget.chat ?? aiChat;
+
+  @override
+  void initState() {
+    super.initState();
+    _chat.addListener(_toEnd);
+  }
+
+  @override
+  void dispose() {
+    _chat.removeListener(_toEnd);
+    _input.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _toEnd() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scroll.hasClients) {
+          _scroll.animateTo(_scroll.position.maxScrollExtent,
+              duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+        }
+      });
+
+  void _send() {
+    if (_chat.sending || _input.text.trim().isEmpty) return;
+    _chat.send(_input.text);
+    _input.clear();
+  }
+
+  Widget _incoming(Widget child, {Color? edge}) => Align(
         alignment: Alignment.centerLeft,
         child: Container(
           constraints: const BoxConstraints(maxWidth: 300),
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-          decoration: BoxDecoration(color: T.surface, borderRadius: BorderRadius.circular(2)),
+          decoration: BoxDecoration(
+            color: T.surface,
+            borderRadius: BorderRadius.circular(2),
+            border: edge == null ? null : Border(left: BorderSide(color: edge, width: 3)),
+          ),
           child: child,
         ),
       );
-  Widget _outgoing(String text) => Align(
+
+  Widget _outgoing(AiTurn t, {required bool last}) => Align(
         alignment: Alignment.centerRight,
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 300),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(color: T.green, borderRadius: BorderRadius.circular(2)),
-          child: Text(text, style: serif(14, color: T.ground, height: 1.5)),
-        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Container(
+            constraints: const BoxConstraints(maxWidth: 300),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(color: T.green, borderRadius: BorderRadius.circular(2)),
+            child: Text(t.text, style: serif(14, color: T.ground, height: 1.5)),
+          ),
+          if (t.error != null) ...[
+            const SizedBox(height: 6),
+            Text(t.error!, textAlign: TextAlign.right, style: serif(12.5, color: T.red, height: 1.4)),
+            if (last && _chat.canRetry)
+              GestureDetector(
+                onTap: _chat.retry,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text('Thử lại', style: serif(13, weight: FontWeight.w600, color: T.green)),
+                ),
+              ),
+          ],
+        ]),
       );
+
+  Widget _answer(AiReply r) {
+    final (Color? edge, String? label) = switch (r.risk) {
+      'HIGH' => (T.red, 'NGUY CƠ CAO'),
+      'CAUTION' => (_amber, 'CẦN THẬN TRỌNG'),
+      _ => (null, null),
+    };
+    return _incoming(
+      edge: edge,
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          microLabel('TRỢ LÝ', color: T.green, size: 9.5),
+          if (label != null) ...[
+            const SizedBox(width: 8),
+            Text(label, style: serif(9.5, weight: FontWeight.w700, color: edge!, spacing: 1.5)),
+          ],
+        ]),
+        const SizedBox(height: 6),
+        Text.rich(aiRichText(r.reply), style: serif(14, height: 1.5)),
+        if (r.citations.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          // ponytail: chưa bấm được — S36 chưa nối dữ liệu thật.
+          Text('NGUỒN · ${r.citations.map((c) => c.label).join(' · ')}',
+              style: serif(11.5, color: T.n600, height: 1.4)),
+        ],
+        if (r.askPharmacist) ...[
+          const SizedBox(height: 10),
+          Chip2('Gặp dược sĩ', selected: true, onTap: () => go(context, 's31')),
+        ],
+        const SizedBox(height: 10),
+        const InkRule(bottom: 8, color: T.n300),
+        // UC-45 · đánh giá câu trả lời của AI.
+        // ponytail: 👍/👎 là dữ liệu giả, UC-45 (DFOI-120) thay. Copy là thật.
+        Row(children: [
+          Expanded(child: Text('Câu trả lời có hữu ích?', style: serif(11.5, color: T.n600))),
+          const SizedBox(width: 8),
+          PhosphorIcon(PhosphorIconsDuotone.thumbsUp, size: 18, color: T.n500),
+          const SizedBox(width: 14),
+          PhosphorIcon(PhosphorIconsDuotone.thumbsDown, size: 18, color: T.n500),
+          const SizedBox(width: 14),
+          GestureDetector(
+            onTap: () {
+              Clipboard.setData(ClipboardData(text: r.reply));
+              toast('Đã chép câu trả lời.');
+            },
+            child: PhosphorIcon(PhosphorIconsDuotone.copySimple, size: 18, color: T.n500),
+          ),
+        ]),
+      ]),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Screen(
-      tab: 's28',
-      masthead: const Masthead(kicker: 'TRỢ LÝ · UC-43', title: 'Trợ lý DrFamilyOi', trailing: 'GEMINI'),
-      padding: const EdgeInsets.fromLTRB(T.pageH, 16, T.pageH, 16),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // UC-44 · lối vào lịch sử hội thoại.
-          GestureDetector(
-            onTap: () => go(context, 's50'),
-            behavior: HitTestBehavior.opaque,
-            child: Row(children: [
-              PhosphorIcon(PhosphorIconsDuotone.clockCounterClockwise, size: 18, color: T.n700),
-              const SizedBox(width: 8),
-              Expanded(child: Text('Lịch sử trò chuyện · 12 phiên', style: serif(13, color: T.n700))),
-              PhosphorIcon(PhosphorIconsDuotone.caretRight, size: 15, color: T.n500),
+    return Scaffold(
+      backgroundColor: T.ground,
+      body: SafeArea(
+        bottom: false,
+        child: Column(children: [
+          const Masthead(kicker: 'TRỢ LÝ · UC-43', title: 'Trợ lý DrFamilyOi', trailing: 'GEMINI'),
+          Expanded(
+            child: ListenableBuilder(
+              listenable: _chat,
+              builder: (context, _) {
+                final turns = _chat.turns;
+                return ListView(
+                  controller: _scroll,
+                  padding: const EdgeInsets.fromLTRB(T.pageH, 16, T.pageH, 16),
+                  children: [
+                    // UC-44 · lối vào lịch sử hội thoại.
+                    // ponytail: "12 phiên" là dữ liệu giả, UC-44 (DFOI-119) thay.
+                    GestureDetector(
+                      onTap: () => go(context, 's50'),
+                      behavior: HitTestBehavior.opaque,
+                      child: Row(children: [
+                        PhosphorIcon(PhosphorIconsDuotone.clockCounterClockwise, size: 18, color: T.n700),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text('Lịch sử trò chuyện · 12 phiên', style: serif(13, color: T.n700))),
+                        PhosphorIcon(PhosphorIconsDuotone.caretRight, size: 15, color: T.n500),
+                      ]),
+                    ),
+                    const InkRule(top: 10, bottom: 14, color: T.n300),
+                    // Lời chào cố định, không gửi lên BE.
+                    _incoming(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      microLabel('TRỢ LÝ', color: T.green, size: 9.5),
+                      const SizedBox(height: 6),
+                      Text('Chào bạn! Em có thể giải thích thuốc, kiểm tra tương tác và dị ứng theo hồ sơ của bạn. Bạn cần gì ạ?',
+                          style: serif(14, height: 1.5)),
+                    ])),
+                    const SizedBox(height: 11),
+                    // ponytail: thẻ lịch nhắc là dữ liệu giả, UC-41 (DFOI-46) thay bằng kết quả thật.
+                    _incoming(Container(
+                      decoration: const BoxDecoration(border: Border(left: BorderSide(color: T.green, width: 3))),
+                      padding: const EdgeInsets.only(left: 10),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        microLabel('TÁC VỤ TRỢ LÝ · UC-41', color: T.green, size: 9.5),
+                        const SizedBox(height: 6),
+                        Text('Em đã soạn lịch nhắc: Metformin 500mg · 20:00 · hằng ngày.', style: serif(14, height: 1.5)),
+                        const SizedBox(height: 8),
+                        GestureDetector(
+                            onTap: () => go(context, 's30'),
+                            child: Text('Xem & xác nhận →', style: serif(13.5, weight: FontWeight.w600, color: T.green))),
+                      ]),
+                    )),
+                    for (var i = 0; i < turns.length; i++) ...[
+                      const SizedBox(height: 11),
+                      if (turns[i].reply case final r?)
+                        _answer(r)
+                      else
+                        _outgoing(turns[i], last: i == turns.length - 1),
+                    ],
+                    if (_chat.sending) ...[
+                      const SizedBox(height: 11),
+                      _incoming(Text('Đang tra dữ liệu thuốc…',
+                          style: serif(13.5, color: T.n600, italic: true, height: 1.4))),
+                    ],
+                  ],
+                );
+              },
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(T.pageH, 0, T.pageH, 10),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const InkRule(bottom: 12),
+              ListenableBuilder(
+                listenable: _chat,
+                builder: (context, _) => Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _input,
+                      enabled: !_chat.sending,
+                      maxLength: 4000, // ChatMessage.MAX_CHARS của BE
+                      minLines: 1,
+                      maxLines: 4,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => _send(),
+                      style: serif(14),
+                      decoration: InputDecoration(
+                        hintText: 'Hỏi trợ lý…',
+                        hintStyle: serif(14, color: T.n500),
+                        counterText: '',
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(2), borderSide: const BorderSide(color: T.n400)),
+                        enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(2), borderSide: const BorderSide(color: T.n400)),
+                        focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(2), borderSide: const BorderSide(color: T.green)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  GestureDetector(
+                    key: const Key('s28-send'),
+                    onTap: _send,
+                    child: Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(color: _chat.sending ? T.n400 : T.green, shape: BoxShape.circle),
+                      child: PhosphorIcon(PhosphorIconsDuotone.paperPlaneRight, size: 20, color: T.ground),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  // ponytail: giọng nói (AC2) chưa nối, vẫn mở prototype S29.
+                  GestureDetector(
+                    onTap: () => go(context, 's29'),
+                    child: Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(border: Border.all(color: T.green), shape: BoxShape.circle),
+                      child: PhosphorIcon(PhosphorIconsDuotone.microphone, size: 20, color: T.green),
+                    ),
+                  ),
+                ]),
+              ),
+              const SizedBox(height: 8),
+              Text('Trợ lý không thay thế dược sĩ hay bác sĩ.', style: serif(11.5, color: T.n600)),
             ]),
           ),
-          const InkRule(top: 10, bottom: 14, color: T.n300),
-          _incoming(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            microLabel('TRỢ LÝ', color: T.green, size: 9.5),
-            const SizedBox(height: 6),
-            Text('Chào bà Lan! Em có thể giải thích thuốc, kiểm tra tương tác và tạo lịch nhắc. Bà cần gì ạ?', style: serif(14, height: 1.5)),
-          ])),
-          const SizedBox(height: 11),
-          _outgoing('Amoxicillin có dùng được với tôi không?'),
-          const SizedBox(height: 11),
-          _incoming(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            microLabel('TRỢ LÝ', color: T.green, size: 9.5),
-            const SizedBox(height: 6),
-            Text('Hồ sơ của bà có dị ứng Penicillin. Amoxicillin cùng nhóm beta-lactam nên có nguy cơ phản ứng chéo.', style: serif(14, height: 1.5)),
-            const SizedBox(height: 8),
-            Text('Không nên tự dùng — hãy hỏi dược sĩ.', style: serif(13.5, color: T.red, weight: FontWeight.w600, height: 1.4)),
-            const SizedBox(height: 10),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              Chip2('Gặp dược sĩ', selected: true, onTap: () => go(context, 's31')),
-              Chip2('Tra dược thư', onTap: () => go(context, 's36')),
-            ]),
-            const SizedBox(height: 10),
-            const InkRule(bottom: 8, color: T.n300),
-            // UC-45 · đánh giá câu trả lời của AI.
-            Row(children: [
-              Expanded(child: Text('Câu trả lời có hữu ích?', style: serif(11.5, color: T.n600))),
-              const SizedBox(width: 8),
-              PhosphorIcon(PhosphorIconsDuotone.thumbsUp, size: 18, color: T.green),
-              const SizedBox(width: 14),
-              PhosphorIcon(PhosphorIconsDuotone.thumbsDown, size: 18, color: T.n500),
-              const SizedBox(width: 14),
-              PhosphorIcon(PhosphorIconsDuotone.copySimple, size: 18, color: T.n500),
-            ]),
-          ])),
-          const SizedBox(height: 11),
-          _incoming(Container(
-            decoration: const BoxDecoration(border: Border(left: BorderSide(color: T.green, width: 3))),
-            padding: const EdgeInsets.only(left: 10),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              microLabel('TÁC VỤ TRỢ LÝ · UC-41', color: T.green, size: 9.5),
-              const SizedBox(height: 6),
-              Text('Em đã soạn lịch nhắc: Metformin 500mg · 20:00 · hằng ngày.', style: serif(14, height: 1.5)),
-              const SizedBox(height: 8),
-              GestureDetector(onTap: () => go(context, 's30'), child: Text('Xem & xác nhận →', style: serif(13.5, weight: FontWeight.w600, color: T.green))),
-            ]),
-          )),
-          const SizedBox(height: 16),
-          const InkRule(bottom: 12),
-          Row(children: [
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                decoration: BoxDecoration(border: Border.all(color: T.n400, width: 1), borderRadius: BorderRadius.circular(2)),
-                child: Text('Hỏi trợ lý…', style: serif(14, color: T.n500)),
-              ),
-            ),
-            const SizedBox(width: 10),
-            GestureDetector(
-              onTap: () => go(context, 's29'),
-              child: Container(width: 42, height: 42, decoration: const BoxDecoration(color: T.green, shape: BoxShape.circle), child: PhosphorIcon(PhosphorIconsDuotone.microphone, size: 20, color: T.ground)),
-            ),
-          ]),
-        ],
+        ]),
       ),
     );
   }
