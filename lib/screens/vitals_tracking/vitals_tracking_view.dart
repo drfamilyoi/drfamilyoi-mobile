@@ -404,13 +404,21 @@ class _PeriodSwitch extends StatelessWidget {
           selectedColor: T.greenTint2,
           side: const BorderSide(color: T.n400),
         ),
-      ChoiceChip(
+      IconButton(
         key: const Key('period-custom'),
-        label: const Text('Tùy chỉnh'),
-        selected: controller.hasCustomRange,
-        onSelected: (_) => onCustomRange(),
-        selectedColor: T.greenTint2,
-        side: const BorderSide(color: T.n400),
+        tooltip: 'Tùy chỉnh khoảng thời gian',
+        onPressed: onCustomRange,
+        style: IconButton.styleFrom(
+          foregroundColor: T.green,
+          backgroundColor: controller.hasCustomRange
+              ? T.greenTint2
+              : Colors.transparent,
+          side: const BorderSide(color: T.n400),
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(8)),
+          ),
+        ),
+        icon: const Icon(Icons.tune),
       ),
     ],
   );

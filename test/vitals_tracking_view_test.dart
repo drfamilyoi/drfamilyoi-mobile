@@ -404,6 +404,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('period-custom')),
+        matching: find.byIcon(Icons.tune),
+      ),
+      findsOneWidget,
+    );
     await tester.tap(find.byKey(const Key('period-custom')));
     await tester.pumpAndSettle();
 
