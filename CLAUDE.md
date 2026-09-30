@@ -150,7 +150,7 @@ có thể mất ~30s.
 | Endpoint | Dùng khi |
 |---|---|
 | `GET /me` | Kiểm tra nhanh cả chuỗi auth có chạy không |
-| `POST /ai/chat` | Trợ lý AI (S28) — giữ key Gemini; agent tra `find_drugs` (025) trước khi trả lời |
+| `POST /ai/chat` | Trợ lý AI (S28, `lib/features/ai/`) — giữ key Gemini; agent tra `find_drugs` (025) trước khi trả lời. Hội thoại chỉ trong bộ nhớ tới khi làm UC-44 |
 | `POST /payments` | Mở một khoản thanh toán cho phiên tư vấn |
 | `ALL /payments/webhook/:gateway` | MoMo / VNPay gọi vào, không phải client |
 | `POST /withdrawals` | Dược sĩ rút tiền |
