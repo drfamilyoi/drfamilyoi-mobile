@@ -28,6 +28,9 @@ void main() {
       expect(find.textContaining('JSON linh hoạt'), findsNothing);
       expect(find.text('O+', findRichText: true), findsOneWidget);
       expect(find.text('21.6', findRichText: true), findsOneWidget);
+      expect(find.text('Bình thường'), findsOneWidget);
+      expect(find.byKey(const Key('bmi-status')), findsOneWidget);
+      expect(find.byKey(const Key('bmi-reference-note')), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('edit-vitals')));
       await tester.pumpAndSettle();

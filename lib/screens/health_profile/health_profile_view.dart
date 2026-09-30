@@ -14,6 +14,11 @@ const _line = Color(0xFFD7D3CD);
 const _muted = Color(0xFF6B6862);
 const _red = Color(0xFF9C110D);
 const _redTint = Color(0xFFFDE5E3);
+const _amber = Color(0xFF9A6700);
+const _orange = Color(0xFFB45309);
+const _obesityOne = Color(0xFFC2410C);
+const _obesityTwo = Color(0xFFB91C1C);
+const _obesityThree = Color(0xFF7F1D1D);
 const _bloodTypes = <String>['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
 class HealthProfileView extends StatefulWidget {
@@ -270,52 +275,97 @@ class _VitalsGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: _line,
-      child: Column(
-        children: [
-          Row(
+    final bmiStatus = record.bmiStatus;
+    final bmiColor = bmiStatus == null ? _ink : _bmiColor(bmiStatus);
+
+    return Column(
+      children: [
+        Container(
+          color: _line,
+          child: Column(
             children: [
-              Expanded(
-                child: _Stat(
-                  label: 'NHÓM MÁU',
-                  value: record.bloodType ?? '—',
-                  color: _green,
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: _Stat(
+                      label: 'NHÓM MÁU',
+                      value: record.bloodType ?? '—',
+                      color: _green,
+                    ),
+                  ),
+                  const SizedBox(width: 1),
+                  Expanded(
+                    child: _Stat(
+                      label: 'CHIỀU CAO',
+                      value: _number(record.heightCm),
+                      unit: record.heightCm == null ? '' : 'cm',
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 1),
-              Expanded(
-                child: _Stat(
-                  label: 'CHIỀU CAO',
-                  value: _number(record.heightCm),
-                  unit: record.heightCm == null ? '' : 'cm',
+              const SizedBox(height: 1),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _Stat(
+                        label: 'CÂN NẶNG',
+                        value: _number(record.weightKg),
+                        unit: record.weightKg == null ? '' : 'kg',
+                      ),
+                    ),
+                    const SizedBox(width: 1),
+                    Expanded(
+                      child: _Stat(
+                        label: 'BMI',
+                        value: record.bmi?.toStringAsFixed(1) ?? '—',
+                        color: bmiColor,
+                        badge: bmiStatus?.label,
+                        badgeColor: bmiColor,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 1),
-          Row(
+        ),
+        const SizedBox(height: 10),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: _green.withValues(alpha: 0.055),
+            border: Border.all(color: _green.withValues(alpha: 0.16)),
+          ),
+          child: const Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Icon(Icons.info_outline, size: 16, color: _green),
+              SizedBox(width: 8),
               Expanded(
-                child: _Stat(
-                  label: 'CÂN NẶNG',
-                  value: _number(record.weightKg),
-                  unit: record.weightKg == null ? '' : 'kg',
-                ),
-              ),
-              const SizedBox(width: 1),
-              Expanded(
-                child: _Stat(
-                  label: 'BMI',
-                  value: record.bmi?.toStringAsFixed(1) ?? '—',
+                child: Text(
+                  'Phân loại BMI dành cho người lớn theo WHO và chỉ mang tính tham khảo.',
+                  key: Key('bmi-reference-note'),
+                  style: TextStyle(color: _muted, fontSize: 11.5, height: 1.35),
                 ),
               ),
             ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
+
+  static Color _bmiColor(BmiStatus status) => switch (status) {
+    BmiStatus.underweight => _amber,
+    BmiStatus.normal => _green,
+    BmiStatus.overweight => _orange,
+    BmiStatus.obesityClassI => _obesityOne,
+    BmiStatus.obesityClassII => _obesityTwo,
+    BmiStatus.obesityClassIII => _obesityThree,
+  };
 
   static String _number(double? value) {
     if (value == null) return '—';
@@ -330,12 +380,16 @@ class _Stat extends StatelessWidget {
   final String value;
   final String unit;
   final Color color;
+  final String? badge;
+  final Color? badgeColor;
 
   const _Stat({
     required this.label,
     required this.value,
     this.unit = '',
     this.color = _ink,
+    this.badge,
+    this.badgeColor,
   });
 
   @override
@@ -375,6 +429,49 @@ class _Stat extends StatelessWidget {
               ],
             ),
           ),
+          if (badge != null) ...[
+            const SizedBox(height: 9),
+            Semantics(
+              label: 'Phân loại BMI người lớn: $badge',
+              child: Container(
+                key: const Key('bmi-status'),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                decoration: BoxDecoration(
+                  color: (badgeColor ?? color).withValues(alpha: 0.1),
+                  border: Border.all(
+                    color: (badgeColor ?? color).withValues(alpha: 0.32),
+                  ),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: badgeColor ?? color,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        badge!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: badgeColor ?? color,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
