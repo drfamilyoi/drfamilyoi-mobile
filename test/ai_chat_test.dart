@@ -4,6 +4,9 @@ import 'dart:convert';
 import 'package:drfamilyoi_mobile_pharmacist/features/ai/ai_chat_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/ai/ai_chat_controller.dart';
 import 'package:drfamilyoi_mobile_pharmacist/mode_switch.dart' show onSignedOut;
+import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_ai.dart';
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -210,6 +213,50 @@ void main() {
       expect(aiChat.turns, hasLength(1));
       onSignedOut();
       expect(aiChat.turns, isEmpty);
+    });
+  });
+
+  group('S28', () {
+    test('aiRichText: **đậm** và gạch đầu dòng', () {
+      final spans = aiRichText('- **Không** dùng\n* thuốc').children!.cast<TextSpan>();
+      expect(spans.map((s) => s.text), ['• ', 'Không', ' dùng\n• thuốc']);
+      expect(spans.elementAt(1).style?.fontWeight, FontWeight.w600);
+      expect(spans.first.style?.fontWeight, isNull);
+    });
+
+    testWidgets('câu trả lời HIGH: nhãn đỏ, nguồn, chip dược sĩ; lỗi có nút thử lại',
+        (tester) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      var fail = false;
+      final chat = AiChatController(
+        api: _FakeApi((_) async {
+          if (fail) throw const AiChatException(AiChatApi.tooMany);
+          return const AiReply(
+            reply: 'Bác **không nên** dùng.',
+            risk: 'HIGH',
+            citations: [AiCitation('monograph', 'm1', 'Chuyên luận Amoxicilin')],
+            askPharmacist: true,
+          );
+        }),
+      );
+      await tester.pumpWidget(MaterialApp(home: S28(chat: chat)));
+
+      await tester.enterText(find.byType(TextField), 'Amoxicillin?');
+      await tester.tap(find.byKey(const Key('s28-send')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Amoxicillin?'), findsOneWidget);
+      expect(find.text('NGUY CƠ CAO'), findsOneWidget);
+      expect(find.text('NGUỒN · Chuyên luận Amoxicilin'), findsOneWidget);
+      expect(find.text('Gặp dược sĩ'), findsOneWidget);
+
+      fail = true;
+      await tester.enterText(find.byType(TextField), 'lần hai');
+      await tester.tap(find.byKey(const Key('s28-send')));
+      await tester.pumpAndSettle();
+      expect(find.text(AiChatApi.tooMany), findsOneWidget);
+      expect(find.text('Thử lại'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 }
