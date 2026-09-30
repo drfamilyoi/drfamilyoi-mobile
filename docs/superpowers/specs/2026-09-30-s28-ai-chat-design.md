@@ -111,3 +111,9 @@ Tự cuộn xuống cuối khi có lượt mới.
 
 Giọng nói (AC2 — làm ngay sau), lưu lịch sử (UC-44), đánh giá thật (UC-45), AI
 soạn lịch nhắc (UC-41 / DFOI-46), bấm nguồn mở S36, hiện `trace`.
+
+Chỉ giữ trong bộ nhớ là **tạm**, tới khi làm UC-44. Lúc đó cần migration mới
+(`ai_chat_sessions` + `ai_chat_messages`, RLS own-row) — `chat_messages` hiện có
+là chat với dược sĩ (khoá ngoại tới `consultation_sessions`), không dùng lại.
+`AiChatController` là chỗ gắn vào: nạp khi mở, ghi sau mỗi lượt; màn hình và
+`AiChatApi` không đổi, BE vẫn stateless.
