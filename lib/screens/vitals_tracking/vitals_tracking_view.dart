@@ -508,8 +508,17 @@ class _VitalsLineChart extends StatelessWidget {
                 },
               ),
             ),
-            leftTitles: const AxisTitles(
-              sideTitles: SideTitles(showTitles: true, reservedSize: 38),
+            leftTitles: AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                reservedSize: 30,
+                getTitlesWidget: (value, _) => Text(
+                  value.toStringAsFixed(
+                    metric == VitalMetricType.bloodPressure ? 0 : 1,
+                  ),
+                  style: serif(9, color: T.n600),
+                ),
+              ),
             ),
           ),
           lineTouchData: LineTouchData(
