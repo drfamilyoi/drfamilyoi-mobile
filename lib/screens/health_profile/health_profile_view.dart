@@ -16,6 +16,12 @@ const _line = Color(0xFFD7D3CD);
 const _muted = Color(0xFF6B6862);
 const _red = Color(0xFF9C110D);
 const _redTint = Color(0xFFFDE5E3);
+const _bmiUnderweight = Color(0xFF2F91C8);
+const _bmiNormal = Color(0xFF69A85E);
+const _bmiOverweight = Color(0xFFD4B126);
+const _bmiObesityOne = Color(0xFFE9852E);
+const _bmiObesityTwo = Color(0xFFD95B48);
+const _bmiObesityThree = Color(0xFFB93434);
 const _bloodTypes = <String>['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
 class HealthProfileView extends StatefulWidget {
@@ -284,52 +290,74 @@ class _VitalsGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: _line,
-      child: Column(
-        children: [
-          Row(
+    final bmiStatus = record.bmiStatus;
+    final bmiColor = bmiStatus == null ? _ink : _bmiColor(bmiStatus);
+
+    return Column(
+      children: [
+        Container(
+          color: _line,
+          child: Column(
             children: [
-              Expanded(
-                child: _Stat(
-                  label: 'NHÓM MÁU',
-                  value: record.bloodType ?? '—',
-                  color: _green,
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: _Stat(
+                      label: 'NHÓM MÁU',
+                      value: record.bloodType ?? '—',
+                      color: _green,
+                    ),
+                  ),
+                  const SizedBox(width: 1),
+                  Expanded(
+                    child: _Stat(
+                      label: 'CHIỀU CAO',
+                      value: _number(record.heightCm),
+                      unit: record.heightCm == null ? '' : 'cm',
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 1),
-              Expanded(
-                child: _Stat(
-                  label: 'CHIỀU CAO',
-                  value: _number(record.heightCm),
-                  unit: record.heightCm == null ? '' : 'cm',
+              const SizedBox(height: 1),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _Stat(
+                        label: 'CÂN NẶNG',
+                        value: _number(record.weightKg),
+                        unit: record.weightKg == null ? '' : 'kg',
+                      ),
+                    ),
+                    const SizedBox(width: 1),
+                    Expanded(
+                      child: _Stat(
+                        label: 'BMI',
+                        value: record.bmi?.toStringAsFixed(1) ?? '—',
+                        color: bmiColor,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 1),
-          Row(
-            children: [
-              Expanded(
-                child: _Stat(
-                  label: 'CÂN NẶNG',
-                  value: _number(record.weightKg),
-                  unit: record.weightKg == null ? '' : 'kg',
-                ),
-              ),
-              const SizedBox(width: 1),
-              Expanded(
-                child: _Stat(
-                  label: 'BMI',
-                  value: record.bmi?.toStringAsFixed(1) ?? '—',
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 10),
+        _BmiRangeBar(bmi: record.bmi, status: bmiStatus, statusColor: bmiColor),
+      ],
     );
   }
+
+  static Color _bmiColor(BmiStatus status) => switch (status) {
+    BmiStatus.underweight => _bmiUnderweight,
+    BmiStatus.normal => _bmiNormal,
+    BmiStatus.overweight => _bmiOverweight,
+    BmiStatus.obesityClassI => _bmiObesityOne,
+    BmiStatus.obesityClassII => _bmiObesityTwo,
+    BmiStatus.obesityClassIII => _bmiObesityThree,
+  };
 
   static String _number(double? value) {
     if (value == null) return '—';
@@ -337,6 +365,164 @@ class _VitalsGrid extends StatelessWidget {
         ? value.toStringAsFixed(0)
         : value.toStringAsFixed(1);
   }
+}
+
+class _BmiRangeBar extends StatelessWidget {
+  final double? bmi;
+  final BmiStatus? status;
+  final Color statusColor;
+
+  const _BmiRangeBar({
+    required this.bmi,
+    required this.status,
+    required this.statusColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final value = bmi;
+    final position = value == null ? null : _positionFor(value);
+    final statusLabel = status?.label ?? 'Chưa có dữ liệu';
+
+    return Semantics(
+      key: const Key('bmi-range-bar'),
+      label: value == null
+          ? 'Chưa có dữ liệu BMI'
+          : 'BMI ${value.toStringAsFixed(1)}, $statusLabel',
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+        decoration: BoxDecoration(
+          color: _paper,
+          border: Border.all(color: _line),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'MỨC BMI',
+                    style: TextStyle(
+                      color: _muted,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                ),
+                Text(
+                  value == null ? '—' : value.toStringAsFixed(1),
+                  style: TextStyle(
+                    color: statusColor,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 9),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                const labelWidth = 116.0;
+                final markerCenter = position == null
+                    ? constraints.maxWidth / 2
+                    : constraints.maxWidth * position;
+                final markerLeft = (markerCenter - 11).clamp(
+                  0.0,
+                  constraints.maxWidth - 22,
+                );
+                final labelLeft = (markerCenter - labelWidth / 2).clamp(
+                  0.0,
+                  constraints.maxWidth - labelWidth,
+                );
+                return SizedBox(
+                  height: 55,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        top: 15,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(3),
+                          child: const Row(
+                            children: [
+                              _BmiRangeSegment(_bmiUnderweight, flex: 2),
+                              _BmiRangeSegment(_bmiNormal, flex: 2),
+                              _BmiRangeSegment(_bmiOverweight),
+                              _BmiRangeSegment(_bmiObesityOne),
+                              _BmiRangeSegment(_bmiObesityTwo),
+                              _BmiRangeSegment(_bmiObesityThree),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (position != null)
+                        Positioned(
+                          key: const Key('bmi-range-marker'),
+                          left: markerLeft,
+                          top: 0,
+                          child: const Icon(
+                            Icons.arrow_drop_down,
+                            size: 22,
+                            color: _ink,
+                          ),
+                        ),
+                      Positioned(
+                        left: labelLeft,
+                        top: 33,
+                        width: labelWidth,
+                        child: Text(
+                          statusLabel,
+                          key: const Key('bmi-range-status'),
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          style: TextStyle(
+                            color: statusColor,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static double _positionFor(double value) {
+    if (value < 18.5) {
+      return ((value.clamp(12, 18.5) - 12) / 6.5) * 0.25;
+    }
+    if (value < 25) {
+      return 0.25 + ((value - 18.5) / 6.5) * 0.25;
+    }
+    if (value < 30) return 0.5 + ((value - 25) / 5) * 0.125;
+    if (value < 35) return 0.625 + ((value - 30) / 5) * 0.125;
+    if (value < 40) return 0.75 + ((value - 35) / 5) * 0.125;
+    return 0.875 + ((value.clamp(40, 50) - 40) / 10) * 0.125;
+  }
+}
+
+class _BmiRangeSegment extends StatelessWidget {
+  final Color color;
+  final int flex;
+
+  const _BmiRangeSegment(this.color, {this.flex = 1});
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+    flex: flex,
+    child: ColoredBox(color: color, child: const SizedBox(height: 11)),
+  );
 }
 
 class _Stat extends StatelessWidget {

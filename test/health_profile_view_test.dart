@@ -27,7 +27,13 @@ void main() {
       expect(find.text('JSON'), findsNothing);
       expect(find.textContaining('JSON linh hoạt'), findsNothing);
       expect(find.text('O+', findRichText: true), findsOneWidget);
-      expect(find.text('21.6', findRichText: true), findsOneWidget);
+      expect(find.text('21.6', findRichText: true), findsNWidgets(2));
+      expect(find.text('Bình thường'), findsOneWidget);
+      expect(find.byKey(const Key('bmi-status')), findsNothing);
+      expect(find.byKey(const Key('bmi-reference-note')), findsNothing);
+      expect(find.byKey(const Key('bmi-range-bar')), findsOneWidget);
+      expect(find.byKey(const Key('bmi-range-marker')), findsOneWidget);
+      expect(find.byKey(const Key('bmi-range-status')), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('edit-vitals')));
       await tester.pumpAndSettle();
@@ -59,7 +65,8 @@ void main() {
         tester.element(find.byType(HealthProfileView)),
       ).hideCurrentSnackBar();
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const Key('add-record')));
+      await tester.drag(find.byType(ListView), const Offset(0, -260));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('add-record')));
       await tester.pumpAndSettle();
       await tester.enterText(
