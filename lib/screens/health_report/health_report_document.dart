@@ -355,9 +355,18 @@ class HealthReportDocumentBuilder {
                 false => 'Chưa',
                 null => 'Không rõ',
               }}'
-        : reading.glucoseContext!.label,
+        : '${reading.glucoseContext!.label}\n'
+              'Insulin: ${_insulinText(reading.insulinUnits)}',
     VitalReferenceRanges.classify(reading).label,
   ];
+
+  static String _insulinText(double? units) {
+    if (units == null) return 'Không ghi nhận';
+    final value = units == units.roundToDouble()
+        ? units.toStringAsFixed(0)
+        : units.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '');
+    return '$value đơn vị';
+  }
 
   static String _measurement(double? value, String unit) {
     if (value == null) return 'Chưa cập nhật';

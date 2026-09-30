@@ -115,6 +115,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('vitals-safety-note')), findsOneWidget);
     await tester.enterText(find.byKey(const Key('glucose-field')), '5.5');
+    await tester.enterText(find.byKey(const Key('insulin-units-field')), '6.5');
     await tester.pump();
     await tester.tap(find.byKey(const Key('save-vital-reading')));
     await tester.pumpAndSettle();
@@ -125,6 +126,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('5.5 mmol/L'), findsOneWidget);
+    expect(find.textContaining('Insulin: 6.5 đơn vị'), findsOneWidget);
+    expect(repository.values.single.insulinUnits, 6.5);
     await tester.tap(find.byKey(const Key('delete-vital-created-1')));
     await tester.pumpAndSettle();
     expect(find.text('Xóa chỉ số này?'), findsOneWidget);
@@ -314,10 +317,43 @@ void main() {
       findsOneWidget,
     );
     expect(tester.widget<FilledButton>(saveButton).onPressed, isNull);
+    await tester.enterText(
+      find.byKey(const Key('insulin-units-field')),
+      '1000.01',
+    );
+    await tester.pump();
+    expect(
+      find.text('Liều insulin phải từ 0,01 đến 1.000 đơn vị.'),
+      findsOneWidget,
+    );
+    expect(tester.widget<FilledButton>(saveButton).onPressed, isNull);
     await tester.enterText(find.byKey(const Key('glucose-field')), '5.5');
+    await tester.enterText(find.byKey(const Key('insulin-units-field')), '4.5');
     await tester.pump();
     expect(tester.widget<FilledButton>(saveButton).onPressed, isNotNull);
     expect(repository.values, isEmpty);
+  });
+
+  testWidgets('offers separate controls for measurement date and time', (
+    tester,
+  ) async {
+    final repository = MemoryVitalRepository([]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: VitalsTrackingView(repository: repository, now: () => now),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add-vital-reading')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('measured-date-field')), findsOneWidget);
+    expect(find.byKey(const Key('measured-time-field')), findsOneWidget);
+    expect(find.text('10:00'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('measured-time-field')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TimePickerDialog), findsOneWidget);
   });
 
   testWidgets('accepts extreme glucose and shows urgent medical warning', (
@@ -423,6 +459,7 @@ class MemoryVitalRepository implements VitalReadingRepository {
             id: 'created-${next++}',
             value: reading.glucoseValue!,
             context: reading.glucoseContext!,
+            insulinUnits: reading.insulinUnits,
             measuredAt: reading.measuredAt,
             note: reading.note,
           );

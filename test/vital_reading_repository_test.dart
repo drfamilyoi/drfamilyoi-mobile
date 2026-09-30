@@ -19,6 +19,7 @@ void main() {
     'is_medication_taken': true,
     'glucose_value': null,
     'glucose_context': null,
+    'insulin_units': null,
     'measured_at': '2026-09-20T08:00:00Z',
     'note': null,
   };
@@ -51,6 +52,7 @@ void main() {
     expect(url, contains('metric_type=eq.blood_pressure'));
     expect(url, contains('heart_rate'));
     expect(url, contains('is_medication_taken'));
+    expect(url, contains('insulin_units'));
     expect(url, contains('measured_at=gte.'));
     expect(url, contains('measured_at=lte.'));
     expect(url, contains('order=measured_at.desc'));
@@ -88,6 +90,7 @@ void main() {
     expect(jsonDecode(requests.first.body)['user_id'], 'user-1');
     expect(jsonDecode(requests.first.body)['heart_rate'], 72);
     expect(jsonDecode(requests.first.body)['is_medication_taken'], isTrue);
+    expect(jsonDecode(requests.first.body)['insulin_units'], isNull);
     final deleteUrl = Uri.decodeFull(requests.last.url.toString());
     expect(deleteUrl, contains('id=eq.bp-1'));
     expect(deleteUrl, contains('user_id=eq.user-1'));

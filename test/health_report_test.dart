@@ -46,6 +46,7 @@ void main() {
       final glucose = VitalReading.bloodGlucose(
         value: 8.2,
         context: GlucoseContext.twoHoursAfterMeal,
+        insulinUnits: 4.5,
         measuredAt: DateTime(2026, 9, 16, 20, 5),
       );
 
@@ -58,7 +59,7 @@ void main() {
       expect(HealthReportDocumentBuilder.vitalReportRow(glucose), [
         '16/09/2026 20:05',
         '8.2 mmol/L',
-        'Sau ăn 2 giờ',
+        'Sau ăn 2 giờ\nInsulin: 4.5 đơn vị',
         'Đường huyết cao hơn ngưỡng tham chiếu',
       ]);
       final bytes = await const HealthReportDocumentBuilder().build(

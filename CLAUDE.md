@@ -218,6 +218,7 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 027 | **Đã chạy thủ công trên hosted Supabase dưới tên query 028.** `vital_readings` lưu lịch sử huyết áp/đường huyết theo thời gian, có own-row RLS cho `authenticated`. |
 | 029 | **Được thay thế bởi 030.** Không cần chạy riêng nếu 030 đã được áp dụng. |
 | 030 | **Chưa chạy.** Thêm `heart_rate` và `is_medication_taken` cho bản ghi huyết áp; cập nhật constraint thành tâm trương 15–250, nhịp tim 15–300 và đường huyết 1,0–60,0. Migration này thay thế constraint của 029 nên có thể chạy trực tiếp sau khi bảng đã tồn tại. |
+| 031 | **Chưa chạy.** Thêm `insulin_units numeric(6,2)` tùy chọn cho bản ghi đường huyết và cập nhật shape constraint. Chạy sau 030; khoảng 0,01–1.000 chỉ là kiểm tra dữ liệu nhập/lưu trữ, không phải hướng dẫn liều dùng. |
 
 Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
 cho chạy lại được, và ghi câu query kiểm tra ở cuối file.

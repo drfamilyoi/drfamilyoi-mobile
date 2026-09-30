@@ -23,6 +23,7 @@ void main() {
     expect(json['heart_rate'], 72);
     expect(json['is_medication_taken'], isTrue);
     expect(json['glucose_value'], isNull);
+    expect(json['insulin_units'], isNull);
     expect(json['note'], 'Buổi sáng');
     expect(reading.validationError(now: now), isNull);
   });
@@ -35,12 +36,14 @@ void main() {
       'diastolic': null,
       'glucose_value': '8.2',
       'glucose_context': 'two_hours_after_meal',
+      'insulin_units': '4.5',
       'measured_at': '2026-09-30T03:00:00Z',
       'note': null,
     });
 
     expect(reading.glucoseValue, 8.2);
     expect(reading.glucoseContext, GlucoseContext.twoHoursAfterMeal);
+    expect(reading.insulinUnits, 4.5);
     expect(reading.validationError(now: now), isNull);
     expect(
       VitalReading(
@@ -49,6 +52,27 @@ void main() {
         measuredAt: now,
       ).validationError(now: now),
       contains('bối cảnh'),
+    );
+  });
+
+  test('blood glucose maps and validates an optional insulin dose', () {
+    final reading = VitalReading.bloodGlucose(
+      value: 6.4,
+      context: GlucoseContext.fasting,
+      insulinUnits: 7.5,
+      measuredAt: now,
+    );
+
+    expect(reading.toInsertJson('user-1')['insulin_units'], 7.5);
+    expect(reading.validationError(now: now), isNull);
+    expect(
+      VitalReading.bloodGlucose(
+        value: 6.4,
+        context: GlucoseContext.fasting,
+        insulinUnits: 1000.01,
+        measuredAt: now,
+      ).validationError(now: now),
+      'Liều insulin phải trong khoảng 0,01–1.000 đơn vị.',
     );
   });
 

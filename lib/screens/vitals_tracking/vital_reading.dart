@@ -50,6 +50,7 @@ class VitalReading {
   final bool? isMedicationTaken;
   final double? glucoseValue;
   final GlucoseContext? glucoseContext;
+  final double? insulinUnits;
   final DateTime measuredAt;
   final String? note;
 
@@ -62,6 +63,7 @@ class VitalReading {
     this.isMedicationTaken,
     this.glucoseValue,
     this.glucoseContext,
+    this.insulinUnits,
     required this.measuredAt,
     this.note,
   });
@@ -89,6 +91,7 @@ class VitalReading {
     String? id,
     required double value,
     required GlucoseContext context,
+    double? insulinUnits,
     required DateTime measuredAt,
     String? note,
   }) => VitalReading(
@@ -96,6 +99,7 @@ class VitalReading {
     metricType: VitalMetricType.bloodGlucose,
     glucoseValue: value,
     glucoseContext: context,
+    insulinUnits: insulinUnits,
     measuredAt: measuredAt,
     note: note,
   );
@@ -105,6 +109,7 @@ class VitalReading {
       json['metric_type'] as String,
     );
     final glucose = json['glucose_value'];
+    final insulin = json['insulin_units'];
     return VitalReading(
       id: json['id'] as String?,
       metricType: metric,
@@ -116,6 +121,7 @@ class VitalReading {
       glucoseContext: json['glucose_context'] == null
           ? null
           : GlucoseContextValue.fromDatabase(json['glucose_context'] as String),
+      insulinUnits: insulin == null ? null : double.parse(insulin.toString()),
       measuredAt: DateTime.parse(json['measured_at'] as String).toLocal(),
       note: json['note'] as String?,
     );
@@ -130,6 +136,7 @@ class VitalReading {
     'is_medication_taken': isMedicationTaken,
     'glucose_value': glucoseValue,
     'glucose_context': glucoseContext?.databaseValue,
+    'insulin_units': insulinUnits,
     'measured_at': measuredAt.toUtc().toIso8601String(),
     'note': _cleanNote(note),
   };
@@ -164,6 +171,10 @@ class VitalReading {
       }
       if (glucoseValue! < 1 || glucoseValue! > 60) {
         return 'Đường huyết phải trong khoảng 1,0–60,0 mmol/L.';
+      }
+      if (insulinUnits != null &&
+          (insulinUnits! < 0.01 || insulinUnits! > 1000)) {
+        return 'Liều insulin phải trong khoảng 0,01–1.000 đơn vị.';
       }
     }
     return null;

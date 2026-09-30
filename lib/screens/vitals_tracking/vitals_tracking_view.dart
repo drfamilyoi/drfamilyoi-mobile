@@ -504,7 +504,7 @@ class _ReadingRow extends StatelessWidget {
                 false => 'Chưa',
                 null => 'Không rõ',
               }}'
-        : reading.glucoseContext!.label;
+        : '${reading.glucoseContext!.label}${reading.insulinUnits == null ? '' : ' · Insulin: ${_formatInsulinUnits(reading.insulinUnits!)} đơn vị'}';
     return Container(
       key: Key(
         'vital-reading-${reading.id ?? reading.measuredAt.microsecondsSinceEpoch}',
@@ -552,6 +552,10 @@ class _ReadingRow extends StatelessWidget {
   }
 }
 
+String _formatInsulinUnits(double units) => units == units.roundToDouble()
+    ? units.toStringAsFixed(0)
+    : units.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '');
+
 class _VitalEntrySheet extends StatefulWidget {
   final VitalMetricType metric;
   final DateTime Function() now;
@@ -566,6 +570,7 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
   final _first = TextEditingController();
   final _second = TextEditingController();
   final _heartRate = TextEditingController();
+  final _insulinUnits = TextEditingController();
   final _note = TextEditingController();
   GlucoseContext _context = GlucoseContext.fasting;
   _MedicationStatus _medicationStatus = _MedicationStatus.unknown;
@@ -577,6 +582,7 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
     _first.addListener(_refreshSubmitState);
     _second.addListener(_refreshSubmitState);
     _heartRate.addListener(_refreshSubmitState);
+    _insulinUnits.addListener(_refreshSubmitState);
     _note.addListener(_refreshSubmitState);
   }
 
@@ -585,10 +591,12 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
     _first.removeListener(_refreshSubmitState);
     _second.removeListener(_refreshSubmitState);
     _heartRate.removeListener(_refreshSubmitState);
+    _insulinUnits.removeListener(_refreshSubmitState);
     _note.removeListener(_refreshSubmitState);
     _first.dispose();
     _second.dispose();
     _heartRate.dispose();
+    _insulinUnits.dispose();
     _note.dispose();
     super.dispose();
   }
@@ -723,18 +731,42 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
                 onChanged: (value) =>
                     setState(() => _context = value ?? _context),
               ),
+              const SizedBox(height: 14),
+              _numberField(
+                _insulinUnits,
+                'Liều insulin (không bắt buộc)',
+                'đơn vị',
+                decimal: true,
+                key: const Key('insulin-units-field'),
+                validator: _optionalInsulinRangeError,
+              ),
             ],
             const SizedBox(height: 14),
-            ListTile(
+            Row(
               key: const Key('measured-at-field'),
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Thời điểm đo'),
-              subtitle: Text(
-                DateFormat('dd/MM/yyyy HH:mm').format(_measuredAt),
-              ),
-              trailing: const Icon(Icons.calendar_month_outlined),
-              onTap: _pickDateTime,
+              children: [
+                Expanded(
+                  child: _dateTimeField(
+                    key: const Key('measured-date-field'),
+                    label: 'Ngày đo',
+                    value: DateFormat('dd/MM/yyyy').format(_measuredAt),
+                    icon: Icons.calendar_month_outlined,
+                    onTap: _pickDate,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _dateTimeField(
+                    key: const Key('measured-time-field'),
+                    label: 'Giờ đo',
+                    value: DateFormat('HH:mm').format(_measuredAt),
+                    icon: Icons.schedule_outlined,
+                    onTap: _pickTime,
+                  ),
+                ),
+              ],
             ),
+            const SizedBox(height: 14),
             TextFormField(
               controller: _note,
               maxLength: 500,
@@ -790,6 +822,26 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
         (value) => value == null || value.trim().isEmpty ? 'Bắt buộc' : null,
   );
 
+  Widget _dateTimeField({
+    required Key key,
+    required String label,
+    required String value,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) => InkWell(
+    key: key,
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(4),
+    child: InputDecorator(
+      decoration: InputDecoration(
+        labelText: label,
+        suffixIcon: Icon(icon),
+        border: const OutlineInputBorder(),
+      ),
+      child: Text(value),
+    ),
+  );
+
   String? _wholeNumberRangeError(
     String? value, {
     required String label,
@@ -814,13 +866,23 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
     return null;
   }
 
+  String? _optionalInsulinRangeError(String? value) {
+    if (value == null || value.trim().isEmpty) return null;
+    final parsed = double.tryParse(value.trim().replaceAll(',', '.'));
+    if (parsed == null || parsed < 0.01 || parsed > 1000) {
+      return 'Liều insulin phải từ 0,01 đến 1.000 đơn vị.';
+    }
+    return null;
+  }
+
   bool get _canSubmit {
     if (_note.text.trim().length > 500 || _measuredAt.isAfter(widget.now())) {
       return false;
     }
 
     if (widget.metric == VitalMetricType.bloodGlucose) {
-      return _glucoseRangeError(_first.text) == null;
+      return _glucoseRangeError(_first.text) == null &&
+          _optionalInsulinRangeError(_insulinUnits.text) == null;
     }
 
     final systolic = int.tryParse(_first.text.trim());
@@ -842,7 +904,7 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _pickDateTime() async {
+  Future<void> _pickDate() async {
     final date = await showDatePicker(
       context: context,
       initialDate: _measuredAt,
@@ -850,20 +912,36 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
       lastDate: widget.now(),
     );
     if (date == null || !mounted) return;
+    _setMeasuredAt(
+      DateTime(
+        date.year,
+        date.month,
+        date.day,
+        _measuredAt.hour,
+        _measuredAt.minute,
+      ),
+    );
+  }
+
+  Future<void> _pickTime() async {
     final time = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(_measuredAt),
     );
     if (time == null) return;
-    final selected = DateTime(
-      date.year,
-      date.month,
-      date.day,
-      time.hour,
-      time.minute,
+    _setMeasuredAt(
+      DateTime(
+        _measuredAt.year,
+        _measuredAt.month,
+        _measuredAt.day,
+        time.hour,
+        time.minute,
+      ),
     );
+  }
+
+  void _setMeasuredAt(DateTime selected) {
     if (selected.isAfter(widget.now())) {
-      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Thời điểm đo không thể ở trong tương lai.'),
@@ -890,6 +968,9 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
       reading = VitalReading.bloodGlucose(
         value: double.parse(_first.text.replaceAll(',', '.')),
         context: _context,
+        insulinUnits: _insulinUnits.text.trim().isEmpty
+            ? null
+            : double.parse(_insulinUnits.text.replaceAll(',', '.')),
         measuredAt: _measuredAt,
         note: _note.text,
       );

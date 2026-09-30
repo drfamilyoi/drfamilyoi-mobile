@@ -28,7 +28,7 @@ class SupabaseVitalReadingRepository implements VitalReadingRepository {
         .select(
           'id, metric_type, systolic, diastolic, heart_rate, '
           'is_medication_taken, glucose_value, glucose_context, '
-          'measured_at, note',
+          'insulin_units, measured_at, note',
         )
         .eq('user_id', _userId)
         .gte('measured_at', from.toUtc().toIso8601String())
@@ -52,7 +52,7 @@ class SupabaseVitalReadingRepository implements VitalReadingRepository {
         .select(
           'id, metric_type, systolic, diastolic, heart_rate, '
           'is_medication_taken, glucose_value, glucose_context, '
-          'measured_at, note',
+          'insulin_units, measured_at, note',
         )
         .single();
     return VitalReading.fromJson(row);
