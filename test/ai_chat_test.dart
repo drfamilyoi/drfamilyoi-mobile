@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:drfamilyoi_mobile_pharmacist/features/ai/ai_chat_api.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/ai/ai_chat_controller.dart';
+import 'package:drfamilyoi_mobile_pharmacist/mode_switch.dart' show onSignedOut;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -20,7 +22,24 @@ AiChatApi _api(MockClient client, {String? token = 'tok', Duration? timeout}) =>
 
 const _q = [AiTurn.user('Tôi uống Amoxicillin được không?')];
 
+/// Api giả: [handler] quyết định mỗi lần gửi; [sent] giữ body của từng lần.
+class _FakeApi extends AiChatApi {
+  _FakeApi(this.handler) : super(accessToken: () => 'tok');
+  final Future<AiReply> Function(List<AiTurn> turns) handler;
+  final sent = <List<AiTurn>>[];
+  @override
+  Future<AiReply> send(List<AiTurn> turns) {
+    sent.add(List.of(turns));
+    return handler(turns);
+  }
+}
+
+Future<AiReply> _ok(List<AiTurn> _) async => const AiReply(reply: 'trả lời');
+
 void main() {
+  // onSignedOut() đụng rootNavigatorKey, cần binding kể cả trong test thường.
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('AiChatApi', () {
     test('gửi hội thoại kèm token, đọc đủ trường', () async {
       late http.Request sent;
@@ -103,6 +122,94 @@ void main() {
           timeout: const Duration(milliseconds: 20));
       await expectLater(api.send(_q),
           throwsA(isA<AiChatException>().having((e) => e.message, 'message', AiChatApi.busy)));
+    });
+  });
+
+  group('AiChatController', () {
+    test('gửi: cắt khoảng trắng, thêm lượt user rồi lượt assistant', () async {
+      final api = _FakeApi(_ok);
+      final chat = AiChatController(api: api);
+      await chat.send('  hỏi  ');
+      expect(chat.turns.map((t) => (t.role, t.text)), [('user', 'hỏi'), ('assistant', 'trả lời')]);
+      expect(chat.sending, isFalse);
+      expect(api.sent.single.single.text, 'hỏi');
+    });
+
+    test('chuỗi rỗng và gửi chồng thì bỏ qua', () async {
+      final wait = Completer<AiReply>();
+      final api = _FakeApi((_) => wait.future);
+      final chat = AiChatController(api: api);
+      await chat.send('   ');
+      final first = chat.send('a');
+      expect(chat.sending, isTrue);
+      await chat.send('b');
+      wait.complete(const AiReply(reply: 'x'));
+      await first;
+      expect(api.sent, hasLength(1));
+      expect(chat.turns.map((t) => t.text), ['a', 'x']);
+    });
+
+    test('hỏng thì gắn lỗi vào lượt user; thử lại thì gửi lại đúng lượt đó', () async {
+      var fail = true;
+      final api = _FakeApi((_) async {
+        if (fail) throw const AiChatException(AiChatApi.busy);
+        return const AiReply(reply: 'ok');
+      });
+      final chat = AiChatController(api: api);
+      await chat.send('q');
+      expect(chat.turns.single.error, AiChatApi.busy);
+      expect(chat.canRetry, isTrue);
+
+      fail = false;
+      await chat.retry();
+      expect(chat.turns.map((t) => (t.text, t.error)), [('q', null), ('ok', null)]);
+      expect(chat.canRetry, isFalse);
+      expect(api.sent.last.map((t) => t.text), ['q']);
+    });
+
+    test('lượt hỏng không vào body của câu sau', () async {
+      var fail = true;
+      final api = _FakeApi((_) async {
+        if (fail) throw const AiChatException(AiChatApi.busy);
+        return const AiReply(reply: 'ok');
+      });
+      final chat = AiChatController(api: api);
+      await chat.send('hỏng');
+      fail = false;
+      await chat.send('mới');
+      expect(api.sent.last.map((t) => t.text), ['mới']);
+      expect(chat.canRetry, isFalse, reason: 'chỉ lượt cuối mới thử lại được');
+    });
+
+    test('gửi tối đa 20 lượt gần nhất, lượt cuối là câu hỏi', () async {
+      final api = _FakeApi(_ok);
+      final chat = AiChatController(api: api);
+      for (var i = 0; i < 15; i++) {
+        await chat.send('q$i');
+      }
+      final body = api.sent.last;
+      expect(body, hasLength(AiChatController.maxTurns));
+      expect(body.last.text, 'q14');
+      expect(body.last.role, 'user');
+    });
+
+    test('clear() lúc đang chờ thì câu trả lời muộn bị bỏ', () async {
+      final wait = Completer<AiReply>();
+      final chat = AiChatController(api: _FakeApi((_) => wait.future));
+      final pending = chat.send('q');
+      chat.clear();
+      wait.complete(const AiReply(reply: 'muộn'));
+      await pending;
+      expect(chat.turns, isEmpty);
+      expect(chat.sending, isFalse);
+    });
+
+    test('đăng xuất xoá hội thoại của aiChat', () async {
+      // Không có Supabase: api thật báo hết phiên, để lại một lượt user hỏng.
+      await aiChat.send('q');
+      expect(aiChat.turns, hasLength(1));
+      onSignedOut();
+      expect(aiChat.turns, isEmpty);
     });
   });
 }

@@ -6,6 +6,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'features/ai/ai_chat_controller.dart' show aiChat;
 import 'features/auth/auth_service.dart' show hasCompletedSignUp;
 import 'pharmacist/app.dart' as pharm;
 import 'pharmacist/data/backend.dart';
@@ -94,6 +95,7 @@ void returnToSignIn() =>
 /// Phản ứng với việc phiên vừa mất. Tách khỏi [listenForSignOut] để test được
 /// mà không cần Supabase.
 void onSignedOut() {
+  aiChat.clear();
   if (_atSignInDoor(rootRouteObserver.top)) return;
   returnToSignIn();
 }
