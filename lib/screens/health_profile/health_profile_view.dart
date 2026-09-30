@@ -16,11 +16,12 @@ const _line = Color(0xFFD7D3CD);
 const _muted = Color(0xFF6B6862);
 const _red = Color(0xFF9C110D);
 const _redTint = Color(0xFFFDE5E3);
-const _bmiUnderweight = Color(0xFF277EAF);
-const _bmiOverweight = Color(0xFF9A7400);
-const _bmiObesityOne = Color(0xFFC65C12);
-const _bmiObesityTwo = Color(0xFFC93F32);
-const _bmiObesityThree = Color(0xFF8F2424);
+const _bmiUnderweight = Color(0xFF2F91C8);
+const _bmiNormal = Color(0xFF69A85E);
+const _bmiOverweight = Color(0xFFD4B126);
+const _bmiObesityOne = Color(0xFFE9852E);
+const _bmiObesityTwo = Color(0xFFD95B48);
+const _bmiObesityThree = Color(0xFFB93434);
 const _bloodTypes = <String>['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
 class HealthProfileView extends StatefulWidget {
@@ -335,8 +336,6 @@ class _VitalsGrid extends StatelessWidget {
                         label: 'BMI',
                         value: record.bmi?.toStringAsFixed(1) ?? '—',
                         color: bmiColor,
-                        badge: bmiStatus?.label,
-                        badgeColor: bmiColor,
                       ),
                     ),
                   ],
@@ -353,7 +352,7 @@ class _VitalsGrid extends StatelessWidget {
 
   static Color _bmiColor(BmiStatus status) => switch (status) {
     BmiStatus.underweight => _bmiUnderweight,
-    BmiStatus.normal => _green,
+    BmiStatus.normal => _bmiNormal,
     BmiStatus.overweight => _bmiOverweight,
     BmiStatus.obesityClassI => _bmiObesityOne,
     BmiStatus.obesityClassII => _bmiObesityTwo,
@@ -451,12 +450,12 @@ class _BmiRangeBar extends StatelessWidget {
                           borderRadius: BorderRadius.circular(3),
                           child: const Row(
                             children: [
-                              _BmiRangeSegment(Color(0xFF2F91C8), flex: 2),
-                              _BmiRangeSegment(Color(0xFF78B86B), flex: 2),
-                              _BmiRangeSegment(Color(0xFFF0D44E)),
-                              _BmiRangeSegment(Color(0xFFF29A3A)),
-                              _BmiRangeSegment(Color(0xFFE66750)),
-                              _BmiRangeSegment(Color(0xFFC93D3D)),
+                              _BmiRangeSegment(_bmiUnderweight, flex: 2),
+                              _BmiRangeSegment(_bmiNormal, flex: 2),
+                              _BmiRangeSegment(_bmiOverweight),
+                              _BmiRangeSegment(_bmiObesityOne),
+                              _BmiRangeSegment(_bmiObesityTwo),
+                              _BmiRangeSegment(_bmiObesityThree),
                             ],
                           ),
                         ),
@@ -531,16 +530,12 @@ class _Stat extends StatelessWidget {
   final String value;
   final String unit;
   final Color color;
-  final String? badge;
-  final Color? badgeColor;
 
   const _Stat({
     required this.label,
     required this.value,
     this.unit = '',
     this.color = _ink,
-    this.badge,
-    this.badgeColor,
   });
 
   @override
@@ -580,49 +575,6 @@ class _Stat extends StatelessWidget {
               ],
             ),
           ),
-          if (badge != null) ...[
-            const SizedBox(height: 9),
-            Semantics(
-              label: 'Phân loại BMI người lớn: $badge',
-              child: Container(
-                key: const Key('bmi-status'),
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                decoration: BoxDecoration(
-                  color: (badgeColor ?? color).withValues(alpha: 0.1),
-                  border: Border.all(
-                    color: (badgeColor ?? color).withValues(alpha: 0.32),
-                  ),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        color: badgeColor ?? color,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        badge!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: badgeColor ?? color,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
         ],
       ),
     );

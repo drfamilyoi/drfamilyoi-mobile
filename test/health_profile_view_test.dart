@@ -28,8 +28,8 @@ void main() {
       expect(find.textContaining('JSON linh hoạt'), findsNothing);
       expect(find.text('O+', findRichText: true), findsOneWidget);
       expect(find.text('21.6', findRichText: true), findsNWidgets(2));
-      expect(find.text('Bình thường'), findsNWidgets(2));
-      expect(find.byKey(const Key('bmi-status')), findsOneWidget);
+      expect(find.text('Bình thường'), findsOneWidget);
+      expect(find.byKey(const Key('bmi-status')), findsNothing);
       expect(find.byKey(const Key('bmi-reference-note')), findsNothing);
       expect(find.byKey(const Key('bmi-range-bar')), findsOneWidget);
       expect(find.byKey(const Key('bmi-range-marker')), findsOneWidget);
