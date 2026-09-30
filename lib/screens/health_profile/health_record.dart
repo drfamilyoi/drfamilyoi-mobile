@@ -34,6 +34,26 @@ class MedicalEntry {
   }
 }
 
+enum BmiStatus {
+  underweight,
+  normal,
+  overweight,
+  obesityClassI,
+  obesityClassII,
+  obesityClassIII,
+}
+
+extension BmiStatusLabel on BmiStatus {
+  String get label => switch (this) {
+    BmiStatus.underweight => 'Thiếu cân',
+    BmiStatus.normal => 'Bình thường',
+    BmiStatus.overweight => 'Thừa cân',
+    BmiStatus.obesityClassI => 'Béo phì độ I',
+    BmiStatus.obesityClassII => 'Béo phì độ II',
+    BmiStatus.obesityClassIII => 'Béo phì độ III',
+  };
+}
+
 class HealthRecord {
   final String? id;
   final String? bloodType;
@@ -73,9 +93,25 @@ class HealthRecord {
   }
 
   double? get bmi {
-    if (heightCm == null || weightKg == null || heightCm == 0) return null;
+    if (heightCm == null ||
+        weightKg == null ||
+        heightCm! <= 0 ||
+        weightKg! <= 0) {
+      return null;
+    }
     final metres = heightCm! / 100;
     return weightKg! / (metres * metres);
+  }
+
+  BmiStatus? get bmiStatus {
+    final value = bmi;
+    if (value == null) return null;
+    if (value < 18.5) return BmiStatus.underweight;
+    if (value < 25) return BmiStatus.normal;
+    if (value < 30) return BmiStatus.overweight;
+    if (value < 35) return BmiStatus.obesityClassI;
+    if (value < 40) return BmiStatus.obesityClassII;
+    return BmiStatus.obesityClassIII;
   }
 
   Map<String, dynamic> toUpsertJson(String userId) {

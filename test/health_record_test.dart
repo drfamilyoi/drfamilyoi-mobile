@@ -67,4 +67,40 @@ void main() {
       },
     );
   });
+
+  group('adult BMI classification', () {
+    HealthRecord recordFor(double bmi) =>
+        HealthRecord(heightCm: 100, weightKg: bmi);
+
+    test('covers every WHO adult category and boundary', () {
+      expect(recordFor(18.49).bmiStatus, BmiStatus.underweight);
+      expect(recordFor(18.5).bmiStatus, BmiStatus.normal);
+      expect(recordFor(24.99).bmiStatus, BmiStatus.normal);
+      expect(recordFor(25).bmiStatus, BmiStatus.overweight);
+      expect(recordFor(29.99).bmiStatus, BmiStatus.overweight);
+      expect(recordFor(30).bmiStatus, BmiStatus.obesityClassI);
+      expect(recordFor(34.99).bmiStatus, BmiStatus.obesityClassI);
+      expect(recordFor(35).bmiStatus, BmiStatus.obesityClassII);
+      expect(recordFor(39.99).bmiStatus, BmiStatus.obesityClassII);
+      expect(recordFor(40).bmiStatus, BmiStatus.obesityClassIII);
+    });
+
+    test('exposes concise Vietnamese labels', () {
+      expect(BmiStatus.underweight.label, 'Thiếu cân');
+      expect(BmiStatus.normal.label, 'Bình thường');
+      expect(BmiStatus.overweight.label, 'Thừa cân');
+      expect(BmiStatus.obesityClassI.label, 'Béo phì độ I');
+      expect(BmiStatus.obesityClassII.label, 'Béo phì độ II');
+      expect(BmiStatus.obesityClassIII.label, 'Béo phì độ III');
+    });
+
+    test('does not classify invalid measurements', () {
+      expect(const HealthRecord(heightCm: 0, weightKg: 50).bmiStatus, isNull);
+      expect(
+        const HealthRecord(heightCm: -170, weightKg: 50).bmiStatus,
+        isNull,
+      );
+      expect(const HealthRecord(heightCm: 170, weightKg: 0).bmiStatus, isNull);
+    });
+  });
 }
