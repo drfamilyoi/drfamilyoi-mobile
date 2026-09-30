@@ -17,6 +17,7 @@ class HealthReportDocumentBuilder {
     required DateTime generatedAt,
     List<VitalReading> vitalReadings = const [],
     DateTime? vitalsPeriodStart,
+    DateTime? vitalsPeriodEnd,
   }) async {
     final bundle = assetBundle ?? rootBundle;
     final regularData = await bundle.load('assets/fonts/Roboto-Regular.ttf');
@@ -153,7 +154,7 @@ class HealthReportDocumentBuilder {
             periodStart:
                 vitalsPeriodStart ??
                 generatedAt.subtract(const Duration(days: 89)),
-            periodEnd: generatedAt,
+            periodEnd: vitalsPeriodEnd ?? generatedAt,
           ),
           pw.SizedBox(height: 30),
           pw.Container(

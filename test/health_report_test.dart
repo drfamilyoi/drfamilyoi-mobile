@@ -156,6 +156,55 @@ void main() {
     expect(sharedFilename, 'bao-cao-suc-khoe-20260917-1030.pdf');
   });
 
+  testWidgets('custom report range controls the vitals included in the PDF', (
+    tester,
+  ) async {
+    DateTime? loadedFrom;
+    DateTime? loadedTo;
+    final selectedStart = DateTime(2026, 8, 1);
+    final selectedEnd = DateTime(2026, 8, 31);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HealthReportExportScreen(
+          record: record,
+          now: () => generatedAt,
+          pickVitalsRange: (initialRange, lastDate) async {
+            expect(initialRange.start, DateTime(2026, 6, 20));
+            expect(initialRange.end, DateTime(2026, 9, 17));
+            expect(lastDate, DateTime(2026, 9, 17));
+            return DateTimeRange(start: selectedStart, end: selectedEnd);
+          },
+          loadVitals: (from, to) async {
+            loadedFrom = from;
+            loadedTo = to;
+            return const [];
+          },
+        ),
+      ),
+    );
+
+    final rangeButton = find.byKey(const Key('customize-report-vitals-range'));
+    expect(rangeButton, findsOneWidget);
+    expect(
+      find.descendant(of: rangeButton, matching: find.byIcon(Icons.tune)),
+      findsOneWidget,
+    );
+    await tester.tap(rangeButton);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Huyết áp và đường huyết · 01/08/2026 – 31/08/2026'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('generate-health-report')));
+    await tester.pumpAndSettle();
+
+    expect(loadedFrom, selectedStart);
+    expect(loadedTo, DateTime(2026, 8, 31, 23, 59, 59, 999, 999));
+    expect(find.byKey(const Key('generated-report')), findsOneWidget);
+  });
+
   testWidgets(
     'preview, native share and QR upload reuse one canonical byte array',
     (tester) async {

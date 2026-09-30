@@ -25,6 +25,11 @@ typedef HealthReportUpload =
     Future<TemporaryHealthReport> Function(Uint8List bytes, String filename);
 typedef HealthReportVitalsLoad =
     Future<List<VitalReading>> Function(DateTime from, DateTime to);
+typedef HealthReportVitalsRangePicker =
+    Future<DateTimeRange?> Function(
+      DateTimeRange initialRange,
+      DateTime lastDate,
+    );
 
 const _paper = Color(0xFFFFFFFF);
 const _ink = Color(0xFF22211F);
@@ -40,6 +45,7 @@ class HealthReportExportScreen extends StatefulWidget {
   final HealthReportShare? shareReport;
   final HealthReportUpload? uploadReport;
   final HealthReportVitalsLoad? loadVitals;
+  final HealthReportVitalsRangePicker? pickVitalsRange;
   final DateTime Function()? now;
 
   const HealthReportExportScreen({
@@ -50,6 +56,7 @@ class HealthReportExportScreen extends StatefulWidget {
     this.shareReport,
     this.uploadReport,
     this.loadVitals,
+    this.pickVitalsRange,
     this.now,
   });
 
@@ -68,10 +75,15 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
   bool _qrExpired = false;
   String? _qrError;
   TemporaryHealthReport? _temporaryReport;
+  DateTime? _vitalsPeriodStart;
+  DateTime? _vitalsPeriodEnd;
   Timer? _expiryTimer;
   final ValueNotifier<int> _remainingSeconds = ValueNotifier(0);
 
   DateTime get _now => (widget.now ?? DateTime.now)();
+  DateTime get _selectedVitalsStart =>
+      _vitalsPeriodStart ?? VitalPeriod.quarter.start(_now);
+  DateTime get _selectedVitalsEnd => _vitalsPeriodEnd ?? _now;
 
   @override
   void initState() {
@@ -103,14 +115,16 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
       if (widget.buildReport != null) {
         bytes = await widget.buildReport!(widget.record, generatedAt);
       } else {
-        final periodStart = VitalPeriod.quarter.start(generatedAt);
+        final periodStart = _selectedVitalsStart;
+        final periodEnd = _selectedVitalsEnd;
         final loader = widget.loadVitals ?? _defaultLoadVitals;
-        final readings = await loader(periodStart, generatedAt);
+        final readings = await loader(periodStart, periodEnd);
         bytes = await _defaultBuild(
           widget.record,
           generatedAt,
           readings,
           periodStart,
+          periodEnd,
         );
       }
       if (!mounted) return;
@@ -134,12 +148,64 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
     DateTime generatedAt,
     List<VitalReading> readings,
     DateTime periodStart,
+    DateTime periodEnd,
   ) => const HealthReportDocumentBuilder().build(
     record: record,
     generatedAt: generatedAt,
     vitalReadings: readings,
     vitalsPeriodStart: periodStart,
+    vitalsPeriodEnd: periodEnd,
   );
+
+  Future<void> _selectVitalsRange() async {
+    final current = _now;
+    final lastDate = DateUtils.dateOnly(current);
+    final selectedEnd = DateUtils.dateOnly(_selectedVitalsEnd);
+    final initialRange = DateTimeRange(
+      start: DateUtils.dateOnly(_selectedVitalsStart),
+      end: selectedEnd.isAfter(lastDate) ? lastDate : selectedEnd,
+    );
+    final selected = widget.pickVitalsRange != null
+        ? await widget.pickVitalsRange!(initialRange, lastDate)
+        : await showDateRangePicker(
+            context: context,
+            initialDateRange: initialRange,
+            firstDate: DateTime(2000),
+            lastDate: lastDate,
+            helpText: 'Chọn kỳ báo cáo',
+            cancelText: 'Hủy',
+            confirmText: 'Áp dụng',
+            saveText: 'Áp dụng',
+          );
+    if (selected == null || !mounted) return;
+    final end = selected.end;
+    setState(() {
+      _vitalsPeriodStart = DateUtils.dateOnly(selected.start);
+      _vitalsPeriodEnd = DateTime(
+        end.year,
+        end.month,
+        end.day,
+        23,
+        59,
+        59,
+        999,
+        999,
+      );
+      _bytes = null;
+      _generatedAt = null;
+      _error = null;
+      _clearQrState();
+    });
+  }
+
+  String get _vitalsPeriodLabel {
+    if (_vitalsPeriodStart == null || _vitalsPeriodEnd == null) {
+      return 'Huyết áp và đường huyết · 90 ngày gần nhất';
+    }
+    return 'Huyết áp và đường huyết · '
+        '${DateFormat('dd/MM/yyyy').format(_selectedVitalsStart)} – '
+        '${DateFormat('dd/MM/yyyy').format(_selectedVitalsEnd)}';
+  }
 
   Future<List<VitalReading>> _defaultLoadVitals(DateTime from, DateTime to) {
     if (!supabaseReady) {
@@ -474,11 +540,24 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
                 'Nhóm máu, chiều cao, cân nặng, BMI, dị ứng và bệnh mãn tính',
             available: true,
           ),
-          const _ReportSectionRow(
+          _ReportSectionRow(
             key: Key('vitals-history-section'),
             title: 'Lịch sử chỉ số sức khỏe',
-            subtitle: 'Huyết áp và đường huyết · 90 ngày gần nhất',
+            subtitle: _vitalsPeriodLabel,
             available: true,
+            trailing: IconButton(
+              key: const Key('customize-report-vitals-range'),
+              tooltip: 'Tùy chỉnh kỳ báo cáo',
+              onPressed: _working ? null : _selectVitalsRange,
+              style: IconButton.styleFrom(
+                foregroundColor: _green,
+                side: const BorderSide(color: _line),
+                shape: const RoundedRectangleBorder(
+                  borderRadius: BorderRadius.all(Radius.circular(8)),
+                ),
+              ),
+              icon: const Icon(Icons.tune),
+            ),
           ),
           const _ReportSectionRow(
             key: Key('medication-section'),
@@ -634,12 +713,14 @@ class _ReportSectionRow extends StatelessWidget {
   final String title;
   final String subtitle;
   final bool available;
+  final Widget? trailing;
 
   const _ReportSectionRow({
     super.key,
     required this.title,
     required this.subtitle,
     required this.available,
+    this.trailing,
   });
 
   @override
@@ -681,6 +762,7 @@ class _ReportSectionRow extends StatelessWidget {
               ],
             ),
           ),
+          if (trailing != null) ...[const SizedBox(width: 8), trailing!],
         ],
       ),
     );
