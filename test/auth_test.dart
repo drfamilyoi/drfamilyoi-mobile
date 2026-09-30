@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart'
     show AuthException, AuthRetryableFetchException;
 import 'package:drfamilyoi_mobile_pharmacist/features/auth/auth_screens.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/auth/auth_service.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/auth/resend_cooldown.dart';
 
 void main() {
   group('authErrorText · mất mạng', () {
@@ -165,6 +166,30 @@ void main() {
     expect(signUpDraft.password, isEmpty);
     expect(signUpDraft.email, isEmpty);
     expect(signUpDraft.acceptedTerms, isFalse);
+  });
+
+  group('resendWaitSeconds', () {
+    test('đọc số giây từ câu giới hạn 60s của GoTrue', () {
+      expect(
+          resendWaitSeconds(
+              'For security purposes, you can only request this after 42 seconds.'),
+          42);
+      expect(
+          resendWaitSeconds(
+              'For security purposes, you can only request this after 1 second.'),
+          1);
+    });
+
+    test('câu giới hạn không kèm số thì chờ đủ 60s', () {
+      expect(resendWaitSeconds('For security purposes, try again later.'), 60);
+    });
+
+    test('lỗi khác không phải "mã trước vẫn dùng được"', () {
+      // Giới hạn giờ của cả project và sai mã phải hiện ra như lỗi thật.
+      expect(resendWaitSeconds('Email rate limit exceeded'), isNull);
+      expect(resendWaitSeconds('Token has expired or is invalid'), isNull);
+      expect(resendWaitSeconds(''), isNull);
+    });
   });
 
   group('parseOtpArg', () {

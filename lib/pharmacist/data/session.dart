@@ -158,19 +158,29 @@ class Auth {
       // hiện tại sai, nên nói thẳng ra (DFOI-190 AC2).
       throw const PharmError('Mật khẩu hiện tại không đúng.');
     }
-    await resetPassword(newPassword);
+    await setNewPassword(newPassword);
   }
 
   /// UC 07/08 · Đặt mật khẩu mới trên phiên đang có — sau khi xác thực lại
   /// bằng mật khẩu hiện tại ([changePassword]) hoặc bằng mã gửi qua email
   /// (p38 → p39). Máy này giữ nguyên phiên; chỉ các máy khác bị đăng xuất.
-  static Future<void> resetPassword(String newPassword) async {
+  static Future<void> setNewPassword(String newPassword) async {
     if (!Backend.ready) return;
     await setPassword(newPassword);
     // DFOI-190 AC6 · đá mọi thiết bị khác ra. Đổi mật khẩu vì nghi bị lộ mà
     // phiên cũ vẫn sống thì việc đổi gần như vô nghĩa. `others` không phát
     // signedOut trên máy này, nên listenForSignOut() không đá ai về S02.
-    await guard(() => Backend.auth.signOut(scope: SignOutScope.others));
+    //
+    // Cố gắng hết sức, không ném: tới đây mật khẩu mới ĐÃ có hiệu lực. Ném ra
+    // thì p39/p40 báo thất bại cho một lần đổi đã thành công, và bấm lại thì
+    // Supabase trả "should be different" — người dùng tưởng mật khẩu cũ vẫn
+    // còn. Trượt thì chỉ mất phần đá máy khác ra (chúng vẫn đăng nhập tới khi
+    // phiên tự hết), nên ghi log là đủ.
+    try {
+      await Backend.auth.signOut(scope: SignOutScope.others);
+    } catch (e) {
+      debugPrint('Không đăng xuất được các máy khác sau khi đổi mật khẩu ($e)');
+    }
   }
 
   // -------------------------------------------------------------------------

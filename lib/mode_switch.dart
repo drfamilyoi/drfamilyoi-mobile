@@ -74,10 +74,17 @@ const _signedOutRoutes = {
 /// Ba chế độ còn lại — 'reset' sau khi S03 mở phiên recovery, 'change' và
 /// 'change-otp' mở từ S53 — đều đang đăng nhập thật, và S45 không còn tự đăng
 /// xuất ở chế độ nào: mất phiên ở đó thì về S02 như mọi màn khác.
+///
+/// S03 cũng vậy khi arg là `change:` — đổi mật khẩu bằng mã email, mở từ S45
+/// 'change' lúc đang đăng nhập. 'signup:'/'recovery:' thì vẫn là cửa đăng nhập.
 bool _atSignInDoor(Route<dynamic>? route) {
   final settings = route?.settings;
-  if (settings?.name == 's45') return settings!.arguments == null;
-  return _signedOutRoutes.contains(settings?.name);
+  final args = settings?.arguments;
+  return switch (settings?.name) {
+    's45' => args == null,
+    's03' => !(args is String && args.startsWith('change:')),
+    final name => _signedOutRoutes.contains(name),
+  };
 }
 
 /// Xoá sạch Navigator gốc, kể cả chế độ dược sĩ đang đè lên, và mở s02.

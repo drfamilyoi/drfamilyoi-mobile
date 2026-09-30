@@ -666,6 +666,11 @@ class StepDots extends StatelessWidget {
 void go(BuildContext context, String route, [Object? args]) =>
     Navigator.of(context).pushNamed(route, arguments: args);
 
+/// Như [go] nhưng thay màn hiện tại: back ở màn mới không lùi về màn cũ. Cho
+/// màn đã hết việc, như S03 sau khi mã đã dùng.
+void goReplace(BuildContext context, String route, [Object? args]) =>
+    Navigator.of(context).pushReplacementNamed(route, arguments: args);
+
 /// Handed to MaterialApp so [toast] can reach the messenger above the Navigator
 /// without a BuildContext. Almost every success path in the app navigates in
 /// the same breath (sign in → S14, create account → S06, save → pop), so a

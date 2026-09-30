@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:pinput/pinput.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 
 import '../../mode_switch.dart';
 import '../../prototype/design.dart';
@@ -505,12 +506,18 @@ class _S03State extends State<S03> with AuthForm, ResendCooldown {
       OtpPurpose.recovery => 'reset',
       OtpPurpose.change => 'change-otp',
     };
-    if (!supabaseReady) return go(context, 's45', next);
+    // Mã recovery dùng một lần: S45 thay chỗ S03, để back ở S45 'reset' /
+    // 'change-otp' không lùi về một ô mã đã tiêu.
+    if (!supabaseReady) {
+      return purpose == OtpPurpose.signup
+          ? go(context, 's45', next)
+          : goReplace(context, 's45', next);
+    }
     run(() async {
       if (purpose != OtpPurpose.signup) {
         await verifyRecoveryOtp(email, _otp.text);
         toast('Xác thực thành công. Hãy đặt mật khẩu mới.');
-        if (mounted) go(context, 's45', next);
+        if (mounted) goReplace(context, 's45', next);
         return;
       }
       await verifySignUpOtp(email, _otp.text);
@@ -877,13 +884,24 @@ class _S45State extends State<S45> with AuthForm {
       return setState(() => error = 'Tài khoản chưa có email để nhận mã.');
     }
     run(() async {
-      await sendPasswordReset(email);
-      toast('Đã gửi mã xác minh tới $email.');
+      try {
+        await sendPasswordReset(email);
+        toast('Đã gửi mã xác minh tới $email.');
+      } on AuthException catch (e) {
+        // Bấm lại trong vòng 60s (vd. lùi từ S03 rồi bấm lần nữa): Supabase
+        // không gửi mã mới, nhưng mã vừa gửi vẫn dùng được — vào S03 nhập mã
+        // đó, đếm ngược nốt số giây còn lại thay vì báo lỗi.
+        final wait = resendWaitSeconds(e.message);
+        if (wait == null) rethrow;
+        ResendCooldown.startNextAt(wait);
+        toast('Mã gửi lúc nãy tới $email vẫn dùng được.');
+      }
       if (mounted) go(context, 's03', 'change:$email');
     });
   }
 
-  /// Về S53 đang nằm bên dưới (S53 → S45 → có thể S03 → S45), không đẩy thêm
+  /// Về S53 đang nằm bên dưới (S53 → S45 → S45 'change-otp', S03 đã bị thay
+  /// chỗ), không đẩy thêm
   /// một S53 nữa lên trên: back ở S53 không được dẫn ngược vào màn nhập mã đã
   /// dùng. Không tìm thấy S53 (mở S45 từ chỗ khác) thì mở mới.
   void _backToSettings() {

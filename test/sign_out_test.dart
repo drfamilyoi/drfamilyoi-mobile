@@ -78,6 +78,34 @@ void main() {
     });
   }
 
+  // S03 'change:' mở từ S45 'change' lúc đang đăng nhập — không phải cửa
+  // đăng nhập. 'signup:'/'recovery:' thì vẫn là.
+  testWidgets('mất phiên ở s03 "change:" thì về s02', (tester) async {
+    await tester.pumpWidget(_app());
+    rootNavigatorKey.currentState!
+        .pushNamed('s03', arguments: 'change:lan@drfamilyoi.com');
+    await tester.pumpAndSettle();
+
+    onSignedOut();
+    await tester.pumpAndSettle();
+
+    expect(_top(), 's02');
+    expect(rootNavigatorKey.currentState!.canPop(), isFalse);
+  });
+
+  for (final arg in ['signup:lan@drfamilyoi.com', 'recovery:lan@drfamilyoi.com']) {
+    testWidgets('s03 "$arg" vẫn thuộc cửa đăng nhập', (tester) async {
+      await tester.pumpWidget(_app(initial: 's02'));
+      rootNavigatorKey.currentState!.pushNamed('s03', arguments: arg);
+      await tester.pumpAndSettle();
+
+      onSignedOut();
+      await tester.pumpAndSettle();
+
+      expect(_top(), 's03');
+    });
+  }
+
   testWidgets('pop trả route trên cùng về route bên dưới', (tester) async {
     await tester.pumpWidget(_app(initial: 's02'));
     rootNavigatorKey.currentState!.pushNamed('s05');

@@ -15,6 +15,15 @@ import 'package:flutter/widgets.dart';
 mixin ResendCooldown<W extends StatefulWidget> on State<W> {
   static const cooldownSeconds = 60;
 
+  static int? _next;
+
+  /// Màn OTP mở kế tiếp đếm từ [seconds] thay vì 60. Dùng khi Supabase từ chối
+  /// gửi mã mới vì mã trước chưa quá 60s ([resendWaitSeconds]) — mã đó vẫn
+  /// dùng được, nên vẫn mở màn nhập mã, chỉ đếm nốt phần còn lại.
+  ///
+  /// ponytail: một biến tĩnh dùng một lần, người gọi điều hướng ngay sau đó.
+  static void startNextAt(int seconds) => _next = seconds;
+
   /// Số giây còn phải chờ. `0` là gửi lại được.
   int cooldown = cooldownSeconds;
   Timer? _ticker;
@@ -24,7 +33,8 @@ mixin ResendCooldown<W extends StatefulWidget> on State<W> {
   @override
   void initState() {
     super.initState();
-    startCooldown();
+    startCooldown(_next ?? cooldownSeconds);
+    _next = null;
   }
 
   /// Đếm lại từ đầu. Gọi sau mỗi lần gửi lại thành công.
@@ -32,9 +42,10 @@ mixin ResendCooldown<W extends StatefulWidget> on State<W> {
   /// Không tự `setState`: lần gọi đầu nằm trong `initState`, nơi `setState`
   /// bị cấm. Gọi từ chỗ khác thì bọc `setState(startCooldown)` nếu cần vẽ lại
   /// ngay, không thì con số đổi ở nhịp một giây kế tiếp.
-  void startCooldown() {
+  void startCooldown([int seconds = cooldownSeconds]) {
     _ticker?.cancel();
-    cooldown = cooldownSeconds;
+    cooldown = seconds;
+    if (cooldown <= 0) return;
     _ticker = Timer.periodic(const Duration(seconds: 1), (t) {
       if (!mounted) return t.cancel();
       setState(() => cooldown--);
@@ -47,4 +58,17 @@ mixin ResendCooldown<W extends StatefulWidget> on State<W> {
     _ticker?.cancel();
     super.dispose();
   }
+}
+
+/// Số giây Supabase bắt chờ trước khi gửi mail kế tiếp cho cùng user, đọc từ
+/// câu "For security purposes, you can only request this after 42 seconds."
+/// Câu đó mà không kèm số thì 60. Lỗi khác (sai mã, mất mạng, giới hạn giờ
+/// của cả project) là `null` — mấy lỗi đó phải hiện ra như lỗi.
+int? resendWaitSeconds(String message) {
+  final m = message.toLowerCase();
+  if (!m.contains('security purposes') && !m.contains('only request this after')) {
+    return null;
+  }
+  final n = RegExp(r'after (\d+) second').firstMatch(m);
+  return n == null ? ResendCooldown.cooldownSeconds : int.parse(n.group(1)!);
 }

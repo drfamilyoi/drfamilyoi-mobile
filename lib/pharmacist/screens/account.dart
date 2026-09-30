@@ -146,7 +146,14 @@ class _P38OtpState extends State<P38Otp> with ResendCooldown {
         await Auth.verifyResetCode(email: _email, token: _code);
       }
       if (!mounted) return;
-      go(context, 'p39');
+      if (pharmSignupFlow) {
+        go(context, 'p39');
+      } else {
+        // Mã recovery dùng một lần: p39 thay chỗ p38, để back ở p39 về thẳng
+        // p40 chứ không về một ô mã đã tiêu. leavePasswordFlow() vẫn về đúng
+        // màn đã mở p40.
+        goReplace(context, 'p39');
+      }
     } on PharmError catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
@@ -276,7 +283,7 @@ class _P39NewPasswordState extends State<P39NewPassword> {
       // xác minh chủ tài khoản, nên máy này giữ phiên như p40; các máy khác
       // bị đăng xuất như panel bên dưới hứa. Trước đây đăng xuất cả máy này
       // rồi bắt đăng nhập lại bằng đúng mật khẩu vừa đặt.
-      await Auth.resetPassword(_password.text);
+      await Auth.setNewPassword(_password.text);
       if (!mounted) return;
       notify(context, 'Đã lưu mật khẩu mới.');
       leavePasswordFlow(context);
@@ -420,12 +427,24 @@ class _P40ChangePasswordState extends State<P40ChangePassword> {
       _error = null;
     });
     try {
-      await Auth.sendResetCode(email);
+      var resent = true;
+      try {
+        await Auth.sendResetCode(email);
+      } on PharmError catch (e) {
+        // Bấm lại trong vòng 60s (vd. lùi từ p38 rồi bấm lần nữa): Supabase
+        // không gửi mã mới, nhưng mã vừa gửi vẫn dùng được — vào p38 nhập mã
+        // đó, đếm ngược nốt số giây còn lại thay vì báo lỗi.
+        final wait = e.retryAfter;
+        if (wait == null) rethrow;
+        ResendCooldown.startNextAt(wait);
+        resent = false;
+      }
       if (!mounted) return;
       // p38/p39 đọc hai thứ này để biết đây là luồng mật khẩu, không phải
       // wizard đăng ký — cùng việc p37 làm ở initState/_send.
       clearPharmSignupFlow();
       _resetEmail = email;
+      if (!resent) notify(context, 'Mã gửi lúc nãy tới $email vẫn dùng được.');
       go(context, 'p38');
     } on PharmError catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -507,7 +526,8 @@ class _P40ChangePasswordState extends State<P40ChangePassword> {
           children: [
             ErrorNote(_error),
             Btn('Lưu mật khẩu mới',
-                busy: _busy, enabled: _ready, onTap: _save),
+                // Không lưu trong lúc đang gửi mã: hai lời gọi Auth chồng nhau.
+                busy: _busy, enabled: _ready && !_sending, onTap: _save),
           ],
         ),
       );

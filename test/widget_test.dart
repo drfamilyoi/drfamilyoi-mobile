@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'package:drfamilyoi_mobile_pharmacist/features/auth/resend_cooldown.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/app.dart';
 
 Widget _app(String route, [Object? arg]) => MaterialApp(
@@ -69,6 +70,33 @@ void main() {
     expect(find.text('Gửi lại mã sau 60s'), findsOneWidget);
     await tester.pump(const Duration(seconds: 60));
     expect(find.text('Gửi lại mã'), findsOneWidget);
+  });
+
+  testWidgets('mã trước còn hiệu lực: S03 đếm nốt số giây Supabase báo',
+      (tester) async {
+    // Người gọi (link ở S45/p40) đặt trước khi mở màn nhập mã.
+    ResendCooldown.startNextAt(42);
+    await tester.pumpWidget(_app('s03', 'change:lan@drfamilyoi.com'));
+    await tester.pump();
+    expect(find.text('Gửi lại mã sau 42s'), findsOneWidget);
+
+    // Chỉ dùng một lần: lần mở kế tiếp lại đếm đủ 60s.
+    await tester.pumpWidget(_app('s03', 'recovery:lan@drfamilyoi.com'));
+    await tester.pump();
+    expect(find.text('Gửi lại mã sau 60s'), findsOneWidget);
+  });
+
+  testWidgets('S03 đổi mật khẩu: nhập mã xong S45 thay chỗ S03', (tester) async {
+    // Back ở S45 'change-otp' không được lùi về ô mã đã dùng.
+    await tester.pumpWidget(_app('s03', 'change:lan@drfamilyoi.com'));
+    await tester.pump();
+    await tester.enterText(find.byType(EditableText), '123456');
+    await tester.pumpAndSettle();
+
+    expect(find.text('MẬT KHẨU MỚI'), findsOneWidget);
+    expect(find.text('MẬT KHẨU HIỆN TẠI'), findsNothing);
+    expect(tester.state<NavigatorState>(find.byType(Navigator)).canPop(),
+        isFalse);
   });
 
   testWidgets('nhánh thứ hai của Segmented dựng được', (tester) async {

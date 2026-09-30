@@ -62,6 +62,24 @@ void main() {
         reason: 'p40/p38/p39 không còn trên ngăn xếp để back lùi vào');
   });
 
+  testWidgets('back ở p39 (không phải wizard đăng ký) về p40, không về p38',
+      (tester) async {
+    // p38 đã bị goReplace bằng p39 khi mã xác thực xong (mã dùng một lần),
+    // nên back ở p39 phải lùi thẳng qua p40 — không còn p38 để lùi vào.
+    await _pump(tester);
+
+    await tester.tap(find.text(_byEmail));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '123456');
+    await tester.pumpAndSettle();
+    expect(find.text('Đặt mật khẩu mới'), findsOneWidget);
+
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+
+    expect(find.text(_byEmail), findsOneWidget, reason: 'về p40, không p38');
+  });
+
   testWidgets('p38 cho gửi lại mã sau 60s, không sớm hơn', (tester) async {
     await _pump(tester);
     await tester.tap(find.text(_byEmail));
