@@ -5,8 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:printing/printing.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../features/auth/auth_service.dart' show supabaseReady;
 import '../health_profile/health_record.dart';
+import '../vitals_tracking/supabase_vital_reading_repository.dart';
+import '../vitals_tracking/vital_reading.dart';
+import '../vitals_tracking/vital_reading_repository.dart';
+import '../vitals_tracking/vitals_tracking_controller.dart';
 import 'health_report_document.dart';
 import 'health_report_api.dart';
 
@@ -17,6 +23,8 @@ typedef HealthReportShare =
     Future<bool> Function(Uint8List bytes, String filename);
 typedef HealthReportUpload =
     Future<TemporaryHealthReport> Function(Uint8List bytes, String filename);
+typedef HealthReportVitalsLoad =
+    Future<List<VitalReading>> Function(DateTime from, DateTime to);
 
 const _paper = Color(0xFFF7F3EA);
 const _ink = Color(0xFF22211F);
@@ -31,6 +39,7 @@ class HealthReportExportScreen extends StatefulWidget {
   final HealthReportPreview? previewReport;
   final HealthReportShare? shareReport;
   final HealthReportUpload? uploadReport;
+  final HealthReportVitalsLoad? loadVitals;
   final DateTime Function()? now;
 
   const HealthReportExportScreen({
@@ -40,6 +49,7 @@ class HealthReportExportScreen extends StatefulWidget {
     this.previewReport,
     this.shareReport,
     this.uploadReport,
+    this.loadVitals,
     this.now,
   });
 
@@ -89,8 +99,20 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
     });
     try {
       final generatedAt = _now;
-      final builder = widget.buildReport ?? _defaultBuild;
-      final bytes = await builder(widget.record, generatedAt);
+      final Uint8List bytes;
+      if (widget.buildReport != null) {
+        bytes = await widget.buildReport!(widget.record, generatedAt);
+      } else {
+        final periodStart = VitalPeriod.quarter.start(generatedAt);
+        final loader = widget.loadVitals ?? _defaultLoadVitals;
+        final readings = await loader(periodStart, generatedAt);
+        bytes = await _defaultBuild(
+          widget.record,
+          generatedAt,
+          readings,
+          periodStart,
+        );
+      }
       if (!mounted) return;
       setState(() {
         _bytes = bytes;
@@ -107,11 +129,27 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
     }
   }
 
-  Future<Uint8List> _defaultBuild(HealthRecord record, DateTime generatedAt) =>
-      const HealthReportDocumentBuilder().build(
-        record: record,
-        generatedAt: generatedAt,
-      );
+  Future<Uint8List> _defaultBuild(
+    HealthRecord record,
+    DateTime generatedAt,
+    List<VitalReading> readings,
+    DateTime periodStart,
+  ) => const HealthReportDocumentBuilder().build(
+    record: record,
+    generatedAt: generatedAt,
+    vitalReadings: readings,
+    vitalsPeriodStart: periodStart,
+  );
+
+  Future<List<VitalReading>> _defaultLoadVitals(DateTime from, DateTime to) {
+    if (!supabaseReady) {
+      return Future.error(StateError('Chưa cấu hình Supabase.'));
+    }
+    final VitalReadingRepository repository = SupabaseVitalReadingRepository(
+      Supabase.instance.client,
+    );
+    return repository.load(from: from, to: to);
+  }
 
   Future<void> _preview() async {
     final bytes = _bytes;
@@ -430,7 +468,7 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
           ),
           const SizedBox(height: 7),
           const Text(
-            'Phiên bản hiện tại xuất dữ liệu hồ sơ sức khỏe. Các phần còn lại sẽ được bổ sung trong bản cập nhật sau.',
+            'Báo cáo gồm hồ sơ sức khỏe và lịch sử huyết áp, đường huyết trong 90 ngày gần nhất.',
             style: TextStyle(color: _muted, height: 1.5),
           ),
           const SizedBox(height: 18),
@@ -450,8 +488,8 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
           const _ReportSectionRow(
             key: Key('vitals-history-section'),
             title: 'Lịch sử chỉ số sức khỏe',
-            subtitle: 'Sắp có',
-            available: false,
+            subtitle: 'Huyết áp và đường huyết · 90 ngày gần nhất',
+            available: true,
           ),
           if (_error != null) ...[
             const SizedBox(height: 18),

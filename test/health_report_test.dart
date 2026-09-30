@@ -4,6 +4,7 @@ import 'package:drfamilyoi_mobile_pharmacist/screens/health_profile/health_recor
 import 'package:drfamilyoi_mobile_pharmacist/screens/health_report/health_report_document.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/health_report/health_report_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/health_report/health_report_export_screen.dart';
+import 'package:drfamilyoi_mobile_pharmacist/screens/vitals_tracking/vital_reading.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -31,6 +32,43 @@ void main() {
     expect(bytes.length, greaterThan(1000));
     expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
   });
+
+  test(
+    'PDF vitals rows contain values, units, context, time and flags',
+    () async {
+      final bp = VitalReading.bloodPressure(
+        systolic: 150,
+        diastolic: 95,
+        measuredAt: DateTime(2026, 9, 17, 8, 15),
+      );
+      final glucose = VitalReading.bloodGlucose(
+        value: 8.2,
+        context: GlucoseContext.twoHoursAfterMeal,
+        measuredAt: DateTime(2026, 9, 16, 20, 5),
+      );
+
+      expect(HealthReportDocumentBuilder.vitalReportRow(bp), [
+        '17/09/2026 08:15',
+        '150/95 mmHg',
+        '—',
+        'Cao hơn khoảng tham chiếu',
+      ]);
+      expect(HealthReportDocumentBuilder.vitalReportRow(glucose), [
+        '16/09/2026 20:05',
+        '8.2 mmol/L',
+        'Sau ăn 2 giờ',
+        'Cao hơn khoảng tham chiếu',
+      ]);
+      final bytes = await const HealthReportDocumentBuilder().build(
+        record: record,
+        generatedAt: generatedAt,
+        vitalReadings: [bp, glucose],
+        vitalsPeriodStart: DateTime(2026, 7, 1),
+      );
+      expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
+      expect(bytes.length, greaterThan(1000));
+    },
+  );
 
   testWidgets('generates, previews, and shares the staged report', (
     tester,
@@ -63,6 +101,7 @@ void main() {
     expect(find.byKey(const Key('health-record-section')), findsOneWidget);
     expect(find.byKey(const Key('medication-section')), findsOneWidget);
     expect(find.byKey(const Key('vitals-history-section')), findsOneWidget);
+    expect(find.textContaining('90 ngày gần nhất'), findsWidgets);
     expect(find.textContaining('liên kết tải xuống tạm thời'), findsNothing);
 
     await tester.tap(find.byKey(const Key('generate-health-report')));
@@ -84,6 +123,59 @@ void main() {
     expect(shared, isTrue);
     expect(sharedFilename, 'bao-cao-suc-khoe-20260917-1030.pdf');
   });
+
+  testWidgets(
+    'preview, native share and QR upload reuse one canonical byte array',
+    (tester) async {
+      final canonical = Uint8List.fromList('%PDF-canonical-vitals'.codeUnits);
+      Uint8List? previewBytes;
+      Uint8List? shareBytes;
+      Uint8List? uploadBytes;
+      final current = DateTime.utc(2026, 9, 29, 10);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HealthReportExportScreen(
+            record: record,
+            now: () => current,
+            buildReport: (_, _) async => canonical,
+            previewReport: (bytes) async {
+              previewBytes = bytes;
+              return true;
+            },
+            shareReport: (bytes, _) async {
+              shareBytes = bytes;
+              return true;
+            },
+            uploadReport: (bytes, _) async {
+              uploadBytes = bytes;
+              return TemporaryHealthReport(
+                downloadUrl: Uri.parse(
+                  'https://reports.example/download/token',
+                ),
+                expiresAt: current.add(const Duration(minutes: 10)),
+                expiresInSeconds: 600,
+              );
+            },
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('generate-health-report')));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView), const Offset(0, -520));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('preview-health-report')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('share-health-report')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('qr-health-report')));
+      await _pumpDialogTransition(tester);
+
+      expect(previewBytes, same(canonical));
+      expect(shareBytes, same(canonical));
+      expect(uploadBytes, same(canonical));
+    },
+  );
 
   testWidgets('shows a stable error when PDF generation fails', (tester) async {
     await tester.pumpWidget(

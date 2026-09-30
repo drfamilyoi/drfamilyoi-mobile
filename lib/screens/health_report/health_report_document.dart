@@ -4,6 +4,8 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../health_profile/health_record.dart';
+import '../vitals_tracking/vital_reading.dart';
+import '../vitals_tracking/vital_reference_ranges.dart';
 
 class HealthReportDocumentBuilder {
   final AssetBundle? assetBundle;
@@ -13,6 +15,8 @@ class HealthReportDocumentBuilder {
   Future<Uint8List> build({
     required HealthRecord record,
     required DateTime generatedAt,
+    List<VitalReading> vitalReadings = const [],
+    DateTime? vitalsPeriodStart,
   }) async {
     final bundle = assetBundle ?? rootBundle;
     final regularData = await bundle.load('assets/fonts/Roboto-Regular.ttf');
@@ -128,6 +132,14 @@ class HealthReportDocumentBuilder {
             showSeverity: false,
             emptyText: 'Không có ghi nhận bệnh mãn tính.',
           ),
+          pw.SizedBox(height: 24),
+          _vitalsSection(
+            readings: vitalReadings,
+            periodStart:
+                vitalsPeriodStart ??
+                generatedAt.subtract(const Duration(days: 89)),
+            periodEnd: generatedAt,
+          ),
           pw.SizedBox(height: 30),
           pw.Container(
             padding: const pw.EdgeInsets.all(12),
@@ -141,8 +153,8 @@ class HealthReportDocumentBuilder {
               ),
             ),
             child: pw.Text(
-              'Báo cáo này phản ánh hồ sơ sức khỏe được lưu trên DrFamilyOi tại thời điểm xuất. '
-              'Lịch sử thuốc, chỉ số sức khỏe theo thời gian và mã QR xác thực chưa được bao gồm trong phiên bản này.',
+              'Báo cáo này phản ánh hồ sơ sức khỏe và lịch sử chỉ số được lưu trên DrFamilyOi tại thời điểm xuất. '
+              'Các khoảng tham chiếu chỉ dùng để hỗ trợ hiển thị, không phải chẩn đoán. Lịch sử thuốc chưa được bao gồm trong phiên bản này.',
               style: const pw.TextStyle(fontSize: 9.5, lineSpacing: 3),
             ),
           ),
@@ -239,6 +251,106 @@ class HealthReportDocumentBuilder {
         ),
     ],
   );
+
+  static pw.Widget _vitalsSection({
+    required List<VitalReading> readings,
+    required DateTime periodStart,
+    required DateTime periodEnd,
+  }) {
+    final sorted = [...readings]
+      ..sort((a, b) => b.measuredAt.compareTo(a.measuredAt));
+    return pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        _sectionTitle('LỊCH SỬ CHỈ SỐ SỨC KHỎE'),
+        pw.SizedBox(height: 5),
+        pw.Text(
+          'Kỳ báo cáo: ${DateFormat('dd/MM/yyyy').format(periodStart)} – ${DateFormat('dd/MM/yyyy').format(periodEnd)}',
+          style: const pw.TextStyle(
+            fontSize: 9,
+            color: PdfColor.fromInt(0xFF6B6862),
+          ),
+        ),
+        pw.SizedBox(height: 9),
+        if (sorted.isEmpty)
+          pw.Text(
+            'Không có chỉ số huyết áp hoặc đường huyết trong kỳ báo cáo.',
+            style: const pw.TextStyle(
+              fontSize: 10.5,
+              color: PdfColor.fromInt(0xFF6B6862),
+            ),
+          )
+        else
+          pw.Table(
+            border: pw.TableBorder.all(
+              color: const PdfColor.fromInt(0xFFD7D3CD),
+              width: 0.6,
+            ),
+            columnWidths: const {
+              0: pw.FlexColumnWidth(1.35),
+              1: pw.FlexColumnWidth(1.4),
+              2: pw.FlexColumnWidth(1.45),
+              3: pw.FlexColumnWidth(1.55),
+            },
+            children: [
+              pw.TableRow(
+                decoration: const pw.BoxDecoration(
+                  color: PdfColor.fromInt(0xFFEDF1EB),
+                ),
+                children: [
+                  _tableCell('Thời điểm', bold: true),
+                  _tableCell('Chỉ số', bold: true),
+                  _tableCell('Bối cảnh', bold: true),
+                  _tableCell('Tham chiếu', bold: true),
+                ],
+              ),
+              for (final reading in sorted)
+                pw.TableRow(
+                  children: [
+                    _tableCell(vitalReportRow(reading)[0]),
+                    _tableCell(vitalReportRow(reading)[1]),
+                    _tableCell(vitalReportRow(reading)[2]),
+                    _tableCell(
+                      vitalReportRow(reading)[3],
+                      warning: VitalReferenceRanges.classify(reading).isOutside,
+                    ),
+                  ],
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  static pw.Widget _tableCell(
+    String text, {
+    bool bold = false,
+    bool warning = false,
+  }) => pw.Padding(
+    padding: const pw.EdgeInsets.all(7),
+    child: pw.Text(
+      text,
+      style: pw.TextStyle(
+        fontSize: 8.5,
+        fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+        color: warning
+            ? const PdfColor.fromInt(0xFF9C110D)
+            : const PdfColor.fromInt(0xFF22211F),
+      ),
+    ),
+  );
+
+  static String vitalValueText(VitalReading reading) =>
+      reading.metricType == VitalMetricType.bloodPressure
+      ? '${reading.systolic}/${reading.diastolic} mmHg'
+      : '${reading.glucoseValue!.toStringAsFixed(1)} mmol/L';
+
+  static List<String> vitalReportRow(VitalReading reading) => [
+    DateFormat('dd/MM/yyyy HH:mm').format(reading.measuredAt),
+    vitalValueText(reading),
+    reading.glucoseContext?.label ?? '—',
+    VitalReferenceRanges.classify(reading).label,
+  ];
 
   static String _measurement(double? value, String unit) {
     if (value == null) return 'Chưa cập nhật';

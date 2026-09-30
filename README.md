@@ -38,3 +38,5 @@ Run manually in the Supabase SQL editor, in numerical order. Record the status h
 | 005 | Draft, pending execution - run block by block per screen |
 | 012 `email_taken_metadata` | Executed on 2026-09-20 |
 | 013-018 | Executed |
+| 024 `temporary_health_reports` | Executed on 2026-09-29 |
+| 026 `vital_readings` | Pending - run before testing vitals on a signed-in device |

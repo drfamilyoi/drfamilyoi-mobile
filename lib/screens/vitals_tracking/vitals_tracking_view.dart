@@ -1,0 +1,670 @@
+import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../features/auth/auth_service.dart' show supabaseReady;
+import '../../prototype/design.dart';
+import 'supabase_vital_reading_repository.dart';
+import 'vital_reading.dart';
+import 'vital_reading_repository.dart';
+import 'vital_reference_ranges.dart';
+import 'vitals_tracking_controller.dart';
+
+class VitalsTrackingView extends StatefulWidget {
+  final VitalReadingRepository? repository;
+  final DateTime Function()? now;
+
+  const VitalsTrackingView({super.key, this.repository, this.now});
+
+  @override
+  State<VitalsTrackingView> createState() => _VitalsTrackingViewState();
+}
+
+class _VitalsTrackingViewState extends State<VitalsTrackingView> {
+  late final VitalsTrackingController controller;
+
+  @override
+  void initState() {
+    super.initState();
+    controller = VitalsTrackingController(
+      widget.repository ?? _appRepository(),
+      now: widget.now,
+    )..addListener(_refresh);
+    controller.load();
+  }
+
+  @override
+  void dispose() {
+    controller
+      ..removeListener(_refresh)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: T.ground,
+    appBar: AppBar(
+      backgroundColor: T.ground,
+      foregroundColor: T.ink,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      title: Text('Chỉ số sức khỏe', style: titleStyle),
+    ),
+    body: Stack(
+      children: [
+        RefreshIndicator(
+          color: T.green,
+          onRefresh: controller.load,
+          child: ListView(
+            key: const Key('vitals-scroll'),
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 36),
+            children: [
+              _MetricSwitch(controller: controller),
+              const SizedBox(height: 12),
+              _PeriodSwitch(controller: controller),
+              const SizedBox(height: 22),
+              SectionLabel(
+                'XU HƯỚNG',
+                trailing: Text(
+                  controller.metric == VitalMetricType.bloodPressure
+                      ? 'mmHg'
+                      : 'mmol/L',
+                  style: serif(12, color: T.n600),
+                ),
+              ),
+              const SizedBox(height: 8),
+              _content(),
+              const SizedBox(height: 18),
+              _ReferenceNote(metric: controller.metric),
+              const SizedBox(height: 22),
+              PrimaryButton(
+                'Ghi chỉ số mới',
+                key: const Key('add-vital-reading'),
+                onTap: controller.saving ? null : _openEntryForm,
+              ),
+              const SizedBox(height: 24),
+              const SectionLabel('LỊCH SỬ ĐO'),
+              const InkRule(bottom: 4),
+              if (!controller.loading && controller.readings.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: Text(
+                    'Chưa có chỉ số trong khoảng thời gian này.',
+                    key: const Key('vitals-empty'),
+                    textAlign: TextAlign.center,
+                    style: serif(14, color: T.n600),
+                  ),
+                )
+              else
+                ...controller.readings.map(
+                  (reading) => _ReadingRow(
+                    reading: reading,
+                    onDelete: () => _confirmDelete(reading),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (controller.saving)
+          const Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: LinearProgressIndicator(color: T.green),
+          ),
+      ],
+    ),
+  );
+
+  Widget _content() {
+    if (controller.loading) {
+      return const SizedBox(
+        height: 220,
+        child: Center(child: CircularProgressIndicator(color: T.green)),
+      );
+    }
+    if (controller.error != null && controller.readings.isEmpty) {
+      return SizedBox(
+        height: 220,
+        child: Column(
+          key: const Key('vitals-error'),
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              controller.error!,
+              textAlign: TextAlign.center,
+              style: serif(13, color: T.red, height: 1.4),
+            ),
+            TextButton(
+              onPressed: controller.load,
+              child: const Text('Thử lại'),
+            ),
+          ],
+        ),
+      );
+    }
+    if (controller.readings.isEmpty) {
+      return Container(
+        height: 180,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(border: Border.all(color: T.n300)),
+        child: Text(
+          'Biểu đồ sẽ xuất hiện sau khi bạn ghi chỉ số.',
+          style: serif(13, color: T.n600),
+        ),
+      );
+    }
+    return _VitalsLineChart(
+      key: const Key('vitals-line-chart'),
+      readings: controller.readings.reversed.toList(growable: false),
+      metric: controller.metric,
+    );
+  }
+
+  Future<void> _openEntryForm() async {
+    final reading = await showModalBottomSheet<VitalReading>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: T.ground,
+      builder: (_) =>
+          _VitalEntrySheet(metric: controller.metric, now: controller.now),
+    );
+    if (reading == null) return;
+    final saved = await controller.save(reading);
+    if (!mounted) return;
+    if (saved) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Đã lưu chỉ số sức khỏe.')));
+    }
+  }
+
+  Future<void> _confirmDelete(VitalReading reading) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Xóa chỉ số này?'),
+        content: const Text('Thao tác này không thể hoàn tác.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            key: const Key('confirm-delete-vital'),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Xóa'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) await controller.remove(reading);
+  }
+}
+
+class _MetricSwitch extends StatelessWidget {
+  final VitalsTrackingController controller;
+  const _MetricSwitch({required this.controller});
+
+  @override
+  Widget build(BuildContext context) => SegmentedButton<VitalMetricType>(
+    key: const Key('vital-metric-switch'),
+    segments: const [
+      ButtonSegment(
+        value: VitalMetricType.bloodPressure,
+        label: Text('Huyết áp'),
+      ),
+      ButtonSegment(
+        value: VitalMetricType.bloodGlucose,
+        label: Text('Đường huyết'),
+      ),
+    ],
+    selected: {controller.metric},
+    showSelectedIcon: false,
+    onSelectionChanged: (value) => controller.selectMetric(value.first),
+    style: ButtonStyle(
+      foregroundColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected) ? T.ground : T.green,
+      ),
+      backgroundColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected) ? T.green : T.ground,
+      ),
+    ),
+  );
+}
+
+class _PeriodSwitch extends StatelessWidget {
+  final VitalsTrackingController controller;
+  const _PeriodSwitch({required this.controller});
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    key: const Key('vital-period-switch'),
+    spacing: 8,
+    children: [
+      for (final period in VitalPeriod.values)
+        ChoiceChip(
+          key: Key('period-${period.name}'),
+          label: Text(period.label),
+          selected: controller.period == period,
+          onSelected: (_) => controller.selectPeriod(period),
+          selectedColor: T.greenTint2,
+          side: const BorderSide(color: T.n400),
+        ),
+    ],
+  );
+}
+
+class _VitalsLineChart extends StatelessWidget {
+  final List<VitalReading> readings;
+  final VitalMetricType metric;
+
+  const _VitalsLineChart({
+    super.key,
+    required this.readings,
+    required this.metric,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final allValues = <double>[
+      for (final r in readings)
+        if (metric == VitalMetricType.bloodPressure) ...[
+          r.systolic!.toDouble(),
+          r.diastolic!.toDouble(),
+        ] else
+          r.glucoseValue!,
+    ];
+    final min = allValues.reduce((a, b) => a < b ? a : b);
+    final max = allValues.reduce((a, b) => a > b ? a : b);
+    final padding = metric == VitalMetricType.bloodPressure ? 15.0 : 1.5;
+    final lines = metric == VitalMetricType.bloodPressure
+        ? [
+            _line((r) => r.systolic!.toDouble(), T.red),
+            _line((r) => r.diastolic!.toDouble(), T.greenMid),
+          ]
+        : [_line((r) => r.glucoseValue!, T.green)];
+
+    return Container(
+      height: 230,
+      padding: const EdgeInsets.fromLTRB(8, 18, 14, 8),
+      decoration: BoxDecoration(border: Border.all(color: T.n300)),
+      child: LineChart(
+        LineChartData(
+          minY: (min - padding).clamp(0, double.infinity),
+          maxY: max + padding,
+          lineBarsData: lines,
+          gridData: const FlGridData(show: true, drawVerticalLine: false),
+          borderData: FlBorderData(show: false),
+          titlesData: FlTitlesData(
+            topTitles: const AxisTitles(
+              sideTitles: SideTitles(showTitles: false),
+            ),
+            rightTitles: const AxisTitles(
+              sideTitles: SideTitles(showTitles: false),
+            ),
+            bottomTitles: AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                reservedSize: 32,
+                interval: readings.length > 6
+                    ? (readings.length / 4).ceilToDouble()
+                    : 1,
+                getTitlesWidget: (value, _) {
+                  final index = value.round();
+                  if (index < 0 || index >= readings.length) {
+                    return const SizedBox();
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      DateFormat('dd/MM').format(readings[index].measuredAt),
+                      style: serif(9, color: T.n600),
+                    ),
+                  );
+                },
+              ),
+            ),
+            leftTitles: const AxisTitles(
+              sideTitles: SideTitles(showTitles: true, reservedSize: 38),
+            ),
+          ),
+          lineTouchData: LineTouchData(
+            touchTooltipData: LineTouchTooltipData(
+              getTooltipItems: (spots) => spots.map((spot) {
+                final reading = readings[spot.x.round()];
+                final context = reading.glucoseContext?.label;
+                return LineTooltipItem(
+                  '${spot.y.toStringAsFixed(metric == VitalMetricType.bloodPressure ? 0 : 1)}\n${DateFormat('dd/MM HH:mm').format(reading.measuredAt)}${context == null ? '' : '\n$context'}',
+                  const TextStyle(color: Colors.white, fontSize: 11),
+                );
+              }).toList(),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  LineChartBarData _line(double Function(VitalReading) value, Color color) =>
+      LineChartBarData(
+        spots: [
+          for (final (index, reading) in readings.indexed)
+            FlSpot(index.toDouble(), value(reading)),
+        ],
+        color: color,
+        barWidth: 2.5,
+        isCurved: false,
+        dotData: const FlDotData(show: true),
+        belowBarData: BarAreaData(show: false),
+      );
+}
+
+class _ReferenceNote extends StatelessWidget {
+  final VitalMetricType metric;
+  const _ReferenceNote({required this.metric});
+
+  @override
+  Widget build(BuildContext context) => Panel(
+    bg: T.greenTint,
+    border: T.green,
+    child: Text(
+      '${VitalReferenceRanges.referenceText(metric)} Đây chỉ là khoảng tham chiếu hiển thị, không phải chẩn đoán. Hãy hỏi nhân viên y tế nếu bạn lo lắng về kết quả.',
+      style: serif(12.5, color: T.green, height: 1.45),
+    ),
+  );
+}
+
+class _ReadingRow extends StatelessWidget {
+  final VitalReading reading;
+  final VoidCallback onDelete;
+  const _ReadingRow({required this.reading, required this.onDelete});
+
+  @override
+  Widget build(BuildContext context) {
+    final flag = VitalReferenceRanges.classify(reading);
+    final value = reading.metricType == VitalMetricType.bloodPressure
+        ? '${reading.systolic}/${reading.diastolic} mmHg'
+        : '${reading.glucoseValue!.toStringAsFixed(1)} mmol/L';
+    return Container(
+      key: Key(
+        'vital-reading-${reading.id ?? reading.measuredAt.microsecondsSinceEpoch}',
+      ),
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: T.n300)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            flag.isOutside
+                ? Icons.warning_amber_rounded
+                : Icons.check_circle_outline,
+            color: flag.isOutside ? T.red : T.green,
+            size: 21,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(value, style: serif(15, weight: FontWeight.w600)),
+                Text(
+                  '${DateFormat('dd/MM/yyyy HH:mm').format(reading.measuredAt)}${reading.glucoseContext == null ? '' : ' · ${reading.glucoseContext!.label}'}',
+                  style: serif(12, color: T.n600),
+                ),
+                Text(
+                  flag.label,
+                  style: serif(11.5, color: flag.isOutside ? T.red : T.green),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            key: Key('delete-vital-${reading.id}'),
+            tooltip: 'Xóa',
+            onPressed: onDelete,
+            icon: const Icon(Icons.delete_outline, color: T.n600),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _VitalEntrySheet extends StatefulWidget {
+  final VitalMetricType metric;
+  final DateTime Function() now;
+  const _VitalEntrySheet({required this.metric, required this.now});
+
+  @override
+  State<_VitalEntrySheet> createState() => _VitalEntrySheetState();
+}
+
+class _VitalEntrySheetState extends State<_VitalEntrySheet> {
+  final _formKey = GlobalKey<FormState>();
+  final _first = TextEditingController();
+  final _second = TextEditingController();
+  final _note = TextEditingController();
+  GlucoseContext _context = GlucoseContext.fasting;
+  late DateTime _measuredAt = widget.now();
+
+  @override
+  void dispose() {
+    _first.dispose();
+    _second.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(
+      20,
+      20,
+      20,
+      MediaQuery.viewInsetsOf(context).bottom + 24,
+    ),
+    child: SingleChildScrollView(
+      child: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Ghi ${widget.metric.label.toLowerCase()}', style: titleStyle),
+            const SizedBox(height: 18),
+            if (widget.metric == VitalMetricType.bloodPressure)
+              Row(
+                children: [
+                  Expanded(
+                    child: _numberField(
+                      _first,
+                      'Tâm thu',
+                      'mmHg',
+                      key: const Key('systolic-field'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _numberField(
+                      _second,
+                      'Tâm trương',
+                      'mmHg',
+                      key: const Key('diastolic-field'),
+                    ),
+                  ),
+                ],
+              )
+            else ...[
+              _numberField(
+                _first,
+                'Đường huyết',
+                'mmol/L',
+                decimal: true,
+                key: const Key('glucose-field'),
+              ),
+              const SizedBox(height: 14),
+              DropdownButtonFormField<GlucoseContext>(
+                key: const Key('glucose-context-field'),
+                initialValue: _context,
+                decoration: const InputDecoration(
+                  labelText: 'Bối cảnh đo',
+                  border: OutlineInputBorder(),
+                ),
+                items: [
+                  for (final value in GlucoseContext.values)
+                    DropdownMenuItem(value: value, child: Text(value.label)),
+                ],
+                onChanged: (value) =>
+                    setState(() => _context = value ?? _context),
+              ),
+            ],
+            const SizedBox(height: 14),
+            ListTile(
+              key: const Key('measured-at-field'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Thời điểm đo'),
+              subtitle: Text(
+                DateFormat('dd/MM/yyyy HH:mm').format(_measuredAt),
+              ),
+              trailing: const Icon(Icons.calendar_month_outlined),
+              onTap: _pickDateTime,
+            ),
+            TextFormField(
+              controller: _note,
+              maxLength: 500,
+              decoration: const InputDecoration(
+                labelText: 'Ghi chú (không bắt buộc)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            FilledButton(
+              key: const Key('save-vital-reading'),
+              onPressed: _submit,
+              style: FilledButton.styleFrom(
+                backgroundColor: T.green,
+                foregroundColor: T.ground,
+                minimumSize: const Size.fromHeight(50),
+              ),
+              child: const Text('Lưu chỉ số'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _numberField(
+    TextEditingController controller,
+    String label,
+    String suffix, {
+    bool decimal = false,
+    Key? key,
+  }) => TextFormField(
+    key: key,
+    controller: controller,
+    keyboardType: TextInputType.numberWithOptions(decimal: decimal),
+    inputFormatters: [
+      FilteringTextInputFormatter.allow(
+        decimal ? RegExp(r'[0-9,.]') : RegExp(r'[0-9]'),
+      ),
+    ],
+    decoration: InputDecoration(
+      labelText: label,
+      suffixText: suffix,
+      border: const OutlineInputBorder(),
+    ),
+    validator: (value) =>
+        value == null || value.trim().isEmpty ? 'Bắt buộc' : null,
+  );
+
+  Future<void> _pickDateTime() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _measuredAt,
+      firstDate: DateTime(2000),
+      lastDate: widget.now(),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_measuredAt),
+    );
+    if (time == null) return;
+    setState(
+      () => _measuredAt = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        time.hour,
+        time.minute,
+      ),
+    );
+  }
+
+  void _submit() {
+    if (!_formKey.currentState!.validate()) return;
+    final VitalReading reading;
+    if (widget.metric == VitalMetricType.bloodPressure) {
+      reading = VitalReading.bloodPressure(
+        systolic: int.parse(_first.text),
+        diastolic: int.parse(_second.text),
+        measuredAt: _measuredAt,
+        note: _note.text,
+      );
+    } else {
+      reading = VitalReading.bloodGlucose(
+        value: double.parse(_first.text.replaceAll(',', '.')),
+        context: _context,
+        measuredAt: _measuredAt,
+        note: _note.text,
+      );
+    }
+    final validation = reading.validationError(now: widget.now());
+    if (validation != null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(validation)));
+      return;
+    }
+    Navigator.pop(context, reading);
+  }
+}
+
+VitalReadingRepository _appRepository() {
+  if (!supabaseReady) return const _UnavailableVitalReadingRepository();
+  return SupabaseVitalReadingRepository(Supabase.instance.client);
+}
+
+class _UnavailableVitalReadingRepository implements VitalReadingRepository {
+  const _UnavailableVitalReadingRepository();
+
+  @override
+  Future<VitalReading> create(VitalReading reading) =>
+      Future.error(StateError('Chưa cấu hình Supabase.'));
+
+  @override
+  Future<void> delete(String id) =>
+      Future.error(StateError('Chưa cấu hình Supabase.'));
+
+  @override
+  Future<List<VitalReading>> load({
+    VitalMetricType? metricType,
+    required DateTime from,
+    required DateTime to,
+  }) => Future.error(
+    StateError(
+      'Chưa cấu hình Supabase. Chạy ứng dụng với --dart-define-from-file=env.json.',
+    ),
+  );
+}
