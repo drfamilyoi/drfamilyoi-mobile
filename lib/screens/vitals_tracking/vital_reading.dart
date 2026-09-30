@@ -46,6 +46,8 @@ class VitalReading {
   final VitalMetricType metricType;
   final int? systolic;
   final int? diastolic;
+  final int? heartRate;
+  final bool? isMedicationTaken;
   final double? glucoseValue;
   final GlucoseContext? glucoseContext;
   final DateTime measuredAt;
@@ -56,6 +58,8 @@ class VitalReading {
     required this.metricType,
     this.systolic,
     this.diastolic,
+    this.heartRate,
+    this.isMedicationTaken,
     this.glucoseValue,
     this.glucoseContext,
     required this.measuredAt,
@@ -66,6 +70,8 @@ class VitalReading {
     String? id,
     required int systolic,
     required int diastolic,
+    required int heartRate,
+    bool? isMedicationTaken,
     required DateTime measuredAt,
     String? note,
   }) => VitalReading(
@@ -73,6 +79,8 @@ class VitalReading {
     metricType: VitalMetricType.bloodPressure,
     systolic: systolic,
     diastolic: diastolic,
+    heartRate: heartRate,
+    isMedicationTaken: isMedicationTaken,
     measuredAt: measuredAt,
     note: note,
   );
@@ -102,6 +110,8 @@ class VitalReading {
       metricType: metric,
       systolic: (json['systolic'] as num?)?.toInt(),
       diastolic: (json['diastolic'] as num?)?.toInt(),
+      heartRate: (json['heart_rate'] as num?)?.toInt(),
+      isMedicationTaken: json['is_medication_taken'] as bool?,
       glucoseValue: glucose == null ? null : double.parse(glucose.toString()),
       glucoseContext: json['glucose_context'] == null
           ? null
@@ -116,6 +126,8 @@ class VitalReading {
     'metric_type': metricType.databaseValue,
     'systolic': systolic,
     'diastolic': diastolic,
+    'heart_rate': heartRate,
+    'is_medication_taken': isMedicationTaken,
     'glucose_value': glucoseValue,
     'glucose_context': glucoseContext?.databaseValue,
     'measured_at': measuredAt.toUtc().toIso8601String(),
@@ -124,31 +136,34 @@ class VitalReading {
 
   String? validationError({DateTime? now}) {
     final current = now ?? DateTime.now();
-    if (measuredAt.isAfter(current.add(const Duration(minutes: 1)))) {
+    if (measuredAt.isAfter(current)) {
       return 'Thời điểm đo không thể ở trong tương lai.';
     }
     if (note != null && note!.trim().length > 500) {
       return 'Ghi chú không được dài quá 500 ký tự.';
     }
     if (metricType == VitalMetricType.bloodPressure) {
-      if (systolic == null || diastolic == null) {
-        return 'Vui lòng nhập đủ huyết áp tâm thu và tâm trương.';
+      if (systolic == null || diastolic == null || heartRate == null) {
+        return 'Vui lòng nhập đủ tâm thu, tâm trương và nhịp tim.';
       }
       if (systolic! < 20 ||
           systolic! > 300 ||
-          diastolic! < 10 ||
+          diastolic! < 15 ||
           diastolic! > 250) {
-        return 'Tâm thu phải trong khoảng 20–300 mmHg và tâm trương trong khoảng 10–250 mmHg.';
+        return 'Tâm thu phải trong khoảng 20–300 mmHg và tâm trương trong khoảng 15–250 mmHg.';
       }
       if (systolic! <= diastolic!) {
         return 'Huyết áp tâm thu phải lớn hơn tâm trương.';
+      }
+      if (heartRate! < 15 || heartRate! > 300) {
+        return 'Nhịp tim phải trong khoảng 15–300 nhịp/phút.';
       }
     } else {
       if (glucoseValue == null || glucoseContext == null) {
         return 'Vui lòng nhập đường huyết và bối cảnh đo.';
       }
-      if (glucoseValue! < 0.1 || glucoseValue! > 60) {
-        return 'Đường huyết phải trong khoảng 0,1–60,0 mmol/L.';
+      if (glucoseValue! < 1 || glucoseValue! > 60) {
+        return 'Đường huyết phải trong khoảng 1,0–60,0 mmol/L.';
       }
     }
     return null;

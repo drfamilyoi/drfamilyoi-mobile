@@ -15,6 +15,8 @@ void main() {
     'metric_type': 'blood_pressure',
     'systolic': 128,
     'diastolic': 82,
+    'heart_rate': 72,
+    'is_medication_taken': true,
     'glucose_value': null,
     'glucose_context': null,
     'measured_at': '2026-09-20T08:00:00Z',
@@ -47,6 +49,8 @@ void main() {
     final url = Uri.decodeFull(captured.url.toString());
     expect(url, contains('user_id=eq.user-1'));
     expect(url, contains('metric_type=eq.blood_pressure'));
+    expect(url, contains('heart_rate'));
+    expect(url, contains('is_medication_taken'));
     expect(url, contains('measured_at=gte.'));
     expect(url, contains('measured_at=lte.'));
     expect(url, contains('order=measured_at.desc'));
@@ -74,12 +78,16 @@ void main() {
       VitalReading.bloodPressure(
         systolic: 128,
         diastolic: 82,
+        heartRate: 72,
+        isMedicationTaken: true,
         measuredAt: DateTime(2026, 9, 20, 15),
       ),
     );
     await repository.delete('bp-1');
 
     expect(jsonDecode(requests.first.body)['user_id'], 'user-1');
+    expect(jsonDecode(requests.first.body)['heart_rate'], 72);
+    expect(jsonDecode(requests.first.body)['is_medication_taken'], isTrue);
     final deleteUrl = Uri.decodeFull(requests.last.url.toString());
     expect(deleteUrl, contains('id=eq.bp-1'));
     expect(deleteUrl, contains('user_id=eq.user-1'));

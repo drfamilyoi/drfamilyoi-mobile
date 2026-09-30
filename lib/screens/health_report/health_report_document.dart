@@ -300,7 +300,7 @@ class HealthReportDocumentBuilder {
                 children: [
                   _tableCell('Thời điểm', bold: true),
                   _tableCell('Chỉ số', bold: true),
-                  _tableCell('Bối cảnh', bold: true),
+                  _tableCell('Bối cảnh / Chi tiết', bold: true),
                   _tableCell('Tham chiếu', bold: true),
                 ],
               ),
@@ -348,7 +348,14 @@ class HealthReportDocumentBuilder {
   static List<String> vitalReportRow(VitalReading reading) => [
     DateFormat('dd/MM/yyyy HH:mm').format(reading.measuredAt),
     vitalValueText(reading),
-    reading.glucoseContext?.label ?? '—',
+    reading.metricType == VitalMetricType.bloodPressure
+        ? 'Nhịp tim: ${reading.heartRate?.toString() ?? 'Chưa ghi'} nhịp/phút\n'
+              'Đã dùng thuốc: ${switch (reading.isMedicationTaken) {
+                true => 'Có',
+                false => 'Chưa',
+                null => 'Không rõ',
+              }}'
+        : reading.glucoseContext!.label,
     VitalReferenceRanges.classify(reading).label,
   ];
 

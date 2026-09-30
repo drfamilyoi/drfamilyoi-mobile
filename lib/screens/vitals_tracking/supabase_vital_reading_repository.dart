@@ -26,8 +26,9 @@ class SupabaseVitalReadingRepository implements VitalReadingRepository {
     var query = client
         .from('vital_readings')
         .select(
-          'id, metric_type, systolic, diastolic, glucose_value, '
-          'glucose_context, measured_at, note',
+          'id, metric_type, systolic, diastolic, heart_rate, '
+          'is_medication_taken, glucose_value, glucose_context, '
+          'measured_at, note',
         )
         .eq('user_id', _userId)
         .gte('measured_at', from.toUtc().toIso8601String())
@@ -49,8 +50,9 @@ class SupabaseVitalReadingRepository implements VitalReadingRepository {
         .from('vital_readings')
         .insert(reading.toInsertJson(_userId))
         .select(
-          'id, metric_type, systolic, diastolic, glucose_value, '
-          'glucose_context, measured_at, note',
+          'id, metric_type, systolic, diastolic, heart_rate, '
+          'is_medication_taken, glucose_value, glucose_context, '
+          'measured_at, note',
         )
         .single();
     return VitalReading.fromJson(row);

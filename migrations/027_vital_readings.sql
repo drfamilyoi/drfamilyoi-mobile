@@ -9,6 +9,8 @@ create table if not exists public.vital_readings (
   metric_type text not null check (metric_type in ('blood_pressure', 'blood_glucose')),
   systolic smallint,
   diastolic smallint,
+  heart_rate smallint,
+  is_medication_taken boolean,
   glucose_value numeric(4,1),
   glucose_context text,
   measured_at timestamptz not null,
@@ -17,15 +19,18 @@ create table if not exists public.vital_readings (
   constraint vital_readings_shape check (
     (metric_type = 'blood_pressure'
       and systolic between 20 and 300
-      and diastolic between 10 and 250
+      and diastolic between 15 and 250
       and systolic > diastolic
+      and (heart_rate is null or heart_rate between 15 and 300)
       and glucose_value is null
       and glucose_context is null)
     or
     (metric_type = 'blood_glucose'
       and systolic is null
       and diastolic is null
-      and glucose_value between 0.1 and 60.0
+      and heart_rate is null
+      and is_medication_taken is null
+      and glucose_value between 1.0 and 60.0
       and glucose_context in ('fasting', 'two_hours_after_meal', 'random'))
   )
 );

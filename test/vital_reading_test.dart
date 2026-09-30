@@ -9,6 +9,8 @@ void main() {
     final reading = VitalReading.bloodPressure(
       systolic: 128,
       diastolic: 82,
+      heartRate: 72,
+      isMedicationTaken: true,
       measuredAt: now,
       note: '  Buổi sáng  ',
     );
@@ -18,6 +20,8 @@ void main() {
     expect(json['metric_type'], 'blood_pressure');
     expect(json['systolic'], 128);
     expect(json['diastolic'], 82);
+    expect(json['heart_rate'], 72);
+    expect(json['is_medication_taken'], isTrue);
     expect(json['glucose_value'], isNull);
     expect(json['note'], 'Buổi sáng');
     expect(reading.validationError(now: now), isNull);
@@ -53,22 +57,24 @@ void main() {
       VitalReading.bloodPressure(
         systolic: 400,
         diastolic: 5,
+        heartRate: 72,
         measuredAt: now,
       ).validationError(now: now),
-      'Tâm thu phải trong khoảng 20–300 mmHg và tâm trương trong khoảng 10–250 mmHg.',
+      'Tâm thu phải trong khoảng 20–300 mmHg và tâm trương trong khoảng 15–250 mmHg.',
     );
     expect(
       VitalReading.bloodGlucose(
-        value: 60.1,
+        value: 0.9,
         context: GlucoseContext.random,
         measuredAt: now,
       ).validationError(now: now),
-      'Đường huyết phải trong khoảng 0,1–60,0 mmol/L.',
+      'Đường huyết phải trong khoảng 1,0–60,0 mmol/L.',
     );
     expect(
       VitalReading.bloodPressure(
         systolic: 30,
-        diastolic: 10,
+        diastolic: 15,
+        heartRate: 15,
         measuredAt: now,
       ).validationError(now: now),
       isNull,
@@ -85,6 +91,7 @@ void main() {
       VitalReading.bloodPressure(
         systolic: 70,
         diastolic: 80,
+        heartRate: 72,
         measuredAt: now,
       ).validationError(now: now),
       isNotNull,
@@ -93,9 +100,40 @@ void main() {
       VitalReading.bloodPressure(
         systolic: 160,
         diastolic: 95,
+        heartRate: 72,
         measuredAt: now,
       ).validationError(now: now),
       isNull,
+    );
+  });
+
+  test('validates heart rate and rejects any future measurement time', () {
+    expect(
+      VitalReading.bloodPressure(
+        systolic: 120,
+        diastolic: 80,
+        heartRate: 14,
+        measuredAt: now.subtract(const Duration(hours: 2)),
+      ).validationError(now: now),
+      'Nhịp tim phải trong khoảng 15–300 nhịp/phút.',
+    );
+    expect(
+      VitalReading.bloodPressure(
+        systolic: 120,
+        diastolic: 80,
+        heartRate: 72,
+        measuredAt: now.subtract(const Duration(days: 30, hours: 4)),
+      ).validationError(now: now),
+      isNull,
+    );
+    expect(
+      VitalReading.bloodPressure(
+        systolic: 120,
+        diastolic: 80,
+        heartRate: 72,
+        measuredAt: now.add(const Duration(seconds: 1)),
+      ).validationError(now: now),
+      'Thời điểm đo không thể ở trong tương lai.',
     );
   });
 

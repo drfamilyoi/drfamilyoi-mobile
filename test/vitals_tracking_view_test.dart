@@ -17,12 +17,14 @@ void main() {
         id: 'bp1',
         systolic: 150,
         diastolic: 95,
+        heartRate: 88,
         measuredAt: now.subtract(const Duration(hours: 1)),
       ),
       VitalReading.bloodPressure(
         id: 'bp2',
         systolic: 125,
         diastolic: 80,
+        heartRate: 72,
         measuredAt: now.subtract(const Duration(days: 1)),
       ),
       VitalReading.bloodGlucose(
@@ -144,6 +146,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('systolic-field')), '150');
     await tester.enterText(find.byKey(const Key('diastolic-field')), '95');
+    await tester.enterText(find.byKey(const Key('heart-rate-field')), '88');
+    await tester.tap(find.byKey(const Key('medication-taken-field')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Đã dùng thuốc').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('save-vital-reading')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('save-vital-reading')));
     await tester.pumpAndSettle();
 
@@ -153,6 +162,8 @@ void main() {
       findsOneWidget,
     );
     expect(repository.values, hasLength(1));
+    expect(repository.values.single.heartRate, 88);
+    expect(repository.values.single.isMedicationTaken, isTrue);
     await tester.tap(find.byKey(const Key('dismiss-vital-warning')));
     await tester.pumpAndSettle();
   });
@@ -208,13 +219,24 @@ void main() {
         FloatingLabelBehavior.always,
       );
     }
+    expect(
+      tester.getSize(find.byKey(const Key('systolic-field'))).width,
+      greaterThan(250),
+    );
     await tester.enterText(find.byKey(const Key('systolic-field')), '400');
-    await tester.enterText(find.byKey(const Key('diastolic-field')), '5');
-    await tester.tap(find.byKey(const Key('save-vital-reading')));
-    await tester.pumpAndSettle();
-
+    await tester.pump();
     expect(find.text('Tâm thu phải từ 20 đến 300 mmHg.'), findsOneWidget);
-    expect(find.text('Tâm trương phải từ 10 đến 250 mmHg.'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('diastolic-field')), '5');
+    await tester.pump();
+    expect(find.text('Tâm trương phải từ 15 đến 250 mmHg.'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('heart-rate-field')), '301');
+    await tester.pump();
+
+    expect(find.text('Nhịp tim phải từ 15 đến 300 nhịp/phút.'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('systolic-field')), '70');
+    await tester.enterText(find.byKey(const Key('diastolic-field')), '80');
+    await tester.pump();
+    expect(find.text('Tâm trương phải nhỏ hơn tâm thu.'), findsOneWidget);
     expect(repository.values, isEmpty);
   });
 
@@ -243,12 +265,11 @@ void main() {
       glucoseDecorator.decoration.floatingLabelBehavior,
       FloatingLabelBehavior.always,
     );
-    await tester.enterText(find.byKey(const Key('glucose-field')), '61');
-    await tester.tap(find.byKey(const Key('save-vital-reading')));
-    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('glucose-field')), '0.9');
+    await tester.pump();
 
     expect(
-      find.text('Đường huyết phải từ 0,1 đến 60,0 mmol/L.'),
+      find.text('Đường huyết phải từ 1,0 đến 60,0 mmol/L.'),
       findsOneWidget,
     );
     expect(repository.values, isEmpty);
@@ -291,6 +312,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('systolic-field')), '190');
     await tester.enterText(find.byKey(const Key('diastolic-field')), '125');
+    await tester.enterText(find.byKey(const Key('heart-rate-field')), '100');
+    await tester.ensureVisible(find.byKey(const Key('save-vital-reading')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('save-vital-reading')));
     await tester.pumpAndSettle();
 
@@ -344,6 +368,8 @@ class MemoryVitalRepository implements VitalReadingRepository {
             id: 'created-${next++}',
             systolic: reading.systolic!,
             diastolic: reading.diastolic!,
+            heartRate: reading.heartRate!,
+            isMedicationTaken: reading.isMedicationTaken,
             measuredAt: reading.measuredAt,
             note: reading.note,
           )

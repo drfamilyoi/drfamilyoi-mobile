@@ -39,6 +39,8 @@ void main() {
       final bp = VitalReading.bloodPressure(
         systolic: 150,
         diastolic: 95,
+        heartRate: 88,
+        isMedicationTaken: false,
         measuredAt: DateTime(2026, 9, 17, 8, 15),
       );
       final glucose = VitalReading.bloodGlucose(
@@ -50,7 +52,7 @@ void main() {
       expect(HealthReportDocumentBuilder.vitalReportRow(bp), [
         '17/09/2026 08:15',
         '150/95 mmHg',
-        '—',
+        'Nhịp tim: 88 nhịp/phút\nĐã dùng thuốc: Chưa',
         'Chỉ số thuộc vùng tăng huyết áp độ 2',
       ]);
       expect(HealthReportDocumentBuilder.vitalReportRow(glucose), [

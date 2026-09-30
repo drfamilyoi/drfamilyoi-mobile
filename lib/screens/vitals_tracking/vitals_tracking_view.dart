@@ -497,6 +497,14 @@ class _ReadingRow extends StatelessWidget {
     final value = reading.metricType == VitalMetricType.bloodPressure
         ? '${reading.systolic}/${reading.diastolic} mmHg'
         : '${reading.glucoseValue!.toStringAsFixed(1)} mmol/L';
+    final details = reading.metricType == VitalMetricType.bloodPressure
+        ? 'Nhịp tim: ${reading.heartRate?.toString() ?? 'Chưa ghi'} nhịp/phút · '
+              'Đã dùng thuốc: ${switch (reading.isMedicationTaken) {
+                true => 'Có',
+                false => 'Chưa',
+                null => 'Không rõ',
+              }}'
+        : reading.glucoseContext!.label;
     return Container(
       key: Key(
         'vital-reading-${reading.id ?? reading.measuredAt.microsecondsSinceEpoch}',
@@ -522,7 +530,7 @@ class _ReadingRow extends StatelessWidget {
               children: [
                 Text(value, style: serif(15, weight: FontWeight.w600)),
                 Text(
-                  '${DateFormat('dd/MM/yyyy HH:mm').format(reading.measuredAt)}${reading.glucoseContext == null ? '' : ' · ${reading.glucoseContext!.label}'}',
+                  '${DateFormat('dd/MM/yyyy HH:mm').format(reading.measuredAt)} · $details',
                   style: serif(12, color: T.n600),
                 ),
                 Text(
@@ -557,14 +565,17 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
   final _formKey = GlobalKey<FormState>();
   final _first = TextEditingController();
   final _second = TextEditingController();
+  final _heartRate = TextEditingController();
   final _note = TextEditingController();
   GlucoseContext _context = GlucoseContext.fasting;
+  _MedicationStatus _medicationStatus = _MedicationStatus.unknown;
   late DateTime _measuredAt = widget.now();
 
   @override
   void dispose() {
     _first.dispose();
     _second.dispose();
+    _heartRate.dispose();
     _note.dispose();
     super.dispose();
   }
@@ -580,6 +591,7 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
     child: SingleChildScrollView(
       child: Form(
         key: _formKey,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -589,46 +601,87 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
             const _ReferenceNote(),
             const SizedBox(height: 18),
             if (widget.metric == VitalMetricType.bloodPressure)
-              Row(
+              Column(
                 children: [
-                  Expanded(
-                    child: _numberField(
-                      _first,
-                      'Tâm thu',
-                      'mmHg',
-                      key: const Key('systolic-field'),
-                      validator: (value) => _wholeNumberRangeError(
+                  _numberField(
+                    _first,
+                    'Tâm thu',
+                    'mmHg',
+                    key: const Key('systolic-field'),
+                    validator: (value) {
+                      final rangeError = _wholeNumberRangeError(
                         value,
                         label: 'Tâm thu',
                         minimum: 20,
                         maximum: 300,
-                      ),
+                      );
+                      if (rangeError != null) return rangeError;
+                      final systolic = int.tryParse(value!.trim());
+                      final diastolic = int.tryParse(_second.text.trim());
+                      if (systolic != null &&
+                          diastolic != null &&
+                          systolic <= diastolic) {
+                        return 'Tâm thu phải lớn hơn tâm trương.';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  _numberField(
+                    _second,
+                    'Tâm trương',
+                    'mmHg',
+                    key: const Key('diastolic-field'),
+                    validator: (value) {
+                      final rangeError = _wholeNumberRangeError(
+                        value,
+                        label: 'Tâm trương',
+                        minimum: 15,
+                        maximum: 250,
+                      );
+                      if (rangeError != null) return rangeError;
+                      final systolic = int.tryParse(_first.text.trim());
+                      final diastolic = int.tryParse(value!.trim());
+                      if (systolic != null &&
+                          diastolic != null &&
+                          systolic <= diastolic) {
+                        return 'Tâm trương phải nhỏ hơn tâm thu.';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  _numberField(
+                    _heartRate,
+                    'Nhịp tim',
+                    'nhịp/phút',
+                    key: const Key('heart-rate-field'),
+                    validator: (value) => _wholeNumberRangeError(
+                      value,
+                      label: 'Nhịp tim',
+                      minimum: 15,
+                      maximum: 300,
+                      unit: 'nhịp/phút',
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _numberField(
-                      _second,
-                      'Tâm trương',
-                      'mmHg',
-                      key: const Key('diastolic-field'),
-                      validator: (value) {
-                        final rangeError = _wholeNumberRangeError(
-                          value,
-                          label: 'Tâm trương',
-                          minimum: 10,
-                          maximum: 250,
-                        );
-                        if (rangeError != null) return rangeError;
-                        final systolic = int.tryParse(_first.text.trim());
-                        final diastolic = int.tryParse(value!.trim());
-                        if (systolic != null &&
-                            diastolic != null &&
-                            systolic <= diastolic) {
-                          return 'Tâm thu phải lớn hơn tâm trương.';
-                        }
-                        return null;
-                      },
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<_MedicationStatus>(
+                    key: const Key('medication-taken-field'),
+                    initialValue: _medicationStatus,
+                    decoration: const InputDecoration(
+                      labelText: 'Đã dùng thuốc trước khi đo?',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      for (final status in _MedicationStatus.values)
+                        DropdownMenuItem(
+                          value: status,
+                          child: Text(status.label),
+                        ),
+                    ],
+                    onChanged: (value) => setState(
+                      () => _medicationStatus =
+                          value ?? _MedicationStatus.unknown,
                     ),
                   ),
                 ],
@@ -714,6 +767,7 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
       labelText: label,
       suffixText: suffix,
       floatingLabelBehavior: FloatingLabelBehavior.always,
+      errorMaxLines: 2,
       border: const OutlineInputBorder(),
     ),
     validator:
@@ -726,11 +780,12 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
     required String label,
     required int minimum,
     required int maximum,
+    String unit = 'mmHg',
   }) {
     if (value == null || value.trim().isEmpty) return 'Bắt buộc';
     final parsed = int.tryParse(value.trim());
     if (parsed == null || parsed < minimum || parsed > maximum) {
-      return '$label phải từ $minimum đến $maximum mmHg.';
+      return '$label phải từ $minimum đến $maximum $unit.';
     }
     return null;
   }
@@ -738,8 +793,8 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
   String? _glucoseRangeError(String? value) {
     if (value == null || value.trim().isEmpty) return 'Bắt buộc';
     final parsed = double.tryParse(value.trim().replaceAll(',', '.'));
-    if (parsed == null || parsed < 0.1 || parsed > 60) {
-      return 'Đường huyết phải từ 0,1 đến 60,0 mmol/L.';
+    if (parsed == null || parsed < 1 || parsed > 60) {
+      return 'Đường huyết phải từ 1,0 đến 60,0 mmol/L.';
     }
     return null;
   }
@@ -748,7 +803,7 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
     final date = await showDatePicker(
       context: context,
       initialDate: _measuredAt,
-      firstDate: DateTime(2000),
+      firstDate: DateTime(1900),
       lastDate: widget.now(),
     );
     if (date == null || !mounted) return;
@@ -757,15 +812,23 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
       initialTime: TimeOfDay.fromDateTime(_measuredAt),
     );
     if (time == null) return;
-    setState(
-      () => _measuredAt = DateTime(
-        date.year,
-        date.month,
-        date.day,
-        time.hour,
-        time.minute,
-      ),
+    final selected = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time.hour,
+      time.minute,
     );
+    if (selected.isAfter(widget.now())) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Thời điểm đo không thể ở trong tương lai.'),
+        ),
+      );
+      return;
+    }
+    setState(() => _measuredAt = selected);
   }
 
   void _submit() {
@@ -775,6 +838,8 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
       reading = VitalReading.bloodPressure(
         systolic: int.parse(_first.text),
         diastolic: int.parse(_second.text),
+        heartRate: int.parse(_heartRate.text),
+        isMedicationTaken: _medicationStatus.databaseValue,
         measuredAt: _measuredAt,
         note: _note.text,
       );
@@ -795,6 +860,22 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
     }
     Navigator.pop(context, reading);
   }
+}
+
+enum _MedicationStatus { unknown, taken, notTaken }
+
+extension on _MedicationStatus {
+  String get label => switch (this) {
+    _MedicationStatus.unknown => 'Không rõ / Không ghi nhận',
+    _MedicationStatus.taken => 'Đã dùng thuốc',
+    _MedicationStatus.notTaken => 'Chưa dùng thuốc',
+  };
+
+  bool? get databaseValue => switch (this) {
+    _MedicationStatus.unknown => null,
+    _MedicationStatus.taken => true,
+    _MedicationStatus.notTaken => false,
+  };
 }
 
 VitalReadingRepository _appRepository() {
