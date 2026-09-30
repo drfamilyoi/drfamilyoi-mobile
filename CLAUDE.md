@@ -150,7 +150,7 @@ có thể mất ~30s.
 | Endpoint | Dùng khi |
 |---|---|
 | `GET /me` | Kiểm tra nhanh cả chuỗi auth có chạy không |
-| `POST /ai/chat` | Trợ lý AI (S28) — giữ key Gemini; agent tra `find_drugs` (025) trước khi trả lời |
+| `POST /ai/chat` | Trợ lý AI (S28, `lib/features/ai/`) — giữ key Gemini; agent tra `find_drugs` (025) trước khi trả lời. Hội thoại chỉ trong bộ nhớ tới khi làm UC-44 |
 | `POST /payments` | Mở một khoản thanh toán cho phiên tư vấn |
 | `ALL /payments/webhook/:gateway` | MoMo / VNPay gọi vào, không phải client |
 | `POST /withdrawals` | Dược sĩ rút tiền |
@@ -214,7 +214,7 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 023 | **Chưa chạy.** `monthly_active_users()` — số người dùng hoạt động 30 ngày, đếm từ `auth.sessions` + `last_sign_in_at`, chỉ trả một con số. Grant `authenticated`; hiện ở S02 thì phải thêm `anon`. App gọi `supabase.rpc('monthly_active_users')` |
 | 024 | **Đã chạy 29/09/2026.** Bucket riêng tư `temporary-health-reports`, bảng metadata chỉ dành cho database role `service_role`, và RPC thay báo cáo theo user cho DFOI-59. Backend dùng `SUPABASE_SECRET_KEY=sb_secret_...`; không đưa key này vào Flutter. |
 | 025 | **Đã chạy 29/09/2026.** Tra thuốc cho trợ lý AI: mở đọc `commercial_drugs` + `clinical_monographs` (block 6 của 005), `pg_trgm` + `unaccent`, RPC `find_drugs(names[])` và `monograph_names()` (security invoker, chỉ `authenticated`). **Chạy trước khi deploy BE có agent** — thiếu thì mọi câu hỏi AI trả 502 |
-| 026 | **Chưa chạy.** `find_drugs` khớp tên hoạt chất theo khoá chính tả (`drug_key()`: Amoxicillin = Amoxicilin, chl→cl, y→i, muối kali/natri), tách `hoat_chat_chinh` theo `; , + / & :` và "và". `commercial_drugs.monograph_id` rỗng ở mọi dòng nên thuốc chỉ nối được tới chuyên luận qua bước này — **chưa chạy thì trợ lý không biết Augmentin có amoxicilin, kiểm dị ứng theo biệt dược không chạy**. Chạy sau 025, chạy lại được |
+| 026 | **Đã chạy** (trước khi merge mobile #24, 30/09/2026). `find_drugs` khớp tên hoạt chất theo khoá chính tả (`drug_key()`: Amoxicillin = Amoxicilin, chl→cl, y→i, muối kali/natri), tách `hoat_chat_chinh` theo `; , + / & :` và "và". `commercial_drugs.monograph_id` rỗng ở mọi dòng nên thuốc chỉ nối được tới chuyên luận qua bước này — thiếu nó thì trợ lý không biết Augmentin có amoxicilin, kiểm dị ứng theo biệt dược không chạy. Chạy sau 025, chạy lại được |
 
 Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
 cho chạy lại được, và ghi câu query kiểm tra ở cuối file.
