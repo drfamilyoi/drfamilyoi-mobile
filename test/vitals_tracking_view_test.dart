@@ -491,6 +491,10 @@ void main() {
   });
 
   testWidgets('period controls request each chart range', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final repository = MemoryVitalRepository([]);
     await tester.pumpWidget(
       MaterialApp(
@@ -498,6 +502,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    final controlCenters = [
+      for (final key in ['day', 'week', 'month', 'quarter', 'custom'])
+        tester.getCenter(find.byKey(Key('period-$key'))).dy,
+    ];
+    expect(controlCenters.toSet(), hasLength(1));
     for (final key in ['day', 'month', 'quarter']) {
       await tester.tap(find.byKey(Key('period-$key')));
       await tester.pumpAndSettle();

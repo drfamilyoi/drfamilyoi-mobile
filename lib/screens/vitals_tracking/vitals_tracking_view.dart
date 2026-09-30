@@ -391,34 +391,48 @@ class _PeriodSwitch extends StatelessWidget {
   const _PeriodSwitch({required this.controller, required this.onCustomRange});
 
   @override
-  Widget build(BuildContext context) => Wrap(
+  Widget build(BuildContext context) => Row(
     key: const Key('vital-period-switch'),
-    spacing: 8,
     children: [
       for (final period in VitalPeriod.values)
-        ChoiceChip(
-          key: Key('period-${period.name}'),
-          label: Text(period.label),
-          selected: !controller.hasCustomRange && controller.period == period,
-          onSelected: (_) => controller.selectPeriod(period),
-          selectedColor: T.greenTint2,
-          side: const BorderSide(color: T.n400),
-        ),
-      IconButton(
-        key: const Key('period-custom'),
-        tooltip: 'Tùy chỉnh khoảng thời gian',
-        onPressed: onCustomRange,
-        style: IconButton.styleFrom(
-          foregroundColor: T.green,
-          backgroundColor: controller.hasCustomRange
-              ? T.greenTint2
-              : Colors.transparent,
-          side: const BorderSide(color: T.n400),
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(8)),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: ChoiceChip(
+              key: Key('period-${period.name}'),
+              label: SizedBox(
+                width: double.infinity,
+                child: Text(period.label, textAlign: TextAlign.center),
+              ),
+              labelPadding: EdgeInsets.zero,
+              selected:
+                  !controller.hasCustomRange && controller.period == period,
+              onSelected: (_) => controller.selectPeriod(period),
+              selectedColor: T.greenTint2,
+              side: const BorderSide(color: T.n400),
+              visualDensity: VisualDensity.compact,
+            ),
           ),
         ),
-        icon: const Icon(Icons.tune),
+      SizedBox(
+        width: 42,
+        child: IconButton(
+          key: const Key('period-custom'),
+          tooltip: 'Tùy chỉnh khoảng thời gian',
+          onPressed: onCustomRange,
+          padding: EdgeInsets.zero,
+          style: IconButton.styleFrom(
+            foregroundColor: T.green,
+            backgroundColor: controller.hasCustomRange
+                ? T.greenTint2
+                : Colors.transparent,
+            side: const BorderSide(color: T.n400),
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.all(Radius.circular(8)),
+            ),
+          ),
+          icon: const Icon(Icons.tune),
+        ),
       ),
     ],
   );
