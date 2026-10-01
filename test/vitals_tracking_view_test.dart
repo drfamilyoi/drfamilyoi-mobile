@@ -4,7 +4,9 @@ import 'package:drfamilyoi_mobile_pharmacist/screens/vitals_tracking/vital_readi
 import 'package:drfamilyoi_mobile_pharmacist/screens/vitals_tracking/vital_reading_repository.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/vitals_tracking/vitals_tracking_controller.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/vitals_tracking/vitals_tracking_view.dart';
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -67,7 +69,14 @@ void main() {
       const Offset(0, -520),
     );
     await tester.pumpAndSettle();
-    expect(find.text('8.2 mmol/L'), findsOneWidget);
+    expect(find.byKey(const Key('vital-reading-g1')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('vital-reading-g1')),
+        matching: find.text('8.2 mmol/L'),
+      ),
+      findsOneWidget,
+    );
     expect(find.textContaining('Lúc đói'), findsOneWidget);
   });
 
@@ -95,6 +104,8 @@ void main() {
     expect(appBar.centerTitle, isFalse);
     final export = find.byKey(const Key('export-health-report-from-vitals'));
     await tester.scrollUntilVisible(export, 180);
+    await tester.ensureVisible(export);
+    await tester.pumpAndSettle();
     await tester.tap(export);
     await tester.pumpAndSettle();
 
@@ -126,7 +137,13 @@ void main() {
       const Offset(0, -520),
     );
     await tester.pumpAndSettle();
-    expect(find.text('5.5 mmol/L'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('vital-reading-created-1')),
+        matching: find.text('5.5 mmol/L'),
+      ),
+      findsOneWidget,
+    );
     expect(find.textContaining('Insulin: 6.5 đơn vị'), findsOneWidget);
     expect(repository.values.single.insulinUnits, 6.5);
     await tester.tap(find.byKey(const Key('delete-vital-created-1')));
@@ -134,7 +151,7 @@ void main() {
     expect(find.text('Xóa chỉ số này?'), findsOneWidget);
     await tester.tap(find.byKey(const Key('confirm-delete-vital')));
     await tester.pumpAndSettle();
-    expect(find.text('5.5 mmol/L'), findsNothing);
+    expect(find.byKey(const Key('vital-reading-created-1')), findsNothing);
   });
 
   testWidgets('saves an out-of-reference reading and recommends a doctor', (
@@ -375,6 +392,8 @@ void main() {
     await tester.pumpAndSettle();
     final edit = find.byKey(const Key('edit-vital-bp-edit'));
     await tester.scrollUntilVisible(edit, 180);
+    await tester.ensureVisible(edit);
+    await tester.pumpAndSettle();
     await tester.tap(edit);
     await tester.pumpAndSettle();
 
@@ -421,9 +440,26 @@ void main() {
     await tester.tap(find.byKey(const Key('apply-custom-range')));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('custom-range-summary')), findsOneWidget);
-    expect(repository.lastFrom, VitalPeriod.quarter.start(now));
+    expect(repository.lastFrom, VitalPeriod.quarter.rollingStart(now));
     expect(repository.lastTo, now);
+
+    // Không có dữ liệu vẫn giữ khung: khoảng thời gian và nút bỏ khoảng.
+    final empty = find.byKey(const Key('vitals-chart-empty'));
+    expect(empty, findsOneWidget);
+    expect(
+      find.descendant(
+        of: empty,
+        matching: find.text(
+          '${DateFormat('dd/MM/yyyy').format(VitalPeriod.quarter.rollingStart(now))}'
+          ' – ${DateFormat('dd/MM/yyyy').format(now)}',
+        ),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('clear-custom-range')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('clear-custom-range')), findsNothing);
+    expect(repository.lastFrom, VitalPeriod.day.start(now));
   });
 
   testWidgets('accepts extreme glucose and shows urgent medical warning', (
@@ -507,11 +543,217 @@ void main() {
         tester.getCenter(find.byKey(Key('period-$key'))).dy,
     ];
     expect(controlCenters.toSet(), hasLength(1));
-    for (final key in ['day', 'month', 'quarter']) {
+    for (final key in ['week', 'month', 'quarter']) {
       await tester.tap(find.byKey(Key('period-$key')));
       await tester.pumpAndSettle();
     }
     expect(repository.loads, greaterThanOrEqualTo(4));
+  });
+
+  testWidgets('month tab groups each month and tapping a dot shows it', (
+    tester,
+  ) async {
+    final repository = MemoryVitalRepository([
+      VitalReading.bloodPressure(
+        id: 'bp1',
+        systolic: 162,
+        diastolic: 101,
+        heartRate: 90,
+        isMedicationTaken: false,
+        measuredAt: DateTime(2026, 2, 10, 8),
+      ),
+      VitalReading.bloodPressure(
+        id: 'bp2',
+        systolic: 130,
+        diastolic: 85,
+        heartRate: 80,
+        measuredAt: DateTime(2026, 2, 20, 8),
+      ),
+      VitalReading.bloodPressure(
+        id: 'bp3',
+        systolic: 118,
+        diastolic: 76,
+        heartRate: 70,
+        measuredAt: now.subtract(const Duration(hours: 1)),
+      ),
+    ]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: VitalsTrackingView(repository: repository, now: () => now),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('period-month')));
+    await tester.pumpAndSettle();
+
+    final summary = find.byKey(const Key('vitals-chart-summary'));
+    expect(
+      find.descendant(of: summary, matching: find.text('10/2025 – 09/2026')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: summary,
+        matching: find.text('118–162 mmHg', findRichText: true),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: summary, matching: find.text('3 lần đo')),
+      findsOneWidget,
+    );
+
+    // 12 tháng từ 10/2025, tâm mỗi tháng ở số nguyên, trục tung 34px bên phải.
+    final chart = tester.getRect(find.byType(LineChart));
+    const february = 4;
+    await tester.tapAt(
+      Offset(
+        chart.left + (chart.width - 34) * (february + 0.5) / 12,
+        chart.top + 40,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final selection = find.byKey(const Key('vitals-chart-selection'));
+    expect(selection, findsOneWidget);
+    expect(
+      find.descendant(of: selection, matching: find.text('Tháng 2/2026')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: selection,
+        matching: find.text('130–162 mmHg', findRichText: true),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: selection, matching: find.text('2 lần đo')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const Key('vitals-chart-selection-close')));
+    await tester.pumpAndSettle();
+    expect(selection, findsNothing);
+    expect(summary, findsOneWidget);
+  });
+
+  testWidgets('week tab labels each weekday and groups readings by day', (
+    tester,
+  ) async {
+    // now = Thứ tư 30/09/2026, tuần chạy từ Thứ năm 24/09.
+    final repository = MemoryVitalRepository([
+      VitalReading.bloodPressure(
+        id: 'mon-am',
+        systolic: 120,
+        diastolic: 80,
+        heartRate: 70,
+        measuredAt: DateTime(2026, 9, 28, 7),
+      ),
+      VitalReading.bloodPressure(
+        id: 'mon-pm',
+        systolic: 140,
+        diastolic: 90,
+        heartRate: 80,
+        measuredAt: DateTime(2026, 9, 28, 20),
+      ),
+      VitalReading.bloodPressure(
+        id: 'wed',
+        systolic: 118,
+        diastolic: 76,
+        heartRate: 70,
+        measuredAt: now.subtract(const Duration(hours: 1)),
+      ),
+    ]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: VitalsTrackingView(repository: repository, now: () => now),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('period-week')));
+    await tester.pumpAndSettle();
+
+    for (final day in ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']) {
+      expect(find.text(day), findsOneWidget);
+    }
+    expect(find.text('24/09'), findsOneWidget);
+    expect(find.text('30/09'), findsOneWidget);
+
+    // 7 ngày, tâm mỗi ngày ở số nguyên, trục tung 34px bên phải.
+    final chart = tester.getRect(find.byType(LineChart));
+    const monday = 4;
+    await tester.tapAt(
+      Offset(
+        chart.left + (chart.width - 34) * (monday + 0.5) / 7,
+        chart.top + 40,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final selection = find.byKey(const Key('vitals-chart-selection'));
+    expect(
+      find.descendant(
+        of: selection,
+        matching: find.text('Thứ hai, 28/09/2026'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: selection,
+        matching: find.text('120–140 mmHg', findRichText: true),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: selection, matching: find.text('2 lần đo')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('month tab labels the chart axis with odd months', (
+    tester,
+  ) async {
+    final repository = MemoryVitalRepository([
+      VitalReading.bloodPressure(
+        id: 'bp1',
+        systolic: 130,
+        diastolic: 85,
+        heartRate: 75,
+        measuredAt: DateTime(2026, 2, 10, 8),
+      ),
+      VitalReading.bloodPressure(
+        id: 'bp2',
+        systolic: 125,
+        diastolic: 80,
+        heartRate: 72,
+        measuredAt: now.subtract(const Duration(hours: 1)),
+      ),
+    ]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: VitalsTrackingView(repository: repository, now: () => now),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('period-month')));
+    await tester.pumpAndSettle();
+
+    for (final month in [1, 3, 5, 7, 9, 11]) {
+      expect(find.text('Tháng $month'), findsOneWidget);
+    }
+    expect(find.text('2026'), findsOneWidget);
+    for (final month in [2, 4, 6, 8, 10, 12]) {
+      expect(find.text('Tháng $month'), findsNothing);
+    }
+
+    await tester.tap(find.byKey(const Key('period-quarter')));
+    await tester.pumpAndSettle();
+    for (final month in [7, 8, 9]) {
+      expect(find.text('Tháng $month'), findsOneWidget);
+    }
+    expect(find.text('Tháng 6'), findsNothing);
   });
 }
 

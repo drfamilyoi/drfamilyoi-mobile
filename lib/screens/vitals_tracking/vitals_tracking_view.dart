@@ -1,4 +1,5 @@
 import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -98,25 +99,6 @@ class _VitalsTrackingViewState extends State<VitalsTrackingView> {
               _PeriodSwitch(
                 controller: controller,
                 onCustomRange: _openCustomRange,
-              ),
-              if (controller.hasCustomRange) ...[
-                const SizedBox(height: 10),
-                Text(
-                  'Từ ${DateFormat('dd/MM/yyyy HH:mm').format(controller.customFrom!)} '
-                  'đến ${DateFormat('dd/MM/yyyy HH:mm').format(controller.customTo!)}',
-                  key: const Key('custom-range-summary'),
-                  style: serif(12, color: T.n600),
-                ),
-              ],
-              const SizedBox(height: 22),
-              SectionLabel(
-                'XU HƯỚNG',
-                trailing: Text(
-                  controller.metric == VitalMetricType.bloodPressure
-                      ? 'mmHg'
-                      : 'mmol/L',
-                  style: serif(12, color: T.n600),
-                ),
               ),
               const SizedBox(height: 8),
               _content(),
@@ -233,22 +215,51 @@ class _VitalsTrackingViewState extends State<VitalsTrackingView> {
         ),
       );
     }
+    final onClearRange = controller.hasCustomRange
+        ? controller.clearCustomRange
+        : null;
     if (controller.readings.isEmpty) {
-      return Container(
-        height: 180,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(border: Border.all(color: T.n300)),
-        child: Text(
-          'Biểu đồ sẽ xuất hiện sau khi bạn ghi chỉ số.',
-          style: serif(13, color: T.n600),
-        ),
+      // Giữ nguyên khung như khi có biểu đồ để vẫn thấy đang xem khoảng nào
+      // và bỏ được khoảng tùy chỉnh.
+      return _ChartFrame(
+        key: const Key('vitals-chart-empty'),
+        children: [
+          _ChartTitleRow(label: _periodLabel(), onClearRange: onClearRange),
+          SizedBox(
+            height: 150,
+            child: Center(
+              child: Text(
+                'Chưa có chỉ số trong khoảng thời gian này.',
+                textAlign: TextAlign.center,
+                style: serif(13, color: T.n600),
+              ),
+            ),
+          ),
+        ],
       );
     }
     return _VitalsLineChart(
       key: const Key('vitals-line-chart'),
       readings: controller.readings.reversed.toList(growable: false),
       metric: controller.metric,
+      periodLabel: _periodLabel(),
+      timeAxis: controller.timeAxis,
+      onClearRange: onClearRange,
     );
+  }
+
+  String _periodLabel() {
+    final from = controller.rangeFrom;
+    final to = controller.rangeTo;
+    if (controller.timeAxis?.scale.slotIsDay == false) {
+      final month = DateFormat('MM/yyyy');
+      return '${month.format(from)} – ${month.format(to)}';
+    }
+    final date = DateFormat('dd/MM/yyyy');
+    if (!controller.hasCustomRange && controller.period == VitalPeriod.day) {
+      return date.format(to);
+    }
+    return '${date.format(from)} – ${date.format(to)}';
   }
 
   Future<void> _openEntryForm([VitalReading? existing]) async {
@@ -323,7 +334,7 @@ class _VitalsTrackingViewState extends State<VitalsTrackingView> {
       builder: (_) => _CustomRangeSheet(
         now: controller.now,
         initialFrom:
-            controller.customFrom ?? VitalPeriod.quarter.start(current),
+            controller.customFrom ?? VitalPeriod.quarter.rollingStart(current),
         initialTo: controller.customTo ?? current,
       ),
     );
@@ -438,118 +449,579 @@ class _PeriodSwitch extends StatelessWidget {
   );
 }
 
-class _VitalsLineChart extends StatelessWidget {
+const _systolicColor = T.red;
+const _diastolicColor = Color(0xFFE56B8F);
+
+/// Một chấm trên biểu đồ: một lần đo (Ngày, Tuần, tùy chỉnh), hoặc trung bình
+/// các lần đo trong một ngày (Quý) hay một tháng (Tháng).
+class _ChartPoint {
+  final double x;
+  final String label;
+  final List<VitalReading> readings;
+  const _ChartPoint(this.x, this.label, this.readings);
+
+  double average(double Function(VitalReading) value) =>
+      readings.map(value).reduce((a, b) => a + b) / readings.length;
+}
+
+class _VitalsLineChart extends StatefulWidget {
+  /// Các lần đo theo thứ tự thời gian tăng dần.
   final List<VitalReading> readings;
   final VitalMetricType metric;
+
+  /// Khoảng thời gian đang xem, hiện ở đầu khung khi chưa chọn chấm nào.
+  final String periodLabel;
+
+  /// Trục hoành theo thời gian (Tuần, Quý, Tháng) thay vì theo thứ tự bản ghi.
+  final VitalTimeAxis? timeAxis;
+
+  /// Có khi đang xem khoảng tùy chỉnh: nút ✕ ở đầu khung bỏ khoảng đó.
+  final VoidCallback? onClearRange;
 
   const _VitalsLineChart({
     super.key,
     required this.readings,
     required this.metric,
+    required this.periodLabel,
+    this.timeAxis,
+    this.onClearRange,
   });
 
   @override
+  State<_VitalsLineChart> createState() => _VitalsLineChartState();
+}
+
+class _VitalsLineChartState extends State<_VitalsLineChart> {
+  /// Chấm đang chọn: chạm một chấm thì giữ sáng và đầu khung đổi sang số liệu
+  /// của chấm đó, tới khi chạm chỗ trống hoặc bấm đóng.
+  int? _selected;
+
+  VitalMetricType get metric => widget.metric;
+  VitalTimeAxis? get timeAxis => widget.timeAxis;
+  bool get _bloodPressure => metric == VitalMetricType.bloodPressure;
+
+  /// Quý/Tháng nhiều điểm nên chỉ vẽ chấm; Tuần vẫn nối đường.
+  bool get _dotsOnly =>
+      timeAxis != null && timeAxis!.scale != VitalChartScale.week;
+
+  @override
+  void didUpdateWidget(_VitalsLineChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!listEquals(oldWidget.readings, widget.readings) ||
+        oldWidget.timeAxis != widget.timeAxis) {
+      _selected = null;
+    }
+  }
+
+  List<_ChartPoint> _points() {
+    final axis = timeAxis;
+    if (axis == null) {
+      return [
+        for (final (index, reading) in widget.readings.indexed)
+          _ChartPoint(
+            index.toDouble(),
+            DateFormat('dd/MM/yyyy HH:mm').format(reading.measuredAt),
+            [reading],
+          ),
+      ];
+    }
+    final groups = <DateTime, List<VitalReading>>{};
+    for (final reading in widget.readings) {
+      final at = reading.measuredAt;
+      final key = axis.scale.groupsByMonth
+          ? DateTime(at.year, at.month)
+          : DateTime(at.year, at.month, at.day);
+      groups.putIfAbsent(key, () => []).add(reading);
+    }
+    return [
+      for (final MapEntry(key: day, value: readings) in groups.entries)
+        _ChartPoint(
+          switch (axis.scale) {
+            VitalChartScale.week => _dayOffset(axis, day).toDouble(),
+            VitalChartScale.quarter =>
+              _monthOffset(axis, day) +
+                  (day.day - 0.5) / DateTime(day.year, day.month + 1, 0).day -
+                  0.5,
+            VitalChartScale.year => _monthOffset(axis, day).toDouble(),
+          },
+          switch (axis.scale) {
+            VitalChartScale.week =>
+              '${_weekdayNames[day.weekday - 1]}, '
+                  '${DateFormat('dd/MM/yyyy').format(day)}',
+            VitalChartScale.quarter => DateFormat('dd/MM/yyyy').format(day),
+            VitalChartScale.year => 'Tháng ${day.month}/${day.year}',
+          },
+          readings,
+        ),
+    ];
+  }
+
+  static const _weekdayNames = [
+    'Thứ hai',
+    'Thứ ba',
+    'Thứ tư',
+    'Thứ năm',
+    'Thứ sáu',
+    'Thứ bảy',
+    'Chủ nhật',
+  ];
+  static const _weekdayShort = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+
+  /// Tâm mỗi ô (ngày hoặc tháng) nằm ở số nguyên, trùng với nhãn trục hoành.
+  static int _monthOffset(VitalTimeAxis axis, DateTime at) =>
+      (at.year - axis.start.year) * 12 + at.month - axis.start.month;
+
+  static int _dayOffset(VitalTimeAxis axis, DateTime at) =>
+      DateTime.utc(at.year, at.month, at.day)
+          .difference(
+            DateTime.utc(axis.start.year, axis.start.month, axis.start.day),
+          )
+          .inDays;
+
+  void _onTouch(FlTouchEvent event, LineTouchResponse? response) {
+    final spots = response?.lineBarSpots;
+    final hit = spots == null || spots.isEmpty ? null : spots.first.spotIndex;
+    if (event is FlTapUpEvent) {
+      setState(() => _selected = hit);
+    } else if (hit != null &&
+        hit != _selected &&
+        (event is FlPanUpdateEvent ||
+            event is FlLongPressStart ||
+            event is FlLongPressMoveUpdate)) {
+      // Rê ngón tay dọc biểu đồ để dò từng điểm.
+      setState(() => _selected = hit);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final allValues = <double>[
-      for (final r in readings)
-        if (metric == VitalMetricType.bloodPressure) ...[
+    final points = _points();
+    final selected = _selected != null && _selected! < points.length
+        ? points[_selected!]
+        : null;
+
+    final values = <double>[
+      for (final r in widget.readings)
+        if (_bloodPressure) ...[
           r.systolic!.toDouble(),
           r.diastolic!.toDouble(),
         ] else
           r.glucoseValue!,
     ];
-    final min = allValues.reduce((a, b) => a < b ? a : b);
-    final max = allValues.reduce((a, b) => a > b ? a : b);
-    final padding = metric == VitalMetricType.bloodPressure ? 15.0 : 1.5;
-    final lines = metric == VitalMetricType.bloodPressure
-        ? [
-            _line((r) => r.systolic!.toDouble(), T.red),
-            _line((r) => r.diastolic!.toDouble(), T.greenMid),
-          ]
-        : [_line((r) => r.glucoseValue!, T.green)];
+    final low = values.reduce((a, b) => a < b ? a : b);
+    final high = values.reduce((a, b) => a > b ? a : b);
+    // Trục tung chỉ ghi vài mốc có nghĩa: hai đầu và các ngưỡng tham chiếu.
+    final double minY = _bloodPressure
+        ? ((low - 10) / 10).floorToDouble().clamp(0, 5) * 10
+        : (low - 1).floorToDouble().clamp(0, 3);
+    final double maxY = _bloodPressure
+        ? (((high + 10) / 10).ceilToDouble() * 10).clamp(160, 300)
+        : (high + 1).ceilToDouble().clamp(10, 70);
+    final references = _bloodPressure ? const [80.0, 120.0] : const [3.9, 7.0];
+    bool isMark(double value) =>
+        (value - minY).abs() < 0.01 ||
+        (value - maxY).abs() < 0.01 ||
+        references.any((r) => (value - r).abs() < 0.01);
 
-    return Container(
-      height: 230,
-      padding: const EdgeInsets.fromLTRB(8, 18, 14, 8),
-      decoration: BoxDecoration(border: Border.all(color: T.n300)),
-      child: LineChart(
-        LineChartData(
-          minY: (min - padding).clamp(0, double.infinity),
-          maxY: max + padding,
-          lineBarsData: lines,
-          gridData: const FlGridData(show: true, drawVerticalLine: false),
-          borderData: FlBorderData(show: false),
-          titlesData: FlTitlesData(
-            topTitles: const AxisTitles(
-              sideTitles: SideTitles(showTitles: false),
-            ),
-            rightTitles: const AxisTitles(
-              sideTitles: SideTitles(showTitles: false),
-            ),
-            bottomTitles: AxisTitles(
-              sideTitles: SideTitles(
-                showTitles: true,
-                reservedSize: 32,
-                interval: readings.length > 6
-                    ? (readings.length / 4).ceilToDouble()
-                    : 1,
-                getTitlesWidget: (value, _) {
-                  final index = value.round();
-                  if (index < 0 || index >= readings.length) {
-                    return const SizedBox();
-                  }
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      DateFormat('dd/MM').format(readings[index].measuredAt),
-                      style: serif(9, color: T.n600),
-                    ),
-                  );
+    final colors = _bloodPressure
+        ? const [_systolicColor, _diastolicColor]
+        : const [T.green];
+    final lines = _bloodPressure
+        ? [
+            _line(points, (r) => r.systolic!.toDouble(), colors[0]),
+            _line(points, (r) => r.diastolic!.toDouble(), colors[1]),
+          ]
+        : [_line(points, (r) => r.glucoseValue!, colors[0])];
+
+    return _ChartFrame(
+      children: [
+        _ChartHeader(
+          label: selected?.label ?? widget.periodLabel,
+          readings: selected?.readings ?? widget.readings,
+          metric: metric,
+          isSelection: selected != null,
+          onClose: () => setState(() => _selected = null),
+          onClearRange: widget.onClearRange,
+        ),
+        const SizedBox(height: 14),
+        SizedBox(
+          height: 210,
+          child: LineChart(
+            LineChartData(
+              minX: timeAxis == null ? null : -0.5,
+              maxX: timeAxis == null ? null : timeAxis!.scale.slots - 0.5,
+              minY: minY,
+              maxY: maxY,
+              lineBarsData: lines,
+              gridData: FlGridData(
+                drawVerticalLine: false,
+                horizontalInterval: _bloodPressure ? 10 : 0.1,
+                checkToShowHorizontalLine: isMark,
+                getDrawingHorizontalLine: (_) =>
+                    const FlLine(color: T.n300, strokeWidth: 1),
+              ),
+              borderData: FlBorderData(show: false),
+              titlesData: FlTitlesData(
+                topTitles: const AxisTitles(
+                  sideTitles: SideTitles(showTitles: false),
+                ),
+                leftTitles: const AxisTitles(
+                  sideTitles: SideTitles(showTitles: false),
+                ),
+                rightTitles: AxisTitles(
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    reservedSize: 34,
+                    interval: _bloodPressure ? 10 : 0.1,
+                    getTitlesWidget: (value, meta) {
+                      if (!isMark(value)) return const SizedBox();
+                      return SideTitleWidget(
+                        meta: meta,
+                        child: Text(
+                          value.toStringAsFixed(_bloodPressure ? 0 : 1),
+                          style: serif(10, color: T.n600),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                bottomTitles: AxisTitles(
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    reservedSize:
+                        timeAxis == null ||
+                            timeAxis!.scale == VitalChartScale.quarter
+                        ? 30
+                        : 40,
+                    interval: timeAxis != null
+                        ? 1
+                        : points.length > 6
+                        ? (points.length / 4).ceilToDouble()
+                        : 1,
+                    getTitlesWidget: (value, meta) =>
+                        _bottomTitle(value, meta, points),
+                  ),
+                ),
+              ),
+              lineTouchData: LineTouchData(
+                handleBuiltInTouches: false,
+                touchSpotThreshold: _dotsOnly ? 24 : 16,
+                touchCallback: _onTouch,
+                getTouchedSpotIndicator: (bar, indexes) {
+                  final index = lines.indexOf(bar);
+                  final color = colors[index < 0 ? 0 : index];
+                  return [
+                    for (final _ in indexes)
+                      TouchedSpotIndicatorData(
+                        const FlLine(
+                          color: T.n500,
+                          strokeWidth: 1,
+                          dashArray: [4, 3],
+                        ),
+                        FlDotData(
+                          getDotPainter: (_, _, _, _) => FlDotCirclePainter(
+                            radius: 7,
+                            color: color,
+                            strokeWidth: 2.5,
+                            strokeColor: Colors.white,
+                          ),
+                        ),
+                      ),
+                  ];
                 },
               ),
             ),
-            leftTitles: AxisTitles(
-              sideTitles: SideTitles(
-                showTitles: true,
-                reservedSize: 30,
-                getTitlesWidget: (value, _) => Text(
-                  value.toStringAsFixed(
-                    metric == VitalMetricType.bloodPressure ? 0 : 1,
-                  ),
-                  style: serif(9, color: T.n600),
-                ),
-              ),
-            ),
-          ),
-          lineTouchData: LineTouchData(
-            touchTooltipData: LineTouchTooltipData(
-              getTooltipItems: (spots) => spots.map((spot) {
-                final reading = readings[spot.x.round()];
-                final context = reading.glucoseContext?.label;
-                return LineTooltipItem(
-                  '${spot.y.toStringAsFixed(metric == VitalMetricType.bloodPressure ? 0 : 1)}\n${DateFormat('dd/MM HH:mm').format(reading.measuredAt)}${context == null ? '' : '\n$context'}',
-                  const TextStyle(color: Colors.white, fontSize: 11),
-                );
-              }).toList(),
-            ),
           ),
         ),
+      ],
+    );
+  }
+
+  Widget _bottomTitle(double value, TitleMeta meta, List<_ChartPoint> points) {
+    final axis = timeAxis;
+    if (value != value.roundToDouble()) return const SizedBox();
+    final offset = value.round();
+    if (axis != null) {
+      if (offset < 0 || offset >= axis.scale.slots) return const SizedBox();
+      if (axis.scale.slotIsDay) {
+        final day = DateTime(
+          axis.start.year,
+          axis.start.month,
+          axis.start.day + offset,
+        );
+        return SideTitleWidget(
+          meta: meta,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _weekdayShort[day.weekday - 1],
+                style: serif(9, color: T.n700, weight: FontWeight.w600),
+              ),
+              Text(
+                DateFormat('dd/MM').format(day),
+                style: serif(8, color: T.n500),
+              ),
+            ],
+          ),
+        );
+      }
+      final month = DateTime(axis.start.year, axis.start.month + offset);
+      // Tháng: chỉ ghi tháng lẻ, kèm năm dưới Tháng 1 như Samsung Health.
+      if (axis.scale.groupsByMonth && month.month.isEven) {
+        return const SizedBox();
+      }
+      return SideTitleWidget(
+        meta: meta,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Tháng ${month.month}', style: serif(9, color: T.n600)),
+            if (axis.scale.groupsByMonth && month.month == 1)
+              Text('${month.year}', style: serif(8, color: T.n500)),
+          ],
+        ),
+      );
+    }
+    if (offset < 0 || offset >= points.length) return const SizedBox();
+    return SideTitleWidget(
+      meta: meta,
+      child: Text(
+        DateFormat('dd/MM').format(points[offset].readings.first.measuredAt),
+        style: serif(9, color: T.n600),
       ),
     );
   }
 
-  LineChartBarData _line(double Function(VitalReading) value, Color color) =>
-      LineChartBarData(
-        spots: [
-          for (final (index, reading) in readings.indexed)
-            FlSpot(index.toDouble(), value(reading)),
-        ],
-        color: color,
-        barWidth: 2.5,
-        isCurved: false,
-        dotData: const FlDotData(show: true),
-        belowBarData: BarAreaData(show: false),
-      );
+  LineChartBarData _line(
+    List<_ChartPoint> points,
+    double Function(VitalReading) value,
+    Color color,
+  ) => LineChartBarData(
+    spots: [for (final point in points) FlSpot(point.x, point.average(value))],
+    // Tháng/Quý thì đường nối dày đặc, chỉ để chấm cho dễ nhìn và dễ chạm.
+    // barWidth 0 vẫn vẽ nét mảnh, nên ẩn đường bằng màu trong suốt.
+    color: _dotsOnly ? Colors.transparent : color,
+    barWidth: 2.5,
+    isCurved: false,
+    dotData: _dotsOnly
+        ? FlDotData(
+            getDotPainter: (_, _, _, _) =>
+                FlDotCirclePainter(radius: 4.5, color: color, strokeWidth: 0),
+          )
+        : const FlDotData(show: true),
+    belowBarData: BarAreaData(show: false),
+    showingIndicators: _selected == null || _selected! >= points.length
+        ? const []
+        : [_selected!],
+  );
+}
+
+/// Khung trắng chung của biểu đồ, dùng cả khi chưa có dữ liệu.
+class _ChartFrame extends StatelessWidget {
+  final List<Widget> children;
+  const _ChartFrame({super.key, required this.children});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(16, 12, 8, 10),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      border: Border.all(color: T.n300),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    ),
+  );
+}
+
+/// Dòng đầu khung: khoảng thời gian (hoặc chấm đang chọn) và nút ✕. Đang chọn
+/// chấm thì ✕ về tổng quan; ngoài ra, đang xem khoảng tùy chỉnh thì ✕ bỏ nó.
+class _ChartTitleRow extends StatelessWidget {
+  final String label;
+  final VoidCallback? onCloseSelection;
+  final VoidCallback? onClearRange;
+
+  const _ChartTitleRow({
+    required this.label,
+    this.onCloseSelection,
+    this.onClearRange,
+  });
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 32,
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            key: const Key('vitals-chart-period'),
+            style: serif(13, color: T.n700),
+          ),
+        ),
+        if (onCloseSelection != null)
+          IconButton(
+            key: const Key('vitals-chart-selection-close'),
+            tooltip: 'Về tổng quan',
+            onPressed: onCloseSelection,
+            padding: EdgeInsets.zero,
+            icon: const Icon(Icons.close, size: 20, color: T.n600),
+          )
+        else if (onClearRange != null)
+          IconButton(
+            key: const Key('clear-custom-range'),
+            tooltip: 'Bỏ khoảng tùy chỉnh',
+            onPressed: onClearRange,
+            padding: EdgeInsets.zero,
+            icon: const Icon(Icons.close, size: 20, color: T.n600),
+          ),
+      ],
+    ),
+  );
+}
+
+/// Đầu khung biểu đồ kiểu Samsung Health: khoảng thời gian (hoặc chấm đang
+/// chọn) rồi khoảng thấp nhất–cao nhất bằng chữ lớn.
+class _ChartHeader extends StatelessWidget {
+  final String label;
+  final List<VitalReading> readings;
+  final VitalMetricType metric;
+  final bool isSelection;
+  final VoidCallback onClose;
+  final VoidCallback? onClearRange;
+
+  const _ChartHeader({
+    required this.label,
+    required this.readings,
+    required this.metric,
+    required this.isSelection,
+    required this.onClose,
+    this.onClearRange,
+  });
+
+  static String _range(Iterable<num> values, int digits) {
+    final sorted = values.toList()..sort();
+    final low = sorted.first.toStringAsFixed(digits);
+    final high = sorted.last.toStringAsFixed(digits);
+    return low == high ? low : '$low–$high';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final single = isSelection && readings.length == 1 ? readings.first : null;
+    final flag = single == null ? null : VitalReferenceRanges.classify(single);
+    final stats = metric == VitalMetricType.bloodPressure
+        ? [
+            _BigStat(
+              name: 'Tâm thu',
+              color: _systolicColor,
+              value: _range(readings.map((r) => r.systolic!), 0),
+              unit: 'mmHg',
+            ),
+            _BigStat(
+              name: 'Tâm trương',
+              color: _diastolicColor,
+              value: _range(readings.map((r) => r.diastolic!), 0),
+              unit: 'mmHg',
+            ),
+          ]
+        : [
+            _BigStat(
+              name: 'Đường huyết',
+              color: T.green,
+              value: _range(readings.map((r) => r.glucoseValue!), 1),
+              unit: 'mmol/L',
+            ),
+          ];
+    final footnote = single != null
+        ? _readingDetails(single)
+        : '${readings.length} lần đo';
+
+    return Column(
+      key: Key(isSelection ? 'vitals-chart-selection' : 'vitals-chart-summary'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _ChartTitleRow(
+          label: label,
+          onCloseSelection: isSelection ? onClose : null,
+          onClearRange: onClearRange,
+        ),
+        const SizedBox(height: 6),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [for (final stat in stats) Expanded(child: stat)],
+        ),
+        const SizedBox(height: 8),
+        Text(footnote, style: serif(12, color: T.n700)),
+        if (flag != null)
+          Text(
+            flag.label,
+            style: serif(12, color: flag.isOutside ? T.red : T.green),
+          ),
+      ],
+    );
+  }
+}
+
+class _BigStat extends StatelessWidget {
+  final String name;
+  final Color color;
+  final String value;
+  final String unit;
+
+  const _BigStat({
+    required this.name,
+    required this.color,
+    required this.value,
+    required this.unit,
+  });
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(
+          border: Border.all(color: T.n300),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 5),
+            Text(name, style: serif(12, color: T.ink)),
+          ],
+        ),
+      ),
+      const SizedBox(height: 4),
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(
+                text: value,
+                style: serif(30, weight: FontWeight.w700, height: 1.1),
+              ),
+              TextSpan(
+                text: ' $unit',
+                style: serif(14, color: T.n600),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
 }
 
 class _CustomRangeSheet extends StatefulWidget {
@@ -733,17 +1205,8 @@ class _ReadingRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final flag = VitalReferenceRanges.classify(reading);
-    final value = reading.metricType == VitalMetricType.bloodPressure
-        ? '${reading.systolic}/${reading.diastolic} mmHg'
-        : '${reading.glucoseValue!.toStringAsFixed(1)} mmol/L';
-    final details = reading.metricType == VitalMetricType.bloodPressure
-        ? 'Nhịp tim: ${reading.heartRate?.toString() ?? 'Chưa ghi'} nhịp/phút · '
-              'Đã dùng thuốc: ${switch (reading.isMedicationTaken) {
-                true => 'Có',
-                false => 'Chưa',
-                null => 'Không rõ',
-              }}'
-        : '${reading.glucoseContext!.label}${reading.insulinUnits == null ? '' : ' · Insulin: ${_formatInsulinUnits(reading.insulinUnits!)} đơn vị'}';
+    final value = _readingValue(reading);
+    final details = _readingDetails(reading);
     return Container(
       key: Key(
         'vital-reading-${reading.id ?? reading.measuredAt.microsecondsSinceEpoch}',
@@ -800,6 +1263,21 @@ class _ReadingRow extends StatelessWidget {
     );
   }
 }
+
+String _readingValue(VitalReading reading) =>
+    reading.metricType == VitalMetricType.bloodPressure
+    ? '${reading.systolic}/${reading.diastolic} mmHg'
+    : '${reading.glucoseValue!.toStringAsFixed(1)} mmol/L';
+
+String _readingDetails(VitalReading reading) =>
+    reading.metricType == VitalMetricType.bloodPressure
+    ? 'Nhịp tim: ${reading.heartRate?.toString() ?? 'Chưa ghi'} nhịp/phút · '
+          'Đã dùng thuốc: ${switch (reading.isMedicationTaken) {
+            true => 'Có',
+            false => 'Chưa',
+            null => 'Không rõ',
+          }}'
+    : '${reading.glucoseContext!.label}${reading.insulinUnits == null ? '' : ' · Insulin: ${_formatInsulinUnits(reading.insulinUnits!)} đơn vị'}';
 
 String _formatInsulinUnits(double units) => units == units.roundToDouble()
     ? units.toStringAsFixed(0)

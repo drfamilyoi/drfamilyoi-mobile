@@ -5,6 +5,33 @@ import 'vital_reading_repository.dart';
 
 enum VitalPeriod { day, week, month, quarter }
 
+/// Cách chia trục hoành theo thời gian của biểu đồ.
+enum VitalChartScale {
+  /// Tab Tuần: 7 ngày, mỗi ngày một điểm, nhãn T2…CN.
+  week,
+
+  /// Tab Quý: 3 tháng, mỗi ngày một chấm, nhãn từng tháng.
+  quarter,
+
+  /// Tab Tháng: 12 tháng, mỗi tháng một chấm, nhãn tháng lẻ.
+  year,
+}
+
+extension VitalChartScaleDetails on VitalChartScale {
+  /// Số ô trên trục: ngày với [VitalChartScale.week], tháng với hai loại kia.
+  int get slots => switch (this) {
+    VitalChartScale.week => 7,
+    VitalChartScale.quarter => 3,
+    VitalChartScale.year => 12,
+  };
+
+  bool get slotIsDay => this == VitalChartScale.week;
+  bool get groupsByMonth => this == VitalChartScale.year;
+}
+
+/// Trục hoành theo thời gian, ô đầu tiên bắt đầu từ [start].
+typedef VitalTimeAxis = ({DateTime start, VitalChartScale scale});
+
 extension VitalPeriodDetails on VitalPeriod {
   String get label => switch (this) {
     VitalPeriod.day => 'Ngày',
@@ -20,7 +47,16 @@ extension VitalPeriodDetails on VitalPeriod {
     VitalPeriod.quarter => 90,
   };
 
+  /// Tháng xem 12 tháng gần nhất như Samsung Health (trục ghi Tháng 1, 3,
+  /// 5… 11); Quý xem tháng này và hai tháng trước, trục chia theo từng tháng.
   DateTime start(DateTime now) {
+    if (this == VitalPeriod.month) return DateTime(now.year, now.month - 11);
+    if (this == VitalPeriod.quarter) return DateTime(now.year, now.month - 2);
+    return rollingStart(now);
+  }
+
+  /// [days] ngày tính lùi từ hôm nay, bất kể tab biểu đồ chia trục thế nào.
+  DateTime rollingStart(DateTime now) {
     final today = DateTime(now.year, now.month, now.day);
     return today.subtract(Duration(days: days - 1));
   }
@@ -34,7 +70,7 @@ class VitalsTrackingController extends ChangeNotifier {
     : now = now ?? DateTime.now;
 
   VitalMetricType metric = VitalMetricType.bloodPressure;
-  VitalPeriod period = VitalPeriod.week;
+  VitalPeriod period = VitalPeriod.day;
   DateTime? customFrom;
   DateTime? customTo;
   List<VitalReading> readings = const [];
@@ -47,10 +83,11 @@ class VitalsTrackingController extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      final current = now();
-      final from = hasCustomRange ? customFrom! : period.start(current);
-      final to = hasCustomRange ? customTo! : current;
-      readings = await repository.load(metricType: metric, from: from, to: to);
+      readings = await repository.load(
+        metricType: metric,
+        from: rangeFrom,
+        to: rangeTo,
+      );
     } catch (exception) {
       error = _message(exception);
     } finally {
@@ -74,6 +111,30 @@ class VitalsTrackingController extends ChangeNotifier {
   }
 
   bool get hasCustomRange => customFrom != null && customTo != null;
+
+  DateTime get rangeFrom => hasCustomRange ? customFrom! : period.start(now());
+  DateTime get rangeTo => hasCustomRange ? customTo! : now();
+
+  /// Trục hoành theo thời gian cho tab Tuần, Quý, Tháng; null là trục theo
+  /// thứ tự bản ghi (tab Ngày, khoảng tùy chỉnh).
+  VitalTimeAxis? get timeAxis {
+    if (hasCustomRange) return null;
+    final scale = switch (period) {
+      VitalPeriod.week => VitalChartScale.week,
+      VitalPeriod.quarter => VitalChartScale.quarter,
+      VitalPeriod.month => VitalChartScale.year,
+      VitalPeriod.day => null,
+    };
+    return scale == null ? null : (start: period.start(now()), scale: scale);
+  }
+
+  /// Bỏ khoảng tùy chỉnh, quay về tab đang chọn.
+  Future<void> clearCustomRange() async {
+    if (!hasCustomRange) return;
+    customFrom = null;
+    customTo = null;
+    await load();
+  }
 
   Future<bool> selectCustomRange(DateTime from, DateTime to) async {
     final current = now();

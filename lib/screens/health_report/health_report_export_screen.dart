@@ -82,7 +82,7 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
 
   DateTime get _now => (widget.now ?? DateTime.now)();
   DateTime get _selectedVitalsStart =>
-      _vitalsPeriodStart ?? VitalPeriod.quarter.start(_now);
+      _vitalsPeriodStart ?? VitalPeriod.quarter.rollingStart(_now);
   DateTime get _selectedVitalsEnd => _vitalsPeriodEnd ?? _now;
 
   @override
