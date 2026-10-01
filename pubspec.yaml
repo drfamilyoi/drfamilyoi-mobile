@@ -91,6 +91,7 @@ dependencies:
   pdf: ^3.12.0
   printing: ^5.14.3
   phosphoricons_flutter: ^1.0.0
+  fl_chart: 1.1.1
 
 dev_dependencies:
   flutter_test:

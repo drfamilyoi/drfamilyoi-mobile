@@ -215,6 +215,10 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 024 | **Đã chạy 29/09/2026.** Bucket riêng tư `temporary-health-reports`, bảng metadata chỉ dành cho database role `service_role`, và RPC thay báo cáo theo user cho DFOI-59. Backend dùng `SUPABASE_SECRET_KEY=sb_secret_...`; không đưa key này vào Flutter. |
 | 025 | **Đã chạy 29/09/2026.** Tra thuốc cho trợ lý AI: mở đọc `commercial_drugs` + `clinical_monographs` (block 6 của 005), `pg_trgm` + `unaccent`, RPC `find_drugs(names[])` và `monograph_names()` (security invoker, chỉ `authenticated`). **Chạy trước khi deploy BE có agent** — thiếu thì mọi câu hỏi AI trả 502 |
 | 026 | **Đã chạy** (trước khi merge mobile #24, 30/09/2026). `find_drugs` khớp tên hoạt chất theo khoá chính tả (`drug_key()`: Amoxicillin = Amoxicilin, chl→cl, y→i, muối kali/natri), tách `hoat_chat_chinh` theo `; , + / & :` và "và". `commercial_drugs.monograph_id` rỗng ở mọi dòng nên thuốc chỉ nối được tới chuyên luận qua bước này — thiếu nó thì trợ lý không biết Augmentin có amoxicilin, kiểm dị ứng theo biệt dược không chạy. Chạy sau 025, chạy lại được |
+| 027 | **Đã chạy thủ công trên hosted Supabase dưới tên query 028.** `vital_readings` lưu lịch sử huyết áp/đường huyết theo thời gian, có own-row RLS cho `authenticated`. |
+| 029 | **Được thay thế bởi 030.** Không cần chạy riêng nếu 030 đã được áp dụng. |
+| 030 | **Chưa chạy.** Thêm `heart_rate` và `is_medication_taken` cho bản ghi huyết áp; cập nhật constraint thành tâm trương 15–250, nhịp tim 15–300 và đường huyết 1,0–60,0. Migration này thay thế constraint của 029 nên có thể chạy trực tiếp sau khi bảng đã tồn tại. |
+| 031 | **Chưa chạy.** Thêm `insulin_units numeric(6,2)` tùy chọn cho bản ghi đường huyết và cập nhật shape constraint. Chạy sau 030; khoảng 0,01–1.000 chỉ là kiểm tra dữ liệu nhập/lưu trữ, không phải hướng dẫn liều dùng. |
 
 Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
 cho chạy lại được, và ghi câu query kiểm tra ở cuối file.

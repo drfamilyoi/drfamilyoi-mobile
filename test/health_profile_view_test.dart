@@ -119,7 +119,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final export = find.byKey(const Key('export-health-report'));
-    await tester.ensureVisible(export);
+    await tester.scrollUntilVisible(export, 180);
     await tester.tap(export);
     await tester.pumpAndSettle();
 

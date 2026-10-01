@@ -6,6 +6,9 @@ void main() {
     test('reads current objects and legacy strings/chronic key', () {
       final record = HealthRecord.fromDatabaseJson({
         'id': 'profile-1',
+        'patient_name': 'Nguyễn Thị Lan',
+        'date_of_birth': '1957-05-12',
+        'gender': 'FEMALE',
         'blood_type': 'O+',
         'height_cm': 180,
         'weight_kg': '81',
@@ -21,6 +24,9 @@ void main() {
       });
 
       expect(record.allergies.map((e) => e.name), ['Penicillin', 'Tôm cua']);
+      expect(record.patientName, 'Nguyễn Thị Lan');
+      expect(record.dateOfBirth, DateTime(1957, 5, 12));
+      expect(record.gender, 'FEMALE');
       expect(record.allergies.first.severity, 'Cao');
       expect(record.chronicConditions.single.name, 'Tăng huyết áp');
       expect(record.bmi, closeTo(25, 0.001));

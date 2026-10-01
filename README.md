@@ -38,3 +38,8 @@ Run manually in the Supabase SQL editor, in numerical order. Record the status h
 | 005 | Draft, pending execution - run block by block per screen |
 | 012 `email_taken_metadata` | Executed on 2026-09-20 |
 | 013-018 | Executed |
+| 024 `temporary_health_reports` | Executed on 2026-09-29 |
+| 027 `vital_readings` | Applied manually to hosted Supabase as saved query 028 |
+| 029 `expand_vital_reading_ranges` | Superseded by 030; not required separately once 030 is applied |
+| 030 `vital_reading_bp_details` | Pending - adds BP heart rate/medication status and supersedes the 029 range constraint |
+| 031 `vital_reading_insulin_units` | Pending - adds optional insulin units to glucose readings; run after 030 |
