@@ -3,7 +3,11 @@ import 'dart:async';
 import 'package:drfamilyoi_mobile_pharmacist/features/ai/ai_chat_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/ai/ai_chat_controller.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/ai/ai_chat_store.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_ai.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_extra.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 class _FakeApi extends AiChatApi {
   _FakeApi(this.handler) : super(accessToken: () => 'tok');
@@ -16,6 +20,9 @@ Future<AiReply> _ok(List<AiTurn> _) async => const AiReply(reply: 'trả lời')
 
 AiChatSession _s(String id) => AiChatSession(
     id: id, title: 't', preview: null, messageCount: 2, updatedAt: DateTime(2026));
+
+AiChatSession _at(String id, DateTime t, {String? preview}) => AiChatSession(
+    id: id, title: 'Tiêu đề $id', preview: preview, messageCount: 4, updatedAt: t);
 
 class _FakeStore extends AiChatStore {
   List<AiChatSession> sessionList = [];
@@ -57,10 +64,16 @@ class _FakeStore extends AiChatStore {
   }
 
   @override
-  Future<void> delete(String id) async => deleted.add(id);
+  Future<void> delete(String id) async {
+    deleted.add(id);
+    sessionList.removeWhere((e) => e.id == id);
+  }
 
   @override
-  Future<void> deleteAll() async => deletedAll = true;
+  Future<void> deleteAll() async {
+    deletedAll = true;
+    sessionList.clear();
+  }
 }
 
 void main() {
@@ -291,5 +304,145 @@ void main() {
     expect(store.created, ['a', 'b']);
     expect(store.saved.last, ('s2', 'b', 'trả lời'));
     expect(c.sessionId, 's2');
+  });
+
+  group('S28 + S50', () {
+    GoogleFonts.config.allowRuntimeFetching = false;
+
+    // Các Future giả xong sau vài vòng microtask; một pumpAndSettle không đủ.
+    Future<void> settle(WidgetTester t) async {
+      for (var i = 0; i < 5; i++) {
+        await t.pump(const Duration(milliseconds: 50));
+      }
+      await t.pumpAndSettle();
+    }
+
+    Future<void> pumpApp(WidgetTester t, Widget home) async {
+      // Khung đủ cao để S28 không tự cuộn xuống đáy và đẩy dòng lịch sử ra ngoài.
+      t.view.physicalSize = const Size(1200, 4000);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(MaterialApp(
+        home: home,
+        onGenerateRoute: (r) => MaterialPageRoute(
+            settings: r, builder: (_) => Scaffold(body: Text('ROUTE ${r.name}'))),
+      ));
+      await settle(t);
+    }
+
+    testWidgets('S28 hiện số phiên và tin nhắn của phiên mới nhất', (t) async {
+      store.sessionList = [_s('n'), _s('o')];
+      store.msgs['n'] = [const AiTurn.user('câu hỏi mới'), AiTurn.assistant(const AiReply(reply: 'câu trả lời mới'))];
+      await pumpApp(t, S28(chat: make()));
+      expect(find.text('Lịch sử trò chuyện · 2 phiên'), findsOneWidget);
+      expect(find.text('câu hỏi mới'), findsOneWidget);
+      expect(find.textContaining('câu trả lời mới'), findsOneWidget);
+    });
+
+    testWidgets('+ Mới làm trống hội thoại, câu tiếp theo tạo phiên thứ 3', (t) async {
+      store.sessionList = [_s('n'), _s('o')];
+      store.msgs['n'] = [const AiTurn.user('câu hỏi mới')];
+      final c = make();
+      await pumpApp(t, S28(chat: c));
+      await t.tap(find.byKey(const Key('s28-new')));
+      await settle(t);
+      expect(find.text('câu hỏi mới'), findsNothing);
+      expect(c.sessionId, isNull);
+      await c.send('hỏi tiếp');
+      await c.saving;
+      await settle(t);
+      expect(store.created, ['hỏi tiếp']);
+      expect(find.text('Lịch sử trò chuyện · 3 phiên'), findsOneWidget);
+    });
+
+    final now = DateTime.now();
+    final startOfToday = DateTime(now.year, now.month, now.day);
+    List<AiChatSession> three() => [
+          _at('a', startOfToday.add(const Duration(minutes: 5)), preview: 'xem trước a'),
+          _at('b', startOfToday.subtract(const Duration(days: 3))),
+          _at('c', startOfToday.subtract(const Duration(days: 30))),
+        ];
+
+    testWidgets('S50 chia nhóm đúng thứ tự và mở phiên khi bấm', (t) async {
+      store.sessionList = three();
+      store.msgs['b'] = [const AiTurn.user('của b')];
+      final c = make();
+      await pumpApp(t, S50(chat: c));
+      double y(String s) => t.getTopLeft(find.text(s)).dy;
+      expect(y('HÔM NAY') < y('Tiêu đề a'), isTrue);
+      expect(y('Tiêu đề a') < y('TUẦN NÀY'), isTrue);
+      expect(y('TUẦN NÀY') < y('Tiêu đề b'), isTrue);
+      expect(y('Tiêu đề b') < y('CŨ HƠN'), isTrue);
+      expect(y('CŨ HƠN') < y('Tiêu đề c'), isTrue);
+      expect(find.text('xem trước a'), findsOneWidget);
+      expect(find.text('4 tin'), findsNWidgets(3));
+      await t.tap(find.text('Tiêu đề b'));
+      await settle(t);
+      expect(c.sessionId, 'b');
+      expect(find.text('ROUTE s28'), findsOneWidget);
+    });
+
+    testWidgets('S50 bỏ nhóm rỗng', (t) async {
+      store.sessionList = [_at('c', startOfToday.subtract(const Duration(days: 30)))];
+      await pumpApp(t, S50(chat: make()));
+      expect(find.text('HÔM NAY'), findsNothing);
+      expect(find.text('TUẦN NÀY'), findsNothing);
+      expect(find.text('CŨ HƠN'), findsOneWidget);
+    });
+
+    testWidgets('S50 vuốt + Xoá xoá khỏi list và store; Huỷ giữ lại', (t) async {
+      store.sessionList = three();
+      await pumpApp(t, S50(chat: make()));
+      await t.drag(find.byKey(const Key('s50-b')), const Offset(-500, 0));
+      await settle(t);
+      expect(find.text('Xoá cuộc trò chuyện này?'), findsOneWidget);
+      await t.tap(find.text('Huỷ'));
+      await settle(t);
+      expect(store.deleted, isEmpty);
+      expect(find.text('Tiêu đề b'), findsOneWidget);
+      await t.drag(find.byKey(const Key('s50-b')), const Offset(-500, 0));
+      await settle(t);
+      await t.tap(find.text('Xoá'));
+      await settle(t);
+      expect(store.deleted, ['b']);
+      expect(find.text('Tiêu đề b'), findsNothing);
+      expect(find.text('Tiêu đề a'), findsOneWidget);
+    });
+
+    testWidgets('S50 Xoá toàn bộ lịch sử + xác nhận làm trống list', (t) async {
+      store.sessionList = three();
+      await pumpApp(t, S50(chat: make()));
+      await t.tap(find.text('Xoá toàn bộ lịch sử'));
+      await settle(t);
+      expect(find.text('Xoá toàn bộ lịch sử trò chuyện?'), findsOneWidget);
+      await t.tap(find.text('Xoá'));
+      await settle(t);
+      expect(store.deletedAll, isTrue);
+      expect(find.text('Chưa có cuộc trò chuyện nào.'), findsOneWidget);
+      expect(find.text('Xoá toàn bộ lịch sử'), findsNothing);
+    });
+
+    testWidgets('S50 rỗng', (t) async {
+      await pumpApp(t, S50(chat: make()));
+      expect(find.text('Chưa có cuộc trò chuyện nào.'), findsOneWidget);
+      expect(find.text('Xoá toàn bộ lịch sử'), findsNothing);
+    });
+
+    testWidgets('S50 lỗi tải, Thử lại tải lại được', (t) async {
+      store.listError = Exception('mạng');
+      await pumpApp(t, S50(chat: make()));
+      expect(find.text('Thử lại'), findsOneWidget);
+      expect(t.takeException(), isNull);
+      store.listError = null;
+      store.sessionList = three();
+      await t.tap(find.text('Thử lại'));
+      await settle(t);
+      expect(find.text('Tiêu đề a'), findsOneWidget);
+    });
+
+    testWidgets('S50 mặc định (không Supabase) hiện lỗi chứ không văng', (t) async {
+      await pumpApp(t, const S50());
+      expect(find.text('Thử lại'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
   });
 }

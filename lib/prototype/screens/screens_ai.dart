@@ -38,6 +38,7 @@ class _S28State extends State<S28> {
   void initState() {
     super.initState();
     _chat.addListener(_toEnd);
+    _chat.load();
   }
 
   @override
@@ -167,18 +168,34 @@ class _S28State extends State<S28> {
                   controller: _scroll,
                   padding: const EdgeInsets.fromLTRB(T.pageH, 16, T.pageH, 16),
                   children: [
-                    // UC-44 · lối vào lịch sử hội thoại.
-                    // ponytail: "12 phiên" là dữ liệu giả, UC-44 (DFOI-119) thay.
-                    GestureDetector(
-                      onTap: () => go(context, 's50'),
-                      behavior: HitTestBehavior.opaque,
-                      child: Row(children: [
-                        PhosphorIcon(PhosphorIconsDuotone.clockCounterClockwise, size: 18, color: T.n700),
-                        const SizedBox(width: 8),
-                        Expanded(child: Text('Lịch sử trò chuyện · 12 phiên', style: serif(13, color: T.n700))),
-                        PhosphorIcon(PhosphorIconsDuotone.caretRight, size: 15, color: T.n500),
-                      ]),
-                    ),
+                    // UC-44 · lối vào lịch sử hội thoại + cuộc mới.
+                    Row(children: [
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () => go(context, 's50'),
+                          behavior: HitTestBehavior.opaque,
+                          child: Row(children: [
+                            PhosphorIcon(PhosphorIconsDuotone.clockCounterClockwise, size: 18, color: T.n700),
+                            const SizedBox(width: 8),
+                            Expanded(
+                                child: Text(
+                                    _chat.sessionCount == 0
+                                        ? 'Lịch sử trò chuyện'
+                                        : 'Lịch sử trò chuyện · ${_chat.sessionCount} phiên',
+                                    style: serif(13, color: T.n700))),
+                            PhosphorIcon(PhosphorIconsDuotone.caretRight, size: 15, color: T.n500),
+                          ]),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      GestureDetector(
+                        key: const Key('s28-new'),
+                        onTap: _chat.sending ? null : _chat.newSession,
+                        behavior: HitTestBehavior.opaque,
+                        child: Text('+ Mới',
+                            style: serif(13, weight: FontWeight.w600, color: _chat.sending ? T.n400 : T.green)),
+                      ),
+                    ]),
                     const InkRule(top: 10, bottom: 14, color: T.n300),
                     // Lời chào cố định, không gửi lên BE.
                     _incoming(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

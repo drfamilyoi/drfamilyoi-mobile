@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../design.dart';
+import '../../features/ai/ai_chat_controller.dart';
+import '../../features/ai/ai_chat_store.dart' show AiChatSession;
 import '../../features/auth/auth_service.dart' show authErrorText;
 import '../../features/profile/profile_service.dart' show profileLive, initials;
 import '../../features/family/family_service.dart';
@@ -227,61 +229,180 @@ class _S49State extends State<S49> {
 }
 
 // 50 · Lịch sử trò chuyện AI (View AI Chat History · UC-44).
-class S50 extends StatelessWidget {
-  const S50({super.key});
+class S50 extends StatefulWidget {
+  /// Chỉ test truyền vào; app dùng [aiChat].
+  final AiChatController? chat;
+  const S50({super.key, this.chat});
+  @override
+  State<S50> createState() => _S50State();
+}
+
+class _S50State extends State<S50> {
+  AiChatController get _chat => widget.chat ?? aiChat;
+  late Future<List<AiChatSession>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _chat.sessions();
+  }
+
+  void _reload() {
+    final f = _chat.sessions();
+    setState(() {
+      _future = f;
+    });
+  }
+
+  Future<bool> _confirm(String question) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(question, style: serif(18, weight: FontWeight.w700)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text('Huỷ', style: serif(15, color: T.n600))),
+          TextButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: Text('Xoá', style: serif(15, color: T.red, weight: FontWeight.w700))),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
+  Future<void> _open(String id) async {
+    if (await _chat.open(id)) {
+      if (mounted) goRoot(context, 's28');
+    } else {
+      toast('Không mở được cuộc trò chuyện. Thử lại sau.', error: true);
+    }
+  }
+
+  Future<bool> _delete(String id) async {
+    if (!await _confirm('Xoá cuộc trò chuyện này?')) return false;
+    try {
+      await _chat.deleteSession(id);
+      if (mounted) _reload();
+      return true;
+    } catch (_) {
+      toast('Không xoá được. Thử lại sau.', error: true);
+      if (mounted) _reload();
+      return false;
+    }
+  }
+
+  Future<void> _deleteAll() async {
+    if (!await _confirm('Xoá toàn bộ lịch sử trò chuyện?')) return;
+    try {
+      await _chat.deleteAll();
+      if (mounted) _reload();
+    } catch (_) {
+      toast('Không xoá được. Thử lại sau.', error: true);
+    }
+  }
+
+  static String _two(int n) => n.toString().padLeft(2, '0');
+
+  Widget _row(AiChatSession s) {
+    final d = s.updatedAt;
+    return Dismissible(
+      key: Key('s50-${s.id}'),
+      direction: DismissDirection.endToStart,
+      confirmDismiss: (_) => _delete(s.id),
+      background: Container(
+        color: T.red,
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 16),
+        child: PhosphorIcon(PhosphorIconsDuotone.trash, size: 20, color: T.ground),
+      ),
+      child: GestureDetector(
+        onTap: () => _open(s.id),
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 13),
+          decoration: const BoxDecoration(color: T.ground, border: Border(bottom: BorderSide(color: T.n300, width: 1))),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(child: Text(s.title, style: serif(15.5, weight: FontWeight.w600, height: 1.25))),
+              const SizedBox(width: 8),
+              Text('${s.messageCount} tin', style: serif(11.5, color: T.n600)),
+            ]),
+            const SizedBox(height: 3),
+            Text('${_two(d.day)}/${_two(d.month)} · ${_two(d.hour)}:${_two(d.minute)}',
+                style: serif(11.5, color: T.n600)),
+            if (s.preview != null) ...[
+              const SizedBox(height: 6),
+              Text(s.preview!,
+                  style: serif(12.5, color: T.n800, height: 1.45), maxLines: 2, overflow: TextOverflow.ellipsis),
+            ],
+          ]),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _groups(List<AiChatSession> all) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final weekAgo = now.subtract(const Duration(days: 7));
+    bool isToday(DateTime d) => DateTime(d.year, d.month, d.day) == today;
+    final groups = <(String, List<AiChatSession>)>[
+      ('HÔM NAY', [for (final s in all) if (isToday(s.updatedAt)) s]),
+      ('TUẦN NÀY', [for (final s in all) if (!isToday(s.updatedAt) && s.updatedAt.isAfter(weekAgo)) s]),
+      ('CŨ HƠN', [for (final s in all) if (!isToday(s.updatedAt) && !s.updatedAt.isAfter(weekAgo)) s]),
+    ];
+    return [
+      for (final g in groups)
+        if (g.$2.isNotEmpty) ...[
+          SectionLabel(g.$1),
+          const InkRule(bottom: 4),
+          for (final s in g.$2) _row(s),
+        ],
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
-    Widget session(String title, String date, String preview, int msgs) => GestureDetector(
-          onTap: () => goRoot(context, 's28'),
-          behavior: HitTestBehavior.opaque,
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 13),
-            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Expanded(child: Text(title, style: serif(15.5, weight: FontWeight.w600, height: 1.25))),
-                const SizedBox(width: 8),
-                Text('$msgs tin', style: serif(11.5, color: T.n600)),
-              ]),
-              const SizedBox(height: 3),
-              Text(date, style: serif(11.5, color: T.n600)),
-              const SizedBox(height: 6),
-              Text(preview, style: serif(12.5, color: T.n800, height: 1.45), maxLines: 2, overflow: TextOverflow.ellipsis),
-            ]),
-          ),
-        );
     return Screen(
       masthead: Masthead(
           kicker: 'TRỢ LÝ · UC-44', title: 'Lịch sử trò chuyện', back: true, onBack: () => goRoot(context, 's28')),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-            decoration: BoxDecoration(border: Border.all(color: T.n400, width: 1), borderRadius: BorderRadius.circular(2)),
-            child: Row(children: [
-              PhosphorIcon(PhosphorIconsDuotone.magnifyingGlass, size: 18, color: T.n500),
-              const SizedBox(width: 10),
-              Text('Tìm trong lịch sử…', style: serif(14, color: T.n500)),
-            ]),
-          ),
-          const SectionLabel('HÔM NAY'),
-          const InkRule(bottom: 4),
-          session('Amoxicillin và dị ứng Penicillin', '04/08 · 12:20',
-              'Hồ sơ của bà có dị ứng Penicillin. Amoxicillin cùng nhóm beta-lactam…', 8),
-          const SectionLabel('TUẦN NÀY'),
-          const InkRule(bottom: 4),
-          session('Uống Metformin trước hay sau ăn?', '02/08 · 08:41',
-              'Nên uống cùng hoặc ngay sau bữa ăn để giảm khó chịu dạ dày…', 6),
-          session('Tạo lịch nhắc Atorvastatin', '01/08 · 21:05',
-              'Em đã tạo lịch nhắc: Atorvastatin 20mg · 21:00 · hằng ngày.', 4),
-          const SectionLabel('CŨ HƠN'),
-          const InkRule(bottom: 4),
-          session('Huyết áp 158/95 có nguy hiểm không?', '28/07 · 07:30',
-              'Chỉ số này cao hơn ngưỡng khuyến nghị. Em khuyên bà nên hỏi dược sĩ…', 11),
-          const SizedBox(height: 20),
-          GhostButton('Xoá toàn bộ lịch sử', text: T.red, onTap: () => goRoot(context, 's28')),
-        ],
+      body: FutureBuilder<List<AiChatSession>>(
+        future: _future,
+        builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done) {
+            return const Padding(
+              padding: EdgeInsets.only(top: 40),
+              child: Center(child: CircularProgressIndicator(color: T.green, strokeWidth: 2)),
+            );
+          }
+          if (snap.hasError) {
+            return Padding(
+              padding: const EdgeInsets.only(top: 24),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Không tải được lịch sử trò chuyện.', style: serif(13.5, color: T.red, height: 1.4)),
+                GestureDetector(
+                  onTap: _reload,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text('Thử lại', style: serif(13, weight: FontWeight.w600, color: T.green)),
+                  ),
+                ),
+              ]),
+            );
+          }
+          final all = snap.data!;
+          if (all.isEmpty) {
+            return Padding(
+              padding: const EdgeInsets.only(top: 24),
+              child: Text('Chưa có cuộc trò chuyện nào.', style: serif(13.5, color: T.n600)),
+            );
+          }
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            ..._groups(all),
+            const SizedBox(height: 20),
+            GhostButton('Xoá toàn bộ lịch sử', text: T.red, onTap: _deleteAll),
+          ]);
+        },
       ),
     );
   }
