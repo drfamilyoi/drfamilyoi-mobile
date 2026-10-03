@@ -77,7 +77,6 @@ class _P37ForgotPasswordState extends State<P37ForgotPassword> {
           onBack: () => back(context),
         ),
         padding: const EdgeInsets.all(T.pageH),
-        bottom: const HomePill(),
         body: gap(17, [
           body(
               'Nhập email hành nghề đã đăng ký. Chúng tôi gửi mã 6 số để xác thực trước khi bạn đặt mật khẩu mới.'),
@@ -189,7 +188,6 @@ class _P38OtpState extends State<P38Otp> with ResendCooldown {
           onBack: () => back(context),
         ),
         padding: const EdgeInsets.all(T.pageH),
-        bottom: const HomePill(),
         body: gap(18, [
           RichText(
             text: TextSpan(
@@ -311,7 +309,6 @@ class _P39NewPasswordState extends State<P39NewPassword> {
         onBack: () => back(context),
       ),
       padding: const EdgeInsets.all(T.pageH),
-      bottom: const HomePill(),
       body: gap(17, [
         Field.input('Mật khẩu mới',
             controller: _password,
@@ -480,7 +477,6 @@ class _P40ChangePasswordState extends State<P40ChangePassword> {
           onBack: () => back(context),
         ),
         padding: const EdgeInsets.all(T.pageH),
-        bottom: const HomePill(),
         body: gap(17, [
           Field.input('Mật khẩu hiện tại',
               controller: _current,
@@ -617,7 +613,6 @@ class _P41TermsState extends State<P41Terms> {
           onBack: () => back(context),
           trailing: P41Terms.version,
         ),
-        bottom: const HomePill(),
         body: gap(15, [
           body(
               'Bản ${P41Terms.version} là bản đang có hiệu lực. Bản mới có hiệu lực sau 30 ngày kể từ khi thông báo.'),
@@ -768,7 +763,6 @@ class _P42DataAccountState extends State<P42DataAccount> {
         back: true,
         onBack: () => back(context),
       ),
-      bottom: const HomePill(),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1027,7 +1021,6 @@ class _P43ComplaintsState extends State<P43Complaints> {
           back: true,
           onBack: () => back(context),
         ),
-        bottom: const HomePill(),
         body: gap(15, [
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,

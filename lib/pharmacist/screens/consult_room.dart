@@ -66,7 +66,7 @@ class P19Chat extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const StatusBar(time: '9:44'),
+              const StatusBar(),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 11),
                 child: Row(
@@ -603,7 +603,6 @@ class P22VideoCall extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const StatusBar(time: '9:47'),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
                     child: Column(
@@ -723,7 +722,6 @@ class P22VideoCall extends StatelessWidget {
                                 end: true, onTap: () => go(context, 'p26')),
                           ],
                         ),
-                        const HomePill(light: true, top: 14, bottom: 0),
                       ],
                     ),
                   ),

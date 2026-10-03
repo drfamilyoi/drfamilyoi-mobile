@@ -283,7 +283,6 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
           onBack: () => back(context),
         ),
         padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
-        bottom: const HomePill(),
         body: gap(15, [
           Text(
               'Đây là những gì bệnh nhân thấy khi chọn dược sĩ. Tên và số CCHN lấy từ giấy tờ đã thẩm định — không sửa được.',
@@ -538,7 +537,6 @@ class _P09CredentialsState extends State<P09Credentials> {
           trailing: 'Storage',
         ),
         padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
-        bottom: const HomePill(),
         body: FutureBuilder<List<Credential>>(
           future: _credentials,
           builder: (context, snap) {
@@ -724,7 +722,6 @@ class _P10AvailabilityState extends State<P10Availability> {
         onBack: () => back(context),
       ),
       padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
-      bottom: const HomePill(),
       body: gap(16, [
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
