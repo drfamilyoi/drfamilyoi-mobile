@@ -1,6 +1,7 @@
 // Group F — An toàn thuốc & Báo thức (screens 23–27).
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import '../../features/rx/medication_tasks.dart';
 import '../design.dart';
 
 // 23 · Cảnh báo xung đột (Conflict alert) — red masthead.
@@ -137,10 +138,52 @@ class S24 extends StatelessWidget {
 }
 
 // 25 · Báo thức offline (Offline alarm) — full-bleed green.
-class S25 extends StatelessWidget {
+class S25 extends StatefulWidget {
   const S25({super.key});
+
+  @override
+  State<S25> createState() => _S25State();
+}
+
+class _S25State extends State<S25> {
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    // didChangeDependencies is the first safe place to read ModalRoute arguments.
+    // initState() always returns null from ModalRoute.of(context).
+    final arg = ModalRoute.of(context)?.settings.arguments;
+    final map = arg is Map<String, dynamic> ? arg : null;
+    final drugName = map?['drug_name']?.toString() ?? 'Thuốc uống';
+    final payload  = map?['payload']?.toString()  ?? '';
+    // Start FGS: if alarm was triggered natively, FGS is already playing and
+    // startAlarm() restarts it cleanly. If S25 was opened manually (test button),
+    // this is the primary audio trigger.
+    MedicationTasks.startAlarmAudio(drugName: drugName, payload: payload);
+  }
+
+  @override
+  void dispose() {
+    // Stop FGS regardless of how S25 was dismissed (back, "Tôi đã uống", snooze).
+    MedicationTasks.stopAlarmAudio();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final arg = ModalRoute.of(context)?.settings.arguments;
+    final map = arg is Map<String, dynamic> ? arg : null;
+    final time = map?['time']?.toString() ?? '19:00';
+    final drugName = map?['drug_name']?.toString() ?? map?['name']?.toString() ?? 'Metformin 500mg';
+    final doseInfo = map?['dose_info']?.toString() ??
+        '${map?['dosage_per_time'] ?? '1 viên'} · ${map?['meal_timing'] ?? 'sau ăn tối'}';
+    final doseId = map?['dose_id']?.toString() ?? '';
+    final planId = map?['plan_id']?.toString() ?? map?['id']?.toString() ?? '';
+    final stock = (map?['stock_quantity'] as num?)?.toInt() ?? 10;
+
     Widget chip(String t) => Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
           decoration: BoxDecoration(border: Border.all(color: const Color(0x33FFFFFF)), borderRadius: BorderRadius.circular(2)),
@@ -154,29 +197,47 @@ class S25 extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-
               const Spacer(flex: 2),
               microLabel('BÁO THỨC OFFLINE · UC-38', color: T.greenMid3),
               const SizedBox(height: 20),
-              Text('19:00', style: serif(64, weight: FontWeight.w600, height: 0.9, spacing: -2, color: T.ground)),
+              Text(time, style: serif(64, weight: FontWeight.w600, height: 0.9, spacing: -2, color: T.ground)),
               const SizedBox(height: 20),
               Container(height: 1, color: const Color(0x33FFFFFF)),
               const SizedBox(height: 20),
               Text('Đã đến giờ uống thuốc', style: serif(15, color: T.greenMid3)),
               const SizedBox(height: 8),
-              Text('Metformin 500mg', style: serif(30, weight: FontWeight.w600, color: T.ground, height: 1.06)),
+              Text(drugName, style: serif(30, weight: FontWeight.w600, color: T.ground, height: 1.06)),
               const SizedBox(height: 6),
-              Text('1 viên · sau ăn tối', style: serif(15, color: T.greenTint2)),
+              Text(doseInfo, style: serif(15, color: T.greenTint2)),
               const SizedBox(height: 20),
               Row(children: [chip('KHÔNG CÓ MẠNG'), const SizedBox(width: 10), chip('LOCAL NOTIFICATION')]),
               const Spacer(flex: 3),
-              PrimaryButton('Tôi đã uống', color: T.ground, textColor: T.green, onTap: () => go(context, 's15')),
+              PrimaryButton('Tôi đã uống', color: T.ground, textColor: T.green, onTap: () async {
+                await MedicationTasks.stopAlarmAudio();
+                await MedicationTasks.markDoseTaken(doseId, planId, drugName, stock);
+                if (context.mounted) {
+                  toast('Đã ghi nhận uống thuốc');
+                  go(context, 's15');
+                }
+              }),
               const SizedBox(height: 12),
-              SecondaryButton('Nhắc lại sau 10 phút', border: const Color(0x55FFFFFF), text: T.ground, onTap: () => go(context, 's14')),
+              SecondaryButton('Nhắc lại sau 10 phút', border: const Color(0x55FFFFFF), text: T.ground, onTap: () async {
+                await MedicationTasks.stopAlarmAudio();
+                final snooze = DateTime.now().add(const Duration(minutes: 10));
+                await MedicationTasks.scheduleDoseAlarm(
+                  DateTime.now().millisecondsSinceEpoch % 2147483647,
+                  drugName,
+                  snooze.hour,
+                  snooze.minute,
+                );
+                if (context.mounted) {
+                  toast('Sẽ nhắc lại sau 10 phút');
+                  go(context, 's14');
+                }
+              }),
               const SizedBox(height: 16),
               Text('Chủ nhóm gia đình sẽ được báo nếu bạn không xác nhận sau 30 phút.', style: serif(11.5, color: T.greenMid3, height: 1.45)),
               const SizedBox(height: 12),
-
             ],
           ),
         ),
@@ -186,45 +247,127 @@ class S25 extends StatelessWidget {
 }
 
 // 26 · Nhắc mua thêm thuốc (Refill).
-class S26 extends StatelessWidget {
+class S26 extends StatefulWidget {
   const S26({super.key});
   @override
-  Widget build(BuildContext context) {
-    Widget drug(String name, String days, Color daysColor, double fill, Color barColor, Color track, String stock) => Container(
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(children: [
-                Expanded(child: Text(name, style: serif(15.5, weight: FontWeight.w600))),
-                Text(days, style: serif(13, weight: FontWeight.w600, color: daysColor)),
-              ]),
-              const SizedBox(height: 8),
-              Stack(children: [
-                Container(height: 4, color: track),
-                FractionallySizedBox(widthFactor: fill, child: Container(height: 4, color: barColor)),
-              ]),
-              const SizedBox(height: 6),
-              Text(stock, style: serif(12, color: T.n600)),
-            ],
+  State<S26> createState() => _S26State();
+}
+
+class _S26State extends State<S26> {
+  List<Map<String, dynamic>> _items = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final data = await MedicationTasks.fetchRefillStatus();
+      if (mounted) setState(() { _items = data; _loading = false; });
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _showUpdateDialog(Map<String, dynamic> med) async {
+    final ctrl = TextEditingController(text: '${med['stock_quantity'] ?? 0}');
+    final updated = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Cập nhật số viên: ${med['name']}', style: serif(16, weight: FontWeight.w600)),
+        content: TextField(
+          controller: ctrl,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'Số viên còn lại', border: OutlineInputBorder()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Huỷ')),
+          TextButton(
+            onPressed: () async {
+              final val = int.tryParse(ctrl.text.trim());
+              if (val != null) {
+                await MedicationTasks.updateStockQuantity(med['id'], val);
+                if (ctx.mounted) Navigator.pop(ctx, true);
+              }
+            },
+            child: const Text('Lưu'),
           ),
-        );
+        ],
+      ),
+    );
+    if (updated == true) {
+      toast('Đã cập nhật số lượng thuốc');
+      _load();
+    }
+  }
+
+  Widget _drug(Map<String, dynamic> med) {
+    final stock = med['stock_quantity'] as int? ?? 0;
+    final perDay = med['doses_per_day'] as int? ?? 1;
+    final daysLeft = perDay > 0 ? (stock / perDay).ceil() : stock;
+    final fill = (daysLeft / 30).clamp(0.0, 1.0);
+    final urgent = daysLeft <= 5;
+    final barColor = urgent ? T.red : T.green;
+    return GestureDetector(
+      onTap: () => _showUpdateDialog(med),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              Expanded(child: Text(med['name'] ?? '', style: serif(15.5, weight: FontWeight.w600))),
+              Text('Còn $daysLeft ngày', style: serif(13, weight: FontWeight.w600, color: urgent ? T.red : T.green)),
+            ]),
+            const SizedBox(height: 8),
+            Stack(children: [
+              Container(height: 4, color: T.n200),
+              FractionallySizedBox(widthFactor: fill, child: Container(height: 4, color: barColor)),
+            ]),
+            const SizedBox(height: 6),
+            Row(children: [
+              Text('$stock viên · $perDay lần/ngày', style: serif(12, color: T.n600)),
+              const Spacer(),
+              Text('Chạm để sửa', style: serif(11, color: T.green, weight: FontWeight.w600)),
+            ]),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Screen(
       masthead: Masthead(kicker: 'NHẮC MUA THÊM · UC-40', title: 'Nhắc mua thêm thuốc', back: true, onBack: () => go(context, 's18')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          drug('Insulin Mixtard', 'Còn 3 ngày', T.red, 0.12, T.red, T.redTint2, '3 viên · 1 lần/ngày'),
-          drug('Metformin 500mg', 'Còn 6 ngày', T.redDeep, 0.25, T.redDeep, T.n200, '12 viên · 2 lần/ngày'),
-          drug('Amlodipine 5mg', 'Còn 18 ngày', T.green, 0.6, T.green, T.n200, '18 viên · 1 lần/ngày'),
-          drug('Atorvastatin 20mg', 'Còn 21 ngày', T.green, 0.7, T.green, T.n200, '21 viên · 1 lần/ngày'),
+          if (_loading)
+            const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator()))
+          else if (_items.isEmpty)
+            Padding(padding: const EdgeInsets.symmetric(vertical: 20), child: Text('Không có thuốc nào cần nhắc.', style: serif(14, color: T.n600)))
+          else
+            for (final med in _items) _drug(med),
           const SizedBox(height: 20),
           const ToggleRow(title: 'Nhắc trước khi hết', rationale: '3 ngày trước khi hết thuốc.', value: true),
           const SizedBox(height: 20),
           PrimaryButton('Tìm nhà thuốc gần đây', onTap: () => go(context, 's36')),
           const SizedBox(height: 6),
-          GhostButton('Cập nhật số viên còn lại'),
+          GhostButton(
+            'Cập nhật số viên còn lại',
+            onTap: () {
+              if (_items.isNotEmpty) {
+                _showUpdateDialog(_items.first);
+              } else {
+                toast('Không có thuốc nào để cập nhật');
+              }
+            },
+          ),
         ],
       ),
     );
