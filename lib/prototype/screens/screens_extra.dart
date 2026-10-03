@@ -239,19 +239,31 @@ class S50 extends StatefulWidget {
 
 class _S50State extends State<S50> {
   AiChatController get _chat => widget.chat ?? aiChat;
-  late Future<List<AiChatSession>> _future;
+  /// null = đang tải. Xoá thì bớt tại chỗ, không tải lại — khỏi nháy vòng quay.
+  List<AiChatSession>? _list;
+  bool _failed = false;
 
   @override
   void initState() {
     super.initState();
-    _future = _chat.sessions();
+    _fetch();
   }
 
   void _reload() {
-    final f = _chat.sessions();
     setState(() {
-      _future = f;
+      _list = null;
+      _failed = false;
     });
+    _fetch();
+  }
+
+  Future<void> _fetch() async {
+    try {
+      final all = await _chat.sessions();
+      if (mounted) setState(() => _list = all);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
   }
 
   Future<bool> _confirm(String question) async {
@@ -282,11 +294,9 @@ class _S50State extends State<S50> {
     if (!await _confirm('Xoá cuộc trò chuyện này?')) return false;
     try {
       await _chat.deleteSession(id);
-      if (mounted) _reload();
-      return true;
+      return true; // onDismissed bớt dòng khỏi _list
     } catch (_) {
       toast('Không xoá được. Thử lại sau.', error: true);
-      if (mounted) _reload();
       return false;
     }
   }
@@ -295,7 +305,7 @@ class _S50State extends State<S50> {
     if (!await _confirm('Xoá toàn bộ lịch sử trò chuyện?')) return;
     try {
       await _chat.deleteAll();
-      if (mounted) _reload();
+      if (mounted) setState(() => _list = []);
     } catch (_) {
       toast('Không xoá được. Thử lại sau.', error: true);
     }
@@ -309,6 +319,7 @@ class _S50State extends State<S50> {
       key: Key('s50-${s.id}'),
       direction: DismissDirection.endToStart,
       confirmDismiss: (_) => _delete(s.id),
+      onDismissed: (_) => setState(() => _list?.removeWhere((x) => x.id == s.id)),
       background: Container(
         color: T.red,
         alignment: Alignment.centerRight,
@@ -366,16 +377,9 @@ class _S50State extends State<S50> {
     return Screen(
       masthead: Masthead(
           kicker: 'TRỢ LÝ · UC-44', title: 'Lịch sử trò chuyện', back: true, onBack: () => goRoot(context, 's28')),
-      body: FutureBuilder<List<AiChatSession>>(
-        future: _future,
-        builder: (context, snap) {
-          if (snap.connectionState != ConnectionState.done) {
-            return const Padding(
-              padding: EdgeInsets.only(top: 40),
-              child: Center(child: CircularProgressIndicator(color: T.green, strokeWidth: 2)),
-            );
-          }
-          if (snap.hasError) {
+      body: Builder(
+        builder: (context) {
+          if (_failed) {
             return Padding(
               padding: const EdgeInsets.only(top: 24),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -390,7 +394,13 @@ class _S50State extends State<S50> {
               ]),
             );
           }
-          final all = snap.data!;
+          final all = _list;
+          if (all == null) {
+            return const Padding(
+              padding: EdgeInsets.only(top: 40),
+              child: Center(child: CircularProgressIndicator(color: T.green, strokeWidth: 2)),
+            );
+          }
           if (all.isEmpty) {
             return Padding(
               padding: const EdgeInsets.only(top: 24),
