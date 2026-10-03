@@ -257,4 +257,39 @@ void main() {
     expect(c.sessionId, 's1');
     expect(c.sessionCount, 3); // 2 có sẵn + phiên vừa tạo
   });
+
+  test('open phiên B khi lần ghi hội thoại mới đang chờ: ghi vào phiên mới, không vào B',
+      () async {
+    store.msgs['B'] = [const AiTurn.user('của B')];
+    store.createGate = Completer();
+    final c = make();
+    await c.send('mới');
+    expect(await c.open('B'), isTrue);
+    store.createGate!.complete();
+    await c.saving;
+    expect(c.sessionId, 'B');
+    expect(c.turns.single.text, 'của B');
+    expect(store.saved, [('s1', 'mới', 'trả lời')]);
+    await c.send('tiếp');
+    await c.saving;
+    expect(store.saved.last, ('B', 'tiếp', 'trả lời'));
+    expect(store.created, ['mới']);
+  });
+
+  test('newSession khi lần ghi đang chờ: ghi cũ vẫn vào phiên của nó, câu sau tạo phiên khác',
+      () async {
+    store.createGate = Completer();
+    final c = make();
+    await c.send('a');
+    c.newSession();
+    store.createGate!.complete();
+    await c.saving;
+    expect(store.saved, [('s1', 'a', 'trả lời')]);
+    expect(c.sessionId, isNull);
+    await c.send('b');
+    await c.saving;
+    expect(store.created, ['a', 'b']);
+    expect(store.saved.last, ('s2', 'b', 'trả lời'));
+    expect(c.sessionId, 's2');
+  });
 }

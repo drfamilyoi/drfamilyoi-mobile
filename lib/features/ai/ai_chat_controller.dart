@@ -20,7 +20,7 @@ class AiChatController extends ChangeNotifier {
   final AiChatStore _store;
   final List<AiTurn> _turns = [];
   bool _sending = false;
-  String? _sessionId;
+  _Conv _conv = _Conv();
   int _sessionCount = 0;
   bool _loaded = false;
   int _created = 0; // số phiên tạo từ app này, để [load] không đếm hụt
@@ -29,6 +29,9 @@ class AiChatController extends ChangeNotifier {
   /// đó thuộc phiên cũ và bị bỏ.
   int _generation = 0;
 
+  /// Chỉ [clear] tăng: lần ghi đang chờ của tài khoản cũ không bao giờ được ghi.
+  int _account = 0;
+
   /// Mọi lần ghi xếp một hàng: hai lượt gửi sát nhau không tạo hai phiên.
   Future<void> _saving = Future.value();
 
@@ -36,7 +39,7 @@ class AiChatController extends ChangeNotifier {
   Future<void> get saving => _saving;
 
   /// Phiên đang mở; null = hội thoại mới, chưa ghi.
-  String? get sessionId => _sessionId;
+  String? get sessionId => _conv.id;
 
   /// Số phiên đã lưu (cho dòng ở S28).
   int get sessionCount => _sessionCount;
@@ -72,13 +75,13 @@ class AiChatController extends ChangeNotifier {
       final all = await _store.list();
       if (gen != _generation) return;
       _sessionCount = all.length + (_created - created0);
-      if (all.isNotEmpty && _turns.isEmpty && _sessionId == null) {
+      if (all.isNotEmpty && _turns.isEmpty && _conv.id == null) {
         final id = all.first.id;
         final msgs = await _store.messages(id);
         if (gen != _generation) return;
-        if (_turns.isEmpty && _sessionId == null) {
+        if (_turns.isEmpty && _conv.id == null) {
           _turns.addAll(msgs);
-          _sessionId = id;
+          _conv.id = id;
         }
       }
       notifyListeners();
@@ -105,7 +108,7 @@ class AiChatController extends ChangeNotifier {
       _turns
         ..clear()
         ..addAll(msgs);
-      _sessionId = id;
+      _conv = _Conv()..id = id;
       notifyListeners();
       return true;
     } catch (e) {
@@ -118,8 +121,8 @@ class AiChatController extends ChangeNotifier {
   void newSession() {
     if (_sending) return;
     _turns.clear();
-    _sessionId = null;
-    _generation++; // lần ghi đang chờ của phiên cũ bị bỏ
+    _conv = _Conv(); // lần ghi đang chờ vẫn vào phiên của nó
+    _generation++;
     notifyListeners();
   }
 
@@ -129,7 +132,7 @@ class AiChatController extends ChangeNotifier {
   Future<void> deleteSession(String id) async {
     await _store.delete(id);
     if (_sessionCount > 0) _sessionCount--;
-    if (id == _sessionId) {
+    if (id == _conv.id) {
       newSession();
     } else {
       notifyListeners();
@@ -146,7 +149,8 @@ class AiChatController extends ChangeNotifier {
   /// Đăng xuất gọi — hội thoại không được sống sang tài khoản khác.
   void clear() {
     _turns.clear();
-    _sessionId = null;
+    _conv = _Conv();
+    _account++;
     _sessionCount = 0;
     _loaded = false;
     _sending = false;
@@ -165,7 +169,7 @@ class AiChatController extends ChangeNotifier {
       if (gen != _generation) return;
       final question = _turns.last.text;
       _turns.add(AiTurn.assistant(r));
-      _enqueueSave(gen, question, r);
+      _enqueueSave(_conv, question, r);
     } on AiChatException catch (e) {
       if (gen != _generation) return;
       _turns.last = AiTurn.user(_turns.last.text, error: e.message);
@@ -177,25 +181,33 @@ class AiChatController extends ChangeNotifier {
     }
   }
 
-  void _enqueueSave(int gen, String question, AiReply reply) {
+  /// Lần ghi đi theo hội thoại [conv] lúc gửi, không theo hội thoại đang mở:
+  /// mở phiên khác / newSession không làm nó lạc sang phiên khác.
+  void _enqueueSave(_Conv conv, String question, AiReply reply) {
+    final account = _account;
     _saving = _saving.then((_) async {
-      if (gen != _generation) return; // đã đăng xuất / chuyển phiên
+      if (account != _account) return; // đã đăng xuất
       try {
-        var id = _sessionId;
-        if (id == null) {
-          id = await _store.createSession(question);
-          if (gen != _generation) return;
-          _sessionId = id;
+        if (conv.id == null) {
+          final id = await _store.createSession(question);
+          if (account != _account) return;
+          conv.id = id;
           _sessionCount++;
           _created++;
           notifyListeners();
         }
-        await _store.saveExchange(id, question, reply);
+        if (account != _account) return;
+        await _store.saveExchange(conv.id!, question, reply);
       } catch (e) {
         debugPrint('AiChatController.save: $e');
       }
     });
   }
+}
+
+/// Hội thoại đang mở; [id] null cho tới khi lần ghi đầu tạo phiên.
+class _Conv {
+  String? id;
 }
 
 /// Một hội thoại cho cả app.
