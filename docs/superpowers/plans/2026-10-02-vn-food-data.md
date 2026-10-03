@@ -1,393 +1,378 @@
-# Vietnamese Food Data (Bảng thành phần thực phẩm VN 2007) Implementation Plan
+# Thực phẩm cho trợ lý AI (Viện Dinh dưỡng + USDA lấp ô trống) — Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Đưa Bảng thành phần thực phẩm Việt Nam (Viện Dinh dưỡng 2007, 526 món) vào Supabase thành bảng `foods` có nhóm tương tác thuốc–thực phẩm và RPC `find_foods(names[])`, để plan sau nối vào trợ lý AI (S28).
+> **Viết lại 03/10/2026**, thay bản 02/10 (đọc PDF 2007 bằng PyMuPDF). Lý do: trang tra cứu của
+> Viện Dinh dưỡng có API JSON công khai — 853 món (PDF 2007 chỉ 526), tên tiếng Việt Unicode sẵn,
+> có kali / natri / vitamin K. Không còn TCVN3, toạ độ chữ, PyMuPDF.
 
-**Architecture:** Một script Python đọc PDF của FAO **không cần OCR hay AI**: số liệu đọc theo toạ độ chữ (PyMuPDF), tên tiếng Việt lấy từ trang mục lục in mã TCVN3 rồi đổi sang Unicode. Script sinh `migrations/032_foods_data.sql`; `migrations/032_foods.sql` tạo bảng, RLS đọc công khai, `food_tags`, và `find_foods` theo khuôn `find_drugs` (025/026). Nối vào agent (tool `find_foods`, lưới cảnh báo thực phẩm trong `Verifier`) và DDID (thảo dược) là **plan sau**.
+**Goal:** Bảng `foods` (853 món của Viện + vài món USDA) có nhóm tương tác thuốc–thực phẩm và RPC
+`find_foods(names[])`, để plan sau nối vào trợ lý AI (S28).
 
-**Tech Stack:** Python 3.11 + PyMuPDF (`pymupdf`), `unittest` (có sẵn); Postgres/Supabase (pg_trgm, unaccent — đã bật ở 025); Node + PGlite 0.5.8 chỉ để test migration.
+**Architecture:** Dữ liệu được **chụp một lần, chạy tay** — app và BE không bao giờ gọi API của Viện
+hay USDA.
+
+```
+viendinhduong.vn API ──fetch.py (một lần)──► out/vdd/page_*.json      (gitignore)
+USDA SR Legacy zip   ──fetch.py (một lần)──► out/usda_sr_legacy.zip   (gitignore)
+                         draft_usda.py (Gemini) ──► usda_map.csv ──► NGƯỜI duyệt cột ok   (commit)
+                         usda_extra.csv, aliases.csv (viết tay)                           (commit)
+                                       build.py ──► migrations/032_foods_data.sql         (commit)
+                                       SQL editor ──► public.foods ◄── find_foods() ◄── agent
+```
+
+- **Lấp ô trống bằng USDA:** chỉ kali / natri / vitamin K, chỉ ở nhóm thô (khoai củ, hạt, rau, quả,
+  dầu mỡ), chỉ ô Viện để trống, chỉ dòng `ok = y` trong `usda_map.csv`. `usda_fields` ghi cột nào là
+  số Mỹ. Gemini **dịch và chọn** món USDA (USDA gọi rau muống là "Swamp cabbage", bưởi là "Pummelo")
+  nhưng **không tự quyết** — người duyệt.
+- **Món Viện không có** (cà phê pha, trà, nước bưởi, cải bó xôi, cải xoăn) lấy nguyên từ USDA,
+  mã `US<fdc_id>`, khai ở `usda_extra.csv`.
+- **Hỏi bằng tiếng Anh:** `find_foods` khớp cả `name_en`, nên khi tên Việt không ra, trợ lý tự hỏi
+  lại bằng tên tiếng Anh nó biết — "Gemini dịch" lúc chạy mà không thêm lời gọi API nào (dòng
+  system prompt thuộc plan nối agent).
+
+**Tech Stack:** Python 3.11, **chỉ stdlib** (urllib, json, csv, zipfile, unittest); Node + PGlite
+0.5.8 chỉ để test migration; Gemini REST (key của BE, `.env` của `drfamilyoi-backend-java`) chỉ ở
+bước nháp.
 
 ---
 
 ## Bối cảnh — đọc trước khi làm
 
-**Vì sao không parse text thường.** PDF ở `https://www.fao.org/fileadmin/templates/food_composition/documents/pdf/VTN_FCT_2007.pdf` (567 trang, mỗi thực phẩm một trang). `pdftotext` cho ra:
-- tên tiếng Việt trên trang thực phẩm là `G�o n�p m�y` — font không có bảng mã, ký tự đã mất, **không khôi phục được**;
-- số liệu trượt cột vì bảng in hai cột.
+**API của Viện** (thấy trong bundle JS của trang, không cần đăng nhập, `robots.txt` cho phép):
+- `GET https://viendinhduong.vn/api/fe/foodNatunal/getPageFoodData?page=N&pageSize=100` →
+  `{data: [...], current_page, per_page, total}`; mỗi món có `code`, `name_vi`, `name_en`,
+  `category`, `energy`, `nutrition: [{key, value, unit}]` (60 key). Ngày 03/10: `total` 853.
+- Trang món ăn (`/api/fe/tool/getPageFoodData`, 1.250 món) **không** dùng ở plan này — key lộn xộn
+  (`calcium`/`canxi`), không có vitamin K. Để plan sau (tên món như "phở bò" → natri).
+- Bản quyền: "Bản Quyền Thuộc Viện Dinh Dưỡng Quốc Gia". Đồ án capstone, repo **private**, ghi nguồn
+  ở cột `source`. Gọi nhẹ: 9 request, nghỉ 2 s, User-Agent ghi rõ dự án.
 
-**Cách đã kiểm là chạy được (02/10/2026):**
-- Đọc theo **toạ độ** (`page.get_text("words")`): mỗi giá trị nằm cùng độ cao với nhãn của nó trong cột "Hàm lượng" → hết trượt cột.
-- Trang **mục lục** của mỗi nhóm in tên bằng mã **TCVN3** (`G¹o nÕp c¸i` = "Gạo nếp cái") — đổi ngược được bằng bảng ký tự. Vài trang mục lục đã là Unicode → xét từng hàng.
-- Đối chiếu với ảnh trang + Gemini đọc ảnh (STT 250 Quả bơ, STT 400 Mực tươi): **khớp từng số**.
+**Số liệu thật (03/10/2026):**
+- Mã cùng hệ với bảng 2007 (10001 Sữa bò tươi); mã 7 chữ số (1007014 Ngô tươi, tẻ, nướng) là món
+  chế biến → nhóm lấy theo `category`, có nhóm mới 15 "Thức ăn truyền thống".
+- Tên có hậu tố: "Bưởi, tươi", "Rau muống, tươi / luộc / khô" → `find_foods` so phần trước dấu
+  phẩy và ưu tiên món tươi.
+- Có số liệu: kali 409/853, natri 413, vitamin K 156, chất xơ 451. 236 món thô còn thiếu ít nhất
+  một trong kali / natri / vitamin K.
+- Thiếu hẳn: cà phê pha (chỉ "Cà phê sữa hòa tan", "Kẹo cà phê"), nước bưởi, cải bó xôi.
+- "Chè" ở đây là món ngọt (Chè bưởi, Chè đỗ đen) → không gắn `cafein`.
 
-**Bản 2017** (628 món) không có bản số hoá công khai: FAO ghi "print-only", thư viện HUIT chỉ cho đọc trong mạng nội bộ, Kidsoft nhúng trong phần mềm bán. Dùng bản 2007.
+**USDA SR Legacy** (`FoodData_Central_sr_legacy_food_csv_2018-04.zip`, 6 MB, CC0): 7.793 món; nutrient
+1092 kali, 1093 natri, 1185 vitamin K (µg). Đưa Gemini 2.056 món thuộc nhóm 2, 4, 9, 11, 12, 16, 20.
 
-**Giới hạn của dữ liệu (ghi vào báo cáo, không sửa được ở đây):**
-- Ô `-` = chưa có số liệu → `null`. Kali/natri chỉ có ở 249/526 món, vitamin K 161/526.
-- Không có cà phê, chè dạng đồ uống (chỉ "Kẹo cà phê", "Bột ca cao") → `find_foods(['cà phê'])` sẽ ra "Kẹo cà phê". Plan nối agent bổ sung tay.
-- Ngưỡng của `tags` là **tạm** — dược sĩ duyệt trước khi trợ lý dùng để cảnh báo.
-- License: tài liệu của Viện Dinh dưỡng, FAO đăng công khai, không ghi license mở. Đồ án capstone, ghi nguồn ở cột `source`. **Không commit file PDF.**
+**`usda_map.csv` đã sinh sẵn** (03/10, `gemini-3.8-flash`, 6 lần gọi, ~4 phút): 236 dòng, 120 có
+`fdc_id`, 116 null có lý do, cột `ok` **trống**. Nằm trong commit của plan này — Task 3 chỉ chạy lại
+Gemini cho món mới. Ví dụ đúng: Bưởi → Pummelo, Rau mồng tơi → Vinespinach (basella), Cải cúc →
+Chrysanthemum garland. Ví dụ **sai** cần gạch: 3022 Bột đậu tương, rang chín → Soy sauce.
 
-**Đã kiểm trước khi bàn giao (02/10/2026, thư mục nháp, đúng đường dẫn repo):** `python -m unittest discover -s scripts/fct -v` → 16 OK; `python scripts/fct/build.py` → 526 món, không lỗi; `node scripts/fct/test032.mjs` → `032 OK`. Mọi khối code dưới đây được chép tự động từ đúng các file đã chạy xanh. **Chưa kiểm:** chạy trên Supabase thật (Task 5, người có quyền SQL editor).
+**Đã kiểm trước khi bàn giao (03/10/2026, bản sao repo trong thư mục nháp, đúng đường dẫn):**
+`python -m unittest discover -s scripts/foods` → 15 OK; `fetch.py` → 853 món, 9 trang; `build.py` →
+859 thực phẩm; duyệt thử tất cả 120 gợi ý → kali 409→452, natri 413→460, vitamin K 156→223;
+`node test032.mjs` → `032 OK (859 món)`. Mọi khối code dưới đây **chép tự động** từ đúng các file
+đã chạy xanh. **Chưa kiểm:** chạy trên Supabase thật (Task 6).
 
-**Đánh số migration:** 032 là số tiếp theo tại `mobile/dev` `b4319b4` (mới nhất 031). Nếu lúc làm đã có 032 (vd migration của DFOI-224), đổi **cả hai** file sang số tiếp theo và sửa các chỗ nhắc tên file (`build.py` hằng `SQL`, `test032.mjs`, đầu `032_foods.sql`, dòng CLAUDE.md).
+**Đánh số:** 032 để dành từ trước (033, 034 là lịch sử chat / đánh giá AI). CLAUDE.md đã ghi.
 
 ## File
 
 | File | Việc |
 |---|---|
-| `scripts/fct/fct.py` | Đọc PDF: TCVN3 → Unicode, mục lục → tên, trang thực phẩm → số liệu theo toạ độ, gắn `tags` |
-| `scripts/fct/test_fct.py` | unittest: hàm thuần + kiểm trên PDF thật (khi đã tải) |
-| `scripts/fct/build.py` | Tải PDF, chạy `fct`, dừng nếu có lỗi, ghi `out/foods.json`, `out/foods.csv`, `migrations/032_foods_data.sql` |
-| `scripts/fct/.gitignore` | `out/` (PDF, JSON, CSV), `node_modules/`, `__pycache__/` |
-| `migrations/032_foods.sql` | Bảng `foods`, `food_tags`, RLS, `food_key()`, index trigram, `find_foods()` |
-| `migrations/032_foods_data.sql` | **Sinh tự động** — 526 dòng insert |
-| `scripts/fct/test032.mjs` | Chạy 032 hai lần trên PGlite rồi kiểm `find_foods` + quyền |
-| `CLAUDE.md` | Thêm dòng 032 vào bảng Migration |
+| `scripts/foods/foods.py` | Hàm thuần: chuẩn hoá, tag, đọc zip USDA, lấp ô trống, sinh SQL |
+| `scripts/foods/test_foods.py` | unittest (+ kiểm trên dữ liệu thật khi đã fetch) |
+| `scripts/foods/fetch.py` | Tải API Viện + zip USDA vào `out/` (một lần) |
+| `scripts/foods/draft_usda.py` | Gemini nháp cặp Viện ↔ USDA → `usda_map.csv` |
+| `scripts/foods/build.py` | `out/` + 3 CSV → `migrations/032_foods_data.sql`, `out/foods.csv` |
+| `scripts/foods/usda_map.csv` | Sinh bởi `draft_usda.py`, **người duyệt cột ok** |
+| `scripts/foods/usda_extra.csv` | Viết tay: món lấy nguyên từ USDA |
+| `scripts/foods/aliases.csv` | Viết tay: tên gọi khác |
+| `scripts/foods/.gitignore` | `out/`, `node_modules/`, `__pycache__/` |
+| `scripts/foods/test032.mjs` | 032 trên PGlite: chạy 2 lần, `find_foods`, quyền |
+| `migrations/032_foods.sql` | Bảng `foods`, `food_tags`, RLS, `food_key()`, `find_foods()` |
+| `migrations/032_foods_data.sql` | **Sinh tự động** |
+| `CLAUDE.md` | Dòng 032 |
 
 ---
 
 ### Task 0: Chuẩn bị
 
-- [ ] **Step 1: Worktree** — làm trong `D:\Claudecode-android\drfamilyoi-food-data` (nhánh `feat/vn-food-data`, tách từ `mobile/dev` `b4319b4`, đã tạo sẵn; plan này đã commit ở đó). `git fetch mobile && git log --oneline -1 mobile/dev` — nếu `dev` đã đi tiếp, `git merge mobile/dev` trước.
-
-- [ ] **Step 2: Cài PyMuPDF**
-
-```bash
-python -m pip install pymupdf
-python -c "import pymupdf; print(pymupdf.__doc__)"
-```
-Expected: in ra dòng phiên bản PyMuPDF (đã kiểm với 1.27).
+- [ ] **Step 1:** Làm trong worktree `D:\Claudecode-android\drfamilyoi-food-data`, nhánh `feat/vn-food-data`.
+  `git fetch mobile && git merge mobile/dev` (dev đã đi tiếp từ khi mở nhánh; nhánh chỉ có commit plan nên không xung đột).
+- [ ] **Step 2:** Kiểm công cụ: `python --version` (3.11+), `node --version` (18+). Không cần `pip install`.
+- [ ] **Step 3:** Bỏ thư mục của plan cũ nếu có: `git rm -r --ignore-unmatch scripts/fct`.
 
 ---
 
-### Task 1: `fct.py` — đọc PDF (TDD)
+### Task 1: `foods.py` — hàm thuần (TDD)
 
-**Files:** Create `scripts/fct/test_fct.py`, `scripts/fct/fct.py`
+**Files:** Create `scripts/foods/test_foods.py`, `scripts/foods/foods.py`, `scripts/foods/.gitignore`
 
-- [ ] **Step 1: Viết test trước** — `scripts/fct/test_fct.py`:
+- [ ] **Step 1: `scripts/foods/.gitignore`**
+
+```text
+out/
+node_modules/
+__pycache__/
+```
+
+- [ ] **Step 2: `scripts/foods/test_foods.py`** (test trước)
 
 ```python
-"""python -m unittest discover -s scripts/fct -v
-
-Các test trên PDF thật chỉ chạy khi scripts/fct/out/VTN_FCT_2007.pdf đã có
-(build.py tải về). Giá trị kỳ vọng của STT 250 / 400 chép từ ảnh trang, và đã
-khớp với bản Gemini đọc ảnh.
-"""
-import pathlib
+"""python -m unittest discover -s scripts/foods -v"""
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
-import fct
+import foods
 
-PDF = pathlib.Path(__file__).resolve().parent / "out" / "VTN_FCT_2007.pdf"
-
-
-class Tcvn3(unittest.TestCase):
-    def test_table_is_one_to_one(self):
-        self.assertEqual(len(fct._TCVN3_FROM), len(fct._TCVN3_TO))
-
-    def test_decodes_index_names(self):
-        self.assertEqual(fct.tcvn3("G¹o nÕp c¸i"), "Gạo nếp cái")
-        self.assertEqual(fct.tcvn3("G¹o nÕp m¸y(lo¹i th−êng)"), "Gạo nếp máy(loại thường)")
-        self.assertEqual(fct.tcvn3("Cñ s¾n"), "Củ sắn")
-        self.assertEqual(fct.tcvn3("Cμ rèt"), "Cà rốt")
-
-    def test_kind(self):
-        self.assertEqual(fct.kind("G¹o nÕp c¸i"), "tcvn3")
-        self.assertEqual(fct.kind("Bia (cồn: 4,5 g)"), "unicode")
-        self.assertEqual(fct.kind("Bia"), "ambiguous")
+OUT = Path(__file__).parent / "out"
 
 
-class IndexRows(unittest.TestCase):
-    def test_single_column_row(self):
-        self.assertEqual(fct.entries_in_row(["1001", "1001", "G¹o", "nÕp", "c¸i", "1"]), [("1001", "G¹o nÕp c¸i")])
+def raw(**kw):
+    base = {"code": "5001", "name_vi": "Bưởi, tươi", "name_en": "Pomelo, raw", "category": "Quả chín",
+            "energy": 30, "nutrition": []}
+    return {**base, **kw}
 
-    def test_two_entries_in_one_row(self):
-        self.assertEqual(fct.entries_in_row(["4073", "4073", "Rau", "giền", "đỏ", "155", "4101", "4103", "Tỏi", "ta", "183"]),
-                         [("4073", "Rau giền đỏ"), ("4103", "Tỏi ta")])
 
-    def test_numbers_inside_a_name_are_not_the_page(self):
-        row = ["14011", "14011", "Rượu", "nếp", "(80g/", "24", "ml)", "(cồn", "5", "g)", "521"]
-        self.assertEqual(fct.entries_in_row(row), [("14011", "Rượu nếp (80g/ 24 ml) (cồn 5 g)")])
+def nut(key, value, unit):
+    return {"key": key, "value": value, "unit": unit}
 
-    def test_a_new_food_without_a_2000_code(self):
-        self.assertEqual(fct.entries_in_row(["12026", "Mật", "ong", "488"]), [("12026", "Mật ong")])
+
+def rec(**kw):
+    base = {"food_group": 4, "name_vi": "", "name_en": "", **{f: None for f in foods.FIELDS}}
+    return {**base, **kw}
+
+
+class Normalize(unittest.TestCase):
+    def test_columns(self):
+        r = foods.normalize(raw(nutrition=[nut("k", 150, "mg"), nut("vit-k-phylloquinone", 0.5, "mcg"),
+                                           nut("na", None, "mg")]))
+        self.assertEqual((r["code"], r["food_group"], r["name_vi"]), ("5001", 5, "Bưởi, tươi"))
+        self.assertEqual((r["energy_kcal"], r["potassium_mg"], r["vitamin_k_ug"]), (30.0, 150.0, 0.5))
+        self.assertIsNone(r["sodium_mg"], "value null = chưa có số liệu")
+        self.assertIsNone(r["fiber_g"], "không có key = chưa có số liệu")
+
+    def test_whitespace_and_empty_english(self):
+        r = foods.normalize(raw(name_vi=" Rau muống,  tươi ", name_en=""))
+        self.assertEqual(r["name_vi"], "Rau muống, tươi")
+        self.assertIsNone(r["name_en"])
+
+    def test_group_from_category_not_code(self):
+        self.assertEqual(foods.normalize(raw(code="1007014", category="Ngũ cốc và sản phẩm chế biến"))["food_group"], 1)
+        self.assertEqual(foods.normalize(raw(category="Thức ăn truyền thống"))["food_group"], 15)
+        with self.assertRaises(KeyError):
+            foods.normalize(raw(category="Nhóm lạ"))
+
+    def test_wrong_unit_stops(self):
+        with self.assertRaises(ValueError):
+            foods.normalize(raw(nutrition=[nut("k", 1.5, "g")]))
 
 
 class Tags(unittest.TestCase):
-    def rec(self, **kw):
-        base = {"food_group": 4, "name_vi": "", "name_en": "", **{f: None for f in fct.FIELDS}}
-        return {**base, **kw}
-
     def test_thresholds(self):
-        self.assertEqual(fct.tags_for(self.rec(potassium_mg=476, vitamin_k_ug=120)), ["giau_kali", "giau_vitamin_k"])
-        self.assertEqual(fct.tags_for(self.rec(potassium_mg=299)), [])
-
-    def test_empty_cells_never_tag(self):
-        self.assertEqual(fct.tags_for(self.rec()), [])
-
-    def test_dairy_group_is_calcium_even_without_a_value(self):
-        self.assertEqual(fct.tags_for(self.rec(food_group=10, name_vi="Sữa bò tươi")), ["giau_calci"])
+        self.assertEqual(foods.tags_for(rec(potassium_mg=476, vitamin_k_ug=120)), ["giau_kali", "giau_vitamin_k"])
+        self.assertEqual(foods.tags_for(rec(potassium_mg=299)), [])
+        self.assertEqual(foods.tags_for(rec()), [], "ô trống không gắn nhãn")
+        self.assertEqual(foods.tags_for(rec(food_group=10, name_vi="Sữa bò tươi")), ["giau_calci"])
 
     def test_names(self):
-        self.assertIn("buoi", fct.tags_for(self.rec(name_vi="Bưởi")))
-        self.assertIn("tyramin", fct.tags_for(self.rec(name_vi="Dưa cải bẹ (dưa chua)")))
-        self.assertNotIn("tyramin", fct.tags_for(self.rec(name_vi="Dưa hấu")))
-        self.assertIn("tyramin", fct.tags_for(self.rec(name_vi="Kiệu muối")))
-        self.assertIn("tyramin", fct.tags_for(self.rec(name_vi="Tương nếp")))
-        self.assertIn("tyramin", fct.tags_for(self.rec(name_vi="Phó mát")))
-        self.assertNotIn("tyramin", fct.tags_for(self.rec(name_vi="Đậu tương (đậu nành)")))
-        self.assertNotIn("tyramin", fct.tags_for(self.rec(name_vi="Lạc chao dầu")))
-        self.assertNotIn("tyramin", fct.tags_for(self.rec(name_vi="Muối")))
-        self.assertIn("cafein", fct.tags_for(self.rec(name_vi="Cà phê bột")))
-        self.assertIn("dau_nanh", fct.tags_for(self.rec(name_vi="Đậu phụ")))
-        self.assertIn("co_con", fct.tags_for(self.rec(food_group=14, name_vi="Bia (cồn: 4,5 g)")))
-        self.assertNotIn("co_con", fct.tags_for(self.rec(food_group=14, name_vi="Nước cam")))
+        self.assertIn("buoi", foods.tags_for(rec(name_vi="Bưởi, tươi")))
+        self.assertIn("buoi", foods.tags_for(rec(name_vi="Nước ép bưởi", name_en="Grapefruit juice, white, raw")))
+        self.assertIn("tyramin", foods.tags_for(rec(name_vi="Dưa cải bẹ")))
+        self.assertIn("tyramin", foods.tags_for(rec(name_vi="Kiệu, muối")))
+        self.assertIn("tyramin", foods.tags_for(rec(name_vi="Cà pháo, muối nén")))
+        self.assertIn("tyramin", foods.tags_for(rec(name_vi="Tương nếp")))
+        self.assertIn("tyramin", foods.tags_for(rec(name_vi="Phó mát")))
+        self.assertNotIn("tyramin", foods.tags_for(rec(name_vi="Dưa hấu, tươi")))
+        self.assertNotIn("tyramin", foods.tags_for(rec(name_vi="Đậu tương, đậu nành, hạt khô")))
+        self.assertNotIn("tyramin", foods.tags_for(rec(name_vi="Muối")))
+        self.assertNotIn("tyramin", foods.tags_for(rec(name_vi="Muối vừng")))
+        self.assertIn("cafein", foods.tags_for(rec(name_vi="Cà phê sữa hòa tan")))
+        self.assertIn("cafein", foods.tags_for(rec(name_vi="Trà túi lọc")))
+        self.assertNotIn("cafein", foods.tags_for(rec(name_vi="Chè đỗ đen")), "chè ở đây là món ngọt")
+        self.assertIn("dau_nanh", foods.tags_for(rec(name_vi="Đậu phụ, sống")))
+        self.assertIn("co_con", foods.tags_for(rec(food_group=14, name_vi="Bia (cồn: 4,5 g)")))
+        self.assertNotIn("co_con", foods.tags_for(rec(food_group=14, name_vi="Nước cam tươi")))
 
 
-@unittest.skipUnless(PDF.exists(), "run build.py first to download the PDF")
-class RealPdf(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        import pymupdf
-        cls.recs = {r["stt"]: r for r in fct.build_records(pymupdf.open(PDF))}
+class Usda(unittest.TestCase):
+    def test_fills_only_empty_gap_fields(self):
+        r = rec(potassium_mg=100.0, sodium_mg=None, vitamin_k_ug=None, fiber_g=None)
+        foods.apply_usda(r, 168462, {"potassium_mg": 558, "sodium_mg": 79, "vitamin_k_ug": 482.9, "fiber_g": 2.2})
+        self.assertEqual(r["potassium_mg"], 100.0, "không đè số của Viện")
+        self.assertEqual((r["sodium_mg"], r["vitamin_k_ug"]), (79, 482.9))
+        self.assertIsNone(r["fiber_g"], "chỉ lấp kali / natri / vitamin K")
+        self.assertEqual(r["usda_fields"], ["sodium_mg", "vitamin_k_ug"])
+        self.assertEqual(r["usda_fdc_id"], 168462)
 
-    def test_every_food_is_read_without_problems(self):
-        self.assertEqual(sorted(self.recs), list(range(1, 527)))
-        self.assertEqual([r["stt"] for r in self.recs.values() if r["problems"]], [])
+    def test_nothing_to_fill(self):
+        r = rec(potassium_mg=1.0, sodium_mg=1.0, vitamin_k_ug=1.0)
+        foods.apply_usda(r, 1, {"potassium_mg": 9})
+        self.assertEqual((r["usda_fdc_id"], r["usda_fields"]), (None, []))
 
-    def test_avocado_page(self):
-        r = self.recs[250]
-        self.assertEqual((r["code"], r["name_vi"], r["name_en"]), ("5042", "Quả bơ vỏ xanh", "Avocado, green"))
-        self.assertEqual((r["water_g"], r["energy_kcal"], r["protein_g"], r["fat_g"], r["carb_g"], r["fiber_g"]),
-                         (85.4, 101, 1.9, 9.4, 2.3, 0.5))
-        self.assertEqual((r["calcium_mg"], r["iron_mg"], r["potassium_mg"], r["sodium_mg"], r["vitamin_c_mg"]),
-                         (60, 1.6, 351, 2, 17))
-        self.assertIsNone(r["vitamin_k_ug"])  # in là "-"
-        self.assertEqual(r["waste_pct"], 28.0)
-        self.assertEqual(r["tags"], ["giau_kali"])
+    def test_extra_row(self):
+        r = foods.usda_row("US171890", "Cà phê đen (pha)", 14, 171890, "Beverages, coffee, brewed",
+                           {"potassium_mg": 49, "energy_kcal": 1}, ["cà phê"])
+        self.assertEqual((r["code"], r["source"], r["aliases"]), ("US171890", foods.SOURCE_USDA, ["cà phê"]))
+        self.assertEqual(r["usda_fields"], ["energy_kcal", "potassium_mg"])
+        self.assertIsNone(r["sodium_mg"])
 
-    def test_squid_page(self):
-        r = self.recs[400]
-        self.assertEqual((r["code"], r["name_vi"]), ("8040", "Mực tươi"))
-        self.assertEqual((r["potassium_mg"], r["sodium_mg"], r["calcium_mg"], r["vitamin_k_ug"]), (273, 44, 14, 0))
+    def test_needs_gap_fill(self):
+        self.assertTrue(foods.needs_gap_fill(rec(food_group=4)))
+        self.assertFalse(foods.needs_gap_fill(rec(food_group=13)), "gia vị không đem đi ghép")
+        self.assertFalse(foods.needs_gap_fill(rec(food_group=4, potassium_mg=1, sodium_mg=1, vitamin_k_ug=1)))
 
-    def test_names_from_both_index_encodings(self):
-        by_code = {r["code"]: r for r in self.recs.values()}
-        self.assertEqual(by_code["1001"]["name_vi"], "Gạo nếp cái")          # mục lục TCVN3
-        self.assertEqual(by_code["14015"]["name_vi"], "Rượu vang trắng ngọt (cồn 10.2 g)")  # mục lục Unicode
-        self.assertEqual(by_code["12026"]["name_vi"], "Mật ong")
 
-    def test_names_wrapped_onto_a_second_index_line(self):
-        by_code = {r["code"]: r for r in self.recs.values()}
-        self.assertEqual(by_code["4106"]["name_vi"], "Trám xanh sống, trám trắng")
-        self.assertEqual(by_code["4118"]["name_vi"], "Nhút (dưa muối từ mít non,lá đậu xanh non...)")
-        self.assertEqual([r["code"] for r in self.recs.values() if r["name_vi"].count("(") != r["name_vi"].count(")")], [])
+class Sql(unittest.TestCase):
+    def test_values(self):
+        self.assertEqual(foods.sql_value(None), "null")
+        self.assertEqual(foods.sql_value(74.0), "74")
+        self.assertEqual(foods.sql_value(0.0), "0")
+        self.assertEqual(foods.sql_value(111.33), "111.33")
+        self.assertEqual(foods.sql_value(0.0000004), "0")
+        self.assertEqual(foods.sql_value(171890), "171890")
+        self.assertEqual(foods.sql_value("Milk goat's whole"), "'Milk goat''s whole'")
+        self.assertEqual(foods.sql_value([]), "'{}'::text[]")
+        self.assertEqual(foods.sql_value(["a", "b'c"]), "array['a', 'b''c']")
+
+    def test_upsert(self):
+        r = {c: None for c in foods.COLUMNS}
+        r.update(code="1", food_group=1, name_vi="Gạo", aliases=[], tags=[], usda_fields=[], source="x")
+        s = foods.to_sql([r])
+        self.assertTrue(s.startswith("insert into public.foods (code, food_group,"))
+        self.assertIn("on conflict (code) do update set food_group = excluded.food_group", s)
+        self.assertNotIn("code = excluded.code", s)
+
+
+class LoadVdd(unittest.TestCase):
+    def test_pages_in_order_and_duplicates(self):
+        with tempfile.TemporaryDirectory() as d:
+            for page, codes in ((2, ["2"]), (10, ["10"]), (1, ["1"])):
+                Path(d, f"page_{page}.json").write_text(
+                    json.dumps({"data": [raw(code=c) for c in codes], "total": 3}), encoding="utf-8")
+            self.assertEqual([r["code"] for r in foods.load_vdd(d)], ["1", "2", "10"])
+            Path(d, "page_11.json").write_text(json.dumps({"data": [raw(code="1")]}), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                foods.load_vdd(d)
+
+    def test_missing(self):
+        with tempfile.TemporaryDirectory() as d, self.assertRaises(FileNotFoundError):
+            foods.load_vdd(d)
+
+
+@unittest.skipUnless((OUT / "vdd").exists(), "chưa chạy fetch.py")
+class RealData(unittest.TestCase):
+    def test_all_rows_normalize(self):
+        recs = foods.load_vdd(OUT / "vdd")
+        self.assertGreaterEqual(len(recs), 850)
+        by = {r["name_vi"]: r for r in recs}
+        self.assertEqual(by["Sữa bò tươi"]["food_group"], 10)
+        self.assertIn("giau_vitamin_k", foods.tags_for(by["Rau muống, tươi"]))
 
 
 if __name__ == "__main__":
     unittest.main()
 ```
 
-- [ ] **Step 2: Chạy, thấy hỏng**
+- [ ] **Step 3: Chạy, thấy hỏng**
 
-Run: `python -m unittest discover -s scripts/fct -v`
-Expected: lỗi `ModuleNotFoundError: No module named 'fct'`.
+Run: `python -m unittest discover -s scripts/foods`
+Expected: `ModuleNotFoundError: No module named 'foods'`.
 
-- [ ] **Step 3: Viết `scripts/fct/fct.py`**
+- [ ] **Step 4: `scripts/foods/foods.py`**
 
 ```python
-"""Đọc Bảng thành phần thực phẩm Việt Nam (Viện Dinh dưỡng, NXB Y học 2007).
-
-Bản PDF trên FAO có 567 trang, mỗi thực phẩm một trang. Lớp chữ của nó có hai
-cái bẫy, và cả file này tồn tại để né chúng mà không cần OCR hay AI:
-
-- Tên tiếng Việt trên trang thực phẩm ra thành "G�o n�p m�y": font không có
-  bảng mã, ký tự đã mất hẳn. Tên lấy từ trang MỤC LỤC của từng nhóm, nơi nó
-  được in bằng mã TCVN3 ("G¹o nÕp c¸i") — mã này đổi ngược được.
-- Đọc theo dòng thì số liệu trượt cột (bảng hai cột). Đọc theo TOẠ ĐỘ thì không:
-  mỗi giá trị nằm cùng độ cao với nhãn của nó, trong cột "Hàm lượng".
-
-Đã đối chiếu với ảnh trang (STT 250 Quả bơ, STT 400 Mực tươi): khớp từng số.
-"""
-import collections
+"""Thực phẩm cho trợ lý AI: chuẩn hoá dữ liệu Viện Dinh dưỡng, gắn tag tương tác,
+ghép giá trị USDA vào ô trống, sinh SQL. Toàn hàm thuần (đọc zip USDA cũng là đọc
+file cục bộ) — mạng nằm ở fetch.py, Gemini ở draft_usda.py."""
+import csv
+import io
 import re
+import zipfile
 
-# TCVN3 (ABC) → Unicode. Chữ thường dùng font .VnTime, chữ hoa có dấu nằm ở
-# 7 mã riêng. "−" (U+2212) và "μ" (U+03BC) là cách PDF này xuất ra 0xAD (ư)
-# và 0xB5 (à).
-_TCVN3_FROM = "¡¢£¤¥¦§¨©ª«¬­®µ¶·¸¹»¼½¾ÆÇÈÉÊËÌÎÏÐÑÒÓÔÕÖ×ØÜÝÞßáâãäåæçèéêëìíîïñòóôõö÷øùúûüýþ−μ"
-_TCVN3_TO = "ĂÂÊÔƠƯĐăâêôơưđàảãáạằẳẵắặầẩẫấậèẻẽéẹềểễếệìỉĩíịòỏõóọồổỗốộờởỡớợùủũúụừửữứựỳỷỹýỵưà"
-TCVN3 = dict(zip(_TCVN3_FROM, _TCVN3_TO))
+SOURCE_VDD = "Viện Dinh dưỡng Quốc gia — viendinhduong.vn, Tra cứu giá trị dinh dưỡng thực phẩm"
+SOURCE_USDA = "USDA FoodData Central, SR Legacy 2018-04 (CC0)"
 
-# Ký tự chỉ có trong chữ TCVN3, không bao giờ có trong tiếng Việt Unicode.
-_LEGACY_ONLY = set("¡¢£¤¥¦§¨©ª«¬®µ¶·¸¹»¼½¾ÆËÌÎÏÐÑÖ×ØÜÞßæçëîïñö÷øþ−μ­")
-
-_CODE = re.compile(r"\d{4,5}")
-_PAGE = re.compile(r"\d{1,3}")
-
-
-def tcvn3(s):
-    return "".join(TCVN3.get(c, c) for c in s)
-
-
-def kind(s):
-    """'tcvn3', 'unicode' hoặc 'ambiguous' (chỉ có chữ Latin-1 như á, ê — cả hai mã đều có)."""
-    if any(c in _LEGACY_ONLY for c in s):
-        return "tcvn3"
-    if any(0x1EA0 <= ord(c) <= 0x1EF9 or c in "ơưđăƠƯĐĂ" for c in s):
-        return "unicode"
-    return "ambiguous"
-
-
-def has_legacy(s):
-    return any(c in _LEGACY_ONLY for c in s)
-
-
-def rows(words, tol=3.5):
-    """Gom các từ (x0, y0, x1, y1, text, …) thành hàng theo tâm y; mỗi hàng xếp theo x."""
-    out = []
-    for w in sorted(words, key=lambda w: ((w[1] + w[3]) / 2, w[0])):
-        yc = (w[1] + w[3]) / 2
-        if out and abs(out[-1][0] - yc) <= tol:
-            out[-1][1].append(w)
-        else:
-            out.append([yc, [w]])
-    return [sorted(ws, key=lambda w: w[0]) for _, ws in out]
-
-
-def entries_in_row(toks):
-    """Một hàng mục lục: '1001 1001 G¹o nÕp c¸i 1 1002 …' → [('1001', 'G¹o nÕp c¸i'), …].
-
-    Mỗi mục là [mã 2000] mã 2007, tên, số trang. Trang mục lục có thể in một hoặc
-    hai cột, nên một hàng có thể chứa nhiều mục. Số trang là 1–3 chữ số đứng cuối
-    hàng hoặc ngay trước mã của mục sau — nhờ vậy "(80 g …)" trong tên không bị
-    cắt nhầm thành số trang.
-    """
-    out, i = [], 0
-    while i < len(toks):
-        if not _CODE.fullmatch(toks[i]):
-            i += 1
-            continue
-        codes = []
-        while i < len(toks) and _CODE.fullmatch(toks[i]):
-            codes.append(toks[i])
-            i += 1
-        name = []
-        while i < len(toks):
-            t = toks[i]
-            if _PAGE.fullmatch(t) and (i + 1 == len(toks) or _CODE.fullmatch(toks[i + 1])):
-                i += 1
-                break
-            name.append(t)
-            i += 1
-        if name:
-            out.append((codes[-1], " ".join(name)))
-    return out
-
-
-def index_names(doc):
-    """Mã 2007 → tên tiếng Việt, từ các trang mục lục (trang có chữ 'BTP')."""
-    names = {}
-    for page in doc:
-        if "BTP" not in page.get_text():
-            continue
-        entries = []  # [code, name, x của chữ đầu tên]
-        for r in rows(page.get_text("words")):
-            toks = [w[4] for w in r]
-            found = entries_in_row(toks)
-            for code, name in found:
-                j = max(k for k, t in enumerate(toks) if t == code)
-                entries.append([code, name, r[j + 1][0]])
-            # Tên dài xuống dòng ("Nhút (dưa muối từ" / "mít non,lá đậu xanh" / "non...)"):
-            # hàng không có mã nối vào mục gần nhất cùng cột.
-            if not found and entries and not any(_CODE.fullmatch(t) for t in toks):
-                same_col = [e for e in entries if abs(e[2] - r[0][0]) < 40]
-                if same_col:
-                    same_col[-1][1] += " " + " ".join(toks)
-        votes = collections.Counter(kind(s) for _, s, _ in entries)
-        page_is_legacy = votes["tcvn3"] > votes["unicode"]
-        for code, s, _ in entries:
-            k = kind(s)
-            names[code] = tcvn3(s) if k == "tcvn3" or (k == "ambiguous" and page_is_legacy) else s
-    return names
-
-
-# Trường → (đầu nhãn trong bảng trái, đơn vị in trong cột ĐV).
-FIELDS = {
-    "water_g": ("(Water", "g"),
-    "energy_kcal": ("(Energy", "KCal"),
-    "protein_g": ("Protein", "g"),
-    "fat_g": ("(Fat)", "g"),
-    "carb_g": ("(Carbohydrate)", "g"),
-    "fiber_g": ("(Fiber)", "g"),
-    "calcium_mg": ("(Calcium)", "mg"),
-    "iron_mg": ("(Iron)", "mg"),
-    "potassium_mg": ("(Potassium)", "mg"),
-    "sodium_mg": ("(Sodium)", "mg"),
-    "vitamin_c_mg": ("(Ascorbic", "mg"),
-    "vitamin_k_ug": ("(Phylloquinone)", "µg"),
+# category của API → số nhóm của Bảng thành phần thực phẩm VN (15 = Thức ăn truyền thống,
+# nhóm mới so với bản 2007). Mã 7 chữ số (1007014 Ngô tươi, tẻ, nướng) là món chế biến của
+# mã 4–5 chữ số, nên lấy nhóm theo category chứ không theo mã.
+GROUPS = {
+    "Ngũ cốc và sản phẩm chế biến": 1,
+    "Khoai củ và sản phẩm chế biến": 2,
+    "Hạt, quả giàu đạm, béo và sản phẩm chế biến": 3,
+    "Rau, quả, củ dùng làm rau": 4,
+    "Quả chín": 5,
+    "Dầu, mỡ, bơ": 6,
+    "Thịt và sản phẩm chế biến": 7,
+    "Thủy sản và sản phẩm chế biến": 8,
+    "Trứng và sản phẩm chế biến": 9,
+    "Sữa và sản phẩm chế biến": 10,
+    "Đồ hộp": 11,
+    "Đồ ngọt (đường, bánh, mứt, kẹo)": 12,
+    "Gia vị, nước chấm": 13,
+    "Nước giải khát": 14,
+    "Thức ăn truyền thống": 15,
 }
 
+# cột của bảng foods → (key trong API Viện Dinh dưỡng, đơn vị API phải trả, id nutrient USDA).
+# Giá trị trên 100 g phần ăn được ở cả hai nguồn.
+FIELDS = {
+    "energy_kcal": ("energy", None, 1008),
+    "water_g": ("water", "g", 1051),
+    "protein_g": ("protein", "g", 1003),
+    "fat_g": ("total-lipid-fat", "g", 1004),
+    "carb_g": ("carbohydrate-by-difference", "g", 1005),
+    "fiber_g": ("fibre-total-dietary", "g", 1079),
+    "calcium_mg": ("ca", "mg", 1087),
+    "iron_mg": ("fe", "mg", 1089),
+    "potassium_mg": ("k", "mg", 1092),
+    "sodium_mg": ("na", "mg", 1093),
+    "vitamin_c_mg": ("vit-c", "mg", 1162),
+    "vitamin_k_ug": ("vit-k-phylloquinone", "mcg", 1185),
+}
 
-def _number(s):
-    s = s.replace(",", ".")
-    return float(s) if re.fullmatch(r"\d+(\.\d+)?", s) else None
+# Chỉ ba cột này được lấp từ USDA: đó là các số mà tag tương tác dựa vào và Viện
+# Dinh dưỡng bỏ trống nhiều nhất (kali/natri ~48%, vitamin K ~18% có số liệu).
+GAP_FIELDS = ("potassium_mg", "sodium_mg", "vitamin_k_ug")
+
+# Nhóm của Viện được đem đi lấp: thực phẩm thô, có món tương ứng trong USDA.
+GAP_GROUPS = (2, 3, 4, 5, 6)
+
+# Nhóm USDA đưa cho Gemini chọn (food_category.csv của SR Legacy).
+USDA_CATEGORIES = (2, 4, 9, 11, 12, 16, 20)
 
 
-def parse_food_page(page):
-    """Một trang thực phẩm → dict, hoặc None nếu không phải trang thực phẩm (bìa, mục lục).
+def clean(s):
+    """Gộp khoảng trắng: "Rau muống,  tươi" → "Rau muống, tươi"."""
+    return " ".join((s or "").split())
 
-    'problems' liệt kê mọi chỗ không khớp kỳ vọng (thiếu nhãn, đơn vị lạ, ô không
-    phải số); build.py dừng lại nếu có.
-    """
-    text = page.get_text()
-    stt = re.search(r"STT:\s*(\d+)", text)
-    if not stt:
-        return None
-    code = re.search(r"M\S*\s*s\S*:\s*(\d{4,5})", text)
-    words = page.get_text("words")
-    value_head = min((w for w in words if w[4] == "(Value)"), key=lambda w: w[0])
-    unit_head = min((w for w in words if w[4] == "(Unit)"), key=lambda w: w[0])
-    vx0, vx1 = value_head[0] - 8, value_head[2] + 8
-    ux0, ux1 = unit_head[0] - 8, unit_head[2] + 8
-    rec = {"stt": int(stt.group(1)), "code": code.group(1) if code else None,
-           "name_en": name_en(page), "problems": []}
-    waste = re.search(r"\(%\):\s*([\d.,]+)", text)
-    rec["waste_pct"] = _number(waste.group(1)) if waste else None
-    for field, (label, unit) in FIELDS.items():
-        lab = [w for w in words if w[4].startswith(label) and w[0] < vx0 - 40]
-        if not lab:
-            rec[field] = None
-            rec["problems"].append(f"no label for {field}")
-            continue
-        yc = (lab[0][1] + lab[0][3]) / 2
-        same_row = [w for w in words if abs((w[1] + w[3]) / 2 - yc) < 4.5]
-        val = [w[4] for w in same_row if vx0 <= (w[0] + w[2]) / 2 <= vx1]
-        uni = [w[4] for w in same_row if ux0 <= (w[0] + w[2]) / 2 <= ux1]
-        raw = val[0] if val else "-"
-        rec[field] = _number(raw)
-        if raw not in ("-", "") and rec[field] is None:
-            rec["problems"].append(f"{field} is not a number: {raw!r}")
-        if uni and uni[0].replace("μ", "µ") != unit:
-            rec["problems"].append(f"{field} unit {uni[0]!r}, expected {unit}")
+
+def normalize(raw):
+    """Một dòng của API getPageFoodData → dict theo cột của bảng foods."""
+    n = {x["key"]: x for x in raw.get("nutrition") or []}
+    rec = {
+        "code": raw["code"].strip(),
+        "food_group": GROUPS[raw["category"]],
+        "name_vi": clean(raw["name_vi"]),
+        "name_en": clean(raw.get("name_en")) or None,
+    }
+    for col, (key, unit, _) in FIELDS.items():
+        if key == "energy":
+            v = raw.get("energy")
+        else:
+            x = n.get(key)
+            v = None if x is None else x.get("value")
+            if v is not None and x.get("unit") != unit:
+                raise ValueError(f"{rec['code']} {key}: đơn vị {x.get('unit')!r}, cần {unit!r}")
+        rec[col] = None if v is None else float(v)
     return rec
-
-
-def name_en(page):
-    for r in rows(page.get_text("words"), tol=5):
-        toks = [w[4] for w in r]
-        if "(English):" in toks:
-            s = " ".join(toks[toks.index("(English):") + 1:])
-            return re.sub(r"\s*M\S*\s+s\S*:\s*\d+\s*$", "", s).strip() or None
-    return None
 
 
 # --- Nhóm tương tác thuốc–thực phẩm -----------------------------------------
 # ponytail: ngưỡng tạm, theo 100 g phần ăn được — dược sĩ duyệt trước khi trợ lý
-# dùng chúng để cảnh báo. monograph_terms là chữ cần tìm trong phần tương tác
-# của chuyên luận (cho plan nối vào agent sau).
+# dùng chúng để cảnh báo. monograph_terms là chữ cần tìm trong phần tương tác của
+# chuyên luận (cho plan nối vào agent sau).
 TAGS = {
     "giau_kali": ("Giàu kali", "kali ≥ 300 mg", ["kali"]),
     "giau_vitamin_k": ("Giàu vitamin K", "vitamin K ≥ 100 µg", ["vitamin k"]),
@@ -397,25 +382,26 @@ TAGS = {
     "nhieu_chat_beo": ("Nhiều chất béo", "lipid ≥ 20 g", ["chất béo", "nhiều mỡ"]),
     "co_con": ("Có cồn", "nhóm 14 có cồn: bia, rượu", ["rượu", "ethanol", "alcol", "cồn"]),
     "buoi": ("Bưởi", "tên có 'bưởi' / grapefruit / pomelo", ["bưởi", "grapefruit"]),
-    "cafein": ("Có cafein", "cà phê, chè, ca cao, sô-cô-la", ["cafein", "caffein", "cà phê"]),
+    "cafein": ("Có cafein", "cà phê, trà, ca cao, sô-cô-la", ["cafein", "caffein", "cà phê"]),
     "tyramin": ("Lên men / ủ (tyramin)", "mắm, dưa muối, cà muối, phomat, tương, xì dầu, xúc xích, lạp xường",
                 ["tyramin"]),
     "dau_nanh": ("Đậu nành", "đậu tương, đậu phụ, sữa đậu nành, tào phớ", ["đậu nành", "đậu tương"]),
 }
 
 _NAME_TAGS = {
-    "buoi": (r"bưởi", r"grapefruit|pomelo"),
-    "cafein": (r"cà phê|\bchè\b|\btrà\b|ca cao|sô ?cô ?la|socola", r"coffee|\btea\b|cocoa|chocolate"),
+    "buoi": (r"bưởi", r"grapefruit|pomelo|pummelo"),
+    # "chè" không tính: ở đây "Chè bưởi", "Chè đỗ đen"… là món tráng miệng.
+    "cafein": (r"cà phê|\btrà\b|ca cao|cacao|sô ?cô ?la|socola", r"coffee|\btea\b|cocoa|chocolate"),
     # "tương" chỉ khi đứng đầu (Tương ngô) — "đậu tương" là hạt đậu. "muối" chỉ khi
-    # không đứng đầu (Kiệu muối, Cà muối nén) — "Muối" đứng một mình là muối ăn.
+    # không đứng đầu (Kiệu, muối; Cà pháo, muối nén) — "Muối", "Muối vừng" là muối ăn.
     "tyramin": (r"mắm|phó mát|phô mai|pho mát|phomat|^tương (ngô|nếp|bần)|xì dầu|xúc xích|lạp x|dưa (cải|chua|góp|giá)|^\S.*\bmuối\b",
-                r"pickled|bicled|fermented|cheese|sausage|fish sauce|shrimp sauce|soy sauce"),
+                r"pickled|fermented|cheese|sausage|fish sauce|shrimp sauce|soy sauce"),
     "dau_nanh": (r"đậu tương|đậu nành|đậu phụ|sữa đậu|tào phớ", r"\bsoy"),
 }
 
 
 def tags_for(rec):
-    """Các nhóm tương tác của một thực phẩm, theo TAGS. Ô trống (None) không bao giờ gắn nhãn."""
+    """Các nhóm tương tác của một thực phẩm. Ô trống (None) không bao giờ gắn nhãn."""
     t = set()
 
     def at_least(field, limit):
@@ -443,183 +429,470 @@ def tags_for(rec):
     return sorted(t)
 
 
-def build_records(doc):
-    """Toàn bộ bảng → list dict đã có name_vi, food_group, tags; xếp theo STT."""
-    names = index_names(doc)
-    recs = []
-    for page in doc:
-        r = parse_food_page(page)
-        if r is None:
-            continue
-        r["name_vi"] = names.get(r["code"])
-        r["food_group"] = int(r["code"][:-3]) if r["code"] else None
-        if r["name_vi"] is None:
-            r["problems"].append("no Vietnamese name in the index")
-        elif has_legacy(r["name_vi"]):
-            r["problems"].append(f"name not fully decoded: {r['name_vi']!r}")
-        r["tags"] = tags_for(r) if r["food_group"] else []
-        recs.append(r)
-    return sorted(recs, key=lambda r: r["stt"])
-```
+def load_vdd(vdd_dir):
+    """out/vdd/page_*.json (fetch.py) → list dict đã chuẩn hoá, theo thứ tự trang."""
+    import json
+    from pathlib import Path
+    pages = sorted(Path(vdd_dir).glob("page_*.json"), key=lambda p: int(p.stem.split("_")[1]))
+    if not pages:
+        raise FileNotFoundError(f"{vdd_dir}: chưa có dữ liệu — chạy fetch.py trước")
+    recs = [normalize(x) for p in pages for x in json.loads(p.read_text(encoding="utf-8"))["data"]]
+    codes = [r["code"] for r in recs]
+    if len(set(codes)) != len(codes):
+        raise ValueError("trùng mã thực phẩm giữa các trang — chạy lại fetch.py --refresh")
+    return recs
 
-- [ ] **Step 4: Chạy lại**
 
-Run: `python -m unittest discover -s scripts/fct -v`
-Expected: các test `Tcvn3`, `IndexRows`, `Tags` OK; 5 test `RealPdf` **skipped** ("run build.py first") vì chưa có PDF — đúng.
+def needs_gap_fill(rec):
+    return rec["food_group"] in GAP_GROUPS and any(rec[c] is None for c in GAP_FIELDS)
 
-- [ ] **Step 5: Commit**
 
-```bash
-git add scripts/fct/fct.py scripts/fct/test_fct.py
-git commit -m "feat(food): đọc Bảng thành phần thực phẩm VN 2007 — tên từ mục lục TCVN3, số liệu theo toạ độ"
-```
+# --- USDA SR Legacy (zip CSV) ------------------------------------------------
+_SR = "FoodData_Central_sr_legacy_food_csv_2018-04/"
 
----
 
-### Task 2: `build.py` — ra dữ liệu
+def _rows(zip_path, name):
+    z = zipfile.ZipFile(zip_path)
+    return csv.DictReader(io.TextIOWrapper(z.open(_SR + name), encoding="utf-8"))
 
-**Files:** Create `scripts/fct/build.py`, `scripts/fct/.gitignore`; Generated `migrations/032_foods_data.sql`
 
-- [ ] **Step 1: `scripts/fct/.gitignore`**
+def usda_foods(zip_path, categories=USDA_CATEGORIES):
+    """{fdc_id: mô tả} của các nhóm USDA cho trước."""
+    cats = {str(c) for c in categories}
+    return {int(r["fdc_id"]): r["description"] for r in _rows(zip_path, "food.csv")
+            if r["food_category_id"] in cats}
 
-```
-out/
-node_modules/
-__pycache__/
-```
 
-- [ ] **Step 2: `scripts/fct/build.py`**
+def usda_values(zip_path, fdc_ids):
+    """{fdc_id: {cột: giá trị}} — chỉ các nutrient trong FIELDS."""
+    want = {int(i) for i in fdc_ids}
+    by_nutrient = {str(u): col for col, (_, _, u) in FIELDS.items()}
+    out = {i: {} for i in want}
+    for r in _rows(zip_path, "food_nutrient.csv"):
+        fdc = int(r["fdc_id"])
+        col = by_nutrient.get(r["nutrient_id"])
+        if fdc in want and col and r["amount"] != "":
+            out[fdc][col] = float(r["amount"])
+    return out
 
-```python
-"""Bảng thành phần thực phẩm VN 2007 (PDF của FAO) → JSON + CSV + migrations/032_foods_data.sql.
 
-    python -m pip install pymupdf
-    python scripts/fct/build.py
+def apply_usda(rec, fdc_id, usda):
+    """Lấp GAP_FIELDS còn trống bằng số của USDA; không bao giờ đè số của Viện.
+    Ghi lại cột nào lấy từ USDA (usda_fields) — dược sĩ cần biết số nào là số Mỹ."""
+    filled = [c for c in GAP_FIELDS if rec[c] is None and usda.get(c) is not None]
+    for c in filled:
+        rec[c] = usda[c]
+    rec["usda_fdc_id"] = fdc_id if filled else None
+    rec["usda_fields"] = filled
+    return rec
 
-Chạy lại bao nhiêu lần cũng ra cùng kết quả. PDF tải về scripts/fct/out/ (không
-commit — 4.7 MB, bản quyền của Viện Dinh dưỡng).
-"""
-import csv
-import json
-import pathlib
-import sys
-import urllib.request
 
-import pymupdf
+def usda_row(code, name_vi, food_group, fdc_id, description, usda, aliases=()):
+    """Thực phẩm Viện không có (cà phê pha, trà, nước bưởi…) — mọi số lấy từ USDA."""
+    rec = {"code": code, "food_group": food_group, "name_vi": clean(name_vi), "name_en": description}
+    for col in FIELDS:
+        rec[col] = usda.get(col)
+    rec["aliases"] = list(aliases)
+    rec["usda_fdc_id"] = fdc_id
+    rec["usda_fields"] = [c for c in FIELDS if usda.get(c) is not None]
+    rec["source"] = SOURCE_USDA
+    return rec
 
-import fct
 
-HERE = pathlib.Path(__file__).resolve().parent
-OUT = HERE / "out"
-PDF_URL = "https://www.fao.org/fileadmin/templates/food_composition/documents/pdf/VTN_FCT_2007.pdf"
-PDF = OUT / "VTN_FCT_2007.pdf"
-SQL = HERE.parents[1] / "migrations" / "032_foods_data.sql"
-COLUMNS = ["code", "stt", "food_group", "name_vi", "name_en", "waste_pct", *fct.FIELDS, "tags"]
+# --- SQL ---------------------------------------------------------------------
+COLUMNS = ["code", "food_group", "name_vi", "name_en", "aliases", *FIELDS, "tags", "usda_fdc_id",
+           "usda_fields", "source"]
 
 
 def sql_value(v):
     if v is None:
         return "null"
-    if isinstance(v, list):
-        return "array[" + ", ".join(sql_value(x) for x in v) + "]::text[]" if v else "'{}'::text[]"
+    if isinstance(v, bool):
+        raise TypeError(v)
     if isinstance(v, (int, float)):
-        return repr(int(v)) if float(v).is_integer() else repr(v)
+        s = f"{v:.6f}".rstrip("0").rstrip(".")
+        return s if s not in ("", "-0") else "0"
+    if isinstance(v, (list, tuple)):
+        return "'{}'::text[]" if not v else "array[" + ", ".join(sql_value(x) for x in v) + "]"
     return "'" + str(v).replace("'", "''") + "'"
 
 
-def write_sql(recs, path):
-    lines = [
-        "-- 032 · DỮ LIỆU cho bảng foods (chạy sau 032_foods.sql). SINH TỰ ĐỘNG bởi",
-        "-- scripts/fct/build.py từ Bảng thành phần thực phẩm Việt Nam (Viện Dinh dưỡng,",
-        "-- NXB Y học 2007). Đừng sửa tay — sửa fct.py rồi chạy lại build.py.",
-        "-- Chạy lại được: on conflict cập nhật.",
-        "",
-        "insert into public.foods (" + ", ".join(COLUMNS) + ") values",
-    ]
-    rows = ["  (" + ", ".join(sql_value(r[c]) for c in COLUMNS) + ")" for r in recs]
-    lines.append(",\n".join(rows))
-    lines.append("on conflict (code) do update set " +
-                 ", ".join(f"{c} = excluded.{c}" for c in COLUMNS if c != "code") + ";")
-    lines.append("")
-    lines.append(f"-- Kiểm tra: select count(*) from public.foods;  -- {len(recs)}")
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
-def main():
-    OUT.mkdir(exist_ok=True)
-    if not PDF.exists():
-        print("downloading", PDF_URL)
-        urllib.request.urlretrieve(PDF_URL, PDF)
-    recs = fct.build_records(pymupdf.open(PDF))
-
-    bad = [r for r in recs if r["problems"]]
-    if bad:
-        for r in bad[:20]:
-            print(f"STT {r['stt']} ({r['code']}): {'; '.join(r['problems'])}", file=sys.stderr)
-        sys.exit(f"{len(bad)} foods have problems — nothing written")
-    if [r["stt"] for r in recs] != list(range(1, len(recs) + 1)):
-        sys.exit("STT is not 1..n without gaps — a page was missed")
-    if len({r["code"] for r in recs}) != len(recs):
-        sys.exit("duplicate food codes")
-
-    for r in recs:
-        del r["problems"]
-    (OUT / "foods.json").write_text(json.dumps(recs, ensure_ascii=False, indent=1), encoding="utf-8")
-    # utf-8-sig: Excel mở thẳng ra đúng dấu tiếng Việt.
-    with open(OUT / "foods.csv", "w", newline="", encoding="utf-8-sig") as f:
-        w = csv.DictWriter(f, fieldnames=COLUMNS)
-        w.writeheader()
-        for r in recs:
-            w.writerow({**r, "tags": " ".join(r["tags"])})
-    write_sql(recs, SQL)
-
-    filled = {k: sum(1 for r in recs if r[k] is not None) for k in fct.FIELDS}
-    print(f"{len(recs)} foods → {OUT / 'foods.json'}, {OUT / 'foods.csv'}, {SQL}")
-    print("non-empty:", ", ".join(f"{k} {v}" for k, v in filled.items()))
-    tag_counts = {t: sum(1 for r in recs if t in r["tags"]) for t in fct.TAGS}
-    print("tags:", ", ".join(f"{k} {v}" for k, v in tag_counts.items()))
-
-
-if __name__ == "__main__":
-    main()
+def to_sql(recs):
+    """Một câu insert … on conflict (code) do update — chạy lại được, sửa dữ liệu bằng cách
+    sinh lại file chứ không sửa tay trong DB."""
+    cols = ", ".join(COLUMNS)
+    rows = ",\n".join("  (" + ", ".join(sql_value(r[c]) for c in COLUMNS) + ")" for r in recs)
+    upd = ", ".join(f"{c} = excluded.{c}" for c in COLUMNS if c != "code")
+    return f"insert into public.foods ({cols}) values\n{rows}\non conflict (code) do update set {upd};\n"
 ```
 
-- [ ] **Step 3: Chạy** (tải PDF 4.7 MB lần đầu)
+- [ ] **Step 5: Chạy lại**
 
-Run: `python scripts/fct/build.py`
-Expected (3 dòng cuối):
-```
-526 foods → …\scripts\fct\out\foods.json, …\foods.csv, …\migrations\032_foods_data.sql
-non-empty: water_g 526, energy_kcal 526, protein_g 525, fat_g 451, carb_g 526, fiber_g 506, calcium_mg 479, iron_mg 427, potassium_mg 249, sodium_mg 249, vitamin_c_mg 426, vitamin_k_ug 161
-tags: giau_kali 100, giau_vitamin_k 10, giau_natri 8, giau_calci 41, nhieu_chat_xo 72, nhieu_chat_beo 60, co_con 10, buoi 1, cafein 6, tyramin 29, dau_nanh 15
-```
-Trên Windows mà console báo lỗi encode tiếng Việt thì chạy với `PYTHONIOENCODING=utf-8`.
+Run: `python -m unittest discover -s scripts/foods`
+Expected: `Ran 15 tests … OK (skipped=1)` — `RealData` bỏ qua vì chưa fetch.
 
-- [ ] **Step 4: Chạy lại test — giờ có PDF nên test trên PDF thật chạy**
-
-Run: `python -m unittest discover -s scripts/fct -v`
-Expected: `Ran 16 tests` … `OK` (không còn skipped).
-
-- [ ] **Step 5: Mở `scripts/fct/out/foods.csv` bằng Excel, soát vài dòng với PDF** (cột `stt` = số trang trong phần thực phẩm; vd STT 250 Quả bơ vỏ xanh: kali 351, natri 2, calci 60, vitamin K trống).
-
-- [ ] **Step 6: Commit** (PDF/JSON/CSV nằm trong `out/`, đã ignore; file SQL sinh ra thì commit)
+- [ ] **Step 6: Commit**
 
 ```bash
-git add scripts/fct/build.py scripts/fct/.gitignore migrations/032_foods_data.sql
-git commit -m "feat(food): build.py sinh 032_foods_data.sql — 526 thực phẩm, nhóm tương tác thuốc–thực phẩm"
+git add scripts/foods/.gitignore scripts/foods/foods.py scripts/foods/test_foods.py
+git commit -m "feat(food): foods.py — chuẩn hoá dữ liệu Viện Dinh dưỡng, tag tương tác, lấp ô trống USDA, sinh SQL"
 ```
 
 ---
 
-### Task 3: Migration `032_foods.sql` + test PGlite
+### Task 2: Tải dữ liệu + build
 
-**Files:** Create `migrations/032_foods.sql`, `scripts/fct/test032.mjs`
+**Files:** Create `scripts/foods/fetch.py`, `scripts/foods/build.py`, `scripts/foods/usda_extra.csv`, `scripts/foods/aliases.csv`
 
-- [ ] **Step 1: `scripts/fct/test032.mjs`** (test trước)
+- [ ] **Step 1: `scripts/foods/fetch.py`**
+
+```python
+"""Tải dữ liệu nguồn về out/ một lần (chạy tay, không bao giờ chạy từ app):
+  - API công khai sau trang "Tra cứu giá trị dinh dưỡng thực phẩm" của Viện Dinh dưỡng
+    → out/vdd/page_<n>.json (100 món/trang, nghỉ 2 s giữa hai lần gọi);
+  - USDA FoodData Central SR Legacy (CSV, CC0, ~6 MB) → out/usda_sr_legacy.zip.
+Đã có file thì không tải lại; --refresh để tải lại dữ liệu Viện.
+  python scripts/foods/fetch.py [--refresh]"""
+import json
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+OUT = Path(__file__).parent / "out"
+VDD_API = "https://viendinhduong.vn/api/fe/foodNatunal/getPageFoodData?page={page}&pageSize=100"
+USDA_ZIP = "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_sr_legacy_food_csv_2018-04.zip"
+UA = "DrFamilyOi capstone data import (one-off; contact anhkhoadovan@gmail.com)"
+
+
+def get(url):
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return r.read()
+
+
+def vdd(refresh=False):
+    d = OUT / "vdd"
+    d.mkdir(parents=True, exist_ok=True)
+    page, seen, total = 1, 0, None
+    while total is None or seen < total:
+        f = d / f"page_{page}.json"
+        if refresh or not f.exists():
+            if page > 1 or refresh:
+                time.sleep(2)  # lịch sự với máy chủ của Viện
+            f.write_bytes(get(VDD_API.format(page=page)))
+        j = json.loads(f.read_text(encoding="utf-8"))
+        total, seen = j["total"], seen + len(j["data"])
+        if not j["data"]:
+            raise RuntimeError(f"trang {page} rỗng trước khi đủ {total} món")
+        page += 1
+    for stale in d.glob("page_*.json"):  # bớt trang thừa nếu Viện bớt món
+        if int(stale.stem.split("_")[1]) >= page:
+            stale.unlink()
+    print(f"Viện Dinh dưỡng: {seen} món, {page - 1} trang → {d}")
+
+
+def usda():
+    f = OUT / "usda_sr_legacy.zip"
+    if not f.exists():
+        f.write_bytes(get(USDA_ZIP))
+    print(f"USDA SR Legacy → {f} ({f.stat().st_size // 1024} KB)")
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")  # console Windows mặc định cp1252
+    vdd(refresh="--refresh" in sys.argv)
+    usda()
+```
+
+- [ ] **Step 2: `scripts/foods/build.py`**
+
+```python
+"""out/ (fetch.py) + usda_map.csv (chỉ dòng ok = y) + usda_extra.csv + aliases.csv
+→ migrations/032_foods_data.sql và out/foods.csv. Không gọi mạng.
+  python scripts/foods/build.py"""
+import csv
+import sys
+from pathlib import Path
+
+import foods
+
+HERE = Path(__file__).parent
+OUT = HERE / "out"
+SQL = HERE.parent.parent / "migrations" / "032_foods_data.sql"
+
+
+def read_csv(name):
+    p = HERE / name
+    if not p.exists():
+        return []
+    with p.open(encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def coverage(recs, col):
+    return sum(1 for r in recs if r[col] is not None)
+
+
+def main():
+    recs = foods.load_vdd(OUT / "vdd")
+    for r in recs:
+        r.update(aliases=[], usda_fdc_id=None, usda_fields=[], source=foods.SOURCE_VDD)
+    before = {c: coverage(recs, c) for c in foods.GAP_FIELDS}
+    by = {r["code"]: r for r in recs}
+
+    mapping = read_csv("usda_map.csv")
+    approved = [m for m in mapping if m["ok"].strip().lower() == "y" and m["fdc_id"].strip()]
+    extra = read_csv("usda_extra.csv")
+    zip_path = OUT / "usda_sr_legacy.zip"
+    ids = {int(m["fdc_id"]) for m in approved} | {int(e["fdc_id"]) for e in extra}
+    values = foods.usda_values(zip_path, ids) if ids else {}
+    names = foods.usda_foods(zip_path, categories=range(1, 29)) if extra else {}
+
+    for m in approved:
+        if m["code"] not in by:
+            raise SystemExit(f"usda_map.csv: mã {m['code']} không còn trong dữ liệu Viện")
+        foods.apply_usda(by[m["code"]], int(m["fdc_id"]), values[int(m["fdc_id"])])
+    for e in extra:
+        if e["code"] in by:
+            raise SystemExit(f"usda_extra.csv: mã {e['code']} trùng")
+        fdc = int(e["fdc_id"])
+        r = foods.usda_row(e["code"], e["name_vi"], int(e["food_group"]), fdc, names[fdc], values[fdc],
+                           [a for a in e["aliases"].split("|") if a])
+        recs.append(r)
+        by[r["code"]] = r
+    for a in read_csv("aliases.csv"):
+        if a["code"] not in by:
+            raise SystemExit(f"aliases.csv: không có mã {a['code']}")
+        by[a["code"]]["aliases"] = sorted(set(by[a["code"]]["aliases"]) | {x for x in a["aliases"].split("|") if x})
+    for r in recs:
+        r["tags"] = foods.tags_for(r)
+
+    SQL.write_text(
+        "-- SINH TỰ ĐỘNG bởi scripts/foods/build.py — đừng sửa tay; sửa nguồn rồi chạy lại build.py.\n"
+        f"-- {len(recs)} thực phẩm. Chạy sau 032_foods.sql. Chạy lại được.\n\n"
+        + foods.to_sql(recs), encoding="utf-8")
+    with (OUT / "foods.csv").open("w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, foods.COLUMNS)
+        w.writeheader()
+        for r in recs:
+            w.writerow({**r, "aliases": "|".join(r["aliases"]), "tags": "|".join(r["tags"]),
+                        "usda_fields": "|".join(r["usda_fields"])})
+
+    pending = sum(1 for m in mapping if m["fdc_id"].strip() and m["ok"].strip().lower() != "y")
+    print(f"{len(recs)} thực phẩm ({len(extra)} thêm từ USDA) → {SQL.name}")
+    print(f"USDA lấp ô trống: {len(approved)} món đã duyệt, {pending} món có gợi ý chưa duyệt")
+    for c in foods.GAP_FIELDS:
+        vdd = [r for r in recs if r["source"] == foods.SOURCE_VDD]
+        print(f"  {c}: {before[c]} → {coverage(vdd, c)} / {len(vdd)}")
+    counts = {t: sum(1 for r in recs if t in r["tags"]) for t in foods.TAGS}
+    print("tags:", ", ".join(f"{k} {v}" for k, v in counts.items()))
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")  # console Windows mặc định cp1252
+    main()
+```
+
+- [ ] **Step 3: `scripts/foods/usda_extra.csv`** — fdc_id đã kiểm có trong SR Legacy
+
+```csv
+code,name_vi,food_group,fdc_id,aliases
+US171890,Cà phê đen (pha),14,171890,cà phê|cà phê đen|cafe|coffee
+US173227,Trà đen (pha),14,173227,trà|trà đen|hồng trà|black tea|tea
+US171917,Trà xanh (pha),14,171917,trà xanh|chè xanh|green tea
+US173039,Nước ép bưởi,14,173039,nước bưởi|nước ép bưởi chùm|grapefruit juice
+US168462,Cải bó xôi (rau chân vịt),4,168462,rau chân vịt|cải bó xôi|rau bina|spinach
+US168421,Cải xoăn,4,168421,cải kale|kale
+```
+
+- [ ] **Step 4: `scripts/foods/aliases.csv`** — thêm tên gọi khác ở đây (plan nối agent sẽ thêm nhiều)
+
+```csv
+code,aliases
+10009,phô mai|pho mai|phomai
+```
+
+- [ ] **Step 5: Tải** (9 request tới Viện, nghỉ 2 s; zip USDA 6 MB)
+
+Run: `python scripts/foods/fetch.py`
+Expected:
+```
+Viện Dinh dưỡng: 853 món, 9 trang → …\scripts\foods\out\vdd
+USDA SR Legacy → …\scripts\foods\out\usda_sr_legacy.zip (5932 KB)
+```
+(Nếu Viện đã thêm món, số lớn hơn 853 — được.)
+
+- [ ] **Step 6: Build** (`usda_map.csv` có sẵn từ commit plan, chưa duyệt → chưa lấp gì)
+
+Run: `python scripts/foods/build.py`
+Expected:
+```
+859 thực phẩm (6 thêm từ USDA) → 032_foods_data.sql
+USDA lấp ô trống: 0 món đã duyệt, 120 món có gợi ý chưa duyệt
+  potassium_mg: 409 → 409 / 853
+  sodium_mg: 413 → 413 / 853
+  vitamin_k_ug: 156 → 156 / 853
+tags: giau_kali 167, giau_vitamin_k 15, giau_natri 26, giau_calci 54, nhieu_chat_xo 88, nhieu_chat_beo 89, co_con 10, buoi 3, cafein 13, tyramin 34, dau_nanh 17
+```
+
+- [ ] **Step 7:** `python -m unittest discover -s scripts/foods` → `Ran 15 tests … OK` (lần này `RealData` chạy).
+
+- [ ] **Step 8: Commit** (chưa commit file SQL — nó đổi sau khi duyệt)
+
+```bash
+git add scripts/foods/fetch.py scripts/foods/build.py scripts/foods/usda_extra.csv scripts/foods/aliases.csv
+git commit -m "feat(food): fetch.py + build.py — chụp dữ liệu Viện Dinh dưỡng, USDA, sinh 032_foods_data.sql"
+```
+
+---
+
+### Task 3: Nháp ghép USDA + **người duyệt**
+
+**Files:** Create `scripts/foods/draft_usda.py`; Modify `scripts/foods/usda_map.csv` (đã có)
+
+- [ ] **Step 1: `scripts/foods/draft_usda.py`**
+
+```python
+"""Nháp ghép thực phẩm của Viện ↔ USDA bằng Gemini → usda_map.csv để NGƯỜI duyệt.
+
+Chỉ các món thô (foods.GAP_GROUPS) còn thiếu kali / natri / vitamin K. Gemini dịch và
+chọn trong danh sách USDA gửi kèm — USDA hay dùng tên khác ("Swamp cabbage" là rau
+muống, "Pummelo" là bưởi), nên so chữ không đủ. fdc_id ngoài danh sách thì bỏ.
+
+Cột ok để trống: người duyệt ghi y cho dòng đúng. build.py chỉ dùng dòng ok = y.
+Chạy lại thì giữ các dòng đã có (kể cả ok), chỉ hỏi những món chưa có.
+  GEMINI_API_KEY=... [GEMINI_MODEL=gemini-3.8-flash] python scripts/foods/draft_usda.py"""
+import csv
+import json
+import os
+import sys
+import urllib.request
+from pathlib import Path
+
+import foods
+
+HERE = Path(__file__).parent
+MAP = HERE / "usda_map.csv"
+HEADER = ["code", "name_vi", "name_en", "fdc_id", "usda_description", "note", "ok"]
+BATCH = 40
+
+PROMPT = """Ghép mỗi thực phẩm Việt Nam với MỘT mục USDA SR Legacy là cùng thực phẩm và cùng
+trạng thái chế biến: tươi/sống ↔ raw; luộc ↔ boiled/cooked; khô/sấy ↔ dried; bột ↔ flour;
+rang ↔ roasted; dầu ↔ oil. USDA có thể dùng tên khác (tên thông dụng ở Mỹ, tên vùng, tên
+khoa học) — dựa vào loài thật, không dựa vào chữ giống nhau. Chỉ chọn fdc_id có trong danh
+sách USDA bên dưới. Không có mục đúng loài và đúng trạng thái thì fdc_id = null; không đoán.
+note: một câu tiếng Việt ngắn — lý do chọn (vd "cùng loài Ipomoea aquatica"), hoặc vì sao null.
+Trả về đúng một phần tử cho mỗi mã thực phẩm."""
+
+SCHEMA = {
+    "type": "ARRAY",
+    "items": {
+        "type": "OBJECT",
+        "properties": {
+            "code": {"type": "STRING"},
+            "fdc_id": {"type": "INTEGER", "nullable": True},
+            "note": {"type": "STRING"},
+        },
+        "required": ["code", "fdc_id", "note"],
+    },
+}
+
+
+def ask(foods_batch, catalog):
+    key = os.environ["GEMINI_API_KEY"]
+    model = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash")
+    text = (PROMPT
+            + "\n\nUSDA (fdc_id<TAB>mô tả):\n" + "\n".join(f"{i}\t{d}" for i, d in catalog.items())
+            + "\n\nThực phẩm (mã<TAB>tên Việt<TAB>tên Anh của Viện):\n"
+            + "\n".join(f"{r['code']}\t{r['name_vi']}\t{r['name_en'] or ''}" for r in foods_batch))
+    body = {
+        "contents": [{"role": "user", "parts": [{"text": text}]}],
+        "generationConfig": {"temperature": 0, "responseMimeType": "application/json", "responseSchema": SCHEMA},
+    }
+    req = urllib.request.Request(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+        data=json.dumps(body).encode(), headers={"Content-Type": "application/json", "x-goog-api-key": key})
+    with urllib.request.urlopen(req, timeout=600) as r:
+        j = json.load(r)
+    parts = j["candidates"][0]["content"]["parts"]
+    return json.loads("".join(p["text"] for p in parts if not p.get("thought")))
+
+
+def main():
+    out = HERE / "out"
+    recs = [r for r in foods.load_vdd(out / "vdd") if foods.needs_gap_fill(r)]
+    catalog = foods.usda_foods(out / "usda_sr_legacy.zip")
+    old = {}
+    if MAP.exists():
+        with MAP.open(encoding="utf-8", newline="") as f:
+            old = {row["code"]: row for row in csv.DictReader(f)}
+    todo = [r for r in recs if r["code"] not in old]
+    print(f"{len(recs)} món cần lấp, {len(old)} đã có trong {MAP.name}, hỏi {len(todo)}; USDA {len(catalog)} mục")
+    for i in range(0, len(todo), BATCH):
+        batch = todo[i:i + BATCH]
+        got = {str(a["code"]): a for a in ask(batch, catalog)}
+        for r in batch:
+            a = got.get(r["code"]) or {"fdc_id": None, "note": "Gemini không trả dòng này"}
+            fdc = a.get("fdc_id")
+            if fdc is not None and fdc not in catalog:
+                fdc, a["note"] = None, f"Gemini trả fdc_id {fdc} không có trong danh sách — bỏ"
+            old[r["code"]] = {"code": r["code"], "name_vi": r["name_vi"], "name_en": r["name_en"] or "",
+                              "fdc_id": fdc or "", "usda_description": catalog.get(fdc, ""),
+                              "note": a.get("note", ""), "ok": ""}
+        print(f"  {min(i + BATCH, len(todo))}/{len(todo)}")
+    order = {r["code"]: n for n, r in enumerate(recs)}
+    with MAP.open("w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, HEADER)
+        w.writeheader()
+        w.writerows(sorted(old.values(), key=lambda row: order.get(row["code"], len(order))))
+    matched = sum(1 for row in old.values() if row["fdc_id"])
+    print(f"{MAP.name}: {len(old)} dòng, {matched} có fdc_id, {len(old) - matched} null — duyệt cột ok rồi chạy build.py")
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")  # console Windows mặc định cp1252
+    main()
+```
+
+- [ ] **Step 2: Chạy** — giữ 236 dòng có sẵn, chỉ hỏi món mới (thường là 0, không tốn gì)
+
+```bash
+export GEMINI_API_KEY="$(grep '^GEMINI_API_KEY=' ../drfamilyoi-backend-java/.env | cut -d= -f2- | tr -d '\r"')"
+python scripts/foods/draft_usda.py
+```
+Expected: `236 món cần lấp, 236 đã có trong usda_map.csv, hỏi 0; USDA 2056 mục` … `usda_map.csv: 236 dòng, 120 có fdc_id, 116 null`.
+Không in key ra màn hình.
+
+- [ ] **Step 3: DỪNG — Khoa (hoặc dược sĩ) duyệt `usda_map.csv`.** Mở bằng Excel/LibreOffice (UTF-8).
+  Với mỗi dòng có `fdc_id`: đúng loài **và** đúng trạng thái (tươi ↔ raw, luộc ↔ boiled, khô ↔ dried)
+  → ghi `y` ở cột `ok`; sai → để trống (có thể sửa `fdc_id` sang món đúng nếu biết). Dòng null bỏ qua.
+  Biết chắc phải gạch: **3022 Bột đậu tương, rang chín → Soy sauce**. Lưu lại đúng định dạng CSV UTF-8.
+
+- [ ] **Step 4: Build lại**
+
+Run: `python scripts/foods/build.py`
+Expected: `USDA lấp ô trống: <số đã duyệt> món đã duyệt, <còn lại> món có gợi ý chưa duyệt`; kali / natri /
+vitamin K tăng (duyệt hết 120 thì 452 / 460 / 223).
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add scripts/foods/draft_usda.py scripts/foods/usda_map.csv migrations/032_foods_data.sql
+git commit -m "feat(food): ghép USDA cho món thô thiếu kali/natri/vitamin K — Gemini nháp, người duyệt"
+```
+
+---
+
+### Task 4: Migration `032_foods.sql` + test PGlite
+
+**Files:** Create `migrations/032_foods.sql`, `scripts/foods/test032.mjs`
+
+- [ ] **Step 1: `scripts/foods/test032.mjs`** (test trước)
 
 ```javascript
 // Kiểm migrations/032 trên Postgres trong bộ nhớ (PGlite), không đụng Supabase.
-//   cd scripts/fct && npm install --no-save @electric-sql/pglite@0.5.8 && node test032.mjs
+//   cd scripts/foods && npm install --no-save @electric-sql/pglite@0.5.8 && node test032.mjs
 import { PGlite } from '@electric-sql/pglite';
 import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 import { unaccent } from '@electric-sql/pglite/contrib/unaccent';
@@ -629,7 +902,8 @@ import assert from 'node:assert/strict';
 const mig = f => readFileSync(new URL(`../../migrations/${f}`, import.meta.url), 'utf8');
 const db = await PGlite.create({ extensions: { pg_trgm, unaccent } });
 
-// Như Supabase: hai role, schema extensions, và mặc định cấp execute cho anon (025/032 phải tự thu lại).
+// Như Supabase: hai role, schema extensions, mặc định cấp execute cho anon (032 phải tự thu lại),
+// và f_unaccent của 025.
 await db.exec(`
   create schema if not exists extensions;
   create role anon nologin; create role authenticated nologin;
@@ -652,47 +926,54 @@ async function as(role, sql, params) {
 }
 const find = async names => (await as('authenticated', 'select public.find_foods($1::text[]) j', [names])).rows[0].j;
 
-assert.equal((await as('authenticated', 'select count(*)::int n from public.foods')).rows[0].n, 526);
+const n = (await as('authenticated', 'select count(*)::int n from public.foods')).rows[0].n;
+assert.ok(n >= 850, `foods: ${n}`);
 assert.equal((await as('authenticated', 'select count(*)::int n from public.food_tags')).rows[0].n, 11);
 
-const names = ['bưởi', 'Rau muống', 'rau muong', 'bia', 'phó mát', 'nước mắm', 'mật ong', 'xyz123', ' ', 'x'];
+const names = ['bưởi', 'Rau muống', 'rau muong', 'bia', 'phó mát', 'phô mai', 'nước mắm', 'mật ong',
+  'cà phê', 'coffee', 'nước bưởi', 'water spinach', 'xyz123', ' ', 'x'];
 const res = await find(names);
-for (const r of res) console.log(r.query.padEnd(12), r.match.padEnd(5), r.food?.name_vi ?? '', r.food ? JSON.stringify(r.food.tags) : '');
+for (const r of res) console.log(r.query.padEnd(14), r.match.padEnd(5), r.food?.name_vi ?? '', r.food ? JSON.stringify(r.food.tags) : '');
 const by = Object.fromEntries(res.map(r => [r.query, r]));
 assert.deepEqual(res.map(r => r.query), names.slice(0, -2), 'giữ thứ tự, bỏ tên rỗng / 1 ký tự');
-assert.equal(by['bưởi'].food.name_vi, 'Bưởi');
-assert.deepEqual(by['bưởi'].food.tags, ['buoi']);
-assert.equal(by['Rau muống'].food.name_vi, 'Rau muống', 'đúng khoá thắng "Rau muống khô"');
-assert.equal(by['rau muong'].food.name_vi, 'Rau muống', 'không dấu vẫn ra');
-assert.ok(by['Rau muống'].food.tags.includes('giau_vitamin_k'));
+assert.equal(by['bưởi'].food.name_vi, 'Bưởi, tươi', 'phần trước dấu phẩy thắng "Chè bưởi"');
+assert.ok(by['bưởi'].food.tags.includes('buoi'));
+assert.equal(by['Rau muống'].food.name_vi, 'Rau muống, tươi', 'tươi trước luộc / khô');
+assert.equal(by['rau muong'].food.name_vi, 'Rau muống, tươi', 'không dấu vẫn ra');
 assert.equal(by['bia'].food.name_vi, 'Bia (cồn: 4,5 g)');
 assert.ok(by['bia'].food.tags.includes('co_con'));
 assert.equal(by['phó mát'].food.name_vi, 'Phó mát');
 assert.ok(by['phó mát'].food.tags.includes('tyramin'));
+assert.equal(by['phô mai'].food.name_vi, 'Phó mát', 'alias từ aliases.csv');
 assert.ok(by['nước mắm'].food.name_vi.startsWith('Nước mắm'));
 assert.equal(by['mật ong'].food.name_vi, 'Mật ong');
+assert.equal(by['cà phê'].food.name_vi, 'Cà phê đen (pha)', 'món thêm từ USDA, alias');
+assert.ok(by['cà phê'].food.tags.includes('cafein'));
+assert.ok(by['cà phê'].food.usda_fields.includes('potassium_mg'), 'số của USDA được đánh dấu');
+assert.equal(by['coffee'].food.name_vi, 'Cà phê đen (pha)');
+assert.equal(by['nước bưởi'].food.name_vi, 'Nước ép bưởi');
+assert.ok(by['nước bưởi'].food.tags.includes('buoi'));
+assert.equal(by['water spinach'].food.name_vi, 'Rau muống, tươi', 'tên tiếng Anh của Viện');
 assert.equal(by['xyz123'].match, 'none');
 assert.equal(by['xyz123'].food, null);
 assert.deepEqual(Object.keys(by['bưởi'].food).sort(),
-  ['calcium_mg', 'code', 'fat_g', 'fiber_g', 'name_en', 'name_vi', 'potassium_mg', 'sodium_mg', 'tags', 'vitamin_k_ug']);
-
-// alias: thêm tay một tên gọi khác thì tìm theo tên đó cũng ra.
-await db.exec(`update public.foods set aliases = array['phô mai'] where code = '10009'`);
-assert.equal((await find(['phô mai']))[0].food.name_vi, 'Phó mát');
+  ['calcium_mg', 'code', 'fat_g', 'fiber_g', 'name_en', 'name_vi', 'potassium_mg', 'sodium_mg', 'tags',
+    'usda_fields', 'vitamin_k_ug']);
 
 assert.deepEqual((await as('authenticated', 'select public.find_foods(null) j')).rows[0].j, []);
 assert.deepEqual((await as('authenticated', "select public.find_foods('{}') j")).rows[0].j, []);
 for (const f of ["public.find_foods(array['bưởi'])", "public.food_key('x')"])
   await assert.rejects(as('anon', `select ${f}`), /permission denied/, f);
 await assert.rejects(as('anon', 'select count(*) from public.foods'), /permission denied/);
+await assert.rejects(as('authenticated', "update public.foods set name_vi = 'x'"), /permission denied/);
 
-console.log('032 OK');
+console.log(`032 OK (${n} món)`);
 ```
 
 - [ ] **Step 2: Chạy, thấy hỏng**
 
 ```bash
-cd scripts/fct
+cd scripts/foods
 npm install --no-save @electric-sql/pglite@0.5.8
 node test032.mjs
 ```
@@ -701,31 +982,40 @@ Expected: lỗi `ENOENT … migrations/032_foods.sql`.
 - [ ] **Step 3: `migrations/032_foods.sql`**
 
 ```sql
--- 032 · Bảng thành phần thực phẩm Việt Nam (Viện Dinh dưỡng, NXB Y học 2007) cho trợ lý AI.
+-- 032 · Thực phẩm cho trợ lý AI: thành phần dinh dưỡng + nhóm tương tác thuốc–thực phẩm.
 --
--- Hai bảng tra cứu, đọc công khai cho người đã đăng nhập (như commercial_drugs):
---   foods      526 thực phẩm, giá trị trên 100 g phần ăn được; null = bảng gốc ghi "-"
---              (chưa có số liệu), 0 = bảng gốc ghi 0. tags = nhóm tương tác thuốc–thực phẩm.
+-- VÌ SAO CẦN
+-- Trợ lý (S28) phải trả lời "uống X với sữa / bưởi / rượu được không" bằng dữ liệu tra
+-- được, và khớp tên món tiếng Việt như find_drugs khớp tên thuốc (025/026).
+--
+-- NGUỒN (bản chụp một lần, không gọi API lúc chạy)
+--   foods      853 món của Viện Dinh dưỡng Quốc gia (viendinhduong.vn, Tra cứu giá trị dinh
+--              dưỡng thực phẩm), giá trị trên 100 g phần ăn được; null = Viện chưa có số liệu.
+--              Kali / natri / vitamin K còn trống ở món thô được lấp bằng USDA SR Legacy (CC0)
+--              khi người duyệt đã đồng ý cặp ghép — usda_fields ghi cột nào là số của USDA.
+--              Vài món Viện không có (cà phê pha, trà, nước bưởi, cải bó xôi…) lấy nguyên từ USDA,
+--              mã 'US<fdc_id>'.
 --   food_tags  nghĩa của từng tag + chữ cần tìm trong phần tương tác của chuyên luận.
--- RPC find_foods(names[]) — cùng khuôn với find_drugs (025/026).
+-- RPC find_foods(names[]) — cùng khuôn với find_drugs.
 --
--- Dữ liệu nằm ở 032_foods_data.sql (sinh bởi scripts/fct/build.py). Thứ tự chạy:
--- 025 (cần f_unaccent) → 032_foods.sql → 032_foods_data.sql. Cả hai chạy lại được.
+-- HỆ QUẢ CHO CODE
+-- Dữ liệu ở 032_foods_data.sql, SINH bởi scripts/foods/build.py — sửa nguồn (usda_map.csv,
+-- usda_extra.csv, aliases.csv) rồi build lại, đừng sửa tay trong DB. Thứ tự chạy: 025 (cần
+-- f_unaccent) → 032_foods.sql → 032_foods_data.sql. Cả hai chạy lại được.
 --
--- ponytail: ngưỡng của tags là tạm (xem scripts/fct/fct.py TAGS) — dược sĩ duyệt
--- trước khi trợ lý dùng chúng để cảnh báo. Bảng gốc không có cà phê, chè dạng
--- đồ uống (chỉ có kẹo cà phê, bột ca cao) — bổ sung bằng tay ở plan nối agent.
+-- ponytail: ngưỡng của tags là tạm (scripts/foods/foods.py TAGS) — dược sĩ duyệt trước
+-- khi trợ lý dùng chúng để cảnh báo.
+
+begin;
 
 create table if not exists public.foods (
-  code         text primary key,            -- Mã số BTP 2007, vd 5042
-  stt          integer not null unique,
-  food_group   integer not null check (food_group between 1 and 14),
+  code         text primary key,            -- mã của Viện (5042, 1007014…) hoặc 'US<fdc_id>'
+  food_group   integer not null check (food_group between 1 and 15),
   name_vi      text not null,
   name_en      text,
-  aliases      text[] not null default '{}', -- tên gọi khác, thêm bằng tay ("phô mai" cho Phó mát…)
-  waste_pct    numeric,
-  water_g      numeric,
+  aliases      text[] not null default '{}',
   energy_kcal  numeric,
+  water_g      numeric,
   protein_g    numeric,
   fat_g        numeric,
   carb_g       numeric,
@@ -737,7 +1027,9 @@ create table if not exists public.foods (
   vitamin_c_mg numeric,
   vitamin_k_ug numeric,
   tags         text[] not null default '{}',
-  source       text not null default 'Bảng thành phần thực phẩm Việt Nam, Viện Dinh dưỡng, NXB Y học 2007'
+  usda_fdc_id  integer,                     -- món USDA đã dùng để lấp / lấy số
+  usda_fields  text[] not null default '{}', -- cột nào là số của USDA
+  source       text not null
 );
 
 create table if not exists public.food_tags (
@@ -756,7 +1048,7 @@ insert into public.food_tags (tag, label_vi, rule, monograph_terms) values
   ('nhieu_chat_beo', 'Nhiều chất béo',        'lipid ≥ 20 g',                                    array['chất béo', 'nhiều mỡ']),
   ('co_con',         'Có cồn',                'nhóm 14 có cồn: bia, rượu',                       array['rượu', 'ethanol', 'alcol', 'cồn']),
   ('buoi',           'Bưởi',                  'tên có ''bưởi'' / grapefruit / pomelo',           array['bưởi', 'grapefruit']),
-  ('cafein',         'Có cafein',             'cà phê, chè, ca cao, sô-cô-la',                   array['cafein', 'caffein', 'cà phê']),
+  ('cafein',         'Có cafein',             'cà phê, trà, ca cao, sô-cô-la',                   array['cafein', 'caffein', 'cà phê']),
   ('tyramin',        'Lên men / ủ (tyramin)', 'mắm, dưa muối, cà muối, phomat, tương, xì dầu, xúc xích, lạp xường', array['tyramin']),
   ('dau_nanh',       'Đậu nành',              'đậu tương, đậu phụ, sữa đậu nành, tào phớ',       array['đậu nành', 'đậu tương'])
 on conflict (tag) do update set label_vi = excluded.label_vi, rule = excluded.rule,
@@ -777,13 +1069,12 @@ language sql immutable parallel safe strict
 set search_path = ''
 as $$ select btrim(regexp_replace(public.f_unaccent(lower($1)), '\([^()]*\)?', '', 'g')) $$;
 
-create index if not exists foods_name_trgm on public.foods
-  using gin (public.food_key(name_vi) extensions.gin_trgm_ops);
-
 -- names → [{query, match: 'food' | 'none', food}], giữ thứ tự, bỏ tên rỗng / 1 ký tự.
--- Khớp đúng khoá (tên hoặc alias) trước; không có thì tên chứa trọn cụm từ hỏi
--- (word_similarity ≥ 0.6), ưu tiên tên ngắn — "bưởi" ra "Bưởi", "rau muống" ra
--- "Rau muống" chứ không ra "Rau muống khô".
+-- Thứ tự ưu tiên: đúng khoá cả tên hoặc alias; đúng phần trước dấu phẩy ("bưởi" =
+-- "Bưởi, tươi", không phải "Chè bưởi"); món tươi/sống trước món luộc/khô ("Rau muống,
+-- tươi"); rồi tên chứa trọn cụm từ hỏi (word_similarity ≥ 0.6) — cả tên tiếng Anh, để
+-- trợ lý hỏi lại bằng tiếng Anh khi tên Việt không ra; tên ngắn trước.
+-- ponytail: không index — ~860 dòng, quét tuần tự đủ nhanh.
 create or replace function public.find_foods(names text[])
 returns jsonb
 language sql stable
@@ -801,18 +1092,23 @@ as $$
              else jsonb_build_object('query', q.query, 'match', 'food', 'food', jsonb_build_object(
                'code', f.code, 'name_vi', f.name_vi, 'name_en', f.name_en, 'tags', f.tags,
                'potassium_mg', f.potassium_mg, 'sodium_mg', f.sodium_mg, 'calcium_mg', f.calcium_mg,
-               'vitamin_k_ug', f.vitamin_k_ug, 'fat_g', f.fat_g, 'fiber_g', f.fiber_g))
+               'vitamin_k_ug', f.vitamin_k_ug, 'fat_g', f.fat_g, 'fiber_g', f.fiber_g,
+               'usda_fields', f.usda_fields))
            end order by q.ord), '[]'::jsonb)
     from q
     left join lateral (
       select fo.*
         from foods fo
-       where food_key(fo.name_vi) = q.k
-          or q.k = any (select food_key(a) from unnest(fo.aliases) a)
-          or word_similarity(q.k, food_key(fo.name_vi)) >= 0.6
-       order by (food_key(fo.name_vi) = q.k or q.k = any (select food_key(a) from unnest(fo.aliases) a)) desc,
-                word_similarity(q.k, food_key(fo.name_vi)) desc,
-                length(fo.name_vi), fo.stt
+       cross join lateral (
+         select food_key(fo.name_vi) = q.k
+                  or q.k = any (select food_key(a) from unnest(fo.aliases) a) as exact,
+                food_key(split_part(fo.name_vi, ',', 1)) = q.k as head,
+                greatest(word_similarity(q.k, food_key(fo.name_vi)),
+                         word_similarity(q.k, food_key(coalesce(fo.name_en, '')))) as sim
+       ) s
+       where s.exact or s.head or s.sim >= 0.6
+       order by s.exact desc, s.head desc, (fo.name_vi ~* ',\s*(tươi|sống)') desc, s.sim desc,
+                length(fo.name_vi), fo.code
        limit 1
     ) f on true
 $$;
@@ -822,47 +1118,57 @@ grant  execute on function public.find_foods(text[]) to authenticated;
 revoke execute on function public.food_key(text) from public, anon;
 grant  execute on function public.food_key(text) to authenticated;
 
--- Kiểm tra (sau khi chạy 032_foods_data.sql):
---   select count(*) from public.foods;                                   -- 526
---   select public.find_foods(array['bưởi', 'rau muống', 'bia', 'xyz']);  -- Bưởi, Rau muống, Bia (cồn: 4,5 g), none
+commit;
+
+-- KIỂM TRA (sau khi chạy 032_foods_data.sql):
+--   select count(*) from public.foods;                                          -- 859
+--   select public.find_foods(array['bưởi', 'rau muống', 'bia', 'cà phê', 'xyz']);
+--     -- Bưởi, tươi · Rau muống, tươi · Bia (cồn: 4,5 g) · Cà phê đen (pha) · none
 --   select tag, count(*) from public.foods, unnest(tags) tag group by 1 order by 2 desc;
+--   select count(*) filter (where usda_fields <> '{}') from public.foods;      -- số món có số USDA
 ```
 
-- [ ] **Step 4: Chạy lại** (vẫn trong `scripts/fct`)
+- [ ] **Step 4: Chạy lại** (vẫn trong `scripts/foods`)
 
 Run: `node test032.mjs`
-Expected:
+Expected (dòng `tags` có thể thêm nhãn nếu đã duyệt USDA):
 ```
-bưởi         food  Bưởi ["buoi"]
-Rau muống    food  Rau muống ["giau_kali","giau_vitamin_k"]
-rau muong    food  Rau muống ["giau_kali","giau_vitamin_k"]
-bia          food  Bia (cồn: 4,5 g) ["co_con"]
-phó mát      food  Phó mát ["giau_calci","giau_natri","nhieu_chat_beo","tyramin"]
-nước mắm     food  Nước mắm cá ["giau_natri","tyramin"]
-mật ong      food  Mật ong []
-xyz123       none
-032 OK
+bưởi           food  Bưởi, tươi ["buoi"]
+Rau muống      food  Rau muống, tươi ["giau_kali","giau_vitamin_k"]
+rau muong      food  Rau muống, tươi ["giau_kali","giau_vitamin_k"]
+bia            food  Bia (cồn: 4,5 g) ["co_con"]
+phó mát        food  Phó mát ["giau_calci","giau_natri","nhieu_chat_beo","tyramin"]
+phô mai        food  Phó mát ["giau_calci","giau_natri","nhieu_chat_beo","tyramin"]
+nước mắm       food  Nước mắm cá ["giau_natri","tyramin"]
+mật ong        food  Mật ong []
+cà phê         food  Cà phê đen (pha) ["cafein"]
+coffee         food  Cà phê đen (pha) ["cafein"]
+nước bưởi      food  Nước ép bưởi ["buoi"]
+water spinach  food  Rau muống, tươi ["giau_kali","giau_vitamin_k"]
+xyz123         none
+032 OK (859 món)
 ```
 
-- [ ] **Step 5: Commit** (`node_modules/` đã ignore)
+- [ ] **Step 5: Commit**
 
 ```bash
 cd ../..
-git add migrations/032_foods.sql scripts/fct/test032.mjs
-git commit -m "feat(db): 032 — bảng foods, food_tags, find_foods() cho trợ lý AI"
+git add migrations/032_foods.sql scripts/foods/test032.mjs
+git commit -m "feat(db): 032 — foods, food_tags, find_foods() cho trợ lý AI"
 ```
 
 ---
 
-### Task 4: Tài liệu, đẩy lên
+### Task 5: Tài liệu, đẩy lên
 
-**Files:** Modify `CLAUDE.md` (bảng Migration)
+**Files:** Modify `CLAUDE.md`
 
-- [ ] **Step 1: CLAUDE.md** — ngay sau dòng bắt đầu bằng `| 031 |`, thêm:
+- [ ] **Step 1: CLAUDE.md** — trong bảng Migration, ngay **sau** dòng bắt đầu bằng `| 031 |` (trước `| 033 |` nếu đã có), thêm:
 
 ```
-| 032 | **Chưa chạy.** Bảng thành phần thực phẩm VN 2007 cho trợ lý AI: `foods` (526 món, giá trị /100 g phần ăn được, `tags` = nhóm tương tác thuốc–thực phẩm), `food_tags`, RPC `find_foods(names[])` (security invoker, chỉ `authenticated`). Chạy `032_foods.sql` rồi `032_foods_data.sql`, sau 025 (cần `f_unaccent`). File data **sinh bởi `scripts/fct/build.py`** — đừng sửa tay. Ngưỡng tag là tạm, chờ dược sĩ duyệt |
+| 032 | **Chưa chạy.** Thực phẩm cho trợ lý AI: `foods` (853 món chụp từ API tra cứu của Viện Dinh dưỡng + món USDA, giá trị /100 g, `tags` = nhóm tương tác thuốc–thực phẩm, `usda_fields` = cột lấy từ USDA SR Legacy), `food_tags`, RPC `find_foods(names[])` (khớp tên Việt, alias, tên Anh; chỉ `authenticated`). Chạy `032_foods.sql` rồi `032_foods_data.sql`, sau 025 (cần `f_unaccent`). File data **sinh bởi `scripts/foods/build.py`** — sửa CSV nguồn rồi build lại, đừng sửa tay. Ngưỡng tag là tạm, chờ dược sĩ duyệt |
 ```
+Nếu dòng `| 033 |` có câu "032 để dành cho bảng thực phẩm (`feat/vn-food-data`)" thì xoá câu đó.
 
 - [ ] **Step 2: Commit**
 
@@ -875,23 +1181,28 @@ git commit -m "docs: 032 trong bảng migration"
 
 ```bash
 git push -u mobile feat/vn-food-data
-gh pr create --repo drfamilyoi/drfamilyoi-mobile --base dev --head feat/vn-food-data --title "feat(food): Bảng thành phần thực phẩm VN 2007 → foods + find_foods (032)" --body "Đọc PDF của FAO bằng PyMuPDF — tên từ mục lục TCVN3, số liệu theo toạ độ, không OCR/AI. 526 món, tags nhóm tương tác thuốc–thực phẩm (ngưỡng tạm, chờ dược sĩ duyệt). Test: unittest 16 OK, PGlite 032 OK. Plan: docs/superpowers/plans/2026-10-02-vn-food-data.md. Chưa chạy trên Supabase.
+gh pr create --repo drfamilyoi/drfamilyoi-mobile --base dev --head feat/vn-food-data --title "feat(food): bảng foods + find_foods (032) — Viện Dinh dưỡng, lấp ô trống bằng USDA" --body "Chụp một lần API tra cứu thực phẩm của Viện Dinh dưỡng (853 món); kali/natri/vitamin K còn trống ở món thô lấp bằng USDA SR Legacy (CC0) theo usda_map.csv — Gemini nháp, người duyệt; cà phê pha, trà, nước bưởi, cải bó xôi lấy từ USDA. find_foods khớp tên Việt, alias, tên Anh. Test: unittest 15 OK, PGlite 032 OK. Plan: docs/superpowers/plans/2026-10-02-vn-food-data.md. Chưa chạy trên Supabase.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)"
 ```
 
 ---
 
-### Task 5: Chạy trên Supabase (người có quyền SQL editor)
+### Task 6: Chạy trên Supabase (người có quyền SQL editor)
 
-- [ ] **Step 1:** SQL editor → dán và chạy **`migrations/032_foods.sql`**, rồi **`migrations/032_foods_data.sql`** (≈80 KB, một câu insert).
-- [ ] **Step 2:** Chạy 3 câu kiểm tra ở cuối `032_foods.sql`. Expected: `526`; `find_foods` ra Bưởi / Rau muống / Bia (cồn: 4,5 g) / `none`; bảng đếm tag như ở Task 2 Step 3.
-- [ ] **Step 3:** Đổi dòng 032 trong CLAUDE.md thành `**Đã chạy <ngày>.**`, commit.
+- [ ] **Step 1:** SQL editor → chạy **`migrations/032_foods.sql`**, rồi **`migrations/032_foods_data.sql`** (~250 KB, một câu insert; quá dài để dán thì chạy bằng `psql` với connection string của project).
+- [ ] **Step 2:** Chạy các câu kiểm tra ở cuối `032_foods.sql`. Expected: `859`; `find_foods` ra Bưởi, tươi · Rau muống, tươi · Bia (cồn: 4,5 g) · Cà phê đen (pha) · none.
+- [ ] **Step 3:** Đổi dòng 032 trong CLAUDE.md thành `**Đã chạy <ngày>.**`, commit, push.
 
 ---
 
 ## Sau plan này (không làm ở đây)
 
-1. **Nối agent:** tool `find_foods` trong `AgentLoop` (BE), lưới cảnh báo thực phẩm trong `Verifier` — tag của món đã tra mà `food_tags.monograph_terms` có trong phần tương tác của chuyên luận đã tra → CAUTION + dòng ⚠ cố định; bổ sung tay cà phê, chè, nước bưởi, aliases ("phô mai"…); ca eval.
+1. **Nối agent:** tool `find_foods` trong `AgentLoop` (BE); dòng system prompt "tên Việt không ra thì hỏi
+   lại `find_foods` bằng tên tiếng Anh"; lưới cảnh báo thực phẩm trong `Verifier` (tag của món đã tra mà
+   `food_tags.monograph_terms` có trong phần tương tác của chuyên luận đã tra → CAUTION + dòng ⚠ cố định);
+   thêm alias; ca eval (bưởi + simvastatin, rau muống + warfarin, cà phê + theophylin…). Câu trả lời dùng
+   số có trong `usda_fields` thì nói rõ là số tham khảo của USDA.
 2. **Dược sĩ duyệt** ngưỡng tag + danh sách món tyramin.
-3. **DDID** (thảo dược, CC BY 4.0 theo bài báo) — server `bddg.hznu.edu.cn` ngày 02/10 từ chối kết nối; tải CSV bằng trình duyệt, xác nhận license trong file.
+3. **Món ăn** (API `/api/fe/tool/getPageFoodData`, 1.250 món): tên món ("phở bò", "bún chả") → natri.
+4. **DDID** (thảo dược, CC BY 4.0) — server từ chối kết nối ngày 02/10; tải CSV bằng trình duyệt, xác nhận license.
