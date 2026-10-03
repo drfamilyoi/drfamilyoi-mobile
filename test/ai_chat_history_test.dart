@@ -419,6 +419,39 @@ void main() {
       expect(find.text('Tiêu đề a'), findsOneWidget);
     });
 
+    testWidgets('S50 xoá xong không tải lại (không nháy vòng quay)', (t) async {
+      store.sessionList = three();
+      await pumpApp(t, S50(chat: make()));
+      store.listGate = Completer<void>(); // tải lại sẽ treo ở vòng quay
+      await t.drag(find.byKey(const Key('s50-b')), const Offset(-500, 0));
+      await settle(t);
+      await t.tap(find.text('Xoá'));
+      await settle(t);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('Tiêu đề a'), findsOneWidget);
+      expect(find.text('Tiêu đề b'), findsNothing);
+    });
+
+    testWidgets('+ Mới vẫn bấm được khi hội thoại dài đã cuộn xuống cuối', (t) async {
+      store.sessionList = [_s('n')];
+      store.msgs['n'] = [
+        for (var i = 0; i < 15; i++) ...[
+          AiTurn.user('hỏi $i'),
+          AiTurn.assistant(AiReply(reply: 'trả lời $i\n' * 4)),
+        ],
+      ];
+      final c = make();
+      t.view.physicalSize = const Size(1200, 2000);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(MaterialApp(home: S28(chat: c)));
+      await settle(t);
+      expect(find.text('hỏi 0').hitTestable(), findsNothing, reason: 'đã cuộn xuống cuối');
+      await t.tap(find.byKey(const Key('s28-new')));
+      await settle(t);
+      expect(c.turns, isEmpty);
+      expect(c.sessionId, isNull);
+    });
+
     testWidgets('S50 Xoá toàn bộ lịch sử + xác nhận làm trống list', (t) async {
       store.sessionList = three();
       await pumpApp(t, S50(chat: make()));
