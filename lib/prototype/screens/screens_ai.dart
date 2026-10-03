@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/ai/ai_chat_api.dart';
 import '../../features/ai/ai_chat_controller.dart';
+import '../../features/ai/voice_input.dart';
 import '../design.dart';
 
 /// `**đậm**` và gạch đầu dòng `- ` / `* ` của Gemini thành TextSpan. Không phải
@@ -22,9 +23,10 @@ const _amber = Color(0xFFB7791F);
 
 // 28 · Trợ lý AI · chat. Tab: Trợ lý. Nối POST /ai/chat (DFOI-45).
 class S28 extends StatefulWidget {
-  /// Chỉ test truyền vào; app dùng [aiChat].
+  /// Chỉ test truyền vào; app dùng [aiChat] và [voiceInput].
   final AiChatController? chat;
-  const S28({super.key, this.chat});
+  final VoiceInput? voice;
+  const S28({super.key, this.chat, this.voice});
   @override
   State<S28> createState() => _S28State();
 }
@@ -33,6 +35,13 @@ class _S28State extends State<S28> {
   final _input = TextEditingController();
   final _scroll = ScrollController();
   AiChatController get _chat => widget.chat ?? aiChat;
+  VoiceInput get _voice => widget.voice ?? voiceInput;
+
+  bool _listening = false;
+  String? _micError;
+
+  /// Chữ đã có trong ô trước khi bấm mic — giọng nói nối tiếp vào sau.
+  String _before = '';
 
   @override
   void initState() {
@@ -42,10 +51,40 @@ class _S28State extends State<S28> {
 
   @override
   void dispose() {
+    if (_listening) _voice.stop();
     _chat.removeListener(_toEnd);
     _input.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  Future<void> _toggleMic() async {
+    if (_listening) {
+      await _voice.stop();
+      if (mounted) setState(() => _listening = false);
+      return;
+    }
+    if (_chat.sending) return;
+    _before = _input.text.trim();
+    setState(() {
+      _listening = true;
+      _micError = null;
+    });
+    final ok = await _voice.start(
+      onWords: (words) {
+        _input.text = _before.isEmpty ? words : '$_before $words';
+        _input.selection = TextSelection.collapsed(offset: _input.text.length);
+      },
+      onDone: () {
+        if (mounted) setState(() => _listening = false);
+      },
+    );
+    if (!ok && mounted) {
+      setState(() {
+        _listening = false;
+        _micError = 'Không dùng được micro. Hãy cho phép DrFamilyOi dùng micro trong Cài đặt của máy.';
+      });
+    }
   }
 
   void _toEnd() => WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -57,6 +96,10 @@ class _S28State extends State<S28> {
 
   void _send() {
     if (_chat.sending || _input.text.trim().isEmpty) return;
+    if (_listening) {
+      _voice.stop();
+      setState(() => _listening = false);
+    }
     _chat.send(_input.text);
     _input.clear();
   }
@@ -263,18 +306,29 @@ class _S28State extends State<S28> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  // ponytail: giọng nói (AC2) chưa nối, vẫn mở prototype S29.
+                  // Giọng nói (AC2): bấm để nghe, bấm lại để dừng. S29 vẫn là prototype.
                   GestureDetector(
-                    onTap: () => go(context, 's29'),
+                    key: const Key('s28-mic'),
+                    onTap: _toggleMic,
                     child: Container(
                       width: 42,
                       height: 42,
-                      decoration: BoxDecoration(border: Border.all(color: T.green), shape: BoxShape.circle),
-                      child: PhosphorIcon(PhosphorIconsDuotone.microphone, size: 20, color: T.green),
+                      decoration: BoxDecoration(
+                        color: _listening ? T.green : null,
+                        border: Border.all(color: T.green),
+                        shape: BoxShape.circle,
+                      ),
+                      child: PhosphorIcon(_listening ? PhosphorIconsDuotone.stop : PhosphorIconsDuotone.microphone,
+                          size: 20, color: _listening ? T.ground : T.green),
                     ),
                   ),
                 ]),
               ),
+              if (_listening || _micError != null) ...[
+                const SizedBox(height: 8),
+                Text(_listening ? 'Đang nghe… nói xong bấm lại nút mic.' : _micError!,
+                    style: serif(12.5, color: _listening ? T.green : T.red, height: 1.4)),
+              ],
               const SizedBox(height: 8),
               Text('Trợ lý không thay thế dược sĩ hay bác sĩ.', style: serif(11.5, color: T.n600)),
             ]),

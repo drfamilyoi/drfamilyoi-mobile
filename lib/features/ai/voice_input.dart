@@ -1,0 +1,44 @@
+// Nhận giọng nói tiếng Việt cho S28 (DFOI-45 AC2). Chữ nhận được đổ vào ô
+// nhập; người dùng xem lại rồi tự bấm gửi — không tự gửi.
+import 'package:speech_to_text/speech_to_text.dart';
+
+class VoiceInput {
+  final SpeechToText _stt = SpeechToText();
+
+  /// SpeechToText là singleton và chỉ nhận listener ở lần initialize đầu
+  /// tiên, nên callback đi qua field này thay vì closure của từng lần gọi.
+  void Function()? _onDone;
+
+  /// false khi máy không có dịch vụ nhận giọng nói hoặc người dùng từ chối
+  /// quyền micro. [onDone] chạy khi ngừng nghe vì bất kỳ lý do gì.
+  Future<bool> start({
+    required void Function(String words) onWords,
+    required void Function() onDone,
+  }) async {
+    _onDone = onDone;
+    final ok = await _stt.initialize(
+      onStatus: (s) {
+        if (s == SpeechToText.doneStatus || s == SpeechToText.notListeningStatus) _onDone?.call();
+      },
+      onError: (_) => _onDone?.call(),
+    );
+    if (!ok) return false;
+    await _stt.listen(
+      onResult: (r) => onWords(r.recognizedWords),
+      listenOptions: SpeechListenOptions(
+        localeId: 'vi_VN',
+        listenMode: ListenMode.dictation,
+        partialResults: true,
+        cancelOnError: true,
+        pauseFor: const Duration(seconds: 3),
+        listenFor: const Duration(seconds: 60),
+      ),
+    );
+    return true;
+  }
+
+  Future<void> stop() => _stt.stop();
+}
+
+/// Một bộ nhận giọng nói cho cả app (SpeechToText bên dưới cũng là singleton).
+final voiceInput = VoiceInput();
