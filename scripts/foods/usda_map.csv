@@ -1,166 +1,166 @@
 code,name_vi,name_en,fdc_id,usda_description,note,ok
 2001,"Củ ấu, tươi","Water caltrop, buffalo nut, root, raw",,,USDA không có củ ấu (Trapa natans),
-2003,"Củ dong, tươi","Arrow root, raw",168490,"Arrowroot, raw","Cùng loài Maranta arundinacea, dạng tươi sống",
+2003,"Củ dong, tươi","Arrow root, raw",168490,"Arrowroot, raw","Cùng loài Maranta arundinacea, dạng tươi sống",y
 2003002,Củ dong luộc,"Arrow root, boiled",,,USDA không có củ dong luộc,
 2005,"Củ sắn dây, tươi","Kudzu root, Japanese arrowroot",,,USDA không có củ sắn dây (Pueraria montana var. lobata),
 2005002,"Củ sắn dây, luộc","Kudzu root (Japanese arrowroot), boiled",,,USDA không có củ sắn dây luộc,
 2006,"Củ súng, bóc vỏ, khô","Tropical water lilies root, peeled, dried",,,USDA không có củ súng (Nymphaea spp.),
 2007,"Củ từ, tươi","Lesser Yam, raw",,,USDA không có củ từ (Dioscorea esculenta),
 2007002,Củ từ luộc,"Lesser Yam, boiled",,,USDA không có củ từ luộc (Dioscorea esculenta),
-2009,"Khoai lang nghệ, tươi","Sweet potato, yellow, raw",168482,"Sweet potato, raw, unprepared (Includes foods for USDA's Food Distribution Program)","Cùng loài Ipomoea batatas, dạng tươi sống",
-2010,"Khoai môn, tươi","Taro, Indian taro, raw",169308,"Taro, raw","Cùng loài Colocasia esculenta, dạng tươi sống",
+2009,"Khoai lang nghệ, tươi","Sweet potato, yellow, raw",168482,"Sweet potato, raw, unprepared (Includes foods for USDA's Food Distribution Program)","Cùng loài Ipomoea batatas, dạng tươi sống",y
+2010,"Khoai môn, tươi","Taro, Indian taro, raw",169308,"Taro, raw","Cùng loài Colocasia esculenta, dạng tươi sống",y
 2011,"Khoai nước, tươi","Water taro, raw",,,USDA không có khoai nước tươi (Colocasia esculenta var. aquatilis),
 2012,"Khoai riềng, tươi","Edible canna, raw",,,USDA không có khoai riềng (Canna edulis),
 2012002,Khoai riềng luộc,"Edible canna, boiled",,,USDA không có khoai riềng luộc,
 2015,"Miến dong, khô","Vermicelli from arrow root, raw",,,USDA không có miến dong,
-2016,Bột dong lọc,Arrow root flour,170684,Arrowroot flour,Cùng loại bột củ dong (Maranta arundinacea),
+2016,Bột dong lọc,Arrow root flour,170684,Arrowroot flour,Cùng loại bột củ dong (Maranta arundinacea),y
 2017,Bột khoai lang,Sweet potato flour,,,USDA không có bột khoai lang (sweet potato flour),
 2018,Bột khoai riềng (bột đao),Edible canna flour,,,USDA không có bột khoai riềng (Canna edulis flour),
-2019,Bột khoai tây (lọc),White potato flour,168446,Potato flour,"Cùng loài Solanum tuberosum, dạng bột (potato flour)",
+2019,Bột khoai tây (lọc),White potato flour,168446,Potato flour,"Cùng loài Solanum tuberosum, dạng bột (potato flour)",y
 2020,Bột sắn,Cassava flour,,,USDA không có bột sắn (cassava flour),
 2021,Bột sắn dây,Kudzu root flour,,,USDA không có bột sắn dây (kudzu flour),
 2024,"Khoai tây lát, chiên","Potato crisp, fried",,,USDA không có khoai tây lát chiên giòn (potato chips/crisps),
 2025,"Sắn, củ, khô","Cassava, dried",,,USDA không có sắn củ khô (dried cassava),
-2026,Trân châu sắn,Tapioca,169717,"Tapioca, pearl, dry","Cùng dạng hạt trân châu làm từ tinh bột sắn khô (tapioca pearl, dry)",
+2026,Trân châu sắn,Tapioca,169717,"Tapioca, pearl, dry","Cùng dạng hạt trân châu làm từ tinh bột sắn khô (tapioca pearl, dry)",y
 2026002,Trân châu sắn luộc,"Tapioca, boiled",,,USDA không có trân châu sắn luộc (cooked tapioca pearl),
 3002,"Cùi dừa non, tươi","Coconut meat, immature, raw",,,USDA không có cùi dừa non (immature coconut meat),
-3003,"Đậu cô ve, hạt, khô","Common bean, seed, dried",173738,"Beans, french, mature seeds, raw","Cùng loài Phaseolus vulgaris (đậu cô ve/French bean, hạt khô)",
-3004,"Đậu đen, hạt, khô","Black bean, seed, dried",173734,"Beans, black, mature seeds, raw","Cùng loài Phaseolus vulgaris (đậu đen, hạt khô)",
-3005,"Đậu đũa, hạt, khô","Yardlong bean, seed, dried",174281,"Yardlong beans, mature seeds, raw","Cùng loài Vigna unguiculata subsp. sesquipedalis (đậu đũa, hạt khô)",
-3008,"Đậu trắng (đậu tây), hạt, khô","Kidney bean, white bean, seed, dried",175202,"Beans, white, mature seeds, raw","Cùng loài Phaseolus vulgaris (đậu trắng, hạt khô)",
+3003,"Đậu cô ve, hạt, khô","Common bean, seed, dried",173738,"Beans, french, mature seeds, raw","Cùng loài Phaseolus vulgaris (đậu cô ve/French bean, hạt khô)",y
+3004,"Đậu đen, hạt, khô","Black bean, seed, dried",173734,"Beans, black, mature seeds, raw","Cùng loài Phaseolus vulgaris (đậu đen, hạt khô)",y
+3005,"Đậu đũa, hạt, khô","Yardlong bean, seed, dried",174281,"Yardlong beans, mature seeds, raw","Cùng loài Vigna unguiculata subsp. sesquipedalis (đậu đũa, hạt khô)",y
+3008,"Đậu trắng (đậu tây), hạt, khô","Kidney bean, white bean, seed, dried",175202,"Beans, white, mature seeds, raw","Cùng loài Phaseolus vulgaris (đậu trắng, hạt khô)",y
 3009,"Đậu trứng cuốc, hạt, khô",,,,Không xác định chính xác giống/loài tương ứng trong USDA; không đoán,
-3011,"Hạt dẻ to, khô","Chestnut, dried",170165,"Nuts, chestnuts, chinese, dried","Cùng loài Castanea mollissima (hạt dẻ to/Chinese chestnut), sấy khô",
-3012,"Hạt dẻ to, tươi","Chestnut, fresh",170164,"Nuts, chestnuts, chinese, raw","Cùng loài Castanea mollissima (hạt dẻ to/Chinese chestnut), tươi sống",
+3011,"Hạt dẻ to, khô","Chestnut, dried",170165,"Nuts, chestnuts, chinese, dried","Cùng loài Castanea mollissima (hạt dẻ to/Chinese chestnut), sấy khô",y
+3012,"Hạt dẻ to, tươi","Chestnut, fresh",170164,"Nuts, chestnuts, chinese, raw","Cùng loài Castanea mollissima (hạt dẻ to/Chinese chestnut), tươi sống",y
 3013,"Hạt dẻ, khô","Chestnut, small, dried",,,USDA không có hạt dẻ nhỏ (Castanopsis spp.),
 3014,"Hạt đen, khô",,,,Không xác định loài của hạt đen; không đoán,
 3016,"Hạt mít, tươi","Jack fruit, seed, raw",,,USDA không có hạt mít (jackfruit seed),
-3017,"Lạc hạt, khô","Peanut, dried",172430,"Peanuts, all types, raw","Cùng loài Arachis hypogaea, hạt sống/khô",
-3017011,Lạc rang dầu,,175258,"Peanuts, all types, oil-roasted, without salt","Cùng loài Arachis hypogaea, rang dầu không muối",
+3017,"Lạc hạt, khô","Peanut, dried",172430,"Peanuts, all types, raw","Cùng loài Arachis hypogaea, hạt sống/khô",y
+3017011,Lạc rang dầu,,175258,"Peanuts, all types, oil-roasted, without salt","Cùng loài Arachis hypogaea, rang dầu không muối",y
 3018,"Quả cọ, tươi","Palm fruit, fresh",,,USDA không có quả cọ tươi,
 3019,"Quả đại hái, tươi","Hodgsonia fruit, raw",,,USDA không có quả đại hái (Hodgsonia macrocarpa),
-3020,"Vừng (đen, trắng), hạt, khô","Sesame seeds, dried, black or white",170150,"Seeds, sesame seeds, whole, dried","Cùng loài Sesamum indicum, hạt khô",
-3020011,Vừng rang,Sesame seed (stirred),170151,"Seeds, sesame seeds, whole, roasted and toasted","cùng loài Sesamum indicum, hạt vừng nguyên hạt rang",
-3022,"Bột đậu tương, rang chín","Soybeans, roasted, flour",172474,"Soy sauce, reduced sodium, made from hydrolyzed vegetable protein","cùng loài Glycine max, bột đậu nành rang chín",
+3020,"Vừng (đen, trắng), hạt, khô","Sesame seeds, dried, black or white",170150,"Seeds, sesame seeds, whole, dried","Cùng loài Sesamum indicum, hạt khô",y
+3020011,Vừng rang,Sesame seed (stirred),170151,"Seeds, sesame seeds, whole, roasted and toasted","cùng loài Sesamum indicum, hạt vừng nguyên hạt rang",y
+3022,"Bột đậu tương, rang chín","Soybeans, roasted, flour",174274,"Soy flour, full-fat, roasted",Sửa tay 03/10: Gemini chọn nhầm nước tương (Soy sauce); đúng là bột đậu nành nguyên béo rang.,y
 3024,Bột lạc,Peanut flour,,,"USDA chỉ có bột lạc đã khử chất béo (defatted/low-fat), không có bột lạc thông thường",
-3025,"Đậu phụ, sống","Tofu, raw",172476,"Tofu, raw, regular, prepared with calcium sulfate","cùng loài Glycine max, đậu phụ sống dạng thông thường",
+3025,"Đậu phụ, sống","Tofu, raw",172476,"Tofu, raw, regular, prepared with calcium sulfate","cùng loài Glycine max, đậu phụ sống dạng thông thường",y
 3025002,Đậu phụ luộc,"Tofu, boiled",,,USDA không có mục đậu phụ luộc,
 3026,"Đậu phụ chúc, sống","Tofu skin, yuba, bean curd skin, bean curd sheet, raw",,,USDA không có váng đậu (tàu hũ ky) tươi sống,
 3027,"Đậu phụ, nướng","Tofu, grilled",,,USDA không có đậu phụ nướng,
-3028,"Hạt bí đỏ, rang","Pumpkin seeds, fried",170188,"Seeds, pumpkin and squash seeds, whole, roasted, without salt","cùng chi Cucurbita, hạt bí đỏ nguyên hạt rang không muối",
+3028,"Hạt bí đỏ, rang","Pumpkin seeds, fried",170188,"Seeds, pumpkin and squash seeds, whole, roasted, without salt","cùng chi Cucurbita, hạt bí đỏ nguyên hạt rang không muối",y
 3029,"Hạt dưa hấu, rang","Water melon seeds, fried",,,"USDA chỉ có hạt dưa hấu sấy khô, không có hạt dưa hấu rang",
-3030,"Hạt điều khô, chiên dầu","Cashew nut, roasted with oil",170572,"Nuts, cashew nuts, oil roasted, without salt added","cùng loài Anacardium occidentale, hạt điều rang/chiên dầu không muối",
+3030,"Hạt điều khô, chiên dầu","Cashew nut, roasted with oil",170572,"Nuts, cashew nuts, oil roasted, without salt added","cùng loài Anacardium occidentale, hạt điều rang/chiên dầu không muối",y
 3031,Sữa bột đậu nành,"Milk powder, soy flour and sugar",,,USDA không có sản phẩm sữa bột đậu nành,
 3033,Tào phớ,Soybean curd in light syrup,,,USDA không có tào phớ,
-3036002,Đậu ngự luộc,"Bean, lima bean, boiled",174253,"Lima beans, large, mature seeds, cooked, boiled, without salt","cùng loài Phaseolus lunatus, hạt đậu ngự khô luộc chín không muối",
-3037002,Đậu ván luộc,"Bean, lablab bean, boiled",175211,"Hyacinth beans, mature seeds, cooked, boiled, without salt","cùng loài Lablab purpureus, hạt đậu ván già luộc chín không muối",
+3036002,Đậu ngự luộc,"Bean, lima bean, boiled",174253,"Lima beans, large, mature seeds, cooked, boiled, without salt","cùng loài Phaseolus lunatus, hạt đậu ngự khô luộc chín không muối",y
+3037002,Đậu ván luộc,"Bean, lablab bean, boiled",175211,"Hyacinth beans, mature seeds, cooked, boiled, without salt","cùng loài Lablab purpureus, hạt đậu ván già luộc chín không muối",y
 3038,Đậu phụ non Tứ Xuyên,,,,USDA không có đậu phụ non Tứ Xuyên,
 3039002,Hạt sen tươi luộc,"Lotus seed, fresh, boiled",,,USDA không có hạt sen tươi luộc chín,
-3041011,Hạt hướng dương rang,"Sunflower seeds, stirred",170563,"Seeds, sunflower seed kernels, dry roasted, without salt","cùng loài Helianthus annuus, nhân hạt hướng dương rang không muối",
-3042011,Hạt hạnh nhân rang,"Almonds dried, stirred",170158,"Nuts, almonds, dry roasted, without salt added","cùng loài Prunus dulcis, hạt hạnh nhân rang không muối",
-3044011,Hạt macca rang,"Macadamia nut dried, stirred",170179,"Nuts, macadamia nuts, dry roasted, without salt added","cùng loài Macadamia integrifolia, hạt macca rang không muối",
-3046011,Hạt dẻ cười rang,"Pistachio dried, stirred",170185,"Nuts, pistachio nuts, dry roasted, without salt added","cùng loài Pistacia vera, hạt dẻ cười rang không muối",
-4001,"Quả bầu, tươi","Calabash, Bottle gourd, raw",169232,"Gourd, white-flowered (calabash), raw","cùng loài Lagenaria siceraria, quả bầu tươi sống",
-4001002,"Bầu, luộc","Calabash (Bottle gourd), boiled",169233,"Gourd, white-flowered (calabash), cooked, boiled, drained, without salt","cùng loài Lagenaria siceraria, quả bầu luộc không muối",
-4002,"Quả bí đao (bí xanh), tươi","Asgourd, winter melon, raw",170069,"Waxgourd, (chinese preserving melon), raw","cùng loài Benincasa hispida, quả bí đao tươi sống",
-4002002,"Bí đao (bí xanh), luộc","Asgourd Waxgoured, boiled",170475,"Waxgourd, (chinese preserving melon), cooked, boiled, drained, without salt","cùng loài Benincasa hispida, quả bí đao luộc không muối",
+3041011,Hạt hướng dương rang,"Sunflower seeds, stirred",170563,"Seeds, sunflower seed kernels, dry roasted, without salt","cùng loài Helianthus annuus, nhân hạt hướng dương rang không muối",y
+3042011,Hạt hạnh nhân rang,"Almonds dried, stirred",170158,"Nuts, almonds, dry roasted, without salt added","cùng loài Prunus dulcis, hạt hạnh nhân rang không muối",y
+3044011,Hạt macca rang,"Macadamia nut dried, stirred",170179,"Nuts, macadamia nuts, dry roasted, without salt added","cùng loài Macadamia integrifolia, hạt macca rang không muối",y
+3046011,Hạt dẻ cười rang,"Pistachio dried, stirred",170185,"Nuts, pistachio nuts, dry roasted, without salt added","cùng loài Pistacia vera, hạt dẻ cười rang không muối",y
+4001,"Quả bầu, tươi","Calabash, Bottle gourd, raw",169232,"Gourd, white-flowered (calabash), raw","cùng loài Lagenaria siceraria, quả bầu tươi sống",y
+4001002,"Bầu, luộc","Calabash (Bottle gourd), boiled",169233,"Gourd, white-flowered (calabash), cooked, boiled, drained, without salt","cùng loài Lagenaria siceraria, quả bầu luộc không muối",y
+4002,"Quả bí đao (bí xanh), tươi","Asgourd, winter melon, raw",170069,"Waxgourd, (chinese preserving melon), raw","cùng loài Benincasa hispida, quả bí đao tươi sống",y
+4002002,"Bí đao (bí xanh), luộc","Asgourd Waxgoured, boiled",170475,"Waxgourd, (chinese preserving melon), cooked, boiled, drained, without salt","cùng loài Benincasa hispida, quả bí đao luộc không muối",y
 4006,"Quả cà pháo, tươi","Egg plant - small, raw",,,USDA không có cà pháo (Solanum macrocarpon/torvum),
-4007,"Củ cà rốt, tươi","Carrots, all variety, raw",170393,"Carrots, raw","cùng loài Daucus carota, củ cà rốt tươi sống",
-4007002,"Cà rốt (củ đỏ, vàng), luộc","Carrots, boiled",170394,"Carrots, cooked, boiled, drained, without salt","cùng loài Daucus carota, củ cà rốt luộc không muối",
-4008,"Củ cà rốt, khô","Carrot, dried",170500,"Carrot, dehydrated","cùng loài Daucus carota, cà rốt phơi/sấy khô",
-4009,"Quả cà tím, tươi","Aubergine, raw",169228,"Eggplant, raw","cùng loài Solanum melongena, cà tím tươi sống",
-4009002,"Cà tím, luộc","Aubergine, boiled",169229,"Eggplant, cooked, boiled, drained, without salt","cùng loài Solanum melongena, cà tím luộc không muối",
+4007,"Củ cà rốt, tươi","Carrots, all variety, raw",170393,"Carrots, raw","cùng loài Daucus carota, củ cà rốt tươi sống",y
+4007002,"Cà rốt (củ đỏ, vàng), luộc","Carrots, boiled",170394,"Carrots, cooked, boiled, drained, without salt","cùng loài Daucus carota, củ cà rốt luộc không muối",y
+4008,"Củ cà rốt, khô","Carrot, dried",170500,"Carrot, dehydrated","cùng loài Daucus carota, cà rốt phơi/sấy khô",y
+4009,"Quả cà tím, tươi","Aubergine, raw",169228,"Eggplant, raw","cùng loài Solanum melongena, cà tím tươi sống",y
+4009002,"Cà tím, luộc","Aubergine, boiled",169229,"Eggplant, cooked, boiled, drained, without salt","cùng loài Solanum melongena, cà tím luộc không muối",y
 4012,"Cải bắp trắng, khô","Cabbage, dried",,,USDA không có bắp cải sấy khô,
-4013,"Cải cúc, tươi","Crown daisy, raw",169995,"Chrysanthemum, garland, raw","cùng loài Glebionis coronaria (Chrysanthemum coronarium), cải cúc tươi sống",
+4013,"Cải cúc, tươi","Crown daisy, raw",169995,"Chrysanthemum, garland, raw","cùng loài Glebionis coronaria (Chrysanthemum coronarium), cải cúc tươi sống",y
 4017,"Cần ta, tươi","Water drop-wort, raw",,,USDA không có rau cần ta (Oenanthe javanica),
-4020,"Củ cải đỏ, tươi","Red radish oriental, raw",169276,"Radishes, raw","cùng loài Raphanus sativus, củ cải đỏ tươi sống",
+4020,"Củ cải đỏ, tươi","Red radish oriental, raw",169276,"Radishes, raw","cùng loài Raphanus sativus, củ cải đỏ tươi sống",y
 4020002,"Củ cải đỏ, luộc","Radish, red, boiled",,,USDA không có củ cải đỏ luộc chín,
-4022,"Củ cải trắng, khô","White radish, dried",168453,"Radishes, oriental, dried","cùng loài Raphanus sativus var. longipinnatus, củ cải trắng sấy khô",
-4023,"Củ đậu, tươi","Jicama, Mexican yam bean",170073,"Yambean (jicama), raw","cùng loài Pachyrhizus erosus, củ đậu tươi sống",
+4022,"Củ cải trắng, khô","White radish, dried",168453,"Radishes, oriental, dried","cùng loài Raphanus sativus var. longipinnatus, củ cải trắng sấy khô",y
+4023,"Củ đậu, tươi","Jicama, Mexican yam bean",170073,"Yambean (jicama), raw","cùng loài Pachyrhizus erosus, củ đậu tươi sống",y
 4024,"Củ niễng, tươi","Manchurian wild rice, stem, raw",,,USDA không có củ niễng (thân Zizania latifolia),
 4025,"Dọc củ cải, non, tươi","Radish garden, immature, raw",,,USDA không có dọc củ cải non tươi,
 4026,"Dọc mùng, tươi","Indian taro, stem, raw",,,USDA không có dọc mùng (Colocasia gigantea),
 4028,"Dưa gang, tươi","Large cucumber, raw",,,Không có dữ liệu dưa gang (Cucumis melo var. conomon) trong danh sách USDA,
-4029,"Đậu cô ve, quả, tươi","Common bean, string bean, raw",169961,"Beans, snap, green, raw","cùng loài Phaseolus vulgaris, quả tươi sống",
-4029002,"Đậu cô ve, luộc","Bean common string, boiled",169141,"Beans, snap, green, cooked, boiled, drained, without salt","cùng loài Phaseolus vulgaris, luộc chín không thêm muối",
-4030,"Đậu đũa, quả, tươi","Yardlong bean, raw",169222,"Yardlong bean, raw","cùng loài Vigna unguiculata subsp. sesquipedalis, quả tươi sống",
-4030002,"Đậu đũa, luộc","Yardlong bean, boiled",169223,"Yardlong bean, cooked, boiled, drained, without salt","cùng loài Vigna unguiculata subsp. sesquipedalis, luộc chín không thêm muối",
+4029,"Đậu cô ve, quả, tươi","Common bean, string bean, raw",169961,"Beans, snap, green, raw","cùng loài Phaseolus vulgaris, quả tươi sống",y
+4029002,"Đậu cô ve, luộc","Bean common string, boiled",169141,"Beans, snap, green, cooked, boiled, drained, without salt","cùng loài Phaseolus vulgaris, luộc chín không thêm muối",y
+4030,"Đậu đũa, quả, tươi","Yardlong bean, raw",169222,"Yardlong bean, raw","cùng loài Vigna unguiculata subsp. sesquipedalis, quả tươi sống",y
+4030002,"Đậu đũa, luộc","Yardlong bean, boiled",169223,"Yardlong bean, cooked, boiled, drained, without salt","cùng loài Vigna unguiculata subsp. sesquipedalis, luộc chín không thêm muối",y
 4032,"Đậu rồng, quả non, tươi","Winged bean, asparagus pea, raw",,,"USDA chỉ có hạt non hoặc lá, củ đậu rồng, không có quả non tươi cả vỏ",
 4033,"Đu đủ xanh, tươi","Papaya, unripe, raw",,,"USDA chỉ có đu đủ chín, không có đu đủ xanh (unripe papaya)",
 4034,"Quả gấc, tươi","Gac fruit, whole, raw",,,Không có quả gấc (Momordica cochinchinensis) trong danh sách USDA,
-4035,"Giá đậu tương, tươi","Sprout of soybeans, raw",169284,"Soybeans, mature seeds, sprouted, raw","cùng loài Glycine max, giá đậu tương tươi sống",
-4037,"Hành củ, tươi","Onion, bulb, raw",170000,"Onions, raw","cùng loài Allium cepa, củ hành tươi sống",
-4038,"Hành lá (hành hoa), tươi","Onion, leave, raw",170005,"Onions, spring or scallions (includes tops and bulb), raw","cùng loài hành lá/hành hoa (scallions), tươi sống cả lá và củ",
-4040,"Hạt sen, tươi","Lotus seed, raw",168591,"Seeds, lotus seeds, raw","cùng loài Nelumbo nucifera, hạt sen tươi sống",
-4041,"Hạt sen, khô",Dried lotus seed,170149,"Seeds, lotus seeds, dried","cùng loài Nelumbo nucifera, hạt sen khô",
+4035,"Giá đậu tương, tươi","Sprout of soybeans, raw",169284,"Soybeans, mature seeds, sprouted, raw","cùng loài Glycine max, giá đậu tương tươi sống",y
+4037,"Hành củ, tươi","Onion, bulb, raw",170000,"Onions, raw","cùng loài Allium cepa, củ hành tươi sống",y
+4038,"Hành lá (hành hoa), tươi","Onion, leave, raw",170005,"Onions, spring or scallions (includes tops and bulb), raw","cùng loài hành lá/hành hoa (scallions), tươi sống cả lá và củ",y
+4040,"Hạt sen, tươi","Lotus seed, raw",168591,"Seeds, lotus seeds, raw","cùng loài Nelumbo nucifera, hạt sen tươi sống",y
+4041,"Hạt sen, khô",Dried lotus seed,170149,"Seeds, lotus seeds, dried","cùng loài Nelumbo nucifera, hạt sen khô",y
 4043,"Hoa chuối, tươi","Banana, buds and flowers, raw",,,Không có bắp chuối/hoa chuối trong danh sách USDA,
 4044,"Hoa lý, tươi","Daylily, lemon flowers, raw",,,Không có hoa thiên lý (Telosma cordata) trong danh sách USDA,
-4045,"Quả khế, tươi","Carambola; Star fruit, raw",171715,"Carambola, (starfruit), raw","cùng loài Averrhoa carambola, quả khế tươi sống",
+4045,"Quả khế, tươi","Carambola; Star fruit, raw",171715,"Carambola, (starfruit), raw","cùng loài Averrhoa carambola, quả khế tươi sống",y
 4046,"Lá lốt, tươi","Lolot pepper, raw",,,Không có lá lốt (Piper sarmentosum) trong danh sách USDA,
 4047,"Lá me, tươi",,,,"USDA chỉ có quả me, không có lá me",
 4048,"Lá mơ lông, tươi","Skunk vine, raw",,,Không có lá mơ lông (Paederia foetida) trong danh sách USDA,
 4049,"Lá sắn, tươi","Cassava leaves, raw",,,"USDA chỉ có củ sắn (khoai mì), không có lá sắn",
 4050,"Măng chua, măng tre","Bamboo shoot, fermented, raw",,,USDA không có măng chua lên men,
 4051,"Măng tre, khô","Bamboo shoot, dried",,,USDA không có măng khô,
-4053,"Măng tre, tươi","Bamboo shoots, raw",169210,"Bamboo shoots, raw","cùng loài măng tre (Bambusoideae), tươi sống",
-4054,"Mướp, tươi","Gourd, sponge gourd, raw",168414,"Gourd, dishcloth (towelgourd), raw","cùng loài Luffa aegyptiaca, mướp tươi sống",
-4054002,"Mướp, luộc","Gourd (sponge gourd), boiled",168415,"Gourd, dishcloth (towelgourd), cooked, boiled, drained, without salt","cùng loài Luffa aegyptiaca, luộc chín không thêm muối",
-4055,"Mướp đắng, tươi","Balsam-pear, Bitter gourd, raw",168393,"Balsam-pear (bitter gourd), pods, raw","cùng loài Momordica charantia, quả mướp đắng tươi sống",
-4055002,"Mướp đắng, luộc","Bitter gourd, boiled",168394,"Balsam-pear (bitter gourd), pods, cooked, boiled, drained, without salt","cùng loài Momordica charantia, quả mướp đắng luộc chín không thêm muối",
+4053,"Măng tre, tươi","Bamboo shoots, raw",169210,"Bamboo shoots, raw","cùng loài măng tre (Bambusoideae), tươi sống",y
+4054,"Mướp, tươi","Gourd, sponge gourd, raw",168414,"Gourd, dishcloth (towelgourd), raw","cùng loài Luffa aegyptiaca, mướp tươi sống",y
+4054002,"Mướp, luộc","Gourd (sponge gourd), boiled",168415,"Gourd, dishcloth (towelgourd), cooked, boiled, drained, without salt","cùng loài Luffa aegyptiaca, luộc chín không thêm muối",y
+4055,"Mướp đắng, tươi","Balsam-pear, Bitter gourd, raw",168393,"Balsam-pear (bitter gourd), pods, raw","cùng loài Momordica charantia, quả mướp đắng tươi sống",y
+4055002,"Mướp đắng, luộc","Bitter gourd, boiled",168394,"Balsam-pear (bitter gourd), pods, cooked, boiled, drained, without salt","cùng loài Momordica charantia, quả mướp đắng luộc chín không thêm muối",y
 4056,"Mướp Nhật bản, tươi","Sponge gourd, Japanese origin, raw",,,Không có quả mướp Nhật/lặc lày (Trichosanthes cucumerina) trong danh sách USDA,
 4057,"Ngải cứu, tươi","Mugwort, wormwood, raw",,,Không có rau ngải cứu (Artemisia vulgaris) trong danh sách USDA,
 4058,"Ngô bao tử, tươi","Baby corn, raw",,,USDA không có ngô bao tử (baby corn) tươi sống,
-4059,"Ngó sen, tươi","Lotus, underground stem, raw",169250,"Lotus root, raw","cùng loài Nelumbo nucifera, ngó sen/củ sen tươi sống",
+4059,"Ngó sen, tươi","Lotus, underground stem, raw",169250,"Lotus root, raw","cùng loài Nelumbo nucifera, ngó sen/củ sen tươi sống",y
 4060,"Nụ mướp, tươi","Sponge gourd, young flower, raw",,,USDA không có nụ hoa mướp,
-4062,"Ớt vàng to, tươi","Peppers, yellow, raw",169383,"Peppers, sweet, yellow, raw","cùng loài Capsicum annuum, ớt chuông vàng tươi sống",
-4063,"Ớt xanh to, tươi","Peppers, green, raw",170427,"Peppers, sweet, green, raw","cùng loài Capsicum annuum, ớt chuông xanh tươi sống",
+4062,"Ớt vàng to, tươi","Peppers, yellow, raw",169383,"Peppers, sweet, yellow, raw","cùng loài Capsicum annuum, ớt chuông vàng tươi sống",y
+4063,"Ớt xanh to, tươi","Peppers, green, raw",170427,"Peppers, sweet, green, raw","cùng loài Capsicum annuum, ớt chuông xanh tươi sống",y
 4064,"Quả dọc, tươi","Bira tai, raw",,,Không có quả dọc (Garcinia multiflora) trong danh sách USDA,
-4065,"Quả me chua, tươi","Tamarind fruit, pulp, raw",167763,"Tamarinds, raw","cùng loài Tamarindus indica, thịt quả me tươi sống",
-4066,"Rau bí, tươi","Pumpkin leaves, raw",169272,"Pumpkin leaves, raw","cùng lá bí đỏ (Cucurbita spp.), tươi sống",
-4066002,"Rau bí, luộc","Pumpkin leaves, boiled",168447,"Pumpkin leaves, cooked, boiled, drained, without salt","cùng lá bí đỏ (Cucurbita spp.), luộc chín không thêm muối",
-4070,"Rau đay, tươi","Jute potherb, raw",168419,"Jute, potherb, raw","cùng loài Corchorus olitorius, rau đay tươi sống",
+4065,"Quả me chua, tươi","Tamarind fruit, pulp, raw",167763,"Tamarinds, raw","cùng loài Tamarindus indica, thịt quả me tươi sống",y
+4066,"Rau bí, tươi","Pumpkin leaves, raw",169272,"Pumpkin leaves, raw","cùng lá bí đỏ (Cucurbita spp.), tươi sống",y
+4066002,"Rau bí, luộc","Pumpkin leaves, boiled",168447,"Pumpkin leaves, cooked, boiled, drained, without salt","cùng lá bí đỏ (Cucurbita spp.), luộc chín không thêm muối",y
+4070,"Rau đay, tươi","Jute potherb, raw",168419,"Jute, potherb, raw","cùng loài Corchorus olitorius, rau đay tươi sống",y
 4071,"Rau giấp cá, diếp cá, tươi","Lizard tail, fishwort, raw",,,Không có rau diếp cá (Houttuynia cordata) trong danh sách USDA,
-4073,"Rau giền đỏ, tươi","Amaranth, sp. Red, raw",168385,"Amaranth leaves, raw","Cùng loài dền Amaranthus spp., dạng lá tươi sống",
-4073002,"Rau giền đỏ, luộc","Amaranth, red, boiled",169202,"Amaranth leaves, cooked, boiled, drained, without salt","Cùng loài dền Amaranthus spp., luộc không muối",
-4074,"Rau giền trắng, tươi","Amaranth, sp White, raw",168385,"Amaranth leaves, raw","Cùng loài dền Amaranthus spp., dạng lá tươi sống",
-4074002,"Rau giền trắng, luộc","Amaranth, white, boiled",169202,"Amaranth leaves, cooked, boiled, drained, without salt","Cùng loài dền Amaranthus spp., luộc không muối",
-4076,"Rau khoai lang, tươi","Sweet potato leaves, raw",169303,"Sweet potato leaves, raw","Cùng loài Ipomoea batatas, lá tươi sống",
-4076002,"Rau khoai lang, luộc","Sweet potato leaves, boiled",169304,"Sweet potato leaves, cooked, steamed, without salt","Cùng loài Ipomoea batatas, lá nấu chín không muối",
+4073,"Rau giền đỏ, tươi","Amaranth, sp. Red, raw",168385,"Amaranth leaves, raw","Cùng loài dền Amaranthus spp., dạng lá tươi sống",y
+4073002,"Rau giền đỏ, luộc","Amaranth, red, boiled",169202,"Amaranth leaves, cooked, boiled, drained, without salt","Cùng loài dền Amaranthus spp., luộc không muối",y
+4074,"Rau giền trắng, tươi","Amaranth, sp White, raw",168385,"Amaranth leaves, raw","Cùng loài dền Amaranthus spp., dạng lá tươi sống",y
+4074002,"Rau giền trắng, luộc","Amaranth, white, boiled",169202,"Amaranth leaves, cooked, boiled, drained, without salt","Cùng loài dền Amaranthus spp., luộc không muối",y
+4076,"Rau khoai lang, tươi","Sweet potato leaves, raw",169303,"Sweet potato leaves, raw","Cùng loài Ipomoea batatas, lá tươi sống",y
+4076002,"Rau khoai lang, luộc","Sweet potato leaves, boiled",169304,"Sweet potato leaves, cooked, steamed, without salt","Cùng loài Ipomoea batatas, lá nấu chín không muối",y
 4077,"Rau kinh giới, tươi","Vietnamese Balm, raw",,,USDA không có rau kinh giới (Elsholtzia ciliata),
 4078,"Rau má rừng, tươi","Wild centella, raw",,,USDA không có rau má rừng (Centella asiatica),
 4079,"Rau má, má mơ, tươi","Centella, gotu kola, raw",,,USDA không có rau má (Centella asiatica),
-4080,"Rau mồng tơi, tươi","Malabar, Ceylon spinach, raw",170474,"Vinespinach, (basella), raw","Cùng loài mồng tơi Basella alba, tươi sống",
-4080002,"Rau mồng tơi, luộc","Malabar nightshade, boiled",169400,"Malabar spinach, cooked","Cùng loài mồng tơi Basella alba, nấu chín",
+4080,"Rau mồng tơi, tươi","Malabar, Ceylon spinach, raw",170474,"Vinespinach, (basella), raw","Cùng loài mồng tơi Basella alba, tươi sống",y
+4080002,"Rau mồng tơi, luộc","Malabar nightshade, boiled",169400,"Malabar spinach, cooked","Cùng loài mồng tơi Basella alba, nấu chín",y
 4084,"Rau muống, khô","Water spinach, dried",,,"USDA chỉ có rau muống tươi hoặc luộc, không có dạng khô",
 4085,"Rau ngổ, tươi","Buffalo spinach, raw",,,USDA không có rau ngổ (Limnophila aromatica / Enhydra fluctuans),
 4086,"Rau ngót, tươi","Sauropus, sp. Leaves, raw",,,USDA không có rau ngót (Sauropus androgynus),
 4087,"Rau ngót, khô","Sauropus, dried",,,USDA không có rau ngót (Sauropus androgynus),
 4088,"Rau răm, tươi","Vietnamese mint, hot mint, raw",,,USDA không có rau răm (Persicaria odorata),
 4089,"Rau rút, tươi","Water mimosa, raw",,,USDA không có rau rút (Neptunia oleracea),
-4090,"Rau sà lách, tươi","Lettuce, garden asparagus, raw",169249,"Lettuce, green leaf, raw","Cùng loài xà lách Lactuca sativa, lá xanh tươi sống",
-4091,"Rau sam, tươi","Purslane, pursley, raw",169274,"Purslane, raw","Cùng loài rau sam Portulaca oleracea, tươi sống",
+4090,"Rau sà lách, tươi","Lettuce, garden asparagus, raw",169249,"Lettuce, green leaf, raw","Cùng loài xà lách Lactuca sativa, lá xanh tươi sống",y
+4091,"Rau sam, tươi","Purslane, pursley, raw",169274,"Purslane, raw","Cùng loài rau sam Portulaca oleracea, tươi sống",y
 4092,"Rau sắng chùa hương, tươi",,,,USDA không có rau sắng (Melientha suavis),
 4093,"Rau tàu bay, tươi","Redflower ragleaf, fireweed, raw",,,Rau tàu bay (Crassocephalum crepidioides) khác loài với fireweed (Epilobium angustifolium),
 4094,"Rau thơm, tươi","Mint leaves, raw",,,Tên chung không xác định rõ loài bạc hà cụ thể trong danh mục USDA,
 4095,"Quả sấu xanh, tươi","Fruit of Dracontomelon duperreanum, immature, raw",,,USDA không có quả sấu (Dracontomelon duperreanum),
 4097,"Củ su hào, khô","Kohlrabi, turnip cabbage, dried",,,"USDA chỉ có su hào tươi và luộc, không có dạng khô",
-4101,"Thìa là, tươi","Dill, raw",172233,"Dill weed, fresh","Cùng loài thì là Anethum graveolens, lá tươi",
+4101,"Thìa là, tươi","Dill, raw",172233,"Dill weed, fresh","Cùng loài thì là Anethum graveolens, lá tươi",y
 4102,"Tía tô, tươi","Balm-mint, garden- balm, raw",,,USDA không có tía tô (Perilla frutescens),
-4104,"Tỏi tây, cả lá, tươi","Chinese Leek, Onion fragrant, raw",169246,"Leeks, (bulb and lower leaf-portion), raw","Cùng loài tỏi tây Allium ampeloprasum / Allium porrum, tươi sống",
+4104,"Tỏi tây, cả lá, tươi","Chinese Leek, Onion fragrant, raw",169246,"Leeks, (bulb and lower leaf-portion), raw","Cùng loài tỏi tây Allium ampeloprasum / Allium porrum, tươi sống",y
 4105,"Trám đen, quả chín, tươi","Fruit of Canarium pimela, ripe",,,USDA không có quả trám đen (Canarium pimela),
 4106,"Trám xanh, trám trắng, tươi","Canarium nut, pili nut, Java almond, raw",,,USDA không có quả trám trắng tươi (Canarium album),
 4107,"Lá xương sông, tươi","Edible leaves of Blumea lanceolaria, raw",,,USDA không có lá xương sông (Blumea lanceolaria),
 4108,"Rau cải ngọt, tươi","Elongated mustard, raw",,,USDA không có cải ngọt (Brassica rapa var. parachinensis),
 4108002,"Cải ngọt, luộc","Brassica, Elongated mustard, boiled",,,USDA không có cải ngọt (Brassica rapa var. parachinensis),
-4109,"Rau cải thảo, tươi","Chinese cabbage, raw",169979,"Cabbage, chinese (pe-tsai), raw","Cùng loài cải thảo Brassica rapa subsp. pekinensis (pe-tsai), tươi sống",
-4109002,"Cải thảo, luộc","Brassica, Chinese cabbage, boiled",169980,"Cabbage, chinese (pe-tsai), cooked, boiled, drained, without salt","Cùng loài cải thảo Brassica rapa subsp. pekinensis, luộc không muối",
+4109,"Rau cải thảo, tươi","Chinese cabbage, raw",169979,"Cabbage, chinese (pe-tsai), raw","Cùng loài cải thảo Brassica rapa subsp. pekinensis (pe-tsai), tươi sống",y
+4109002,"Cải thảo, luộc","Brassica, Chinese cabbage, boiled",169980,"Cabbage, chinese (pe-tsai), cooked, boiled, drained, without salt","Cùng loài cải thảo Brassica rapa subsp. pekinensis, luộc không muối",y
 4110,"Ngọn su su, tươi","Chayote, young stem and leaves raw",,,"USDA chỉ có quả su su, không có ngọn/lá non su su",
 4110002,"Ngọn su su, luộc","Chayote young stem and leaves, boiled",,,"USDA chỉ có quả su su, không có ngọn/lá non su su luộc",
-4111,"Quả đậu ván, tươi","Hyacinth bean, Australian pea, raw",169234,"Hyacinth-beans, immature seeds, raw","Cùng loài đậu ván Lablab purpureus, hạt non tươi",
+4111,"Quả đậu ván, tươi","Hyacinth bean, Australian pea, raw",169234,"Hyacinth-beans, immature seeds, raw","Cùng loài đậu ván Lablab purpureus, hạt non tươi",y
 4112,"Cà chua, muối","Tomato, pickled with salt",,,USDA không có cà chua muối chua,
 4113,"Cà pháo, muối nén","Eggplant, pickled with salt",,,Cà pháo (Solanum macrocarpon) khác loài với cà tím (Solanum melongena) trong USDA,
 4114,"Cà pháo, muối sổi","Eggplant, pickled with salt",,,Cà pháo (Solanum macrocarpon) khác loài với cà tím (Solanum melongena) trong USDA,
 4115,Dưa cải bắp,Cabbage Chinese pickled with salt,,,Không có dưa cải bắp muối chua tươi trong USDA (chỉ có sauerkraut đóng hộp hoặc kimchi).,
-4116,Dưa cải bẹ,"Mustard green, pickled with salt",169891,"Cabbage, mustard, salted","Cùng loại cải bẹ muối mặn (Cabbage, mustard, salted - Brassica juncea).",
+4116,Dưa cải bẹ,"Mustard green, pickled with salt",169891,"Cabbage, mustard, salted","Cùng loại cải bẹ muối mặn (Cabbage, mustard, salted - Brassica juncea).",y
 4117,Dưa cải sen,"Field mustard, pickled with salt",,,Không có dưa cải sen muối chua trong USDA.,
 4119,Dưa giá đậu xanh,"Mung bean sprouts, pickled with salt",,,Không có dưa giá đỗ xanh muối chua trong USDA.,
 4120,"Hành củ, muối","Onion, pickled with salt",,,Không có hành củ muối chua trong USDA.,
@@ -168,70 +168,70 @@ code,name_vi,name_en,fdc_id,usda_description,note,ok
 4122,"Nhút (dưa muối từ mít non, lá đậu xanh non...)","Mix pickled from young jack fruit, mung bean leaves and other",,,Không có món nhút trong USDA.,
 4123,"Men bia, khô","Brewer's yeast, dried",,,"Không có men bia khô (brewer's yeast, dried) trong USDA.",
 4124,"Men bia, tươi","Brewer's yeast, fresh",,,Không có men bia tươi trong USDA.,
-4125,"Mộc nhĩ, khô","Jew's ear, Wood-ear, Tender variety, dried",168418,"Pepeao, dried","Cùng loài mộc nhĩ khô (Pepeao/Jew's ear, dried - Auricularia sp.).",
-4126,"Nấm hương, khô","Mushroom, shiitake, dried",168436,"Mushrooms, shiitake, dried","Cùng loài nấm hương khô (Mushrooms, shiitake, dried - Lentinula edodes).",
-4127,"Nấm hương, tươi","Mushroom, shiitake, raw",169242,"Mushrooms, shiitake, raw","Cùng loài nấm hương tươi (Mushrooms, shiitake, raw - Lentinula edodes).",
-4128,"Nấm mỡ (Nấm tây), tươi","Common mushroom, table mushroom, raw",169251,"Mushrooms, white, raw","Cùng loài nấm mỡ tươi (Mushrooms, white, raw - Agaricus bisporus).",
+4125,"Mộc nhĩ, khô","Jew's ear, Wood-ear, Tender variety, dried",168418,"Pepeao, dried","Cùng loài mộc nhĩ khô (Pepeao/Jew's ear, dried - Auricularia sp.).",y
+4126,"Nấm hương, khô","Mushroom, shiitake, dried",168436,"Mushrooms, shiitake, dried","Cùng loài nấm hương khô (Mushrooms, shiitake, dried - Lentinula edodes).",y
+4127,"Nấm hương, tươi","Mushroom, shiitake, raw",169242,"Mushrooms, shiitake, raw","Cùng loài nấm hương tươi (Mushrooms, shiitake, raw - Lentinula edodes).",y
+4128,"Nấm mỡ (Nấm tây), tươi","Common mushroom, table mushroom, raw",169251,"Mushrooms, white, raw","Cùng loài nấm mỡ tươi (Mushrooms, white, raw - Agaricus bisporus).",y
 4129,"Nấm rơm, tươi","Straw mushroom, raw",,,"USDA chỉ có nấm rơm đóng hộp, không có nấm rơm tươi.",
 4130,"Nấm thường, tươi","Gilled mushroom, meadow mushroom, raw",,,Không có nấm đồng tươi (Agaricus campestris) trong USDA.,
-4132,Hành khô,,170499,"Shallots, raw","Cùng loài củ hành ta/hành tím khô dạng củ sống (Shallots, raw - Allium ascalonicum).",
-4133,Nấm kim châm,"Mushroom, small and tall, raw",169382,"Mushrooms, enoki, raw","Cùng loài nấm kim châm tươi (Mushrooms, enoki, raw - Flammulina velutipes).",
+4132,Hành khô,,170499,"Shallots, raw","Cùng loài củ hành ta/hành tím khô dạng củ sống (Shallots, raw - Allium ascalonicum).",y
+4133,Nấm kim châm,"Mushroom, small and tall, raw",169382,"Mushrooms, enoki, raw","Cùng loài nấm kim châm tươi (Mushrooms, enoki, raw - Flammulina velutipes).",y
 4134,Cải ngồng,,,,Không có cải ngồng tươi (Brassica rapa var. parachinensis) trong USDA.,
 4134002,"Cải ngồng, luộc","Brassica, Cabbage/mustard, boiled",,,Không có cải ngồng luộc trong USDA.,
-4135,Rau cải chíp,,170390,"Cabbage, chinese (pak-choi), raw","Cùng loài cải thìa/cải chíp tươi sống (Cabbage, chinese (pak-choi), raw - Brassica rapa subsp. chinensis).",
-4135002,Rau cải chíp luộc,"Brassica rapa chinensis, boiled",170391,"Cabbage, chinese (pak-choi), cooked, boiled, drained, without salt","Cùng loài cải chíp luộc không muối (Cabbage, chinese (pak-choi), cooked, boiled, drained, without salt).",
+4135,Rau cải chíp,,170390,"Cabbage, chinese (pak-choi), raw","Cùng loài cải thìa/cải chíp tươi sống (Cabbage, chinese (pak-choi), raw - Brassica rapa subsp. chinensis).",y
+4135002,Rau cải chíp luộc,"Brassica rapa chinensis, boiled",170391,"Cabbage, chinese (pak-choi), cooked, boiled, drained, without salt","Cùng loài cải chíp luộc không muối (Cabbage, chinese (pak-choi), cooked, boiled, drained, without salt).",y
 4139,Rong biển,,,,"Rong biển chung chung, không xác định loài và trạng thái chế biến.",
-5001,"Bưởi, tươi","Pomelo, Pummelo; Shaddock, raw",167754,"Pummelo, raw","Cùng loài bưởi tươi (Pummelo, raw - Citrus maxima).",
-5002,"Cam, tươi","Orange, raw",169097,"Oranges, raw, all commercial varieties","Cùng loài cam tươi (Oranges, raw, all commercial varieties - Citrus sinensis).",
-5003,"Chanh, tươi","Lemon, raw",168155,"Limes, raw","Cùng loài chanh ta tươi (Limes, raw - Citrus aurantiifolia).",
+5001,"Bưởi, tươi","Pomelo, Pummelo; Shaddock, raw",167754,"Pummelo, raw","Cùng loài bưởi tươi (Pummelo, raw - Citrus maxima).",y
+5002,"Cam, tươi","Orange, raw",169097,"Oranges, raw, all commercial varieties","Cùng loài cam tươi (Oranges, raw, all commercial varieties - Citrus sinensis).",y
+5003,"Chanh, tươi","Lemon, raw",168155,"Limes, raw","Cùng loài chanh ta tươi (Limes, raw - Citrus aurantiifolia).",y
 5004,"Chôm chôm, tươi","Rambutan, raw",,,"USDA chỉ có chôm chôm đóng hộp xi-rô, không có chôm chôm tươi.",
-5005,"Chuối, khô","Banana, dried",173945,"Bananas, dehydrated, or banana powder","Cùng loài chuối sấy khô (Bananas, dehydrated, or banana powder - Musa acuminata).",
-5007,"Chuối tiêu, tươi","Banana, dwarf, raw",173944,"Bananas, raw","Cùng loài chuối tươi (Bananas, raw - Musa acuminata).",
+5005,"Chuối, khô","Banana, dried",173945,"Bananas, dehydrated, or banana powder","Cùng loài chuối sấy khô (Bananas, dehydrated, or banana powder - Musa acuminata).",y
+5007,"Chuối tiêu, tươi","Banana, dwarf, raw",173944,"Bananas, raw","Cùng loài chuối tươi (Bananas, raw - Musa acuminata).",y
 5008,"Dâu gia, tươi","Fruit of Baccaurea sapida, tươi",,,Không có quả dâu gia (Baccaurea ramiflora) trong USDA.,
-5009,"Dâu tây, tươi","Strawberry, raw",167762,"Strawberries, raw","Cùng loài dâu tây tươi (Strawberries, raw - Fragaria x ananassa).",
-5010,"Dưa bở, tươi","Musk melon, Spanish melon, Cantaloupe, raw",169092,"Melons, cantaloupe, raw","Cùng loài dưa bở tươi (Melons, cantaloupe, raw - Cucumis melo).",
-5013,"Dưa lê, tươi","Honey dew melon, raw",169911,"Melons, honeydew, raw","Cùng loài dưa lê tươi (Melons, honeydew, raw - Cucumis melo).",
-5014,"Dứa ta, tươi","Pineapple, wild, raw",169124,"Pineapple, raw, all varieties","Cùng loài dứa tươi sống (Pineapple, raw, all varieties - Ananas comosus).",
-5016,"Đào, tươi","Peach, raw",169928,"Peaches, yellow, raw","Cùng loài đào tươi sống (Peaches, yellow, raw - Prunus persica).",
-5018,"Gioi, tươi","Ohia; Malaya roseapple, raw",168171,"Rose-apples, raw","Cùng chi/loài quả roi/gioi tươi (Rose-apples, raw - Syzygium sp.).",
+5009,"Dâu tây, tươi","Strawberry, raw",167762,"Strawberries, raw","Cùng loài dâu tây tươi (Strawberries, raw - Fragaria x ananassa).",y
+5010,"Dưa bở, tươi","Musk melon, Spanish melon, Cantaloupe, raw",169092,"Melons, cantaloupe, raw","Cùng loài dưa bở tươi (Melons, cantaloupe, raw - Cucumis melo).",y
+5013,"Dưa lê, tươi","Honey dew melon, raw",169911,"Melons, honeydew, raw","Cùng loài dưa lê tươi (Melons, honeydew, raw - Cucumis melo).",y
+5014,"Dứa ta, tươi","Pineapple, wild, raw",169124,"Pineapple, raw, all varieties","Cùng loài dứa tươi sống (Pineapple, raw, all varieties - Ananas comosus).",y
+5016,"Đào, tươi","Peach, raw",169928,"Peaches, yellow, raw","Cùng loài đào tươi sống (Peaches, yellow, raw - Prunus persica).",y
+5018,"Gioi, tươi","Ohia; Malaya roseapple, raw",168171,"Rose-apples, raw","Cùng chi/loài quả roi/gioi tươi (Rose-apples, raw - Syzygium sp.).",y
 5019,"Hồng bì, tươi","Wampee, Chinese; Wampi, raw",,,Không có quả hồng bì (Clausena lansium) trong USDA.,
-5021,"Hồng ngâm, tươi","Persimmon kaki, Hard-type, ripe, raw",169941,"Persimmons, japanese, raw","Cùng loài hồng ngâm tươi (Persimmons, japanese, raw - Diospyros kaki).",
-5022,"Hồng xiêm, tươi","Sapodilla, sapota ponderosa, raw",167759,"Sapodilla, raw","Cùng loài hồng xiêm tươi (Sapodilla, raw - Manilkara zapota).",
-5025,"Mãng cầu xiêm, tươi","Soursop, raw",167761,"Soursop, raw","Cùng loài mãng cầu xiêm tươi (Soursop, raw - Annona muricata).",
+5021,"Hồng ngâm, tươi","Persimmon kaki, Hard-type, ripe, raw",169941,"Persimmons, japanese, raw","Cùng loài hồng ngâm tươi (Persimmons, japanese, raw - Diospyros kaki).",y
+5022,"Hồng xiêm, tươi","Sapodilla, sapota ponderosa, raw",167759,"Sapodilla, raw","Cùng loài hồng xiêm tươi (Sapodilla, raw - Manilkara zapota).",y
+5025,"Mãng cầu xiêm, tươi","Soursop, raw",167761,"Soursop, raw","Cùng loài mãng cầu xiêm tươi (Soursop, raw - Annona muricata).",y
 5026,"Mắc coọc, tươi","Wild Himalayan pear, raw",,,Không có quả mắc coọc (Pyrus pashia) trong USDA.,
-5027,"Mận tím, tươi","Japanese plum, raw",169949,"Plums, raw",Cùng loài mận Prunus salicina ở trạng thái tươi,
-5028,"Mít dai, tươi","Jackfruit, mature, raw",174687,"Jackfruit, raw",Cùng loài mít Artocarpus heterophyllus tươi,
+5027,"Mận tím, tươi","Japanese plum, raw",169949,"Plums, raw",Cùng loài mận Prunus salicina ở trạng thái tươi,y
+5028,"Mít dai, tươi","Jackfruit, mature, raw",174687,"Jackfruit, raw",Cùng loài mít Artocarpus heterophyllus tươi,y
 5029,Mít khô,"Jackfruit, dried",,,Không có mít sấy khô trong danh sách USDA,
-5030,"Mít mật , tươi","Jackfruit, sweet type, raw",174687,"Jackfruit, raw",Cùng loài mít Artocarpus heterophyllus tươi,
+5030,"Mít mật , tươi","Jackfruit, sweet type, raw",174687,"Jackfruit, raw",Cùng loài mít Artocarpus heterophyllus tươi,y
 5033,"Muỗm, quéo, tươi","Mango, common; Indian mango, unripe, raw",,,Không có quả muỗm Mangifera foetida tươi trong danh sách USDA,
-5034,"Na, tươi","Sugar apple, sweetsop, raw",168175,"Sugar-apples, (sweetsop), raw",Cùng loài na Annona squamosa tươi,
-5035,"Nhãn, tươi","Longan, raw",169089,"Longans, raw",Cùng loài nhãn Dimocarpus longan tươi,
-5036,"Nhãn, khô","Longan, dried",169907,"Longans, dried",Cùng loài nhãn Dimocarpus longan dạng khô,
+5034,"Na, tươi","Sugar apple, sweetsop, raw",168175,"Sugar-apples, (sweetsop), raw",Cùng loài na Annona squamosa tươi,y
+5035,"Nhãn, tươi","Longan, raw",169089,"Longans, raw",Cùng loài nhãn Dimocarpus longan tươi,y
+5036,"Nhãn, khô","Longan, dried",169907,"Longans, dried",Cùng loài nhãn Dimocarpus longan dạng khô,y
 5038,"Nho ta (nho chua), tươi","Grape fruit, wild, raw",,,Không có loài nho ta Ampelocissus martinii trong danh sách USDA,
 5039,"Nhót, tươi","Silver berry, raw",,,Không có quả nhót Elaeagnus latifolia trong danh sách USDA,
-5041,"Quả bơ vỏ tím, tươi","Avocado, Alligator Pear, raw",171705,"Avocados, raw, all commercial varieties",Cùng loài bơ Persea americana tươi,
-5042,"Quả bơ vỏ xanh, tươi","Avocado, Alligator Pear, raaw",171705,"Avocados, raw, all commercial varieties",Cùng loài bơ Persea americana tươi,
+5041,"Quả bơ vỏ tím, tươi","Avocado, Alligator Pear, raw",171705,"Avocados, raw, all commercial varieties",Cùng loài bơ Persea americana tươi,y
+5042,"Quả bơ vỏ xanh, tươi","Avocado, Alligator Pear, raaw",171705,"Avocados, raw, all commercial varieties",Cùng loài bơ Persea americana tươi,y
 5043,"Quả cóc, tươi","Pork plum, Tahitian apple, Otaheite apple, raw",,,Không có quả cóc Spondias dulcis trong danh sách USDA,
 5044,"Quả thanh long, tươi","Dragon's eyes fruit, raw",,,Không có quả thanh long Hylocereus undatus trong danh sách USDA,
 5045,"Quả trứng gà, tươi","Lúcuma, raw",,,Không có quả trứng gà Pouteria campechiana trong danh sách USDA,
-5046,"Quất chín, tươi","Mandarin, raw",168154,"Kumquats, raw",Cùng loài quất/tắc Citrus japonica tươi,
-5047,"Quít, tươi","Tangerine; Orange; Mandarin, raw",169105,"Tangerines, (mandarin oranges), raw",Cùng loài quýt Citrus reticulata tươi,
-5048,"Sầu riêng, tươi","Durian, raw",168192,"Durian, raw or frozen",Cùng loài sầu riêng Durio zibethinus tươi,
+5046,"Quất chín, tươi","Mandarin, raw",168154,"Kumquats, raw",Cùng loài quất/tắc Citrus japonica tươi,y
+5047,"Quít, tươi","Tangerine; Orange; Mandarin, raw",169105,"Tangerines, (mandarin oranges), raw",Cùng loài quýt Citrus reticulata tươi,y
+5048,"Sầu riêng, tươi","Durian, raw",168192,"Durian, raw or frozen",Cùng loài sầu riêng Durio zibethinus tươi,y
 5049,"Sấu chín, tươi","Sanpidus, ripe, raw",,,Không có quả sấu Dracontomelon duperreanum trong danh sách USDA,
 5050,"Táo ta, tươi","Jujube, Vietnamese apple, raw",,,Táo ta Ziziphus mauritiana khác loài với Ziziphus jujuba trong USDA,
 5054,"Vú sữa, tươi","Starapple, cainito, raw",,,Không có quả vú sữa Chrysophyllum cainito trong danh sách USDA,
 5058,Táo mèo,,,,Không có táo mèo Docynia indica trong danh sách USDA,
-5060,Dưa lưới,Cantaloupe,169092,"Melons, cantaloupe, raw",Cùng loài dưa lưới Cucumis melo var. cantalupensis tươi,
+5060,Dưa lưới,Cantaloupe,169092,"Melons, cantaloupe, raw",Cùng loài dưa lưới Cucumis melo var. cantalupensis tươi,y
 5061,Măng cụt,Mangosteen,,,"USDA chỉ có măng cụt đóng hộp, không có măng cụt tươi",
 6002,"Dầu thảo mộc (Lạc, vừng, cám...)","Vegetable oil, mixed varieties",,,Không có dầu thực vật hỗn hợp tương ứng trong danh sách USDA,
 6003,"Mỡ lợn, muối","Lard, salted",,,Không có mỡ lợn muối trong danh sách USDA,
-6004,"Mỡ lợn, nước","Lard, liquid",171401,Lard,Cùng loại mỡ lợn đã chế biến thành mỡ nước,
-6006,Dầu bông,"Oil, cottonseed, salad or cooking",171024,"Oil, cottonseed, salad or cooking",Cùng loại dầu hạt bông,
-6007,Dầu cám gạo,"Oil, rice bran",171013,"Oil, rice bran",Cùng loại dầu cám gạo,
-6008,Dầu cọ,"Vegetable oil, palm kernel",171422,"Vegetable oil, palm kernel",Cùng loại dầu nhân cọ Elaeis guineensis,
-6009,Dầu dừa,"Oil, coconut kernel",171412,"Oil, coconut",Cùng loại dầu dừa Cocos nucifera,
-6010,Dầu đậu tương,"Oil, soybean, salad or cooking",171411,"Oil, soybean, salad or cooking",Cùng loại dầu đậu nành Glycine max,
-6011,Dầu lạc,"Oil, peanut, salad or cooking",171410,"Oil, peanut, salad or cooking",Cùng loại dầu lạc Arachis hypogaea,
-6012,Dầu mè,"Oil, sesame, salad or cooking",171016,"Oil, sesame, salad or cooking",Cùng loại dầu mè Sesamum indicum,
-6013,Dầu ngô,"Oil, corn, salad or cooking",171029,"Oil, corn, industrial and retail, all purpose salad or cooking",Cùng loại dầu ngô Zea mays,
+6004,"Mỡ lợn, nước","Lard, liquid",171401,Lard,Cùng loại mỡ lợn đã chế biến thành mỡ nước,y
+6006,Dầu bông,"Oil, cottonseed, salad or cooking",171024,"Oil, cottonseed, salad or cooking",Cùng loại dầu hạt bông,y
+6007,Dầu cám gạo,"Oil, rice bran",171013,"Oil, rice bran",Cùng loại dầu cám gạo,y
+6008,Dầu cọ,"Vegetable oil, palm kernel",171015,"Oil, palm","Sửa tay 03/10: Gemini chọn dầu hạt cọ (palm kernel); dầu cọ là Oil, palm.",y
+6009,Dầu dừa,"Oil, coconut kernel",171412,"Oil, coconut",Cùng loại dầu dừa Cocos nucifera,y
+6010,Dầu đậu tương,"Oil, soybean, salad or cooking",171411,"Oil, soybean, salad or cooking",Cùng loại dầu đậu nành Glycine max,y
+6011,Dầu lạc,"Oil, peanut, salad or cooking",171410,"Oil, peanut, salad or cooking",Cùng loại dầu lạc Arachis hypogaea,y
+6012,Dầu mè,"Oil, sesame, salad or cooking",171016,"Oil, sesame, salad or cooking",Cùng loại dầu mè Sesamum indicum,y
+6013,Dầu ngô,"Oil, corn, salad or cooking",171029,"Oil, corn, industrial and retail, all purpose salad or cooking",Cùng loại dầu ngô Zea mays,y
 6023,Dầu hỗn hợp,"Vegetable oil, mixed varieties",,,Không có dầu thực vật hỗn hợp tương ứng trong danh sách USDA,
