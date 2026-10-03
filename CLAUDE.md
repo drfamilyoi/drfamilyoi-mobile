@@ -220,6 +220,7 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 030 | **Chưa chạy.** Thêm `heart_rate` và `is_medication_taken` cho bản ghi huyết áp; cập nhật constraint thành tâm trương 15–250, nhịp tim 15–300 và đường huyết 1,0–60,0. Migration này thay thế constraint của 029 nên có thể chạy trực tiếp sau khi bảng đã tồn tại. |
 | 031 | **Chưa chạy.** Thêm `insulin_units numeric(6,2)` tùy chọn cho bản ghi đường huyết và cập nhật shape constraint. Chạy sau 030; khoảng 0,01–1.000 chỉ là kiểm tra dữ liệu nhập/lưu trữ, không phải hướng dẫn liều dùng. |
 | 033 | **Đã chạy 03/10/2026.** Lịch sử trò chuyện AI (DFOI-222): `ai_chat_sessions` + `ai_chat_messages`, RLS own-row; trigger security definer cập nhật `updated_at`/`message_count`/`preview` của phiên. Chưa chạy thì S28 vẫn chat được nhưng không lưu, S50 báo lỗi. 032 để dành cho bảng thực phẩm (`feat/vn-food-data`) |
+| 034 | **Đã chạy 03/10/2026.** Đánh giá câu trả lời AI (DFOI-223): `ai_message_feedback`, một phiếu 👍/👎 mỗi tin trợ lý (unique `message_id, user_id`), lý do/ghi chú chỉ khi 👎, RLS own-row và chỉ chấm tin trợ lý của chính mình. Câu query cuối file liệt kê các câu bị 👎 kèm câu hỏi — dùng khi xem lại chất lượng trợ lý. Chạy sau 033 |
 
 Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
 cho chạy lại được, và ghi câu query kiểm tra ở cuối file.
