@@ -298,7 +298,6 @@ class P26SessionEnd extends StatelessWidget {
         top: const PharmTopBar(
             kicker: 'Session completed · UC 73', title: 'Kết thúc phiên #2846'),
         padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
-        bottom: const HomePill(),
         body: gap(16, [
           Container(
             padding: const EdgeInsets.only(bottom: 15),

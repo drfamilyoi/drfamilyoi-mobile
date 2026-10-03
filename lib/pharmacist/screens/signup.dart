@@ -82,7 +82,6 @@ class _P50SignupEmailState extends State<P50SignupEmail> {
           },
         ),
         padding: const EdgeInsets.all(T.pageH),
-        bottom: const HomePill(),
         body: gap(17, [
           body('Chúng tôi gửi mã 6 số tới địa chỉ này. Xác thực email trước, '
               'đặt mật khẩu sau — tài khoản chỉ ra đời khi email đã được chứng minh.'),
@@ -184,7 +183,6 @@ class _P51SignupProfileState extends State<P51SignupProfile> {
           onBack: () => back(context),
         ),
         padding: const EdgeInsets.all(T.pageH),
-        bottom: const HomePill(),
         body: gap(17, [
           body('Ghi đúng họ tên như trên Chứng chỉ hành nghề. Tên chủ tài khoản '
               'nhận tiền phải trùng tên này (BR-14).'),

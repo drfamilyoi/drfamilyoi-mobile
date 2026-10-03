@@ -52,7 +52,6 @@ class _P44ApplicationPayoutState extends State<P44ApplicationPayout> {
           trailing: 'Bước 3/4',
         ),
         padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
-        bottom: const HomePill(),
         body: gap(15, [
           steps(3, of: 4),
           body(
@@ -314,7 +313,6 @@ class P47BookingRequest extends StatelessWidget {
           trailing: '#B-4471',
         ),
         padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
-        bottom: const HomePill(),
         body: gap(16, [
           Container(
             padding: const EdgeInsets.all(15),
@@ -406,7 +404,6 @@ class P48ConfirmedAppointment extends StatelessWidget {
           trailing: '#B-4468',
         ),
         padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
-        bottom: const HomePill(),
         body: gap(16, [
           Container(
             padding: const EdgeInsets.only(bottom: 15),
