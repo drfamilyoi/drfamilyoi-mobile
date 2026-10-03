@@ -219,6 +219,7 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 029 | **Được thay thế bởi 030.** Không cần chạy riêng nếu 030 đã được áp dụng. |
 | 030 | **Chưa chạy.** Thêm `heart_rate` và `is_medication_taken` cho bản ghi huyết áp; cập nhật constraint thành tâm trương 15–250, nhịp tim 15–300 và đường huyết 1,0–60,0. Migration này thay thế constraint của 029 nên có thể chạy trực tiếp sau khi bảng đã tồn tại. |
 | 031 | **Chưa chạy.** Thêm `insulin_units numeric(6,2)` tùy chọn cho bản ghi đường huyết và cập nhật shape constraint. Chạy sau 030; khoảng 0,01–1.000 chỉ là kiểm tra dữ liệu nhập/lưu trữ, không phải hướng dẫn liều dùng. |
+| 032 | **Chưa chạy.** Thực phẩm cho trợ lý AI: `foods` (853 món chụp từ API tra cứu của Viện Dinh dưỡng + món USDA, giá trị /100 g, `tags` = nhóm tương tác thuốc–thực phẩm, `usda_fields` = cột lấy từ USDA SR Legacy, `citation` = câu trích nguồn — **dùng số của món nào thì trích nguyên câu đó**), `food_tags`, RPC `find_foods(names[])` (khớp tên Việt, alias, tên Anh; chỉ `authenticated`). Chạy `032_foods.sql` rồi `032_foods_data.sql`, sau 025 (cần `f_unaccent`). File data **sinh bởi `scripts/foods/build.py`** — sửa CSV nguồn rồi build lại, đừng sửa tay. Ngưỡng tag là tạm, chờ dược sĩ duyệt |
 
 Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
 cho chạy lại được, và ghi câu query kiểm tra ở cuối file.
