@@ -162,19 +162,26 @@ class AiChatController extends ChangeNotifier {
   /// lại cho màn báo.
   Future<void> vote(AiTurn turn, String vote) {
     final cur = _byId(turn.id);
-    if (cur == null) return Future.value();
+    if (cur == null || _voting.contains(cur.id)) return Future.value();
     return _setFeedback(cur, cur.feedback?.vote == vote ? null : AiFeedback(vote));
   }
 
   /// Lý do (và ghi chú) cho phiếu 👎.
   Future<void> setReason(AiTurn turn, String reason, {String? note}) {
     final cur = _byId(turn.id);
-    if (cur == null || cur.feedback?.vote != 'down') return Future.value();
+    if (cur == null || _voting.contains(cur.id) || cur.feedback?.vote != 'down') {
+      return Future.value();
+    }
     var n = note?.trim();
     if (n != null && n.length > 500) n = n.substring(0, 500);
     return _setFeedback(
         cur, AiFeedback('down', reason: reason, note: n == null || n.isEmpty ? null : n));
   }
+
+  /// Lượt đang chờ store trả lời: hai lần bấm sát nhau mà lần đầu hỏng thì
+  /// khôi phục sẽ lệch với server, nên lần sau bị bỏ. UI làm mờ nút.
+  final Set<int> _voting = {};
+  bool isVoting(int id) => _voting.contains(id);
 
   /// Lượt hiện tại theo id — widget có thể đang giữ bản cũ.
   AiTurn? _byId(int? id) {
@@ -194,12 +201,16 @@ class AiChatController extends ChangeNotifier {
 
   Future<void> _setFeedback(AiTurn cur, AiFeedback? f) async {
     final id = cur.id!;
+    _voting.add(id);
     _replaceById(id, cur.withFeedback(f));
     try {
       await _store.setFeedback(id, f);
     } catch (_) {
       _replaceById(id, cur);
       rethrow;
+    } finally {
+      _voting.remove(id);
+      notifyListeners();
     }
   }
 

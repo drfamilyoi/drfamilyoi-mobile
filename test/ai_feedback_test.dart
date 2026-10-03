@@ -1,9 +1,15 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drfamilyoi_mobile_pharmacist/features/ai/ai_chat_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/ai/ai_chat_controller.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/ai/ai_chat_store.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_ai.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -20,6 +26,8 @@ class _FakeStore extends AiChatStore {
   int _id = 100;
   final calls = <(int, AiFeedback?)>[];
   Object? feedbackError;
+  Completer<void>? feedbackGate; // nếu có, setFeedback chờ nó
+  Completer<void>? saveGate; // nếu có, saveExchange chờ nó
 
   @override
   Future<List<AiChatSession>> list() async => [];
@@ -28,15 +36,20 @@ class _FakeStore extends AiChatStore {
   @override
   Future<String> createSession(String title) async => 's${++_n}';
   @override
-  Future<int> saveExchange(String id, String q, AiReply r) async => ++_id;
+  Future<int> saveExchange(String id, String q, AiReply r) async {
+    await saveGate?.future;
+    return ++_id;
+  }
   @override
   Future<void> setFeedback(int messageId, AiFeedback? f) async {
+    await feedbackGate?.future;
     if (feedbackError != null) throw feedbackError!;
     calls.add((messageId, f));
   }
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   group('store', () {
     late List<http.Request> reqs;
     AiChatStore store(Object body, {int status = 200}) {
@@ -213,11 +226,168 @@ void main() {
       expect(store.calls.single, (9, null));
     });
 
+    test('second vote while the first is in flight is ignored', () async {
+      final t = await sent();
+      store.feedbackGate = Completer();
+      final first = c.vote(t, 'up');
+      expect(c.isVoting(t.id!), isTrue);
+      await c.vote(t, 'down');
+      await c.setReason(t, 'WRONG');
+      store.feedbackGate!.complete();
+      await first;
+      expect(c.isVoting(t.id!), isFalse);
+      expect(store.calls.map((e) => e.$2?.vote), ['up']);
+      expect(c.turns.last.feedback!.vote, 'up');
+    });
+
     test('id is not attached after newSession', () async {
       await c.send('hỏi');
       c.newSession();
       await c.saving;
       expect(c.turns, isEmpty);
+    });
+  });
+
+  group('S28 widget', () {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    late _FakeStore store;
+    late AiChatController c;
+    setUp(() => store = _FakeStore());
+
+    Future<void> settle(WidgetTester t) async {
+      for (var i = 0; i < 5; i++) {
+        await t.pump(const Duration(milliseconds: 50));
+      }
+      await t.pumpAndSettle();
+    }
+
+    Future<void> pumpApp(WidgetTester t) async {
+      // Dựng trong thân test (không phải setUp) để Future nội bộ cùng zone.
+      c = AiChatController(api: _FakeApi(), store: store);
+      t.view.physicalSize = const Size(1200, 4000);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(MaterialApp(
+        scaffoldMessengerKey: scaffoldMessengerKey,
+        home: S28(chat: c),
+        onGenerateRoute: (r) => MaterialPageRoute(
+            settings: r, builder: (_) => Scaffold(body: Text('ROUTE ${r.name}'))),
+      ));
+      await settle(t);
+    }
+
+    Future<void> asked(WidgetTester t) async {
+      await pumpApp(t);
+      await c.send('hỏi');
+      await c.saving;
+      await settle(t);
+    }
+
+    Finder thumb(String k, [int id = 101]) => find.byKey(Key('s28-$k-$id'));
+    Color? colorOf(WidgetTester t, String k, [int id = 101]) => t
+        .widget<PhosphorIcon>(find.descendant(of: thumb(k, id), matching: find.byType(PhosphorIcon)))
+        .color;
+
+    testWidgets('up toggles green and back', (t) async {
+      await asked(t);
+      expect(colorOf(t, 'up'), T.n500);
+      await t.tap(thumb('up'));
+      await settle(t);
+      expect(store.calls.last.$2!.vote, 'up');
+      expect(colorOf(t, 'up'), T.green);
+      await t.tap(thumb('up'));
+      await settle(t);
+      expect(store.calls.last, (101, null));
+      expect(colorOf(t, 'up'), T.n500);
+    });
+
+    testWidgets('down opens sheet; Khó hiểu + Gửi stores UNCLEAR', (t) async {
+      await asked(t);
+      await t.tap(thumb('down'));
+      await settle(t);
+      expect(colorOf(t, 'down'), T.red);
+      expect(find.text('Câu trả lời chưa ổn ở đâu?'), findsOneWidget);
+      await t.tap(find.text('Khó hiểu'));
+      await settle(t);
+      await t.tap(find.byKey(const Key('s28-reason-send')));
+      await settle(t);
+      expect(store.calls.last.$2!.reason, 'UNCLEAR');
+      expect(find.text('Câu trả lời chưa ổn ở đâu?'), findsNothing);
+      expect(find.text('Cảm ơn bạn đã góp ý.'), findsOneWidget);
+    });
+
+    testWidgets('Gửi does nothing until a reason is picked', (t) async {
+      await asked(t);
+      await t.tap(thumb('down'));
+      await settle(t);
+      await t.tap(find.byKey(const Key('s28-reason-send')));
+      await settle(t);
+      expect(store.calls.length, 1);
+      expect(find.text('Câu trả lời chưa ổn ở đâu?'), findsOneWidget);
+    });
+
+    testWidgets('Bỏ qua keeps the down vote, no reason call', (t) async {
+      await asked(t);
+      await t.tap(thumb('down'));
+      await settle(t);
+      await t.tap(find.byKey(const Key('s28-reason-skip')));
+      await settle(t);
+      expect(store.calls.length, 1);
+      expect(c.turns.last.feedback!.vote, 'down');
+      expect(c.turns.last.feedback!.reason, isNull);
+      expect(colorOf(t, 'down'), T.red);
+    });
+
+    testWidgets('Khác shows the note field and sends the note', (t) async {
+      await asked(t);
+      await t.tap(thumb('down'));
+      await settle(t);
+      expect(find.byKey(const Key('s28-reason-note')), findsNothing);
+      await t.tap(find.text('Khác'));
+      await settle(t);
+      await t.enterText(find.byKey(const Key('s28-reason-note')), 'thiếu liều');
+      await t.tap(find.byKey(const Key('s28-reason-send')));
+      await settle(t);
+      expect(store.calls.last.$2!.reason, 'OTHER');
+      expect(store.calls.last.$2!.note, 'thiếu liều');
+    });
+
+    testWidgets('answer without id is inert', (t) async {
+      store.saveGate = Completer();
+      await pumpApp(t);
+      await c.send('hỏi');
+      await settle(t);
+      expect(c.turns.last.id, isNull);
+      // Không key: tìm theo màu T.n300 (mờ), cái đầu tiên là 👍.
+      final dim = find.byWidgetPredicate((w) => w is PhosphorIcon && w.color == T.n300);
+      expect(dim, findsNWidgets(2));
+      await t.tap(dim.first, warnIfMissed: false);
+      await t.tap(dim.last, warnIfMissed: false);
+      await settle(t);
+      expect(store.calls, isEmpty);
+      expect(find.text('Câu trả lời chưa ổn ở đâu?'), findsNothing);
+      store.saveGate!.complete();
+      await c.saving;
+      await settle(t);
+    });
+
+    testWidgets('store error shows toast and restores the icon', (t) async {
+      await asked(t);
+      store.feedbackError = Exception('rls');
+      await t.tap(thumb('up'));
+      await settle(t);
+      expect(find.text('Chưa lưu được đánh giá. Thử lại sau.'), findsOneWidget);
+      expect(colorOf(t, 'up'), T.n500);
+    });
+
+    testWidgets('old session with a down vote shows red (AC4)', (t) async {
+      store.msgs['x'] = [
+        const AiTurn.user('q'),
+        AiTurn.assistant(const AiReply(reply: 'r'), id: 9, feedback: const AiFeedback('down')),
+      ];
+      await pumpApp(t);
+      expect(await c.open('x'), isTrue);
+      await settle(t);
+      expect(colorOf(t, 'down', 9), T.red);
     });
   });
 }
