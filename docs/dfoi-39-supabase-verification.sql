@@ -43,7 +43,12 @@ select
   p.roles,
   p.qual,
   p.with_check,
-  case when p.policyname is not null then 'PASS' else 'FAIL' end as check_result
+  case
+    when p.policyname is not null
+      and p.roles @> array['authenticated']::name[]
+    then 'PASS'
+    else 'FAIL'
+  end as check_result
 from expected e
 left join pg_policies p
   on p.schemaname = 'public'
