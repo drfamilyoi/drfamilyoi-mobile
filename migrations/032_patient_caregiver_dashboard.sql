@@ -77,6 +77,10 @@ revoke all on function private.can_access_patient(uuid) from public;
 revoke all on function private.can_edit_patient(uuid) from public;
 revoke all on function private.plan_patient(uuid) from public;
 revoke all on function private.schedule_patient(uuid) from public;
+revoke all on function private.can_access_patient(uuid) from anon;
+revoke all on function private.can_edit_patient(uuid) from anon;
+revoke all on function private.plan_patient(uuid) from anon;
+revoke all on function private.schedule_patient(uuid) from anon;
 grant execute on function private.can_access_patient(uuid) to authenticated;
 grant execute on function private.can_edit_patient(uuid) to authenticated;
 grant execute on function private.plan_patient(uuid) to authenticated;
@@ -142,6 +146,7 @@ before update on public.family_relationships
 for each row execute function private.guard_family_relationship_update();
 
 revoke all on function private.guard_family_relationship_update() from public;
+revoke all on function private.guard_family_relationship_update() from anon;
 
 alter table public.family_relationships enable row level security;
 
@@ -246,6 +251,8 @@ $fn$;
 
 revoke all on function public.force_add_family_member(uuid, uuid, text) from public;
 revoke all on function public.get_family_group_members(uuid) from public;
+revoke all on function public.force_add_family_member(uuid, uuid, text) from anon;
+revoke all on function public.get_family_group_members(uuid) from anon;
 grant execute on function public.force_add_family_member(uuid, uuid, text) to authenticated;
 grant execute on function public.get_family_group_members(uuid) to authenticated;
 
@@ -422,6 +429,9 @@ $fn$;
 revoke all on function public.get_accessible_patients() from public;
 revoke all on function public.get_daily_medication_timeline(uuid, date) from public;
 revoke all on function public.mark_medication_taken(uuid, date) from public;
+revoke all on function public.get_accessible_patients() from anon;
+revoke all on function public.get_daily_medication_timeline(uuid, date) from anon;
+revoke all on function public.mark_medication_taken(uuid, date) from anon;
 grant execute on function public.get_accessible_patients() to authenticated;
 grant execute on function public.get_daily_medication_timeline(uuid, date) to authenticated;
 grant execute on function public.mark_medication_taken(uuid, date) to authenticated;
