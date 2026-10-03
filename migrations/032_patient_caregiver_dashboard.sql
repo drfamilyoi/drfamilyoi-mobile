@@ -300,13 +300,21 @@ stable
 security definer
 set search_path = ''
 as $fn$
-  select u.id, coalesce(nullif(u.full_name, ''), u.email)::text,
-         u.avatar_url::text, 'Bản thân'::text, true, true
+  select u.id as patient_id,
+         coalesce(nullif(u.full_name, ''), u.email)::text as display_name,
+         u.avatar_url::text as avatar_url,
+         'Bản thân'::text as relationship,
+         true as can_edit,
+         true as is_self
   from public.users u
   where u.id = auth.uid() and u.deleted_at is null
   union all
-  select u.id, coalesce(nullif(u.full_name, ''), u.email)::text,
-         u.avatar_url::text, fr.relationship::text, fr.can_edit, false
+  select u.id as patient_id,
+         coalesce(nullif(u.full_name, ''), u.email)::text as display_name,
+         u.avatar_url::text as avatar_url,
+         fr.relationship::text as relationship,
+         fr.can_edit as can_edit,
+         false as is_self
   from public.family_relationships fr
   join public.users u on u.id = fr.patient_id
   where fr.caregiver_id = auth.uid()
