@@ -256,7 +256,6 @@ class P12OffDuty extends StatelessWidget {
         bottom: const PharmTabBar(active: 'p11'),
         top: InkHeader(
           rule: T.onInk22,
-          time: '21:08',
           child: Padding(
             padding: const EdgeInsets.fromLTRB(T.pageH, 9, T.pageH, 14),
             child: Column(

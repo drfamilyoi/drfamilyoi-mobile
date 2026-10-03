@@ -67,7 +67,6 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
         trailing: 'Bước 1/4',
       ),
       padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
-      bottom: const HomePill(),
       body: gap(15, [
         steps(1, of: 4),
         Field.input('Họ và tên trên chứng chỉ',
@@ -227,7 +226,6 @@ class _P04DocumentUploadState extends State<P04DocumentUpload> {
         trailing: 'Bước 2/4',
       ),
       padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
-      bottom: const HomePill(),
       body: gap(14, [
         steps(2, of: 4),
         body(
@@ -363,7 +361,6 @@ class _P05PendingReviewState extends State<P05PendingReview> {
         onBack: () => back(context),
       ),
       padding: const EdgeInsets.all(T.pageH),
-      bottom: const HomePill(),
       body: gap(18, [
         steps(4, of: 4),
         Padding(
@@ -497,7 +494,6 @@ class P06Approved extends StatelessWidget {
           bg: T.ink,
           top: const InkHeaderBare(),
           padding: const EdgeInsets.fromLTRB(26, 36, 26, 16),
-          bottom: const HomePill(light: true),
           body: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

@@ -221,7 +221,6 @@ class P16RejectReasons extends StatelessWidget {
           onBack: () => back(context),
         ),
         padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
-        bottom: const HomePill(),
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

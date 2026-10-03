@@ -97,7 +97,6 @@ class _P32PayoutInfoState extends State<P32PayoutInfo> {
         onBack: () => back(context),
       ),
       padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
-      bottom: const HomePill(),
       body: gap(16, [
         if (_loading)
           const Padding(
@@ -292,7 +291,6 @@ class P33PayoutPeriod extends StatelessWidget {
           onBack: () => back(context),
           trailing: '#PO-2607',
         ),
-        bottom: const HomePill(),
         body: gap(16, [
           Column(
             children: [
