@@ -158,6 +158,51 @@ class AiChatController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 👍/👎 (DFOI-223). Bấm lại cùng nút thì bỏ phiếu. Lỗi: khôi phục rồi ném
+  /// lại cho màn báo.
+  Future<void> vote(AiTurn turn, String vote) {
+    final cur = _byId(turn.id);
+    if (cur == null) return Future.value();
+    return _setFeedback(cur, cur.feedback?.vote == vote ? null : AiFeedback(vote));
+  }
+
+  /// Lý do (và ghi chú) cho phiếu 👎.
+  Future<void> setReason(AiTurn turn, String reason, {String? note}) {
+    final cur = _byId(turn.id);
+    if (cur == null || cur.feedback?.vote != 'down') return Future.value();
+    var n = note?.trim();
+    if (n != null && n.length > 500) n = n.substring(0, 500);
+    return _setFeedback(
+        cur, AiFeedback('down', reason: reason, note: n == null || n.isEmpty ? null : n));
+  }
+
+  /// Lượt hiện tại theo id — widget có thể đang giữ bản cũ.
+  AiTurn? _byId(int? id) {
+    if (id == null) return null;
+    for (final t in _turns) {
+      if (t.id == id) return t;
+    }
+    return null;
+  }
+
+  void _replaceById(int id, AiTurn t) {
+    final i = _turns.indexWhere((x) => x.id == id);
+    if (i < 0) return; // đã sang phiên khác
+    _turns[i] = t;
+    notifyListeners();
+  }
+
+  Future<void> _setFeedback(AiTurn cur, AiFeedback? f) async {
+    final id = cur.id!;
+    _replaceById(id, cur.withFeedback(f));
+    try {
+      await _store.setFeedback(id, f);
+    } catch (_) {
+      _replaceById(id, cur);
+      rethrow;
+    }
+  }
+
   Future<void> _ask() async {
     final gen = _generation;
     _sending = true;
@@ -168,8 +213,9 @@ class AiChatController extends ChangeNotifier {
       final r = await _api.send(body);
       if (gen != _generation) return;
       final question = _turns.last.text;
-      _turns.add(AiTurn.assistant(r));
-      _enqueueSave(_conv, question, r);
+      final turn = AiTurn.assistant(r);
+      _turns.add(turn);
+      _enqueueSave(_conv, question, turn);
     } on AiChatException catch (e) {
       if (gen != _generation) return;
       _turns.last = AiTurn.user(_turns.last.text, error: e.message);
@@ -183,7 +229,7 @@ class AiChatController extends ChangeNotifier {
 
   /// Lần ghi đi theo hội thoại [conv] lúc gửi, không theo hội thoại đang mở:
   /// mở phiên khác / newSession không làm nó lạc sang phiên khác.
-  void _enqueueSave(_Conv conv, String question, AiReply reply) {
+  void _enqueueSave(_Conv conv, String question, AiTurn turn) {
     final account = _account;
     _saving = _saving.then((_) async {
       if (account != _account) return; // đã đăng xuất
@@ -197,7 +243,13 @@ class AiChatController extends ChangeNotifier {
           notifyListeners();
         }
         if (account != _account) return;
-        await _store.saveExchange(conv.id!, question, reply);
+        final id = await _store.saveExchange(conv.id!, question, turn.reply!);
+        // Chỉ gắn id khi đúng lượt đó còn đang hiển thị (chưa sang phiên khác).
+        final i = _turns.indexWhere((t) => identical(t, turn));
+        if (i >= 0) {
+          _turns[i] = turn.withId(id);
+          notifyListeners();
+        }
       } catch (e) {
         debugPrint('AiChatController.save: $e');
       }

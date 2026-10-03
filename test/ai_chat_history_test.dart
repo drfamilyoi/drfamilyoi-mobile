@@ -58,9 +58,20 @@ class _FakeStore extends AiChatStore {
   }
 
   @override
-  Future<void> saveExchange(String id, String q, AiReply r) async {
+  Future<int> saveExchange(String id, String q, AiReply r) async {
     if (saveError != null) throw saveError!;
     saved.add((id, q, r.reply));
+    return ++_msgId;
+  }
+
+  int _msgId = 100;
+  final feedbackCalls = <(int, AiFeedback?)>[];
+  Object? feedbackError;
+
+  @override
+  Future<void> setFeedback(int messageId, AiFeedback? f) async {
+    if (feedbackError != null) throw feedbackError!;
+    feedbackCalls.add((messageId, f));
   }
 
   @override

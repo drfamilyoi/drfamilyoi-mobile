@@ -56,7 +56,8 @@ class AiChatStore {
   Future<List<AiTurn>> messages(String sessionId) async {
     final rows = await _db
         .from('ai_chat_messages')
-        .select('role, content, risk, citations, unverified, ask_pharmacist')
+        .select('id, role, content, risk, citations, unverified, ask_pharmacist, '
+            'ai_message_feedback(vote, reason, note)')
         .eq('session_id', sessionId)
         .order('id', ascending: true);
     return [
@@ -64,14 +65,27 @@ class AiChatStore {
         if (r['role'] == 'user')
           AiTurn.user(r['content'] as String)
         else
-          AiTurn.assistant(AiReply.fromJson({
-            'reply': r['content'],
-            'risk': r['risk'],
-            'citations': r['citations'],
-            'unverified': r['unverified'],
-            'actions': [if (r['ask_pharmacist'] == true) 'ASK_PHARMACIST'],
-          })),
+          AiTurn.assistant(
+            AiReply.fromJson({
+              'reply': r['content'],
+              'risk': r['risk'],
+              'citations': r['citations'],
+              'unverified': r['unverified'],
+              'actions': [if (r['ask_pharmacist'] == true) 'ASK_PHARMACIST'],
+            }),
+            id: r['id'] as int,
+            feedback: _feedback(r['ai_message_feedback']),
+          ),
     ];
+  }
+
+  /// Khoá ngoại duy nhất nên PostgREST trả map; chấp nhận cả list. Rỗng/null =
+  /// chưa bình chọn.
+  static AiFeedback? _feedback(Object? e) {
+    final m = e is List ? (e.isEmpty ? null : e.first) : e;
+    if (m is! Map || m['vote'] is! String) return null;
+    return AiFeedback(m['vote'] as String,
+        reason: m['reason'] as String?, note: m['note'] as String?);
   }
 
   /// Tiêu đề cắt còn ≤ 200 ký tự (ràng buộc của cột).
@@ -85,23 +99,37 @@ class AiChatStore {
     return row['id'] as String;
   }
 
-  /// Một lần insert hai dòng: hoặc có cả cặp hỏi–đáp, hoặc không có gì.
-  Future<void> saveExchange(String sessionId, String question, AiReply reply) =>
-      _db.from('ai_chat_messages').insert([
-        {'session_id': sessionId, 'role': 'user', 'content': question},
-        {
-          'session_id': sessionId,
-          'role': 'assistant',
-          'content': reply.reply,
-          'risk': reply.risk,
-          'citations': [
-            for (final c in reply.citations)
-              {'type': c.type, 'id': c.id, 'label': c.label},
-          ],
-          'unverified': reply.unverified,
-          'ask_pharmacist': reply.askPharmacist,
-        },
-      ]);
+  /// Một lần insert hai dòng: hoặc có cả cặp hỏi–đáp, hoặc không có gì. Trả id
+  /// dòng assistant (chọn theo role, không theo thứ tự trả về).
+  Future<int> saveExchange(String sessionId, String question, AiReply reply) async {
+    final rows = await _db.from('ai_chat_messages').insert([
+      {'session_id': sessionId, 'role': 'user', 'content': question},
+      {
+        'session_id': sessionId,
+        'role': 'assistant',
+        'content': reply.reply,
+        'risk': reply.risk,
+        'citations': [
+          for (final c in reply.citations)
+            {'type': c.type, 'id': c.id, 'label': c.label},
+        ],
+        'unverified': reply.unverified,
+        'ask_pharmacist': reply.askPharmacist,
+      },
+    ]).select('id, role');
+    return rows.firstWhere((r) => r['role'] == 'assistant')['id'] as int;
+  }
+
+  /// null = bỏ phiếu. Không gửi `user_id` (cột tự điền). Luôn gửi reason/note:
+  /// phiếu 'up' mà còn reason cũ thì check của DB từ chối.
+  Future<void> setFeedback(int messageId, AiFeedback? f) => f == null
+      ? _db.from('ai_message_feedback').delete().eq('message_id', messageId)
+      : _db.from('ai_message_feedback').upsert({
+          'message_id': messageId,
+          'vote': f.vote,
+          'reason': f.vote == 'down' ? f.reason : null,
+          'note': f.vote == 'down' ? f.note : null,
+        }, onConflict: 'message_id,user_id');
 
   Future<void> delete(String sessionId) =>
       _db.from('ai_chat_sessions').delete().eq('id', sessionId);

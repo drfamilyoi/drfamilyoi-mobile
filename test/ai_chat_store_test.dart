@@ -53,6 +53,7 @@ void main() {
   test('messages filters by session, orders by id, maps both roles', () async {
     final s = store([
       {
+        'id': 1,
         'role': 'user',
         'content': 'Hỏi',
         'risk': null,
@@ -61,6 +62,7 @@ void main() {
         'ask_pharmacist': false,
       },
       {
+        'id': 2,
         'role': 'assistant',
         'content': 'Đáp',
         'risk': 'HIGH',
@@ -72,6 +74,7 @@ void main() {
         'ask_pharmacist': true,
       },
       {
+        'id': 3,
         'role': 'assistant',
         'content': 'Lạ',
         'risk': 'WAT',
@@ -98,7 +101,10 @@ void main() {
   });
 
   test('saveExchange sends one POST with two rows and no user_id', () async {
-    final s = store([]);
+    final s = store([
+      {'id': 1, 'role': 'user'},
+      {'id': 2, 'role': 'assistant'},
+    ]);
     await s.saveExchange(
       's1',
       'Hỏi',
