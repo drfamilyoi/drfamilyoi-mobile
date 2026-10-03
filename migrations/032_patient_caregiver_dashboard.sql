@@ -141,6 +141,8 @@ create trigger guard_family_relationship_update
 before update on public.family_relationships
 for each row execute function private.guard_family_relationship_update();
 
+revoke all on function private.guard_family_relationship_update() from public;
+
 alter table public.family_relationships enable row level security;
 
 drop policy if exists "family read own side" on public.family_relationships;

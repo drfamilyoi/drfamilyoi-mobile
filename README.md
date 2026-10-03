@@ -48,4 +48,6 @@ Run manually in the Supabase SQL editor, in numerical order. Record the status h
 The Home tab uses the production patient/caregiver medication dashboard. Without
 migration 032, configured Supabase builds will show a retryable database error;
 unconfigured developer builds use deterministic local dashboard data. Never run
-the older draft migration 005 wholesale to enable this screen.
+the older draft migration 005 wholesale to enable this screen. After migration
+032 succeeds, run the SELECT-only checks in
+`docs/dfoi-39-supabase-verification.sql`.
