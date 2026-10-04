@@ -5,6 +5,8 @@
          is what actually triggers the prompt; this just makes it grantable. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- S28 giọng nói (speech_to_text). Plugin tự hỏi quyền lúc bấm mic lần đầu. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <!-- <uses-permission android:name="android.permission.VIBRATE"/> -->
     <application
         android:label="DrFamilyOi"
@@ -60,6 +62,11 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- Android 11+: thiếu dòng này thì speech_to_text không thấy dịch vụ
+             nhận giọng nói và initialize() trả false. -->
+        <intent>
+            <action android:name="android.speech.RecognitionService"/>
         </intent>
     </queries>
 </manifest>
