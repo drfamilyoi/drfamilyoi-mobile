@@ -73,14 +73,8 @@ Future<void> main() async {
         drugName = Uri.decodeComponent(parts[1]);
       }
     }
-    final now = DateTime.now();
-    final currentTime = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      rootNavigatorKey.currentState?.pushNamed('s25', arguments: {
-        'time': currentTime,
-        'drug_name': drugName,
-        'dose_info': '1 viên · Sau ăn',
-      });
+      MedicationTasks.openS25Screen(drugName, payload);
     });
   }
 }

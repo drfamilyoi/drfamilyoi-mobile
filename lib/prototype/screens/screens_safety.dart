@@ -167,6 +167,7 @@ class _S25State extends State<S25> {
 
   @override
   void dispose() {
+    MedicationTasks.isS25Open = false;
     // Stop FGS regardless of how S25 was dismissed (back, "Tôi đã uống", snooze).
     MedicationTasks.stopAlarmAudio();
     super.dispose();
@@ -214,25 +215,37 @@ class _S25State extends State<S25> {
               const Spacer(flex: 3),
               PrimaryButton('Tôi đã uống', color: T.ground, textColor: T.green, onTap: () async {
                 await MedicationTasks.stopAlarmAudio();
-                await MedicationTasks.markDoseTaken(doseId, planId, drugName, stock);
+                final match = RegExp(r'\d+').firstMatch(doseInfo);
+                final doseQty = match != null ? int.tryParse(match.group(0)!) ?? 1 : 1;
+                await MedicationTasks.markDoseTaken(doseId, planId, drugName, stock, doseQuantity: doseQty);
                 if (context.mounted) {
                   toast('Đã ghi nhận uống thuốc');
-                  go(context, 's15');
+                  if (Navigator.of(context).canPop()) {
+                    Navigator.of(context).pop();
+                  } else {
+                    goRoot(context, 's14');
+                  }
                 }
               }),
               const SizedBox(height: 12),
-              SecondaryButton('Nhắc lại sau 10 phút', border: const Color(0x55FFFFFF), text: T.ground, onTap: () async {
+              SecondaryButton('Nhắc lại sau 5 phút', border: const Color(0x55FFFFFF), text: T.ground, onTap: () async {
                 await MedicationTasks.stopAlarmAudio();
-                final snooze = DateTime.now().add(const Duration(minutes: 10));
+                final snooze = DateTime.now().add(const Duration(minutes: 5));
                 await MedicationTasks.scheduleDoseAlarm(
                   DateTime.now().millisecondsSinceEpoch % 2147483647,
                   drugName,
                   snooze.hour,
                   snooze.minute,
+                  planId: planId,
+                  remainingStock: stock,
                 );
                 if (context.mounted) {
-                  toast('Sẽ nhắc lại sau 10 phút');
-                  go(context, 's14');
+                  toast('Sẽ nhắc lại sau 5 phút');
+                  if (Navigator.of(context).canPop()) {
+                    Navigator.of(context).pop();
+                  } else {
+                    goRoot(context, 's14');
+                  }
                 }
               }),
               const SizedBox(height: 16),

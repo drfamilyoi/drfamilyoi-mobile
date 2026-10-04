@@ -93,6 +93,7 @@ public class MainActivity extends FlutterActivity {
 
         if (pendingAlarmData != null) {
             Map<String, Object> copy = new HashMap<>(pendingAlarmData);
+            pendingAlarmData = null;
             runOnUiThread(() -> methodChannel.invokeMethod("onAlarmTriggered", copy));
         }
     }
@@ -126,6 +127,9 @@ public class MainActivity extends FlutterActivity {
         Log.i(TAG, "handleAlarmIntent action=" + intent.getAction() + " fromAlarm=" + fromAlarm + " payload=" + payload);
         if (!fromAlarm) return;
 
+        intent.removeExtra("from_alarm");
+        intent.removeExtra("payload");
+
         AlarmPlayer.play(this, drugName, payload);
 
         final Map<String, Object> data = new HashMap<>();
@@ -143,6 +147,7 @@ public class MainActivity extends FlutterActivity {
         AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
 
+        if (delayMs < 1000) delayMs = 1000;
         long triggerAt = System.currentTimeMillis() + delayMs;
 
         Intent fireIntent = new Intent(this, AlarmReceiver.class);
@@ -161,10 +166,7 @@ public class MainActivity extends FlutterActivity {
         Intent showIntent = new Intent(this, MainActivity.class);
         showIntent.setAction(Intent.ACTION_MAIN);
         showIntent.addCategory(Intent.CATEGORY_LAUNCHER);
-        showIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        showIntent.putExtra("from_alarm", true);
-        showIntent.putExtra("payload", payload);
-        showIntent.putExtra("drug_name", drugName);
+        showIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent showPi = PendingIntent.getActivity(this, id, showIntent, piFlags);
 
         AlarmManager.AlarmClockInfo clockInfo = new AlarmManager.AlarmClockInfo(triggerAt, showPi);

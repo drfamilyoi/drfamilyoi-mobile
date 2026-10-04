@@ -29,8 +29,7 @@ public class AlarmPlayer {
     private static MediaPlayer sMediaPlayer;
     private static PowerManager.WakeLock sWakeLock;
 
-    public static synchronized void play(Context context, String drugName, String payload) {
-        // 1. Acquire WakeLock to keep CPU awake while alarm sounds
+    public static synchronized void acquireWakeLock(Context context) {
         try {
             PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
             if (pm != null) {
@@ -46,74 +45,91 @@ public class AlarmPlayer {
         } catch (Exception e) {
             Log.w(TAG, "WakeLock error: " + e.getMessage());
         }
+    }
 
-        // 2. Play Looping Audio with USAGE_ALARM (bypasses silent / DND)
+    public static synchronized void play(Context context, String drugName, String payload) {
+        acquireWakeLock(context);
+
+        // 1. Immediately play audio & post notification right here so it rings reliably in background/foreground
+        startAudio(context);
+        postNotification(context, drugName, payload);
+
+        // 2. Also start AlarmService to protect against process death
+        try {
+            Intent serviceIntent = new Intent(context, AlarmService.class);
+            serviceIntent.putExtra("drug_name", drugName);
+            serviceIntent.putExtra("payload", payload);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(serviceIntent);
+            } else {
+                context.startService(serviceIntent);
+            }
+            Log.i(TAG, "AlarmPlayer: started AlarmService");
+        } catch (Exception e) {
+            Log.w(TAG, "AlarmService start note: " + e.getMessage());
+        }
+    }
+
+    public static synchronized void startAudio(Context context) {
         try {
             if (sMediaPlayer != null && sMediaPlayer.isPlaying()) {
                 Log.i(TAG, "AlarmPlayer: audio is already playing, keeping existing playback");
-            } else {
-                stopAudioOnly();
+                return;
+            }
+            stopAudioOnly();
 
-                int resId = context.getResources().getIdentifier("drfamilyoi_alarm_v1", "raw", context.getPackageName());
-                if (resId == 0) {
-                    resId = context.getResources().getIdentifier("special_ringtone", "raw", context.getPackageName());
+            int resId = context.getResources().getIdentifier("drfamilyoi_alarm_v1", "raw", context.getPackageName());
+            if (resId == 0) {
+                resId = context.getResources().getIdentifier("special_ringtone", "raw", context.getPackageName());
+            }
+
+            final AudioAttributes attrs = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build();
+
+            if (resId != 0) {
+                sMediaPlayer = new MediaPlayer();
+                sMediaPlayer.setAudioAttributes(attrs);
+                AssetFileDescriptor afd = context.getResources().openRawResourceFd(resId);
+                if (afd != null) {
+                    sMediaPlayer.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
+                    afd.close();
+                    sMediaPlayer.setLooping(true);
+                    sMediaPlayer.prepare();
+                } else {
+                    sMediaPlayer.release();
+                    sMediaPlayer = null;
                 }
+            }
 
-                final AudioAttributes attrs = new AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build();
-
-                if (resId != 0) {
+            if (sMediaPlayer == null) {
+                Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+                if (uri == null) uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+                if (uri != null) {
                     sMediaPlayer = new MediaPlayer();
                     sMediaPlayer.setAudioAttributes(attrs);
-                    AssetFileDescriptor afd = context.getResources().openRawResourceFd(resId);
-                    if (afd != null) {
-                        sMediaPlayer.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
-                        afd.close();
-                        sMediaPlayer.setLooping(true);
-                        sMediaPlayer.prepare();
-                    } else {
-                        sMediaPlayer.release();
-                        sMediaPlayer = null;
-                    }
-                }
-
-                if (sMediaPlayer == null) {
-                    Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-                    if (uri == null) uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-                    if (uri != null) {
-                        sMediaPlayer = new MediaPlayer();
-                        sMediaPlayer.setAudioAttributes(attrs);
-                        sMediaPlayer.setDataSource(context, uri);
-                        sMediaPlayer.setLooping(true);
-                        sMediaPlayer.prepare();
-                    }
-                }
-
-                if (sMediaPlayer != null) {
-                    AudioManager am = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
-                    if (am != null) {
-                        int max = am.getStreamMaxVolume(AudioManager.STREAM_ALARM);
-                        int current = am.getStreamVolume(AudioManager.STREAM_ALARM);
-                        if (current == 0) {
-                            am.setStreamVolume(AudioManager.STREAM_ALARM, (int) (max * 0.7), 0);
-                        }
-                    }
+                    sMediaPlayer.setDataSource(context, uri);
                     sMediaPlayer.setLooping(true);
-                    sMediaPlayer.start();
-                    Log.i(TAG, "AlarmPlayer: audio started looping (drfamilyoi_alarm_v1)");
+                    sMediaPlayer.prepare();
                 }
+            }
+
+            if (sMediaPlayer != null) {
+                AudioManager am = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+                if (am != null) {
+                    int max = am.getStreamMaxVolume(AudioManager.STREAM_ALARM);
+                    int current = am.getStreamVolume(AudioManager.STREAM_ALARM);
+                    if (current == 0) {
+                        am.setStreamVolume(AudioManager.STREAM_ALARM, (int) (max * 0.7), 0);
+                    }
+                }
+                sMediaPlayer.setLooping(true);
+                sMediaPlayer.start();
+                Log.i(TAG, "AlarmPlayer: audio started looping (drfamilyoi_alarm_v1)");
             }
         } catch (Exception e) {
             Log.e(TAG, "AlarmPlayer audio error: " + e.getMessage(), e);
-        }
-
-        // 3. Post fullScreenIntent Notification
-        try {
-            postNotification(context, drugName, payload);
-        } catch (Exception e) {
-            Log.e(TAG, "AlarmPlayer notification error: " + e.getMessage(), e);
         }
     }
 
@@ -132,6 +148,10 @@ public class AlarmPlayer {
             if (nm != null) nm.cancel(NOTIF_ID);
         } catch (Exception ignored) {}
 
+        try {
+            context.stopService(new Intent(context, AlarmService.class));
+        } catch (Exception ignored) {}
+
         Log.i(TAG, "AlarmPlayer: stopped");
     }
 
@@ -146,11 +166,9 @@ public class AlarmPlayer {
         }
     }
 
-    private static void postNotification(Context context, String drugName, String payload) {
+    public static Notification buildNotification(Context context, String drugName, String payload) {
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm == null) return;
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        if (nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             int resId = context.getResources().getIdentifier("drfamilyoi_alarm_v1", "raw", context.getPackageName());
             final Uri soundUri = resId != 0
                     ? Uri.parse("android.resource://" + context.getPackageName() + "/" + resId)
@@ -195,7 +213,13 @@ public class AlarmPlayer {
         dismissIntent.setAction(AlarmReceiver.ACTION_ALARM_DISMISS);
         PendingIntent dismissPi = PendingIntent.getBroadcast(context, 2, dismissIntent, piFlags);
 
-        Notification notif = new NotificationCompat.Builder(context, CHANNEL_ID)
+        Intent snoozeIntent = new Intent(context, AlarmReceiver.class);
+        snoozeIntent.setAction(AlarmReceiver.ACTION_ALARM_SNOOZE);
+        if (payload != null) snoozeIntent.putExtra("payload", payload);
+        if (drugName != null) snoozeIntent.putExtra("drug_name", drugName);
+        PendingIntent snoozePi = PendingIntent.getBroadcast(context, 3, snoozeIntent, piFlags);
+
+        return new NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle(title)
                 .setContentText(body)
@@ -207,8 +231,14 @@ public class AlarmPlayer {
                 .setOngoing(true)
                 .setAutoCancel(false)
                 .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Đã uống", dismissPi)
+                .addAction(android.R.drawable.ic_lock_idle_alarm, "Nhắc lại sau 5 phút", snoozePi)
                 .build();
+    }
 
+    private static void postNotification(Context context, String drugName, String payload) {
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        Notification notif = buildNotification(context, drugName, payload);
         nm.notify(NOTIF_ID, notif);
         Log.i(TAG, "AlarmPlayer: notification posted");
     }

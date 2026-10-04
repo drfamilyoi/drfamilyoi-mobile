@@ -85,8 +85,16 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="com.drfamilyoi.ACTION_ALARM_FIRE" />
+                <action android:name="com.drfamilyoi.ACTION_ALARM_DISMISS" />
+                <action android:name="com.drfamilyoi.ACTION_ALARM_SNOOZE" />
             </intent-filter>
         </receiver>
+
+        <!-- AlarmService: Foreground service for persistent offline alarm playback -->
+        <service
+            android:name=".AlarmService"
+            android:foregroundServiceType="mediaPlayback"
+            android:exported="false" />
 
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">

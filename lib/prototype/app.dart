@@ -15,6 +15,7 @@ import 'screens/screens_ai.dart';
 import 'screens/screens_pharmacist.dart';
 import 'screens/screens_misc.dart';
 import 'screens/screens_extra.dart';
+import '../features/rx/medication_tasks.dart';
 
 final Map<String, WidgetBuilder> kRoutes = {
   's01': (_) => const S01(),
@@ -128,8 +129,34 @@ class _TabShellState extends State<TabShell> {
   }
 }
 
-class DrFamilyOiApp extends StatelessWidget {
+class DrFamilyOiApp extends StatefulWidget {
   const DrFamilyOiApp({super.key});
+
+  @override
+  State<DrFamilyOiApp> createState() => _DrFamilyOiAppState();
+}
+
+class _DrFamilyOiAppState extends State<DrFamilyOiApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      // 🐴 ponytail: automatically sync offline doses whenever app is resumed
+      MedicationTasks.syncOfflineData().ignore();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(

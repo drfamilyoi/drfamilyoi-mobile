@@ -113,7 +113,14 @@ class _S18State extends State<S18> {
           const SectionLabel('CÔNG CỤ'),
           // ponytail: mở trực tiếp S25 để phát chuông và hiển thị màn hình báo thức
           HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.bellRinging, size: 22, color: T.green), title: 'Thử chuông báo thức', subtitle: 'Phát thử chuông báo thức offline · UC-38', chevron: true, onTap: () {
-            go(context, 's25', {'drug_name': 'Paracetamol 500mg', 'time': 'Ngay bây giờ', 'dose_info': '1 viên · Sau ăn'});
+            final firstMed = _meds.isNotEmpty ? _meds.first : null;
+            go(context, 's25', {
+              'drug_name': firstMed?['name'] ?? 'Paracetamol 500mg',
+              'time': 'Ngay bây giờ',
+              'dose_info': '${firstMed?['dosage_per_time'] ?? '1 viên'} · ${firstMed?['meal_timing'] ?? 'Sau ăn'}',
+              'plan_id': firstMed?['id'] ?? '',
+              'stock_quantity': firstMed?['stock_quantity'] ?? 10,
+            });
           }),
           HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.listChecks, size: 22, color: T.green), title: 'Tương tác đa thuốc', chevron: true, onTap: () => go(context, 's24')),
           HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.clockCounterClockwise, size: 22, color: T.green), title: 'Nhật ký uống thuốc', subtitle: 'Liều đã uống / bỏ lỡ · UC-36', chevron: true, onTap: () => go(context, 's49')),
@@ -139,11 +146,33 @@ class _S19State extends State<S19> {
   bool _saving = false;
   bool _initialized = false;
   final _nameCtrl = TextEditingController();
-  final _formCtrl = TextEditingController(text: 'Viên nén');
-  final _dosageCtrl = TextEditingController(text: '1 viên');
-  final _daysCtrl = TextEditingController(text: '30');
-  final _mealCtrl = TextEditingController(text: 'Sau ăn');
-  List<String> _alarmTimes = ['07:00', '19:00'];
+  final _doseCtrl = TextEditingController(text: '1');
+  String _selectedForm = 'Viên nén';
+  String _selectedMeal = 'Sau ăn';
+  int _selectedDuration = 30;
+  List<String> _alarmTimes = ['08:00', '20:00'];
+
+  static const _formOptions = ['Viên nén', 'Viên nang', 'Gói bột', 'Siro / Dung dịch', 'Thuốc tiêm', 'Thuốc bôi / nhỏ giọt'];
+  static const _mealOptions = ['Sau ăn', 'Trước ăn', 'Trong khi ăn', 'Trước khi ngủ', 'Không phụ thuộc bữa ăn'];
+  static const _durationPresets = [5, 7, 14, 30, 60, 90];
+  static const int _minDosesPerDay = 1;
+  static const int _maxDosesPerDay = 6;
+
+  void _syncDefaultTimes(int count) {
+    final clamped = count.clamp(_minDosesPerDay, _maxDosesPerDay);
+    setState(() {
+      doses = clamped;
+      _alarmTimes = switch (clamped) {
+        1 => ['08:00'],
+        2 => ['08:00', '20:00'],
+        3 => ['08:00', '14:00', '20:00'],
+        4 => ['07:00', '12:00', '17:00', '21:00'],
+        5 => ['07:00', '10:30', '14:00', '17:30', '21:00'],
+        6 => ['06:00', '09:00', '12:00', '15:00', '18:00', '21:00'],
+        _ => ['08:00', '20:00'],
+      };
+    });
+  }
 
   @override
   void didChangeDependencies() {
@@ -152,16 +181,24 @@ class _S19State extends State<S19> {
       _initialized = true;
       final arg = ModalRoute.of(context)?.settings.arguments;
       if (arg is Map<String, dynamic>) {
-        // Editing existing medication
         _nameCtrl.text = arg['name']?.toString() ?? '';
-        _formCtrl.text = arg['form']?.toString() ?? 'Viên nén';
-        _dosageCtrl.text = arg['dosage_per_time']?.toString() ?? '1 viên';
-        doses = int.tryParse(arg['doses_per_day']?.toString() ?? '2') ?? 2;
-        _daysCtrl.text = '${arg['duration_days'] ?? 30}';
-        _mealCtrl.text = arg['meal_timing']?.toString() ?? 'Sau ăn';
+        _selectedForm = arg['form']?.toString() ?? 'Viên nén';
+        final dPerTime = arg['dosage_per_time']?.toString() ?? '1';
+        _doseCtrl.text = RegExp(r'\d+').firstMatch(dPerTime)?.group(0) ?? '1';
+        final parsedDoses = int.tryParse(arg['doses_per_day']?.toString() ?? '2') ?? 2;
+        doses = parsedDoses.clamp(_minDosesPerDay, _maxDosesPerDay);
+        _selectedDuration = arg['duration_days'] is int ? arg['duration_days'] : int.tryParse(arg['duration_days']?.toString() ?? '30') ?? 30;
+        _selectedMeal = arg['meal_timing']?.toString() ?? 'Sau ăn';
         offlineAlarm = arg['offline_alarm'] as bool? ?? true;
-        if (arg['alarm_times'] != null && arg['alarm_times'] is List && (arg['alarm_times'] as List).isNotEmpty) {
-          _alarmTimes = List<String>.from(arg['alarm_times']);
+        if (arg['alarm_times'] is List && (arg['alarm_times'] as List).isNotEmpty) {
+          final rawTimes = (arg['alarm_times'] as List)
+              .map((e) => e.toString().trim())
+              .where((s) => s.isNotEmpty)
+              .toSet()
+              .toList();
+          rawTimes.sort();
+          _alarmTimes = rawTimes.take(_maxDosesPerDay).toList();
+          doses = _alarmTimes.isEmpty ? 1 : _alarmTimes.length.clamp(_minDosesPerDay, _maxDosesPerDay);
         }
       }
     }
@@ -170,10 +207,7 @@ class _S19State extends State<S19> {
   @override
   void dispose() {
     _nameCtrl.dispose();
-    _formCtrl.dispose();
-    _dosageCtrl.dispose();
-    _daysCtrl.dispose();
-    _mealCtrl.dispose();
+    _doseCtrl.dispose();
     super.dispose();
   }
 
@@ -183,34 +217,49 @@ class _S19State extends State<S19> {
       toast('Vui lòng nhập tên thuốc');
       return;
     }
+    final count = int.tryParse(_doseCtrl.text.trim()) ?? 1;
+    if (count <= 0 || count > 20) {
+      toast('Liều mỗi lần không hợp lệ (1 - 20)');
+      return;
+    }
+    if (_alarmTimes.isEmpty) {
+      toast('Vui lòng chọn ít nhất 1 giờ nhắc');
+      return;
+    }
+    if (doses < _minDosesPerDay || doses > _maxDosesPerDay || _alarmTimes.length > _maxDosesPerDay) {
+      toast('Tối đa $_maxDosesPerDay lần uống/ngày để đảm bảo an toàn y tế');
+      return;
+    }
+
     setState(() => _saving = true);
     try {
       final arg = ModalRoute.of(context)?.settings.arguments;
       final edit = arg is Map<String, dynamic>;
       final id = edit ? arg['id'] : null;
+      final dosageText = '$count viên';
 
       if (edit) {
         await MedicationTasks.updateMedication(
           id: id,
           name: name,
-          form: _formCtrl.text.trim(),
-          dosagePerTime: _dosageCtrl.text.trim(),
+          form: _selectedForm,
+          dosagePerTime: dosageText,
           dosesPerDay: doses,
           alarmTimes: _alarmTimes,
-          durationDays: int.tryParse(_daysCtrl.text.trim()) ?? 30,
-          mealTiming: _mealCtrl.text.trim(),
+          durationDays: _selectedDuration,
+          mealTiming: _selectedMeal,
           remindBefore: remindBefore,
           offlineAlarm: offlineAlarm,
         );
       } else {
         await MedicationTasks.saveMedication(
           name: name,
-          form: _formCtrl.text.trim(),
-          dosagePerTime: _dosageCtrl.text.trim(),
+          form: _selectedForm,
+          dosagePerTime: dosageText,
           dosesPerDay: doses,
           alarmTimes: _alarmTimes,
-          durationDays: int.tryParse(_daysCtrl.text.trim()) ?? 30,
-          mealTiming: _mealCtrl.text.trim(),
+          durationDays: _selectedDuration,
+          mealTiming: _selectedMeal,
           remindBefore: remindBefore,
           offlineAlarm: offlineAlarm,
         );
@@ -229,6 +278,9 @@ class _S19State extends State<S19> {
   @override
   Widget build(BuildContext context) {
     final edit = ModalRoute.of(context)?.settings.arguments is Map<String, dynamic>;
+    final parsedCount = int.tryParse(_doseCtrl.text.trim()) ?? 1;
+    final isDangerousDose = parsedCount > 5;
+
     Widget stepBtn(dynamic i, bool filled, VoidCallback onTap) => GestureDetector(
           onTap: onTap,
           child: Container(
@@ -242,6 +294,7 @@ class _S19State extends State<S19> {
             child: PhosphorIcon(i, size: 18, color: filled ? T.ground : T.ink),
           ),
         );
+
     return Screen(
       masthead: Masthead(
           kicker: edit ? 'SỬA LỊCH · UC-34' : 'NHẬP TAY · UC-33',
@@ -254,56 +307,181 @@ class _S19State extends State<S19> {
           UnderlineField('Tên thuốc', '',
               focused: true, controller: _nameCtrl,
               suffix: PhosphorIcon(PhosphorIconsDuotone.magnifyingGlass, size: 18, color: T.n500)),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
           Row(children: [
-            Expanded(child: UnderlineField('Dạng', '', controller: _formCtrl)),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('DẠNG THUỐC', style: serif(11, weight: FontWeight.w600, color: T.n600)),
+                DropdownButton<String>(
+                  value: _formOptions.contains(_selectedForm) ? _selectedForm : _formOptions.first,
+                  isExpanded: true,
+                  underline: Container(height: 1, color: T.n400),
+                  items: _formOptions.map((f) => DropdownMenuItem(value: f, child: Text(f, style: serif(14.5)))).toList(),
+                  onChanged: (v) => setState(() => _selectedForm = v!),
+                ),
+              ]),
+            ),
             const SizedBox(width: 16),
-            Expanded(child: UnderlineField('Liều mỗi lần', '', controller: _dosageCtrl)),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('LIỀU MỖI LẦN (VIÊN)', style: serif(11, weight: FontWeight.w600, color: T.n600)),
+                TextFormField(
+                  controller: _doseCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(border: UnderlineInputBorder()),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ]),
+            ),
           ]),
+          if (isDangerousDose)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text('⚠️ Cảnh báo an toàn y tế: Liều lượng trên 5 viên/lần là bất thường.',
+                  style: serif(12, color: T.red, weight: FontWeight.w600)),
+            ),
+          const SizedBox(height: 16),
           const SectionLabel('SỐ LẦN / NGÀY'),
           Row(children: [
-            stepBtn(PhosphorIconsDuotone.minus, false, () => setState(() => doses = doses > 1 ? doses - 1 : 1)),
-            SizedBox(width: 56, child: Center(child: Text('$doses', style: serif(24, weight: FontWeight.w600)))),
-            stepBtn(PhosphorIconsDuotone.plus, true, () => setState(() => doses++)),
+            stepBtn(PhosphorIconsDuotone.minus, false, () => _syncDefaultTimes(doses > _minDosesPerDay ? doses - 1 : _minDosesPerDay)),
+            SizedBox(width: 48, child: Center(child: Text('$doses', style: serif(24, weight: FontWeight.w600)))),
+            stepBtn(PhosphorIconsDuotone.plus, true, () => _syncDefaultTimes(doses < _maxDosesPerDay ? doses + 1 : _maxDosesPerDay)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (var n = 1; n <= _maxDosesPerDay; n++)
+                      GestureDetector(
+                        onTap: () => _syncDefaultTimes(n),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          margin: const EdgeInsets.only(right: 6),
+                          decoration: BoxDecoration(
+                            color: doses == n ? T.green : T.ground,
+                            border: Border.all(color: doses == n ? T.green : T.n400),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text('$n', style: serif(12, weight: FontWeight.w600, color: doses == n ? T.ground : T.ink)),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
           ]),
-          const SectionLabel('GIỜ NHẮC'),
-          Wrap(spacing: 10, runSpacing: 10, children: [
+          const SizedBox(height: 16),
+          const SectionLabel('GIỜ NHẮC (BẤM SỬA / CHẠM × ĐỂ XOÁ)'),
+          Wrap(spacing: 8, runSpacing: 8, children: [
             for (var i = 0; i < _alarmTimes.length; i++)
-              GestureDetector(
-                onLongPress: () => setState(() => _alarmTimes.removeAt(i)),
-                child: Chip2(_alarmTimes[i], selected: true),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: T.greenTint,
+                  border: Border.all(color: T.green),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  GestureDetector(
+                    onTap: () async {
+                      final parts = _alarmTimes[i].split(':');
+                      final cur = TimeOfDay(hour: int.tryParse(parts[0]) ?? 8, minute: parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0);
+                      final t = await showTimePicker(context: context, initialTime: cur);
+                      if (t != null) {
+                        setState(() => _alarmTimes[i] = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}');
+                      }
+                    },
+                    child: Text(_alarmTimes[i], style: serif(14, weight: FontWeight.w600, color: T.green)),
+                  ),
+                  const SizedBox(width: 6),
+                  GestureDetector(
+                    onTap: () {
+                      if (_alarmTimes.length <= 1) {
+                        toast('Cần ít nhất 1 giờ nhắc uống thuốc');
+                        return;
+                      }
+                      setState(() {
+                        _alarmTimes.removeAt(i);
+                        doses = _alarmTimes.length;
+                      });
+                    },
+                    child: PhosphorIcon(PhosphorIconsDuotone.x, size: 14, color: T.red),
+                  ),
+                ]),
               ),
             GestureDetector(
               onTap: () async {
+                if (_alarmTimes.length >= _maxDosesPerDay) {
+                  toast('Tối đa $_maxDosesPerDay lần uống mỗi ngày để đảm bảo an toàn y tế');
+                  return;
+                }
                 final t = await showTimePicker(context: context, initialTime: TimeOfDay.now());
-                if (t != null) setState(() => _alarmTimes.add('${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}'));
+                if (t != null) {
+                  final timeStr = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+                  if (_alarmTimes.contains(timeStr)) {
+                    toast('Giờ nhắc $timeStr đã tồn tại');
+                    return;
+                  }
+                  setState(() {
+                    _alarmTimes.add(timeStr);
+                    _alarmTimes.sort();
+                    doses = _alarmTimes.length;
+                  });
+                }
               },
-              child: Chip2('+ giờ', dashed: true),
+              child: Chip2('+ Thêm giờ', dashed: true),
+            ),
+          ]),
+          const SizedBox(height: 16),
+          Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('SỐ NGÀY UỐNG', style: serif(11, weight: FontWeight.w600, color: T.n600)),
+                DropdownButton<int>(
+                  value: _durationPresets.contains(_selectedDuration) ? _selectedDuration : _durationPresets[3],
+                  isExpanded: true,
+                  underline: Container(height: 1, color: T.n400),
+                  items: _durationPresets.map((d) => DropdownMenuItem(value: d, child: Text('$d ngày', style: serif(14.5)))).toList(),
+                  onChanged: (v) => setState(() => _selectedDuration = v!),
+                ),
+              ]),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('BỮA ĂN', style: serif(11, weight: FontWeight.w600, color: T.n600)),
+                DropdownButton<String>(
+                  value: _mealOptions.contains(_selectedMeal) ? _selectedMeal : _mealOptions.first,
+                  isExpanded: true,
+                  underline: Container(height: 1, color: T.n400),
+                  items: _mealOptions.map((m) => DropdownMenuItem(value: m, child: Text(m, style: serif(14.5)))).toList(),
+                  onChanged: (v) => setState(() => _selectedMeal = v!),
+                ),
+              ]),
             ),
           ]),
           const SizedBox(height: 20),
-          Row(children: [
-            Expanded(child: UnderlineField('Số ngày', '', controller: _daysCtrl, keyboardType: TextInputType.number)),
-            const SizedBox(width: 16),
-            Expanded(child: UnderlineField('Bữa', '', controller: _mealCtrl)),
-          ]),
-          const SizedBox(height: 22),
           GestureDetector(
             onTap: () => setState(() => remindBefore = !remindBefore),
-            child: ToggleRow(title: 'Nhắc trước 10 phút', value: remindBefore),
+            child: ToggleRow(title: 'Nhắc trước 5 phút', value: remindBefore),
           ),
           GestureDetector(
             onTap: () => setState(() => offlineAlarm = !offlineAlarm),
             child: ToggleRow(title: 'Báo thức chạy offline', rationale: 'Vẫn kêu khi không có mạng.', value: offlineAlarm),
           ),
-          // ponytail: mở trực tiếp màn hình S25, S25 tự quản lý chuông looping và dừng chuông
           SecondaryButton('Thử chuông báo thức ngay', border: T.green, text: T.green, onTap: () {
             final testName = _nameCtrl.text.trim().isNotEmpty ? _nameCtrl.text.trim() : 'Thuốc mẫu';
             final now = DateTime.now();
+            final arg = ModalRoute.of(context)?.settings.arguments;
+            final planId = arg is Map ? arg['id']?.toString() ?? '' : '';
+            final stock = arg is Map ? (arg['stock_quantity'] as num?)?.toInt() ?? 10 : 10;
             go(context, 's25', {
               'drug_name': testName,
               'time': '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
-              'dose_info': '${_dosageCtrl.text.trim()} · ${_mealCtrl.text.trim()}',
+              'dose_info': '$_doseCtrl viên · $_selectedMeal',
+              'plan_id': planId,
+              'stock_quantity': stock,
             });
           }),
           const SizedBox(height: 10),
@@ -520,9 +698,27 @@ class S22 extends StatelessWidget {
           const InkRule(top: 16, bottom: 10),
           Text('Nguồn: ${result?.sourceInfo ?? ""}', style: serif(11.5, color: T.n600)),
           const SizedBox(height: 20),
-          PrimaryButton('Lưu & kiểm tra an toàn', onTap: () {
-            toast('Đã lưu ${result?.drugs.length ?? 0} thuốc vào lịch.');
-            back(context);
+          PrimaryButton('Lưu & kiểm tra an toàn', onTap: () async {
+            final drugs = result?.drugs ?? [];
+            if (drugs.isEmpty) {
+              toast('Không có dữ liệu thuốc để lưu.');
+              return;
+            }
+            for (final d in drugs) {
+              await MedicationTasks.saveMedication(
+                name: d.name,
+                form: 'Viên nén',
+                dosagePerTime: d.dosage.isNotEmpty && d.dosage != 'Xem ảnh' ? d.dosage : '1 viên',
+                dosesPerDay: 1,
+                alarmTimes: const ['08:00'],
+                durationDays: 7,
+                mealTiming: d.instructions.isNotEmpty ? d.instructions : 'Sau ăn',
+                remindBefore: false,
+                offlineAlarm: true,
+              );
+            }
+            toast('Đã lưu ${drugs.length} thuốc vào lịch & báo thức.');
+            if (context.mounted) back(context);
           }),
           const SizedBox(height: 6),
           Center(child: GestureDetector(onTap: () => go(context, 's19'), child: Text('Sửa thủ công từng dòng', style: serif(13, color: T.ink, decoration: TextDecoration.underline)))),
