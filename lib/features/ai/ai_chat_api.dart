@@ -11,22 +11,40 @@ import '../../pharmacist/data/backend.dart';
 const aiBackendUrl = String.fromEnvironment('BACKEND_BASE_URL',
     defaultValue: 'https://drfamilyoi-backend.onrender.com');
 
-/// Một lượt trong hội thoại. [error] chỉ có ở lượt user gửi hỏng.
+/// Phiếu 👍/👎 của người dùng cho một câu trả lời (migrations/034).
+class AiFeedback {
+  final String vote; // 'up' | 'down'
+  final String? reason; // WRONG | IRRELEVANT | UNCLEAR | OTHER — chỉ khi 'down'
+  final String? note;
+  const AiFeedback(this.vote, {this.reason, this.note});
+}
+
+/// Một lượt trong hội thoại. [error] chỉ có ở lượt user gửi hỏng. [id] và
+/// [feedback] chỉ có ở lượt assistant; [id] null cho tới khi đã lưu.
 class AiTurn {
   final String role; // 'user' | 'assistant'
   final String text;
   final AiReply? reply;
   final String? error;
+  final int? id;
+  final AiFeedback? feedback;
 
   const AiTurn.user(this.text, {this.error})
       : role = 'user',
-        reply = null;
+        reply = null,
+        id = null,
+        feedback = null;
 
-  AiTurn.assistant(AiReply r)
+  AiTurn.assistant(AiReply r, {this.id, this.feedback})
       : role = 'assistant',
         text = r.reply,
         reply = r,
         error = null;
+
+  AiTurn withId(int id) => AiTurn.assistant(reply!, id: id, feedback: feedback);
+
+  /// null = bỏ phiếu.
+  AiTurn withFeedback(AiFeedback? f) => AiTurn.assistant(reply!, id: id, feedback: f);
 }
 
 class AiCitation {

@@ -21,6 +21,8 @@ TextSpan aiRichText(String text) {
 // ponytail: bảng màu không có vàng; CAUTION cần khác HIGH (đỏ) nên dùng một mã riêng.
 const _amber = Color(0xFFB7791F);
 
+const _voteError = 'Chưa lưu được đánh giá. Thử lại sau.';
+
 // 28 · Trợ lý AI · chat. Tab: Trợ lý. Nối POST /ai/chat (DFOI-45).
 class S28 extends StatefulWidget {
   /// Chỉ test truyền vào; app dùng [aiChat] và [voiceInput].
@@ -47,6 +49,7 @@ class _S28State extends State<S28> {
   void initState() {
     super.initState();
     _chat.addListener(_toEnd);
+    _chat.load();
   }
 
   @override
@@ -142,7 +145,45 @@ class _S28State extends State<S28> {
         ]),
       );
 
-  Widget _answer(AiReply r) {
+  /// Chưa có id (lần ghi chưa xong / ghi lỗi): nút mờ, không bấm được và không
+  /// có key — key chỉ có dạng `s28-up-<id>` / `s28-down-<id>` khi đã có id.
+  Widget _thumb(AiTurn t, {required bool up}) {
+    final id = t.id;
+    final busy = id == null || _chat.isVoting(id);
+    final mine = t.feedback?.vote == (up ? 'up' : 'down');
+    final color = busy ? T.n300 : mine ? (up ? T.green : T.red) : T.n500;
+    final fill = mine && !busy;
+    final icon = up
+        ? (fill ? PhosphorIconsFill.thumbsUp : PhosphorIconsDuotone.thumbsUp)
+        : (fill ? PhosphorIconsFill.thumbsDown : PhosphorIconsDuotone.thumbsDown);
+    return GestureDetector(
+      key: id == null ? null : Key('s28-${up ? 'up' : 'down'}-$id'),
+      behavior: HitTestBehavior.opaque,
+      onTap: busy ? null : () => _vote(t, up ? 'up' : 'down'),
+      child: PhosphorIcon(icon, size: 18, color: color),
+    );
+  }
+
+  Future<void> _vote(AiTurn t, String vote) async {
+    try {
+      await _chat.vote(t, vote);
+      if (vote != 'down' || !mounted) return;
+      final cur = _chat.turns.where((x) => x.id == t.id).firstOrNull;
+      if (cur?.feedback?.vote == 'down') await _reasonSheet(cur!);
+    } catch (_) {
+      toast(_voteError, error: true);
+    }
+  }
+
+  Future<void> _reasonSheet(AiTurn t) => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: T.ground,
+        builder: (_) => _ReasonSheet(chat: _chat, turn: t),
+      );
+
+  Widget _answer(AiTurn t) {
+    final r = t.reply!;
     final (Color? edge, String? label) = switch (r.risk) {
       'HIGH' => (T.red, 'NGUY CƠ CAO'),
       'CAUTION' => (_amber, 'CẦN THẬN TRỌNG'),
@@ -172,14 +213,13 @@ class _S28State extends State<S28> {
         ],
         const SizedBox(height: 10),
         const InkRule(bottom: 8, color: T.n300),
-        // UC-45 · đánh giá câu trả lời của AI.
-        // ponytail: 👍/👎 là dữ liệu giả, UC-45 (DFOI-120) thay. Copy là thật.
+        // UC-45 · đánh giá câu trả lời của AI (DFOI-223).
         Row(children: [
           Expanded(child: Text('Câu trả lời có hữu ích?', style: serif(11.5, color: T.n600))),
           const SizedBox(width: 8),
-          PhosphorIcon(PhosphorIconsDuotone.thumbsUp, size: 18, color: T.n500),
+          _thumb(t, up: true),
           const SizedBox(width: 14),
-          PhosphorIcon(PhosphorIconsDuotone.thumbsDown, size: 18, color: T.n500),
+          _thumb(t, up: false),
           const SizedBox(width: 14),
           GestureDetector(
             onTap: () {
@@ -201,6 +241,44 @@ class _S28State extends State<S28> {
         bottom: false,
         child: Column(children: [
           const Masthead(kicker: 'TRỢ LÝ · UC-43', title: 'Trợ lý DrFamilyOi', trailing: 'GEMINI'),
+          // UC-44 · lối vào lịch sử + cuộc mới. Ghim ngoài ListView: hội thoại dài
+          // tự cuộn xuống cuối thì nút vẫn còn đó.
+          ListenableBuilder(
+            listenable: _chat,
+            builder: (context, _) => Padding(
+              padding: const EdgeInsets.fromLTRB(T.pageH, 14, T.pageH, 0),
+              child: Column(children: [
+                Row(children: [
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () => go(context, 's50'),
+                      behavior: HitTestBehavior.opaque,
+                      child: Row(children: [
+                        PhosphorIcon(PhosphorIconsDuotone.clockCounterClockwise, size: 18, color: T.n700),
+                        const SizedBox(width: 8),
+                        Expanded(
+                            child: Text(
+                                _chat.sessionCount == 0
+                                    ? 'Lịch sử trò chuyện'
+                                    : 'Lịch sử trò chuyện · ${_chat.sessionCount} phiên',
+                                style: serif(13, color: T.n700))),
+                        PhosphorIcon(PhosphorIconsDuotone.caretRight, size: 15, color: T.n500),
+                      ]),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  GestureDetector(
+                    key: const Key('s28-new'),
+                    onTap: _chat.sending ? null : _chat.newSession,
+                    behavior: HitTestBehavior.opaque,
+                    child: Text('+ Mới',
+                        style: serif(13, weight: FontWeight.w600, color: _chat.sending ? T.n400 : T.green)),
+                  ),
+                ]),
+                const InkRule(top: 10, bottom: 0, color: T.n300),
+              ]),
+            ),
+          ),
           Expanded(
             child: ListenableBuilder(
               listenable: _chat,
@@ -210,19 +288,6 @@ class _S28State extends State<S28> {
                   controller: _scroll,
                   padding: const EdgeInsets.fromLTRB(T.pageH, 16, T.pageH, 16),
                   children: [
-                    // UC-44 · lối vào lịch sử hội thoại.
-                    // ponytail: "12 phiên" là dữ liệu giả, UC-44 (DFOI-119) thay.
-                    GestureDetector(
-                      onTap: () => go(context, 's50'),
-                      behavior: HitTestBehavior.opaque,
-                      child: Row(children: [
-                        PhosphorIcon(PhosphorIconsDuotone.clockCounterClockwise, size: 18, color: T.n700),
-                        const SizedBox(width: 8),
-                        Expanded(child: Text('Lịch sử trò chuyện · 12 phiên', style: serif(13, color: T.n700))),
-                        PhosphorIcon(PhosphorIconsDuotone.caretRight, size: 15, color: T.n500),
-                      ]),
-                    ),
-                    const InkRule(top: 10, bottom: 14, color: T.n300),
                     // Lời chào cố định, không gửi lên BE.
                     _incoming(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       microLabel('TRỢ LÝ', color: T.green, size: 9.5),
@@ -247,8 +312,8 @@ class _S28State extends State<S28> {
                     )),
                     for (var i = 0; i < turns.length; i++) ...[
                       const SizedBox(height: 11),
-                      if (turns[i].reply case final r?)
-                        _answer(r)
+                      if (turns[i].reply != null)
+                        _answer(turns[i])
                       else
                         _outgoing(turns[i], last: i == turns.length - 1),
                     ],
@@ -452,6 +517,98 @@ class S30 extends StatelessWidget {
           const SizedBox(height: 6),
           GhostButton('Sửa chi tiết', onTap: () => go(context, 's19')),
         ],
+      ),
+    );
+  }
+}
+
+/// Lý do cho phiếu 👎. "Bỏ qua" chỉ đóng; phiếu 👎 đã lưu từ trước.
+class _ReasonSheet extends StatefulWidget {
+  final AiChatController chat;
+  final AiTurn turn;
+  const _ReasonSheet({required this.chat, required this.turn});
+  @override
+  State<_ReasonSheet> createState() => _ReasonSheetState();
+}
+
+class _ReasonSheetState extends State<_ReasonSheet> {
+  static const _reasons = [
+    ('WRONG', 'Sai thông tin'),
+    ('IRRELEVANT', 'Không liên quan'),
+    ('UNCLEAR', 'Khó hiểu'),
+    ('OTHER', 'Khác'),
+  ];
+  final _note = TextEditingController();
+  String? _picked;
+  bool _sending = false;
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    final nav = Navigator.of(context);
+    setState(() => _sending = true);
+    try {
+      await widget.chat.setReason(widget.turn, _picked!,
+          note: _picked == 'OTHER' ? _note.text : null);
+      nav.pop();
+      toast('Cảm ơn bạn đã góp ý.');
+    } catch (_) {
+      toast(_voteError, error: true);
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+          T.pageH, 20, T.pageH, 20 + MediaQuery.of(context).viewInsets.bottom),
+      child: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Câu trả lời chưa ổn ở đâu?', style: serif(16, weight: FontWeight.w600)),
+          const SizedBox(height: 14),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final (code, label) in _reasons)
+              Chip2(label, selected: _picked == code, onTap: () => setState(() => _picked = code)),
+          ]),
+          if (_picked == 'OTHER') ...[
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('s28-reason-note'),
+              controller: _note,
+              maxLength: 500,
+              minLines: 1,
+              maxLines: 3,
+              style: serif(14),
+              decoration: InputDecoration(hintText: 'Ghi chú (không bắt buộc)', hintStyle: serif(14, color: T.n500)),
+            ),
+          ],
+          const SizedBox(height: 16),
+          Row(children: [
+            Expanded(
+              child: GestureDetector(
+                key: const Key('s28-reason-skip'),
+                onTap: () => Navigator.of(context).pop(),
+                behavior: HitTestBehavior.opaque,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: Center(child: Text('Bỏ qua', style: serif(14.5, color: T.n700))),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: PrimaryButton('Gửi',
+                  key: const Key('s28-reason-send'),
+                  color: _picked == null || _sending ? T.n300 : T.green,
+                  onTap: _picked == null || _sending ? null : _send),
+            ),
+          ]),
+        ]),
       ),
     );
   }
