@@ -551,24 +551,27 @@ class _S21State extends State<S21> {
   @override
   void initState() {
     super.initState();
-    _processOcr();
+    // ModalRoute.of không gọi được trong initState: đợi frame đầu.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _processOcr());
   }
 
   Future<void> _processOcr() async {
-    final file = ModalRoute.of(context)?.settings.arguments as File?;
+    final arg = ModalRoute.of(context)?.settings.arguments;
+    final file = arg is File ? arg : null;
     try {
       if (file == null) throw Exception('No image provided');
       setState(() { step1 = 1; step2 = 1; });
       
       final result = await OcrService().analyzePrescription(file);
+      if (!mounted) return;
 
       setState(() { step1 = 0; step2 = 0; });
-      
-      if (!mounted) return;
+
       goRoot(context, 's14'); // pop out of full screen stack
       go(context, 's18');
       go(context, 's22', result);
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         step1 = 2;
         step2 = 2;
@@ -604,7 +607,8 @@ class _S21State extends State<S21> {
       );
     }
 
-    final file = ModalRoute.of(context)?.settings.arguments as File?;
+    final arg = ModalRoute.of(context)?.settings.arguments;
+    final file = arg is File ? arg : null;
 
     return Screen(
       masthead: Masthead(kicker: 'OCR · UC-37', title: 'AI đang xử lý', back: true, onBack: () => go(context, 's18')),
