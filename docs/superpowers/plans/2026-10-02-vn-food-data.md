@@ -17,7 +17,7 @@ viendinhduong.vn API ──fetch.py (một lần)──► out/vdd/page_*.json  
 USDA SR Legacy zip   ──fetch.py (một lần)──► out/usda_sr_legacy.zip   (gitignore)
                          draft_usda.py (Gemini) ──► usda_map.csv ──► NGƯỜI duyệt cột ok   (commit)
                          usda_extra.csv, aliases.csv (viết tay)                           (commit)
-                                       build.py ──► migrations/032_foods_data.sql         (commit)
+                                       build.py ──► migrations/035_foods_data.sql         (commit)
                                        SQL editor ──► public.foods ◄── find_foods() ◄── agent
 ```
 
@@ -87,14 +87,14 @@ garland. Nằm trong repo — Task 3 chỉ chạy lại Gemini cho món mới (d
 | `scripts/foods/test_foods.py` | unittest (+ kiểm trên dữ liệu thật khi đã fetch) |
 | `scripts/foods/fetch.py` | Tải API Viện + zip USDA vào `out/` (một lần) |
 | `scripts/foods/draft_usda.py` | Gemini nháp cặp Viện ↔ USDA → `usda_map.csv` |
-| `scripts/foods/build.py` | `out/` + 3 CSV → `migrations/032_foods_data.sql`, `out/foods.csv` |
+| `scripts/foods/build.py` | `out/` + 3 CSV → `migrations/035_foods_data.sql`, `out/foods.csv` |
 | `scripts/foods/usda_map.csv` | Sinh bởi `draft_usda.py`, **người duyệt cột ok** (đã duyệt 03/10) |
 | `scripts/foods/usda_extra.csv` | Viết tay: món lấy nguyên từ USDA |
 | `scripts/foods/aliases.csv` | Viết tay: tên gọi khác |
 | `scripts/foods/.gitignore` | `out/`, `node_modules/`, `__pycache__/` |
 | `scripts/foods/test032.mjs` | 032 trên PGlite: chạy 2 lần, `find_foods`, quyền |
 | `migrations/032_foods.sql` | Bảng `foods`, `food_tags`, RLS, `food_key()`, `find_foods()` |
-| `migrations/032_foods_data.sql` | **Sinh tự động** |
+| `migrations/035_foods_data.sql` | **Sinh tự động** |
 | `CLAUDE.md` | Dòng 032 |
 
 ---
@@ -647,7 +647,7 @@ if __name__ == "__main__":
 
 ```python
 """out/ (fetch.py) + usda_map.csv (chỉ dòng ok = y) + usda_extra.csv + aliases.csv
-→ migrations/032_foods_data.sql và out/foods.csv. Không gọi mạng.
+→ migrations/035_foods_data.sql và out/foods.csv. Không gọi mạng.
   python scripts/foods/build.py"""
 import csv
 import sys
@@ -657,7 +657,7 @@ import foods
 
 HERE = Path(__file__).parent
 OUT = HERE / "out"
-SQL = HERE.parent.parent / "migrations" / "032_foods_data.sql"
+SQL = HERE.parent.parent / "migrations" / "035_foods_data.sql"
 
 
 def read_csv(name):
@@ -768,7 +768,7 @@ USDA SR Legacy → …\scripts\foods\out\usda_sr_legacy.zip (5932 KB)
 Run: `python scripts/foods/build.py`
 Expected:
 ```
-859 thực phẩm (6 thêm từ USDA) → 032_foods_data.sql
+859 thực phẩm (6 thêm từ USDA) → 035_foods_data.sql
 USDA lấp ô trống: 120 món đã duyệt, 0 món có gợi ý chưa duyệt
   potassium_mg: 409 → 452 / 853
   sodium_mg: 413 → 460 / 853
@@ -781,8 +781,8 @@ tags: giau_kali 188, giau_vitamin_k 25, giau_natri 27, giau_calci 54, nhieu_chat
 - [ ] **Step 8: Commit**
 
 ```bash
-git add scripts/foods/fetch.py scripts/foods/build.py scripts/foods/usda_extra.csv scripts/foods/aliases.csv migrations/032_foods_data.sql
-git commit -m "feat(food): fetch.py + build.py — chụp dữ liệu Viện Dinh dưỡng, USDA, sinh 032_foods_data.sql"
+git add scripts/foods/fetch.py scripts/foods/build.py scripts/foods/usda_extra.csv scripts/foods/aliases.csv migrations/035_foods_data.sql
+git commit -m "feat(food): fetch.py + build.py — chụp dữ liệu Viện Dinh dưỡng, USDA, sinh 035_foods_data.sql"
 ```
 
 ---
@@ -916,7 +916,7 @@ Run: `python scripts/foods/build.py` — như Task 2 Step 6.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add scripts/foods/draft_usda.py scripts/foods/usda_map.csv migrations/032_foods_data.sql
+git add scripts/foods/draft_usda.py scripts/foods/usda_map.csv migrations/035_foods_data.sql
 git commit -m "feat(food): ghép USDA cho món thô thiếu kali/natri/vitamin K — Gemini nháp, người duyệt"
 ```
 
@@ -955,7 +955,7 @@ await db.exec(`
 
 for (let i = 0; i < 2; i++) {          // chạy lại được
   await db.exec(mig('032_foods.sql'));
-  await db.exec(mig('032_foods_data.sql'));
+  await db.exec(mig('035_foods_data.sql'));
 }
 
 async function as(role, sql, params) {
@@ -1052,9 +1052,9 @@ Expected: lỗi `ENOENT … migrations/032_foods.sql`.
 -- RPC find_foods(names[]) — cùng khuôn với find_drugs.
 --
 -- HỆ QUẢ CHO CODE
--- Dữ liệu ở 032_foods_data.sql, SINH bởi scripts/foods/build.py — sửa nguồn (usda_map.csv,
+-- Dữ liệu ở 035_foods_data.sql, SINH bởi scripts/foods/build.py — sửa nguồn (usda_map.csv,
 -- usda_extra.csv, aliases.csv) rồi build lại, đừng sửa tay trong DB. Thứ tự chạy: 025 (cần
--- f_unaccent) → 032_foods.sql → 032_foods_data.sql. Cả hai chạy lại được.
+-- f_unaccent) → 032_foods.sql → 035_foods_data.sql. Cả hai chạy lại được.
 --
 -- ponytail: ngưỡng của tags là tạm (scripts/foods/foods.py TAGS) — dược sĩ duyệt trước
 -- khi trợ lý dùng chúng để cảnh báo.
@@ -1175,7 +1175,7 @@ grant  execute on function public.food_key(text) to authenticated;
 
 commit;
 
--- KIỂM TRA (sau khi chạy 032_foods_data.sql):
+-- KIỂM TRA (sau khi chạy 035_foods_data.sql):
 --   select count(*) from public.foods;                                          -- 859
 --   select public.find_foods(array['bưởi', 'rau muống', 'bia', 'cà phê', 'xyz']);
 --     -- Bưởi, tươi · Rau muống, tươi · Bia (cồn: 4,5 g) · Cà phê đen (pha) · none
@@ -1221,7 +1221,7 @@ git commit -m "feat(db): 032 — foods, food_tags, find_foods() cho trợ lý AI
 - [ ] **Step 1: CLAUDE.md** — trong bảng Migration, ngay **trước** dòng bắt đầu bằng `| 033 |`, thêm:
 
 ```
-| 032 | **Chưa chạy.** Thực phẩm cho trợ lý AI: `foods` (853 món chụp từ API tra cứu của Viện Dinh dưỡng + món USDA, giá trị /100 g, `tags` = nhóm tương tác thuốc–thực phẩm, `usda_fields` = cột lấy từ USDA SR Legacy), `food_tags`, RPC `find_foods(names[])` (khớp tên Việt, alias, tên Anh; chỉ `authenticated`). Chạy `032_foods.sql` rồi `032_foods_data.sql`, sau 025 (cần `f_unaccent`). File data **sinh bởi `scripts/foods/build.py`** — sửa CSV nguồn rồi build lại, đừng sửa tay. Ngưỡng tag là tạm, chờ dược sĩ duyệt |
+| 032 | **Chưa chạy.** Thực phẩm cho trợ lý AI: `foods` (853 món chụp từ API tra cứu của Viện Dinh dưỡng + món USDA, giá trị /100 g, `tags` = nhóm tương tác thuốc–thực phẩm, `usda_fields` = cột lấy từ USDA SR Legacy), `food_tags`, RPC `find_foods(names[])` (khớp tên Việt, alias, tên Anh; chỉ `authenticated`). Chạy `032_foods.sql` rồi `035_foods_data.sql`, sau 025 (cần `f_unaccent`). File data **sinh bởi `scripts/foods/build.py`** — sửa CSV nguồn rồi build lại, đừng sửa tay. Ngưỡng tag là tạm, chờ dược sĩ duyệt |
 ```
 Và sửa câu "032 để dành cho bảng thực phẩm (`feat/vn-food-data`)" ở cuối dòng 033 thành không còn (xoá câu đó).
 
@@ -1245,7 +1245,7 @@ gh pr create --repo drfamilyoi/drfamilyoi-mobile --base dev --head feat/vn-food-
 
 ### Task 6: Chạy trên Supabase (người có quyền SQL editor)
 
-- [ ] **Step 1:** SQL editor → chạy **`migrations/032_foods.sql`**, rồi **`migrations/032_foods_data.sql`** (~250 KB, một câu insert; quá dài để dán thì chạy bằng `psql` với connection string của project).
+- [ ] **Step 1:** SQL editor → chạy **`migrations/032_foods.sql`**, rồi **`migrations/035_foods_data.sql`** (~250 KB, một câu insert; quá dài để dán thì chạy bằng `psql` với connection string của project).
 - [ ] **Step 2:** Chạy các câu kiểm tra ở cuối `032_foods.sql`. Expected: `859`; `find_foods` ra Bưởi, tươi · Rau muống, tươi · Bia (cồn: 4,5 g) · Cà phê đen (pha) · none.
 - [ ] **Step 3:** Đổi dòng 032 trong CLAUDE.md thành `**Đã chạy <ngày>.**`, commit, push.
 

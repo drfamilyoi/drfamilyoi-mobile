@@ -1,4 +1,4 @@
-// Kiểm migrations/032 trên Postgres trong bộ nhớ (PGlite), không đụng Supabase.
+// Kiểm migrations/032 + 035 trên Postgres trong bộ nhớ (PGlite), không đụng Supabase.
 //   cd scripts/foods && npm install --no-save @electric-sql/pglite@0.5.8 && node test032.mjs
 import { PGlite } from '@electric-sql/pglite';
 import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
@@ -24,7 +24,7 @@ await db.exec(`
 
 for (let i = 0; i < 2; i++) {          // chạy lại được
   await db.exec(mig('032_foods.sql'));
-  await db.exec(mig('032_foods_data.sql'));
+  await db.exec(mig('035_foods_data.sql'));
 }
 
 async function as(role, sql, params) {
