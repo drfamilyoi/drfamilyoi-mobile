@@ -1,4 +1,4 @@
-// Kiểm 022 → 036 → 038 → 042 trên Postgres trong bộ nhớ (PGlite), không đụng Supabase.
+// Kiểm 022 → 036 → 038 → 042 → 043 trên Postgres trong bộ nhớ (PGlite), không đụng Supabase.
 //   cd scripts/family && npm install --no-save @electric-sql/pglite@0.5.8 && node test042.mjs
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
@@ -73,3 +73,17 @@ await fails('authenticated', A, `update family_relationships set patient_id = '$
 assert.equal((await as('authenticated', X, `delete from family_relationships returning id`)).rows.length, 0, 'người ngoài xoá');
 assert.equal((await as('authenticated', B, `delete from family_relationships returning id`)).rows.length, 1, 'tự rời nhóm');
 console.log('042 OK');
+
+// 043: chủ nhóm mặc định sửa được thuốc. C vào nhóm dưới 042 (can_edit false) → 043 bật lên.
+await as('authenticated', C, `select public.accept_family_invite('DFOI-OK', 'mẹ')`);
+const canEdit = async uid => (await db.query(`select can_edit from family_relationships where patient_id = '${uid}'`)).rows[0]?.can_edit;
+assert.equal(await canEdit(C), false, 'trước 043');
+await db.exec(mig('043_family_caregiver_can_edit.sql'));
+await db.exec(mig('043_family_caregiver_can_edit.sql'));
+assert.equal(await canEdit(C), false, 'nhóm cũ không tự bật (có thể là dòng tạo không đồng ý trước 042)');
+await as('authenticated', B, `select public.accept_family_invite('DFOI-OK', 'con')`);
+assert.equal(await canEdit(B), true, 'vào nhóm mới thì bật sẵn');
+await fails('authenticated', A, `update family_relationships set can_edit = false`, 'client ghi can_edit');
+await fails('authenticated', B, `update family_relationships set can_edit = false`, 'client ghi can_edit');
+assert.equal((await as('authenticated', X, `select * from family_relationships`)).rows.length, 0, 'người ngoài vẫn không thấy');
+console.log('043 OK');

@@ -1441,8 +1441,12 @@ class _S99State extends State<S99> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Nhập mã mời 6 chữ số hoặc toàn bộ mã DFOI để tham gia vào nhóm.',
+          Text('Nhập mã mời DFOI (hoặc quét QR) để tham gia vào nhóm.',
               style: serif(12.5, color: T.n700, height: 1.45)),
+          const SizedBox(height: 8),
+          // migrations/043: vào nhóm là đồng ý cho chủ nhóm sửa thuốc — nói trước khi bấm.
+          Text('Khi tham gia, chủ nhóm sẽ xem và sửa được lịch thuốc của bạn.',
+              style: serif(12.5, color: T.n900, weight: FontWeight.w600, height: 1.45)),
           const SizedBox(height: 22),
           // --- Field mã mời với inline validation ---
           Row(
