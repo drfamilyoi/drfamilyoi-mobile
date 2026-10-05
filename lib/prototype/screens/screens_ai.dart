@@ -536,6 +536,12 @@ class _S28State extends State<S28> {
                     ),
                 ]),
               ),
+              // Không có dòng này thì bị từ chối quyền micro là im lặng (DFOI-45 AC2).
+              if (_listening || _micError != null) ...[
+                const SizedBox(height: 8),
+                Text(_listening ? 'Đang nghe… nói xong bấm sóng âm để dừng.' : _micError!,
+                    style: serif(12.5, color: _listening ? T.green : T.red, height: 1.4)),
+              ],
               const SizedBox(height: 8),
               Text('Trợ lý không thay thế dược sĩ hay bác sĩ.', style: serif(11.5, color: T.n600)),
             ]),
