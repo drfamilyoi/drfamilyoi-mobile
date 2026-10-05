@@ -281,6 +281,26 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Chưa có thuốc nào trong lịch'), findsOneWidget);
     });
+
+    // Kiểm trên dữ liệu thật 05/10: chỉ 8/25 cặp tương tác kinh điển được bắt, vì phần
+    // tương tác của nhiều chuyên luận trống hoặc rất ngắn. "Không thấy" không được đọc
+    // thành "an toàn".
+    testWidgets('không thấy xung đột thì nói rõ là chưa đủ để kết luận an toàn', (tester) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      await tester.pumpWidget(MaterialApp(
+          home: S24(
+              api: _FakeCheck((_) async => const MedicationCheck(
+                    checked: ['Warfarin', 'Augmentin'],
+                    ingredients: {
+                      'Warfarin': ['Warfarin'],
+                      'Augmentin': ['Amoxicilin'],
+                    },
+                  )))));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('chưa đủ để kết luận là an toàn'), findsOneWidget);
+      expect(find.text('Không thấy trong dữ liệu'), findsOneWidget);
+      expect(find.text('Không thấy tương tác'), findsNothing);
+    });
   });
 
   group('S27', () {

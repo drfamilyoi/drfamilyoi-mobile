@@ -196,7 +196,7 @@ class _S24State extends State<S24> {
                   ]),
                 const SizedBox(height: 16),
                 Wrap(spacing: 16, runSpacing: 8, children: [
-                  legendSwatch(T.greenTint, 'Không thấy tương tác'),
+                  legendSwatch(T.greenTint, 'Không thấy trong dữ liệu'),
                   legendSwatch(T.redTint2, 'Cần lưu ý'),
                   legendSwatch(T.n300, 'Chưa kiểm được'),
                   legendSwatch(T.n200, 'Cùng thuốc'),
@@ -206,10 +206,14 @@ class _S24State extends State<S24> {
                 if (check!.conflicts.isEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
+                    // Không xanh: chỉ đối chiếu được những gì chuyên luận ghi (05/10 bắt được
+                    // 8/25 cặp tương tác kinh điển), nên "không thấy" không phải "an toàn".
                     child: Panel(
-                      bg: T.greenTint,
-                      border: T.green,
-                      child: Text('Không thấy tương tác hay xung đột nào trong chuyên luận của các thuốc này.',
+                      bg: T.surface,
+                      border: T.n400,
+                      child: Text(
+                          'Không thấy tương tác hay xung đột nào trong dữ liệu chuyên luận của các thuốc này — '
+                          'chưa đủ để kết luận là an toàn. Dùng nhiều thuốc cùng lúc thì hãy nhờ dược sĩ xem lại.',
                           style: serif(13, color: T.n800, height: 1.5)),
                     ),
                   ),
