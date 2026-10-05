@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../features/rx/medication_tasks.dart';
 import '../design.dart';
 import '../../features/ai/ai_chat_controller.dart';
 import '../../features/ai/ai_chat_store.dart' show AiChatSession;
@@ -138,26 +139,51 @@ class S49 extends StatefulWidget {
 
 class _S49State extends State<S49> {
   int range = 0;
+  List<Map<String, dynamic>> _log = [];
+  bool _loading = true;
 
-  // (ngày, thuốc, giờ lịch, trạng thái: 0 đúng giờ, 1 trễ, 2 bỏ liều)
-  static const _log = [
-    ('04/08', 'Metformin 500mg', '07:00 · uống 07:04', 0),
-    ('04/08', 'Amlodipine 5mg', '07:00 · uống 07:04', 0),
-    ('04/08', 'Insulin Mixtard', '12:00 · uống 12:41', 1),
-    ('03/08', 'Metformin 500mg', '19:00 · không xác nhận', 2),
-    ('03/08', 'Atorvastatin 20mg', '21:00 · uống 21:10', 0),
-    ('02/08', 'Insulin Mixtard', '12:00 · uống 12:02', 0),
-    ('02/08', 'Amlodipine 5mg', '07:00 · không xác nhận', 2),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final data = await MedicationTasks.fetchDoseLog();
+      if (mounted) setState(() { _log = data; _loading = false; });
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  // 0 đúng giờ, 1 trễ, 2 bỏ liều
+  int _stateOf(Map<String, dynamic> d) {
+    final status = d['status'] as String? ?? '';
+    if (status == 'missed') return 2;
+    if (status == 'late') return 1;
+    return 0;
+  }
 
   @override
   Widget build(BuildContext context) {
-    Widget entry(String day, String drug, String meta, int state) {
+    final onTime = _log.where((d) => _stateOf(d) == 0).length;
+    final late = _log.where((d) => _stateOf(d) == 1).length;
+    final missed = _log.where((d) => _stateOf(d) == 2).length;
+    final total = _log.length;
+    final adherence = total > 0 ? ((onTime / total) * 100).round() : 0;
+
+    Widget entry(Map<String, dynamic> d) {
+      final state = _stateOf(d);
       final (label, color) = switch (state) {
         0 => ('Đúng giờ', T.green),
         1 => ('Trễ', T.n700),
         _ => ('Bỏ liều', T.red),
       };
+      final drugName = (d['medications'] as Map?)?['name'] ?? '';
+      final scheduledAt = d['scheduled_at'] as String? ?? '';
+      // 🐴 ponytail: parse just the date/time portions we need
+      final day = scheduledAt.length >= 10 ? scheduledAt.substring(5, 10).replaceAll('-', '/') : '';
       return Container(
         padding: const EdgeInsets.symmetric(vertical: 12),
         decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
@@ -166,9 +192,9 @@ class _S49State extends State<S49> {
           const SizedBox(width: 8),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(drug, style: serif(15, weight: FontWeight.w600)),
+              Text(drugName, style: serif(15, weight: FontWeight.w600)),
               const SizedBox(height: 2),
-              Text(meta, style: serif(12, color: T.n700)),
+              Text(scheduledAt, style: serif(12, color: T.n700)),
             ]),
           ),
           const SizedBox(width: 8),
@@ -185,7 +211,7 @@ class _S49State extends State<S49> {
           title: 'Nhật ký uống thuốc',
           back: true,
           onBack: () => go(context, 's18'),
-          trailing: '86% TUÂN THỦ'),
+          trailing: '$adherence% TUÂN THỦ'),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -193,25 +219,23 @@ class _S49State extends State<S49> {
           const SectionLabel('TỔNG QUAN'),
           const InkRule(bottom: 12),
           Row(children: [
-            _stat('42', 'ĐÚNG GIỜ', T.green),
-            _stat('5', 'TRỄ', T.n700),
-            _stat('2', 'BỎ LIỀU', T.red),
+            _stat('$onTime', 'ĐÚNG GIỜ', T.green),
+            _stat('$late', 'TRỄ', T.n700),
+            _stat('$missed', 'BỎ LIỀU', T.red),
           ]),
           const SizedBox(height: 14),
           Stack(children: [
             Container(height: 4, color: T.n300),
-            FractionallySizedBox(widthFactor: 0.86, child: Container(height: 4, color: T.green)),
-          ]),
-          const SectionLabel('LỌC THEO THUỐC'),
-          Wrap(spacing: 10, runSpacing: 10, children: [
-            Chip2('Tất cả', selected: true),
-            Chip2('Metformin'),
-            Chip2('Insulin'),
-            Chip2('Amlodipine'),
+            FractionallySizedBox(widthFactor: total > 0 ? onTime / total : 0, child: Container(height: 4, color: T.green)),
           ]),
           const SectionLabel('LỊCH SỬ LIỀU'),
           const InkRule(bottom: 4),
-          for (final (day, drug, meta, state) in _log) entry(day, drug, meta, state),
+          if (_loading)
+            const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator()))
+          else if (_log.isEmpty)
+            Padding(padding: const EdgeInsets.symmetric(vertical: 20), child: Text('Chưa có lịch sử uống thuốc.', style: serif(14, color: T.n600)))
+          else
+            for (final d in _log) entry(d),
           const SizedBox(height: 20),
           SecondaryButton('Xuất báo cáo PDF', onTap: () => go(context, 's41')),
         ],
