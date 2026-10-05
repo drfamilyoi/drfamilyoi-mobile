@@ -208,7 +208,7 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 016 | **Đã chạy 24/09/2026.** `email_taken()` đọc `terms_accepted_at` thay cho `full_name`, backfill cờ cho mọi tài khoản đã có mật khẩu. Chưa chạy thì người đăng ký email trước đây, lần đầu đăng nhập Google, bị bắt đi lại S46/S47 |
 | 017 | **Đã chạy 25/09/2026.** Ba hàm duyệt của Admin, chỉ `service_role`/SQL editor gọi được — xem mục dưới. Thêm `payout_accounts.rejection_reason`. Có 017 rồi thì chạy 014 lúc nào cũng được mà không khoá cửa vào chế độ dược sĩ |
 | 018 | **Đã chạy 25/09/2026.** Khoá cột `pharmacist_profiles`: trước đó dược sĩ PATCH được mọi cột hàng của mình, kể cả `suspended` (tự gỡ tạm ngưng) và `licence_number`. Chỉ mở 7 cột app ghi. Thêm cột mới mà app cần ghi thì phải thêm vào grant |
-| 019 | **Đã chạy 27/09/2026.** Thông tin nhận tiền lưu dạng thô: thêm `bank_bin` (BIN NAPAS 6 số), bỏ `not null` ở `payment_qr_path`. p44/p32 đọc ảnh VietQR ngay trên máy hoặc cho nhập tay, không tải ảnh QR lên nữa; QR dựng lại bằng `buildVietQr` (`lib/pharmacist/data/vietqr.dart`). **Chưa chạy thì nộp hồ sơ dược sĩ và đề nghị đổi tài khoản đều lỗi** |
+| 019 | **Đã chạy 27/09/2026.** Thông tin nhận tiền lưu dạng thô: thêm `bank_bin` (BIN NAPAS 6 số), bỏ `not null` ở `payment_qr_path`. p44/p32 đọc ảnh VietQR ngay trên máy hoặc cho nhập tay, không tải ảnh QR lên nữa; QR dựng lại bằng `buildVietQr` (`lib/pharmacist/data/vietqr.dart`). **Chưa chạy thì nộp hồ sơ dược sĩ và đề nghị đổi tài khoản đều lỗi**. Số 019 chỉ còn file này; hàm mời thành viên gia đình (từng cũng mang số 019) đã chuyển sang 036 |
 | 020 | **Đã chạy 27/09/2026.** Giấu `pharmacist_profiles.suspension_reason` khỏi người khác (grant SELECT theo cột), chủ hồ sơ đọc qua `my_suspension_reason()`. Hệ quả: **`select=*` trên `pharmacist_profiles` bị từ chối** — liệt kê cột. Thêm cột mới thì thêm vào grant SELECT. Chạy cùng bản app có nó (p49 gọi hàm mới) |
 | 021 | **Chưa chạy.** Bảng token Zalo OA cho OTP qua ZNS — RLS bật, 0 policy **cố ý** (chỉ service_role). Xem `docs/zns-setup.md` |
 | 023 | **Chưa chạy.** `monthly_active_users()` — số người dùng hoạt động 30 ngày, đếm từ `auth.sessions` + `last_sign_in_at`, chỉ trả một con số. Grant `authenticated`; hiện ở S02 thì phải thêm `anon`. App gọi `supabase.rpc('monthly_active_users')` |
@@ -216,15 +216,28 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 025 | **Đã chạy 29/09/2026.** Tra thuốc cho trợ lý AI: mở đọc `commercial_drugs` + `clinical_monographs` (block 6 của 005), `pg_trgm` + `unaccent`, RPC `find_drugs(names[])` và `monograph_names()` (security invoker, chỉ `authenticated`). **Chạy trước khi deploy BE có agent** — thiếu thì mọi câu hỏi AI trả 502 |
 | 026 | **Đã chạy** (trước khi merge mobile #24, 30/09/2026). `find_drugs` khớp tên hoạt chất theo khoá chính tả (`drug_key()`: Amoxicillin = Amoxicilin, chl→cl, y→i, muối kali/natri), tách `hoat_chat_chinh` theo `; , + / & :` và "và". `commercial_drugs.monograph_id` rỗng ở mọi dòng nên thuốc chỉ nối được tới chuyên luận qua bước này — thiếu nó thì trợ lý không biết Augmentin có amoxicilin, kiểm dị ứng theo biệt dược không chạy. Chạy sau 025, chạy lại được |
 | 027 | **Đã chạy thủ công trên hosted Supabase dưới tên query 028.** `vital_readings` lưu lịch sử huyết áp/đường huyết theo thời gian, có own-row RLS cho `authenticated`. |
+| 028 | **Bỏ trống.** 027 đã chạy trên hosted dưới tên query 028. Không dùng lại số này |
 | 029 | **Được thay thế bởi 030.** Không cần chạy riêng nếu 030 đã được áp dụng. |
 | 030 | **Chưa chạy.** Thêm `heart_rate` và `is_medication_taken` cho bản ghi huyết áp; cập nhật constraint thành tâm trương 15–250, nhịp tim 15–300 và đường huyết 1,0–60,0. Migration này thay thế constraint của 029 nên có thể chạy trực tiếp sau khi bảng đã tồn tại. |
 | 031 | **Chưa chạy.** Thêm `insulin_units numeric(6,2)` tùy chọn cho bản ghi đường huyết và cập nhật shape constraint. Chạy sau 030; khoảng 0,01–1.000 chỉ là kiểm tra dữ liệu nhập/lưu trữ, không phải hướng dẫn liều dùng. |
-| 032 | **Chưa chạy.** Thực phẩm cho trợ lý AI: `foods` (853 món chụp từ API tra cứu của Viện Dinh dưỡng + món USDA, giá trị /100 g, `tags` = nhóm tương tác thuốc–thực phẩm, `usda_fields` = cột lấy từ USDA SR Legacy, `citation` = câu trích nguồn — **dùng số của món nào thì trích nguyên câu đó**), `food_tags`, RPC `find_foods(names[])` (khớp tên Việt, alias, tên Anh; chỉ `authenticated`). Chạy `032_foods.sql` rồi `032_foods_data.sql`, sau 025 (cần `f_unaccent`). File data **sinh bởi `scripts/foods/build.py`** — sửa CSV nguồn rồi build lại, đừng sửa tay. Ngưỡng tag là tạm, chờ dược sĩ duyệt |
-| 033 | **Đã chạy 03/10/2026.** Lịch sử trò chuyện AI (DFOI-222): `ai_chat_sessions` + `ai_chat_messages`, RLS own-row; trigger security definer cập nhật `updated_at`/`message_count`/`preview` của phiên. Chưa chạy thì S28 vẫn chat được nhưng không lưu, S50 báo lỗi. 032 để dành cho bảng thực phẩm (`feat/vn-food-data`) |
+| 032 | **Đã chạy 05/10/2026.** Thực phẩm cho trợ lý AI: `foods` (853 món chụp từ API tra cứu của Viện Dinh dưỡng + món USDA, giá trị /100 g, `tags` = nhóm tương tác thuốc–thực phẩm, `usda_fields` = cột lấy từ USDA SR Legacy, `citation` = câu trích nguồn — **dùng số của món nào thì trích nguyên câu đó**), `food_tags`, RPC `find_foods(names[])` (khớp tên Việt, alias, tên Anh; chỉ `authenticated`). File này chỉ có schema, dữ liệu ở 035: chạy 032 rồi 035 ngay sau, cả hai sau 025 (cần `f_unaccent`). Ngưỡng tag là tạm, chờ dược sĩ duyệt |
+| 033 | **Đã chạy 03/10/2026.** Lịch sử trò chuyện AI (DFOI-222): `ai_chat_sessions` + `ai_chat_messages`, RLS own-row; trigger security definer cập nhật `updated_at`/`message_count`/`preview` của phiên. Chưa chạy thì S28 vẫn chat được nhưng không lưu, S50 báo lỗi. |
 | 034 | **Đã chạy 03/10/2026.** Đánh giá câu trả lời AI (DFOI-223): `ai_message_feedback`, một phiếu 👍/👎 mỗi tin trợ lý (unique `message_id, user_id`), lý do/ghi chú chỉ khi 👎, RLS own-row và chỉ chấm tin trợ lý của chính mình. Câu query cuối file liệt kê các câu bị 👎 kèm câu hỏi — dùng khi xem lại chất lượng trợ lý. Chạy sau 033 |
+| 035 | **Đã chạy 05/10/2026.** Quá lớn để lưu thành query đặt tên/chia sẻ trong SQL editor của Supabase — chạy lại thì mở file này. Dữ liệu `foods` cho 032 (859 món, một câu insert ~250 KB), **sinh bởi `scripts/foods/build.py`** — sửa CSV nguồn rồi build lại, đừng sửa tay. Chạy ngay sau 032. Trước đây mang số 032, trùng với file schema |
+| 036 | **Chưa rõ đã chạy chưa.** Hàm cho mời thành viên gia đình (Phú, DFOI-38): `get_user_id_by_email()`, `force_add_family_member()`, security definer. Trước đây mang số 019, trùng với 019 payout. `create or replace`, chạy lại được |
+| 037 | **Đã giữ chỗ.** `patient_caregiver_dashboard` — Huy, `feature/dfoi-39-patient-caregiver-dashboard` (trên nhánh đang là `032_…`) |
+| 038 | **Đã giữ chỗ.** `fix_family_rpc` — Phú, `feature/dfoi-41-ocr-prescription-digitization` (đang là `023_…`) |
+| 039 | **Đã giữ chỗ.** `missed_dose_alerts` — Phú, cùng nhánh dfoi-41 (đang là `024_…`) |
+| 040 | **Đã giữ chỗ.** `daily_health_tips` — Huy, `feature/dfoi-58-daily-health-tips` (đang là `025_…`) |
+| 041 | **Đã giữ chỗ.** Thay `commercial_drugs` bằng dữ liệu sổ đăng ký thuốc của DAV — Khoa, nhánh riêng đang viết |
 
 Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
 cho chạy lại được, và ghi câu query kiểm tra ở cuối file.
+
+Mỗi số chỉ một file. Trước khi tạo migration, lấy số kế tiếp **chưa dùng trên
+`mobile/dev` và chưa giữ chỗ trong bảng trên**, rồi thêm dòng giữ chỗ của mình vào
+bảng ngay trong PR đó. Ai đang có nhánh mở thì đổi tên file sang số đã giữ trước
+khi merge. Số bỏ trống (028) cứ để trống, đừng dồn số.
 
 ## OTP qua Zalo ZNS — code xong, chưa bật
 

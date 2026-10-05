@@ -1,5 +1,5 @@
 """out/ (fetch.py) + usda_map.csv (chỉ dòng ok = y) + usda_extra.csv + aliases.csv
-→ migrations/032_foods_data.sql và out/foods.csv. Không gọi mạng.
+→ migrations/035_foods_data.sql và out/foods.csv. Không gọi mạng.
   python scripts/foods/build.py"""
 import csv
 import sys
@@ -9,7 +9,7 @@ import foods
 
 HERE = Path(__file__).parent
 OUT = HERE / "out"
-SQL = HERE.parent.parent / "migrations" / "032_foods_data.sql"
+SQL = HERE.parent.parent / "migrations" / "035_foods_data.sql"
 
 
 def read_csv(name):

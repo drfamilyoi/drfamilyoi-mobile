@@ -18,9 +18,9 @@
 -- RPC find_foods(names[]) — cùng khuôn với find_drugs.
 --
 -- HỆ QUẢ CHO CODE
--- Dữ liệu ở 032_foods_data.sql, SINH bởi scripts/foods/build.py — sửa nguồn (usda_map.csv,
+-- Dữ liệu ở 035_foods_data.sql, SINH bởi scripts/foods/build.py — sửa nguồn (usda_map.csv,
 -- usda_extra.csv, aliases.csv) rồi build lại, đừng sửa tay trong DB. Thứ tự chạy: 025 (cần
--- f_unaccent) → 032_foods.sql → 032_foods_data.sql. Cả hai chạy lại được.
+-- f_unaccent) → 032_foods.sql → 035_foods_data.sql. Cả hai chạy lại được.
 --
 -- ponytail: ngưỡng của tags là tạm (scripts/foods/foods.py TAGS) — dược sĩ duyệt trước
 -- khi trợ lý dùng chúng để cảnh báo.
@@ -141,7 +141,7 @@ grant  execute on function public.food_key(text) to authenticated;
 
 commit;
 
--- KIỂM TRA (sau khi chạy 032_foods_data.sql):
+-- KIỂM TRA (sau khi chạy 035_foods_data.sql):
 --   select count(*) from public.foods;                                          -- 859
 --   select public.find_foods(array['bưởi', 'rau muống', 'bia', 'cà phê', 'xyz']);
 --     -- Bưởi, tươi · Rau muống, tươi · Bia (cồn: 4,5 g) · Cà phê đen (pha) · none
