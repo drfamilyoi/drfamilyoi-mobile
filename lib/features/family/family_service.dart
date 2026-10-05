@@ -128,6 +128,7 @@ Future<FamilyInvitesModel?> getActiveInvite() async {
       .from('family_invites')
       .select()
       .eq('caregiver_id', _uid)
+      .isFilter('invitee_id', null) // mã/QR chung, không phải lời mời email
       .eq('status', 'pending')
       .gt('expires_at', DateTime.now().toUtc().toIso8601String())
       .order('created_at', ascending: false)
@@ -156,6 +157,23 @@ Future<FamilyInvitesModel> createInvite() async {
 /// Thu hồi lời mời
 Future<void> revokeInvite(String id) async {
   await _db.from('family_invites').update({'status': 'revoked'}).eq('id', id);
+}
+
+/// Mời một người bằng email (043). Chỉ tạo lời mời chờ: người đó phải mở app và chấp
+/// nhận (S11) thì mới vào nhóm. Email chưa có tài khoản thì ném lỗi có câu tiếng Việt.
+Future<void> inviteByEmail(String email) async {
+  await _db.rpc('invite_family_member_by_email', params: {'p_email': email.trim()});
+}
+
+/// Lời mời đang chờ gửi tới mình: (invite_id, token, caregiver_name, caregiver_email).
+Future<List<Map<String, dynamic>>> loadMyInvites() async {
+  if (_db.auth.currentUser == null) return [];
+  final rows = await _db.rpc('my_family_invites') as List;
+  return rows.cast<Map<String, dynamic>>();
+}
+
+Future<void> declineInvite(String inviteId) async {
+  await _db.rpc('decline_family_invite', params: {'p_invite': inviteId});
 }
 
 /// Chấp nhận lời mời tham gia nhóm

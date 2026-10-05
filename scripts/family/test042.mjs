@@ -78,12 +78,38 @@ console.log('042 OK');
 await as('authenticated', C, `select public.accept_family_invite('DFOI-OK', 'mẹ')`);
 const canEdit = async uid => (await db.query(`select can_edit from family_relationships where patient_id = '${uid}'`)).rows[0]?.can_edit;
 assert.equal(await canEdit(C), false, 'trước 043');
-await db.exec(mig('043_family_caregiver_can_edit.sql'));
-await db.exec(mig('043_family_caregiver_can_edit.sql'));
+await db.exec(mig('043_family_edit_and_email_invites.sql'));
+await db.exec(mig('043_family_edit_and_email_invites.sql'));
 assert.equal(await canEdit(C), false, 'nhóm cũ không tự bật (có thể là dòng tạo không đồng ý trước 042)');
 await as('authenticated', B, `select public.accept_family_invite('DFOI-OK', 'con')`);
 assert.equal(await canEdit(B), true, 'vào nhóm mới thì bật sẵn');
 await fails('authenticated', A, `update family_relationships set can_edit = false`, 'client ghi can_edit');
 await fails('authenticated', B, `update family_relationships set can_edit = false`, 'client ghi can_edit');
 assert.equal((await as('authenticated', X, `select * from family_relationships`)).rows.length, 0, 'người ngoài vẫn không thấy');
+
+// 043: mời bằng email — chỉ là lời mời chờ, người nhận phải chấp nhận.
+const D = '00000000-0000-0000-0000-00000000000d';
+await db.exec(`insert into public.users (id, email, full_name) values ('${D}', 'd@x', 'D');`);
+await fails('anon', null, `select public.invite_family_member_by_email('d@x')`, 'anon mời');
+await fails('authenticated', A, `select public.invite_family_member_by_email('khong-co@x')`, 'email không tồn tại');
+await fails('authenticated', A, `select public.invite_family_member_by_email('a@x')`, 'tự mời mình');
+const inv = (await as('authenticated', A, `select public.invite_family_member_by_email(' D@X ') id`)).rows[0].id;
+assert.equal((await as('authenticated', A, `select public.invite_family_member_by_email('d@x') id`)).rows[0].id, inv, 'mời lại trả lời mời cũ');
+assert.equal((await db.query(`select count(*)::int n from family_relationships where patient_id = '${D}'`)).rows[0].n, 0, 'mời chưa thêm ai');
+assert.equal((await as('authenticated', X, `select * from my_family_invites()`)).rows.length, 0, 'người ngoài thấy lời mời');
+const mine = (await as('authenticated', D, `select * from my_family_invites()`)).rows;
+assert.equal(mine.length, 1); assert.equal(mine[0].caregiver_name, 'A');
+assert.match(mine[0].token, /^DFOI-[0-9A-F]{10}$/);
+// Người khác có token cũng không dùng được.
+await fails('authenticated', X, `select public.accept_family_invite('${mine[0].token}', 'x')`, 'người ngoài dùng token email');
+await as('authenticated', D, `select public.accept_family_invite('${mine[0].token}', 'bố')`);
+assert.equal(await canEdit(D), true, 'chấp nhận xong mới có quyền sửa');
+assert.equal((await db.query(`select status from family_invites where id = '${inv}'`)).rows[0].status, 'accepted');
+assert.equal((await as('authenticated', D, `select * from my_family_invites()`)).rows.length, 0, 'đã nhận thì hết chờ');
+// Từ chối: X mời D (D đã có nhóm, nhưng vẫn từ chối được); chỉ D từ chối được lời mời của D.
+const inv2 = (await as('authenticated', X, `select public.invite_family_member_by_email('d@x') id`)).rows[0].id;
+await as('authenticated', X, `select public.decline_family_invite('${inv2}')`);
+assert.equal((await db.query(`select status from family_invites where id = '${inv2}'`)).rows[0].status, 'pending', 'người mời tự từ chối hộ');
+await as('authenticated', D, `select public.decline_family_invite('${inv2}')`);
+assert.equal((await db.query(`select status from family_invites where id = '${inv2}'`)).rows[0].status, 'declined');
 console.log('043 OK');

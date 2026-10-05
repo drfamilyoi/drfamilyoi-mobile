@@ -796,6 +796,7 @@ class _S11State extends State<S11> {
                masthead: const Masthead(kicker: 'NHÓM · UC-20', title: 'Gia đình'),
                body: Column(
                  children: [
+                   const _PendingInvites(),
                    const SizedBox(height: 40),
                    Text('Bạn chưa tham gia nhóm gia đình nào.', style: serif(14, color: T.n700)),
                    const SizedBox(height: 20),
@@ -862,6 +863,7 @@ class _S11State extends State<S11> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (isLive) const _PendingInvites(),
           SizedBox(
             height: 36,
             child: ListView.separated(
@@ -998,8 +1000,74 @@ class _S11State extends State<S11> {
       );
 }
 
-// 12 · Mời vào nhóm bằng link / QR (UC-21), thu hồi ở UC-22.
-// 12 · Mời vào nhóm bằng link / QR (UC-21), thu hồi ở UC-22.
+/// Lời mời bằng email đang chờ mình (migrations/043). Không có thì không hiện gì.
+/// Chấp nhận đi qua S99 (chọn quan hệ, cùng accept_family_invite với mã/QR).
+class _PendingInvites extends StatefulWidget {
+  const _PendingInvites();
+  @override
+  State<_PendingInvites> createState() => _PendingInvitesState();
+}
+
+class _PendingInvitesState extends State<_PendingInvites> {
+  List<Map<String, dynamic>> _invites = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final rows = await loadMyInvites();
+      if (mounted) setState(() => _invites = rows);
+    } catch (_) {
+      // ponytail: lỗi tải lời mời thì ẩn khối này, S11 vẫn dùng được; mở lại S11 là tải lại.
+    }
+  }
+
+  Future<void> _decline(Map<String, dynamic> inv) async {
+    try {
+      await declineInvite('${inv['invite_id']}');
+      toast('Đã từ chối lời mời.');
+      _load();
+    } catch (e) {
+      toast(authErrorText(e), error: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_invites.isEmpty) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SectionLabel('LỜI MỜI ĐANG CHỜ'),
+      for (final inv in _invites)
+        Container(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${inv['caregiver_name'] ?? ''} mời bạn vào nhóm gia đình',
+                style: serif(14.5, weight: FontWeight.w600)),
+            Text('${inv['caregiver_email'] ?? ''}', style: serif(12, color: T.n600)),
+            const SizedBox(height: 6),
+            Text('Chấp nhận thì người này sẽ xem và sửa được lịch thuốc của bạn.',
+                style: serif(12.5, color: T.n800, height: 1.45)),
+            const SizedBox(height: 10),
+            Row(children: [
+              Expanded(child: SecondaryButton('Từ chối', onTap: () => _decline(inv))),
+              const SizedBox(width: 10),
+              Expanded(
+                  child: PrimaryButton('Chấp nhận',
+                      onTap: () => Navigator.of(context).pushNamed('/join/${inv['token']}'))),
+            ]),
+          ]),
+        ),
+      const SizedBox(height: 16),
+    ]);
+  }
+}
+
+// 12 · Mời vào nhóm bằng link / QR / email (UC-21), thu hồi ở UC-22.
 class S12 extends StatefulWidget {
   const S12({super.key});
   @override
@@ -1008,6 +1076,29 @@ class S12 extends StatefulWidget {
 
 class _S12State extends State<S12> {
   Future<FamilyInvitesModel>? _future;
+  final _email = TextEditingController();
+  bool _sending = false;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  Future<void> _inviteByEmail() async {
+    final email = _email.text.trim();
+    if (!email.contains('@')) return toast('Nhập email của người cần mời.', error: true);
+    setState(() => _sending = true);
+    try {
+      await inviteByEmail(email);
+      _email.clear();
+      toast('Đã gửi lời mời tới $email. Họ cần mở app, vào Gia đình và chấp nhận.');
+    } catch (e) {
+      toast(authErrorText(e), error: true);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
 
   @override
   void initState() {
@@ -1103,6 +1194,25 @@ class _S12State extends State<S12> {
           Text(expiryText, style: serif(11.5, color: T.n600)),
           const SizedBox(height: 24),
           PrimaryButton('Chia sẻ liên kết mời', onTap: () => go(context, 's11')),
+          if (profileLive) ...[
+            const SizedBox(height: 22),
+            const LabeledDivider('hoặc'),
+            const SizedBox(height: 22),
+            microLabel('MỜI BẰNG EMAIL', color: T.n600, size: 10),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _email,
+              keyboardType: TextInputType.emailAddress,
+              decoration: const InputDecoration(labelText: 'Email tài khoản DrFamilyOi của người thân', border: OutlineInputBorder()),
+            ),
+            const SizedBox(height: 8),
+            Text('Người nhận phải chấp nhận thì mới vào nhóm. Trước đó bạn chưa xem hay sửa được gì của họ.',
+                style: serif(11.5, color: T.n600, height: 1.45)),
+            const SizedBox(height: 12),
+            _sending
+                ? const Center(child: CircularProgressIndicator(color: T.green))
+                : SecondaryButton('Gửi lời mời', onTap: _inviteByEmail),
+          ],
           const SizedBox(height: 12),
           SecondaryButton('Thu hồi lời mời này', border: T.red, text: T.red, onTap: () async {
             if (profileLive) {
