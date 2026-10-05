@@ -1,0 +1,153 @@
+// POST /ai/medication-check trên BE (DFOI-42, DFOI-60): thuốc sắp lưu (S19) —
+// hoặc không có, khi chỉ xem các thuốc đang dùng (S24) — đối chiếu với dị ứng,
+// bệnh nền và các thuốc đang dùng. BE không gọi AI ở đây: mỗi cảnh báo là một
+// câu tìm thấy trong chuyên luận, kèm nguyên câu đó.
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/widgets.dart';
+import 'package:http/http.dart' as http;
+
+import '../../pharmacist/data/backend.dart';
+import '../../prototype/design.dart' show toast;
+import 'ai_chat_api.dart' show AiChatApi, AiChatException, aiBackendUrl;
+
+class MedicationConflict {
+  final String type; // ALLERGY | CONDITION | INTERACTION
+  final String risk; // HIGH | CAUTION
+  final List<String> drugs; // một thuốc, hoặc hai thuốc với INTERACTION
+  final String? about; // dị ứng / bệnh nền như hồ sơ ghi
+  final String evidence; // câu trong chuyên luận đã khớp
+  final String message; // dòng cảnh báo, giống hệt dòng trợ lý chat thêm vào
+
+  const MedicationConflict({
+    required this.type,
+    required this.risk,
+    required this.drugs,
+    this.about,
+    this.evidence = '',
+    required this.message,
+  });
+
+  factory MedicationConflict.fromJson(Map<String, dynamic> j) => MedicationConflict(
+        type: '${j['type'] ?? ''}',
+        // Như AiReply: không hiểu thì coi là cần thận trọng.
+        risk: j['risk'] == 'HIGH' ? 'HIGH' : 'CAUTION',
+        drugs: [for (final d in (j['drugs'] is List ? j['drugs'] as List : const [])) '$d'],
+        about: j['about'] as String?,
+        evidence: (j['evidence'] as String?) ?? '',
+        message: (j['message'] as String?) ?? '',
+      );
+}
+
+class MedicationCheck {
+  final String risk; // NONE | CAUTION | HIGH
+  final List<MedicationConflict> conflicts;
+  final List<String> checked; // thuốc mới trước, rồi các thuốc đang dùng
+  final List<String> unverified; // không tra được — chưa kiểm gì cho những thuốc này
+  final Map<String, List<String>> ingredients; // tên đã kiểm → hoạt chất tra được
+
+  const MedicationCheck({
+    this.risk = 'NONE',
+    this.conflicts = const [],
+    this.checked = const [],
+    this.unverified = const [],
+    this.ingredients = const {},
+  });
+
+  factory MedicationCheck.fromJson(Map<String, dynamic> j) {
+    List<dynamic> list(Object? v) => v is List ? v : const [];
+    final conflicts = [
+      for (final c in list(j['conflicts']))
+        if (c is Map<String, dynamic>) MedicationConflict.fromJson(c),
+    ];
+    final risk = j['risk'];
+    final raw = j['ingredients'];
+    return MedicationCheck(
+      risk: const {'NONE', 'CAUTION', 'HIGH'}.contains(risk) ? risk as String : 'CAUTION',
+      conflicts: conflicts,
+      checked: [for (final c in list(j['checked'])) '$c'],
+      unverified: [for (final u in list(j['unverified'])) '$u'],
+      ingredients: {
+        if (raw is Map)
+          for (final e in raw.entries) '${e.key}': [for (final i in list(e.value)) '$i'],
+      },
+    );
+  }
+
+  /// Hai tên trong [checked] có tương tác với nhau không — S24 tô ô ma trận.
+  MedicationConflict? interactionBetween(String a, String b) {
+    final ia = ingredients[a] ?? const [], ib = ingredients[b] ?? const [];
+    for (final c in conflicts) {
+      if (c.type != 'INTERACTION' || c.drugs.length < 2) continue;
+      final x = c.drugs[0], y = c.drugs[1];
+      if ((ia.contains(x) && ib.contains(y)) || (ia.contains(y) && ib.contains(x))) return c;
+    }
+    return null;
+  }
+}
+
+class MedicationCheckApi {
+  final http.Client _client;
+  final String _baseUrl;
+  final FutureOr<String?> Function() _accessToken;
+
+  /// Render ngủ dậy mất ~30 s; không có lượt gọi AI nào nên không cần hơn.
+  final Duration timeout;
+
+  MedicationCheckApi({
+    http.Client? client,
+    String baseUrl = aiBackendUrl,
+    FutureOr<String?> Function()? accessToken,
+    this.timeout = const Duration(seconds: 45),
+  })  : _client = client ?? http.Client(),
+        _baseUrl = baseUrl.trim().replaceAll(RegExp(r'/+$'), ''),
+        _accessToken = accessToken ??
+            (() => Backend.ready ? Backend.auth.currentSession?.accessToken : null);
+
+  /// [name] null = chỉ các thuốc đang dùng (S24).
+  Future<MedicationCheck> check([String? name]) async {
+    final token = await _accessToken();
+    if (token == null || token.isEmpty) throw const AiChatException(AiChatApi.expired);
+    try {
+      final res = await _client
+          .post(
+            Uri.parse('$_baseUrl/ai/medication-check'),
+            headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+            body: jsonEncode({'name': ?name}),
+          )
+          .timeout(timeout);
+      if (res.statusCode == 401) throw const AiChatException(AiChatApi.expired);
+      if (res.statusCode != 200) throw const AiChatException(AiChatApi.busy);
+      // bodyBytes chứ không phải body: không có charset thì `http` đọc latin1.
+      final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+      if (decoded is! Map<String, dynamic>) throw const FormatException();
+      return MedicationCheck.fromJson(decoded);
+    } on AiChatException {
+      rethrow;
+    } catch (_) {
+      throw const AiChatException(AiChatApi.busy);
+    }
+  }
+}
+
+const notCheckedNote =
+    'Chưa kiểm tra được dị ứng và tương tác. Thuốc vẫn được lưu — mở "Tương tác đa thuốc" để kiểm lại sau.';
+
+/// S19 gọi ngay trước khi lưu; true = lưu tiếp. Có xung đột thì mở S23 cho người
+/// dùng chọn (DFOI-42 AC2, DFOI-60 AC2), không có thì lưu luôn (AC3). Máy chủ
+/// bận thì vẫn cho lưu — một lịch nhắc không phải là uống thuốc — nhưng nói rõ là
+/// chưa kiểm được.
+Future<bool> checkBeforeSaving(BuildContext context, String name, {MedicationCheckApi? api}) async {
+  final MedicationCheck check;
+  try {
+    check = await (api ?? MedicationCheckApi()).check(name);
+  } on AiChatException {
+    toast(notCheckedNote, error: true);
+    return true;
+  }
+  if (check.conflicts.isEmpty) return true;
+  if (!context.mounted) return false;
+  final save = await Navigator.of(context).pushNamed('s23', arguments: check);
+  return save == true;
+}
