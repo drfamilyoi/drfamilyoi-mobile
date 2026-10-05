@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/rx/ocr_service.dart';
+import '../../features/ai/medication_check.dart';
 import '../../features/rx/medication_tasks.dart';
 import '../design.dart';
 
@@ -123,6 +124,7 @@ class _S18State extends State<S18> {
             });
           }),
           HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.listChecks, size: 22, color: T.green), title: 'Tương tác đa thuốc', chevron: true, onTap: () => go(context, 's24')),
+          HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.sparkle, size: 22, color: T.green), title: 'AI giải thích đơn', subtitle: 'Từng thuốc đang dùng · UC-43', chevron: true, onTap: () => go(context, 's27')),
           HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.clockCounterClockwise, size: 22, color: T.green), title: 'Nhật ký uống thuốc', subtitle: 'Liều đã uống / bỏ lỡ · UC-36', chevron: true, onTap: () => go(context, 's49')),
           HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.bellRinging, size: 22, color: T.green), title: 'Nhắc mua thêm thuốc', chevron: true, onTap: () => go(context, 's26')),
           HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.magnifyingGlass, size: 22, color: T.green), title: 'Tra cứu dược thư', chevron: true, onTap: () => go(context, 's36')),
@@ -234,9 +236,13 @@ class _S19State extends State<S19> {
     setState(() => _saving = true);
     try {
       final arg = ModalRoute.of(context)?.settings.arguments;
-      final edit = arg is Map<String, dynamic>;
+      // S30 mở S19 với lịch trợ lý soạn sẵn: có map nhưng chưa có id = vẫn là thêm mới.
+      final edit = arg is Map<String, dynamic> && arg['id'] != null;
       final id = edit ? arg['id'] : null;
       final dosageText = '$count viên';
+      // DFOI-42 / DFOI-60: dị ứng, bệnh nền, tương tác trước khi lưu; có xung đột thì S23 hỏi.
+      if (!await checkBeforeSaving(context, name)) return;
+      if (!mounted) return;
 
       if (edit) {
         await MedicationTasks.updateMedication(
@@ -277,7 +283,8 @@ class _S19State extends State<S19> {
 
   @override
   Widget build(BuildContext context) {
-    final edit = ModalRoute.of(context)?.settings.arguments is Map<String, dynamic>;
+    final route = ModalRoute.of(context)?.settings.arguments;
+    final edit = route is Map<String, dynamic> && route['id'] != null;
     final parsedCount = int.tryParse(_doseCtrl.text.trim()) ?? 1;
     final isDangerousDose = parsedCount > 5;
 

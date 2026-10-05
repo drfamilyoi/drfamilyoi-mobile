@@ -91,17 +91,22 @@ void main() {
     expect((s19Args0 as Map).containsKey('op'), isFalse);
   });
 
-  testWidgets('S30: sửa / xoá chưa lưu gì, đưa về danh sách thuốc', (tester) async {
+  /// Mở S30 với [schedule]; S18/S19 giả ghi lại route args.
+  Future<List<Object?>> openS30(WidgetTester tester, Map<String, dynamic> schedule, S30 screen) async {
     GoogleFonts.config.allowRuntimeFetching = false;
+    final opened = <Object?>[];
+    Widget stub(String name) => Builder(builder: (c) {
+          opened.add(name);
+          opened.add(ModalRoute.of(c)!.settings.arguments);
+          return Scaffold(body: Text(name));
+        });
     await tester.pumpWidget(MaterialApp(
-      routes: {'s18': (_) => const Scaffold(body: Text('S18'))},
+      routes: {'s18': (_) => stub('S18'), 's19': (_) => stub('S19')},
       home: Builder(
         builder: (c) => TextButton(
           onPressed: () => Navigator.of(c).push(MaterialPageRoute(
-            builder: (_) => const S30(),
-            settings: const RouteSettings(arguments: {
-              'schedule': {'op': 'delete', 'id': 'p-1', 'name': 'Metformin'},
-            }),
+            builder: (_) => screen,
+            settings: RouteSettings(arguments: {'schedule': schedule}),
           )),
           child: const Text('mở'),
         ),
@@ -109,11 +114,64 @@ void main() {
     ));
     await tester.tap(find.text('mở'));
     await tester.pumpAndSettle();
-    expect(find.text('Xoá lịch'), findsOneWidget);
-    expect(find.textContaining('chọn lịch Metformin để xoá'), findsOneWidget);
-    await tester.ensureVisible(find.text('Mở danh sách thuốc'));
-    await tester.tap(find.text('Mở danh sách thuốc'));
+    return opened;
+  }
+
+  testWidgets('S30 sửa: trộn phần trợ lý sửa vào lịch đang có, giữ tên lịch, mở S19 ở chế độ sửa', (tester) async {
+    final opened = await openS30(
+      tester,
+      {'op': 'update', 'id': 'p-1', 'name': 'metformin', 'alarm_times': ['07:30']},
+      S30(fetchPlans: () async => [
+            {'id': 'p-1', 'name': 'Metformin 500mg', 'form': 'Viên nén', 'dosage_per_time': '1 viên', 'doses_per_day': 2,
+             'alarm_times': ['08:00', '20:00'], 'duration_days': 30, 'meal_timing': 'Sau ăn'},
+          ]),
+    );
+    expect(find.textContaining('kiểm dị ứng và tương tác'), findsOneWidget);
+    await tester.ensureVisible(find.text('Mở form để lưu'));
+    await tester.tap(find.text('Mở form để lưu'));
     await tester.pumpAndSettle();
-    expect(find.text('S18'), findsOneWidget);
+    expect(opened.first, 'S19');
+    final args = opened[1] as Map;
+    expect(args['id'], 'p-1');
+    expect(args['name'], 'Metformin 500mg'); // tên của lịch, không phải tên trợ lý nghe được
+    expect(args['alarm_times'], ['07:30']);
+    expect(args['doses_per_day'], 1);
+    expect(args['meal_timing'], 'Sau ăn'); // phần trợ lý không đụng tới giữ nguyên
+    expect(args['duration_days'], 30);
+  });
+
+  testWidgets('S30 sửa: lịch không còn hoặc tải lỗi thì báo, không mở S19', (tester) async {
+    final opened = await openS30(
+      tester,
+      {'op': 'update', 'id': 'p-1', 'name': 'Metformin', 'alarm_times': ['07:30']},
+      S30(fetchPlans: () async => throw Exception('offline')),
+    );
+    await tester.ensureVisible(find.text('Mở form để lưu'));
+    await tester.tap(find.text('Mở form để lưu'));
+    await tester.pumpAndSettle();
+    expect(opened, isEmpty);
+  });
+
+  testWidgets('S30 xoá: hỏi lại, gọi xoá đúng lịch, về S18', (tester) async {
+    final deleted = <String>[];
+    final opened = await openS30(
+      tester,
+      {'op': 'delete', 'id': 'p-1', 'name': 'Metformin'},
+      S30(deletePlan: (id) async => deleted.add(id)),
+    );
+    expect(find.text('Xoá lịch'), findsOneWidget);
+    await tester.ensureVisible(find.text('Xoá lịch này'));
+    await tester.tap(find.text('Xoá lịch này'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Huỷ'));
+    await tester.pumpAndSettle();
+    expect(deleted, isEmpty);
+
+    await tester.tap(find.text('Xoá lịch này'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Xoá'));
+    await tester.pumpAndSettle();
+    expect(deleted, ['p-1']);
+    expect(opened.first, 'S18');
   });
 }
