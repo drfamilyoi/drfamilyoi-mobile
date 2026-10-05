@@ -229,7 +229,7 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 038 | **Đã giữ chỗ.** `fix_family_rpc` — Phú, `feature/dfoi-41-ocr-prescription-digitization` (đang là `023_…`) |
 | 039 | **Đã giữ chỗ.** `missed_dose_alerts` — Phú, cùng nhánh dfoi-41 (đang là `024_…`) |
 | 040 | **Đã giữ chỗ.** `daily_health_tips` — Huy, `feature/dfoi-58-daily-health-tips` (đang là `025_…`) |
-| 041 | **Đã giữ chỗ.** Thay `commercial_drugs` bằng dữ liệu sổ đăng ký thuốc của DAV — Khoa, nhánh riêng đang viết |
+| 041 | **Chưa chạy.** Thay toàn bộ `commercial_drugs` bằng bản dump API của DAV ngày 03/10/2026 (55 005 thuốc) — bảng cũ nhập qua Excel có 24 297 `so_dang_ky` bị đổi thành số mũ ("8.9311E+11"). Giữ mọi cột cũ (008/025/026 đọc), thêm `dav_id` (unique); mọi dòng mang **uuid mới**. Dữ liệu không commit. Chạy cả file 041 (tạo bảng nạp) → `python scripts/drugs/load.py` (REST, cần `SUPABASE_URL` + `SUPABASE_SECRET_KEY`; hoặc dán các file `build.py` sinh ra) → chạy lại cả file 041 (kiểm đủ dòng rồi thay trọn một lần). **Từ chối nếu `medication_plans.commercial_drug_id` còn trỏ vào bảng** — không tự null. Kiểm trên PGlite: `scripts/drugs/test041.mjs` |
 
 Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
 cho chạy lại được, và ghi câu query kiểm tra ở cuối file.
