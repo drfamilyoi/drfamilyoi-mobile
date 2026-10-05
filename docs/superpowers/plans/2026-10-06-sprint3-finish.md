@@ -147,8 +147,8 @@ create table if not exists public.drug_interactions (
 -- insert … on conflict (id) do update (không đụng reviewed_*); update foods set aliases = array_append(aliases,'rượu') where code='14012' and chưa có.
 ```
 
-38 dòng. Thuốc–thuốc (27): `vka-nsaid` H, `vka-azole` H, `vka-metronidazol-cotrimoxazol` H, `vka-antibiotic` C,
-`vka-amiodaron` H, `clopidogrel-ppi` C, `statin-strong-cyp3a4` H, `simvastatin-amiodaron` C, `atorvastatin-cyp3a4` C,
+39 dòng. Thuốc–thuốc (28): `vka-nsaid` H, `vka-azole` H, `vka-metronidazol-cotrimoxazol` H, `vka-antibiotic` C,
+`vka-amiodaron` H, `clopidogrel-ppi` H, `statin-strong-cyp3a4` H, `statin-fibrat-ciclosporin` H, `simvastatin-amiodaron` C, `atorvastatin-cyp3a4` C,
 `digoxin-amiodaron` H, `digoxin-verapamil-clarithromycin` C, `methotrexat-cotrimoxazol` H, `methotrexat-nsaid` C,
 `lithi-nsaid-acei` H, `spironolacton-kali` H, `spironolacton-acei` C, `kali-acei` C, `tramadol-ssri` H,
 `serotonergic-maoi` H, `theophylin-ciprofloxacin` H, `theophylin-macrolid` C, `carbamazepin-macrolid` H,
@@ -165,7 +165,7 @@ cho phép thêm "e" tiếng Anh ở cuối; **dưới 5 chữ không bao giờ k
 - [ ] **Step 2: Chạy test PGlite**
 
 Run: `cd D:\Claudecode-android\app-sprint3-finish\scripts\interactions; npm install --no-save @electric-sql/pglite@0.5.8; node test044.mjs`
-Expected: `044 OK` (38 dòng / 11 thực phẩm / dòng đã duyệt giữ nguyên khi chạy lại; "rượu" → "Rượu trắng (cồn 39 g)";
+Expected: `044 OK` (39 dòng / 11 thực phẩm / dòng không đổi giữ dấu duyệt, dòng đổi nội dung mất dấu duyệt, dòng bỏ khỏi file bị xoá; "rượu" → "Rượu trắng (cồn 39 g)";
 alias không lặp; không tên nào dưới 5 chữ; constraint một bên kia; FK tag; authenticated chỉ đọc; anon không đọc).
 
 Run: `cd ..\foods; npm install --no-save @electric-sql/pglite@0.5.8; node test032.mjs`
@@ -318,11 +318,12 @@ flutter analyze         # mong đợi: 28 issues (bằng #45)
 
 ---
 
-### Task 8: Chạy 044 trên Supabase (Khoa chạy)
+### Task 8: Chạy 044 và 045 trên Supabase (Khoa chạy)
 
 - [ ] **Step 1:** Khoa mở `migrations/044_drug_interactions.sql` (nhánh `feat/sprint3-finish`), dán **cả file** vào SQL editor, Run.
-- [ ] **Step 2:** Chạy 4 câu kiểm cuối file. Mong đợi: `38, 11`; `0`; `interactions read all / SELECT`; `Rượu trắng (cồn 39 g)`.
-- [ ] **Step 3:** Sửa dòng 044 trong `CLAUDE.md` thành `**Đã chạy <ngày>.**`, commit `docs: 044 đã chạy <ngày>` trên `feat/sprint3-finish`.
+- [ ] **Step 1b:** Rồi `migrations/045_family_invites_lockdown.sql` (cả file). Ba câu kiểm cuối file: 3 policy (create code / read / revoke), rồi `false, true, false`. Kiểm offline: `scripts/family/test042.mjs` in `045 OK`.
+- [ ] **Step 2:** Chạy 4 câu kiểm cuối file. Mong đợi: `39, 11`; `0`; `interactions read all / SELECT`; `Rượu trắng (cồn 39 g)`.
+- [ ] **Step 3:** Sửa dòng 044 và 045 trong `CLAUDE.md` thành `**Đã chạy <ngày>.**`, commit `docs: 044, 045 đã chạy <ngày>` trên `feat/sprint3-finish`.
 
 Thứ tự bắt buộc: **044 trước khi deploy BE** (BE thiếu bảng vẫn chạy, nhưng không có cặp tuyển chọn).
 
@@ -361,7 +362,7 @@ Body (file UTF-8):
 gh pr create --repo drfamilyoi/drfamilyoi-mobile --base feat/dfoi-41-onto-dev --head feat/sprint3-finish --title "feat: cặp tương tác tuyển chọn (044), lưu ý thực phẩm S19/S23, push lời mời gia đình" --body-file <file>
 ```
 
-Body: 044 (38 cặp, chưa dược sĩ duyệt, đã chạy), S23/S19, push + kênh riêng + sửa "bấm thông báo cục bộ nào cũng mở S25", kiểm (309 + 3 S28 fix ở PR kia; gộp 312/312; `test044.mjs`, `test032.mjs`), cần BE PR merge trước, dòng 🤖.
+Body: 044 (39 cặp, chưa dược sĩ duyệt, đã chạy), S23/S19, push + kênh riêng + sửa "bấm thông báo cục bộ nào cũng mở S25", kiểm (309 + 3 S28 fix ở PR kia; gộp 312/312; `test044.mjs`, `test032.mjs`), cần BE PR merge trước, dòng 🤖.
 
 Merge: BE trước (Render deploy từ `dev`), rồi app — merge là việc của Khoa/Thịnh.
 
@@ -388,7 +389,7 @@ Mong đợi: `foods` có dòng `giau_vitamin_k` "⚠ Đang dùng Warfarin: …",
 
 > Thịnh ơi, DFOI-45 được chuyển từ In Review về In Progress ngày 05/10 mà chưa có ghi chú — còn thiếu gì để Done? Mình thấy 3 test S28 đỏ sau ff3e8bb: dòng "Đang nghe…"/lỗi micro bị mất khi đổi nút (bị từ chối quyền micro thì không báo gì). Đã sửa ở PR <link PR S28>, dev xanh 304/304.
 
-- [ ] **Step 2: Comment DFOI-60 và DFOI-42:** 044 thêm 38 cặp tuyển chọn (27 thuốc–thuốc, 11 thuốc–thực phẩm) từ tờ HDSD FDA, **chưa dược sĩ duyệt** (cảnh báo nói rõ); trước đó chỉ chuyên luận bắt 8/25 cặp; BE PR + app PR; duyệt bằng câu SQL đầu file 044.
+- [ ] **Step 2: Comment DFOI-60 và DFOI-42:** 044 thêm 39 cặp tuyển chọn (28 thuốc–thuốc, 11 thuốc–thực phẩm) từ tờ HDSD FDA, **chưa dược sĩ duyệt** (cảnh báo nói rõ); trước đó chỉ chuyên luận bắt 8/25 cặp; BE PR + app PR; duyệt bằng câu SQL đầu file 044.
 
 - [ ] **Step 3: Tạo ticket QA cho Thịnh** — `createJiraIssue`, project `DFOI`, `Task`, priority High, assignee `712020:bb1963a6-a9f1-4c2b-8271-b95c06c7643f`, `assignToSprint: 140`, labels `["qa", "ai"]`, summary `QA: cặp tương tác tuyển chọn (044), lưu ý thực phẩm, push lời mời gia đình, mic S28`, description:
 
@@ -405,15 +406,17 @@ Tài khoản: tài khoản test có dị ứng Penicillin (hỏi Khoa); thêm 2 
 - [ ] Có lịch Warfarin; thêm Fluconazol → S23 "Mức độ cao", dòng "Warfarin + Fluconazol: …", "Nguồn: Tờ HDSD Coumadin…", có câu "chưa được dược sĩ DrFamilyOi duyệt". "Huỷ" → không lưu.
 - [ ] Có lịch Digoxin; thêm Amiodaron → S23 mức cao (trước đây không bắt được: chuyên luận Digoxin trống phần tương tác).
 - [ ] Có lịch Warfarin + Aspirin → S24: ô Warfarin × Aspirin tô đỏ, chi tiết có "Nguồn:" (không phải "Chuyên luận ghi:").
-- [ ] Thêm Clopidogrel khi đang dùng Omeprazol → "Cần lưu ý", gợi ý hỏi đổi pantoprazol.
+- [ ] Thêm Clopidogrel khi đang dùng Omeprazol → "Mức độ cao", gợi ý hỏi bác sĩ đổi sang pantoprazol.
 
 ## C. Lưu ý thực phẩm (S19 / S23)
 - [ ] Xoá hết lịch; thêm Warfarin → lưu xong mở "Lưu ý khi dùng thuốc": "Đã lưu lịch nhắc Warfarin.", mục THỰC PHẨM CẦN LƯU Ý có vitamin K và rượu bia, có "Nguồn:". "Xong" → S18, lịch Warfarin đã có.
 - [ ] Thêm Vitamin C → lưu thẳng về S18, không có màn lưu ý.
-- [ ] Có xung đột (mục B) + thực phẩm: S23 trước khi lưu liệt kê cả hai; "Vẫn lưu" → về S18, **không** mở lại màn lưu ý.
+- [ ] Có lịch Aspirin; thêm Warfarin → S23 liệt kê cặp Warfarin + Aspirin **và** mục THỰC PHẨM CẦN LƯU Ý (vitamin K, rượu bia); "Vẫn lưu" → về S18, **không** mở lại màn lưu ý.
+- [ ] Sửa lịch Warfarin (đổi giờ uống) → lưu thẳng về S18, không mở lại màn lưu ý.
+- [ ] Ở màn lưu ý, bấm nút back của máy → không quay lại form S19 vừa lưu.
 
 ## D. Chat (S28)
-- [ ] Có lịch Warfarin, hỏi "Mình ăn rau muống được không?" → cuối câu trả lời có "⚠ Đang dùng Warfarin: …vitamin K…", nhãn CẦN THẬN TRỌNG, chip "Gặp dược sĩ".
+- [ ] Có lịch Warfarin, hỏi "Mình ăn rau muống được không?" → cuối câu trả lời có "⚠ Đang dùng Warfarin: …vitamin K…", nhãn ít nhất CẦN THẬN TRỌNG, chip "Gặp dược sĩ".
 - [ ] Có lịch Metronidazol, hỏi "Uống rượu được không?" → dòng ⚠ rượu, NGUY CƠ CAO.
 - [ ] Không có lịch nào, hỏi "Rau muống có gì?" → không có dòng ⚠.
 
@@ -424,9 +427,12 @@ Tài khoản: tài khoản test có dị ứng Penicillin (hỏi Khoa); thêm 2 
 - [ ] A bấm mời lại B trong 10 phút → không có push thứ hai; lời mời vẫn một.
 - [ ] App B đã tắt hẳn → bấm thông báo mở app bình thường (S14); vào Gia đình thấy lời mời (cố ý, không nhảy S11).
 - [ ] Mời một email chưa cài app / chưa đăng nhập máy nào → A vẫn thấy "Đã gửi lời mời…", không lỗi.
+- [ ] B đã đăng xuất (đang ở màn đăng nhập), bấm thông báo lời mời → app ở yên màn đăng nhập.
 
 ## Biết trước (không tính là bug)
-- 38 cặp chưa được dược sĩ duyệt — câu "chưa được duyệt" là cố ý.
+- Đang dùng spironolacton, thêm Oresol (hay dịch truyền có Kali clorid) → báo mức cao: khớp theo thành phần biệt dược, cố ý thà báo dư.
+- Bấm thông báo lời mời khi đã đăng xuất, đang ở màn đăng nhập/đăng ký hay đang mở một hộp thoại: không mở gì (cố ý). Máy đã đăng xuất vẫn nhận push của tài khoản cũ vì fcm_token không bị xoá khi đăng xuất (có từ trước, push nhắc thuốc cũng vậy).
+- 39 cặp chưa được dược sĩ duyệt — câu "chưa được duyệt" là cố ý.
 - "Không thấy tương tác" vẫn không có nghĩa là an toàn; chỉ cặp có trong dữ liệu mới bắt được.
 - `find_drugs` hiểu "Sắt fumarat" thành Formoterol fumarat (lỗi tra cứu cũ, ticket riêng nếu cần).
 ```
@@ -438,6 +444,15 @@ Tài khoản: tài khoản test có dị ứng Penicillin (hỏi Khoa); thêm 2 
 - [ ] Cập nhật `sprint3-status.md` (PR mới, 044 đã chạy, ticket QA mới, DFOI-227 của Huy), `migration-numbering.md` (044 = drug_interactions), `interaction-data-coverage.md` (044 bù dữ liệu, chưa duyệt), MEMORY.md.
 
 ---
+
+## Review độc lập (07/10, sau khi lập plan) — đã sửa
+
+Ba reviewer (BE, app, đối chiếu spec). Không có lỗi Critical. Đã sửa trong commit `fix: theo review …` trên BE `feat/sprint3-finish` và app `feat/sprint3-finish`:
+- **BE (Important):** người gọi tự chèn được hàng `family_invites` (policy FOR ALL của 022) rồi gọi notify cho từng hàng → spam push một người. Giờ giới hạn theo (người gọi, người nhận), bỏ lời mời hết hạn, id phải là uuid chuẩn, compute nguyên tử. Gốc được bịt bằng **migration 045** (client chỉ tạo mã chung + thu hồi).
+- **044 (Important):** chạy lại sau khi sửa nội dung một dòng đã duyệt từng giữ dấu "đã duyệt" → giờ mất dấu; dòng bỏ khỏi file bị xoá. Nội dung: `clopidogrel-ppi` lên HIGH (Plavix: tránh dùng chung), bỏ Doxycyclin khỏi `khang-sinh-sua` (nhãn doxycyclin không nói sữa), lời khuyên bưởi theo từng statin, thêm Hydroclorothiazid (lithi), Citalopram/Escitalopram (SSRI), dòng mới `statin-fibrat-ciclosporin` → 39 dòng. Tên mới đã đối chiếu find_drugs thật (Vardenafil không có trong dữ liệu → bỏ).
+- **App (Important):** bấm thông báo lời mời khi đã đăng xuất mở S11 đè màn đăng nhập → `canOpenUserScreen()` (mode_switch). S19: màn lưu ý chỉ khi thêm mới, thay S19 (back không về form đã lưu).
+- Nhỏ: cặp tuyển chọn không lặp khi hai bên trùng tên; bảng 044 đọc rỗng/lỗi thử lại sau 5 phút thay vì mỗi request.
+- Để nguyên (ghi nhận): lỗi tra find_drugs khi gợi ý thực phẩm ở chat → 502 như mọi lần đọc lỗi khác (không im lặng bỏ cảnh báo); dòng chuyên luận đôi khi vẫn hiện cạnh cặp tuyển chọn khi một vế khớp theo tên biệt dược (hiếm).
 
 ## Self-review
 

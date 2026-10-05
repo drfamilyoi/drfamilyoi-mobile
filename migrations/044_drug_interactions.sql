@@ -19,9 +19,10 @@
 -- CHƯA ĐƯỢC DƯỢC SĨ DUYỆT. reviewed_at null = cảnh báo kèm "chưa được dược sĩ DrFamilyOi duyệt".
 -- Dược sĩ duyệt một dòng (SQL editor):
 --   update public.drug_interactions set reviewed_by = '<tên>', reviewed_at = now() where id = '<id>';
--- Sửa nội dung một dòng đã duyệt thì đặt lại reviewed_by/reviewed_at = null. BE cache 1 giờ.
+-- BE cache 1 giờ. File này là nguồn sự thật: sửa nội dung một dòng rồi chạy lại thì dòng đó tự
+-- mất dấu duyệt (nội dung mới chưa ai duyệt); dòng xoá khỏi file thì bị xoá khỏi bảng.
 --
--- Chạy sau 032 (food_tags, foods). Chạy lại được: nội dung cập nhật, reviewed_* giữ nguyên.
+-- Chạy sau 032 (food_tags, foods). Chạy lại được: dòng không đổi giữ nguyên dấu duyệt.
 -- Kiểm offline: cd scripts/interactions && npm install --no-save @electric-sql/pglite@0.5.8 && node test044.mjs
 
 begin;
@@ -74,15 +75,20 @@ insert into public.drug_interactions (id, drugs_a, drugs_b, food_tag, severity, 
  'Bác sĩ thường phải giảm liều thuốc chống đông và theo dõi INR sát.',
  'Tờ HDSD Coumadin (warfarin), FDA — mục Tương tác thuốc (amiodaron)'),
 ('clopidogrel-ppi',
- '{Clopidogrel}', '{Omeprazol,Esomeprazol}', null, 'CAUTION',
- 'Omeprazol và esomeprazol làm giảm tác dụng chống kết tập tiểu cầu của clopidogrel.',
- 'Hỏi bác sĩ có nên đổi sang thuốc dạ dày khác (ví dụ pantoprazol).',
+ '{Clopidogrel}', '{Omeprazol,Esomeprazol}', null, 'HIGH',
+ 'Omeprazol và esomeprazol làm giảm tác dụng chống kết tập tiểu cầu của clopidogrel; tờ HDSD khuyên tránh dùng chung.',
+ 'Hỏi bác sĩ đổi sang thuốc dạ dày khác (ví dụ pantoprazol); đừng tự ngừng clopidogrel.',
  'Tờ HDSD Plavix (clopidogrel), FDA — mục Cảnh báo và Tương tác thuốc'),
 ('statin-strong-cyp3a4',
  '{Simvastatin,Lovastatin}', '{Clarithromycin,Erythromycin,Itraconazol,Ketoconazol}', null, 'HIGH',
  'Nồng độ statin tăng cao, nguy cơ tổn thương cơ (đau cơ, tiêu cơ vân) — chống chỉ định dùng chung.',
  'Không dùng chung; bác sĩ thường cho tạm ngừng statin trong đợt dùng thuốc kia.',
  'Tờ HDSD Zocor (simvastatin) và Mevacor (lovastatin), FDA — mục Chống chỉ định'),
+('statin-fibrat-ciclosporin',
+ '{Simvastatin,Lovastatin}', '{Gemfibrozil,Ciclosporin}', null, 'HIGH',
+ 'Tăng mạnh nguy cơ tổn thương cơ (đau cơ, tiêu cơ vân) — chống chỉ định dùng chung.',
+ 'Không dùng chung; hỏi bác sĩ để đổi thuốc hạ mỡ máu.',
+ 'Tờ HDSD Zocor (simvastatin), FDA — mục Chống chỉ định (gemfibrozil, ciclosporin)'),
 ('simvastatin-amiodaron',
  '{Simvastatin}', '{Amiodaron}', null, 'CAUTION',
  'Dùng chung làm tăng nguy cơ tổn thương cơ.',
@@ -114,7 +120,7 @@ insert into public.drug_interactions (id, drugs_a, drugs_b, food_tag, severity, 
  'Hỏi bác sĩ trước khi dùng thuốc giảm đau nhóm này.',
  'Tờ HDSD methotrexat, FDA — mục Tương tác thuốc'),
 ('lithi-nsaid-acei',
- '{Lithi}', '{Ibuprofen,Diclofenac,Naproxen,Meloxicam,Celecoxib,Piroxicam,Enalapril,Captopril,Lisinopril,Perindopril,Losartan}', null, 'HIGH',
+ '{Lithi}', '{Ibuprofen,Diclofenac,Naproxen,Meloxicam,Celecoxib,Piroxicam,Enalapril,Captopril,Lisinopril,Perindopril,Losartan,Hydroclorothiazid}', null, 'HIGH',
  'Làm tăng nồng độ lithi trong máu, có thể gây ngộ độc lithi (run tay, lú lẫn, nôn).',
  'Báo bác sĩ trước khi dùng; thường cần kiểm nồng độ lithi.',
  'Tờ HDSD lithi carbonat, FDA — mục Tương tác thuốc'),
@@ -134,12 +140,12 @@ insert into public.drug_interactions (id, drugs_a, drugs_b, food_tag, severity, 
  'Chỉ bổ sung kali khi bác sĩ chỉ định và có xét nghiệm kali máu.',
  'Tờ HDSD Vasotec (enalapril), FDA — mục Tương tác thuốc (bổ sung kali)'),
 ('tramadol-ssri',
- '{Tramadol}', '{Sertralin,Fluoxetin,Paroxetin}', null, 'HIGH',
+ '{Tramadol}', '{Sertralin,Fluoxetin,Paroxetin,Citalopram,Escitalopram}', null, 'HIGH',
  'Tăng nguy cơ hội chứng serotonin (sốt, vã mồ hôi, run, kích động) và co giật.',
  'Hỏi bác sĩ trước khi dùng chung; đi khám ngay nếu có các dấu hiệu trên.',
  'Tờ HDSD Ultram (tramadol), FDA — mục Cảnh báo (hội chứng serotonin, co giật)'),
 ('serotonergic-maoi',
- '{Tramadol,Sertralin,Fluoxetin,Paroxetin}', '{Selegilin,Linezolid}', null, 'HIGH',
+ '{Tramadol,Sertralin,Fluoxetin,Paroxetin,Citalopram,Escitalopram}', '{Selegilin,Linezolid}', null, 'HIGH',
  'Nguy cơ hội chứng serotonin nặng — chống chỉ định dùng chung.',
  'Không dùng chung; hỏi bác sĩ kê đơn.',
  'Tờ HDSD Zoloft (sertralin) và Ultram (tramadol), FDA — mục Chống chỉ định (thuốc ức chế MAO, kể cả linezolid)'),
@@ -217,7 +223,7 @@ insert into public.drug_interactions (id, drugs_a, drugs_b, food_tag, severity, 
 ('statin-buoi',
  '{Simvastatin,Lovastatin,Atorvastatin}', '{}', 'buoi', 'CAUTION',
  'Nước bưởi chùm (grapefruit) làm tăng nồng độ statin, tăng nguy cơ đau cơ; bưởi ta cũng chứa các chất này nhưng ít được nghiên cứu hơn.',
- 'Tránh uống nhiều nước bưởi khi đang dùng thuốc này.',
+ 'Simvastatin, lovastatin: tránh nước bưởi. Atorvastatin: tránh uống nhiều nước bưởi.',
  'Tờ HDSD Zocor (simvastatin) và Lipitor (atorvastatin), FDA — mục Tương tác (nước bưởi chùm)'),
 ('maoi-tyramin',
  '{Linezolid,Selegilin}', '{}', 'tyramin', 'CAUTION',
@@ -225,10 +231,10 @@ insert into public.drug_interactions (id, drugs_a, drugs_b, food_tag, severity, 
  'Tránh ăn nhiều các món này trong thời gian dùng thuốc.',
  'Tờ HDSD Zyvox (linezolid), FDA — mục Cảnh báo (thực phẩm giàu tyramin)'),
 ('khang-sinh-sua',
- '{Ciprofloxacin,Doxycyclin,Tetracyclin}', '{}', 'giau_calci', 'CAUTION',
+ '{Ciprofloxacin,Tetracyclin}', '{}', 'giau_calci', 'CAUTION',
  'Sữa và chế phẩm giàu calci làm giảm hấp thu kháng sinh.',
  'Không uống thuốc cùng sữa; uống với nước lọc, cách bữa có sữa vài giờ.',
- 'Tờ HDSD Cipro (ciprofloxacin), FDA — mục Liều dùng (không dùng với sữa đơn thuần)'),
+ 'Tờ HDSD Cipro (ciprofloxacin) và tetracyclin, FDA — mục Liều dùng (sữa và chế phẩm từ sữa)'),
 ('levothyroxin-dau-nanh',
  '{Levothyroxin}', '{}', 'dau_nanh', 'CAUTION',
  'Đậu nành (đậu phụ, sữa đậu nành) có thể làm giảm hấp thu levothyroxin.',
@@ -241,7 +247,31 @@ insert into public.drug_interactions (id, drugs_a, drugs_b, food_tag, severity, 
  'Tờ HDSD Aldactone (spironolacton), FDA — mục Cảnh báo (chế độ ăn giàu kali)')
 on conflict (id) do update set
   drugs_a = excluded.drugs_a, drugs_b = excluded.drugs_b, food_tag = excluded.food_tag,
-  severity = excluded.severity, effect = excluded.effect, advice = excluded.advice, source = excluded.source;
+  severity = excluded.severity, effect = excluded.effect, advice = excluded.advice, source = excluded.source,
+  -- Nội dung đổi thì dấu duyệt cũ không còn đúng.
+  reviewed_by = case when (drug_interactions.drugs_a, drug_interactions.drugs_b, drug_interactions.food_tag,
+                           drug_interactions.severity, drug_interactions.effect, drug_interactions.advice,
+                           drug_interactions.source)
+                     is not distinct from (excluded.drugs_a, excluded.drugs_b, excluded.food_tag, excluded.severity,
+                                           excluded.effect, excluded.advice, excluded.source)
+                     then drug_interactions.reviewed_by end,
+  reviewed_at = case when (drug_interactions.drugs_a, drug_interactions.drugs_b, drug_interactions.food_tag,
+                           drug_interactions.severity, drug_interactions.effect, drug_interactions.advice,
+                           drug_interactions.source)
+                     is not distinct from (excluded.drugs_a, excluded.drugs_b, excluded.food_tag, excluded.severity,
+                                           excluded.effect, excluded.advice, excluded.source)
+                     then drug_interactions.reviewed_at end;
+
+-- Dòng đã bỏ khỏi file thì bỏ khỏi bảng.
+delete from public.drug_interactions where id <> all (array[
+  'vka-nsaid', 'vka-azole', 'vka-metronidazol-cotrimoxazol', 'vka-antibiotic', 'vka-amiodaron', 'clopidogrel-ppi',
+  'statin-strong-cyp3a4', 'statin-fibrat-ciclosporin', 'simvastatin-amiodaron', 'atorvastatin-cyp3a4',
+  'digoxin-amiodaron', 'digoxin-verapamil-clarithromycin', 'methotrexat-cotrimoxazol', 'methotrexat-nsaid',
+  'lithi-nsaid-acei', 'spironolacton-kali', 'spironolacton-acei', 'kali-acei', 'tramadol-ssri', 'serotonergic-maoi',
+  'theophylin-ciprofloxacin', 'theophylin-macrolid', 'carbamazepin-macrolid', 'colchicin-cyp3a4',
+  'alopurinol-azathioprin', 'pde5-nitrat', 'levothyroxin-calci-sat', 'khang-sinh-calci-sat',
+  'vka-vitamin-k', 'vka-ruou', 'metronidazol-ruou', 'metformin-ruou', 'paracetamol-ruou', 'tramadol-ruou',
+  'statin-buoi', 'maoi-tyramin', 'khang-sinh-sua', 'levothyroxin-dau-nanh', 'spironolacton-kali-thuc-pham']);
 
 -- "rượu" từng khớp nhầm "Rươi, tươi" (find_foods, 05/10). Nguồn: scripts/foods/aliases.csv,
 -- 035 build lại đã có; dòng này cho DB đang chạy khỏi phải chạy lại cả 035.
@@ -251,7 +281,7 @@ update public.foods set aliases = array_append(aliases, 'rượu')
 commit;
 
 -- Kiểm tra (mong đợi):
--- select count(*), count(*) filter (where food_tag is not null) from public.drug_interactions;  -- 38, 11
+-- select count(*), count(*) filter (where food_tag is not null) from public.drug_interactions;  -- 39, 11
 -- select count(*) from public.drug_interactions where reviewed_at is not null;                   -- 0 (tới khi dược sĩ duyệt)
 -- select policyname, cmd from pg_policies where tablename = 'drug_interactions';               -- interactions read all / SELECT
 -- select public.find_foods(array['rượu']) -> 0 -> 'food' ->> 'name_vi';                       -- Rượu trắng (cồn 39 g)

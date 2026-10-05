@@ -15,7 +15,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/constant/strings.dart';
-import '../../mode_switch.dart' show rootNavigatorKey, rootRouteObserver;
+import '../../mode_switch.dart' show canOpenUserScreen, rootNavigatorKey;
 
 SupabaseClient get _db => Supabase.instance.client;
 
@@ -33,10 +33,11 @@ const _familyChannel = AndroidNotificationChannel(
   importance: Importance.high,
 );
 
-/// Bấm thông báo lời mời: mở tab Gia đình (S11), nơi lời mời đang chờ. Đang ở chế độ dược sĩ
-/// (route không tên trên cùng) thì thôi — tài khoản dược sĩ không ra khỏi chế độ đó.
+/// Bấm thông báo lời mời: mở tab Gia đình (S11), nơi lời mời đang chờ. Chưa đăng nhập, đang ở
+/// cửa đăng nhập, chế độ dược sĩ hay một hộp thoại đang mở thì thôi ([canOpenUserScreen]) —
+/// lời mời vẫn chờ ở S11.
 void openFamilyInvites() {
-  if (rootRouteObserver.top?.settings.name == null) return;
+  if (!canOpenUserScreen()) return;
   rootNavigatorKey.currentState?.pushNamed('s11');
 }
 

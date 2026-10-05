@@ -113,3 +113,31 @@ assert.equal((await db.query(`select status from family_invites where id = '${in
 await as('authenticated', D, `select public.decline_family_invite('${inv2}')`);
 assert.equal((await db.query(`select status from family_invites where id = '${inv2}'`)).rows[0].status, 'declined');
 console.log('043 OK');
+
+// 045: trước đó policy FOR ALL của 022 cho tự chèn lời mời giả gắn với bất kỳ ai.
+await as('authenticated', X, `insert into family_invites (caregiver_id, invitee_id, token, expires_at, status)
+                              values ('${X}', '${C}', 'DFOI-GIA', now() + interval '1 day', 'pending')`);
+assert.equal((await as('authenticated', C, `select * from my_family_invites()`)).rows.length, 1, 'trước 045 lời mời giả lọt vào S11');
+await db.exec(`delete from family_invites where token = 'DFOI-GIA'`);
+await db.exec(mig('045_family_invites_lockdown.sql'));
+await db.exec(mig('045_family_invites_lockdown.sql'));
+await fails('authenticated', X, `insert into family_invites (caregiver_id, invitee_id, token, expires_at)
+                                 values ('${X}', '${C}', 'DFOI-GIA', now() + interval '1 day')`, 'chèn lời mời gắn người khác');
+await fails('authenticated', X, `insert into family_invites (caregiver_id, token, expires_at)
+                                 values ('${A}', 'DFOI-GIA', now() + interval '1 day')`, 'chèn mã dưới tên người khác');
+await fails('authenticated', X, `update family_invites set status = 'pending' where id = '${inv2}'`, 'mở lại lời mời đã từ chối');
+await fails('authenticated', A, `update family_invites set token = 'DFOI-DOI'`, 'đổi token');
+await fails('authenticated', A, `delete from family_invites`, 'xoá lời mời');
+// App vẫn chạy: tạo mã chung (createInvite), đọc, thu hồi (revokeInvite); mời email qua RPC.
+const code = (await as('authenticated', A, `insert into family_invites (caregiver_id, token, expires_at)
+                                            values ('${A}', 'DFOI-MOI', now() + interval '1 day') returning id`)).rows[0].id;
+assert.equal((await as('authenticated', A, `select * from family_invites where id = '${code}'`)).rows.length, 1);
+await as('authenticated', A, `update family_invites set status = 'revoked' where id = '${code}'`);
+assert.equal((await db.query(`select status from family_invites where id = '${code}'`)).rows[0].status, 'revoked');
+assert.equal((await as('authenticated', X, `update family_invites set status = 'revoked' where id = '${code}' returning id`)).rows.length, 0,
+  'thu hồi lời mời người khác');
+const E = '00000000-0000-0000-0000-00000000000e';
+await db.exec(`insert into public.users (id, email, full_name) values ('${E}', 'e@x', 'E');`);
+await as('authenticated', A, `select public.invite_family_member_by_email('e@x')`);
+assert.equal((await as('authenticated', E, `select * from my_family_invites()`)).rows.length, 1, 'mời email vẫn chạy');
+console.log('045 OK');

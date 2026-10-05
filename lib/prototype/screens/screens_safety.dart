@@ -64,7 +64,7 @@ List<Widget> _foods(MedicationCheck check) => [
 Widget _savedWithNotes(BuildContext context, MedicationCheck check) {
   final name = check.checked.isEmpty ? 'thuốc' : check.checked.first;
   return Screen(
-    masthead: Masthead(kicker: 'LƯU Ý · UC-46', title: 'Lưu ý khi dùng thuốc', back: true, onBack: () => go(context, 's18')),
+    masthead: Masthead(kicker: 'LƯU Ý · UC-46', title: 'Lưu ý khi dùng thuốc', back: true, onBack: () => goReplace(context, 's18')),
     body: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -78,7 +78,7 @@ Widget _savedWithNotes(BuildContext context, MedicationCheck check) {
         ),
         ..._foods(check),
         const InkRule(top: 10, bottom: 16),
-        PrimaryButton('Xong', onTap: () => go(context, 's18')),
+        PrimaryButton('Xong', onTap: () => goReplace(context, 's18')),
         const SizedBox(height: 16),
         Text('Lưu ý lấy từ tờ hướng dẫn sử dụng thuốc, chỉ để tham khảo — hỏi bác sĩ/dược sĩ khi cần.',
             style: serif(11, color: T.n600, height: 1.45)),

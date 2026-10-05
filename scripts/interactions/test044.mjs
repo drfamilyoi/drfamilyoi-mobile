@@ -31,12 +31,20 @@ await db.exec(`update public.foods set aliases = array_remove(aliases, 'rượu'
 assert.notEqual((await one(ruou)).n, 'Rượu trắng (cồn 39 g)', 'không có alias mà "rượu" vẫn khớp — test không còn nghĩa');
 
 await db.exec(mig('044_drug_interactions.sql'));
-await db.exec(`update public.drug_interactions set reviewed_by = 'DS. Test', reviewed_at = now() where id = 'vka-nsaid'`);
-await db.exec(mig('044_drug_interactions.sql'));   // chạy lại được, giữ phần duyệt
+await db.exec(`update public.drug_interactions set reviewed_by = 'DS. Test', reviewed_at = now()
+               where id in ('vka-nsaid', 'vka-azole')`);
+// Giả như file đã đổi lời khuyên của vka-azole sau khi duyệt, và có một dòng cũ đã bỏ khỏi file.
+await db.exec(`update public.drug_interactions set advice = 'bản cũ' where id = 'vka-azole';
+               insert into public.drug_interactions (id, drugs_a, drugs_b, severity, effect, advice, source)
+               values ('dong-cu', '{Warfarin}', '{Aspirin}', 'HIGH', 'e', 'a', 's')`);
+await db.exec(mig('044_drug_interactions.sql'));   // chạy lại được
 
 const counts = await one(`select count(*)::int n, count(*) filter (where food_tag is not null)::int foods,
                                  count(*) filter (where reviewed_at is not null)::int reviewed from public.drug_interactions`);
-assert.deepEqual(counts, { n: 38, foods: 11, reviewed: 1 });
+assert.deepEqual(counts, { n: 39, foods: 11, reviewed: 1 }, 'dòng cũ bị xoá; chỉ vka-nsaid (không đổi) còn dấu duyệt');
+assert.equal((await one(`select reviewed_by from public.drug_interactions where id = 'vka-nsaid'`)).reviewed_by, 'DS. Test');
+assert.equal((await one(`select reviewed_by from public.drug_interactions where id = 'vka-azole'`)).reviewed_by, null,
+  'nội dung đổi thì mất dấu duyệt');
 assert.equal((await one(ruou)).n, 'Rượu trắng (cồn 39 g)', '"rượu" khớp Rượu trắng');
 assert.equal((await one(`select cardinality(aliases)::int n from public.foods where code = '14012'`)).n, 1, 'alias không lặp');
 
@@ -62,7 +70,7 @@ async function as(role, sql) {
   await db.exec(`begin; set local role ${role};`);
   try { return await db.query(sql); } finally { await db.exec('rollback;'); }
 }
-assert.equal((await as('authenticated', `select count(*)::int n from public.drug_interactions`)).rows[0].n, 38);
+assert.equal((await as('authenticated', `select count(*)::int n from public.drug_interactions`)).rows[0].n, 39);
 await assert.rejects(as('authenticated', `update public.drug_interactions set severity = 'CAUTION'`), 'người dùng sửa được');
 await assert.rejects(as('authenticated', `insert into public.drug_interactions (id, drugs_a, drugs_b, severity, effect, advice, source)
                                           values ('w', '{A}', '{B}', 'HIGH', 'e', 'a', 's')`), 'người dùng thêm được');
