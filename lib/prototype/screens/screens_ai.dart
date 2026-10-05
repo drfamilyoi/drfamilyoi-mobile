@@ -12,13 +12,32 @@ import '../design.dart';
 
 /// `**đậm**` và gạch đầu dòng `- ` / `* ` của Gemini thành TextSpan. Không phải
 /// markdown đầy đủ — đủ cho những gì BE trả.
-TextSpan aiRichText(String text) {
+///
+/// [reveal] 0–1: chỉ lấy phần đầu của chữ hiển thị (S28 hiện dần câu trả lời),
+/// cắt sau khi đã bỏ `**` nên dấu không lộ ra giữa chừng.
+TextSpan aiRichText(String text, {double reveal = 1}) {
   final parts = text.replaceAll(RegExp(r'^[ \t]*[-*] ', multiLine: true), '• ').split('**');
-  return TextSpan(children: [
-    for (var i = 0; i < parts.length; i++)
-      if (parts[i].isNotEmpty)
-        TextSpan(text: parts[i], style: i.isOdd ? const TextStyle(fontWeight: FontWeight.w600) : null),
-  ]);
+  var left = reveal >= 1 ? -1 : (parts.fold<int>(0, (n, p) => n + p.length) * reveal).round();
+  final spans = <TextSpan>[];
+  for (var i = 0; i < parts.length && left != 0; i++) {
+    var p = parts[i];
+    if (p.isEmpty) continue;
+    if (left > 0) {
+      if (p.length > left) {
+        var cut = left;
+        // Không cắt đôi cặp surrogate (emoji).
+        if ((p.codeUnitAt(cut - 1) & 0xFC00) == 0xD800) cut--;
+        p = p.substring(0, cut);
+        left = 0;
+      } else {
+        left -= p.length;
+      }
+    }
+    if (p.isNotEmpty) {
+      spans.add(TextSpan(text: p, style: i.isOdd ? const TextStyle(fontWeight: FontWeight.w600) : null));
+    }
+  }
+  return TextSpan(children: spans);
 }
 
 // ponytail: bảng màu không có vàng; CAUTION cần khác HIGH (đỏ) nên dùng một mã riêng.
@@ -130,6 +149,13 @@ class _S28State extends State<S28> {
         }
       });
 
+  /// Trong lúc chữ đang hiện dần: bám đáy, trừ khi người dùng đã cuộn lên đọc.
+  void _followTyping() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_scroll.hasClients) return;
+        final p = _scroll.position;
+        if (p.maxScrollExtent - p.pixels < 120) _scroll.jumpTo(p.maxScrollExtent);
+      });
+
   void _send() {
     if (_chat.sending || _input.text.trim().isEmpty) return;
     _session++;
@@ -219,6 +245,7 @@ class _S28State extends State<S28> {
 
   Widget _answer(AiTurn t) {
     final r = t.reply!;
+    final typing = _chat.isTyping(t);
     final (Color? edge, String? label) = switch (r.risk) {
       'HIGH' => (T.red, 'NGUY CƠ CAO'),
       'CAUTION' => (_amber, 'CẦN THẬN TRỌNG'),
@@ -235,7 +262,23 @@ class _S28State extends State<S28> {
           ],
         ]),
         const SizedBox(height: 6),
-        Text.rich(aiRichText(r.reply), style: serif(14, height: 1.5)),
+        if (typing)
+          _Typewriter(
+            key: ObjectKey(r),
+            text: r.reply,
+            style: serif(14, height: 1.5),
+            onTick: _followTyping,
+            onDone: () {
+              _chat.typed(r);
+              // Hiện hết chữ rồi mới hiện nguồn, nút dược sĩ, đánh giá.
+              if (mounted) setState(() {});
+              _toEnd();
+            },
+            onDispose: () => _chat.typed(r),
+          )
+        else
+          Text.rich(aiRichText(r.reply), style: serif(14, height: 1.5)),
+        if (!typing) ...[
         if (r.citations.isNotEmpty) ...[
           const SizedBox(height: 8),
           // ponytail: chưa bấm được — S36 chưa nối dữ liệu thật.
@@ -264,6 +307,7 @@ class _S28State extends State<S28> {
             child: PhosphorIcon(PhosphorIconsDuotone.copySimple, size: 18, color: T.n500),
           ),
         ]),
+        ],
       ]),
     );
   }
@@ -495,6 +539,68 @@ class _S28State extends State<S28> {
 /// Nút mic lúc đang nghe: năm vạch sóng âm cao theo độ to giọng thật, quầng
 /// sáng nở theo cùng mức. Chỉ vẽ lại khi có mức mới, không chạy ticker riêng,
 /// nên im lặng thì vạch nằm yên ở mức thấp nhất.
+/// Câu trả lời vừa về, hiện ra dần thay vì cả khối một lúc. BE trả nguyên câu
+/// (agent tra thuốc xong mới viết) nên đây là hiệu ứng ở client, không phải
+/// stream. Câu dài thì chạy nhanh hơn, tối đa ~4 giây; chạm vào để hiện hết.
+class _Typewriter extends StatefulWidget {
+  final String text;
+  final TextStyle style;
+  final VoidCallback onTick;
+
+  /// Hiện hết (chạy xong hoặc chạm).
+  final VoidCallback onDone;
+
+  /// Rời màn khi chưa xong — lần sau dựng lại thì hiện cả câu, không gõ lại.
+  final VoidCallback onDispose;
+
+  const _Typewriter({
+    super.key,
+    required this.text,
+    required this.style,
+    required this.onTick,
+    required this.onDone,
+    required this.onDispose,
+  });
+
+  @override
+  State<_Typewriter> createState() => _TypewriterState();
+}
+
+class _TypewriterState extends State<_Typewriter> with SingleTickerProviderStateMixin {
+  late final AnimationController _c;
+
+  @override
+  void initState() {
+    super.initState();
+    _c = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: (widget.text.length * 15).clamp(500, 4000)),
+    )
+      ..addListener(() {
+        setState(() {});
+        widget.onTick();
+      })
+      ..addStatusListener((s) {
+        if (s == AnimationStatus.completed) widget.onDone();
+      })
+      ..forward();
+  }
+
+  @override
+  void dispose() {
+    if (!_c.isCompleted) widget.onDispose();
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: () => _c.value = 1,
+        behavior: HitTestBehavior.opaque,
+        child: Text.rich(aiRichText(widget.text, reveal: _c.value), style: widget.style),
+      );
+}
+
 class _MicWave extends StatelessWidget {
   const _MicWave({required this.level});
   final ValueListenable<double> level;

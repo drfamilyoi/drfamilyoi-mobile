@@ -48,6 +48,17 @@ class AiChatController extends ChangeNotifier {
   int get sessionCount => _sessionCount;
 
   List<AiTurn> get turns => List.unmodifiable(_turns);
+
+  /// Câu trả lời vừa về, S28 còn đang hiện dần. Phiên nạp từ DB thì không gõ.
+  /// So theo [AiReply] vì withId/withFeedback thay AiTurn nhưng giữ reply.
+  AiReply? _typing;
+  bool isTyping(AiTurn t) => t.reply != null && identical(t.reply, _typing);
+
+  /// S28 gọi khi đã hiện hết (hoặc rời màn giữa chừng). Không notify: có thể
+  /// chạy trong dispose.
+  void typed(AiReply r) {
+    if (identical(r, _typing)) _typing = null;
+  }
   bool get sending => _sending;
 
   /// Chỉ lượt cuối, và chỉ khi nó là lượt user gửi hỏng.
@@ -234,6 +245,7 @@ class AiChatController extends ChangeNotifier {
       if (gen != _generation) return;
       final question = _turns.last.text;
       final turn = AiTurn.assistant(r);
+      _typing = r;
       _turns.add(turn);
       _enqueueSave(_conv, question, turn);
     } on AiChatException catch (e) {

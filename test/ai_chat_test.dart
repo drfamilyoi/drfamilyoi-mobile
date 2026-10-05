@@ -258,6 +258,41 @@ void main() {
       expect(spans.first.style?.fontWeight, isNull);
     });
 
+    test('aiRichText reveal: cắt theo chữ hiển thị, không lộ **', () {
+      String shown(double r) =>
+          aiRichText('ab **cd** ef', reveal: r).children!.cast<TextSpan>().map((s) => s.text).join();
+      // 8 ký tự hiển thị: 'ab cd ef'.
+      expect(shown(0), '');
+      expect(shown(0.5), 'ab c');
+      expect(shown(1), 'ab cd ef');
+      final half = aiRichText('ab **cd** ef', reveal: 0.5).children!.cast<TextSpan>();
+      expect(half.last.style?.fontWeight, FontWeight.w600);
+    });
+
+    testWidgets('câu trả lời mới hiện dần, xong mới có nút đánh giá; chạm thì hiện hết', (tester) async {
+      const answer = 'Amoxicilin là kháng sinh nhóm penicilin, uống sau ăn.';
+      final chat = AiChatController(
+        api: _FakeApi((_) async => const AiReply(reply: answer, risk: 'LOW')),
+      );
+      GoogleFonts.config.allowRuntimeFetching = false;
+      await tester.pumpWidget(MaterialApp(home: S28(chat: chat)));
+      await tester.enterText(find.byType(TextField), 'Amoxicilin?');
+      await tester.pump(); // có chữ thì nút gửi mới hiện
+      await tester.tap(find.byKey(const Key('s28-send')));
+      await tester.pump(); // gửi
+      await tester.pump(); // trả lời về
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text(answer), findsNothing, reason: 'chưa hiện hết');
+      expect(find.text('Câu trả lời có hữu ích?'), findsNothing);
+
+      await tester.tap(find.textContaining('Amox').last); // đầu câu trả lời đang hiện
+      await tester.pump();
+      expect(find.text(answer), findsOneWidget);
+      expect(find.text('Câu trả lời có hữu ích?'), findsOneWidget);
+      expect(chat.isTyping(chat.turns.last), isFalse);
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('câu trả lời HIGH: nhãn đỏ, nguồn, chip dược sĩ; lỗi có nút thử lại',
         (tester) async {
       GoogleFonts.config.allowRuntimeFetching = false;
