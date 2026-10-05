@@ -14,7 +14,7 @@ import android.util.Log;
  * Runs whether app is open, in background, or completely terminated.
  * 1. Plays looping alarm audio via USAGE_ALARM (AlarmPlayer).
  * 2. Posts fullScreenIntent notification with high priority.
- * 3. Wakes screen and launches MainActivity.
+ * 3. Wakes screen and launches AlarmRingActivity (never MainActivity: see there).
  */
 public class AlarmReceiver extends BroadcastReceiver {
     private static final String TAG = "DrFamilyOiAlarm";
@@ -62,21 +62,11 @@ public class AlarmReceiver extends BroadcastReceiver {
         // 2. Play audio + post notification (works completely offline and when app is closed)
         AlarmPlayer.play(context, drugName, payload);
 
-        // 3. Launch MainActivity over lock screen
+        // 3. Ring screen over the lock screen (Android 10+ may block this from the
+        //    background; the notification's full-screen intent opens the same screen).
         try {
-            Intent activityIntent = new Intent(context, MainActivity.class);
-            activityIntent.setAction(Intent.ACTION_MAIN);
-            activityIntent.addCategory(Intent.CATEGORY_LAUNCHER);
-            activityIntent.addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK |
-                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT |
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP
-            );
-            activityIntent.putExtra("from_alarm", true);
-            if (payload != null) activityIntent.putExtra("payload", payload);
-            if (drugName != null) activityIntent.putExtra("drug_name", drugName);
-            context.startActivity(activityIntent);
-            Log.i(TAG, "AlarmReceiver started MainActivity");
+            context.startActivity(AlarmPlayer.ringIntent(context, drugName, payload));
+            Log.i(TAG, "AlarmReceiver started AlarmRingActivity");
         } catch (Exception e) {
             Log.e(TAG, "AlarmReceiver startActivity error: " + e.getMessage());
         }
@@ -104,10 +94,7 @@ public class AlarmReceiver extends BroadcastReceiver {
         Intent showIntent = new Intent(context, MainActivity.class);
         showIntent.setAction(Intent.ACTION_MAIN);
         showIntent.addCategory(Intent.CATEGORY_LAUNCHER);
-        showIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        showIntent.putExtra("from_alarm", true);
-        showIntent.putExtra("payload", payload);
-        showIntent.putExtra("drug_name", drugName);
+        showIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent showPi = PendingIntent.getActivity(context, snoozeId, showIntent, piFlags);
 
         AlarmManager.AlarmClockInfo clockInfo = new AlarmManager.AlarmClockInfo(triggerAt, showPi);

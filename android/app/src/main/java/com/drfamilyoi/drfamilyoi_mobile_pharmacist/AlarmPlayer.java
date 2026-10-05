@@ -152,6 +152,7 @@ public class AlarmPlayer {
             context.stopService(new Intent(context, AlarmService.class));
         } catch (Exception ignored) {}
 
+        AlarmRingActivity.finishIfShowing();
         Log.i(TAG, "AlarmPlayer: stopped");
     }
 
@@ -164,6 +165,14 @@ public class AlarmPlayer {
             sMediaPlayer = null;
             Log.i(TAG, "AlarmPlayer: audio released");
         }
+    }
+
+    static Intent ringIntent(Context context, String drugName, String payload) {
+        Intent ring = new Intent(context, AlarmRingActivity.class);
+        ring.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_USER_ACTION);
+        if (drugName != null) ring.putExtra(AlarmRingActivity.EXTRA_DRUG_NAME, drugName);
+        if (payload != null) ring.putExtra(AlarmRingActivity.EXTRA_PAYLOAD, payload);
+        return ring;
     }
 
     public static Notification buildNotification(Context context, String drugName, String payload) {
@@ -194,13 +203,8 @@ public class AlarmPlayer {
                 ? "Đã đến giờ uống " + drugName
                 : "Đã đến giờ uống thuốc của bạn";
 
-        Intent tapIntent = new Intent(context, MainActivity.class);
-        tapIntent.setAction(Intent.ACTION_MAIN);
-        tapIntent.addCategory(Intent.CATEGORY_LAUNCHER);
-        tapIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        tapIntent.putExtra("from_alarm", true);
-        if (payload != null) tapIntent.putExtra("payload", payload);
-        if (drugName != null) tapIntent.putExtra("drug_name", drugName);
+        // Màn chuông riêng (không exported), không phải MainActivity: xem AlarmRingActivity.
+        Intent tapIntent = ringIntent(context, drugName, payload);
 
         int piFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
                 ? PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
