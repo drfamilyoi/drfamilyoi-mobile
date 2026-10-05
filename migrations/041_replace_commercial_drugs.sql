@@ -107,6 +107,8 @@ commit;
 -- =========================================================================================
 -- BƯỚC 2 — chạy từng file 041_data_partNN.sql (sinh bằng scripts/drugs/build.py)
 -- =========================================================================================
+-- Cách nhanh hơn: python scripts/drugs/load.py (cần SUPABASE_URL + SUPABASE_SECRET_KEY) nạp thẳng
+-- qua REST, không cần dán file nào. Dùng một trong hai cách, đừng trộn.
 
 
 -- =========================================================================================
