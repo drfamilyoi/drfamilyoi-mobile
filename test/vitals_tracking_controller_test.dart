@@ -61,14 +61,72 @@ void main() {
     expect(repository.calls.last.from, VitalPeriod.month.start(now));
   });
 
-  test('repository errors become retryable controller errors', () async {
-    final controller = VitalsTrackingController(
-      RecordingVitalRepository(error: StateError('Mất kết nối')),
-      now: () => now,
+  test('connection load error is safe and retry succeeds', () async {
+    final repository = RecordingVitalRepository(
+      error: const VitalReadingRepositoryException.connection(),
     );
+    final controller = VitalsTrackingController(repository, now: () => now);
     await controller.load();
     expect(controller.loading, isFalse);
-    expect(controller.error, contains('Mất kết nối'));
+    expect(controller.error, vitalConnectionErrorMessage);
+
+    repository.error = null;
+    await controller.load();
+    expect(controller.error, isNull);
+    expect(controller.loading, isFalse);
+  });
+
+  test('create, update and delete failures never report success', () async {
+    final repository = RecordingVitalRepository();
+    final controller = VitalsTrackingController(repository, now: () => now);
+    final reading = VitalReading.bloodPressure(
+      id: 'bp-1',
+      systolic: 125,
+      diastolic: 80,
+      heartRate: 70,
+      measuredAt: now,
+    );
+    await controller.load();
+    repository.error = const VitalReadingRepositoryException.connection();
+
+    expect(await controller.save(reading), isFalse);
+    expect(repository.created, isEmpty);
+    expect(controller.error, vitalConnectionErrorMessage);
+    expect(await controller.update(reading), isFalse);
+    expect(repository.updated, isEmpty);
+    expect(controller.error, vitalConnectionErrorMessage);
+    expect(await controller.remove(reading), isFalse);
+    expect(repository.deleted, isEmpty);
+    expect(controller.error, vitalConnectionErrorMessage);
+  });
+
+  test('authentication and authorization failures remain distinct', () async {
+    final repository = RecordingVitalRepository(
+      error: const VitalReadingRepositoryException.authentication(),
+    );
+    final controller = VitalsTrackingController(repository, now: () => now);
+
+    await controller.load();
+    expect(controller.error, vitalAuthenticationErrorMessage);
+    repository.error = const VitalReadingRepositoryException.authorization();
+    await controller.load();
+    expect(controller.error, vitalAuthorizationErrorMessage);
+  });
+
+  test('unknown repository details are never exposed', () async {
+    final controller = VitalsTrackingController(
+      RecordingVitalRepository(
+        error: StateError(
+          'PostgrestException: relation missing at https://secret.example',
+        ),
+      ),
+      now: () => now,
+    );
+
+    await controller.load();
+    expect(controller.error, vitalUnknownErrorMessage);
+    expect(controller.error, isNot(contains('Postgrest')));
+    expect(controller.error, isNot(contains('https://')));
   });
 }
 
@@ -80,7 +138,7 @@ class RangeCall {
 }
 
 class RecordingVitalRepository implements VitalReadingRepository {
-  final Object? error;
+  Object? error;
   final calls = <RangeCall>[];
   final created = <VitalReading>[];
   final updated = <VitalReading>[];
