@@ -139,8 +139,10 @@ Future<FamilyInvitesModel?> getActiveInvite() async {
 /// Tạo lời mời mới bằng link/QR
 Future<FamilyInvitesModel> createInvite() async {
   final chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-  final rnd = Random.secure(); // token mời = quyền vào nhóm
-  final token = 'DFOI-${List.generate(6, (i) => chars[rnd.nextInt(chars.length)]).join()}';
+  // Token mời = quyền vào nhóm, dùng lại được trong 24 giờ, accept_family_invite không
+  // giới hạn số lần thử: 10 ký tự (36^10) để không dò được, 6 ký tự (36^6) thì dò được.
+  final rnd = Random.secure();
+  final token = 'DFOI-${List.generate(10, (i) => chars[rnd.nextInt(chars.length)]).join()}';
   
   final row = await _db.from('family_invites').insert({
     'caregiver_id': _uid,

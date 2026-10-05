@@ -1341,8 +1341,9 @@ class _S99State extends State<S99> {
     'Khác',
   ];
 
-  // Regex: mã hợp lệ = DFOI-XXXXXX hoặc 6 ký tự chữ/số hoặc URL chứa mã
-  static final _tokenPattern = RegExp(r'(?:DFOI-)?([A-Z0-9]{6})', caseSensitive: false);
+  // Regex: mã hợp lệ = DFOI-XXXXXXXXXX hoặc 10 ký tự chữ/số hoặc URL chứa mã.
+  // 6 ký tự là mã cũ (trước 042), còn hạn tối đa 24 giờ.
+  static final _tokenPattern = RegExp(r'(?:DFOI-)?(?<![A-Z0-9])([A-Z0-9]{10}|[A-Z0-9]{6})(?![A-Z0-9])', caseSensitive: false);
 
   @override
   void initState() {
@@ -1451,7 +1452,7 @@ class _S99State extends State<S99> {
                   controller: _token,
                   textCapitalization: TextCapitalization.characters,
                   decoration: InputDecoration(
-                    labelText: 'Mã mời (Ví dụ: DFOI-XXXXXX)',
+                    labelText: 'Mã mời (Ví dụ: DFOI-XXXXXXXXXX)',
                     border: const OutlineInputBorder(),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                     // Hiện lỗi format ngay bên dưới field
