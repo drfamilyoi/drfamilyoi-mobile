@@ -282,8 +282,12 @@ class _S50State extends State<S50> {
     return ok == true;
   }
 
-  Future<void> _open(String id) async {
-    if (await _chat.open(id)) {
+  Future<void> _open(AiChatSession s) async {
+    if (s.id == _chat.sessionId) {
+      goRoot(context, 's28'); // đang mở rồi, khỏi nạp lại
+      return;
+    }
+    if (await _chat.open(s.id, title: s.title)) {
       if (mounted) goRoot(context, 's28');
     } else {
       toast('Không mở được cuộc trò chuyện. Thử lại sau.', error: true);
@@ -315,6 +319,7 @@ class _S50State extends State<S50> {
 
   Widget _row(AiChatSession s) {
     final d = s.updatedAt;
+    final current = s.id == _chat.sessionId;
     return Dismissible(
       key: Key('s50-${s.id}'),
       direction: DismissDirection.endToStart,
@@ -327,14 +332,26 @@ class _S50State extends State<S50> {
         child: PhosphorIcon(PhosphorIconsDuotone.trash, size: 20, color: T.ground),
       ),
       child: GestureDetector(
-        onTap: () => _open(s.id),
+        onTap: () => _open(s),
         behavior: HitTestBehavior.opaque,
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 13),
-          decoration: const BoxDecoration(color: T.ground, border: Border(bottom: BorderSide(color: T.n300, width: 1))),
+          padding: EdgeInsets.fromLTRB(current ? 10 : 0, 13, 0, 13),
+          decoration: BoxDecoration(
+            color: T.ground,
+            border: Border(
+              left: current ? const BorderSide(color: T.green, width: 3) : BorderSide.none,
+              bottom: const BorderSide(color: T.n300, width: 1),
+            ),
+          ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (current) ...[
+              microLabel('ĐANG MỞ', color: T.green, size: 9.5),
+              const SizedBox(height: 4),
+            ],
             Row(children: [
-              Expanded(child: Text(s.title, style: serif(15.5, weight: FontWeight.w600, height: 1.25))),
+              Expanded(
+                  child: Text(s.title,
+                      style: serif(15.5, weight: FontWeight.w600, height: 1.25, color: current ? T.green : T.ink))),
               const SizedBox(width: 8),
               Text('${s.messageCount} tin', style: serif(11.5, color: T.n600)),
             ]),

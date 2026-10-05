@@ -80,6 +80,8 @@ class Masthead extends StatelessWidget {
   final VoidCallback? onBack;
   final String? trailing;
   final bool accent; // screen 23: red masthead
+  /// Nút icon bên phải tiêu đề (S28: lịch sử, cuộc mới).
+  final List<Widget> actions;
   const Masthead({
     super.key,
     required this.kicker,
@@ -88,6 +90,7 @@ class Masthead extends StatelessWidget {
     this.onBack,
     this.trailing,
     this.accent = false,
+    this.actions = const [],
   });
 
   @override
@@ -119,7 +122,13 @@ class Masthead extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 7),
-              Text(title, style: titleStyle),
+              if (actions.isEmpty)
+                Text(title, style: titleStyle)
+              else
+                Row(children: [
+                  Expanded(child: Text(title, style: titleStyle)),
+                  ...actions,
+                ]),
             ],
           ),
         ),

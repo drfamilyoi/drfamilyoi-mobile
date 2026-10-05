@@ -11,9 +11,11 @@ class VoiceInput {
 
   /// false khi máy không có dịch vụ nhận giọng nói hoặc người dùng từ chối
   /// quyền micro. [onDone] chạy khi ngừng nghe vì bất kỳ lý do gì.
+  /// [onLevel] nhận độ to của giọng, đã chuẩn hoá về 0–1, để vẽ sóng âm.
   Future<bool> start({
     required void Function(String words) onWords,
     required void Function() onDone,
+    void Function(double level)? onLevel,
   }) async {
     _onDone = onDone;
     final ok = await _stt.initialize(
@@ -25,6 +27,8 @@ class VoiceInput {
     if (!ok) return false;
     await _stt.listen(
       onResult: (r) => onWords(r.recognizedWords),
+      // Android báo dB khoảng -2 (im) tới 10 (nói to).
+      onSoundLevelChange: onLevel == null ? null : (db) => onLevel(((db + 2) / 12).clamp(0.0, 1.0)),
       listenOptions: SpeechListenOptions(
         localeId: 'vi_VN',
         listenMode: ListenMode.dictation,

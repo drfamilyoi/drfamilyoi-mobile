@@ -41,6 +41,9 @@ class AiChatController extends ChangeNotifier {
   /// Phiên đang mở; null = hội thoại mới, chưa ghi.
   String? get sessionId => _conv.id;
 
+  /// Tên phiên đang mở (header S28); null = hội thoại mới, chưa có câu hỏi nào.
+  String? get sessionTitle => _conv.title;
+
   /// Số phiên đã lưu (cho dòng ở S28).
   int get sessionCount => _sessionCount;
 
@@ -54,6 +57,8 @@ class AiChatController extends ChangeNotifier {
     final q = text.trim();
     if (q.isEmpty || _sending) return;
     _turns.add(AiTurn.user(q));
+    // Phiên mới lấy câu hỏi đầu làm tên, như createSession.
+    _conv.title ??= q.length > 200 ? q.substring(0, 200) : q;
     await _ask();
   }
 
@@ -81,7 +86,9 @@ class AiChatController extends ChangeNotifier {
         if (gen != _generation) return;
         if (_turns.isEmpty && _conv.id == null) {
           _turns.addAll(msgs);
-          _conv.id = id;
+          _conv
+            ..id = id
+            ..title = all.first.title;
         }
       }
       notifyListeners();
@@ -99,7 +106,7 @@ class AiChatController extends ChangeNotifier {
   }
 
   /// Mở phiên [id]. False (không đổi gì) khi đang gửi hoặc nạp lỗi.
-  Future<bool> open(String id) async {
+  Future<bool> open(String id, {String? title}) async {
     if (_sending) return false;
     final gen = _generation;
     try {
@@ -108,7 +115,9 @@ class AiChatController extends ChangeNotifier {
       _turns
         ..clear()
         ..addAll(msgs);
-      _conv = _Conv()..id = id;
+      _conv = _Conv()
+        ..id = id
+        ..title = title;
       notifyListeners();
       return true;
     } catch (e) {
@@ -271,6 +280,7 @@ class AiChatController extends ChangeNotifier {
 /// Hội thoại đang mở; [id] null cho tới khi lần ghi đầu tạo phiên.
 class _Conv {
   String? id;
+  String? title;
 }
 
 /// Một hội thoại cho cả app.

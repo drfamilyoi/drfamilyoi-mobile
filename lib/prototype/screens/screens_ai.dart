@@ -1,4 +1,7 @@
 // Group G — Trợ lý AI (screens 28–30).
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -42,8 +45,19 @@ class _S28State extends State<S28> {
   bool _listening = false;
   String? _micError;
 
+  /// Độ to giọng 0–1. ValueNotifier để chỉ nút mic vẽ lại, không cả màn.
+  final _level = ValueNotifier<double>(0);
+
   /// Chữ đã có trong ô trước khi bấm mic — giọng nói nối tiếp vào sau.
   String _before = '';
+
+  /// Nội dung ô ngay sau lượt nói gần nhất. Bấm mic lại mà ô vẫn y như vậy
+  /// (chưa gửi, chưa sửa) thì lượt nói cũ bị xoá ngay, lượt mới thay vào.
+  String? _afterVoice;
+
+  /// Tăng mỗi lần bấm mic hoặc gửi. stop() vẫn bắn kết quả cuối qua onWords,
+  /// nên lượt nghe đã bị gửi đi phải bỏ qua, nếu không chữ hiện lại sau clear().
+  int _session = 0;
 
   @override
   void initState() {
@@ -54,10 +68,14 @@ class _S28State extends State<S28> {
 
   @override
   void dispose() {
-    if (_listening) _voice.stop();
+    if (_listening) {
+      _session++;
+      _voice.stop();
+    }
     _chat.removeListener(_toEnd);
     _input.dispose();
     _scroll.dispose();
+    _level.dispose();
     super.dispose();
   }
 
@@ -68,18 +86,31 @@ class _S28State extends State<S28> {
       return;
     }
     if (_chat.sending) return;
-    _before = _input.text.trim();
+    if (_input.text == _afterVoice) {
+      // Xoá lượt nói cũ ngay khi bấm mic, không chờ chữ mới về mới thay.
+      _input.text = _before;
+      _input.selection = TextSelection.collapsed(offset: _before.length);
+    } else {
+      _before = _input.text.trim();
+    }
+    final session = ++_session;
+    _level.value = 0;
     setState(() {
       _listening = true;
       _micError = null;
     });
     final ok = await _voice.start(
       onWords: (words) {
+        if (session != _session) return;
         _input.text = _before.isEmpty ? words : '$_before $words';
         _input.selection = TextSelection.collapsed(offset: _input.text.length);
+        _afterVoice = _input.text;
       },
       onDone: () {
-        if (mounted) setState(() => _listening = false);
+        if (session == _session && mounted) setState(() => _listening = false);
+      },
+      onLevel: (level) {
+        if (session == _session) _level.value = level;
       },
     );
     if (!ok && mounted) {
@@ -90,6 +121,8 @@ class _S28State extends State<S28> {
     }
   }
 
+  bool get _hasText => _input.text.trim().isNotEmpty;
+
   void _toEnd() => WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_scroll.hasClients) {
           _scroll.animateTo(_scroll.position.maxScrollExtent,
@@ -99,12 +132,14 @@ class _S28State extends State<S28> {
 
   void _send() {
     if (_chat.sending || _input.text.trim().isEmpty) return;
+    _session++;
     if (_listening) {
       _voice.stop();
       setState(() => _listening = false);
     }
     _chat.send(_input.text);
     _input.clear();
+    _afterVoice = null;
   }
 
   Widget _incoming(Widget child, {Color? edge}) => Align(
@@ -233,6 +268,44 @@ class _S28State extends State<S28> {
     );
   }
 
+  /// Nút icon trên title bar; [badge] > 0 thì hiện số góc trên phải.
+  Widget _barIcon({
+    required Key key,
+    required PhosphorDuotoneIconData icon,
+    required String tooltip,
+    required VoidCallback? onTap,
+    int badge = 0,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: GestureDetector(
+        key: key,
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: SizedBox(
+          width: 40,
+          height: 40,
+          child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
+            PhosphorIcon(icon, size: 24, color: onTap == null ? T.n400 : T.ink),
+            if (badge > 0)
+              Positioned(
+                top: 2,
+                right: 0,
+                child: Container(
+                  key: Key('${(key as ValueKey).value}-badge'),
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                  constraints: const BoxConstraints(minWidth: 16),
+                  decoration: BoxDecoration(color: T.green, borderRadius: BorderRadius.circular(8)),
+                  child: Text(badge > 99 ? '99+' : '$badge',
+                      textAlign: TextAlign.center, style: serif(9.5, weight: FontWeight.w700, color: T.ground)),
+                ),
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -240,44 +313,55 @@ class _S28State extends State<S28> {
       body: SafeArea(
         bottom: false,
         child: Column(children: [
-          const Masthead(kicker: 'TRỢ LÝ · UC-43', title: 'Trợ lý DrFamilyOi', trailing: 'GEMINI'),
-          // UC-44 · lối vào lịch sử + cuộc mới. Ghim ngoài ListView: hội thoại dài
+          // UC-44 · lối vào lịch sử + cuộc mới, ghim trên title bar: hội thoại dài
           // tự cuộn xuống cuối thì nút vẫn còn đó.
           ListenableBuilder(
             listenable: _chat,
-            builder: (context, _) => Padding(
-              padding: const EdgeInsets.fromLTRB(T.pageH, 14, T.pageH, 0),
-              child: Column(children: [
-                Row(children: [
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () => go(context, 's50'),
-                      behavior: HitTestBehavior.opaque,
-                      child: Row(children: [
-                        PhosphorIcon(PhosphorIconsDuotone.clockCounterClockwise, size: 18, color: T.n700),
-                        const SizedBox(width: 8),
-                        Expanded(
-                            child: Text(
-                                _chat.sessionCount == 0
-                                    ? 'Lịch sử trò chuyện'
-                                    : 'Lịch sử trò chuyện · ${_chat.sessionCount} phiên',
-                                style: serif(13, color: T.n700))),
-                        PhosphorIcon(PhosphorIconsDuotone.caretRight, size: 15, color: T.n500),
-                      ]),
-                    ),
+            builder: (context, _) => Column(children: [
+              Masthead(
+                kicker: 'TRỢ LÝ · UC-43',
+                title: 'Trợ lý DrFamilyOi',
+                trailing: 'GEMINI',
+                actions: [
+                  _barIcon(
+                    key: const Key('s28-history'),
+                    icon: PhosphorIconsDuotone.clockCounterClockwise,
+                    tooltip: 'Lịch sử trò chuyện',
+                    badge: _chat.sessionCount,
+                    onTap: () => go(context, 's50'),
                   ),
-                  const SizedBox(width: 12),
-                  GestureDetector(
+                  _barIcon(
                     key: const Key('s28-new'),
+                    icon: PhosphorIconsDuotone.notePencil,
+                    tooltip: 'Cuộc trò chuyện mới',
                     onTap: _chat.sending ? null : _chat.newSession,
-                    behavior: HitTestBehavior.opaque,
-                    child: Text('+ Mới',
-                        style: serif(13, weight: FontWeight.w600, color: _chat.sending ? T.n400 : T.green)),
                   ),
+                ],
+              ),
+              // Phiên đang mở — mở từ S50, phiên nạp lúc vào app, hay cuộc mới.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 0),
+                child: Column(children: [
+                  Row(children: [
+                    microLabel('ĐANG XEM', color: T.green, size: 9.5),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _chat.sessionTitle ?? 'Cuộc trò chuyện mới',
+                        key: const Key('s28-title'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: serif(13,
+                            weight: FontWeight.w600,
+                            italic: _chat.sessionTitle == null,
+                            color: _chat.sessionTitle == null ? T.n600 : T.ink),
+                      ),
+                    ),
+                  ]),
+                  const InkRule(top: 10, bottom: 0, color: T.n300),
                 ]),
-                const InkRule(top: 10, bottom: 0, color: T.n300),
-              ]),
-            ),
+              ),
+            ]),
           ),
           Expanded(
             child: ListenableBuilder(
@@ -332,7 +416,7 @@ class _S28State extends State<S28> {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               const InkRule(bottom: 12),
               ListenableBuilder(
-                listenable: _chat,
+                listenable: Listenable.merge([_chat, _input]),
                 builder: (context, _) => Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   Expanded(
                     child: TextField(
@@ -350,6 +434,14 @@ class _S28State extends State<S28> {
                         counterText: '',
                         isDense: true,
                         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        // Có chữ thì nút chính thành nút gửi; mic nhỏ ở đây để vẫn nói lại được.
+                        suffixIcon: _listening || !_hasText
+                            ? null
+                            : GestureDetector(
+                                key: const Key('s28-mic'),
+                                onTap: _toggleMic,
+                                child: PhosphorIcon(PhosphorIconsDuotone.microphone, size: 20, color: T.green),
+                              ),
                         border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(2), borderSide: const BorderSide(color: T.n400)),
                         enabledBorder: OutlineInputBorder(
@@ -360,40 +452,36 @@ class _S28State extends State<S28> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  GestureDetector(
-                    key: const Key('s28-send'),
-                    onTap: _send,
-                    child: Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(color: _chat.sending ? T.n400 : T.green, shape: BoxShape.circle),
-                      child: PhosphorIcon(PhosphorIconsDuotone.paperPlaneRight, size: 20, color: T.ground),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  // Giọng nói (AC2): bấm để nghe, bấm lại để dừng. S29 vẫn là prototype.
-                  GestureDetector(
-                    key: const Key('s28-mic'),
-                    onTap: _toggleMic,
-                    child: Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: _listening ? T.green : null,
-                        border: Border.all(color: T.green),
-                        shape: BoxShape.circle,
+                  // Một nút đổi vai: đang nghe → sóng âm (bấm để dừng), có chữ → gửi,
+                  // ô trống → mic (AC2). S29 vẫn là prototype.
+                  if (_listening)
+                    GestureDetector(key: const Key('s28-mic'), onTap: _toggleMic, child: _MicWave(level: _level))
+                  else if (_hasText)
+                    GestureDetector(
+                      key: const Key('s28-send'),
+                      onTap: _send,
+                      child: Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(color: _chat.sending ? T.n400 : T.green, shape: BoxShape.circle),
+                        child: PhosphorIcon(PhosphorIconsDuotone.paperPlaneRight, size: 20, color: T.ground),
                       ),
-                      child: PhosphorIcon(_listening ? PhosphorIconsDuotone.stop : PhosphorIconsDuotone.microphone,
-                          size: 20, color: _listening ? T.ground : T.green),
+                    )
+                  else
+                    GestureDetector(
+                      key: const Key('s28-mic'),
+                      onTap: _toggleMic,
+                      child: Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                            border: Border.all(color: _chat.sending ? T.n400 : T.green), shape: BoxShape.circle),
+                        child: PhosphorIcon(PhosphorIconsDuotone.microphone,
+                            size: 20, color: _chat.sending ? T.n400 : T.green),
+                      ),
                     ),
-                  ),
                 ]),
               ),
-              if (_listening || _micError != null) ...[
-                const SizedBox(height: 8),
-                Text(_listening ? 'Đang nghe… nói xong bấm lại nút mic.' : _micError!,
-                    style: serif(12.5, color: _listening ? T.green : T.red, height: 1.4)),
-              ],
               const SizedBox(height: 8),
               Text('Trợ lý không thay thế dược sĩ hay bác sĩ.', style: serif(11.5, color: T.n600)),
             ]),
@@ -402,6 +490,44 @@ class _S28State extends State<S28> {
       ),
     );
   }
+}
+
+/// Nút mic lúc đang nghe: năm vạch sóng âm cao theo độ to giọng thật, quầng
+/// sáng nở theo cùng mức. Chỉ vẽ lại khi có mức mới, không chạy ticker riêng,
+/// nên im lặng thì vạch nằm yên ở mức thấp nhất.
+class _MicWave extends StatelessWidget {
+  const _MicWave({required this.level});
+  final ValueListenable<double> level;
+
+  static const _weights = [0.45, 0.75, 1.0, 0.75, 0.45];
+  static final _jitter = math.Random();
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<double>(
+        valueListenable: level,
+        builder: (context, v, _) => AnimatedContainer(
+          key: const Key('s28-mic-wave'),
+          duration: const Duration(milliseconds: 120),
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            color: T.green,
+            shape: BoxShape.circle,
+            boxShadow: [BoxShadow(color: T.green.withValues(alpha: 0.25), spreadRadius: v * 8)],
+          ),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            for (final w in _weights)
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                curve: Curves.easeOut,
+                width: 3,
+                height: 4 + 16 * v * w * (0.6 + 0.4 * _jitter.nextDouble()),
+                margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                decoration: BoxDecoration(color: T.ground, borderRadius: BorderRadius.circular(1.5)),
+              ),
+          ]),
+        ),
+      );
 }
 
 // 29 · Nói bằng giọng nói (Voice input).

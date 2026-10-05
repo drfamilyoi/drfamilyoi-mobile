@@ -344,7 +344,7 @@ void main() {
       store.sessionList = [_s('n'), _s('o')];
       store.msgs['n'] = [const AiTurn.user('câu hỏi mới'), AiTurn.assistant(const AiReply(reply: 'câu trả lời mới'))];
       await pumpApp(t, S28(chat: make()));
-      expect(find.text('Lịch sử trò chuyện · 2 phiên'), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('s28-history-badge')), matching: find.text('2')), findsOneWidget);
       expect(find.text('câu hỏi mới'), findsOneWidget);
       expect(find.textContaining('câu trả lời mới'), findsOneWidget);
     });
@@ -362,7 +362,7 @@ void main() {
       await c.saving;
       await settle(t);
       expect(store.created, ['hỏi tiếp']);
-      expect(find.text('Lịch sử trò chuyện · 3 phiên'), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('s28-history-badge')), matching: find.text('3')), findsOneWidget);
     });
 
     final now = DateTime.now();
