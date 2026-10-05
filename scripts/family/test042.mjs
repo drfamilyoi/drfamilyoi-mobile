@@ -125,6 +125,8 @@ await fails('authenticated', X, `insert into family_invites (caregiver_id, invit
                                  values ('${X}', '${C}', 'DFOI-GIA', now() + interval '1 day')`, 'chèn lời mời gắn người khác');
 await fails('authenticated', X, `insert into family_invites (caregiver_id, token, expires_at)
                                  values ('${A}', 'DFOI-GIA', now() + interval '1 day')`, 'chèn mã dưới tên người khác');
+await fails('authenticated', X, `insert into family_invites (caregiver_id, token, expires_at)
+                                 values ('${X}', 'DFOI-MAIMAI', now() + interval '10 years')`, 'mã sống mãi');
 await fails('authenticated', X, `update family_invites set status = 'pending' where id = '${inv2}'`, 'mở lại lời mời đã từ chối');
 await fails('authenticated', A, `update family_invites set token = 'DFOI-DOI'`, 'đổi token');
 await fails('authenticated', A, `delete from family_invites`, 'xoá lời mời');

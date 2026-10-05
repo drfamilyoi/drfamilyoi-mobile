@@ -24,7 +24,9 @@ create policy "invites caregiver read" on public.family_invites
 drop policy if exists "invites caregiver create code" on public.family_invites;
 create policy "invites caregiver create code" on public.family_invites
   for insert to authenticated
-  with check ( (select auth.uid()) = caregiver_id and invitee_id is null and status = 'pending' );
+  -- App đặt hạn 24 giờ; không cho tự đặt mã sống mãi.
+  with check ( (select auth.uid()) = caregiver_id and invitee_id is null and status = 'pending'
+               and expires_at <= now() + interval '2 days' );
 
 drop policy if exists "invites caregiver revoke" on public.family_invites;
 create policy "invites caregiver revoke" on public.family_invites
