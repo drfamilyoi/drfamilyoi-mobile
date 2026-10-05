@@ -151,6 +151,9 @@ const checkBusy = 'Chưa kiểm tra được lúc này. Vui lòng thử lại.';
 String uncheckedNote(List<String> entries) =>
     'Chưa kiểm được với: ${entries.join(', ')} — hãy ghi rõ hơn trong hồ sơ (ví dụ "Bệnh gan", "Sữa bò").';
 
+/// Hai câu cộng một danh sách: 2,5 s không kịp đọc, mà S19 đóng ngay sau khi lưu.
+const _longNote = Duration(seconds: 6);
+
 const notCheckedNote =
     'Chưa kiểm tra được dị ứng và tương tác. Thuốc vẫn được lưu — mở "Tương tác đa thuốc" để kiểm lại sau.';
 
@@ -167,16 +170,17 @@ Future<bool> checkBeforeSaving(BuildContext context, String name, {MedicationChe
   try {
     check = await (api ?? MedicationCheckApi()).check(name);
   } on AiChatException {
-    toast(notCheckedNote, error: true);
+    toast(notCheckedNote, error: true, duration: _longNote);
     return true;
   }
   if (check.conflicts.isEmpty) {
     final notes = [
-      if (check.unverified.contains(name))
+      // BE trả tên đã cắt khoảng trắng ở đầu `checked`: so với tên đó, không so với chữ gõ vào.
+      if (check.checked.isNotEmpty && check.unverified.contains(check.checked.first))
         'Chưa đối chiếu được $name với dữ liệu thuốc — chưa kiểm dị ứng và tương tác cho thuốc này.',
       if (check.uncheckedProfile.isNotEmpty) uncheckedNote(check.uncheckedProfile),
     ];
-    if (notes.isNotEmpty) toast(notes.join(' '), error: true);
+    if (notes.isNotEmpty) toast(notes.join(' '), error: true, duration: _longNote);
     return true;
   }
   if (!context.mounted) return false;
