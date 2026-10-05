@@ -80,6 +80,8 @@ class _S28State extends State<S28> {
     super.initState();
     _chat.addListener(_toEnd);
     _chat.load();
+    // Mở từ S50 (hay quay lại tab): vào thẳng tin mới nhất, không bắt đầu từ lời chào.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _settleAtEnd());
   }
 
   @override
@@ -139,12 +141,45 @@ class _S28State extends State<S28> {
 
   bool get _hasText => _input.text.trim().isNotEmpty;
 
-  void _toEnd() => WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_scroll.hasClients) {
-          _scroll.animateTo(_scroll.position.maxScrollExtent,
-              duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
-        }
-      });
+  void _toEnd() => WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToEnd(200));
+
+  /// ListView dựng tin lười nên maxScrollExtent chỉ là ước lượng: cuộn tới đó
+  /// mới dựng thêm tin, đáy thật lùi xa hơn. Cuộn xong thì nhảy tiếp tới khi
+  /// đáy đứng yên.
+  Future<void> _scrollToEnd(int ms) async {
+    if (!_scroll.hasClients) return;
+    await _scroll.animateTo(_scroll.position.maxScrollExtent,
+        duration: Duration(milliseconds: ms), curve: Curves.easeOutCubic);
+    // Người dùng chen tay kéo giữa chừng thì thôi, không giật về đáy.
+    if (_scroll.hasClients && !_scroll.position.isScrollingNotifier.value) _settleAtEnd();
+  }
+
+  void _settleAtEnd([int tries = 8]) {
+    if (!mounted || !_scroll.hasClients) return;
+    final p = _scroll.position;
+    if (p.maxScrollExtent - p.pixels < 1) return;
+    _scroll.jumpTo(p.maxScrollExtent);
+    if (tries > 1) WidgetsBinding.instance.addPostFrameCallback((_) => _settleAtEnd(tries - 1));
+  }
+
+  /// Đang cách đáy đủ xa thì hiện nút "Tin mới nhất".
+  bool _farFromEnd = false;
+
+  /// Chạy cả khi cuộn lẫn khi nội dung đổi cỡ (câu trả lời đang hiện dần dài
+  /// thêm mà người dùng đang đọc phía trên).
+  bool _onScroll(Notification n) {
+    final m = switch (n) {
+      ScrollNotification(:final metrics) => metrics,
+      ScrollMetricsNotification(:final metrics) => metrics,
+      _ => null,
+    };
+    if (m == null || m.axis != Axis.vertical) return false;
+    final far = m.maxScrollExtent - m.pixels > 300;
+    if (far != _farFromEnd) setState(() => _farFromEnd = far);
+    return false;
+  }
+
+  void _jumpToEnd() => _scrollToEnd(350);
 
   /// Trong lúc chữ đang hiện dần: bám đáy, trừ khi người dùng đã cuộn lên đọc.
   void _followTyping() => WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -426,44 +461,81 @@ class _S28State extends State<S28> {
             ]),
           ),
           Expanded(
-            child: ListenableBuilder(
-              listenable: _chat,
-              builder: (context, _) {
-                final turns = _chat.turns;
-                return ListView(
-                  controller: _scroll,
-                  padding: const EdgeInsets.fromLTRB(T.pageH, 16, T.pageH, 16),
-                  children: [
-                    // Lời chào cố định, không gửi lên BE.
-                    _incoming(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      microLabel('TRỢ LÝ', color: T.green, size: 9.5),
-                      const SizedBox(height: 6),
-                      Text('Chào bạn! Em có thể giải thích thuốc, kiểm tra tương tác và dị ứng theo hồ sơ của bạn, hoặc soạn lịch nhắc uống thuốc. Bạn cần gì ạ?',
-                          style: serif(14, height: 1.5)),
-                      const SizedBox(height: 8),
-                      // UC-43 · DFOI-57: giải thích các thuốc đang dùng (S27).
-                      GestureDetector(
-                          key: const Key('s28-explain'),
-                          onTap: () => go(context, 's27'),
-                          child: Text('Giải thích các thuốc bạn đang dùng →',
-                              style: serif(13.5, weight: FontWeight.w600, color: T.green))),
-                    ])),
-                    for (var i = 0; i < turns.length; i++) ...[
-                      const SizedBox(height: 11),
-                      if (turns[i].reply != null)
-                        _answer(turns[i], said: i > 0 ? turns[i - 1].text : '')
-                      else
-                        _outgoing(turns[i], last: i == turns.length - 1),
-                    ],
-                    if (_chat.sending) ...[
-                      const SizedBox(height: 11),
-                      _incoming(Text('Đang tra dữ liệu thuốc…',
-                          style: serif(13.5, color: T.n600, italic: true, height: 1.4))),
-                    ],
-                  ],
-                );
-              },
-            ),
+            child: Stack(children: [
+              NotificationListener<Notification>(
+                onNotification: _onScroll,
+                child: ListenableBuilder(
+                  listenable: _chat,
+                  builder: (context, _) {
+                    final turns = _chat.turns;
+                    return ListView(
+                      controller: _scroll,
+                      padding: const EdgeInsets.fromLTRB(T.pageH, 16, T.pageH, 16),
+                      children: [
+                        // Lời chào cố định, không gửi lên BE.
+                        _incoming(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          microLabel('TRỢ LÝ', color: T.green, size: 9.5),
+                          const SizedBox(height: 6),
+                          Text('Chào bạn! Em có thể giải thích thuốc, kiểm tra tương tác và dị ứng theo hồ sơ của bạn, hoặc soạn lịch nhắc uống thuốc. Bạn cần gì ạ?',
+                              style: serif(14, height: 1.5)),
+                          const SizedBox(height: 8),
+                          // UC-43 · DFOI-57: giải thích các thuốc đang dùng (S27).
+                          GestureDetector(
+                              key: const Key('s28-explain'),
+                              onTap: () => go(context, 's27'),
+                              child: Text('Giải thích các thuốc bạn đang dùng →',
+                                  style: serif(13.5, weight: FontWeight.w600, color: T.green))),
+                        ])),
+                        for (var i = 0; i < turns.length; i++) ...[
+                          const SizedBox(height: 11),
+                          if (turns[i].reply != null)
+                            _answer(turns[i], said: i > 0 ? turns[i - 1].text : '')
+                          else
+                            _outgoing(turns[i], last: i == turns.length - 1),
+                        ],
+                        if (_chat.sending) ...[
+                          const SizedBox(height: 11),
+                          _incoming(Text('Đang tra dữ liệu thuốc…',
+                              style: serif(13.5, color: T.n600, italic: true, height: 1.4))),
+                        ],
+                      ],
+                    );
+                  },
+                ),
+              ),
+              // Cuộn lên đọc tin cũ thì có lối về tin mới nhất.
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 12,
+                child: Center(
+                  child: IgnorePointer(
+                    ignoring: !_farFromEnd,
+                    child: AnimatedOpacity(
+                      opacity: _farFromEnd ? 1 : 0,
+                      duration: const Duration(milliseconds: 180),
+                      child: GestureDetector(
+                        key: const Key('s28-jump'),
+                        onTap: _jumpToEnd,
+                        child: Container(
+                          padding: const EdgeInsets.fromLTRB(12, 7, 14, 7),
+                          decoration: BoxDecoration(
+                            color: T.ink,
+                            borderRadius: BorderRadius.circular(20),
+                            boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 8, offset: Offset(0, 2))],
+                          ),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            PhosphorIcon(PhosphorIconsDuotone.arrowDown, size: 16, color: T.ground),
+                            const SizedBox(width: 6),
+                            Text('Tin mới nhất', style: serif(12.5, weight: FontWeight.w600, color: T.ground)),
+                          ]),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ]),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(T.pageH, 0, T.pageH, 10),
