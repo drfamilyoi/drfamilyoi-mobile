@@ -40,9 +40,6 @@ TextSpan aiRichText(String text, {double reveal = 1}) {
   return TextSpan(children: spans);
 }
 
-// ponytail: bảng màu không có vàng; CAUTION cần khác HIGH (đỏ) nên dùng một mã riêng.
-const _amber = Color(0xFFB7791F);
-
 const _voteError = 'Chưa lưu được đánh giá. Thử lại sau.';
 
 // 28 · Trợ lý AI · chat. Tab: Trợ lý. Nối POST /ai/chat (DFOI-45).
@@ -243,12 +240,29 @@ class _S28State extends State<S28> {
         builder: (_) => _ReasonSheet(chat: _chat, turn: t),
       );
 
-  Widget _answer(AiTurn t) {
+  /// UC-41 · lịch nhắc trợ lý đã soạn (DFOI-46). Chưa lưu gì: S30 → S19 mới lưu.
+  Widget _scheduleCard(AiReply r, String said) => Container(
+        key: const Key('s28-schedule'),
+        decoration: const BoxDecoration(border: Border(left: BorderSide(color: T.green, width: 3))),
+        padding: const EdgeInsets.only(left: 10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          microLabel('TÁC VỤ TRỢ LÝ · UC-41', color: T.green, size: 9.5),
+          const SizedBox(height: 6),
+          Text(scheduleSummary(r.schedule!), style: serif(14, height: 1.5)),
+          const SizedBox(height: 8),
+          GestureDetector(
+              onTap: () => go(context, 's30', {'schedule': r.schedule, 'said': said, 'trace': r.trace}),
+              child: Text('Xem & xác nhận →', style: serif(13.5, weight: FontWeight.w600, color: T.green))),
+        ]),
+      );
+
+  /// [said] là câu người dùng ngay trước — S30 hiện lại ở "Bạn đã nói".
+  Widget _answer(AiTurn t, {String said = ''}) {
     final r = t.reply!;
     final typing = _chat.isTyping(t);
     final (Color? edge, String? label) = switch (r.risk) {
       'HIGH' => (T.red, 'NGUY CƠ CAO'),
-      'CAUTION' => (_amber, 'CẦN THẬN TRỌNG'),
+      'CAUTION' => (T.amber, 'CẦN THẬN TRỌNG'),
       _ => (null, null),
     };
     return _incoming(
@@ -284,6 +298,10 @@ class _S28State extends State<S28> {
           // ponytail: chưa bấm được — S36 chưa nối dữ liệu thật.
           Text('NGUỒN · ${r.citations.map((c) => c.label).join(' · ')}',
               style: serif(11.5, color: T.n600, height: 1.4)),
+        ],
+        if (r.schedule != null) ...[
+          const SizedBox(height: 10),
+          _scheduleCard(r, said),
         ],
         if (r.askPharmacist) ...[
           const SizedBox(height: 10),
@@ -420,28 +438,20 @@ class _S28State extends State<S28> {
                     _incoming(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       microLabel('TRỢ LÝ', color: T.green, size: 9.5),
                       const SizedBox(height: 6),
-                      Text('Chào bạn! Em có thể giải thích thuốc, kiểm tra tương tác và dị ứng theo hồ sơ của bạn. Bạn cần gì ạ?',
+                      Text('Chào bạn! Em có thể giải thích thuốc, kiểm tra tương tác và dị ứng theo hồ sơ của bạn, hoặc soạn lịch nhắc uống thuốc. Bạn cần gì ạ?',
                           style: serif(14, height: 1.5)),
+                      const SizedBox(height: 8),
+                      // UC-43 · DFOI-57: giải thích các thuốc đang dùng (S27).
+                      GestureDetector(
+                          key: const Key('s28-explain'),
+                          onTap: () => go(context, 's27'),
+                          child: Text('Giải thích các thuốc bạn đang dùng →',
+                              style: serif(13.5, weight: FontWeight.w600, color: T.green))),
                     ])),
-                    const SizedBox(height: 11),
-                    // ponytail: thẻ lịch nhắc là dữ liệu giả, UC-41 (DFOI-46) thay bằng kết quả thật.
-                    _incoming(Container(
-                      decoration: const BoxDecoration(border: Border(left: BorderSide(color: T.green, width: 3))),
-                      padding: const EdgeInsets.only(left: 10),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        microLabel('TÁC VỤ TRỢ LÝ · UC-41', color: T.green, size: 9.5),
-                        const SizedBox(height: 6),
-                        Text('Em đã soạn lịch nhắc: Metformin 500mg · 20:00 · hằng ngày.', style: serif(14, height: 1.5)),
-                        const SizedBox(height: 8),
-                        GestureDetector(
-                            onTap: () => go(context, 's30'),
-                            child: Text('Xem & xác nhận →', style: serif(13.5, weight: FontWeight.w600, color: T.green))),
-                      ]),
-                    )),
                     for (var i = 0; i < turns.length; i++) ...[
                       const SizedBox(height: 11),
                       if (turns[i].reply != null)
-                        _answer(turns[i])
+                        _answer(turns[i], said: i > 0 ? turns[i - 1].text : '')
                       else
                         _outgoing(turns[i], last: i == turns.length - 1),
                     ],
@@ -667,7 +677,7 @@ class S29 extends StatelessWidget {
           const SizedBox(height: 40),
           Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
             _circle(PhosphorIconsDuotone.x, 52, T.ink, false, () => go(context, 's28')),
-            _circle(PhosphorIconsDuotone.stopCircle, 74, T.red, true, () => go(context, 's30')),
+            _circle(PhosphorIconsDuotone.stopCircle, 74, T.red, true, () => go(context, 's28')),
             _circle(PhosphorIconsDuotone.keyboard, 52, T.ink, false, () => go(context, 's28')),
           ]),
         ],
@@ -690,66 +700,114 @@ class S29 extends StatelessWidget {
       );
 }
 
-// 30 · AI tạo lịch nhắc (Agent CRUD).
+/// "Lịch mới: Metformin · 08:00, 20:00 · 1 viên · 30 ngày · Sau ăn" — thẻ UC-41 ở S28.
+String scheduleSummary(Map<String, dynamic> s) {
+  final verb = switch (s['op']) { 'update' => 'Sửa lịch', 'delete' => 'Xoá lịch', _ => 'Lịch mới' };
+  final times = s['alarm_times'] is List ? (s['alarm_times'] as List).join(', ') : null;
+  return [
+    '$verb: ${s['name'] ?? ''}',
+    ?times,
+    if (s['dosage_per_time'] != null) '${s['dosage_per_time']}',
+    if (s['duration_days'] != null) '${s['duration_days']} ngày',
+    if (s['meal_timing'] != null) '${s['meal_timing']}',
+  ].join(' · ');
+}
+
+/// Route args cho S19 từ một lịch tạo mới: đúng các khoá S19 đọc, cộng số lần/ngày.
+Map<String, dynamic> s19Args(Map<String, dynamic> s) => {
+      for (final e in s.entries)
+        if (e.key != 'op') e.key: e.value,
+      if (s['alarm_times'] is List) 'doses_per_day': (s['alarm_times'] as List).length,
+    };
+
+// 30 · AI tạo lịch nhắc (Agent CRUD, DFOI-46). Mở từ thẻ UC-41 ở S28 với
+// {schedule, said, trace}. Màn này không lưu gì: lịch mới mở S19 điền sẵn và người
+// dùng bấm lưu ở đó; sửa và xoá làm trong danh sách thuốc (S18). Câu "app sẽ kiểm dị
+// ứng" chỉ thêm lại khi S19 thật gọi checkBeforeSaving (sau khi nhánh dfoi-41 vào dev).
 class S30 extends StatelessWidget {
   const S30({super.key});
   @override
   Widget build(BuildContext context) {
+    final arg = ModalRoute.of(context)?.settings.arguments;
+    final m = arg is Map ? arg : const {};
+    final s = m['schedule'] is Map<String, dynamic> ? m['schedule'] as Map<String, dynamic> : null;
+    final said = m['said'] is String ? m['said'] as String : '';
+    final trace = m['trace'] is List ? [for (final t in m['trace'] as List) '$t'] : const <String>[];
     Widget field(String k, String v, {Color color = T.ink}) => Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
           decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
           child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
             Text(k, style: serif(13, color: T.n700)),
-            Text(v, style: serif(14, weight: FontWeight.w600, color: color)),
+            const SizedBox(width: 12),
+            Flexible(child: Text(v, textAlign: TextAlign.right, style: serif(14, weight: FontWeight.w600, color: color))),
           ]),
         );
+    final op = s?['op'];
     return Screen(
-      masthead: Masthead(kicker: 'TRỢ LÝ · UC-41', title: 'AI tạo lịch nhắc', back: true, onBack: () => go(context, 's28')),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(14),
-            color: T.surface,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              microLabel('BẠN ĐÃ NÓI', color: T.n600, size: 9.5),
-              const SizedBox(height: 6),
-              Text('"Nhắc tôi uống Metformin lúc 8 giờ tối mỗi ngày"', style: serif(14.5, italic: true, height: 1.5)),
-            ]),
-          ),
-          const SizedBox(height: 20),
-          Container(
-            decoration: BoxDecoration(border: Border.all(color: T.ink, width: 1)),
-            child: Column(children: [
-              Container(width: double.infinity, color: T.green, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: microLabel('AI ĐÃ TRÍCH XUẤT', color: T.ground, size: 9.5)),
-              field('Thuốc', 'Metformin 500mg'),
-              field('Liều', '1 viên'),
-              field('Giờ', '20:00'),
-              field('Tần suất', 'Hằng ngày'),
-              field('Hành động', 'CREATE reminder', color: T.green),
-            ]),
-          ),
-          const SizedBox(height: 16),
-          Panel(
-            bg: T.greenTint,
-            border: T.green,
-            child: Text('Không xung đột với dị ứng hay 5 thuốc hiện tại. Nên uống cách Insulin tối thiểu 2 giờ.', style: serif(13, color: T.n800, height: 1.5)),
-          ),
-          const SectionLabel('NHẬT KÝ AGENT'),
-          for (final log in [
-            '12:04  parse_intent → create_reminder',
-            '12:04  match_drug "Metformin" → id#MET500',
-            '12:04  check_conflicts → none',
-            '12:04  draft_reminder → 20:00 daily',
-          ])
-            Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(log, style: serif(10.5, color: T.n700, height: 1.5))),
-          const SizedBox(height: 20),
-          PrimaryButton('Xác nhận thêm lịch', onTap: () => go(context, 's18')),
-          const SizedBox(height: 6),
-          GhostButton('Sửa chi tiết', onTap: () => go(context, 's19')),
-        ],
-      ),
+      masthead: Masthead(kicker: 'TRỢ LÝ · UC-41', title: 'AI tạo lịch nhắc', back: true, onBack: () => back(context)),
+      body: s == null
+          ? Text('Chưa có lịch nào được soạn. Hãy nhờ trợ lý, ví dụ: "Nhắc tôi uống Metformin lúc 8 giờ tối".',
+              style: serif(14, color: T.n700, height: 1.5))
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (said.isNotEmpty) ...[
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    color: T.surface,
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      microLabel('BẠN ĐÃ NÓI', color: T.n600, size: 9.5),
+                      const SizedBox(height: 6),
+                      Text('"$said"', style: serif(14.5, italic: true, height: 1.5)),
+                    ]),
+                  ),
+                  const SizedBox(height: 20),
+                ],
+                Container(
+                  decoration: BoxDecoration(border: Border.all(color: T.ink, width: 1)),
+                  child: Column(children: [
+                    Container(
+                        width: double.infinity,
+                        color: T.green,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        child: microLabel('AI ĐÃ TRÍCH XUẤT', color: T.ground, size: 9.5)),
+                    field('Hành động', switch (op) { 'update' => 'Sửa lịch', 'delete' => 'Xoá lịch', _ => 'Tạo lịch mới' },
+                        color: op == 'delete' ? T.red : T.green),
+                    field('Thuốc', '${s['name'] ?? ''}'),
+                    if (s['form'] != null) field('Dạng', '${s['form']}'),
+                    if (s['dosage_per_time'] != null) field('Liều', '${s['dosage_per_time']}'),
+                    if (s['alarm_times'] is List) field('Giờ', (s['alarm_times'] as List).join(', ')),
+                    if (s['duration_days'] != null) field('Số ngày', '${s['duration_days']}'),
+                    if (s['meal_timing'] != null) field('Bữa ăn', '${s['meal_timing']}'),
+                  ]),
+                ),
+                const SizedBox(height: 16),
+                Panel(
+                  bg: T.greenTint,
+                  border: T.green,
+                  child: Text(
+                      op == 'create'
+                          ? 'Lịch chưa được lưu. Mở form để kiểm tra, sửa nếu cần rồi bấm lưu.'
+                          : 'Lịch chưa thay đổi. Mở danh sách thuốc, chọn lịch ${s['name'] ?? ''} để ${op == 'delete' ? 'xoá' : 'sửa'}.',
+                      style: serif(13, color: T.n800, height: 1.5)),
+                ),
+                if (trace.isNotEmpty) ...[
+                  const SectionLabel('NHẬT KÝ AGENT'),
+                  for (final log in trace)
+                    Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text(log, style: serif(10.5, color: T.n700, height: 1.5))),
+                ],
+                const SizedBox(height: 20),
+                if (op == 'create')
+                  PrimaryButton('Mở form để lưu', onTap: () => go(context, 's19', s19Args(s)))
+                else
+                  PrimaryButton('Mở danh sách thuốc', onTap: () => go(context, 's18')),
+                const SizedBox(height: 6),
+                GhostButton('Bỏ qua', onTap: () => back(context)),
+              ],
+            ),
     );
   }
 }

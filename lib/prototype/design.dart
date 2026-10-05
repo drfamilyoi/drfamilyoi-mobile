@@ -19,6 +19,7 @@ class T {
   static const greenMid2 = Color(0xFF7D9A76);
   static const greenMid3 = Color(0xFFADC0A7);
   static const red = Color(0xFFC01813); // accent
+  static const amber = Color(0xFFB7791F); // CAUTION, distinct from HIGH red
   static const redDeep = Color(0xFF9C110D);
   static const redDeeper = Color(0xFF740D0A);
   static const redTint = Color(0xFFFDEEED);
@@ -691,7 +692,7 @@ final scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
 /// (errors) goes in ErrorNote, not here. Safe to call right before go()/goRoot():
 /// the messenger sits above the Navigator, so the toast rides across the route
 /// change and shows on the destination screen.
-void toast(String message, {bool error = false}) {
+void toast(String message, {bool error = false, Duration duration = const Duration(milliseconds: 2500)}) {
   final m = scaffoldMessengerKey.currentState;
   if (m == null) return; // before the first frame, or in a test without the app
   m
@@ -699,7 +700,7 @@ void toast(String message, {bool error = false}) {
     ..showSnackBar(SnackBar(
       behavior: SnackBarBehavior.floating,
       backgroundColor: T.dark2,
-      duration: const Duration(milliseconds: 2500),
+      duration: duration,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(2))),
       margin: const EdgeInsets.fromLTRB(T.pageH, 0, T.pageH, 24),
       content: Row(children: [

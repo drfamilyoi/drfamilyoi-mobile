@@ -54,7 +54,8 @@ class AiCitation {
   const AiCitation(this.type, this.id, this.label);
 }
 
-/// `AiReply` của BE. `trace` bỏ qua — không hiện cho người dùng.
+/// `AiReply` của BE. [schedule] và [trace] không lưu vào lịch sử (033): mở lại
+/// phiên cũ thì thẻ lịch nhắc không còn.
 class AiReply {
   final String reply;
   final String risk; // NONE | CAUTION | HIGH
@@ -62,12 +63,20 @@ class AiReply {
   final List<String> unverified;
   final bool askPharmacist;
 
+  /// DFOI-46: lịch trợ lý đã soạn, cùng khoá với route args của S19 cộng `op`.
+  final Map<String, dynamic>? schedule;
+
+  /// Nhật ký agent — S30 hiện.
+  final List<String> trace;
+
   const AiReply({
     required this.reply,
     this.risk = 'NONE',
     this.citations = const [],
     this.unverified = const [],
     this.askPharmacist = false,
+    this.schedule,
+    this.trace = const [],
   });
 
   factory AiReply.fromJson(Map<String, dynamic> j) {
@@ -86,6 +95,8 @@ class AiReply {
       ],
       unverified: [for (final u in list('unverified')) if (u is String) u],
       askPharmacist: list('actions').contains('ASK_PHARMACIST'),
+      schedule: j['schedule'] is Map<String, dynamic> ? j['schedule'] as Map<String, dynamic> : null,
+      trace: [for (final t in list('trace')) if (t is String) t],
     );
   }
 }
