@@ -47,6 +47,10 @@
 begin;
 
 alter table public.commercial_drugs add column if not exists dav_id integer;
+-- Bảng thật có độ dài varchar (schema.sql không ghi). ham_luong(1000) thiếu cho đúng một thuốc:
+-- Prevenar 20 (dav_id 61168, 1 225 ký tự — liệt kê 20 tuýp huyết thanh). Nới như hoat_chat_chinh;
+-- nới varchar không viết lại bảng. Mọi cột khác vừa giới hạn trên bảng thật (kiểm 05/10/2026).
+alter table public.commercial_drugs alter column ham_luong type character varying(2000);
 create unique index if not exists commercial_drugs_dav_id_key on public.commercial_drugs (dav_id);
 
 -- Chỉ tạo bảng nạp khi bảng chính chưa được thay (còn dòng chưa có dav_id, hoặc rỗng).
