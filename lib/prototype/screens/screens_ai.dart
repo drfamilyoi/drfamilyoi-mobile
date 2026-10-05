@@ -445,7 +445,7 @@ class S29 extends StatelessWidget {
           const SizedBox(height: 40),
           Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
             _circle(PhosphorIconsDuotone.x, 52, T.ink, false, () => go(context, 's28')),
-            _circle(PhosphorIconsDuotone.stopCircle, 74, T.red, true, () => go(context, 's30')),
+            _circle(PhosphorIconsDuotone.stopCircle, 74, T.red, true, () => go(context, 's28')),
             _circle(PhosphorIconsDuotone.keyboard, 52, T.ink, false, () => go(context, 's28')),
           ]),
         ],
@@ -490,8 +490,8 @@ Map<String, dynamic> s19Args(Map<String, dynamic> s) => {
 
 // 30 · AI tạo lịch nhắc (Agent CRUD, DFOI-46). Mở từ thẻ UC-41 ở S28 với
 // {schedule, said, trace}. Màn này không lưu gì: lịch mới mở S19 điền sẵn và người
-// dùng bấm lưu ở đó (S19 kiểm dị ứng / tương tác trước khi lưu); sửa và xoá làm
-// trong danh sách thuốc (S18).
+// dùng bấm lưu ở đó; sửa và xoá làm trong danh sách thuốc (S18). Câu "app sẽ kiểm dị
+// ứng" chỉ thêm lại khi S19 thật gọi checkBeforeSaving (sau khi nhánh dfoi-41 vào dev).
 class S30 extends StatelessWidget {
   const S30({super.key});
   @override
@@ -556,7 +556,7 @@ class S30 extends StatelessWidget {
                   border: T.green,
                   child: Text(
                       op == 'create'
-                          ? 'Lịch chưa được lưu. Mở form để kiểm tra, sửa nếu cần rồi bấm lưu — app sẽ kiểm dị ứng và tương tác trước khi lưu.'
+                          ? 'Lịch chưa được lưu. Mở form để kiểm tra, sửa nếu cần rồi bấm lưu.'
                           : 'Lịch chưa thay đổi. Mở danh sách thuốc, chọn lịch ${s['name'] ?? ''} để ${op == 'delete' ? 'xoá' : 'sửa'}.',
                       style: serif(13, color: T.n800, height: 1.5)),
                 ),
