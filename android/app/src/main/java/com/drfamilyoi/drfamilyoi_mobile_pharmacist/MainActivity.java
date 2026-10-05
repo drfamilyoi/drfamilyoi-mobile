@@ -31,7 +31,6 @@ public class MainActivity extends FlutterActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        applyLockScreenFlags();
         handleAlarmIntent(getIntent());
     }
 
@@ -39,7 +38,6 @@ public class MainActivity extends FlutterActivity {
     protected void onNewIntent(@NonNull Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        applyLockScreenFlags();
         handleAlarmIntent(intent);
     }
 
@@ -73,6 +71,7 @@ public class MainActivity extends FlutterActivity {
                 }
                 case "stopAlarm": {
                     AlarmPlayer.stop(this);
+                    applyLockScreenFlags(false);
                     result.success(null);
                     break;
                 }
@@ -100,21 +99,23 @@ public class MainActivity extends FlutterActivity {
 
     // ── Helpers ────────────────────────────────────────────────────────────────
 
-    private void applyLockScreenFlags() {
+    // Chỉ bật khi báo thức đang kêu, tắt lại ở stopAlarm: bật thường trực thì cả app
+    // (hồ sơ sức khoẻ) hiện đè màn khoá mà không cần mở khoá.
+    private void applyLockScreenFlags(boolean on) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(true);
-            setTurnScreenOn(true);
+            setShowWhenLocked(on);
+            setTurnScreenOn(on);
             KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
-            if (km != null) {
+            if (on && km != null) {
                 km.requestDismissKeyguard(this, null);
             }
         } else {
-            getWindow().addFlags(
+            final int flags =
                 android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED |
                 android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON   |
                 android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON   |
-                android.view.WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
-            );
+                android.view.WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD;
+            if (on) getWindow().addFlags(flags); else getWindow().clearFlags(flags);
         }
     }
 
@@ -126,6 +127,7 @@ public class MainActivity extends FlutterActivity {
 
         Log.i(TAG, "handleAlarmIntent action=" + intent.getAction() + " fromAlarm=" + fromAlarm + " payload=" + payload);
         if (!fromAlarm) return;
+        applyLockScreenFlags(true);
 
         intent.removeExtra("from_alarm");
         intent.removeExtra("payload");

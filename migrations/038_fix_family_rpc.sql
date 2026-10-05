@@ -1,5 +1,4 @@
--- 038 (từng là 023 trên nhánh dfoi-41)
--- Fix "structure of query does not match function result type" by casting all SELECT columns 
+-- 038 (từng là 023 trên nhánh dfoi-41). Fix "structure of query does not match function result type" by casting all SELECT columns 
 -- to explicitly match the RETURNS TABLE definition.
 
 DROP FUNCTION IF EXISTS public.get_family_group_members(uuid);
@@ -18,7 +17,9 @@ RETURNS TABLE (
   leave_requested boolean
 )
 LANGUAGE sql
+STABLE
 SECURITY DEFINER
+SET search_path = ''
 AS $$
   SELECT 
     fr.id::uuid as rel_id,
@@ -33,5 +34,17 @@ AS $$
     fr.leave_requested::boolean
   FROM public.family_relationships fr
   JOIN public.users u ON fr.patient_id = u.id
-  WHERE fr.caregiver_id = cg_id;
+  WHERE fr.caregiver_id = cg_id
+    -- Chỉ chủ nhóm, hoặc một thành viên của chính nhóm đó (loadJoinedGroup), mới đọc được.
+    -- Thiếu dòng này thì ai cũng liệt kê được email/tên thành viên nhóm của bất kỳ ai.
+    AND (cg_id = auth.uid() OR EXISTS (
+      SELECT 1 FROM public.family_relationships me
+      WHERE me.caregiver_id = cg_id AND me.patient_id = auth.uid()));
 $$;
+
+REVOKE EXECUTE ON FUNCTION public.get_family_group_members(uuid) FROM public, anon;
+GRANT EXECUTE ON FUNCTION public.get_family_group_members(uuid) TO authenticated;
+
+-- Kiểm tra: anon không gọi được, authenticated gọi được.
+-- select has_function_privilege('anon', 'public.get_family_group_members(uuid)', 'execute'),        -- false
+--        has_function_privilege('authenticated', 'public.get_family_group_members(uuid)', 'execute'); -- true

@@ -1,0 +1,75 @@
+// Kiểm 022 → 036 → 038 → 042 trên Postgres trong bộ nhớ (PGlite), không đụng Supabase.
+//   cd scripts/family && npm install --no-save @electric-sql/pglite@0.5.8 && node test042.mjs
+import { PGlite } from '@electric-sql/pglite';
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+
+const mig = f => readFileSync(new URL(`../../migrations/${f}`, import.meta.url), 'utf8');
+const db = await PGlite.create();
+const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-00000000000b',
+      C = '00000000-0000-0000-0000-00000000000c', X = '00000000-0000-0000-0000-0000000000ee';
+
+// Dựng tối thiểu những gì Supabase có sẵn: role, auth.uid(), hai bảng gốc.
+await db.exec(`
+  create role anon; create role authenticated; create role service_role;
+  create function public.uuid_generate_v4() returns uuid language sql as $$ select gen_random_uuid() $$;
+  create schema auth;
+  create function auth.uid() returns uuid language sql stable as
+    $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+  grant usage on schema auth, public to anon, authenticated;
+  grant execute on function auth.uid() to anon, authenticated;
+  create table public.users (id uuid primary key, email varchar not null unique, full_name varchar not null,
+    avatar_url text, fcm_token varchar, deleted_at timestamptz);
+  create table public.family_relationships (id uuid primary key default uuid_generate_v4(),
+    caregiver_id uuid references public.users(id), patient_id uuid references public.users(id),
+    relationship varchar, can_edit boolean default false, created_at timestamptz default now());
+  grant all on all tables in schema public to anon, authenticated;
+  insert into public.users (id, email, full_name) values
+    ('${A}', 'a@x', 'A'), ('${B}', 'b@x', 'B'), ('${C}', 'c@x', 'C'), ('${X}', 'x@x', 'Kẻ xấu');
+`);
+for (const f of ['022_family_invites.sql', '036_get_user_id_rpc.sql', '038_fix_family_rpc.sql']) await db.exec(mig(f));
+await db.exec(`grant all on all tables in schema public to anon, authenticated;`); // mặc định của Supabase cho bảng mới
+// Trước 042: lỗ có thật.
+await db.exec(`set role anon; select public.force_add_family_member('${X}', '${C}', 'x'); reset role;`);
+assert.equal((await db.query(`select count(*)::int n from family_relationships`)).rows[0].n, 1, 'trước 042 anon tự gắn được');
+await db.exec(`delete from family_relationships;`);
+
+await db.exec(mig('042_family_security.sql'));
+// Chạy lại được.
+await db.exec(mig('042_family_security.sql'));
+
+async function as(role, uid, sql) {
+  await db.exec(`begin; set local role ${role}; select set_config('request.jwt.claim.sub', '${uid ?? ''}', true);`);
+  try { return await db.query(sql); } finally { await db.exec('commit;'); }
+}
+const fails = async (role, uid, sql, why) => {
+  await assert.rejects(as(role, uid, sql), undefined, why);
+  await db.exec('rollback;').catch(() => {});
+};
+
+// A mời, B nhận lời.
+await db.exec(`insert into family_invites (caregiver_id, token, expires_at) values ('${A}', 'DFOI-OK', now() + interval '1 day');`);
+await fails('anon', null, `select public.accept_family_invite('DFOI-OK', 'con')`, 'anon nhận lời mời');
+await as('authenticated', B, `select public.accept_family_invite('DFOI-OK', 'con')`);
+
+// Kẻ xấu: không tự gắn, không dò email, không thấy token, không đọc nhóm người khác.
+await fails('authenticated', X, `insert into family_relationships (caregiver_id, patient_id) values ('${X}', '${C}')`, 'insert thẳng');
+await fails('anon', null, `insert into family_relationships (caregiver_id, patient_id) values ('${X}', '${C}')`, 'anon insert');
+await fails('authenticated', X, `select public.force_add_family_member('${X}', '${C}', 'x')`, 'force_add còn');
+await fails('authenticated', X, `select public.get_user_id_by_email('c@x')`, 'dò email còn');
+assert.equal((await as('authenticated', X, `select * from family_invites`)).rows.length, 0, 'thấy token người khác');
+assert.equal((await as('authenticated', X, `select * from family_relationships`)).rows.length, 0, 'thấy quan hệ người khác');
+assert.equal((await as('authenticated', X, `select * from get_family_group_members('${A}')`)).rows.length, 0, 'đọc nhóm người khác');
+await fails('anon', null, `select * from get_family_group_members('${A}')`, 'anon đọc nhóm');
+
+// Hai bên vẫn làm đúng việc của app.
+assert.equal((await as('authenticated', A, `select * from get_family_group_members('${A}')`)).rows.length, 1, 'chủ nhóm');
+assert.equal((await as('authenticated', B, `select * from get_family_group_members('${A}')`)).rows.length, 1, 'thành viên');
+assert.equal((await as('authenticated', A, `select * from family_invites`)).rows.length, 1, 'chủ nhóm thấy lời mời');
+await as('authenticated', B, `update family_relationships set leave_requested = true`);
+await as('authenticated', A, `update family_relationships set leave_requested = false`);
+await fails('authenticated', A, `update family_relationships set can_edit = true`, 'caregiver tự bật can_edit');
+await fails('authenticated', A, `update family_relationships set patient_id = '${C}'`, 'trỏ sang patient khác');
+assert.equal((await as('authenticated', X, `delete from family_relationships returning id`)).rows.length, 0, 'người ngoài xoá');
+assert.equal((await as('authenticated', B, `delete from family_relationships returning id`)).rows.length, 1, 'tự rời nhóm');
+console.log('042 OK');

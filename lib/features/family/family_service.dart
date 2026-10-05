@@ -90,36 +90,6 @@ Future<Map<String, dynamic>?> loadJoinedGroup() async {
   };
 }
 
-/// Thêm thành viên vào nhóm.
-Future<void> addFamilyMember({
-  required String patientId,
-  required String relationship,
-  bool canEdit = false,
-}) async {
-  // Bỏ qua RLS "chỉ patient được insert" bằng RPC.
-  await _db.rpc('force_add_family_member', params: {
-    'caregiver_uuid': _uid,
-    'patient_uuid': patientId,
-    'rel': relationship.trim(),
-  });
-}
-
-/// Sửa quan hệ hoặc quyền của thành viên.
-Future<void> updateFamilyMember(
-  String relationshipId, {
-  required String relationship,
-  required bool canEdit,
-}) async {
-  await _db
-      .from('family_relationships')
-      .update({
-        'relationship': relationship.trim(),
-        'can_edit': canEdit,
-      })
-      .eq('id', relationshipId)
-      .eq('caregiver_id', _uid);
-}
-
 /// Đuổi thành viên hoặc tự rời nhóm (tuỳ vào ai đang đăng nhập).
 Future<void> removeFamilyMember(String relationshipId) async {
   // RLS (nếu cấu hình đúng) sẽ chặn delete nếu không phải caregiver hoặc patient.
@@ -151,15 +121,6 @@ Future<void> rejectLeaveRequest(String relationshipId) async {
       .eq('id', relationshipId);
 }
 
-/// Tìm người dùng theo email để mời (minimum viable for ponytail).
-Future<UsersModel?> findUserByEmail(String email) async {
-  // Bỏ qua RLS bằng RPC để chỉ lấy ID mà không lộ thông tin khác.
-  final res = await _db.rpc('get_user_id_by_email', params: {'email_address': email});
-  if (res == null) return null;
-  
-  return UsersModel(id: res as String, email: email, fullName: '');
-}
-
 /// Lấy lời mời đang active (nếu có)
 Future<FamilyInvitesModel?> getActiveInvite() async {
   if (_db.auth.currentUser == null) return null;
@@ -178,7 +139,7 @@ Future<FamilyInvitesModel?> getActiveInvite() async {
 /// Tạo lời mời mới bằng link/QR
 Future<FamilyInvitesModel> createInvite() async {
   final chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-  final rnd = Random();
+  final rnd = Random.secure(); // token mời = quyền vào nhóm
   final token = 'DFOI-${List.generate(6, (i) => chars[rnd.nextInt(chars.length)]).join()}';
   
   final row = await _db.from('family_invites').insert({
