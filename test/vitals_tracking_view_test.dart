@@ -514,7 +514,7 @@ void main() {
   testWidgets('shows empty, error and retry states', (tester) async {
     final repository = MemoryVitalRepository(
       [],
-      error: StateError('Mất kết nối'),
+      error: const VitalReadingRepositoryException.connection(),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -523,7 +523,111 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('vitals-error')), findsOneWidget);
+    expect(find.text(vitalConnectionErrorMessage), findsOneWidget);
     expect(find.text('Thử lại'), findsOneWidget);
+
+    repository.error = null;
+    await tester.tap(find.text('Thử lại'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('vitals-error')), findsNothing);
+    expect(find.byKey(const Key('vitals-chart-empty')), findsOneWidget);
+  });
+
+  testWidgets('failed create preserves form values and can be retried', (
+    tester,
+  ) async {
+    final repository = MemoryVitalRepository([]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: VitalsTrackingView(repository: repository, now: () => now),
+      ),
+    );
+    await tester.pumpAndSettle();
+    repository.error = const VitalReadingRepositoryException.connection();
+
+    await tester.tap(find.byKey(const Key('add-vital-reading')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('systolic-field')), '110');
+    await tester.enterText(find.byKey(const Key('diastolic-field')), '70');
+    await tester.enterText(find.byKey(const Key('heart-rate-field')), '72');
+    await tester.ensureVisible(find.byKey(const Key('save-vital-reading')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('save-vital-reading')))
+          .onPressed,
+      isNotNull,
+    );
+    await tester.tap(find.byKey(const Key('save-vital-reading')));
+    await tester.pumpAndSettle();
+
+    expect(find.text(vitalConnectionErrorMessage), findsWidgets);
+    expect(repository.values, isEmpty);
+    expect(
+      tester
+          .widget<TextFormField>(find.byKey(const Key('systolic-field')))
+          .controller!
+          .text,
+      '110',
+    );
+    expect(
+      tester
+          .widget<TextFormField>(find.byKey(const Key('diastolic-field')))
+          .controller!
+          .text,
+      '70',
+    );
+    expect(find.text('Đã lưu chỉ số sức khỏe.'), findsNothing);
+
+    repository.error = null;
+    await tester.ensureVisible(find.byKey(const Key('save-vital-reading')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('save-vital-reading')));
+    await tester.pumpAndSettle();
+    expect(repository.values, hasLength(1));
+    expect(find.text('Đã lưu chỉ số sức khỏe.'), findsOneWidget);
+  });
+
+  testWidgets('failed delete keeps the reading and allows retry', (
+    tester,
+  ) async {
+    final reading = VitalReading.bloodPressure(
+      id: 'bp-delete',
+      systolic: 110,
+      diastolic: 70,
+      heartRate: 72,
+      measuredAt: now,
+    );
+    final repository = MemoryVitalRepository([reading]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: VitalsTrackingView(repository: repository, now: () => now),
+      ),
+    );
+    await tester.pumpAndSettle();
+    repository.error = const VitalReadingRepositoryException.connection();
+
+    await tester.drag(
+      find.byKey(const Key('vitals-scroll')),
+      const Offset(0, -500),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('delete-vital-bp-delete')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm-delete-vital')));
+    await tester.pumpAndSettle();
+
+    expect(find.text(vitalConnectionErrorMessage), findsOneWidget);
+    expect(repository.values, contains(reading));
+    expect(find.byKey(const Key('vital-reading-bp-delete')), findsOneWidget);
+
+    repository.error = null;
+    await tester.tap(find.byKey(const Key('delete-vital-bp-delete')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm-delete-vital')));
+    await tester.pumpAndSettle();
+    expect(repository.values, isEmpty);
+    expect(find.byKey(const Key('vital-reading-bp-delete')), findsNothing);
   });
 
   testWidgets('period controls request each chart range', (tester) async {
@@ -759,7 +863,7 @@ void main() {
 
 class MemoryVitalRepository implements VitalReadingRepository {
   final List<VitalReading> values;
-  final Object? error;
+  Object? error;
   int loads = 0;
   int next = 1;
   DateTime? lastFrom;
@@ -768,6 +872,7 @@ class MemoryVitalRepository implements VitalReadingRepository {
 
   @override
   Future<VitalReading> create(VitalReading reading) async {
+    if (error != null) throw error!;
     final created = reading.metricType == VitalMetricType.bloodPressure
         ? VitalReading.bloodPressure(
             id: 'created-${next++}',
@@ -791,11 +896,14 @@ class MemoryVitalRepository implements VitalReadingRepository {
   }
 
   @override
-  Future<void> delete(String id) async =>
-      values.removeWhere((reading) => reading.id == id);
+  Future<void> delete(String id) async {
+    if (error != null) throw error!;
+    values.removeWhere((reading) => reading.id == id);
+  }
 
   @override
   Future<VitalReading> update(VitalReading reading) async {
+    if (error != null) throw error!;
     final index = values.indexWhere((value) => value.id == reading.id);
     if (index < 0) throw StateError('Không tìm thấy chỉ số.');
     values[index] = reading;

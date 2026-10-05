@@ -263,22 +263,33 @@ class _VitalsTrackingViewState extends State<VitalsTrackingView> {
   }
 
   Future<void> _openEntryForm([VitalReading? existing]) async {
-    final reading = await showModalBottomSheet<VitalReading>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: T.ground,
-      builder: (_) => _VitalEntrySheet(
-        metric: controller.metric,
-        now: controller.now,
-        initial: existing,
-      ),
-    );
-    if (reading == null) return;
-    final saved = existing == null
-        ? await controller.save(reading)
-        : await controller.update(reading);
-    if (!mounted) return;
-    if (saved) {
+    VitalReading? draft = existing;
+    String? draftError;
+    while (true) {
+      if (!mounted) return;
+      final reading = await showModalBottomSheet<VitalReading>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: T.ground,
+        builder: (_) => _VitalEntrySheet(
+          metric: controller.metric,
+          now: controller.now,
+          initial: draft,
+          editing: existing != null,
+          operationError: draftError,
+        ),
+      );
+      if (reading == null) return;
+      final saved = existing == null
+          ? await controller.save(reading)
+          : await controller.update(reading);
+      if (!mounted) return;
+      if (!saved) {
+        draft = reading;
+        draftError = controller.error ?? vitalUnknownErrorMessage;
+        continue;
+      }
+
       final flag = VitalReferenceRanges.classify(reading);
       if (flag.isOutside) {
         final urgentMessage =
@@ -322,6 +333,7 @@ class _VitalsTrackingViewState extends State<VitalsTrackingView> {
           ),
         );
       }
+      return;
     }
   }
 
@@ -361,7 +373,15 @@ class _VitalsTrackingViewState extends State<VitalsTrackingView> {
         ],
       ),
     );
-    if (confirmed == true) await controller.remove(reading);
+    if (confirmed != true) return;
+    final removed = await controller.remove(reading);
+    if (!mounted || removed) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        key: const Key('vitals-operation-error'),
+        content: Text(controller.error ?? vitalUnknownErrorMessage),
+      ),
+    );
   }
 }
 
@@ -1287,8 +1307,15 @@ class _VitalEntrySheet extends StatefulWidget {
   final VitalMetricType metric;
   final DateTime Function() now;
   final VitalReading? initial;
-  _VitalEntrySheet({required this.metric, required this.now, this.initial})
-    : assert(initial == null || initial.metricType == metric);
+  final bool editing;
+  final String? operationError;
+  _VitalEntrySheet({
+    required this.metric,
+    required this.now,
+    required this.editing,
+    this.initial,
+    this.operationError,
+  }) : assert(initial == null || initial.metricType == metric);
 
   @override
   State<_VitalEntrySheet> createState() => _VitalEntrySheetState();
@@ -1370,9 +1397,25 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '${widget.initial == null ? 'Ghi' : 'Sửa'} ${widget.metric.label.toLowerCase()}',
+              '${widget.editing ? 'Sửa' : 'Ghi'} ${widget.metric.label.toLowerCase()}',
               style: titleStyle,
             ),
+            if (widget.operationError != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                key: const Key('vital-entry-operation-error'),
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: const BoxDecoration(
+                  color: Color(0xFFFFF1F0),
+                  border: Border(left: BorderSide(color: T.red, width: 3)),
+                ),
+                child: Text(
+                  widget.operationError!,
+                  style: serif(12.5, color: T.red, height: 1.4),
+                ),
+              ),
+            ],
             const SizedBox(height: 14),
             const _ReferenceNote(),
             const SizedBox(height: 18),
@@ -1541,9 +1584,7 @@ class _VitalEntrySheetState extends State<_VitalEntrySheet> {
                 disabledForegroundColor: T.n600,
                 minimumSize: const Size.fromHeight(50),
               ),
-              child: Text(
-                widget.initial == null ? 'Lưu chỉ số' : 'Cập nhật chỉ số',
-              ),
+              child: Text(widget.editing ? 'Cập nhật chỉ số' : 'Lưu chỉ số'),
             ),
           ],
         ),
