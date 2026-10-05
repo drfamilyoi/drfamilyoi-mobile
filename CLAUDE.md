@@ -150,7 +150,8 @@ có thể mất ~30s.
 | Endpoint | Dùng khi |
 |---|---|
 | `GET /me` | Kiểm tra nhanh cả chuỗi auth có chạy không |
-| `POST /ai/chat` | Trợ lý AI (S28, `lib/features/ai/`) — giữ key Gemini; agent tra `find_drugs` (025) trước khi trả lời. Hội thoại lưu ở Supabase (033, app ghi thẳng), BE vẫn stateless |
+| `POST /ai/chat` | Trợ lý AI (S28, `lib/features/ai/`) — giữ key Gemini; agent tra `find_drugs` (025) và `find_foods` (032) trước khi trả lời. Hội thoại lưu ở Supabase (033, app ghi thẳng), BE vẫn stateless. Nhờ soạn lịch thì trả thêm `schedule` (DFOI-46): thẻ UC-41 ở S28 → S30 → S19 điền sẵn, người dùng tự lưu. S27 (DFOI-57) hỏi một câu cố định qua endpoint này |
+| `POST /ai/medication-check` | Trước khi S19 lưu một thuốc (`checkBeforeSaving`, có xung đột thì mở S23) và ở S24 (gửi `{}`: chỉ các thuốc đang dùng). DFOI-42/60. Không gọi AI — chạy được cả khi chưa có key Gemini |
 | `POST /payments` | Mở một khoản thanh toán cho phiên tư vấn |
 | `ALL /payments/webhook/:gateway` | MoMo / VNPay gọi vào, không phải client |
 | `POST /withdrawals` | Dược sĩ rút tiền |
