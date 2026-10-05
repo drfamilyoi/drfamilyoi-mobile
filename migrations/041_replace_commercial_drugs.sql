@@ -8,8 +8,8 @@
 -- THAY ĐỔI
 --   · Giữ nguyên mọi cột cũ (tên, kiểu) — find_drugs/drug_key/monograph_names (025/026) và
 --     job nhắc thuốc (008) đọc chúng.
---   · Thêm dav_id (id của DAV, unique), url_huong_dan_su_dung, url_nhan (JSON thô của DAV:
---     danh sách tệp đính kèm, đường dẫn tương đối trên cổng DAV).
+--   · Thêm dav_id (id của DAV, unique). Không lấy hai trường tệp đính kèm của DAV (urlHuongDanSuDung,
+--     urlNhan): đó là JSON đường dẫn tương đối trên máy chủ DAV, không mở được.
 --   · Mọi dòng mang uuid MỚI. monograph_id và ghi_chu để null như cũ (monograph_id vốn rỗng ở
 --     mọi dòng; hoạt chất nối tới chuyên luận qua hoat_chat_chinh, xem 026).
 --   · 121 số đăng ký trùng trong DAV (khác id) — giữ đủ, dav_id mới là khoá.
@@ -20,9 +20,12 @@
 -- không tự null. (Không có bước này thì khoá ngoại cũng chặn lệnh delete, chỉ là lỗi khó đọc.)
 --
 -- CÁCH CHẠY (Supabase SQL editor) — dữ liệu ~55 nghìn dòng quá lớn cho một lần dán:
---   BƯỚC 1  chạy file này: thêm 3 cột, tạo hai bảng nạp tạm. (BƯỚC 3 ở cuối file thấy bảng nạp
+--   VÌ SAO CHẠY HAI LẦN: dữ liệu phải có chỗ nằm (bảng nạp) TRƯỚC khi nạp, và chỉ thay bảng SAU khi
+--   nạp đủ. Cùng một file tự biết đang ở bước nào, nên chỉ cần chạy lại, không phải sửa gì.
+--   BƯỚC 1  chạy file này: thêm cột dav_id, tạo hai bảng nạp tạm. (BƯỚC 3 ở cuối file thấy bảng nạp
 --           rỗng thì chỉ báo NOTICE, không làm gì.)
---   BƯỚC 2  sinh dữ liệu trên máy rồi chạy LẦN LƯỢT từng file 041_data_partNN.sql:
+--   BƯỚC 2  python scripts/drugs/load.py (nạp qua REST, xem đầu file đó) — HOẶC sinh dữ liệu trên
+--           máy rồi chạy LẦN LƯỢT từng file 041_data_partNN.sql:
 --             python scripts/drugs/build.py
 --           → C:\Users\acer\Downloads\dav-drugs-041\041_data_part01.sql … (mỗi file ≤ 3 MB).
 --           Thứ tự nào cũng được, chạy lại một phần cũng được (on conflict do nothing).
@@ -44,8 +47,6 @@
 begin;
 
 alter table public.commercial_drugs add column if not exists dav_id integer;
-alter table public.commercial_drugs add column if not exists url_huong_dan_su_dung text;
-alter table public.commercial_drugs add column if not exists url_nhan text;
 create unique index if not exists commercial_drugs_dav_id_key on public.commercial_drugs (dav_id);
 
 -- Chỉ tạo bảng nạp khi bảng chính chưa được thay (còn dòng chưa có dav_id, hoặc rỗng).
@@ -82,9 +83,7 @@ begin
       ma_so_ho_so_gia_han       character varying,
       ngay_gia_han_so_dang_ky   timestamp with time zone,
       ngay_het_han_so_dang_ky   timestamp with time zone,
-      ngay_tiep_nhan_hs_gia_han timestamp with time zone,
-      url_huong_dan_su_dung     text,
-      url_nhan                  text
+      ngay_tiep_nhan_hs_gia_han timestamp with time zone
     );
     -- Mỗi file part ghi một dòng: BƯỚC 3 biết đã nạp đủ chưa.
     create table if not exists public.commercial_drugs_import_parts (
@@ -165,7 +164,7 @@ begin
     cong_ty_dang_ky, nuoc_dang_ky, dia_chi_dang_ky, cong_ty_san_xuat, nuoc_san_xuat,
     dia_chi_san_xuat, phan_loai_thuoc_enum, is_active, is_da_rut_so_dang_ky, is_duoc_phep,
     is_het_han, dot_cap, ma_so_ho_so_gia_han, ngay_gia_han_so_dang_ky, ngay_het_han_so_dang_ky,
-    ngay_tiep_nhan_hs_gia_han, url_huong_dan_su_dung, url_nhan)
+    ngay_tiep_nhan_hs_gia_han)
   select
     dav_id, ten_thuoc, hoat_chat_chinh, dang_bao_che, duong_dung, dong_goi, ham_luong,
     tieu_chuan, tuoi_tho, so_dang_ky, so_dang_ky_cu, so_quyet_dinh, ngay_cap_so_dang_ky,
@@ -173,7 +172,7 @@ begin
     dia_chi_san_xuat, phan_loai_thuoc_enum, coalesce(is_active, true),
     coalesce(is_da_rut_so_dang_ky, false), coalesce(is_duoc_phep, false),
     coalesce(is_het_han, false), dot_cap, ma_so_ho_so_gia_han, ngay_gia_han_so_dang_ky,
-    ngay_het_han_so_dang_ky, ngay_tiep_nhan_hs_gia_han, url_huong_dan_su_dung, url_nhan
+    ngay_het_han_so_dang_ky, ngay_tiep_nhan_hs_gia_han
   from public.commercial_drugs_import
   order by dav_id;
 
@@ -208,9 +207,3 @@ analyze public.commercial_drugs;
 --     from jsonb_array_elements(public.find_drugs(array['Amoxicillin', 'Augmentin', 'Panadol'])) q;
 --   → Augmentin: product, monographs [Amoxicilin, Kali clavulanat]; Panadol: [Paracetamol]
 --   rollback;
---
--- 4. Ba cột mới:
---   select count(*) filter (where url_huong_dan_su_dung is not null) as co_hdsd,
---          count(*) filter (where url_nhan is not null) as co_nhan
---     from public.commercial_drugs;
---   → khoảng 8 800 mỗi cột

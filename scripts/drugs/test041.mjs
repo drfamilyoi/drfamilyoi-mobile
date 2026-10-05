@@ -126,7 +126,6 @@ const stats = await one(`select count(dav_id)::int dav, count(distinct dav_id)::
                         or cong_ty_san_xuat is distinct from normalize(cong_ty_san_xuat, nfc))::int nfd,
     count(*) filter (where monograph_id is not null or ghi_chu is not null or duong_dung is not null)::int not_null,
     count(*) filter (where is_active is null or is_het_han is null or is_da_rut_so_dang_ky is null or is_duoc_phep is null)::int null_flags,
-    count(url_huong_dan_su_dung)::int hdsd, count(url_nhan)::int nhan,
     count(*) filter (where ten_thuoc = 'Thuốc cũ')::int old
   from public.commercial_drugs`);
 console.log('sau BƯỚC 3:', n, 'dòng', stats);
@@ -149,9 +148,9 @@ assert.deepEqual(v, { ten_thuoc: 'Venclexta', so_dang_ky: '539110203326', hoat_c
 if (existsSync(DAV)) {
   const nfc = s => (s == null ? null : s.normalize('NFC').replaceAll('\0', '').trim() || null);
   const src = JSON.parse(readFileSync(DAV, 'utf8'));
-  const pick = src.filter((r, i) => i % 97 === 0 || /[\\'\n]/.test(JSON.stringify([r.tenThuoc, r.thongTinThuocCoBan, r.congTyDangKy, r.congTySanXuat, r.thongTinTaiLieu])));
+  const pick = src.filter((r, i) => i % 97 === 0 || /[\\'\n]/.test(JSON.stringify([r.tenThuoc, r.thongTinThuocCoBan, r.congTyDangKy, r.congTySanXuat])));
   const rows = (await db.query(`select dav_id, ten_thuoc, hoat_chat_chinh, dong_goi, ham_luong, so_dang_ky, dia_chi_dang_ky,
-      dia_chi_san_xuat, url_huong_dan_su_dung, url_nhan from public.commercial_drugs where dav_id = any($1::int[])`,
+      dia_chi_san_xuat from public.commercial_drugs where dav_id = any($1::int[])`,
     [pick.map(r => r.id)])).rows;
   const byId = new Map(rows.map(r => [r.dav_id, r]));
   for (const r of pick) {
@@ -162,7 +161,6 @@ if (existsSync(DAV)) {
       dong_goi: nfc(r.thongTinThuocCoBan.dongGoi), ham_luong: nfc(r.thongTinThuocCoBan.hamLuong),
       so_dang_ky: nfc(r.soDangKy), dia_chi_dang_ky: nfc(r.congTyDangKy.diaChiDangKy),
       dia_chi_san_xuat: nfc(r.congTySanXuat.diaChiSanXuat),
-      url_huong_dan_su_dung: nfc(r.thongTinTaiLieu.urlHuongDanSuDung), url_nhan: nfc(r.thongTinTaiLieu.urlNhan),
     }, `dav_id ${r.id}`);
   }
   console.log(`so với bản dump: ${pick.length} bản ghi khớp từng trường (${src.length} trong dump)`);

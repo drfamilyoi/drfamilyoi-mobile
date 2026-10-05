@@ -9,7 +9,7 @@ commercial_drugs_import_parts để BƯỚC 3 của 041 biết đã nạp đủ 
 Dữ liệu thuốc KHÔNG commit — file JSON và các part chỉ nằm trên máy. Chỉ dùng thư viện chuẩn.
 
 Ánh xạ: mọi trường lấy từ khối lồng (thongTinThuocCoBan, thongTinDangKyThuoc, congTyDangKy,
-congTySanXuat, thongTinTaiLieu); các trường cùng tên ở cấp ngoài cùng luôn rỗng trong API.
+congTySanXuat); các trường cùng tên ở cấp ngoài cùng luôn rỗng trong API.
 Chuỗi: NFC, bỏ khoảng trắng hai đầu, bỏ NUL, rỗng → null. Cờ null → mặc định của cột
 (is_active true, các cờ còn lại false), như cột của commercial_drugs.
 """
@@ -101,8 +101,6 @@ COLUMNS = [
     ("ngay_gia_han_so_dang_ky", "thongTinDangKyThuoc.ngayGiaHanSoDangKy", timestamp),
     ("ngay_het_han_so_dang_ky", "thongTinDangKyThuoc.ngayHetHanSoDangKy", timestamp),
     ("ngay_tiep_nhan_hs_gia_han", "ngayTiepNhanHSGiaHan", timestamp),
-    ("url_huong_dan_su_dung", "thongTinTaiLieu.urlHuongDanSuDung", text),
-    ("url_nhan", "thongTinTaiLieu.urlNhan", text),
 ]
 COLUMN_NAMES = [c for c, _, _ in COLUMNS]
 
