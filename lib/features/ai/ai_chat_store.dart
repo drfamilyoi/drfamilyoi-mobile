@@ -101,9 +101,21 @@ class AiChatStore {
 
   /// Một lần insert hai dòng: hoặc có cả cặp hỏi–đáp, hoặc không có gì. Trả id
   /// dòng assistant (chọn theo role, không theo thứ tự trả về).
+  ///
+  /// Hai dòng phải đủ cùng một bộ khoá: insert nhiều dòng của postgrest-dart
+  /// gửi `columns` và điền NULL cho khoá dòng nào thiếu, mà `citations`,
+  /// `unverified`, `ask_pharmacist` là NOT NULL.
   Future<int> saveExchange(String sessionId, String question, AiReply reply) async {
     final rows = await _db.from('ai_chat_messages').insert([
-      {'session_id': sessionId, 'role': 'user', 'content': question},
+      {
+        'session_id': sessionId,
+        'role': 'user',
+        'content': question,
+        'risk': null,
+        'citations': [],
+        'unverified': [],
+        'ask_pharmacist': false,
+      },
       {
         'session_id': sessionId,
         'role': 'assistant',
