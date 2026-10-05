@@ -1092,7 +1092,7 @@ class _S12State extends State<S12> {
     try {
       await inviteByEmail(email);
       _email.clear();
-      toast('Đã gửi lời mời tới $email. Họ cần mở app, vào Gia đình và chấp nhận.');
+      toast('Đã gửi lời mời tới $email. Họ sẽ nhận thông báo và chấp nhận trong tab Gia đình.');
     } catch (e) {
       toast(authErrorText(e), error: true);
     } finally {

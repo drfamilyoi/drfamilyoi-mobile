@@ -64,8 +64,9 @@ Future<void> main() async {
   runApp(const DrFamilyOiApp());
 
   final launchDetails = await FlutterLocalNotificationsPlugin().getNotificationAppLaunchDetails();
-  if (launchDetails?.didNotificationLaunchApp ?? false) {
-    final payload = launchDetails?.notificationResponse?.payload ?? '';
+  final payload = launchDetails?.notificationResponse?.payload ?? '';
+  // Lời mời gia đình không mở màn báo thức; splash vào S14 như thường, lời mời chờ ở S11.
+  if ((launchDetails?.didNotificationLaunchApp ?? false) && payload != familyInvitePush) {
     var drugName = 'Thuốc đã đặt';
     if (payload.contains('__')) {
       final parts = payload.split('__');
