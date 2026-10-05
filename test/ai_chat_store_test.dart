@@ -120,7 +120,19 @@ void main() {
     expect(reqs, hasLength(1));
     final body = jsonDecode(reqs.single.body) as List;
     expect(body, hasLength(2));
-    expect(body[0], {'session_id': 's1', 'role': 'user', 'content': 'Hỏi'});
+    // postgrest-dart gửi một insert nhiều dòng kèm `columns` = hợp mọi khoá, và
+    // khoá nào dòng không có thì thành NULL — `citations`/`unverified`/
+    // `ask_pharmacist` là NOT NULL nên cả cặp từng bị từ chối (23502) ở DB thật.
+    expect((body[0] as Map).keys.toSet(), (body[1] as Map).keys.toSet());
+    expect(body[0], {
+      'session_id': 's1',
+      'role': 'user',
+      'content': 'Hỏi',
+      'risk': null,
+      'citations': [],
+      'unverified': [],
+      'ask_pharmacist': false,
+    });
     expect(body[1], {
       'session_id': 's1',
       'role': 'assistant',
