@@ -18,9 +18,6 @@ TextSpan aiRichText(String text) {
   ]);
 }
 
-// ponytail: bảng màu không có vàng; CAUTION cần khác HIGH (đỏ) nên dùng một mã riêng.
-const _amber = Color(0xFFB7791F);
-
 const _voteError = 'Chưa lưu được đánh giá. Thử lại sau.';
 
 // 28 · Trợ lý AI · chat. Tab: Trợ lý. Nối POST /ai/chat (DFOI-45).
@@ -186,7 +183,7 @@ class _S28State extends State<S28> {
     final r = t.reply!;
     final (Color? edge, String? label) = switch (r.risk) {
       'HIGH' => (T.red, 'NGUY CƠ CAO'),
-      'CAUTION' => (_amber, 'CẦN THẬN TRỌNG'),
+      'CAUTION' => (T.amber, 'CẦN THẬN TRỌNG'),
       _ => (null, null),
     };
     return _incoming(

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:drfamilyoi_mobile_pharmacist/features/ai/ai_chat_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/ai/medication_check.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show scaffoldMessengerKey;
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_safety.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -123,8 +124,8 @@ void main() {
       }
 
       expect(await fails(_json({}, 401)), AiChatApi.expired);
-      expect(await fails(_json({}, 502)), AiChatApi.busy);
-      expect(await fails(http.Response('<html>', 200)), AiChatApi.busy);
+      expect(await fails(_json({}, 502)), checkBusy);
+      expect(await fails(http.Response('<html>', 200)), checkBusy);
       var called = false;
       final none = MedicationCheckApi(
           client: MockClient((_) async {
@@ -134,6 +135,23 @@ void main() {
           accessToken: () => null);
       await expectLater(none.check('x'), throwsA(isA<AiChatException>()));
       expect(called, isFalse);
+    });
+
+    test('uncheckedProfile được đọc; thiếu thì rỗng; label ghép tên thuốc với hoạt chất', () {
+      final c = MedicationCheck.fromJson({..._conflictJson, 'uncheckedProfile': ['Gan', 'Sữa']});
+      expect(c.uncheckedProfile, ['Gan', 'Sữa']);
+      expect(MedicationCheck.fromJson(_conflictJson).uncheckedProfile, isEmpty);
+      expect(c.label('Amoxicilin'), 'Augmentin (Amoxicilin)');
+      expect(c.label('Warfarin'), 'Warfarin');
+      expect(c.label('Lạ'), 'Lạ');
+      expect(uncheckedNote(['Gan']), contains('Chưa kiểm được với: Gan'));
+    });
+
+    test('MedicationConflict.fromJson không ném khi trường sai kiểu', () {
+      final c = MedicationConflict.fromJson({'type': 'ALLERGY', 'about': 5, 'evidence': 1, 'message': []});
+      expect(c.about, isNull);
+      expect(c.evidence, '');
+      expect(c.message, '');
     });
 
     test('ô ma trận: tương tác giữa hoạt chất ánh xạ về đúng thuốc trong lịch', () {
@@ -149,6 +167,7 @@ void main() {
       GoogleFonts.config.allowRuntimeFetching = false;
       final result = <bool>[];
       await tester.pumpWidget(MaterialApp(
+        scaffoldMessengerKey: scaffoldMessengerKey,
         routes: {'s23': (_) => const S23()},
         home: _SaveButton(api, result),
       ));
@@ -170,7 +189,7 @@ void main() {
     });
 
     testWidgets('có xung đột: S23 hiện cả hai cảnh báo kèm câu chuyên luận; "Vẫn lưu" = lưu', (tester) async {
-      final api = _FakeCheck((_) async => MedicationCheck.fromJson(_conflictJson));
+      final api = _FakeCheck((_) async => MedicationCheck.fromJson({..._conflictJson, 'uncheckedProfile': ['Gan']}));
       GoogleFonts.config.allowRuntimeFetching = false;
       final result = <bool>[];
       await tester.pumpWidget(MaterialApp(routes: {'s23': (_) => const S23()}, home: _SaveButton(api, result)));
@@ -179,6 +198,8 @@ void main() {
       expect(find.text('Xung đột với tiền sử dị ứng'), findsOneWidget);
       expect(find.text('MỨC ĐỘ CAO'), findsOneWidget); // Tag viết hoa
       expect(find.text('Dị ứng Penicillin'), findsOneWidget);
+      expect(find.text('Augmentin (Amoxicilin)'), findsNWidgets(2)); // vế thuốc của cả hai xung đột
+      expect(find.textContaining('Chưa kiểm được với: Gan'), findsOneWidget);
       expect(find.text('Chuyên luận ghi: “Dùng cùng warfarin có thể làm tăng INR.”'), findsOneWidget);
       expect(find.text('Chưa đối chiếu được với dữ liệu thuốc: Xyzamol.'), findsOneWidget);
       await tester.ensureVisible(find.text('Vẫn lưu'));
@@ -196,6 +217,38 @@ void main() {
       final api = _FakeCheck((_) async => throw const AiChatException(AiChatApi.busy));
       expect(await run(tester, api), [true]);
       expect(find.byType(S23), findsNothing);
+      expect(find.text(notCheckedNote), findsOneWidget);
+    });
+
+    testWidgets('không xung đột nhưng thuốc mới chưa tra được: lưu, kèm toast', (tester) async {
+      final api = _FakeCheck((_) async => const MedicationCheck(checked: ['Augmentin'], unverified: ['Augmentin']));
+      expect(await run(tester, api), [true]);
+      expect(find.textContaining('Chưa đối chiếu được Augmentin'), findsOneWidget);
+    });
+
+    testWidgets('không xung đột nhưng hồ sơ có mục quá ngắn: lưu, kèm toast', (tester) async {
+      final api = _FakeCheck((_) async => const MedicationCheck(checked: ['Augmentin'], uncheckedProfile: ['Gan']));
+      expect(await run(tester, api), [true]);
+      expect(find.textContaining('Chưa kiểm được với: Gan'), findsOneWidget);
+    });
+
+    testWidgets('kiểm sạch thì không toast', (tester) async {
+      final api = _FakeCheck((_) async => const MedicationCheck(checked: ['Augmentin']));
+      expect(await run(tester, api), [true]);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+  });
+
+  group('S23 không có kết quả', () {
+    testWidgets('không hỏi "Vẫn lưu", dẫn sang ma trận', (tester) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      await tester.pumpWidget(const MaterialApp(home: S23()));
+      await tester.pumpAndSettle();
+      expect(find.text('Chưa có kết quả kiểm tra.'), findsOneWidget);
+      expect(find.text('Vẫn lưu'), findsNothing);
+      expect(find.text('VÌ SAO'), findsNothing);
+      expect(find.text('Xem tương tác đa thuốc'), findsOneWidget);
+      expect(find.text('Hỏi dược sĩ ngay'), findsOneWidget);
     });
   });
 
@@ -205,7 +258,7 @@ void main() {
       var fail = true;
       final api = _FakeCheck((_) async {
         if (fail) throw const AiChatException(AiChatApi.busy);
-        return MedicationCheck.fromJson(_conflictJson);
+        return MedicationCheck.fromJson({..._conflictJson, 'uncheckedProfile': ['Gan']});
       });
       await tester.pumpWidget(MaterialApp(home: S24(api: api)));
       await tester.pumpAndSettle();
@@ -216,7 +269,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(api.asked, [null, null]); // không kèm tên: chỉ các thuốc đang dùng
       expect(find.text('3 THUỐC'), findsOneWidget);
-      expect(find.text('AUG'), findsNWidgets(2)); // cột và hàng
+      expect(find.text('AUG'), findsOneWidget); // chỉ nhãn cột; hàng ghi tên đầy đủ
+      expect(find.text('Augmentin'), findsOneWidget);
+      expect(find.textContaining('Chưa kiểm được với: Gan'), findsOneWidget);
       expect(find.text('Chuyên luận ghi: “Dùng cùng warfarin có thể làm tăng INR.”'), findsOneWidget);
     });
 

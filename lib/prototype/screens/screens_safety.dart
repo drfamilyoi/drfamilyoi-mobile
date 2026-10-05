@@ -6,23 +6,20 @@ import '../../features/ai/medication_check.dart';
 import '../design.dart';
 import 'screens_ai.dart' show aiRichText;
 
-// ponytail: bảng màu không có vàng; CAUTION cần khác HIGH (đỏ) — cùng mã với S28.
-const _amber = Color(0xFFB7791F);
-
 /// Một xung đột: hai vế nối bằng mũi tên, dòng cảnh báo, rồi nguyên câu chuyên luận đã khớp.
-Widget _conflict(MedicationConflict c) {
+Widget _conflict(MedicationCheck check, MedicationConflict c) {
   final other = switch (c.type) {
-    'INTERACTION' => c.drugs.length > 1 ? c.drugs[1] : '',
-    'ALLERGY' => 'Dị ứng ${c.about ?? ''}',
+    'INTERACTION' => c.drugs.length > 1 ? check.label(c.drugs[1]) : '',
+    'ALLERGY' => c.about == null ? 'Dị ứng' : 'Dị ứng ${c.about}',
     _ => c.about ?? '',
   };
-  final tone = c.risk == 'HIGH' ? T.red : _amber;
+  final tone = c.risk == 'HIGH' ? T.red : T.amber;
   return Container(
     padding: const EdgeInsets.symmetric(vertical: 14),
     decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
-        Flexible(child: Text(c.drugs.isEmpty ? '' : c.drugs.first, style: serif(15, weight: FontWeight.w600))),
+        Flexible(child: Text(c.drugs.isEmpty ? '' : check.label(c.drugs.first), style: serif(15, weight: FontWeight.w600))),
         Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: PhosphorIcon(PhosphorIconsDuotone.arrowsLeftRight, size: 16, color: tone)),
@@ -46,9 +43,10 @@ class S23 extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final arg = ModalRoute.of(context)?.settings.arguments;
+    final hasCheck = arg is MedicationCheck;
     final check = arg is MedicationCheck ? arg : const MedicationCheck();
     final high = check.risk == 'HIGH';
-    final tone = high ? T.red : _amber;
+    final tone = high ? T.red : T.amber;
     final name = check.checked.isEmpty ? '' : check.checked.first;
     return Screen(
       masthead: Masthead(
@@ -61,7 +59,7 @@ class S23 extends StatelessWidget {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (check.conflicts.isEmpty)
+          if (!hasCheck)
             Text('Chưa có kết quả kiểm tra.', style: serif(14, color: T.n700))
           else
             Panel(
@@ -79,24 +77,36 @@ class S23 extends StatelessWidget {
                 Text(name, style: serif(16, weight: FontWeight.w600, color: high ? T.redDeeper : T.ink)),
               ]),
             ),
-          const SectionLabel('VÌ SAO'),
-          const InkRule(bottom: 0),
-          for (final c in check.conflicts) _conflict(c),
+          if (hasCheck) ...[
+            const SectionLabel('VÌ SAO'),
+            const InkRule(bottom: 0),
+            for (final c in check.conflicts) _conflict(check, c),
+          ],
           if (check.unverified.isNotEmpty) ...[
             const SizedBox(height: 10),
             Text('Chưa đối chiếu được với dữ liệu thuốc: ${check.unverified.join(', ')}.',
                 style: serif(12.5, color: T.n700, height: 1.5)),
           ],
+          if (check.uncheckedProfile.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(uncheckedNote(check.uncheckedProfile), style: serif(12.5, color: T.n700, height: 1.5)),
+          ],
           const InkRule(top: 10, bottom: 16),
-          PrimaryButton('Hỏi dược sĩ ngay', onTap: () => go(context, 's31')),
-          const SizedBox(height: 12),
-          Row(children: [
-            Expanded(child: SecondaryButton('Huỷ', onTap: () => Navigator.of(context).pop(false))),
-            const SizedBox(width: 12),
-            Expanded(
-                child: SecondaryButton('Vẫn lưu',
-                    border: T.red, text: T.red, onTap: () => Navigator.of(context).pop(true))),
-          ]),
+          if (!hasCheck) ...[
+            PrimaryButton('Xem tương tác đa thuốc', onTap: () => go(context, 's24')),
+            const SizedBox(height: 12),
+            SecondaryButton('Hỏi dược sĩ ngay', onTap: () => go(context, 's31')),
+          ] else ...[
+            PrimaryButton('Hỏi dược sĩ ngay', onTap: () => go(context, 's31')),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(child: SecondaryButton('Huỷ', onTap: () => Navigator.of(context).pop(false))),
+              const SizedBox(width: 12),
+              Expanded(
+                  child: SecondaryButton('Vẫn lưu',
+                      border: T.red, text: T.red, onTap: () => Navigator.of(context).pop(true))),
+            ]),
+          ],
           const SizedBox(height: 16),
           Text('Cảnh báo dựa trên chuyên luận trong dữ liệu thuốc của DrFamilyOi, chỉ để tham khảo — quyết định cuối cùng thuộc về bác sĩ/dược sĩ.',
               style: serif(11, color: T.n600, height: 1.45)),
@@ -150,7 +160,7 @@ class _S24State extends State<S24> {
               kicker: 'TƯƠNG TÁC · UC-46',
               title: 'Tương tác đa thuốc',
               back: true,
-              onBack: () => go(context, 's18'),
+              onBack: () => back(context),
               trailing: check == null ? null : '${names.length} THUỐC'),
           body: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -168,14 +178,19 @@ class _S24State extends State<S24> {
                     style: serif(14, color: T.n700, height: 1.5))
               else ...[
                 Row(children: [
-                  const SizedBox(width: 44),
+                  const SizedBox(width: 110),
                   for (final n in names)
                     Expanded(child: Center(child: Text(_code(n), style: serif(10, weight: FontWeight.w600, color: T.n700)))),
                 ]),
                 const SizedBox(height: 6),
                 for (var r = 0; r < names.length; r++)
                   Row(children: [
-                    SizedBox(width: 44, child: Text(_code(names[r]), style: serif(11, weight: FontWeight.w600, color: T.n700))),
+                    SizedBox(
+                        width: 110,
+                        child: Text(names[r],
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: serif(11, weight: FontWeight.w600, color: T.n700))),
                     for (var c = 0; c < names.length; c++)
                       Expanded(child: Container(height: 26, margin: const EdgeInsets.all(1.5), color: cell(r, c))),
                   ]),
@@ -198,11 +213,15 @@ class _S24State extends State<S24> {
                           style: serif(13, color: T.n800, height: 1.5)),
                     ),
                   ),
-                for (final c in check.conflicts) _conflict(c),
+                for (final c in check.conflicts) _conflict(check, c),
                 if (check.unverified.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   Text('Chưa đối chiếu được với dữ liệu thuốc: ${check.unverified.join(', ')}.',
                       style: serif(12.5, color: T.n700, height: 1.5)),
+                ],
+                if (check.uncheckedProfile.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(uncheckedNote(check.uncheckedProfile), style: serif(12.5, color: T.n700, height: 1.5)),
                 ],
               ],
               const SizedBox(height: 20),
@@ -363,7 +382,7 @@ class _S27State extends State<S27> {
                 })),
               ] else ...[
                 if (r!.risk != 'NONE') ...[
-                  Tag(r.risk == 'HIGH' ? 'Nguy cơ cao' : 'Cần thận trọng', bg: r.risk == 'HIGH' ? T.red : _amber, fg: T.ground),
+                  Tag(r.risk == 'HIGH' ? 'Nguy cơ cao' : 'Cần thận trọng', bg: r.risk == 'HIGH' ? T.red : T.amber, fg: T.ground),
                   const SizedBox(height: 10),
                 ],
                 Text.rich(aiRichText(r.reply), style: serif(14.5, color: T.n900, height: 1.6)),

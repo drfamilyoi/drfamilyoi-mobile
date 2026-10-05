@@ -34,9 +34,9 @@ class MedicationConflict {
         // Như AiReply: không hiểu thì coi là cần thận trọng.
         risk: j['risk'] == 'HIGH' ? 'HIGH' : 'CAUTION',
         drugs: [for (final d in (j['drugs'] is List ? j['drugs'] as List : const [])) '$d'],
-        about: j['about'] as String?,
-        evidence: (j['evidence'] as String?) ?? '',
-        message: (j['message'] as String?) ?? '',
+        about: j['about'] is String ? j['about'] as String : null,
+        evidence: j['evidence'] is String ? j['evidence'] as String : '',
+        message: j['message'] is String ? j['message'] as String : '',
       );
 }
 
@@ -46,6 +46,7 @@ class MedicationCheck {
   final List<String> checked; // thuốc mới trước, rồi các thuốc đang dùng
   final List<String> unverified; // không tra được — chưa kiểm gì cho những thuốc này
   final Map<String, List<String>> ingredients; // tên đã kiểm → hoạt chất tra được
+  final List<String> uncheckedProfile; // dị ứng/bệnh nền quá ngắn để khớp an toàn — chưa kiểm gì
 
   const MedicationCheck({
     this.risk = 'NONE',
@@ -53,6 +54,7 @@ class MedicationCheck {
     this.checked = const [],
     this.unverified = const [],
     this.ingredients = const {},
+    this.uncheckedProfile = const [],
   });
 
   factory MedicationCheck.fromJson(Map<String, dynamic> j) {
@@ -72,7 +74,18 @@ class MedicationCheck {
         if (raw is Map)
           for (final e in raw.entries) '${e.key}': [for (final i in list(e.value)) '$i'],
       },
+      uncheckedProfile: [for (final u in list(j['uncheckedProfile'])) '$u'],
     );
+  }
+
+  /// Tên thuốc trong lịch kèm hoạt chất: "Augmentin 625mg (Amoxicilin)". Không
+  /// tìm thấy, hoặc tên chính là hoạt chất, thì chỉ trả hoạt chất.
+  String label(String ingredient) {
+    for (final name in checked) {
+      if (!(ingredients[name] ?? const []).contains(ingredient)) continue;
+      return name.toLowerCase() == ingredient.toLowerCase() ? ingredient : '$name ($ingredient)';
+    }
+    return ingredient;
   }
 
   /// Hai tên trong [checked] có tương tác với nhau không — S24 tô ô ma trận.
@@ -118,7 +131,7 @@ class MedicationCheckApi {
           )
           .timeout(timeout);
       if (res.statusCode == 401) throw const AiChatException(AiChatApi.expired);
-      if (res.statusCode != 200) throw const AiChatException(AiChatApi.busy);
+      if (res.statusCode != 200) throw const AiChatException(checkBusy);
       // bodyBytes chứ không phải body: không có charset thì `http` đọc latin1.
       final decoded = jsonDecode(utf8.decode(res.bodyBytes));
       if (decoded is! Map<String, dynamic>) throw const FormatException();
@@ -126,10 +139,17 @@ class MedicationCheckApi {
     } on AiChatException {
       rethrow;
     } catch (_) {
-      throw const AiChatException(AiChatApi.busy);
+      throw const AiChatException(checkBusy);
     }
   }
 }
+
+/// Lỗi của endpoint này, không phải của trợ lý chat.
+const checkBusy = 'Chưa kiểm tra được lúc này. Vui lòng thử lại.';
+
+/// Dòng báo các mục hồ sơ BE bỏ qua vì quá ngắn — S19 (toast), S23, S24 dùng chung.
+String uncheckedNote(List<String> entries) =>
+    'Chưa kiểm được với: ${entries.join(', ')} — hãy ghi rõ hơn trong hồ sơ (ví dụ "Bệnh gan", "Sữa bò").';
 
 const notCheckedNote =
     'Chưa kiểm tra được dị ứng và tương tác. Thuốc vẫn được lưu — mở "Tương tác đa thuốc" để kiểm lại sau.';
@@ -137,7 +157,11 @@ const notCheckedNote =
 /// S19 gọi ngay trước khi lưu; true = lưu tiếp. Có xung đột thì mở S23 cho người
 /// dùng chọn (DFOI-42 AC2, DFOI-60 AC2), không có thì lưu luôn (AC3). Máy chủ
 /// bận thì vẫn cho lưu — một lịch nhắc không phải là uống thuốc — nhưng nói rõ là
-/// chưa kiểm được.
+/// chưa kiểm được. Không xung đột mà thuốc mới chưa tra được, hoặc hồ sơ có mục
+/// quá ngắn, cũng lưu nhưng báo bằng toast.
+///
+/// Người gọi (S19) phải hiện tiến trình và khoá nút Lưu trong lúc hàm chạy: Render
+/// ngủ dậy có thể mất ~30–45 s.
 Future<bool> checkBeforeSaving(BuildContext context, String name, {MedicationCheckApi? api}) async {
   final MedicationCheck check;
   try {
@@ -146,7 +170,15 @@ Future<bool> checkBeforeSaving(BuildContext context, String name, {MedicationChe
     toast(notCheckedNote, error: true);
     return true;
   }
-  if (check.conflicts.isEmpty) return true;
+  if (check.conflicts.isEmpty) {
+    final notes = [
+      if (check.unverified.contains(name))
+        'Chưa đối chiếu được $name với dữ liệu thuốc — chưa kiểm dị ứng và tương tác cho thuốc này.',
+      if (check.uncheckedProfile.isNotEmpty) uncheckedNote(check.uncheckedProfile),
+    ];
+    if (notes.isNotEmpty) toast(notes.join(' '), error: true);
+    return true;
+  }
   if (!context.mounted) return false;
   final save = await Navigator.of(context).pushNamed('s23', arguments: check);
   return save == true;
