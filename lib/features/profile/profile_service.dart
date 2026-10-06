@@ -29,7 +29,9 @@ bool get profileLive => supabaseReady && isSignedIn;
 Future<(UsersModel, HealthProfilesModel?)> loadProfile() async {
   final row = await _db
       .from('users')
-      .select('*, health_profiles(*)')
+      // Not `*`: 051 hides users.fcm_token, and `*` asks for it.
+      .select('id, email, full_name, role, avatar_url, created_at, updated_at, phone, address, '
+          'deleted_at, rating_avg, rating_count, health_profiles(*)')
       .eq('id', _uid)
       .single();
   final health = (row['health_profiles'] as List?) ?? const [];
