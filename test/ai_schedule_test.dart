@@ -72,6 +72,7 @@ void main() {
     expect(find.byKey(const Key('s28-schedule')), findsNothing);
 
     await tester.enterText(find.byType(TextField), 'Nhắc mình uống Metformin 8h sáng và tối');
+    await tester.pump(); // có chữ thì nút mic mới đổi thành nút gửi
     await tester.tap(find.byKey(const Key('s28-send')));
     await tester.pumpAndSettle();
     expect(find.text('Lịch mới: Metformin · 08:00, 20:00 · 1 viên · 30 ngày · Sau ăn'), findsOneWidget);
