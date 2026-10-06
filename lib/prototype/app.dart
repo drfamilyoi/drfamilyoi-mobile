@@ -35,7 +35,6 @@ final Map<String, WidgetBuilder> kRoutes = {
   's14': (_) => const TabShell(0),
   's15': (_) => const S15(),
   's16': (_) => const S16(),
-  's17': (_) => const S17(),
   's18': (_) => const TabShell(1),
   's19': (_) => const S19(),
   's21': (_) => const S21(),
