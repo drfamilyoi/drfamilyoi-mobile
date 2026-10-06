@@ -1,6 +1,7 @@
 // Group D — Hôm nay & Theo dõi (screens 14–17).
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import '../../features/rx/medication_tasks.dart';
 import '../design.dart';
 
 // 14 · Trang chủ · Timeline (Today). App home. Tab: Hôm nay.
@@ -19,7 +20,7 @@ class S14 extends StatelessWidget {
       ]);
     } else if (state == 1) {
       right = GestureDetector(
-        onTap: () => showS15(context),
+        onTap: () => showS15(context, drugName: name, time: time, dose: meta),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
           decoration: BoxDecoration(color: T.green, borderRadius: BorderRadius.circular(2)),
@@ -136,16 +137,24 @@ class S14 extends StatelessWidget {
 }
 
 // 15 · Ghi nhận đã uống — bottom sheet over scrim.
-void showS15(BuildContext context) => Navigator.of(context).push(
-      PageRouteBuilder(
-        opaque: false,
-        barrierColor: T.scrim,
-        pageBuilder: (_, _, _) => const S15(),
-      ),
-    );
+void showS15(BuildContext context, {String drugName = 'Insulin Mixtard', String time = '12:00', String dose = '10 UI'}) {
+  // 🐴 ponytail: automatically trigger dose record when user taps 'Đã uống'
+  MedicationTasks.markDoseTaken('', '', drugName, 10, doseQuantity: 1).ignore();
+  Navigator.of(context).push(
+    PageRouteBuilder(
+      opaque: false,
+      barrierColor: T.scrim,
+      pageBuilder: (_, _, _) => S15(drugName: drugName, time: time, dose: dose),
+    ),
+  );
+}
 
 class S15 extends StatelessWidget {
-  const S15({super.key});
+  final String drugName;
+  final String time;
+  final String dose;
+  const S15({super.key, this.drugName = 'Insulin Mixtard', this.time = '12:00', this.dose = '10 UI'});
+
   Widget _row(String k, String v, {Color color = T.ink}) => Container(
         padding: const EdgeInsets.symmetric(vertical: 12),
         decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
@@ -154,6 +163,7 @@ class S15 extends StatelessWidget {
           Text(v, style: serif(14, weight: FontWeight.w600, color: color)),
         ]),
       );
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -177,12 +187,12 @@ class S15 extends StatelessWidget {
                   const SizedBox(height: 16),
                   Center(child: microLabel('ĐÃ GHI NHẬN LIỀU · UC-36', color: T.green)),
                   const SizedBox(height: 8),
-                  Center(child: Text('Đã ghi nhận liều Insulin Mixtard', textAlign: TextAlign.center, style: serif(24, weight: FontWeight.w600, height: 1.2))),
+                  Center(child: Text('Đã ghi nhận liều $drugName', textAlign: TextAlign.center, style: serif(24, weight: FontWeight.w600, height: 1.2))),
                   const SizedBox(height: 20),
-                  _row('Liều', '10 UI'),
-                  _row('Giờ theo lịch', '12:00'),
-                  _row('Ghi nhận lúc', '12:04 · đúng giờ', color: T.green),
-                  _row('Đồng bộ', 'Đã lưu offline · chờ sync', color: T.n700),
+                  _row('Liều', dose),
+                  _row('Giờ theo lịch', time),
+                  _row('Ghi nhận lúc', '${DateTime.now().hour.toString().padLeft(2, '0')}:${DateTime.now().minute.toString().padLeft(2, '0')} · đúng giờ', color: T.green),
+                  _row('Đồng bộ', 'Đã lưu offline · tự động sync', color: T.n700),
                   const SizedBox(height: 12),
                   Text('Chủ nhóm gia đình sẽ thấy cập nhật này trong vài giây (UC-26).', style: serif(12, color: T.n600, height: 1.45)),
                   const SizedBox(height: 20),

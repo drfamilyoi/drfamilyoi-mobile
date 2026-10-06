@@ -8,6 +8,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/ai/ai_chat_api.dart';
 import '../../features/ai/ai_chat_controller.dart';
 import '../../features/ai/voice_input.dart';
+import '../../features/rx/medication_tasks.dart';
 import '../design.dart';
 
 /// `**đậm**` và gạch đầu dòng `- ` / `* ` của Gemini thành TextSpan. Không phải
@@ -793,11 +794,50 @@ Map<String, dynamic> s19Args(Map<String, dynamic> s) => {
     };
 
 // 30 · AI tạo lịch nhắc (Agent CRUD, DFOI-46). Mở từ thẻ UC-41 ở S28 với
-// {schedule, said, trace}. Màn này không lưu gì: lịch mới mở S19 điền sẵn và người
-// dùng bấm lưu ở đó; sửa và xoá làm trong danh sách thuốc (S18). Câu "app sẽ kiểm dị
-// ứng" chỉ thêm lại khi S19 thật gọi checkBeforeSaving (sau khi nhánh dfoi-41 vào dev).
+// {schedule, said, trace}. Tạo và sửa không lưu ở đây: mở S19 điền sẵn (sửa thì trộn
+// vào lịch đang có, giữ tên của lịch) và người dùng bấm lưu ở đó — S19 kiểm dị ứng /
+// tương tác trước khi lưu. Xoá hỏi lại rồi gọi MedicationTasks như S19.
 class S30 extends StatelessWidget {
-  const S30({super.key});
+  /// Chỉ test truyền vào; app dùng MedicationTasks.
+  final Future<List<Map<String, dynamic>>> Function()? fetchPlans;
+  final Future<void> Function(String planId)? deletePlan;
+  const S30({super.key, this.fetchPlans, this.deletePlan});
+
+  Future<void> _openUpdate(BuildContext context, Map<String, dynamic> s) async {
+    Map<String, dynamic>? plan;
+    try {
+      final plans = await (fetchPlans ?? MedicationTasks.fetchMedications)();
+      plan = plans.where((p) => p['id'] == s['id']).firstOrNull;
+    } catch (_) {
+      return toast('Không tải được lịch thuốc. Thử lại sau.', error: true);
+    }
+    if (!context.mounted) return;
+    if (plan == null) return toast('Không tìm thấy lịch này nữa. Mở danh sách thuốc để kiểm tra.', error: true);
+    // Tên trợ lý nghe được có thể khác chữ đã lưu ("metformin"): giữ tên của lịch.
+    go(context, 's19', {...plan, ...s19Args(s), 'name': plan['name']});
+  }
+
+  Future<void> _delete(BuildContext context, Map<String, dynamic> s) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Xoá lịch ${s['name'] ?? ''}?'),
+        content: const Text('Lịch và chuông nhắc của thuốc này sẽ bị gỡ.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Huỷ')),
+          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Xoá')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await (deletePlan ?? MedicationTasks.deleteMedication)('${s['id']}');
+    } catch (_) {
+      return toast('Chưa xoá được lịch. Thử lại sau.', error: true);
+    }
+    toast('Đã xoá lịch ${s['name'] ?? ''}.');
+    if (context.mounted) go(context, 's18');
+  }
   @override
   Widget build(BuildContext context) {
     final arg = ModalRoute.of(context)?.settings.arguments;
@@ -859,9 +899,11 @@ class S30 extends StatelessWidget {
                   bg: T.greenTint,
                   border: T.green,
                   child: Text(
-                      op == 'create'
-                          ? 'Lịch chưa được lưu. Mở form để kiểm tra, sửa nếu cần rồi bấm lưu.'
-                          : 'Lịch chưa thay đổi. Mở danh sách thuốc, chọn lịch ${s['name'] ?? ''} để ${op == 'delete' ? 'xoá' : 'sửa'}.',
+                      switch (op) {
+                        'delete' => 'Lịch chưa bị xoá. Bấm "Xoá lịch này" để gỡ lịch và chuông nhắc.',
+                        'update' => 'Lịch chưa thay đổi. Mở form để xem phần trợ lý đã sửa rồi bấm lưu — app sẽ kiểm dị ứng và tương tác trước khi lưu.',
+                        _ => 'Lịch chưa được lưu. Mở form để kiểm tra, sửa nếu cần rồi bấm lưu — app sẽ kiểm dị ứng và tương tác trước khi lưu.',
+                      },
                       style: serif(13, color: T.n800, height: 1.5)),
                 ),
                 if (trace.isNotEmpty) ...[
@@ -872,10 +914,11 @@ class S30 extends StatelessWidget {
                         child: Text(log, style: serif(10.5, color: T.n700, height: 1.5))),
                 ],
                 const SizedBox(height: 20),
-                if (op == 'create')
-                  PrimaryButton('Mở form để lưu', onTap: () => go(context, 's19', s19Args(s)))
+                if (op == 'delete')
+                  PrimaryButton('Xoá lịch này', color: T.red, onTap: () => _delete(context, s))
                 else
-                  PrimaryButton('Mở danh sách thuốc', onTap: () => go(context, 's18')),
+                  PrimaryButton('Mở form để lưu',
+                      onTap: () => op == 'update' ? _openUpdate(context, s) : go(context, 's19', s19Args(s))),
                 const SizedBox(height: 6),
                 GhostButton('Bỏ qua', onTap: () => back(context)),
               ],
