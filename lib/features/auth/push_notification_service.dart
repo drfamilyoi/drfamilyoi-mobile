@@ -32,12 +32,47 @@ Future<void> initNotificationChannel() async {
     notificationChannelId,
     notificationChannelName,
     description: notificationChannelDesc,
-    importance: Importance.high,
+    importance: Importance.max,
+    playSound: true,
+    sound: RawResourceAndroidNotificationSound(notificationRingtoneName),
   );
   await _localNotifications
       .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin>()
       ?.createNotificationChannel(channel);
+
+  try {
+    await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
+      alert: true,
+      badge: true,
+      sound: true,
+    );
+    FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+      final title = message.notification?.title ?? message.data['title'] ?? 'Nhắc uống thuốc';
+      final body = message.notification?.body ?? message.data['body'] ?? '';
+      _localNotifications.show(
+        message.hashCode,
+        title,
+        body,
+        const NotificationDetails(
+          android: AndroidNotificationDetails(
+            notificationChannelId,
+            notificationChannelName,
+            channelDescription: notificationChannelDesc,
+            importance: Importance.max,
+            priority: Priority.high,
+            sound: RawResourceAndroidNotificationSound(notificationRingtoneName),
+            playSound: true,
+            icon: '@mipmap/ic_launcher',
+          ),
+          iOS: DarwinNotificationDetails(
+            presentAlert: true,
+            presentSound: true,
+          ),
+        ),
+      );
+    });
+  } catch (_) {}
 }
 
 /// Requests notification permission, reads this device's FCM token, and

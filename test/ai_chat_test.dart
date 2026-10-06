@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:drfamilyoi_mobile_pharmacist/features/ai/ai_chat_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/ai/ai_chat_controller.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/ai/voice_input.dart';
 import 'package:drfamilyoi_mobile_pharmacist/mode_switch.dart' show onSignedOut;
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_ai.dart';
 import 'package:flutter/material.dart';
@@ -38,6 +40,38 @@ class _FakeApi extends AiChatApi {
 }
 
 Future<AiReply> _ok(List<AiTurn> _) async => const AiReply(reply: 'trả lời');
+
+/// Micro giả: test tự "nói" qua [say]; [stops] đếm số lần bị dừng.
+class _FakeVoice extends VoiceInput {
+  _FakeVoice({this.available = true});
+  final bool available;
+  void Function(String words)? _words;
+  void Function()? _done;
+  void Function(double level)? _level;
+  var stops = 0;
+
+  void say(String words) => _words!(words);
+  void loud(double level) => _level!(level);
+
+  @override
+  Future<bool> start({
+    required void Function(String words) onWords,
+    required void Function() onDone,
+    void Function(double level)? onLevel,
+  }) async {
+    if (!available) return false;
+    _words = onWords;
+    _done = onDone;
+    _level = onLevel;
+    return true;
+  }
+
+  @override
+  Future<void> stop() async {
+    stops++;
+    _done?.call();
+  }
+}
 
 void main() {
   // onSignedOut() đụng rootNavigatorKey, cần binding kể cả trong test thường.
@@ -224,6 +258,41 @@ void main() {
       expect(spans.first.style?.fontWeight, isNull);
     });
 
+    test('aiRichText reveal: cắt theo chữ hiển thị, không lộ **', () {
+      String shown(double r) =>
+          aiRichText('ab **cd** ef', reveal: r).children!.cast<TextSpan>().map((s) => s.text).join();
+      // 8 ký tự hiển thị: 'ab cd ef'.
+      expect(shown(0), '');
+      expect(shown(0.5), 'ab c');
+      expect(shown(1), 'ab cd ef');
+      final half = aiRichText('ab **cd** ef', reveal: 0.5).children!.cast<TextSpan>();
+      expect(half.last.style?.fontWeight, FontWeight.w600);
+    });
+
+    testWidgets('câu trả lời mới hiện dần, xong mới có nút đánh giá; chạm thì hiện hết', (tester) async {
+      const answer = 'Amoxicilin là kháng sinh nhóm penicilin, uống sau ăn.';
+      final chat = AiChatController(
+        api: _FakeApi((_) async => const AiReply(reply: answer, risk: 'LOW')),
+      );
+      GoogleFonts.config.allowRuntimeFetching = false;
+      await tester.pumpWidget(MaterialApp(home: S28(chat: chat)));
+      await tester.enterText(find.byType(TextField), 'Amoxicilin?');
+      await tester.pump(); // có chữ thì nút gửi mới hiện
+      await tester.tap(find.byKey(const Key('s28-send')));
+      await tester.pump(); // gửi
+      await tester.pump(); // trả lời về
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text(answer), findsNothing, reason: 'chưa hiện hết');
+      expect(find.text('Câu trả lời có hữu ích?'), findsNothing);
+
+      await tester.tap(find.textContaining('Amox').last); // đầu câu trả lời đang hiện
+      await tester.pump();
+      expect(find.text(answer), findsOneWidget);
+      expect(find.text('Câu trả lời có hữu ích?'), findsOneWidget);
+      expect(chat.isTyping(chat.turns.last), isFalse);
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('câu trả lời HIGH: nhãn đỏ, nguồn, chip dược sĩ; lỗi có nút thử lại',
         (tester) async {
       GoogleFonts.config.allowRuntimeFetching = false;
@@ -242,20 +311,194 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: S28(chat: chat)));
 
       await tester.enterText(find.byType(TextField), 'Amoxicillin?');
+      await tester.pump(); // có chữ thì nút gửi mới hiện
       await tester.tap(find.byKey(const Key('s28-send')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Amoxicillin?'), findsOneWidget);
+      expect(find.descendant(of: find.byType(ListView), matching: find.text('Amoxicillin?')), findsOneWidget);
+      // Câu hỏi đầu thành tên phiên ở header.
+      expect(tester.widget<Text>(find.byKey(const Key('s28-title'))).data, 'Amoxicillin?');
       expect(find.text('NGUY CƠ CAO'), findsOneWidget);
       expect(find.text('NGUỒN · Chuyên luận Amoxicilin'), findsOneWidget);
       expect(find.text('Gặp dược sĩ'), findsOneWidget);
 
       fail = true;
       await tester.enterText(find.byType(TextField), 'lần hai');
+      await tester.pump();
       await tester.tap(find.byKey(const Key('s28-send')));
       await tester.pumpAndSettle();
       expect(find.text(AiChatApi.tooMany), findsOneWidget);
       expect(find.text('Thử lại'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('S28 giọng nói', () {
+    testWidgets('chữ nói đổ vào ô nhập sau chữ đã gõ; bấm lại mic thì dừng; gửi như gõ tay',
+        (tester) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      final api = _FakeApi(_ok);
+      final voice = _FakeVoice();
+      await tester.pumpWidget(MaterialApp(home: S28(chat: AiChatController(api: api), voice: voice)));
+
+      await tester.enterText(find.byType(TextField), 'Cho hỏi');
+      await tester.tap(find.byKey(const Key('s28-mic')));
+      await tester.pump();
+      expect(find.text('Đang nghe… nói xong bấm sóng âm để dừng.'), findsOneWidget);
+
+      voice.say('Amoxicillin');
+      await tester.pump();
+      voice.say('Amoxicillin có dùng được không');
+      await tester.pump();
+      expect(find.text('Cho hỏi Amoxicillin có dùng được không'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('s28-mic')));
+      await tester.pump();
+      expect(voice.stops, 1);
+      expect(find.text('Đang nghe… nói xong bấm sóng âm để dừng.'), findsNothing);
+      expect(api.sent, isEmpty, reason: 'giọng nói không tự gửi');
+
+      await tester.tap(find.byKey(const Key('s28-send')));
+      await tester.pumpAndSettle();
+      expect(api.sent.single.single.text, 'Cho hỏi Amoxicillin có dùng được không');
+    });
+
+    testWidgets('một nút đổi vai: ô trống là mic, đang nghe là sóng âm, có chữ là gửi', (tester) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      final voice = _FakeVoice();
+      await tester.pumpWidget(MaterialApp(home: S28(chat: AiChatController(api: _FakeApi(_ok)), voice: voice)));
+      final mic = find.byKey(const Key('s28-mic'));
+      final send = find.byKey(const Key('s28-send'));
+      final wave = find.byKey(const Key('s28-mic-wave'));
+
+      expect(mic, findsOneWidget);
+      expect(send, findsNothing);
+
+      await tester.tap(mic);
+      await tester.pump();
+      voice.say('Paracetamol');
+      await tester.pump();
+      expect(wave, findsOneWidget);
+      expect(send, findsNothing, reason: 'đang nghe thì chỉ có nút dừng');
+
+      await tester.tap(mic);
+      await tester.pump();
+      expect(wave, findsNothing);
+      expect(send, findsOneWidget);
+      expect(mic, findsOneWidget, reason: 'mic nhỏ trong ô để nói lại');
+
+      await tester.enterText(find.byType(TextField), '  ');
+      await tester.pump();
+      expect(send, findsNothing);
+      expect(mic, findsOneWidget);
+    });
+
+    testWidgets('gửi bằng phím Enter lúc đang nghe thì dừng mic rồi gửi', (tester) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      final api = _FakeApi(_ok);
+      final voice = _FakeVoice();
+      await tester.pumpWidget(MaterialApp(home: S28(chat: AiChatController(api: api), voice: voice)));
+
+      await tester.showKeyboard(find.byType(TextField));
+      await tester.tap(find.byKey(const Key('s28-mic')));
+      await tester.pump();
+      voice.say('Paracetamol uống mấy viên');
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await tester.pumpAndSettle();
+
+      expect(voice.stops, 1);
+      expect(api.sent.single.single.text, 'Paracetamol uống mấy viên');
+      expect(find.text('Đang nghe… nói xong bấm sóng âm để dừng.'), findsNothing);
+    });
+
+    testWidgets('nói lại khi chưa gửi thì thay lượt nói cũ, giữ chữ đã gõ', (tester) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      final voice = _FakeVoice();
+      await tester.pumpWidget(MaterialApp(home: S28(chat: AiChatController(api: _FakeApi(_ok)), voice: voice)));
+      final mic = find.byKey(const Key('s28-mic'));
+      String text() => tester.widget<TextField>(find.byType(TextField)).controller!.text;
+
+      await tester.enterText(find.byType(TextField), 'Cho hỏi');
+      await tester.tap(mic);
+      await tester.pump();
+      voice.say('Amoxicilin');
+      await tester.tap(mic);
+      await tester.pump();
+      expect(text(), 'Cho hỏi Amoxicilin');
+
+      await tester.tap(mic);
+      await tester.pump();
+      expect(text(), 'Cho hỏi', reason: 'bấm mic là xoá lượt nói cũ ngay');
+      voice.say('Paracetamol');
+      await tester.tap(mic);
+      await tester.pump();
+      expect(text(), 'Cho hỏi Paracetamol');
+
+      // Sửa tay sau khi nói thì lượt nói tiếp nối vào, không xoá chữ vừa sửa.
+      await tester.enterText(find.byType(TextField), 'Cho hỏi Paracetamol 500mg');
+      await tester.tap(mic);
+      await tester.pump();
+      voice.say('uống mấy viên');
+      await tester.pump();
+      expect(text(), 'Cho hỏi Paracetamol 500mg uống mấy viên');
+    });
+
+    testWidgets('đang nghe thì nút mic hiện sóng âm, vạch cao theo độ to giọng', (tester) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      final voice = _FakeVoice();
+      await tester.pumpWidget(MaterialApp(home: S28(chat: AiChatController(api: _FakeApi(_ok)), voice: voice)));
+      final wave = find.byKey(const Key('s28-mic-wave'));
+      double tallest() => tester
+          .widgetList<AnimatedContainer>(find.descendant(of: wave, matching: find.byType(AnimatedContainer)))
+          .map((c) => c.constraints!.maxHeight)
+          .reduce(math.max);
+
+      expect(wave, findsNothing);
+      await tester.tap(find.byKey(const Key('s28-mic')));
+      await tester.pump();
+      expect(wave, findsOneWidget);
+      final quiet = tallest();
+
+      voice.loud(1);
+      await tester.pump();
+      expect(tallest(), greaterThan(quiet + 8));
+
+      await tester.tap(find.byKey(const Key('s28-mic')));
+      await tester.pumpAndSettle();
+      expect(wave, findsNothing);
+    });
+
+    testWidgets('kết quả cuối đến sau khi gửi thì ô nhập vẫn trống', (tester) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      final voice = _FakeVoice();
+      await tester.pumpWidget(MaterialApp(home: S28(chat: AiChatController(api: _FakeApi(_ok)), voice: voice)));
+
+      await tester.tap(find.byKey(const Key('s28-mic')));
+      await tester.pump();
+      voice.say('Paracetamol uống');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('s28-mic')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('s28-send')));
+      // Kết quả cuối của SpeechToText có thể về muộn, sau khi đã gửi.
+      voice.say('Paracetamol uống mấy viên');
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
+    });
+
+    testWidgets('không có micro / bị từ chối quyền thì báo lỗi, không kẹt ở trạng thái nghe',
+        (tester) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      await tester.pumpWidget(MaterialApp(
+          home: S28(chat: AiChatController(api: _FakeApi(_ok)), voice: _FakeVoice(available: false))));
+
+      await tester.tap(find.byKey(const Key('s28-mic')));
+      await tester.pump();
+
+      expect(find.textContaining('Không dùng được micro'), findsOneWidget);
+      expect(find.text('Đang nghe… nói xong bấm sóng âm để dừng.'), findsNothing);
       expect(tester.takeException(), isNull);
     });
   });

@@ -220,12 +220,9 @@ class VitalsTrackingController extends ChangeNotifier {
   }
 
   String _message(Object exception) {
-    final text = exception.toString().replaceFirst(
-      RegExp(r'^(Auth|State|Postgrest|Argument)Exception: '),
-      '',
-    );
-    return text.isEmpty
-        ? 'Không thể tải chỉ số sức khỏe. Vui lòng thử lại.'
-        : text;
+    if (exception is VitalReadingRepositoryException) {
+      return exception.userMessage;
+    }
+    return vitalUnknownErrorMessage;
   }
 }

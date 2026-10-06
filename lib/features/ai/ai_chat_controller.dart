@@ -1,26 +1,64 @@
 // Hội thoại của S28. Nằm ngoài widget vì TabShell là PageView (trang cách 2
 // tab bị huỷ) và go('s28') dựng TabShell mới.
 //
-// ponytail: chỉ trong bộ nhớ, mở lại app là trống. UC-44 (lịch sử) nạp/ghi ở
-// đây, cần bảng mới — xem spec 2026-09-30-s28-ai-chat-design.md.
+// Lịch sử lưu trên Supabase qua AiChatStore (migrations/033, DFOI-222): nạp
+// phiên mới nhất lúc mở app, mỗi cặp hỏi–đáp thành công được ghi nối đuôi.
 import 'package:flutter/foundation.dart';
 
 import 'ai_chat_api.dart';
+import 'ai_chat_store.dart';
 
 class AiChatController extends ChangeNotifier {
   /// Giới hạn của BE (`ChatMessage.MAX_MESSAGES`).
   static const maxTurns = 20;
 
-  AiChatController({AiChatApi? api}) : _api = api ?? AiChatApi();
+  AiChatController({AiChatApi? api, AiChatStore? store})
+      : _api = api ?? AiChatApi(),
+        _store = store ?? AiChatStore();
 
   final AiChatApi _api;
+  final AiChatStore _store;
   final List<AiTurn> _turns = [];
   bool _sending = false;
+  _Conv _conv = _Conv();
+  int _sessionCount = 0;
+  bool _loaded = false;
+  int _created = 0; // số phiên tạo từ app này, để [load] không đếm hụt
 
-  /// Tăng mỗi lần [clear]; câu trả lời về sau đó thuộc phiên cũ và bị bỏ.
+  /// Tăng mỗi lần [clear]/[newSession]; câu trả lời, lần nạp và lần ghi về sau
+  /// đó thuộc phiên cũ và bị bỏ.
   int _generation = 0;
 
+  /// Chỉ [clear] tăng: lần ghi đang chờ của tài khoản cũ không bao giờ được ghi.
+  int _account = 0;
+
+  /// Mọi lần ghi xếp một hàng: hai lượt gửi sát nhau không tạo hai phiên.
+  Future<void> _saving = Future.value();
+
+  @visibleForTesting
+  Future<void> get saving => _saving;
+
+  /// Phiên đang mở; null = hội thoại mới, chưa ghi.
+  String? get sessionId => _conv.id;
+
+  /// Tên phiên đang mở (header S28); null = hội thoại mới, chưa có câu hỏi nào.
+  String? get sessionTitle => _conv.title;
+
+  /// Số phiên đã lưu (cho dòng ở S28).
+  int get sessionCount => _sessionCount;
+
   List<AiTurn> get turns => List.unmodifiable(_turns);
+
+  /// Câu trả lời vừa về, S28 còn đang hiện dần. Phiên nạp từ DB thì không gõ.
+  /// So theo [AiReply] vì withId/withFeedback thay AiTurn nhưng giữ reply.
+  AiReply? _typing;
+  bool isTyping(AiTurn t) => t.reply != null && identical(t.reply, _typing);
+
+  /// S28 gọi khi đã hiện hết (hoặc rời màn giữa chừng). Không notify: có thể
+  /// chạy trong dispose.
+  void typed(AiReply r) {
+    if (identical(r, _typing)) _typing = null;
+  }
   bool get sending => _sending;
 
   /// Chỉ lượt cuối, và chỉ khi nó là lượt user gửi hỏng.
@@ -30,6 +68,8 @@ class AiChatController extends ChangeNotifier {
     final q = text.trim();
     if (q.isEmpty || _sending) return;
     _turns.add(AiTurn.user(q));
+    // Phiên mới lấy câu hỏi đầu làm tên, như createSession.
+    _conv.title ??= q.length > 200 ? q.substring(0, 200) : q;
     await _ask();
   }
 
@@ -39,12 +79,159 @@ class AiChatController extends ChangeNotifier {
     await _ask();
   }
 
+  /// Chỉ chạy lần đầu sau khi dựng/[clear]: khôi phục phiên mới nhất. Lỗi nuốt
+  /// — chat vẫn dùng được. Đã có lượt (người dùng gõ trước khi nạp xong) thì
+  /// không đè, chỉ cập nhật số phiên.
+  Future<void> load() async {
+    if (_loaded) return;
+    _loaded = true;
+    final gen = _generation;
+    final created0 = _created;
+    try {
+      final all = await _store.list();
+      if (gen != _generation) return;
+      _sessionCount = all.length + (_created - created0);
+      if (all.isNotEmpty && _turns.isEmpty && _conv.id == null) {
+        final id = all.first.id;
+        final msgs = await _store.messages(id);
+        if (gen != _generation) return;
+        if (_turns.isEmpty && _conv.id == null) {
+          _turns.addAll(msgs);
+          _conv
+            ..id = id
+            ..title = all.first.title;
+        }
+      }
+      notifyListeners();
+    } catch (e) {
+      debugPrint('AiChatController.load: $e');
+    }
+  }
+
+  /// Cho S50. Lỗi giao cho màn hiển thị.
+  Future<List<AiChatSession>> sessions() async {
+    final all = await _store.list();
+    _sessionCount = all.length;
+    notifyListeners();
+    return all;
+  }
+
+  /// Mở phiên [id]. False (không đổi gì) khi đang gửi hoặc nạp lỗi.
+  Future<bool> open(String id, {String? title}) async {
+    if (_sending) return false;
+    final gen = _generation;
+    try {
+      final msgs = await _store.messages(id);
+      if (gen != _generation || _sending) return false;
+      _turns
+        ..clear()
+        ..addAll(msgs);
+      _conv = _Conv()
+        ..id = id
+        ..title = title;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      debugPrint('AiChatController.open: $e');
+      return false;
+    }
+  }
+
+  /// Hội thoại mới (AC3). Đang gửi thì bỏ qua.
+  void newSession() {
+    if (_sending) return;
+    _turns.clear();
+    _conv = _Conv(); // lần ghi đang chờ vẫn vào phiên của nó
+    _generation++;
+    notifyListeners();
+  }
+
+  /// Xoá một phiên; nếu là phiên đang mở thì thành hội thoại mới. Đang gửi thì
+  /// giữ nguyên lượt đang hiển thị (lần ghi sau vào phiên đã xoá sẽ lỗi, nuốt).
+  /// Lỗi giao cho S50.
+  Future<void> deleteSession(String id) async {
+    await _store.delete(id);
+    if (_sessionCount > 0) _sessionCount--;
+    if (id == _conv.id) {
+      newSession();
+    } else {
+      notifyListeners();
+    }
+  }
+
+  Future<void> deleteAll() async {
+    await _store.deleteAll();
+    _sessionCount = 0;
+    newSession();
+    notifyListeners();
+  }
+
   /// Đăng xuất gọi — hội thoại không được sống sang tài khoản khác.
   void clear() {
     _turns.clear();
+    _conv = _Conv();
+    _account++;
+    _sessionCount = 0;
+    _loaded = false;
     _sending = false;
     _generation++;
     notifyListeners();
+  }
+
+  /// 👍/👎 (DFOI-223). Bấm lại cùng nút thì bỏ phiếu. Lỗi: khôi phục rồi ném
+  /// lại cho màn báo.
+  Future<void> vote(AiTurn turn, String vote) {
+    final cur = _byId(turn.id);
+    if (cur == null || _voting.contains(cur.id)) return Future.value();
+    return _setFeedback(cur, cur.feedback?.vote == vote ? null : AiFeedback(vote));
+  }
+
+  /// Lý do (và ghi chú) cho phiếu 👎.
+  Future<void> setReason(AiTurn turn, String reason, {String? note}) {
+    final cur = _byId(turn.id);
+    if (cur == null || _voting.contains(cur.id) || cur.feedback?.vote != 'down') {
+      return Future.value();
+    }
+    var n = note?.trim();
+    if (n != null && n.length > 500) n = n.substring(0, 500);
+    return _setFeedback(
+        cur, AiFeedback('down', reason: reason, note: n == null || n.isEmpty ? null : n));
+  }
+
+  /// Lượt đang chờ store trả lời: hai lần bấm sát nhau mà lần đầu hỏng thì
+  /// khôi phục sẽ lệch với server, nên lần sau bị bỏ. UI làm mờ nút.
+  final Set<int> _voting = {};
+  bool isVoting(int id) => _voting.contains(id);
+
+  /// Lượt hiện tại theo id — widget có thể đang giữ bản cũ.
+  AiTurn? _byId(int? id) {
+    if (id == null) return null;
+    for (final t in _turns) {
+      if (t.id == id) return t;
+    }
+    return null;
+  }
+
+  void _replaceById(int id, AiTurn t) {
+    final i = _turns.indexWhere((x) => x.id == id);
+    if (i < 0) return; // đã sang phiên khác
+    _turns[i] = t;
+    notifyListeners();
+  }
+
+  Future<void> _setFeedback(AiTurn cur, AiFeedback? f) async {
+    final id = cur.id!;
+    _voting.add(id);
+    _replaceById(id, cur.withFeedback(f));
+    try {
+      await _store.setFeedback(id, f);
+    } catch (_) {
+      _replaceById(id, cur);
+      rethrow;
+    } finally {
+      _voting.remove(id);
+      notifyListeners();
+    }
   }
 
   Future<void> _ask() async {
@@ -56,7 +243,11 @@ class AiChatController extends ChangeNotifier {
     try {
       final r = await _api.send(body);
       if (gen != _generation) return;
-      _turns.add(AiTurn.assistant(r));
+      final question = _turns.last.text;
+      final turn = AiTurn.assistant(r);
+      _typing = r;
+      _turns.add(turn);
+      _enqueueSave(_conv, question, turn);
     } on AiChatException catch (e) {
       if (gen != _generation) return;
       _turns.last = AiTurn.user(_turns.last.text, error: e.message);
@@ -67,6 +258,41 @@ class AiChatController extends ChangeNotifier {
       }
     }
   }
+
+  /// Lần ghi đi theo hội thoại [conv] lúc gửi, không theo hội thoại đang mở:
+  /// mở phiên khác / newSession không làm nó lạc sang phiên khác.
+  void _enqueueSave(_Conv conv, String question, AiTurn turn) {
+    final account = _account;
+    _saving = _saving.then((_) async {
+      if (account != _account) return; // đã đăng xuất
+      try {
+        if (conv.id == null) {
+          final id = await _store.createSession(question);
+          if (account != _account) return;
+          conv.id = id;
+          _sessionCount++;
+          _created++;
+          notifyListeners();
+        }
+        if (account != _account) return;
+        final id = await _store.saveExchange(conv.id!, question, turn.reply!);
+        // Chỉ gắn id khi đúng lượt đó còn đang hiển thị (chưa sang phiên khác).
+        final i = _turns.indexWhere((t) => identical(t, turn));
+        if (i >= 0) {
+          _turns[i] = turn.withId(id);
+          notifyListeners();
+        }
+      } catch (e) {
+        debugPrint('AiChatController.save: $e');
+      }
+    });
+  }
+}
+
+/// Hội thoại đang mở; [id] null cho tới khi lần ghi đầu tạo phiên.
+class _Conv {
+  String? id;
+  String? title;
 }
 
 /// Một hội thoại cho cả app.

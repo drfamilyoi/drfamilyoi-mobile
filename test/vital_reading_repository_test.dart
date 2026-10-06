@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:drfamilyoi_mobile_pharmacist/screens/vitals_tracking/supabase_vital_reading_repository.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/vitals_tracking/vital_reading.dart';
+import 'package:drfamilyoi_mobile_pharmacist/screens/vitals_tracking/vital_reading_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -110,29 +111,113 @@ void main() {
     expect(deleteUrl, contains('user_id=eq.user-1'));
   });
 
-  test('requires authentication and surfaces Supabase errors', () async {
-    final noAuth = SupabaseVitalReadingRepository(
-      _client((request) async => http.Response('[]', 200, request: request)),
-    );
-    await expectLater(
-      noAuth.load(from: from, to: to),
-      throwsA(isA<AuthException>()),
+  test(
+    'maps authentication and Supabase errors without exposing details',
+    () async {
+      final noAuth = SupabaseVitalReadingRepository(
+        _client((request) async => http.Response('[]', 200, request: request)),
+      );
+      await expectLater(
+        noAuth.load(from: from, to: to),
+        throwsA(
+          isA<VitalReadingRepositoryException>()
+              .having(
+                (error) => error.type,
+                'type',
+                VitalReadingFailureType.authentication,
+              )
+              .having(
+                (error) => error.userMessage,
+                'message',
+                vitalAuthenticationErrorMessage,
+              ),
+        ),
+      );
+
+      final failing = SupabaseVitalReadingRepository(
+        _client(
+          (request) async => http.Response(
+            '{"message":"boom"}',
+            500,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          ),
+        ),
+        userId: () => 'user-1',
+      );
+      await expectLater(
+        failing.load(from: from, to: to),
+        throwsA(
+          isA<VitalReadingRepositoryException>()
+              .having(
+                (error) => error.type,
+                'type',
+                VitalReadingFailureType.unknown,
+              )
+              .having(
+                (error) => error.userMessage,
+                'message',
+                isNot(contains('boom')),
+              ),
+        ),
+      );
+    },
+  );
+
+  test('maps unreachable server failures to the connection message', () async {
+    final repository = SupabaseVitalReadingRepository(
+      _client((request) async {
+        throw http.ClientException(
+          'Failed host lookup: secret.supabase.co',
+          request.url,
+        );
+      }),
+      userId: () => 'user-1',
     );
 
-    final failing = SupabaseVitalReadingRepository(
+    await expectLater(
+      repository.load(from: from, to: to),
+      throwsA(
+        isA<VitalReadingRepositoryException>()
+            .having(
+              (error) => error.type,
+              'type',
+              VitalReadingFailureType.connection,
+            )
+            .having(
+              (error) => error.userMessage,
+              'message',
+              vitalConnectionErrorMessage,
+            ),
+      ),
+    );
+  });
+
+  test('maps database permission failures to authorization', () async {
+    final repository = SupabaseVitalReadingRepository(
       _client(
         (request) async => http.Response(
-          '{"message":"boom"}',
-          500,
+          jsonEncode({
+            'message': 'permission denied for table vital_readings',
+            'code': '42501',
+          }),
+          403,
           headers: {'content-type': 'application/json'},
           request: request,
         ),
       ),
       userId: () => 'user-1',
     );
+
     await expectLater(
-      failing.load(from: from, to: to),
-      throwsA(isA<PostgrestException>()),
+      repository.load(from: from, to: to),
+      throwsA(
+        isA<VitalReadingRepositoryException>().having(
+          (error) => error.userMessage,
+          'message',
+          vitalAuthorizationErrorMessage,
+        ),
+      ),
     );
   });
 }

@@ -24,3 +24,5 @@ const String notificationChannelId = 'medication_reminders';
 const String notificationChannelName = 'Nhắc uống thuốc';
 const String notificationChannelDesc =
     'Thông báo nhắc giờ uống thuốc từ DrFamilyOi.';
+const String notificationRingtoneName = 'special_ringtone';
+

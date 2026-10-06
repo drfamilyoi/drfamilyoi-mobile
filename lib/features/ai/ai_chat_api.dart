@@ -11,22 +11,40 @@ import '../../pharmacist/data/backend.dart';
 const aiBackendUrl = String.fromEnvironment('BACKEND_BASE_URL',
     defaultValue: 'https://drfamilyoi-backend.onrender.com');
 
-/// Một lượt trong hội thoại. [error] chỉ có ở lượt user gửi hỏng.
+/// Phiếu 👍/👎 của người dùng cho một câu trả lời (migrations/034).
+class AiFeedback {
+  final String vote; // 'up' | 'down'
+  final String? reason; // WRONG | IRRELEVANT | UNCLEAR | OTHER — chỉ khi 'down'
+  final String? note;
+  const AiFeedback(this.vote, {this.reason, this.note});
+}
+
+/// Một lượt trong hội thoại. [error] chỉ có ở lượt user gửi hỏng. [id] và
+/// [feedback] chỉ có ở lượt assistant; [id] null cho tới khi đã lưu.
 class AiTurn {
   final String role; // 'user' | 'assistant'
   final String text;
   final AiReply? reply;
   final String? error;
+  final int? id;
+  final AiFeedback? feedback;
 
   const AiTurn.user(this.text, {this.error})
       : role = 'user',
-        reply = null;
+        reply = null,
+        id = null,
+        feedback = null;
 
-  AiTurn.assistant(AiReply r)
+  AiTurn.assistant(AiReply r, {this.id, this.feedback})
       : role = 'assistant',
         text = r.reply,
         reply = r,
         error = null;
+
+  AiTurn withId(int id) => AiTurn.assistant(reply!, id: id, feedback: feedback);
+
+  /// null = bỏ phiếu.
+  AiTurn withFeedback(AiFeedback? f) => AiTurn.assistant(reply!, id: id, feedback: f);
 }
 
 class AiCitation {
@@ -36,7 +54,8 @@ class AiCitation {
   const AiCitation(this.type, this.id, this.label);
 }
 
-/// `AiReply` của BE. `trace` bỏ qua — không hiện cho người dùng.
+/// `AiReply` của BE. [schedule] và [trace] không lưu vào lịch sử (033): mở lại
+/// phiên cũ thì thẻ lịch nhắc không còn.
 class AiReply {
   final String reply;
   final String risk; // NONE | CAUTION | HIGH
@@ -44,12 +63,20 @@ class AiReply {
   final List<String> unverified;
   final bool askPharmacist;
 
+  /// DFOI-46: lịch trợ lý đã soạn, cùng khoá với route args của S19 cộng `op`.
+  final Map<String, dynamic>? schedule;
+
+  /// Nhật ký agent — S30 hiện.
+  final List<String> trace;
+
   const AiReply({
     required this.reply,
     this.risk = 'NONE',
     this.citations = const [],
     this.unverified = const [],
     this.askPharmacist = false,
+    this.schedule,
+    this.trace = const [],
   });
 
   factory AiReply.fromJson(Map<String, dynamic> j) {
@@ -68,6 +95,8 @@ class AiReply {
       ],
       unverified: [for (final u in list('unverified')) if (u is String) u],
       askPharmacist: list('actions').contains('ASK_PHARMACIST'),
+      schedule: j['schedule'] is Map<String, dynamic> ? j['schedule'] as Map<String, dynamic> : null,
+      trace: [for (final t in list('trace')) if (t is String) t],
     );
   }
 }

@@ -90,36 +90,6 @@ Future<Map<String, dynamic>?> loadJoinedGroup() async {
   };
 }
 
-/// Thêm thành viên vào nhóm.
-Future<void> addFamilyMember({
-  required String patientId,
-  required String relationship,
-  bool canEdit = false,
-}) async {
-  // Bỏ qua RLS "chỉ patient được insert" bằng RPC.
-  await _db.rpc('force_add_family_member', params: {
-    'caregiver_uuid': _uid,
-    'patient_uuid': patientId,
-    'rel': relationship.trim(),
-  });
-}
-
-/// Sửa quan hệ hoặc quyền của thành viên.
-Future<void> updateFamilyMember(
-  String relationshipId, {
-  required String relationship,
-  required bool canEdit,
-}) async {
-  await _db
-      .from('family_relationships')
-      .update({
-        'relationship': relationship.trim(),
-        'can_edit': canEdit,
-      })
-      .eq('id', relationshipId)
-      .eq('caregiver_id', _uid);
-}
-
 /// Đuổi thành viên hoặc tự rời nhóm (tuỳ vào ai đang đăng nhập).
 Future<void> removeFamilyMember(String relationshipId) async {
   // RLS (nếu cấu hình đúng) sẽ chặn delete nếu không phải caregiver hoặc patient.
@@ -151,15 +121,6 @@ Future<void> rejectLeaveRequest(String relationshipId) async {
       .eq('id', relationshipId);
 }
 
-/// Tìm người dùng theo email để mời (minimum viable for ponytail).
-Future<UsersModel?> findUserByEmail(String email) async {
-  // Bỏ qua RLS bằng RPC để chỉ lấy ID mà không lộ thông tin khác.
-  final res = await _db.rpc('get_user_id_by_email', params: {'email_address': email});
-  if (res == null) return null;
-  
-  return UsersModel(id: res as String, email: email, fullName: '');
-}
-
 /// Lấy lời mời đang active (nếu có)
 Future<FamilyInvitesModel?> getActiveInvite() async {
   if (_db.auth.currentUser == null) return null;
@@ -167,6 +128,7 @@ Future<FamilyInvitesModel?> getActiveInvite() async {
       .from('family_invites')
       .select()
       .eq('caregiver_id', _uid)
+      .isFilter('invitee_id', null) // mã/QR chung, không phải lời mời email
       .eq('status', 'pending')
       .gt('expires_at', DateTime.now().toUtc().toIso8601String())
       .order('created_at', ascending: false)
@@ -178,8 +140,10 @@ Future<FamilyInvitesModel?> getActiveInvite() async {
 /// Tạo lời mời mới bằng link/QR
 Future<FamilyInvitesModel> createInvite() async {
   final chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-  final rnd = Random();
-  final token = 'DFOI-${List.generate(6, (i) => chars[rnd.nextInt(chars.length)]).join()}';
+  // Token mời = quyền vào nhóm, dùng lại được trong 24 giờ, accept_family_invite không
+  // giới hạn số lần thử: 10 ký tự (36^10) để không dò được, 6 ký tự (36^6) thì dò được.
+  final rnd = Random.secure();
+  final token = 'DFOI-${List.generate(10, (i) => chars[rnd.nextInt(chars.length)]).join()}';
   
   final row = await _db.from('family_invites').insert({
     'caregiver_id': _uid,
@@ -193,6 +157,23 @@ Future<FamilyInvitesModel> createInvite() async {
 /// Thu hồi lời mời
 Future<void> revokeInvite(String id) async {
   await _db.from('family_invites').update({'status': 'revoked'}).eq('id', id);
+}
+
+/// Mời một người bằng email (043). Chỉ tạo lời mời chờ: người đó phải mở app và chấp
+/// nhận (S11) thì mới vào nhóm. Email chưa có tài khoản thì ném lỗi có câu tiếng Việt.
+Future<void> inviteByEmail(String email) async {
+  await _db.rpc('invite_family_member_by_email', params: {'p_email': email.trim()});
+}
+
+/// Lời mời đang chờ gửi tới mình: (invite_id, token, caregiver_name, caregiver_email).
+Future<List<Map<String, dynamic>>> loadMyInvites() async {
+  if (_db.auth.currentUser == null) return [];
+  final rows = await _db.rpc('my_family_invites') as List;
+  return rows.cast<Map<String, dynamic>>();
+}
+
+Future<void> declineInvite(String inviteId) async {
+  await _db.rpc('decline_family_invite', params: {'p_invite': inviteId});
 }
 
 /// Chấp nhận lời mời tham gia nhóm

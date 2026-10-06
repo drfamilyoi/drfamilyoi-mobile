@@ -1,10 +1,12 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'features/auth/auth_service.dart' as auth;
 import 'features/auth/timeout_client.dart';
 import 'features/auth/push_notification_service.dart';
+import 'features/rx/medication_tasks.dart';
 import 'mode_switch.dart';
 import 'pharmacist/data/backend.dart';
 import 'pharmacist/data/session.dart' show Auth;
@@ -19,6 +21,7 @@ Future<void> main() async {
   const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 
   WidgetsFlutterBinding.ensureInitialized();
+  await MedicationTasks.init();
 
   // Firebase is optional during prototype and widget-test runs. On Android it
   // reads android/app/google-services.json through the Gradle plugin.
@@ -59,4 +62,19 @@ Future<void> main() async {
   // gọi goHome(), goHome() phân giải trạng thái rồi quyết định — xem
   // mode_switch.dart.
   runApp(const DrFamilyOiApp());
+
+  final launchDetails = await FlutterLocalNotificationsPlugin().getNotificationAppLaunchDetails();
+  if (launchDetails?.didNotificationLaunchApp ?? false) {
+    final payload = launchDetails?.notificationResponse?.payload ?? '';
+    var drugName = 'Thuốc đã đặt';
+    if (payload.contains('__')) {
+      final parts = payload.split('__');
+      if (parts.length > 1 && parts[1].isNotEmpty) {
+        drugName = Uri.decodeComponent(parts[1]);
+      }
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      MedicationTasks.openS25Screen(drugName, payload);
+    });
+  }
 }
