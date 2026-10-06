@@ -1,5 +1,6 @@
 // Group I — Payout information & records (UC 19 · 90 · 74 · 47) + settings (UC 49).
 import 'package:flutter/material.dart';
+export 'drug_lookup.dart' show P35DrugLookup;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../mode_switch.dart' show signOutEverywhere;
 import '../data/backend.dart';
@@ -441,103 +442,6 @@ class P34ConsultHistory extends StatelessWidget {
         ),
         footer: footnote(
             'Tin nhắn và tệp đã chia sẻ trong mỗi phiên được lưu và tải lại đầy đủ khi bạn mở lại phiên đó.'),
-      );
-}
-
-/// 35 · Tra cứu dược thư — drug dictionary, outside a session (UC 47).
-class P35DrugLookup extends StatelessWidget {
-  const P35DrugLookup({super.key});
-
-  Widget _hit(BuildContext context, String name, String generic, String note,
-          {bool first = false}) =>
-      GestureDetector(
-        onTap: () => go(context, 'p23'),
-        behavior: HitTestBehavior.opaque,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: BoxDecoration(
-            border: Border(
-              top: first ? const BorderSide(color: T.ink) : BorderSide.none,
-              bottom: const BorderSide(color: T.n300),
-            ),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(name, style: serif(15, weight: FontWeight.w600)),
-                    const SizedBox(height: 2),
-                    Text(generic, style: serif(12, color: T.n700)),
-                    const SizedBox(height: 4),
-                    Text(note, style: serif(11.5, color: T.n600, height: 1.45)),
-                  ],
-                ),
-              ),
-              const Padding(
-                padding: EdgeInsets.only(top: 10, left: 8),
-                child: PhosphorIcon(PhosphorIconsDuotone.arrowRight, size: 16, color: T.primary),
-              ),
-            ],
-          ),
-        ),
-      );
-
-  @override
-  Widget build(BuildContext context) => PScreen(
-        bottom: const PharmTabBar(active: 'p07'),
-        top: PharmTopBar(
-          kicker: 'Drug dictionary · UC 47',
-          title: 'Tra cứu dược thư',
-          back: true,
-          onBack: () => back(context),
-        ),
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-              decoration: BoxDecoration(border: Border.all(color: T.ink)),
-              child: Row(children: [
-                const PhosphorIcon(PhosphorIconsDuotone.magnifyingGlass,
-                    size: 18, color: T.primary),
-                const SizedBox(width: 9),
-                Expanded(
-                    child: Text('amlodipin', style: serif(15, weight: FontWeight.w600))),
-                const PhosphorIcon(PhosphorIconsDuotone.x, size: 16, color: T.n600),
-              ]),
-            ),
-            const SizedBox(height: 12),
-            chips(const [
-              Chip2('Tên thuốc', selected: true, size: 11.5),
-              Chip2('Hoạt chất', size: 11.5),
-              Chip2('Nhóm điều trị', size: 11.5),
-            ]),
-            const SizedBox(height: 16),
-            const SectionHead('4 kết quả'),
-            _hit(context, 'Amlodipin 5 mg', 'Amlodipine besylate · viên nén',
-                'Chẹn kênh canxi · tăng huyết áp, đau thắt ngực', first: true),
-            _hit(context, 'Amlodipin 10 mg', 'Amlodipine besylate · viên nén',
-                'Cùng hoạt chất, hàm lượng gấp đôi'),
-            _hit(context, 'Amlor', 'Amlodipine besylate · biệt dược',
-                'Biệt dược gốc, cùng chỉ định'),
-            _hit(context, 'Exforge', 'Amlodipine + Valsartan · viên phối hợp',
-                'Phối hợp cố định liều · chú ý chồng liều amlodipin'),
-            const SizedBox(height: 16),
-            microLabel('Tra gần đây'),
-            const SizedBox(height: 9),
-            chips(const [
-              Chip2('Metformin', size: 12),
-              Chip2('Warfarin', size: 12),
-              Chip2('Levothyroxin', size: 12),
-              Chip2('Aspirin 81', size: 12),
-            ]),
-          ],
-        ),
-        footer: footnote(
-            'Mỗi chuyên luận nêu chỉ định, liều dùng, tác dụng phụ và tương tác. Trong phiên tư vấn, cùng dữ liệu này đối chiếu được với thuốc bệnh nhân đang dùng.'),
       );
 }
 

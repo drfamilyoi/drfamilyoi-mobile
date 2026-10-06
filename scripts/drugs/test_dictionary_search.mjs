@@ -1,0 +1,153 @@
+// Isolated PostgreSQL/PGlite validation. Never connects to hosted Supabase.
+// node scripts/drugs/test_dictionary_search.mjs <local-test-directory>
+// Directory must contain node_modules/@electric-sql/pglite (0.5.8 tested),
+// commercial_drugs.json and clinical_monographs.json (public dictionary data).
+import assert from 'node:assert/strict';
+import { readFile, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { performance } from 'node:perf_hooks';
+
+const fixtureDir = resolve(process.argv[2]);
+const packageDir = resolve(fixtureDir, 'node_modules/@electric-sql/pglite/dist');
+const { PGlite } = await import(pathToFileURL(resolve(packageDir, 'index.js')));
+const { pg_trgm } = await import(pathToFileURL(resolve(packageDir, 'contrib/pg_trgm.js')));
+const { unaccent } = await import(pathToFileURL(resolve(packageDir, 'contrib/unaccent.js')));
+const pg = new PGlite({ extensions: { pg_trgm, unaccent } });
+const sql = async (path) => readFile(resolve(path), 'utf8');
+const functionSql = (source, name) => {
+  const start = source.indexOf(`create or replace function public.${name}(`);
+  assert(start >= 0, `Missing function ${name}`);
+  return source.slice(start, source.indexOf('$$;', start) + 3);
+};
+const drugColumns = `id uuid, ten_thuoc text, hoat_chat_chinh text, ham_luong text,
+  dang_bao_che text, duong_dung text, so_dang_ky text, cong_ty_san_xuat text,
+  is_da_rut_so_dang_ky boolean, is_het_han boolean, is_active boolean, monograph_id uuid`;
+const monographColumns = `id uuid, active_ingredient_name text, pharmacological_class text,
+  indications text, contraindications text, side_effects text, interactions text`;
+await pg.exec(`create schema extensions; create role authenticated; create role anon;
+  create extension pg_trgm with schema extensions;
+  create extension unaccent with schema extensions;
+  create table public.commercial_drugs (${drugColumns}, primary key(id));
+  create table public.clinical_monographs (${monographColumns}, primary key(id));
+  create table public.commercial_drug_details (
+    commercial_drug_id uuid primary key, indications text, dosage_instructions text,
+    administration_instructions text, contraindications text, side_effects text,
+    interactions text, precautions text, source_url text);
+  grant usage on schema public, extensions to authenticated;
+  grant select on public.commercial_drugs, public.clinical_monographs,
+    public.commercial_drug_details to authenticated;`);
+const drugs = JSON.parse(await readFile(resolve(fixtureDir, 'commercial_drugs.json'), 'utf8'));
+const monographs = JSON.parse(await readFile(resolve(fixtureDir, 'clinical_monographs.json'), 'utf8'));
+await pg.query(`insert into public.commercial_drugs select * from jsonb_to_recordset($1::jsonb) as x(${drugColumns})`, [JSON.stringify(drugs)]);
+await pg.query(`insert into public.clinical_monographs select * from jsonb_to_recordset($1::jsonb) as x(${monographColumns})`, [JSON.stringify(monographs)]);
+const original = await sql('migrations/047_drug_dictionary.sql');
+const ai025 = await sql('migrations/025_ai_drug_lookup.sql');
+const ai026 = await sql('migrations/026_find_drugs_matching.sql');
+await pg.exec(functionSql(ai025, 'f_unaccent'));
+for (const name of ['drug_key', 'ingredient_parts', 'match_monographs']) {
+  await pg.exec(functionSql(ai026, name));
+}
+for (const source of [ai025, original]) {
+  for (const index of source.matchAll(/create index if not exists [\s\S]*?;/g)) {
+    await pg.exec(index[0]);
+  }
+}
+await pg.exec(functionSql(original, 'get_drug_dictionary_entry'));
+await pg.exec(functionSql(original, 'search_drug_dictionary'));
+await pg.exec('analyze public.commercial_drugs; analyze public.clinical_monographs;');
+const query = (q, limit = 20, offset = 0) => pg.query(
+  'select * from public.search_drug_dictionary($1,$2,$3)', [q, limit, offset]);
+const queries = ['Panadol', 'Paracetamol', 'pa', 'amox', '955100342525', 'panadl'];
+const baselineRows = new Map();
+const report = { fixture: { drugs: drugs.length, monographs: monographs.length }, timings: [] };
+for (const q of queries) {
+  const t = performance.now();
+  const result = await query(q);
+  baselineRows.set(q, result.rows);
+  report.timings.push({ query: q, baseline_ms: Math.round(performance.now() - t), baseline_rows: result.rows.length });
+  console.log(JSON.stringify(report.timings.at(-1)));
+}
+// Execute only against the in-memory test database. Apply twice for idempotency.
+const migration = await sql('migrations/048_drug_dictionary_search_performance.sql');
+assert(!/set\s+pg_trgm\.similarity_threshold/i.test(migration), 'Migration must not set extension parameters');
+// Match hosted migration execution without PostgreSQL superuser privileges.
+await pg.exec(`create role dictionary_migrator;
+  grant usage, create on schema public to dictionary_migrator;
+  grant usage on schema extensions to dictionary_migrator;
+  grant authenticated, anon to dictionary_migrator;
+  alter table public.commercial_drugs owner to dictionary_migrator;
+  alter function public.search_drug_dictionary(text,integer,integer) owner to dictionary_migrator;
+  set role dictionary_migrator;`);
+await pg.exec(migration);
+await pg.exec(migration);
+await pg.exec('reset role;');
+for (const entry of report.timings) {
+  const samples = [];
+  let result;
+  for (let run = 0; run < 3; run++) {
+    const started = performance.now();
+    result = await query(entry.query);
+    samples.push(Math.round(performance.now() - started));
+  }
+  entry.optimized_ms = samples;
+  entry.optimized_rows = result.rows.length;
+  if (entry.query !== 'pa') {
+    assert.deepEqual(result.rows.map(r => r.id), baselineRows.get(entry.query).map(r => r.id), `ranking changed for ${entry.query}`);
+    assert.equal(result.rows[0]?.total_count, baselineRows.get(entry.query)[0]?.total_count);
+  }
+  assert(result.rows.every(r => r.monographs.length === 0 && r.indications === null));
+  console.log(JSON.stringify(entry));
+}
+const first = (await query('Paracetamol')).rows;
+// Changing the ambient setting must not change the dictionary's matching rules.
+for (const threshold of [0.1, 0.8]) {
+  await pg.exec(`set pg_trgm.similarity_threshold = '${threshold}';`);
+  for (const q of ['Panadol', 'Paracetamol', 'panadl']) {
+    const actual = (await query(q)).rows;
+    assert.deepEqual(actual.map(r => r.id), baselineRows.get(q).map(r => r.id));
+    assert.equal(actual[0]?.total_count, baselineRows.get(q)[0]?.total_count);
+  }
+}
+await pg.exec("set pg_trgm.similarity_threshold = '0.3';");
+const second = (await query('Paracetamol', 20, 20)).rows;
+assert.equal(first.filter(a => second.some(b => a.id === b.id)).length, 0);
+assert.equal((await query('a')).rows.length, 0);
+assert.equal((await query('unlikelynosuchdrug123456')).rows.length, 0);
+assert.equal((await query('Panadol', 999)).rows.length <= 50, true);
+assert.equal((await query('Panadol', 20, -1)).rows[0].id, (await query('Panadol')).rows[0].id);
+const detail = await pg.query('select public.get_drug_dictionary_entry($1) as detail', [first[0].id]);
+assert.equal(detail.rows[0].detail.id, first[0].id);
+assert(detail.rows[0].detail.monographs.length > 0, 'Detail monographs were lost');
+
+// Targeted fixtures: accents, duplicate paths, SQL/LIKE metacharacters and flags.
+await pg.exec(`insert into public.commercial_drugs
+  (id,ten_thuoc,hoat_chat_chinh,so_dang_ky,is_active,is_da_rut_so_dang_ky,is_het_han) values
+  ('00000000-0000-0000-0000-000000000001','Đặc biệt test048','Đặc biệt test048','VN-T048',true,true,true),
+  ('00000000-0000-0000-0000-000000000002','literal%_test048',null,'VN-T049',true,false,false),
+  ('00000000-0000-0000-0000-000000000003','hidden test048',null,'VN-T050',false,false,false);`);
+const accented = (await query('dac biet test048')).rows;
+assert.equal(accented[0].id, '00000000-0000-0000-0000-000000000001');
+assert.equal(accented.filter(r => r.id === accented[0].id).length, 1);
+assert(accented[0].is_da_rut_so_dang_ky && accented[0].is_het_han);
+assert.equal((await query(' vn-t048 ')).rows[0].id, accented[0].id);
+assert.equal((await query('%_')).rows[0]?.id, undefined, 'Wildcards matched unrelated products');
+assert.equal((await query('literal%_test048')).rows[0].id, '00000000-0000-0000-0000-000000000002');
+assert(!(await query('hidden test048')).rows.some(r => r.id === '00000000-0000-0000-0000-000000000003'));
+assert.equal((await pg.query("select has_function_privilege('anon','public.search_drug_dictionary(text,integer,integer)','execute') as allowed")).rows[0].allowed, false);
+await pg.exec('set role authenticated;');
+assert((await query('Panadol')).rows.length > 0);
+await pg.exec('reset role;');
+// Capture index plans for the two important access paths.
+report.prefix_plan = (await pg.query(`explain (analyze, buffers, format json)
+  select id from public.commercial_drugs
+  where coalesce(is_active,true) and public.f_unaccent(lower(ten_thuoc)) like 'pa%'`)).rows;
+report.trigram_plan = (await pg.query(`explain (analyze, buffers, format json)
+  select id from public.commercial_drugs
+  where public.f_unaccent(lower(ten_thuoc)) operator(extensions.%) 'panadl'`)).rows;
+assert(JSON.stringify(report.prefix_plan).includes('drug_dictionary_name_prefix_idx'));
+assert(JSON.stringify(report.trigram_plan).includes('commercial_drugs_name_trgm'));
+report.validation = 'PASS';
+await writeFile(resolve('docs/dfoi-50-search-local-benchmark.json'), JSON.stringify(report, null, 2));
+console.log('PASS: ranking, pagination, accents, literals, statuses, grants, detail fallback, idempotency and index plans.');
+await pg.close();

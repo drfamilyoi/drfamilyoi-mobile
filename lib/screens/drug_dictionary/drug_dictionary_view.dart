@@ -1,0 +1,365 @@
+import 'package:flutter/material.dart';
+import '../../prototype/design.dart' show T, Masthead, serif;
+import 'drug_dictionary_controller.dart';
+import 'drug_dictionary_repository.dart';
+
+class DrugSelection {
+  final String id;
+  final DrugDictionaryRepository repository;
+  const DrugSelection(this.id, this.repository);
+}
+
+class DrugDictionaryView extends StatefulWidget {
+  final DrugDictionaryRepository? repository;
+  final String? detailRoute;
+  final String title;
+  const DrugDictionaryView({
+    super.key,
+    this.repository,
+    this.detailRoute,
+    this.title = 'Tra cứu dược thư',
+  });
+  @override
+  State<DrugDictionaryView> createState() => _DrugDictionaryViewState();
+}
+
+class _DrugDictionaryViewState extends State<DrugDictionaryView> {
+  late final DrugDictionaryController controller;
+  final input = TextEditingController();
+  final scroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    controller = DrugDictionaryController(
+      widget.repository ?? SupabaseDrugDictionaryRepository(),
+    );
+    controller.addListener(_changed);
+    scroll.addListener(_scroll);
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  void _scroll() {
+    if (scroll.position.extentAfter < 250) controller.loadMore();
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    input.dispose();
+    scroll.dispose();
+    super.dispose();
+  }
+
+  void _open(DrugEntry entry) {
+    final selection = DrugSelection(entry.id, controller.repository);
+    if (widget.detailRoute != null) {
+      Navigator.of(
+        context,
+      ).pushNamed(widget.detailRoute!, arguments: selection);
+    } else {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => DrugDetailView(selection: selection),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _DictionaryFrame(
+    title: widget.title,
+    child: Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: TextField(
+            controller: input,
+            onChanged: controller.setQuery,
+            onSubmitted: (_) => controller.submit(),
+            textInputAction: TextInputAction.search,
+            style: serif(15),
+            decoration: InputDecoration(
+              labelText: 'Tên thuốc, hoạt chất hoặc số đăng ký',
+              helperText: 'Nhập ít nhất 2 ký tự',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: IconButton(
+                tooltip: 'Xóa tìm kiếm',
+                icon: const Icon(Icons.clear),
+                onPressed: () {
+                  input.clear();
+                  controller.setQuery('');
+                },
+              ),
+              border: const OutlineInputBorder(),
+            ),
+          ),
+        ),
+        Expanded(
+          child: controller.loading
+              ? const Center(child: CircularProgressIndicator())
+              : ListView(
+                  controller: scroll,
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                  children: [
+                    if (controller.query.runes.length < 2)
+                      const Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Text(
+                          'Tìm thuốc theo tên, hoạt chất hoặc số đăng ký.',
+                        ),
+                      )
+                    else if (controller.entries.isEmpty &&
+                        controller.error == null)
+                      const Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Text(
+                          'Không tìm thấy thuốc phù hợp. Hãy thử từ khóa khác.',
+                        ),
+                      ),
+                    if (controller.entries.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Text(
+                          '${controller.total} kết quả',
+                          style: serif(15),
+                        ),
+                      ),
+                    for (final entry in controller.entries)
+                      Card(
+                        color: T.greenTint,
+                        child: InkWell(
+                          onTap: () => _open(entry),
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  entry.name,
+                                  style: serif(18, weight: FontWeight.w600),
+                                ),
+                                _ProductFacts(entry: entry),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (controller.error != null)
+                      _Retry(
+                        message: controller.error!,
+                        onRetry: controller.retry,
+                      ),
+                    if (controller.loadingMore)
+                      const Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Center(child: CircularProgressIndicator()),
+                      )
+                    else if (controller.hasMore && controller.error == null)
+                      TextButton(
+                        onPressed: controller.loadMore,
+                        child: const Text('Tải thêm'),
+                      ),
+                  ],
+                ),
+        ),
+      ],
+    ),
+  );
+}
+
+class DrugDetailView extends StatefulWidget {
+  final DrugSelection? selection;
+  const DrugDetailView({super.key, this.selection});
+  @override
+  State<DrugDetailView> createState() => _DrugDetailViewState();
+}
+
+class _DrugDetailViewState extends State<DrugDetailView> {
+  DrugEntry? entry;
+  String? error;
+  bool loading = true;
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final selection = widget.selection;
+    if (selection == null) {
+      loading = false;
+      error = 'Vui lòng chọn một thuốc từ kết quả tìm kiếm.';
+      return;
+    }
+    setState(() {
+      loading = true;
+      error = null;
+    });
+    try {
+      final result = await selection.repository.detail(selection.id);
+      if (mounted) setState(() => entry = result);
+    } catch (failure) {
+      if (mounted) {
+        setState(() => error = DrugDictionaryFailure.from(failure).message);
+      }
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  static const sections = {
+    'indications': 'Chỉ định',
+    'dosage_instructions': 'Liều dùng',
+    'administration_instructions': 'Cách dùng',
+    'contraindications': 'Chống chỉ định',
+    'side_effects': 'Tác dụng phụ',
+    'interactions': 'Tương tác thuốc',
+    'precautions': 'Thận trọng',
+  };
+
+  @override
+  Widget build(BuildContext context) => _DictionaryFrame(
+    title: entry?.name ?? 'Chi tiết thuốc',
+    child: loading
+        ? const Center(child: CircularProgressIndicator())
+        : error != null
+        ? Center(
+            child: _Retry(
+              message: error!,
+              onRetry: widget.selection == null ? null : _load,
+            ),
+          )
+        : ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              _ProductFacts(entry: entry!),
+              for (final section in sections.entries)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        section.value,
+                        style: serif(18, weight: FontWeight.w600),
+                      ),
+                      const Divider(),
+                      SelectableText(
+                        entry!.section(section.key),
+                        style: serif(15, height: 1.5),
+                      ),
+                      if (entry!.section(section.key) != unavailableDrugSection)
+                        Text(
+                          'Nguồn: ${entry!.sectionSource(section.key)}',
+                          style: serif(12, color: T.n700),
+                        ),
+                    ],
+                  ),
+                ),
+              Text('Nguồn', style: serif(18, weight: FontWeight.w600)),
+              const Text('Thông tin sản phẩm: Cục Quản lý Dược (DAV).'),
+              SelectableText(
+                drugText(entry!.data['source_url']) ?? unavailableDrugSection,
+              ),
+              if (entry!.monographs.isNotEmpty)
+                const Text(
+                  'Dữ liệu bổ sung: chuyên luận hoạt chất (clinical_monographs).',
+                ),
+            ],
+          ),
+  );
+}
+
+class _DictionaryFrame extends StatelessWidget {
+  final String title;
+  final Widget child;
+  const _DictionaryFrame({required this.title, required this.child});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: T.ground,
+    body: SafeArea(
+      child: Column(
+        children: [
+          Masthead(
+            kicker: 'DƯỢC THƯ',
+            actions: [
+              IconButton(
+                tooltip: 'Thông tin y khoa',
+                icon: const Icon(Icons.info_outline),
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (dialogContext) => AlertDialog(
+                    title: const Text('Lưu ý khi tra cứu thuốc'),
+                    content: const Text(drugDisclaimer),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(),
+                        child: const Text('Đóng'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+            title: title,
+            back: Navigator.of(context).canPop(),
+            onBack: () => Navigator.of(context).maybePop(),
+          ),
+          Expanded(child: child),
+        ],
+      ),
+    ),
+  );
+}
+
+class _ProductFacts extends StatelessWidget {
+  final DrugEntry entry;
+  const _ProductFacts({required this.entry});
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      for (final field in const {
+        'hoat_chat_chinh': 'Hoạt chất',
+        'ham_luong': 'Hàm lượng',
+        'dang_bao_che': 'Dạng bào chế',
+        'duong_dung': 'Đường dùng',
+        'so_dang_ky': 'Số đăng ký',
+        'cong_ty_san_xuat': 'Nhà sản xuất',
+      }.entries)
+        Text(
+          '${field.value}: ${entry.field(field.key)}',
+          style: serif(13, height: 1.5),
+        ),
+      if (entry.withdrawn)
+        Text('Đã rút số đăng ký', style: serif(14, color: T.red)),
+      if (entry.expired)
+        Text('Số đăng ký đã hết hạn', style: serif(14, color: T.red)),
+    ],
+  );
+}
+
+class _Retry extends StatelessWidget {
+  final String message;
+  final VoidCallback? onRetry;
+  const _Retry({required this.message, this.onRetry});
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(16),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: Text(message, textAlign: TextAlign.center),
+        ),
+        if (onRetry != null)
+          TextButton(onPressed: onRetry, child: const Text('Thử lại')),
+      ],
+    ),
+  );
+}

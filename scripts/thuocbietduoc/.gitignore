@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+thuocbietduoc_*.csv
+*_state.json
