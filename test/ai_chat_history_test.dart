@@ -452,6 +452,42 @@ void main() {
       expect(c.sessionId, isNull);
     });
 
+    testWidgets('mở phiên dài từ S50 thì vào tận đáy; cuộn lên có nút về đáy', (t) async {
+      store.sessionList = [_s('n'), _s('o')];
+      // Dài, cao không đều: ListView ước lượng đáy sai, phải xuống tới đáy thật.
+      store.msgs['o'] = [
+        for (var i = 0; i < 60; i++) ...[
+          AiTurn.user('hỏi $i'),
+          AiTurn.assistant(AiReply(reply: 'trả lời $i\n' * (1 + i % 9))),
+        ],
+      ];
+      final c = make();
+      expect(await c.open('o'), isTrue); // như S50 mở rồi mới goRoot('s28')
+      t.view.physicalSize = const Size(1200, 2000);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(MaterialApp(home: S28(chat: c)));
+      await settle(t);
+      ScrollPosition pos() =>
+          t.state<ScrollableState>(find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable))).position;
+      expect(pos().pixels, pos().maxScrollExtent, reason: 'mở ra là ở đáy');
+      expect(find.text('hỏi 0').hitTestable(), findsNothing);
+      double jumpOpacity() => t
+          .widget<AnimatedOpacity>(find.ancestor(of: find.byKey(const Key('s28-jump')), matching: find.byType(AnimatedOpacity)))
+          .opacity;
+      expect(jumpOpacity(), 0, reason: 'đang ở đáy thì ẩn');
+
+      pos().jumpTo(0);
+      await settle(t);
+      expect(find.text('hỏi 0').hitTestable(), findsOneWidget);
+      expect(jumpOpacity(), 1);
+
+      await t.tap(find.byKey(const Key('s28-jump')));
+      await settle(t);
+      expect(pos().pixels, pos().maxScrollExtent, reason: 'nút đưa tới đáy thật');
+      expect(find.textContaining('trả lời 59').hitTestable(), findsOneWidget);
+      expect(jumpOpacity(), 0);
+    });
+
     testWidgets('S50 Xoá toàn bộ lịch sử + xác nhận làm trống list', (t) async {
       store.sessionList = three();
       await pumpApp(t, S50(chat: make()));
