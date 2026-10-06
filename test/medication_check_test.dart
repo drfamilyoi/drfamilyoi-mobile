@@ -65,7 +65,7 @@ class _FakeChat extends AiChatApi {
   }
 }
 
-/// Một nút gọi checkBeforeSaving; [result] giữ câu trả lời.
+/// Một nút gọi checkBeforeSaving; [result] giữ "có lưu tiếp không" (khác null).
 class _SaveButton extends StatelessWidget {
   const _SaveButton(this.api, this.result);
   final MedicationCheckApi api;
@@ -73,11 +73,45 @@ class _SaveButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         body: TextButton(
-          onPressed: () async => result.add(await checkBeforeSaving(context, 'Augmentin', api: api)),
+          onPressed: () async => result.add(await checkBeforeSaving(context, 'Augmentin', api: api) != null),
           child: const Text('Lưu'),
         ),
       );
 }
+
+/// Cặp tuyển chọn (044) và lưu ý thực phẩm, đúng hình BE trả khi lưu Warfarin đang dùng Aspirin.
+final _curatedJson = {
+  'risk': 'HIGH',
+  'conflicts': [
+    {
+      'type': 'INTERACTION',
+      'risk': 'HIGH',
+      'drugs': ['Warfarin', 'Aspirin'],
+      'about': null,
+      'evidence': '',
+      'message': '⚠ Warfarin + Aspirin: Dùng chung làm tăng rõ nguy cơ chảy máu. Hỏi bác sĩ.',
+      'source': 'Tờ HDSD Coumadin (warfarin), FDA',
+    },
+  ],
+  'checked': ['Warfarin', 'Aspirin'],
+  'unverified': [],
+  'ingredients': {
+    'Warfarin': ['Warfarin'],
+    'Aspirin': ['Aspirin'],
+  },
+  'uncheckedProfile': [],
+  'foods': [
+    {
+      'type': 'FOOD',
+      'risk': 'CAUTION',
+      'drugs': ['Warfarin'],
+      'about': 'giau_vitamin_k',
+      'evidence': '',
+      'message': '⚠ Đang dùng Warfarin: Rau lá xanh giàu vitamin K làm giảm tác dụng chống đông. Ăn đều mỗi ngày.',
+      'source': 'Tờ HDSD Coumadin (warfarin), FDA — Hướng dẫn cho người bệnh',
+    },
+  ],
+};
 
 void main() {
   group('MedicationCheckApi', () {
@@ -152,6 +186,23 @@ void main() {
       expect(c.about, isNull);
       expect(c.evidence, '');
       expect(c.message, '');
+    });
+
+    test('cặp tuyển chọn có nguồn, lưu ý thực phẩm đọc riêng; BE cũ không có thì rỗng', () {
+      final c = MedicationCheck.fromJson(_curatedJson);
+      expect(c.conflicts.single.source, 'Tờ HDSD Coumadin (warfarin), FDA');
+      expect(c.foods.single.type, 'FOOD');
+      expect(c.foods.single.about, 'giau_vitamin_k');
+      final old = MedicationCheck.fromJson(_conflictJson);
+      expect(old.foods, isEmpty);
+      expect(old.conflicts.first.source, '');
+    });
+
+    test('sau khi lưu chỉ mở lại S23 khi còn lưu ý thực phẩm chưa hiện', () {
+      final foodsOnly = MedicationCheck.fromJson({..._curatedJson, 'risk': 'NONE', 'conflicts': []});
+      expect(notesAfterSave(foodsOnly)?.check, same(foodsOnly));
+      expect(notesAfterSave(MedicationCheck.fromJson(_curatedJson)), isNull, reason: 'S23 trước khi lưu đã hiện');
+      expect(notesAfterSave(const MedicationCheck(checked: ['Augmentin'])), isNull);
     });
 
     test('ô ma trận: tương tác giữa hoạt chất ánh xạ về đúng thuốc trong lịch', () {
@@ -232,10 +283,49 @@ void main() {
       expect(find.textContaining('Chưa kiểm được với: Gan'), findsOneWidget);
     });
 
+    testWidgets('cặp tuyển chọn: S23 hiện nguồn thay câu chuyên luận, kèm lưu ý thực phẩm', (tester) async {
+      final api = _FakeCheck((_) async => MedicationCheck.fromJson(_curatedJson));
+      await run(tester, api);
+      expect(find.text('MỨC ĐỘ CAO'), findsOneWidget);
+      expect(find.text('Nguồn: Tờ HDSD Coumadin (warfarin), FDA'), findsOneWidget);
+      expect(find.textContaining('Chuyên luận ghi'), findsNothing);
+      expect(find.text('THỰC PHẨM CẦN LƯU Ý'), findsOneWidget);
+      expect(find.textContaining('Đang dùng Warfarin: Rau lá xanh'), findsOneWidget);
+      expect(find.text('Vẫn lưu'), findsOneWidget);
+    });
+
     testWidgets('kiểm sạch thì không toast', (tester) async {
       final api = _FakeCheck((_) async => const MedicationCheck(checked: ['Augmentin']));
       expect(await run(tester, api), [true]);
       expect(find.byType(SnackBar), findsNothing);
+    });
+  });
+
+  group('S23 sau khi lưu', () {
+    testWidgets('chỉ lưu ý thực phẩm, không hỏi lưu; "Xong" về S18', (tester) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      final check = MedicationCheck.fromJson({..._curatedJson, 'risk': 'NONE', 'conflicts': []});
+      await tester.pumpWidget(MaterialApp(
+        routes: {'s18': (_) => const Scaffold(body: Text('S18'))},
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.of(context).pushNamed('s23', arguments: SavedWithNotes(check)),
+            child: const Text('mở'),
+          ),
+        ),
+        onGenerateRoute: (s) => s.name == 's23' ? MaterialPageRoute(builder: (_) => const S23(), settings: s) : null,
+      ));
+      await tester.tap(find.text('mở'));
+      await tester.pumpAndSettle();
+      expect(find.text('Đã lưu lịch nhắc Warfarin.'), findsOneWidget);
+      expect(find.textContaining('Đang dùng Warfarin: Rau lá xanh'), findsOneWidget);
+      expect(find.text('Nguồn: Tờ HDSD Coumadin (warfarin), FDA — Hướng dẫn cho người bệnh'), findsOneWidget);
+      expect(find.text('Vẫn lưu'), findsNothing);
+      expect(find.text('VÌ SAO'), findsNothing);
+      await tester.ensureVisible(find.text('Xong'));
+      await tester.tap(find.text('Xong'));
+      await tester.pumpAndSettle();
+      expect(find.text('S18'), findsOneWidget);
     });
   });
 

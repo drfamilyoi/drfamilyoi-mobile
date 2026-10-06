@@ -88,6 +88,14 @@ bool _atSignInDoor(Route<dynamic>? route) {
   };
 }
 
+/// Mở được một màn app người dùng từ thông báo (lời mời gia đình) không: có phiên, không ở
+/// cửa đăng nhập/wizard, không ở chế độ dược sĩ (route không tên trên cùng). fcm_token không
+/// bị xoá khi đăng xuất, nên máy đã đăng xuất vẫn nhận push của tài khoản cũ.
+bool canOpenUserScreen() {
+  final top = rootRouteObserver.top;
+  return Backend.ready && Backend.user != null && top?.settings.name != null && !_atSignInDoor(top);
+}
+
 /// Xoá sạch Navigator gốc, kể cả chế độ dược sĩ đang đè lên, và mở s02.
 void returnToSignIn() =>
     rootNavigatorKey.currentState?.pushNamedAndRemoveUntil('s02', (_) => false);
