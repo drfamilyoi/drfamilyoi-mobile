@@ -271,3 +271,19 @@ from an older RPC response until rollout, but correct filtered counts and full
 page coverage require 050; do not rely on pre-rollout client filtering for counts.
 After future enrichment reruns of 047, reapply 048 -> 049 -> 050. No hosted
 migration was run by Codex. This follow-up remains local/unpushed.
+
+## DFOI-50 branch scope cleanup — 6 October 2026
+
+At the user's request, removed the DFOI-39 dashboard additions from this local
+DFOI-50 checkout: six dashboard source files, dashboard test, migration 037 and
+its SQL verification document. Restored Home-tab wiring, README and the committed
+CLAUDE migration-037 row to current origin/dev. The user-added CLAUDE row and
+unrelated pubspec.lock modification remain uncommitted; environment hashes are
+unchanged. Earlier single-folder consolidation entries describe history only.
+
+The Home tab now uses dev's S14 screen. Dictionary screens/repository, packaging,
+visibility filters and migrations 046–050 remain intact. A normal cleanup commit
+cancels dashboard changes in the merge diff; earlier dashboard commit history is
+retained, and its original branch is untouched. This cleanup is local for the
+user to push; no database changes, remote push or dev merge were performed.
+29 dictionary/pharmacist tests passed; scoped analysis found no issues.

@@ -7,7 +7,6 @@ import '../mode_switch.dart';
 import '../screens/health_profile/health_profile_view.dart';
 import '../screens/personal_profile/personal_profile_views.dart';
 import '../screens/vitals_tracking/vitals_tracking_view.dart';
-import '../screens/dashboard/dashboard_view.dart';
 import 'screens/screens_auth.dart';
 import 'screens/screens_profile.dart';
 import 'screens/screens_today.dart';
@@ -108,7 +107,7 @@ class _TabShellState extends State<TabShell> {
               // ponytail: PageView drops a tab's scroll offset once it's 2 pages away.
               // Wrap children in AutomaticKeepAliveClientMixin if that starts to bite.
               children: const [
-                DashboardView(),
+                S14(),
                 S18(),
                 S31(),
                 S28(),
@@ -180,11 +179,8 @@ class _DrFamilyOiAppState extends State<DrFamilyOiApp> with WidgetsBindingObserv
       initialRoute: 's01',
       onGenerateRoute: (settings) {
         if (settings.name != null && settings.name!.startsWith('/join/')) {
-          final token = settings.name!.split('/').last;
-          return MaterialPageRoute(
-            builder: (_) => S99(initialToken: token),
-            settings: settings,
-          );
+           final token = settings.name!.split('/').last;
+           return MaterialPageRoute(builder: (_) => S99(initialToken: token), settings: settings);
         }
         final b = kRoutes[settings.name];
         if (b == null) return null;

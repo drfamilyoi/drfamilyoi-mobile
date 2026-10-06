@@ -43,11 +43,3 @@ Run manually in the Supabase SQL editor, in numerical order. Record the status h
 | 029 `expand_vital_reading_ranges` | Superseded by 030; not required separately once 030 is applied |
 | 030 `vital_reading_bp_details` | Pending - adds BP heart rate/medication status and supersedes the 029 range constraint |
 | 031 `vital_reading_insulin_units` | Pending - adds optional insulin units to glucose readings; run after 030 |
-| 032 `patient_caregiver_dashboard` | Pending manual execution - restores safe family RLS and installs DFOI-39 medication timeline/access RPCs |
-
-The Home tab uses the production patient/caregiver medication dashboard. Without
-migration 032, configured Supabase builds will show a retryable database error;
-unconfigured developer builds use deterministic local dashboard data. Never run
-the older draft migration 005 wholesale to enable this screen. After migration
-032 succeeds, run the SELECT-only checks in
-`docs/dfoi-39-supabase-verification.sql`.
