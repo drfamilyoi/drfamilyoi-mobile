@@ -154,3 +154,17 @@ Future<void> registerPushToken() async {
     debugPrint('registerPushToken: $e');
   }
 }
+
+/// Sign-out: this phone stops being the user's push address. Otherwise a shared
+/// or handed-down phone keeps getting the previous account's reminders (drug
+/// names) and family invites. Never blocks sign-out — offline, migration 046
+/// still moves the address off the old account when the next person signs in here.
+Future<void> unregisterPushToken() async {
+  final uid = _db.auth.currentUser?.id;
+  if (uid == null) return;
+  try {
+    await _db.from('users').update({'fcm_token': null}).eq('id', uid).timeout(const Duration(seconds: 5));
+  } catch (e) {
+    debugPrint('unregisterPushToken: $e');
+  }
+}
