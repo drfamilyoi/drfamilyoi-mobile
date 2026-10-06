@@ -17,6 +17,49 @@ Map<String, dynamic> row(String id, {int total = 3}) => {
 };
 
 void main() {
+  test(
+    'search hides flagged records while preserving raw pagination offset',
+    () async {
+      final repository = SupabaseDrugDictionaryRepository(
+        rpc: (_, _) async => [
+          {...row('1', total: 4), 'is_da_rut_so_dang_ky': true},
+          {...row('2', total: 4), 'is_het_han': true},
+          {...row('3', total: 4), 'is_het_han': null},
+          row('4', total: 4),
+        ],
+      );
+      final page = await repository.search('Pa');
+      expect(page.entries.map((entry) => entry.id), ['3', '4']);
+      expect(page.nextOffset, 4);
+    },
+  );
+
+  test(
+    'pending packaging migration falls back to the original search RPC',
+    () async {
+      final calls = <String>[];
+      final repository = SupabaseDrugDictionaryRepository(
+        rpc: (name, parameters) async {
+          calls.add(name);
+          expect(parameters, {'p_query': 'Pa', 'p_limit': 20, 'p_offset': 0});
+          if (name == 'search_drug_dictionary_with_packaging') {
+            throw const PostgrestException(
+              message: 'Missing RPC',
+              code: 'PGRST202',
+            );
+          }
+          return [row('1')];
+        },
+      );
+      final page = await repository.search('Pa');
+      expect(calls, [
+        'search_drug_dictionary_with_packaging',
+        'search_drug_dictionary',
+      ]);
+      expect(page.entries.single.field('dong_goi'), 'Chưa xác định');
+    },
+  );
+
   test('connection, service and timeout messages are distinct', () {
     expect(
       DrugDictionaryFailure.from(const SocketException('private host')).message,
@@ -156,7 +199,7 @@ void main() {
     final calls = <Map<String, dynamic>>[];
     final repository = SupabaseDrugDictionaryRepository(
       rpc: (name, params) async {
-        expect(name, 'search_drug_dictionary');
+        expect(name, 'search_drug_dictionary_with_packaging');
         calls.add(params);
         return [row('1', total: 55)];
       },

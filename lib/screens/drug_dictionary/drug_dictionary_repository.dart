@@ -150,15 +150,31 @@ class SupabaseDrugDictionaryRepository implements DrugDictionaryRepository {
     String cacheKey,
   ) async {
     try {
-      final response = await _rpc('search_drug_dictionary', {
+      final parameters = <String, dynamic>{
         'p_query': query,
         'p_limit': limit,
         'p_offset': offset,
-      }).timeout(requestTimeout);
+      };
+      dynamic response;
+      try {
+        response = await _rpc(
+          'search_drug_dictionary_with_packaging',
+          parameters,
+        ).timeout(requestTimeout);
+      } on PostgrestException catch (error) {
+        // Keep lookup working while the manual 049 rollout is pending.
+        if (error.code != 'PGRST202') rethrow;
+        response = await _rpc(
+          'search_drug_dictionary',
+          parameters,
+        ).timeout(requestTimeout);
+      }
       final rows = (response as List).cast<Map>();
       final unique = <String, DrugEntry>{};
       for (final row in rows) {
         final entry = DrugEntry(Map<String, dynamic>.from(row));
+        // Also protect older deployments until manual migration 050 is applied.
+        if (entry.withdrawn || entry.expired) continue;
         unique.putIfAbsent(entry.id, () => entry);
       }
       final page = DrugPage(

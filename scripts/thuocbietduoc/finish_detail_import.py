@@ -32,7 +32,9 @@ def run(args: argparse.Namespace) -> None:
     print(f"Verified complete detail crawl: {count} URLs.")
     print("Manual action required: import this CSV into public.thuocbietduoc_import, "
           "run the entire migrations/047_drug_dictionary.sql again, reapply "
-          "migrations/048_drug_dictionary_search_performance.sql, then run the "
+          "migrations/048_drug_dictionary_search_performance.sql and "
+          "migrations/049_drug_dictionary_packaging.sql and "
+          "migrations/050_drug_dictionary_hide_inactive_registrations.sql, then run the "
           "read-only verification queries. No Supabase writes were performed.")
 
 

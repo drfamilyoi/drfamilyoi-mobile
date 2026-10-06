@@ -85,6 +85,11 @@ Codex does **not** run the SQL migration. Apply it manually:
 4. Apply `migrations/048_drug_dictionary_search_performance.sql` after 047 to
    retain the optimized search. Any later enrichment run of 047 must also be
    followed by 048, because 047 reinstalls the original search function.
+5. Apply `migrations/049_drug_dictionary_packaging.sql` after 048 to expose DAV
+   packaging on search cards and details. Repeat 049 after future 047 reruns.
+6. Apply `migrations/050_drug_dictionary_hide_inactive_registrations.sql` after
+   049 to hide withdrawn/expired registrations before counting/pagination.
+   Repeat 048 -> 049 -> 050 after any future 047 enrichment rerun.
 
 The merge matches records by normalized registration number only when both sides
 contain exactly one product for that number. It fills blank DAV and detail values

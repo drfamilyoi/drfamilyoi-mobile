@@ -15,6 +15,7 @@ Map<String, dynamic> row(String id, {int total = 2}) => {
   'hoat_chat_chinh': 'Paracetamol',
   'ham_luong': '500 mg',
   'dang_bao_che': 'Viên nén',
+  'dong_goi': 'Hộp 10 vỉ x 10 viên',
   'cong_ty_san_xuat': 'DAV manufacturer',
   'so_dang_ky': 'VD-$id',
   'monographs': <dynamic>[],
@@ -70,6 +71,7 @@ void main() {
       expect(find.text('Panadol 2'), findsOneWidget);
       expect(find.text('Đường dùng: Chưa xác định'), findsWidgets);
       expect(find.text('Số đăng ký: VD-1'), findsOneWidget);
+      expect(find.text('Quy cách đóng gói: Hộp 10 vỉ x 10 viên'), findsWidgets);
     },
   );
 
@@ -80,6 +82,23 @@ void main() {
       find.text('Không tìm thấy thuốc phù hợp. Hãy thử từ khóa khác.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('withdrawn and expired medicines are hidden from results', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      (_, _) async => [
+        {...row('withdrawn', total: 3), 'is_da_rut_so_dang_ky': true},
+        {...row('expired', total: 3), 'is_het_han': true},
+        row('available', total: 3),
+      ],
+    );
+    await search(tester);
+    expect(find.text('Panadol withdrawn'), findsNothing);
+    expect(find.text('Panadol expired'), findsNothing);
+    expect(find.text('Panadol available'), findsOneWidget);
   });
 
   testWidgets('offline message and working retry', (tester) async {
@@ -102,7 +121,9 @@ void main() {
     (tester) async {
       final pending = Completer<dynamic>();
       await open(tester, (name, params) async {
-        if (name == 'search_drug_dictionary') return [row('1'), row('2')];
+        if (name == 'search_drug_dictionary_with_packaging') {
+          return [row('1'), row('2')];
+        }
         expect(params, {'p_id': '2'});
         return pending.future;
       });
@@ -116,6 +137,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Panadol 2'), findsOneWidget);
       expect(find.text(unavailableDrugSection), findsWidgets);
+      expect(
+        find.text('Quy cách đóng gói: Hộp 10 vỉ x 10 viên'),
+        findsOneWidget,
+      );
       expect(find.text(drugDisclaimer), findsNothing);
       await tester.tap(find.byTooltip('Thông tin y khoa'));
       await tester.pumpAndSettle();

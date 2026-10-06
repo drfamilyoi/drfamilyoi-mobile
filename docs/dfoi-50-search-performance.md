@@ -150,3 +150,41 @@ measurements in this document are historical). Default-threshold Panadol was
 48–56 ms, exact registration 2 ms in this run. No hosted SQL was executed.
 Replace the SQL Editor text with the corrected entire 048 and run it again;
 no CSV import or 046/047 rerun is required for this fix.
+
+## Packaging display — 6 October 2026
+
+Search cards and details now display “Quy cách đóng gói” from the existing DAV
+commercial_drugs.dong_goi field; blank/missing values show “Chưa xác định”.
+New manual migration 049 adds a packaging search wrapper around the unchanged
+indexed search, joining only the returned page by UUID, and extends the JSON
+response of the same detail RPC. Existing search signatures remain compatible.
+The app falls back to the original search only when the new RPC is missing
+(PGRST202), so lookup remains available before the manual migration is applied.
+
+After 048, manually run the entire migrations/049_drug_dictionary_packaging.sql
+in Supabase SQL Editor, then rebuild the app. No CSV reimport needed. After
+future detail-enrichment reruns of 047, apply 048 then 049 again. No migration
+or data write has been executed on hosted Supabase by Codex.
+
+Red labels are DAV registration-status flags, not request errors: withdrawn
+registration and expired registration. They do not represent a particular
+medicine package's expiry date, nor establish a withdrawal reason. Do not infer
+product quality or current legal distribution status from these two flags alone.
+Source distinguishing registration withdrawal from package shelf life:
+https://dav.gov.vn/upload_images/files/01_QD_QLD%202024_signed.pdf.
+
+## Hide withdrawn/expired registrations — 6 October 2026
+
+The user explicitly chose hiding medicines marked withdrawn or expired from
+results, rather than suppressing their warning text. New manual migration 050
+filters true DAV withdrawn/expired flags before ranking, count and pagination.
+NULL status flags are not interpreted as withdrawn/expired. No DAV record is
+deleted or changed, and detail access/status warnings remain available.
+The packaging wrapper automatically uses the filtered indexed search.
+
+Manually run migrations/050_drug_dictionary_hide_inactive_registrations.sql after
+048/049, then rebuild the app. The client also suppresses known flagged records
+from an older RPC response until rollout, but correct filtered counts and full
+page coverage require 050; do not rely on pre-rollout client filtering for counts.
+After future enrichment reruns of 047, reapply 048 -> 049 -> 050. No hosted
+migration was run by Codex. This follow-up remains local/unpushed.

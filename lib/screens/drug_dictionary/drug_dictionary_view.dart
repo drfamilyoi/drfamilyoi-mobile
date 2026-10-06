@@ -328,6 +328,7 @@ class _ProductFacts extends StatelessWidget {
         'ham_luong': 'Hàm lượng',
         'dang_bao_che': 'Dạng bào chế',
         'duong_dung': 'Đường dùng',
+        'dong_goi': 'Quy cách đóng gói',
         'so_dang_ky': 'Số đăng ký',
         'cong_ty_san_xuat': 'Nhà sản xuất',
       }.entries)

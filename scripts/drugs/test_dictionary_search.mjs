@@ -22,7 +22,7 @@ const functionSql = (source, name) => {
 };
 const drugColumns = `id uuid, ten_thuoc text, hoat_chat_chinh text, ham_luong text,
   dang_bao_che text, duong_dung text, so_dang_ky text, cong_ty_san_xuat text,
-  is_da_rut_so_dang_ky boolean, is_het_han boolean, is_active boolean, monograph_id uuid`;
+  is_da_rut_so_dang_ky boolean, is_het_han boolean, is_active boolean, monograph_id uuid, dong_goi text`;
 const monographColumns = `id uuid, active_ingredient_name text, pharmacological_class text,
   indications text, contraindications text, side_effects text, interactions text`;
 await pg.exec(`create schema extensions; create role authenticated; create role anon;
@@ -54,10 +54,14 @@ for (const source of [ai025, original]) {
   }
 }
 await pg.exec(functionSql(original, 'get_drug_dictionary_entry'));
-await pg.exec(functionSql(original, 'search_drug_dictionary'));
+// Comparison baseline uses the same requested visibility policy.
+await pg.exec(functionSql(original, 'search_drug_dictionary').replace(
+  'and coalesce(d.is_active, true)',
+  'and coalesce(d.is_active, true) and not coalesce(d.is_da_rut_so_dang_ky, false) and not coalesce(d.is_het_han, false)'));
 await pg.exec('analyze public.commercial_drugs; analyze public.clinical_monographs;');
+let searchFunction = 'search_drug_dictionary';
 const query = (q, limit = 20, offset = 0) => pg.query(
-  'select * from public.search_drug_dictionary($1,$2,$3)', [q, limit, offset]);
+  `select * from public.${searchFunction}($1,$2,$3)`, [q, limit, offset]);
 const queries = ['Panadol', 'Paracetamol', 'pa', 'amox', '955100342525', 'panadl'];
 const baselineRows = new Map();
 const report = { fixture: { drugs: drugs.length, monographs: monographs.length }, timings: [] };
@@ -82,6 +86,23 @@ await pg.exec(`create role dictionary_migrator;
 await pg.exec(migration);
 await pg.exec(migration);
 await pg.exec('reset role;');
+const packagingMigration = await sql('migrations/049_drug_dictionary_packaging.sql');
+await pg.exec('set role dictionary_migrator;');
+// The detail function also belongs to the migration owner on hosted Supabase.
+await pg.exec('reset role; alter function public.get_drug_dictionary_entry(uuid) owner to dictionary_migrator; set role dictionary_migrator;');
+await pg.exec(packagingMigration);
+await pg.exec(packagingMigration);
+const visibilityMigration = await sql('migrations/050_drug_dictionary_hide_inactive_registrations.sql');
+await pg.exec(visibilityMigration);
+await pg.exec(visibilityMigration);
+await pg.exec('reset role;');
+searchFunction = 'search_drug_dictionary_with_packaging';
+await pg.exec("update public.commercial_drugs set dong_goi = 'Test bottle of 100 capsules' where so_dang_ky = '893100141525';");
+const packaged = (await query('893100141525')).rows[0];
+assert.equal(packaged.dong_goi, 'Test bottle of 100 capsules');
+const packagedDetail = (await pg.query('select public.get_drug_dictionary_entry($1) as detail', [packaged.id])).rows[0].detail;
+assert.equal(packagedDetail.dong_goi, packaged.dong_goi);
+assert.equal((await query('893100156126')).rows[0].dong_goi, null);
 for (const entry of report.timings) {
   const samples = [];
   let result;
@@ -123,18 +144,35 @@ assert(detail.rows[0].detail.monographs.length > 0, 'Detail monographs were lost
 // Targeted fixtures: accents, duplicate paths, SQL/LIKE metacharacters and flags.
 await pg.exec(`insert into public.commercial_drugs
   (id,ten_thuoc,hoat_chat_chinh,so_dang_ky,is_active,is_da_rut_so_dang_ky,is_het_han) values
-  ('00000000-0000-0000-0000-000000000001','Đặc biệt test048','Đặc biệt test048','VN-T048',true,true,true),
+  ('00000000-0000-0000-0000-000000000001','Đặc biệt test048','Đặc biệt test048','VN-T048',true,false,false),
   ('00000000-0000-0000-0000-000000000002','literal%_test048',null,'VN-T049',true,false,false),
   ('00000000-0000-0000-0000-000000000003','hidden test048',null,'VN-T050',false,false,false);`);
 const accented = (await query('dac biet test048')).rows;
 assert.equal(accented[0].id, '00000000-0000-0000-0000-000000000001');
 assert.equal(accented.filter(r => r.id === accented[0].id).length, 1);
-assert(accented[0].is_da_rut_so_dang_ky && accented[0].is_het_han);
+assert(!accented[0].is_da_rut_so_dang_ky && !accented[0].is_het_han);
 assert.equal((await query(' vn-t048 ')).rows[0].id, accented[0].id);
 assert.equal((await query('%_')).rows[0]?.id, undefined, 'Wildcards matched unrelated products');
 assert.equal((await query('literal%_test048')).rows[0].id, '00000000-0000-0000-0000-000000000002');
 assert(!(await query('hidden test048')).rows.some(r => r.id === '00000000-0000-0000-0000-000000000003'));
+await pg.exec(`insert into public.commercial_drugs
+  (id,ten_thuoc,so_dang_ky,is_active,is_da_rut_so_dang_ky,is_het_han) values
+  ('00000000-0000-0000-0000-000000000004','visibilitycheck withdrawn','VIS-4',true,true,false),
+  ('00000000-0000-0000-0000-000000000005','visibilitycheck expired','VIS-5',true,false,true),
+  ('00000000-0000-0000-0000-000000000006','visibilitycheck available','VIS-6',true,false,false),
+  ('00000000-0000-0000-0000-000000000007','visibilitycheck unknown','VIS-7',true,null,null);`);
+const visibleFirst = (await query('visibilitycheck', 1, 0)).rows;
+const visibleSecond = (await query('visibilitycheck', 1, 1)).rows;
+assert.equal(Number(visibleFirst[0].total_count), 2);
+assert.equal(Number(visibleSecond[0].total_count), 2);
+assert.notEqual(visibleFirst[0].id, visibleSecond[0].id);
+assert.equal((await query('visibilitycheck', 1, 2)).rows.length, 0);
+assert(!(await query('VIS-4')).rows.some(r => r.id === '00000000-0000-0000-0000-000000000004'));
+assert(!(await query('VIS-5')).rows.some(r => r.id === '00000000-0000-0000-0000-000000000005'));
+const withdrawnDetail = (await pg.query("select public.get_drug_dictionary_entry('00000000-0000-0000-0000-000000000004') as detail")).rows[0].detail;
+assert.equal(withdrawnDetail.is_da_rut_so_dang_ky, true, 'Filtering must not delete the record or hide detail warnings');
 assert.equal((await pg.query("select has_function_privilege('anon','public.search_drug_dictionary(text,integer,integer)','execute') as allowed")).rows[0].allowed, false);
+assert.equal((await pg.query("select has_function_privilege('anon','public.search_drug_dictionary_with_packaging(text,integer,integer)','execute') as allowed")).rows[0].allowed, false);
 await pg.exec('set role authenticated;');
 assert((await query('Panadol')).rows.length > 0);
 await pg.exec('reset role;');
