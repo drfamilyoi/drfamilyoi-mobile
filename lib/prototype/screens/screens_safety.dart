@@ -7,7 +7,8 @@ import '../../features/rx/medication_tasks.dart';
 import '../design.dart';
 import 'screens_ai.dart' show aiRichText;
 
-/// Một xung đột: hai vế nối bằng mũi tên, dòng cảnh báo, rồi nguyên câu chuyên luận đã khớp.
+/// Một xung đột: hai vế nối bằng mũi tên, dòng cảnh báo, rồi nguyên câu chuyên luận đã khớp —
+/// hoặc nguồn, với cặp tuyển chọn (044).
 Widget _conflict(MedicationCheck check, MedicationConflict c) {
   final other = switch (c.type) {
     'INTERACTION' => c.drugs.length > 1 ? check.label(c.drugs[1]) : '',
@@ -32,18 +33,70 @@ Widget _conflict(MedicationCheck check, MedicationConflict c) {
         const SizedBox(height: 4),
         Text('Chuyên luận ghi: “${c.evidence}”', style: serif(12.5, color: T.n700, italic: true, height: 1.5)),
       ],
+      if (c.source.isNotEmpty) ...[
+        const SizedBox(height: 4),
+        Text('Nguồn: ${c.source}', style: serif(12, color: T.n700, height: 1.5)),
+      ],
     ]),
+  );
+}
+
+/// Lưu ý thực phẩm (044): không chặn gì, chỉ để đọc.
+List<Widget> _foods(MedicationCheck check) => [
+      const SectionLabel('THỰC PHẨM CẦN LƯU Ý'),
+      const InkRule(bottom: 0),
+      for (final c in check.foods)
+        Container(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(c.message.replaceFirst('⚠ ', ''), style: serif(13.5, color: T.n900, height: 1.5)),
+            if (c.source.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text('Nguồn: ${c.source}', style: serif(12, color: T.n700, height: 1.5)),
+            ],
+          ]),
+        ),
+    ];
+
+/// S23 sau khi S19 đã lưu ([SavedWithNotes]): không xung đột, chỉ còn lưu ý thực phẩm. Lịch đã
+/// lưu nên chỉ có "Xong".
+Widget _savedWithNotes(BuildContext context, MedicationCheck check) {
+  final name = check.checked.isEmpty ? 'thuốc' : check.checked.first;
+  return Screen(
+    masthead: Masthead(kicker: 'LƯU Ý · UC-46', title: 'Lưu ý khi dùng thuốc', back: true, onBack: () => goReplace(context, 's18')),
+    body: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Panel(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Đã lưu lịch nhắc $name.', style: serif(16, weight: FontWeight.w600)),
+            const SizedBox(height: 6),
+            Text('Không thấy xung đột với dị ứng, bệnh nền hay các thuốc đang dùng. Còn vài lưu ý khi ăn uống:',
+                style: serif(13, color: T.n700, height: 1.5)),
+          ]),
+        ),
+        ..._foods(check),
+        const InkRule(top: 10, bottom: 16),
+        PrimaryButton('Xong', onTap: () => goReplace(context, 's18')),
+        const SizedBox(height: 16),
+        Text('Lưu ý lấy từ tờ hướng dẫn sử dụng thuốc, chỉ để tham khảo — hỏi bác sĩ/dược sĩ khi cần.',
+            style: serif(11, color: T.n600, height: 1.45)),
+      ],
+    ),
   );
 }
 
 // 23 · Cảnh báo xung đột (Conflict alert) — red masthead. Nối POST /ai/medication-check
 // (DFOI-42, DFOI-60): S19 mở màn này kèm MedicationCheck khi thuốc sắp lưu có xung đột
-// (checkBeforeSaving). pop(true) = vẫn lưu, pop(false) = huỷ.
+// (checkBeforeSaving). pop(true) = vẫn lưu, pop(false) = huỷ. Lưu xong mà còn lưu ý thực
+// phẩm (044) thì S19 mở lại màn này với SavedWithNotes, chỉ để đọc.
 class S23 extends StatelessWidget {
   const S23({super.key});
   @override
   Widget build(BuildContext context) {
     final arg = ModalRoute.of(context)?.settings.arguments;
+    if (arg is SavedWithNotes) return _savedWithNotes(context, arg.check);
     final hasCheck = arg is MedicationCheck;
     final check = arg is MedicationCheck ? arg : const MedicationCheck();
     final high = check.risk == 'HIGH';
@@ -82,6 +135,7 @@ class S23 extends StatelessWidget {
             const SectionLabel('VÌ SAO'),
             const InkRule(bottom: 0),
             for (final c in check.conflicts) _conflict(check, c),
+            if (check.foods.isNotEmpty) ..._foods(check),
           ],
           if (check.unverified.isNotEmpty) ...[
             const SizedBox(height: 10),
@@ -109,7 +163,7 @@ class S23 extends StatelessWidget {
             ]),
           ],
           const SizedBox(height: 16),
-          Text('Cảnh báo dựa trên chuyên luận trong dữ liệu thuốc của DrFamilyOi, chỉ để tham khảo — quyết định cuối cùng thuộc về bác sĩ/dược sĩ.',
+          Text('Cảnh báo dựa trên chuyên luận và tờ hướng dẫn sử dụng thuốc trong dữ liệu của DrFamilyOi, chỉ để tham khảo — quyết định cuối cùng thuộc về bác sĩ/dược sĩ.',
               style: serif(11, color: T.n600, height: 1.45)),
         ],
       ),

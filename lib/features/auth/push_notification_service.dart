@@ -15,10 +15,31 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/constant/strings.dart';
+import '../../mode_switch.dart' show canOpenUserScreen, rootNavigatorKey;
 
 SupabaseClient get _db => Supabase.instance.client;
 
 final _localNotifications = FlutterLocalNotificationsPlugin();
+
+/// FCM `data.type` của lời mời vào nhóm gia đình (BE `FamilyInviteService.TYPE`) — cũng là
+/// payload của thông báo cục bộ hiện nó khi app đang mở.
+const familyInvitePush = 'FAMILY_INVITE';
+
+/// Kênh riêng (BE `FamilyInviteService.CHANNEL`): kênh nhắc thuốc reo như báo thức.
+const _familyChannel = AndroidNotificationChannel(
+  'family_invites',
+  'Lời mời gia đình',
+  description: 'Có người mời bạn vào nhóm gia đình',
+  importance: Importance.high,
+);
+
+/// Bấm thông báo lời mời: mở tab Gia đình (S11), nơi lời mời đang chờ. Chưa đăng nhập, đang ở
+/// cửa đăng nhập, chế độ dược sĩ hay một hộp thoại đang mở thì thôi ([canOpenUserScreen]) —
+/// lời mời vẫn chờ ở S11.
+void openFamilyInvites() {
+  if (!canOpenUserScreen()) return;
+  rootNavigatorKey.currentState?.pushNamed('s11');
+}
 
 /// Creates the Android channel the server's pushes are addressed to
 /// (android/app/.../AndroidManifest.xml's default_notification_channel_id and
@@ -36,10 +57,10 @@ Future<void> initNotificationChannel() async {
     playSound: true,
     sound: RawResourceAndroidNotificationSound(notificationRingtoneName),
   );
-  await _localNotifications
-      .resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>()
-      ?.createNotificationChannel(channel);
+  final android = _localNotifications
+      .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+  await android?.createNotificationChannel(channel);
+  await android?.createNotificationChannel(_familyChannel);
 
   try {
     await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
@@ -48,29 +69,48 @@ Future<void> initNotificationChannel() async {
       sound: true,
     );
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+      final invite = message.data['type'] == familyInvitePush;
       final title = message.notification?.title ?? message.data['title'] ?? 'Nhắc uống thuốc';
       final body = message.notification?.body ?? message.data['body'] ?? '';
       _localNotifications.show(
         message.hashCode,
         title,
         body,
-        const NotificationDetails(
-          android: AndroidNotificationDetails(
-            notificationChannelId,
-            notificationChannelName,
-            channelDescription: notificationChannelDesc,
-            importance: Importance.max,
-            priority: Priority.high,
-            sound: RawResourceAndroidNotificationSound(notificationRingtoneName),
-            playSound: true,
-            icon: '@mipmap/ic_launcher',
-          ),
-          iOS: DarwinNotificationDetails(
-            presentAlert: true,
-            presentSound: true,
-          ),
-        ),
+        invite
+            ? const NotificationDetails(
+                android: AndroidNotificationDetails(
+                  'family_invites',
+                  'Lời mời gia đình',
+                  channelDescription: 'Có người mời bạn vào nhóm gia đình',
+                  importance: Importance.high,
+                  priority: Priority.high,
+                  icon: '@mipmap/ic_launcher',
+                ),
+              )
+            : const NotificationDetails(
+                android: AndroidNotificationDetails(
+                  notificationChannelId,
+                  notificationChannelName,
+                  channelDescription: notificationChannelDesc,
+                  importance: Importance.max,
+                  priority: Priority.high,
+                  sound: RawResourceAndroidNotificationSound(notificationRingtoneName),
+                  playSound: true,
+                  icon: '@mipmap/ic_launcher',
+                ),
+                iOS: DarwinNotificationDetails(
+                  presentAlert: true,
+                  presentSound: true,
+                ),
+              ),
+        // Không có payload này thì bấm vào là mở màn báo thức S25 (MedicationTasks._onNotificationTap).
+        payload: invite ? familyInvitePush : null,
       );
+    });
+    // App đang chạy nền, người dùng bấm thông báo lời mời. App đã tắt hẳn thì mở như thường:
+    // ponytail: không đọc getInitialMessage — splash tự đưa vào S14, lời mời chờ ở S11.
+    FirebaseMessaging.onMessageOpenedApp.listen((message) {
+      if (message.data['type'] == familyInvitePush) openFamilyInvites();
     });
   } catch (_) {}
 }
@@ -112,5 +152,19 @@ Future<void> registerPushToken() async {
     });
   } catch (e) {
     debugPrint('registerPushToken: $e');
+  }
+}
+
+/// Sign-out: this phone stops being the user's push address. Otherwise a shared
+/// or handed-down phone keeps getting the previous account's reminders (drug
+/// names) and family invites. Never blocks sign-out — offline, migration 046
+/// still moves the address off the old account when the next person signs in here.
+Future<void> unregisterPushToken() async {
+  final uid = _db.auth.currentUser?.id;
+  if (uid == null) return;
+  try {
+    await _db.from('users').update({'fcm_token': null}).eq('id', uid).timeout(const Duration(seconds: 5));
+  } catch (e) {
+    debugPrint('unregisterPushToken: $e');
   }
 }

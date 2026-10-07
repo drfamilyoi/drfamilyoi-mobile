@@ -241,8 +241,8 @@ class _S19State extends State<S19> {
       final id = edit ? arg['id'] : null;
       final dosageText = '$count viên';
       // DFOI-42 / DFOI-60: dị ứng, bệnh nền, tương tác trước khi lưu; có xung đột thì S23 hỏi.
-      if (!await checkBeforeSaving(context, name)) return;
-      if (!mounted) return;
+      final check = await checkBeforeSaving(context, name);
+      if (check == null || !mounted) return;
 
       if (edit) {
         await MedicationTasks.updateMedication(
@@ -272,7 +272,10 @@ class _S19State extends State<S19> {
       }
       if (mounted) {
         toast('Đã lưu lịch nhắc thuốc');
-        go(context, 's18');
+        // Lưu ý thực phẩm (044) chưa ai thấy: S23 cho đọc, lịch đã lưu rồi. Chỉ khi thêm mới — sửa
+        // giờ uống Warfarin không cần đọc lại. Thay S19 để back không về form đã lưu (lưu trùng).
+        final notes = edit ? null : notesAfterSave(check);
+        notes == null ? go(context, 's18') : goReplace(context, 's23', notes);
       }
     } catch (e) {
       toast('Lỗi: $e');

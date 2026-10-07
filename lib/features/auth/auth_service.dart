@@ -39,7 +39,9 @@ Future<void> signIn(String email, String password) async {
 /// Google is signed out too, or the plugin keeps the cached account and the
 /// next "Tiếp tục với Google" silently signs the same person back in with no
 /// picker — so nobody can switch accounts and sign-out doesn't look like one.
+/// The push token goes first, while the session can still write the row.
 Future<void> signOut() async {
+  await unregisterPushToken();
   await GoogleSignIn().signOut();
   await _db.auth.signOut();
 }

@@ -1,0 +1,31 @@
+import 'package:drfamilyoi_mobile_pharmacist/features/family/family_service.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+void main() {
+  test('báo người được mời: đúng endpoint, kèm token của người mời', () async {
+    late http.Request sent;
+    await notifyInvitee('11111111-2222-3333-4444-555555555555',
+        token: 'tok',
+        baseUrl: 'https://be.test/',
+        client: MockClient((req) async {
+          sent = req;
+          return http.Response('{"sent": true}', 202);
+        }));
+    expect(sent.method, 'POST');
+    expect(sent.url.toString(), 'https://be.test/family/invites/11111111-2222-3333-4444-555555555555/notify');
+    expect(sent.headers['Authorization'], 'Bearer tok');
+  });
+
+  test('không phiên thì không gọi; lỗi mạng hay 5xx không bao giờ ném', () async {
+    var called = false;
+    await notifyInvitee('x', token: null, client: MockClient((_) async {
+      called = true;
+      return http.Response('', 202);
+    }));
+    expect(called, isFalse);
+    await notifyInvitee('x', token: 'tok', client: MockClient((_) async => throw http.ClientException('offline')));
+    await notifyInvitee('x', token: 'tok', client: MockClient((_) async => http.Response('', 502)));
+  });
+}

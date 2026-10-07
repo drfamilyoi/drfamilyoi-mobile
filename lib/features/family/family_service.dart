@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'dart:math';
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../ai/ai_chat_api.dart' show aiBackendUrl;
 import '../../data/models/family_relationships_model.dart';
 import '../../data/models/family_invites_model.dart';
 import '../../data/models/users_model.dart';
@@ -162,7 +165,27 @@ Future<void> revokeInvite(String id) async {
 /// Mời một người bằng email (043). Chỉ tạo lời mời chờ: người đó phải mở app và chấp
 /// nhận (S11) thì mới vào nhóm. Email chưa có tài khoản thì ném lỗi có câu tiếng Việt.
 Future<void> inviteByEmail(String email) async {
-  await _db.rpc('invite_family_member_by_email', params: {'p_email': email.trim()});
+  final id = await _db.rpc('invite_family_member_by_email', params: {'p_email': email.trim()});
+  // Push cho người được mời. Không chờ, lỗi bỏ qua: lời mời đã nằm ở S11 của họ.
+  if (id is String) unawaited(notifyInvitee(id, token: _db.auth.currentSession?.accessToken));
+}
+
+/// POST /family/invites/{id}/notify trên BE (giữ key FCM): báo cho người được mời. BE chỉ
+/// nhận lời mời chờ của chính người gọi và tối đa một push mỗi 10 phút cho một lời mời.
+/// Không bao giờ ném — đây chỉ là lời nhắc thêm.
+Future<void> notifyInvitee(String inviteId, {String? token, http.Client? client, String baseUrl = aiBackendUrl}) async {
+  if (token == null || token.isEmpty) return;
+  final c = client ?? http.Client();
+  try {
+    await c.post(
+      Uri.parse('${baseUrl.trim().replaceAll(RegExp(r'/+$'), '')}/family/invites/$inviteId/notify'),
+      headers: {'Authorization': 'Bearer $token'},
+    ).timeout(const Duration(seconds: 45)); // Render ngủ dậy ~30 s
+  } catch (_) {
+    // ponytail: không thử lại — người nhận vẫn thấy lời mời khi mở tab Gia đình.
+  } finally {
+    if (client == null) c.close();
+  }
 }
 
 /// Lời mời đang chờ gửi tới mình: (invite_id, token, caregiver_name, caregiver_email).
