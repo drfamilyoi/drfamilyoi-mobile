@@ -500,6 +500,16 @@ void main() {
       expect(find.textContaining('Không dùng được micro'), findsOneWidget);
       expect(find.text('Đang nghe… nói xong bấm sóng âm để dừng.'), findsNothing);
       expect(tester.takeException(), isNull);
+
+      // Từ chối micro thì vẫn gõ chữ bình thường, không bị lỗi đeo theo.
+      await tester.enterText(find.byType(TextField), 'Cho hỏi');
+      await tester.pump();
+      expect(find.textContaining('Không dùng được micro'), findsNothing);
+
+      await tester.enterText(find.byType(TextField), '');
+      await tester.tap(find.byKey(const Key('s28-mic')));
+      await tester.pump();
+      expect(find.textContaining('Không dùng được micro'), findsOneWidget, reason: 'bấm mic lại thì báo lại');
     });
   });
 }

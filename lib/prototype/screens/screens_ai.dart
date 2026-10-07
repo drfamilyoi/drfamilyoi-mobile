@@ -554,6 +554,10 @@ class _S28State extends State<S28> {
                       maxLines: 4,
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => _send(),
+                      // Từ chối micro vẫn chat bằng chữ được: gõ là tắt lỗi, chỉ bấm mic mới hiện lại.
+                      onChanged: (_) {
+                        if (_micError != null) setState(() => _micError = null);
+                      },
                       style: serif(14),
                       decoration: InputDecoration(
                         hintText: 'Hỏi trợ lý…',
