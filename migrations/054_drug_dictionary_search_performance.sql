@@ -1,9 +1,34 @@
--- 050 · Hide withdrawn/expired DAV registrations from dictionary search.
--- Run manually after 048 and 049. No import or product-data changes required.
--- Filter before ranking/count/limit/offset, preserving accurate pagination.
--- NULL flags are not treated as withdrawn/expired. Detail access is unchanged.
--- Reapply 048 -> 049 -> 050 after future 047 enrichment reruns.
+-- 054 · DFOI-50 indexed, lightweight dictionary search.
+-- Run manually in Supabase SQL Editor AFTER 053. No CSV import is needed.
+-- Historical 052/053 remain unchanged. Re-running them afterwards restores the
+-- old search implementation: reapply 054 after any future enrichment via 053.
+-- Product identity/content, get_drug_dictionary_entry and find_drugs are unchanged.
+-- Search returns product metadata only; clinical sections are loaded by the
+-- existing ID-based detail RPC. Keep the original return signature for clients.
+
 begin;
+
+-- Expressions exactly match the indexed predicates below.
+create index if not exists commercial_drugs_name_trgm
+  on public.commercial_drugs using gin
+  (public.f_unaccent(lower(ten_thuoc)) extensions.gin_trgm_ops);
+create index if not exists commercial_drugs_active_ingredient_trgm
+  on public.commercial_drugs using gin
+  (public.f_unaccent(lower(coalesce(hoat_chat_chinh, ''))) extensions.gin_trgm_ops);
+create index if not exists commercial_drugs_registration_normalized_idx
+  on public.commercial_drugs
+  (upper(regexp_replace(btrim(so_dang_ky), '\s+', '', 'g')));
+
+-- A two-character '%xy%' pattern has no internal trigram. Use prefix lookup
+-- for two characters, then substring/typo matching starting at three characters.
+create index if not exists drug_dictionary_name_prefix_idx
+  on public.commercial_drugs
+  (public.f_unaccent(lower(ten_thuoc)) text_pattern_ops)
+  where coalesce(is_active, true);
+create index if not exists drug_dictionary_ingredient_prefix_idx
+  on public.commercial_drugs
+  (public.f_unaccent(lower(coalesce(hoat_chat_chinh, ''))) text_pattern_ops)
+  where coalesce(is_active, true);
 
 create or replace function public.search_drug_dictionary(
   p_query text,
@@ -65,19 +90,13 @@ begin
   return query execute format($query$
     with candidates as materialized (
       select d.id from public.commercial_drugs d
-       where coalesce(d.is_active, true)
-         and not coalesce(d.is_da_rut_so_dang_ky, false)
-         and not coalesce(d.is_het_han, false) and %s
+       where coalesce(d.is_active, true) and %s
+      union
+      select d.id from public.commercial_drugs d
+       where coalesce(d.is_active, true) and %s
       union
       select d.id from public.commercial_drugs d
        where coalesce(d.is_active, true)
-         and not coalesce(d.is_da_rut_so_dang_ky, false)
-         and not coalesce(d.is_het_han, false) and %s
-      union
-      select d.id from public.commercial_drugs d
-       where coalesce(d.is_active, true)
-         and not coalesce(d.is_da_rut_so_dang_ky, false)
-         and not coalesce(d.is_het_han, false)
          and upper(regexp_replace(btrim(d.so_dang_ky), '\s+', '', 'g')) = $2
     ), ranked as (
       select d.id, d.ten_thuoc, d.hoat_chat_chinh, d.ham_luong,
@@ -116,11 +135,16 @@ revoke execute on function public.search_drug_dictionary(text, integer, integer)
 grant execute on function public.search_drug_dictionary(text, integer, integer)
   to authenticated;
 
+analyze public.commercial_drugs;
 commit;
 
--- Read-only checks:
--- select count(*) as hidden_results_should_be_zero
--- from public.search_drug_dictionary_with_packaging('Paracetamol', 50, 0)
--- where is_da_rut_so_dang_ky is true or is_het_han is true;
--- select ten_thuoc, so_dang_ky, total_count
--- from public.search_drug_dictionary_with_packaging('Paracetamol', 20, 0);
+-- Read-only checks: run manually after applying 054, and share timings/plans.
+-- explain (analyze, buffers) select * from public.search_drug_dictionary('Panadol', 20, 0);
+-- explain (analyze, buffers) select * from public.search_drug_dictionary('Paracetamol', 20, 0);
+-- explain (analyze, buffers) select * from public.search_drug_dictionary('pa', 20, 0);
+-- explain (analyze, buffers) select * from public.search_drug_dictionary('panadl', 20, 0);
+-- select * from public.search_drug_dictionary('Panadol', 20, 0);
+-- select * from public.search_drug_dictionary('Paracetamol', 20, 20);
+-- select public.get_drug_dictionary_entry(id)
+--   from public.search_drug_dictionary('Panadol', 1, 0);
+-- select indexname from pg_indexes where tablename = 'commercial_drugs';

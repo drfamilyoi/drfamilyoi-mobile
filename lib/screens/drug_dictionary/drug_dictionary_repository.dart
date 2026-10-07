@@ -162,7 +162,7 @@ class SupabaseDrugDictionaryRepository implements DrugDictionaryRepository {
           parameters,
         ).timeout(requestTimeout);
       } on PostgrestException catch (error) {
-        // Keep lookup working while the manual 049 rollout is pending.
+        // Keep lookup working while the manual 055 rollout is pending.
         if (error.code != 'PGRST202') rethrow;
         response = await _rpc(
           'search_drug_dictionary',
@@ -173,7 +173,7 @@ class SupabaseDrugDictionaryRepository implements DrugDictionaryRepository {
       final unique = <String, DrugEntry>{};
       for (final row in rows) {
         final entry = DrugEntry(Map<String, dynamic>.from(row));
-        // Also protect older deployments until manual migration 050 is applied.
+        // Also protect older deployments until manual migration 056 is applied.
         if (entry.withdrawn || entry.expired) continue;
         unique.putIfAbsent(entry.id, () => entry);
       }

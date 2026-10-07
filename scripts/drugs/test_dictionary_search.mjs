@@ -41,7 +41,7 @@ const drugs = JSON.parse(await readFile(resolve(fixtureDir, 'commercial_drugs.js
 const monographs = JSON.parse(await readFile(resolve(fixtureDir, 'clinical_monographs.json'), 'utf8'));
 await pg.query(`insert into public.commercial_drugs select * from jsonb_to_recordset($1::jsonb) as x(${drugColumns})`, [JSON.stringify(drugs)]);
 await pg.query(`insert into public.clinical_monographs select * from jsonb_to_recordset($1::jsonb) as x(${monographColumns})`, [JSON.stringify(monographs)]);
-const original = await sql('migrations/047_drug_dictionary.sql');
+const original = await sql('migrations/053_drug_dictionary.sql');
 const ai025 = await sql('migrations/025_ai_drug_lookup.sql');
 const ai026 = await sql('migrations/026_find_drugs_matching.sql');
 await pg.exec(functionSql(ai025, 'f_unaccent'));
@@ -73,7 +73,7 @@ for (const q of queries) {
   console.log(JSON.stringify(report.timings.at(-1)));
 }
 // Execute only against the in-memory test database. Apply twice for idempotency.
-const migration = await sql('migrations/048_drug_dictionary_search_performance.sql');
+const migration = await sql('migrations/054_drug_dictionary_search_performance.sql');
 assert(!/set\s+pg_trgm\.similarity_threshold/i.test(migration), 'Migration must not set extension parameters');
 // Match hosted migration execution without PostgreSQL superuser privileges.
 await pg.exec(`create role dictionary_migrator;
@@ -86,13 +86,13 @@ await pg.exec(`create role dictionary_migrator;
 await pg.exec(migration);
 await pg.exec(migration);
 await pg.exec('reset role;');
-const packagingMigration = await sql('migrations/049_drug_dictionary_packaging.sql');
+const packagingMigration = await sql('migrations/055_drug_dictionary_packaging.sql');
 await pg.exec('set role dictionary_migrator;');
 // The detail function also belongs to the migration owner on hosted Supabase.
 await pg.exec('reset role; alter function public.get_drug_dictionary_entry(uuid) owner to dictionary_migrator; set role dictionary_migrator;');
 await pg.exec(packagingMigration);
 await pg.exec(packagingMigration);
-const visibilityMigration = await sql('migrations/050_drug_dictionary_hide_inactive_registrations.sql');
+const visibilityMigration = await sql('migrations/056_drug_dictionary_hide_inactive_registrations.sql');
 await pg.exec(visibilityMigration);
 await pg.exec(visibilityMigration);
 await pg.exec('reset role;');
@@ -144,17 +144,17 @@ assert(detail.rows[0].detail.monographs.length > 0, 'Detail monographs were lost
 // Targeted fixtures: accents, duplicate paths, SQL/LIKE metacharacters and flags.
 await pg.exec(`insert into public.commercial_drugs
   (id,ten_thuoc,hoat_chat_chinh,so_dang_ky,is_active,is_da_rut_so_dang_ky,is_het_han) values
-  ('00000000-0000-0000-0000-000000000001','Đặc biệt test048','Đặc biệt test048','VN-T048',true,false,false),
-  ('00000000-0000-0000-0000-000000000002','literal%_test048',null,'VN-T049',true,false,false),
-  ('00000000-0000-0000-0000-000000000003','hidden test048',null,'VN-T050',false,false,false);`);
-const accented = (await query('dac biet test048')).rows;
+  ('00000000-0000-0000-0000-000000000001','Đặc biệt test054','Đặc biệt test054','VN-T054',true,false,false),
+  ('00000000-0000-0000-0000-000000000002','literal%_test054',null,'VN-T055',true,false,false),
+  ('00000000-0000-0000-0000-000000000003','hidden test054',null,'VN-T056',false,false,false);`);
+const accented = (await query('dac biet test054')).rows;
 assert.equal(accented[0].id, '00000000-0000-0000-0000-000000000001');
 assert.equal(accented.filter(r => r.id === accented[0].id).length, 1);
 assert(!accented[0].is_da_rut_so_dang_ky && !accented[0].is_het_han);
-assert.equal((await query(' vn-t048 ')).rows[0].id, accented[0].id);
+assert.equal((await query(' vn-t054 ')).rows[0].id, accented[0].id);
 assert.equal((await query('%_')).rows[0]?.id, undefined, 'Wildcards matched unrelated products');
-assert.equal((await query('literal%_test048')).rows[0].id, '00000000-0000-0000-0000-000000000002');
-assert(!(await query('hidden test048')).rows.some(r => r.id === '00000000-0000-0000-0000-000000000003'));
+assert.equal((await query('literal%_test054')).rows[0].id, '00000000-0000-0000-0000-000000000002');
+assert(!(await query('hidden test054')).rows.some(r => r.id === '00000000-0000-0000-0000-000000000003'));
 await pg.exec(`insert into public.commercial_drugs
   (id,ten_thuoc,so_dang_ky,is_active,is_da_rut_so_dang_ky,is_het_han) values
   ('00000000-0000-0000-0000-000000000004','visibilitycheck withdrawn','VIS-4',true,true,false),

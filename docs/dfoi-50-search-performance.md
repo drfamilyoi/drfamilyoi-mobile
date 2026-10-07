@@ -49,7 +49,7 @@ needed for this first measured fix.
 
 ## Implemented changes
 
-- New manual migration **048** retains the existing RPC name, arguments,
+- New manual migration **054** retains the existing RPC name, arguments,
   pagination, return columns and authenticated permissions.
 - Index-supported candidate selection, matching normalized registration index
   expressions, and two partial B-tree prefix indexes.
@@ -108,21 +108,21 @@ immediate keyboard submission. Scoped analysis found no issues.
 ## Manual rollout and remaining proof
 
 Latest read-only hosted check on 6 October 2026: the detail RPC responded with
-HTTP 200 and staging contained zero rows. The 047 prerequisite is now in place;
-apply only 048 for this performance rollout. No hosted migration was run by Codex.
+HTTP 200 and staging contained zero rows. The 053 prerequisite is now in place;
+apply only 054 for this performance rollout. No hosted migration was run by Codex.
 
-1. Ensure **047** has been applied so the detail RPC exists.
+1. Ensure **053** has been applied so the detail RPC exists.
 2. In Supabase SQL Editor, paste and run the entire
-   `migrations/048_drug_dictionary_search_performance.sql`.
-   No CSV reimport is needed. Historical 046/047 files remain intact.
-3. Run the read-only timing/plan queries at the bottom of 048.
+   `migrations/054_drug_dictionary_search_performance.sql`.
+   No CSV reimport is needed. Historical 052/053 files remain intact.
+3. Run the read-only timing/plan queries at the bottom of 054.
 4. Restart/rebuild the app from the main folder. Repeat the same searches on a
    signed-in phone and measure cold versus repeat visits, 2-letter input,
    pagination and opening a product. Measure network/region latency as well as
    database time before considering further infrastructure changes.
 
-If future detail enrichment reruns **047**, reapply **048 afterward**, since
-047 contains the earlier search definition. The preparation instructions and
+If future detail enrichment reruns **053**, reapply **054 afterward**, since
+053 contains the earlier search definition. The preparation instructions and
 paused completion follow-up have been updated with that order.
 
 Provisional target: SQL under 100 ms for common warm queries and perceived
@@ -130,10 +130,10 @@ first results within roughly 500 ms on a good connection. These are targets;
 hosted/device results remain unverified until the manual migration is applied.
 "Google fast" cannot be promised from local SQL measurements alone.
 
-## 048 permission correction — 6 October 2026
+## 054 permission correction — 6 October 2026
 
 The user reported SQLSTATE 42501 while creating the function with
-`SET pg_trgm.similarity_threshold`. Removed that function setting from 048.
+`SET pg_trgm.similarity_threshold`. Removed that function setting from 054.
 The function loads the extension via a read-only similarity call, reads the
 ambient threshold without changing it, and applies explicit dictionary cutoffs.
 The default 0.3 uses indexed candidate lookup; an unusually stricter threshold
@@ -143,27 +143,27 @@ PostgreSQL has documented the same error when extension settings are not loaded:
 [upstream report](https://www.postgresql.org/message-id/153121314370.1402.3836688647018870326@wrigleys.postgresql.org).
 That is a possible cause here, not a verified diagnosis of the hosted session.
 
-Local validation now applies 048 twice as a non-superuser migration owner and
+Local validation now applies 054 twice as a non-superuser migration owner and
 checks matching parity at ambient thresholds 0.1 and 0.8. All SQL checks passed
 against 55,005 DAV records; the latest raw benchmark JSON was refreshed (earlier
 measurements in this document are historical). Default-threshold Panadol was
 48–56 ms, exact registration 2 ms in this run. No hosted SQL was executed.
-Replace the SQL Editor text with the corrected entire 048 and run it again;
-no CSV import or 046/047 rerun is required for this fix.
+Replace the SQL Editor text with the corrected entire 054 and run it again;
+no CSV import or 052/053 rerun is required for this fix.
 
 ## Packaging display — 6 October 2026
 
 Search cards and details now display “Quy cách đóng gói” from the existing DAV
 commercial_drugs.dong_goi field; blank/missing values show “Chưa xác định”.
-New manual migration 049 adds a packaging search wrapper around the unchanged
+New manual migration 055 adds a packaging search wrapper around the unchanged
 indexed search, joining only the returned page by UUID, and extends the JSON
 response of the same detail RPC. Existing search signatures remain compatible.
 The app falls back to the original search only when the new RPC is missing
 (PGRST202), so lookup remains available before the manual migration is applied.
 
-After 048, manually run the entire migrations/049_drug_dictionary_packaging.sql
+After 054, manually run the entire migrations/055_drug_dictionary_packaging.sql
 in Supabase SQL Editor, then rebuild the app. No CSV reimport needed. After
-future detail-enrichment reruns of 047, apply 048 then 049 again. No migration
+future detail-enrichment reruns of 053, apply 054 then 055 again. No migration
 or data write has been executed on hosted Supabase by Codex.
 
 Red labels are DAV registration-status flags, not request errors: withdrawn
@@ -176,15 +176,15 @@ https://dav.gov.vn/upload_images/files/01_QD_QLD%202024_signed.pdf.
 ## Hide withdrawn/expired registrations — 6 October 2026
 
 The user explicitly chose hiding medicines marked withdrawn or expired from
-results, rather than suppressing their warning text. New manual migration 050
+results, rather than suppressing their warning text. New manual migration 056
 filters true DAV withdrawn/expired flags before ranking, count and pagination.
 NULL status flags are not interpreted as withdrawn/expired. No DAV record is
 deleted or changed, and detail access/status warnings remain available.
 The packaging wrapper automatically uses the filtered indexed search.
 
-Manually run migrations/050_drug_dictionary_hide_inactive_registrations.sql after
-048/049, then rebuild the app. The client also suppresses known flagged records
+Manually run migrations/056_drug_dictionary_hide_inactive_registrations.sql after
+054/055, then rebuild the app. The client also suppresses known flagged records
 from an older RPC response until rollout, but correct filtered counts and full
-page coverage require 050; do not rely on pre-rollout client filtering for counts.
-After future enrichment reruns of 047, reapply 048 -> 049 -> 050. No hosted
+page coverage require 056; do not rely on pre-rollout client filtering for counts.
+After future enrichment reruns of 053, reapply 054 -> 055 -> 056. No hosted
 migration was run by Codex. This follow-up remains local/unpushed.

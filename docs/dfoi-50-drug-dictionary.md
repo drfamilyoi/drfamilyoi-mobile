@@ -20,8 +20,8 @@ Date: 6 October 2026 (Asia/Bangkok).
   characters, 300 ms debounce, 20-row pages, lazy scrolling and a load-more
   button. Raw row offsets advance independently of ID deduplication. Outdated
   requests cannot replace newer results.
-- Detail RPC: `get_drug_dictionary_entry(p_id uuid)`, added to migration **047**.
-  It selects by DAV UUID and returns ingredient-monograph fallback. After 048,
+- Detail RPC: `get_drug_dictionary_entry(p_id uuid)`, added to migration **053**.
+  It selects by DAV UUID and returns ingredient-monograph fallback. After 054,
   search returns metadata only; opening details fetches clinical content fresh.
   Neither RPC changes `find_drugs` or calls AI/backend services.
 - Product text wins per section. Generic text is labeled with its ingredient
@@ -36,18 +36,18 @@ Prerequisites: existing migrations 025/026/041 and their authenticated read
 permissions/functions (`f_unaccent`, `ingredient_parts`, `match_monographs`).
 
 1. Open Supabase SQL Editor. Paste and run the **entire** file
-   `C:\Users\LEGION\Downloads\drfamilyoi-mobile\migrations\047_drug_dictionary.sql`.
+   `C:\Users\LEGION\Downloads\drfamilyoi-mobile\migrations\053_drug_dictionary.sql`.
 2. In Table Editor, select **public.thuocbietduoc_import**, then **Import data
    from CSV**. Select
    `C:\Users\LEGION\Downloads\thuocbietduoc_supabase_import.csv`.
-3. Run the **entire same migration 047 file again**. It safely merges matching
-   records and clears staging. Keep migration number 047.
+3. Run the **entire same migration 053 file again**. It safely merges matching
+   records and clears staging. Keep migration number 053.
 4. Uncomment and run the read-only queries at the bottom of that file. Also run
    the queries below. The app RPCs require an authenticated user; the SQL Editor
    can verify SQL/data but does not prove authenticated RLS behavior.
-5. Run the entire `migrations/048_drug_dictionary_search_performance.sql` in
-   SQL Editor, then its read-only timing queries. Reapply 048 after every future
-   rerun of 047, which restores the earlier search definition.
+5. Run the entire `migrations/054_drug_dictionary_search_performance.sql` in
+   SQL Editor, then its read-only timing queries. Reapply 054 after every future
+   rerun of 053, which restores the earlier search definition.
 
 DAV remains authoritative. Only one source registration to one DAV registration
 can merge. Source/DAV duplicates, blank registrations and unmatched scraped
@@ -156,7 +156,7 @@ repeated UUID and sampled exact registration ranked first. These server-role
 checks do not establish authenticated client RLS/device behavior.
 
 The detail RPC is still unavailable and staging remains populated. Replace the
-SQL Editor query with the current entire worktree migration 047 and run it
+SQL Editor query with the current entire worktree migration 053 and run it
 after import. No SQL/mutation was executed by Codex. Zero product details is
 expected for the list-only CSV; clinical product sections await the full crawl.
 
@@ -169,16 +169,16 @@ rely on it for future notifications until explicitly resumed.
 
 ## Migration numbering correction — 6 October 2026
 
-At the user's explicit request, the updated migration was renamed from 046 to
-047_drug_dictionary.sql. Earlier 046 has already been applied; run the entire
-047 after the existing CSV import. No repeat CSV import is needed while the
-49,729 staging rows remain present. The original dirty checkout's 046 asset is
+At the user's explicit request, the updated migration was renamed from 052 to
+053_drug_dictionary.sql. Earlier 052 has already been applied; run the entire
+053 after the existing CSV import. No repeat CSV import is needed while the
+49,729 staging rows remain present. The original dirty checkout's 052 asset is
 untouched. No SQL logic changed and no database writes were performed.
 
 
-The user-pasted original 046 is preserved verbatim in
-`migrations/046_drug_dictionary.sql` alongside the updated 047 for historical
-tracking. The current rollout continues to use 047; neither file was executed
+The user-pasted original 052 is preserved verbatim in
+`migrations/052_drug_dictionary.sql` alongside the updated 053 for historical
+tracking. The current rollout continues to use 053; neither file was executed
 by Codex.
 
 
@@ -207,9 +207,9 @@ flutter run --dart-define-from-file=env.json
 ## Current performance and rollout status — 6 October 2026
 
 The latest read-only hosted check found an available detail RPC (HTTP 200) and
-zero staging rows, consistent with completion of the 047 merge. Earlier rollout
+zero staging rows, consistent with completion of the 053 merge. Earlier rollout
 checks above are historical. No CSV reimport is needed for performance work.
-Migration 048 is prepared but has not been applied to hosted Supabase by Codex.
+Migration 054 is prepared but has not been applied to hosted Supabase by Codex.
 
 Search now uses a 300 ms debounce, immediate keyboard submission, bounded
 30-page/60-second caching and duplicate in-flight request suppression. The new
@@ -218,7 +218,7 @@ Two-letter input uses prefixes; longer input retains substring/typo matching.
 See `dfoi-50-search-performance.md` for research, measurements and manual steps.
 33 dictionary/dashboard tests passed, scoped analysis is clean, and local SQL
 checks passed against all 55,005 DAV products. Hosted/device speed remains to
-be measured after the user applies 048. Historical 046/047 are unchanged.
+be measured after the user applies 054. Historical 052/053 are unchanged.
 
 ## Connection error handling — 6 October 2026
 
@@ -238,15 +238,15 @@ Flutter analysis found no issues. No migration is needed for these UI changes.
 
 Search cards and details now display “Quy cách đóng gói” from the existing DAV
 commercial_drugs.dong_goi field; blank/missing values show “Chưa xác định”.
-New manual migration 049 adds a packaging search wrapper around the unchanged
+New manual migration 055 adds a packaging search wrapper around the unchanged
 indexed search, joining only the returned page by UUID, and extends the JSON
 response of the same detail RPC. Existing search signatures remain compatible.
 The app falls back to the original search only when the new RPC is missing
 (PGRST202), so lookup remains available before the manual migration is applied.
 
-After 048, manually run the entire migrations/049_drug_dictionary_packaging.sql
+After 054, manually run the entire migrations/055_drug_dictionary_packaging.sql
 in Supabase SQL Editor, then rebuild the app. No CSV reimport needed. After
-future detail-enrichment reruns of 047, apply 048 then 049 again. No migration
+future detail-enrichment reruns of 053, apply 054 then 055 again. No migration
 or data write has been executed on hosted Supabase by Codex.
 
 Red labels are DAV registration-status flags, not request errors: withdrawn
@@ -259,17 +259,17 @@ https://dav.gov.vn/upload_images/files/01_QD_QLD%202024_signed.pdf.
 ## Hide withdrawn/expired registrations — 6 October 2026
 
 The user explicitly chose hiding medicines marked withdrawn or expired from
-results, rather than suppressing their warning text. New manual migration 050
+results, rather than suppressing their warning text. New manual migration 056
 filters true DAV withdrawn/expired flags before ranking, count and pagination.
 NULL status flags are not interpreted as withdrawn/expired. No DAV record is
 deleted or changed, and detail access/status warnings remain available.
 The packaging wrapper automatically uses the filtered indexed search.
 
-Manually run migrations/050_drug_dictionary_hide_inactive_registrations.sql after
-048/049, then rebuild the app. The client also suppresses known flagged records
+Manually run migrations/056_drug_dictionary_hide_inactive_registrations.sql after
+054/055, then rebuild the app. The client also suppresses known flagged records
 from an older RPC response until rollout, but correct filtered counts and full
-page coverage require 050; do not rely on pre-rollout client filtering for counts.
-After future enrichment reruns of 047, reapply 048 -> 049 -> 050. No hosted
+page coverage require 056; do not rely on pre-rollout client filtering for counts.
+After future enrichment reruns of 053, reapply 054 -> 055 -> 056. No hosted
 migration was run by Codex. This follow-up remains local/unpushed.
 
 ## DFOI-50 branch scope cleanup — 6 October 2026
@@ -282,7 +282,7 @@ unrelated pubspec.lock modification remain uncommitted; environment hashes are
 unchanged. Earlier single-folder consolidation entries describe history only.
 
 The Home tab now uses dev's S14 screen. Dictionary screens/repository, packaging,
-visibility filters and migrations 046–050 remain intact. A normal cleanup commit
+visibility filters and migrations 052–056 remain intact. A normal cleanup commit
 cancels dashboard changes in the merge diff; earlier dashboard commit history is
 retained, and its original branch is untouched. This cleanup is local for the
 user to push; no database changes, remote push or dev merge were performed.
