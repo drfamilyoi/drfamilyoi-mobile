@@ -101,7 +101,7 @@ class Masthead extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(height: 4, color: bar),
+        if (accent) Container(height: 4, color: bar),
         Padding(
           padding: const EdgeInsets.fromLTRB(T.pageH, 14, T.pageH, 12),
           child: Column(
