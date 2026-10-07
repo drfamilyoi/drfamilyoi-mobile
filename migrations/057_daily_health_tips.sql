@@ -1,4 +1,4 @@
--- 040 · DFOI-58 / DFOI-216 — daily health tips and admin-managed images.
+-- 057 · DFOI-58 / DFOI-216 — daily health tips and admin-managed images.
 -- Run manually in Supabase SQL Editor after migration 013.
 -- Safe to run again. Do not place service-role credentials in either client.
 
@@ -37,7 +37,7 @@ create index if not exists daily_tips_active_created_id_idx
   on public.daily_tips (created_at, id)
   where is_active = true;
 
--- Initial editorial set. Re-running 040 does not duplicate unchanged tips.
+-- Initial editorial set. Re-running 057 does not duplicate unchanged tips.
 with seed(title, content) as (
   values
     ('Để nước trong tầm mắt', 'Mang theo một bình nước có thể tái sử dụng và đặt ở nơi dễ thấy. Việc này giúp bạn nhớ uống nước đều trong ngày, đặc biệt khi thời tiết nóng hoặc khi vận động.'),

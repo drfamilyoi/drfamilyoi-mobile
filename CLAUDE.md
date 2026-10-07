@@ -230,7 +230,7 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 037 | **Đã giữ chỗ.** `patient_caregiver_dashboard` — Huy, `feature/dfoi-39-patient-caregiver-dashboard` |
 | 038 | **Đã chạy 06/10/2026.** `get_family_group_members()`, chỉ chủ nhóm hoặc thành viên của chính nhóm đó gọi được |
 | 039 | **Đã chạy 06/10/2026.** `claim_missed_dose_alerts()`, chỉ `service_role` |
-| 040 | **Đã giữ chỗ.** `daily_health_tips` — Huy, `feature/dfoi-58-daily-health-tips` |
+| 040 | **Bỏ trống.** DFOI-58 đã chuyển sang migration 057 để tránh trùng số với các nhánh khác. |
 | 041 | **Đã chạy 05/10/2026.** Thay toàn bộ `commercial_drugs` bằng bản dump API của DAV ngày 03/10/2026, tổng cộng 55.005 thuốc |
 | 042 | **Đã chạy 06/10/2026.** Bật lại RLS và bịt lỗ bảo mật nhóm gia đình |
 | 043 | **Đã chạy 06/10/2026.** `043_family_edit_and_email_invites`: quyền chỉnh sửa thuốc mặc định và lời mời qua email |
@@ -243,6 +243,7 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 054 | **DFOI-50 *Đã chạy 07/10/2026.** `054_drug_dictionary_search_performance.sql` |
 | 055 | **DFOI-50 *Đã chạy 07/10/2026.** `055_drug_dictionary_packaging.sql` |
 | 056 | **DFOI-50 *Đã chạy 07/10/2026.** `056_drug_dictionary_hide_inactive_registrations.sql` |
+| 057 | **Đã chạy 06/10/2026.** DFOI-58/DFOI-216: policy đọc mẹo đang hoạt động, quyền CRUD chỉ cho Admin, 30 nội dung khởi tạo và bucket public `daily-tip-images`. Ảnh đã được tải lên và gắn với mọi bài. |
 
 Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
 cho chạy lại được, và ghi câu query kiểm tra ở cuối file.
@@ -251,6 +252,25 @@ Mỗi số chỉ một file. Trước khi tạo migration, lấy số kế tiế
 `mobile/dev` và chưa giữ chỗ trong bảng trên**, rồi thêm dòng giữ chỗ của mình vào
 bảng ngay trong PR đó. Ai đang có nhánh mở thì đổi tên file sang số đã giữ trước
 khi merge. Số bỏ trống (028) cứ để trống, đừng dồn số.
+
+## DFOI-58 · Mẹo sức khỏe hằng ngày
+
+Thẻ mẹo nằm trên S14 trong `lib/prototype/screens/screens_today.dart`. Client chỉ
+đọc các dòng `daily_tips.is_active = true`, sắp xếp ổn định theo `created_at` và
+`id`, rồi chọn bằng số ngày kể từ 01/01/1970 chia dư cho số mẹo. Kết quả được lưu
+trong SharedPreferences với key `daily_tip_selection_v1`, nên mở lại ứng dụng
+trong cùng ngày luôn thấy đúng bài đã chọn, kể cả khi đang mất mạng. Sang ngày
+mới, app phải đọc Supabase để chọn bài mới; lỗi mạng lúc đó hiện trạng thái lỗi và
+nút thử lại, không đổi ngẫu nhiên sang bài khác.
+
+Nhấn thẻ mở `DailyTipDetailScreen`, hiển thị ngày, tiêu đề, ảnh `image_url`, nội
+dung và lưu ý không thay thế tư vấn y tế. Ảnh lỗi chỉ hiện placeholder, không làm
+hỏng toàn màn hình. Test tập trung nằm ở `test/daily_tip_test.dart`.
+
+Nguồn dữ liệu và ảnh do DFOI-216 quản lý. Không hardcode thêm bài trong Flutter.
+Admin CRUD trực tiếp bảng `daily_tips`; ảnh công khai nằm trong bucket
+`daily-tip-images`, còn database chỉ lưu URL. Migration nguồn sự thật là
+`migrations/057_daily_health_tips.sql`.
 
 ## OTP qua Zalo ZNS — code xong, chưa bật
 
