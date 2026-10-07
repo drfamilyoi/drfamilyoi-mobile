@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import '../../mode_switch.dart' show rootNavigatorKey;
+import '../auth/push_notification_service.dart' show familyInvitePush, openFamilyInvites;
 
 class MedicationTasks {
   static final _notifications = FlutterLocalNotificationsPlugin();
@@ -173,6 +174,8 @@ class MedicationTasks {
   /// Called when the user taps the banner notification (fallback path).
   /// The FGS fullScreenIntent path shows S25 directly via MainActivity.
   static void _onNotificationTap(NotificationResponse response) {
+    // Cùng một plugin cho mọi thông báo cục bộ: lời mời gia đình không phải chuông thuốc.
+    if (response.payload == familyInvitePush) return openFamilyInvites();
     final payload = response.payload ?? '';
     var drugName = 'Thuốc uống';
     if (payload.contains('__')) {
