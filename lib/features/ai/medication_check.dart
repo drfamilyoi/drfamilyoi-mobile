@@ -167,11 +167,10 @@ const notCheckedNote =
 /// S19 gọi ngay trước khi lưu; khác null = lưu tiếp. Có xung đột thì mở S23 cho
 /// người dùng chọn (DFOI-42 AC2, DFOI-60 AC2), không có thì lưu luôn (AC3). Máy chủ
 /// bận thì vẫn cho lưu — một lịch nhắc không phải là uống thuốc — nhưng nói rõ là
-/// chưa kiểm được. Không xung đột mà thuốc mới chưa tra được, hoặc hồ sơ có mục
-/// quá ngắn, cũng lưu nhưng báo bằng toast.
+/// chưa kiểm được — lưu xong S19 gọi [toastSaved], hàm này không toast gì.
 ///
-/// Trả kết quả kiểm (rỗng khi máy chủ bận) để S19 lưu xong còn hiện lưu ý thực phẩm
-/// (`foods`, 044) — xem [notesAfterSave].
+/// Trả kết quả kiểm (rỗng, `checked` trống, khi máy chủ bận) để S19 lưu xong còn hiện
+/// lưu ý thực phẩm (`foods`, 044) — xem [notesAfterSave].
 ///
 /// Người gọi (S19) phải hiện tiến trình và khoá nút Lưu trong lúc hàm chạy: Render
 /// ngủ dậy có thể mất ~30–45 s.
@@ -180,22 +179,30 @@ Future<MedicationCheck?> checkBeforeSaving(BuildContext context, String name, {M
   try {
     check = await (api ?? MedicationCheckApi()).check(name);
   } on AiChatException {
-    toast(notCheckedNote, error: true, duration: _longNote);
     return const MedicationCheck();
   }
-  if (check.conflicts.isEmpty) {
-    final notes = [
-      // BE trả tên đã cắt khoảng trắng ở đầu `checked`: so với tên đó, không so với chữ gõ vào.
-      if (check.checked.isNotEmpty && check.unverified.contains(check.checked.first))
-        'Chưa đối chiếu được $name với dữ liệu thuốc — chưa kiểm dị ứng và tương tác cho thuốc này.',
-      if (check.uncheckedProfile.isNotEmpty) uncheckedNote(check.uncheckedProfile),
-    ];
-    if (notes.isNotEmpty) toast(notes.join(' '), error: true, duration: _longNote);
-    return check;
-  }
+  if (check.conflicts.isEmpty) return check;
   if (!context.mounted) return null;
   final save = await Navigator.of(context).pushNamed('s23', arguments: check);
   return save == true ? check : null;
+}
+
+/// Toast sau khi S19 lưu, kèm điều chưa kiểm được. Một toast chứ không hai: toast sau
+/// xoá toast trước, nên báo riêng lúc kiểm thì "Đã lưu" che mất ngay — máy chủ bận mà
+/// người dùng chỉ thấy "Đã lưu" (DFOI-226). Có xung đột thì S23 đã nói hết.
+void toastSaved(MedicationCheck check, String name) {
+  // BE luôn trả tên vừa hỏi ở đầu `checked`: trống = không kiểm được.
+  if (check.checked.isEmpty) return toast(notCheckedNote, error: true, duration: _longNote);
+  final notes = [
+    if (check.conflicts.isEmpty) ...[
+      // BE trả tên đã cắt khoảng trắng: so với tên đó, không so với chữ gõ vào.
+      if (check.unverified.contains(check.checked.first))
+        'Chưa đối chiếu được $name với dữ liệu thuốc — chưa kiểm dị ứng và tương tác cho thuốc này.',
+      if (check.uncheckedProfile.isNotEmpty) uncheckedNote(check.uncheckedProfile),
+    ],
+  ];
+  if (notes.isEmpty) return toast('Đã lưu lịch nhắc thuốc');
+  toast('Đã lưu lịch nhắc thuốc. ${notes.join(' ')}', error: true, duration: _longNote);
 }
 
 /// Lịch đã lưu, còn lưu ý thực phẩm chưa ai thấy: S19 mở S23 với cái này. Khi có
