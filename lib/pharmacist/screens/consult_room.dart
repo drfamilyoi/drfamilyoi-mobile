@@ -1,5 +1,6 @@
 // Group E — Consultation room (UC-PHAR-06/07 · UC 54, 55, 56, 58, 67).
 import 'package:flutter/material.dart';
+export 'drug_lookup.dart' show P23InCallDrugLookup;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
 
@@ -726,131 +727,6 @@ class P22VideoCall extends StatelessWidget {
                     ),
                   ),
                 ],
-              ),
-            ),
-          ],
-        ),
-      );
-}
-
-/// 23 · Tra dược thư trong ca — in-call monograph lookup (UC 47).
-class P23InCallDrugLookup extends StatelessWidget {
-  const P23InCallDrugLookup({super.key});
-  @override
-  Widget build(BuildContext context) => PScreen(
-        top: PharmTopBar(
-          kicker: 'Quick lookup · UC-PHAR-06',
-          title: 'Tra dược thư trong ca',
-          back: true,
-          onBack: () => back(context),
-        ),
-        body: gap(14, [
-          Container(
-            padding: const EdgeInsets.only(bottom: 8),
-            decoration: const BoxDecoration(
-                border: Border(bottom: BorderSide(color: T.ink, width: 1.5))),
-            child: Row(
-              children: [
-                const PhosphorIcon(PhosphorIconsDuotone.magnifyingGlass,
-                    size: 18, color: T.primary),
-                const SizedBox(width: 9),
-                Expanded(child: Text('amlodipin', style: serif(16.5))),
-                Text('12 kết quả', style: serif(11, color: T.n700)),
-              ],
-            ),
-          ),
-          Column(
-            children: [
-              const SectionHead('Chuyên luận'),
-              Container(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                decoration: const BoxDecoration(
-                    border: Border(bottom: BorderSide(color: T.n300))),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                            child: Text('Amlodipin besilat',
-                                style: serif(17, weight: FontWeight.w600))),
-                        const SizedBox(width: 8),
-                        const Pill('Chẹn kênh Ca²⁺', size: 11),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text('Viên nén 5 mg, 10 mg · uống 1 lần/ngày',
-                        style: serif(12.5, color: T.n700)),
-                  ],
-                ),
-              ),
-              KV(
-                  'Liều người cao tuổi',
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 200),
-                    child: Text('Bắt đầu 2.5 mg/ngày',
-                        textAlign: TextAlign.right, style: serif(14)),
-                  )),
-              KV(
-                  'Suy thận',
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 200),
-                    child: Text('Không cần điều chỉnh',
-                        textAlign: TextAlign.right, style: serif(14)),
-                  )),
-              KV(
-                  'Thời điểm uống',
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 200),
-                    child: Text('Sáng, không phụ thuộc bữa ăn',
-                        textAlign: TextAlign.right, style: serif(14)),
-                  )),
-            ],
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              microLabel('Tác dụng phụ thường gặp', color: T.red),
-              const SizedBox(height: 8),
-              chips(const [
-                Chip2('Phù mắt cá (10%)', bg: T.n200, fg: T.ink),
-                Chip2('Đau đầu', bg: T.n200, fg: T.ink),
-                Chip2('Đỏ mặt', bg: T.n200, fg: T.ink),
-                Chip2('Hạ HA thế đứng', bg: T.redTint, fg: T.redDeep),
-              ]),
-            ],
-          ),
-          Container(
-            padding: const EdgeInsets.all(13),
-            decoration: BoxDecoration(border: Border.all(color: T.n300)),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                microLabel('Đối chiếu với hồ sơ cô Lan', size: 10, track: 0.16),
-                const SizedBox(height: 7),
-                Text(
-                    'Không trùng dị ứng đã ghi. Có 1 cặp cần theo dõi (Metformin). eGFR 62 không phải chống chỉ định.',
-                    style: serif(13, height: 1.5)),
-              ],
-            ),
-          ),
-        ]),
-        footer: Row(
-          children: [
-            Expanded(
-              child: Btn('Chèn vào câu trả lời',
-                  pad: 13, size: 13, onTap: () => back(context)),
-            ),
-            const SizedBox(width: 9),
-            GestureDetector(
-              onTap: () => back(context),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
-                decoration: BoxDecoration(
-                    border: Border.all(color: T.ink),
-                    borderRadius: BorderRadius.circular(2)),
-                child: Text('Đóng', style: serif(13)),
               ),
             ),
           ],
