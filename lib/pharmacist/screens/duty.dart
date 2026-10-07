@@ -256,7 +256,6 @@ class P12OffDuty extends StatelessWidget {
         bottom: const PharmTabBar(active: 'p11'),
         top: InkHeader(
           rule: T.onInk22,
-          time: '21:08',
           child: Padding(
             padding: const EdgeInsets.fromLTRB(T.pageH, 9, T.pageH, 14),
             child: Column(
@@ -364,7 +363,7 @@ class P13DutyToggle extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, size: 22, color: selected ? color : T.n800),
+              PhosphorIcon(icon, size: 22, color: selected ? color : T.n800),
               const SizedBox(width: 13),
               Expanded(
                 child: Column(

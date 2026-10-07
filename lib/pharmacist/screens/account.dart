@@ -10,7 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show UserIdentity;
 import '../../features/auth/auth_service.dart' as auth;
-import '../../mode_switch.dart' show signOutEverywhere;
+import '../../features/auth/resend_cooldown.dart';
 import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
 import '../data/rules.dart';
@@ -77,7 +77,6 @@ class _P37ForgotPasswordState extends State<P37ForgotPassword> {
           onBack: () => back(context),
         ),
         padding: const EdgeInsets.all(T.pageH),
-        bottom: const HomePill(),
         body: gap(17, [
           body(
               'Nhập email hành nghề đã đăng ký. Chúng tôi gửi mã 6 số để xác thực trước khi bạn đặt mật khẩu mới.'),
@@ -120,7 +119,9 @@ class P38Otp extends StatefulWidget {
   State<P38Otp> createState() => _P38OtpState();
 }
 
-class _P38OtpState extends State<P38Otp> {
+// Cùng giới hạn 60s mỗi user của Supabase như S03 — p50, p40 (và p37) gửi mã
+// rồi mới mở màn này, nên đếm từ lúc vào. Xem ResendCooldown.
+class _P38OtpState extends State<P38Otp> with ResendCooldown {
   String _code = '';
   bool _busy = false;
   String? _error;
@@ -144,7 +145,14 @@ class _P38OtpState extends State<P38Otp> {
         await Auth.verifyResetCode(email: _email, token: _code);
       }
       if (!mounted) return;
-      go(context, 'p39');
+      if (pharmSignupFlow) {
+        go(context, 'p39');
+      } else {
+        // Mã recovery dùng một lần: p39 thay chỗ p38, để back ở p39 về thẳng
+        // p40 chứ không về một ô mã đã tiêu. leavePasswordFlow() vẫn về đúng
+        // màn đã mở p40.
+        goReplace(context, 'p39');
+      }
     } on PharmError catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
@@ -161,7 +169,9 @@ class _P38OtpState extends State<P38Otp> {
       } else {
         await Auth.sendResetCode(_email);
       }
-      if (mounted) notify(context, 'Đã gửi lại mã.');
+      if (!mounted) return;
+      setState(startCooldown);
+      notify(context, 'Đã gửi lại mã.');
     } on PharmError catch (e) {
       if (mounted) notify(context, e.message, bad: true);
     } catch (_) {
@@ -178,7 +188,6 @@ class _P38OtpState extends State<P38Otp> {
           onBack: () => back(context),
         ),
         padding: const EdgeInsets.all(T.pageH),
-        bottom: const HomePill(),
         body: gap(18, [
           RichText(
             text: TextSpan(
@@ -203,7 +212,10 @@ class _P38OtpState extends State<P38Otp> {
                 child: Text('Không nhận được mã?',
                     style: serif(13, color: T.n700)),
               ),
-              LinkBtn('Gửi lại', size: 13, onTap: _resend),
+              canResend
+                  ? LinkBtn('Gửi lại', size: 13, onTap: _resend)
+                  : Text('Gửi lại sau ${cooldown}s',
+                      style: serif(13, color: T.n600)),
             ],
           ),
           const Panel.alert(
@@ -264,9 +276,15 @@ class _P39NewPasswordState extends State<P39NewPassword> {
         go(context, 'p51');
         return;
       }
-      await Auth.setPassword(_password.text);
-      await signOutEverywhere(
-          message: 'Đã đổi mật khẩu. Đăng nhập lại để tiếp tục.');
+      // Ngoài wizard, p39 chỉ tới được từ p40 — đang đăng nhập, đang ở trong
+      // chế độ dược sĩ (chưa có phiên thì chế độ này chỉ mở p50). Mã ở p38 đã
+      // xác minh chủ tài khoản, nên máy này giữ phiên như p40; các máy khác
+      // bị đăng xuất như panel bên dưới hứa. Trước đây đăng xuất cả máy này
+      // rồi bắt đăng nhập lại bằng đúng mật khẩu vừa đặt.
+      await Auth.setNewPassword(_password.text);
+      if (!mounted) return;
+      notify(context, 'Đã lưu mật khẩu mới.');
+      leavePasswordFlow(context);
     } on PharmError catch (e) {
       if (!mounted) return;
       // Supabase là bên duy nhất biết mật khẩu cũ — luật "không trùng" chỉ
@@ -291,7 +309,6 @@ class _P39NewPasswordState extends State<P39NewPassword> {
         onBack: () => back(context),
       ),
       padding: const EdgeInsets.all(T.pageH),
-      bottom: const HomePill(),
       body: gap(17, [
         Field.input('Mật khẩu mới',
             controller: _password,
@@ -322,13 +339,22 @@ class _P39NewPasswordState extends State<P39NewPassword> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ErrorNote(_error),
-          Btn(pharmSignupFlow ? 'Tiếp tục' : 'Đổi mật khẩu & đăng nhập',
+          Btn(pharmSignupFlow ? 'Tiếp tục' : 'Lưu mật khẩu mới',
               busy: _busy, enabled: rules.ok && _matches, onTap: _save),
         ],
       ),
     );
   }
 }
+
+/// Các màn của luồng mật khẩu khi đang đăng nhập: p40 → (p37) → p38 → p39.
+const _passwordFlowRoutes = {'p37', 'p38', 'p39', 'p40'};
+
+/// Lưu mật khẩu mới xong thì về đúng màn đã mở p40 — p36 Cài đặt hoặc màn Tài
+/// khoản — trong Navigator lồng của chế độ dược sĩ, không để lại màn nhập mã
+/// đã dùng trên ngăn xếp. Không gọi goHome(): người này chưa từng ra khỏi app.
+void leavePasswordFlow(BuildContext context) => Navigator.of(context).popUntil(
+    (r) => r.isFirst || !_passwordFlowRoutes.contains(r.settings.name));
 
 class _Rule extends StatelessWidget {
   final String text;
@@ -363,6 +389,7 @@ class _P40ChangePasswordState extends State<P40ChangePassword> {
   final _password = TextEditingController();
   final _confirm = TextEditingController();
   bool _busy = false;
+  bool _sending = false;
   String? _error;
 
   @override
@@ -377,6 +404,51 @@ class _P40ChangePasswordState extends State<P40ChangePassword> {
       _current.text.isNotEmpty &&
       PasswordRules.of(_password.text).ok &&
       _confirm.text == _password.text;
+
+  /// Không nhớ mật khẩu hiện tại (hoặc chưa từng có — tài khoản chỉ đăng nhập
+  /// Google): mã 6 số gửi tới email của chính tài khoản đứng thay nó, rồi
+  /// p38 → p39 như luồng quên mật khẩu, và p39 đưa về lại đây. Email lấy từ
+  /// phiên chứ không cho gõ như p37, để mã chỉ tới hộp thư của người đang đăng
+  /// nhập — gõ email khác thì xác thực xong phiên chuyển sang tài khoản khác.
+  ///
+  /// Không dùng reauthenticate(): nó gửi template "Reauthentication", chưa
+  /// dựng như ba template trong docs/, nên người dùng nhận link thay vì mã.
+  Future<void> _verifyByEmail() async {
+    final email = Backend.user?.email ?? currentSession.value.email;
+    if (email.isEmpty) {
+      setState(() => _error = 'Tài khoản chưa có email để nhận mã.');
+      return;
+    }
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    try {
+      var resent = true;
+      try {
+        await Auth.sendResetCode(email);
+      } on PharmError catch (e) {
+        // Bấm lại trong vòng 60s (vd. lùi từ p38 rồi bấm lần nữa): Supabase
+        // không gửi mã mới, nhưng mã vừa gửi vẫn dùng được — vào p38 nhập mã
+        // đó, đếm ngược nốt số giây còn lại thay vì báo lỗi.
+        final wait = e.retryAfter;
+        if (wait == null) rethrow;
+        ResendCooldown.startNextAt(wait);
+        resent = false;
+      }
+      if (!mounted) return;
+      // p38/p39 đọc hai thứ này để biết đây là luồng mật khẩu, không phải
+      // wizard đăng ký — cùng việc p37 làm ở initState/_send.
+      clearPharmSignupFlow();
+      _resetEmail = email;
+      if (!resent) notify(context, 'Mã gửi lúc nãy tới $email vẫn dùng được.');
+      go(context, 'p38');
+    } on PharmError catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
 
   Future<void> _save() async {
     setState(() {
@@ -405,7 +477,6 @@ class _P40ChangePasswordState extends State<P40ChangePassword> {
           onBack: () => back(context),
         ),
         padding: const EdgeInsets.all(T.pageH),
-        bottom: const HomePill(),
         body: gap(17, [
           Field.input('Mật khẩu hiện tại',
               controller: _current,
@@ -434,11 +505,14 @@ class _P40ChangePasswordState extends State<P40ChangePassword> {
                 style: serif(11.5, color: T.n700, height: 1.45)),
           Align(
             alignment: Alignment.centerLeft,
-            child: LinkBtn('Quên mật khẩu hiện tại?',
-                onTap: () => go(context, 'p37')),
+            child: LinkBtn(
+                _sending
+                    ? 'Đang gửi mã…'
+                    : 'Không nhớ mật khẩu hiện tại? Xác minh bằng mã qua email',
+                onTap: _sending || _busy ? null : _verifyByEmail),
           ),
           const Panel(
-            'Đổi mật khẩu sẽ thu hồi phiên đăng nhập trên các thiết bị khác. Bạn cần đăng nhập lại trên máy này.',
+            'Đổi mật khẩu sẽ thu hồi phiên đăng nhập trên các thiết bị khác. Máy này vẫn giữ đăng nhập.',
             icon: PhosphorIconsDuotone.shieldCheck,
             iconColor: T.primary,
           ),
@@ -448,7 +522,8 @@ class _P40ChangePasswordState extends State<P40ChangePassword> {
           children: [
             ErrorNote(_error),
             Btn('Lưu mật khẩu mới',
-                busy: _busy, enabled: _ready, onTap: _save),
+                // Không lưu trong lúc đang gửi mã: hai lời gọi Auth chồng nhau.
+                busy: _busy, enabled: _ready && !_sending, onTap: _save),
           ],
         ),
       );
@@ -538,7 +613,6 @@ class _P41TermsState extends State<P41Terms> {
           onBack: () => back(context),
           trailing: P41Terms.version,
         ),
-        bottom: const HomePill(),
         body: gap(15, [
           body(
               'Bản ${P41Terms.version} là bản đang có hiệu lực. Bản mới có hiệu lực sau 30 ngày kể từ khi thông báo.'),
@@ -689,7 +763,6 @@ class _P42DataAccountState extends State<P42DataAccount> {
         back: true,
         onBack: () => back(context),
       ),
-      bottom: const HomePill(),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -948,7 +1021,6 @@ class _P43ComplaintsState extends State<P43Complaints> {
           back: true,
           onBack: () => back(context),
         ),
-        bottom: const HomePill(),
         body: gap(15, [
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,

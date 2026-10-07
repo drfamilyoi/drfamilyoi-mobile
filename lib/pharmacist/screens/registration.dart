@@ -67,7 +67,6 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
         trailing: 'Bước 1/4',
       ),
       padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
-      bottom: const HomePill(),
       body: gap(15, [
         steps(1, of: 4),
         Field.input('Họ và tên trên chứng chỉ',
@@ -191,7 +190,7 @@ class _P04DocumentUploadState extends State<P04DocumentUpload> {
                   border: Border.all(color: uploaded ? T.primary : T.n400),
                 ),
                 child:
-                    Icon(icon, size: 18, color: uploaded ? T.primary : T.n600),
+                    PhosphorIcon(icon, size: 18, color: uploaded ? T.primary : T.n600),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -227,7 +226,6 @@ class _P04DocumentUploadState extends State<P04DocumentUpload> {
         trailing: 'Bước 2/4',
       ),
       padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
-      bottom: const HomePill(),
       body: gap(14, [
         steps(2, of: 4),
         body(
@@ -363,7 +361,6 @@ class _P05PendingReviewState extends State<P05PendingReview> {
         onBack: () => back(context),
       ),
       padding: const EdgeInsets.all(T.pageH),
-      bottom: const HomePill(),
       body: gap(18, [
         steps(4, of: 4),
         Padding(
@@ -396,7 +393,7 @@ class _P05PendingReviewState extends State<P05PendingReview> {
               const SizedBox(height: 8),
               Text(
                   _status.reason ??
-                      'Chúng tôi đối chiếu số CCHN với cơ sở dữ liệu Sở Y tế. Bạn sẽ nhận thông báo đẩy ngay khi có kết quả.',
+                      'Admin đối chiếu số CCHN với cơ sở dữ liệu Sở Y tế. Cho tới khi có kết quả, mỗi lần mở app bạn sẽ thấy màn này; được duyệt thì app tự chuyển vào chế độ dược sĩ.',
                   textAlign: TextAlign.center,
                   style: serif(13.5, color: T.n700, height: 1.55)),
             ],
@@ -429,7 +426,7 @@ class _P05PendingReviewState extends State<P05PendingReview> {
                   iconColor: T.n400,
                   title: 'Admin xác minh thông tin nhận tiền',
                   titleColor: T.n600,
-                  subtitle: 'Ngân hàng, số tài khoản, chủ TK và mã QR'),
+                  subtitle: 'Ngân hàng, số tài khoản và tên chủ tài khoản'),
               const StepRow(
                   icon: PhosphorIconsDuotone.circle,
                   iconColor: T.n400,
@@ -444,7 +441,8 @@ class _P05PendingReviewState extends State<P05PendingReview> {
             ? const Panel.alert(
                 'Hồ sơ bị từ chối không làm mất tài khoản của bạn — bạn vẫn là User và nộp lại được sau khi sửa phần Admin đã nêu.')
             : const Panel.neutral(
-                'Trong lúc chờ, tài khoản của bạn vẫn là User: hoàn thiện được hồ sơ công khai và khung giờ, nhưng chưa dùng được tính năng dược sĩ. Hồ sơ bị từ chối thì bạn vẫn giữ nguyên tài khoản User.'),
+                'Trong lúc chờ, bạn vẫn là User và dùng DrFamilyOi như bình thường. Tính năng dược sĩ (trực, nhận tư vấn, thu nhập) mở khi hồ sơ được duyệt. '
+                'Muốn xem lại màn này: Hồ sơ → "Hồ sơ dược sĩ đang chờ duyệt". Hồ sơ bị từ chối thì bạn vẫn giữ nguyên tài khoản User.'),
         // ponytail: DFOI-14 (màn Admin duyệt hồ sơ) chưa có, nên trigger
         // on_application_auto_approve trong database/pharmacist.sql duyệt ngay
         // lúc nhận hồ sơ. Màn này vì thế gần như không kịp hiện — nó nhảy
@@ -461,6 +459,16 @@ class _P05PendingReviewState extends State<P05PendingReview> {
             Btn('Nộp lại hồ sơ', onTap: () => goRoot(context, 'p03'))
           else
             Btn('Kiểm tra lại trạng thái', busy: _busy, onTap: _refresh),
+          const SizedBox(height: 9),
+          // Chế độ dược sĩ đè lên app người dùng; pop gốc là về app đó.
+          Btn(rejected ? 'Về DrFamilyOi' : 'Dùng DrFamilyOi trong lúc chờ',
+              bg: Colors.transparent,
+              fg: T.ink,
+              border: T.ink,
+              pad: 12,
+              size: 13.5,
+              onTap: () =>
+                  Navigator.of(context, rootNavigator: true).maybePop()),
           const SizedBox(height: 8),
           LinkBtn('Đăng xuất', color: T.n700, onTap: signOutEverywhere),
         ],
@@ -486,7 +494,6 @@ class P06Approved extends StatelessWidget {
           bg: T.ink,
           top: const InkHeaderBare(),
           padding: const EdgeInsets.fromLTRB(26, 36, 26, 16),
-          bottom: const HomePill(light: true),
           body: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

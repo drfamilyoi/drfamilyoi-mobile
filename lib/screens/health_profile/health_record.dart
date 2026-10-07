@@ -34,8 +34,31 @@ class MedicalEntry {
   }
 }
 
+enum BmiStatus {
+  underweight,
+  normal,
+  overweight,
+  obesityClassI,
+  obesityClassII,
+  obesityClassIII,
+}
+
+extension BmiStatusLabel on BmiStatus {
+  String get label => switch (this) {
+    BmiStatus.underweight => 'Thiếu cân',
+    BmiStatus.normal => 'Bình thường',
+    BmiStatus.overweight => 'Thừa cân',
+    BmiStatus.obesityClassI => 'Béo phì độ I',
+    BmiStatus.obesityClassII => 'Béo phì độ II',
+    BmiStatus.obesityClassIII => 'Béo phì độ III',
+  };
+}
+
 class HealthRecord {
   final String? id;
+  final String? patientName;
+  final DateTime? dateOfBirth;
+  final String? gender;
   final String? bloodType;
   final double? heightCm;
   final double? weightKg;
@@ -45,6 +68,9 @@ class HealthRecord {
 
   const HealthRecord({
     this.id,
+    this.patientName,
+    this.dateOfBirth,
+    this.gender,
     this.bloodType,
     this.heightCm,
     this.weightKg,
@@ -59,6 +85,9 @@ class HealthRecord {
     );
     return HealthRecord(
       id: json['id'] as String?,
+      patientName: _text(json['patient_name'] ?? json['full_name']),
+      dateOfBirth: _date(json['date_of_birth']),
+      gender: _text(json['gender']),
       bloodType: _text(json['blood_type']),
       heightCm: _number(json['height_cm']),
       weightKg: _number(json['weight_kg']),
@@ -73,9 +102,25 @@ class HealthRecord {
   }
 
   double? get bmi {
-    if (heightCm == null || weightKg == null || heightCm == 0) return null;
+    if (heightCm == null ||
+        weightKg == null ||
+        heightCm! <= 0 ||
+        weightKg! <= 0) {
+      return null;
+    }
     final metres = heightCm! / 100;
     return weightKg! / (metres * metres);
+  }
+
+  BmiStatus? get bmiStatus {
+    final value = bmi;
+    if (value == null) return null;
+    if (value < 18.5) return BmiStatus.underweight;
+    if (value < 25) return BmiStatus.normal;
+    if (value < 30) return BmiStatus.overweight;
+    if (value < 35) return BmiStatus.obesityClassI;
+    if (value < 40) return BmiStatus.obesityClassII;
+    return BmiStatus.obesityClassIII;
   }
 
   Map<String, dynamic> toUpsertJson(String userId) {
@@ -99,6 +144,9 @@ class HealthRecord {
 
   HealthRecord copyWith({
     Object? id = _unset,
+    Object? patientName = _unset,
+    Object? dateOfBirth = _unset,
+    Object? gender = _unset,
     Object? bloodType = _unset,
     Object? heightCm = _unset,
     Object? weightKg = _unset,
@@ -108,6 +156,13 @@ class HealthRecord {
   }) {
     return HealthRecord(
       id: id == _unset ? this.id : id as String?,
+      patientName: patientName == _unset
+          ? this.patientName
+          : _text(patientName),
+      dateOfBirth: dateOfBirth == _unset
+          ? this.dateOfBirth
+          : dateOfBirth as DateTime?,
+      gender: gender == _unset ? this.gender : _text(gender),
       bloodType: bloodType == _unset ? this.bloodType : _text(bloodType),
       heightCm: heightCm == _unset ? this.heightCm : heightCm as double?,
       weightKg: weightKg == _unset ? this.weightKg : weightKg as double?,
@@ -128,6 +183,11 @@ class HealthRecord {
   static double? _number(Object? value) {
     if (value is num) return value.toDouble();
     return double.tryParse(value?.toString() ?? '');
+  }
+
+  static DateTime? _date(Object? value) {
+    if (value is DateTime) return value;
+    return DateTime.tryParse(value?.toString() ?? '');
   }
 
   static String? _text(Object? value) {

@@ -332,7 +332,7 @@ class S34 extends StatelessWidget {
   const S34({super.key});
   Widget _ctrl(dynamic icon, double size, Color color, bool filled, VoidCallback onTap) => GestureDetector(
         onTap: onTap,
-        child: Container(width: size, height: size, decoration: BoxDecoration(color: filled ? color : const Color(0x22FFFFFF), shape: BoxShape.circle), child: Icon(icon, size: size * 0.4, color: T.ground)),
+        child: Container(width: size, height: size, decoration: BoxDecoration(color: filled ? color : const Color(0x22FFFFFF), shape: BoxShape.circle), child: PhosphorIcon(icon, size: size * 0.4, color: T.ground)),
       );
   @override
   Widget build(BuildContext context) {

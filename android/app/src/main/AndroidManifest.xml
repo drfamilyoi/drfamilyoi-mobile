@@ -17,6 +17,7 @@
 
     <!-- Camera, Ảnh, Video, Audio & Bộ nhớ (Media & Storage) -->
     <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- S28 giọng nói (speech_to_text). Plugin tự hỏi quyền lúc bấm mic lần đầu. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
@@ -43,8 +44,6 @@
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true"
-            android:showWhenLocked="true"
-            android:turnScreenOn="true"
             android:windowSoftInputMode="adjustResize">
             <!-- Specifies an Android theme to apply to this Activity as soon as
                  the Android process has started. This theme is visible to the user
@@ -59,6 +58,17 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Chuông báo thức đè màn khoá: chỉ tên thuốc + 3 nút. Không exported — chỉ
+             PendingIntent của app mở được. MainActivity không bao giờ đè màn khoá. -->
+        <activity
+            android:name=".AlarmRingActivity"
+            android:exported="false"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity="com.drfamilyoi.alarm"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name="com.yalantis.ucrop.UCropActivity"
             android:screenOrientation="portrait"
@@ -79,12 +89,12 @@
             android:value="medication_reminders" />
 
 
-
-
-        <!-- AlarmReceiver: catches AlarmManager.setAlarmClock() broadcasts even when app is closed -->
+        <!-- AlarmReceiver: catches AlarmManager.setAlarmClock() broadcasts -->
+        <!-- Không exported: AlarmManager và nút trên thông báo đều là PendingIntent của
+             chính app nên vẫn tới được; app khác thì không bật/tắt chuông được. -->
         <receiver
             android:name=".AlarmReceiver"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="com.drfamilyoi.ACTION_ALARM_FIRE" />
                 <action android:name="com.drfamilyoi.ACTION_ALARM_DISMISS" />
@@ -122,6 +132,11 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- Android 11+: thiếu dòng này thì speech_to_text không thấy dịch vụ
+             nhận giọng nói và initialize() trả false. -->
+        <intent>
+            <action android:name="android.speech.RecognitionService"/>
         </intent>
     </queries>
 </manifest>

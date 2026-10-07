@@ -6,6 +6,9 @@ void main() {
     test('reads current objects and legacy strings/chronic key', () {
       final record = HealthRecord.fromDatabaseJson({
         'id': 'profile-1',
+        'patient_name': 'Nguyễn Thị Lan',
+        'date_of_birth': '1957-05-12',
+        'gender': 'FEMALE',
         'blood_type': 'O+',
         'height_cm': 180,
         'weight_kg': '81',
@@ -21,6 +24,9 @@ void main() {
       });
 
       expect(record.allergies.map((e) => e.name), ['Penicillin', 'Tôm cua']);
+      expect(record.patientName, 'Nguyễn Thị Lan');
+      expect(record.dateOfBirth, DateTime(1957, 5, 12));
+      expect(record.gender, 'FEMALE');
       expect(record.allergies.first.severity, 'Cao');
       expect(record.chronicConditions.single.name, 'Tăng huyết áp');
       expect(record.bmi, closeTo(25, 0.001));
@@ -66,5 +72,41 @@ void main() {
         expect(medical['chronic_conditions'], isEmpty);
       },
     );
+  });
+
+  group('adult BMI classification', () {
+    HealthRecord recordFor(double bmi) =>
+        HealthRecord(heightCm: 100, weightKg: bmi);
+
+    test('covers every WHO adult category and boundary', () {
+      expect(recordFor(18.49).bmiStatus, BmiStatus.underweight);
+      expect(recordFor(18.5).bmiStatus, BmiStatus.normal);
+      expect(recordFor(24.99).bmiStatus, BmiStatus.normal);
+      expect(recordFor(25).bmiStatus, BmiStatus.overweight);
+      expect(recordFor(29.99).bmiStatus, BmiStatus.overweight);
+      expect(recordFor(30).bmiStatus, BmiStatus.obesityClassI);
+      expect(recordFor(34.99).bmiStatus, BmiStatus.obesityClassI);
+      expect(recordFor(35).bmiStatus, BmiStatus.obesityClassII);
+      expect(recordFor(39.99).bmiStatus, BmiStatus.obesityClassII);
+      expect(recordFor(40).bmiStatus, BmiStatus.obesityClassIII);
+    });
+
+    test('exposes concise Vietnamese labels', () {
+      expect(BmiStatus.underweight.label, 'Thiếu cân');
+      expect(BmiStatus.normal.label, 'Bình thường');
+      expect(BmiStatus.overweight.label, 'Thừa cân');
+      expect(BmiStatus.obesityClassI.label, 'Béo phì độ I');
+      expect(BmiStatus.obesityClassII.label, 'Béo phì độ II');
+      expect(BmiStatus.obesityClassIII.label, 'Béo phì độ III');
+    });
+
+    test('does not classify invalid measurements', () {
+      expect(const HealthRecord(heightCm: 0, weightKg: 50).bmiStatus, isNull);
+      expect(
+        const HealthRecord(heightCm: -170, weightKg: 50).bmiStatus,
+        isNull,
+      );
+      expect(const HealthRecord(heightCm: 170, weightKg: 0).bmiStatus, isNull);
+    });
   });
 }

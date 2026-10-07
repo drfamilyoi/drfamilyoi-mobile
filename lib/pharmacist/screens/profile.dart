@@ -259,8 +259,12 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
     try {
       if (Backend.ready) {
         await guard(() => uploadAvatarBytes(doc.bytes, ext: doc.extension));
-        // currentSession giữ avatarUrl — đọc lại để p07 và mọi Avatar khác đổi theo.
-        await Auth.resolve();
+        // currentSession giữ avatarUrl — đọc lại để p07 và mọi Avatar khác đổi
+        // theo. Ảnh đã lên rồi, nên đọc lại hỏng không phải lỗi của lần đổi ảnh:
+        // lần mở app sau tự đọc đúng.
+        try {
+          await Auth.resolve();
+        } catch (_) {}
       }
       if (mounted) notify(context, 'Đã đổi ảnh đại diện.');
     } on PharmError catch (e) {
@@ -279,7 +283,6 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
           onBack: () => back(context),
         ),
         padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
-        bottom: const HomePill(),
         body: gap(15, [
           Text(
               'Đây là những gì bệnh nhân thấy khi chọn dược sĩ. Tên và số CCHN lấy từ giấy tờ đã thẩm định — không sửa được.',
@@ -412,7 +415,7 @@ class _P09CredentialsState extends State<P09Credentials> {
           children: [
             for (final e in _kinds.entries)
               ListTile(
-                leading: Icon(_icon(e.key), color: T.primary),
+                leading: PhosphorIcon(_icon(e.key), color: T.primary),
                 title: Text(e.value, style: serif(15)),
                 onTap: () => Navigator.pop(sheet, e.key),
               ),
@@ -491,7 +494,7 @@ class _P09CredentialsState extends State<P09Credentials> {
               color: alert ? T.redTint : T.tint,
               border: Border.all(color: alert ? T.red : T.primary),
             ),
-            child: Icon(_icon(c.kind),
+            child: PhosphorIcon(_icon(c.kind),
                 size: 20, color: alert ? T.red : T.primary),
           ),
           const SizedBox(width: 12),
@@ -534,7 +537,6 @@ class _P09CredentialsState extends State<P09Credentials> {
           trailing: 'Storage',
         ),
         padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
-        bottom: const HomePill(),
         body: FutureBuilder<List<Credential>>(
           future: _credentials,
           builder: (context, snap) {
@@ -720,7 +722,6 @@ class _P10AvailabilityState extends State<P10Availability> {
         onBack: () => back(context),
       ),
       padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
-      bottom: const HomePill(),
       body: gap(16, [
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,

@@ -1,19 +1,37 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:printing/printing.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../features/auth/auth_service.dart' show supabaseReady;
 import '../health_profile/health_record.dart';
+import '../vitals_tracking/supabase_vital_reading_repository.dart';
+import '../vitals_tracking/vital_reading.dart';
+import '../vitals_tracking/vital_reading_repository.dart';
+import '../vitals_tracking/vitals_tracking_controller.dart';
 import 'health_report_document.dart';
+import 'health_report_api.dart';
 
 typedef HealthReportBuild =
     Future<Uint8List> Function(HealthRecord record, DateTime generatedAt);
 typedef HealthReportPreview = Future<bool> Function(Uint8List bytes);
 typedef HealthReportShare =
     Future<bool> Function(Uint8List bytes, String filename);
+typedef HealthReportUpload =
+    Future<TemporaryHealthReport> Function(Uint8List bytes, String filename);
+typedef HealthReportVitalsLoad =
+    Future<List<VitalReading>> Function(DateTime from, DateTime to);
+typedef HealthReportVitalsRangePicker =
+    Future<DateTimeRange?> Function(
+      DateTimeRange initialRange,
+      DateTime lastDate,
+    );
 
-const _paper = Color(0xFFF7F3EA);
+const _paper = Color(0xFFFFFFFF);
 const _ink = Color(0xFF22211F);
 const _green = Color(0xFF1A391A);
 const _line = Color(0xFFD7D3CD);
@@ -25,6 +43,9 @@ class HealthReportExportScreen extends StatefulWidget {
   final HealthReportBuild? buildReport;
   final HealthReportPreview? previewReport;
   final HealthReportShare? shareReport;
+  final HealthReportUpload? uploadReport;
+  final HealthReportVitalsLoad? loadVitals;
+  final HealthReportVitalsRangePicker? pickVitalsRange;
   final DateTime Function()? now;
 
   const HealthReportExportScreen({
@@ -33,6 +54,9 @@ class HealthReportExportScreen extends StatefulWidget {
     this.buildReport,
     this.previewReport,
     this.shareReport,
+    this.uploadReport,
+    this.loadVitals,
+    this.pickVitalsRange,
     this.now,
   });
 
@@ -41,11 +65,44 @@ class HealthReportExportScreen extends StatefulWidget {
       _HealthReportExportScreenState();
 }
 
-class _HealthReportExportScreenState extends State<HealthReportExportScreen> {
+class _HealthReportExportScreenState extends State<HealthReportExportScreen>
+    with WidgetsBindingObserver {
   Uint8List? _bytes;
   DateTime? _generatedAt;
   String? _error;
   bool _working = false;
+  bool _uploadingQr = false;
+  bool _qrExpired = false;
+  String? _qrError;
+  TemporaryHealthReport? _temporaryReport;
+  DateTime? _vitalsPeriodStart;
+  DateTime? _vitalsPeriodEnd;
+  Timer? _expiryTimer;
+  final ValueNotifier<int> _remainingSeconds = ValueNotifier(0);
+
+  DateTime get _now => (widget.now ?? DateTime.now)();
+  DateTime get _selectedVitalsStart =>
+      _vitalsPeriodStart ?? VitalPeriod.quarter.rollingStart(_now);
+  DateTime get _selectedVitalsEnd => _vitalsPeriodEnd ?? _now;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _updateCountdown();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _expiryTimer?.cancel();
+    _remainingSeconds.dispose();
+    super.dispose();
+  }
 
   Future<void> _generate() async {
     setState(() {
@@ -53,13 +110,28 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen> {
       _error = null;
     });
     try {
-      final generatedAt = (widget.now ?? DateTime.now)();
-      final builder = widget.buildReport ?? _defaultBuild;
-      final bytes = await builder(widget.record, generatedAt);
+      final generatedAt = _now;
+      final Uint8List bytes;
+      if (widget.buildReport != null) {
+        bytes = await widget.buildReport!(widget.record, generatedAt);
+      } else {
+        final periodStart = _selectedVitalsStart;
+        final periodEnd = _selectedVitalsEnd;
+        final loader = widget.loadVitals ?? _defaultLoadVitals;
+        final readings = await loader(periodStart, periodEnd);
+        bytes = await _defaultBuild(
+          widget.record,
+          generatedAt,
+          readings,
+          periodStart,
+          periodEnd,
+        );
+      }
       if (!mounted) return;
       setState(() {
         _bytes = bytes;
         _generatedAt = generatedAt;
+        _clearQrState();
       });
     } catch (_) {
       if (!mounted) return;
@@ -71,11 +143,79 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen> {
     }
   }
 
-  Future<Uint8List> _defaultBuild(HealthRecord record, DateTime generatedAt) =>
-      const HealthReportDocumentBuilder().build(
-        record: record,
-        generatedAt: generatedAt,
+  Future<Uint8List> _defaultBuild(
+    HealthRecord record,
+    DateTime generatedAt,
+    List<VitalReading> readings,
+    DateTime periodStart,
+    DateTime periodEnd,
+  ) => const HealthReportDocumentBuilder().build(
+    record: record,
+    generatedAt: generatedAt,
+    vitalReadings: readings,
+    vitalsPeriodStart: periodStart,
+    vitalsPeriodEnd: periodEnd,
+  );
+
+  Future<void> _selectVitalsRange() async {
+    final current = _now;
+    final lastDate = DateUtils.dateOnly(current);
+    final selectedEnd = DateUtils.dateOnly(_selectedVitalsEnd);
+    final initialRange = DateTimeRange(
+      start: DateUtils.dateOnly(_selectedVitalsStart),
+      end: selectedEnd.isAfter(lastDate) ? lastDate : selectedEnd,
+    );
+    final selected = widget.pickVitalsRange != null
+        ? await widget.pickVitalsRange!(initialRange, lastDate)
+        : await showDateRangePicker(
+            context: context,
+            initialDateRange: initialRange,
+            firstDate: DateTime(2000),
+            lastDate: lastDate,
+            helpText: 'Chọn kỳ báo cáo',
+            cancelText: 'Hủy',
+            confirmText: 'Áp dụng',
+            saveText: 'Áp dụng',
+          );
+    if (selected == null || !mounted) return;
+    final end = selected.end;
+    setState(() {
+      _vitalsPeriodStart = DateUtils.dateOnly(selected.start);
+      _vitalsPeriodEnd = DateTime(
+        end.year,
+        end.month,
+        end.day,
+        23,
+        59,
+        59,
+        999,
+        999,
       );
+      _bytes = null;
+      _generatedAt = null;
+      _error = null;
+      _clearQrState();
+    });
+  }
+
+  String get _vitalsPeriodLabel {
+    if (_vitalsPeriodStart == null || _vitalsPeriodEnd == null) {
+      return 'Huyết áp và đường huyết · 90 ngày gần nhất';
+    }
+    return 'Huyết áp và đường huyết · '
+        '${DateFormat('dd/MM/yyyy').format(_selectedVitalsStart)} – '
+        '${DateFormat('dd/MM/yyyy').format(_selectedVitalsEnd)}';
+  }
+
+  Future<List<VitalReading>> _defaultLoadVitals(DateTime from, DateTime to) {
+    if (!supabaseReady) {
+      return Future.error(StateError('Chưa cấu hình Supabase.'));
+    }
+    final VitalReadingRepository repository = SupabaseVitalReadingRepository(
+      Supabase.instance.client,
+    );
+    return repository.load(from: from, to: to);
+  }
 
   Future<void> _preview() async {
     final bytes = _bytes;
@@ -94,6 +234,275 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen> {
         widget.shareReport ??
         (data, filename) => Printing.sharePdf(bytes: data, filename: filename);
     await share(bytes, _filename(generatedAt));
+  }
+
+  Future<void> _openQr() async {
+    if (_uploadingQr) return;
+    final bytes = _bytes;
+    final generatedAt = _generatedAt;
+    if (bytes == null || generatedAt == null) return;
+
+    if (_hasActiveQr) {
+      _updateCountdown();
+      await _showQrDialog();
+      return;
+    }
+
+    setState(() {
+      _uploadingQr = true;
+      _qrError = null;
+      _qrExpired = false;
+    });
+    HealthReportApiClient? client;
+    try {
+      final upload =
+          widget.uploadReport ??
+          (data, filename) {
+            client = HealthReportApiClient();
+            return client!.upload(data, filename);
+          };
+      final report = await upload(bytes, _filename(generatedAt));
+      if (!mounted) return;
+      setState(() {
+        _temporaryReport = report;
+        _qrExpired = false;
+        _uploadingQr = false;
+      });
+      _startCountdown();
+      client?.close();
+      client = null;
+      await _showQrDialog();
+    } on HealthReportApiException catch (error) {
+      if (mounted) setState(() => _qrError = error.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _qrError = 'Không thể tạo mã QR. Bạn vẫn có thể chia sẻ tệp PDF.';
+        });
+      }
+    } finally {
+      client?.close();
+      if (mounted) setState(() => _uploadingQr = false);
+    }
+  }
+
+  bool get _hasActiveQr {
+    final report = _temporaryReport;
+    return report != null && _now.isBefore(report.expiresAt);
+  }
+
+  void _clearQrState() {
+    _expiryTimer?.cancel();
+    _temporaryReport = null;
+    _qrExpired = false;
+    _qrError = null;
+    _remainingSeconds.value = 0;
+  }
+
+  void _startCountdown() {
+    _expiryTimer?.cancel();
+    _updateCountdown();
+    if (_hasActiveQr) {
+      _expiryTimer = Timer.periodic(
+        const Duration(seconds: 1),
+        (_) => _updateCountdown(),
+      );
+    }
+  }
+
+  void _updateCountdown() {
+    final report = _temporaryReport;
+    if (report == null) {
+      _remainingSeconds.value = 0;
+      return;
+    }
+    final milliseconds = report.expiresAt.difference(_now).inMilliseconds;
+    final seconds = milliseconds <= 0 ? 0 : (milliseconds / 1000).ceil();
+    _remainingSeconds.value = seconds;
+    if (seconds == 0 && !_qrExpired) {
+      _expiryTimer?.cancel();
+      _qrExpired = true;
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _showQrDialog() async {
+    final report = _temporaryReport;
+    if (report == null || !mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: _paper,
+        surfaceTintColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
+        contentPadding: const EdgeInsets.fromLTRB(24, 18, 24, 8),
+        actionsPadding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+        title: const Text(
+          'Chia sẻ bằng mã QR',
+          style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+        ),
+        content: ValueListenableBuilder<int>(
+          valueListenable: _remainingSeconds,
+          builder: (context, seconds, _) {
+            final active = seconds > 0;
+            return SizedBox(
+              width: 300,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (active)
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFD8D8D0)),
+                        ),
+                        child: Semantics(
+                          label: 'Mã QR tải báo cáo sức khỏe',
+                          child: QrImageView(
+                            key: const Key('health-report-qr-image'),
+                            data: report.downloadUrl.toString(),
+                            size: 200,
+                            backgroundColor: Colors.white,
+                          ),
+                        ),
+                      )
+                    else
+                      const Icon(
+                        Icons.timer_off_outlined,
+                        size: 64,
+                        color: _muted,
+                      ),
+                    if (active) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        key: const Key('qr-temporary-link-info'),
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Color(0xFFEDF1EB),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(Icons.timer_outlined, color: _green, size: 19),
+                            SizedBox(width: 9),
+                            Expanded(
+                              child: Text(
+                                'Quét mã để tải báo cáo. Liên kết tự động hết hạn sau 10 phút.',
+                                style: TextStyle(
+                                  color: _green,
+                                  height: 1.4,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          active
+                              ? Icons.schedule_outlined
+                              : Icons.timer_off_outlined,
+                          size: 18,
+                          color: active ? _green : _red,
+                        ),
+                        const SizedBox(width: 7),
+                        Text(
+                          active
+                              ? 'Còn hiệu lực ${_formatRemaining(seconds)}'
+                              : 'Mã QR đã hết hạn',
+                          key: const Key('qr-countdown'),
+                          style: TextStyle(
+                            color: active ? _green : _red,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Hết hạn lúc ${DateFormat('HH:mm, dd/MM/yyyy').format(report.expiresAt.toLocal())}',
+                      style: const TextStyle(color: _muted, fontSize: 12),
+                    ),
+                    if (active) ...[
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF2F0E9),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(Icons.lock_outline, size: 18, color: _muted),
+                            SizedBox(width: 9),
+                            Expanded(
+                              child: Text(
+                                'Chỉ chia sẻ mã này với người bạn tin tưởng. Bất kỳ ai có mã đều có thể tải báo cáo trước khi hết hạn.',
+                                style: TextStyle(
+                                  color: _muted,
+                                  fontSize: 12,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+        actions: [
+          ValueListenableBuilder<int>(
+            valueListenable: _remainingSeconds,
+            builder: (context, seconds, _) => FilledButton(
+              key: seconds == 0 ? const Key('regenerate-qr') : null,
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                if (seconds == 0) {
+                  setState(() {
+                    _temporaryReport = null;
+                    _qrExpired = false;
+                  });
+                  Future<void>.microtask(_openQr);
+                }
+              },
+              style: FilledButton.styleFrom(
+                backgroundColor: _green,
+                foregroundColor: _paper,
+                minimumSize: const Size(112, 44),
+              ),
+              child: Text(seconds == 0 ? 'Tạo mã mới' : 'Đóng'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _formatRemaining(int seconds) {
+    final minutes = seconds ~/ 60;
+    final remainder = seconds % 60;
+    return '${minutes.toString().padLeft(2, '0')}:${remainder.toString().padLeft(2, '0')}';
   }
 
   @override
@@ -123,11 +532,6 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen> {
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 7),
-          const Text(
-            'Phiên bản hiện tại xuất dữ liệu hồ sơ sức khỏe. Các phần còn lại sẽ được bổ sung trong bản cập nhật sau.',
-            style: TextStyle(color: _muted, height: 1.5),
-          ),
           const SizedBox(height: 18),
           const _ReportSectionRow(
             key: Key('health-record-section'),
@@ -136,35 +540,44 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen> {
                 'Nhóm máu, chiều cao, cân nặng, BMI, dị ứng và bệnh mãn tính',
             available: true,
           ),
+          _ReportSectionRow(
+            key: Key('vitals-history-section'),
+            title: 'Lịch sử chỉ số sức khỏe',
+            subtitle: _vitalsPeriodLabel,
+            available: true,
+            trailing: IconButton(
+              key: const Key('customize-report-vitals-range'),
+              tooltip: 'Tùy chỉnh kỳ báo cáo',
+              onPressed: _working ? null : _selectVitalsRange,
+              style: IconButton.styleFrom(
+                foregroundColor: _green,
+                side: const BorderSide(color: _line),
+                shape: const RoundedRectangleBorder(
+                  borderRadius: BorderRadius.all(Radius.circular(8)),
+                ),
+              ),
+              icon: const Icon(Icons.tune),
+            ),
+          ),
           const _ReportSectionRow(
             key: Key('medication-section'),
             title: 'Lịch sử dùng thuốc',
             subtitle: 'Sắp có',
             available: false,
           ),
-          const _ReportSectionRow(
-            key: Key('vitals-history-section'),
-            title: 'Lịch sử chỉ số sức khỏe',
-            subtitle: 'Sắp có',
-            available: false,
-          ),
-          const SizedBox(height: 22),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: const BoxDecoration(
-              color: Color(0xFFEDF1EB),
-              border: Border(left: BorderSide(color: _green, width: 3)),
-            ),
-            child: const Text(
-              'Bản báo cáo hiện chưa kèm mã QR xác thực trực tuyến. Bạn vẫn có thể xem trước và chia sẻ tệp PDF qua thiết bị.',
-              style: TextStyle(color: _green, height: 1.45),
-            ),
-          ),
           if (_error != null) ...[
             const SizedBox(height: 18),
             Text(
               _error!,
               key: const Key('report-error'),
+              style: const TextStyle(color: _red, height: 1.4),
+            ),
+          ],
+          if (_qrError != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              _qrError!,
+              key: const Key('qr-upload-error'),
               style: const TextStyle(color: _red, height: 1.4),
             ),
           ],
@@ -226,14 +639,40 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen> {
                     ],
                   ),
                   const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      key: const Key('preview-health-report'),
+                      onPressed: _preview,
+                      icon: const Icon(Icons.visibility_outlined),
+                      label: const Text('Xem trước'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _green,
+                        side: const BorderSide(color: _green),
+                        shape: const RoundedRectangleBorder(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
                   Row(
                     children: [
                       Expanded(
                         child: OutlinedButton.icon(
-                          key: const Key('preview-health-report'),
-                          onPressed: _preview,
-                          icon: const Icon(Icons.visibility_outlined),
-                          label: const Text('Xem trước'),
+                          key: const Key('qr-health-report'),
+                          onPressed: _uploadingQr ? null : _openQr,
+                          icon: _uploadingQr
+                              ? const SizedBox.square(
+                                  dimension: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : Icon(
+                                  _qrExpired
+                                      ? Icons.refresh
+                                      : Icons.qr_code_2_outlined,
+                                ),
+                          label: Text(_qrExpired ? 'Tạo mã mới' : 'Mã QR'),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: _green,
                             side: const BorderSide(color: _green),
@@ -274,12 +713,14 @@ class _ReportSectionRow extends StatelessWidget {
   final String title;
   final String subtitle;
   final bool available;
+  final Widget? trailing;
 
   const _ReportSectionRow({
     super.key,
     required this.title,
     required this.subtitle,
     required this.available,
+    this.trailing,
   });
 
   @override
@@ -321,6 +762,7 @@ class _ReportSectionRow extends StatelessWidget {
               ],
             ),
           ),
+          if (trailing != null) ...[const SizedBox(width: 8), trailing!],
         ],
       ),
     );

@@ -34,8 +34,8 @@ Two hard rules for the server:
 | `medication_schedules` | same, via plan | reminder cron reads | 005 (draft) |
 | `medication_logs` | same, via schedule | — | 005 (draft) |
 | `reports` | insert + select own | admin triage | 005 (draft) |
-| `clinical_monographs` | select all | ingest | 005 (draft) |
-| `commercial_drugs` | select all | ingest | 005 (draft) |
+| `clinical_monographs` | select all | ingest | 025 |
+| `commercial_drugs` | select all | ingest | 025 |
 | `daily_tips` | select where `is_active` | authoring | 005 (draft) |
 | `payments` | **select own only** | all writes | 005 (draft); webhook writes |
 | `wallets` | **select own only** | all writes | 005 (draft); never client-written |
@@ -55,7 +55,8 @@ server-side. `prescriptions` follows the caregiver rules.
 
 ## Server endpoints this implies
 
-- `POST /ai/chat` — LLM key, retrieval over `medicine_knowledge_vectors`
+- `POST /ai/chat` — LLM key; looks drugs up through `find_drugs` (025) with the
+  user's JWT. Vectors over `medicine_knowledge_vectors` come later, if ever
 - `POST /payments/webhook` — gateway signature, writes `payments` + `wallets`
 - `POST /withdrawals` — validates against balance, writes `withdraw_requests`
 - FCM sends, and the cron that turns `medication_schedules` into reminders

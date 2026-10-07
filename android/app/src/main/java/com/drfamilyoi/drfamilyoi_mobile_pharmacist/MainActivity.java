@@ -1,7 +1,6 @@
 package com.drfamilyoi.drfamilyoi_mobile_pharmacist;
 
 import android.app.AlarmManager;
-import android.app.KeyguardManager;
 import android.app.PendingIntent;
 import android.content.ComponentName;
 import android.content.Context;
@@ -21,7 +20,8 @@ import java.util.Map;
 
 /**
  * Entry point. Handles:
- *  1. Show-when-locked / turn-screen-on / dismiss-keyguard flags.
+ *  1. Alarm intents from AlarmRingActivity → S25 (after the user unlocked). Never shown
+ *     over the lock screen: this activity is exported, so its extras are untrusted.
  *  2. Native AlarmManager.setAlarmClock() scheduling and cancellation.
  *  3. MethodChannel 'drfamilyoi/alarm_audio' to control FGS and pass alarm events to Flutter.
  */
@@ -189,24 +189,6 @@ public class MainActivity extends FlutterActivity {
 
     // ── Helpers ────────────────────────────────────────────────────────────────
 
-    private void applyLockScreenFlags() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(true);
-            setTurnScreenOn(true);
-            KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
-            if (km != null) {
-                km.requestDismissKeyguard(this, null);
-            }
-        } else {
-            getWindow().addFlags(
-                android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED |
-                android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON   |
-                android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON   |
-                android.view.WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
-            );
-        }
-    }
-
     private void handleAlarmIntent(Intent intent) {
         if (intent == null) return;
         final String payload  = intent.getStringExtra("payload");
@@ -219,8 +201,7 @@ public class MainActivity extends FlutterActivity {
         intent.removeExtra("from_alarm");
         intent.removeExtra("payload");
 
-        AlarmPlayer.play(this, drugName, payload);
-
+        // Không phát chuông ở đây: extra này ai cũng gửi được. S25 tự phát lại chuông.
         final Map<String, Object> data = new HashMap<>();
         data.put("drug_name", drugName != null ? drugName : "Thuốc uống");
         data.put("payload", payload != null ? payload : "");

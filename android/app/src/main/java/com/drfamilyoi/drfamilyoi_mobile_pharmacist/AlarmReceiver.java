@@ -14,7 +14,7 @@ import android.util.Log;
  * Runs whether app is open, in background, or completely terminated.
  * 1. Plays looping alarm audio via USAGE_ALARM (AlarmPlayer).
  * 2. Posts fullScreenIntent notification with high priority.
- * 3. Wakes screen and launches MainActivity.
+ * 3. Wakes screen and launches AlarmRingActivity (never MainActivity: see there).
  */
 public class AlarmReceiver extends BroadcastReceiver {
     private static final String TAG = "DrFamilyOiAlarm";

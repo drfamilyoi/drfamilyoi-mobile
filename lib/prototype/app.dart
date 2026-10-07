@@ -6,6 +6,7 @@ import '../features/auth/auth_screens.dart';
 import '../mode_switch.dart';
 import '../screens/health_profile/health_profile_view.dart';
 import '../screens/personal_profile/personal_profile_views.dart';
+import '../screens/vitals_tracking/vitals_tracking_view.dart';
 import 'screens/screens_auth.dart';
 import 'screens/screens_profile.dart';
 import 'screens/screens_today.dart';
@@ -59,7 +60,7 @@ final Map<String, WidgetBuilder> kRoutes = {
   's41': (_) => const S41(),
   's42': (_) => const S42(),
   's43': (_) => const S43(),
-  's40': (_) => const S40(),
+  's40': (_) => const VitalsTrackingView(),
   's44': (_) => const S44(),
   's45': (_) => const S45(),
   's46': (_) => const S46(),

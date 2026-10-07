@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/rx/ocr_service.dart';
+import '../../features/ai/medication_check.dart';
 import '../../features/rx/medication_tasks.dart';
 import '../design.dart';
 
@@ -194,6 +195,7 @@ class _S18State extends State<S18> {
             });
           }),
           HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.listChecks, size: 22, color: T.green), title: 'Tương tác đa thuốc', chevron: true, onTap: () => go(context, 's24')),
+          HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.sparkle, size: 22, color: T.green), title: 'AI giải thích đơn', subtitle: 'Từng thuốc đang dùng · UC-43', chevron: true, onTap: () => go(context, 's27')),
           HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.clockCounterClockwise, size: 22, color: T.green), title: 'Nhật ký uống thuốc', subtitle: 'Liều đã uống / bỏ lỡ · UC-36', chevron: true, onTap: () => go(context, 's49')),
           HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.bellRinging, size: 22, color: T.green), title: 'Nhắc mua thêm thuốc', chevron: true, onTap: () => go(context, 's26')),
           HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.magnifyingGlass, size: 22, color: T.green), title: 'Tra cứu dược thư', chevron: true, onTap: () => go(context, 's36')),
@@ -330,9 +332,13 @@ class _S19State extends State<S19> {
     setState(() => _saving = true);
     try {
       final arg = ModalRoute.of(context)?.settings.arguments;
-      final edit = arg is Map && arg['id'] != null;
-      final id = edit ? arg['id'].toString() : '';
+      // S30 mở S19 với lịch trợ lý soạn sẵn: có map nhưng chưa có id = vẫn là thêm mới.
+      final edit = arg is Map<String, dynamic> && arg['id'] != null;
+      final id = edit ? arg['id'] : null;
       final dosageText = '$count viên';
+      // DFOI-42 / DFOI-60: dị ứng, bệnh nền, tương tác trước khi lưu; có xung đột thì S23 hỏi.
+      if (!await checkBeforeSaving(context, name)) return;
+      if (!mounted) return;
 
       if (edit && id.isNotEmpty) {
         await MedicationTasks.updateMedication(
@@ -373,7 +379,8 @@ class _S19State extends State<S19> {
 
   @override
   Widget build(BuildContext context) {
-    final edit = ModalRoute.of(context)?.settings.arguments is Map<String, dynamic>;
+    final route = ModalRoute.of(context)?.settings.arguments;
+    final edit = route is Map<String, dynamic> && route['id'] != null;
     final parsedCount = int.tryParse(_doseCtrl.text.trim()) ?? 1;
     final isDangerousDose = parsedCount > 5;
 
@@ -674,9 +681,8 @@ class _S21State extends State<S21> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _processOcr();
-    });
+    // ModalRoute.of không gọi được trong initState: đợi frame đầu.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _processOcr());
   }
 
   Future<void> _processOcr() async {
@@ -687,21 +693,20 @@ class _S21State extends State<S21> {
       setState(() { step1 = 1; step2 = 1; });
       
       final result = await OcrService().analyzePrescription(file);
+      if (!mounted) return;
 
       setState(() { step1 = 0; step2 = 0; });
-      
-      if (!mounted) return;
+
       goRoot(context, 's14'); // pop out of full screen stack
       go(context, 's18');
       go(context, 's22', result);
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          step1 = 2;
-          step2 = 2;
-          error = e.toString();
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        step1 = 2;
+        step2 = 2;
+        error = e.toString();
+      });
     }
   }
 

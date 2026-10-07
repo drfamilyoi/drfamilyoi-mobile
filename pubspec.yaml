@@ -75,6 +75,11 @@ dependencies:
   # ảnh đại diện — S08 upload lên bucket avatars
   image_picker: ^1.1.2
 
+  # p44/p32 — đọc ảnh VietQR và vẽ lại QR từ (BIN, số tài khoản). Cùng bản với
+  # nhánh family (DFOI-38) để khỏi xung đột khi gộp.
+  mobile_scanner: ^7.4.2
+  qr_flutter: ^4.1.0
+
   mocktail: ^0.3.0
   bloc_test: ^9.1.4
 
@@ -86,10 +91,11 @@ dependencies:
   pdf: ^3.12.0
   printing: ^5.14.3
   phosphoricons_flutter: ^1.0.0
-  qr_flutter: ^4.1.0
-  mobile_scanner: ^7.4.2
-  google_mlkit_text_recognition: ^0.17.1
+  fl_chart: 1.1.1
+  # ^0.17 cần Flutter 3.47.6; nhóm đang dùng 3.41.9
+  google_mlkit_text_recognition: ^0.16.0
   timezone: ^0.9.4
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

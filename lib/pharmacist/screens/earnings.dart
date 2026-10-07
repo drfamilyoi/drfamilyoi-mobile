@@ -238,7 +238,6 @@ class P31CallRecord extends StatelessWidget {
           back: true,
           onBack: () => back(context),
         ),
-        bottom: const HomePill(),
         body: gap(16, [
           Container(
             padding: const EdgeInsets.only(bottom: 14),

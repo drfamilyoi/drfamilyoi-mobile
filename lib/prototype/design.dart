@@ -19,6 +19,7 @@ class T {
   static const greenMid2 = Color(0xFF7D9A76);
   static const greenMid3 = Color(0xFFADC0A7);
   static const red = Color(0xFFC01813); // accent
+  static const amber = Color(0xFFB7791F); // CAUTION, distinct from HIGH red
   static const redDeep = Color(0xFF9C110D);
   static const redDeeper = Color(0xFF740D0A);
   static const redTint = Color(0xFFFDEEED);
@@ -80,6 +81,8 @@ class Masthead extends StatelessWidget {
   final VoidCallback? onBack;
   final String? trailing;
   final bool accent; // screen 23: red masthead
+  /// Nút icon bên phải tiêu đề (S28: lịch sử, cuộc mới).
+  final List<Widget> actions;
   const Masthead({
     super.key,
     required this.kicker,
@@ -88,6 +91,7 @@ class Masthead extends StatelessWidget {
     this.onBack,
     this.trailing,
     this.accent = false,
+    this.actions = const [],
   });
 
   @override
@@ -119,7 +123,13 @@ class Masthead extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 7),
-              Text(title, style: titleStyle),
+              if (actions.isEmpty)
+                Text(title, style: titleStyle)
+              else
+                Row(children: [
+                  Expanded(child: Text(title, style: titleStyle)),
+                  ...actions,
+                ]),
             ],
           ),
         ),
@@ -666,6 +676,11 @@ class StepDots extends StatelessWidget {
 void go(BuildContext context, String route, [Object? args]) =>
     Navigator.of(context).pushNamed(route, arguments: args);
 
+/// Như [go] nhưng thay màn hiện tại: back ở màn mới không lùi về màn cũ. Cho
+/// màn đã hết việc, như S03 sau khi mã đã dùng.
+void goReplace(BuildContext context, String route, [Object? args]) =>
+    Navigator.of(context).pushReplacementNamed(route, arguments: args);
+
 /// Handed to MaterialApp so [toast] can reach the messenger above the Navigator
 /// without a BuildContext. Almost every success path in the app navigates in
 /// the same breath (sign in → S14, create account → S06, save → pop), so a
@@ -677,7 +692,7 @@ final scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
 /// (errors) goes in ErrorNote, not here. Safe to call right before go()/goRoot():
 /// the messenger sits above the Navigator, so the toast rides across the route
 /// change and shows on the destination screen.
-void toast(String message, {bool error = false}) {
+void toast(String message, {bool error = false, Duration duration = const Duration(milliseconds: 2500)}) {
   final m = scaffoldMessengerKey.currentState;
   if (m == null) return; // before the first frame, or in a test without the app
   m
@@ -685,7 +700,7 @@ void toast(String message, {bool error = false}) {
     ..showSnackBar(SnackBar(
       behavior: SnackBarBehavior.floating,
       backgroundColor: T.dark2,
-      duration: const Duration(milliseconds: 2500),
+      duration: duration,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(2))),
       margin: const EdgeInsets.fromLTRB(T.pageH, 0, T.pageH, 24),
       content: Row(children: [

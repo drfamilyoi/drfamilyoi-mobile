@@ -9,10 +9,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:pinput/pinput.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 
 import '../../mode_switch.dart';
 import '../../prototype/design.dart';
 import 'auth_service.dart';
+import 'resend_cooldown.dart';
 
 // ---------------------------------------------------------------------------
 // Shared bits.
@@ -431,18 +433,39 @@ class _S02State extends State<S02> with AuthForm {
 }
 
 // ---------------------------------------------------------------------------
-// 03 · Xác thực OTP — the 6-digit code emailed by sign-up (UC-02 bước 2/5) and
-// by "quên mật khẩu" (UC-07). Route arg is '<mode>:<email>', mode being
-// 'signup' or 'recovery'; e-mail addresses cannot contain ':' so one split does.
+// 03 · Xác thực OTP — the 6-digit code emailed by sign-up (UC-02 bước 2/5), by
+// "quên mật khẩu" (UC-07), and by "không nhớ mật khẩu hiện tại" on S45 while
+// signed in (UC-08). Route arg is '<purpose>:<email>', purpose being 'signup',
+// 'recovery' or 'change'; e-mail addresses cannot contain ':' so one split does.
 
-/// Splits S03's '<mode>:<email>' route arg. Email addresses cannot contain ':'
-/// so the first one is always the separator; a bare address (old links, the
-/// prototype tap-through) reads as recovery, which is what it used to be.
-({bool signup, String email}) parseOtpArg(String? arg) {
+/// Why S03 is open — decides which OtpType the code is and where S03 goes next.
+enum OtpPurpose {
+  /// UC-02 bước 2/5. The code creates the auth user; S45 then sets a password.
+  signup,
+
+  /// UC-07 from S04. A recovery code; S45 'reset' then signs the user in.
+  recovery,
+
+  /// UC-08 from S45 'change', signed in but without the current password. The
+  /// same recovery code, sent to the account's own email, stands in for it;
+  /// S45 'change-otp' then asks only for the new password.
+  change,
+}
+
+/// Splits S03's `'<purpose>:<email>'` route arg. Email addresses cannot contain
+/// ':' so the first one is always the separator; a bare address (old links,
+/// the prototype tap-through) or an unknown purpose reads as recovery, which
+/// is what it used to be.
+({OtpPurpose purpose, String email}) parseOtpArg(String? arg) {
   final a = arg ?? '';
   final i = a.indexOf(':');
-  if (i < 0) return (signup: false, email: a);
-  return (signup: a.substring(0, i) == 'signup', email: a.substring(i + 1));
+  if (i < 0) return (purpose: OtpPurpose.recovery, email: a);
+  final purpose = switch (a.substring(0, i)) {
+    'signup' => OtpPurpose.signup,
+    'change' => OtpPurpose.change,
+    _ => OtpPurpose.recovery,
+  };
+  return (purpose: purpose, email: a.substring(i + 1));
 }
 
 class S03 extends StatefulWidget {
@@ -451,62 +474,50 @@ class S03 extends StatefulWidget {
   State<S03> createState() => _S03State();
 }
 
-class _S03State extends State<S03> with AuthForm {
+class _S03State extends State<S03> with AuthForm, ResendCooldown {
   final _otp = TextEditingController();
 
-  // Supabase's "minimum interval per user" (Auth -> Emails -> SMTP) is 60s, and
-  // it counts from the send that *brought us here* — S04/S05 both mail a code
-  // and then push this screen. So the clock starts on entry, not on first tap:
-  // otherwise the very first "Gửi lại mã" is the one that gets rejected, and a
-  // rejected resend looks identical to a code that never arrived.
-  static const _cooldownSeconds = 60;
-  int _cooldown = _cooldownSeconds;
-  Timer? _ticker;
-
-  @override
-  void initState() {
-    super.initState();
-    _startCooldown();
-  }
-
-  /// ponytail: one int and one periodic timer. No animation, no progress ring —
-  /// the number counting down is the whole affordance.
-  void _startCooldown() {
-    _ticker?.cancel();
-    _cooldown = _cooldownSeconds;
-    _ticker = Timer.periodic(const Duration(seconds: 1), (t) {
-      if (!mounted) return t.cancel();
-      setState(() => _cooldown--);
-      if (_cooldown <= 0) t.cancel();
-    });
-  }
-
-  void _resend(bool signup, String email) {
+  // The 60s clock starts on entry — S04/S05/S45 mail a code and then push this
+  // screen. See ResendCooldown.
+  void _resend(OtpPurpose purpose, String email) {
     run(() async {
-      await (signup ? sendSignUpOtp(email) : sendPasswordReset(email));
+      await (purpose == OtpPurpose.signup
+          ? sendSignUpOtp(email)
+          : sendPasswordReset(email));
       toast('Đã gửi lại mã tới $email.');
-      _startCooldown();
+      startCooldown();
     });
   }
 
   @override
   void dispose() {
-    _ticker?.cancel();
     _otp.dispose();
     super.dispose();
   }
 
-  void _verify(bool signup, String email) {
+  void _verify(OtpPurpose purpose, String email) {
     if (_otp.text.length < 6) {
       setState(() => error = 'Nhập đủ 6 chữ số.');
       return;
     }
-    if (!supabaseReady) return go(context, 's45', signup ? null : 'reset');
+    // S45's mode for what comes after the code.
+    final next = switch (purpose) {
+      OtpPurpose.signup => null,
+      OtpPurpose.recovery => 'reset',
+      OtpPurpose.change => 'change-otp',
+    };
+    // Mã recovery dùng một lần: S45 thay chỗ S03, để back ở S45 'reset' /
+    // 'change-otp' không lùi về một ô mã đã tiêu.
+    if (!supabaseReady) {
+      return purpose == OtpPurpose.signup
+          ? go(context, 's45', next)
+          : goReplace(context, 's45', next);
+    }
     run(() async {
-      if (!signup) {
+      if (purpose != OtpPurpose.signup) {
         await verifyRecoveryOtp(email, _otp.text);
         toast('Xác thực thành công. Hãy đặt mật khẩu mới.');
-        if (mounted) go(context, 's45', 'reset');
+        if (mounted) goReplace(context, 's45', next);
         return;
       }
       await verifySignUpOtp(email, _otp.text);
@@ -525,7 +536,8 @@ class _S03State extends State<S03> with AuthForm {
 
   @override
   Widget build(BuildContext context) {
-    final (:signup, :email) = parseOtpArg(routeArg(context));
+    final (:purpose, :email) = parseOtpArg(routeArg(context));
+    final signup = purpose == OtpPurpose.signup;
     final theme = PinTheme(
       width: 48,
       height: 56,
@@ -537,10 +549,19 @@ class _S03State extends State<S03> with AuthForm {
     );
     return Screen(
       masthead: Masthead(
-          kicker: signup ? 'ĐĂNG KÝ · BƯỚC 2/5' : 'OTP · UC-07',
+          kicker: switch (purpose) {
+            OtpPurpose.signup => 'ĐĂNG KÝ · BƯỚC 2/5',
+            OtpPurpose.recovery => 'OTP · UC-07',
+            OtpPurpose.change => 'BẢO MẬT · UC-08',
+          },
           title: 'Xác thực OTP',
           back: true,
-          onBack: () => go(context, signup ? 's05' : 's04')),
+          // 'change' came from S45 'change', which sits right below.
+          onBack: () => switch (purpose) {
+                OtpPurpose.signup => go(context, 's05'),
+                OtpPurpose.recovery => go(context, 's04'),
+                OtpPurpose.change => back(context),
+              }),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -568,25 +589,25 @@ class _S03State extends State<S03> with AuthForm {
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
-              onCompleted: (_) => _verify(signup, email),
+              onCompleted: (_) => _verify(purpose, email),
             ),
           ),
           const SizedBox(height: 20),
           Center(
             child: GestureDetector(
-              onTap: busy || _cooldown > 0 ? null : () => _resend(signup, email),
+              onTap: busy || !canResend ? null : () => _resend(purpose, email),
               child: Text(
-                  _cooldown > 0 ? 'Gửi lại mã sau ${_cooldown}s' : 'Gửi lại mã',
+                  canResend ? 'Gửi lại mã' : 'Gửi lại mã sau ${cooldown}s',
                   style: serif(13,
-                      color: _cooldown > 0 ? T.n600 : T.ink,
-                      decoration: _cooldown > 0
-                          ? TextDecoration.none
-                          : TextDecoration.underline)),
+                      color: canResend ? T.ink : T.n600,
+                      decoration: canResend
+                          ? TextDecoration.underline
+                          : TextDecoration.none)),
             ),
           ),
           const SizedBox(height: 28),
           ErrorNote(error),
-          submitButton('Xác thực', () => _verify(signup, email)),
+          submitButton('Xác thực', () => _verify(purpose, email)),
           const SizedBox(height: 20),
           const InkRule(bottom: 12, color: T.n300),
           Row(children: [
@@ -784,7 +805,9 @@ class _S45State extends State<S45> with AuthForm {
   @override
   void initState() {
     super.initState();
-    // Live checkmarks as the rules are met.
+    // Live checkmarks as the rules are met. _current too: _ready() reads it, and
+    // typing it last must still enable the button.
+    _current.addListener(() => setState(() {}));
     _next.addListener(() => setState(() {}));
     _confirm.addListener(() => setState(() {}));
   }
@@ -811,19 +834,35 @@ class _S45State extends State<S45> with AuthForm {
 
     switch (mode) {
       case 'change':
-        if (!supabaseReady) return go(context, 's53');
+        if (!supabaseReady) return _backToSettings();
         run(() async {
           await changePassword(_current.text, _next.text);
           toast('Đổi mật khẩu thành công.');
-          if (mounted) go(context, 's53');
+          if (mounted) _backToSettings();
         });
-      case 'reset':
-        if (!supabaseReady) return goRoot(context, 's02');
+      case 'change-otp':
+        // S03 vừa xác thực mã gửi tới email của chính tài khoản này — mã đứng
+        // thay mật khẩu hiện tại, nên chỉ còn đặt mật khẩu mới. Phiên vẫn giữ.
+        if (!supabaseReady) return _backToSettings();
         run(() async {
           await updatePassword(_next.text);
-          await signOut();
-          toast('Đặt lại mật khẩu thành công. Hãy đăng nhập lại.');
-          if (mounted) goRoot(context, 's02');
+          toast('Đổi mật khẩu thành công.');
+          if (mounted) _backToSettings();
+        });
+      case 'reset':
+        // S03 đã mở phiên recovery — một lần đăng nhập thật. Đặt mật khẩu
+        // xong thì vào app luôn như nút hứa ("Đặt lại & đăng nhập"), qua
+        // goHome() như mọi lối ra khỏi cửa đăng nhập: dược sĩ vào thẳng chế độ
+        // dược sĩ, còn lại S14. Trước đây đăng xuất rồi đá về S02, bắt gõ lại
+        // đúng mật khẩu vừa đặt.
+        if (!supabaseReady) {
+          goHome(context);
+          return;
+        }
+        run(() async {
+          await resetPassword(_next.text);
+          toast('Đặt lại mật khẩu thành công.');
+          if (mounted) await goHome(context);
         });
       default:
         signUpDraft.password = _next.text;
@@ -831,11 +870,54 @@ class _S45State extends State<S45> with AuthForm {
     }
   }
 
+  /// UC-08 khi không nhớ mật khẩu hiện tại (hoặc chưa từng có — tài khoản chỉ
+  /// đăng nhập Google): mã recovery gửi tới email của chính tài khoản đứng thay
+  /// mật khẩu cũ, rồi S03 → S45 'change-otp'. Email lấy từ phiên, không cho
+  /// gõ, để mã chỉ đi tới hộp thư của người đang đăng nhập.
+  ///
+  /// Không dùng reauthenticate(): nó gửi template "Reauthentication", chưa
+  /// dựng như ba template trong docs/, nên người dùng nhận link thay vì mã 6 số.
+  void _verifyByEmail() {
+    final email = currentUser?.email;
+    if (!supabaseReady) return go(context, 's03', 'change:${email ?? ''}');
+    if (email == null || email.isEmpty) {
+      return setState(() => error = 'Tài khoản chưa có email để nhận mã.');
+    }
+    run(() async {
+      try {
+        await sendPasswordReset(email);
+        toast('Đã gửi mã xác minh tới $email.');
+      } on AuthException catch (e) {
+        // Bấm lại trong vòng 60s (vd. lùi từ S03 rồi bấm lần nữa): Supabase
+        // không gửi mã mới, nhưng mã vừa gửi vẫn dùng được — vào S03 nhập mã
+        // đó, đếm ngược nốt số giây còn lại thay vì báo lỗi.
+        final wait = resendWaitSeconds(e.message);
+        if (wait == null) rethrow;
+        ResendCooldown.startNextAt(wait);
+        toast('Mã gửi lúc nãy tới $email vẫn dùng được.');
+      }
+      if (mounted) go(context, 's03', 'change:$email');
+    });
+  }
+
+  /// Về S53 đang nằm bên dưới (S53 → S45 → S45 'change-otp', S03 đã bị thay
+  /// chỗ), không đẩy thêm
+  /// một S53 nữa lên trên: back ở S53 không được dẫn ngược vào màn nhập mã đã
+  /// dùng. Không tìm thấy S53 (mở S45 từ chỗ khác) thì mở mới.
+  void _backToSettings() {
+    final nav = Navigator.of(context);
+    var found = false;
+    nav.popUntil((r) => (found = r.settings.name == 's53') || r.isFirst);
+    if (!found) nav.pushNamed('s53');
+  }
+
   @override
   Widget build(BuildContext context) {
     final mode = routeArg(context);
     final reset = mode == 'reset';
-    final change = mode == 'change';
+    // 'change-otp': cùng màn đổi mật khẩu, nhưng mã email đã thay mật khẩu cũ.
+    final askCurrent = mode == 'change';
+    final change = askCurrent || mode == 'change-otp';
     final kicker = change ? 'BẢO MẬT · UC-08' : (reset ? 'RESET · UC-07' : 'ĐĂNG KÝ · BƯỚC 3/5');
     final title = change ? 'Đổi mật khẩu' : (reset ? 'Đặt lại mật khẩu' : 'Tạo mật khẩu');
     final p = _next.text;
@@ -845,12 +927,19 @@ class _S45State extends State<S45> with AuthForm {
           kicker: kicker,
           title: title,
           back: true,
-          onBack: () => go(context, change ? 's53' : (reset ? 's04' : 's05'))),
+          onBack: () => change ? _backToSettings() : go(context, reset ? 's04' : 's05')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (change) ...[
+          if (askCurrent) ...[
             LiveField('Mật khẩu hiện tại', '••••••••', controller: _current, obscure: true),
+            const SizedBox(height: 12),
+            GestureDetector(
+              onTap: busy ? null : _verifyByEmail,
+              child: Text('Không nhớ mật khẩu hiện tại? Xác minh bằng mã qua email',
+                  style: serif(13, color: T.ink, height: 1.45,
+                      decoration: TextDecoration.underline)),
+            ),
             const SizedBox(height: 22),
           ],
           LiveField('Mật khẩu mới', '••••••••••', controller: _next, obscure: true),

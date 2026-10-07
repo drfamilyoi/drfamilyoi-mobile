@@ -11,6 +11,8 @@
 // dựng mọi route mà không có Supabase nào.
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../features/auth/resend_cooldown.dart' show resendWaitSeconds;
+
 class Backend {
   Backend._();
 
@@ -29,7 +31,13 @@ class Backend {
 /// Lỗi có thông điệp đã dịch, đủ để ném thẳng lên UI.
 class PharmError implements Exception {
   final String message;
-  const PharmError(this.message);
+
+  /// Có khi Supabase từ chối gửi mail vì mã trước chưa quá 60s: số giây còn
+  /// phải chờ. Mã trước vẫn dùng được, nên màn gọi có thể đi tiếp thay vì báo
+  /// lỗi (p40). Xem `resendWaitSeconds`.
+  final int? retryAfter;
+
+  const PharmError(this.message, {this.retryAfter});
   @override
   String toString() => message;
 }
@@ -40,7 +48,8 @@ Future<T> guard<T>(Future<T> Function() run) async {
   try {
     return await run();
   } on AuthException catch (e) {
-    throw PharmError(_authMessage(e));
+    throw PharmError(_authMessage(e),
+        retryAfter: resendWaitSeconds(e.message));
   } on StorageException catch (e) {
     throw PharmError(switch (e.statusCode) {
       '413' => 'Tệp vượt quá 5 MB. Chụp lại ở độ phân giải thấp hơn.',
@@ -79,7 +88,11 @@ String _authMessage(AuthException e) {
   if (m.contains('invalid token') || m.contains('otp')) {
     return 'Mã xác thực không đúng.';
   }
-  if (m.contains('rate limit') || m.contains('too many')) {
+  // "For security purposes, you can only request this after 42 seconds." —
+  // khoảng cách 60s mỗi user giữa hai mail, không chứa chữ "rate limit".
+  if (m.contains('rate limit') ||
+      m.contains('too many') ||
+      m.contains('security purposes')) {
     return 'Bạn thử quá nhiều lần. Đợi một phút rồi thử lại.';
   }
   return 'Không đăng nhập được. Thử lại sau ít phút.';

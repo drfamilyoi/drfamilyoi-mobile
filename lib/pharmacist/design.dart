@@ -4,6 +4,7 @@
 // ponytail: one file for the whole DS; split when a second app needs it.
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
@@ -91,33 +92,16 @@ Widget microLabel(String text,
 // ---------------------------------------------------------------------------
 // Chrome.
 
-/// Faux device status bar. `dark` = drawn on ink.
+/// Chừa chỗ cho thanh trạng thái thật của máy, tô bằng màu của khung bọc
+/// ngoài. `dark` = nền tối, nên icon hệ thống chuyển sang màu sáng.
 class StatusBar extends StatelessWidget {
   final bool dark;
-  final String time;
-  const StatusBar({super.key, this.dark = true, this.time = '9:41'});
+  const StatusBar({super.key, this.dark = true});
   @override
-  Widget build(BuildContext context) {
-    final c = dark ? T.onInk82 : T.n800;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 7, 16, 5),
-      child: Row(
-        children: [
-          Text(time,
-              style: serif(10.5,
-                  weight: FontWeight.w600,
-                  color: dark ? T.onInk : T.ink,
-                  tabular: true)),
-          const Spacer(),
-          PhosphorIcon(PhosphorIconsDuotone.cellSignalFull, size: 12, color: c),
-          const SizedBox(width: 5),
-          PhosphorIcon(PhosphorIconsDuotone.wifiHigh, size: 12, color: c),
-          const SizedBox(width: 5),
-          PhosphorIcon(PhosphorIconsDuotone.batteryHigh, size: 12, color: c),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+        child: SizedBox(height: MediaQuery.paddingOf(context).top),
+      );
 }
 
 /// The ink top bar: status row → kicker + 23px title → 3px cyan rule.
@@ -202,16 +186,14 @@ class PharmTopBar extends StatelessWidget {
 class InkHeader extends StatelessWidget {
   final Widget child;
   final Color rule;
-  final String time;
-  const InkHeader(
-      {super.key, required this.child, this.rule = T.primary, this.time = '9:41'});
+  const InkHeader({super.key, required this.child, this.rule = T.primary});
   @override
   Widget build(BuildContext context) => Container(
         color: T.ink,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            StatusBar(time: time),
+            const StatusBar(),
             child,
             Container(height: 3, color: rule),
           ],
@@ -262,7 +244,7 @@ class PharmTabBar extends StatelessWidget {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(icon,
+                              PhosphorIcon(icon,
                                   size: 19,
                                   color: route == active
                                       ? T.accent
@@ -283,31 +265,8 @@ class PharmTabBar extends StatelessWidget {
                 ],
               ),
             ),
-            const HomePill(light: true, top: 7, bottom: 9),
+            SizedBox(height: MediaQuery.paddingOf(context).bottom),
           ],
-        ),
-      );
-}
-
-/// The 104 × 3 home indicator. On paper unless `light`.
-class HomePill extends StatelessWidget {
-  final bool light;
-  final double top;
-  final double bottom;
-  const HomePill({super.key, this.light = false, this.top = 8, this.bottom = 10});
-  @override
-  Widget build(BuildContext context) => Container(
-        color: light ? T.ink : T.ground,
-        padding: EdgeInsets.only(top: top, bottom: bottom),
-        child: Center(
-          child: Container(
-            width: 104,
-            height: 3,
-            decoration: BoxDecoration(
-              color: light ? const Color(0x66F3F2F2) : const Color(0x6B201E1D),
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
         ),
       );
 }
@@ -318,7 +277,7 @@ class PScreen extends StatelessWidget {
   final Widget? top;
   final Widget body;
   final Widget? footer; // the design's `margin-top:auto` block
-  final Widget? bottom; // PharmTabBar or HomePill
+  final Widget? bottom; // PharmTabBar
   final EdgeInsets padding;
   final Color bg;
   const PScreen({
@@ -333,8 +292,11 @@ class PScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: bg,
+        // `top` vẽ thanh trạng thái của chính nó (StatusBar) để nền tràn lên
+        // dưới icon hệ thống; tab bar cũng vậy ở cạnh dưới.
         body: SafeArea(
-          bottom: false,
+          top: top == null,
+          bottom: bottom == null,
           child: Column(
             children: [
               ?top,
@@ -442,7 +404,7 @@ class Btn extends StatelessWidget {
                 ),
                 const SizedBox(width: 9),
               ] else if (icon != null) ...[
-                Icon(icon, size: 18, color: fg),
+                PhosphorIcon(icon, size: 18, color: fg),
                 const SizedBox(width: 8),
               ],
               // ponytail: Flexible so a long Vietnamese label wraps like the
@@ -585,7 +547,7 @@ class NavRow extends StatelessWidget {
           child: Row(
             children: [
               Expanded(child: Text(label, style: serif(14.5, color: color))),
-              Icon(icon, size: 17, color: arrow),
+              PhosphorIcon(icon, size: 17, color: arrow),
             ],
           ),
         ),
@@ -621,7 +583,7 @@ class StepRow extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 19, color: iconColor),
+            PhosphorIcon(icon, size: 19, color: iconColor),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -883,7 +845,7 @@ class Panel extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 18, color: iconColor),
+            PhosphorIcon(icon, size: 18, color: iconColor),
             const SizedBox(width: 10),
             Expanded(
               child: child ??
@@ -1290,6 +1252,11 @@ Widget payoutPill(String status) => switch (status) {
 /// Trả về Future để màn gọi có thể `await` rồi tải lại dữ liệu khi quay về.
 Future<void> go(BuildContext context, String route) =>
     Navigator.of(context).pushNamed(route);
+
+/// Như [go] nhưng thay màn hiện tại: back ở màn mới không lùi về màn cũ. Cho
+/// màn đã hết việc, như p38 sau khi mã đã dùng.
+void goReplace(BuildContext context, String route) =>
+    Navigator.of(context).pushReplacementNamed(route);
 void goRoot(BuildContext context, String route) =>
     Navigator.of(context).pushNamedAndRemoveUntil(route, (r) => false);
 /// Lùi một màn. Hết màn để lùi thì lối ra là rời hẳn chế độ dược sĩ.
