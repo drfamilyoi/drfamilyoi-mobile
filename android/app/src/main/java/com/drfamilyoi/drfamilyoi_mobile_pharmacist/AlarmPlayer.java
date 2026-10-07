@@ -23,7 +23,7 @@ import androidx.core.app.NotificationCompat;
  */
 public class AlarmPlayer {
     private static final String TAG = "DrFamilyOiAlarm";
-    public static final String CHANNEL_ID = "drfamilyoi_alarm_channel_v1";
+    public static final String CHANNEL_ID = "drfamilyoi_medication_alarm_v11";
     public static final int NOTIF_ID = 9001;
 
     private static MediaPlayer sMediaPlayer;
@@ -89,16 +89,15 @@ public class AlarmPlayer {
                     .build();
 
             if (resId != 0) {
-                sMediaPlayer = new MediaPlayer();
-                sMediaPlayer.setAudioAttributes(attrs);
-                AssetFileDescriptor afd = context.getResources().openRawResourceFd(resId);
-                if (afd != null) {
-                    sMediaPlayer.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
-                    afd.close();
+                try {
+                    sMediaPlayer = new MediaPlayer();
+                    sMediaPlayer.setAudioAttributes(attrs);
+                    Uri rawUri = Uri.parse("android.resource://" + context.getPackageName() + "/" + resId);
+                    sMediaPlayer.setDataSource(context, rawUri);
                     sMediaPlayer.setLooping(true);
                     sMediaPlayer.prepare();
-                } else {
-                    sMediaPlayer.release();
+                } catch (Exception e) {
+                    Log.w(TAG, "MediaPlayer.create error: " + e.getMessage());
                     sMediaPlayer = null;
                 }
             }
@@ -107,11 +106,16 @@ public class AlarmPlayer {
                 Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
                 if (uri == null) uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
                 if (uri != null) {
-                    sMediaPlayer = new MediaPlayer();
-                    sMediaPlayer.setAudioAttributes(attrs);
-                    sMediaPlayer.setDataSource(context, uri);
-                    sMediaPlayer.setLooping(true);
-                    sMediaPlayer.prepare();
+                    try {
+                        sMediaPlayer = new MediaPlayer();
+                        sMediaPlayer.setAudioAttributes(attrs);
+                        sMediaPlayer.setDataSource(context, uri);
+                        sMediaPlayer.setLooping(true);
+                        sMediaPlayer.prepare();
+                    } catch (Exception e) {
+                        Log.w(TAG, "Fallback ringtone error: " + e.getMessage());
+                        sMediaPlayer = null;
+                    }
                 }
             }
 
@@ -168,29 +172,38 @@ public class AlarmPlayer {
 
     public static Notification buildNotification(Context context, String drugName, String payload) {
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        
+        int resId = context.getResources().getIdentifier("drfamilyoi_alarm_v1", "raw", context.getPackageName());
+        if (resId == 0) {
+            resId = context.getResources().getIdentifier("special_ringtone", "raw", context.getPackageName());
+        }
+        final Uri soundUri = resId != 0
+                ? Uri.parse("android.resource://" + context.getPackageName() + "/" + resId)
+                : RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+
+        final AudioAttributes attrs = new AudioAttributes.Builder()
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .build();
+
         if (nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            int resId = context.getResources().getIdentifier("drfamilyoi_alarm_v1", "raw", context.getPackageName());
-            final Uri soundUri = resId != 0
-                    ? Uri.parse("android.resource://" + context.getPackageName() + "/" + resId)
-                    : RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-
-            final AudioAttributes attrs = new AudioAttributes.Builder()
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .build();
-
             NotificationChannel channel = new NotificationChannel(
-                    CHANNEL_ID, "Báo thức uống thuốc", NotificationManager.IMPORTANCE_HIGH);
-            channel.setDescription("Báo thức nhắc giờ uống thuốc đúng giờ");
+                    CHANNEL_ID, "Nhắc nhở uống thuốc", NotificationManager.IMPORTANCE_HIGH);
+            channel.setDescription("Báo thức và thông báo nhắc giờ uống thuốc");
             channel.setSound(soundUri, attrs);
             channel.enableVibration(true);
-            channel.setBypassDnd(true);
+            channel.setVibrationPattern(new long[]{0, 500, 250, 500, 250, 500});
+            channel.enableLights(true);
+            channel.setLightColor(0xFF10B981);
+            try {
+                channel.setBypassDnd(true);
+            } catch (Exception ignored) {}
             channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
             nm.createNotificationChannel(channel);
         }
 
         final String title = "⏰ ĐẾN GIỜ UỐNG THUỐC";
-        final String body  = drugName != null
+        final String body  = (drugName != null && !drugName.trim().isEmpty())
                 ? "Đã đến giờ uống " + drugName
                 : "Đã đến giờ uống thuốc của bạn";
 
@@ -211,6 +224,8 @@ public class AlarmPlayer {
 
         Intent dismissIntent = new Intent(context, AlarmReceiver.class);
         dismissIntent.setAction(AlarmReceiver.ACTION_ALARM_DISMISS);
+        if (payload != null) dismissIntent.putExtra("payload", payload);
+        if (drugName != null) dismissIntent.putExtra("drug_name", drugName);
         PendingIntent dismissPi = PendingIntent.getBroadcast(context, 2, dismissIntent, piFlags);
 
         Intent snoozeIntent = new Intent(context, AlarmReceiver.class);
@@ -219,10 +234,19 @@ public class AlarmPlayer {
         if (drugName != null) snoozeIntent.putExtra("drug_name", drugName);
         PendingIntent snoozePi = PendingIntent.getBroadcast(context, 3, snoozeIntent, piFlags);
 
+        int icon = context.getApplicationInfo().icon;
+        if (icon == 0) {
+            icon = context.getResources().getIdentifier("ic_launcher", "mipmap", context.getPackageName());
+        }
+        if (icon == 0) {
+            icon = android.R.drawable.ic_dialog_alert;
+        }
+
         return new NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setSmallIcon(icon)
                 .setContentTitle(title)
                 .setContentText(body)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -230,14 +254,31 @@ public class AlarmPlayer {
                 .setFullScreenIntent(fullScreenPi, true)
                 .setOngoing(true)
                 .setAutoCancel(false)
-                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Đã uống", dismissPi)
-                .addAction(android.R.drawable.ic_lock_idle_alarm, "Nhắc lại sau 5 phút", snoozePi)
+                .setSound(soundUri, AudioManager.STREAM_ALARM)
+                .setVibrate(new long[]{0, 500, 250, 500, 250, 500})
+                .setDefaults(NotificationCompat.DEFAULT_LIGHTS)
+                .addAction(icon, "Đã uống", dismissPi)
+                .addAction(icon, "Nhắc lại sau 5 phút", snoozePi)
                 .build();
     }
 
     private static void postNotification(Context context, String drugName, String payload) {
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
+
+        // Clean up duplicate FCM background notifications if any
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            try {
+                for (android.service.notification.StatusBarNotification sbn : nm.getActiveNotifications()) {
+                    if ("medication_reminders".equals(sbn.getNotification().getChannelId())) {
+                        nm.cancel(sbn.getId());
+                    }
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "Failed to cancel duplicate FCM notifications: " + e.getMessage());
+            }
+        }
+
         Notification notif = buildNotification(context, drugName, payload);
         nm.notify(NOTIF_ID, notif);
         Log.i(TAG, "AlarmPlayer: notification posted");

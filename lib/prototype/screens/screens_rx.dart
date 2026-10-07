@@ -22,6 +22,82 @@ class _S18State extends State<S18> {
   void initState() {
     super.initState();
     _load();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _checkBatteryOptimization(context);
+    });
+  }
+
+  Future<void> _checkBatteryOptimization(BuildContext context) async {
+    final canExact = await MedicationTasks.canScheduleExactAlarms();
+    if (!canExact && context.mounted) {
+      await MedicationTasks.requestExactAlarmPermission();
+    }
+    final ignored = await MedicationTasks.isBatteryOptimizationIgnored();
+    if (!ignored && context.mounted) {
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('Tối ưu pin & Báo thức', style: serif(17, weight: FontWeight.w600)),
+          content: Text(
+            'Để chuông báo thức uống thuốc luôn reo chính xác ngay cả khi tắt ứng dụng hoặc màn hình khoá, vui lòng cho phép DrFamilyOi chạy ngầm không hạn chế pin.',
+            style: serif(13.5, height: 1.4),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text('Để sau', style: serif(13.5, color: T.n600)),
+            ),
+            TextButton(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                await MedicationTasks.openAutoLaunchSettings();
+              },
+              child: Text('Tự khởi chạy (OPPO)', style: serif(13.5, color: const Color(0xFF1976D2))),
+            ),
+            TextButton(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                await MedicationTasks.requestIgnoreBatteryOptimization();
+              },
+              child: Text('Cho phép ngay', style: serif(13.5, weight: FontWeight.w600, color: T.green)),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
+  Future<void> _pickPrescriptionImage(BuildContext context) async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      backgroundColor: T.ground,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(8))),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: PhosphorIcon(PhosphorIconsDuotone.camera, size: 24, color: T.green),
+              title: Text('Chụp ảnh đơn thuốc', style: serif(15, weight: FontWeight.w600)),
+              subtitle: Text('Sử dụng camera của thiết bị', style: serif(12, color: T.n600)),
+              onTap: () => Navigator.pop(ctx, ImageSource.camera),
+            ),
+            ListTile(
+              leading: PhosphorIcon(PhosphorIconsDuotone.image, size: 24, color: T.green),
+              title: Text('Chọn từ thư viện ảnh', style: serif(15, weight: FontWeight.w600)),
+              subtitle: Text('Tải ảnh đơn thuốc có sẵn trong máy', style: serif(12, color: T.n600)),
+              onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null) return;
+    final picker = ImagePicker();
+    final picked = await picker.pickImage(source: source);
+    if (picked != null && context.mounted) {
+      go(context, 's21', File(picked.path));
+    }
   }
 
   Future<void> _load() async {
@@ -92,12 +168,7 @@ class _S18State extends State<S18> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _tile(context, PhosphorIconsDuotone.scan, 'Chụp đơn thuốc', 'OCR · UC-37', filled: true, onTap: () async {
-                  // 🐴 ponytail: native camera, no fake S20 screen
-                  final picker = ImagePicker();
-                  final picked = await picker.pickImage(source: ImageSource.camera);
-                  if (picked != null && context.mounted) go(context, 's21', File(picked.path));
-                }),
+                _tile(context, PhosphorIconsDuotone.scan, 'Chụp đơn thuốc', 'OCR · UC-37', filled: true, onTap: () => _pickPrescriptionImage(context)),
                 const SizedBox(width: 12),
                 _tile(context, PhosphorIconsDuotone.plusCircle, 'Thêm thủ công', 'NHẬP TAY', filled: false, onTap: () => go(context, 's19')),
               ],
@@ -154,23 +225,43 @@ class _S19State extends State<S19> {
 
   static const _formOptions = ['Viên nén', 'Viên nang', 'Gói bột', 'Siro / Dung dịch', 'Thuốc tiêm', 'Thuốc bôi / nhỏ giọt'];
   static const _mealOptions = ['Sau ăn', 'Trước ăn', 'Trong khi ăn', 'Trước khi ngủ', 'Không phụ thuộc bữa ăn'];
-  static const _durationPresets = [5, 7, 14, 30, 60, 90];
   static const int _minDosesPerDay = 1;
   static const int _maxDosesPerDay = 6;
+  final _durationCtrl = TextEditingController(text: '30');
 
   void _syncDefaultTimes(int count) {
-    final clamped = count.clamp(_minDosesPerDay, _maxDosesPerDay);
+    final clamped = count.clamp(_minDosesPerDay, 10);
     setState(() {
       doses = clamped;
-      _alarmTimes = switch (clamped) {
-        1 => ['08:00'],
-        2 => ['08:00', '20:00'],
-        3 => ['08:00', '14:00', '20:00'],
-        4 => ['07:00', '12:00', '17:00', '21:00'],
-        5 => ['07:00', '10:30', '14:00', '17:30', '21:00'],
-        6 => ['06:00', '09:00', '12:00', '15:00', '18:00', '21:00'],
-        _ => ['08:00', '20:00'],
+      int offsetMinutes = 0;
+      if (_selectedMeal == 'Trước ăn') offsetMinutes = -30;
+      else if (_selectedMeal == 'Trong khi ăn') offsetMinutes = -15;
+
+      String shift(String timeStr) {
+        final parts = timeStr.split(':');
+        var h = int.parse(parts[0]);
+        var m = int.parse(parts[1]) + offsetMinutes;
+        if (m < 0) { m += 60; h -= 1; } 
+        else if (m >= 60) { m -= 60; h += 1; }
+        return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
+      }
+
+      var times = switch (clamped) {
+        1 => [shift('07:30')],
+        2 => [shift('07:30'), shift('19:00')],
+        3 => [shift('07:30'), shift('12:00'), shift('19:00')],
+        4 => [shift('07:30'), shift('12:00'), shift('15:30'), shift('19:00')],
+        5 => [shift('07:30'), shift('12:00'), shift('15:30'), shift('19:00'), shift('23:00')],
+        6 => [shift('06:00'), shift('09:00'), shift('12:00'), shift('15:00'), shift('19:00'), shift('23:00')],
+        _ => List.generate(clamped, (i) => '${(6 + i).toString().padLeft(2, '0')}:00'),
       };
+
+      if (_selectedMeal == 'Trước khi ngủ') {
+        if (clamped == 1) times = ['22:00'];
+        else times[times.length - 1] = '22:00';
+      }
+      
+      _alarmTimes = times;
     });
   }
 
@@ -186,8 +277,9 @@ class _S19State extends State<S19> {
         final dPerTime = arg['dosage_per_time']?.toString() ?? '1';
         _doseCtrl.text = RegExp(r'\d+').firstMatch(dPerTime)?.group(0) ?? '1';
         final parsedDoses = int.tryParse(arg['doses_per_day']?.toString() ?? '2') ?? 2;
-        doses = parsedDoses.clamp(_minDosesPerDay, _maxDosesPerDay);
+        doses = parsedDoses.clamp(_minDosesPerDay, 10);
         _selectedDuration = arg['duration_days'] is int ? arg['duration_days'] : int.tryParse(arg['duration_days']?.toString() ?? '30') ?? 30;
+        _durationCtrl.text = _selectedDuration.toString();
         _selectedMeal = arg['meal_timing']?.toString() ?? 'Sau ăn';
         offlineAlarm = arg['offline_alarm'] as bool? ?? true;
         if (arg['alarm_times'] is List && (arg['alarm_times'] as List).isNotEmpty) {
@@ -208,6 +300,7 @@ class _S19State extends State<S19> {
   void dispose() {
     _nameCtrl.dispose();
     _doseCtrl.dispose();
+    _durationCtrl.dispose();
     super.dispose();
   }
 
@@ -226,19 +319,22 @@ class _S19State extends State<S19> {
       toast('Vui lòng chọn ít nhất 1 giờ nhắc');
       return;
     }
-    if (doses < _minDosesPerDay || doses > _maxDosesPerDay || _alarmTimes.length > _maxDosesPerDay) {
-      toast('Tối đa $_maxDosesPerDay lần uống/ngày để đảm bảo an toàn y tế');
+    if (doses < _minDosesPerDay || doses > 10 || _alarmTimes.length > 10) {
+      toast('Tối đa 10 lần uống/ngày để đảm bảo an toàn y tế');
       return;
     }
+    
+    _selectedDuration = int.tryParse(_durationCtrl.text.trim()) ?? 30;
+    if (_selectedDuration <= 0) _selectedDuration = 30;
 
     setState(() => _saving = true);
     try {
       final arg = ModalRoute.of(context)?.settings.arguments;
-      final edit = arg is Map<String, dynamic>;
-      final id = edit ? arg['id'] : null;
+      final edit = arg is Map && arg['id'] != null;
+      final id = edit ? arg['id'].toString() : '';
       final dosageText = '$count viên';
 
-      if (edit) {
+      if (edit && id.isNotEmpty) {
         await MedicationTasks.updateMedication(
           id: id,
           name: name,
@@ -281,19 +377,76 @@ class _S19State extends State<S19> {
     final parsedCount = int.tryParse(_doseCtrl.text.trim()) ?? 1;
     final isDangerousDose = parsedCount > 5;
 
-    Widget stepBtn(dynamic i, bool filled, VoidCallback onTap) => GestureDetector(
-          onTap: onTap,
-          child: Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: filled ? T.green : null,
-              border: Border.all(color: filled ? T.green : T.ink, width: 1),
-              borderRadius: BorderRadius.circular(2),
-            ),
-            child: PhosphorIcon(i, size: 18, color: filled ? T.ground : T.ink),
-          ),
-        );
+    Widget numberGrid(int currentValue, Function(int) onChanged, {int max = 10, bool showMore = false}) {
+      final rows = <Widget>[];
+      final totalItems = showMore ? max + 1 : max;
+      final columns = 5;
+      
+      for (int i = 0; i < totalItems; i += columns) {
+        final rowChildren = <Widget>[];
+        for (int j = 0; j < columns; j++) {
+          final index = i + j;
+          if (index < totalItems) {
+            final isMoreBtn = showMore && index == totalItems - 1;
+            final val = index + 1;
+            final isSelected = !isMoreBtn ? (currentValue == val) : (currentValue > max);
+            
+            rowChildren.add(
+              Expanded(
+                child: GestureDetector(
+                  onTap: () async {
+                    if (isMoreBtn) {
+                      final ctrl = TextEditingController(text: '$currentValue');
+                      final res = await showDialog<int>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: Text('Nhập số lượng', style: serif(16, weight: FontWeight.w600)),
+                          content: TextField(
+                            controller: ctrl,
+                            keyboardType: TextInputType.number,
+                            autofocus: true,
+                            decoration: const InputDecoration(border: UnderlineInputBorder()),
+                          ),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Huỷ')),
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx, int.tryParse(ctrl.text.trim())), 
+                              child: Text('Xong', style: TextStyle(color: T.green))
+                            ),
+                          ],
+                        ),
+                      );
+                      if (res != null && res > 0) onChanged(res.clamp(1, 20));
+                    } else {
+                      onChanged(val);
+                    }
+                  },
+                  child: Container(
+                    height: 40,
+                    margin: EdgeInsets.only(right: j < columns - 1 ? 6 : 0, bottom: 6),
+                    decoration: BoxDecoration(
+                      color: isSelected ? T.green : T.ground,
+                      border: Border.all(color: isSelected ? T.green : T.n400),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Center(
+                      child: Text(
+                        isMoreBtn ? (currentValue > max ? '$currentValue' : '...') : '$val', 
+                        style: serif(14, weight: FontWeight.w600, color: isSelected ? T.ground : T.ink)
+                      )
+                    ),
+                  ),
+                ),
+              )
+            );
+          } else {
+             rowChildren.add(Expanded(child: Container(margin: const EdgeInsets.only(right: 6))));
+          }
+        }
+        rows.add(Row(children: rowChildren));
+      }
+      return Column(children: rows);
+    }
 
     return Screen(
       masthead: Masthead(
@@ -308,69 +461,26 @@ class _S19State extends State<S19> {
               focused: true, controller: _nameCtrl,
               suffix: PhosphorIcon(PhosphorIconsDuotone.magnifyingGlass, size: 18, color: T.n500)),
           const SizedBox(height: 16),
-          Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('DẠNG THUỐC', style: serif(11, weight: FontWeight.w600, color: T.n600)),
-                DropdownButton<String>(
-                  value: _formOptions.contains(_selectedForm) ? _selectedForm : _formOptions.first,
-                  isExpanded: true,
-                  underline: Container(height: 1, color: T.n400),
-                  items: _formOptions.map((f) => DropdownMenuItem(value: f, child: Text(f, style: serif(14.5)))).toList(),
-                  onChanged: (v) => setState(() => _selectedForm = v!),
-                ),
-              ]),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('LIỀU MỖI LẦN (VIÊN)', style: serif(11, weight: FontWeight.w600, color: T.n600)),
-                TextFormField(
-                  controller: _doseCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(border: UnderlineInputBorder()),
-                  onChanged: (_) => setState(() {}),
-                ),
-              ]),
-            ),
-          ]),
+          Text('DẠNG THUỐC', style: serif(11, weight: FontWeight.w600, color: T.n600)),
+          DropdownButton<String>(
+            value: _formOptions.contains(_selectedForm) ? _selectedForm : _formOptions.first,
+            isExpanded: true,
+            underline: Container(height: 1, color: T.n400),
+            items: _formOptions.map((f) => DropdownMenuItem(value: f, child: Text(f, style: serif(14.5)))).toList(),
+            onChanged: (v) => setState(() => _selectedForm = v!),
+          ),
+          const SizedBox(height: 16),
+          const SectionLabel('LIỀU MỖI LẦN'),
+          numberGrid(int.tryParse(_doseCtrl.text) ?? 1, (val) => setState(() => _doseCtrl.text = val.toString()), max: 9, showMore: true),
           if (isDangerousDose)
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: Text('⚠️ Cảnh báo an toàn y tế: Liều lượng trên 5 viên/lần là bất thường.',
+              child: Text('Cảnh báo an toàn y tế: Liều lượng trên 5 mỗi lần là bất thường.',
                   style: serif(12, color: T.red, weight: FontWeight.w600)),
             ),
           const SizedBox(height: 16),
           const SectionLabel('SỐ LẦN / NGÀY'),
-          Row(children: [
-            stepBtn(PhosphorIconsDuotone.minus, false, () => _syncDefaultTimes(doses > _minDosesPerDay ? doses - 1 : _minDosesPerDay)),
-            SizedBox(width: 48, child: Center(child: Text('$doses', style: serif(24, weight: FontWeight.w600)))),
-            stepBtn(PhosphorIconsDuotone.plus, true, () => _syncDefaultTimes(doses < _maxDosesPerDay ? doses + 1 : _maxDosesPerDay)),
-            const SizedBox(width: 10),
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (var n = 1; n <= _maxDosesPerDay; n++)
-                      GestureDetector(
-                        onTap: () => _syncDefaultTimes(n),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                          margin: const EdgeInsets.only(right: 6),
-                          decoration: BoxDecoration(
-                            color: doses == n ? T.green : T.ground,
-                            border: Border.all(color: doses == n ? T.green : T.n400),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text('$n', style: serif(12, weight: FontWeight.w600, color: doses == n ? T.ground : T.ink)),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ]),
+          numberGrid(doses, (val) => _syncDefaultTimes(val), max: 10, showMore: false),
           const SizedBox(height: 16),
           const SectionLabel('GIỜ NHẮC (BẤM SỬA / CHẠM × ĐỂ XOÁ)'),
           Wrap(spacing: 8, runSpacing: 8, children: [
@@ -412,8 +522,8 @@ class _S19State extends State<S19> {
               ),
             GestureDetector(
               onTap: () async {
-                if (_alarmTimes.length >= _maxDosesPerDay) {
-                  toast('Tối đa $_maxDosesPerDay lần uống mỗi ngày để đảm bảo an toàn y tế');
+                if (_alarmTimes.length >= 10) {
+                  toast('Tối đa 10 lần uống mỗi ngày để đảm bảo an toàn y tế');
                   return;
                 }
                 final t = await showTimePicker(context: context, initialTime: TimeOfDay.now());
@@ -438,25 +548,29 @@ class _S19State extends State<S19> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('SỐ NGÀY UỐNG', style: serif(11, weight: FontWeight.w600, color: T.n600)),
-                DropdownButton<int>(
-                  value: _durationPresets.contains(_selectedDuration) ? _selectedDuration : _durationPresets[3],
-                  isExpanded: true,
-                  underline: Container(height: 1, color: T.n400),
-                  items: _durationPresets.map((d) => DropdownMenuItem(value: d, child: Text('$d ngày', style: serif(14.5)))).toList(),
-                  onChanged: (v) => setState(() => _selectedDuration = v!),
+                TextFormField(
+                  controller: _durationCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(border: UnderlineInputBorder()),
+                  onChanged: (_) => setState(() {}),
                 ),
               ]),
             ),
             const SizedBox(width: 16),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('BỮA ĂN', style: serif(11, weight: FontWeight.w600, color: T.n600)),
+                Text('LƯU Ý THỜI ĐIỂM DÙNG THUỐC', style: serif(11, weight: FontWeight.w600, color: T.n600)),
                 DropdownButton<String>(
                   value: _mealOptions.contains(_selectedMeal) ? _selectedMeal : _mealOptions.first,
                   isExpanded: true,
                   underline: Container(height: 1, color: T.n400),
                   items: _mealOptions.map((m) => DropdownMenuItem(value: m, child: Text(m, style: serif(14.5)))).toList(),
-                  onChanged: (v) => setState(() => _selectedMeal = v!),
+                  onChanged: (v) {
+                    setState(() {
+                      _selectedMeal = v!;
+                      _syncDefaultTimes(doses);
+                    });
+                  },
                 ),
               ]),
             ),
@@ -476,10 +590,11 @@ class _S19State extends State<S19> {
             final arg = ModalRoute.of(context)?.settings.arguments;
             final planId = arg is Map ? arg['id']?.toString() ?? '' : '';
             final stock = arg is Map ? (arg['stock_quantity'] as num?)?.toInt() ?? 10 : 10;
-            go(context, 's25', {
+            final doseVal = _doseCtrl.text.trim().isNotEmpty ? _doseCtrl.text.trim() : '1';
+            go(context, 's25', <String, dynamic>{
               'drug_name': testName,
               'time': '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
-              'dose_info': '$_doseCtrl viên · $_selectedMeal',
+              'dose_info': '$doseVal viên · $_selectedMeal',
               'plan_id': planId,
               'stock_quantity': stock,
             });
@@ -487,8 +602,16 @@ class _S19State extends State<S19> {
           const SizedBox(height: 10),
           SecondaryButton('Thử báo thức sau 5 giây (khoá máy để test)', border: T.ink, text: T.ink, onTap: () async {
             final testName = _nameCtrl.text.trim().isNotEmpty ? _nameCtrl.text.trim() : 'Thuốc mẫu';
-            await MedicationTasks.scheduleTestAlarm(testName, delaySeconds: 5);
+            final arg = ModalRoute.of(context)?.settings.arguments;
+            final planId = arg is Map ? arg['id']?.toString() ?? '' : '';
+            final stock = arg is Map ? (arg['stock_quantity'] as num?)?.toInt() ?? 10 : 10;
+            await MedicationTasks.scheduleTestAlarm(testName, delaySeconds: 5, planId: planId, remainingStock: stock);
             toast('Đã hẹn chuông sau 5 giây! Hãy bấm nút nguồn khoá máy ngay.');
+          }),
+          const SizedBox(height: 10),
+          SecondaryButton('Bật Tự khởi chạy khi đóng app (OPPO / ColorOS)', border: const Color(0xFF1976D2), text: const Color(0xFF1976D2), onTap: () async {
+            await MedicationTasks.openAutoLaunchSettings();
+            toast('Vui lòng bật "Tự khởi chạy" (Auto-launch) cho DrFamilyOi');
           }),
           const SizedBox(height: 16),
           _saving
@@ -497,6 +620,8 @@ class _S19State extends State<S19> {
           if (edit) ...[
             const SizedBox(height: 10),
             SecondaryButton('Xoá lịch nhắc này', border: T.red, text: T.red, onTap: () async {
+              final arg = ModalRoute.of(context)?.settings.arguments;
+              final id = arg is Map ? arg['id']?.toString() : null;
               final confirm = await showDialog<bool>(
                 context: context,
                 builder: (ctx) => AlertDialog(
@@ -510,11 +635,9 @@ class _S19State extends State<S19> {
               );
               if (confirm != true || !mounted) return;
               try {
-                final arg = ModalRoute.of(context)?.settings.arguments;
-                final id = arg is Map ? arg['id']?.toString() : null;
                 if (id != null) {
                   await MedicationTasks.deleteMedication(id);
-                  if (mounted) {
+                  if (context.mounted) {
                     toast('Đã xoá lịch nhắc thành công');
                     go(context, 's18');
                   }
@@ -551,13 +674,16 @@ class _S21State extends State<S21> {
   @override
   void initState() {
     super.initState();
-    _processOcr();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _processOcr();
+    });
   }
 
   Future<void> _processOcr() async {
-    final file = ModalRoute.of(context)?.settings.arguments as File?;
+    final arg = ModalRoute.of(context)?.settings.arguments;
+    final file = arg is File ? arg : null;
+    if (file == null) return;
     try {
-      if (file == null) throw Exception('No image provided');
       setState(() { step1 = 1; step2 = 1; });
       
       final result = await OcrService().analyzePrescription(file);
@@ -569,11 +695,13 @@ class _S21State extends State<S21> {
       go(context, 's18');
       go(context, 's22', result);
     } catch (e) {
-      setState(() {
-        step1 = 2;
-        step2 = 2;
-        error = e.toString();
-      });
+      if (mounted) {
+        setState(() {
+          step1 = 2;
+          step2 = 2;
+          error = e.toString();
+        });
+      }
     }
   }
 
@@ -604,7 +732,8 @@ class _S21State extends State<S21> {
       );
     }
 
-    final file = ModalRoute.of(context)?.settings.arguments as File?;
+    final arg = ModalRoute.of(context)?.settings.arguments;
+    final file = arg is File ? arg : null;
 
     return Screen(
       masthead: Masthead(kicker: 'OCR · UC-37', title: 'AI đang xử lý', back: true, onBack: () => go(context, 's18')),
@@ -646,82 +775,249 @@ class _S21State extends State<S21> {
 }
 
 // 22 · Xác nhận kết quả OCR (OCR review).
-class S22 extends StatelessWidget {
+class S22 extends StatefulWidget {
   const S22({super.key});
   @override
-  Widget build(BuildContext context) {
-    final result = ModalRoute.of(context)?.settings.arguments as OcrResult?;
-    
-    Widget drugWidget(OcrDrug d) {
-      final low = d.isLowConfidence || d.confidence < 0.8;
-      final confText = '${(d.confidence * 100).toInt()}%';
-      final row = Container(
-          padding: EdgeInsets.fromLTRB(low ? T.pageH : 0, 12, low ? T.pageH : 0, 12),
-          decoration: BoxDecoration(
-            color: low ? T.redTint : null,
-            border: Border(bottom: BorderSide(color: low ? T.red : T.n300, width: 1)),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+  State<S22> createState() => _S22State();
+}
+
+class _S22State extends State<S22> {
+  List<OcrDrug> _drugs = [];
+  String _sourceInfo = '';
+  bool _initialized = false;
+  bool _saving = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initialized) {
+      _initialized = true;
+      final result = ModalRoute.of(context)?.settings.arguments as OcrResult?;
+      if (result != null) {
+        _drugs = List<OcrDrug>.from(result.drugs);
+        _sourceInfo = result.sourceInfo;
+      }
+    }
+  }
+
+  Future<void> _editDrug(int index) async {
+    final d = _drugs[index];
+    final nameCtrl = TextEditingController(text: d.name);
+    final doseCtrl = TextEditingController(text: d.dosage);
+    final instCtrl = TextEditingController(text: d.instructions);
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Sửa thông tin thuốc', style: serif(17, weight: FontWeight.w600)),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(children: [
-                      Text(d.name, style: serif(15.5, weight: FontWeight.w600, color: low ? T.redDeep : T.ink)),
-                      if (low) ...[const SizedBox(width: 6), PhosphorIcon(PhosphorIconsDuotone.pencilSimple, size: 15, color: T.red)],
-                    ]),
-                    const SizedBox(height: 3),
-                    Text('${d.dosage} · ${d.instructions}', style: serif(12.5, color: low ? T.redDeep : T.n700)),
-                  ],
-                ),
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(labelText: 'Tên thuốc', border: UnderlineInputBorder()),
               ),
-              const SizedBox(width: 8),
-              Tag(confText, bg: low ? T.redTint2 : T.greenTint, fg: low ? T.redDeeper : T.green),
+              const SizedBox(height: 12),
+              TextField(
+                controller: doseCtrl,
+                decoration: const InputDecoration(labelText: 'Liều mỗi lần (VD: 1 viên, 500mg)', border: UnderlineInputBorder()),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: instCtrl,
+                decoration: const InputDecoration(labelText: 'Hướng dẫn / Cách uống', border: UnderlineInputBorder()),
+              ),
             ],
           ),
-        );
-      return low ? bleed(context, row) : row;
-    }
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Huỷ'),
+          ),
+          TextButton(
+            onPressed: () {
+              if (nameCtrl.text.trim().isEmpty) {
+                toast('Tên thuốc không được để trống');
+                return;
+              }
+              Navigator.pop(ctx, true);
+            },
+            child: Text('Lưu', style: TextStyle(color: T.green, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
 
+    if (saved == true && mounted) {
+      setState(() {
+        _drugs[index] = d.copyWith(
+          name: nameCtrl.text.trim(),
+          dosage: doseCtrl.text.trim().isNotEmpty ? doseCtrl.text.trim() : '1 viên',
+          instructions: instCtrl.text.trim().isNotEmpty ? instCtrl.text.trim() : 'Sau ăn',
+          confidence: 1.0,
+          isLowConfidence: false,
+        );
+      });
+      toast('Đã cập nhật dòng thuốc');
+    }
+  }
+
+  void _addNewDrug() {
+    setState(() {
+      _drugs.add(OcrDrug(
+        name: 'Thuốc mới',
+        dosage: '1 viên',
+        instructions: 'Sau ăn',
+        confidence: 1.0,
+        isLowConfidence: false,
+      ));
+    });
+    _editDrug(_drugs.length - 1);
+  }
+
+  void _removeDrug(int index) {
+    setState(() {
+      _drugs.removeAt(index);
+    });
+    toast('Đã xoá thuốc khỏi danh sách');
+  }
+
+  Widget _drugWidget(int index) {
+    final d = _drugs[index];
+    final low = d.isLowConfidence || d.confidence < 0.8;
+    final confPercent = (d.confidence * 100).toInt();
+    final confText = '$confPercent%';
+
+    final row = Container(
+      padding: EdgeInsets.fromLTRB(low ? T.pageH : 0, 12, low ? T.pageH : 0, 12),
+      decoration: BoxDecoration(
+        color: low ? T.redTint : null,
+        border: Border(bottom: BorderSide(color: low ? T.red : T.n300, width: 1)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: InkWell(
+              onTap: () => _editDrug(index),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    Expanded(
+                      child: Text(
+                        d.name,
+                        style: serif(15.5, weight: FontWeight.w600, color: low ? T.redDeep : T.ink),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    PhosphorIcon(
+                      PhosphorIconsDuotone.pencilSimple,
+                      size: 16,
+                      color: low ? T.red : T.green,
+                    ),
+                  ]),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${d.dosage} · ${d.instructions}',
+                    style: serif(12.5, color: low ? T.redDeep : T.n700),
+                  ),
+                  if (low) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      '⚠️ Cần kiểm tra lại: độ tin cậy trích xuất < 80%',
+                      style: serif(11, color: T.red, italic: true),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Tag(confText, bg: low ? T.redTint2 : T.greenTint, fg: low ? T.redDeeper : T.green),
+              const SizedBox(height: 10),
+              GestureDetector(
+                onTap: () => _removeDrug(index),
+                child: PhosphorIcon(PhosphorIconsDuotone.trash, size: 16, color: T.n500),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    return low ? bleed(context, row) : row;
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Screen(
-      masthead: Masthead(kicker: 'DUYỆT OCR · UC-37', title: 'Xác nhận kết quả', back: true, onBack: () => back(context), trailing: 'AI TRÍCH XUẤT'),
+      masthead: Masthead(
+        kicker: 'DUYỆT OCR · UC-37',
+        title: 'Xác nhận kết quả',
+        back: true,
+        onBack: () => back(context),
+        trailing: '${_drugs.length} THUỐC',
+      ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (result == null)
-            const Center(child: Text('Không có dữ liệu'))
+          if (_drugs.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: Center(
+                child: Text('Không có dữ liệu thuốc nào được trích xuất.', style: serif(14, color: T.n600)),
+              ),
+            )
           else
-            for (final d in result.drugs) drugWidget(d),
-            
-          const InkRule(top: 16, bottom: 10),
-          Text('Nguồn: ${result?.sourceInfo ?? ""}', style: serif(11.5, color: T.n600)),
+            for (var i = 0; i < _drugs.length; i++) _drugWidget(i),
+
+          const SizedBox(height: 12),
+          GhostButton('+ Thêm thuốc vào đơn', onTap: _addNewDrug),
+          const InkRule(top: 14, bottom: 10),
+          Text(
+            'Nguồn: ${_sourceInfo.isNotEmpty ? _sourceInfo : "ML Kit On-device"} · Bấm vào từng dòng để chỉnh sửa',
+            style: serif(11.5, color: T.n600),
+          ),
           const SizedBox(height: 20),
-          PrimaryButton('Lưu & kiểm tra an toàn', onTap: () async {
-            final drugs = result?.drugs ?? [];
-            if (drugs.isEmpty) {
-              toast('Không có dữ liệu thuốc để lưu.');
-              return;
-            }
-            for (final d in drugs) {
-              await MedicationTasks.saveMedication(
-                name: d.name,
-                form: 'Viên nén',
-                dosagePerTime: d.dosage.isNotEmpty && d.dosage != 'Xem ảnh' ? d.dosage : '1 viên',
-                dosesPerDay: 1,
-                alarmTimes: const ['08:00'],
-                durationDays: 7,
-                mealTiming: d.instructions.isNotEmpty ? d.instructions : 'Sau ăn',
-                remindBefore: false,
-                offlineAlarm: true,
-              );
-            }
-            toast('Đã lưu ${drugs.length} thuốc vào lịch & báo thức.');
-            if (context.mounted) back(context);
-          }),
-          const SizedBox(height: 6),
-          Center(child: GestureDetector(onTap: () => go(context, 's19'), child: Text('Sửa thủ công từng dòng', style: serif(13, color: T.ink, decoration: TextDecoration.underline)))),
+          _saving
+              ? const Center(child: CircularProgressIndicator())
+              : PrimaryButton('Lưu & kiểm tra an toàn', onTap: () async {
+                  if (_drugs.isEmpty) {
+                    toast('Không có dữ liệu thuốc để lưu.');
+                    return;
+                  }
+                  setState(() => _saving = true);
+                  try {
+                    for (final d in _drugs) {
+                      await MedicationTasks.saveMedication(
+                        name: d.name,
+                        form: 'Viên nén',
+                        dosagePerTime: d.dosage.isNotEmpty && d.dosage != 'Xem ảnh' ? d.dosage : '1 viên',
+                        dosesPerDay: 2,
+                        alarmTimes: const ['08:00', '20:00'],
+                        durationDays: 7,
+                        mealTiming: d.instructions.isNotEmpty ? d.instructions : 'Sau ăn',
+                        remindBefore: true,
+                        offlineAlarm: true,
+                      );
+                    }
+                    toast('Đã lưu ${_drugs.length} thuốc vào lịch & báo thức.');
+                    if (context.mounted) {
+                      goRoot(context, 's14');
+                      go(context, 's18');
+                    }
+                  } catch (e) {
+                    toast('Lỗi khi lưu đơn: $e', error: true);
+                  } finally {
+                    if (mounted) setState(() => _saving = false);
+                  }
+                }),
+          const SizedBox(height: 10),
         ],
       ),
     );

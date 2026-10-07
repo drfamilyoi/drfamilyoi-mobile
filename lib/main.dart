@@ -13,12 +13,14 @@ import 'pharmacist/data/session.dart' show Auth;
 import 'prototype/app.dart';
 
 Future<void> main() async {
-  // Local setup: copy env.json.example to env.json, replace its three
-  // placeholders, then run with --dart-define-from-file=env.json.
-  // SUPABASE_URL is the project API endpoint. SUPABASE_ANON_KEY is the
-  // client-safe publishable/anon key; never paste a service-role key here.
-  const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
-  const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+  // Local setup: run with --dart-define-from-file=env.json, or fallback to default project endpoint
+  const envSupabaseUrl = String.fromEnvironment('SUPABASE_URL');
+  const envSupabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+  const fallbackSupabaseUrl = 'https://jneuoddkouwtrlaepgpc.supabase.co/';
+  const fallbackSupabaseAnonKey = 'sb_publishable__A1HAaELXGB5RkQqO3bllg_WsoNMmt8';
+
+  final supabaseUrl = envSupabaseUrl.isNotEmpty ? envSupabaseUrl : fallbackSupabaseUrl;
+  final supabaseAnonKey = envSupabaseAnonKey.isNotEmpty ? envSupabaseAnonKey : fallbackSupabaseAnonKey;
 
   WidgetsFlutterBinding.ensureInitialized();
   await MedicationTasks.init();

@@ -155,9 +155,8 @@ class _S49State extends State<S49> {
     }
   }
 
-  // 0 đúng giờ, 1 trễ, 2 bỏ liều
   int _stateOf(Map<String, dynamic> d) {
-    final status = d['status'] as String? ?? '';
+    final status = (d['status'] as String? ?? '').toLowerCase();
     if (status == 'missed') return 2;
     if (status == 'late') return 1;
     return 0;
@@ -180,19 +179,33 @@ class _S49State extends State<S49> {
       };
       final drugName = (d['medications'] as Map?)?['name'] ?? '';
       final scheduledAt = d['scheduled_at'] as String? ?? '';
-      // 🐴 ponytail: parse just the date/time portions we need
-      final day = scheduledAt.length >= 10 ? scheduledAt.substring(5, 10).replaceAll('-', '/') : '';
+      String day = '';
+      String time = scheduledAt;
+      if (scheduledAt.length >= 16) {
+        final parts = scheduledAt.split(' ');
+        if (parts.length >= 2) {
+          final dateParts = parts[0].split('-');
+          if (dateParts.length == 3) {
+            day = '${dateParts[2]}/${dateParts[1]}/${dateParts[0]}';
+          }
+          final timeParts = parts[1].split(':');
+          if (timeParts.length >= 2) {
+            time = '${timeParts[0]}:${timeParts[1]}';
+          }
+        }
+      }
+
       return Container(
         padding: const EdgeInsets.symmetric(vertical: 12),
         decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(width: 44, child: Text(day, style: serif(13, weight: FontWeight.w600, color: T.n700))),
+          SizedBox(width: 80, child: Text(day, style: serif(13, weight: FontWeight.w600, color: T.n700))),
           const SizedBox(width: 8),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(drugName, style: serif(15, weight: FontWeight.w600)),
               const SizedBox(height: 2),
-              Text(scheduledAt, style: serif(12, color: T.n700)),
+              Text(time, style: serif(12, color: T.n700)),
             ]),
           ),
           const SizedBox(width: 8),

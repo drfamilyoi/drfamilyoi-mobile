@@ -1,39 +1,128 @@
-# DrFamilyOi - Mobile Application
+# DrFamilyOi Mobile
 
-DrFamilyOi is a comprehensive Healthcare, Medication Reminder, and Online Pharmacy Consultation platform. This mobile application serves multiple roles including Patients, Caregivers, and Licensed Pharmacists, providing a seamless experience for managing health records, medication schedules, and professional consultations.
+DrFamilyOi is a comprehensive digital family healthcare, medication reminder, and telehealth consultation platform. The mobile application serves patients, caregivers, and licensed pharmacists, enabling centralized health record management, reliable medication tracking, prescription digitization, and professional telehealth consultations.
 
-## Technology Stack & Architecture
+## Project Structure
 
-- Frontend: Flutter (Mobile cross-platform), ReactJS (Web Dashboard)
-- Backend: Java Spring Boot (Core REST API, JWT Auth), Python FastAPI (AI Agent Service, LangGraph)
-- Database: PostgreSQL (Supabase) with pgvector, Redis, Firebase Realtime DB (Chat)
+```text
+drfamilyoi-mobile/
+|-- android/
+|   |-- app/
+|   |   `-- src/main/
+|   |       |-- AndroidManifest.xml
+|   |       `-- java/com/drfamilyoi/drfamilyoi_mobile_pharmacist/
+|   |           |-- AlarmPlayer.java          # Handles looping audio playback and system notifications
+|   |           |-- AlarmReceiver.java        # BroadcastReceiver handling AlarmManager wake events
+|   |           |-- AlarmService.java         # ForegroundService maintaining active alarm state
+|   |           `-- MainActivity.java         # Native bridge and lock-screen window flag manager
+|-- assets/                                   # Audio assets, raw alarms, and application graphics
+|-- lib/
+|   |-- core/                                 # Global constants, network helpers, and shared utilities
+|   |-- features/
+|   |   |-- auth/                             # Authentication flows and Push Notification services
+|   |   `-- rx/                               # Prescription workflows, OCR service, and MedicationTasks engine
+|   |-- prototype/                            # Broadsheet design system, theme tokens, and prototype screens
+|   |   |-- design.dart                       # Shared typography, colors, and layout primitives
+|   |   `-- screens/                          # Feature screens (Today, Prescriptions, AI, Pharmacist, Safety)
+|   |-- main.dart                             # Application entry point, service initialization, and router
+|   `-- mode_switch.dart                      # Dynamic role switching between Patient and Pharmacist modes
+|-- pubspec.yaml                              # Flutter dependencies and asset manifest
+`-- README.md                                 # Project documentation
+```
 
-## Required Configuration
+## Key Features
 
-1. Rename `env.json.example` to `env.json`.
-2. Replace every placeholder in `env.json`:
-   - `SUPABASE_URL`: Supabase project API URL.
-   - `SUPABASE_ANON_KEY`: Supabase publishable or legacy anon key.
-   - `GOOGLE_WEB_CLIENT_ID`: Google OAuth Web application client ID.
-3. For Android Firebase/Google services, place the matching project file at `android/app/google-services.json`.
-4. Run the app with:
+- Offline Medication Alarms: Guaranteed alarm delivery using native Android AlarmManager and persistent Foreground Services, ensuring audio alarms and lock-screen notification banners trigger reliably even when the device is locked, offline, or the application process has been terminated.
+- OCR Prescription Digitization: Automated extraction of medication names, dosages, and dosing intervals from uploaded prescription images using OCR processing.
+- Medication Schedule Management: Flexible scheduling of daily medication plans, dosage quantities, meal timings, and pre-reminder notifications.
+- Offline-to-Online Data Sync: Local caching of dose actions and medication logs with automatic synchronization to Supabase upon network reconnection.
+- Medication Refill Reminders: Automated tracking of remaining medicine stock with threshold-based reminders to reorder critical medications.
+- Telehealth and Pharmacy Consultation: Role-based communication interface connecting patients and caregivers with licensed pharmacists for medication review.
 
-   ```powershell
-   flutter pub get
-   flutter run --dart-define-from-file=env.json
-   ```
+## Technology Stack
 
-   In Android Studio, select the shared main.dart (Supabase) run configuration.
+- Mobile Frontend: Flutter SDK (Dart)
+- Native Platform: Android Java (AlarmManager, ForegroundService, NotificationCompat, PowerManager WakeLocks)
+- State and Architecture: Clean Architecture with Repository pattern, Provider, and Bloc
+- Database and Storage: Supabase (PostgreSQL with Row Level Security), Shared Preferences local storage
+- Push Notifications and Auth: Firebase Cloud Messaging, Firebase Authentication, Supabase Auth
 
-Note: `env.json` is ignored by Git. Do not put a Google client secret, Supabase service-role key, Firebase service-account file, cron secret, or other server-only secret in this Flutter app.
+## Prerequisites
 
-## Database Migrations
+- Flutter SDK: version 3.11.0 or higher
+- Android SDK: API Level 34 (Android 14) recommended, minimum API Level 26 (Android 8.0)
+- Java Development Kit (JDK): version 17
+- Android Studio or Visual Studio Code with Flutter extensions
 
-Run manually in the Supabase SQL editor, in numerical order. Record the status here after running.
+## Installation and Setup
 
-| Migration | Status |
-|---|---|
-| 001-004, 006-011 | Executed |
-| 005 | Draft, pending execution - run block by block per screen |
-| 012 `email_taken_metadata` | Executed on 2026-09-20 |
-| 013-018 | Executed |
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/drfamilyoi/drfamilyoi-mobile.git
+cd drfamilyoi-mobile
+```
+
+### 2. Environment Configuration
+
+1. Copy the example configuration file:
+
+```bash
+cp env.json.example env.json
+```
+
+2. Populate `env.json` with your project credentials:
+
+```json
+{
+  "SUPABASE_URL": "https://your-project.supabase.co",
+  "SUPABASE_ANON_KEY": "your-supabase-anon-key",
+  "GOOGLE_WEB_CLIENT_ID": "your-google-web-client-id"
+}
+```
+
+3. Place your Firebase configuration file `google-services.json` inside the `android/app/` directory:
+
+```text
+android/app/google-services.json
+```
+
+### 3. Install Dependencies
+
+```bash
+flutter pub get
+```
+
+### 4. Run the Application
+
+Execute the application with the environment definitions loaded:
+
+```bash
+flutter run --dart-define-from-file=env.json
+```
+
+### 5. Build Release APK
+
+To generate an optimized release build for Android:
+
+```bash
+flutter build apk --release --dart-define-from-file=env.json
+```
+
+The compiled package will be located at `build/app/outputs/flutter-apk/app-release.apk`.
+
+## Device-Specific Configuration for Background Alarms
+
+For aggressive background-killing Android skins (such as OPPO ColorOS, Xiaomi MIUI, or Vivo FuntouchOS):
+
+1. Allow Background Activity: Navigate to System Settings > Apps > DrFamilyOi > Battery Usage > Allow background activity.
+2. Enable Auto-Launch: Navigate to System Settings > Apps > DrFamilyOi > Battery Usage > Allow auto-launch (required on ColorOS for terminated app alarms).
+3. Grant Exact Alarms: Ensure the Alarms and Reminders permission is enabled under System Settings > Special App Access > Alarms and Reminders.
+
+## Project Contributors
+
+- PhuLM
+- ThinhPH
+- DatLT
+- HuyTM
+- KhoaDVA

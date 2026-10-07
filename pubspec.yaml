@@ -115,6 +115,7 @@ flutter:
   assets:
     - assets/fonts/Roboto-Regular.ttf
     - assets/fonts/Roboto-Bold.ttf
+    - assets/drfamilyoi_alarm_v1.mp3
 
   # To add assets to your application, add an assets section, like this:
   # assets:

@@ -34,12 +34,12 @@
     <application
         android:label="DrFamilyOi"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
-            android:taskAffinity=""
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true"
@@ -79,7 +79,9 @@
             android:value="medication_reminders" />
 
 
-        <!-- AlarmReceiver: catches AlarmManager.setAlarmClock() broadcasts -->
+
+
+        <!-- AlarmReceiver: catches AlarmManager.setAlarmClock() broadcasts even when app is closed -->
         <receiver
             android:name=".AlarmReceiver"
             android:exported="true">
@@ -87,6 +89,10 @@
                 <action android:name="com.drfamilyoi.ACTION_ALARM_FIRE" />
                 <action android:name="com.drfamilyoi.ACTION_ALARM_DISMISS" />
                 <action android:name="com.drfamilyoi.ACTION_ALARM_SNOOZE" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
             </intent-filter>
         </receiver>
 
@@ -94,6 +100,7 @@
         <service
             android:name=".AlarmService"
             android:foregroundServiceType="mediaPlayback"
+            android:stopWithTask="false"
             android:exported="false" />
 
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />

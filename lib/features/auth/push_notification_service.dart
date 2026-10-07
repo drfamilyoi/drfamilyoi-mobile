@@ -50,6 +50,15 @@ Future<void> initNotificationChannel() async {
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
       final title = message.notification?.title ?? message.data['title'] ?? 'Nhắc uống thuốc';
       final body = message.notification?.body ?? message.data['body'] ?? '';
+
+      // 🐴 ponytail: suppress duplicate medication reminder banner
+      // Native AlarmManager and AlarmPlayer already play audio and display the actionable alarm banner.
+      final titleLower = title.toLowerCase();
+      if (titleLower.contains('uống') || titleLower.contains('đến giờ') || message.data['type'] == 'medication_reminder') {
+        debugPrint('[FCM] Suppressed duplicate medication reminder push');
+        return;
+      }
+
       _localNotifications.show(
         message.hashCode,
         title,

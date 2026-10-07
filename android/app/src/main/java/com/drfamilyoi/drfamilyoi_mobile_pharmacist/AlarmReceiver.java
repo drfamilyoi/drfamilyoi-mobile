@@ -30,6 +30,24 @@ public class AlarmReceiver extends BroadcastReceiver {
 
         if (ACTION_ALARM_DISMISS.equals(action) || "com.drfamilyoi.ACTION_DISMISS_ALARM".equals(action)) {
             AlarmPlayer.stop(context);
+            final String payload  = intent.getStringExtra("payload");
+            final String drugName = intent.getStringExtra("drug_name");
+
+            // Tell MainActivity to dismiss S25 screen and record dose taken
+            try {
+                Intent dismissActivityIntent = new Intent(context, MainActivity.class);
+                dismissActivityIntent.setAction(ACTION_ALARM_DISMISS);
+                dismissActivityIntent.addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK |
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP |
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP
+                );
+                if (payload != null) dismissActivityIntent.putExtra("payload", payload);
+                if (drugName != null) dismissActivityIntent.putExtra("drug_name", drugName);
+                context.startActivity(dismissActivityIntent);
+            } catch (Exception e) {
+                Log.w(TAG, "Dismiss activity launch note: " + e.getMessage());
+            }
             return;
         }
 
@@ -44,42 +62,38 @@ public class AlarmReceiver extends BroadcastReceiver {
         final String payload  = intent.getStringExtra("payload");
         final String drugName = intent.getStringExtra("drug_name");
 
-        // 1. Wake screen up immediately
-        try {
-            PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
-            if (pm != null) {
-                @SuppressWarnings("deprecation")
-                PowerManager.WakeLock screenLock = pm.newWakeLock(
-                        PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP | PowerManager.ON_AFTER_RELEASE,
-                        "drfamilyoi:screen_wake"
-                );
-                screenLock.acquire(5000);
+        // Keep process alive during cold start from terminated state
+        final PendingResult pendingResult = goAsync();
+
+        new Thread(() -> {
+            try {
+                // 1. Acquire partial wake lock to ensure process stays awake
+                try {
+                    PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+                    if (pm != null) {
+                        PowerManager.WakeLock partialLock = pm.newWakeLock(
+                                PowerManager.PARTIAL_WAKE_LOCK,
+                                "drfamilyoi:alarm_partial_wake"
+                        );
+                        partialLock.acquire(15000); // 15 seconds to keep CPU awake while service starts
+                    }
+                } catch (Exception e) {
+                    Log.w(TAG, "Partial WakeLock error: " + e.getMessage());
+                }
+
+                // 2. Play audio + post notification (works completely offline and when app is closed)
+                AlarmPlayer.play(context, drugName, payload);
+
+                // 3. (Removed startActivity directly, relying on setFullScreenIntent in AlarmPlayer)
+                Log.i(TAG, "AlarmReceiver posted fullScreenIntent notification");
+            } finally {
+                // Keep receiver active for 2.5 seconds so AlarmService can complete startForeground
+                try {
+                    Thread.sleep(2500);
+                } catch (InterruptedException ignored) {}
+                pendingResult.finish();
             }
-        } catch (Exception e) {
-            Log.w(TAG, "Screen WakeLock error: " + e.getMessage());
-        }
-
-        // 2. Play audio + post notification (works completely offline and when app is closed)
-        AlarmPlayer.play(context, drugName, payload);
-
-        // 3. Launch MainActivity over lock screen
-        try {
-            Intent activityIntent = new Intent(context, MainActivity.class);
-            activityIntent.setAction(Intent.ACTION_MAIN);
-            activityIntent.addCategory(Intent.CATEGORY_LAUNCHER);
-            activityIntent.addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK |
-                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT |
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP
-            );
-            activityIntent.putExtra("from_alarm", true);
-            if (payload != null) activityIntent.putExtra("payload", payload);
-            if (drugName != null) activityIntent.putExtra("drug_name", drugName);
-            context.startActivity(activityIntent);
-            Log.i(TAG, "AlarmReceiver started MainActivity");
-        } catch (Exception e) {
-            Log.e(TAG, "AlarmReceiver startActivity error: " + e.getMessage());
-        }
+        }).start();
     }
 
     private void scheduleSnoozeAlarm(Context context, String drugName, String payload, long delayMs) {
@@ -106,12 +120,43 @@ public class AlarmReceiver extends BroadcastReceiver {
         showIntent.addCategory(Intent.CATEGORY_LAUNCHER);
         showIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         showIntent.putExtra("from_alarm", true);
-        showIntent.putExtra("payload", payload);
-        showIntent.putExtra("drug_name", drugName);
+        if (payload != null) showIntent.putExtra("payload", payload);
+        if (drugName != null) showIntent.putExtra("drug_name", drugName);
         PendingIntent showPi = PendingIntent.getActivity(context, snoozeId, showIntent, piFlags);
 
-        AlarmManager.AlarmClockInfo clockInfo = new AlarmManager.AlarmClockInfo(triggerAt, showPi);
-        am.setAlarmClock(clockInfo, firePi);
+        boolean scheduled = false;
+        try {
+            boolean canExact = true;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                canExact = am.canScheduleExactAlarms();
+            }
+            if (canExact) {
+                AlarmManager.AlarmClockInfo clockInfo = new AlarmManager.AlarmClockInfo(triggerAt, showPi);
+                am.setAlarmClock(clockInfo, firePi);
+                scheduled = true;
+            }
+        } catch (Exception ignored) {}
+
+        if (!scheduled) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, firePi);
+                } else {
+                    am.setExact(AlarmManager.RTC_WAKEUP, triggerAt, firePi);
+                }
+                scheduled = true;
+            } catch (Exception ignored) {}
+        }
+
+        if (!scheduled) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, firePi);
+                } else {
+                    am.set(AlarmManager.RTC_WAKEUP, triggerAt, firePi);
+                }
+            } catch (Exception ignored) {}
+        }
         Log.i(TAG, "Snoozed alarm 5 minutes for " + drugName);
     }
 }

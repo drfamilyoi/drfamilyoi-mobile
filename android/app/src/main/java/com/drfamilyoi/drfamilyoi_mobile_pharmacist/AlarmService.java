@@ -7,6 +7,7 @@ import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
 import android.util.Log;
+import androidx.core.app.ServiceCompat;
 
 /**
  * Foreground Service for alarm audio playback.
@@ -31,7 +32,7 @@ public class AlarmService extends Service {
         try {
             Notification notif = AlarmPlayer.buildNotification(this, drugName, payload);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(AlarmPlayer.NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+                ServiceCompat.startForeground(this, AlarmPlayer.NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
             } else {
                 startForeground(AlarmPlayer.NOTIF_ID, notif);
             }
@@ -41,7 +42,7 @@ public class AlarmService extends Service {
 
         AlarmPlayer.startAudio(this);
 
-        return START_NOT_STICKY;
+        return START_STICKY;
     }
 
     @Override

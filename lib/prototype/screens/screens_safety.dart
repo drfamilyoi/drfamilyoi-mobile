@@ -156,7 +156,7 @@ class _S25State extends State<S25> {
     // didChangeDependencies is the first safe place to read ModalRoute arguments.
     // initState() always returns null from ModalRoute.of(context).
     final arg = ModalRoute.of(context)?.settings.arguments;
-    final map = arg is Map<String, dynamic> ? arg : null;
+    final map = arg is Map ? Map<String, dynamic>.from(arg) : null;
     final drugName = map?['drug_name']?.toString() ?? 'Thuốc uống';
     final payload  = map?['payload']?.toString()  ?? '';
     // Start FGS: if alarm was triggered natively, FGS is already playing and
@@ -176,12 +176,19 @@ class _S25State extends State<S25> {
   @override
   Widget build(BuildContext context) {
     final arg = ModalRoute.of(context)?.settings.arguments;
-    final map = arg is Map<String, dynamic> ? arg : null;
+    final map = arg is Map ? Map<String, dynamic>.from(arg) : null;
     final time = map?['time']?.toString() ?? '19:00';
     final drugName = map?['drug_name']?.toString() ?? map?['name']?.toString() ?? 'Metformin 500mg';
     final doseInfo = map?['dose_info']?.toString() ??
         '${map?['dosage_per_time'] ?? '1 viên'} · ${map?['meal_timing'] ?? 'sau ăn tối'}';
-    final doseId = map?['dose_id']?.toString() ?? '';
+    final payload = map?['payload']?.toString() ?? '';
+    var doseId = map?['dose_id']?.toString() ?? '';
+    if (doseId.isEmpty && payload.startsWith('dose_')) {
+      final parts = payload.split('__');
+      if (parts.isNotEmpty) {
+        doseId = parts[0].replaceFirst('dose_', '');
+      }
+    }
     final planId = map?['plan_id']?.toString() ?? map?['id']?.toString() ?? '';
     final stock = (map?['stock_quantity'] as num?)?.toInt() ?? 10;
 
@@ -215,21 +222,19 @@ class _S25State extends State<S25> {
               const Spacer(flex: 3),
               PrimaryButton('Tôi đã uống', color: T.ground, textColor: T.green, onTap: () async {
                 await MedicationTasks.stopAlarmAudio();
+                MedicationTasks.isS25Open = false;
                 final match = RegExp(r'\d+').firstMatch(doseInfo);
                 final doseQty = match != null ? int.tryParse(match.group(0)!) ?? 1 : 1;
                 await MedicationTasks.markDoseTaken(doseId, planId, drugName, stock, doseQuantity: doseQty);
                 if (context.mounted) {
                   toast('Đã ghi nhận uống thuốc');
-                  if (Navigator.of(context).canPop()) {
-                    Navigator.of(context).pop();
-                  } else {
-                    goRoot(context, 's14');
-                  }
+                  goRoot(context, 's14');
                 }
               }),
               const SizedBox(height: 12),
               SecondaryButton('Nhắc lại sau 5 phút', border: const Color(0x55FFFFFF), text: T.ground, onTap: () async {
                 await MedicationTasks.stopAlarmAudio();
+                MedicationTasks.isS25Open = false;
                 final snooze = DateTime.now().add(const Duration(minutes: 5));
                 await MedicationTasks.scheduleDoseAlarm(
                   DateTime.now().millisecondsSinceEpoch % 2147483647,
@@ -241,11 +246,7 @@ class _S25State extends State<S25> {
                 );
                 if (context.mounted) {
                   toast('Sẽ nhắc lại sau 5 phút');
-                  if (Navigator.of(context).canPop()) {
-                    Navigator.of(context).pop();
-                  } else {
-                    goRoot(context, 's14');
-                  }
+                  goRoot(context, 's14');
                 }
               }),
               const SizedBox(height: 16),
