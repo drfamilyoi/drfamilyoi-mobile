@@ -77,19 +77,19 @@ are duplicated, leaving them for manual review.
 
 Codex does **not** run the SQL migration. Apply it manually:
 
-1. Run `migrations/047_drug_dictionary.sql` once in Supabase SQL Editor.
+1. Run `migrations/053_drug_dictionary.sql` once in Supabase SQL Editor.
 2. Import `thuocbietduoc_supabase_import.csv` into `thuocbietduoc_import` using
    Supabase Table Editor.
-3. Run `migrations/047_drug_dictionary.sql` again. The second run safely merges
+3. Run `migrations/053_drug_dictionary.sql` again. The second run safely merges
    the staged rows, clears staging, infers routes, and refreshes the search RPC.
-4. Apply `migrations/048_drug_dictionary_search_performance.sql` after 047 to
-   retain the optimized search. Any later enrichment run of 047 must also be
-   followed by 048, because 047 reinstalls the original search function.
-5. Apply `migrations/049_drug_dictionary_packaging.sql` after 048 to expose DAV
-   packaging on search cards and details. Repeat 049 after future 047 reruns.
-6. Apply `migrations/050_drug_dictionary_hide_inactive_registrations.sql` after
-   049 to hide withdrawn/expired registrations before counting/pagination.
-   Repeat 048 -> 049 -> 050 after any future 047 enrichment rerun.
+4. Apply `migrations/054_drug_dictionary_search_performance.sql` after 053 to
+   retain the optimized search. Any later enrichment run of 053 must also be
+   followed by 054, because 053 reinstalls the original search function.
+5. Apply `migrations/055_drug_dictionary_packaging.sql` after 054 to expose DAV
+   packaging on search cards and details. Repeat 055 after future 053 reruns.
+6. Apply `migrations/056_drug_dictionary_hide_inactive_registrations.sql` after
+   055 to hide withdrawn/expired registrations before counting/pagination.
+   Repeat 054 -> 055 -> 056 after any future 053 enrichment rerun.
 
 The merge matches records by normalized registration number only when both sides
 contain exactly one product for that number. It fills blank DAV and detail values

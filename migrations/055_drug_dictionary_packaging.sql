@@ -1,8 +1,8 @@
--- 049 · DFOI-50 expose DAV packaging in search and details.
--- Run manually AFTER 048. No CSV import or product data changes required.
+-- 055 · DFOI-50 expose DAV packaging in search and details.
+-- Run manually AFTER 054. No CSV import or product data changes required.
 -- Search wrapper calls the existing indexed search and joins only its page.
--- Original search signature and historical 046/047/048 remain compatible.
--- Reapply 048 then 049 after future 047 detail-enrichment reruns.
+-- Original search signature and historical 052/053/054 remain compatible.
+-- Reapply 054 then 055 after future 053 detail-enrichment reruns.
 begin;
 
 create or replace function public.search_drug_dictionary_with_packaging(

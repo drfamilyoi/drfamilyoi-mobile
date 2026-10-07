@@ -1,4 +1,4 @@
--- 046 · DFOI-50 Drug Dictionary: detail storage, safe source enrichment,
+-- 052 · DFOI-50 Drug Dictionary: detail storage, safe source enrichment,
 --       high-confidence route inference, and paginated search.
 --
 -- IMPORTANT
@@ -15,7 +15,7 @@
 --   scraped-only registration keys         23 773
 --   duplicate registration groups             285 scraped / 122 DAV
 -- The scraped-only set contains old registrations, supplements, and cosmetics.
--- Therefore 046 never inserts a new commercial_drugs row and never merges an
+-- Therefore 052 never inserts a new commercial_drugs row and never merges an
 -- ambiguous registration. DAV remains the source of truth for product identity.
 --
 -- MANUAL STEPS
@@ -99,7 +99,7 @@ begin
   select count(*) into staged_count from public.thuocbietduoc_import;
 
   if staged_count = 0 then
-    raise notice '046: staging is empty. Schema, route inference, and search RPC will still be applied.';
+    raise notice '052: staging is empty. Schema, route inference, and search RPC will still be applied.';
     return;
   end if;
 
@@ -225,7 +225,7 @@ begin
 
   truncate table public.thuocbietduoc_import;
 
-  raise notice '046: staged %, safe %, unmatched %, blank registration rows %, duplicate source keys %, duplicate DAV keys %, basic rows updated %, detail rows affected %. Staging was cleared.',
+  raise notice '052: staged %, safe %, unmatched %, blank registration rows %, duplicate source keys %, duplicate DAV keys %, basic rows updated %, detail rows affected %. Staging was cleared.',
     staged_count, safe_match_count, unmatched_count, blank_registration_count,
     ambiguous_source_count, ambiguous_dav_count, basic_rows_updated, detail_rows_affected;
 end $$;
