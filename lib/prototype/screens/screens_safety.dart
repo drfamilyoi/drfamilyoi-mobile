@@ -376,8 +376,8 @@ class _S25State extends State<S25> {
               const Spacer(flex: 3),
               PrimaryButton('Tôi đã uống', color: T.ground, textColor: T.green, onTap: () async {
                 await MedicationTasks.stopAlarmAudio();
-                final match = RegExp(r'\d+').firstMatch(doseInfo);
-                final doseQty = match != null ? int.tryParse(match.group(0)!) ?? 1 : 1;
+                // "1,5 viên · Sau ăn" → 1.5
+                final doseQty = Dosage.parse(doseInfo.split('·').first).amount;
                 if (!isTest) {
                   await MedicationTasks.markDoseTaken(doseId, planId, drugName, stock,
                       doseQuantity: doseQty, scheduleId: scheduleId, scheduledTime: scheduledTime);
@@ -452,22 +452,23 @@ class _S26State extends State<S26> {
   }
 
   Future<void> _showUpdateDialog(Map<String, dynamic> med) async {
-    final ctrl = TextEditingController(text: '${med['stock_quantity'] ?? 0}');
+    final unit = med['unit']?.toString() ?? 'viên';
+    final ctrl = TextEditingController(text: fmtQty((med['stock_quantity'] as num?) ?? 0));
     final updated = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Cập nhật số viên: ${med['name']}', style: serif(16, weight: FontWeight.w600)),
+        title: Text('Cập nhật số còn lại: ${med['name']}', style: serif(16, weight: FontWeight.w600)),
         content: TextField(
           controller: ctrl,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'Số viên còn lại', border: OutlineInputBorder()),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(labelText: 'Số còn lại ($unit)', border: const OutlineInputBorder()),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Huỷ')),
           TextButton(
             onPressed: () async {
-              final val = int.tryParse(ctrl.text.trim());
-              if (val != null) {
+              final val = parseQty(ctrl.text);
+              if (val != null && val >= 0) {
                 await MedicationTasks.updateStockQuantity(med['id'], val);
                 if (ctx.mounted) Navigator.pop(ctx, true);
               }
@@ -484,9 +485,13 @@ class _S26State extends State<S26> {
   }
 
   Widget _drug(Map<String, dynamic> med) {
-    final stock = med['stock_quantity'] as int? ?? 0;
+    final stock = (med['stock_quantity'] as num?) ?? 0;
     final perDay = med['doses_per_day'] as int? ?? 1;
-    final daysLeft = perDay > 0 ? (stock / perDay).ceil() : stock;
+    final amount = (med['amount'] as num?) ?? 1;
+    final unit = med['unit']?.toString() ?? 'viên';
+    // Mỗi ngày dùng hết amount × số lần: 2 viên/lần × 2 lần là 4 viên/ngày, không phải 2.
+    final perDayUse = amount * perDay;
+    final daysLeft = perDayUse > 0 ? (stock / perDayUse).floor() : stock.floor();
     final fill = (daysLeft / 30).clamp(0.0, 1.0);
     final urgent = daysLeft <= 5;
     final barColor = urgent ? T.red : T.green;
@@ -509,7 +514,7 @@ class _S26State extends State<S26> {
             ]),
             const SizedBox(height: 6),
             Row(children: [
-              Text('$stock viên · $perDay lần/ngày', style: serif(12, color: T.n600)),
+              Text('${fmtQty(stock)} $unit · ${fmtQty(amount)} $unit × $perDay lần/ngày', style: serif(12, color: T.n600)),
               const Spacer(),
               Text('Chạm để sửa', style: serif(11, color: T.green, weight: FontWeight.w600)),
             ]),

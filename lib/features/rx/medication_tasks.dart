@@ -57,6 +57,72 @@ DoseOutcome classifyDose({
   }
 }
 
+/// Số lượng kiểu Việt: 2 → "2", 0.5 → "0,5", 1.25 → "1,25".
+String fmtQty(num v) {
+  if (v == v.roundToDouble()) return v.toInt().toString();
+  var t = v.toStringAsFixed(2);
+  t = t.replaceFirst(RegExp(r'0+$'), '');
+  return t.replaceAll('.', ',');
+}
+
+/// "1,5" / "1.5" / " 2 " → số; không đọc được thì null.
+num? parseQty(String s) => num.tryParse(s.trim().replaceAll(',', '.'));
+
+/// Đơn vị liều theo dạng thuốc; phần tử đầu là mặc định.
+const unitsByForm = <String, List<String>>{
+  'Viên nén': ['viên'],
+  'Viên nang': ['viên'],
+  'Gói bột': ['gói'],
+  'Siro / Dung dịch': ['ml'],
+  'Thuốc tiêm': ['UI', 'ml'],
+  'Thuốc bôi / nhỏ giọt': ['giọt', 'lần'],
+};
+
+/// Dạng thuốc của S19 suy từ `commercial_drugs.dang_bao_che` ("Viên nén bao phim",
+/// "Dung dịch tiêm", "Kem bôi da"…). Không nhận ra (null, "--", nguyên liệu) thì null:
+/// S19 giữ dạng người dùng đang chọn.
+String? formFromDosageForm(String? dangBaoChe) {
+  final d = (dangBaoChe ?? '').toLowerCase().trim();
+  if (d.isEmpty || d == '--') return null;
+  if (d.contains('tiêm')) return 'Thuốc tiêm';
+  if (RegExp(r'nhỏ|kem|gel|mỡ|bôi|dùng ngoài|xịt|đặt|dán').hasMatch(d)) return 'Thuốc bôi / nhỏ giọt';
+  if (d.startsWith('bột') || d.startsWith('thuốc bột') || d.contains('cốm')) return 'Gói bột';
+  if (RegExp(r'siro|sirô|dung dịch|hỗn dịch|nhũ dịch|cao lỏng').hasMatch(d)) return 'Siro / Dung dịch';
+  if (d.contains('nang')) return 'Viên nang';
+  if (d.contains('viên')) return 'Viên nén';
+  return null;
+}
+
+/// Liều lưu trong `medication_plans.dosage`: "1,5 viên (Viên nén)", "10 UI (Thuốc tiêm)".
+/// Bản cũ chỉ có "2 viên (…)"; trợ lý AI gửi "1 viên" không kèm dạng.
+class Dosage {
+  final num amount;
+  final String unit;
+  final String form;
+  const Dosage(this.amount, this.unit, this.form);
+
+  factory Dosage.parse(String raw, {String fallbackForm = 'Viên nén'}) {
+    var text = raw.trim();
+    var form = fallbackForm;
+    final open = text.indexOf('(');
+    if (open >= 0) {
+      form = text.substring(open + 1).replaceAll(')', '').trim();
+      text = text.substring(0, open).trim();
+    }
+    final m = RegExp(r'^([\d.,]+)\s*(.*)$').firstMatch(text);
+    final amount = m == null ? null : parseQty(m.group(1)!);
+    var unit = (m?.group(2) ?? '').trim();
+    final units = unitsByForm[form] ?? const ['viên'];
+    if (unit.isEmpty) unit = units.first;
+    return Dosage(amount != null && amount > 0 ? amount : 1, unit, form);
+  }
+
+  /// "1,5 viên"
+  String get perTime => '${fmtQty(amount)} $unit';
+
+  String encode() => '$perTime ($form)';
+}
+
 /// Một cữ trong timeline hôm nay (S14), từ RPC `get_daily_medication_timeline`.
 class TodayDose {
   final String scheduleId;
@@ -102,8 +168,8 @@ class TodayDose {
   bool get isTaken => status?.toUpperCase() == DoseStatus.taken;
   bool get isSkipped => status?.toUpperCase() == DoseStatus.skipped;
 
-  /// "2 viên (Viên nén)" → 2. Không đọc được thì 1.
-  int get quantity => int.tryParse(RegExp(r'\d+').firstMatch(dosage)?.group(0) ?? '') ?? 1;
+  /// "1,5 viên (Viên nén)" → 1.5. Không đọc được thì 1.
+  num get quantity => Dosage.parse(dosage).amount;
 
   /// "2 viên · Sau ăn"
   String get meta {
@@ -393,9 +459,15 @@ class MedicationTasks {
     String scheduleId = '',
     String? doseTime,
     DateTime? endDate,
+    DateTime? startDate,
   }) async {
     final now = DateTime.now();
     var target = DateTime(now.year, now.month, now.day, hour, minute);
+    // Liệu trình bắt đầu sau hôm nay: cữ đầu tiên là ngày bắt đầu.
+    if (startDate != null) {
+      final first = DateTime(startDate.year, startDate.month, startDate.day, hour, minute);
+      if (first.isAfter(target)) target = first;
+    }
 
     if (target.isBefore(now)) {
       if (target.hour == now.hour && target.minute == now.minute) {
@@ -443,18 +515,28 @@ class MedicationTasks {
     required String name,
     required List<({String id, String time})> slots,
     required DateTime endDate,
-    required int stock,
+    required num stock,
+    DateTime? startDate,
     bool remindBefore = false,
   }) async {
+    // Số tồn trong payload chỉ để tham khảo — markDoseTaken đọc tồn kho từ DB.
+    final payloadStock = stock.round();
     for (var i = 0; i < slots.length; i++) {
       final m = _minutesOf(slots[i].time);
       final time = _hhmm(m ~/ 60, m % 60);
       await _armDose(_safeNotificationId(planId, i), name, m ~/ 60, m % 60,
-          planId: planId, remainingStock: stock, scheduleId: slots[i].id, endDate: endDate);
+          planId: planId, remainingStock: payloadStock, scheduleId: slots[i].id, endDate: endDate, startDate: startDate);
+      final preId = _safeNotificationId('${planId}_pre', i);
       if (remindBefore) {
         final pre = (m - 5 + 24 * 60) % (24 * 60);
-        await _armDose(_safeNotificationId('${planId}_pre', i), '$name (uống sau 5 phút)', pre ~/ 60, pre % 60,
-            planId: planId, remainingStock: stock, scheduleId: slots[i].id, doseTime: time, endDate: endDate);
+        // Cữ 00:02 nhắc trước lúc 23:57 hôm trước: ngày bắt đầu của chuông nhắc lùi theo.
+        final preStart = startDate == null || pre <= m ? startDate : startDate.subtract(const Duration(days: 1));
+        await _armDose(preId, '$name (uống sau 5 phút)', pre ~/ 60, pre % 60,
+            planId: planId, remainingStock: payloadStock, scheduleId: slots[i].id, doseTime: time,
+            endDate: endDate, startDate: preStart);
+      } else {
+        // Tắt "nhắc trước" khi sửa: gỡ chuông nhắc cũ của cữ này.
+        await _cancelNative(preId);
       }
     }
   }
@@ -475,17 +557,22 @@ class MedicationTasks {
     try {
       final rows = await _db
           .from('medication_plans')
-          .select('id, custom_medicine_name, stock_quantity, end_date, medication_schedules(id, reminder_time)')
+          .select('id, custom_medicine_name, stock_quantity, start_date, end_date, remind_before, alarm_enabled, '
+              'medication_schedules(id, reminder_time)')
           .eq('patient_id', uid)
           .eq('status', 'ACTIVE')
           .gte('end_date', _date(DateTime.now()));
 
       final keep = <int>{};
       for (final r in rows) {
+        // Tắt chuông ở S19 (059): không giữ id nào, vòng dưới gỡ chuông còn sót.
+        if (r['alarm_enabled'] == false) continue;
         final planId = r['id'] as String;
         final slots = _slotsOf(r['medication_schedules'] as List? ?? const []);
+        final remindBefore = r['remind_before'] == true;
         for (var i = 0; i < slots.length; i++) {
-          keep..add(_safeNotificationId(planId, i))..add(_safeNotificationId('${planId}_pre', i));
+          keep.add(_safeNotificationId(planId, i));
+          if (remindBefore) keep.add(_safeNotificationId('${planId}_pre', i));
         }
         final end = DateTime.tryParse(r['end_date']?.toString() ?? '');
         if (end == null) continue;
@@ -494,7 +581,9 @@ class MedicationTasks {
           name: r['custom_medicine_name'] as String? ?? 'Thuốc uống',
           slots: slots,
           endDate: end,
-          stock: r['stock_quantity'] as int? ?? 0,
+          startDate: DateTime.tryParse(r['start_date']?.toString() ?? ''),
+          stock: (r['stock_quantity'] as num?) ?? 0,
+          remindBefore: remindBefore,
         );
       }
 
@@ -545,14 +634,14 @@ class MedicationTasks {
   static Future<void> checkRefill(
     int drugId,
     String drugName,
-    int stockQuantity,
+    num stockQuantity,
   ) async {
     if (stockQuantity <= _lowStockThreshold) {
       final notifId = ((drugId.abs() % 100000) + 100000) % 2147483647;
       await _notifications.show(
         notifId,
         'Sắp hết thuốc!',
-        'Thuốc $drugName chỉ còn $stockQuantity đơn vị. Vui lòng mua thêm.',
+        'Thuốc $drugName chỉ còn ${fmtQty(stockQuantity)} đơn vị. Vui lòng mua thêm.',
         const NotificationDetails(
           android: AndroidNotificationDetails(
             _channelId, 'Báo thức uống thuốc',
@@ -578,7 +667,7 @@ class MedicationTasks {
     String planId,
     String drugName,
     int remainingStock, {
-    int doseQuantity = 1,
+    num doseQuantity = 1,
     String scheduleId = '',
     String scheduledTime = '',
   }) async {
@@ -622,7 +711,7 @@ class MedicationTasks {
     }
     var time = e['scheduledTime']?.toString() ?? '';
     var date = e['scheduledDate']?.toString() ?? '';
-    final qty = (e['qty'] as num?)?.toInt() ?? 1;
+    final qty = (e['qty'] as num?) ?? 1;
 
     if (!_isUuid(doseId) && !_isUuid(scheduleId)) {
       if (!_isUuid(planId)) return; // chuông thử, thuốc tạo lúc offline: không có cữ để ghi
@@ -679,7 +768,7 @@ class MedicationTasks {
           .select('stock_quantity')
           .eq('id', planId)
           .maybeSingle();
-      final current = (plan?['stock_quantity'] as num?)?.toInt() ?? 0;
+      final current = (plan?['stock_quantity'] as num?) ?? 0;
       if (current > 0) {
         final newStock = current >= qty ? current - qty : 0;
         await _db.from('medication_plans').update({'stock_quantity': newStock}).eq('id', planId);
@@ -762,7 +851,7 @@ class MedicationTasks {
         .eq('id', dose.scheduleId)
         .maybeSingle();
     final planId = sched?['plan_id']?.toString();
-    final stock = ((sched?['medication_plans'] as Map?)?['stock_quantity'] as num?)?.toInt();
+    final stock = (sched?['medication_plans'] as Map?)?['stock_quantity'] as num?;
     if (planId != null && stock != null) {
       await updateStockQuantity(planId, stock + dose.quantity);
     }
@@ -817,23 +906,14 @@ class MedicationTasks {
         .neq('status', 'INACTIVE')
         .order('created_at', ascending: false);
     return rows.map((r) {
-      final dosageFull = r['dosage'] as String? ?? '';
-      var dosage = dosageFull;
-      var form = 'Viên nén';
-      if (dosageFull.contains('(')) {
-        final parts = dosageFull.split('(');
-        dosage = parts[0].trim();
-        form = parts[1].replaceAll(')', '').trim();
-      }
-
-      int durationDays = 30;
-      if (r['start_date'] != null && r['end_date'] != null) {
-        try {
-          final s = DateTime.parse(r['start_date']);
-          final e = DateTime.parse(r['end_date']);
-          durationDays = e.difference(s).inDays;
-          if (durationDays <= 0) durationDays = 30;
-        } catch (_) {}
+      final dosage = Dosage.parse(r['dosage'] as String? ?? '');
+      final start = DateTime.tryParse(r['start_date']?.toString() ?? '');
+      final end = DateTime.tryParse(r['end_date']?.toString() ?? '');
+      final longTerm = end != null && isLongTerm(end);
+      var durationDays = 30;
+      if (start != null && end != null && !longTerm) {
+        durationDays = end.difference(start).inDays;
+        if (durationDays <= 0) durationDays = 30;
       }
 
       final inst = r['instructions'] as String? ?? '';
@@ -842,25 +922,37 @@ class MedicationTasks {
 
       final schedules = r['medication_schedules'] as List? ?? [];
       final alarmTimes = schedules.map((s) => s['reminder_time'] as String).toList();
-      final stock = r['stock_quantity'] as int? ?? 0;
-      final dosesPerDay = schedules.isNotEmpty
-          ? schedules.length
-          : (durationDays > 0 ? (stock / durationDays).round() : 1);
+      final stock = (r['stock_quantity'] as num?) ?? 0;
 
       return {
         'id': r['id'],
         'name': r['custom_medicine_name'] ?? 'Thuốc',
-        'dosage_per_time': dosage,
-        'form': form,
-        'doses_per_day': dosesPerDay,
+        'commercial_drug_id': r['commercial_drug_id'],
+        'dosage_per_time': dosage.perTime,
+        'amount': dosage.amount,
+        'unit': dosage.unit,
+        'form': dosage.form,
+        'doses_per_day': schedules.isNotEmpty ? schedules.length : 1,
         'duration_days': durationDays,
+        'long_term': longTerm,
+        'start_date': start,
         'meal_timing': mealTiming,
-        'offline_alarm': true,
+        'offline_alarm': r['alarm_enabled'] != false,
+        'remind_before': r['remind_before'] == true,
         'alarm_times': alarmTimes,
         'stock_quantity': stock,
       };
     }).toList();
   }
+
+  /// Thuốc dài hạn (huyết áp, tiểu đường): end_date = 9999-12-31 — xem migration 059.
+  static final longTermEnd = DateTime(9999, 12, 31);
+  static bool isLongTerm(DateTime end) => end.year >= 9999;
+
+  /// Ngày cuối liệu trình: [start] + [durationDays] (cách tính cũ, giữ để không lệch các
+  /// thuốc đã lưu), hoặc [longTermEnd].
+  static DateTime endDateFor(DateTime start, int durationDays, {bool longTerm = false}) =>
+      longTerm ? longTermEnd : DateTime(start.year, start.month, start.day).add(Duration(days: durationDays));
 
   /// Nhật ký liều của chính người dùng ([days] ngày gần nhất, null = tất cả).
   /// Lọc theo patient_id: RLS cho đọc cả liều của người trong nhóm gia đình, trước đây
@@ -911,24 +1003,35 @@ class MedicationTasks {
     required String mealTiming,
     required bool remindBefore,
     required bool offlineAlarm,
+    num? stockQuantity,
+    DateTime? startDate,
+    bool longTerm = false,
+    String? commercialDrugId,
   }) async {
     final user = _db.auth.currentUser;
     final now = DateTime.now();
+    final start = startDate ?? DateTime(now.year, now.month, now.day);
 
-    final endDate = now.add(Duration(days: durationDays));
-    final stock = dosesPerDay * durationDays;
+    final endDate = endDateFor(start, durationDays, longTerm: longTerm);
+    // Không nhập số còn lại (S22 OCR): đủ cho cả liệu trình, dài hạn tính 30 ngày.
+    final stock = stockQuantity ??
+        Dosage.parse(dosagePerTime, fallbackForm: form).amount * dosesPerDay * (longTerm ? 30 : durationDays);
     // Không mạng thì ném lỗi cho S19 báo — trước đây nuốt lỗi, hẹn chuông với id giả
     // và báo "đã lưu" cho một thuốc không có trên server (không S14, không nhật ký).
     final row = await _db.from('medication_plans').insert({
       'patient_id': user?.id,
       'custom_medicine_name': name,
+      // Chọn từ dược thư ở S19: gắn biệt dược thật, không chỉ chuỗi tên gõ tay.
+      'commercial_drug_id': commercialDrugId,
       'dosage': '$dosagePerTime ($form)',
       'instructions': 'Bữa ăn: $mealTiming',
       'frequency_type': 'daily',
       'stock_quantity': stock,
-      'start_date': now.toIso8601String(),
-      'end_date': endDate.toIso8601String(),
+      'start_date': _date(start),
+      'end_date': _date(endDate),
       'status': 'ACTIVE',
+      'remind_before': remindBefore,
+      'alarm_enabled': offlineAlarm,
     }).select().single();
 
     final planId = row['id'] as String;
@@ -940,6 +1043,7 @@ class MedicationTasks {
         name: name,
         slots: _sorted(slots),
         endDate: endDate,
+        startDate: start,
         stock: stock,
         remindBefore: remindBefore,
       );
@@ -976,17 +1080,25 @@ class MedicationTasks {
     required String mealTiming,
     required bool remindBefore,
     required bool offlineAlarm,
+    required num stockQuantity,
+    required DateTime startDate,
+    bool longTerm = false,
+    String? commercialDrugId,
   }) async {
-    final now = DateTime.now();
-    final endDate = now.add(Duration(days: durationDays));
-    final stock = dosesPerDay * durationDays;
+    // Sửa không còn đặt lại tồn kho và ngày kết thúc tính từ hôm nay: S19 gửi lại số còn
+    // lại và ngày bắt đầu đang có, ngày kết thúc tính từ ngày bắt đầu.
+    final endDate = endDateFor(startDate, durationDays, longTerm: longTerm);
     await _db.from('medication_plans').update({
       'custom_medicine_name': name,
+      'commercial_drug_id': commercialDrugId,
       'dosage': '$dosagePerTime ($form)',
       'instructions': 'Bữa ăn: $mealTiming',
-      'stock_quantity': stock,
-      'end_date': endDate.toIso8601String(),
+      'stock_quantity': stockQuantity,
+      'start_date': _date(startDate),
+      'end_date': _date(endDate),
       'status': 'ACTIVE',
+      'remind_before': remindBefore,
+      'alarm_enabled': offlineAlarm,
     }).eq('id', id);
 
     // medication_logs → medication_schedules là ON DELETE CASCADE: xoá hết rồi tạo lại
@@ -1019,7 +1131,8 @@ class MedicationTasks {
         name: name,
         slots: _sorted(slots),
         endDate: endDate,
-        stock: stock,
+        startDate: startDate,
+        stock: stockQuantity,
         remindBefore: remindBefore,
       );
     }
@@ -1033,7 +1146,7 @@ class MedicationTasks {
     await _cancelPlan(planId);
   }
 
-  static Future<void> updateStockQuantity(String planId, int newStock) async {
+  static Future<void> updateStockQuantity(String planId, num newStock) async {
     await _db.from('medication_plans').update({'stock_quantity': newStock}).eq('id', planId);
     // 🐴 ponytail: cancel low-stock notification when replenished above threshold
     if (newStock > _lowStockThreshold) {
@@ -1046,17 +1159,20 @@ class MedicationTasks {
     syncOfflineData().ignore();
     final rows = await _db
         .from('medication_plans')
-        .select('id, custom_medicine_name, stock_quantity, instructions, medication_schedules(reminder_time)')
+        .select('id, custom_medicine_name, stock_quantity, dosage, instructions, medication_schedules(reminder_time)')
         .neq('status', 'INACTIVE')
         .order('stock_quantity');
     return rows.map((r) {
       final schedules = r['medication_schedules'] as List? ?? [];
       final perDay = schedules.isNotEmpty ? schedules.length : 1;
+      final dosage = Dosage.parse(r['dosage'] as String? ?? '');
       return {
         'id': r['id'],
         'name': r['custom_medicine_name'] ?? 'Thuốc',
-        'stock_quantity': r['stock_quantity'] ?? 0,
+        'stock_quantity': (r['stock_quantity'] as num?) ?? 0,
         'doses_per_day': perDay,
+        'amount': dosage.amount,
+        'unit': dosage.unit,
       };
     }).toList();
   }

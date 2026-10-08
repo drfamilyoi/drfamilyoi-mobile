@@ -10,7 +10,7 @@ class MedicationPlansModel {
   final String dosage;
   final String? instructions;
   final String? frequencyType;
-  final int? stockQuantity;
+  final num? stockQuantity;
   final DateTime startDate;
   final DateTime endDate;
   final String? status;
@@ -44,7 +44,7 @@ class MedicationPlansModel {
       dosage: json['dosage'] as String,
       instructions: json['instructions'] as String?,
       frequencyType: json['frequency_type'] as String?,
-      stockQuantity: json['stock_quantity'] as int?,
+      stockQuantity: json['stock_quantity'] as num?,
       startDate: DateTime.parse(json['start_date'] as String),
       endDate: DateTime.parse(json['end_date'] as String),
       status: json['status'] as String?,
@@ -171,7 +171,7 @@ class MedicationPlansModel {
       dosage: dosage == _unset ? this.dosage : dosage as String,
       instructions: instructions == _unset ? this.instructions : instructions as String?,
       frequencyType: frequencyType == _unset ? this.frequencyType : frequencyType as String?,
-      stockQuantity: stockQuantity == _unset ? this.stockQuantity : stockQuantity as int?,
+      stockQuantity: stockQuantity == _unset ? this.stockQuantity : stockQuantity as num?,
       startDate: startDate == _unset ? this.startDate : startDate as DateTime,
       endDate: endDate == _unset ? this.endDate : endDate as DateTime,
       status: status == _unset ? this.status : status as String?,
