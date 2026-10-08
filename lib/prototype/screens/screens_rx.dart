@@ -1,5 +1,6 @@
 // Group E — Đơn thuốc & OCR (screens 18–22).
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -23,6 +24,12 @@ class _S18State extends State<S18> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  /// S19 quay về bằng pop, nên S18 tự tải lại thay vì để S19 đẩy thêm một S18 mới.
+  Future<void> _openS19([Map<String, dynamic>? med]) async {
+    await Navigator.of(context).pushNamed('s19', arguments: med);
+    if (mounted) _load();
   }
 
   Future<void> _load() async {
@@ -70,7 +77,7 @@ class _S18State extends State<S18> {
               Row(children: [
                 Expanded(child: Text(med['name'] ?? '', style: serif(16, weight: FontWeight.w600))),
                 GestureDetector(
-                  onTap: () => go(c, 's19', med),
+                  onTap: () => _openS19(med),
                   child: PhosphorIcon(PhosphorIconsDuotone.pencilSimple, size: 18, color: T.n600),
                 ),
               ]),
@@ -100,7 +107,7 @@ class _S18State extends State<S18> {
                   if (picked != null && context.mounted) go(context, 's21', File(picked.path));
                 }),
                 const SizedBox(width: 12),
-                _tile(context, PhosphorIconsDuotone.plusCircle, 'Thêm thủ công', 'NHẬP TAY', filled: false, onTap: () => go(context, 's19')),
+                _tile(context, PhosphorIconsDuotone.plusCircle, 'Thêm thủ công', 'NHẬP TAY', filled: false, onTap: () => _openS19()),
               ],
             ),
           ),
@@ -110,7 +117,7 @@ class _S18State extends State<S18> {
           else if (_meds.isEmpty)
             Padding(padding: const EdgeInsets.symmetric(vertical: 20), child: Text('Chưa có đơn thuốc nào.', style: serif(14, color: T.n600)))
           else
-            for (final med in _meds) _rx(context, med, () => go(context, 's19', med)),
+            for (final med in _meds) _rx(context, med, () => _openS19(med)),
           const SectionLabel('CÔNG CỤ'),
           // ponytail: mở trực tiếp S25 để phát chuông và hiển thị màn hình báo thức
           HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.bellRinging, size: 22, color: T.green), title: 'Thử chuông báo thức', subtitle: 'Phát thử chuông báo thức offline · UC-38', chevron: true, onTap: () {
@@ -136,6 +143,52 @@ class _S18State extends State<S18> {
 }
 
 // 19 · Thêm thuốc thủ công.
+
+/// Giờ nhắc mặc định theo số lần/ngày của S19.
+abstract final class S19Times {
+  static List<String> _defaultTimes(int count) => switch (count) {
+        1 => ['08:00'],
+        2 => ['08:00', '20:00'],
+        3 => ['08:00', '14:00', '20:00'],
+        4 => ['07:00', '12:00', '17:00', '21:00'],
+        5 => ['07:00', '10:30', '14:00', '17:30', '21:00'],
+        6 => ['06:00', '09:00', '12:00', '15:00', '18:00', '21:00'],
+        _ => ['08:00', '20:00'],
+      };
+
+  /// Đổi số lần/ngày mà không vứt giờ người dùng đã chỉnh: bớt thì bỏ giờ muộn nhất,
+  /// thêm thì lấy giờ (mặc định của mức mới, hoặc giờ tròn 06–22h) cách xa các giờ
+  /// đang có nhất — 07:30 + 19:45 thêm một cữ thành 14:00, không phải 08:00.
+  static List<String> resize(List<String> current, int count) {
+    final times = [...current]..sort();
+    while (times.length > count) {
+      times.removeLast();
+    }
+    int minutes(String t) {
+      final p = t.split(':');
+      return (int.tryParse(p[0]) ?? 0) * 60 + (p.length > 1 ? int.tryParse(p[1]) ?? 0 : 0);
+    }
+    final candidates = [
+      ..._defaultTimes(count),
+      for (var h = 6; h <= 22; h++) '${h.toString().padLeft(2, '0')}:00',
+    ];
+    while (times.length < count) {
+      int gap(String c) {
+        if (times.isEmpty) return 0;
+        return times.map((t) {
+          final d = (minutes(t) - minutes(c)).abs();
+          return d > 720 ? 1440 - d : d;
+        }).reduce((a, b) => a < b ? a : b);
+      }
+      final free = candidates.where((c) => !times.contains(c)).toList();
+      // Danh sách trống: lấy giờ mặc định đầu tiên; còn lại: giờ xa nhất, hoà thì giờ mặc định trước.
+      final pick = times.isEmpty ? free.first : free.reduce((a, b) => gap(b) > gap(a) ? b : a);
+      times.add(pick);
+    }
+    return times..sort();
+  }
+}
+
 class S19 extends StatefulWidget {
   const S19({super.key});
   @override
@@ -165,16 +218,14 @@ class _S19State extends State<S19> {
     final clamped = count.clamp(_minDosesPerDay, _maxDosesPerDay);
     setState(() {
       doses = clamped;
-      _alarmTimes = switch (clamped) {
-        1 => ['08:00'],
-        2 => ['08:00', '20:00'],
-        3 => ['08:00', '14:00', '20:00'],
-        4 => ['07:00', '12:00', '17:00', '21:00'],
-        5 => ['07:00', '10:30', '14:00', '17:30', '21:00'],
-        6 => ['06:00', '09:00', '12:00', '15:00', '18:00', '21:00'],
-        _ => ['08:00', '20:00'],
-      };
+      _alarmTimes = S19Times.resize(_alarmTimes, clamped);
     });
+  }
+
+  /// Rời S19 về màn đã mở nó (S18, S30); mở thẳng (không có gì dưới) thì về S18.
+  void _leave() {
+    final nav = Navigator.of(context);
+    nav.canPop() ? nav.pop() : goRoot(context, 's18');
   }
 
   @override
@@ -276,10 +327,11 @@ class _S19State extends State<S19> {
         // Lưu ý thực phẩm (044) chưa ai thấy: S23 cho đọc, lịch đã lưu rồi. Chỉ khi thêm mới — sửa
         // giờ uống Warfarin không cần đọc lại. Thay S19 để back không về form đã lưu (lưu trùng).
         final notes = edit ? null : notesAfterSave(check);
-        notes == null ? go(context, 's18') : goReplace(context, 's23', notes);
+        notes == null ? _leave() : goReplace(context, 's23', notes);
       }
-    } catch (e) {
-      toast('Lỗi: $e');
+    } catch (_) {
+      // Không còn "lưu offline" giả: thuốc chưa lên server thì nói thẳng, form giữ nguyên.
+      toast('Chưa lưu được — kiểm tra kết nối mạng rồi thử lại.', error: true);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -311,7 +363,7 @@ class _S19State extends State<S19> {
           kicker: edit ? 'SỬA LỊCH · UC-34' : 'NHẬP TAY · UC-33',
           title: edit ? 'Sửa lịch nhắc' : 'Thêm thuốc',
           back: true,
-          onBack: () => go(context, 's18')),
+          onBack: _leave),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -399,9 +451,16 @@ class _S19State extends State<S19> {
                       final parts = _alarmTimes[i].split(':');
                       final cur = TimeOfDay(hour: int.tryParse(parts[0]) ?? 8, minute: parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0);
                       final t = await showTimePicker(context: context, initialTime: cur);
-                      if (t != null) {
-                        setState(() => _alarmTimes[i] = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}');
+                      if (t == null) return;
+                      final timeStr = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+                      if (timeStr != _alarmTimes[i] && _alarmTimes.contains(timeStr)) {
+                        toast('Giờ nhắc $timeStr đã tồn tại');
+                        return;
                       }
+                      setState(() {
+                        _alarmTimes[i] = timeStr;
+                        _alarmTimes.sort();
+                      });
                     },
                     child: Text(_alarmTimes[i], style: serif(14, weight: FontWeight.w600, color: T.green)),
                   ),
@@ -450,10 +509,14 @@ class _S19State extends State<S19> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('SỐ NGÀY UỐNG', style: serif(11, weight: FontWeight.w600, color: T.n600)),
                 DropdownButton<int>(
-                  value: _durationPresets.contains(_selectedDuration) ? _selectedDuration : _durationPresets[3],
+                  // Số ngày ngoài danh sách (trợ lý AI soạn 10 ngày) vẫn hiện đúng — trước đây
+                  // dropdown hiện 30 trong khi lưu 10.
+                  value: _selectedDuration,
                   isExpanded: true,
                   underline: Container(height: 1, color: T.n400),
-                  items: _durationPresets.map((d) => DropdownMenuItem(value: d, child: Text('$d ngày', style: serif(14.5)))).toList(),
+                  items: ({..._durationPresets, _selectedDuration}.toList()..sort())
+                      .map((d) => DropdownMenuItem(value: d, child: Text('$d ngày', style: serif(14.5))))
+                      .toList(),
                   onChanged: (v) => setState(() => _selectedDuration = v!),
                 ),
               ]),
@@ -481,6 +544,8 @@ class _S19State extends State<S19> {
             onTap: () => setState(() => offlineAlarm = !offlineAlarm),
             child: ToggleRow(title: 'Báo thức chạy offline', rationale: 'Vẫn kêu khi không có mạng.', value: offlineAlarm),
           ),
+          // Hai nút thử chuông chỉ cho dev: người dùng không cần, và nút "khoá máy để test" lạc chỗ.
+          if (kDebugMode) ...[
           SecondaryButton('Thử chuông báo thức ngay', border: T.green, text: T.green, onTap: () {
             final testName = _nameCtrl.text.trim().isNotEmpty ? _nameCtrl.text.trim() : 'Thuốc mẫu';
             final now = DateTime.now();
@@ -490,7 +555,7 @@ class _S19State extends State<S19> {
             go(context, 's25', {
               'drug_name': testName,
               'time': '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
-              'dose_info': '$_doseCtrl viên · $_selectedMeal',
+              'dose_info': '${_doseCtrl.text} viên · $_selectedMeal',
               'plan_id': planId,
               'stock_quantity': stock,
               'test': true,
@@ -502,21 +567,22 @@ class _S19State extends State<S19> {
             await MedicationTasks.scheduleTestAlarm(testName, delaySeconds: 5);
             toast('Đã hẹn chuông sau 5 giây! Hãy bấm nút nguồn khoá máy ngay.');
           }),
+          ],
           const SizedBox(height: 16),
           _saving
               ? const Center(child: CircularProgressIndicator())
               : PrimaryButton(edit ? 'Lưu thay đổi' : 'Lưu lịch nhắc', onTap: _save),
           if (edit) ...[
             const SizedBox(height: 10),
-            SecondaryButton('Xoá lịch nhắc này', border: T.red, text: T.red, onTap: () async {
+            SecondaryButton('Ngừng thuốc này', border: T.red, text: T.red, onTap: () async {
               final confirm = await showDialog<bool>(
                 context: context,
                 builder: (ctx) => AlertDialog(
-                  title: Text('Xác nhận xoá', style: serif(18, weight: FontWeight.w600)),
-                  content: Text('Bạn có chắc chắn muốn xoá lịch nhắc thuốc này không?', style: serif(14)),
+                  title: Text('Ngừng thuốc này?', style: serif(18, weight: FontWeight.w600)),
+                  content: Text('Báo thức của thuốc này sẽ tắt và thuốc rời khỏi danh sách đang dùng. Nhật ký các liều đã uống vẫn được giữ.', style: serif(14)),
                   actions: [
                     TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Huỷ')),
-                    TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text('Xoá', style: TextStyle(color: T.red))),
+                    TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text('Ngừng', style: TextStyle(color: T.red))),
                   ],
                 ),
               );
@@ -527,16 +593,16 @@ class _S19State extends State<S19> {
                 if (id != null) {
                   await MedicationTasks.deleteMedication(id);
                   if (mounted) {
-                    toast('Đã xoá lịch nhắc thành công');
-                    go(context, 's18');
+                    toast('Đã ngừng thuốc');
+                    _leave();
                   }
                 }
-              } catch (e) {
-                toast('Lỗi khi xoá: $e');
+              } catch (_) {
+                toast('Chưa ngừng được — kiểm tra kết nối mạng rồi thử lại.', error: true);
               }
             }),
             const SizedBox(height: 10),
-            Text('Xoá lịch nhắc không xoá nhật ký liều đã ghi trước đó (UC-35).',
+            Text('Ngừng thuốc không xoá nhật ký liều đã ghi trước đó (UC-35).',
                 style: serif(11.5, color: T.n600, height: 1.45)),
           ],
         ],
@@ -720,18 +786,28 @@ class S22 extends StatelessWidget {
               toast('Không có dữ liệu thuốc để lưu.');
               return;
             }
-            for (final d in drugs) {
-              await MedicationTasks.saveMedication(
-                name: d.name,
-                form: 'Viên nén',
-                dosagePerTime: d.dosage.isNotEmpty && d.dosage != 'Xem ảnh' ? d.dosage : '1 viên',
-                dosesPerDay: 1,
-                alarmTimes: const ['08:00'],
-                durationDays: 7,
-                mealTiming: d.instructions.isNotEmpty ? d.instructions : 'Sau ăn',
-                remindBefore: false,
-                offlineAlarm: true,
-              );
+            var saved = 0;
+            try {
+              for (final d in drugs) {
+                await MedicationTasks.saveMedication(
+                  name: d.name,
+                  form: 'Viên nén',
+                  dosagePerTime: d.dosage.isNotEmpty && d.dosage != 'Xem ảnh' ? d.dosage : '1 viên',
+                  dosesPerDay: 1,
+                  alarmTimes: const ['08:00'],
+                  durationDays: 7,
+                  mealTiming: d.instructions.isNotEmpty ? d.instructions : 'Sau ăn',
+                  remindBefore: false,
+                  offlineAlarm: true,
+                );
+                saved++;
+              }
+            } catch (_) {
+              toast(saved == 0
+                  ? 'Chưa lưu được — kiểm tra kết nối mạng rồi thử lại.'
+                  : 'Mới lưu được $saved/${drugs.length} thuốc. Đừng bấm lưu lại (sẽ trùng) — thêm các thuốc còn lại bằng tay.',
+                  error: true);
+              return;
             }
             toast('Đã lưu ${drugs.length} thuốc vào lịch & báo thức.');
             if (context.mounted) back(context);
