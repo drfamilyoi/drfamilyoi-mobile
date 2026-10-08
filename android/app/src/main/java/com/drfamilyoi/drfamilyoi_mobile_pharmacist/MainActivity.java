@@ -1,10 +1,6 @@
 package com.drfamilyoi.drfamilyoi_mobile_pharmacist;
 
-import android.app.AlarmManager;
-import android.app.PendingIntent;
-import android.content.Context;
 import android.content.Intent;
-import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
 import androidx.annotation.NonNull;
@@ -52,14 +48,25 @@ public class MainActivity extends FlutterActivity {
                     String drugName = call.argument("drug_name");
                     String payload = call.argument("payload");
                     long delayMs = ((Number) call.argument("delay_ms")).longValue();
-                    scheduleNativeAlarm(id, drugName, payload, delayMs);
+                    // trigger_at/end_at chỉ có ở liều hằng ngày; thiếu thì là chuông một lần.
+                    Number triggerAt = call.argument("trigger_at");
+                    Number endAt = call.argument("end_at");
+                    long at = triggerAt != null
+                            ? triggerAt.longValue()
+                            : System.currentTimeMillis() + Math.max(delayMs, 1000);
+                    AlarmScheduler.schedule(this, id, drugName, payload, at,
+                            endAt != null ? endAt.longValue() : 0);
                     result.success(null);
                     break;
                 }
                 case "cancelAlarm": {
                     int id = call.argument("id");
-                    cancelNativeAlarm(id);
+                    AlarmScheduler.cancel(this, id);
                     result.success(null);
+                    break;
+                }
+                case "listAlarms": {
+                    result.success(AlarmScheduler.list(this));
                     break;
                 }
                 case "startAlarm": {
@@ -119,54 +126,6 @@ public class MainActivity extends FlutterActivity {
             runOnUiThread(() -> methodChannel.invokeMethod("onAlarmTriggered", data));
         } else {
             pendingAlarmData = data;
-        }
-    }
-
-    private void scheduleNativeAlarm(int id, String drugName, String payload, long delayMs) {
-        AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
-        if (am == null) return;
-
-        if (delayMs < 1000) delayMs = 1000;
-        long triggerAt = System.currentTimeMillis() + delayMs;
-
-        Intent fireIntent = new Intent(this, AlarmReceiver.class);
-        fireIntent.setAction(AlarmReceiver.ACTION_ALARM_FIRE);
-        fireIntent.putExtra("id", id);
-        fireIntent.putExtra("drug_name", drugName);
-        fireIntent.putExtra("payload", payload);
-        fireIntent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
-
-        int piFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
-                ? PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-                : PendingIntent.FLAG_UPDATE_CURRENT;
-
-        PendingIntent firePi = PendingIntent.getBroadcast(this, id, fireIntent, piFlags);
-
-        Intent showIntent = new Intent(this, MainActivity.class);
-        showIntent.setAction(Intent.ACTION_MAIN);
-        showIntent.addCategory(Intent.CATEGORY_LAUNCHER);
-        showIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        PendingIntent showPi = PendingIntent.getActivity(this, id, showIntent, piFlags);
-
-        AlarmManager.AlarmClockInfo clockInfo = new AlarmManager.AlarmClockInfo(triggerAt, showPi);
-        am.setAlarmClock(clockInfo, firePi);
-        Log.i(TAG, "Scheduled native setAlarmClock id=" + id + " in " + (delayMs / 1000) + "s for " + drugName);
-    }
-
-    private void cancelNativeAlarm(int id) {
-        AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
-        if (am == null) return;
-
-        Intent fireIntent = new Intent(this, AlarmReceiver.class);
-        fireIntent.setAction(AlarmReceiver.ACTION_ALARM_FIRE);
-        int piFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
-                ? PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE
-                : PendingIntent.FLAG_NO_CREATE;
-        PendingIntent firePi = PendingIntent.getBroadcast(this, id, fireIntent, piFlags);
-        if (firePi != null) {
-            am.cancel(firePi);
-            firePi.cancel();
-            Log.i(TAG, "Canceled native alarm id=" + id);
         }
     }
 }

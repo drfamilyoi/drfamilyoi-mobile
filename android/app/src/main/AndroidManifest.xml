@@ -102,6 +102,17 @@
             </intent-filter>
         </receiver>
 
+        <!-- BootReceiver: setAlarmClock() mất khi khởi động lại / cập nhật app — hẹn lại liều hằng ngày -->
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
+
         <!-- AlarmService: Foreground service for persistent offline alarm playback -->
         <service
             android:name=".AlarmService"

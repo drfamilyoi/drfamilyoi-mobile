@@ -149,36 +149,38 @@ class _S49State extends State<S49> {
   }
 
   Future<void> _load() async {
+    if (!_loading) setState(() => _loading = true);
     try {
-      final data = await MedicationTasks.fetchDoseLog();
+      final data = await MedicationTasks.fetchDoseLog(days: const [7, 30, null][range]);
       if (mounted) setState(() { _log = data; _loading = false; });
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
   }
 
-  // 0 đúng giờ, 1 trễ, 2 bỏ liều
-  int _stateOf(Map<String, dynamic> d) {
-    final status = d['status'] as String? ?? '';
-    if (status == 'missed') return 2;
-    if (status == 'late') return 1;
-    return 0;
-  }
+  static DoseOutcome _outcomeOf(Map<String, dynamic> d) =>
+      d['outcome'] as DoseOutcome? ?? DoseOutcome.upcoming;
 
   @override
   Widget build(BuildContext context) {
-    final onTime = _log.where((d) => _stateOf(d) == 0).length;
-    final late = _log.where((d) => _stateOf(d) == 1).length;
-    final missed = _log.where((d) => _stateOf(d) == 2).length;
-    final total = _log.length;
-    final adherence = total > 0 ? ((onTime / total) * 100).round() : 0;
+    int count(DoseOutcome o) => _log.where((d) => _outcomeOf(d) == o).length;
+    final onTime = count(DoseOutcome.onTime);
+    final late = count(DoseOutcome.late);
+    // Bỏ qua (SKIPPED) cũng là một liều không uống.
+    final missed = count(DoseOutcome.missed) + count(DoseOutcome.skipped);
+    // Liều chưa tới hạn không tính: sáng nay chưa tới cữ tối thì tỉ lệ không được tụt.
+    final total = onTime + late + missed;
+    // Tuân thủ = đã uống (đúng giờ hoặc trễ) / số liều đã tới hạn.
+    final adherence = total > 0 ? (((onTime + late) / total) * 100).round() : 0;
 
     Widget entry(Map<String, dynamic> d) {
-      final state = _stateOf(d);
-      final (label, color) = switch (state) {
-        0 => ('Đúng giờ', T.green),
-        1 => ('Trễ', T.n700),
-        _ => ('Bỏ liều', T.red),
+      final outcome = _outcomeOf(d);
+      final (label, bg, fg) = switch (outcome) {
+        DoseOutcome.onTime => ('Đúng giờ', T.greenTint, T.green),
+        DoseOutcome.late => ('Trễ', T.n200, T.n700),
+        DoseOutcome.missed => ('Bỏ liều', T.redTint, T.red),
+        DoseOutcome.skipped => ('Bỏ qua', T.redTint, T.red),
+        DoseOutcome.upcoming => ('Chưa tới giờ', T.n200, T.n600),
       };
       final drugName = (d['medications'] as Map?)?['name'] ?? '';
       final scheduledAt = d['scheduled_at'] as String? ?? '';
@@ -198,9 +200,7 @@ class _S49State extends State<S49> {
             ]),
           ),
           const SizedBox(width: 8),
-          Tag(label,
-              bg: state == 2 ? T.redTint : (state == 0 ? T.greenTint : T.n200),
-              fg: color),
+          Tag(label, bg: bg, fg: fg),
         ]),
       );
     }
@@ -215,7 +215,11 @@ class _S49State extends State<S49> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Segmented(const ['7 ngày', '30 ngày', 'Tất cả'], selected: range, onTap: (i) => setState(() => range = i)),
+          Segmented(const ['7 ngày', '30 ngày', 'Tất cả'], selected: range, onTap: (i) {
+            if (i == range) return;
+            setState(() => range = i);
+            _load();
+          }),
           const SectionLabel('TỔNG QUAN'),
           const InkRule(bottom: 12),
           Row(children: [
@@ -226,7 +230,7 @@ class _S49State extends State<S49> {
           const SizedBox(height: 14),
           Stack(children: [
             Container(height: 4, color: T.n300),
-            FractionallySizedBox(widthFactor: total > 0 ? onTime / total : 0, child: Container(height: 4, color: T.green)),
+            FractionallySizedBox(widthFactor: total > 0 ? (onTime + late) / total : 0, child: Container(height: 4, color: T.green)),
           ]),
           const SectionLabel('LỊCH SỬ LIỀU'),
           const InkRule(bottom: 4),

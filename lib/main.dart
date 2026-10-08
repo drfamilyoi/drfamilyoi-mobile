@@ -51,6 +51,9 @@ Future<void> main() async {
     listenForSignOut();
     debugPrint('Supabase: $supabaseUrl');
     if (firebaseReady && auth.isSignedIn) await registerPushToken();
+    // Chuông thuốc trên máy theo kịp lịch trên Supabase (sửa ở máy khác, thuốc đã xoá,
+    // chuông hẹn trước bản lặp hằng ngày).
+    if (auth.isSignedIn) MedicationTasks.resyncAlarms().ignore();
   } else {
     debugPrint(
       'Supabase: NOT configured — mockup mode. '

@@ -1,0 +1,252 @@
+import 'package:drfamilyoi_mobile_pharmacist/features/rx/medication_tasks.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_today.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+String _date(DateTime d) =>
+    '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+String _hm(DateTime d) =>
+    '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+
+/// Cữ cách bây giờ [offset] (âm = đã qua). Giữ trong cùng ngày để test không lệch lúc nửa đêm.
+TodayDose _dose(String name, Duration offset, {String? status, String? takenAt}) {
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  var slot = now.add(offset);
+  if (slot.isBefore(today)) slot = today;
+  if (!slot.isBefore(today.add(const Duration(days: 1)))) slot = today.add(const Duration(hours: 23, minutes: 59));
+  return TodayDose(
+    scheduleId: '22222222-2222-2222-2222-22222222222${name.length % 10}',
+    date: _date(today),
+    time: _hm(slot),
+    name: name,
+    dosage: '2 viên (Viên nén)',
+    instructions: 'Bữa ăn: Sau ăn',
+    status: status,
+    takenAt: takenAt,
+  );
+}
+
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  group('TodayDose', () {
+    test('meta và số viên đọc từ dosage/instructions', () {
+      final d = _dose('Metformin', Duration.zero);
+      expect(d.meta, '2 viên · Sau ăn');
+      expect(d.quantity, 2);
+    });
+
+    test('đánh dấu được khi đã tới giờ hoặc còn dưới 60 phút, không khi đã xong', () {
+      final now = DateTime.now();
+      final soon = _dose('A', const Duration(minutes: 30));
+      final past = _dose('B', const Duration(minutes: -90));
+      final taken = _dose('C', const Duration(minutes: -90), status: 'TAKEN');
+      final skipped = _dose('D', const Duration(minutes: -90), status: 'SKIPPED');
+      if (soon.time != '23:59') expect(soon.canMarkAt(now), isTrue);
+      expect(past.canMarkAt(now), isTrue);
+      expect(taken.canMarkAt(now), isFalse);
+      expect(skipped.canMarkAt(now), isFalse);
+    });
+  });
+
+  group('S14 timeline', () {
+    testWidgets('hiện liều thật: đã uống, tới giờ, chưa đến', (tester) async {
+      final now = DateTime.now();
+      if (now.hour < 3 || now.hour >= 20) return; // cần chỗ trong ngày cho cả ba cữ
+      await tester.pumpWidget(MaterialApp(
+        home: S14(loadDoses: () async => [
+          _dose('Amlodipine', const Duration(hours: -2), status: 'TAKEN', takenAt: DateTime.now().toUtc().toIso8601String()),
+          _dose('Insulin', const Duration(minutes: -5)),
+          _dose('Atorvastatin', const Duration(hours: 3)),
+        ]),
+      ));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('Amlodipine'), findsOneWidget);
+      expect(find.text('Insulin'), findsOneWidget);
+      expect(find.text('Atorvastatin'), findsOneWidget);
+      expect(find.text('Chưa đến'), findsOneWidget);
+      expect(find.text('1/3 LIỀU'), findsOneWidget);
+      // Không còn dữ liệu mẫu cũ.
+      expect(find.text('Metformin 500mg'), findsNothing);
+      expect(find.text('Chào bà Lan'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('quá giờ 30 phút mà chưa uống → đỏ, vẫn bấm được', (tester) async {
+      if (DateTime.now().hour < 2) return;
+      await tester.pumpWidget(MaterialApp(
+        home: S14(loadDoses: () async => [_dose('Insulin', const Duration(minutes: -90))]),
+      ));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('2 viên · Sau ăn · quá giờ'), findsOneWidget);
+      expect(find.text('0% tuân thủ'), findsOneWidget);
+    });
+
+    testWidgets('không có liều nào hôm nay', (tester) async {
+      await tester.pumpWidget(MaterialApp(home: S14(loadDoses: () async => [])));
+      await tester.pump();
+      await tester.pump();
+      expect(find.textContaining('Hôm nay không có liều nào'), findsOneWidget);
+    });
+
+    testWidgets('lỗi tải thì có nút thử lại', (tester) async {
+      var calls = 0;
+      await tester.pumpWidget(MaterialApp(
+        home: S14(loadDoses: () async {
+          calls++;
+          if (calls == 1) throw Exception('offline');
+          return [];
+        }),
+      ));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Chưa tải được lịch hôm nay.'), findsOneWidget);
+      await tester.tap(find.text('Thử lại').first); // thẻ mẹo cũng có nút thử lại
+      await tester.pump();
+      await tester.pump();
+      expect(calls, 2);
+      expect(find.textContaining('Hôm nay không có liều nào'), findsOneWidget);
+    });
+  });
+
+  group('S15', () {
+    testWidgets('ghi liều đúng cữ rồi báo đã lưu', (tester) async {
+      TodayDose? recorded;
+      final dose = _dose('Insulin', Duration.zero);
+      await tester.pumpWidget(MaterialApp(
+        home: S15(doses: [dose], recordTaken: (d) async {
+          recorded = d;
+          return true;
+        }),
+      ));
+      expect(find.text('Đang lưu…'), findsOneWidget);
+      await tester.pump();
+      expect(recorded?.scheduleId, dose.scheduleId);
+      expect(find.text('Đã lưu'), findsOneWidget);
+      expect(find.text(dose.time), findsOneWidget);
+      expect(find.text('Đã ghi nhận liều Insulin'), findsOneWidget);
+    });
+
+    testWidgets('offline thì nói rõ là sẽ tự đồng bộ', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        home: S15(doses: [_dose('Insulin', Duration.zero)], recordTaken: (_) async => false),
+      ));
+      await tester.pump();
+      expect(find.text('Đã lưu offline · tự động sync'), findsOneWidget);
+    });
+
+    testWidgets('bỏ qua liều gọi recordSkipped', (tester) async {
+      TodayDose? skipped;
+      final dose = _dose('Insulin', Duration.zero);
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => S15(
+                doses: [dose],
+                recordTaken: (_) async => true,
+                recordSkipped: (d) async => skipped = d,
+              ),
+            )),
+            child: const Text('open'),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bỏ qua liều này'));
+      await tester.pumpAndSettle();
+      expect(skipped?.scheduleId, dose.scheduleId);
+      expect(find.byType(S15), findsNothing);
+    });
+  });
+
+  group('Nhóm cùng giờ & hoàn tác', () {
+    testWidgets('hai thuốc cùng giờ còn chờ → đầu nhóm "Uống cả 2", giờ in một lần', (tester) async {
+      if (DateTime.now().hour < 1) return;
+      final a = _dose('Insulin', const Duration(minutes: -5));
+      final b = _dose('Metformin', const Duration(minutes: -5));
+      await tester.pumpWidget(MaterialApp(home: S14(loadDoses: () async => [a, b])));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Uống cả 2'), findsOneWidget);
+      expect(find.text('${a.time} · 2 THUỐC CHƯA UỐNG'), findsOneWidget);
+      expect(find.text(a.time), findsOneWidget);
+    });
+
+    testWidgets('chỉ một thuốc còn chờ trong nhóm → không có nút gộp', (tester) async {
+      if (DateTime.now().hour < 1) return;
+      await tester.pumpWidget(MaterialApp(
+        home: S14(loadDoses: () async => [
+          _dose('Insulin', const Duration(minutes: -5)),
+          _dose('Metformin', const Duration(minutes: -5), status: 'TAKEN', takenAt: DateTime.now().toUtc().toIso8601String()),
+        ]),
+      ));
+      await tester.pump();
+      await tester.pump();
+      expect(find.textContaining('Uống cả'), findsNothing);
+    });
+
+    testWidgets('S15 nhiều liều: ghi từng liều, không cho bỏ qua cả nhóm', (tester) async {
+      final recorded = <String>[];
+      final doses = [_dose('Insulin', Duration.zero), _dose('Metformin', Duration.zero)];
+      await tester.pumpWidget(MaterialApp(
+        home: S15(doses: doses, recordTaken: (d) async {
+          recorded.add(d.name);
+          return true;
+        }),
+      ));
+      await tester.pump();
+      expect(recorded, ['Insulin', 'Metformin']);
+      expect(find.text('Đã ghi nhận 2 liều'), findsOneWidget);
+      expect(find.text('Ghi nhầm? Hoàn tác'), findsOneWidget);
+      expect(find.text('Bỏ qua liều này'), findsNothing);
+    });
+
+    testWidgets('Hoàn tác trả mọi liều vừa ghi về chưa uống rồi đóng', (tester) async {
+      final undone = <String>[];
+      final doses = [_dose('Insulin', Duration.zero), _dose('Metformin', Duration.zero)];
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => S15(
+                doses: doses,
+                recordTaken: (_) async => true,
+                undoTaken: (d) async => undone.add(d.name),
+              ),
+            )),
+            child: const Text('open'),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ghi nhầm? Hoàn tác'));
+      await tester.pumpAndSettle();
+      expect(undone, ['Insulin', 'Metformin']);
+      expect(find.byType(S15), findsNothing);
+    });
+
+    testWidgets('Hoàn tác lỗi mạng thì ở lại sheet', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        home: S15(
+          doses: [_dose('Insulin', Duration.zero)],
+          recordTaken: (_) async => true,
+          undoTaken: (_) async => throw Exception('offline'),
+        ),
+      ));
+      await tester.pump();
+      await tester.tap(find.text('Ghi nhầm? Hoàn tác'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(S15), findsOneWidget);
+      expect(find.text('Ghi nhầm? Hoàn tác'), findsOneWidget);
+    });
+  });
+}
