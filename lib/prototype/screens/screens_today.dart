@@ -1,12 +1,67 @@
 // Group D — Hôm nay & Theo dõi (screens 14–17).
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../data/models/daily_tips_model.dart';
+import '../../features/auth/auth_service.dart' as auth;
 import '../../features/rx/medication_tasks.dart';
+import '../../screens/daily_tips/daily_tip_card.dart';
+import '../../screens/daily_tips/daily_tip_detail_screen.dart';
+import '../../screens/daily_tips/daily_tip_repository.dart';
+import '../../screens/daily_tips/daily_tip_service.dart';
 import '../design.dart';
 
 // 14 · Trang chủ · Timeline (Today). App home. Tab: Hôm nay.
-class S14 extends StatelessWidget {
-  const S14({super.key});
+class S14 extends StatefulWidget {
+  const S14({super.key, this.dailyTipController});
+
+  final DailyTipController? dailyTipController;
+
+  @override
+  State<S14> createState() => _S14State();
+}
+
+class _S14State extends State<S14> with WidgetsBindingObserver {
+  late final DailyTipController _dailyTipController;
+  late final bool _ownsDailyTipController;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _ownsDailyTipController = widget.dailyTipController == null;
+    _dailyTipController = widget.dailyTipController ?? _createDailyTipController();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _dailyTipController.load();
+    });
+  }
+
+  DailyTipController _createDailyTipController() {
+    final DailyTipRepository repository = auth.supabaseReady
+        ? SupabaseDailyTipRepository(Supabase.instance.client)
+        : const _UnavailableDailyTipRepository();
+    return DailyTipController(
+      DailyTipService(
+        repository: repository,
+        cache: SharedPreferencesDailyTipCache(),
+      ),
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _dailyTipController.onAppResumed();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    if (_ownsDailyTipController) _dailyTipController.dispose();
+    super.dispose();
+  }
 
   Widget _dose(BuildContext context, String time, String name, String meta, {int state = 0}) {
     // state: 0 taken, 1 due (highlight), 2 upcoming
@@ -113,22 +168,20 @@ class S14 extends StatelessWidget {
             onTap: () => go(context, 's40'),
           ),
           const SizedBox(height: 16),
-          GestureDetector(
-            onTap: () => go(context, 's17'),
-            child: Row(children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    microLabel('MẸO HÔM NAY · UC-42', color: T.green),
-                    const SizedBox(height: 6),
-                    Text('Uống Metformin cùng bữa ăn để giảm khó chịu dạ dày',
-                        style: serif(17, weight: FontWeight.w600, height: 1.2)),
-                  ],
+          DailyTipCard(
+            controller: _dailyTipController,
+            onOpen: () {
+              final tip = _dailyTipController.tip;
+              if (tip == null) return;
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => DailyTipDetailScreen(
+                    tip: tip,
+                    displayDate: _dailyTipController.displayDate,
+                  ),
                 ),
-              ),
-              PhosphorIcon(PhosphorIconsDuotone.arrowRight, size: 18, color: T.green),
-            ]),
+              );
+            },
           ),
         ],
       ),
@@ -305,47 +358,11 @@ class S16 extends StatelessWidget {
   }
 }
 
-// 17 · Mẹo hôm nay (Daily tip).
-class S17 extends StatelessWidget {
-  const S17({super.key});
+class _UnavailableDailyTipRepository implements DailyTipRepository {
+  const _UnavailableDailyTipRepository();
+
   @override
-  Widget build(BuildContext context) {
-    return Screen(
-      masthead: Masthead(kicker: 'MẸO HÔM NAY · UC-42', title: 'Mẹo hôm nay', back: true, onBack: () => go(context, 's14')),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(children: [
-            Text('04.08.2026', style: serif(11.5, color: T.n600)),
-            const SizedBox(width: 10),
-            microLabel('· ĐÁI THÁO ĐƯỜNG', color: T.green, size: 10),
-          ]),
-          const SizedBox(height: 12),
-          Text('Uống Metformin cùng bữa ăn để giảm khó chịu dạ dày',
-              style: serif(29, weight: FontWeight.w600, height: 1.06, spacing: -0.4)),
-          const SizedBox(height: 16),
-          Container(
-            height: 150,
-            decoration: const BoxDecoration(color: T.surface),
-            child: Center(child: PhosphorIcon(PhosphorIconsDuotone.images, size: 40, color: T.n400)),
-          ),
-          const SizedBox(height: 16),
-          Text('Metformin là thuốc nền cho đái tháo đường type 2. Tác dụng phụ thường gặp nhất là rối loạn tiêu hóa, và phần lớn có thể tránh được bằng cách uống thuốc ngay sau bữa ăn.',
-              style: serif(14.5, color: T.n900, height: 1.6)),
-          const SizedBox(height: 12),
-          RichText(
-            text: TextSpan(style: serif(14.5, color: T.n900, height: 1.6), children: [
-              const TextSpan(text: 'Nếu vẫn thấy khó chịu, '),
-              TextSpan(text: 'đừng tự ý ngưng thuốc', style: serif(14.5, color: T.n900, height: 1.6, italic: true, weight: FontWeight.w600)),
-              const TextSpan(text: ' — hãy hỏi dược sĩ về dạng phóng thích chậm.'),
-            ]),
-          ),
-          const InkRule(top: 20, bottom: 10),
-          Text('Nguồn: Dược thư Quốc gia · Nội dung tham khảo, không thay tư vấn y tế.', style: serif(11, color: T.n600, height: 1.45)),
-          const SizedBox(height: 20),
-          PrimaryButton('Hỏi trợ lý AI về thuốc này', onTap: () => go(context, 's28')),
-        ],
-      ),
-    );
+  Future<List<DailyTipsModel>> fetchActiveTips() {
+    throw StateError('Supabase is not configured.');
   }
 }

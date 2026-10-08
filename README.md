@@ -43,3 +43,4 @@ Run manually in the Supabase SQL editor, in numerical order. Record the status h
 | 029 `expand_vital_reading_ranges` | Superseded by 030; not required separately once 030 is applied |
 | 030 `vital_reading_bp_details` | Pending - adds BP heart rate/medication status and supersedes the 029 range constraint |
 | 031 `vital_reading_insulin_units` | Pending - adds optional insulin units to glucose readings; run after 030 |
+| 057 `daily_health_tips` | Applied manually 06/10/2026 - active-tip reads, Admin CRUD, 30 starter tips and the `daily-tip-images` bucket |
