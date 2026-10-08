@@ -78,6 +78,21 @@ const unitsByForm = <String, List<String>>{
   'Thuốc bôi / nhỏ giọt': ['giọt', 'lần'],
 };
 
+/// Dạng thuốc của S19 suy từ `commercial_drugs.dang_bao_che` ("Viên nén bao phim",
+/// "Dung dịch tiêm", "Kem bôi da"…). Không nhận ra (null, "--", nguyên liệu) thì null:
+/// S19 giữ dạng người dùng đang chọn.
+String? formFromDosageForm(String? dangBaoChe) {
+  final d = (dangBaoChe ?? '').toLowerCase().trim();
+  if (d.isEmpty || d == '--') return null;
+  if (d.contains('tiêm')) return 'Thuốc tiêm';
+  if (RegExp(r'nhỏ|kem|gel|mỡ|bôi|dùng ngoài|xịt|đặt|dán').hasMatch(d)) return 'Thuốc bôi / nhỏ giọt';
+  if (d.startsWith('bột') || d.startsWith('thuốc bột') || d.contains('cốm')) return 'Gói bột';
+  if (RegExp(r'siro|sirô|dung dịch|hỗn dịch|nhũ dịch|cao lỏng').hasMatch(d)) return 'Siro / Dung dịch';
+  if (d.contains('nang')) return 'Viên nang';
+  if (d.contains('viên')) return 'Viên nén';
+  return null;
+}
+
 /// Liều lưu trong `medication_plans.dosage`: "1,5 viên (Viên nén)", "10 UI (Thuốc tiêm)".
 /// Bản cũ chỉ có "2 viên (…)"; trợ lý AI gửi "1 viên" không kèm dạng.
 class Dosage {
@@ -912,6 +927,7 @@ class MedicationTasks {
       return {
         'id': r['id'],
         'name': r['custom_medicine_name'] ?? 'Thuốc',
+        'commercial_drug_id': r['commercial_drug_id'],
         'dosage_per_time': dosage.perTime,
         'amount': dosage.amount,
         'unit': dosage.unit,
@@ -990,6 +1006,7 @@ class MedicationTasks {
     num? stockQuantity,
     DateTime? startDate,
     bool longTerm = false,
+    String? commercialDrugId,
   }) async {
     final user = _db.auth.currentUser;
     final now = DateTime.now();
@@ -1004,6 +1021,8 @@ class MedicationTasks {
     final row = await _db.from('medication_plans').insert({
       'patient_id': user?.id,
       'custom_medicine_name': name,
+      // Chọn từ dược thư ở S19: gắn biệt dược thật, không chỉ chuỗi tên gõ tay.
+      'commercial_drug_id': commercialDrugId,
       'dosage': '$dosagePerTime ($form)',
       'instructions': 'Bữa ăn: $mealTiming',
       'frequency_type': 'daily',
@@ -1064,12 +1083,14 @@ class MedicationTasks {
     required num stockQuantity,
     required DateTime startDate,
     bool longTerm = false,
+    String? commercialDrugId,
   }) async {
     // Sửa không còn đặt lại tồn kho và ngày kết thúc tính từ hôm nay: S19 gửi lại số còn
     // lại và ngày bắt đầu đang có, ngày kết thúc tính từ ngày bắt đầu.
     final endDate = endDateFor(startDate, durationDays, longTerm: longTerm);
     await _db.from('medication_plans').update({
       'custom_medicine_name': name,
+      'commercial_drug_id': commercialDrugId,
       'dosage': '$dosagePerTime ($form)',
       'instructions': 'Bữa ăn: $mealTiming',
       'stock_quantity': stockQuantity,
