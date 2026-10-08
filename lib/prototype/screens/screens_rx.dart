@@ -197,12 +197,18 @@ class S19 extends StatefulWidget {
 
 class _S19State extends State<S19> {
   int doses = 2;
-  bool remindBefore = true;
+  // Báo thức sớm là một lần chuông toàn màn hình nữa: mặc định tắt, người dùng tự bật.
+  bool remindBefore = false;
   bool offlineAlarm = true;
   bool _saving = false;
   bool _initialized = false;
   final _nameCtrl = TextEditingController();
   final _doseCtrl = TextEditingController(text: '1');
+  /// Số còn lại, cùng đơn vị với liều. Để trống khi thêm mới = đủ cho cả liệu trình.
+  final _stockCtrl = TextEditingController();
+  String _unit = 'viên';
+  bool _longTerm = false;
+  DateTime _startDate = DateUtils.dateOnly(DateTime.now());
   String _selectedForm = 'Viên nén';
   String _selectedMeal = 'Sau ăn';
   int _selectedDuration = 30;
@@ -211,6 +217,23 @@ class _S19State extends State<S19> {
   static const _formOptions = ['Viên nén', 'Viên nang', 'Gói bột', 'Siro / Dung dịch', 'Thuốc tiêm', 'Thuốc bôi / nhỏ giọt'];
   static const _mealOptions = ['Sau ăn', 'Trước ăn', 'Trong khi ăn', 'Trước khi ngủ', 'Không phụ thuộc bữa ăn'];
   static const _durationPresets = [5, 7, 14, 30, 60, 90];
+  /// Giá trị dropdown của "Dài hạn".
+  static const _longTermValue = -1;
+  /// Chặn gõ nhầm (100 thay vì 1,0), không phải giới hạn y khoa.
+  static const _maxPerDose = {'viên': 10, 'gói': 5, 'ml': 100, 'UI': 300, 'giọt': 50, 'lần': 10};
+
+  List<String> get _units => unitsByForm[_selectedForm] ?? const ['viên'];
+
+  num get _amount => parseQty(_doseCtrl.text) ?? 0;
+
+  /// Số còn lại gợi ý: đủ cả liệu trình (dài hạn: 30 ngày).
+  num get _suggestedStock => _amount * doses * (_longTerm ? 30 : _selectedDuration);
+
+  static String _fmtDate(DateTime d) {
+    final today = DateUtils.dateOnly(DateTime.now());
+    if (DateUtils.isSameDay(d, today)) return 'Hôm nay';
+    return '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+  }
   static const int _minDosesPerDay = 1;
   static const int _maxDosesPerDay = 6;
 
@@ -237,8 +260,18 @@ class _S19State extends State<S19> {
       if (arg is Map<String, dynamic>) {
         _nameCtrl.text = arg['name']?.toString() ?? '';
         _selectedForm = arg['form']?.toString() ?? 'Viên nén';
-        final dPerTime = arg['dosage_per_time']?.toString() ?? '1';
-        _doseCtrl.text = RegExp(r'\d+').firstMatch(dPerTime)?.group(0) ?? '1';
+        if (!unitsByForm.containsKey(_selectedForm)) _selectedForm = 'Viên nén';
+        // dosage_per_time thắng 'amount': S30 trộn liều mới của trợ lý lên plan cũ.
+        final dose = Dosage.parse('${arg['dosage_per_time'] ?? '1'} ($_selectedForm)');
+        _doseCtrl.text = fmtQty(dose.amount);
+        _unit = _units.contains(dose.unit) ? dose.unit : _units.first;
+        _longTerm = arg['long_term'] == true;
+        final start = arg['start_date'];
+        if (start is DateTime) _startDate = DateUtils.dateOnly(start);
+        if (start is String) _startDate = DateUtils.dateOnly(DateTime.tryParse(start) ?? _startDate);
+        final stock = arg['stock_quantity'];
+        if (arg['id'] != null && stock is num) _stockCtrl.text = fmtQty(stock);
+        remindBefore = arg['remind_before'] as bool? ?? false;
         final parsedDoses = int.tryParse(arg['doses_per_day']?.toString() ?? '2') ?? 2;
         doses = parsedDoses.clamp(_minDosesPerDay, _maxDosesPerDay);
         _selectedDuration = arg['duration_days'] is int ? arg['duration_days'] : int.tryParse(arg['duration_days']?.toString() ?? '30') ?? 30;
@@ -262,6 +295,7 @@ class _S19State extends State<S19> {
   void dispose() {
     _nameCtrl.dispose();
     _doseCtrl.dispose();
+    _stockCtrl.dispose();
     super.dispose();
   }
 
@@ -271,9 +305,16 @@ class _S19State extends State<S19> {
       toast('Vui lòng nhập tên thuốc');
       return;
     }
-    final count = int.tryParse(_doseCtrl.text.trim()) ?? 1;
-    if (count <= 0 || count > 20) {
-      toast('Liều mỗi lần không hợp lệ (1 - 20)');
+    final amount = parseQty(_doseCtrl.text);
+    final maxPerDose = _maxPerDose[_unit] ?? 20;
+    if (amount == null || amount <= 0 || amount > maxPerDose) {
+      toast('Liều mỗi lần không hợp lệ (lớn hơn 0, tối đa $maxPerDose $_unit)');
+      return;
+    }
+    final stockText = _stockCtrl.text.trim();
+    final stock = stockText.isEmpty ? _suggestedStock : parseQty(stockText);
+    if (stock == null || stock < 0) {
+      toast('Số còn lại không hợp lệ');
       return;
     }
     if (_alarmTimes.isEmpty) {
@@ -291,7 +332,7 @@ class _S19State extends State<S19> {
       // S30 mở S19 với lịch trợ lý soạn sẵn: có map nhưng chưa có id = vẫn là thêm mới.
       final edit = arg is Map<String, dynamic> && arg['id'] != null;
       final id = edit ? arg['id'] : null;
-      final dosageText = '$count viên';
+      final dosageText = Dosage(amount, _unit, _selectedForm).perTime;
       // DFOI-42 / DFOI-60: dị ứng, bệnh nền, tương tác trước khi lưu; có xung đột thì S23 hỏi.
       final check = await checkBeforeSaving(context, name);
       if (check == null || !mounted) return;
@@ -308,6 +349,9 @@ class _S19State extends State<S19> {
           mealTiming: _selectedMeal,
           remindBefore: remindBefore,
           offlineAlarm: offlineAlarm,
+          stockQuantity: stock,
+          startDate: _startDate,
+          longTerm: _longTerm,
         );
       } else {
         await MedicationTasks.saveMedication(
@@ -320,6 +364,9 @@ class _S19State extends State<S19> {
           mealTiming: _selectedMeal,
           remindBefore: remindBefore,
           offlineAlarm: offlineAlarm,
+          stockQuantity: stock,
+          startDate: _startDate,
+          longTerm: _longTerm,
         );
       }
       if (mounted) {
@@ -341,8 +388,6 @@ class _S19State extends State<S19> {
   Widget build(BuildContext context) {
     final route = ModalRoute.of(context)?.settings.arguments;
     final edit = route is Map<String, dynamic> && route['id'] != null;
-    final parsedCount = int.tryParse(_doseCtrl.text.trim()) ?? 1;
-    final isDangerousDose = parsedCount > 5;
 
     Widget stepBtn(dynamic i, bool filled, VoidCallback onTap) => GestureDetector(
           onTap: onTap,
@@ -380,29 +425,44 @@ class _S19State extends State<S19> {
                   isExpanded: true,
                   underline: Container(height: 1, color: T.n400),
                   items: _formOptions.map((f) => DropdownMenuItem(value: f, child: Text(f, style: serif(14.5)))).toList(),
-                  onChanged: (v) => setState(() => _selectedForm = v!),
+                  onChanged: (v) => setState(() {
+                    _selectedForm = v!;
+                    if (!_units.contains(_unit)) _unit = _units.first;
+                  }),
                 ),
               ]),
             ),
             const SizedBox(width: 16),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('LIỀU MỖI LẦN (VIÊN)', style: serif(11, weight: FontWeight.w600, color: T.n600)),
-                TextFormField(
-                  controller: _doseCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(border: UnderlineInputBorder()),
-                  onChanged: (_) => setState(() {}),
-                ),
+                Text('LIỀU MỖI LẦN', style: serif(11, weight: FontWeight.w600, color: T.n600)),
+                Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: _doseCtrl,
+                      // Nửa viên, 2,5 ml: cho nhập số thập phân (dấu phẩy hay dấu chấm đều được).
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(border: UnderlineInputBorder()),
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  if (_units.length > 1)
+                    DropdownButton<String>(
+                      value: _unit,
+                      underline: Container(height: 1, color: T.n400),
+                      items: _units.map((u) => DropdownMenuItem(value: u, child: Text(u, style: serif(14.5)))).toList(),
+                      onChanged: (v) => setState(() => _unit = v!),
+                    )
+                  else
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(_unit, style: serif(14.5, color: T.n700)),
+                    ),
+                ]),
               ]),
             ),
           ]),
-          if (isDangerousDose)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text('⚠️ Cảnh báo an toàn y tế: Liều lượng trên 5 viên/lần là bất thường.',
-                  style: serif(12, color: T.red, weight: FontWeight.w600)),
-            ),
           const SizedBox(height: 16),
           const SectionLabel('SỐ LẦN / NGÀY'),
           Row(children: [
@@ -511,13 +571,19 @@ class _S19State extends State<S19> {
                 DropdownButton<int>(
                   // Số ngày ngoài danh sách (trợ lý AI soạn 10 ngày) vẫn hiện đúng — trước đây
                   // dropdown hiện 30 trong khi lưu 10.
-                  value: _selectedDuration,
+                  value: _longTerm ? _longTermValue : _selectedDuration,
                   isExpanded: true,
                   underline: Container(height: 1, color: T.n400),
-                  items: ({..._durationPresets, _selectedDuration}.toList()..sort())
-                      .map((d) => DropdownMenuItem(value: d, child: Text('$d ngày', style: serif(14.5))))
-                      .toList(),
-                  onChanged: (v) => setState(() => _selectedDuration = v!),
+                  items: [
+                    for (final d in {..._durationPresets, _selectedDuration}.toList()..sort())
+                      DropdownMenuItem(value: d, child: Text('$d ngày', style: serif(14.5))),
+                    // Huyết áp, tiểu đường: uống tới khi bác sĩ cho ngừng, chuông không tự tắt.
+                    DropdownMenuItem(value: _longTermValue, child: Text('Dài hạn', style: serif(14.5))),
+                  ],
+                  onChanged: (v) => setState(() {
+                    _longTerm = v == _longTermValue;
+                    if (!_longTerm) _selectedDuration = v!;
+                  }),
                 ),
               ]),
             ),
@@ -535,15 +601,75 @@ class _S19State extends State<S19> {
               ]),
             ),
           ]),
+          const SizedBox(height: 16),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('BẮT ĐẦU', style: serif(11, weight: FontWeight.w600, color: T.n600)),
+                GestureDetector(
+                  onTap: () async {
+                    final today = DateUtils.dateOnly(DateTime.now());
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: _startDate,
+                      // Thuốc đã uống từ trước (ghi lại cho đúng) hoặc bắt đầu tuần sau.
+                      firstDate: today.subtract(const Duration(days: 365)),
+                      lastDate: today.add(const Duration(days: 365)),
+                    );
+                    if (picked != null) setState(() => _startDate = DateUtils.dateOnly(picked));
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n400))),
+                    child: Row(children: [
+                      Expanded(child: Text(_fmtDate(_startDate), style: serif(14.5))),
+                      PhosphorIcon(PhosphorIconsDuotone.calendarBlank, size: 18, color: T.n600),
+                    ]),
+                  ),
+                ),
+              ]),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('HIỆN CÓ ($_unit)', style: serif(11, weight: FontWeight.w600, color: T.n600)),
+                TextFormField(
+                  controller: _stockCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    border: const UnderlineInputBorder(),
+                    hintText: fmtQty(_suggestedStock),
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ]),
+            ),
+          ]),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              _stockCtrl.text.trim().isEmpty
+                  ? 'Để trống: tính đủ cho ${_longTerm ? '30 ngày' : 'cả liệu trình'} (${fmtQty(_suggestedStock)} $_unit). Dùng để nhắc mua thêm.'
+                  : 'Dùng để nhắc mua thêm khi sắp hết.',
+              style: serif(11.5, color: T.n600, height: 1.45),
+            ),
+          ),
           const SizedBox(height: 20),
           GestureDetector(
-            onTap: () => setState(() => remindBefore = !remindBefore),
-            child: ToggleRow(title: 'Nhắc trước 5 phút', value: remindBefore),
-          ),
-          GestureDetector(
             onTap: () => setState(() => offlineAlarm = !offlineAlarm),
-            child: ToggleRow(title: 'Báo thức chạy offline', rationale: 'Vẫn kêu khi không có mạng.', value: offlineAlarm),
+            child: ToggleRow(
+              title: 'Chuông báo thức',
+              rationale: offlineAlarm
+                  ? 'Reo to đúng giờ, cả khi không có mạng.'
+                  : 'Đã tắt: không có chuông, chỉ còn thông báo nhắc khi có mạng.',
+              value: offlineAlarm,
+            ),
           ),
+          if (offlineAlarm)
+            GestureDetector(
+              onTap: () => setState(() => remindBefore = !remindBefore),
+              child: ToggleRow(title: 'Báo thức sớm 5 phút', rationale: 'Thêm một lần chuông 5 phút trước mỗi cữ.', value: remindBefore),
+            ),
           // Hai nút thử chuông chỉ cho dev: người dùng không cần, và nút "khoá máy để test" lạc chỗ.
           if (kDebugMode) ...[
           SecondaryButton('Thử chuông báo thức ngay', border: T.green, text: T.green, onTap: () {
@@ -555,7 +681,7 @@ class _S19State extends State<S19> {
             go(context, 's25', {
               'drug_name': testName,
               'time': '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
-              'dose_info': '${_doseCtrl.text} viên · $_selectedMeal',
+              'dose_info': '${_doseCtrl.text} $_unit · $_selectedMeal',
               'plan_id': planId,
               'stock_quantity': stock,
               'test': true,
