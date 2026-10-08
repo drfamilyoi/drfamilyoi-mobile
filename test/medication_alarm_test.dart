@@ -40,4 +40,37 @@ void main() {
       expect(MedicationTasks.doseDate('07:00:00', DateTime(2026, 10, 8, 6, 56)), '2026-10-08');
     });
   });
+
+  group('classifyDose', () {
+    // 07:00 giờ Việt Nam = 00:00 UTC.
+    DoseOutcome taken(String takenAt) => classifyDose(
+        status: 'TAKEN', scheduledDate: '2026-10-08', scheduledTime: '07:00:00', takenAt: takenAt);
+
+    test('uống trong 30 phút → đúng giờ, so theo giờ Việt Nam', () {
+      expect(taken('2026-10-08T00:29:00+00:00'), DoseOutcome.onTime);
+      expect(taken('2026-10-08T07:30:00+07:00'), DoseOutcome.onTime);
+    });
+
+    test('uống sau 30 phút → trễ', () {
+      expect(taken('2026-10-08T00:31:00+00:00'), DoseOutcome.late);
+    });
+
+    test('chữ thường cũ vẫn đọc đúng', () {
+      expect(
+          classifyDose(status: 'taken', scheduledDate: '2026-10-08', scheduledTime: '07:00', takenAt: '2026-10-08T01:00:00Z'),
+          DoseOutcome.late);
+      expect(classifyDose(status: 'missed', scheduledDate: '2026-10-08', scheduledTime: '07:00'), DoseOutcome.missed);
+    });
+
+    test('SKIPPED là bỏ qua', () {
+      expect(classifyDose(status: 'SKIPPED', scheduledDate: '2026-10-08', scheduledTime: '07:00'), DoseOutcome.skipped);
+    });
+
+    test('PENDING: chưa quá 30 phút là chờ, quá rồi là bỏ liều dù job chưa chạy', () {
+      DoseOutcome pendingAt(DateTime now) => classifyDose(
+          status: 'PENDING', scheduledDate: '2026-10-08', scheduledTime: '07:00', now: now);
+      expect(pendingAt(DateTime.utc(2026, 10, 8, 0, 20)), DoseOutcome.upcoming);
+      expect(pendingAt(DateTime.utc(2026, 10, 8, 0, 31)), DoseOutcome.missed);
+    });
+  });
 }

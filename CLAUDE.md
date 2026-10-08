@@ -244,6 +244,7 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 055 | **DFOI-50 *Đã chạy 07/10/2026.** `055_drug_dictionary_packaging.sql` |
 | 056 | **DFOI-50 *Đã chạy 07/10/2026.** `056_drug_dictionary_hide_inactive_registrations.sql` |
 | 057 | **Đã chạy 06/10/2026.** DFOI-58/DFOI-216: policy đọc mẹo đang hoạt động, quyền CRUD chỉ cho Admin, 30 nội dung khởi tạo và bucket public `daily-tip-images`. Ảnh đã được tải lên và gắn với mọi bài. |
+| 058 | **Chưa chạy.** `medication_logs.status` chỉ còn chữ hoa (`PENDING/TAKEN/MISSED/SKIPPED`, trigger nâng chữ hoa + check), lùi 7 tiếng `taken_at` của các dòng `'taken'` do app cũ ghi thiếu múi giờ, `get_member_adherence` so giờ hẹn theo giờ VN (trước đây coi là UTC, trễ tới 7 tiếng vẫn là đúng giờ). Hàm này trước đó chỉ có trên hosted |
 
 Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
 cho chạy lại được, và ghi câu query kiểm tra ở cuối file.

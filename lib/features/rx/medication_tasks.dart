@@ -9,6 +9,54 @@ import 'package:timezone/timezone.dart' as tz;
 import '../../mode_switch.dart' show rootNavigatorKey;
 import '../auth/push_notification_service.dart' show familyInvitePush, openFamilyInvites;
 
+/// Giá trị `medication_logs.status` — chữ hoa, như job 008/039 và các RPC
+/// `mark_medication_taken`, `get_member_adherence` đang ghi và đọc.
+abstract final class DoseStatus {
+  static const pending = 'PENDING';
+  static const taken = 'TAKEN';
+  static const missed = 'MISSED';
+  static const skipped = 'SKIPPED';
+}
+
+/// Một liều trong nhật ký, nhìn từ phía người dùng.
+enum DoseOutcome { onTime, late, missed, skipped, upcoming }
+
+/// Trễ = uống sau giờ hẹn quá 30 phút: cùng ngưỡng `get_member_adherence` dùng và
+/// cùng lúc job 039 báo người nhà.
+const doseLateAfter = Duration(minutes: 30);
+
+/// [scheduledDate] + [scheduledTime] là giờ Việt Nam (cột không có múi giờ),
+/// [takenAt] là timestamptz — so sánh trên cùng một mốc UTC, không theo múi giờ máy.
+DoseOutcome classifyDose({
+  required String? status,
+  required String scheduledDate,
+  required String scheduledTime,
+  String? takenAt,
+  DateTime? now,
+}) {
+  final d = DateTime.tryParse(scheduledDate);
+  final t = scheduledTime.split(':');
+  final due = d == null
+      ? null
+      : DateTime.utc(d.year, d.month, d.day, int.tryParse(t[0]) ?? 0,
+              t.length > 1 ? int.tryParse(t[1]) ?? 0 : 0)
+          .subtract(const Duration(hours: 7));
+  switch (status?.toUpperCase()) {
+    case DoseStatus.taken:
+      final taken = DateTime.tryParse(takenAt ?? '');
+      if (due == null || taken == null) return DoseOutcome.onTime;
+      return taken.toUtc().isAfter(due.add(doseLateAfter)) ? DoseOutcome.late : DoseOutcome.onTime;
+    case DoseStatus.missed:
+      return DoseOutcome.missed;
+    case DoseStatus.skipped:
+      return DoseOutcome.skipped;
+    default:
+      // PENDING quá hạn mà job 039 chưa kịp chuyển MISSED thì vẫn là bỏ liều.
+      final at = (now ?? DateTime.now()).toUtc();
+      return due != null && at.isAfter(due.add(doseLateAfter)) ? DoseOutcome.missed : DoseOutcome.upcoming;
+  }
+}
+
 class MedicationTasks {
   static final _notifications = FlutterLocalNotificationsPlugin();
   static SupabaseClient get _db => Supabase.instance.client;
@@ -479,7 +527,8 @@ class MedicationTasks {
       'qty': doseQuantity > 0 ? doseQuantity : 1,
       'drugName': drugName,
       'action': 'taken',
-      'taken_at': now.toIso8601String(),
+      // Có hậu tố Z: chuỗi không múi giờ bị Postgres (session UTC) đọc là UTC, lệch 7 tiếng.
+      'taken_at': now.toUtc().toIso8601String(),
     };
     try {
       await _recordTaken(entry);
@@ -493,7 +542,8 @@ class MedicationTasks {
 
   /// Ném lỗi khi mạng/DB lỗi (để xếp hàng thử lại); không gắn được vào cữ nào thì bỏ qua.
   static Future<void> _recordTaken(Map<String, dynamic> e) async {
-    final takenAt = DateTime.tryParse(e['taken_at']?.toString() ?? '') ?? DateTime.now();
+    // Giờ máy (Việt Nam) để chọn cữ và ngày; dòng hàng đợi cũ không có múi giờ là giờ máy sẵn.
+    final takenAt = (DateTime.tryParse(e['taken_at']?.toString() ?? '') ?? DateTime.now()).toLocal();
     final planId = e['planId']?.toString() ?? '';
     final doseId = e['doseId']?.toString() ?? '';
     var scheduleId = e['scheduleId']?.toString() ?? '';
@@ -529,20 +579,20 @@ class MedicationTasks {
             .eq('scheduled_date', date)
             .eq('scheduled_time', time)
             .maybeSingle();
-    if (existing?['status']?.toString().toLowerCase() == 'taken') return;
+    if (existing?['status']?.toString().toUpperCase() == DoseStatus.taken) return;
 
-    final takenIso = takenAt.toIso8601String();
+    final takenIso = takenAt.toUtc().toIso8601String();
     if (existing != null) {
       await _db
           .from('medication_logs')
-          .update({'status': 'taken', 'taken_at': takenIso})
+          .update({'status': DoseStatus.taken, 'taken_at': takenIso})
           .eq('id', existing['id']);
     } else if (_isUuid(scheduleId)) {
       await _db.from('medication_logs').upsert({
         'schedule_id': scheduleId,
         'scheduled_date': date,
         'scheduled_time': time,
-        'status': 'taken',
+        'status': DoseStatus.taken,
         'taken_at': takenIso,
       }, onConflict: 'schedule_id,scheduled_date,scheduled_time');
     } else {
@@ -652,19 +702,40 @@ class MedicationTasks {
     }).toList();
   }
 
-  static Future<List<Map<String, dynamic>>> fetchDoseLog({int limit = 50}) async {
-    final rows = await _db
+  /// Nhật ký liều của chính người dùng ([days] ngày gần nhất, null = tất cả).
+  /// Lọc theo patient_id: RLS cho đọc cả liều của người trong nhóm gia đình, trước đây
+  /// lẫn vào nhật ký và tỉ lệ tuân thủ của mình.
+  static Future<List<Map<String, dynamic>>> fetchDoseLog({int? days, int limit = 500}) async {
+    final uid = _db.auth.currentUser?.id;
+    if (uid == null) return [];
+    var q = _db
         .from('medication_logs')
-        .select('*, medication_schedules(medication_plans(custom_medicine_name))')
+        .select('id, status, scheduled_date, scheduled_time, taken_at, '
+            'medication_schedules!inner(medication_plans!inner(patient_id, custom_medicine_name))')
+        .eq('medication_schedules.medication_plans.patient_id', uid);
+    if (days != null) {
+      q = q.gte('scheduled_date', _date(DateTime.now().subtract(Duration(days: days - 1))));
+    }
+    final rows = await q
         .order('scheduled_date', ascending: false)
+        .order('scheduled_time', ascending: false)
         .limit(limit);
     return rows.map((r) {
       final plans =
           (r['medication_schedules'] as Map?)?['medication_plans'] as Map?;
+      final date = r['scheduled_date']?.toString() ?? '';
+      final time = r['scheduled_time']?.toString() ?? '';
       return {
         'id': r['id'],
         'status': r['status'],
-        'scheduled_at': '${r['scheduled_date']} ${r['scheduled_time']}',
+        'outcome': classifyDose(
+          status: r['status']?.toString(),
+          scheduledDate: date,
+          scheduledTime: time,
+          takenAt: r['taken_at']?.toString(),
+        ),
+        'scheduled_at': '$date ${time.length >= 5 ? time.substring(0, 5) : time}',
+        'taken_at': r['taken_at'],
         'medications': {'name': plans?['custom_medicine_name'] ?? 'Thuốc'},
       };
     }).toList();
