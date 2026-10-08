@@ -57,6 +57,72 @@ DoseOutcome classifyDose({
   }
 }
 
+/// Một cữ trong timeline hôm nay (S14), từ RPC `get_daily_medication_timeline`.
+class TodayDose {
+  final String scheduleId;
+  final String date; // yyyy-MM-dd, giờ VN
+  final String time; // HH:mm
+  final String name;
+  final String dosage; // "2 viên (Viên nén)"
+  final String instructions; // "Bữa ăn: Sau ăn"
+  final String? logId;
+  final String? status;
+  final String? takenAt;
+
+  const TodayDose({
+    required this.scheduleId,
+    required this.date,
+    required this.time,
+    required this.name,
+    this.dosage = '',
+    this.instructions = '',
+    this.logId,
+    this.status,
+    this.takenAt,
+  });
+
+  factory TodayDose.fromRow(Map<String, dynamic> r) {
+    final t = r['scheduled_time']?.toString() ?? '';
+    return TodayDose(
+      scheduleId: r['schedule_id'].toString(),
+      date: r['scheduled_date']?.toString() ?? '',
+      time: t.length >= 5 ? t.substring(0, 5) : t,
+      name: r['medicine_name']?.toString() ?? 'Thuốc',
+      dosage: r['dosage']?.toString() ?? '',
+      instructions: r['instructions']?.toString() ?? '',
+      logId: r['log_id']?.toString(),
+      status: r['log_status']?.toString(),
+      takenAt: r['taken_at']?.toString(),
+    );
+  }
+
+  DoseOutcome outcomeAt(DateTime now) => classifyDose(
+      status: status, scheduledDate: date, scheduledTime: time, takenAt: takenAt, now: now);
+
+  bool get isTaken => status?.toUpperCase() == DoseStatus.taken;
+  bool get isSkipped => status?.toUpperCase() == DoseStatus.skipped;
+
+  /// "2 viên (Viên nén)" → 2. Không đọc được thì 1.
+  int get quantity => int.tryParse(RegExp(r'\d+').firstMatch(dosage)?.group(0) ?? '') ?? 1;
+
+  /// "2 viên · Sau ăn"
+  String get meta {
+    final amount = dosage.split('(').first.trim();
+    final meal = instructions.replaceFirst('Bữa ăn: ', '').trim();
+    return [amount, meal].where((e) => e.isNotEmpty).join(' · ');
+  }
+
+  /// Còn đánh dấu được: chưa uống/bỏ qua, và đã tới giờ hoặc còn dưới 60 phút.
+  bool canMarkAt(DateTime now) {
+    if (isTaken || isSkipped) return false;
+    final d = DateTime.tryParse(date);
+    if (d == null) return true;
+    final m = MedicationTasks._minutesOf(time);
+    final slot = DateTime(d.year, d.month, d.day, m ~/ 60, m % 60);
+    return slot.difference(now) <= const Duration(minutes: 60);
+  }
+}
+
 class MedicationTasks {
   static final _notifications = FlutterLocalNotificationsPlugin();
   static SupabaseClient get _db => Supabase.instance.client;
@@ -507,7 +573,7 @@ class MedicationTasks {
   /// [scheduledTime] từ payload của chuông. Thiếu cả hai (chuông hẹn trước bản này) thì
   /// lấy cữ của [planId] gần giờ bấm nhất — trước đây luôn lấy cữ đầu tiên, nên uống cữ tối
   /// thì cữ tối vẫn PENDING và job 039 báo người nhà là bỏ liều.
-  static Future<void> markDoseTaken(
+  static Future<bool> markDoseTaken(
     String doseId,
     String planId,
     String drugName,
@@ -532,11 +598,13 @@ class MedicationTasks {
     };
     try {
       await _recordTaken(entry);
+      return true;
     } catch (_) {
       final prefs = await SharedPreferences.getInstance();
       final actions = prefs.getStringList(_offlineKey) ?? [];
       actions.add(jsonEncode(entry));
       await prefs.setStringList(_offlineKey, actions);
+      return false;
     }
   }
 
@@ -544,9 +612,14 @@ class MedicationTasks {
   static Future<void> _recordTaken(Map<String, dynamic> e) async {
     // Giờ máy (Việt Nam) để chọn cữ và ngày; dòng hàng đợi cũ không có múi giờ là giờ máy sẵn.
     final takenAt = (DateTime.tryParse(e['taken_at']?.toString() ?? '') ?? DateTime.now()).toLocal();
-    final planId = e['planId']?.toString() ?? '';
+    var planId = e['planId']?.toString() ?? '';
     final doseId = e['doseId']?.toString() ?? '';
     var scheduleId = e['scheduleId']?.toString() ?? '';
+    // S14 chỉ biết cữ: tìm thuốc của cữ để còn trừ kho.
+    if (!_isUuid(planId) && _isUuid(scheduleId)) {
+      final row = await _db.from('medication_schedules').select('plan_id').eq('id', scheduleId).maybeSingle();
+      planId = row?['plan_id']?.toString() ?? '';
+    }
     var time = e['scheduledTime']?.toString() ?? '';
     var date = e['scheduledDate']?.toString() ?? '';
     final qty = (e['qty'] as num?)?.toInt() ?? 1;
@@ -645,6 +718,50 @@ class MedicationTasks {
       await prefs.setStringList(_offlineKey, remaining);
     } finally {
       _syncing = false;
+    }
+  }
+
+  /// Timeline hôm nay của chính người dùng (S14). RPC kiểm quyền và chỉ trả thuốc
+  /// đang dùng trong khoảng start_date..end_date.
+  static Future<List<TodayDose>> fetchToday() async {
+    final uid = _db.auth.currentUser?.id;
+    if (uid == null) return [];
+    syncOfflineData().ignore();
+    final rows = await _db.rpc('get_daily_medication_timeline', params: {
+      'p_patient_id': uid,
+      'p_date': _date(DateTime.now()),
+    }) as List;
+    return rows.map((r) => TodayDose.fromRow(Map<String, dynamic>.from(r as Map))).toList();
+  }
+
+  /// Bỏ qua một cữ. Cần mạng (ném lỗi nếu không ghi được). Cữ đã ghi "đã uống" thì
+  /// trả lại số viên đã trừ.
+  static Future<void> markDoseSkipped(TodayDose dose) async {
+    final existing = await _db
+        .from('medication_logs')
+        .select('id, status')
+        .eq('schedule_id', dose.scheduleId)
+        .eq('scheduled_date', dose.date)
+        .eq('scheduled_time', dose.time)
+        .maybeSingle();
+    final wasTaken = existing?['status']?.toString().toUpperCase() == DoseStatus.taken;
+    await _db.from('medication_logs').upsert({
+      'schedule_id': dose.scheduleId,
+      'scheduled_date': dose.date,
+      'scheduled_time': dose.time,
+      'status': DoseStatus.skipped,
+      'taken_at': null,
+    }, onConflict: 'schedule_id,scheduled_date,scheduled_time');
+    if (!wasTaken) return;
+    final sched = await _db
+        .from('medication_schedules')
+        .select('plan_id, medication_plans(stock_quantity)')
+        .eq('id', dose.scheduleId)
+        .maybeSingle();
+    final planId = sched?['plan_id']?.toString();
+    final stock = ((sched?['medication_plans'] as Map?)?['stock_quantity'] as num?)?.toInt();
+    if (planId != null && stock != null) {
+      await updateStockQuantity(planId, stock + dose.quantity);
     }
   }
 

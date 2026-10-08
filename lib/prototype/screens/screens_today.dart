@@ -14,9 +14,12 @@ import '../design.dart';
 
 // 14 · Trang chủ · Timeline (Today). App home. Tab: Hôm nay.
 class S14 extends StatefulWidget {
-  const S14({super.key, this.dailyTipController});
+  const S14({super.key, this.dailyTipController, this.loadDoses});
 
   final DailyTipController? dailyTipController;
+
+  /// Chỉ test truyền vào; app đọc [MedicationTasks.fetchToday].
+  final Future<List<TodayDose>> Function()? loadDoses;
 
   @override
   State<S14> createState() => _S14State();
@@ -25,6 +28,8 @@ class S14 extends StatefulWidget {
 class _S14State extends State<S14> with WidgetsBindingObserver {
   late final DailyTipController _dailyTipController;
   late final bool _ownsDailyTipController;
+  List<TodayDose>? _doses;
+  bool _dosesFailed = false;
 
   @override
   void initState() {
@@ -34,7 +39,24 @@ class _S14State extends State<S14> with WidgetsBindingObserver {
     _dailyTipController = widget.dailyTipController ?? _createDailyTipController();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _dailyTipController.load();
+      if (mounted) _loadDoses();
     });
+  }
+
+  Future<void> _loadDoses() async {
+    final load = widget.loadDoses ??
+        (auth.supabaseReady ? MedicationTasks.fetchToday : () async => <TodayDose>[]);
+    try {
+      final doses = await load();
+      if (mounted) setState(() { _doses = doses; _dosesFailed = false; });
+    } catch (_) {
+      if (mounted) setState(() => _dosesFailed = _doses == null);
+    }
+  }
+
+  Future<void> _markTaken(TodayDose dose) async {
+    await showS15(context, dose);
+    if (mounted) _loadDoses();
   }
 
   DailyTipController _createDailyTipController() {
@@ -53,6 +75,8 @@ class _S14State extends State<S14> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _dailyTipController.onAppResumed();
+      // Chuông S25 ghi liều khi app ở nền; quay lại thì timeline phải theo kịp.
+      _loadDoses();
     }
   }
 
@@ -63,19 +87,23 @@ class _S14State extends State<S14> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  Widget _dose(BuildContext context, String time, String name, String meta, {int state = 0}) {
-    // state: 0 taken, 1 due (highlight), 2 upcoming
-    final due = state == 1;
+  Widget _dose(BuildContext context, TodayDose dose, DateTime now) {
+    final outcome = dose.outcomeAt(now);
+    final due = dose.canMarkAt(now);
+    final overdue = due && outcome == DoseOutcome.missed;
     Widget right;
-    if (state == 0) {
+    if (dose.isTaken) {
       right = Row(mainAxisSize: MainAxisSize.min, children: [
         PhosphorIcon(PhosphorIconsDuotone.checkCircle, size: 18, color: T.green),
         const SizedBox(width: 6),
-        Text('Đã uống', style: serif(12.5, color: T.green, weight: FontWeight.w600)),
+        Text(outcome == DoseOutcome.late ? 'Đã uống · trễ' : 'Đã uống',
+            style: serif(12.5, color: T.green, weight: FontWeight.w600)),
       ]);
-    } else if (state == 1) {
+    } else if (dose.isSkipped) {
+      right = Text('Đã bỏ qua', style: serif(12.5, color: T.n500));
+    } else if (due) {
       right = GestureDetector(
-        onTap: () => showS15(context, drugName: name, time: time, dose: meta),
+        onTap: () => _markTaken(dose),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
           decoration: BoxDecoration(color: T.green, borderRadius: BorderRadius.circular(2)),
@@ -88,7 +116,7 @@ class _S14State extends State<S14> with WidgetsBindingObserver {
     final row = Container(
       padding: EdgeInsets.fromLTRB(due ? T.pageH : 0, 12, due ? T.pageH : 0, 12),
       decoration: BoxDecoration(
-        color: due ? T.greenTint : null,
+        color: due ? (overdue ? T.redTint : T.greenTint) : null,
         border: Border(bottom: BorderSide(color: due ? T.ink : T.n300, width: 1)),
       ),
       child: Row(
@@ -96,16 +124,18 @@ class _S14State extends State<S14> with WidgetsBindingObserver {
         children: [
           SizedBox(
             width: 46,
-            child: Text(time, style: serif(14, weight: FontWeight.w600, color: due ? T.green : T.n700, spacing: 0.2)),
+            child: Text(dose.time,
+                style: serif(14, weight: FontWeight.w600, color: overdue ? T.red : (due ? T.green : T.n700), spacing: 0.2)),
           ),
           const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(name, style: serif(15, weight: FontWeight.w600)),
+                Text(dose.name, style: serif(15, weight: FontWeight.w600)),
                 const SizedBox(height: 2),
-                Text(meta, style: serif(12, color: T.n700)),
+                Text(overdue ? '${dose.meta} · quá giờ' : dose.meta,
+                    style: serif(12, color: overdue ? T.red : T.n700)),
               ],
             ),
           ),
@@ -117,11 +147,83 @@ class _S14State extends State<S14> with WidgetsBindingObserver {
     return due ? bleed(context, row) : row;
   }
 
+  static const _weekdays = ['THỨ HAI', 'THỨ BA', 'THỨ TƯ', 'THỨ NĂM', 'THỨ SÁU', 'THỨ BẢY', 'CHỦ NHẬT'];
+
+  String get _greeting {
+    final user = auth.supabaseReady ? Supabase.instance.client.auth.currentUser : null;
+    final name = user?.userMetadata?['full_name']?.toString().trim() ?? '';
+    // Tên gọi là chữ cuối: "Nguyễn Thị Lan" → "Lan".
+    return name.isEmpty ? 'Chào bạn' : 'Chào ${name.split(RegExp(r'\s+')).last}';
+  }
+
+  List<Widget> _timeline(BuildContext context, DateTime now) {
+    final doses = _doses;
+    if (doses == null) {
+      return [
+        if (_dosesFailed)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Row(children: [
+              Expanded(child: Text('Chưa tải được lịch hôm nay.', style: serif(14, color: T.n600))),
+              GestureDetector(
+                onTap: () {
+                  setState(() => _dosesFailed = false);
+                  _loadDoses();
+                },
+                child: Text('Thử lại',
+                    style: serif(14, weight: FontWeight.w600, color: T.green, decoration: TextDecoration.underline)),
+              ),
+            ]),
+          )
+        else
+          const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator())),
+      ];
+    }
+    if (doses.isEmpty) {
+      return [
+        GestureDetector(
+          onTap: () => go(context, 's18'),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Text('Hôm nay không có liều nào. Thêm thuốc ở mục Đơn thuốc.',
+                style: serif(14, color: T.n600, height: 1.45)),
+          ),
+        ),
+      ];
+    }
+    // Tuân thủ hôm nay: đã uống / số cữ đã tới hạn — cữ chưa tới giờ không kéo tỉ lệ xuống.
+    final settled = doses.where((d) => d.outcomeAt(now) != DoseOutcome.upcoming).toList();
+    final taken = settled.where((d) => d.isTaken).length;
+    final ratio = settled.isEmpty ? 1.0 : taken / settled.length;
+    return [
+      Row(children: [
+        Text(settled.isEmpty ? 'Chưa tới cữ nào' : '${(ratio * 100).round()}% tuân thủ',
+            style: serif(13, weight: FontWeight.w600, color: ratio < 1 ? T.red : T.green)),
+      ]),
+      const SizedBox(height: 8),
+      Stack(children: [
+        Container(height: 3, color: T.n300),
+        FractionallySizedBox(widthFactor: settled.isEmpty ? 0 : ratio, child: Container(height: 3, color: T.green)),
+      ]),
+      const SizedBox(height: 8),
+      for (final d in doses) _dose(context, d, now),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final doses = _doses;
     return Screen(
       tab: 's14',
-      masthead: const Masthead(kicker: 'HÔM NAY · THỨ BA 04.08', title: 'Chào bà Lan', trailing: '6/8 LIỀU'),
+      masthead: Masthead(
+        kicker: 'HÔM NAY · ${_weekdays[now.weekday - 1]} '
+            '${now.day.toString().padLeft(2, '0')}.${now.month.toString().padLeft(2, '0')}',
+        title: _greeting,
+        trailing: doses == null || doses.isEmpty
+            ? null
+            : '${doses.where((d) => d.isTaken).length}/${doses.length} LIỀU',
+      ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -145,20 +247,7 @@ class _S14State extends State<S14> with WidgetsBindingObserver {
             ),
           ),
           const SectionLabel('TIMELINE HÔM NAY', trailing: null),
-          Row(children: [
-            Text('75% tuân thủ', style: serif(13, weight: FontWeight.w600, color: T.green)),
-          ]),
-          const SizedBox(height: 8),
-          Stack(children: [
-            Container(height: 3, color: T.n300),
-            FractionallySizedBox(widthFactor: 0.75, child: Container(height: 3, color: T.green)),
-          ]),
-          const SizedBox(height: 8),
-          _dose(context, '07:00', 'Metformin 500mg', '1 viên · sau ăn sáng', state: 0),
-          _dose(context, '07:00', 'Amlodipine 5mg', '1 viên · sau ăn sáng', state: 0),
-          _dose(context, '12:00', 'Insulin Mixtard', '10 UI · trước ăn trưa', state: 1),
-          _dose(context, '19:00', 'Metformin 500mg', '1 viên · sau ăn tối', state: 2),
-          _dose(context, '21:00', 'Atorvastatin 20mg', '1 viên · trước khi ngủ', state: 2),
+          ..._timeline(context, now),
           const InkRule(top: 20, bottom: 4),
           HairlineRow(
             leading: PhosphorIcon(PhosphorIconsDuotone.heartbeat, size: 22, color: T.green),
@@ -189,24 +278,66 @@ class _S14State extends State<S14> with WidgetsBindingObserver {
   }
 }
 
-// 15 · Ghi nhận đã uống — bottom sheet over scrim.
-void showS15(BuildContext context, {String drugName = 'Insulin Mixtard', String time = '12:00', String dose = '10 UI'}) {
-  // 🐴 ponytail: automatically trigger dose record when user taps 'Đã uống'
-  MedicationTasks.markDoseTaken('', '', drugName, 10, doseQuantity: 1).ignore();
-  Navigator.of(context).push(
-    PageRouteBuilder(
-      opaque: false,
-      barrierColor: T.scrim,
-      pageBuilder: (_, _, _) => S15(drugName: drugName, time: time, dose: dose),
-    ),
-  );
+// 15 · Ghi nhận đã uống — bottom sheet over scrim. Mở ra là ghi liều ngay, sheet báo
+// kết quả; "Bỏ qua liều này" đổi liều vừa ghi thành SKIPPED.
+Future<void> showS15(BuildContext context, TodayDose dose) => Navigator.of(context).push(
+      PageRouteBuilder<void>(
+        opaque: false,
+        barrierColor: T.scrim,
+        pageBuilder: (_, _, _) => S15(dose: dose),
+      ),
+    );
+
+class S15 extends StatefulWidget {
+  final TodayDose dose;
+
+  /// Chỉ test truyền vào; app ghi bằng [MedicationTasks].
+  final Future<bool> Function(TodayDose)? recordTaken;
+  final Future<void> Function(TodayDose)? recordSkipped;
+
+  const S15({super.key, required this.dose, this.recordTaken, this.recordSkipped});
+
+  @override
+  State<S15> createState() => _S15State();
 }
 
-class S15 extends StatelessWidget {
-  final String drugName;
-  final String time;
-  final String dose;
-  const S15({super.key, this.drugName = 'Insulin Mixtard', this.time = '12:00', this.dose = '10 UI'});
+class _S15State extends State<S15> {
+  final _takenAt = DateTime.now();
+
+  /// null = đang ghi; true = đã lên server; false = xếp hàng offline.
+  bool? _synced;
+  bool _skipping = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final dose = widget.dose;
+    final record = widget.recordTaken ??
+        (d) => MedicationTasks.markDoseTaken(
+              d.logId ?? '',
+              '',
+              d.name,
+              0,
+              doseQuantity: d.quantity,
+              scheduleId: d.scheduleId,
+              scheduledTime: d.time,
+            );
+    record(dose).then((ok) {
+      if (mounted) setState(() => _synced = ok);
+    });
+  }
+
+  Future<void> _skip() async {
+    setState(() => _skipping = true);
+    try {
+      await (widget.recordSkipped ?? MedicationTasks.markDoseSkipped)(widget.dose);
+      toast('Đã bỏ qua liều ${widget.dose.name}');
+      if (mounted) Navigator.of(context).pop();
+    } catch (_) {
+      toast('Chưa bỏ qua được — cần có mạng.', error: true);
+      if (mounted) setState(() => _skipping = false);
+    }
+  }
 
   Widget _row(String k, String v, {Color color = T.ink}) => Container(
         padding: const EdgeInsets.symmetric(vertical: 12),
@@ -219,11 +350,26 @@ class S15 extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dose = widget.dose;
+    final late = classifyDose(
+          status: DoseStatus.taken,
+          scheduledDate: dose.date,
+          scheduledTime: dose.time,
+          takenAt: _takenAt.toUtc().toIso8601String(),
+        ) ==
+        DoseOutcome.late;
+    final at = '${_takenAt.hour.toString().padLeft(2, '0')}:${_takenAt.minute.toString().padLeft(2, '0')}';
+    final (syncText, syncColor) = switch (_synced) {
+      null => ('Đang lưu…', T.n700),
+      true => ('Đã lưu', T.green),
+      false => ('Đã lưu offline · tự động sync', T.n700),
+    };
+    void close() => Navigator.of(context).pop();
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: Column(
         children: [
-          Expanded(child: GestureDetector(onTap: () => go(context, 's14'), behavior: HitTestBehavior.opaque, child: Container())),
+          Expanded(child: GestureDetector(onTap: close, behavior: HitTestBehavior.opaque, child: Container())),
           Container(
             width: double.infinity,
             decoration: const BoxDecoration(color: T.ground, border: Border(top: BorderSide(color: T.green, width: 4))),
@@ -240,18 +386,26 @@ class S15 extends StatelessWidget {
                   const SizedBox(height: 16),
                   Center(child: microLabel('ĐÃ GHI NHẬN LIỀU · UC-36', color: T.green)),
                   const SizedBox(height: 8),
-                  Center(child: Text('Đã ghi nhận liều $drugName', textAlign: TextAlign.center, style: serif(24, weight: FontWeight.w600, height: 1.2))),
+                  Center(child: Text('Đã ghi nhận liều ${dose.name}', textAlign: TextAlign.center, style: serif(24, weight: FontWeight.w600, height: 1.2))),
                   const SizedBox(height: 20),
-                  _row('Liều', dose),
-                  _row('Giờ theo lịch', time),
-                  _row('Ghi nhận lúc', '${DateTime.now().hour.toString().padLeft(2, '0')}:${DateTime.now().minute.toString().padLeft(2, '0')} · đúng giờ', color: T.green),
-                  _row('Đồng bộ', 'Đã lưu offline · tự động sync', color: T.n700),
+                  _row('Liều', dose.meta.isEmpty ? '—' : dose.meta),
+                  _row('Giờ theo lịch', dose.time),
+                  _row('Ghi nhận lúc', '$at · ${late ? 'trễ' : 'đúng giờ'}', color: late ? T.red : T.green),
+                  _row('Đồng bộ', syncText, color: syncColor),
                   const SizedBox(height: 12),
                   Text('Chủ nhóm gia đình sẽ thấy cập nhật này trong vài giây (UC-26).', style: serif(12, color: T.n600, height: 1.45)),
                   const SizedBox(height: 20),
-                  PrimaryButton('Xong', onTap: () => go(context, 's14')),
+                  PrimaryButton('Xong', onTap: close),
                   const SizedBox(height: 6),
-                  Center(child: GestureDetector(onTap: () => go(context, 's14'), child: Text('Bỏ qua liều này', style: serif(13, color: T.red, decoration: TextDecoration.underline)))),
+                  // Bỏ qua cần bản ghi "đã uống" đã lên server — đang ghi thì chờ.
+                  if (_synced != null)
+                    Center(
+                      child: GestureDetector(
+                        onTap: _skipping ? null : _skip,
+                        child: Text(_skipping ? 'Đang bỏ qua…' : 'Bỏ qua liều này',
+                            style: serif(13, color: T.red, decoration: TextDecoration.underline)),
+                      ),
+                    ),
                 ],
               ),
             ),
