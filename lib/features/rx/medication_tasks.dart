@@ -814,6 +814,7 @@ class MedicationTasks {
     final rows = await _db
         .from('medication_plans')
         .select('*, medication_schedules(reminder_time)')
+        .neq('status', 'INACTIVE')
         .order('created_at', ascending: false);
     return rows.map((r) {
       final dosageFull = r['dosage'] as String? ?? '';
@@ -913,30 +914,25 @@ class MedicationTasks {
   }) async {
     final user = _db.auth.currentUser;
     final now = DateTime.now();
-    var planId = 'plan_${DateTime.now().millisecondsSinceEpoch}';
 
     final endDate = now.add(Duration(days: durationDays));
     final stock = dosesPerDay * durationDays;
-    var slots = [for (final t in alarmTimes) (id: '', time: t)];
+    // Không mạng thì ném lỗi cho S19 báo — trước đây nuốt lỗi, hẹn chuông với id giả
+    // và báo "đã lưu" cho một thuốc không có trên server (không S14, không nhật ký).
+    final row = await _db.from('medication_plans').insert({
+      'patient_id': user?.id,
+      'custom_medicine_name': name,
+      'dosage': '$dosagePerTime ($form)',
+      'instructions': 'Bữa ăn: $mealTiming',
+      'frequency_type': 'daily',
+      'stock_quantity': stock,
+      'start_date': now.toIso8601String(),
+      'end_date': endDate.toIso8601String(),
+      'status': 'ACTIVE',
+    }).select().single();
 
-    try {
-      final row = await _db.from('medication_plans').insert({
-        'patient_id': user?.id,
-        'custom_medicine_name': name,
-        'dosage': '$dosagePerTime ($form)',
-        'instructions': 'Bữa ăn: $mealTiming',
-        'frequency_type': 'daily',
-        'stock_quantity': stock,
-        'start_date': now.toIso8601String(),
-        'end_date': endDate.toIso8601String(),
-        'status': 'ACTIVE',
-      }).select().single();
-
-      planId = row['id'] as String;
-      slots = await _insertSlots(planId, alarmTimes);
-    } catch (_) {
-      // Offline fallback: schedule alarm regardless
-    }
+    final planId = row['id'] as String;
+    final slots = await _insertSlots(planId, alarmTimes);
 
     if (offlineAlarm) {
       await _armPlan(
@@ -956,16 +952,12 @@ class MedicationTasks {
   static Future<List<({String id, String time})>> _insertSlots(String planId, List<String> times) async {
     final slots = <({String id, String time})>[];
     for (final t in times) {
-      try {
-        final r = await _db
-            .from('medication_schedules')
-            .insert({'plan_id': planId, 'reminder_time': t})
-            .select('id, reminder_time')
-            .single();
-        slots.add((id: r['id'].toString(), time: r['reminder_time'].toString()));
-      } catch (_) {
-        slots.add((id: '', time: t));
-      }
+      final r = await _db
+          .from('medication_schedules')
+          .insert({'plan_id': planId, 'reminder_time': t})
+          .select('id, reminder_time')
+          .single();
+      slots.add((id: r['id'].toString(), time: r['reminder_time'].toString()));
     }
     return slots;
   }
@@ -988,39 +980,36 @@ class MedicationTasks {
     final now = DateTime.now();
     final endDate = now.add(Duration(days: durationDays));
     final stock = dosesPerDay * durationDays;
-    var slots = [for (final t in alarmTimes) (id: '', time: t)];
-    try {
-      await _db.from('medication_plans').update({
-        'custom_medicine_name': name,
-        'dosage': '$dosagePerTime ($form)',
-        'instructions': 'Bữa ăn: $mealTiming',
-        'stock_quantity': stock,
-        'end_date': endDate.toIso8601String(),
-        'status': 'ACTIVE',
-      }).eq('id', id);
+    await _db.from('medication_plans').update({
+      'custom_medicine_name': name,
+      'dosage': '$dosagePerTime ($form)',
+      'instructions': 'Bữa ăn: $mealTiming',
+      'stock_quantity': stock,
+      'end_date': endDate.toIso8601String(),
+      'status': 'ACTIVE',
+    }).eq('id', id);
 
-      // medication_logs → medication_schedules là ON DELETE CASCADE: xoá hết rồi tạo lại
-      // là mất cả nhật ký uống thuốc và đổi schedule_id dưới chân chuông đang hẹn.
-      // Chỉ xoá giờ bị bỏ, chỉ thêm giờ mới, giờ giữ nguyên thì giữ nguyên dòng.
-      final existing = await _db
-          .from('medication_schedules')
-          .select('id, reminder_time')
-          .eq('plan_id', id);
-      final wanted = {for (final t in alarmTimes) _minutesOf(t)};
-      final kept = <({String id, String time})>[];
-      final keptMinutes = <int>{};
-      for (final r in existing) {
-        final m = _minutesOf(r['reminder_time'].toString());
-        if (wanted.contains(m) && keptMinutes.add(m)) {
-          kept.add((id: r['id'].toString(), time: r['reminder_time'].toString()));
-        } else {
-          await _db.from('medication_schedules').delete().eq('id', r['id']);
-        }
+    // medication_logs → medication_schedules là ON DELETE CASCADE: xoá hết rồi tạo lại
+    // là mất cả nhật ký uống thuốc và đổi schedule_id dưới chân chuông đang hẹn.
+    // Chỉ xoá giờ bị bỏ, chỉ thêm giờ mới, giờ giữ nguyên thì giữ nguyên dòng.
+    final existing = await _db
+        .from('medication_schedules')
+        .select('id, reminder_time')
+        .eq('plan_id', id);
+    final wanted = {for (final t in alarmTimes) _minutesOf(t)};
+    final kept = <({String id, String time})>[];
+    final keptMinutes = <int>{};
+    for (final r in existing) {
+      final m = _minutesOf(r['reminder_time'].toString());
+      if (wanted.contains(m) && keptMinutes.add(m)) {
+        kept.add((id: r['id'].toString(), time: r['reminder_time'].toString()));
+      } else {
+        await _db.from('medication_schedules').delete().eq('id', r['id']);
       }
-      final added = await _insertSlots(
-          id, [for (final t in alarmTimes) if (!keptMinutes.contains(_minutesOf(t))) t]);
-      slots = [...kept, ...added];
-    } catch (_) {}
+    }
+    final added = await _insertSlots(
+        id, [for (final t in alarmTimes) if (!keptMinutes.contains(_minutesOf(t))) t]);
+    final slots = [...kept, ...added];
 
     await _cancelPlan(id);
 
@@ -1036,13 +1025,12 @@ class MedicationTasks {
     }
   }
 
+  /// Ngừng thuốc: gỡ chuông, plan về INACTIVE. Không xoá hàng — medication_logs →
+  /// medication_schedules → medication_plans đều ON DELETE CASCADE, xoá là mất cả nhật ký
+  /// uống thuốc mà người nhà, dược sĩ và S49 còn cần. Job 008, S14, resync đều chỉ lấy ACTIVE.
   static Future<void> deleteMedication(String planId) async {
+    await _db.from('medication_plans').update({'status': 'INACTIVE'}).eq('id', planId);
     await _cancelPlan(planId);
-    try {
-      await _db.from('medication_plans').delete().eq('id', planId);
-    } catch (_) {
-      await _db.from('medication_plans').update({'status': 'INACTIVE'}).eq('id', planId);
-    }
   }
 
   static Future<void> updateStockQuantity(String planId, int newStock) async {
