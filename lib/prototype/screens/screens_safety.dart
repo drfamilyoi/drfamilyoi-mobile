@@ -340,6 +340,11 @@ class _S25State extends State<S25> {
     final doseId = map?['dose_id']?.toString() ?? '';
     final planId = map?['plan_id']?.toString() ?? map?['id']?.toString() ?? '';
     final stock = (map?['stock_quantity'] as num?)?.toInt() ?? 10;
+    // Cữ nào đang reo (từ payload chuông) — để ghi đúng cữ, không phải cữ đầu tiên.
+    final scheduleId = map?['schedule_id']?.toString() ?? '';
+    final scheduledTime = map?['scheduled_time']?.toString() ?? '';
+    // Nút thử chuông ở S18/S19: không ghi nhật ký, không trừ kho.
+    final isTest = map?['test'] == true;
 
     Widget chip(String t) => Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
@@ -373,7 +378,10 @@ class _S25State extends State<S25> {
                 await MedicationTasks.stopAlarmAudio();
                 final match = RegExp(r'\d+').firstMatch(doseInfo);
                 final doseQty = match != null ? int.tryParse(match.group(0)!) ?? 1 : 1;
-                await MedicationTasks.markDoseTaken(doseId, planId, drugName, stock, doseQuantity: doseQty);
+                if (!isTest) {
+                  await MedicationTasks.markDoseTaken(doseId, planId, drugName, stock,
+                      doseQuantity: doseQty, scheduleId: scheduleId, scheduledTime: scheduledTime);
+                }
                 if (context.mounted) {
                   toast('Đã ghi nhận uống thuốc');
                   if (Navigator.of(context).canPop()) {
@@ -392,8 +400,10 @@ class _S25State extends State<S25> {
                   drugName,
                   snooze.hour,
                   snooze.minute,
-                  planId: planId,
+                  planId: isTest ? '' : planId,
                   remainingStock: stock,
+                  scheduleId: isTest ? '' : scheduleId,
+                  doseTime: scheduledTime.isEmpty ? null : scheduledTime,
                 );
                 if (context.mounted) {
                   toast('Sẽ nhắc lại sau 5 phút');

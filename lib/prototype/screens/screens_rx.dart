@@ -121,6 +121,7 @@ class _S18State extends State<S18> {
               'dose_info': '${firstMed?['dosage_per_time'] ?? '1 viên'} · ${firstMed?['meal_timing'] ?? 'Sau ăn'}',
               'plan_id': firstMed?['id'] ?? '',
               'stock_quantity': firstMed?['stock_quantity'] ?? 10,
+              'test': true,
             });
           }),
           HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.listChecks, size: 22, color: T.green), title: 'Tương tác đa thuốc', chevron: true, onTap: () => go(context, 's24')),
@@ -492,6 +493,7 @@ class _S19State extends State<S19> {
               'dose_info': '$_doseCtrl viên · $_selectedMeal',
               'plan_id': planId,
               'stock_quantity': stock,
+              'test': true,
             });
           }),
           const SizedBox(height: 10),

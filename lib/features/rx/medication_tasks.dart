@@ -40,22 +40,16 @@ class MedicationTasks {
     final currentTime =
         '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
 
-    // 🐴 ponytail: extract planId & stock from payload "dose_{id}__{encodedDrug}__{planId}__{stock}"
-    String planId = '';
-    int stock = 10;
-    if (payload.contains('__')) {
-      final parts = payload.split('__');
-      if (parts.length > 2) planId = parts[2];
-      if (parts.length > 3) stock = int.tryParse(parts[3]) ?? 10;
-    }
-
+    final dose = parsePayload(payload);
     rootNavigatorKey.currentState?.pushNamed('s25', arguments: {
       'time': currentTime,
       'drug_name': drugName,
       'dose_info': '1 viên · Sau ăn',
       'payload': payload,
-      'plan_id': planId,
-      'stock_quantity': stock,
+      'plan_id': dose.planId,
+      'stock_quantity': dose.stock,
+      'schedule_id': dose.scheduleId,
+      'scheduled_time': dose.time,
     }).then((_) {
       isS25Open = false;
     });
@@ -63,6 +57,46 @@ class MedicationTasks {
 
   static int _safeNotificationId(String key, int index) =>
       (key.hashCode.abs() + index) % 2147483647;
+
+  static final _uuid = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', caseSensitive: false);
+  static bool _isUuid(String s) => _uuid.hasMatch(s);
+
+  /// Payload của chuông: `dose_{id}__{tên}__{planId}__{tồn}__{scheduleId}__{HH:mm}`.
+  /// scheduleId + giờ hẹn cho biết đúng cữ nào để ghi "đã uống" — thiếu hai thứ này
+  /// (chuông hẹn trước bản này, chuông thử) thì [markDoseTaken] tự đoán theo giờ.
+  static String _payload(int id, String drugName, String planId, int stock,
+          {String scheduleId = '', String time = ''}) =>
+      'dose_${id}__${Uri.encodeComponent(drugName)}__${planId}__${stock}__${scheduleId}__$time';
+
+  static ({String planId, int stock, String scheduleId, String time}) parsePayload(String payload) {
+    final parts = payload.split('__');
+    String at(int i) => parts.length > i ? parts[i] : '';
+    return (
+      planId: at(2),
+      stock: int.tryParse(at(3)) ?? 10,
+      scheduleId: at(4),
+      time: at(5),
+    );
+  }
+
+  static String _hhmm(int h, int m) =>
+      '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
+
+  static String _date(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  static int _minutesOf(String time) {
+    final p = time.split(':');
+    return (int.tryParse(p[0]) ?? 0) * 60 + (p.length > 1 ? int.tryParse(p[1]) ?? 0 : 0);
+  }
+
+  /// Ngày của cữ [time] mà người dùng đang xác nhận lúc [at]: cữ 23:58 nhắc lại sang
+  /// 00:03 vẫn là cữ của hôm qua.
+  @visibleForTesting
+  static String doseDate(String time, DateTime at) {
+    final slot = DateTime(at.year, at.month, at.day).add(Duration(minutes: _minutesOf(time)));
+    return _date(slot.difference(at).inHours >= 12 ? slot.subtract(const Duration(days: 1)) : slot);
+  }
 
   // ── Audio (via AlarmForegroundService) ──────────────────────────────────────
 
@@ -200,8 +234,7 @@ class MedicationTasks {
     String doseInfo = '1 viên · Sau ăn',
   }) async {
     final notifId = id ?? (DateTime.now().millisecondsSinceEpoch % 2147483647);
-    final encodedDrug = Uri.encodeComponent(drugName);
-    final payload = 'dose_${notifId}__$encodedDrug';
+    final payload = _payload(notifId, drugName, '', 0);
 
     // 🐴 ponytail: AlarmForegroundService handles both looping audio and high-priority notification banner
     await startAlarmAudio(drugName: drugName, payload: payload);
@@ -212,6 +245,10 @@ class MedicationTasks {
   /// Schedules a dose alarm at [hour]:[minute] using native Android AlarmManager.setAlarmClock()
   /// via _audioChannel. When it fires, AlarmReceiver starts AlarmForegroundService
   /// which plays drfamilyoi_alarm_v1 looping and launches S25 full-screen.
+  ///
+  /// Có [endDate] là liều hằng ngày: AlarmReceiver tự hẹn lại +24h mỗi lần reo tới hết
+  /// ngày [endDate], BootReceiver hẹn lại sau khi khởi động máy. Không có là chuông một lần
+  /// (nhắc lại sau 5 phút). [doseTime] là giờ của cữ khi chuông reo sớm hơn (nhắc trước 5 phút).
   static Future<void> scheduleDoseAlarm(
     int id,
     String drugName,
@@ -219,8 +256,30 @@ class MedicationTasks {
     int minute, {
     String planId = '',
     int remainingStock = 10,
+    String scheduleId = '',
+    String? doseTime,
+    DateTime? endDate,
   }) async {
     await requestPermissions();
+    await _armDose(id, drugName, hour, minute,
+        planId: planId,
+        remainingStock: remainingStock,
+        scheduleId: scheduleId,
+        doseTime: doseTime,
+        endDate: endDate);
+  }
+
+  static Future<void> _armDose(
+    int id,
+    String drugName,
+    int hour,
+    int minute, {
+    String planId = '',
+    int remainingStock = 10,
+    String scheduleId = '',
+    String? doseTime,
+    DateTime? endDate,
+  }) async {
     final now = DateTime.now();
     var target = DateTime(now.year, now.month, now.day, hour, minute);
 
@@ -232,10 +291,19 @@ class MedicationTasks {
       }
     }
 
+    final endAt = endDate == null
+        ? null
+        : DateTime(endDate.year, endDate.month, endDate.day, 23, 59, 59);
+    // Hết liệu trình rồi thì không hẹn nữa (và gỡ chuông cũ cùng id nếu còn).
+    if (endAt != null && target.isAfter(endAt)) {
+      await _cancelNative(id);
+      return;
+    }
+
     var delayMs = target.difference(now).inMilliseconds;
     if (delayMs < 1000) delayMs = 1000;
-    final encodedDrug = Uri.encodeComponent(drugName);
-    final payload = 'dose_${id}__${encodedDrug}__${planId}__$remainingStock';
+    final payload = _payload(id, drugName, planId, remainingStock,
+        scheduleId: scheduleId, time: doseTime ?? _hhmm(hour, minute));
 
     try {
       await _audioChannel.invokeMethod('scheduleAlarm', {
@@ -243,8 +311,97 @@ class MedicationTasks {
         'drug_name': drugName,
         'payload': payload,
         'delay_ms': delayMs,
+        if (endAt != null) 'trigger_at': target.millisecondsSinceEpoch,
+        if (endAt != null) 'end_at': endAt.millisecondsSinceEpoch,
       });
     } catch (_) {}
+  }
+
+  static Future<void> _cancelNative(int id) async {
+    try { await _audioChannel.invokeMethod('cancelAlarm', {'id': id}); } catch (_) {}
+    try { await _notifications.cancel(id); } catch (_) {}
+  }
+
+  /// Hẹn chuông hằng ngày cho mọi cữ của một thuốc. [slots] theo thứ tự cố định
+  /// (giờ hẹn tăng dần) để id chuông của cữ thứ i lần nào cũng như nhau.
+  static Future<void> _armPlan({
+    required String planId,
+    required String name,
+    required List<({String id, String time})> slots,
+    required DateTime endDate,
+    required int stock,
+    bool remindBefore = false,
+  }) async {
+    for (var i = 0; i < slots.length; i++) {
+      final m = _minutesOf(slots[i].time);
+      final time = _hhmm(m ~/ 60, m % 60);
+      await _armDose(_safeNotificationId(planId, i), name, m ~/ 60, m % 60,
+          planId: planId, remainingStock: stock, scheduleId: slots[i].id, endDate: endDate);
+      if (remindBefore) {
+        final pre = (m - 5 + 24 * 60) % (24 * 60);
+        await _armDose(_safeNotificationId('${planId}_pre', i), '$name (uống sau 5 phút)', pre ~/ 60, pre % 60,
+            planId: planId, remainingStock: stock, scheduleId: slots[i].id, doseTime: time, endDate: endDate);
+      }
+    }
+  }
+
+  static Future<void> _cancelPlan(String planId) async {
+    for (var i = 0; i < 10; i++) {
+      await _cancelNative(_safeNotificationId(planId, i));
+      await _cancelNative(_safeNotificationId('${planId}_pre', i));
+    }
+  }
+
+  /// Chuông nằm trên máy, lịch nằm trên Supabase. Mở app (đã đăng nhập) thì đối chiếu:
+  /// hẹn lại mọi cữ của thuốc đang dùng (cũng là cách nâng chuông hẹn trước bản này lên
+  /// chuông hằng ngày), gỡ chuông của thuốc đã xoá/đã hết hạn/của tài khoản khác.
+  static Future<void> resyncAlarms() async {
+    final uid = _db.auth.currentUser?.id;
+    if (uid == null) return;
+    try {
+      final rows = await _db
+          .from('medication_plans')
+          .select('id, custom_medicine_name, stock_quantity, end_date, medication_schedules(id, reminder_time)')
+          .eq('patient_id', uid)
+          .eq('status', 'ACTIVE')
+          .gte('end_date', _date(DateTime.now()));
+
+      final keep = <int>{};
+      for (final r in rows) {
+        final planId = r['id'] as String;
+        final slots = _slotsOf(r['medication_schedules'] as List? ?? const []);
+        for (var i = 0; i < slots.length; i++) {
+          keep..add(_safeNotificationId(planId, i))..add(_safeNotificationId('${planId}_pre', i));
+        }
+        final end = DateTime.tryParse(r['end_date']?.toString() ?? '');
+        if (end == null) continue;
+        await _armPlan(
+          planId: planId,
+          name: r['custom_medicine_name'] as String? ?? 'Thuốc uống',
+          slots: slots,
+          endDate: end,
+          stock: r['stock_quantity'] as int? ?? 0,
+        );
+      }
+
+      final armed = await _audioChannel.invokeListMethod<Map>('listAlarms') ?? const [];
+      for (final a in armed) {
+        final id = (a['id'] as num).toInt();
+        final planId = parsePayload(a['payload']?.toString() ?? '').planId;
+        // Thuốc tạo lúc offline (planId không phải uuid) chưa có trên server: để nguyên.
+        if (_isUuid(planId) && !keep.contains(id)) await _cancelNative(id);
+      }
+    } catch (e) {
+      debugPrint('resyncAlarms: $e');
+    }
+  }
+
+  static List<({String id, String time})> _slotsOf(List schedules) {
+    final slots = [
+      for (final s in schedules)
+        (id: s['id']?.toString() ?? '', time: s['reminder_time']?.toString() ?? '00:00'),
+    ];
+    return _sorted(slots);
   }
 
   /// Schedule a test alarm after [delaySeconds] for lock-screen testing.
@@ -254,9 +411,8 @@ class MedicationTasks {
     int delaySeconds = 5,
   }) async {
     await requestPermissions();
-    final encodedDrug = Uri.encodeComponent(drugName);
     final id = DateTime.now().millisecondsSinceEpoch % 2147483647;
-    final payload = 'dose_${id}__$encodedDrug';
+    final payload = _payload(id, drugName, '', 0);
 
     try {
       await _audioChannel.invokeMethod('scheduleAlarm', {
@@ -299,106 +455,147 @@ class MedicationTasks {
 
   // ── Dose lifecycle ───────────────────────────────────────────────────────────
 
+  /// Ghi "đã uống" cho đúng một cữ: [doseId] (dòng log có sẵn), hoặc [scheduleId] +
+  /// [scheduledTime] từ payload của chuông. Thiếu cả hai (chuông hẹn trước bản này) thì
+  /// lấy cữ của [planId] gần giờ bấm nhất — trước đây luôn lấy cữ đầu tiên, nên uống cữ tối
+  /// thì cữ tối vẫn PENDING và job 039 báo người nhà là bỏ liều.
   static Future<void> markDoseTaken(
     String doseId,
     String planId,
     String drugName,
     int remainingStock, {
     int doseQuantity = 1,
+    String scheduleId = '',
+    String scheduledTime = '',
   }) async {
     final now = DateTime.now();
-    final nowIso = now.toIso8601String();
-    final todayDate = nowIso.split('T')[0];
-    final nowTime = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}:00';
-    final qty = doseQuantity > 0 ? doseQuantity : 1;
-    final newStock = remainingStock >= qty ? remainingStock - qty : 0;
-
+    final entry = <String, dynamic>{
+      'doseId': doseId,
+      'planId': planId,
+      'scheduleId': scheduleId,
+      'scheduledTime': scheduledTime,
+      // Ngày của cữ chốt lúc bấm, không phải lúc đồng bộ.
+      'scheduledDate': scheduledTime.isNotEmpty ? doseDate(scheduledTime, now) : '',
+      'qty': doseQuantity > 0 ? doseQuantity : 1,
+      'drugName': drugName,
+      'action': 'taken',
+      'taken_at': now.toIso8601String(),
+    };
     try {
-      if (doseId.isNotEmpty) {
-        await _db
-            .from('medication_logs')
-            .update({'status': 'taken', 'taken_at': nowIso})
-            .eq('id', doseId);
-      } else if (planId.isNotEmpty) {
-        // 🐴 ponytail: if doseId is missing (e.g. from local alarm or S25), upsert log record
-        final schedules = await _db
-            .from('medication_schedules')
-            .select('id, reminder_time')
-            .eq('plan_id', planId)
-            .limit(1);
-
-        if (schedules.isNotEmpty) {
-          final schedId = schedules[0]['id'];
-          final schedTime = schedules[0]['reminder_time'] ?? nowTime;
-          await _db.from('medication_logs').upsert({
-            'schedule_id': schedId,
-            'scheduled_date': todayDate,
-            'scheduled_time': schedTime,
-            'status': 'taken',
-            'taken_at': nowIso,
-          }, onConflict: 'schedule_id,scheduled_date,scheduled_time');
-        }
-      }
-
-      if (planId.isNotEmpty && remainingStock > 0) {
-        await _db
-            .from('medication_plans')
-            .update({'stock_quantity': newStock})
-            .eq('id', planId);
-        await checkRefill(planId.hashCode, drugName, newStock);
-      }
+      await _recordTaken(entry);
     } catch (_) {
-      // 🐴 ponytail: persist full context + taken_at timestamp for LWW offline sync
       final prefs = await SharedPreferences.getInstance();
       final actions = prefs.getStringList(_offlineKey) ?? [];
-      actions.add(jsonEncode({
-        'doseId': doseId,
-        'planId': planId,
-        'drugName': drugName,
-        'remainingStock': newStock,
-        'action': 'taken',
-        'taken_at': nowIso,
-      }));
+      actions.add(jsonEncode(entry));
       await prefs.setStringList(_offlineKey, actions);
     }
   }
 
-  // 🐴 ponytail: LWW sync - replay offline taken_at timestamps directly into medication_logs
-  static Future<void> syncOfflineData() async {
-    final prefs = await SharedPreferences.getInstance();
-    final actions = prefs.getStringList(_offlineKey) ?? [];
-    if (actions.isEmpty) return;
+  /// Ném lỗi khi mạng/DB lỗi (để xếp hàng thử lại); không gắn được vào cữ nào thì bỏ qua.
+  static Future<void> _recordTaken(Map<String, dynamic> e) async {
+    final takenAt = DateTime.tryParse(e['taken_at']?.toString() ?? '') ?? DateTime.now();
+    final planId = e['planId']?.toString() ?? '';
+    final doseId = e['doseId']?.toString() ?? '';
+    var scheduleId = e['scheduleId']?.toString() ?? '';
+    var time = e['scheduledTime']?.toString() ?? '';
+    var date = e['scheduledDate']?.toString() ?? '';
+    final qty = (e['qty'] as num?)?.toInt() ?? 1;
 
-    final remaining = <String>[];
-    for (final act in actions) {
-      try {
-        final data = jsonDecode(act) as Map<String, dynamic>;
-        final updatePayload = <String, dynamic>{'status': data['action'] ?? 'taken'};
-        if (data['taken_at'] != null) {
-          updatePayload['taken_at'] = data['taken_at'];
-        }
-        await _db
+    if (!_isUuid(doseId) && !_isUuid(scheduleId)) {
+      if (!_isUuid(planId)) return; // chuông thử, thuốc tạo lúc offline: không có cữ để ghi
+      final schedules = await _db
+          .from('medication_schedules')
+          .select('id, reminder_time')
+          .eq('plan_id', planId);
+      if (schedules.isEmpty) return;
+      final nowMin = takenAt.hour * 60 + takenAt.minute;
+      int gap(Map s) {
+        final d = (_minutesOf(s['reminder_time'].toString()) - nowMin).abs();
+        return d > 720 ? 1440 - d : d;
+      }
+      final nearest = schedules.reduce((a, b) => gap(a) <= gap(b) ? a : b);
+      scheduleId = nearest['id'].toString();
+      time = nearest['reminder_time'].toString();
+    }
+    if (!_isUuid(doseId) && date.isEmpty) date = doseDate(time, takenAt);
+
+    // Đã ghi rồi (bấm hai lần, hàng đợi phát lại) thì không trừ kho lần nữa.
+    final existing = _isUuid(doseId)
+        ? await _db.from('medication_logs').select('id, status').eq('id', doseId).maybeSingle()
+        : await _db
             .from('medication_logs')
-            .update(updatePayload)
-            .eq('id', data['doseId']);
+            .select('id, status')
+            .eq('schedule_id', scheduleId)
+            .eq('scheduled_date', date)
+            .eq('scheduled_time', time)
+            .maybeSingle();
+    if (existing?['status']?.toString().toLowerCase() == 'taken') return;
 
-        if (data['planId'] != null) {
-          final stock = data['remainingStock'] as int? ?? 0;
-          await _db
-              .from('medication_plans')
-              .update({'stock_quantity': stock})
-              .eq('id', data['planId']);
-          await checkRefill(
-            data['planId'].hashCode,
-            data['drugName'] ?? '',
-            stock,
-          );
-        }
-      } catch (_) {
-        remaining.add(act);
+    final takenIso = takenAt.toIso8601String();
+    if (existing != null) {
+      await _db
+          .from('medication_logs')
+          .update({'status': 'taken', 'taken_at': takenIso})
+          .eq('id', existing['id']);
+    } else if (_isUuid(scheduleId)) {
+      await _db.from('medication_logs').upsert({
+        'schedule_id': scheduleId,
+        'scheduled_date': date,
+        'scheduled_time': time,
+        'status': 'taken',
+        'taken_at': takenIso,
+      }, onConflict: 'schedule_id,scheduled_date,scheduled_time');
+    } else {
+      return;
+    }
+
+    // Tồn kho đọc từ DB: số trong payload là số lúc hẹn chuông, ngày nào cũng như nhau.
+    if (_isUuid(planId)) {
+      final plan = await _db
+          .from('medication_plans')
+          .select('stock_quantity')
+          .eq('id', planId)
+          .maybeSingle();
+      final current = (plan?['stock_quantity'] as num?)?.toInt() ?? 0;
+      if (current > 0) {
+        final newStock = current >= qty ? current - qty : 0;
+        await _db.from('medication_plans').update({'stock_quantity': newStock}).eq('id', planId);
+        await checkRefill(planId.hashCode, e['drugName']?.toString() ?? '', newStock);
       }
     }
-    await prefs.setStringList(_offlineKey, remaining);
+  }
+
+  /// Phát lại các lần "đã uống" lúc offline. Dòng nào không gắn được vào cữ nào thì
+  /// [_recordTaken] bỏ qua, nên không còn dòng kẹt lại mãi (trước đây update theo id rỗng).
+  static bool _syncing = false;
+
+  static Future<void> syncOfflineData() async {
+    // init, S18 và S26 cùng gọi: chạy song song thì một liều bị trừ kho hai lần.
+    if (_syncing) return;
+    _syncing = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final actions = prefs.getStringList(_offlineKey) ?? [];
+      if (actions.isEmpty) return;
+
+      final remaining = <String>[];
+      for (final act in actions) {
+        Map<String, dynamic> entry;
+        try {
+          entry = jsonDecode(act) as Map<String, dynamic>;
+        } catch (_) {
+          continue; // hỏng thì bỏ, đừng giữ lại mãi
+        }
+        try {
+          await _recordTaken(entry);
+        } catch (_) {
+          remaining.add(act);
+        }
+      }
+      await prefs.setStringList(_offlineKey, remaining);
+    } finally {
+      _syncing = false;
+    }
   }
 
   // ── CRUD ─────────────────────────────────────────────────────────────────────
@@ -488,6 +685,10 @@ class MedicationTasks {
     final now = DateTime.now();
     var planId = 'plan_${DateTime.now().millisecondsSinceEpoch}';
 
+    final endDate = now.add(Duration(days: durationDays));
+    final stock = dosesPerDay * durationDays;
+    var slots = [for (final t in alarmTimes) (id: '', time: t)];
+
     try {
       final row = await _db.from('medication_plans').insert({
         'patient_id': user?.id,
@@ -495,61 +696,52 @@ class MedicationTasks {
         'dosage': '$dosagePerTime ($form)',
         'instructions': 'Bữa ăn: $mealTiming',
         'frequency_type': 'daily',
-        'stock_quantity': dosesPerDay * durationDays,
+        'stock_quantity': stock,
         'start_date': now.toIso8601String(),
-        'end_date': now.add(Duration(days: durationDays)).toIso8601String(),
+        'end_date': endDate.toIso8601String(),
         'status': 'ACTIVE',
       }).select().single();
 
       planId = row['id'] as String;
-
-      for (var i = 0; i < alarmTimes.length; i++) {
-        try {
-          await _db.from('medication_schedules').insert({
-            'plan_id': planId,
-            'reminder_time': alarmTimes[i],
-          });
-        } catch (_) {}
-      }
+      slots = await _insertSlots(planId, alarmTimes);
     } catch (_) {
       // Offline fallback: schedule alarm regardless
     }
 
     if (offlineAlarm) {
-      for (var i = 0; i < alarmTimes.length; i++) {
-        final parts = alarmTimes[i].split(':');
-        final h = int.tryParse(parts[0]) ?? 7;
-        final m = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
-        await scheduleDoseAlarm(
-          _safeNotificationId(planId, i),
-          name,
-          h,
-          m,
-          planId: planId,
-          remainingStock: dosesPerDay * durationDays,
-        );
-
-        if (remindBefore) {
-          var preH = h;
-          var preM = m - 5;
-          if (preM < 0) {
-            preM += 60;
-            preH = (preH - 1 + 24) % 24;
-          }
-          await scheduleDoseAlarm(
-            _safeNotificationId('${planId}_pre', i),
-            '$name (uống sau 5 phút)',
-            preH,
-            preM,
-            planId: planId,
-            remainingStock: dosesPerDay * durationDays,
-          );
-        }
-      }
+      await _armPlan(
+        planId: planId,
+        name: name,
+        slots: _sorted(slots),
+        endDate: endDate,
+        stock: stock,
+        remindBefore: remindBefore,
+      );
     }
 
     return {'id': planId, 'name': name, 'dosage_per_time': dosagePerTime};
   }
+
+  /// Chèn từng giờ hẹn, trả về cả id để chuông biết mình thuộc cữ nào.
+  static Future<List<({String id, String time})>> _insertSlots(String planId, List<String> times) async {
+    final slots = <({String id, String time})>[];
+    for (final t in times) {
+      try {
+        final r = await _db
+            .from('medication_schedules')
+            .insert({'plan_id': planId, 'reminder_time': t})
+            .select('id, reminder_time')
+            .single();
+        slots.add((id: r['id'].toString(), time: r['reminder_time'].toString()));
+      } catch (_) {
+        slots.add((id: '', time: t));
+      }
+    }
+    return slots;
+  }
+
+  static List<({String id, String time})> _sorted(List<({String id, String time})> slots) =>
+      [...slots]..sort((a, b) => _minutesOf(a.time).compareTo(_minutesOf(b.time)));
 
   static Future<void> updateMedication({
     required String id,
@@ -564,80 +756,58 @@ class MedicationTasks {
     required bool offlineAlarm,
   }) async {
     final now = DateTime.now();
+    final endDate = now.add(Duration(days: durationDays));
+    final stock = dosesPerDay * durationDays;
+    var slots = [for (final t in alarmTimes) (id: '', time: t)];
     try {
       await _db.from('medication_plans').update({
         'custom_medicine_name': name,
         'dosage': '$dosagePerTime ($form)',
         'instructions': 'Bữa ăn: $mealTiming',
-        'stock_quantity': dosesPerDay * durationDays,
-        'end_date': now.add(Duration(days: durationDays)).toIso8601String(),
+        'stock_quantity': stock,
+        'end_date': endDate.toIso8601String(),
         'status': 'ACTIVE',
       }).eq('id', id);
 
-      try { await _db.from('medication_schedules').delete().eq('plan_id', id); } catch (_) {}
-
-      for (var i = 0; i < alarmTimes.length; i++) {
-        try {
-          await _db.from('medication_schedules').insert({
-            'plan_id': id,
-            'reminder_time': alarmTimes[i],
-          });
-        } catch (_) {}
-      }
-    } catch (_) {}
-
-    for (var i = 0; i < 10; i++) {
-      final nid = _safeNotificationId(id, i);
-      final nidPre = _safeNotificationId('${id}_pre', i);
-      try { await _audioChannel.invokeMethod('cancelAlarm', {'id': nid}); } catch (_) {}
-      try { await _audioChannel.invokeMethod('cancelAlarm', {'id': nidPre}); } catch (_) {}
-      try { await _notifications.cancel(nid); } catch (_) {}
-      try { await _notifications.cancel(nidPre); } catch (_) {}
-    }
-
-    if (offlineAlarm) {
-      for (var i = 0; i < alarmTimes.length; i++) {
-        final parts = alarmTimes[i].split(':');
-        final h = int.tryParse(parts[0]) ?? 7;
-        final m = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
-        await scheduleDoseAlarm(
-          _safeNotificationId(id, i),
-          name,
-          h,
-          m,
-          planId: id,
-          remainingStock: dosesPerDay * durationDays,
-        );
-
-        if (remindBefore) {
-          var preH = h;
-          var preM = m - 5;
-          if (preM < 0) {
-            preM += 60;
-            preH = (preH - 1 + 24) % 24;
-          }
-          await scheduleDoseAlarm(
-            _safeNotificationId('${id}_pre', i),
-            '$name (uống sau 5 phút)',
-            preH,
-            preM,
-            planId: id,
-            remainingStock: dosesPerDay * durationDays,
-          );
+      // medication_logs → medication_schedules là ON DELETE CASCADE: xoá hết rồi tạo lại
+      // là mất cả nhật ký uống thuốc và đổi schedule_id dưới chân chuông đang hẹn.
+      // Chỉ xoá giờ bị bỏ, chỉ thêm giờ mới, giờ giữ nguyên thì giữ nguyên dòng.
+      final existing = await _db
+          .from('medication_schedules')
+          .select('id, reminder_time')
+          .eq('plan_id', id);
+      final wanted = {for (final t in alarmTimes) _minutesOf(t)};
+      final kept = <({String id, String time})>[];
+      final keptMinutes = <int>{};
+      for (final r in existing) {
+        final m = _minutesOf(r['reminder_time'].toString());
+        if (wanted.contains(m) && keptMinutes.add(m)) {
+          kept.add((id: r['id'].toString(), time: r['reminder_time'].toString()));
+        } else {
+          await _db.from('medication_schedules').delete().eq('id', r['id']);
         }
       }
+      final added = await _insertSlots(
+          id, [for (final t in alarmTimes) if (!keptMinutes.contains(_minutesOf(t))) t]);
+      slots = [...kept, ...added];
+    } catch (_) {}
+
+    await _cancelPlan(id);
+
+    if (offlineAlarm) {
+      await _armPlan(
+        planId: id,
+        name: name,
+        slots: _sorted(slots),
+        endDate: endDate,
+        stock: stock,
+        remindBefore: remindBefore,
+      );
     }
   }
 
   static Future<void> deleteMedication(String planId) async {
-    for (var i = 0; i < 10; i++) {
-      final nid = _safeNotificationId(planId, i);
-      final nidPre = _safeNotificationId('${planId}_pre', i);
-      try { await _audioChannel.invokeMethod('cancelAlarm', {'id': nid}); } catch (_) {}
-      try { await _audioChannel.invokeMethod('cancelAlarm', {'id': nidPre}); } catch (_) {}
-      try { await _notifications.cancel(nid); } catch (_) {}
-      try { await _notifications.cancel(nidPre); } catch (_) {}
-    }
+    await _cancelPlan(planId);
     try {
       await _db.from('medication_plans').delete().eq('id', planId);
     } catch (_) {

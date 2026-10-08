@@ -1,11 +1,8 @@
 package com.drfamilyoi.drfamilyoi_mobile_pharmacist;
 
-import android.app.AlarmManager;
-import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.os.Build;
 import android.os.PowerManager;
 import android.util.Log;
 
@@ -37,12 +34,21 @@ public class AlarmReceiver extends BroadcastReceiver {
             AlarmPlayer.stop(context);
             final String payload  = intent.getStringExtra("payload");
             final String drugName = intent.getStringExtra("drug_name");
-            scheduleSnoozeAlarm(context, drugName, payload, 5 * 60 * 1000L);
+            int snoozeId = (int) (System.currentTimeMillis() % Integer.MAX_VALUE);
+            AlarmScheduler.schedule(context, snoozeId, drugName, payload,
+                    System.currentTimeMillis() + 5 * 60 * 1000L, 0);
             return;
         }
 
         final String payload  = intent.getStringExtra("payload");
         final String drugName = intent.getStringExtra("drug_name");
+
+        // 0. setAlarmClock() là một lần: liều hằng ngày tự hẹn lại cho ngày mai trước khi reo.
+        final long endAt = intent.getLongExtra("end_at", 0);
+        if (endAt > 0) {
+            AlarmScheduler.rearmNextDay(context, intent.getIntExtra("id", 0), drugName, payload,
+                    intent.getLongExtra("trigger_at", System.currentTimeMillis()), endAt);
+        }
 
         // 1. Wake screen up immediately
         try {
@@ -70,35 +76,5 @@ public class AlarmReceiver extends BroadcastReceiver {
         } catch (Exception e) {
             Log.e(TAG, "AlarmReceiver startActivity error: " + e.getMessage());
         }
-    }
-
-    private void scheduleSnoozeAlarm(Context context, String drugName, String payload, long delayMs) {
-        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        if (am == null) return;
-        int snoozeId = (int) (System.currentTimeMillis() % Integer.MAX_VALUE);
-        long triggerAt = System.currentTimeMillis() + delayMs;
-
-        Intent fireIntent = new Intent(context, AlarmReceiver.class);
-        fireIntent.setAction(AlarmReceiver.ACTION_ALARM_FIRE);
-        fireIntent.putExtra("id", snoozeId);
-        fireIntent.putExtra("drug_name", drugName);
-        fireIntent.putExtra("payload", payload);
-        fireIntent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
-
-        int piFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
-                ? PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-                : PendingIntent.FLAG_UPDATE_CURRENT;
-
-        PendingIntent firePi = PendingIntent.getBroadcast(context, snoozeId, fireIntent, piFlags);
-
-        Intent showIntent = new Intent(context, MainActivity.class);
-        showIntent.setAction(Intent.ACTION_MAIN);
-        showIntent.addCategory(Intent.CATEGORY_LAUNCHER);
-        showIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        PendingIntent showPi = PendingIntent.getActivity(context, snoozeId, showIntent, piFlags);
-
-        AlarmManager.AlarmClockInfo clockInfo = new AlarmManager.AlarmClockInfo(triggerAt, showPi);
-        am.setAlarmClock(clockInfo, firePi);
-        Log.i(TAG, "Snoozed alarm 5 minutes for " + drugName);
     }
 }
