@@ -8,6 +8,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/rx/ocr_service.dart';
 import '../../features/ai/medication_check.dart';
 import '../../features/auth/auth_service.dart' as auth;
+import '../../features/rx/drug_suggest.dart';
 import '../../features/rx/medication_tasks.dart';
 import '../../screens/drug_dictionary/drug_dictionary_repository.dart';
 import '../design.dart';
@@ -206,7 +207,7 @@ class S19 extends StatefulWidget {
   const S19({super.key, this.searchDrugs});
 
   /// Chỉ test truyền vào; app tra `search_drug_dictionary` (DFOI-50).
-  final Future<List<DrugEntry>> Function(String query)? searchDrugs;
+  final DrugPageSearch? searchDrugs;
   @override
   State<S19> createState() => _S19State();
 }
@@ -222,12 +223,15 @@ class _S19State extends State<S19> {
   // Tra dược thư khi gõ tên. Chọn một dòng thì gắn commercial_drug_id; sửa tên sau đó
   // là bỏ liên kết (tên không còn là biệt dược đó nữa).
   String? _drugId;
-  DrugEntry? _picked;
+  DrugSuggestion? _picked;
   String _pickedName = '';
-  List<DrugEntry> _suggestions = [];
+  List<DrugSuggestion> _suggestions = [];
   bool _searchedEmpty = false;
+  bool _searchFailed = false;
+  bool _searching = false;
   Timer? _debounce;
   int _searchSeq = 0;
+  late final DrugSuggester _suggester = DrugSuggester(widget.searchDrugs ?? _defaultSearch);
   DrugDictionaryRepository? _repo;
   final _doseCtrl = TextEditingController(text: '1');
   /// Số còn lại, cùng đơn vị với liều. Để trống khi thêm mới = đủ cho cả liệu trình.
@@ -277,45 +281,48 @@ class _S19State extends State<S19> {
     if (_drugId != null) setState(() { _drugId = null; _picked = null; });
     _debounce?.cancel();
     if (text.runes.length < 2) {
-      if (_suggestions.isNotEmpty || _searchedEmpty) setState(() { _suggestions = []; _searchedEmpty = false; });
+      _searchSeq++; // bỏ kết quả đang chờ của chuỗi dài hơn
+      if (_suggestions.isNotEmpty || _searchedEmpty || _searchFailed || _searching) {
+        setState(() { _suggestions = []; _searchedEmpty = false; _searchFailed = false; _searching = false; });
+      }
       return;
     }
-    _debounce = Timer(const Duration(milliseconds: 300), () => _search(text));
+    _debounce = Timer(const Duration(milliseconds: 250), () => _search(text));
   }
 
-  Future<List<DrugEntry>> _defaultSearch(String q) async {
-    if (!auth.supabaseReady) return [];
+  Future<DrugPage> _defaultSearch(String q, int limit) async {
+    if (!auth.supabaseReady) return const DrugPage([], 0, 0);
     _repo ??= SupabaseDrugDictionaryRepository();
-    return (await _repo!.search(q, limit: 5)).entries;
+    return _repo!.search(q, limit: limit);
   }
 
   Future<void> _search(String q) async {
     final seq = ++_searchSeq;
-    List<DrugEntry> found;
-    try {
-      found = await (widget.searchDrugs ?? _defaultSearch)(q);
-    } catch (_) {
-      found = []; // mất mạng: vẫn nhập tay được, không chặn form
-    }
+    if (!_searching) setState(() => _searching = true);
+    final result = await _suggester.suggest(q);
     // Gõ tiếp trong lúc chờ: bỏ kết quả của chuỗi cũ.
     if (!mounted || seq != _searchSeq || _drugId != null) return;
     setState(() {
-      _suggestions = found.take(5).toList();
-      _searchedEmpty = found.isEmpty;
+      _searching = false;
+      _suggestions = result.items;
+      _searchFailed = result.failed;
+      _searchedEmpty = !result.failed && result.items.isEmpty;
     });
   }
 
-  void _pick(DrugEntry e) {
+  void _pick(DrugSuggestion e) {
     _debounce?.cancel();
     _searchSeq++;
     _drugId = e.id;
     _picked = e;
-    _pickedName = S19Times.pickedName(e.name, drugText(e.data['ham_luong']));
+    _pickedName = S19Times.pickedName(e.name, e.strength);
     _nameCtrl.text = _pickedName;
-    final form = formFromDosageForm(drugText(e.data['dang_bao_che']));
+    final form = formFromDosageForm(e.dosageForm);
     setState(() {
       _suggestions = [];
       _searchedEmpty = false;
+      _searchFailed = false;
+      _searching = false;
       if (form != null) {
         _selectedForm = form;
         if (!_units.contains(_unit)) _unit = _units.first;
@@ -324,12 +331,11 @@ class _S19State extends State<S19> {
     FocusScope.of(context).unfocus();
   }
 
-  Widget _drugLine(DrugEntry e) {
+  Widget _drugLine(DrugSuggestion e) {
     final sub = [
-      drugText(e.data['hoat_chat_chinh']),
-      drugText(e.data['ham_luong']),
-      drugText(e.data['dang_bao_che']),
-    ].whereType<String>().where((t) => t != '--').join(' · ');
+      if (e.details.isNotEmpty) e.details,
+      if (e.variants > 1) '${e.variants} nơi sản xuất',
+    ].join(' · ');
     return GestureDetector(
       onTap: () => _pick(e),
       behavior: HitTestBehavior.opaque,
@@ -338,10 +344,11 @@ class _S19State extends State<S19> {
         padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(e.name, style: serif(14.5, weight: FontWeight.w600)),
+          Text(e.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: serif(14.5, weight: FontWeight.w600)),
           if (sub.isNotEmpty) ...[
             const SizedBox(height: 2),
-            Text(sub, style: serif(12, color: T.n600, height: 1.35)),
+            // Hàm lượng thuốc phối hợp có thể dài cả câu ("Amoxicillin (dưới dạng …) 875mg; …").
+            Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis, style: serif(12, color: T.n600, height: 1.35)),
           ],
         ]),
       ),
@@ -545,29 +552,32 @@ class _S19State extends State<S19> {
         children: [
           UnderlineField('Tên thuốc', '',
               focused: true, controller: _nameCtrl,
-              suffix: PhosphorIcon(
-                  _drugId != null ? PhosphorIconsDuotone.checkCircle : PhosphorIconsDuotone.magnifyingGlass,
-                  size: 18,
-                  color: _drugId != null ? T.green : T.n500)),
+              suffix: _searching
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : PhosphorIcon(
+                      _drugId != null ? PhosphorIconsDuotone.checkCircle : PhosphorIconsDuotone.magnifyingGlass,
+                      size: 18,
+                      color: _drugId != null ? T.green : T.n500)),
           if (_drugId != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
                 _picked == null
                     ? 'Đã liên kết dược thư'
-                    : ['Trong dược thư', drugText(_picked!.data['hoat_chat_chinh']), drugText(_picked!.data['ham_luong'])]
-                        .whereType<String>()
-                        .join(' · '),
+                    : ['Trong dược thư', _picked!.ingredient, _picked!.strength].whereType<String>().join(' · '),
                 style: serif(12, color: T.green, height: 1.35),
               ),
             )
           else if (_suggestions.isNotEmpty) ...[
             const SizedBox(height: 4),
             for (final e in _suggestions) _drugLine(e),
-          ] else if (_searchedEmpty)
+          ] else if (_searchedEmpty || _searchFailed)
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: Text('Không thấy trong dược thư — vẫn lưu được với tên bạn nhập.',
+              child: Text(
+                  _searchFailed
+                      ? 'Chưa tra được dược thư (kiểm tra mạng) — vẫn lưu được với tên bạn nhập.'
+                      : 'Không thấy trong dược thư — vẫn lưu được với tên bạn nhập.',
                   style: serif(12, color: T.n600, height: 1.35)),
             ),
           const SizedBox(height: 16),

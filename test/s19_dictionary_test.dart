@@ -18,10 +18,12 @@ final _siro = DrugEntry({
   'dang_bao_che': 'Siro',
 });
 
-Widget _s19({Map<String, dynamic>? args, Future<List<DrugEntry>> Function(String)? search}) => MaterialApp(
+DrugPage _page(List<DrugEntry> e) => DrugPage(e, e.length, e.length);
+
+Widget _s19({Map<String, dynamic>? args, Future<DrugPage> Function(String, int)? search}) => MaterialApp(
       onGenerateRoute: (_) => MaterialPageRoute<void>(
         settings: RouteSettings(name: 's19', arguments: args),
-        builder: (_) => S19(searchDrugs: search ?? (_) async => [_amlodipine, _siro]),
+        builder: (_) => S19(searchDrugs: search ?? (_, _) async => _page([_amlodipine, _siro])),
       ),
     );
 
@@ -83,8 +85,14 @@ void main() {
       expect(find.textContaining('Trong dược thư'), findsNothing);
     });
 
-    testWidgets('không có kết quả hoặc mất mạng → vẫn nhập tay được', (tester) async {
-      await tester.pumpWidget(_s19(search: (_) async => throw Exception('offline')));
+    testWidgets('mất mạng → nói là chưa tra được, vẫn nhập tay được', (tester) async {
+      await tester.pumpWidget(_s19(search: (_, _) async => throw Exception('offline')));
+      await _typeName(tester, 'thuốc nam');
+      expect(find.textContaining('Chưa tra được dược thư'), findsOneWidget);
+    });
+
+    testWidgets('không có kết quả → nói là không thấy', (tester) async {
+      await tester.pumpWidget(_s19(search: (_, _) async => _page([])));
       await _typeName(tester, 'thuốc nam');
       expect(find.textContaining('Không thấy trong dược thư'), findsOneWidget);
     });
@@ -93,9 +101,9 @@ void main() {
       var calls = 0;
       await tester.pumpWidget(_s19(
         args: {'id': 'p1', 'name': 'Amlodipin Stada 5 mg', 'commercial_drug_id': _amlodipine.id, 'alarm_times': ['08:00']},
-        search: (_) async {
+        search: (_, _) async {
           calls++;
-          return [_amlodipine];
+          return _page([_amlodipine]);
         },
       ));
       await tester.pump(const Duration(milliseconds: 400));
