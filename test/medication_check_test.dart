@@ -264,23 +264,61 @@ void main() {
       expect(await run(tester, api, tapOnS23: 'Huỷ'), [false]);
     });
 
-    testWidgets('máy chủ bận vẫn cho lưu', (tester) async {
+    // DFOI-226: S19 toast "Đã lưu" ngay sau khi kiểm, mà toast sau xoá toast trước — nên điều
+    // chưa kiểm được phải nằm trong chính toast sau khi lưu ([toastSaved]), không toast riêng.
+    Future<void> saveThenToast(WidgetTester tester, _FakeCheck api) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      await tester.pumpWidget(MaterialApp(
+        scaffoldMessengerKey: scaffoldMessengerKey,
+        routes: {'s23': (_) => const S23()},
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                final check = await checkBeforeSaving(context, 'Augmentin', api: api);
+                if (check != null) toastSaved(check, 'Augmentin');
+              },
+              child: const Text('Lưu'),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('Lưu'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('máy chủ bận vẫn cho lưu, và toast sau khi lưu nói là chưa kiểm', (tester) async {
       final api = _FakeCheck((_) async => throw const AiChatException(AiChatApi.busy));
-      expect(await run(tester, api), [true]);
+      await saveThenToast(tester, api);
       expect(find.byType(S23), findsNothing);
       expect(find.text(notCheckedNote), findsOneWidget);
     });
 
-    testWidgets('không xung đột nhưng thuốc mới chưa tra được: lưu, kèm toast', (tester) async {
+    testWidgets('không xung đột nhưng thuốc mới chưa tra được: lưu, toast nói rõ', (tester) async {
       final api = _FakeCheck((_) async => const MedicationCheck(checked: ['Augmentin'], unverified: ['Augmentin']));
-      expect(await run(tester, api), [true]);
-      expect(find.textContaining('Chưa đối chiếu được Augmentin'), findsOneWidget);
+      await saveThenToast(tester, api);
+      expect(find.textContaining('Đã lưu lịch nhắc thuốc. Chưa đối chiếu được Augmentin'), findsOneWidget);
     });
 
-    testWidgets('không xung đột nhưng hồ sơ có mục quá ngắn: lưu, kèm toast', (tester) async {
+    testWidgets('không xung đột nhưng hồ sơ có mục quá ngắn: lưu, toast nói rõ', (tester) async {
       final api = _FakeCheck((_) async => const MedicationCheck(checked: ['Augmentin'], uncheckedProfile: ['Gan']));
-      expect(await run(tester, api), [true]);
+      await saveThenToast(tester, api);
       expect(find.textContaining('Chưa kiểm được với: Gan'), findsOneWidget);
+    });
+
+    testWidgets('kiểm sạch: toast "Đã lưu" thường', (tester) async {
+      final api = _FakeCheck((_) async => const MedicationCheck(checked: ['Augmentin']));
+      await saveThenToast(tester, api);
+      expect(find.text('Đã lưu lịch nhắc thuốc'), findsOneWidget);
+    });
+
+    testWidgets('có xung đột, "Vẫn lưu": S23 đã nói hết, toast "Đã lưu" thường', (tester) async {
+      final api = _FakeCheck((_) async => MedicationCheck.fromJson(_conflictJson));
+      await saveThenToast(tester, api);
+      await tester.ensureVisible(find.text('Vẫn lưu'));
+      await tester.tap(find.text('Vẫn lưu'));
+      await tester.pumpAndSettle();
+      expect(find.text('Đã lưu lịch nhắc thuốc'), findsOneWidget);
     });
 
     testWidgets('cặp tuyển chọn: S23 hiện nguồn thay câu chuyên luận, kèm lưu ý thực phẩm', (tester) async {
