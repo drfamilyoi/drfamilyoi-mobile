@@ -734,25 +734,28 @@ class MedicationTasks {
     return rows.map((r) => TodayDose.fromRow(Map<String, dynamic>.from(r as Map))).toList();
   }
 
-  /// Bỏ qua một cữ. Cần mạng (ném lỗi nếu không ghi được). Cữ đã ghi "đã uống" thì
-  /// trả lại số viên đã trừ.
-  static Future<void> markDoseSkipped(TodayDose dose) async {
-    final existing = await _db
-        .from('medication_logs')
-        .select('id, status')
-        .eq('schedule_id', dose.scheduleId)
-        .eq('scheduled_date', dose.date)
-        .eq('scheduled_time', dose.time)
-        .maybeSingle();
-    final wasTaken = existing?['status']?.toString().toUpperCase() == DoseStatus.taken;
-    await _db.from('medication_logs').upsert({
-      'schedule_id': dose.scheduleId,
-      'scheduled_date': dose.date,
-      'scheduled_time': dose.time,
-      'status': DoseStatus.skipped,
-      'taken_at': null,
-    }, onConflict: 'schedule_id,scheduled_date,scheduled_time');
-    if (!wasTaken) return;
+  /// Bỏ "đã uống" của [dose] khỏi hàng đợi offline. Trả về true nếu có — khi đó server
+  /// chưa hề biết liều này, không có gì để sửa trên đó.
+  static Future<bool> _dropQueued(TodayDose dose) async {
+    final prefs = await SharedPreferences.getInstance();
+    final actions = prefs.getStringList(_offlineKey) ?? [];
+    final kept = actions.where((act) {
+      try {
+        final e = jsonDecode(act) as Map<String, dynamic>;
+        return !(e['scheduleId'] == dose.scheduleId &&
+            _minutesOf(e['scheduledTime']?.toString() ?? '') == _minutesOf(dose.time) &&
+            (e['scheduledDate'] ?? dose.date) == dose.date);
+      } catch (_) {
+        return true;
+      }
+    }).toList();
+    if (kept.length == actions.length) return false;
+    await prefs.setStringList(_offlineKey, kept);
+    return true;
+  }
+
+  /// Trả lại số viên của một liều đã trừ kho.
+  static Future<void> _restoreStock(TodayDose dose) async {
     final sched = await _db
         .from('medication_schedules')
         .select('plan_id, medication_plans(stock_quantity)')
@@ -763,6 +766,45 @@ class MedicationTasks {
     if (planId != null && stock != null) {
       await updateStockQuantity(planId, stock + dose.quantity);
     }
+  }
+
+  static Future<Map<String, dynamic>?> _logOf(TodayDose dose) => _db
+      .from('medication_logs')
+      .select('id, status')
+      .eq('schedule_id', dose.scheduleId)
+      .eq('scheduled_date', dose.date)
+      .eq('scheduled_time', dose.time)
+      .maybeSingle();
+
+  /// Bỏ qua một cữ. Cần mạng (ném lỗi nếu không ghi được). Cữ đã ghi "đã uống" thì
+  /// trả lại số viên đã trừ; "đã uống" còn nằm trong hàng đợi offline thì bỏ luôn,
+  /// không thì lúc đồng bộ nó ghi đè SKIPPED.
+  static Future<void> markDoseSkipped(TodayDose dose) async {
+    await _dropQueued(dose);
+    final existing = await _logOf(dose);
+    final wasTaken = existing?['status']?.toString().toUpperCase() == DoseStatus.taken;
+    await _db.from('medication_logs').upsert({
+      'schedule_id': dose.scheduleId,
+      'scheduled_date': dose.date,
+      'scheduled_time': dose.time,
+      'status': DoseStatus.skipped,
+      'taken_at': null,
+    }, onConflict: 'schedule_id,scheduled_date,scheduled_time');
+    if (wasTaken) await _restoreStock(dose);
+  }
+
+  /// Hoàn tác "đã uống" bấm nhầm: cữ về PENDING (quá giờ thì job 039 vẫn báo người nhà
+  /// như mọi liều chưa uống) và trả lại số viên. Liều còn chờ offline thì chỉ cần bỏ khỏi
+  /// hàng đợi. Cần mạng cho trường hợp còn lại (ném lỗi nếu không ghi được).
+  static Future<void> undoDoseTaken(TodayDose dose) async {
+    if (await _dropQueued(dose)) return;
+    final existing = await _logOf(dose);
+    if (existing?['status']?.toString().toUpperCase() != DoseStatus.taken) return;
+    await _db
+        .from('medication_logs')
+        .update({'status': DoseStatus.pending, 'taken_at': null})
+        .eq('id', existing!['id']);
+    await _restoreStock(dose);
   }
 
   // ── CRUD ─────────────────────────────────────────────────────────────────────
