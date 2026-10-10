@@ -71,8 +71,12 @@ DateTime vnMonth([DateTime? at]) {
   return DateTime(vn.year, vn.month);
 }
 
+/// Nửa đêm giờ VN dưới dạng UTC ("…T17:00:00.000Z"): không để '+07:00' đi qua query string.
 String _vnMidnightIso(DateTime d) =>
-    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}T00:00:00+07:00';
+    DateTime.utc(d.year, d.month, d.day).subtract(const Duration(hours: 7)).toIso8601String();
+
+String _date(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
 class EarningsRepo {
   /// Cuộc gọi của [month] (mặc định tháng này) và cuộc nào được tính tiền.
@@ -116,7 +120,7 @@ class EarningsRepo {
         .from('pharmacist_month_earnings')
         .select('month, payable_calls')
         .eq('pharmacist_id', Backend.uid!)
-        .gte('month', _vnMidnightIso(first).substring(0, 10));
+        .gte('month', _date(first));
     for (final r in rows) {
       final d = DateTime.parse('${r['month']}');
       out[DateTime(d.year, d.month)] = (r['payable_calls'] as num).toInt();
