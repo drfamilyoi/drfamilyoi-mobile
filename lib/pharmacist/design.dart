@@ -1250,8 +1250,8 @@ Widget payoutPill(String status) => switch (status) {
 // ---------------------------------------------------------------------------
 // Navigation helpers.
 /// Trả về Future để màn gọi có thể `await` rồi tải lại dữ liệu khi quay về.
-Future<void> go(BuildContext context, String route) =>
-    Navigator.of(context).pushNamed(route);
+Future<void> go(BuildContext context, String route, [Object? args]) =>
+    Navigator.of(context).pushNamed(route, arguments: args);
 
 /// Như [go] nhưng thay màn hiện tại: back ở màn mới không lùi về màn cũ. Cho
 /// màn đã hết việc, như p38 sau khi mã đã dùng.

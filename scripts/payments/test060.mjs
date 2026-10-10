@@ -23,7 +23,7 @@ await db.exec(`
     role varchar default 'PATIENT', fcm_token varchar);
   create table public.consultation_sessions (id uuid primary key default uuid_generate_v4(),
     patient_id uuid references public.users(id), pharmacist_id uuid references public.users(id),
-    status varchar default 'WAITING', created_at timestamptz default now());
+    topic varchar, status varchar default 'WAITING', created_at timestamptz default now(), ended_at timestamptz);
   create table public.payments (id uuid primary key default uuid_generate_v4(),
     patient_id uuid references public.users(id), session_id uuid references public.consultation_sessions(id),
     amount numeric not null, currency varchar default 'VND', payment_method varchar, transaction_id varchar,
@@ -220,3 +220,16 @@ await fails('service_role', null, `update pharmacist_payouts set payable_calls =
 await fails('service_role', null, `delete from pharmacist_payouts where id = '${row.id}'`, 'xoá kỳ đã trả', 'already paid');
 assert.equal((await one('authenticated', P, `select display_status from pharmacist_payout_status`)).display_status, 'PAID');
 console.log('062 OK');
+
+// ---------------------------------------------------------------- seed demo (scripts/payouts/seed_calls.sql)
+await db.exec(`insert into public.users (id, email, full_name, role) values
+  ('00000000-0000-0000-0000-0000000000d1', 'duocsi@example.com', 'DS demo', 'PHARMACIST'),
+  ('00000000-0000-0000-0000-0000000000d2', 'benhnhan@example.com', 'BN demo', 'PATIENT');`);
+await db.exec(readFileSync(new URL('../payouts/seed_calls.sql', import.meta.url), 'utf8'));
+const demo = (await db.query(`select month, payable_calls, amount_vnd::int amount from pharmacist_month_earnings
+  where pharmacist_id = '00000000-0000-0000-0000-0000000000d1' order by month`)).rows;
+assert.deepEqual(demo.map(r => [r.payable_calls, r.amount]), [[3, 90000], [2, 60000]], 'seed: 3 phiên tháng trước, 2 tháng này');
+await svc(`select compute_monthly_payouts(null)`);
+assert.equal((await db.query(`select amount_vnd::int a from pharmacist_payouts
+  where pharmacist_id = '00000000-0000-0000-0000-0000000000d1'`)).rows[0].a, 90000, 'seed: chốt 90.000₫');
+console.log('seed OK');

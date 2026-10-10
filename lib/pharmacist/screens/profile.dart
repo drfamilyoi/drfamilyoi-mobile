@@ -369,7 +369,7 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
             ],
           ),
           const Panel(
-              'Tư vấn nằm trong gói Gold Health của bệnh nhân — bạn không đặt phí riêng cho từng phiên. Thu nhập tính theo phút gọi thoại/video.'),
+              'Tư vấn nằm trong gói Gold Health của bệnh nhân — bạn không đặt phí riêng cho từng phiên. Thu nhập tính theo phiên có cuộc gọi thoại/video từ 1 phút.'),
         ]),
         footer: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

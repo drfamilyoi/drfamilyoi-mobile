@@ -628,7 +628,7 @@ class _P41TermsState extends State<P41Terms> {
               _Clause('Trách nhiệm chuyên môn',
                   'Bạn tư vấn trong phạm vi hành nghề dược. Ca cần chẩn đoán phải chuyển sang bác sĩ.'),
               _Clause('Thù lao & hợp đồng cộng tác',
-                  'Thù lao tính 500 đ cho mỗi phút gọi thoại/video kết nối trọn vẹn. Admin chuyển khoản thủ công vào ngày 05 hằng tháng cho tháng liền trước.'),
+                  'Thù lao tính 30.000 đ cho mỗi phiên tư vấn có cuộc gọi thoại/video kết nối từ 1 phút. Admin chuyển khoản thủ công trước ngày 05 hằng tháng cho tháng liền trước.'),
               _Clause('Giấy tờ hành nghề',
                   'CCHN, CCCD và ảnh mã QR nhận tiền lưu ở bucket riêng tư, chỉ Admin thẩm định xem được (BR-13).'),
             ],
