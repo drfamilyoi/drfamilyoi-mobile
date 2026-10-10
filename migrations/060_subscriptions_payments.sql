@@ -110,10 +110,12 @@ create policy "subscriptions read own" on public.subscriptions
 
 -- Mở một thanh toán chờ. p_charge_vnd chỉ để BE thay số tiền thu thật khi thử
 -- PayOS (PAYOS_TEST_AMOUNT_VND); list_price_vnd luôn là giá gói.
-create or replace function public.create_subscription_payment(
+-- created_at đi kèm: VNPay hỏi trạng thái theo đúng thời điểm tạo đã gửi sang.
+drop function if exists public.create_subscription_payment(uuid, text, text, integer);
+create function public.create_subscription_payment(
   p_user uuid, p_package text, p_gateway text, p_charge_vnd integer default null
 )
-returns table (id uuid, reference text, order_code bigint, amount numeric)
+returns table (id uuid, reference text, order_code bigint, amount numeric, created_at timestamptz)
 language plpgsql
 security definer
 set search_path = ''
@@ -138,7 +140,7 @@ begin
   return query
     insert into public.payments as p (patient_id, amount, list_price_vnd, package, gateway, payment_method, status)
     values (p_user, coalesce(p_charge_vnd, v_price), v_price, p_package, p_gateway, p_gateway, 'PENDING')
-    returning p.id, p.reference, p.order_code, p.amount;
+    returning p.id, p.reference, p.order_code, p.amount, p.created_at;
 end;
 $fn$;
 
