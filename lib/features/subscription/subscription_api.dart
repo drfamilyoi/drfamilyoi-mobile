@@ -53,6 +53,7 @@ class Subscription {
 }
 
 class SubscriptionPayment {
+  final String id;
   final String package;
   final String gateway;
   final int amount;
@@ -60,9 +61,10 @@ class SubscriptionPayment {
   final String reference;
   final DateTime createdAt;
 
-  const SubscriptionPayment(this.package, this.gateway, this.amount, this.status, this.reference, this.createdAt);
+  const SubscriptionPayment(this.id, this.package, this.gateway, this.amount, this.status, this.reference, this.createdAt);
 
   factory SubscriptionPayment.fromRow(Map<String, dynamic> r) => SubscriptionPayment(
+        '${r['id']}',
         '${r['package']}',
         '${r['gateway'] ?? ''}',
         (r['amount'] as num).toInt(),
@@ -135,7 +137,7 @@ class SubscriptionApi {
   Future<List<SubscriptionPayment>> payments() async {
     final rows = await Backend.db
         .from('payments')
-        .select('package, gateway, amount, status, reference, created_at')
+        .select('id, package, gateway, amount, status, reference, created_at')
         .not('package', 'is', null)
         .order('created_at', ascending: false)
         .limit(20);

@@ -44,8 +44,18 @@ class _S39State extends State<S39> {
   late final _api = widget.api ?? SubscriptionApi();
   late Future<(List<SubscriptionPackage>, List<Subscription>, List<SubscriptionPayment>)> _data = _load();
 
-  Future<(List<SubscriptionPackage>, List<Subscription>, List<SubscriptionPayment>)> _load() async =>
-      (await _api.packages(), await _api.subscriptions(), await _api.payments());
+  Future<(List<SubscriptionPackage>, List<Subscription>, List<SubscriptionPayment>)> _load() async {
+    var payments = await _api.payments();
+    // Ai trả xong rồi đóng màn chờ: hỏi lại các thanh toán còn chờ trong ngày — BE tự hỏi cổng và
+    // kích hoạt nếu đã trả, kể cả khi callback của cổng (IPN) không tới.
+    final now = (widget.now ?? DateTime.now)();
+    final pending = payments.where((p) => p.status == 'PENDING' && now.difference(p.createdAt) < const Duration(days: 1));
+    if (pending.isNotEmpty) {
+      final settled = await Future.wait(pending.map((p) => _api.status(p.id).then((s) => s.settled, onError: (_) => false)));
+      if (settled.contains(true)) payments = await _api.payments();
+    }
+    return (await _api.packages(), await _api.subscriptions(), payments);
+  }
 
   Future<void> _buy(String code) async {
     await Navigator.of(context).pushNamed('s38', arguments: code);
@@ -410,8 +420,8 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
       ]),
       const SizedBox(height: 10),
       Text(
-          'Hoàn tất thanh toán ở trang của cổng rồi quay lại đây. Bạn có thể rời màn này — gói vẫn kích hoạt '
-          'khi cổng xác nhận. Mã giao dịch #${c.reference} · ${vnd(c.amount)}.',
+          'Hoàn tất thanh toán ở trang của cổng rồi quay lại đây. Nếu rời màn này, mở lại Gói dịch vụ để '
+          'kiểm tra — gói được kích hoạt ngay khi cổng xác nhận. Mã giao dịch #${c.reference} · ${vnd(c.amount)}.',
           style: serif(13, color: T.n700, height: 1.5)),
       if (c.qrCode != null) ...[
         const SizedBox(height: 18),

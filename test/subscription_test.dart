@@ -136,7 +136,7 @@ void main() {
     testWidgets('hiện gói đang dùng, so sánh ba gói và lịch sử', (tester) async {
       final api = _FakeApi(
         subs: [Subscription('GOLD', DateTime(2026, 10, 1), DateTime(2026, 11, 1))],
-        history: [SubscriptionPayment('GOLD', 'MOMO', 399999, 'PAID', 'DFOI41', DateTime(2026, 10, 1))],
+        history: [SubscriptionPayment('p41', 'GOLD', 'MOMO', 399999, 'PAID', 'DFOI41', DateTime(2026, 10, 1))],
       );
       await _pump(tester, S39(api: api, now: () => _now));
       expect(find.text('Gold Health'), findsWidgets);
@@ -147,6 +147,15 @@ void main() {
       expect(find.textContaining('Tư vấn dược sĩ cho chủ nhóm'), findsOneWidget);
       expect(find.text('Gia hạn Gold Health · 399.999₫'), findsOneWidget);
       expect(find.textContaining('#DFOI41'), findsOneWidget);
+    });
+
+    testWidgets('trả xong rồi đóng màn chờ: mở S39 thì hỏi lại thanh toán còn chờ', (tester) async {
+      final api = _FakeApi(
+        history: [SubscriptionPayment('p42', 'GOLD', 'VNPAY', 399999, 'PENDING', 'DFOI42', _now.subtract(const Duration(hours: 2)))],
+        statuses: [PaymentState('PAID', DateTime(2026, 11, 10))],
+      );
+      await _pump(tester, S39(api: api, now: () => _now));
+      expect(api.polled, 1, reason: 'BE hỏi cổng và kích hoạt nếu đã trả');
     });
 
     testWidgets('chưa mua gì là Miễn phí', (tester) async {
