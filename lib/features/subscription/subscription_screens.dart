@@ -1,0 +1,466 @@
+// S39 Gói dịch vụ (UC-51 so sánh gói) và S38 Mua / gia hạn gói (UC-52), DFOI-51.
+// Một tháng, không tự gia hạn. Thanh toán ở trang của cổng (trình duyệt), app
+// chỉ chờ BE xác nhận: quay về app chưa phải là đã trả.
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../prototype/design.dart';
+import 'subscription_api.dart';
+
+String _capacity(SubscriptionPackage p) => p.maxGroups == null
+    ? 'Nhóm không giới hạn, ${p.groupCapacity} người mỗi nhóm'
+    : '${p.maxGroups} nhóm, tối đa ${p.groupCapacity} người kể cả chủ nhóm';
+
+String _consult(SubscriptionPackage p) =>
+    p.includesConsultation ? 'Tư vấn dược sĩ cho chủ nhóm và thành viên' : 'Không có tư vấn dược sĩ';
+
+const _gateways = [
+  ('VNPAY', 'VNPay', 'Thẻ ATM, ứng dụng ngân hàng, QR VNPay'),
+  ('MOMO', 'MoMo', 'Ví MoMo, thẻ ATM hoặc thẻ quốc tế'),
+  ('PAYOS', 'Chuyển khoản VietQR', 'Quét mã bằng ứng dụng ngân hàng bất kỳ'),
+];
+
+String _gatewayName(String code) => _gateways.where((g) => g.$1 == code).map((g) => g.$2).firstOrNull ?? code;
+
+const _statusText = {'PAID': 'Thành công', 'PENDING': 'Đang chờ', 'FAILED': 'Không thành công', 'CANCELLED': 'Đã huỷ'};
+
+// ---------------------------------------------------------------------------
+// 39 · Gói dịch vụ
+
+class S39 extends StatefulWidget {
+  /// Chỉ test truyền vào.
+  final SubscriptionApi? api;
+  final DateTime Function()? now;
+  const S39({super.key, this.api, this.now});
+  @override
+  State<S39> createState() => _S39State();
+}
+
+class _S39State extends State<S39> {
+  late final _api = widget.api ?? SubscriptionApi();
+  late Future<(List<SubscriptionPackage>, List<Subscription>, List<SubscriptionPayment>)> _data = _load();
+
+  Future<(List<SubscriptionPackage>, List<Subscription>, List<SubscriptionPayment>)> _load() async =>
+      (await _api.packages(), await _api.subscriptions(), await _api.payments());
+
+  Future<void> _buy(String code) async {
+    await Navigator.of(context).pushNamed('s38', arguments: code);
+    if (mounted) setState(() => _data = _load());
+  }
+
+  @override
+  Widget build(BuildContext context) => Screen(
+        masthead: const Masthead(kicker: 'GÓI DỊCH VỤ · UC-51/53', title: 'Gói dịch vụ', back: true),
+        body: FutureBuilder(
+          future: _data,
+          builder: (context, snap) {
+            if (snap.hasError) {
+              return Column(children: [
+                Text('Chưa tải được gói dịch vụ.', style: serif(14, color: T.n700)),
+                const SizedBox(height: 12),
+                SecondaryButton('Thử lại', onTap: () => setState(() => _data = _load())),
+              ]);
+            }
+            if (!snap.hasData) {
+              return const Padding(
+                  padding: EdgeInsets.only(top: 40), child: Center(child: CircularProgressIndicator(color: T.green)));
+            }
+            final (packages, subs, payments) = snap.data!;
+            return _body(packages, subs, payments);
+          },
+        ),
+      );
+
+  Widget _body(List<SubscriptionPackage> packages, List<Subscription> subs, List<SubscriptionPayment> payments) {
+    final now = (widget.now ?? DateTime.now)();
+    final active = activeSubscription(subs, packages, now);
+    final current = packages.where((p) => p.code == (active?.package ?? 'FREE')).firstOrNull;
+    final daysLeft = active == null ? 0 : (active.endsAt.difference(now).inHours / 24).ceil();
+
+    Widget plan(SubscriptionPackage p) {
+      final on = p.code == current?.code;
+      return Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+        decoration: BoxDecoration(
+          color: on ? T.greenTint : null,
+          border: Border.all(color: on ? T.green : T.n300, width: on ? 1.5 : 1),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text(p.name, style: serif(16.5, weight: FontWeight.w600))),
+            Text(p.priceVnd == 0 ? '0₫' : '${vnd(p.priceVnd)}/tháng',
+                style: serif(15.5, weight: FontWeight.w700, color: on ? T.green : T.ink)),
+          ]),
+          const SizedBox(height: 8),
+          Text('· ${_capacity(p)}', style: serif(12.5, color: T.n700, height: 1.5)),
+          Text('· ${_consult(p)}', style: serif(12.5, color: T.n700, height: 1.5)),
+          if (on) ...[const SizedBox(height: 8), const Tag('Đang dùng')],
+          if (p.priceVnd > 0) ...[
+            const SizedBox(height: 10),
+            SecondaryButton(on ? 'Gia hạn ${p.name} · ${vnd(p.priceVnd)}' : 'Mua ${p.name} · ${vnd(p.priceVnd)}',
+                onTap: () => _buy(p.code)),
+          ],
+        ]),
+      );
+    }
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Container(
+        padding: const EdgeInsets.only(bottom: 12),
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.ink, width: 1))),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          microLabel('GÓI ĐANG HOẠT ĐỘNG', color: T.green),
+          const SizedBox(height: 8),
+          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Expanded(child: Text(current?.name ?? 'Miễn phí', style: serif(30, weight: FontWeight.w600, height: 1.05))),
+            if (active != null) Text('còn $daysLeft ngày', style: serif(13, color: T.n700)),
+          ]),
+          const SizedBox(height: 6),
+          Text(
+              active == null
+                  ? 'Mua gói Gia đình hoặc Gold Health để mở thêm nhóm và tư vấn dược sĩ.'
+                  : 'Kích hoạt ${ddmmyyyy(active.startsAt)} · hết hạn ${ddmmyyyy(active.endsAt)} · không tự động gia hạn',
+              style: serif(12.5, color: T.n700, height: 1.45)),
+        ]),
+      ),
+      const SectionLabel('SO SÁNH GÓI'),
+      const InkRule(bottom: 12),
+      for (final p in packages) plan(p),
+      Text('Gói không tự động gia hạn. Khi hết hạn bạn cần mua lại.',
+          style: serif(11.5, color: T.n600, height: 1.45)),
+      const SectionLabel('LỊCH SỬ THANH TOÁN'),
+      const InkRule(bottom: 4),
+      if (payments.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Text('Chưa có giao dịch nào.', style: serif(13, color: T.n600)),
+        ),
+      for (final pay in payments)
+        Container(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
+          child: Row(children: [
+            Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${packages.where((p) => p.code == pay.package).firstOrNull?.name ?? pay.package} · 1 tháng',
+                  style: serif(14.5, weight: FontWeight.w600)),
+              const SizedBox(height: 2),
+              Text('${ddmmyyyy(pay.createdAt)} · ${_gatewayName(pay.gateway)} · #${pay.reference}',
+                  style: serif(11.5, color: T.n600)),
+            ])),
+            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Text(vnd(pay.amount), style: serif(14.5, weight: FontWeight.w700)),
+              Text(_statusText[pay.status] ?? pay.status,
+                  style: serif(11, color: pay.status == 'PAID' ? T.green : T.n600)),
+            ]),
+          ]),
+        ),
+      const SizedBox(height: 16),
+      Text('Thanh toán gói của người dùng và tiền chi trả cho dược sĩ là hai luồng tài chính tách biệt.',
+          style: serif(11, color: T.n600, height: 1.45)),
+    ]);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 38 · Mua / gia hạn gói. Route arg: mã gói ('FAMILY' | 'GOLD').
+
+class S38 extends StatefulWidget {
+  /// Chỉ test truyền vào.
+  final SubscriptionApi? api;
+  final Future<bool> Function(Uri)? openUrl;
+  final DateTime Function()? now;
+  final Duration poll;
+  const S38({super.key, this.api, this.openUrl, this.now, this.poll = const Duration(seconds: 3)});
+  @override
+  State<S38> createState() => _S38State();
+}
+
+enum _Stage { choose, opening, waiting, paid, failed }
+
+class _S38State extends State<S38> with WidgetsBindingObserver {
+  late final _api = widget.api ?? SubscriptionApi();
+  late Future<(List<SubscriptionPackage>, List<Subscription>)> _data = _load();
+
+  Future<(List<SubscriptionPackage>, List<Subscription>)> _load() async =>
+      (await _api.packages(), await _api.subscriptions());
+  String? _package;
+  String _gateway = 'VNPAY';
+  _Stage _stage = _Stage.choose;
+  String? _error;
+  CheckoutResult? _checkout;
+  DateTime? _endsAt;
+  Timer? _timer;
+  DateTime? _waitingSince;
+  static const _giveUpAfter = Duration(minutes: 20);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final arg = ModalRoute.of(context)?.settings.arguments;
+    _package ??= arg is String && (arg == 'FAMILY' || arg == 'GOLD') ? arg : 'GOLD';
+  }
+
+  void _stopPolling() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  @override
+  void dispose() {
+    _stopPolling();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Quay lại từ trình duyệt: hỏi ngay, không chờ nhịp kế tiếp.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _stage == _Stage.waiting) _check();
+  }
+
+  Future<void> _pay() async {
+    setState(() {
+      _stage = _Stage.opening;
+      _error = null;
+    });
+    try {
+      final c = await _api.checkout(_package!, _gateway);
+      if (!mounted) return;
+      setState(() {
+        _checkout = c;
+        _stage = _Stage.waiting;
+        _waitingSince = DateTime.now();
+      });
+      _timer = Timer.periodic(widget.poll, (_) => _check());
+      await _open(c.checkoutUrl);
+    } on SubscriptionException catch (e) {
+      if (mounted) {
+        setState(() {
+          _stage = _Stage.choose;
+          _error = e.message;
+        });
+      }
+    }
+  }
+
+  Future<void> _open(String url) async {
+    if (url.isEmpty) return;
+    final open = widget.openUrl ?? (Uri u) => launchUrl(u, mode: LaunchMode.externalApplication);
+    try {
+      await open(Uri.parse(url));
+    } catch (_) {
+      // Không mở được trình duyệt: nút "Mở trang thanh toán" vẫn còn ở màn chờ.
+    }
+  }
+
+  bool _checking = false;
+  Future<void> _check() async {
+    final c = _checkout;
+    if (c == null || _checking || _stage != _Stage.waiting) return;
+    if (_waitingSince != null && DateTime.now().difference(_waitingSince!) > _giveUpAfter) {
+      _stopPolling();
+      if (mounted) setState(() {});
+      return;
+    }
+    _checking = true;
+    try {
+      final s = await _api.status(c.paymentId);
+      if (!mounted || !s.settled) return;
+      _stopPolling();
+      setState(() {
+        _stage = s.status == 'PAID' ? _Stage.paid : _Stage.failed;
+        _endsAt = s.endsAt;
+      });
+    } on SubscriptionException {
+      // Mạng chập chờn: nhịp sau hỏi lại.
+    } finally {
+      _checking = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Screen(
+        masthead: Masthead(
+            kicker: 'THANH TOÁN · UC-52',
+            title: _package == 'FAMILY' ? 'Gói Gia đình' : 'Gói Gold Health',
+            back: _stage != _Stage.opening),
+        body: FutureBuilder(
+          future: _data,
+          builder: (context, snap) {
+            if (snap.hasError) {
+              return Column(children: [
+                Text('Chưa tải được bảng giá.', style: serif(14, color: T.n700)),
+                const SizedBox(height: 12),
+                SecondaryButton('Thử lại', onTap: () => setState(() => _data = _load())),
+              ]);
+            }
+            if (!snap.hasData) {
+              return const Padding(
+                  padding: EdgeInsets.only(top: 40), child: Center(child: CircularProgressIndicator(color: T.green)));
+            }
+            final (packages, subs) = snap.data!;
+            return switch (_stage) {
+              _Stage.choose || _Stage.opening => _choose(packages, subs),
+              _Stage.waiting => _waiting(),
+              _Stage.paid => _paid(packages),
+              _Stage.failed => _failed(),
+            };
+          },
+        ),
+      );
+
+  Widget _radio(String title, String sub, {String? price, required bool on, required VoidCallback tap}) =>
+      GestureDetector(
+        onTap: tap,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 13),
+          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
+          child: Row(children: [
+            PhosphorIcon(on ? PhosphorIconsDuotone.radioButton : PhosphorIconsDuotone.circle,
+                size: 20, color: on ? T.green : T.n400),
+            const SizedBox(width: 12),
+            Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: serif(15, weight: FontWeight.w600)),
+              Text(sub, style: serif(12, color: T.n600, height: 1.4)),
+            ])),
+            if (price != null) ...[const SizedBox(width: 8), Text(price, style: serif(15, weight: FontWeight.w600))],
+          ]),
+        ),
+      );
+
+  Widget _choose(List<SubscriptionPackage> packages, List<Subscription> subs) {
+    final buyable = packages.where((p) => p.priceVnd > 0).toList();
+    final pkg = buyable.where((p) => p.code == _package).firstOrNull ?? buyable.last;
+    final now = (widget.now ?? DateTime.now)();
+    final (from, to) = nextPeriod(pkg.code, subs, now);
+    final renewing = subs.any((s) => s.package == pkg.code && s.endsAt.isAfter(now));
+    // AC8: Gold đã từng hết hạn → lịch hẹn bị huỷ lúc đó không quay lại.
+    final hadExpiredGold = pkg.code == 'GOLD' && !renewing && subs.any((s) => s.package == 'GOLD' && !s.endsAt.isAfter(now));
+    final busy = _stage == _Stage.opening;
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SectionLabel('CHỌN GÓI'),
+      const InkRule(bottom: 4),
+      for (final p in buyable)
+        _radio(p.name, '${_capacity(p)} · ${_consult(p)}',
+            price: vnd(p.priceVnd), on: p.code == pkg.code, tap: busy ? () {} : () => setState(() => _package = p.code)),
+      const SectionLabel('THỜI HẠN'),
+      const InkRule(bottom: 12),
+      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        Expanded(child: Text('1 tháng · ${ddmmyyyy(from)} → ${ddmmyyyy(to)}', style: serif(14.5, weight: FontWeight.w600))),
+        const Tag('Không tự gia hạn', bg: T.n200, fg: T.n700),
+      ]),
+      const SizedBox(height: 8),
+      Text(
+          renewing
+              ? 'Bạn đang có ${pkg.name}: tháng mới nối tiếp ngày hết hạn hiện tại.'
+              : 'Gói không tự động gia hạn. Khi hết hạn bạn cần mua lại.',
+          style: serif(11.5, color: T.n600, height: 1.45)),
+      const SectionLabel('PHƯƠNG THỨC'),
+      const InkRule(bottom: 4),
+      for (final (code, name, sub) in _gateways)
+        _radio(name, sub, on: _gateway == code, tap: busy ? () {} : () => setState(() => _gateway = code)),
+      if (hadExpiredGold) ...[
+        const SizedBox(height: 16),
+        Panel(
+          bg: T.redTint,
+          border: T.red,
+          child: Text('Các lịch hẹn đã bị huỷ khi gói Gold trước hết hạn sẽ không được khôi phục — bạn cần đặt lại.',
+              style: serif(12.5, color: T.redDeep, height: 1.45)),
+        ),
+      ],
+      if (_error != null) ...[
+        const SizedBox(height: 16),
+        Text(_error!, style: serif(13, color: T.red, height: 1.4)),
+      ],
+      const SizedBox(height: 18),
+      PrimaryButton(busy ? 'Đang mở cổng thanh toán…' : 'Thanh toán ${vnd(pkg.priceVnd)}', onTap: busy ? null : _pay),
+      const SizedBox(height: 12),
+      Text('Số tiền do máy chủ tính theo bảng giá. Gói chỉ kích hoạt khi cổng thanh toán xác nhận.',
+          style: serif(11.5, color: T.n600, height: 1.45)),
+    ]);
+  }
+
+  Widget _waiting() {
+    final c = _checkout!;
+    final gaveUp = _waitingSince != null && DateTime.now().difference(_waitingSince!) > _giveUpAfter;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SizedBox(height: 8),
+      Row(children: [
+        if (!gaveUp) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: T.green)),
+        if (!gaveUp) const SizedBox(width: 12),
+        Expanded(
+            child: Text(gaveUp ? 'Chưa nhận được xác nhận' : 'Đang chờ xác nhận thanh toán…',
+                style: serif(17, weight: FontWeight.w600))),
+      ]),
+      const SizedBox(height: 10),
+      Text(
+          'Hoàn tất thanh toán ở trang của cổng rồi quay lại đây. Bạn có thể rời màn này — gói vẫn kích hoạt '
+          'khi cổng xác nhận. Mã giao dịch #${c.reference} · ${vnd(c.amount)}.',
+          style: serif(13, color: T.n700, height: 1.5)),
+      if (c.qrCode != null) ...[
+        const SizedBox(height: 18),
+        Center(
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            color: Colors.white,
+            child: QrImageView(data: c.qrCode!, size: 200, padding: EdgeInsets.zero),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Center(child: Text('Quét bằng ứng dụng ngân hàng · nội dung ${c.reference}', style: serif(11.5, color: T.n600))),
+      ],
+      const SizedBox(height: 18),
+      SecondaryButton('Mở trang thanh toán', onTap: () => _open(c.checkoutUrl)),
+      const SizedBox(height: 10),
+      PrimaryButton('Tôi đã thanh toán — kiểm tra ngay', onTap: () {
+        if (gaveUp) setState(() => _waitingSince = DateTime.now());
+        _timer ??= Timer.periodic(widget.poll, (_) => _check());
+        _check();
+      }),
+    ]);
+  }
+
+  Widget _paid(List<SubscriptionPackage> packages) {
+    final name = packages.where((p) => p.code == _package).firstOrNull?.name ?? 'Gói dịch vụ';
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SizedBox(height: 8),
+      PhosphorIcon(PhosphorIconsDuotone.checkCircle, size: 40, color: T.green),
+      const SizedBox(height: 12),
+      Text('Đã kích hoạt $name', style: serif(22, weight: FontWeight.w600)),
+      const SizedBox(height: 8),
+      Text(_endsAt == null ? 'Thanh toán thành công.' : 'Thanh toán thành công. Hiệu lực đến ${ddmmyyyy(_endsAt!)}.',
+          style: serif(14, color: T.n700, height: 1.5)),
+      const SizedBox(height: 20),
+      PrimaryButton('Xong', onTap: () => Navigator.of(context).maybePop()),
+    ]);
+  }
+
+  Widget _failed() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const SizedBox(height: 8),
+        Text('Thanh toán không thành công', style: serif(22, weight: FontWeight.w600)),
+        const SizedBox(height: 8),
+        Text('Giao dịch bị huỷ hoặc không thành công. Gói chưa được kích hoạt và bạn chưa bị trừ tiền cho gói này.',
+            style: serif(14, color: T.n700, height: 1.5)),
+        const SizedBox(height: 20),
+        PrimaryButton('Thử lại', onTap: () => setState(() {
+              _stage = _Stage.choose;
+              _checkout = null;
+            })),
+      ]);
+}

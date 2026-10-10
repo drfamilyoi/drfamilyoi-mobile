@@ -33,6 +33,23 @@ const _familyChannel = AndroidNotificationChannel(
   importance: Importance.high,
 );
 
+/// FCM `data.type` khi một gói vừa kích hoạt (BE `SubscriptionService.TYPE`, DFOI-51).
+const subscriptionPush = 'SUBSCRIPTION_ACTIVATED';
+
+/// Kênh của BE `SubscriptionService.CHANNEL`: thông báo thường, không reo như chuông thuốc.
+const _paymentsChannel = AndroidNotificationChannel(
+  'payments',
+  'Thanh toán',
+  description: 'Gói dịch vụ đã kích hoạt',
+  importance: Importance.high,
+);
+
+/// Bấm thông báo gói đã kích hoạt: mở S39 Gói dịch vụ.
+void openSubscription() {
+  if (!canOpenUserScreen()) return;
+  rootNavigatorKey.currentState?.pushNamed('s39');
+}
+
 /// Bấm thông báo lời mời: mở tab Gia đình (S11), nơi lời mời đang chờ. Chưa đăng nhập, đang ở
 /// cửa đăng nhập, chế độ dược sĩ hay một hộp thoại đang mở thì thôi ([canOpenUserScreen]) —
 /// lời mời vẫn chờ ở S11.
@@ -61,6 +78,7 @@ Future<void> initNotificationChannel() async {
       .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
   await android?.createNotificationChannel(channel);
   await android?.createNotificationChannel(_familyChannel);
+  await android?.createNotificationChannel(_paymentsChannel);
 
   try {
     await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
@@ -70,13 +88,25 @@ Future<void> initNotificationChannel() async {
     );
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
       final invite = message.data['type'] == familyInvitePush;
+      final paid = message.data['type'] == subscriptionPush;
       final title = message.notification?.title ?? message.data['title'] ?? 'Nhắc uống thuốc';
       final body = message.notification?.body ?? message.data['body'] ?? '';
       _localNotifications.show(
         message.hashCode,
         title,
         body,
-        invite
+        paid
+            ? const NotificationDetails(
+                android: AndroidNotificationDetails(
+                  'payments',
+                  'Thanh toán',
+                  channelDescription: 'Gói dịch vụ đã kích hoạt',
+                  importance: Importance.high,
+                  priority: Priority.high,
+                  icon: '@mipmap/ic_launcher',
+                ),
+              )
+            : invite
             ? const NotificationDetails(
                 android: AndroidNotificationDetails(
                   'family_invites',
@@ -104,13 +134,14 @@ Future<void> initNotificationChannel() async {
                 ),
               ),
         // Không có payload này thì bấm vào là mở màn báo thức S25 (MedicationTasks._onNotificationTap).
-        payload: invite ? familyInvitePush : null,
+        payload: invite ? familyInvitePush : paid ? subscriptionPush : null,
       );
     });
     // App đang chạy nền, người dùng bấm thông báo lời mời. App đã tắt hẳn thì mở như thường:
     // ponytail: không đọc getInitialMessage — splash tự đưa vào S14, lời mời chờ ở S11.
     FirebaseMessaging.onMessageOpenedApp.listen((message) {
       if (message.data['type'] == familyInvitePush) openFamilyInvites();
+      if (message.data['type'] == subscriptionPush) openSubscription();
     });
   } catch (_) {}
 }

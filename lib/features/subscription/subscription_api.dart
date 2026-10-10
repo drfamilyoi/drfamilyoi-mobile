@@ -1,0 +1,213 @@
+// Gói dịch vụ (DFOI-51, UC-51/52). Giá, các kỳ gói và lịch sử thanh toán đọc
+// thẳng Supabase dưới RLS (060: mỗi người chỉ thấy của mình). Mở thanh toán và
+// hỏi trạng thái đi qua BE — app không bao giờ gửi số tiền, và không coi việc
+// quay về app là đã trả: chỉ BE nói PAID.
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import '../../pharmacist/data/backend.dart';
+import '../ai/ai_chat_api.dart' show aiBackendUrl;
+
+class SubscriptionPackage {
+  final String code; // FREE | FAMILY | GOLD
+  final String name;
+  final int priceVnd;
+  final int groupCapacity;
+  final int? maxGroups; // null = không giới hạn
+  final bool includesConsultation;
+  final int sort;
+
+  const SubscriptionPackage({
+    required this.code,
+    required this.name,
+    required this.priceVnd,
+    required this.groupCapacity,
+    this.maxGroups,
+    required this.includesConsultation,
+    required this.sort,
+  });
+
+  factory SubscriptionPackage.fromRow(Map<String, dynamic> r) => SubscriptionPackage(
+        code: '${r['code']}',
+        name: '${r['name']}',
+        priceVnd: (r['price_vnd'] as num).toInt(),
+        groupCapacity: (r['group_capacity'] as num).toInt(),
+        maxGroups: (r['max_groups'] as num?)?.toInt(),
+        includesConsultation: r['includes_consultation'] == true,
+        sort: (r['sort'] as num).toInt(),
+      );
+}
+
+class Subscription {
+  final String package;
+  final DateTime startsAt;
+  final DateTime endsAt;
+  const Subscription(this.package, this.startsAt, this.endsAt);
+
+  factory Subscription.fromRow(Map<String, dynamic> r) => Subscription(
+      '${r['package']}', DateTime.parse('${r['starts_at']}').toLocal(), DateTime.parse('${r['ends_at']}').toLocal());
+
+  bool activeAt(DateTime now) => !now.isBefore(startsAt) && now.isBefore(endsAt);
+}
+
+class SubscriptionPayment {
+  final String package;
+  final String gateway;
+  final int amount;
+  final String status; // PENDING | PAID | FAILED | CANCELLED
+  final String reference;
+  final DateTime createdAt;
+
+  const SubscriptionPayment(this.package, this.gateway, this.amount, this.status, this.reference, this.createdAt);
+
+  factory SubscriptionPayment.fromRow(Map<String, dynamic> r) => SubscriptionPayment(
+        '${r['package']}',
+        '${r['gateway'] ?? ''}',
+        (r['amount'] as num).toInt(),
+        '${r['status']}',
+        '${r['reference'] ?? ''}',
+        DateTime.parse('${r['created_at']}').toLocal(),
+      );
+}
+
+class CheckoutResult {
+  final String paymentId;
+  final String reference;
+  final int amount;
+  final String checkoutUrl;
+  final String? qrCode; // PayOS: chuỗi VietQR
+  const CheckoutResult(this.paymentId, this.reference, this.amount, this.checkoutUrl, this.qrCode);
+}
+
+class PaymentState {
+  final String status; // PENDING | PAID | FAILED | CANCELLED
+  final DateTime? endsAt;
+  const PaymentState(this.status, [this.endsAt]);
+  bool get settled => status != 'PENDING';
+}
+
+class SubscriptionException implements Exception {
+  final String message;
+  const SubscriptionException(this.message);
+  @override
+  String toString() => message;
+}
+
+class SubscriptionApi {
+  static const expired = 'Phiên đăng nhập đã hết. Hãy đăng nhập lại.';
+  static const busy = 'Máy chủ đang bận. Thử lại sau ít phút.';
+  static const gatewayOff = 'Cổng thanh toán này tạm chưa dùng được. Hãy chọn cổng khác.';
+  static const gatewayDown = 'Không mở được cổng thanh toán. Thử lại sau ít phút.';
+
+  final http.Client _client;
+  final String _baseUrl;
+  final FutureOr<String?> Function() _accessToken;
+
+  /// Render ngủ dậy mất ~30 s.
+  final Duration timeout;
+
+  SubscriptionApi({
+    http.Client? client,
+    String baseUrl = aiBackendUrl,
+    FutureOr<String?> Function()? accessToken,
+    this.timeout = const Duration(seconds: 45),
+  })  : _client = client ?? http.Client(),
+        _baseUrl = baseUrl.trim().replaceAll(RegExp(r'/+$'), ''),
+        _accessToken = accessToken ?? (() => Backend.ready ? Backend.auth.currentSession?.accessToken : null);
+
+  Future<List<SubscriptionPackage>> packages() async {
+    final rows = await Backend.db.from('subscription_packages').select().order('sort');
+    return [for (final r in rows) SubscriptionPackage.fromRow(r)];
+  }
+
+  Future<List<Subscription>> subscriptions() async {
+    final rows = await Backend.db
+        .from('subscriptions')
+        .select('package, starts_at, ends_at')
+        .order('ends_at', ascending: false)
+        .limit(50);
+    return [for (final r in rows) Subscription.fromRow(r)];
+  }
+
+  /// Thanh toán gói (bỏ các dòng của luồng 30.000₫ cũ, không có `package`).
+  Future<List<SubscriptionPayment>> payments() async {
+    final rows = await Backend.db
+        .from('payments')
+        .select('package, gateway, amount, status, reference, created_at')
+        .not('package', 'is', null)
+        .order('created_at', ascending: false)
+        .limit(20);
+    return [for (final r in rows) SubscriptionPayment.fromRow(r)];
+  }
+
+  /// Chỉ gói và cổng — số tiền do BE lấy từ `subscription_packages`.
+  Future<CheckoutResult> checkout(String package, String gateway) async {
+    final j = await _send('POST', '/subscriptions/checkout', {'package': package, 'gateway': gateway}, expect: 201);
+    return CheckoutResult('${j['paymentId']}', '${j['reference']}', (j['amount'] as num).toInt(),
+        '${j['checkoutUrl'] ?? ''}', j['qrCode'] is String && (j['qrCode'] as String).isNotEmpty ? j['qrCode'] as String : null);
+  }
+
+  Future<PaymentState> status(String paymentId) async {
+    final j = await _send('GET', '/payments/$paymentId', null);
+    final ends = j['endsAt'];
+    return PaymentState('${j['status']}', ends is String ? DateTime.parse(ends).toLocal() : null);
+  }
+
+  Future<Map<String, dynamic>> _send(String method, String path, Object? body, {int expect = 200}) async {
+    final token = await _accessToken();
+    if (token == null || token.isEmpty) throw const SubscriptionException(expired);
+    final http.Response res;
+    try {
+      final uri = Uri.parse('$_baseUrl$path');
+      final headers = {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'};
+      res = await (method == 'POST'
+              ? _client.post(uri, headers: headers, body: jsonEncode(body))
+              : _client.get(uri, headers: headers))
+          .timeout(timeout);
+    } catch (_) {
+      throw const SubscriptionException(busy);
+    }
+    if (res.statusCode == 401) throw const SubscriptionException(expired);
+    if (res.statusCode == 503) throw const SubscriptionException(gatewayOff);
+    if (res.statusCode == 502) throw const SubscriptionException(gatewayDown);
+    if (res.statusCode != expect) throw const SubscriptionException(busy);
+    // bodyBytes chứ không phải body: không có charset thì `http` đọc latin1.
+    final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+    if (decoded is! Map<String, dynamic>) throw const SubscriptionException(busy);
+    return decoded;
+  }
+}
+
+/// Gói cao nhất đang hiệu lực, hoặc null (đang dùng Miễn phí).
+Subscription? activeSubscription(List<Subscription> subs, List<SubscriptionPackage> packages, DateTime now) {
+  int rank(String code) => packages.where((p) => p.code == code).map((p) => p.sort).firstOrNull ?? 0;
+  Subscription? best;
+  for (final s in subs) {
+    if (s.activeAt(now) && (best == null || rank(s.package) > rank(best.package))) best = s;
+  }
+  return best;
+}
+
+/// Kỳ mới nếu mua [package] bây giờ — như activate_subscription (060): nối tiếp kỳ cùng gói còn hạn.
+(DateTime, DateTime) nextPeriod(String package, List<Subscription> subs, DateTime now) {
+  var start = now;
+  for (final s in subs) {
+    if (s.package == package && s.endsAt.isAfter(start)) start = s.endsAt;
+  }
+  return (start, DateTime(start.year, start.month + 1, start.day, start.hour, start.minute));
+}
+
+String vnd(int amount) {
+  final digits = amount.toString();
+  final out = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) out.write('.');
+    out.write(digits[i]);
+  }
+  return '$out₫';
+}
+
+String ddmmyyyy(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
