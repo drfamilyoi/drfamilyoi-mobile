@@ -317,7 +317,7 @@ class P34ConsultHistory extends StatelessWidget {
                 id: '#2846',
                 meta: '12.07 · 09:41 · video đặt lịch · 31 phút',
                 tags: [
-                  const Pill('15.500 đ'),
+                  const Pill('30.000 đ'),
                   Pill.neutral(stars(5)),
                   const Pill.neutral('Có ghi chú'),
                 ],

@@ -91,7 +91,7 @@ class _P07ProfileState extends State<P07Profile> {
               ),
               cellGrid([
                 statCell('Phiên tư vấn', '486'),
-                statCell('Phút tính công', '9.2k', valueColor: T.primary),
+                statCell('Phiên tính tiền', '312', valueColor: T.primary),
                 statCell('Đánh giá TB', p.ratingAvg.toStringAsFixed(1)),
               ]),
               Btn.outline('Chỉnh sửa hồ sơ công khai', pad: 11, onTap: () async {

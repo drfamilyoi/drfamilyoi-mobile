@@ -344,15 +344,15 @@ class P26SessionEnd extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SectionHead('Tính công phiên này'),
+              const SectionHead('Tính tiền phiên này'),
               KV('Thời gian kết nối đo được', money('31 phút 25 giây')),
-              KV('Phút trọn vẹn', money('31 phút')),
-              KV('Đơn giá', money('500 đ / phút')),
+              KV('Điều kiện', money('Cuộc gọi từ 1 phút')),
+              KV('Đơn giá', money('30.000 đ / phiên')),
               KV.total('Cộng vào kỳ tháng 08',
-                  money('15.500 đ', color: T.primary, size: 16, w: FontWeight.w600)),
+                  money('30.000 đ', color: T.primary, size: 16, w: FontWeight.w600)),
               const SizedBox(height: 7),
               Text(
-                  '25 giây lẻ bị bỏ. Tin nhắn trao đổi trong phiên không tính công. Kỳ tháng 08 được Admin chuyển khoản vào 05.09.',
+                  'Phiên có cuộc gọi kết nối từ 1 phút được tính một lần, dù gọi lại nhiều lần. Tin nhắn trong phiên không tính tiền. Kỳ tháng 08 được Admin chuyển khoản trước 05.09.',
                   style: serif(11.5, color: T.n700, height: 1.45)),
             ],
           ),
