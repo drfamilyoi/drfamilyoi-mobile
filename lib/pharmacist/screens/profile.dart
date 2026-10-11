@@ -91,7 +91,7 @@ class _P07ProfileState extends State<P07Profile> {
               ),
               cellGrid([
                 statCell('Phiên tư vấn', '486'),
-                statCell('Phút tính công', '9.2k', valueColor: T.primary),
+                statCell('Phiên tính tiền', '312', valueColor: T.primary),
                 statCell('Đánh giá TB', p.ratingAvg.toStringAsFixed(1)),
               ]),
               Btn.outline('Chỉnh sửa hồ sơ công khai', pad: 11, onTap: () async {
@@ -369,7 +369,7 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
             ],
           ),
           const Panel(
-              'Tư vấn nằm trong gói Gold Health của bệnh nhân — bạn không đặt phí riêng cho từng phiên. Thu nhập tính theo phút gọi thoại/video.'),
+              'Tư vấn nằm trong gói Gold Health của bệnh nhân — bạn không đặt phí riêng cho từng phiên. Thu nhập tính theo phiên có cuộc gọi thoại/video từ 1 phút.'),
         ]),
         footer: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

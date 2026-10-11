@@ -561,7 +561,7 @@ class P49Suspended extends StatelessWidget {
             ],
           ),
           Panel.neutral(
-              'Các cuộc gọi đã hoàn tất trước khi tạm ngưng vẫn được tính công và trả trong kỳ tương ứng.'),
+              'Các cuộc gọi đã hoàn tất trước khi tạm ngưng vẫn được tính tiền và trả trong kỳ tương ứng.'),
         ]),
         footer: Column(
           children: [

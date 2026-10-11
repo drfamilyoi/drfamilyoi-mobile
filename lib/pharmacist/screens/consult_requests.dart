@@ -154,7 +154,7 @@ class _P15ConsultRequestState extends State<P15ConsultRequest> {
               children: [
                 _footStat('Hình thức', 'Gọi video'),
                 const SizedBox(width: 22),
-                _footStat('Tính công', '500 đ / phút', color: T.accent),
+                _footStat('Tính tiền', '30.000 đ / phiên', color: T.accent),
               ],
             ),
           ],
@@ -407,9 +407,9 @@ class P17CallQueue extends StatelessWidget {
             const SizedBox(height: 14),
             microLabel('Đã hoàn tất hôm nay'),
             const SizedBox(height: 8),
-            KV('Trần V. Bình · #2838', money('9 phút · 4.500 đ', color: T.n700),
+            KV('Trần V. Bình · #2838', money('9 phút · 30.000 đ', color: T.n700),
                 kColor: T.ink, pad: 11),
-            KV('Đỗ Minh An · #2836', money('14 phút · 7.000 đ', color: T.n700),
+            KV('Đỗ Minh An · #2836', money('14 phút · 30.000 đ', color: T.n700),
                 kColor: T.ink, pad: 11),
             KV('Vũ H. Nhung · #2834 · nhắn tin', money('0 đ', color: T.n600),
                 kColor: T.n600, pad: 11),
@@ -418,7 +418,7 @@ class P17CallQueue extends StatelessWidget {
           ],
         ),
         footer: footnote(
-            'Tin nhắn nằm chờ tới khi bạn trả lời và không phát sinh thu nhập. Chỉ thời gian kết nối thoại/video mới được tính công.'),
+            'Tin nhắn nằm chờ tới khi bạn trả lời và không phát sinh thu nhập. Chỉ phiên có cuộc gọi thoại/video từ 1 phút mới được tính tiền.'),
       );
 }
 

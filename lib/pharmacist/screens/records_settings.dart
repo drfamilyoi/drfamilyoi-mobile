@@ -236,100 +236,6 @@ class _P32PayoutInfoState extends State<P32PayoutInfo> {
   }
 }
 
-/// 33 · Chi tiết kỳ thanh toán — one payout period (UC 90, BR-80/81).
-class P33PayoutPeriod extends StatelessWidget {
-  const P33PayoutPeriod({super.key});
-
-  Widget _call(BuildContext context, String id, String who, String meta, String dur,
-          String amount) =>
-      GestureDetector(
-        onTap: () => go(context, 'p31'),
-        behavior: HitTestBehavior.opaque,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 11),
-          decoration:
-              const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(children: [
-                      Flexible(
-                          child: Text(who,
-                              overflow: TextOverflow.ellipsis,
-                              style: serif(14, weight: FontWeight.w600))),
-                      const SizedBox(width: 7),
-                      Text(id, style: serif(11, color: T.n700)),
-                    ]),
-                    const SizedBox(height: 2),
-                    Text(meta, style: serif(11.5, color: T.n700)),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  money(amount, size: 14.5, w: FontWeight.w600),
-                  const SizedBox(height: 2),
-                  Text(dur, style: serif(11, color: T.n700)),
-                ],
-              ),
-            ],
-          ),
-        ),
-      );
-
-  @override
-  Widget build(BuildContext context) => PScreen(
-        top: PharmTopBar(
-          kicker: 'Payout period · BR-80',
-          title: 'Kỳ tháng 07.2026',
-          back: true,
-          onBack: () => back(context),
-          trailing: '#PO-2607',
-        ),
-        body: gap(16, [
-          Column(
-            children: [
-              const SectionHead('Kỳ này'),
-              KV('Khoảng tính công', money('01.07 — 31.07.2026')),
-              KV('Ngày đến hạn trả', money('05.08.2026')),
-              KV('Phút tính công', money('2.568 phút')),
-              KV('Đơn giá', money('500 đ / phút')),
-              KV('Trạng thái', payoutPill('Chờ trả')),
-              KV.total('Phải trả',
-                  money('1.284.000 đ', color: T.primary, size: 16, w: FontWeight.w600)),
-            ],
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SectionHead('Cuộc gọi tính công', trailing: Pill.neutral('53 cuộc')),
-              _call(context, '#C-2846', 'Nguyễn T. L.', '12.07 · video · đặt lịch',
-                  '31 phút', '15.500 đ'),
-              _call(context, '#C-2839', 'Phạm Đ. H.', '11.07 · thoại · tức thì',
-                  '18 phút', '9.000 đ'),
-              _call(context, '#C-2831', 'Lê T. T.', '10.07 · video · tức thì',
-                  '44 phút', '22.000 đ'),
-              _call(context, '#C-2822', 'Trần V. B.', '09.07 · thoại · đặt lịch',
-                  '0 phút', '0 đ'),
-              const SizedBox(height: 6),
-              Text('Cuộc #C-2822 kết nối 47 giây — dưới một phút nên tính 0 đ.',
-                  style: serif(11.5, color: T.n700, height: 1.5)),
-            ],
-          ),
-          Panel.neutral(
-              '61 phiên tư vấn bằng tin nhắn trong kỳ này không nằm trong bảng trên vì tin nhắn không phát sinh thu nhập.'),
-        ]),
-        footer: footnote(
-            'Admin chuyển khoản thủ công theo thông tin nhận tiền đã xác minh, rồi ghi nhận kỳ này là Đã trả kèm mã tham chiếu và ngày trả.'),
-      );
-}
-
 /// 34 · Lịch sử tư vấn — completed sessions (UC 74, BR-70).
 class P34ConsultHistory extends StatelessWidget {
   const P34ConsultHistory({super.key});
@@ -411,7 +317,7 @@ class P34ConsultHistory extends StatelessWidget {
                 id: '#2846',
                 meta: '12.07 · 09:41 · video đặt lịch · 31 phút',
                 tags: [
-                  const Pill('15.500 đ'),
+                  const Pill('30.000 đ'),
                   Pill.neutral(stars(5)),
                   const Pill.neutral('Có ghi chú'),
                 ],

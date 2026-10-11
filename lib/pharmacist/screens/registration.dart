@@ -550,7 +550,7 @@ class P06Approved extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Expanded(
-                          child: _darkStat('Đơn giá tính công', '500', ' đ/phút')),
+                          child: _darkStat('Đơn giá', '30.000', ' đ/phiên')),
                       Container(width: 1),
                       Expanded(
                           child: _darkStat('Ngày trả tiền', '05', ' hằng tháng',
