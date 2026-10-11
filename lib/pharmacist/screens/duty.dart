@@ -1,5 +1,6 @@
 // Group C — Duty console (UC 55 On/Off Duty, UC 79 analytics).
 // BR-59: a single manual toggle, green on duty and red off duty.
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../data/backend.dart';
@@ -265,9 +266,12 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 11),
-                Btn('Mô phỏng yêu cầu tức thì đến',
-                    pad: 12, size: 13.5, onTap: () => go(context, 'p15')),
+                // Lối vào p15 cho tới khi có yêu cầu tức thì thật. Chỉ bản debug.
+                if (kDebugMode) ...[
+                  const SizedBox(height: 11),
+                  Btn('Mô phỏng yêu cầu tức thì đến',
+                      pad: 12, size: 13.5, onTap: () => go(context, 'p15')),
+                ],
               ],
             ),
           ),
@@ -626,15 +630,19 @@ class P13DutyToggle extends StatelessWidget {
                           pad: 12,
                           size: 13.5,
                           onTap: () => back(context)),
-                      const SizedBox(height: 10),
                       // ponytail: prototype-only entry so the suspended state
-                      // (BR-12) is reachable without an Admin backend.
-                      Center(
-                        child: LinkBtn('Mô phỏng tài khoản bị tạm ngưng',
-                            size: 12,
-                            color: T.n700,
-                            onTap: () => goRoot(context, 'p49')),
-                      ),
+                      // (BR-12) is reachable without an Admin backend. Chỉ bản
+                      // debug: ở bản phát hành nó cho dược sĩ đang hoạt động
+                      // xem thông báo tạm ngưng giả.
+                      if (kDebugMode) ...[
+                        const SizedBox(height: 10),
+                        Center(
+                          child: LinkBtn('Mô phỏng tài khoản bị tạm ngưng',
+                              size: 12,
+                              color: T.n700,
+                              onTap: () => goRoot(context, 'p49')),
+                        ),
+                      ],
                     ],
                   ),
                 ),
