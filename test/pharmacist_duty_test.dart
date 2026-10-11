@@ -6,6 +6,7 @@ import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/earnings_repo.dart'
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/pharmacist_repo.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/duty.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -192,6 +193,21 @@ void main() {
     await tester.pumpAndSettle();
     final field = tester.widget<EditableText>(find.byType(EditableText));
     expect(field.focusNode.hasFocus, isTrue);
+  });
+
+  testWidgets('status bar: icon trắng trên header đen, sang dược thư (nền sáng) thì icon tối',
+      (tester) async {
+    // Vùng status bar như máy thật; mặc định của test là 0 px và StatusBar
+    // cao 0 thì Flutter không dò thấy nó.
+    tester.view.padding = const FakeViewPadding(top: 48);
+    await _pump(tester, P11DutyConsole(load: () async => _profile(onDuty: true), save: (_) async {}));
+    expect(SystemChrome.latestStyle?.statusBarIconBrightness, Brightness.light);
+    await tester.tap(find.text('Tra thuốc, hoạt chất, số đăng ký'));
+    await tester.pumpAndSettle();
+    expect(SystemChrome.latestStyle?.statusBarIconBrightness, Brightness.dark);
+    Navigator.of(tester.element(find.byType(EditableText))).pop();
+    await tester.pumpAndSettle();
+    expect(SystemChrome.latestStyle?.statusBarIconBrightness, Brightness.light);
   });
 
   testWidgets('chạm hàng số liệu mở thống kê p14', (tester) async {

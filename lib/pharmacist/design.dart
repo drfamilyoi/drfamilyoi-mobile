@@ -290,7 +290,8 @@ class PScreen extends StatelessWidget {
     this.bg = T.ground,
   });
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    final screen = Scaffold(
         backgroundColor: bg,
         // `top` vẽ thanh trạng thái của chính nó (StatusBar) để nền tràn lên
         // dưới icon hệ thống; tab bar cũng vậy ở cạnh dưới.
@@ -314,6 +315,13 @@ class PScreen extends StatelessWidget {
           ),
         ),
       );
+    // Không có `top` thì cũng không có StatusBar: nền sáng tràn lên, icon phải
+    // tối, không thì giữ icon trắng của màn header đen trước đó.
+    return top != null
+        ? screen
+        : AnnotatedRegion<SystemUiOverlayStyle>(
+            value: SystemUiOverlayStyle.dark, child: screen);
+  }
 }
 
 // ---------------------------------------------------------------------------
