@@ -13,11 +13,16 @@ class DrugDictionaryView extends StatefulWidget {
   final DrugDictionaryRepository? repository;
   final String? detailRoute;
   final String title;
+
+  /// Mở màn là bàn phím bật sẵn ở ô tìm — cho lối vào từ một ô tìm kiếm khác
+  /// (trang chủ dược sĩ).
+  final bool autofocus;
   const DrugDictionaryView({
     super.key,
     this.repository,
     this.detailRoute,
     this.title = 'Tra cứu dược thư',
+    this.autofocus = false,
   });
   @override
   State<DrugDictionaryView> createState() => _DrugDictionaryViewState();
@@ -78,6 +83,7 @@ class _DrugDictionaryViewState extends State<DrugDictionaryView> {
           padding: const EdgeInsets.all(16),
           child: TextField(
             controller: input,
+            autofocus: widget.autofocus,
             onChanged: controller.setQuery,
             onSubmitted: (_) => controller.submit(),
             textInputAction: TextInputAction.search,

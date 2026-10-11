@@ -1222,32 +1222,94 @@ String stars(int n) => '★' * n + '☆' * (5 - n);
 class DutyBadge extends StatelessWidget {
   final bool onDuty;
   final VoidCallback? onTap;
-  const DutyBadge(this.onDuty, {super.key, this.onTap});
+
+  /// Vòng sóng lan ra quanh chấm khi Trong ca — "đang phát". Chỉ màn ca trực
+  /// bật; badge trong danh sách, hồ sơ… đứng yên.
+  final bool pulse;
+  const DutyBadge(this.onDuty, {super.key, this.onTap, this.pulse = false});
   @override
-  Widget build(BuildContext context) => GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(10, 5, 5, 5),
-          decoration: BoxDecoration(
-            color: onDuty ? T.green : T.red,
-            borderRadius: BorderRadius.circular(13),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              microLabel(onDuty ? 'Trong ca' : 'Ngoài ca',
-                  color: T.onInk, size: 10, track: 0.1),
-              const SizedBox(width: 7),
-              Container(
-                width: 18,
-                height: 18,
-                decoration: BoxDecoration(
-                    color: onDuty ? T.greenDeep : T.redDeepest,
-                    shape: BoxShape.circle),
-              ),
-            ],
-          ),
+  Widget build(BuildContext context) {
+    final dot = Container(
+      width: 18,
+      height: 18,
+      decoration: BoxDecoration(
+          color: onDuty ? T.greenDeep : T.redDeepest, shape: BoxShape.circle),
+    );
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(10, 5, 5, 5),
+        decoration: BoxDecoration(
+          color: onDuty ? T.green : T.red,
+          borderRadius: BorderRadius.circular(13),
         ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            microLabel(onDuty ? 'Trong ca' : 'Ngoài ca',
+                color: T.onInk, size: 10, track: 0.1),
+            const SizedBox(width: 7),
+            if (onDuty && pulse) _PulseRing(child: dot) else dot,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Vòng trắng mờ dần khi nở ra quanh [child], lặp mãi. Máy bật "giảm chuyển
+/// động" thì đứng yên.
+class _PulseRing extends StatefulWidget {
+  final Widget child;
+  const _PulseRing({required this.child});
+  @override
+  State<_PulseRing> createState() => _PulseRingState();
+}
+
+class _PulseRingState extends State<_PulseRing> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _c.stop();
+    } else if (!_c.isAnimating) {
+      _c.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          AnimatedBuilder(
+            animation: _c,
+            builder: (_, _) {
+              final t = Curves.easeOutCubic.transform(_c.value);
+              return Transform.scale(
+                scale: 1 + t * 0.9,
+                child: Container(
+                  width: 18,
+                  height: 18,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                        color: T.onInk.withValues(alpha: 0.6 * (1 - t)), width: 1.5),
+                  ),
+                ),
+              );
+            },
+          ),
+          widget.child,
+        ],
       );
 }
 

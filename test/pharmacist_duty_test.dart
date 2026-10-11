@@ -12,18 +12,22 @@ import 'package:google_fonts/google_fonts.dart';
 PharmProfile _profile({bool onDuty = false, bool suspended = false}) => PharmProfile(
     fullName: 'DS. Lê Thu Hà', licenceNumber: '01-1/HN', onDuty: onDuty, suspended: suspended);
 
-Future<void> _pump(WidgetTester tester, Widget screen) async {
+/// Mặc định bật "giảm chuyển động": vòng sóng của badge lặp mãi, không thì
+/// pumpAndSettle không bao giờ dừng. Test hiệu ứng tắt nó và tự bơm thời gian.
+Future<void> _pump(WidgetTester tester, Widget screen, {bool reduceMotion = true}) async {
   GoogleFonts.config.allowRuntimeFetching = false;
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(MaterialApp(
+    builder: (c, child) => MediaQuery(
+        data: MediaQuery.of(c).copyWith(disableAnimations: reduceMotion), child: child!),
     onGenerateRoute: (s) => s.name == '/'
         ? MaterialPageRoute(builder: (_) => screen, settings: s)
         : PageRouteBuilder(
             opaque: false, pageBuilder: (c, _, _) => kRoutes[s.name]!(c), settings: s),
   ));
-  await tester.pumpAndSettle();
+  if (reduceMotion) await tester.pumpAndSettle();
 }
 
 void main() {
@@ -63,8 +67,8 @@ void main() {
         P11DutyConsole(load: () async => _profile(onDuty: true), save: (v) async => saved.add(v)));
     await tester.tap(find.text('TRONG CA'));
     await tester.pumpAndSettle();
-    expect(find.text('Trạng thái trực của bạn'), findsOneWidget);
-    expect(find.textContaining('Ra ngoài ca không đóng'), findsOneWidget);
+    expect(find.text('Trạng thái trực'), findsOneWidget);
+    expect(find.text('Phiên đang mở vẫn cần bạn trả lời.'), findsOneWidget);
     expect(saved, isEmpty);
     await tester.tap(find.text('Ngoài ca'));
     await tester.pumpAndSettle();
@@ -82,7 +86,7 @@ void main() {
     await tester.tap(find.text('NGOÀI CA'));
     await tester.pumpAndSettle();
     expect(saved, isEmpty);
-    expect(find.text('Trạng thái trực của bạn'), findsNothing);
+    expect(find.text('Trạng thái trực'), findsNothing);
   });
 
   test('phiên tính tiền đếm theo ngày giờ Việt Nam', () {
@@ -108,7 +112,7 @@ void main() {
     expect(find.text('2 phiên', findRichText: true), findsOneWidget);
     expect(find.text('60.000 đ', findRichText: true), findsNWidgets(2), reason: 'hôm nay và cả tháng');
     expect(find.textContaining('120.000'), findsNothing, reason: 'không còn số cứng');
-    expect(find.text('Kỳ tháng 09 · 420.000 đ — quá hạn từ 05.10', findRichText: true), findsOneWidget);
+    expect(find.text('Kỳ T09 · 420.000 đ · quá hạn 05.10', findRichText: true), findsOneWidget);
   });
 
   testWidgets('không có kỳ chờ trả thì không có dòng chi trả', (tester) async {
@@ -118,7 +122,7 @@ void main() {
             load: () async => _profile(onDuty: true),
             save: (_) async {},
             loadNumbers: () async => const DutyNumbers(30000, [], null)));
-    expect(find.textContaining('Kỳ tháng', findRichText: true), findsNothing);
+    expect(find.textContaining('Kỳ T', findRichText: true), findsNothing);
     expect(find.text('0 phiên', findRichText: true), findsOneWidget);
   });
 
@@ -134,6 +138,67 @@ void main() {
     await tester.tap(find.text('Vào ca'));
     await tester.pumpAndSettle();
     expect(saved, [true]);
+  });
+
+  testWidgets('hiệu ứng: số đếm dần lên tới đúng giá trị, badge trong ca có vòng sóng',
+      (tester) async {
+    final today = vnDay();
+    await _pump(
+        tester,
+        reduceMotion: false,
+        P11DutyConsole(
+            load: () async => _profile(onDuty: true),
+            save: (_) async {},
+            loadNumbers: () async => DutyNumbers(30000, [for (var i = 0; i < 7; i++) at(today)], null)));
+    await tester.pump(); // dữ liệu về
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('210.000 đ', findRichText: true), findsNothing, reason: 'đang đếm');
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('7 phiên', findRichText: true), findsOneWidget);
+    expect(find.text('210.000 đ', findRichText: true), findsNWidgets(2));
+    // Vòng sóng: badge có hai hình tròn 18 px (chấm + vòng) thay vì một.
+    expect(find.byWidgetPredicate((w) => w is Transform && w.child is Container), findsWidgets);
+    expect(tester.hasRunningAnimations, isTrue, reason: 'vòng sóng lặp mãi');
+  });
+
+  testWidgets('giảm chuyển động: số hiện ngay, vòng sóng đứng yên', (tester) async {
+    await _pump(
+        tester,
+        P11DutyConsole(
+            load: () async => _profile(onDuty: true),
+            save: (_) async {},
+            loadNumbers: () async => DutyNumbers(30000, [at(vnDay())], null)));
+    expect(find.text('30.000 đ', findRichText: true), findsNWidgets(2));
+    expect(tester.hasRunningAnimations, isFalse);
+  });
+
+  testWidgets('nút "Ra ca" ở chân màn mở sheet p13, chọn xong mới lưu', (tester) async {
+    final saved = <bool>[];
+    await _pump(tester,
+        P11DutyConsole(load: () async => _profile(onDuty: true), save: (v) async => saved.add(v)));
+    await tester.tap(find.text('Ra ca'));
+    await tester.pumpAndSettle();
+    expect(find.text('Trạng thái trực'), findsOneWidget);
+    expect(saved, isEmpty);
+    await tester.tap(find.text('Ngoài ca'));
+    await tester.pumpAndSettle();
+    expect(saved, [false]);
+    expect(find.text('Vào ca'), findsOneWidget, reason: 'cùng chỗ, đổi thành nút vào ca');
+  });
+
+  testWidgets('ô tra thuốc mở p35, bàn phím bật sẵn', (tester) async {
+    await _pump(tester, P11DutyConsole(load: () async => _profile(onDuty: true), save: (_) async {}));
+    await tester.tap(find.text('Tra thuốc, hoạt chất, số đăng ký'));
+    await tester.pumpAndSettle();
+    final field = tester.widget<EditableText>(find.byType(EditableText));
+    expect(field.focusNode.hasFocus, isTrue);
+  });
+
+  testWidgets('chạm hàng số liệu mở thống kê p14', (tester) async {
+    await _pump(tester, P11DutyConsole(load: () async => _profile(onDuty: true), save: (_) async {}));
+    await tester.tap(find.text('HÔM NAY'));
+    await tester.pumpAndSettle();
+    expect(find.text('Thống kê của tôi'), findsOneWidget);
   });
 
   testWidgets('tải hỏng thì có nút thử lại', (tester) async {
