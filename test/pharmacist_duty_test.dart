@@ -4,6 +4,7 @@ import 'package:drfamilyoi_mobile_pharmacist/pharmacist/app.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/backend.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/earnings_repo.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/pharmacist_repo.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/design.dart' show DutyBadge;
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/duty.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -46,7 +47,7 @@ void main() {
     await tester.tap(find.text('Vào ca'));
     await tester.pumpAndSettle();
     expect(saved, [true]);
-    expect(find.text('TRONG CA'), findsOneWidget);
+    expect(find.text('ĐANG TRONG CA'), findsOneWidget);
   });
 
   testWidgets('lưu hỏng thì trả về trạng thái cũ và báo lỗi', (tester) async {
@@ -61,20 +62,16 @@ void main() {
     expect(find.text('Mất kết nối tới máy chủ.'), findsOneWidget);
   });
 
-  testWidgets('ra ca qua sheet p13: sheet đánh dấu đúng trạng thái, chọn xong mới lưu',
-      (tester) async {
+  testWidgets('chỉ một điều khiển: dòng trạng thái ở header không bấm được', (tester) async {
     final saved = <bool>[];
     await _pump(tester,
         P11DutyConsole(load: () async => _profile(onDuty: true), save: (v) async => saved.add(v)));
-    await tester.tap(find.text('TRONG CA'));
+    expect(find.byType(DutyBadge), findsNothing);
+    await tester.tap(find.text('ĐANG TRONG CA'), warnIfMissed: false);
     await tester.pumpAndSettle();
-    expect(find.text('Trạng thái trực'), findsOneWidget);
-    expect(find.text('Phiên đang mở vẫn cần bạn trả lời.'), findsOneWidget);
+    expect(find.text('Trạng thái trực'), findsNothing);
     expect(saved, isEmpty);
-    await tester.tap(find.text('Ngoài ca'));
-    await tester.pumpAndSettle();
-    expect(saved, [false]);
-    expect(find.text('NGOÀI CA'), findsOneWidget);
+    expect(find.text('Ra ca'), findsOneWidget);
   });
 
   testWidgets('đang tạm ngưng thì không đổi được trạng thái (BR-12)', (tester) async {
@@ -84,10 +81,9 @@ void main() {
         P11DutyConsole(
             load: () async => _profile(suspended: true), save: (v) async => saved.add(v)));
     await tester.tap(find.text('Vào ca'));
-    await tester.tap(find.text('NGOÀI CA'));
     await tester.pumpAndSettle();
     expect(saved, isEmpty);
-    expect(find.text('Trạng thái trực'), findsNothing);
+    expect(find.text('NGOÀI CA'), findsOneWidget);
   });
 
   test('phiên tính tiền đếm theo ngày giờ Việt Nam', () {
@@ -141,7 +137,7 @@ void main() {
     expect(saved, [true]);
   });
 
-  testWidgets('hiệu ứng: số đếm dần lên tới đúng giá trị, badge trong ca có vòng sóng',
+  testWidgets('hiệu ứng: số đếm dần lên tới đúng giá trị, chấm trong ca có vòng sóng',
       (tester) async {
     final today = vnDay();
     await _pump(
@@ -157,8 +153,6 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('7 phiên', findRichText: true), findsOneWidget);
     expect(find.text('210.000 đ', findRichText: true), findsNWidgets(2));
-    // Vòng sóng: badge có hai hình tròn 18 px (chấm + vòng) thay vì một.
-    expect(find.byWidgetPredicate((w) => w is Transform && w.child is Container), findsWidgets);
     expect(tester.hasRunningAnimations, isTrue, reason: 'vòng sóng lặp mãi');
   });
 
@@ -180,6 +174,7 @@ void main() {
     await tester.tap(find.text('Ra ca'));
     await tester.pumpAndSettle();
     expect(find.text('Trạng thái trực'), findsOneWidget);
+    expect(find.text('Phiên đang mở vẫn cần bạn trả lời.'), findsOneWidget);
     expect(saved, isEmpty);
     await tester.tap(find.text('Ngoài ca'));
     await tester.pumpAndSettle();
@@ -230,6 +225,6 @@ void main() {
     expect(find.text('Chưa tải được trạng thái trực.'), findsOneWidget);
     await tester.tap(find.text('THỬ LẠI'));
     await tester.pumpAndSettle();
-    expect(find.text('TRONG CA'), findsOneWidget);
+    expect(find.text('ĐANG TRONG CA'), findsOneWidget);
   });
 }

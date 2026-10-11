@@ -227,8 +227,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          microLabel('Duty console · UC 55',
-                              color: T.accent, size: 10, track: 0.19),
+                          const DutyStatus(true),
                           const SizedBox(height: 3),
                           Text(name,
                               maxLines: 2,
@@ -240,8 +239,6 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
                         ],
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    DutyBadge(true, onTap: toggle, pulse: true),
                   ],
                 ),
                 const SizedBox(height: 13),
@@ -391,8 +388,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          microLabel('Off duty · UC 55',
-                              color: T.reminder, size: 10, track: 0.19),
+                          const DutyStatus(false),
                           const SizedBox(height: 3),
                           Text(name,
                               maxLines: 2,
@@ -404,8 +400,6 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
                         ],
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    DutyBadge(false, onTap: toggle),
                   ],
                 ),
                 const SizedBox(height: 13),

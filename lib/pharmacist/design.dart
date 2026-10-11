@@ -1230,11 +1230,7 @@ String stars(int n) => '★' * n + '☆' * (5 - n);
 class DutyBadge extends StatelessWidget {
   final bool onDuty;
   final VoidCallback? onTap;
-
-  /// Vòng sóng lan ra quanh chấm khi Trong ca — "đang phát". Chỉ màn ca trực
-  /// bật; badge trong danh sách, hồ sơ… đứng yên.
-  final bool pulse;
-  const DutyBadge(this.onDuty, {super.key, this.onTap, this.pulse = false});
+  const DutyBadge(this.onDuty, {super.key, this.onTap});
   @override
   Widget build(BuildContext context) {
     final dot = Container(
@@ -1257,7 +1253,7 @@ class DutyBadge extends StatelessWidget {
             microLabel(onDuty ? 'Trong ca' : 'Ngoài ca',
                 color: T.onInk, size: 10, track: 0.1),
             const SizedBox(width: 7),
-            if (onDuty && pulse) _PulseRing(child: dot) else dot,
+            dot,
           ],
         ),
       ),
@@ -1265,11 +1261,43 @@ class DutyBadge extends StatelessWidget {
   }
 }
 
-/// Vòng trắng mờ dần khi nở ra quanh [child], lặp mãi. Máy bật "giảm chuyển
-/// động" thì đứng yên.
+/// Trạng thái trực trên header đen của trang chủ: chấm + chữ, **không bấm
+/// được**. Trang chủ chỉ có một điều khiển là nút ở chân màn; badge hình viên
+/// thuốc trông như công tắc nên không dùng ở đây. Trong ca thì chấm phát sóng.
+class DutyStatus extends StatelessWidget {
+  final bool onDuty;
+  const DutyStatus(this.onDuty, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final dot = Container(
+      width: 9,
+      height: 9,
+      decoration: BoxDecoration(
+          color: onDuty ? T.green : T.red, shape: BoxShape.circle),
+    );
+    return Semantics(
+      label: onDuty ? 'Đang trong ca' : 'Ngoài ca',
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (onDuty) _PulseRing(size: 9, color: T.green, child: dot) else dot,
+          const SizedBox(width: 8),
+          microLabel(onDuty ? 'Đang trong ca' : 'Ngoài ca',
+              color: T.onInk, size: 10, track: 0.19),
+        ],
+      ),
+    );
+  }
+}
+
+/// Vòng mờ dần khi nở ra quanh [child], lặp mãi. Máy bật "giảm chuyển động"
+/// thì đứng yên.
 class _PulseRing extends StatefulWidget {
   final Widget child;
-  const _PulseRing({required this.child});
+  final double size;
+  final Color color;
+  const _PulseRing({required this.child, required this.size, required this.color});
   @override
   State<_PulseRing> createState() => _PulseRingState();
 }
@@ -1303,14 +1331,14 @@ class _PulseRingState extends State<_PulseRing> with SingleTickerProviderStateMi
             builder: (_, _) {
               final t = Curves.easeOutCubic.transform(_c.value);
               return Transform.scale(
-                scale: 1 + t * 0.9,
+                scale: 1 + t * 1.6,
                 child: Container(
-                  width: 18,
-                  height: 18,
+                  width: widget.size,
+                  height: widget.size,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     border: Border.all(
-                        color: T.onInk.withValues(alpha: 0.6 * (1 - t)), width: 1.5),
+                        color: widget.color.withValues(alpha: 0.8 * (1 - t)), width: 1.5),
                   ),
                 ),
               );
