@@ -7,7 +7,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import '../../mode_switch.dart' show rootNavigatorKey;
-import '../auth/push_notification_service.dart' show familyInvitePush, openFamilyInvites;
+import '../auth/push_notification_service.dart'
+    show familyInvitePush, openFamilyInvites, openSubscription, subscriptionPush;
 
 /// Giá trị `medication_logs.status` — chữ hoa, như job 008/039 và các RPC
 /// `mark_medication_taken`, `get_member_adherence` đang ghi và đọc.
@@ -390,6 +391,7 @@ class MedicationTasks {
   static void _onNotificationTap(NotificationResponse response) {
     // Cùng một plugin cho mọi thông báo cục bộ: lời mời gia đình không phải chuông thuốc.
     if (response.payload == familyInvitePush) return openFamilyInvites();
+    if (response.payload == subscriptionPush) return openSubscription();
     final payload = response.payload ?? '';
     var drugName = 'Thuốc uống';
     if (payload.contains('__')) {
