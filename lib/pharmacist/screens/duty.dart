@@ -2,11 +2,103 @@
 // BR-59: a single manual toggle, green on duty and red off duty.
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import '../data/backend.dart';
+import '../data/pharmacist_repo.dart';
+import '../data/session.dart';
 import '../design.dart';
 
-/// 11 · Trang chủ · trong ca — duty console, On Duty. Tab **Ca trực**.
-class P11OnDuty extends StatelessWidget {
-  const P11OnDuty({super.key});
+/// 11 · Trang chủ — duty console. Tab **Ca trực**. Một màn, hai trạng thái
+/// theo `pharmacist_profiles.on_duty` (BR-59): xanh Trong ca, đỏ Ngoài ca.
+/// Route `p12` (ngoài ca) dựng đúng màn này: trạng thái nằm ở dữ liệu chứ
+/// không ở route, nên mở app lúc đang ngoài ca thấy đỏ như bệnh nhân thấy.
+class P11DutyConsole extends StatefulWidget {
+  /// Thay cho Supabase trong test.
+  final Future<PharmProfile> Function()? load;
+  final Future<void> Function(bool onDuty)? save;
+  const P11DutyConsole({super.key, this.load, this.save});
+  @override
+  State<P11DutyConsole> createState() => _P11DutyConsoleState();
+}
+
+class _P11DutyConsoleState extends State<P11DutyConsole> {
+  late final _load = widget.load ?? PharmacistRepo.profile;
+  late final _save = widget.save ?? PharmacistRepo.setDuty;
+  PharmProfile? _profile;
+  bool _onDuty = false;
+  bool _saving = false;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetch();
+  }
+
+  Future<void> _fetch() async {
+    try {
+      final p = await _load();
+      if (!mounted) return;
+      setState(() {
+        _profile = p;
+        _onDuty = p.onDuty;
+      });
+    } on PharmError {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  /// Đổi màu ngay rồi mới lưu; lưu hỏng thì trả về như cũ và báo lỗi.
+  Future<void> _setDuty(bool value) async {
+    if (_saving || value == _onDuty) return;
+    setState(() {
+      _onDuty = value;
+      _saving = true;
+    });
+    try {
+      await _save(value);
+    } on PharmError catch (e) {
+      if (mounted) {
+        setState(() => _onDuty = !value);
+        notify(context, e.message, bad: true);
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  /// p13 không tự lưu: nó trả về lựa chọn, màn này lưu.
+  Future<void> _openToggle() async {
+    // Không `pushNamed<bool>`: onGenerateRoute dựng route `<dynamic>`, ép kiểu
+    // sang Route<bool?> là lỗi lúc chạy.
+    final picked = await Navigator.of(context).pushNamed('p13', arguments: _onDuty);
+    if (picked is bool) await _setDuty(picked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = _profile;
+    if (p == null) {
+      return PScreen(
+        bottom: const PharmTabBar(active: 'p11'),
+        body: _failed
+            ? Column(children: [
+                Text('Chưa tải được trạng thái trực.', style: serif(14, color: T.n700)),
+                const SizedBox(height: 12),
+                Btn.outline('Thử lại', onTap: () {
+                  setState(() => _failed = false);
+                  _fetch();
+                }),
+              ])
+            : const Padding(
+                padding: EdgeInsets.only(top: 40),
+                child: Center(child: CircularProgressIndicator(color: T.primary))),
+      );
+    }
+    final name = p.fullName.isNotEmpty ? p.fullName : currentSession.value.fullName;
+    // BR-12 · đang tạm ngưng thì không đổi trạng thái, giống p07.
+    final toggle = p.suspended || _saving ? null : _openToggle;
+    return _onDuty ? _onDutyView(name, toggle) : _offDutyView(name, toggle);
+  }
 
   // ponytail: Expanded — the three stats share the row width like the CSS flex row.
   Widget _inlineStat(String label, Widget value) => Expanded(
@@ -36,8 +128,7 @@ class P11OnDuty extends StatelessWidget {
         ),
       );
 
-  @override
-  Widget build(BuildContext context) => PScreen(
+  Widget _onDutyView(String name, VoidCallback? toggle) => PScreen(
         bottom: const PharmTabBar(active: 'p11'),
         top: InkHeader(
           child: Padding(
@@ -55,7 +146,9 @@ class P11OnDuty extends StatelessWidget {
                           microLabel('Duty console · UC 55',
                               color: T.accent, size: 10, track: 0.19),
                           const SizedBox(height: 3),
-                          Text('DS. Khoa · đang trong ca',
+                          Text(name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                               style: serif(23,
                                   weight: FontWeight.w600,
                                   height: 1.06,
@@ -64,7 +157,7 @@ class P11OnDuty extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    DutyBadge(true, onTap: () => go(context, 'p13')),
+                    DutyBadge(true, onTap: toggle),
                   ],
                 ),
                 const SizedBox(height: 13),
@@ -222,37 +315,9 @@ class P11OnDuty extends StatelessWidget {
         ]),
         footer: Btn.outline('Xem thống kê của tôi', onTap: () => go(context, 'p14')),
       );
-}
 
-class _Todo extends StatelessWidget {
-  final Widget child;
-  final VoidCallback? onTap;
-  final Color arrow;
-  const _Todo({required this.child, this.onTap, this.arrow = T.primary});
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration:
-              const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
-          child: Row(
-            children: [
-              Expanded(child: child),
-              const SizedBox(width: 10),
-              PhosphorIcon(PhosphorIconsDuotone.arrowRight, size: 17, color: arrow),
-            ],
-          ),
-        ),
-      );
-}
-
-/// 12 · Trang chủ · ngoài ca — Off Duty (BR-59, red).
-class P12OffDuty extends StatelessWidget {
-  const P12OffDuty({super.key});
-  @override
-  Widget build(BuildContext context) => PScreen(
+  /// Ngoài ca (BR-59, đỏ) — từng là p12.
+  Widget _offDutyView(String name, VoidCallback? toggle) => PScreen(
         bottom: const PharmTabBar(active: 'p11'),
         top: InkHeader(
           rule: T.onInk22,
@@ -271,7 +336,9 @@ class P12OffDuty extends StatelessWidget {
                           microLabel('Off duty · UC 55',
                               color: T.reminder, size: 10, track: 0.19),
                           const SizedBox(height: 3),
-                          Text('Ngoài ca trực',
+                          Text(name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                               style: serif(23,
                                   weight: FontWeight.w600,
                                   height: 1.06,
@@ -280,7 +347,7 @@ class P12OffDuty extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    DutyBadge(false, onTap: () => go(context, 'p13')),
+                    DutyBadge(false, onTap: toggle),
                   ],
                 ),
                 const SizedBox(height: 13),
@@ -294,11 +361,12 @@ class P12OffDuty extends StatelessWidget {
           ),
         ),
         body: gap(16, [
+          // Vào ca chỉ một chạm; ra ca mới cần sheet p13 để cảnh báo.
           Btn('Vào ca',
               bg: T.green,
               pad: 15,
               icon: PhosphorIconsDuotone.broadcast,
-              onTap: () => goRoot(context, 'p11')),
+              onTap: toggle == null ? null : () => _setDuty(true)),
           Text(
               'Khung giờ hôm nay: 14:00 — 18:00. Hệ thống chỉ nhắc khi khung giờ bắt đầu — trạng thái không bao giờ tự đổi.',
               style: serif(11.5, color: T.n700, height: 1.5)),
@@ -338,8 +406,33 @@ class P12OffDuty extends StatelessWidget {
       );
 }
 
+class _Todo extends StatelessWidget {
+  final Widget child;
+  final VoidCallback? onTap;
+  final Color arrow;
+  const _Todo({required this.child, this.onTap, this.arrow = T.primary});
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration:
+              const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
+          child: Row(
+            children: [
+              Expanded(child: child),
+              const SizedBox(width: 10),
+              PhosphorIcon(PhosphorIconsDuotone.arrowRight, size: 17, color: arrow),
+            ],
+          ),
+        ),
+      );
+}
+
 /// 13 · Trạng thái trực — the single manual On Duty / Off Duty toggle
-/// (UC 55, BR-59). Bottom sheet.
+/// (UC 55, BR-59). Bottom sheet. Route argument là trạng thái hiện tại;
+/// chọn xong thì pop lựa chọn (`bool`) về P11, P11 lưu. Sheet không tự lưu.
 class P13DutyToggle extends StatelessWidget {
   const P13DutyToggle({super.key});
 
@@ -347,11 +440,11 @@ class P13DutyToggle extends StatelessWidget {
           {required dynamic icon,
           required String title,
           required String desc,
-          required String to,
+          required bool value,
           required Color color,
           bool selected = false}) =>
       GestureDetector(
-        onTap: () => goRoot(context, to),
+        onTap: () => Navigator.of(context).pop(value),
         behavior: HitTestBehavior.opaque,
         child: Container(
           padding: const EdgeInsets.all(14),
@@ -389,7 +482,10 @@ class P13DutyToggle extends StatelessWidget {
       );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    final arg = ModalRoute.of(context)?.settings.arguments;
+    final onDuty = arg is bool ? arg : null;
+    return Scaffold(
         backgroundColor: Colors.transparent,
         body: Stack(
           children: [
@@ -428,17 +524,18 @@ class P13DutyToggle extends StatelessWidget {
                           title: 'Trong ca',
                           desc:
                               'Hiển thị màu xanh. Bệnh nhân Gold gọi thoại, gọi video hoặc nhắn tin cho bạn được ngay.',
-                          to: 'p11',
+                          value: true,
                           color: T.green,
-                          selected: true),
+                          selected: onDuty == true),
                       const SizedBox(height: 9),
                       _option(context,
                           icon: PhosphorIconsDuotone.power,
                           title: 'Ngoài ca',
                           desc:
                               'Hiển thị màu đỏ và bị làm mờ ở màn hình bệnh nhân. Không nhận yêu cầu tức thì.',
-                          to: 'p12',
-                          color: T.red),
+                          value: false,
+                          color: T.red,
+                          selected: onDuty == false),
                       const SizedBox(height: 15),
                       Panel.neutral('',
                           icon: PhosphorIconsDuotone.calendarCheck,
@@ -460,9 +557,13 @@ class P13DutyToggle extends StatelessWidget {
                               ],
                             ),
                           )),
-                      const SizedBox(height: 10),
-                      Panel.alert(
-                          'Bạn còn 1 phiên đang mở với Nguyễn Thị Lan. Ra ngoài ca không đóng phiên đó — bạn vẫn phải trả lời.'),
+                      // Chỉ cảnh báo khi lựa chọn có thể là ra ca. Câu chung
+                      // cho tới khi màn có số phiên đang mở thật.
+                      if (onDuty != false) ...[
+                        const SizedBox(height: 10),
+                        Panel.alert(
+                            'Ra ngoài ca không đóng các phiên đang mở — bạn vẫn phải trả lời các phiên đó.'),
+                      ],
                       const SizedBox(height: 14),
                       Btn('Huỷ',
                           bg: Colors.transparent,
@@ -488,6 +589,7 @@ class P13DutyToggle extends StatelessWidget {
           ],
         ),
       );
+  }
 }
 
 /// 14 · Thống kê của tôi — pharmacist dashboard analytics (UC 79):

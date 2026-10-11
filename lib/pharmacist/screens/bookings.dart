@@ -144,7 +144,15 @@ class P45ScheduledDutyPrompt extends StatelessWidget {
                       Btn('Vào ca ngay',
                           bg: T.green,
                           icon: PhosphorIconsDuotone.broadcast,
-                          onTap: () => goRoot(context, 'p11')),
+                          onTap: () async {
+                            try {
+                              await PharmacistRepo.setDuty(true);
+                            } on PharmError catch (e) {
+                              if (context.mounted) notify(context, e.message, bad: true);
+                              return;
+                            }
+                            if (context.mounted) goRoot(context, 'p11');
+                          }),
                       const SizedBox(height: 9),
                       Btn.outline('Giữ nguyên ngoài ca',
                           onTap: () => goRoot(context, 'p12')),
