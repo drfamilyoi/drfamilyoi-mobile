@@ -34,6 +34,7 @@ Run manually in the Supabase SQL editor, in numerical order. Record the status h
 
 | Migration | Status |
 |---|---|
+| 063 `consultation_request_api` | Applied by Huy; hosted structure/access, rollback behavior and local backend integrations verified on 2026-10-11. For another environment: run `scripts/consultations/063_preflight.sql`, resolve incompatible legacy rows, apply063, then run `063_verify.sql` / staging `063_verify_actions.sql`. Backend `docs/dfoi-235-manual-verification.md` records results and pending eligibility/FCM/device/schedule gates. |
 | 001-004, 006-011 | Executed |
 | 005 | Draft, pending execution - run block by block per screen |
 | 012 `email_taken_metadata` | Executed on 2026-09-20 |
