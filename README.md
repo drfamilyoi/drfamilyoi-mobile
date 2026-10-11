@@ -34,6 +34,7 @@ Run manually in the Supabase SQL editor, in numerical order. Record the status h
 
 | Migration | Status |
 |---|---|
+| 064 `consultation_pharmacist_decisions` | Applied per Huy on 2026-10-11 after successful preflight. Authorized read-only plugin verification confirms installed function bodies, constraints/index/RLS/grants and expiry boundary false/true/true. Huy-authorized rollback-only `064_verify_actions.sql` passed; zero persisted fixtures. 101 authorized local live API/concurrency assertions passed;16 sessions/34 logical events verified and all fixtures cleaned. Real FCM/device/deployed checks remain pending. Do not rerun064; backend `docs/dfoi-237-manual-verification.md` has exact steps. No Flutter screen changes. |
 | 063 `consultation_request_api` | Applied by Huy; hosted structure/access, rollback behavior and local backend integrations verified on 2026-10-11. For another environment: run `scripts/consultations/063_preflight.sql`, resolve incompatible legacy rows, apply063, then run `063_verify.sql` / staging `063_verify_actions.sql`. Backend `docs/dfoi-235-manual-verification.md` records results and pending eligibility/FCM/device/schedule gates. |
 | 001-004, 006-011 | Executed |
 | 005 | Draft, pending execution - run block by block per screen |
