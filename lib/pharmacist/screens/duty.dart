@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../data/backend.dart';
+import '../data/earnings_repo.dart';
 import '../data/pharmacist_repo.dart';
 import '../data/session.dart';
 import '../design.dart';
@@ -15,7 +16,8 @@ class P11DutyConsole extends StatefulWidget {
   /// Thay cho Supabase trong test.
   final Future<PharmProfile> Function()? load;
   final Future<void> Function(bool onDuty)? save;
-  const P11DutyConsole({super.key, this.load, this.save});
+  final Future<DutyNumbers> Function()? loadNumbers;
+  const P11DutyConsole({super.key, this.load, this.save, this.loadNumbers});
   @override
   State<P11DutyConsole> createState() => _P11DutyConsoleState();
 }
@@ -23,7 +25,11 @@ class P11DutyConsole extends StatefulWidget {
 class _P11DutyConsoleState extends State<P11DutyConsole> {
   late final _load = widget.load ?? PharmacistRepo.profile;
   late final _save = widget.save ?? PharmacistRepo.setDuty;
+  late final _loadNumbers = widget.loadNumbers ?? EarningsRepo.duty;
   PharmProfile? _profile;
+
+  /// null khi đang tải hoặc tải hỏng: các ô số hiện "—".
+  DutyNumbers? _numbers;
   bool _onDuty = false;
   bool _saving = false;
   bool _failed = false;
@@ -32,6 +38,17 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
   void initState() {
     super.initState();
     _fetch();
+    _fetchNumbers();
+  }
+
+  /// Tách khỏi [_fetch]: số liệu hỏng không được chặn nút trực.
+  Future<void> _fetchNumbers() async {
+    try {
+      final n = await _loadNumbers();
+      if (mounted) setState(() => _numbers = n);
+    } catch (_) {
+      // Giữ "—"; P29 là nơi báo lỗi thu nhập đầy đủ.
+    }
   }
 
   Future<void> _fetch() async {
@@ -97,7 +114,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
     final name = p.fullName.isNotEmpty ? p.fullName : currentSession.value.fullName;
     // BR-12 · đang tạm ngưng thì không đổi trạng thái, giống p07.
     final toggle = p.suspended || _saving ? null : _openToggle;
-    return _onDuty ? _onDutyView(name, toggle) : _offDutyView(name, toggle);
+    return _onDuty ? _onDutyView(name, toggle) : _offDutyView(p, name, toggle);
   }
 
   // ponytail: Expanded — the three stats share the row width like the CSS flex row.
@@ -107,10 +124,46 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
           children: [
             microLabel(label, color: T.onInk60, size: 9, track: 0.14),
             const SizedBox(height: 2),
-            value,
+            // Số tiền bảy chữ số không vừa một phần ba hàng ở 390 px.
+            FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: value),
           ],
         ),
       );
+
+  /// "—" khi chưa có số liệu, không thì số tiền không kèm " đ" (đơn vị vẽ nhỏ riêng).
+  String _amount(int Function(DutyNumbers n) sessions) {
+    final n = _numbers;
+    return n == null ? '—' : vnd(sessions(n) * n.rateVnd).replaceAll(' đ', '');
+  }
+
+  String _count(int Function(DutyNumbers n) sessions) {
+    final n = _numbers;
+    return n == null ? '—' : '${sessions(n)}';
+  }
+
+  Widget _payoutTodo(Payout po) {
+    final late = po.status == 'OVERDUE';
+    final color = late ? T.redDeep : T.ink;
+    return _Todo(
+      onTap: () => goRoot(context, 'p29'),
+      arrow: late ? T.red : T.primary,
+      child: RichText(
+        text: TextSpan(
+          style: serif(14, color: color),
+          children: [
+            TextSpan(text: 'Kỳ tháng ${_two(po.period.month)} · '),
+            TextSpan(
+                text: vnd(po.amountVnd),
+                style: serif(14, weight: FontWeight.w600, color: color)),
+            TextSpan(
+                text: late
+                    ? ' — quá hạn từ ${_ddmm(po.dueDate)}'
+                    : ' — trả ngày ${_ddmm(po.dueDate)}'),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _big(String v, {String? unit, Color color = T.onInk, String? unit2, String? v2}) =>
       RichText(
@@ -166,12 +219,14 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _inlineStat('Phiên hôm nay', _big('6')),
+                    _inlineStat('Tính tiền hôm nay',
+                        _big(_count((n) => n.payableOn(vnDay())), unit: ' phiên')),
                     const SizedBox(width: 18),
-                    _inlineStat('Phiên tính tiền', _big('4', unit: ' phiên')),
+                    _inlineStat('Thu nhập hôm nay',
+                        _big(_amount((n) => n.payableOn(vnDay())), unit: ' đ', color: T.accent)),
                     const SizedBox(width: 18),
-                    _inlineStat(
-                        'Thu nhập', _big('120.000', unit: ' đ', color: T.accent)),
+                    _inlineStat('Tạm tính T${vnMonth().month}',
+                        _big(_amount((n) => n.payableIn(vnMonth())), unit: ' đ')),
                   ],
                 ),
               ],
@@ -295,21 +350,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
                   ),
                 ),
               ),
-              _Todo(
-                onTap: () => goRoot(context, 'p29'),
-                child: RichText(
-                  text: TextSpan(
-                    style: serif(14),
-                    children: [
-                      const TextSpan(text: 'Kỳ tháng 07 · '),
-                      TextSpan(
-                          text: '1.284.000 đ',
-                          style: serif(14, weight: FontWeight.w600)),
-                      const TextSpan(text: ' — trả ngày 05.08'),
-                    ],
-                  ),
-                ),
-              ),
+              if (_numbers?.openPayout case final po?) _payoutTodo(po),
             ],
           ),
         ]),
@@ -317,7 +358,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
       );
 
   /// Ngoài ca (BR-59, đỏ) — từng là p12.
-  Widget _offDutyView(String name, VoidCallback? toggle) => PScreen(
+  Widget _offDutyView(PharmProfile p, String name, VoidCallback? toggle) => PScreen(
         bottom: const PharmTabBar(active: 'p11'),
         top: InkHeader(
           rule: T.onInk22,
@@ -373,21 +414,26 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
           Btn.outline('Xem lời nhắc vào ca', onTap: () => go(context, 'p45')),
           Column(
             children: [
-              const SectionHead('Hôm qua · tổng kết'),
+              const SectionHead('Tổng kết'),
               const SizedBox(height: 12),
               cellGrid(cols: 2, [
-                statCell('Phiên hoàn tất', '9',
-                    valueSize: 25,
-                    pad: const EdgeInsets.symmetric(horizontal: 13, vertical: 12)),
-                statCell('Phiên tính tiền', '7',
+                statCell('Tính tiền hôm qua', _count((n) => n.payableOn(_yesterday())),
+                    unit: _numbers == null ? null : ' phiên',
                     valueSize: 25,
                     valueColor: T.primary,
                     pad: const EdgeInsets.symmetric(horizontal: 13, vertical: 12)),
-                statCell('Thu nhập', '210k',
+                statCell('Thu nhập hôm qua', _amount((n) => n.payableOn(_yesterday())),
+                    unit: ' đ',
                     valueSize: 25,
                     valueColor: T.primary,
                     pad: const EdgeInsets.symmetric(horizontal: 13, vertical: 12)),
-                statCell('Đánh giá TB', '4.9',
+                statCell('Tạm tính T${vnMonth().month}', _amount((n) => n.payableIn(vnMonth())),
+                    unit: ' đ',
+                    valueSize: 25,
+                    pad: const EdgeInsets.symmetric(horizontal: 13, vertical: 12)),
+                statCell('Đánh giá TB',
+                    p.ratingCount == 0 ? '—' : p.ratingAvg.toStringAsFixed(1),
+                    sub: p.ratingCount == 0 ? 'Chưa có lượt nào' : 'Trên ${p.ratingCount} lượt',
                     valueSize: 25,
                     pad: const EdgeInsets.symmetric(horizontal: 13, vertical: 12)),
               ]),
@@ -404,6 +450,14 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
           ),
         ]),
       );
+}
+
+String _two(int n) => n.toString().padLeft(2, '0');
+String _ddmm(DateTime d) => '${_two(d.day)}.${_two(d.month)}';
+
+DateTime _yesterday() {
+  final t = vnDay();
+  return DateTime(t.year, t.month, t.day - 1);
 }
 
 class _Todo extends StatelessWidget {

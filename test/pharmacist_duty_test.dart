@@ -2,6 +2,7 @@
 // trạng thái lưu thật.
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/app.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/backend.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/earnings_repo.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/pharmacist_repo.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/duty.dart';
 import 'package:flutter/material.dart';
@@ -82,6 +83,57 @@ void main() {
     await tester.pumpAndSettle();
     expect(saved, isEmpty);
     expect(find.text('Trạng thái trực của bạn'), findsNothing);
+  });
+
+  test('phiên tính tiền đếm theo ngày giờ Việt Nam', () {
+    // 17:30 UTC ngày 10/10 đã là 00:30 ngày 11/10 ở Việt Nam.
+    final n = DutyNumbers(30000, [DateTime.utc(2026, 10, 10, 17, 30), DateTime.utc(2026, 9, 30, 9)], null);
+    expect(n.payableOn(DateTime(2026, 10, 11)), 1);
+    expect(n.payableOn(DateTime(2026, 10, 10)), 0);
+    expect(n.payableIn(DateTime(2026, 10)), 1);
+    expect(n.payableIn(DateTime(2026, 9)), 1);
+  });
+
+  DateTime at(DateTime vnDate) => DateTime.utc(vnDate.year, vnDate.month, vnDate.day, 3);
+
+  testWidgets('đầu màn: số phiên, thu nhập hôm nay và tạm tính tháng từ dữ liệu', (tester) async {
+    final today = vnDay();
+    final overdue = Payout('po', DateTime(2026, 9), 14, 30000, 420000, DateTime(2026, 10, 5), 'OVERDUE', null);
+    await _pump(
+        tester,
+        P11DutyConsole(
+            load: () async => _profile(onDuty: true),
+            save: (_) async {},
+            loadNumbers: () async => DutyNumbers(30000, [at(today), at(today)], overdue)));
+    expect(find.text('2 phiên', findRichText: true), findsOneWidget);
+    expect(find.text('60.000 đ', findRichText: true), findsNWidgets(2), reason: 'hôm nay và cả tháng');
+    expect(find.textContaining('120.000'), findsNothing, reason: 'không còn số cứng');
+    expect(find.text('Kỳ tháng 09 · 420.000 đ — quá hạn từ 05.10', findRichText: true), findsOneWidget);
+  });
+
+  testWidgets('không có kỳ chờ trả thì không có dòng chi trả', (tester) async {
+    await _pump(
+        tester,
+        P11DutyConsole(
+            load: () async => _profile(onDuty: true),
+            save: (_) async {},
+            loadNumbers: () async => const DutyNumbers(30000, [], null)));
+    expect(find.textContaining('Kỳ tháng', findRichText: true), findsNothing);
+    expect(find.text('0 phiên', findRichText: true), findsOneWidget);
+  });
+
+  testWidgets('số liệu tải hỏng: hiện "—", nút trực vẫn dùng được', (tester) async {
+    final saved = <bool>[];
+    await _pump(
+        tester,
+        P11DutyConsole(
+            load: () async => _profile(),
+            save: (v) async => saved.add(v),
+            loadNumbers: () async => throw Exception('offline')));
+    expect(find.text('—', findRichText: true), findsWidgets);
+    await tester.tap(find.text('Vào ca'));
+    await tester.pumpAndSettle();
+    expect(saved, [true]);
   });
 
   testWidgets('tải hỏng thì có nút thử lại', (tester) async {

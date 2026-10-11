@@ -519,6 +519,17 @@ class KV extends StatelessWidget {
 }
 
 /// Money / value text, tabular.
+/// 1284000 → "1.284.000 đ". Số tiền luôn đến từ dữ liệu, app không tự đặt giá.
+String vnd(int amount) {
+  final s = amount.toString();
+  final b = StringBuffer();
+  for (var i = 0; i < s.length; i++) {
+    if (i > 0 && (s.length - i) % 3 == 0) b.write('.');
+    b.write(s[i]);
+  }
+  return '$b đ';
+}
+
 Widget money(String s, {Color color = T.ink, double size = 14, FontWeight w = FontWeight.w400}) =>
     Text(s, style: serif(size, weight: w, color: color, tabular: true));
 

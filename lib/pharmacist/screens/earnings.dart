@@ -8,17 +8,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../data/earnings_repo.dart';
 import '../design.dart';
 
-String _d(int vnd) {
-  final s = vnd.toString();
-  final b = StringBuffer();
-  for (var i = 0; i < s.length; i++) {
-    if (i > 0 && (s.length - i) % 3 == 0) b.write('.');
-    b.write(s[i]);
-  }
-  return '$b đ';
-}
-
-String _num(int vnd) => _d(vnd).replaceAll(' đ', '');
+String _num(int amount) => vnd(amount).replaceAll(' đ', '');
 String _two(int n) => n.toString().padLeft(2, '0');
 String _ddmm(DateTime d) => '${_two(d.day)}.${_two(d.month)}';
 String _ddmmyyyy(DateTime d) => '${_ddmm(d)}.${d.year}';
@@ -117,7 +107,7 @@ class _P29EarningsState extends State<P29Earnings> {
         Row(children: [
           Expanded(child: _headStat('Phiên tính tiền', '${last?.payableCalls ?? 0} phiên')),
           const SizedBox(width: 16),
-          Expanded(child: _headStat('Tháng ${_two(now.month.month)} tạm tính', _d(now.amountVnd), color: T.accent)),
+          Expanded(child: _headStat('Tháng ${_two(now.month.month)} tạm tính', vnd(now.amountVnd), color: T.accent)),
         ]),
       ],
     );
@@ -138,7 +128,7 @@ class _P29EarningsState extends State<P29Earnings> {
               style: serif(12, height: 1.5, color: T.deep),
               children: [
                 const TextSpan(text: 'Mỗi phiên tư vấn có cuộc gọi thoại/video kết nối từ 1 phút được tính '),
-                TextSpan(text: _d(now.rateVnd), style: serif(12, weight: FontWeight.w600, height: 1.5, color: T.deep)),
+                TextSpan(text: vnd(now.rateVnd), style: serif(12, weight: FontWeight.w600, height: 1.5, color: T.deep)),
                 const TextSpan(
                     text: '. Gọi lại trong cùng phiên không tính thêm. Tư vấn bằng tin nhắn không phát sinh thu nhập.'),
               ],
@@ -149,8 +139,8 @@ class _P29EarningsState extends State<P29Earnings> {
         KV('Phiên có gọi video', money('$video phiên')),
         KV('Phiên có gọi thoại', money('$voice phiên')),
         KV('Cuộc không tính tiền', money('$unpaid cuộc · 0 đ', color: T.n600)),
-        KV('Phiên × đơn giá', money('${now.payableCalls} × ${_d(now.rateVnd)}')),
-        KV.total('Tạm tính', money(_d(now.amountVnd), color: T.primary, size: 16, w: FontWeight.w600)),
+        KV('Phiên × đơn giá', money('${now.payableCalls} × ${vnd(now.rateVnd)}')),
+        KV.total('Tạm tính', money(vnd(now.amountVnd), color: T.primary, size: 16, w: FontWeight.w600)),
       ]),
       Column(children: [
         const SectionHead('Phiên tính tiền 6 tháng'),
@@ -212,7 +202,7 @@ class _P30PayoutHistoryState extends State<P30PayoutHistory> {
                 ),
               ),
               const SizedBox(width: 10),
-              money(_d(p.amountVnd), size: 15, w: FontWeight.w600, color: p.status == 'OVERDUE' ? T.red : T.ink),
+              money(vnd(p.amountVnd), size: 15, w: FontWeight.w600, color: p.status == 'OVERDUE' ? T.red : T.ink),
             ],
           ),
         ),
@@ -291,7 +281,7 @@ class P31CallRecord extends StatelessWidget {
     final (call, rate) = arg is (EarningCall, int) ? arg : (MonthEarnings.sample(vnMonth()).calls.first, 30000);
     final amount = call.payable ? rate : 0;
     final why = call.payable
-        ? 'Phiên này có cuộc gọi kết nối từ 1 phút nên được tính ${_d(rate)}.'
+        ? 'Phiên này có cuộc gọi kết nối từ 1 phút nên được tính ${vnd(rate)}.'
         : call.connectedSeconds < 60
             ? 'Cuộc gọi kết nối dưới 1 phút nên không tính tiền.'
             : 'Phiên này đã có một cuộc gọi khác được tính tiền; gọi lại trong cùng phiên không tính thêm.';
@@ -330,8 +320,8 @@ class P31CallRecord extends StatelessWidget {
           KV('Bắt đầu kết nối', money(call.connectedAt == null ? 'Không kết nối' : _time(call.connectedAt!))),
           KV('Kết thúc', money(call.endedAt == null ? '—' : _time(call.endedAt!))),
           KV('Thời lượng kết nối', money(_duration(call.connectedSeconds))),
-          KV('Đơn giá', money('${_d(rate)} / phiên')),
-          KV.total('Thành tiền', money(_d(amount), color: T.primary, size: 16, w: FontWeight.w600)),
+          KV('Đơn giá', money('${vnd(rate)} / phiên')),
+          KV.total('Thành tiền', money(vnd(amount), color: T.primary, size: 16, w: FontWeight.w600)),
           const SizedBox(height: 8),
           Text(why, style: serif(11.5, height: 1.5, color: T.n700)),
         ]),
@@ -382,7 +372,7 @@ class _P33PayoutPeriodState extends State<P33PayoutPeriod> {
               ),
               const SizedBox(width: 10),
               Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                money(_d(c.payable ? rate : 0), size: 14.5, w: FontWeight.w600, color: c.payable ? T.ink : T.n600),
+                money(vnd(c.payable ? rate : 0), size: 14.5, w: FontWeight.w600, color: c.payable ? T.ink : T.n600),
                 const SizedBox(height: 2),
                 Text(_duration(c.connectedSeconds), style: serif(11, color: T.n700)),
               ]),
@@ -417,11 +407,11 @@ class _P33PayoutPeriodState extends State<P33PayoutPeriod> {
               KV('Khoảng tính', money('${_ddmm(m.month)} — ${_ddmmyyyy(end)}')),
               if (p != null) KV('Ngày đến hạn trả', money(_ddmmyyyy(p.dueDate))),
               KV('Phiên tính tiền', money('${p?.payableCalls ?? m.payableCalls} phiên')),
-              KV('Đơn giá', money('${_d(rate)} / phiên')),
+              KV('Đơn giá', money('${vnd(rate)} / phiên')),
               if (p != null) KV('Trạng thái', payoutPill(p.label)),
               if (p?.paidAt != null) KV('Ngày trả', money(_ddmmyyyy(p!.paidAt!))),
               KV.total(p == null ? 'Tạm tính' : 'Phải trả',
-                  money(_d(p?.amountVnd ?? m.amountVnd), color: T.primary, size: 16, w: FontWeight.w600)),
+                  money(vnd(p?.amountVnd ?? m.amountVnd), color: T.primary, size: 16, w: FontWeight.w600)),
             ]),
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
