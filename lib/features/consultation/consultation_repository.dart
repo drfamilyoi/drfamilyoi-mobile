@@ -23,7 +23,21 @@ abstract interface class ConsultationRepository {
   Future<ConsultationDetail> cancel(String id);
 }
 
-class HttpConsultationRepository implements ConsultationRepository {
+abstract interface class ConsultationChatRepository {
+  String? get accountId;
+  Future<ConsultationMessagePage> messages(
+    String sessionId, {
+    String after = '0',
+  });
+  Future<ConsultationSendResult> sendMessage(
+    String sessionId,
+    String id,
+    String content,
+  );
+}
+
+class HttpConsultationRepository
+    implements ConsultationRepository, ConsultationChatRepository {
   final http.Client client;
   final Uri baseUrl;
   final ConsultationIdentity? Function() identity;
@@ -34,6 +48,38 @@ class HttpConsultationRepository implements ConsultationRepository {
   });
   @override
   String? get accountId => identity()?.userId;
+
+  @override
+  Future<ConsultationMessagePage> messages(
+    String sessionId, {
+    String after = '0',
+  }) async => ConsultationMessagePage.fromJson(
+    await _request(
+      'GET',
+      '/${_id(sessionId)}/messages',
+      query: {'after': consultationSequence(after), 'limit': '50'},
+    ),
+  );
+
+  @override
+  Future<ConsultationSendResult> sendMessage(
+    String sessionId,
+    String id,
+    String content,
+  ) async {
+    if (content.trim().isEmpty ||
+        content.contains('\u0000') ||
+        content.runes.length > 4000) {
+      throw const ConsultationFailure(400, 4001);
+    }
+    return ConsultationSendResult.fromJson(
+      await _request(
+        'POST',
+        '/${_id(sessionId)}/messages',
+        body: {'id': _id(id), 'content': content, 'messageType': 'TEXT'},
+      ),
+    );
+  }
 
   Future<Map<String, dynamic>> _request(
     String method,

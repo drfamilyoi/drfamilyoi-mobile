@@ -1,5 +1,15 @@
 # DFOI-236 — patient directory and instant TEXT request
 
+## Current DFOI-240 integration update — 12 October 2026
+
+The pending patient chat seam described below has now been replaced by production TEXT chat
+on `codex/dfoi-240-patient-chat` (published commit recorded in the shared ledger). Acceptance/notification dispatch share the
+same authorized route;20 chat tests plus69 regressions PASS, and actual mobile repository/store
+ACTIVE/COMPLETED local Spring+hosted Supabase tests PASS with exact cleanup verified0.
+No migration rerun. [DFOI-240 manifest and evidence](dfoi-240-verification.md) supersedes only
+this runbook's pending patient-chat implementation statements. Physical delivery/cold launch,
+full directory/request/cancel phone checks, teammate workspace and deployed latency stay PENDING.
+
 12 October 2026, Trần Minh Huy. Mobile branch `codex/dfoi-236-patient-consultation`.
 Code ready for publication on this branch; shared IMPLEMENTATION-CONTRACT.md and
 IMPLEMENTATION-STATUS.md record the final published commit. Live/device integration PENDING.

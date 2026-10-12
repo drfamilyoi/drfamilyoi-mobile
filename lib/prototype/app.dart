@@ -20,6 +20,8 @@ import '../features/rx/medication_tasks.dart';
 import '../screens/consultation/consultation_views.dart';
 import '../features/consultation/consultation_routing.dart';
 import '../features/consultation/consultation_runtime.dart';
+import '../features/consultation/consultation_chat_navigation.dart';
+import '../screens/consultation/consultation_chat_view.dart';
 
 final Map<String, WidgetBuilder> kRoutes = {
   's01': (_) => const S01(),
@@ -66,7 +68,12 @@ final Map<String, WidgetBuilder> kRoutes = {
   consultationChatRoute: (context) {
     final destination = ModalRoute.of(context)?.settings.arguments;
     return destination is ConsultationDestination
-        ? ConsultationChatPendingView(destination: destination)
+        ? PatientConsultationChatView(
+            key: ValueKey(
+              '${destination.role}:${destination.detail.session.id}',
+            ),
+            destination: destination,
+          )
         : const Scaffold(
             body: Center(child: Text('Mở cuộc tư vấn từ yêu cầu của bạn.')),
           );
@@ -159,15 +166,28 @@ class DrFamilyOiApp extends StatefulWidget {
 
 class _DrFamilyOiAppState extends State<DrFamilyOiApp>
     with WidgetsBindingObserver {
+  final _chatRoutes = ConsultationChatRouteObserver();
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    consultationDestinationHandlers[(
+      ConsultationRole.patient,
+      ConsultationDestinationKind.chat,
+    )] = (destination) => dispatchPatientConsultationChat(
+      destination,
+      repository: consultationRepository,
+      ready: canOpenUserScreen,
+      navigator: rootNavigatorKey.currentState,
+      top: rootRouteObserver.top?.settings,
+      existing: _chatRoutes.find(destination),
+    );
     consultationRouter.onNavigate = (destination) async {
       final handler =
           consultationDestinationHandlers[(destination.role, destination.kind)];
       if (handler != null) return handler(destination);
-      if (destination.role != ConsultationRole.patient || !canOpenUserScreen()) {
+      if (destination.role != ConsultationRole.patient ||
+          !canOpenUserScreen()) {
         return false;
       }
       final route = destination.kind == ConsultationDestinationKind.chat
@@ -190,11 +210,17 @@ class _DrFamilyOiAppState extends State<DrFamilyOiApp>
       rootNavigatorKey.currentState?.pushNamed(route, arguments: args);
       return true;
     };
+    consultationRouter.retryPending();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    consultationDestinationHandlers.remove((
+      ConsultationRole.patient,
+      ConsultationDestinationKind.chat,
+    ));
+    consultationRouter.onNavigate = null;
     super.dispose();
   }
 
@@ -213,7 +239,11 @@ class _DrFamilyOiAppState extends State<DrFamilyOiApp>
       title: 'DrFamilyOi',
       debugShowCheckedModeBanner: false,
       navigatorKey: rootNavigatorKey,
-      navigatorObservers: [rootRouteObserver, consultationRouteObserver],
+      navigatorObservers: [
+        rootRouteObserver,
+        consultationRouteObserver,
+        _chatRoutes,
+      ],
       scaffoldMessengerKey: scaffoldMessengerKey,
       theme: ThemeData(
         scaffoldBackgroundColor: T.ground,

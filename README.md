@@ -1,16 +1,31 @@
 # DrFamilyOi - Mobile Application
 
+## DFOI-240 · Patient TEXT consultation chat
+
+Production patient chat replaces the pending destination. Acceptance and consultation notification
+routing open the same authorized session. Shared authenticated message DTO/repository/store/widgets
+preserve exact UUID/content retries, GET-nextAfter-only string pagination, deduplication and completed
+read-only history. Reuses existing account/push/reconnect/visibility infrastructure;5second foreground
+fallback. No pharmacist workspace, media, ending/rating, notes, EMR or complaints.
+
+89 isolated tests PASS; analyzer no issues. Actual mobile repository/store against local Spring plus
+hosted Auth/database: ACTIVE and COMPLETED live phases PASS; both runs' fixtures revoked/deleted,
+zero counts and original baseline verified. Phone delivery/cold launch, teammate integration and
+deployed latency remain PENDING. No migrations/configuration/merge/deploy/Jira change. Publication on
+`codex/dfoi-240-patient-chat` is authorized by Huy; shared handoff ledger records the final commit.
+See [manifest, evidence and remaining verification](docs/dfoi-240-verification.md).
+
 ## DFOI-236 · Patient instant consultation
 
 The Dược sĩ tab now uses the authenticated Spring directory/request flow under
 `lib/screens/consultation`, with live tokens, duty selection, submit/wait/cancel,
 own request restoration and foreground5second state fetching. Consultation FCM/local
 taps use typed role/session routing and refetch authorized state. Chat UI remains a
-visible pending integration forDFOI-240; no prototype chat success is presented.
+production TEXT chat implemented byDFOI-240; no prototype chat success is presented.
 23 consultation tests plus relevant regressions:69 isolated tests PASS; targeted
 analyzer no issues. See [changed files, actual routing contract and Huy-only device/API steps](docs/dfoi-236-manual-verification.md).
 No new SQL/storage/migration for236;063/064/066 stay applied. Production eligibility51,
-external scheduling234,240/238/teammate241, phone delivery and deployed latency remain pending.
+external scheduling234,238/teammate241, phone delivery and deployed latency remain pending.
 Publication branch `codex/dfoi-236-patient-consultation`; shared handoff ledger records
 the published commit. Live/device verification remains pending; no deployment/Jira change.
 

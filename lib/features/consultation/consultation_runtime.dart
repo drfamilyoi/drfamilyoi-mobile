@@ -37,7 +37,7 @@ void listenForConsultationReconnect() {
   });
 }
 
-/// Replace the patient chat handler in 240 and register pharmacist handlers in
+/// Patient chat is registered by app setup; pharmacist handlers belong to
 /// 238/241. Return false when the corresponding production UI is unavailable.
 final consultationDestinationHandlers =
     <

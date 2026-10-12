@@ -312,7 +312,10 @@ class _RequestState extends State<ConsultationRequestView>
     final handler =
         widget.onChat ??
         consultationDestinationHandlers[(destination.role, destination.kind)];
-    if (handler != null && await handler(destination)) return;
+    if (handler != null) {
+      await handler(destination);
+      return;
+    }
     if (!mounted) return;
     Navigator.of(
       context,
@@ -389,34 +392,6 @@ class _RequestState extends State<ConsultationRequestView>
         ),
       );
     },
-  );
-}
-
-/// Honest integration boundary, replaced by DFOI-240's production chat builder.
-class ConsultationChatPendingView extends StatelessWidget {
-  final ConsultationDestination destination;
-  const ConsultationChatPendingView({super.key, required this.destination});
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: T.ground,
-    body: Screen(
-      masthead: const Masthead(
-        kicker: 'TƯ VẤN',
-        title: 'Cuộc tư vấn',
-        back: true,
-      ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(destination.detail.session.pharmacistName, style: serif(20)),
-          Text(_status(destination.detail.session.status)),
-          const SizedBox(height: 16),
-          const Text(
-            'Yêu cầu đã được ghi nhận. Màn hình nhắn tin đang chờ tích hợp; bạn chưa thể gửi tin nhắn tại đây.',
-          ),
-        ],
-      ),
-    ),
   );
 }
 

@@ -113,9 +113,83 @@ class ConsultationFailure implements Exception {
       'Dược sĩ vừa ngừng trực hoặc không còn khả dụng. Hãy chọn lại.',
     (_, 4005) => 'Không tìm thấy yêu cầu tư vấn của bạn.',
     (_, 4006) => 'Yêu cầu đã được xử lý. Đang cập nhật trạng thái.',
+    (_, 4012) => 'Không có quyền đọc cuộc tư vấn này.',
+    (_, 4013) => 'Cuộc tư vấn không còn nhận tin nhắn mới.',
+    (_, 4014) => 'Mã tin nhắn đã được sử dụng. Không thể gửi lại tin này.',
     (403, _) => 'Tài khoản không có quyền thực hiện thao tác này.',
     _ when uncertain =>
       'Chưa xác nhận được kết quả gửi. Kiểm tra yêu cầu của bạn trước khi gửi lại.',
     _ => 'Không tải được dữ liệu tư vấn. Kiểm tra kết nối và thử lại.',
   };
+}
+
+/// Decimal strings deliberately retain the published bigint cursor precision.
+String consultationSequence(dynamic value) {
+  if (value is! String ||
+      !RegExp(r'^(0|[1-9][0-9]*)$').hasMatch(value) ||
+      BigInt.parse(value) > BigInt.parse('9223372036854775807')) {
+    throw const ConsultationFailure(502, 4008);
+  }
+  return value;
+}
+
+class ConsultationMessage {
+  final String id, sessionId, senderId, messageType, content, sequence;
+  final DateTime createdAt;
+  const ConsultationMessage({
+    required this.id,
+    required this.sessionId,
+    required this.senderId,
+    required this.messageType,
+    required this.content,
+    required this.sequence,
+    required this.createdAt,
+  });
+  factory ConsultationMessage.fromJson(Map<String, dynamic> j) =>
+      ConsultationMessage(
+        id: j['id'] as String,
+        sessionId: j['sessionId'] as String,
+        senderId: j['senderId'] as String,
+        messageType: j['messageType'] as String,
+        content: j['content'] as String,
+        sequence: consultationSequence(j['sequence']),
+        createdAt: DateTime.parse(j['createdAt'] as String),
+      );
+}
+
+class ConsultationMessagePage {
+  final List<ConsultationMessage> items;
+  final String nextAfter, highWater;
+  final bool hasMore;
+  final ConsultationDetail detail;
+  const ConsultationMessagePage(
+    this.items,
+    this.nextAfter,
+    this.hasMore,
+    this.highWater,
+    this.detail,
+  );
+  factory ConsultationMessagePage.fromJson(Map<String, dynamic> j) =>
+      ConsultationMessagePage(
+        (j['items'] as List)
+            .map((e) => ConsultationMessage.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        consultationSequence(j['nextAfter']),
+        j['hasMore'] as bool,
+        consultationSequence(j['highWater']),
+        ConsultationDetail.fromJson(j),
+      );
+}
+
+class ConsultationSendResult {
+  final ConsultationMessage message;
+  final bool duplicate;
+  final ConsultationDetail detail;
+  const ConsultationSendResult(this.message, this.duplicate, this.detail);
+  factory ConsultationSendResult.fromJson(Map<String, dynamic> j) =>
+      ConsultationSendResult(
+        ConsultationMessage.fromJson(j['message'] as Map<String, dynamic>),
+        j['duplicate'] as bool,
+        ConsultationDetail.fromJson(j),
+      );
 }
