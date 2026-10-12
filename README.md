@@ -1,5 +1,18 @@
 # DrFamilyOi - Mobile Application
 
+## DFOI-238 · Pharmacist instant TEXT queue
+
+Production P15 / pharmacist.consultationRequests uses the existing authenticated Spring pending/accept/reject APIs.
+Oldest-first full paired-cursor pagination, server waiting information, serialized decisions/race reconciliation and
+visible foreground5second refresh reuse notification/account/reconnect/lifecycle infrastructure. On Duty is required
+by the server for acceptance; Off-Duty viewing/rejection remains available. Accepted sessions use the pharmacist/chat
+registry seam; workspace241 remains teammate scope with an honest unavailable state.
+108 isolated tests PASS, analyzer clean;3 actual live Flutter/API/hosted phases PASS with exact fixture cleanup0.
+Physical Android delivery/cold launch, workspace241 integration, production51 eligibility, external234 expiry
+scheduling and deployed latency remain PENDING. Publication on codex/dfoi-238-pharmacist-queue is authorized by Huy;
+shared ledgers record the final published hash and completed six-ticket implementation sequence. Parent47/48/27
+acceptance is not complete. No migration, merge/deploy/Jira change. See [manifest, contract and verification](docs/dfoi-238-verification.md).
+
 ## DFOI-240 · Patient TEXT consultation chat
 
 Production patient chat replaces the pending destination. Acceptance and consultation notification

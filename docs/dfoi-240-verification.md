@@ -1,5 +1,7 @@
 # DFOI-240 — patient consultation TEXT chat verification
 
+> 12 October 2026 follow-up: DFOI-238 queue/pending/accept/reject and pharmacist inbox registration are now locally implemented on codex/dfoi-238-pharmacist-queue. Shared240 foundation reused. 108 isolated checks and3 live queue phases PASS, exact cleanup0. [Current238 evidence and teammate241 route handoff](dfoi-238-verification.md) supersedes below statements that pending methods/inbox are absent. Workspace241, physical delivery/cold launch and deployed latency remain PENDING; DFOI-238 publication authorized by Huy with final hash recorded in shared ledgers; no parent-Done claim.
+
 12 October 2026 · Trần Minh Huy · mobile branch `codex/dfoi-240-patient-chat`.
 Publication explicitly authorized by Huy after review; final published commit is recorded in
 shared IMPLEMENTATION-CONTRACT.md and IMPLEMENTATION-STATUS.md. No merge, deploy or remote Jira change.

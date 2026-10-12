@@ -18,6 +18,12 @@ import 'screens/records_settings.dart';
 import 'screens/bookings.dart';
 import 'screens/account.dart';
 import 'screens/signup.dart';
+import 'screens/consultation_queue.dart';
+import 'data/backend.dart';
+import 'data/session.dart';
+import '../features/consultation/consultation_runtime.dart';
+import '../features/consultation/consultation_routing.dart';
+import '../features/consultation/consultation_queue_navigation.dart';
 
 final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
   // A — Registration & vetting (UC 02, 04, 05, 16)
@@ -36,7 +42,8 @@ final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
   'p13': (_) => const P13DutyToggle(),
   'p14': (_) => const P14Stats(),
   // D — Instant consultation intake (UC 64, 66)
-  'p15': (_) => const P15ConsultRequest(),
+  'p15': (_) => const P15ConsultationQueue(),
+  pharmacistConsultationRequestsRoute: (_) => const P15ConsultationQueue(),
   'p16': (_) => const P16RejectReasons(),
   'p17': (_) => const P17CallQueue(),
   'p18': (_) => const P18Connecting(),
@@ -85,7 +92,7 @@ final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
 /// Screens 13 and 45 are sheets: they sit over the screen below them.
 const _transparent = {'p13', 'p45'};
 
-class PharmacistApp extends StatelessWidget {
+class PharmacistApp extends StatefulWidget {
   /// Chế độ dược sĩ mở thẳng vào đâu. Người gọi đã biết trạng thái hồ sơ
   /// (`PharmStage.landingRoute`, `pharmacistEntryFor`), nên không còn splash
   /// p01 tự phân giải như thời app dược sĩ chạy riêng.
@@ -95,12 +102,64 @@ class PharmacistApp extends StatelessWidget {
   /// để đưa hệ thống back (nút vật lý / vuốt cạnh Android) vào đúng navigator
   /// lồng trước khi rơi xuống navigator gốc — xem `enterPharmacistMode`.
   final GlobalKey<NavigatorState>? navigatorKey;
-  const PharmacistApp(
-      {super.key, this.initialRoute = 'p11', this.navigatorKey});
+  const PharmacistApp({
+    super.key,
+    this.initialRoute = 'p11',
+    this.navigatorKey,
+  });
+  @override
+  State<PharmacistApp> createState() => _PharmacistAppState();
+}
+
+class _PharmacistAppState extends State<PharmacistApp> {
+  final _key = GlobalKey<NavigatorState>();
+  final _observer = RouteObserver<ModalRoute<dynamic>>();
+  final _routes = ConsultationQueueRouteObserver();
+  Future<bool> _handleRequests(ConsultationDestination destination) =>
+      dispatchPharmacistConsultationRequests(
+        destination,
+        repository: consultationRepository,
+        ready: () =>
+            mounted &&
+            Backend.ready &&
+            Backend.uid != null &&
+            currentSession.value.stage.isPharmacist &&
+            currentSession.value.userId == Backend.uid,
+        navigator: (widget.navigatorKey ?? _key).currentState,
+        existing: _routes.queue,
+      );
+  late final Future<bool> Function(ConsultationDestination) _requests =
+      _handleRequests;
+  @override
+  void initState() {
+    super.initState();
+    consultationDestinationHandlers[(
+          ConsultationRole.pharmacist,
+          ConsultationDestinationKind.requests,
+        )] =
+        _requests;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) consultationRouter.retryPending();
+    });
+  }
+
+  @override
+  void dispose() {
+    final key = (
+      ConsultationRole.pharmacist,
+      ConsultationDestinationKind.requests,
+    );
+    if (identical(consultationDestinationHandlers[key], _requests)) {
+      consultationDestinationHandlers.remove(key);
+    }
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      navigatorKey: navigatorKey,
+      navigatorKey: widget.navigatorKey ?? _key,
+      navigatorObservers: [_observer, _routes],
       // MaterialApp lồng vẫn là một WidgetsApp đầy đủ, và WidgetsApp mặc định
       // TỰ NUỐT NavigationNotification của Navigator bên trong nó
       // (`_defaultOnNavigationNotification` trả `true`, nghĩa là "dừng nổi
@@ -118,19 +177,27 @@ class PharmacistApp extends StatelessWidget {
         scaffoldBackgroundColor: T.ground,
         textTheme: GoogleFonts.sourceSerif4TextTheme(),
         colorScheme: ColorScheme.fromSeed(
-            seedColor: T.primary, primary: T.primary, surface: T.ground),
+          seedColor: T.primary,
+          primary: T.primary,
+          surface: T.ground,
+        ),
         useMaterial3: true,
       ),
-      initialRoute: initialRoute,
+      initialRoute: widget.initialRoute,
       onGenerateRoute: (settings) {
-        final b = kRoutes[settings.name];
+        final WidgetBuilder? b =
+            settings.name == 'p15' ||
+                settings.name == pharmacistConsultationRequestsRoute
+            ? (_) => P15ConsultationQueue(observer: _observer)
+            : kRoutes[settings.name];
         if (b == null) return null;
         return _transparent.contains(settings.name)
             ? PageRouteBuilder(
                 opaque: false,
                 barrierColor: Colors.transparent,
                 pageBuilder: (c, _, _) => b(c),
-                settings: settings)
+                settings: settings,
+              )
             : MaterialPageRoute(builder: b, settings: settings);
       },
     );

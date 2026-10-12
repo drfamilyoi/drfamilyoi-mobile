@@ -118,7 +118,7 @@ class P11OnDuty extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 11),
-                Btn('Mô phỏng yêu cầu tức thì đến',
+                Btn('Xem yêu cầu tư vấn nhắn tin',
                     pad: 12, size: 13.5, onTap: () => go(context, 'p15')),
               ],
             ),
@@ -303,6 +303,7 @@ class P12OffDuty extends StatelessWidget {
               'Khung giờ hôm nay: 14:00 — 18:00. Hệ thống chỉ nhắc khi khung giờ bắt đầu — trạng thái không bao giờ tự đổi.',
               style: serif(11.5, color: T.n700, height: 1.5)),
           Btn.outline('Xem lời nhắc vào ca', onTap: () => go(context, 'p45')),
+          Btn.outline('Xem yêu cầu tư vấn nhắn tin', onTap: () => go(context, 'p15')),
           Column(
             children: [
               const SectionHead('Hôm qua · tổng kết'),

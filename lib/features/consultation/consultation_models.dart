@@ -113,6 +113,11 @@ class ConsultationFailure implements Exception {
       'Dược sĩ vừa ngừng trực hoặc không còn khả dụng. Hãy chọn lại.',
     (_, 4005) => 'Không tìm thấy yêu cầu tư vấn của bạn.',
     (_, 4006) => 'Yêu cầu đã được xử lý. Đang cập nhật trạng thái.',
+    (_, 4009) =>
+      'Chỉ dược sĩ đã được duyệt và không bị tạm ngưng mới có quyền xử lý yêu cầu.',
+    (_, 4010) => 'Yêu cầu không còn khả dụng. Đang cập nhật danh sách.',
+    (_, 4011) =>
+      'Bạn cần đang trong ca trực để chấp nhận yêu cầu. Vẫn có thể xem hoặc từ chối.',
     (_, 4012) => 'Không có quyền đọc cuộc tư vấn này.',
     (_, 4013) => 'Cuộc tư vấn không còn nhận tin nhắn mới.',
     (_, 4014) => 'Mã tin nhắn đã được sử dụng. Không thể gửi lại tin này.',
@@ -121,6 +126,65 @@ class ConsultationFailure implements Exception {
       'Chưa xác nhận được kết quả gửi. Kiểm tra yêu cầu của bạn trước khi gửi lại.',
     _ => 'Không tải được dữ liệu tư vấn. Kiểm tra kết nối và thử lại.',
   };
+}
+
+/// Preserve the server timestamp verbatim when sending the paired keyset cursor.
+class ConsultationPendingCursor {
+  final String createdAt, id;
+  const ConsultationPendingCursor(this.createdAt, this.id);
+  factory ConsultationPendingCursor.fromJson(Map<String, dynamic> j) =>
+      ConsultationPendingCursor(j['createdAt'] as String, j['id'] as String);
+}
+
+class ConsultationPendingRequest {
+  final String id, patientId, patientName, topic;
+  final String? requestNote;
+  final DateTime createdAt, expiresAt;
+  final int waitingSeconds;
+  const ConsultationPendingRequest({
+    required this.id,
+    required this.patientId,
+    required this.patientName,
+    required this.topic,
+    this.requestNote,
+    required this.createdAt,
+    required this.expiresAt,
+    required this.waitingSeconds,
+  });
+  factory ConsultationPendingRequest.fromJson(Map<String, dynamic> j) =>
+      ConsultationPendingRequest(
+        id: j['id'] as String,
+        patientId: j['patientId'] as String,
+        patientName: j['patientName'] as String,
+        topic: j['topic'] as String,
+        requestNote: j['requestNote'] as String?,
+        createdAt: DateTime.parse(j['createdAt'] as String),
+        expiresAt: DateTime.parse(j['expiresAt'] as String),
+        waitingSeconds: j['waitingSeconds'] as int,
+      );
+}
+
+class ConsultationPendingPage {
+  final List<ConsultationPendingRequest> items;
+  final ConsultationPendingCursor? nextCursor;
+  final DateTime serverNow;
+  const ConsultationPendingPage(this.items, this.nextCursor, this.serverNow);
+  factory ConsultationPendingPage.fromJson(Map<String, dynamic> j) =>
+      ConsultationPendingPage(
+        (j['items'] as List)
+            .map(
+              (e) => ConsultationPendingRequest.fromJson(
+                e as Map<String, dynamic>,
+              ),
+            )
+            .toList(),
+        j['nextCursor'] == null
+            ? null
+            : ConsultationPendingCursor.fromJson(
+                j['nextCursor'] as Map<String, dynamic>,
+              ),
+        DateTime.parse(j['serverNow'] as String),
+      );
 }
 
 /// Decimal strings deliberately retain the published bigint cursor precision.

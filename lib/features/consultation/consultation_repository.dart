@@ -36,8 +36,19 @@ abstract interface class ConsultationChatRepository {
   );
 }
 
+abstract interface class ConsultationQueueRepository {
+  String? get accountId;
+  Future<ConsultationPendingPage> pending({ConsultationPendingCursor? after});
+  Future<ConsultationDetail> accept(String id);
+  Future<ConsultationDetail> reject(String id);
+  Future<ConsultationDetail> detail(String id);
+}
+
 class HttpConsultationRepository
-    implements ConsultationRepository, ConsultationChatRepository {
+    implements
+        ConsultationRepository,
+        ConsultationChatRepository,
+        ConsultationQueueRepository {
   final http.Client client;
   final Uri baseUrl;
   final ConsultationIdentity? Function() identity;
@@ -48,6 +59,27 @@ class HttpConsultationRepository
   });
   @override
   String? get accountId => identity()?.userId;
+
+  @override
+  Future<ConsultationPendingPage> pending({
+    ConsultationPendingCursor? after,
+  }) async => ConsultationPendingPage.fromJson(
+    await _request(
+      'GET',
+      '/pending',
+      query: {
+        'limit': '20',
+        if (after != null) 'afterCreatedAt': after.createdAt,
+        if (after != null) 'afterId': _id(after.id),
+      },
+    ),
+  );
+  @override
+  Future<ConsultationDetail> accept(String id) async =>
+      ConsultationDetail.fromJson(await _request('POST', '/${_id(id)}/accept'));
+  @override
+  Future<ConsultationDetail> reject(String id) async =>
+      ConsultationDetail.fromJson(await _request('POST', '/${_id(id)}/reject'));
 
   @override
   Future<ConsultationMessagePage> messages(
