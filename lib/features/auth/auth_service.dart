@@ -55,7 +55,7 @@ Future<void> changePassword(String current, String next) async {
   final email = currentUser?.email;
   if (email == null) throw const AuthException('Chưa đăng nhập.');
   await _db.auth.signInWithPassword(email: email, password: current);
-  await _db.auth.updateUser(UserAttributes(password: next));
+  await updatePassword(next);
 }
 
 /// UC-07 step 2. Supabase emails a 6-digit recovery token; verifying it opens a
@@ -73,8 +73,22 @@ Future<void> verifyRecoveryOtp(String email, String token) async {
 /// Used where a session is already active: the recovery session from
 /// verifyRecoveryOtp(), or S45 'change-otp' after the same code stood in for
 /// the current password.
-Future<void> updatePassword(String next) =>
-    _db.auth.updateUser(UserAttributes(password: next));
+///
+/// This device keeps its session; every other device is signed out, same as
+/// pharmacist mode (`Auth.setNewPassword` in pharmacist/data/session.dart;
+/// DFOI-190 AC6, DFOI-274). Supabase Auth already deletes the other sessions on a password change — the
+/// explicit call just keeps both halves of the app saying the same thing.
+/// `others` emits no signedOut here, so listenForSignOut() stays quiet.
+Future<void> updatePassword(String next) async {
+  await _db.auth.updateUser(UserAttributes(password: next));
+  // Best effort, never throws: the new password is already live, and failing
+  // here would tell the user a successful change failed.
+  try {
+    await _db.auth.signOut(scope: SignOutScope.others);
+  } catch (e) {
+    debugPrint('Không đăng xuất được các máy khác sau khi đổi mật khẩu ($e)');
+  }
+}
 
 /// UC-07 last step. The recovery session verifyRecoveryOtp() opened is a real
 /// sign-in, so the user stays in (S45's button says "Đặt lại & đăng nhập") —

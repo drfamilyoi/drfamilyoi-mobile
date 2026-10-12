@@ -87,7 +87,7 @@ class _P37ForgotPasswordState extends State<P37ForgotPassword> {
               onChanged: (_) => setState(() {}),
               size: 17),
           const Panel(
-            'Mã có hiệu lực 10 phút. Đổi mật khẩu sẽ đăng xuất mọi thiết bị khác và huỷ phiên tư vấn đang mở.',
+            'Mã có hiệu lực 10 phút. Đổi mật khẩu sẽ đăng xuất mọi thiết bị khác. Ca tư vấn đang mở vẫn giữ nguyên.',
             icon: PhosphorIconsDuotone.clock,
             iconColor: T.primary,
           ),
