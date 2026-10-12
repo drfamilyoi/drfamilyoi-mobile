@@ -6,6 +6,7 @@ import 'package:drfamilyoi_mobile_pharmacist/features/auth/push_notification_ser
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/chat_poller.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/complaint_screen.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_api.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/pharmacist_repo.dart' show complaintTopicCode;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -202,5 +203,12 @@ void main() {
     expect(isServerPushPayload(familyInvitePush), isTrue);
     expect(isServerPushPayload('dose_12'), isFalse);
     expect(isServerPushPayload(null), isFalse);
+  });
+
+  test('p43 topic labels map to server topic codes', () {
+    expect(complaintTopicCode('Thanh toán'), 'PAYMENT');
+    expect(complaintTopicCode('Kỹ thuật'), 'TECHNICAL');
+    expect(complaintTopicCode('Lịch hẹn'), 'CONSULTATION');
+    expect(complaintTopicCode('Tạm ngưng tài khoản'), 'OTHER');
   });
 }

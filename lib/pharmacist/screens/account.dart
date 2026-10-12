@@ -999,10 +999,10 @@ class _P43ComplaintsState extends State<P43Complaints> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(c.reference?.isNotEmpty == true ? c.reference! : c.topic,
+                  Text(c.topic,
                       style: serif(14.5, weight: FontWeight.w600)),
                   const SizedBox(height: 2),
-                  Text('${c.shortId} · ${_short(c.createdAt)}',
+                  Text('${c.reference?.isNotEmpty == true ? c.reference! : c.shortId} · ${_short(c.createdAt)}',
                       style: serif(11.5, color: T.n700)),
                 ],
               ),
