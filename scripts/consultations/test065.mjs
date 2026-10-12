@@ -12,7 +12,8 @@ const PAT = '00000000-0000-0000-0000-00000000000a', OTHER = '00000000-0000-0000-
       PH = '00000000-0000-0000-0000-0000000000a1', PH2 = '00000000-0000-0000-0000-0000000000a2',
       ADM = '00000000-0000-0000-0000-0000000000ad',
       S1 = '10000000-0000-0000-0000-000000000001', S2 = '10000000-0000-0000-0000-000000000002',
-      S3 = '10000000-0000-0000-0000-000000000003',
+      S3 = '10000000-0000-0000-0000-000000000003', S4 = '10000000-0000-0000-0000-000000000004',
+      PH3 = '00000000-0000-0000-0000-0000000000a3',
       M1 = '20000000-0000-0000-0000-000000000001', M2 = '20000000-0000-0000-0000-000000000002',
       M3 = '20000000-0000-0000-0000-000000000003', MX = '20000000-0000-0000-0000-0000000000ff';
 
@@ -44,7 +45,10 @@ await db.exec(`
   insert into public.users (id, email, full_name, role, fcm_token) values
     ('${PAT}', 'pat@x', 'Nguyễn Thị Lan', 'PATIENT', 'tok-pat'), ('${OTHER}', 'o@x', 'Trần B', 'PATIENT', null),
     ('${PH}', 'ph@x', 'DS Hoàng Mai', 'PHARMACIST', 'tok-ph'), ('${PH2}', 'ph2@x', 'DS Khác', 'PHARMACIST', null),
-    ('${ADM}', 'adm@x', 'Admin', 'ADMIN', null);
+    ('${ADM}', 'adm@x', 'Admin', 'ADMIN', null), ('${PH3}', 'ph3@x', 'DS Cũ', 'PHARMACIST', null);
+  -- đánh giá có từ trước 065: rated_at null, users.rating_count còn 0
+  insert into public.consultation_sessions (id, patient_id, pharmacist_id, topic, status, rating, ended_at) values
+    ('${S4}', '${OTHER}', '${PH3}', 'Cũ', 'COMPLETED', 3, now() - interval '3 days');
   insert into public.consultation_sessions (id, patient_id, pharmacist_id, topic, status, accepted_at, request_note) values
     ('${S1}', '${PAT}', '${PH}', 'Tương tác thuốc', 'ACTIVE', now(), 'Đang uống Metformin'),
     ('${S2}', '${PAT}', '${PH}', 'Huyết áp', 'PENDING', null, null),
@@ -64,6 +68,8 @@ const fails = async (fn, args, prefix) => {
 };
 
 for (const run of [1, 2]) await db.exec(sql065); // chạy lại được
+assert.deepEqual(await one(`select rating_avg::text a, rating_count c from users where id = $1`, [PH3]), { a: '3.00', c: 1 });
+assert.equal((await call('pharmacist_reviews', [PH3, 20, 0])).items[0].sessionId, S4); // rated_at đã được gán
 
 // --- chat ---
 await fails('consult_send_message', [OTHER, S1, M1, 'xin chào'], 'forbidden:');
@@ -95,7 +101,9 @@ assert.deepEqual(r.messages.map(m => m.id), [M1, M2, M3]);
 const second = r.messages[1].createdAt;
 r = await call('consult_messages', [PAT, S1, second]);
 assert.equal(r.role, 'PATIENT');
-assert.deepEqual(r.messages.map(m => m.id), [M2, M3]); // >= mốc
+assert.deepEqual(r.messages.map(m => m.id), [M1, M2, M3]); // lùi 5 giây: tin chèn trước, commit sau không bị bỏ sót
+r = await call('consult_messages', [PAT, S1, new Date(Date.parse(second) + 10_000).toISOString()]);
+assert.deepEqual(r.messages, []);
 
 r = await call('consult_mine', [PH, 'ACTIVE']);
 assert.deepEqual(r.map(s => s.id).sort(), [S1, S3].sort());

@@ -34,6 +34,13 @@ create index if not exists chat_messages_session_time on public.chat_messages (s
 
 -- ---- consultation_sessions: đánh giá -----------------------------------------------------------
 alter table public.consultation_sessions add column if not exists rated_at timestamptz;
+-- Đánh giá có từ trước 065: gán mốc và tính lại điểm trung bình, để p27 và danh sách dược sĩ khớp nhau.
+update public.consultation_sessions set rated_at = coalesce(ended_at, created_at)
+  where rating is not null and rated_at is null;
+update public.users u set rating_avg = x.a, rating_count = x.n
+  from (select pharmacist_id, round(avg(rating)::numeric, 2) a, count(*)::int n
+          from public.consultation_sessions where rating is not null group by 1) x
+ where u.id = x.pharmacist_id;
 alter table public.consultation_sessions drop constraint if exists consultation_sessions_feedback_length;
 alter table public.consultation_sessions add constraint consultation_sessions_feedback_length
   check (char_length(feedback) <= 1000);
@@ -49,6 +56,7 @@ create table if not exists public.consultation_notes (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+create index if not exists consultation_notes_pharmacist on public.consultation_notes (pharmacist_id);
 alter table public.consultation_notes enable row level security;
 revoke all on public.consultation_notes from public, anon, authenticated;
 
@@ -77,9 +85,9 @@ alter table public.reports
 -- Mã hiển thị cho người dùng (AC1): KN000001, KN000002…
 do $$
 begin
-  if (select is_generated from information_schema.columns where table_schema = 'public'
-      and table_name = 'reports' and column_name = 'reference') = 'NEVER' then
-    alter table public.reports drop column reference;
+  if coalesce((select is_generated from information_schema.columns where table_schema = 'public'
+      and table_name = 'reports' and column_name = 'reference'), 'NEVER') = 'NEVER' then
+    alter table public.reports drop column if exists reference;
     alter table public.reports add column reference text
       generated always as ('KN' || lpad(report_no::text, 6, '0')) stored;
   end if;
@@ -94,6 +102,8 @@ alter table public.reports add constraint reports_reason_length check (char_leng
 alter table public.reports drop constraint if exists reports_admin_notes_length;
 alter table public.reports add constraint reports_admin_notes_length check (char_length(admin_notes) <= 2000);
 create index if not exists reports_reporter_time on public.reports (reporter_id, created_at desc);
+create index if not exists reports_session on public.reports (session_id);
+create unique index if not exists reports_report_no on public.reports (report_no);
 
 -- ---- JSON dạng chung ---------------------------------------------------------------------------
 create or replace function public.consult_session_json(s public.consultation_sessions)
@@ -164,7 +174,8 @@ begin
   return jsonb_build_object('message', public.consult_message_json(m), 'created', false);
 end $$;
 
--- Lịch sử theo thứ tự. p_after: chỉ tin từ mốc đó trở đi (>=, app bỏ trùng theo id).
+-- Lịch sử theo thứ tự. p_after: tin từ mốc đó trở đi, lùi 5 giây (app bỏ trùng theo id): created_at
+-- lấy lúc chèn chứ không phải lúc commit, nên tin chèn trước mà commit sau vẫn được đọc lần sau.
 create or replace function public.consult_messages(p_actor uuid, p_session uuid, p_after timestamptz default null)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -180,7 +191,7 @@ begin
     -- ponytail: tối đa 500 tin mỗi lần đọc; phiên chữ dài hơn thế thì app đọc tiếp bằng p_after.
     'messages', coalesce((select jsonb_agg(public.consult_message_json(x.c) order by (x.c).created_at, (x.c).id)
       from (select c from public.chat_messages c
-             where c.session_id = p_session and (p_after is null or c.created_at >= p_after)
+             where c.session_id = p_session and (p_after is null or c.created_at >= p_after - interval '5 seconds')
              order by c.created_at, c.id limit 500) x), '[]'::jsonb));
 end $$;
 
@@ -251,7 +262,7 @@ begin
   end if;
   -- Khoá hàng của dược sĩ TRƯỚC khi đếm: hai lượt đánh giá song song cho cùng dược sĩ phải đếm
   -- lần lượt, không thì lượt sau ghi đè điểm thiếu lượt trước.
-  perform 1 from public.users u where u.id = s.pharmacist_id for update;
+  perform 1 from public.users u where u.id = s.pharmacist_id for no key update;
   update public.consultation_sessions set rating = p_rating, feedback = v_feedback, rated_at = clock_timestamp()
     where id = p_session;
   select round(avg(c.rating)::numeric, 2), count(*)::int into v_avg, v_count
@@ -321,11 +332,11 @@ begin
   return v_summary || jsonb_build_object('items', coalesce((
     select jsonb_agg(jsonb_build_object('sessionId', x.id, 'rating', x.rating, 'feedback', x.feedback,
         'topic', x.topic, 'ratedAt', x.rated, 'patientFirstName', x.first_name) order by x.rated desc, x.id)
-      from (select c.id, c.rating, c.feedback, c.topic, coalesce(c.rated_at, c.ended_at, c.created_at) rated,
+      from (select c.id, c.rating, c.feedback, c.topic, c.rated_at rated,
                    nullif(regexp_replace(btrim(u.full_name), '^.*\s', ''), '') first_name
               from public.consultation_sessions c left join public.users u on u.id = c.patient_id
              where c.pharmacist_id = p_actor and c.rating is not null
-             order by coalesce(c.rated_at, c.ended_at, c.created_at) desc, c.id
+             order by c.rated_at desc, c.id
              limit p_limit offset p_offset) x), '[]'::jsonb));
 end $$;
 
