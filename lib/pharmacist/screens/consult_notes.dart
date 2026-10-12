@@ -38,8 +38,9 @@ class _P24ConsultNoteState extends State<P24ConsultNote> {
       final n = await _api.note(_id!);
       if (!mounted) return;
       setState(() {
+        // chữ đang gõ dở (khác bản đã lưu) thì giữ nguyên, chỉ cập nhật trạng thái đã lưu
+        if (_text.text == (_note?.content ?? '')) _text.text = n.content;
         _note = n;
-        _text.text = n.content;
         _error = null;
       });
     } on ConsultationException catch (e) {
@@ -79,7 +80,25 @@ class _P24ConsultNoteState extends State<P24ConsultNote> {
     final note = _note;
     final editable = !sample && (note?.editable ?? false);
     final updated = note?.updatedAt;
-    return PScreen(
+    final dirty = editable && _text.text != (note?.content ?? '');
+    return PopScope(
+      canPop: !dirty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final nav = Navigator.of(context);
+        final leave = await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('Bỏ thay đổi chưa lưu?'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Ở lại')),
+              TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Bỏ')),
+            ],
+          ),
+        );
+        if (leave == true) nav.pop();
+      },
+      child: PScreen(
       top: PharmTopBar(
         kicker: 'Consultation note · UC-72',
         title: 'Ghi chú phiên tư vấn',
@@ -94,12 +113,15 @@ class _P24ConsultNoteState extends State<P24ConsultNote> {
           iconColor: T.primary,
         ),
         if (_error != null) Text(_error!, style: serif(13, color: T.red)),
-        if (!sample && note == null && _error == null)
+        if (!sample && note == null && _error != null)
+          Btn.outline('Thử lại', onTap: _load)
+        else if (!sample && note == null)
           const Center(child: CircularProgressIndicator(color: T.primary))
         else
           TextField(
             controller: _text,
-            enabled: editable,
+            readOnly: !editable,
+            onChanged: (_) => setState(() {}),
             minLines: 10,
             maxLines: null,
             maxLength: 10000,
@@ -117,7 +139,7 @@ class _P24ConsultNoteState extends State<P24ConsultNote> {
               style: serif(11.5, color: T.n700)),
       ]),
       footer: editable ? Btn('Lưu ghi chú', pad: 14, size: 13.5, busy: _saving, onTap: _saving ? null : _save) : null,
-    );
+    ));
   }
 }
 

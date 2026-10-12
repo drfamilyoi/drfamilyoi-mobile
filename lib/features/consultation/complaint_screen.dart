@@ -62,8 +62,12 @@ class _S42State extends State<S42> {
     if (arg is String) {
       _topic = 'CONSULTATION';
       _api.thread(arg).then((t) {
-        if (mounted) setState(() => _session = t.session);
-      }, onError: (_) {});
+        if (mounted && _session == null) setState(() => _session = t.session);
+      }, onError: (_) {
+        if (mounted && _session == null) {
+          setState(() => _formError = 'Không tải được tin nhắn của phiên để đính kèm.');
+        }
+      });
     }
   }
 
@@ -72,7 +76,10 @@ class _S42State extends State<S42> {
       final m = await _api.myReports();
       if (mounted) setState(() => _mine = m);
     } on ConsultationException catch (e) {
-      if (mounted) snack(context, e.message);
+      if (mounted) {
+        setState(() => _mine = const []);
+        snack(context, e.message);
+      }
     }
   }
 

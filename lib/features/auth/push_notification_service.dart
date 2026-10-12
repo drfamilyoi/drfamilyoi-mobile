@@ -81,7 +81,12 @@ bool openServerPush(String? payload) {
     case subscriptionPush:
       openSubscription();
     case reportPush:
-      if (canOpenUserScreen()) rootNavigatorKey.currentState?.pushNamed('s42');
+      final pn = pharmacistNavigator?.currentState;
+      if (pn != null) {
+        pn.pushNamed('p43');
+      } else if (canOpenUserScreen()) {
+        rootNavigatorKey.currentState?.pushNamed('s42');
+      }
     case consultMessagePush || consultEndedPush when parts.length == 3:
       openConsultation(parts[0], parts[1], parts[2]);
     default:
@@ -90,15 +95,16 @@ bool openServerPush(String? payload) {
   return true;
 }
 
-/// Dược sĩ: p19 của phiên đó (chỉ khi đang ở chế độ dược sĩ). Bệnh nhân: tin nhắn mở S33
-/// (DFOI-48, màn của Huy, nhận id phiên làm argument), phiên kết thúc mở S35 để đánh giá.
+/// Dược sĩ: p19 của phiên đó (chỉ khi đang ở chế độ dược sĩ). Bệnh nhân: phiên kết thúc mở S35 để đánh giá
+/// (tin nhắn chưa mở gì: S33 chưa thật).
 void openConsultation(String type, String sessionId, String role) {
   if (role == 'PHARMACIST') {
     pharmacistNavigator?.currentState?.pushNamed('p19', arguments: sessionId);
     return;
   }
   if (!canOpenUserScreen()) return;
-  rootNavigatorKey.currentState?.pushNamed(type == consultEndedPush ? 's35' : 's33', arguments: sessionId);
+  // S33 còn là prototype; Huy nối ChatPoller xong thì mở 's33' với sessionId
+  if (type == consultEndedPush) rootNavigatorKey.currentState?.pushNamed('s35', arguments: sessionId);
 }
 
 /// Bấm thông báo gói đã kích hoạt: mở S39 Gói dịch vụ.

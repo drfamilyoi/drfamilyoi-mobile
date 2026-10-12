@@ -321,6 +321,17 @@ final _sampleMessages = [
       DateTime(2026, 10, 12, 9, 43)),
 ];
 
+/// Hồ sơ/thuốc thật của bệnh nhân chưa được nối: p20/p21 vẫn là dữ liệu mẫu, nên khi mở từ
+/// một phiên thật phải nói rõ.
+Widget _sampleBanner(BuildContext context) => ModalRoute.of(context)?.settings.arguments is String
+    ? Container(
+        padding: const EdgeInsets.all(11),
+        decoration: BoxDecoration(color: T.redTint, border: Border.all(color: T.red)),
+        child: Text('Dữ liệu mẫu — hồ sơ thật của bệnh nhân chưa được nối. Không dùng để tư vấn.',
+            style: serif(12.5, weight: FontWeight.w600, color: T.red, height: 1.4)),
+      )
+    : const SizedBox.shrink();
+
 /// 20 · EMR · hồ sơ bệnh nhân — read-only, scoped to the active session only
 /// (UC 71, BR-34: access is revoked when the session ends).
 class P20PatientRecord extends StatelessWidget {
@@ -335,6 +346,7 @@ class P20PatientRecord extends StatelessWidget {
           trailing: 'Chỉ đọc',
         ),
         body: gap(15, [
+          _sampleBanner(context),
           Container(
             padding: const EdgeInsets.only(bottom: 14),
             decoration:
@@ -512,6 +524,10 @@ class P21CurrentMeds extends StatelessWidget {
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (ModalRoute.of(context)?.settings.arguments is String) ...[
+              _sampleBanner(context),
+              const SizedBox(height: 12),
+            ],
             _med('Amlodipin 5 mg', const Pill.alert('Mới thêm'),
                 '1 viên · sáng sau ăn · từ 03.08',
                 note: 'Theo dõi hạ huyết áp thế đứng — bệnh nhân 68 tuổi.',

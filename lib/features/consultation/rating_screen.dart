@@ -97,6 +97,7 @@ class _S35State extends State<S35> {
   Widget build(BuildContext context) {
     final s = _session;
     final loading = _id != null && s == null && _error == null;
+    final failed = _id != null && s == null && _error != null;
     final rated = s?.rating;
     final completed = _id == null || s?.status == 'COMPLETED';
     return Screen(
@@ -107,6 +108,17 @@ class _S35State extends State<S35> {
           onBack: () => goRoot(context, 's14')),
       body: loading
           ? const Padding(padding: EdgeInsets.only(top: 40), child: Center(child: CircularProgressIndicator()))
+          : failed
+          ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(_error!, style: serif(13.5, color: T.red)),
+              const SizedBox(height: 12),
+              TextButton(
+                  onPressed: () {
+                    setState(() => _error = null);
+                    _load();
+                  },
+                  child: Text('Thử lại', style: serif(13.5, color: T.green))),
+            ])
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -114,7 +126,7 @@ class _S35State extends State<S35> {
                 _row('Dược sĩ', s?.pharmacistName ?? 'DS. Hoàng Mai'),
                 _row('Chủ đề', s?.topic ?? 'Tương tác thuốc'),
                 _row('Thời lượng', s == null ? '11 phút 20 giây' : _duration(s)),
-                _row('Chi phí', 'Thuộc gói Gold Health', color: T.green),
+                if (_id == null) _row('Chi phí', 'Thuộc gói Gold Health', color: T.green),
                 if (rated != null) ...[
                   const SectionLabel('BẠN ĐÃ ĐÁNH GIÁ'),
                   Text('★' * rated + '☆' * (5 - rated), style: serif(22, color: T.green)),

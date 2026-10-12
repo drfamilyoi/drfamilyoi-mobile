@@ -26,6 +26,7 @@ class _P27ReviewsState extends State<P27Reviews> {
   String? _error;
   bool _more = false;
   bool _busy = false;
+  int _next = 0;
 
   @override
   void initState() {
@@ -42,12 +43,14 @@ class _P27ReviewsState extends State<P27Reviews> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final p = await _api.reviews(page: reset ? 0 : _items.length ~/ _size, size: _size);
+      final p = await _api.reviews(page: reset ? 0 : _next, size: _size);
       if (!mounted) return;
       setState(() {
         _page = p;
         if (reset) _items.clear();
-        _items.addAll(p.items);
+        _next = (reset ? 0 : _next) + 1;
+        final seen = {for (final r in _items) r.sessionId};
+        _items.addAll(p.items.where((r) => seen.add(r.sessionId)));
         _more = p.items.length == _size;
         _error = null;
       });
@@ -133,6 +136,7 @@ class _P27ReviewsState extends State<P27Reviews> {
                   padding: EdgeInsets.only(top: 40),
                   child: Center(child: CircularProgressIndicator(color: T.primary))))
           : gap(15, [
+              if (_error != null) Text(_error!, style: serif(13, color: T.red)),
               Container(
                 padding: const EdgeInsets.only(bottom: 14),
                 decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.ink))),

@@ -985,7 +985,8 @@ class _P43ComplaintsState extends State<P43Complaints> {
   static Pill _status(String status) => switch (status) {
         'RESOLVED' => const Pill('Đã giải quyết'),
         'CLOSED' => const Pill.neutral('Đã đóng'),
-        _ => const Pill.alert('Đang xử lý'),
+        'IN_PROGRESS' => const Pill.alert('Đang xử lý'),
+        _ => const Pill.alert('Đang chờ'),
       };
 
   Widget _report(Complaint c) => Container(
@@ -1094,6 +1095,14 @@ class _P43ComplaintsState extends State<P43Complaints> {
                               height: 18,
                               child:
                                   CircularProgressIndicator(strokeWidth: 1.8))),
+                    );
+                  }
+                  if (snap.hasError) {
+                    final e = snap.error;
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 18),
+                      child: Text(e is PharmError ? e.message : 'Không tải được danh sách khiếu nại.',
+                          style: serif(13, color: T.red)),
                     );
                   }
                   if (items.isEmpty) {
