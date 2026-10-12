@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../prototype/design.dart' show T, Masthead, serif;
 import 'drug_dictionary_controller.dart';
 import 'drug_dictionary_repository.dart';
@@ -13,11 +14,16 @@ class DrugDictionaryView extends StatefulWidget {
   final DrugDictionaryRepository? repository;
   final String? detailRoute;
   final String title;
+
+  /// Mở màn là bàn phím bật sẵn ở ô tìm — cho lối vào từ một ô tìm kiếm khác
+  /// (trang chủ dược sĩ).
+  final bool autofocus;
   const DrugDictionaryView({
     super.key,
     this.repository,
     this.detailRoute,
     this.title = 'Tra cứu dược thư',
+    this.autofocus = false,
   });
   @override
   State<DrugDictionaryView> createState() => _DrugDictionaryViewState();
@@ -78,6 +84,7 @@ class _DrugDictionaryViewState extends State<DrugDictionaryView> {
           padding: const EdgeInsets.all(16),
           child: TextField(
             controller: input,
+            autofocus: widget.autofocus,
             onChanged: controller.setQuery,
             onSubmitted: (_) => controller.submit(),
             textInputAction: TextInputAction.search,
@@ -278,8 +285,13 @@ class _DictionaryFrame extends StatelessWidget {
   final String title;
   final Widget child;
   const _DictionaryFrame({required this.title, required this.child});
+  // Nền sáng nên icon status bar phải tối. Không khai báo thì Android giữ kiểu
+  // của màn trước: mở từ header đen của chế độ dược sĩ (p07, p11) là icon
+  // trắng trên nền sáng, gần như không thấy.
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+    value: SystemUiOverlayStyle.dark,
+    child: Scaffold(
     backgroundColor: T.ground,
     body: SafeArea(
       child: Column(
@@ -312,6 +324,7 @@ class _DictionaryFrame extends StatelessWidget {
           Expanded(child: child),
         ],
       ),
+    ),
     ),
   );
 }

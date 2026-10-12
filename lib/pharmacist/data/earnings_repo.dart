@@ -65,10 +65,44 @@ class Payout {
   String get label => switch (status) { 'PAID' => 'Đã trả', 'OVERDUE' => 'Quá hạn', _ => 'Chờ trả' };
 }
 
+/// Số liệu cho màn ca trực P11: phiên tính tiền theo ngày giờ VN, và kỳ chi
+/// trả còn chưa trả (nếu có).
+class DutyNumbers {
+  final int rateVnd;
+
+  /// `ended_at` của mọi phiên tính tiền từ ngày 1 của tháng chứa hôm qua — đủ
+  /// cho hôm nay, hôm qua và tháng này kể cả khi hôm nay là ngày 1.
+  final List<DateTime> payableEnds;
+
+  /// Kỳ quá hạn nếu có, không thì kỳ đang chờ trả mới nhất.
+  final Payout? openPayout;
+  const DutyNumbers(this.rateVnd, this.payableEnds, this.openPayout);
+
+  int payableOn(DateTime day) => payableEnds.where((t) => vnDay(t) == day).length;
+  int payableIn(DateTime month) => payableEnds.where((t) => vnMonth(t) == month).length;
+
+  /// Bản không có Supabase (prototype, test dựng màn): 4 phiên hôm nay, 7 hôm qua.
+  static DutyNumbers sample(DateTime today) {
+    DateTime at(DateTime d) => DateTime.utc(d.year, d.month, d.day, 3); // 10:00 giờ VN
+    final yesterday = DateTime(today.year, today.month, today.day - 1);
+    return DutyNumbers(30000, [
+      for (var i = 0; i < 4; i++) at(today),
+      for (var i = 0; i < 7; i++) at(yesterday),
+      if (today.day > 2) for (var i = 0; i < 20; i++) at(DateTime(today.year, today.month)),
+    ], Payout.sample.first);
+  }
+}
+
 /// Tháng theo giờ Việt Nam (không có giờ mùa hè: luôn UTC+7).
 DateTime vnMonth([DateTime? at]) {
   final vn = (at ?? DateTime.now()).toUtc().add(const Duration(hours: 7));
   return DateTime(vn.year, vn.month);
+}
+
+/// Ngày theo giờ Việt Nam.
+DateTime vnDay([DateTime? at]) {
+  final vn = (at ?? DateTime.now()).toUtc().add(const Duration(hours: 7));
+  return DateTime(vn.year, vn.month, vn.day);
 }
 
 /// Nửa đêm giờ VN dưới dạng UTC ("…T17:00:00.000Z"): không để '+07:00' đi qua query string.
@@ -126,6 +160,29 @@ class EarningsRepo {
       out[DateTime(d.year, d.month)] = (r['payable_calls'] as num).toInt();
     }
     return out;
+  }
+
+  /// Số liệu cho P11 (xem [DutyNumbers]).
+  static Future<DutyNumbers> duty() async {
+    final today = vnDay();
+    if (!Backend.ready || Backend.uid == null) return DutyNumbers.sample(today);
+    final yesterday = DateTime(today.year, today.month, today.day - 1);
+    final from = _vnMidnightIso(DateTime(yesterday.year, yesterday.month));
+    final (rate, rows, all) = await (
+      Backend.db.rpc('payout_rate_per_call'),
+      Backend.db
+          .from('payable_calls')
+          .select('ended_at')
+          .eq('pharmacist_id', Backend.uid!)
+          .gte('ended_at', from),
+      payouts(),
+    ).wait;
+    final unpaid = all.where((p) => p.status != 'PAID');
+    return DutyNumbers(
+      (rate as num).toInt(),
+      [for (final r in rows) DateTime.parse('${r['ended_at']}')],
+      unpaid.where((p) => p.status == 'OVERDUE').firstOrNull ?? unpaid.firstOrNull,
+    );
   }
 
   /// Các kỳ đã chốt, mới nhất trước.
