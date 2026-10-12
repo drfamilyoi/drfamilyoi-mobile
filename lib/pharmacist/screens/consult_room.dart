@@ -13,7 +13,8 @@ String _hm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toStr
 String _initials(String name) {
   final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
   if (parts.isEmpty) return '?';
-  return (parts.length == 1 ? parts.first[0] : '${parts[parts.length - 2][0]}${parts.last[0]}').toUpperCase();
+  return (parts.length == 1 ? parts.first.characters.first : '${parts.first.characters.first}${parts.last.characters.first}')
+      .toUpperCase();
 }
 
 /// 19 · Phòng tư vấn · chat — the pharmacist's workspace for one accepted consultation
@@ -56,6 +57,7 @@ class _P19ChatState extends State<P19Chat> {
   Future<void> _send() async {
     final text = _input.text;
     if (text.trim().isEmpty) return;
+    if (!(_chat?.canSend ?? false)) return; // giữ chữ đã gõ, đừng xoá
     _input.clear();
     await _chat?.send(text);
   }
@@ -64,7 +66,7 @@ class _P19ChatState extends State<P19Chat> {
     final chat = _chat;
     if (chat == null) return;
     final ended = await confirmEndConsultation(context, _api, chat.sessionId);
-    if (ended != null) await chat.refresh();
+    if (ended != null) chat.applySession(ended);
   }
 
   Widget _tab(String label, String to, {bool sides = false}) => Expanded(
@@ -85,15 +87,16 @@ class _P19ChatState extends State<P19Chat> {
       );
 
   Widget _bubble(ChatMessage m, bool outbound) {
+    final open = _chat?.canSend ?? false;
     final status = switch (m.state) {
       SendState.sending => 'Đang gửi…',
-      SendState.failed => 'Chưa gửi được · chạm để gửi lại',
+      SendState.failed => open ? 'Chưa gửi được · chạm để gửi lại' : 'Chưa gửi được',
       SendState.sent => _hm(m.createdAt),
     };
     return Align(
       alignment: outbound ? Alignment.centerRight : Alignment.centerLeft,
       child: GestureDetector(
-        onTap: m.state == SendState.failed ? () => _chat?.send('', retryOf: m) : null,
+        onTap: m.state == SendState.failed && open ? () => _chat?.send('', retryOf: m) : null,
         child: Container(
           constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.8),
           margin: const EdgeInsets.only(bottom: 11),
@@ -139,14 +142,16 @@ class _P19ChatState extends State<P19Chat> {
   @override
   Widget build(BuildContext context) {
     final chat = _chat;
-    final s = chat?.session ?? _sample;
+    final s = chat == null ? _sample : chat.session; // null = chưa tải được lần nào
     final messages = chat == null ? _sampleMessages : chat.messages;
     final open = chat?.canSend ?? false;
-    final status = s.active
-        ? 'Đang tư vấn'
-        : s.status == 'COMPLETED'
-            ? 'Đã kết thúc${s.endedAt == null ? '' : ' lúc ${_hm(s.endedAt!)}'}'
-            : s.status;
+    final status = s == null
+        ? ''
+        : s.active
+            ? 'Đang tư vấn'
+            : s.status == 'COMPLETED'
+                ? 'Đã kết thúc${s.endedAt == null ? '' : ' lúc ${_hm(s.endedAt!)}'}'
+                : s.status;
     return Scaffold(
       backgroundColor: T.ground,
       body: Column(
@@ -173,18 +178,18 @@ class _P19ChatState extends State<P19Chat> {
                         ),
                       ),
                       const SizedBox(width: 11),
-                      Avatar(_initials(s.patientName), size: 34, fill: T.primary, border: T.accent, text: T.onInk),
+                      Avatar(_initials(s?.patientName ?? ''), size: 34, fill: T.primary, border: T.accent, text: T.onInk),
                       const SizedBox(width: 11),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(s.patientName,
+                            Text(s?.patientName ?? '',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: serif(15, weight: FontWeight.w600, height: 1.1, color: T.onInk)),
                             const SizedBox(height: 2),
-                            microLabel(status, color: s.active ? T.accent : T.onInk60, size: 10.5, track: 0.1),
+                            microLabel(status, color: s?.active == true ? T.accent : T.onInk60, size: 10.5, track: 0.1),
                           ],
                         ),
                       ),
@@ -224,7 +229,15 @@ class _P19ChatState extends State<P19Chat> {
           Expanded(
             child: chat != null && chat.loading
                 ? const Center(child: CircularProgressIndicator(color: T.primary))
-                : ListView(
+                : s == null
+                    ? Center(
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          Text(chat!.error?.message ?? ConsultationApi.busy, style: serif(13, color: T.n700)),
+                          const SizedBox(height: 10),
+                          GestureDetector(onTap: chat.refresh, child: const Chip2('Thử lại', size: 12)),
+                        ]),
+                      )
+                    : ListView(
                     // Đảo chiều: tin mới nhất luôn ở đáy, bàn phím mở lên không che nó.
                     reverse: true,
                     padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
@@ -255,6 +268,7 @@ class _P19ChatState extends State<P19Chat> {
                           maxLines: 4,
                           maxLength: 4000,
                           textInputAction: TextInputAction.send,
+                          onEditingComplete: () {}, // giữ bàn phím mở sau khi gửi
                           onSubmitted: (_) => _send(),
                           style: serif(14),
                           decoration: InputDecoration(

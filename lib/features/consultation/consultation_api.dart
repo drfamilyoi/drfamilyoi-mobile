@@ -257,6 +257,7 @@ class ConsultationApi {
   /// Lời của máy chủ ('session not active', 'already rated'…) là tiếng Anh: đổi sang câu cho người dùng.
   static String explain(int status, String error) {
     if (status == 401) return expired;
+    if (status == 404) return 'Không tìm thấy phiên tư vấn.';
     if (status == 403) return 'Bạn không có quyền với phiên tư vấn này.';
     if (error.startsWith('PAY_001')) return 'Chỉ đánh giá được sau khi phiên tư vấn kết thúc.';
     if (error == 'already rated') return 'Bạn đã đánh giá phiên này rồi.';

@@ -68,6 +68,7 @@ void main() {
     await expectError(409, 'already rated', 'Bạn đã đánh giá phiên này rồi.');
     await expectError(409, 'session not active', 'Phiên tư vấn đã kết thúc.');
     await expectError(403, 'only the patient rates a consultation', 'Bạn không có quyền với phiên tư vấn này.');
+    await expectError(404, 'not found: session', 'Không tìm thấy phiên tư vấn.');
     await expectError(401, '', ConsultationApi.expired);
   });
 
@@ -143,6 +144,46 @@ void main() {
       expect(poller.messages, isEmpty);
       poller.dispose();
       await pushes.close();
+    });
+
+    test('a PENDING session keeps polling until it is accepted', () async {
+      var reads = 0;
+      final poller = ChatPoller(api((r) async {
+        reads++;
+        return json({'session': session(reads == 1 ? 'PENDING' : 'ACTIVE'), 'role': 'PATIENT', 'messages': []});
+      }), sessionId, interval: const Duration(milliseconds: 10));
+      await poller.start();
+      await poller.start(); // lần hai không dựng thêm timer
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(reads, greaterThanOrEqualTo(2));
+      expect(poller.canSend, isTrue);
+      poller.dispose();
+    });
+
+    test('a COMPLETED session stops polling', () async {
+      var reads = 0;
+      final poller = ChatPoller(api((r) async {
+        reads++;
+        return json({'session': session('COMPLETED'), 'role': 'PATIENT', 'messages': []});
+      }), sessionId, interval: const Duration(milliseconds: 10));
+      await poller.start();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(reads, 1);
+      expect(poller.finished, isTrue);
+      poller.dispose();
+    });
+
+    test('applySession makes the poller read-only and send reports why', () async {
+      final poller = ChatPoller(api((r) async => json({'session': session('ACTIVE'), 'role': 'PATIENT', 'messages': []})),
+          sessionId, interval: const Duration(hours: 1));
+      await poller.start();
+      expect(poller.canSend, isTrue);
+      poller.applySession(ConsultSession.fromJson(session('COMPLETED')));
+      expect(poller.canSend, isFalse);
+      await poller.send('x');
+      expect(poller.messages, isEmpty);
+      expect(poller.error, isNotNull);
+      poller.dispose();
     });
   });
 

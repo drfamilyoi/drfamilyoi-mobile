@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'consultation_actions.dart' show cons008;
 import 'consultation_api.dart';
 
 class ChatPoller extends ChangeNotifier {
@@ -23,6 +24,8 @@ class ChatPoller extends ChangeNotifier {
   Timer? _timer;
   StreamSubscription<String>? _sub;
   bool _busy = false;
+  bool _again = false; // có push tới giữa lúc đang tải: tải lại ngay khi xong
+  bool _started = false;
   bool _disposed = false;
   DateTime? _since; // createdAt của tin mới nhất máy chủ đã trả
 
@@ -30,18 +33,27 @@ class ChatPoller extends ChangeNotifier {
 
   bool get canSend => session?.active == true;
 
+  /// Phiên đã đóng hẳn: không còn gì mới để hỏi. PENDING (chờ dược sĩ nhận) vẫn phải hỏi tiếp.
+  bool get finished => const {'COMPLETED', 'CANCELLED', 'REJECTED', 'EXPIRED'}.contains(session?.status);
+
   String? get myId => session == null ? null : (role == 'PHARMACIST' ? session!.pharmacistId : session!.patientId);
 
   bool mine(ChatMessage m) => m.senderId == myId;
 
   Future<void> start() async {
+    if (_started) return;
+    _started = true;
     _sub = pushes?.where((id) => id == sessionId).listen((_) => refresh());
     await refresh();
-    if (!_disposed && (session == null || canSend)) _timer = Timer.periodic(interval, (_) => refresh());
+    if (!_disposed && !finished) _timer = Timer.periodic(interval, (_) => refresh());
   }
 
   Future<void> refresh() async {
-    if (_busy || _disposed) return;
+    if (_disposed) return;
+    if (_busy) {
+      _again = true;
+      return;
+    }
     _busy = true;
     try {
       final t = await api.thread(sessionId, after: _since);
@@ -53,27 +65,44 @@ class ChatPoller extends ChangeNotifier {
       }
       error = null;
       // Phiên đã xong thì không còn gì mới để hỏi (DFOI-49 AC2): thôi lặp.
-      if (!canSend) _timer?.cancel();
+      if (finished) _timer?.cancel();
     } on ConsultationException catch (e) {
       error = e;
     } finally {
       _busy = false;
       loading = false;
       _notify();
+      if (_again && !_disposed) {
+        _again = false;
+        await refresh();
+      }
     }
+  }
+
+  /// Phiên vừa đổi từ bên ngoài (p19 bấm kết thúc): áp ngay, khỏi chờ lượt tải.
+  void applySession(ConsultSession s) {
+    session = s;
+    if (finished) _timer?.cancel();
+    _notify();
   }
 
   /// [retryOf]: tin đã lỗi, gửi lại đúng id và nội dung của nó.
   Future<void> send(String text, {ChatMessage? retryOf}) async {
     final content = retryOf?.content ?? text.trim();
-    if (content.isEmpty || !canSend) return;
+    if (content.isEmpty) return;
+    if (!canSend) {
+      error = const ConsultationException(409, cons008);
+      _notify();
+      return;
+    }
     final id = retryOf?.id ?? newMessageId();
-    _put(ChatMessage(id, myId ?? '', content, retryOf?.createdAt ?? DateTime.now(), SendState.sending));
+    final at = retryOf?.createdAt ?? DateTime.now();
+    _put(ChatMessage(id, myId ?? '', content, at, SendState.sending));
     _notify();
     try {
       _put(await api.send(sessionId, id, content));
     } on ConsultationException catch (e) {
-      _put(ChatMessage(id, myId ?? '', content, retryOf?.createdAt ?? DateTime.now(), SendState.failed));
+      _put(ChatMessage(id, myId ?? '', content, at, SendState.failed));
       error = e;
       if (e.status == 409) await refresh(); // phiên vừa kết thúc ở phía bên kia
     }
