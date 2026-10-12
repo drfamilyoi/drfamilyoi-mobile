@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
+import 'consult_room.dart' show ActiveConsultations;
 
 /// 15 · Yêu cầu tư vấn tức thì · 18 giây — accept or reject (UC 64).
 /// The countdown is real: it decrements once a second, pulses at 5s, and on
@@ -343,6 +344,7 @@ class P17CallQueue extends StatelessWidget {
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const ActiveConsultations(),
             Container(
               decoration: BoxDecoration(
                 border: Border.all(color: T.ink),

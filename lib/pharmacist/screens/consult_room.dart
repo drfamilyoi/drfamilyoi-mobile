@@ -2,26 +2,81 @@
 import 'package:flutter/material.dart';
 export 'drug_lookup.dart' show P23InCallDrugLookup;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import '../../features/consultation/chat_poller.dart';
+import '../../features/consultation/consultation_actions.dart';
+import '../../features/consultation/consultation_api.dart';
+import '../data/backend.dart';
 import '../design.dart';
 
-/// 19 · Phòng tư vấn · chat — text consultation and file sharing
-/// (UC 68, 69). BR-68: text generates no payout and never enters the call queue.
-class P19Chat extends StatelessWidget {
-  const P19Chat({super.key});
+String _hm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
-  Widget _tab(BuildContext context, String label, String to, {bool sides = false}) =>
-      Expanded(
+String _initials(String name) {
+  final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+  if (parts.isEmpty) return '?';
+  return (parts.length == 1 ? parts.first[0] : '${parts[parts.length - 2][0]}${parts.last[0]}').toUpperCase();
+}
+
+/// 19 · Phòng tư vấn · chat — the pharmacist's workspace for one accepted consultation
+/// (DFOI-29, UC-68): chat (DFOI-48 endpoints), EMR / medicines / note tabs, end (DFOI-49).
+/// Route argument: the consultation id. Without one (prototype, route tests) it shows a sample.
+/// BR-68: text generates no payout and never enters the call queue.
+class P19Chat extends StatefulWidget {
+  const P19Chat({super.key});
+  @override
+  State<P19Chat> createState() => _P19ChatState();
+}
+
+class _P19ChatState extends State<P19Chat> {
+  final _api = ConsultationApi();
+  final _input = TextEditingController();
+  ChatPoller? _chat;
+  String? _id;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final arg = ModalRoute.of(context)?.settings.arguments;
+    if (_id == null && arg is String && Backend.ready) {
+      _id = arg;
+      _chat = ChatPoller(_api, arg, pushes: consultPushes.stream)
+        ..addListener(_changed)
+        ..start();
+    }
+  }
+
+  void _changed() => setState(() {});
+
+  @override
+  void dispose() {
+    _chat?.dispose();
+    _input.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    final text = _input.text;
+    if (text.trim().isEmpty) return;
+    _input.clear();
+    await _chat?.send(text);
+  }
+
+  Future<void> _end() async {
+    final chat = _chat;
+    if (chat == null) return;
+    final ended = await confirmEndConsultation(context, _api, chat.sessionId);
+    if (ended != null) await chat.refresh();
+  }
+
+  Widget _tab(String label, String to, {bool sides = false}) => Expanded(
         child: GestureDetector(
-          onTap: () => go(context, to),
+          onTap: () => go(context, to, _id),
           behavior: HitTestBehavior.opaque,
           child: Container(
             padding: const EdgeInsets.symmetric(vertical: 9),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               border: sides
-                  ? const Border(
-                      left: BorderSide(color: T.onInk22),
-                      right: BorderSide(color: T.onInk22))
+                  ? const Border(left: BorderSide(color: T.onInk22), right: BorderSide(color: T.onInk22))
                   : null,
             ),
             child: microLabel(label, color: T.accent, size: 10.5, track: 0.11),
@@ -29,265 +84,228 @@ class P19Chat extends StatelessWidget {
         ),
       );
 
-  Widget _bubble(String text, String time,
-          {bool outbound = false, Widget? attachment}) =>
-      Align(
-        alignment: outbound ? Alignment.centerRight : Alignment.centerLeft,
-        child: FractionallySizedBox(
-          alignment: outbound ? Alignment.centerRight : Alignment.centerLeft,
-          widthFactor: outbound ? 0.82 : 0.80,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
-            decoration: BoxDecoration(
-              color: outbound ? T.primary : T.n200,
-              borderRadius: BorderRadius.circular(2),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ?attachment,
-                if (text.isNotEmpty)
-                  Text(text,
-                      style: serif(14,
-                          height: 1.5, color: outbound ? T.ground : T.ink)),
-                const SizedBox(height: 5),
-                Text(time,
-                    style: serif(10, color: outbound ? T.onInk70 : T.n600)),
-              ],
-            ),
+  Widget _bubble(ChatMessage m, bool outbound) {
+    final status = switch (m.state) {
+      SendState.sending => 'Đang gửi…',
+      SendState.failed => 'Chưa gửi được · chạm để gửi lại',
+      SendState.sent => _hm(m.createdAt),
+    };
+    return Align(
+      alignment: outbound ? Alignment.centerRight : Alignment.centerLeft,
+      child: GestureDetector(
+        onTap: m.state == SendState.failed ? () => _chat?.send('', retryOf: m) : null,
+        child: Container(
+          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.8),
+          margin: const EdgeInsets.only(bottom: 11),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+          decoration: BoxDecoration(
+            color: outbound ? T.primary : T.n200,
+            borderRadius: BorderRadius.circular(2),
+            border: m.state == SendState.failed ? Border.all(color: T.red) : null,
           ),
-        ),
-      );
-
-  @override
-  Widget build(BuildContext context) => PScreen(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-        top: Container(
-          color: T.ink,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const StatusBar(),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 11),
-                child: Row(
-                  children: [
-                    GestureDetector(
-                      onTap: () => goRoot(context, 'p17'),
-                      child: Container(
-                        width: 26,
-                        height: 26,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          border: Border.all(color: T.onInk45),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                        child: const PhosphorIcon(PhosphorIconsDuotone.arrowLeft,
-                            size: 14, color: T.onInk),
-                      ),
-                    ),
-                    const SizedBox(width: 11),
-                    const Avatar('NL',
-                        size: 34, fill: T.primary, border: T.accent, text: T.onInk),
-                    const SizedBox(width: 11),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Nguyễn Thị Lan · 68',
-                              style: serif(15,
-                                  weight: FontWeight.w600,
-                                  height: 1.1,
-                                  color: T.onInk)),
-                          const SizedBox(height: 2),
-                          microLabel('Ca #2846 · 04:12 · đang tính giờ',
-                              color: T.accent, size: 10.5, track: 0.1),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    GestureDetector(
-                      onTap: () => go(context, 'p22'),
-                      child: Container(
-                        width: 34,
-                        height: 34,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                            color: T.primary, borderRadius: BorderRadius.circular(2)),
-                        child: const PhosphorIcon(PhosphorIconsDuotone.videoCamera,
-                            size: 16, color: T.ground),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                decoration: const BoxDecoration(
-                    border: Border(top: BorderSide(color: T.onInk22))),
-                child: Row(
-                  children: [
-                    _tab(context, 'EMR', 'p20'),
-                    _tab(context, 'Thuốc đang dùng', 'p21', sides: true),
-                    _tab(context, 'Ghi chú', 'p24'),
-                  ],
-                ),
-              ),
-              Container(height: 3, color: T.primary),
+              Text(m.content, style: serif(14, height: 1.5, color: outbound ? T.ground : T.ink)),
+              const SizedBox(height: 5),
+              Text(status,
+                  style: serif(10,
+                      color: m.state == SendState.failed ? T.redTint : (outbound ? T.onInk70 : T.n600))),
             ],
           ),
         ),
-        body: gap(11, [
-          Container(
-            padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
-            decoration: const BoxDecoration(
-              color: T.redTint,
-              border: Border(left: BorderSide(color: T.red, width: 3)),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const PhosphorIcon(PhosphorIconsDuotone.warning, size: 17, color: T.red),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('AI gắn cờ: Amlodipin × Metformin',
-                          style: serif(12,
-                              weight: FontWeight.w600, color: T.redDeepest)),
-                      const SizedBox(height: 2),
-                      Text(
-                          'Không chống chỉ định, nhưng cần theo dõi hạ huyết áp thế đứng ở người cao tuổi.',
-                          style: serif(11.5, height: 1.45, color: T.redDeepest)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Center(child: microLabel('Hôm nay · 09:41', color: T.n600, size: 10, track: 0.16)),
-          _bubble(
-              'Chào dược sĩ. Bác sĩ mới kê thêm Amlodipin 5mg cho tôi. Tôi đang uống Metformin và Aspirin, uống chung có sao không ạ?',
-              '09:41'),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
-              decoration: BoxDecoration(
-                  color: T.n200, borderRadius: BorderRadius.circular(2)),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const PhosphorIcon(PhosphorIconsDuotone.paperclip,
-                          size: 13, color: T.n700),
-                      const SizedBox(width: 7),
-                      Text('don-thuoc-0308.jpg', style: serif(11, color: T.n700)),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Container(
-                    width: 150,
-                    height: 96,
-                    color: T.n300,
-                    alignment: Alignment.center,
-                    child: microLabel('Ảnh đơn thuốc',
-                        color: T.n700, size: 10.5, track: 0.1),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          _bubble(
-              'Chào cô Lan. Ba thuốc này dùng chung được, không có tương tác chống chỉ định. Cô uống Amlodipin buổi sáng sau ăn, và nên đo huyết áp sau 3 ngày đầu.',
-              '09:43 · Đã xem',
-              outbound: true),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-              decoration: BoxDecoration(
-                  color: T.n200, borderRadius: BorderRadius.circular(2)),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: const [
-                  _Dot(T.n600),
-                  SizedBox(width: 5),
-                  _Dot(T.n500),
-                  SizedBox(width: 5),
-                  _Dot(T.n400),
-                ],
-              ),
-            ),
-          ),
-        ]),
-        footer: Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: Wrap(
-            spacing: 7,
-            runSpacing: 7,
-            children: [
-              GestureDetector(
-                onTap: () => go(context, 'p25'),
-                child: const Chip2('+ Gửi lời khuyên', selected: true, size: 11.5),
-              ),
-              GestureDetector(
-                onTap: () => go(context, 'p23'),
-                child: const Chip2('Tra dược thư', size: 11.5),
-              ),
-              GestureDetector(
-                onTap: () => go(context, 'p26'),
-                child: const Chip2('Kết thúc ca', size: 11.5),
-              ),
+      ),
+    );
+  }
+
+  Widget _request(ConsultSession s) => Container(
+        margin: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
+        decoration: const BoxDecoration(color: T.tint, border: Border(left: BorderSide(color: T.primary, width: 3))),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            microLabel('Yêu cầu tư vấn', color: T.primary, size: 9.5, track: 0.14),
+            const SizedBox(height: 4),
+            Text(s.topic, style: serif(13.5, weight: FontWeight.w600, color: T.deep)),
+            if ((s.requestNote ?? '').isNotEmpty) ...[
+              const SizedBox(height: 3),
+              Text(s.requestNote!, style: serif(12.5, height: 1.45, color: T.deep)),
             ],
-          ),
-        ),
-        bottom: Container(
-          padding: const EdgeInsets.fromLTRB(16, 11, 16, 11),
-          decoration: const BoxDecoration(
-              color: T.ground, border: Border(top: BorderSide(color: T.ink))),
-          child: SafeArea(
-            top: false,
-            child: Row(
-              children: [
-                const PhosphorIcon(PhosphorIconsDuotone.paperclip, size: 19, color: T.n700),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    decoration: const BoxDecoration(
-                        border: Border(bottom: BorderSide(color: T.n400))),
-                    child: Text('Nhập câu trả lời…', style: serif(14, color: T.n600)),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Container(
-                  width: 38,
-                  height: 38,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                      color: T.primary, borderRadius: BorderRadius.circular(2)),
-                  child: const PhosphorIcon(PhosphorIconsDuotone.paperPlaneRight,
-                      size: 17, color: T.ground),
-                ),
-              ],
-            ),
-          ),
+          ],
         ),
       );
+
+  @override
+  Widget build(BuildContext context) {
+    final chat = _chat;
+    final s = chat?.session ?? _sample;
+    final messages = chat == null ? _sampleMessages : chat.messages;
+    final open = chat?.canSend ?? false;
+    final status = s.active
+        ? 'Đang tư vấn'
+        : s.status == 'COMPLETED'
+            ? 'Đã kết thúc${s.endedAt == null ? '' : ' lúc ${_hm(s.endedAt!)}'}'
+            : s.status;
+    return Scaffold(
+      backgroundColor: T.ground,
+      body: Column(
+        children: [
+          Container(
+            color: T.ink,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const StatusBar(),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 11),
+                  child: Row(
+                    children: [
+                      GestureDetector(
+                        onTap: () => back(context),
+                        child: Container(
+                          width: 26,
+                          height: 26,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                              border: Border.all(color: T.onInk45), borderRadius: BorderRadius.circular(2)),
+                          child: const PhosphorIcon(PhosphorIconsDuotone.arrowLeft, size: 14, color: T.onInk),
+                        ),
+                      ),
+                      const SizedBox(width: 11),
+                      Avatar(_initials(s.patientName), size: 34, fill: T.primary, border: T.accent, text: T.onInk),
+                      const SizedBox(width: 11),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(s.patientName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: serif(15, weight: FontWeight.w600, height: 1.1, color: T.onInk)),
+                            const SizedBox(height: 2),
+                            microLabel(status, color: s.active ? T.accent : T.onInk60, size: 10.5, track: 0.1),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      GestureDetector(
+                        onTap: () => go(context, 'p22', _id),
+                        child: Container(
+                          width: 34,
+                          height: 34,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(color: T.primary, borderRadius: BorderRadius.circular(2)),
+                          child: const PhosphorIcon(PhosphorIconsDuotone.videoCamera, size: 16, color: T.ground),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  decoration: const BoxDecoration(border: Border(top: BorderSide(color: T.onInk22))),
+                  child: Row(children: [
+                    _tab('EMR', 'p20'),
+                    _tab('Thuốc đang dùng', 'p21', sides: true),
+                    _tab('Ghi chú', 'p24'),
+                  ]),
+                ),
+                Container(height: 3, color: T.primary),
+              ],
+            ),
+          ),
+          if (chat?.error != null)
+            Container(
+              width: double.infinity,
+              color: T.redTint,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Text(chat!.error!.message, style: serif(12, color: T.redDeepest)),
+            ),
+          Expanded(
+            child: chat != null && chat.loading
+                ? const Center(child: CircularProgressIndicator(color: T.primary))
+                : ListView(
+                    // Đảo chiều: tin mới nhất luôn ở đáy, bàn phím mở lên không che nó.
+                    reverse: true,
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+                    children: [
+                      for (final m in messages.reversed) _bubble(m, chat == null ? m.senderId == 'ph' : chat.mine(m)),
+                      _request(s),
+                    ],
+                  ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+            child: Wrap(spacing: 7, runSpacing: 7, children: [
+              GestureDetector(onTap: () => go(context, 'p23'), child: const Chip2('Tra dược thư', size: 11.5)),
+              if (open) GestureDetector(onTap: _end, child: const Chip2('Kết thúc ca', size: 11.5)),
+            ]),
+          ),
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            decoration: const BoxDecoration(color: T.ground, border: Border(top: BorderSide(color: T.ink))),
+            child: SafeArea(
+              top: false,
+              child: open
+                  ? Row(children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _input,
+                          minLines: 1,
+                          maxLines: 4,
+                          maxLength: 4000,
+                          textInputAction: TextInputAction.send,
+                          onSubmitted: (_) => _send(),
+                          style: serif(14),
+                          decoration: InputDecoration(
+                              hintText: 'Nhập câu trả lời…', counterText: '', hintStyle: serif(14, color: T.n600)),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      GestureDetector(
+                        onTap: _send,
+                        child: Container(
+                          width: 38,
+                          height: 38,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(color: T.primary, borderRadius: BorderRadius.circular(2)),
+                          child: const PhosphorIcon(PhosphorIconsDuotone.paperPlaneRight, size: 17, color: T.ground),
+                        ),
+                      ),
+                    ])
+                  : Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Text(
+                          chat == null
+                              ? 'Bản xem thử — mở từ một ca đã nhận để nhắn tin.'
+                              : 'Phiên đã kết thúc. Chỉ xem lại, không nhắn thêm được.',
+                          style: serif(13, color: T.n700)),
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
-class _Dot extends StatelessWidget {
-  final Color color;
-  const _Dot(this.color);
-  @override
-  Widget build(BuildContext context) => Container(
-      width: 6,
-      height: 6,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle));
-}
+const _sample = ConsultSession(
+  id: 'sample',
+  status: 'ACTIVE',
+  topic: 'Tương tác thuốc',
+  requestNote: 'Bác sĩ mới kê thêm Amlodipin 5mg, tôi đang uống Metformin và Aspirin.',
+  patientId: 'pt',
+  pharmacistId: 'ph',
+  patientName: 'Nguyễn Thị Lan',
+  pharmacistName: 'DS. Hoàng Mai',
+);
+
+final _sampleMessages = [
+  ChatMessage('m1', 'pt', 'Chào dược sĩ. Ba thuốc này uống chung có sao không ạ?', DateTime(2026, 10, 12, 9, 41)),
+  ChatMessage('m2', 'ph',
+      'Chào cô Lan. Ba thuốc này dùng chung được. Cô uống Amlodipin buổi sáng sau ăn và đo huyết áp sau 3 ngày đầu.',
+      DateTime(2026, 10, 12, 9, 43)),
+];
 
 /// 20 · EMR · hồ sơ bệnh nhân — read-only, scoped to the active session only
 /// (UC 71, BR-34: access is revoked when the session ends).
@@ -732,4 +750,87 @@ class P22VideoCall extends StatelessWidget {
           ],
         ),
       );
+}
+
+/// Ca đang tư vấn của dược sĩ — đầu tab Hàng đợi (p17). Mở lại app vẫn vào lại được phiên ACTIVE
+/// (DFOI-29 AC5). Không có Supabase (prototype, test dựng màn) thì không hiện gì.
+class ActiveConsultations extends StatefulWidget {
+  const ActiveConsultations({super.key});
+  @override
+  State<ActiveConsultations> createState() => _ActiveConsultationsState();
+}
+
+class _ActiveConsultationsState extends State<ActiveConsultations> {
+  final _api = ConsultationApi();
+  List<ConsultSession> _sessions = const [];
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (Backend.ready) _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final s = await _api.mine('ACTIVE');
+      if (mounted) {
+        setState(() {
+          _sessions = s;
+          _error = null;
+        });
+      }
+    } on ConsultationException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  Future<void> _open(ConsultSession s) async {
+    await go(context, 'p19', s.id);
+    if (mounted) _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_error != null) {
+      return GestureDetector(
+        onTap: _load,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: Text('Chưa tải được ca đang tư vấn · chạm để thử lại', style: serif(12.5, color: T.red)),
+        ),
+      );
+    }
+    if (_sessions.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          microLabel('Đang tư vấn · ${_sessions.length}', color: T.primary, size: 10, track: 0.14),
+          const SizedBox(height: 6),
+          for (final s in _sessions)
+            GestureDetector(
+              onTap: () => _open(s),
+              behavior: HitTestBehavior.opaque,
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
+                child: Row(children: [
+                  Avatar(_initials(s.patientName), size: 34, fill: T.primary, border: null, text: T.onInk),
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(s.patientName, style: serif(14.5, weight: FontWeight.w600)),
+                      Text(s.topic, style: serif(12, color: T.n700)),
+                    ]),
+                  ),
+                  const PhosphorIcon(PhosphorIconsDuotone.chatCircleText, size: 18, color: T.primary),
+                ]),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
