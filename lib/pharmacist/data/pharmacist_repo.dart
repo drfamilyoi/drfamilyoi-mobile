@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart' show FileOptions;
 
+import '../../features/consultation/consultation_api.dart' as api;
 import 'backend.dart';
 import 'rules.dart';
 import 'vietqr.dart';
@@ -474,30 +475,40 @@ class PharmacistRepo {
 
   static Future<List<Complaint>> complaints() async {
     if (!Backend.ready || Backend.uid == null) return Complaint.sample;
-    final rows = await guard(() => Backend.db
-        .from('reports')
-        .select('id, topic, reference, reason, status, created_at')
-        .eq('reporter_id', Backend.uid!)
-        .order('created_at', ascending: false));
-    return rows.map(Complaint.fromRow).toList();
+    try {
+      final rows = await api.ConsultationApi().myReports();
+      return [
+        for (final r in rows)
+          Complaint(
+              id: r.id,
+              topic: complaintTopicLabel(r.topic),
+              reference: r.reference,
+              status: r.status,
+              createdAt: r.createdAt)
+      ];
+    } on api.ConsultationException catch (e) {
+      throw PharmError(e.message);
+    }
   }
 
   static Future<void> fileComplaint(
       {required String topic, required String reason, String? reference}) async {
+    final ref = reference?.trim() ?? '';
+    final text = ref.isEmpty ? reason.trim() : '[$ref] ${reason.trim()}';
     if (reason.trim().length < 20) {
       throw const PharmError('Mô tả cần ít nhất 20 ký tự để Admin xử lý được.');
     }
-    if (reason.trim().length > 2000) {
+    if (text.length > 2000) {
       throw const PharmError(
           'Mô tả tối đa 2000 ký tự. Rút gọn lại hoặc đính kèm ở phần trao đổi sau.');
     }
     if (!Backend.ready || Backend.uid == null) return;
-    await guard(() => Backend.db.from('reports').insert({
-          'reporter_id': Backend.uid,
-          'topic': topic,
-          'reference': reference,
-          'reason': reason.trim(),
-        }));
+    try {
+      await api.ConsultationApi()
+          .submitReport(topic: complaintTopicCode(topic), reason: text);
+    } on api.ConsultationException catch (e) {
+      throw PharmError(e.message);
+    }
   }
 }
 
@@ -792,6 +803,21 @@ class AccountRequest {
       );
 }
 
+/// Nhãn chủ đề của p43 -> mã máy chủ (065 `submit_report`).
+String complaintTopicCode(String label) => switch (label) {
+      'Thanh toán' => 'PAYMENT',
+      'Kỹ thuật' => 'TECHNICAL',
+      'Lịch hẹn' || 'Bệnh nhân' || 'Đánh giá' => 'CONSULTATION',
+      _ => 'OTHER',
+    };
+
+String complaintTopicLabel(String code) => switch (code) {
+      'CONSULTATION' => 'Tư vấn',
+      'PAYMENT' => 'Thanh toán',
+      'TECHNICAL' => 'Kỹ thuật',
+      _ => 'Khác',
+    };
+
 class Complaint {
   final String id;
   final String topic;
@@ -805,34 +831,26 @@ class Complaint {
       required this.status,
       this.createdAt});
 
-  factory Complaint.fromRow(Map<String, dynamic> row) => Complaint(
-        id: row['id'] as String,
-        topic: (row['topic'] as String?) ?? 'Khác',
-        reference: row['reference'] as String?,
-        status: (row['status'] as String?) ?? 'PENDING',
-        createdAt: DateTime.tryParse(row['created_at'] as String? ?? ''),
-      );
-
   String get shortId => '#R-${id.length >= 4 ? id.substring(0, 4).toUpperCase() : id}';
 
   static final sample = [
     Complaint(
         id: '0084',
         topic: 'Thanh toán',
-        reference: 'Kỳ 07.2026 chưa về tài khoản',
-        status: 'PENDING',
+        reference: 'KN000084',
+        status: 'OPEN',
         createdAt: DateTime(2026, 7, 8)),
     Complaint(
         id: '0071',
         topic: 'Bệnh nhân',
-        reference: 'Gửi ảnh không liên quan',
+        reference: 'KN000071',
         status: 'RESOLVED',
         createdAt: DateTime(2026, 6, 19)),
     Complaint(
         id: '0058',
         topic: 'Kỹ thuật',
-        reference: 'Mất kết nối giữa ca #2611',
-        status: 'CLOSED',
+        reference: 'KN000058',
+        status: 'IN_PROGRESS',
         createdAt: DateTime(2026, 5, 2)),
   ];
 }

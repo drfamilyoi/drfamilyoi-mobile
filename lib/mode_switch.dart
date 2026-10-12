@@ -156,6 +156,10 @@ Widget wrapNestedSystemBack({
   );
 }
 
+/// Navigator của chế độ dược sĩ đang mở, null khi không ở chế độ đó. Bấm push của một ca tư
+/// vấn (push_notification_service.dart) mở p19 trên navigator này.
+GlobalKey<NavigatorState>? pharmacistNavigator;
+
 /// Mở chế độ dược sĩ chồng lên app người dùng. Trả về khi người dùng thoát ra.
 ///
 /// Tài khoản dược sĩ (đã duyệt hoặc tạm ngưng) bị khoá trong chế độ này: app
@@ -189,6 +193,7 @@ Future<void> enterPharmacistMode(BuildContext context,
   // một hằng số dùng chung, phòng khi giả định "chỉ mở một lần" sau này không
   // còn đúng.
   final navKey = GlobalKey<NavigatorState>();
+  pharmacistNavigator = navKey;
   final pharmacistRoute = MaterialPageRoute<void>(
     builder: (_) => wrapNestedSystemBack(
       navigatorKey: navKey,
@@ -200,6 +205,7 @@ Future<void> enterPharmacistMode(BuildContext context,
     _dropRoutesBelow(pharmacistRoute);
   }
   await exited;
+  if (pharmacistNavigator == navKey) pharmacistNavigator = null;
   // Về được tới đây nghĩa là đã pop khỏi chế độ dược sĩ.
   await _settleUserAppAfterSignUp();
 }

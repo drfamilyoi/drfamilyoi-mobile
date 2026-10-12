@@ -5,6 +5,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
 export '../../screens/drug_dictionary/user_drug_screens.dart';
 export '../../features/subscription/subscription_screens.dart' show S38, S39;
+export '../../features/consultation/complaint_screen.dart' show S42;
 import '../../mode_switch.dart' show signOutEverywhere;
 
 // 41 · Xuất báo cáo PDF (Report export).
@@ -65,60 +66,6 @@ class S41 extends StatelessWidget {
               PhosphorIcon(PhosphorIconsDuotone.shareNetwork, size: 22, color: T.green),
             ]),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-// 42 · Gửi khiếu nại (Report issue).
-class S42 extends StatelessWidget {
-  const S42({super.key});
-  @override
-  Widget build(BuildContext context) {
-    return Screen(
-      masthead: Masthead(kicker: 'KHIẾU NẠI · UC-50', title: 'Gửi khiếu nại', back: true, onBack: () => go(context, 's44')),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          microLabel('LOẠI', color: T.n600, size: 10),
-          const SizedBox(height: 10),
-          Wrap(spacing: 10, runSpacing: 10, children: [
-            Chip2('Chất lượng tư vấn', selected: true),
-            Chip2('Thanh toán'),
-            Chip2('Kỹ thuật'),
-            Chip2('Khác'),
-          ]),
-          const SizedBox(height: 20),
-          Container(
-            padding: const EdgeInsets.only(bottom: 8),
-            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.ink, width: 1))),
-            child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Text('Liên quan tới · Phiên DS. Hoàng Mai', style: serif(14)),
-              PhosphorIcon(PhosphorIconsDuotone.caretDown, size: 18, color: T.n500),
-            ]),
-          ),
-          const SizedBox(height: 20),
-          Container(
-            height: 118,
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(border: Border.all(color: T.n400, width: 1), borderRadius: BorderRadius.circular(2)),
-            child: Text('Mô tả vấn đề (tối thiểu 20 ký tự)…', style: serif(13.5, color: T.n500)),
-          ),
-          const SizedBox(height: 12),
-          Row(children: [
-            Container(width: 64, height: 64, decoration: BoxDecoration(border: Border.all(color: T.n400, width: 1, style: BorderStyle.solid)), child: PhosphorIcon(PhosphorIconsDuotone.plus, size: 22, color: T.n500)),
-            const SizedBox(width: 12),
-            Container(width: 64, height: 64, color: T.surface, child: PhosphorIcon(PhosphorIconsDuotone.images, size: 22, color: T.n400)),
-          ]),
-          const SectionLabel('KHIẾU NẠI TRƯỚC ĐÓ'),
-          const InkRule(bottom: 4),
-          HairlineRow(title: 'Lỗi thanh toán trùng', subtitle: '28/07 · Đã giải quyết', trailing: const Tag('Đã xong')),
-          const SizedBox(height: 20),
-          PrimaryButton('Gửi khiếu nại', onTap: () => go(context, 's44')),
-          const SizedBox(height: 12),
-          Text('Chúng tôi phản hồi trong vòng 24 giờ.', style: serif(11.5, color: T.n600)),
         ],
       ),
     );

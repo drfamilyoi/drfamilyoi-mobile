@@ -47,7 +47,7 @@ final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
   'p22': (_) => const P22VideoCall(),
   'p23': (_) => const P23InCallDrugLookup(),
   // F — Notes & session end (UC 72, 73)
-  'p24': (_) => const P24SoapNote(),
+  'p24': (_) => const P24ConsultNote(),
   'p25': (_) => const P25PatientAdvice(),
   'p26': (_) => const P26SessionEnd(),
   // G — Reviews (UC 76)
