@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:drfamilyoi_mobile_pharmacist/features/auth/push_notification_service.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/chat_poller.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/complaint_screen.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_api.dart';
@@ -144,10 +145,21 @@ void main() {
       await pushes.close();
     });
   });
+
   test('complaint form: category and at least 20 characters (AC3)', () {
     expect(complaintFormError(null, 'Dược sĩ trả lời chưa rõ ràng.'), 'Chọn loại khiếu nại.');
     expect(complaintFormError('PAYMENT', ' quá ngắn '), 'Mô tả vấn đề tối thiểu 20 ký tự.');
     expect(complaintFormError('PAYMENT', 'Bị trừ tiền hai lần khi mua gói.'), isNull);
     expect(complaintStatus('IN_PROGRESS'), 'Đang xử lý');
+  });
+
+  test('server pushes carry their session and are never taken for a dose alarm', () {
+    final p = serverPushPayload({'type': consultMessagePush, 'sessionId': sessionId, 'role': 'PATIENT'});
+    expect(p, '$consultMessagePush:$sessionId:PATIENT');
+    expect(isServerPushPayload(p), isTrue);
+    expect(isServerPushPayload(reportPush), isTrue);
+    expect(isServerPushPayload(familyInvitePush), isTrue);
+    expect(isServerPushPayload('dose_12'), isFalse);
+    expect(isServerPushPayload(null), isFalse);
   });
 }
