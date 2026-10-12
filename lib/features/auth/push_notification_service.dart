@@ -16,6 +16,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/constant/strings.dart';
 import '../../mode_switch.dart' show canOpenUserScreen, rootNavigatorKey;
+import '../consultation/consultation_routing.dart';
+import '../consultation/consultation_runtime.dart';
 
 SupabaseClient get _db => Supabase.instance.client;
 
@@ -61,6 +63,12 @@ Future<void> initNotificationChannel() async {
       .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
   await android?.createNotificationChannel(channel);
   await android?.createNotificationChannel(_familyChannel);
+  for (final channel in const [
+    AndroidNotificationChannel('consultation_requests', 'Yêu cầu tư vấn', importance: Importance.high),
+    AndroidNotificationChannel('consultation_messages', 'Tin nhắn tư vấn', importance: Importance.high),
+  ]) {
+    await android?.createNotificationChannel(channel);
+  }
 
   try {
     await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
@@ -69,6 +77,8 @@ Future<void> initNotificationChannel() async {
       sound: true,
     );
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+      final consultation = ConsultationPush.isConsultation(message.data);
+      if (consultation) consultationRouter.receive(message.data, open: false);
       final invite = message.data['type'] == familyInvitePush;
       final title = message.notification?.title ?? message.data['title'] ?? 'Nhắc uống thuốc';
       final body = message.notification?.body ?? message.data['body'] ?? '';
@@ -76,7 +86,12 @@ Future<void> initNotificationChannel() async {
         message.hashCode,
         title,
         body,
-        invite
+        consultation
+            ? NotificationDetails(android: AndroidNotificationDetails(
+                message.data['type'] == 'CONSULTATION_MESSAGE' ? 'consultation_messages' : 'consultation_requests',
+                message.data['type'] == 'CONSULTATION_MESSAGE' ? 'Tin nhắn tư vấn' : 'Yêu cầu tư vấn',
+                importance: Importance.high, priority: Priority.high, icon: '@mipmap/ic_launcher'))
+            : invite
             ? const NotificationDetails(
                 android: AndroidNotificationDetails(
                   'family_invites',
@@ -104,14 +119,22 @@ Future<void> initNotificationChannel() async {
                 ),
               ),
         // Không có payload này thì bấm vào là mở màn báo thức S25 (MedicationTasks._onNotificationTap).
-        payload: invite ? familyInvitePush : null,
+        payload: consultation ? consultationLocalPayload(message.data) : invite ? familyInvitePush : null,
       );
     });
     // App đang chạy nền, người dùng bấm thông báo lời mời. App đã tắt hẳn thì mở như thường:
     // ponytail: không đọc getInitialMessage — splash tự đưa vào S14, lời mời chờ ở S11.
     FirebaseMessaging.onMessageOpenedApp.listen((message) {
+      if (ConsultationPush.isConsultation(message.data)) {
+        consultationRouter.receive(message.data, open: true);
+        return;
+      }
       if (message.data['type'] == familyInvitePush) openFamilyInvites();
     });
+    final initial = await FirebaseMessaging.instance.getInitialMessage();
+    if (initial != null && ConsultationPush.isConsultation(initial.data)) {
+      consultationRouter.receive(initial.data, open: true);
+    }
   } catch (_) {}
 }
 
