@@ -1,132 +1,124 @@
 // Group F — Notes & advice (UC-PHAR-08 · UC 59, 50).
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import '../../features/consultation/consultation_actions.dart';
+import '../../features/consultation/consultation_api.dart';
+import '../data/backend.dart';
 import '../design.dart';
 
-/// 24 · Ghi chú SOAP — the legal record. Signing is gated on the checkbox.
-class P24SoapNote extends StatefulWidget {
-  const P24SoapNote({super.key});
+/// 24 · Ghi chú phiên — the pharmacist's private note for one consultation (DFOI-30, UC-72).
+/// Only this pharmacist ever sees it, never the patient (SRS 3.5.5). Editable while the session
+/// is ACTIVE, read-only once it is COMPLETED. Route argument: the consultation id.
+class P24ConsultNote extends StatefulWidget {
+  const P24ConsultNote({super.key});
   @override
-  State<P24SoapNote> createState() => _P24SoapNoteState();
+  State<P24ConsultNote> createState() => _P24ConsultNoteState();
 }
 
-class _P24SoapNoteState extends State<P24SoapNote> {
-  bool _signed = false;
-
-  Widget _soap(String letter, String caption, String text, {bool emphasis = false}) =>
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(letter,
-                  style: serif(19, weight: FontWeight.w600, color: T.primary)),
-              const SizedBox(width: 8),
-              microLabel(caption, size: 9.5, track: 0.16),
-            ],
-          ),
-          Container(
-            padding: const EdgeInsets.fromLTRB(0, 7, 0, 9),
-            decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(
-                    color: emphasis ? T.ink : T.n400, width: emphasis ? 1.5 : 1),
-              ),
-            ),
-            child: Text(text, style: serif(14, height: 1.5)),
-          ),
-        ],
-      );
+class _P24ConsultNoteState extends State<P24ConsultNote> {
+  final _api = ConsultationApi();
+  final _text = TextEditingController();
+  String? _id;
+  ConsultNote? _note;
+  String? _error;
+  bool _saving = false;
 
   @override
-  Widget build(BuildContext context) => PScreen(
-        top: PharmTopBar(
-          kicker: 'Consultation note · UC-PHAR-08',
-          title: 'Ghi chú ca #2846',
-          back: true,
-          onBack: () => back(context),
-          trailing: 'Nháp',
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final arg = ModalRoute.of(context)?.settings.arguments;
+    if (_id == null && arg is String && Backend.ready) {
+      _id = arg;
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    try {
+      final n = await _api.note(_id!);
+      if (!mounted) return;
+      setState(() {
+        _note = n;
+        _text.text = n.content;
+        _error = null;
+      });
+    } on ConsultationException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  Future<void> _save() async {
+    if (_text.text.trim().isEmpty) {
+      snack(context, 'Ghi chú đang trống.');
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      final n = await _api.saveNote(_id!, _text.text);
+      if (!mounted) return;
+      setState(() => _note = n);
+      snack(context, cons015);
+    } on ConsultationException catch (e) {
+      if (!mounted) return;
+      snack(context, e.message);
+      if (e.status == 409) _load(); // phiên vừa kết thúc: chuyển sang chỉ đọc
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sample = _id == null;
+    final note = _note;
+    final editable = !sample && (note?.editable ?? false);
+    final updated = note?.updatedAt;
+    return PScreen(
+      top: PharmTopBar(
+        kicker: 'Consultation note · UC-72',
+        title: 'Ghi chú phiên tư vấn',
+        back: true,
+        onBack: () => back(context),
+        trailing: sample ? 'Mẫu' : (editable ? 'Đang mở' : 'Chỉ đọc'),
+      ),
+      body: gap(15, [
+        const Panel(
+          'Ghi chú chỉ bạn xem được — bệnh nhân không bao giờ thấy. Sửa được tới khi phiên kết thúc.',
+          icon: PhosphorIconsDuotone.lockSimple,
+          iconColor: T.primary,
         ),
-        body: gap(15, [
-          const Panel(
-            'AI đã soạn nháp từ nội dung chat. Bạn phải đọc lại và ký tên — ghi chú là hồ sơ pháp lý của ca tư vấn.',
-            icon: PhosphorIconsDuotone.sparkle,
-            iconColor: T.primary,
-          ),
-          _soap('S', 'Subjective · bệnh nhân kể',
-              'BN nữ 68t, ĐTĐ2 + THA, được BS kê thêm Amlodipin 5mg, lo ngại tương tác với Metformin và Aspirin đang dùng.'),
-          _soap('O', 'Objective · dữ liệu',
-              'HA 148/92 (3 ngày trước), HbA1c 7.4%, eGFR 62. Đang dùng 4 thuốc. Dị ứng: Penicillin (cao), Aspirin (TB), tôm cua.'),
-          _soap('A', 'Assessment · nhận định',
-              'Không có tương tác chống chỉ định. Cặp Amlodipin × Metformin cần theo dõi hạ HA thế đứng do tuổi. Cần xác minh lại mức dị ứng Aspirin đã ghi trong hồ sơ.',
-              emphasis: true),
-          _soap('P', 'Plan · kế hoạch',
-              'Uống Amlodipin buổi sáng sau ăn. Tự đo HA 3 ngày liên tiếp, ghi vào app. Đứng lên chậm. Tái khám BS nếu HA < 100/60 hoặc phù mắt cá.'),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              microLabel('Gắn nhãn ca', size: 9.5, track: 0.16),
-              const SizedBox(height: 8),
-              chips(const [
-                Chip2('Tương tác thuốc', selected: true, size: 12),
-                Chip2('Người cao tuổi', selected: true, size: 12),
-                Chip2('+ Nhãn', dashed: true, size: 12),
-              ]),
-            ],
-          ),
-          GestureDetector(
-            onTap: () => setState(() => _signed = !_signed),
-            behavior: HitTestBehavior.opaque,
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 11),
-              decoration: const BoxDecoration(
-                  border: Border(top: BorderSide(color: T.n300))),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  PhosphorIcon(
-                      _signed
-                          ? PhosphorIconsDuotone.checkSquare
-                          : PhosphorIconsDuotone.square,
-                      size: 18,
-                      color: _signed ? T.primary : T.n500),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: Text(
-                        'Tôi xác nhận nội dung ghi chú và ký với CCHN 04-1198/HCM',
-                        style: serif(13, height: 1.45, color: T.n800)),
-                  ),
-                ],
-              ),
+        if (_error != null) Text(_error!, style: serif(13, color: T.red)),
+        if (!sample && note == null && _error == null)
+          const Center(child: CircularProgressIndicator(color: T.primary))
+        else
+          TextField(
+            controller: _text,
+            enabled: editable,
+            minLines: 10,
+            maxLines: null,
+            maxLength: 10000,
+            style: serif(14, height: 1.5),
+            decoration: InputDecoration(
+              border: const OutlineInputBorder(),
+              hintText: 'S: bệnh nhân kể…\nO: dữ liệu…\nA: nhận định…\nP: kế hoạch…',
+              hintStyle: serif(14, color: T.n500, height: 1.5),
             ),
           ),
-        ]),
-        // ponytail: signing gate is the whole point of the screen — keep it real.
-        footer: Row(
-          children: [
-            Expanded(
-              child: Btn('Ký & gửi lời khuyên',
-                  pad: 14,
-                  size: 13.5,
-                  bg: _signed ? T.primary : T.n400,
-                  onTap: _signed ? () => go(context, 'p25') : null),
-            ),
-            const SizedBox(width: 9),
-            GestureDetector(
-              onTap: () => back(context),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
-                decoration: BoxDecoration(
-                    border: Border.all(color: T.ink),
-                    borderRadius: BorderRadius.circular(2)),
-                child: Text('Lưu nháp', style: serif(13)),
-              ),
-            ),
-          ],
-        ),
-      );
+        if (updated != null)
+          Text(
+              'Lưu lần cuối ${updated.hour.toString().padLeft(2, '0')}:${updated.minute.toString().padLeft(2, '0')} '
+              '${updated.day.toString().padLeft(2, '0')}.${updated.month.toString().padLeft(2, '0')}',
+              style: serif(11.5, color: T.n700)),
+      ]),
+      footer: editable ? Btn('Lưu ghi chú', pad: 14, size: 13.5, busy: _saving, onTap: _saving ? null : _save) : null,
+    );
+  }
 }
 
 /// 25 · Lời khuyên gửi bệnh nhân — the patient-facing advice document.
