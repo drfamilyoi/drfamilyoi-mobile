@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/chat_poller.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/complaint_screen.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_api.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -142,5 +143,11 @@ void main() {
       poller.dispose();
       await pushes.close();
     });
+  });
+  test('complaint form: category and at least 20 characters (AC3)', () {
+    expect(complaintFormError(null, 'Dược sĩ trả lời chưa rõ ràng.'), 'Chọn loại khiếu nại.');
+    expect(complaintFormError('PAYMENT', ' quá ngắn '), 'Mô tả vấn đề tối thiểu 20 ký tự.');
+    expect(complaintFormError('PAYMENT', 'Bị trừ tiền hai lần khi mua gói.'), isNull);
+    expect(complaintStatus('IN_PROGRESS'), 'Đang xử lý');
   });
 }
