@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:internet_connection_checker/internet_connection_checker.dart';
 import '../../pharmacist/data/backend.dart';
+import 'booking_api.dart';
 import 'consultation_repository.dart';
 import 'consultation_routing.dart';
 
@@ -21,6 +22,12 @@ final consultationRepository = HttpConsultationRepository(
         ? null
         : ConsultationIdentity(session.user.id, session.accessToken);
   },
+);
+// DFOI-232: lịch hẹn đi cùng máy chủ và cùng token với tư vấn tức thì.
+final bookingRepository = HttpBookingRepository(
+  client: consultationRepository.client,
+  baseUrl: consultationRepository.baseUrl,
+  identity: consultationRepository.identity,
 );
 final consultationRouter = ConsultationRouter(consultationRepository);
 final consultationRouteObserver = RouteObserver<ModalRoute<dynamic>>();

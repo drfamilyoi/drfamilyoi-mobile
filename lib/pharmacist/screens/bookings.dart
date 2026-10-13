@@ -7,6 +7,10 @@ import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
 import '../data/session.dart';
 import 'payout_fields.dart';
+import '../../features/consultation/booking_api.dart';
+import '../../features/consultation/consultation_models.dart';
+import '../../features/consultation/consultation_runtime.dart';
+import '../../features/consultation/consultation_workspace_navigation.dart';
 import '../design.dart';
 
 /// 44 · Thông tin nhận thanh toán — application step 3/4 (BR-14).
@@ -170,21 +174,67 @@ class P45ScheduledDutyPrompt extends StatelessWidget {
       );
 }
 
-/// 46 · Lịch hẹn — pending booking requests + confirmed appointments
-/// (UC 58, sorted by appointment time). Tab **Lịch hẹn**.
-class P46Appointments extends StatelessWidget {
-  const P46Appointments({super.key});
+/// 46 · Lịch hẹn — yêu cầu chờ duyệt, lịch đã xác nhận và lịch đã đóng (UC 58,
+/// DFOI-232). Sắp theo giờ hẹn hoặc giờ gửi (AC4). Tab **Lịch hẹn**.
+class P46Appointments extends StatefulWidget {
+  final BookingRepository? repository;
+  const P46Appointments({super.key, this.repository});
+  @override
+  State<P46Appointments> createState() => _P46AppointmentsState();
+}
 
-  Widget _request(BuildContext context,
-          {required String initials,
-          required String name,
-          required String when,
-          required String topic,
-          required String submitted,
-          required List<Widget> tags,
-          bool first = false}) =>
-      GestureDetector(
-        onTap: () => go(context, 'p47'),
+class _P46AppointmentsState extends State<P46Appointments> {
+  BookingRepository get _repo => widget.repository ?? bookingRepository;
+  static const _tabs = ['Chờ duyệt', 'Đã xác nhận', 'Đã đóng'];
+  int _tab = 0;
+  String _sort = 'startsAt';
+  List<Booking>? _items;
+  int? _pending;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final tab = _tab, sort = _sort;
+    setState(() => _error = null);
+    try {
+      // Đã đóng = mọi trạng thái rồi lọc ở đây: máy chủ nhận một trạng thái mỗi lần.
+      final list = await _repo.list(
+          status: [BookingStatus.requested, BookingStatus.confirmed, null][tab], sort: sort);
+      final pending = tab == 0
+          ? list
+          : await _repo.list(status: BookingStatus.requested, sort: sort);
+      if (!mounted || tab != _tab || sort != _sort) return;
+      setState(() {
+        _items = tab == 2
+            ? list.items.where((b) => bookingClosed.contains(b.status)).toList()
+            : list.items;
+        _pending = pending.items.length;
+      });
+    } on ConsultationFailure catch (e) {
+      if (mounted) setState(() => _error = bookingError(e));
+    }
+  }
+
+  void _show({int? tab, String? sort}) {
+    setState(() {
+      _tab = tab ?? _tab;
+      _sort = sort ?? _sort;
+      _items = null;
+    });
+    _load();
+  }
+
+  Widget _row(Booking b, {bool first = false}) => GestureDetector(
+        key: ValueKey('booking-${b.id}'),
+        onTap: () async {
+          await go(context, 'p47', b.id);
+          if (mounted) _load();
+        },
         behavior: HitTestBehavior.opaque,
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 13),
@@ -197,28 +247,31 @@ class P46Appointments extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Avatar(initials, size: 40, fill: T.tint2, border: null, text: T.deep),
-              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(when,
+                    Text(bookingTime(b.startsAt),
                         style: serif(15, weight: FontWeight.w600, color: T.deep)),
                     const SizedBox(height: 2),
-                    Text('$name · $topic',
+                    Text('${b.patientName} · ${b.topic}',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: serif(12, color: T.n700)),
                     const SizedBox(height: 2),
-                    Text(submitted, style: serif(11, color: T.n600)),
-                    const SizedBox(height: 6),
-                    Wrap(spacing: 6, runSpacing: 6, children: tags),
+                    Text('Gửi lúc ${bookingTime(b.createdAt)}',
+                        style: serif(11, color: T.n600)),
+                    if (_tab == 2) ...[
+                      const SizedBox(height: 6),
+                      b.status == BookingStatus.rejected
+                          ? Pill.alert(bookingStatusLabel(b.status))
+                          : Pill.neutral(bookingStatusLabel(b.status)),
+                    ],
                   ],
                 ),
               ),
               const Padding(
-                padding: EdgeInsets.only(top: 11, left: 8),
+                padding: EdgeInsets.only(top: 3, left: 8),
                 child: PhosphorIcon(PhosphorIconsDuotone.arrowRight, size: 16, color: T.primary),
               ),
             ],
@@ -227,174 +280,276 @@ class P46Appointments extends StatelessWidget {
       );
 
   @override
-  Widget build(BuildContext context) => PScreen(
-        bottom: const PharmTabBar(active: 'p46'),
-        top: const PharmTopBar(
-            kicker: 'Bookings · UC 58', title: 'Lịch hẹn', trailing: '3 chờ duyệt'),
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              decoration: BoxDecoration(
-                border: Border.all(color: T.ink),
-                borderRadius: BorderRadius.circular(2),
-              ),
-              child: Row(
-                children: [
-                  for (final (i, label)
-                      in ['Chờ duyệt', 'Đã xác nhận', 'Đã huỷ'].indexed)
-                    Expanded(
+  Widget build(BuildContext context) {
+    final items = _items;
+    return PScreen(
+      bottom: const PharmTabBar(active: 'p46'),
+      top: PharmTopBar(
+          kicker: 'Bookings · UC 58',
+          title: 'Lịch hẹn',
+          trailing: _pending == null ? null : '$_pending chờ duyệt'),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              border: Border.all(color: T.ink),
+              borderRadius: BorderRadius.circular(2),
+            ),
+            child: Row(
+              children: [
+                for (final (i, label) in _tabs.indexed)
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: i == _tab ? null : () => _show(tab: i),
+                      behavior: HitTestBehavior.opaque,
                       child: Container(
                         padding: const EdgeInsets.symmetric(vertical: 9),
-                        color: i == 0 ? T.primary : null,
+                        color: i == _tab ? T.primary : null,
                         alignment: Alignment.center,
                         child: microLabel(label,
-                            color: i == 0 ? T.ground : T.n700, size: 12, track: 0.06),
+                            color: i == _tab ? T.ground : T.n700, size: 12, track: 0.06),
                       ),
                     ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                    child: Text('Sắp theo giờ hẹn',
-                        style: serif(12, color: T.n700))),
-                LinkBtn('Sắp theo giờ gửi', size: 12, onTap: () {}),
-              ],
-            ),
-            const SizedBox(height: 12),
-            const SectionHead('Chờ bạn duyệt'),
-            _request(context,
-                initials: 'NL',
-                name: 'Nguyễn Thị Lan',
-                when: 'Mai · T5 26.08 · 09:00 — 09:30',
-                topic: 'Xem lại đơn huyết áp sau tái khám',
-                submitted: 'Gửi lúc 14:22 hôm nay',
-                tags: const [Pill('Gọi video'), Pill.neutral('Gold')],
-                first: true),
-            _request(context,
-                initials: 'PH',
-                name: 'Phạm Đức Huy',
-                when: 'Mai · T5 26.08 · 15:30 — 16:00',
-                topic: 'Liều Insulin khi đổi giờ ăn',
-                submitted: 'Gửi lúc 11:04 hôm nay',
-                tags: const [Pill('Gọi thoại'), Pill.neutral('Gold')]),
-            _request(context,
-                initials: 'VN',
-                name: 'Vũ Hồng Nhung',
-                when: 'T7 28.08 · 10:00 — 10:30',
-                topic: 'Kháng sinh cho con 6 tuổi',
-                submitted: 'Gửi lúc 08:47 hôm qua',
-                tags: const [Pill('Tin nhắn'), Pill.neutral('Gold')]),
-            const SectionHead('Đã xác nhận · 7 ngày tới', top: 18),
-            KV('Hôm nay · 16:00 · Lê Thị Thu',
-                const Pill('Video'),
-                kColor: T.ink, pad: 12, onTap: () => go(context, 'p48')),
-            KV('T6 27.08 · 08:30 · Trần Văn Bình',
-                const Pill('Thoại'),
-                kColor: T.ink, pad: 12, onTap: () => go(context, 'p48')),
-            KV('CN 30.08 · 19:00 · Đỗ Minh An',
-                const Pill('Video'),
-                kColor: T.ink, pad: 12, onTap: () => go(context, 'p48')),
-            const SizedBox(height: 14),
-            NavRow('Khung giờ nhận đặt lịch', onTap: () => go(context, 'p10')),
-            NavRow('Lịch sử tư vấn', onTap: () => go(context, 'p34')),
-          ],
-        ),
-        footer: footnote(
-            'Khung giờ bạn cấu hình quyết định slot bệnh nhân đặt được. Trạng thái Trong ca / Ngoài ca chỉ ảnh hưởng tư vấn tức thì, không ảnh hưởng lịch hẹn đã xác nhận.'),
-      );
-}
-
-/// 47 · Yêu cầu đặt lịch — accept or reject one request (UC 59, 60, BR-65).
-class P47BookingRequest extends StatelessWidget {
-  const P47BookingRequest({super.key});
-  @override
-  Widget build(BuildContext context) => PScreen(
-        top: PharmTopBar(
-          kicker: 'Booking request · UC 59/60',
-          title: 'Yêu cầu đặt lịch',
-          back: true,
-          onBack: () => back(context),
-          trailing: '#B-4471',
-        ),
-        padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
-        body: gap(16, [
-          Container(
-            padding: const EdgeInsets.all(15),
-            decoration: BoxDecoration(color: T.tint, border: Border.all(color: T.primary)),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                microLabel('Giờ hẹn bệnh nhân chọn',
-                    color: T.deep, size: 9.5, track: 0.16),
-                const SizedBox(height: 5),
-                Text('T5 · 26.08.2026',
-                    style: serif(15, color: T.deep)),
-                Text('09:00 — 09:30',
-                    style: serif(30,
-                        weight: FontWeight.w600, height: 1.15, color: T.deep)),
-                const SizedBox(height: 6),
-                Text('Nằm trong khung 08:00 — 12:00 bạn đã cấu hình.',
-                    style: serif(12, color: T.deep, height: 1.45)),
+                  ),
               ],
             ),
           ),
+          const SizedBox(height: 12),
           Row(
             children: [
-              const Avatar('NL', size: 46, fill: T.tint2, border: null, text: T.deep),
-              const SizedBox(width: 12),
               Expanded(
+                  child: Text(_sort == 'startsAt' ? 'Theo giờ hẹn' : 'Theo giờ gửi',
+                      style: serif(12, color: T.n700))),
+              LinkBtn(_sort == 'startsAt' ? 'Theo giờ gửi' : 'Theo giờ hẹn',
+                  size: 12,
+                  onTap: () => _show(sort: _sort == 'startsAt' ? 'createdAt' : 'startsAt')),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_error != null) ...[
+            ErrorNote(_error),
+            Btn.outline('Thử lại', onTap: _load),
+          ] else if (items == null)
+            const Center(child: CircularProgressIndicator())
+          else if (items.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: body(const [
+                'Không có yêu cầu nào đang chờ duyệt.',
+                'Chưa có lịch hẹn đã xác nhận.',
+                'Chưa có lịch hẹn đã đóng.',
+              ][_tab]),
+            )
+          else
+            for (final (i, b) in items.indexed) _row(b, first: i == 0),
+          const SizedBox(height: 14),
+          NavRow('Khung giờ nhận đặt lịch', onTap: () => go(context, 'p10')),
+        ],
+      ),
+      footer: footnote(
+          'Khung giờ bạn cấu hình quyết định slot bệnh nhân đặt được. Trạng thái Trong ca / Ngoài ca chỉ ảnh hưởng tư vấn tức thì, không ảnh hưởng lịch hẹn đã xác nhận.'),
+    );
+  }
+}
+
+/// 47 · Yêu cầu đặt lịch — xem, chấp nhận hoặc từ chối một yêu cầu (UC 59, 60,
+/// BR-65); lịch đã xác nhận vào phiên từ đây khi tới giờ. Route arg = id lịch hẹn.
+class P47BookingRequest extends StatefulWidget {
+  final BookingRepository? repository;
+  const P47BookingRequest({super.key, this.repository});
+  @override
+  State<P47BookingRequest> createState() => _P47BookingRequestState();
+}
+
+class _P47BookingRequestState extends State<P47BookingRequest> {
+  BookingRepository get _repo => widget.repository ?? bookingRepository;
+  String? _id, _error;
+  Booking? _booking;
+  bool _busy = false, _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    final arg = ModalRoute.of(context)?.settings.arguments;
+    if (arg is String) {
+      _id = arg;
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    try {
+      final (booking, _) = await _repo.detail(_id!);
+      if (mounted) setState(() => _booking = booking);
+    } on ConsultationFailure catch (e) {
+      if (mounted) setState(() => _error = bookingError(e));
+    }
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await action();
+    } on ConsultationFailure catch (e) {
+      if (mounted) setState(() => _error = bookingError(e));
+      if (e.code == 4103 || e.code == 4104) await _load();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _accept() => _run(() async {
+        await _repo.accept(_id!);
+        if (mounted) notify(context, 'Đã xác nhận lịch hẹn');
+        await _load();
+      });
+
+  Future<void> _reject() async {
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (_) => const _RejectDialog(),
+    );
+    if (reason == null || !mounted) return;
+    await _run(() async {
+      await _repo.reject(_id!, reason: reason);
+      if (mounted) notify(context, 'Đã từ chối yêu cầu');
+      await _load();
+    });
+  }
+
+  Future<void> _join() => _run(() async {
+        final sessionId = await _repo.join(_id!);
+        if (!mounted) return;
+        // Phòng tư vấn của dược sĩ (p19), lộ lại nếu đang mở — không bao giờ là chat bệnh nhân.
+        await openPharmacistWorkspace(Navigator.of(context), sessionId,
+            routes: pharmacistWorkspaceRoutes);
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    final b = _booking;
+    final requested = b?.status == BookingStatus.requested;
+    return PScreen(
+      top: PharmTopBar(
+        kicker: 'Booking request · UC 59/60',
+        title: 'Yêu cầu đặt lịch',
+        back: true,
+        onBack: () => back(context),
+        trailing: b == null ? null : bookingStatusLabel(b.status),
+      ),
+      padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
+      body: b == null
+          ? (_id == null || _error != null
+              ? body(_error ?? 'Không tìm thấy yêu cầu đặt lịch.')
+              : const Center(child: CircularProgressIndicator()))
+          : gap(16, [
+              Container(
+                padding: const EdgeInsets.all(15),
+                decoration: BoxDecoration(color: T.tint, border: Border.all(color: T.primary)),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Nguyễn Thị Lan · 68',
-                        style: serif(17, weight: FontWeight.w600)),
-                    const SizedBox(height: 2),
-                    Text('Gói Gold Health · còn hiệu lực đến 14.09',
-                        style: serif(12, color: T.n700)),
+                    microLabel('Giờ hẹn bệnh nhân chọn', color: T.deep, size: 9.5, track: 0.16),
+                    const SizedBox(height: 5),
+                    Text(bookingTime(b.startsAt), style: serif(15, color: T.deep)),
+                    Text('${bookingHour(b.startsAt)} — ${bookingHour(b.endsAt)}',
+                        style: serif(30, weight: FontWeight.w600, height: 1.15, color: T.deep)),
                   ],
                 ),
               ),
-            ],
-          ),
-          Column(
-            children: [
-              const SectionHead('Yêu cầu'),
-              KV('Hình thức', Text('Gọi video', style: serif(14))),
-              KV('Gửi lúc', money('25.08 · 14:22')),
-              KV('Chủ đề', Text('Đơn huyết áp', style: serif(14))),
-              KV('Đã tư vấn trước đó', Text('3 phiên', style: serif(14))),
-            ],
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SectionHead('Ghi chú bệnh nhân gửi kèm'),
-              const SizedBox(height: 10),
-              body(
-                  'Bác sĩ vừa đổi Amlodipin sang 10 mg. Cháu muốn hỏi có cần đổi giờ uống Metformin không, và mẹ cháu hay chóng mặt buổi sáng.'),
-            ],
-          ),
-          Panel.neutral(
-              'Từ chối sẽ báo cho bệnh nhân và cho phép họ chọn dược sĩ khác hoặc khung giờ khác. Slot này được trả lại ngay.'),
-        ]),
-        footer: Column(
-          children: [
-            Btn('Chấp nhận · xác nhận lịch hẹn',
-                size: 14, onTap: () => goRoot(context, 'p46')),
+              Text(b.patientName, style: serif(17, weight: FontWeight.w600)),
+              Column(
+                children: [
+                  const SectionHead('Yêu cầu'),
+                  KV('Gửi lúc', money(bookingTime(b.createdAt))),
+                  if (requested) KV('Hết hạn lúc', money(bookingTime(b.expiresAt))),
+                  if (b.decidedAt != null) KV('Xử lý lúc', money(bookingTime(b.decidedAt!))),
+                ],
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SectionHead('Chủ đề'),
+                  const SizedBox(height: 10),
+                  body(b.topic),
+                ],
+              ),
+              if ((b.requestNote ?? '').isNotEmpty)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SectionHead('Ghi chú bệnh nhân gửi kèm'),
+                    const SizedBox(height: 10),
+                    body(b.requestNote!),
+                  ],
+                ),
+              if (b.status == BookingStatus.rejected && (b.rejectReason ?? '').isNotEmpty)
+                Panel.alert('Lý do từ chối: ${b.rejectReason}'),
+              if (requested)
+                Panel.neutral(
+                    'Từ chối sẽ báo cho bệnh nhân và trả lại khung giờ ngay. Không trả lời trước giờ hết hạn thì yêu cầu tự hết hạn.'),
+              if (b.status == BookingStatus.confirmed && !b.canJoin)
+                Panel.neutral('Phòng tư vấn mở 5 phút trước giờ hẹn.'),
+            ]),
+      footer: Column(
+        children: [
+          ErrorNote(b == null ? null : _error),
+          if (requested) ...[
+            Btn('Xác nhận', size: 14, busy: _busy, onTap: _accept),
             const SizedBox(height: 9),
-            Btn('Từ chối yêu cầu',
+            Btn('Từ chối',
                 bg: Colors.transparent,
                 fg: T.red,
                 border: T.red,
                 pad: 12,
                 size: 13.5,
-                onTap: () => goRoot(context, 'p46')),
+                enabled: !_busy,
+                onTap: _reject),
           ],
+          if (b != null && b.canJoin) Btn('Vào phiên', size: 14, busy: _busy, onTap: _join),
+        ],
+      ),
+    );
+  }
+}
+
+class _RejectDialog extends StatefulWidget {
+  const _RejectDialog();
+  @override
+  State<_RejectDialog> createState() => _RejectDialogState();
+}
+
+class _RejectDialogState extends State<_RejectDialog> {
+  final _reason = TextEditingController();
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Từ chối yêu cầu đặt lịch?'),
+        content: TextField(
+          key: const ValueKey('reject-reason'),
+          controller: _reason,
+          maxLength: 500,
+          maxLines: 3,
+          decoration: const InputDecoration(labelText: 'Lý do (không bắt buộc)'),
         ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Huỷ')),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(_reason.text.trim()),
+            child: const Text('Từ chối', style: TextStyle(color: T.red)),
+          ),
+        ],
       );
 }
 

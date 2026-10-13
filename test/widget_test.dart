@@ -101,7 +101,7 @@ void main() {
 
   testWidgets('nhánh thứ hai của Segmented dựng được', (tester) async {
     for (final (route, label) in const [
-      ('s51', 'ĐÃ XONG'),
+      ('s51', 'ĐÃ ĐÓNG'),
       ('s52', 'NHÓM TÔI THAM GIA'),
       ('s13', '90 NGÀY'),
     ]) {

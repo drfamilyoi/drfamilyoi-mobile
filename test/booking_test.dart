@@ -1,0 +1,331 @@
+// DFOI-232 · Lịch hẹn: client /api/v1/bookings, S55, S51, p46, p47 và push lịch hẹn.
+import 'dart:convert';
+
+import 'package:drfamilyoi_mobile_pharmacist/features/auth/push_notification_service.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/booking_api.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_models.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_repository.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_routing.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/bookings.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show scaffoldMessengerKey;
+import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/booking_views.dart';
+import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_views.dart'
+    show consultationChatRoute;
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+import 'consultation_test.dart' as fixtures;
+
+const bookingId = '55555555-5555-5555-5555-555555555555';
+// 10:00 ngày 14/10 giờ VN.
+final serverNow = DateTime.parse('2026-10-14T03:00:00Z');
+
+Booking booking(BookingStatus status, {bool canJoin = false, String? reason, String id = bookingId}) =>
+    Booking(
+      id: id,
+      role: 'PATIENT',
+      patientId: fixtures.patient,
+      patientName: 'Nguyễn Thị Lan',
+      pharmacistId: fixtures.pharmacist,
+      pharmacistName: 'DS Hoàng Mai',
+      topic: 'Liều dùng Insulin',
+      requestNote: 'Đang dùng Metformin',
+      rejectReason: reason,
+      sessionId: canJoin ? fixtures.session : null,
+      status: status,
+      startsAt: DateTime.parse('2026-10-15T09:00:00+07:00'),
+      endsAt: DateTime.parse('2026-10-15T09:30:00+07:00'),
+      createdAt: DateTime.parse('2026-10-14T08:00:00+07:00'),
+      expiresAt: DateTime.parse('2026-10-15T08:00:00+07:00'),
+      canJoin: canJoin,
+    );
+
+BookingSlot slot(String startsAt) => BookingSlot(
+      startsAt,
+      DateTime.parse(startsAt),
+      DateTime.parse(startsAt).add(const Duration(minutes: 30)),
+    );
+
+class FakeBookings implements BookingRepository {
+  final slotCalls = <String>[];
+  final creates = <(String, String, String, String?)>[];
+  final lists = <(BookingStatus?, String)>[];
+  final joins = <String>[];
+  final rejects = <(String, String?)>[];
+  int accepts = 0, details = 0;
+  ConsultationFailure? createFailure, acceptFailure;
+  Booking current = booking(BookingStatus.requested);
+  List<Booking> items = [booking(BookingStatus.requested)];
+
+  @override
+  Future<BookingSlots> slots(String pharmacistId) async {
+    slotCalls.add(pharmacistId);
+    return BookingSlots(30, {
+      '2026-10-14': [slot('2026-10-14T11:00:00+07:00'), slot('2026-10-14T11:30:00+07:00')],
+      '2026-10-16': [slot('2026-10-16T09:00:00.000+07:00')],
+    }, serverNow);
+  }
+
+  @override
+  Future<Booking> create(String pharmacistId, String startsAt, String topic, String? note) async {
+    creates.add((pharmacistId, startsAt, topic, note));
+    final failure = createFailure;
+    createFailure = null;
+    if (failure != null) throw failure;
+    return booking(BookingStatus.requested);
+  }
+
+  @override
+  Future<BookingList> list({BookingStatus? status, String sort = 'startsAt'}) async {
+    lists.add((status, sort));
+    return BookingList([...items.where((b) => status == null || b.status == status)], serverNow);
+  }
+
+  @override
+  Future<(Booking, DateTime)> detail(String id) async {
+    details++;
+    return (current, serverNow);
+  }
+
+  @override
+  Future<Booking> accept(String id) async {
+    accepts++;
+    if (acceptFailure != null) throw acceptFailure!;
+    return current = booking(BookingStatus.confirmed);
+  }
+
+  @override
+  Future<Booking> reject(String id, {String? reason}) async {
+    rejects.add((id, reason));
+    return current = booking(BookingStatus.rejected, reason: reason);
+  }
+
+  @override
+  Future<String> join(String id) async {
+    joins.add(id);
+    return fixtures.session;
+  }
+}
+
+/// Mở [screen] làm route đầu tiên với [args]; route khác hiện tên và tham số của nó.
+Widget app(String name, Object? args, Widget screen) => MaterialApp(
+      scaffoldMessengerKey: scaffoldMessengerKey,
+      initialRoute: name,
+      onGenerateRoute: (s) => MaterialPageRoute(
+        settings: s.name == name ? RouteSettings(name: name, arguments: args) : s,
+        builder: (_) => s.name == name
+            ? screen
+            : Scaffold(
+                body: Text(
+                    'route ${s.name} ${s.arguments is ConsultationDestination ? (s.arguments as ConsultationDestination).detail.session.id : s.arguments}')),
+      ),
+    );
+
+http.Response json(Object body, [int status = 200]) =>
+    http.Response.bytes(utf8.encode(jsonEncode(body)), status, headers: {'content-type': 'application/json'});
+
+void main() {
+  test('client sends the exact startsAt, maps the envelope and surfaces booking codes', () async {
+    final seen = <String>[];
+    final repo = HttpBookingRepository(
+      client: MockClient((r) async {
+        seen.add('${r.method} ${r.url.path}?${r.url.query} ${r.body}');
+        expect(r.headers['Authorization'], 'Bearer tok');
+        if (r.method == 'POST') return json({'code': 4101, 'message': 'taken', 'data': null}, 409);
+        return json({
+          'code': 0,
+          'message': 'OK',
+          'data': {'items': [], 'serverNow': '2026-10-14T10:00:00+07:00'},
+        });
+      }),
+      baseUrl: Uri.parse('https://be.test/'),
+      identity: () => const ConsultationIdentity(fixtures.patient, 'tok'),
+    );
+    final list = await repo.list(status: BookingStatus.confirmed, sort: 'createdAt');
+    expect(list.items, isEmpty);
+    await expectLater(
+      repo.create(fixtures.pharmacist, '2026-10-16T09:00:00.000+07:00', ' Insulin ', ''),
+      throwsA(isA<ConsultationFailure>().having((e) => e.code, 'code', 4101)),
+    );
+    expect(seen[0], 'GET /api/v1/bookings?status=CONFIRMED&sort=createdAt ');
+    expect(jsonDecode(seen[1].split(' ').skip(2).join(' ')), {
+      'pharmacistId': fixtures.pharmacist,
+      'startsAt': '2026-10-16T09:00:00.000+07:00',
+      'topic': 'Insulin',
+      'requestNote': null,
+    });
+    expect(bookingError(const ConsultationFailure(409, 4101)), 'Khung giờ này vừa có người đặt. Chọn khung khác.');
+    expect(bookingTime(DateTime.parse('2026-10-15T02:00:00Z')), '09:00 15/10/2026');
+  });
+
+  testWidgets('S55 shows 7 days, dims days without slots and submits the exact startsAt', (tester) async {
+    final repo = FakeBookings();
+    await tester.pumpWidget(app('s55', const BookingPharmacist(fixtures.pharmacist, 'DS Hoàng Mai'),
+        S55BookingForm(repository: repo)));
+    await tester.pumpAndSettle();
+    expect(repo.slotCalls, [fixtures.pharmacist]);
+    for (var d = 14; d <= 20; d++) {
+      expect(find.byKey(ValueKey('day-2026-10-$d')), findsOneWidget);
+    }
+    // 15/10 không có khung: mờ và không bấm được.
+    final dim = tester.widget<Opacity>(
+        find.descendant(of: find.byKey(const ValueKey('day-2026-10-15')), matching: find.byType(Opacity)));
+    expect(dim.opacity, lessThan(1));
+    expect(find.text('11:00'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('day-2026-10-16')));
+    await tester.pump();
+    expect(find.text('11:00'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('slot-2026-10-16T09:00:00.000+07:00')));
+    await tester.pump();
+
+    // Chủ đề bắt buộc.
+    await tester.ensureVisible(find.text('Gửi yêu cầu đặt lịch'));
+    await tester.tap(find.text('Gửi yêu cầu đặt lịch'));
+    await tester.pump();
+    expect(repo.creates, isEmpty);
+    expect(find.text('Nhập chủ đề bạn muốn hỏi.'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).first, 'Liều dùng Insulin');
+    await tester.ensureVisible(find.text('Gửi yêu cầu đặt lịch'));
+    await tester.tap(find.text('Gửi yêu cầu đặt lịch'));
+    await tester.pumpAndSettle();
+    expect(repo.creates.single, (fixtures.pharmacist, '2026-10-16T09:00:00.000+07:00', 'Liều dùng Insulin', null));
+    expect(find.text('route s51 null'), findsOneWidget);
+    expect(find.text('Đã gửi yêu cầu đặt lịch'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('S55 on 4101 says the slot was just taken and reloads the slots', (tester) async {
+    final repo = FakeBookings()..createFailure = const ConsultationFailure(409, 4101);
+    await tester.pumpWidget(app('s55', const BookingPharmacist(fixtures.pharmacist, 'DS Hoàng Mai'),
+        S55BookingForm(repository: repo)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('slot-2026-10-14T11:00:00+07:00')));
+    await tester.enterText(find.byType(TextField).first, 'Insulin');
+    await tester.ensureVisible(find.text('Gửi yêu cầu đặt lịch'));
+    await tester.tap(find.text('Gửi yêu cầu đặt lịch'));
+    await tester.pumpAndSettle();
+    expect(repo.creates, hasLength(1));
+    expect(repo.slotCalls, hasLength(2));
+    expect(find.text('Khung giờ này vừa có người đặt. Chọn khung khác.'), findsOneWidget);
+    expect(find.text('route s51 null'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('S51 offers "Vào phiên" only when canJoin, joins and opens the patient chat', (tester) async {
+    final repo = FakeBookings()
+      ..items = [
+        booking(BookingStatus.confirmed, canJoin: true),
+        booking(BookingStatus.requested, id: '66666666-6666-6666-6666-666666666666'),
+        booking(BookingStatus.rejected, reason: 'Trùng lịch', id: '77777777-7777-7777-7777-777777777777'),
+      ];
+    final consultations = fixtures.FakeConsultations()
+      ..value = fixtures.detail(ConsultationStatus.active);
+    await tester.pumpWidget(app('s51', null, S51Bookings(repository: repo, consultations: consultations)));
+    await tester.pumpAndSettle();
+    expect(find.text('Vào phiên'), findsOneWidget);
+    // Tag in hoa nhãn trạng thái.
+    expect(find.text('ĐÃ XÁC NHẬN'), findsOneWidget);
+    expect(find.text('CHỜ XÁC NHẬN'), findsOneWidget);
+    expect(find.text('BỊ TỪ CHỐI'), findsNothing);
+
+    await tester.tap(find.text('ĐÃ ĐÓNG'));
+    await tester.pump();
+    expect(find.text('BỊ TỪ CHỐI'), findsOneWidget);
+    expect(find.text('Lý do: Trùng lịch'), findsOneWidget);
+    expect(find.text('Vào phiên'), findsNothing);
+
+    await tester.tap(find.text('SẮP TỚI'));
+    await tester.pump();
+    await tester.tap(find.text('Vào phiên'));
+    await tester.pumpAndSettle();
+    expect(repo.joins, [bookingId]);
+    expect(find.text('route $consultationChatRoute ${fixtures.session}'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('p46 tabs and sort toggle map to status and sort queries', (tester) async {
+    final repo = FakeBookings();
+    await tester.pumpWidget(app('p46', null, P46Appointments(repository: repo)));
+    await tester.pumpAndSettle();
+    expect(repo.lists, [(BookingStatus.requested, 'startsAt')]);
+    expect(find.text('1 CHỜ DUYỆT'), findsOneWidget);
+    expect(find.text('Nguyễn Thị Lan · Liều dùng Insulin'), findsOneWidget);
+
+    repo.lists.clear();
+    await tester.tap(find.text('ĐÃ XÁC NHẬN'));
+    await tester.pumpAndSettle();
+    expect(repo.lists, [(BookingStatus.confirmed, 'startsAt'), (BookingStatus.requested, 'startsAt')]);
+
+    repo.lists.clear();
+    await tester.tap(find.text('Theo giờ gửi'));
+    await tester.pumpAndSettle();
+    expect(repo.lists.first, (BookingStatus.confirmed, 'createdAt'));
+
+    repo.lists.clear();
+    await tester.tap(find.text('ĐÃ ĐÓNG'));
+    await tester.pumpAndSettle();
+    // Đã đóng: mọi trạng thái rồi lọc REJECTED/EXPIRED/CANCELLED ở máy.
+    expect(repo.lists.first, (null, 'createdAt'));
+    expect(find.text('Chưa có lịch hẹn đã đóng.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('p47 accepts a request and reloads it', (tester) async {
+    final repo = FakeBookings();
+    await tester.pumpWidget(app('p47', bookingId, P47BookingRequest(repository: repo)));
+    await tester.pumpAndSettle();
+    expect(find.text('Liều dùng Insulin'), findsOneWidget);
+    expect(find.text('Xác nhận'), findsOneWidget);
+    await tester.tap(find.text('Xác nhận'));
+    await tester.pumpAndSettle();
+    expect(repo.accepts, 1);
+    expect(repo.details, 2);
+    expect(find.text('Xác nhận'), findsNothing);
+    expect(find.text('ĐÃ XÁC NHẬN'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('p47 rejects with a reason; 4103 reloads with the processed message', (tester) async {
+    final repo = FakeBookings();
+    await tester.pumpWidget(app('p47', bookingId, P47BookingRequest(repository: repo)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Từ chối'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('reject-reason')), 'Trùng lịch');
+    await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Từ chối')));
+    await tester.pumpAndSettle();
+    expect(repo.rejects, [(bookingId, 'Trùng lịch')]);
+    expect(repo.details, 2);
+    expect(find.text('Lý do từ chối: Trùng lịch'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+
+    final stale = FakeBookings()..acceptFailure = const ConsultationFailure(409, 4103);
+    await tester.pumpWidget(app('p47', bookingId, P47BookingRequest(repository: stale)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Xác nhận'));
+    await tester.pumpAndSettle();
+    expect(stale.details, 2);
+    expect(find.text('Yêu cầu này đã hết hạn hoặc đã được xử lý.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  test('booking pushes open p47 for the pharmacist and S51 for the patient', () {
+    final requested = serverPushPayload({'type': bookingRequestedPush, 'bookingId': bookingId});
+    expect(requested, '$bookingRequestedPush:$bookingId');
+    expect(isServerPushPayload(requested), isTrue);
+    expect(bookingPushDestination(requested), (pharmacist: true, route: 'p47', bookingId: bookingId));
+    expect(bookingPushDestination(bookingRequestedPush), (pharmacist: true, route: 'p46', bookingId: null));
+    for (final type in ['BOOKING_CONFIRMED', 'BOOKING_REJECTED', 'BOOKING_EXPIRED']) {
+      final payload = serverPushPayload({'type': type, 'bookingId': bookingId});
+      expect(isServerPushPayload(payload), isTrue);
+      expect(bookingPushDestination(payload), (pharmacist: false, route: 's51', bookingId: null));
+    }
+    expect(bookingPushDestination(familyInvitePush), isNull);
+    expect(bookingPushDestination('dose_12'), isNull);
+    expect(serverPushPayload({'type': familyInvitePush}), familyInvitePush);
+  });
+}

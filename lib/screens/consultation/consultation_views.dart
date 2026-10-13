@@ -6,6 +6,7 @@ import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_routing.dart';
 import '../../features/consultation/consultation_runtime.dart';
 import '../../prototype/design.dart';
+import 'booking_views.dart' show BookingPharmacist;
 
 const consultationRequestRoute = 'patient.consultationRequest';
 const consultationChatRoute = 'patient.consultationChat';
@@ -180,7 +181,7 @@ class _DirectoryState extends State<S31ConsultationDirectory>
               controller.pharmacists.isEmpty &&
               controller.error == null)
             const Text('Chưa có dược sĩ được duyệt. Vui lòng quay lại sau.'),
-          for (final p in controller.pharmacists)
+          for (final p in controller.pharmacists) ...[
             Opacity(
               opacity: p.onDuty ? 1 : 0.45,
               child: ListTile(
@@ -202,6 +203,19 @@ class _DirectoryState extends State<S31ConsultationDirectory>
                     : null,
               ),
             ),
+            // DFOI-232: đặt lịch theo khung trực, kể cả khi dược sĩ đang ngoài ca.
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                key: ValueKey('book-${p.id}'),
+                onPressed: () => Navigator.of(context).pushNamed(
+                  's55',
+                  arguments: BookingPharmacist(p.id, p.name),
+                ),
+                child: const Text('Đặt lịch'),
+              ),
+            ),
+          ],
           const SectionLabel('CHỦ ĐỀ'),
           TextField(
             key: const ValueKey('consultation-topic'),
