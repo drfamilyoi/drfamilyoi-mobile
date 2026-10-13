@@ -294,6 +294,17 @@ begin
         return jsonb_build_object('code',4104,'httpStatus',409,'message','booking not joinable now',
           'data', jsonb_build_object('booking', dfoi_consultation.booking_dto(v_b, p_actor, v_now)));
       end if;
+      -- Điều kiện lúc đặt phải còn đúng lúc mở phiên: dược sĩ chưa bị tạm ngưng, bệnh nhân còn gói.
+      if not exists (select 1 from public.pharmacist_profiles p
+                       join public.users u on u.id = p.user_id
+                       join public.pharmacist_applications a on a.id = p.application_id and a.user_id = p.user_id
+                      where p.user_id = v_b.pharmacist_id and u.role = 'PHARMACIST' and u.deleted_at is null
+                        and a.status = 'APPROVED' and not p.suspended) then
+        return jsonb_build_object('code',4009,'httpStatus',403,'message','pharmacist unavailable');
+      end if;
+      if not public.consultation_covered(v_b.patient_id) then
+        return jsonb_build_object('code',4002,'httpStatus',403,'message','consultation not covered');
+      end if;
       -- Phiên đã nhận sẵn: không qua PENDING (sweep 15 phút của yêu cầu tức thì không chạm tới).
       insert into public.consultation_sessions (patient_id, pharmacist_id, topic, request_note, status, created_at, accepted_at)
       values (v_b.patient_id, v_b.pharmacist_id, v_b.topic, v_b.request_note, 'ACTIVE', v_now, v_now)
@@ -303,7 +314,7 @@ begin
     return jsonb_build_object('code',0,'httpStatus',200,'message','OK','data', jsonb_build_object(
       'sessionId', v_b.session_id, 'booking', dfoi_consultation.booking_dto(v_b, p_actor, v_now)));
 
-  else -- sweep: from the consultation-expiry job; returns who to tell.
+  else -- sweep: from the bookings-expiry job; returns who to tell.
     with changed as (
       update public.consultation_bookings set status = 'EXPIRED'
        where status = 'REQUESTED' and expires_at <= v_now
