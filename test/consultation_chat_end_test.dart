@@ -16,7 +16,7 @@ import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_runtime.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_chat_view.dart';
 
-import 'consultation_chat_test.dart' show ChatRepo, store, flush, dest;
+import 'consultation_chat_test.dart' show ChatRepo, store, flush, dest, msg;
 import 'consultation_test.dart' as f show patient, pharmacist, session, event, detail;
 
 void main() {
@@ -73,6 +73,62 @@ void main() {
       c.dispose();
     });
 
+    // Gửi lúc GET đang treo, rồi phiên đóng trước khi tới lượt: không POST, báo 4013 tại chỗ.
+    Future<void> closedBeforeTurn({required bool byMark}) async {
+      final r = ChatRepo();
+      final c = store(r);
+      c.setVisible(true);
+      await flush();
+      r.held = Completer();
+      final pending = c.refresh();
+      c.setDraft('muộn');
+      expect(await c.send(), isTrue);
+      if (byMark) c.markCompleted();
+      final held = r.held!;
+      r.held = null;
+      if (!byMark) r.value = f.detail(ConsultationStatus.completed);
+      held.complete(ConsultationMessagePage([], '0', false, '0', r.value));
+      await pending;
+      await flush();
+      expect(r.sends, isEmpty);
+      final item = c.items.single;
+      expect(item.delivery, ConsultationDelivery.failed);
+      expect(item.failure!.code, 4013);
+      expect(item.failure!.message, 'Cuộc tư vấn không còn nhận tin nhắn mới.');
+      // Không đụng quyền: thử lại vẫn là một lần gửi lại y nguyên, để máy chủ trả lời.
+      await c.retry(f.event);
+      expect(r.sends, [(f.session, f.event, 'muộn')]);
+      c.dispose();
+    }
+
+    test('a queued send is not POSTed once markCompleted closed the session', () => closedBeforeTurn(byMark: true));
+    test('a queued send is not POSTed once the GET reports COMPLETED', () => closedBeforeTurn(byMark: false));
+
+    test('a queued retry that the in-flight GET already reconciled as saved is not POSTed again', () async {
+      final r = ChatRepo()..failSend = true;
+      final c = store(r);
+      c.setVisible(true);
+      await flush();
+      c.setDraft('exact');
+      await c.send();
+      expect(c.items.single.delivery, ConsultationDelivery.failed);
+      r.failSend = false;
+      r.held = Completer();
+      final pending = c.refresh();
+      await c.retry(f.event);
+      // Máy chủ thật ra đã lưu tin: GET đang treo trả nó về.
+      final saved = msg(f.event, '1', content: 'exact', sender: f.patient);
+      r.history.add(saved);
+      final held = r.held!;
+      r.held = null;
+      held.complete(ConsultationMessagePage([saved], '1', false, '1', r.value));
+      await pending;
+      await flush();
+      expect(r.sends.length, 1);
+      expect(c.items.single.delivery, ConsultationDelivery.saved);
+      c.dispose();
+    });
+
     test('markCompleted locks the composer at once and a stale ACTIVE read does not reopen it', () async {
       final r = ChatRepo();
       final c = store(r);
@@ -88,6 +144,7 @@ void main() {
       await c.refresh(); // r.value vẫn ACTIVE: một GET cũ
       expect(c.canCompose, isFalse);
       expect(c.current!.session.status, ConsultationStatus.completed);
+      expect(c.current!.session.endedAt, at); // giờ kết thúc không mất theo GET cũ
       r.readFailure = const ConsultationFailure(0, 0); // lượt tải lỗi cũng vậy
       await c.refresh();
       expect(c.canCompose, isFalse);
@@ -115,14 +172,14 @@ void main() {
       rated = [];
     });
 
-    ConsultationApi api({int status = 200}) => ConsultationApi(
+    ConsultationApi api({int status = 200, Object? body}) => ConsultationApi(
           baseUrl: 'https://be.test',
           accessToken: () => 'tok',
           client: MockClient((r) async {
             expect(r.method, 'POST');
             expect(r.url.path, '/api/v1/consultations/${f.session}/end');
             ends++;
-            final body = status == 200
+            final reply = body ?? (status == 200
                 ? {
                     'id': f.session,
                     'status': 'COMPLETED',
@@ -133,8 +190,8 @@ void main() {
                     'pharmacistName': 'DS Test',
                     'endedAt': '2026-10-13T03:00:00Z',
                   }
-                : {'error': 'forbidden: not a participant'};
-            return http.Response.bytes(utf8.encode(jsonEncode(body)), status,
+                : {'error': 'forbidden: not a participant'});
+            return http.Response.bytes(utf8.encode(jsonEncode(reply)), status,
                 headers: {'content-type': 'application/json'});
           }),
         );
@@ -203,6 +260,21 @@ void main() {
       await tester.pumpAndSettle();
       expect(ends, 1);
       expect(find.text('Bạn không có quyền với phiên tư vấn này.'), findsOneWidget);
+      expect(input(tester).enabled, isTrue);
+      expect(rated, isEmpty);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('an unexpected end failure shows a generic message and re-enables "Kết thúc"', (tester) async {
+      await open(tester, ConsultationStatus.active, api(body: const <Object>[])); // thân lạ: TypeError
+      await tester.tap(find.byKey(const ValueKey('consultation-end')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Kết thúc')));
+      await tester.pumpAndSettle();
+      expect(ends, 1);
+      expect(find.text(endFailed), findsOneWidget);
+      expect(tester.widget<TextButton>(find.byKey(const ValueKey('consultation-end'))).onPressed, isNotNull);
       expect(input(tester).enabled, isTrue);
       expect(rated, isEmpty);
       await tester.pump(const Duration(seconds: 5));

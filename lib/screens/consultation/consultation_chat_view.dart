@@ -10,6 +10,8 @@ import '../../features/consultation/consultation_runtime.dart';
 import '../../prototype/design.dart';
 import '../../features/consultation/consultation_chat_widgets.dart';
 
+const endFailed = 'Chưa kết thúc được phiên tư vấn. Vui lòng thử lại.';
+
 class PatientConsultationChatView extends StatefulWidget {
   final ConsultationDestination destination;
   final ConsultationChatRepository? repository;
@@ -145,14 +147,20 @@ class _ChatState extends State<PatientConsultationChatView>
   Future<void> _end() async {
     if (_ending) return;
     setState(() => _ending = true);
-    final ended = await confirmEndConsultation(
-      context,
-      _api,
-      controller.sessionId,
-    );
-    if (!mounted) return;
-    setState(() => _ending = false);
-    if (ended == null || ended.status != 'COMPLETED') return;
+    ConsultSession? ended;
+    try {
+      ended = await confirmEndConsultation(
+        context,
+        _api,
+        controller.sessionId,
+      );
+    } catch (_) {
+      // Lỗi ngoài ConsultationException (thân trả về lạ…): báo chung, không coi là đã kết thúc.
+      if (mounted) snack(context, endFailed);
+    } finally {
+      if (mounted) setState(() => _ending = false);
+    }
+    if (!mounted || ended == null || ended.status != 'COMPLETED') return;
     controller.markCompleted(endedAt: ended.endedAt);
     unawaited(controller.refresh());
     _rate();
