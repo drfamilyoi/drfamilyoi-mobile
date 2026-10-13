@@ -52,16 +52,17 @@ class ConsultationWorkspaceRouteObserver extends NavigatorObserver {
 ConsultationWorkspaceRouteObserver? pharmacistWorkspaceRoutes;
 
 /// Mở p19 theo id phiên: lộ lại route sẵn có của phiên đó, không có thì đẩy mới.
-void openPharmacistWorkspace(
+/// Future xong khi route vừa đẩy đóng lại (lộ lại thì xong ngay), để p17 tải lại.
+Future<void> openPharmacistWorkspace(
   NavigatorState navigator,
   String sessionId, {
   ConsultationWorkspaceRouteObserver? routes,
-}) {
+}) async {
   final existing = routes?.find(sessionId);
   if (existing != null) {
     navigator.popUntil((route) => identical(route, existing));
   } else {
-    navigator.pushNamed(pharmacistWorkspaceRoute, arguments: sessionId);
+    await navigator.pushNamed(pharmacistWorkspaceRoute, arguments: sessionId);
   }
 }
 

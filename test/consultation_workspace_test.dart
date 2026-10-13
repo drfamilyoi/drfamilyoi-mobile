@@ -85,8 +85,11 @@ void main() {
   test('server pushes carry their session and are never taken for a dose alarm', () {
     final p = serverPushPayload({'type': consultEndedPush, 'sessionId': sessionId, 'role': 'PATIENT'});
     expect(p, '$consultEndedPush:$sessionId:PATIENT');
-    // CONSULT_MESSAGE cũ không còn: tin nhắn là CONSULTATION_MESSAGE của consultationRouter.
-    expect(isServerPushPayload('CONSULT_MESSAGE:$sessionId:PATIENT'), isFalse);
+    // CONSULT_MESSAGE của bản trước còn trên khay: vẫn là của máy chủ, không phải chuông thuốc.
+    // Bệnh nhân bấm vào thì không mở gì (không có điều hướng nào để chạy trong test).
+    expect(isServerPushPayload('$legacyConsultMessagePush:$sessionId:PATIENT'), isTrue);
+    expect(isServerPushPayload('$legacyConsultMessagePush:$sessionId:PHARMACIST'), isTrue);
+    expect(openServerPush('$legacyConsultMessagePush:$sessionId:PATIENT'), isTrue);
     expect(isServerPushPayload(p), isTrue);
     expect(isServerPushPayload(reportPush), isTrue);
     expect(isServerPushPayload(familyInvitePush), isTrue);

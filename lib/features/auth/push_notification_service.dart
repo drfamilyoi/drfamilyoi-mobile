@@ -54,6 +54,10 @@ const _paymentsChannel = AndroidNotificationChannel(
 const consultEndedPush = 'CONSULT_ENDED';
 const reportPush = 'REPORT_UPDATED';
 
+/// Payload `CONSULT_MESSAGE:<sessionId>:<role>` của bản app trước: máy chủ thôi gửi, nhưng thông
+/// báo cũ còn nằm trên khay. Bấm vào không bao giờ được rơi sang màn báo thức thuốc.
+const legacyConsultMessagePush = 'CONSULT_MESSAGE';
+
 /// Kênh của BE `ConsultationWorkspaceService.CHANNEL`.
 const _consultChannel = AndroidNotificationChannel(
   'consultations',
@@ -71,7 +75,8 @@ String serverPushPayload(Map<String, dynamic> data) {
 
 bool isServerPushPayload(String? payload) {
   final type = (payload ?? '').split(':').first;
-  return const {familyInvitePush, subscriptionPush, consultEndedPush, reportPush}.contains(type);
+  return const {familyInvitePush, subscriptionPush, consultEndedPush, reportPush, legacyConsultMessagePush}
+      .contains(type);
 }
 
 /// Bấm một thông báo của máy chủ. Trả về false khi payload không phải của máy chủ (chuông thuốc).
@@ -91,6 +96,9 @@ bool openServerPush(String? payload) {
       }
     case consultEndedPush when parts.length == 3:
       openConsultationEnded(parts[1], parts[2]);
+    case legacyConsultMessagePush:
+      // Dược sĩ: lộ lại / mở p19 của phiên đó. Bệnh nhân: thôi — chat mở từ yêu cầu tư vấn.
+      if (parts.length == 3 && parts[2] == 'PHARMACIST') openConsultationEnded(parts[1], parts[2]);
     default:
       return false;
   }

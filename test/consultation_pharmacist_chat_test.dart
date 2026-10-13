@@ -317,6 +317,15 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('no signed-in account: the expired-session message, not an endless spinner', (tester) async {
+      repo.accountId = null;
+      await open(tester, _dest());
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text(const ConsultationFailure(401, 0).message), findsOneWidget);
+      expect(repo.reads, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('a patient destination is refused and fetches nothing', (tester) async {
       await open(
           tester,

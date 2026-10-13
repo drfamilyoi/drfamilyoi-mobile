@@ -165,7 +165,7 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
 
   Future<void> _send() async {
     final chat = _chat;
-    // Đang bận (một lượt tải đang chạy) thì giữ nguyên chữ đã gõ, không xoá.
+    // Đang có lượt tải chạy thì controller xếp tin vào hàng, gửi ngay khi lượt đó xong.
     if (chat == null || !chat.canSend) return;
     chat.setDraft(_input.text);
     await chat.send();
@@ -175,8 +175,10 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
     final id = _id;
     if (id == null) return;
     final ended = await confirmEndConsultation(context, _api, id);
-    // Trạng thái COMPLETED lấy lại từ máy chủ qua chính controller chat: ô nhắn tự khoá.
-    if (ended != null) unawaited(_chat?.refresh());
+    if (ended == null || ended.status != 'COMPLETED') return;
+    // Máy chủ đã xác nhận: khoá ô nhắn ngay, rồi vẫn tải lại (lượt tải lỗi cũng không mở lại).
+    _chat?.markCompleted(endedAt: ended.endedAt);
+    unawaited(_chat?.refresh());
   }
 
   Widget _tab(String label, String to, {bool sides = false}) => Expanded(
@@ -910,7 +912,8 @@ class _ActiveConsultationsState extends State<ActiveConsultations> {
   }
 
   Future<void> _open(ConsultSession s) async {
-    await go(context, 'p19', s.id);
+    // p19 của phiên này đang mở (dưới màn khác) thì lộ lại, không đẩy bản thứ hai.
+    await openPharmacistWorkspace(Navigator.of(context), s.id, routes: pharmacistWorkspaceRoutes);
     if (mounted) _load();
   }
 
