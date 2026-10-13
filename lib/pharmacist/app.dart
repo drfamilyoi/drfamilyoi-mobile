@@ -37,8 +37,9 @@ final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
   'p09': (_) => const P09Credentials(),
   'p10': (_) => const P10Availability(),
   // C — Duty console & analytics (UC 55, 79)
-  'p11': (_) => const P11OnDuty(),
-  'p12': (_) => const P12OffDuty(),
+  // p12 (ngoài ca) là cùng màn với p11: trạng thái lấy từ on_duty, không từ route.
+  'p11': (_) => const P11DutyConsole(),
+  'p12': (_) => const P11DutyConsole(),
   'p13': (_) => const P13DutyToggle(),
   'p14': (_) => const P14Stats(),
   // D — Instant consultation intake (UC 64, 66)
@@ -54,7 +55,7 @@ final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
   'p22': (_) => const P22VideoCall(),
   'p23': (_) => const P23InCallDrugLookup(),
   // F — Notes & session end (UC 72, 73)
-  'p24': (_) => const P24SoapNote(),
+  'p24': (_) => const P24ConsultNote(),
   'p25': (_) => const P25PatientAdvice(),
   'p26': (_) => const P26SessionEnd(),
   // G — Reviews (UC 76)

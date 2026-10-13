@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
+import 'consult_room.dart' show ActiveConsultations;
 
 /// 15 · Yêu cầu tư vấn tức thì · 18 giây — accept or reject (UC 64).
 /// The countdown is real: it decrements once a second, pulses at 5s, and on
@@ -154,7 +155,7 @@ class _P15ConsultRequestState extends State<P15ConsultRequest> {
               children: [
                 _footStat('Hình thức', 'Gọi video'),
                 const SizedBox(width: 22),
-                _footStat('Tính công', '500 đ / phút', color: T.accent),
+                _footStat('Tính tiền', '30.000 đ / phiên', color: T.accent),
               ],
             ),
           ],
@@ -343,6 +344,7 @@ class P17CallQueue extends StatelessWidget {
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const ActiveConsultations(),
             Container(
               decoration: BoxDecoration(
                 border: Border.all(color: T.ink),
@@ -407,9 +409,9 @@ class P17CallQueue extends StatelessWidget {
             const SizedBox(height: 14),
             microLabel('Đã hoàn tất hôm nay'),
             const SizedBox(height: 8),
-            KV('Trần V. Bình · #2838', money('9 phút · 4.500 đ', color: T.n700),
+            KV('Trần V. Bình · #2838', money('9 phút · 30.000 đ', color: T.n700),
                 kColor: T.ink, pad: 11),
-            KV('Đỗ Minh An · #2836', money('14 phút · 7.000 đ', color: T.n700),
+            KV('Đỗ Minh An · #2836', money('14 phút · 30.000 đ', color: T.n700),
                 kColor: T.ink, pad: 11),
             KV('Vũ H. Nhung · #2834 · nhắn tin', money('0 đ', color: T.n600),
                 kColor: T.n600, pad: 11),
@@ -418,7 +420,7 @@ class P17CallQueue extends StatelessWidget {
           ],
         ),
         footer: footnote(
-            'Tin nhắn nằm chờ tới khi bạn trả lời và không phát sinh thu nhập. Chỉ thời gian kết nối thoại/video mới được tính công.'),
+            'Tin nhắn nằm chờ tới khi bạn trả lời và không phát sinh thu nhập. Chỉ phiên có cuộc gọi thoại/video từ 1 phút mới được tính tiền.'),
       );
 }
 

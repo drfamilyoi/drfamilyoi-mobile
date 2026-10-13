@@ -87,7 +87,7 @@ class _P37ForgotPasswordState extends State<P37ForgotPassword> {
               onChanged: (_) => setState(() {}),
               size: 17),
           const Panel(
-            'Mã có hiệu lực 10 phút. Đổi mật khẩu sẽ đăng xuất mọi thiết bị khác và huỷ phiên tư vấn đang mở.',
+            'Mã có hiệu lực 10 phút. Đổi mật khẩu sẽ đăng xuất mọi thiết bị khác. Ca tư vấn đang mở vẫn giữ nguyên.',
             icon: PhosphorIconsDuotone.clock,
             iconColor: T.primary,
           ),
@@ -628,7 +628,7 @@ class _P41TermsState extends State<P41Terms> {
               _Clause('Trách nhiệm chuyên môn',
                   'Bạn tư vấn trong phạm vi hành nghề dược. Ca cần chẩn đoán phải chuyển sang bác sĩ.'),
               _Clause('Thù lao & hợp đồng cộng tác',
-                  'Thù lao tính 500 đ cho mỗi phút gọi thoại/video kết nối trọn vẹn. Admin chuyển khoản thủ công vào ngày 05 hằng tháng cho tháng liền trước.'),
+                  'Thù lao tính 30.000 đ cho mỗi phiên tư vấn có cuộc gọi thoại/video kết nối từ 1 phút. Admin chuyển khoản thủ công trước ngày 05 hằng tháng cho tháng liền trước.'),
               _Clause('Giấy tờ hành nghề',
                   'CCHN, CCCD và ảnh mã QR nhận tiền lưu ở bucket riêng tư, chỉ Admin thẩm định xem được (BR-13).'),
             ],
@@ -985,7 +985,8 @@ class _P43ComplaintsState extends State<P43Complaints> {
   static Pill _status(String status) => switch (status) {
         'RESOLVED' => const Pill('Đã giải quyết'),
         'CLOSED' => const Pill.neutral('Đã đóng'),
-        _ => const Pill.alert('Đang xử lý'),
+        'IN_PROGRESS' => const Pill.alert('Đang xử lý'),
+        _ => const Pill.alert('Đang chờ'),
       };
 
   Widget _report(Complaint c) => Container(
@@ -999,10 +1000,10 @@ class _P43ComplaintsState extends State<P43Complaints> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(c.reference?.isNotEmpty == true ? c.reference! : c.topic,
+                  Text(c.topic,
                       style: serif(14.5, weight: FontWeight.w600)),
                   const SizedBox(height: 2),
-                  Text('${c.shortId} · ${_short(c.createdAt)}',
+                  Text('${c.reference?.isNotEmpty == true ? c.reference! : c.shortId} · ${_short(c.createdAt)}',
                       style: serif(11.5, color: T.n700)),
                 ],
               ),
@@ -1094,6 +1095,14 @@ class _P43ComplaintsState extends State<P43Complaints> {
                               height: 18,
                               child:
                                   CircularProgressIndicator(strokeWidth: 1.8))),
+                    );
+                  }
+                  if (snap.hasError) {
+                    final e = snap.error;
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 18),
+                      child: Text(e is PharmError ? e.message : 'Không tải được danh sách khiếu nại.',
+                          style: serif(13, color: T.red)),
                     );
                   }
                   if (items.isEmpty) {

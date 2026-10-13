@@ -290,7 +290,8 @@ class PScreen extends StatelessWidget {
     this.bg = T.ground,
   });
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    final screen = Scaffold(
         backgroundColor: bg,
         // `top` vẽ thanh trạng thái của chính nó (StatusBar) để nền tràn lên
         // dưới icon hệ thống; tab bar cũng vậy ở cạnh dưới.
@@ -314,6 +315,13 @@ class PScreen extends StatelessWidget {
           ),
         ),
       );
+    // Không có `top` thì cũng không có StatusBar: nền sáng tràn lên, icon phải
+    // tối, không thì giữ icon trắng của màn header đen trước đó.
+    return top != null
+        ? screen
+        : AnnotatedRegion<SystemUiOverlayStyle>(
+            value: SystemUiOverlayStyle.dark, child: screen);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -519,6 +527,17 @@ class KV extends StatelessWidget {
 }
 
 /// Money / value text, tabular.
+/// 1284000 → "1.284.000 đ". Số tiền luôn đến từ dữ liệu, app không tự đặt giá.
+String vnd(int amount) {
+  final s = amount.toString();
+  final b = StringBuffer();
+  for (var i = 0; i < s.length; i++) {
+    if (i > 0 && (s.length - i) % 3 == 0) b.write('.');
+    b.write(s[i]);
+  }
+  return '$b đ';
+}
+
 Widget money(String s, {Color color = T.ink, double size = 14, FontWeight w = FontWeight.w400}) =>
     Text(s, style: serif(size, weight: w, color: color, tabular: true));
 
@@ -1213,30 +1232,120 @@ class DutyBadge extends StatelessWidget {
   final VoidCallback? onTap;
   const DutyBadge(this.onDuty, {super.key, this.onTap});
   @override
-  Widget build(BuildContext context) => GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(10, 5, 5, 5),
-          decoration: BoxDecoration(
-            color: onDuty ? T.green : T.red,
-            borderRadius: BorderRadius.circular(13),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              microLabel(onDuty ? 'Trong ca' : 'Ngoài ca',
-                  color: T.onInk, size: 10, track: 0.1),
-              const SizedBox(width: 7),
-              Container(
-                width: 18,
-                height: 18,
-                decoration: BoxDecoration(
-                    color: onDuty ? T.greenDeep : T.redDeepest,
-                    shape: BoxShape.circle),
-              ),
-            ],
-          ),
+  Widget build(BuildContext context) {
+    final dot = Container(
+      width: 18,
+      height: 18,
+      decoration: BoxDecoration(
+          color: onDuty ? T.greenDeep : T.redDeepest, shape: BoxShape.circle),
+    );
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(10, 5, 5, 5),
+        decoration: BoxDecoration(
+          color: onDuty ? T.green : T.red,
+          borderRadius: BorderRadius.circular(13),
         ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            microLabel(onDuty ? 'Trong ca' : 'Ngoài ca',
+                color: T.onInk, size: 10, track: 0.1),
+            const SizedBox(width: 7),
+            dot,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Trạng thái trực trên header đen của trang chủ: chấm + chữ, **không bấm
+/// được**. Trang chủ chỉ có một điều khiển là nút ở chân màn; badge hình viên
+/// thuốc trông như công tắc nên không dùng ở đây. Trong ca thì chấm phát sóng.
+class DutyStatus extends StatelessWidget {
+  final bool onDuty;
+  const DutyStatus(this.onDuty, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final dot = Container(
+      width: 9,
+      height: 9,
+      decoration: BoxDecoration(
+          color: onDuty ? T.green : T.red, shape: BoxShape.circle),
+    );
+    return Semantics(
+      label: onDuty ? 'Đang trong ca' : 'Ngoài ca',
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (onDuty) _PulseRing(size: 9, color: T.green, child: dot) else dot,
+          const SizedBox(width: 8),
+          microLabel(onDuty ? 'Đang trong ca' : 'Ngoài ca',
+              color: T.onInk, size: 10, track: 0.19),
+        ],
+      ),
+    );
+  }
+}
+
+/// Vòng mờ dần khi nở ra quanh [child], lặp mãi. Máy bật "giảm chuyển động"
+/// thì đứng yên.
+class _PulseRing extends StatefulWidget {
+  final Widget child;
+  final double size;
+  final Color color;
+  const _PulseRing({required this.child, required this.size, required this.color});
+  @override
+  State<_PulseRing> createState() => _PulseRingState();
+}
+
+class _PulseRingState extends State<_PulseRing> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _c.stop();
+    } else if (!_c.isAnimating) {
+      _c.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          AnimatedBuilder(
+            animation: _c,
+            builder: (_, _) {
+              final t = Curves.easeOutCubic.transform(_c.value);
+              return Transform.scale(
+                scale: 1 + t * 1.6,
+                child: Container(
+                  width: widget.size,
+                  height: widget.size,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                        color: widget.color.withValues(alpha: 0.8 * (1 - t)), width: 1.5),
+                  ),
+                ),
+              );
+            },
+          ),
+          widget.child,
+        ],
       );
 }
 
@@ -1250,8 +1359,8 @@ Widget payoutPill(String status) => switch (status) {
 // ---------------------------------------------------------------------------
 // Navigation helpers.
 /// Trả về Future để màn gọi có thể `await` rồi tải lại dữ liệu khi quay về.
-Future<void> go(BuildContext context, String route) =>
-    Navigator.of(context).pushNamed(route);
+Future<void> go(BuildContext context, String route, [Object? args]) =>
+    Navigator.of(context).pushNamed(route, arguments: args);
 
 /// Như [go] nhưng thay màn hiện tại: back ở màn mới không lùi về màn cũ. Cho
 /// màn đã hết việc, như p38 sau khi mã đã dùng.

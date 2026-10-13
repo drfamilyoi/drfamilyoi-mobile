@@ -15,7 +15,8 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/constant/strings.dart';
-import '../../mode_switch.dart' show canOpenUserScreen, rootNavigatorKey;
+import '../../mode_switch.dart' show canOpenUserScreen, pharmacistNavigator, rootNavigatorKey;
+import '../consultation/consultation_api.dart' show consultPushes;
 import '../consultation/consultation_routing.dart';
 import '../consultation/consultation_runtime.dart';
 
@@ -34,6 +35,85 @@ const _familyChannel = AndroidNotificationChannel(
   description: 'Có người mời bạn vào nhóm gia đình',
   importance: Importance.high,
 );
+
+/// FCM `data.type` khi một gói vừa kích hoạt (BE `SubscriptionService.TYPE`, DFOI-51).
+const subscriptionPush = 'SUBSCRIPTION_ACTIVATED';
+
+/// Kênh của BE `SubscriptionService.CHANNEL`: thông báo thường, không reo như chuông thuốc.
+const _paymentsChannel = AndroidNotificationChannel(
+  'payments',
+  'Thanh toán',
+  description: 'Gói dịch vụ đã kích hoạt',
+  importance: Importance.high,
+);
+
+/// FCM `data.type` của phòng tư vấn và khiếu nại (BE `ConsultationWorkspaceService`,
+/// `ComplaintService`, DFOI-29/49/55). Tin nhắn và kết thúc mang `sessionId` và `role` (vai của
+/// người NHẬN: PATIENT | PHARMACIST).
+const consultMessagePush = 'CONSULT_MESSAGE';
+const consultEndedPush = 'CONSULT_ENDED';
+const reportPush = 'REPORT_UPDATED';
+
+/// Kênh của BE `ConsultationWorkspaceService.CHANNEL`.
+const _consultChannel = AndroidNotificationChannel(
+  'consultations',
+  'Tư vấn & khiếu nại',
+  description: 'Tin nhắn của dược sĩ, phiên kết thúc, phản hồi khiếu nại',
+  importance: Importance.high,
+);
+
+/// Payload của thông báo cục bộ cho một push của máy chủ: `type`, hoặc `type:sessionId:role`.
+String serverPushPayload(Map<String, dynamic> data) {
+  final type = '${data['type'] ?? ''}';
+  if (type == consultMessagePush || type == consultEndedPush) return '$type:${data['sessionId']}:${data['role']}';
+  return type;
+}
+
+bool isServerPushPayload(String? payload) {
+  final type = (payload ?? '').split(':').first;
+  return const {familyInvitePush, subscriptionPush, consultMessagePush, consultEndedPush, reportPush}.contains(type);
+}
+
+/// Bấm một thông báo của máy chủ. Trả về false khi payload không phải của máy chủ (chuông thuốc).
+bool openServerPush(String? payload) {
+  final parts = (payload ?? '').split(':');
+  switch (parts.first) {
+    case familyInvitePush:
+      openFamilyInvites();
+    case subscriptionPush:
+      openSubscription();
+    case reportPush:
+      final pn = pharmacistNavigator?.currentState;
+      if (pn != null) {
+        pn.pushNamed('p43');
+      } else if (canOpenUserScreen()) {
+        rootNavigatorKey.currentState?.pushNamed('s42');
+      }
+    case consultMessagePush || consultEndedPush when parts.length == 3:
+      openConsultation(parts[0], parts[1], parts[2]);
+    default:
+      return false;
+  }
+  return true;
+}
+
+/// Dược sĩ: p19 của phiên đó (chỉ khi đang ở chế độ dược sĩ). Bệnh nhân: phiên kết thúc mở S35 để đánh giá
+/// (tin nhắn chưa mở gì: S33 chưa thật).
+void openConsultation(String type, String sessionId, String role) {
+  if (role == 'PHARMACIST') {
+    pharmacistNavigator?.currentState?.pushNamed('p19', arguments: sessionId);
+    return;
+  }
+  if (!canOpenUserScreen()) return;
+  // S33 còn là prototype; Huy nối ChatPoller xong thì mở 's33' với sessionId
+  if (type == consultEndedPush) rootNavigatorKey.currentState?.pushNamed('s35', arguments: sessionId);
+}
+
+/// Bấm thông báo gói đã kích hoạt: mở S39 Gói dịch vụ.
+void openSubscription() {
+  if (!canOpenUserScreen()) return;
+  rootNavigatorKey.currentState?.pushNamed('s39');
+}
 
 /// Bấm thông báo lời mời: mở tab Gia đình (S11), nơi lời mời đang chờ. Chưa đăng nhập, đang ở
 /// cửa đăng nhập, chế độ dược sĩ hay một hộp thoại đang mở thì thôi ([canOpenUserScreen]) —
@@ -69,6 +149,8 @@ Future<void> initNotificationChannel() async {
   ]) {
     await android?.createNotificationChannel(channel);
   }
+  await android?.createNotificationChannel(_paymentsChannel);
+  await android?.createNotificationChannel(_consultChannel);
 
   try {
     await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
@@ -79,7 +161,12 @@ Future<void> initNotificationChannel() async {
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
       final consultation = ConsultationPush.isConsultation(message.data);
       if (consultation) consultationRouter.receive(message.data, open: false);
-      final invite = message.data['type'] == familyInvitePush;
+      final type = message.data['type'];
+      final invite = type == familyInvitePush;
+      final paid = type == subscriptionPush;
+      final consult = type == consultMessagePush || type == consultEndedPush || type == reportPush;
+      // Màn chat của phiên này đang mở thì tải lại ngay, không chờ lượt 5 giây.
+      if (type == consultMessagePush || type == consultEndedPush) consultPushes.add('${message.data['sessionId']}');
       final title = message.notification?.title ?? message.data['title'] ?? 'Nhắc uống thuốc';
       final body = message.notification?.body ?? message.data['body'] ?? '';
       _localNotifications.show(
@@ -91,6 +178,28 @@ Future<void> initNotificationChannel() async {
                 message.data['type'] == 'CONSULTATION_MESSAGE' ? 'consultation_messages' : 'consultation_requests',
                 message.data['type'] == 'CONSULTATION_MESSAGE' ? 'Tin nhắn tư vấn' : 'Yêu cầu tư vấn',
                 importance: Importance.high, priority: Priority.high, icon: '@mipmap/ic_launcher'))
+            : consult
+            ? const NotificationDetails(
+                android: AndroidNotificationDetails(
+                  'consultations',
+                  'Tư vấn & khiếu nại',
+                  channelDescription: 'Tin nhắn của dược sĩ, phiên kết thúc, phản hồi khiếu nại',
+                  importance: Importance.high,
+                  priority: Priority.high,
+                  icon: '@mipmap/ic_launcher',
+                ),
+              )
+            : paid
+            ? const NotificationDetails(
+                android: AndroidNotificationDetails(
+                  'payments',
+                  'Thanh toán',
+                  channelDescription: 'Gói dịch vụ đã kích hoạt',
+                  importance: Importance.high,
+                  priority: Priority.high,
+                  icon: '@mipmap/ic_launcher',
+                ),
+              )
             : invite
             ? const NotificationDetails(
                 android: AndroidNotificationDetails(
@@ -119,7 +228,11 @@ Future<void> initNotificationChannel() async {
                 ),
               ),
         // Không có payload này thì bấm vào là mở màn báo thức S25 (MedicationTasks._onNotificationTap).
-        payload: consultation ? consultationLocalPayload(message.data) : invite ? familyInvitePush : null,
+        payload: consultation
+            ? consultationLocalPayload(message.data)
+            : invite || paid || consult
+            ? serverPushPayload(message.data)
+            : null,
       );
     });
     // App đang chạy nền, người dùng bấm thông báo lời mời. App đã tắt hẳn thì mở như thường:
@@ -129,7 +242,7 @@ Future<void> initNotificationChannel() async {
         consultationRouter.receive(message.data, open: true);
         return;
       }
-      if (message.data['type'] == familyInvitePush) openFamilyInvites();
+      openServerPush(serverPushPayload(message.data));
     });
     final initial = await FirebaseMessaging.instance.getInitialMessage();
     if (initial != null && ConsultationPush.isConsultation(initial.data)) {

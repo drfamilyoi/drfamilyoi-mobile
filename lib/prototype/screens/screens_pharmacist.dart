@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
 import '../../screens/consultation/consultation_views.dart';
+export '../../features/consultation/rating_screen.dart' show S35;
 
 // S31 now uses the authenticated production directory/request flow.
 class S31 extends S31ConsultationDirectory {
@@ -230,60 +231,6 @@ class S34 extends StatelessWidget {
           ),
         ),
       ]),
-    );
-  }
-}
-
-// 35 · Kết thúc & đánh giá (UC-73 kết thúc, UC-75 đánh giá).
-class S35 extends StatelessWidget {
-  const S35({super.key});
-  @override
-  Widget build(BuildContext context) {
-    Widget row(String k, String v, {Color color = T.ink}) => Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
-          child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            Text(k, style: serif(13, color: T.n700)),
-            Text(v, style: serif(14, weight: FontWeight.w600, color: color)),
-          ]),
-        );
-    return Screen(
-      masthead: const Masthead(kicker: 'KẾT THÚC · UC-73/75', title: 'Kết thúc phiên tư vấn'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          row('Dược sĩ', 'DS. Hoàng Mai'),
-          row('Thời lượng', '11 phút 20 giây'),
-          row('Chi phí', 'Thuộc gói Gold Health', color: T.green),
-          row('Ghi chú hồ sơ', 'Đã lưu', color: T.green),
-          const SectionLabel('BẠN ĐÁNH GIÁ PHIÊN NÀY'),
-          Row(children: [
-            for (var i = 0; i < 5; i++)
-              Padding(padding: const EdgeInsets.only(right: 8), child: PhosphorIcon(i < 4 ? PhosphorIconsFill.star : PhosphorIconsDuotone.star, size: 33, color: i < 4 ? T.green : T.n400)),
-            const SizedBox(width: 8),
-            Text('4/5 · Hữu ích', style: serif(13, color: T.n700)),
-          ]),
-          const SectionLabel('ĐIỀU GÌ TỐT?'),
-          Wrap(spacing: 10, runSpacing: 10, children: [
-            Chip2('Giải thích rõ', selected: true),
-            Chip2('Trả lời nhanh', selected: true),
-            Chip2('Thân thiện'),
-            Chip2('Đúng chuyên môn'),
-          ]),
-          const SizedBox(height: 16),
-          Container(
-            height: 66,
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(border: Border.all(color: T.n400, width: 1), borderRadius: BorderRadius.circular(2)),
-            child: Text('Thêm nhận xét (không bắt buộc)…', style: serif(13.5, color: T.n500)),
-          ),
-          const SizedBox(height: 20),
-          PrimaryButton('Gửi đánh giá', onTap: () => goRoot(context, 's14')),
-          const SizedBox(height: 8),
-          Center(child: GestureDetector(onTap: () => go(context, 's42'), child: Text('Có vấn đề? Gửi khiếu nại', style: serif(12.5, color: T.red, decoration: TextDecoration.underline)))),
-        ],
-      ),
     );
   }
 }

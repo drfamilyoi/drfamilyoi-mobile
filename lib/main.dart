@@ -76,8 +76,8 @@ Future<void> main() async {
     if (data != null) consultationRouter.receive(data, open: true);
     return;
   }
-  // Lời mời gia đình không mở màn báo thức; splash vào S14 như thường, lời mời chờ ở S11.
-  if ((launchDetails?.didNotificationLaunchApp ?? false) && payload != familyInvitePush) {
+  // Thông báo của máy chủ (lời mời, gói, tư vấn, khiếu nại) không mở màn báo thức; splash vào S14 như thường.
+  if ((launchDetails?.didNotificationLaunchApp ?? false) && !isServerPushPayload(payload)) {
     var drugName = 'Thuốc đã đặt';
     if (payload.contains('__')) {
       final parts = payload.split('__');

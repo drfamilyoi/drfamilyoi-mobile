@@ -153,12 +153,18 @@ có thể mất ~30s.
 | `POST /ai/chat` | Trợ lý AI (S28, `lib/features/ai/`) — giữ key Gemini; agent tra `find_drugs` (025) và `find_foods` (032) trước khi trả lời. Hội thoại lưu ở Supabase (033, app ghi thẳng), BE vẫn stateless. Nhờ soạn lịch thì trả thêm `schedule` (DFOI-46): thẻ UC-41 ở S28 → S30 → S19 điền sẵn, người dùng tự lưu. S27 (DFOI-57) hỏi một câu cố định qua endpoint này |
 | `POST /ai/medication-check` | Trước khi S19 lưu một thuốc (`checkBeforeSaving`, có xung đột thì mở S23) và ở S24 (gửi `{}`: chỉ các thuốc đang dùng — **bỏ hẳn khoá `name`**, `"name": null` là 400). DFOI-42/60. Có `name` thì chỉ trả xung đột dính tới thuốc đó (lưu Vitamin C không hiện lại cặp Warfarin–Aspirin cũ); `{}` trả mọi xung đột. Không gọi AI — chạy được cả khi chưa có key Gemini. `unverified` = thuốc không tra được; `uncheckedProfile` = dị ứng/bệnh nền quá ngắn để đối chiếu ("Gan", "Sữa") — app nói rõ là chưa kiểm, không im lặng. Máy chủ bận thì vẫn cho lưu kèm toast "chưa kiểm tra được". Tương tác: câu trong chuyên luận **và** 39 cặp tuyển chọn của 044 (kiểm trên dữ liệu thật 05/10, chỉ chuyên luận thì bắt 8/25 cặp kinh điển) — cặp tuyển chọn có `source` (tờ HDSD) thay cho `evidence`, kèm câu "chưa được dược sĩ duyệt" tới khi duyệt. `foods` = lưu ý thực phẩm (Warfarin ↔ rau giàu vitamin K): không bao giờ chặn lưu, không tính vào `risk`; S23 liệt kê cùng xung đột, hoặc S19 lưu xong mở S23 chỉ để đọc (`SavedWithNotes`). "Không thấy" vẫn không phải "an toàn" |
 | `POST /family/invites/{id}/notify` | Ngay sau `invite_family_member_by_email` (`inviteByEmail`, không chờ, lỗi bỏ qua): push "Lời mời vào nhóm gia đình" tới người được mời, kênh Android `family_invites`, data `type=FAMILY_INVITE`. Bấm thông báo (app đang chạy hoặc chạy nền) mở S11; app đã tắt hẳn thì mở như thường. BE chỉ nhận lời mời chờ của chính người gọi, 10 phút một push mỗi lời mời; 202 cả khi không gửi được |
-| `POST /payments` | Mở một khoản thanh toán cho phiên tư vấn |
-| `ALL /payments/webhook/:gateway` | MoMo / VNPay gọi vào, không phải client |
-| `POST /withdrawals` | Dược sĩ rút tiền |
+| `POST /subscriptions/checkout` | S38 mua/gia hạn gói (DFOI-51): `{package: FAMILY\|GOLD, gateway: VNPAY\|MOMO\|PAYOS}` → `checkoutUrl` (mở bằng trình duyệt) và với PayOS thêm `qrCode` (VietQR). App **không gửi số tiền** |
+| `GET /payments/{id}` | Màn chờ của S38: hỏi lại tới khi `PAID`/`FAILED`/`CANCELLED`. Quá 10 giây còn chờ thì BE tự hỏi cổng — mất callback vẫn kích hoạt được. URL quay về app không phải bằng chứng thanh toán |
+| `ALL /payments/webhook/:gateway` | VNPay / MoMo / PayOS gọi vào, không phải client. `POST /payments` theo phiên và `POST /withdrawals` đã gỡ 09/10/2026 |
 | `POST /pharmacist/apply` | **Hỏng, cố ý** — còn ghi cột thời 007. App ghi thẳng Supabase |
 | `POST /pharmacist/applications/:id/review` | Admin duyệt |
 | `POST /jobs/reminders` | Cron gọi, không phải client |
+| `GET/POST /api/v1/consultations/{id}/messages` | Chat chữ của một phiên đã nhận (DFOI-48/29, migration 065). App tự đặt `id` tin (uuid): gửi lại cùng id không thành tin thứ hai, không push lần hai. `GET ?after=<ISO>` trả tin từ mốc đó (>=), kèm `session` và `role` của người gọi. Push `CONSULT_MESSAGE` kênh `consultations`. Màn đang mở tải lại mỗi 5 s (`ChatPoller`) |
+| `GET /api/v1/consultations/mine?status=ACTIVE\|COMPLETED` | Phiên của người gọi ở vai nào cũng được: p17 liệt kê ca đang dở (DFOI-29 AC5), S42 gắn phiên đã xong vào khiếu nại |
+| `POST /api/v1/consultations/{id}/end`, `POST …/rating` | Kết thúc (bên nào cũng được, bấm lại khi đã xong thì trả phiên như cũ, push `CONSULT_ENDED`) và đánh giá 1–5 sao (chỉ bệnh nhân, chỉ phiên COMPLETED, một lần; `users.rating_avg/rating_count` tính lại cùng giao dịch). DFOI-49 |
+| `GET/PUT /api/v1/consultations/{id}/note` | Ghi chú riêng của dược sĩ của phiên (DFOI-30), bệnh nhân không bao giờ đọc được; sửa được tới khi phiên COMPLETED |
+| `GET /api/v1/pharmacist/reviews?page&size` | Trang đánh giá của chính dược sĩ gọi (DFOI-31): trung bình, số lượt, phân bố sao, danh sách mới nhất trước; bệnh nhân hiện bằng tên gọi |
+| `POST/GET /api/v1/reports`, `PATCH /admin/reports/{id}` | Khiếu nại (DFOI-55): mã `KN000001`, tin nhắn đính kèm được chụp lại lúc gửi. Admin (DFOI-20) đổi trạng thái `OPEN/IN_PROGRESS/RESOLVED` + trả lời qua PATCH, người gửi nhận push `REPORT_UPDATED` |
 
 Gọi kèm access token của user: `Authorization: Bearer <access_token>`. Repo BE ở
 `github.com/drfamilyoi/drfamilyoi-backend` (nhánh `dev`), `CLAUDE.md` trong đó ghi
@@ -171,9 +177,14 @@ chi tiết.
 role chỉ đổi qua `review_pharmacist_application()` trên BE. Client chỉ được ghi
 6 cột: `full_name, phone, address, avatar_url, fcm_token, updated_at`.
 
-**2. Không tính tiền ở client.** Giá tư vấn là 30.000₫, do server quyết
-(`CONSULTATION_PRICE_VND`). Sàn giữ 30%, dược sĩ nhận 21.000₫, tính trong
-`settle_payment` (`migrations/009`). Client không gửi số tiền lên.
+**2. Không tính tiền ở client.** Từ Sprint 4 (09/10/2026) không còn phí theo
+phiên, ví hay rút tiền. Người dùng mua gói tháng: giá nằm ở bảng
+`subscription_packages` (060), BE mở thanh toán bằng `create_subscription_payment()`
+và chỉ kích hoạt gói qua `activate_subscription()` sau khi đã kiểm chữ ký callback
+hoặc hỏi lại cổng. Dược sĩ nhận `payout_rate_per_call()` (062, 30.000₫) cho mỗi
+phiên có cuộc gọi kết nối từ 60 giây (`payable_calls`, 061); thời lượng chỉ lấy
+từ sự kiện phía máy chủ. Client không gửi số tiền, không báo thời lượng gọi.
+`settle_payment` / `request_withdrawal` (006, 009) còn đó nhưng không ai gọi.
 
 **3. Không upload file ra ngoài thư mục của mình.** Cả ba bucket (`avatars`,
 `certificates`, `prescriptions`) khoá theo uuid của chủ sở hữu ở segment đầu:
@@ -198,7 +209,7 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 001–003 | Auth, đóng 2 policy hở, unique index |
 | 004 | Bịt lỗ `users.role`, mở policy cho `storage.objects` |
 | 005 | **Bản nháp, chưa chạy** — xem phần trên |
-| 006, 009 | Hàm tiền: `settle_payment`, `request_withdrawal`, hoa hồng 30% |
+| 006, 009 | Hàm tiền của mô hình cũ: `settle_payment`, `request_withdrawal`, hoa hồng 30%. **Không còn ai gọi** từ 09/10/2026 (060–062 thay); bảng `wallets` / `withdraw_requests` giữ nguyên |
 | 007 | `pharmacist_applications` + đường duy nhất đổi role |
 | 008 | `claim_due_reminders` cho job nhắc thuốc |
 | 010 | Ba bucket storage. `avatars` public, hai bucket kia private |
@@ -246,6 +257,11 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 057 | **Đã chạy 06/10/2026.** DFOI-58/DFOI-216: policy đọc mẹo đang hoạt động, quyền CRUD chỉ cho Admin, 30 nội dung khởi tạo và bucket public `daily-tip-images`. Ảnh đã được tải lên và gắn với mọi bài. |
 | 058 | **Đã chạy 08/10/2026.** `medication_logs.status` chỉ còn chữ hoa (`PENDING/TAKEN/MISSED/SKIPPED`, trigger nâng chữ hoa + check), lùi 7 tiếng `taken_at` của các dòng `'taken'` do app cũ ghi thiếu múi giờ, `get_member_adherence` so giờ hẹn theo giờ VN (trước đây coi là UTC, trễ tới 7 tiếng vẫn là đúng giờ). Hàm này trước đó chỉ có trên hosted. Cùng ngày, 300 dòng `TAKEN` của dữ liệu mẫu (tạo 07/10 lúc 02:44 và 02:55 UTC, giờ tròn giây) cũng được lùi 7 tiếng bằng tay — chúng ghi giờ VN như thể UTC. Viết seed mới thì ghi `taken_at` có múi giờ (`+07`) |
 | 059 | **Chưa chạy — chạy trước khi cài bản app có nó.** `medication_plans.stock_quantity` thành `numeric(10,2)` (nửa viên, ml), thêm `remind_before` và `alarm_enabled` (lựa chọn chuông của S19). Thuốc dài hạn là `end_date = 9999-12-31`, không đổi null-ability vì job 008 và hai RPC timeline lọc `between start_date and end_date`. Chưa chạy thì lưu thuốc ở S19 báo lỗi (cột không tồn tại) |
+| 060 | **Đã chạy 10/10/2026.** `060_subscriptions_payments` (DFOI-51/16): `subscription_packages` (3 gói, đọc công khai cho `authenticated`), `subscriptions` (own-row, không cột trạng thái — hiệu lực suy từ ngày), `payments` thêm `package`, `gateway`, `list_price_vnd`, `order_code` (identity) và `reference` = `'DFOI' \|\| order_code`. Bốn hàm chỉ `service_role`: `create_subscription_payment`, `activate_subscription` (callback lặp không gia hạn hai lần, sai tiền thì từ chối, gia hạn sớm cùng gói thì nối tiếp), `fail_payment`, `active_package` (cho DFOI-47). Hàng cũ của `payments` giữ nguyên — check trạng thái là `NOT VALID`. Kiểm: `scripts/payments/test060.mjs` |
+| 061 | **Đã chạy 10/10/2026.** `061_call_records` — hợp đồng với DFOI-56 (Thịnh): BE ghi `started_at` / `connected_at` / `ended_at` từ sự kiện máy chủ, trigger điền dược sĩ/bệnh nhân từ phiên, `connected_seconds` là cột sinh. View `payable_calls`: một dòng mỗi phiên có cuộc kết nối từ 60 giây — chỗ duy nhất định nghĩa cuộc được trả tiền. Chạy sau 060 |
+| 062 | **Đã chạy 10/10/2026.** `062_pharmacist_payouts` (DFOI-17/32/33): `payout_rate_per_call()` = 30.000₫, `pharmacist_payouts` (chốt ngày 1, hạn ngày 5, `amount_vnd`/`due_date` là cột sinh, dòng PAID bị trigger khoá), view `pharmacist_payout_status` (OVERDUE suy ra theo giờ VN) và `pharmacist_month_earnings`, hàm `compute_monthly_payouts` / `record_payout_paid` chỉ `service_role`. Lịch `pg_cron` ở cuối file (hai job `payouts-compute`, `payouts-overdue`) — đặt khi BE có `/jobs/payouts/*`. Chạy sau 061 |
+| 063, 064 | **Đã chạy 11/10/2026 (Huy).** Yêu cầu tư vấn và nhận/từ chối (DFOI-235/237): CHECK trạng thái, `accepted_at`, `ended_by`, `request_note`, thu hết quyền client trên `consultation_sessions` và `chat_messages`, RPC `consultation_request_api` chỉ `service_role`. File ở nhánh `codex/dfoi-23x` của Huy |
+| 065 | **Đã chạy 12/10/2026.** `065_consultation_workspace` (DFOI-29/30/31/49/55 + phần BE của DFOI-48): `chat_messages` chỉ tin chữ 1–4000 ký tự, `consultation_notes`, `consultation_sessions.rated_at`, `reports` đổi dạng (trạng thái `OPEN/IN_PROGRESS/RESOLVED`, `reference` = `KN` + số, `attachments` là ảnh chụp tin nhắn, thu quyền client). 14 hàm chỉ `service_role`, lỗi có tiền tố `invalid:`/`forbidden:`/`not found:`/`conflict:` để BE trả 400/403/404/409. Kiểm: `scripts/consultations/test065.mjs`. Từ khi chạy, client không đọc/ghi `reports` trực tiếp được nữa — p43 bản cũ (trước PR này) lỗi tới khi cài bản mới |
 
 Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
 cho chạy lại được, và ghi câu query kiểm tra ở cuối file.
