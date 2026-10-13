@@ -1,0 +1,259 @@
+// Explicit Spring API DTOs; independent of generated Supabase models.
+enum ConsultationStatus {
+  pending,
+  active,
+  rejected,
+  cancelled,
+  expired,
+  completed,
+}
+
+class ConsultationPharmacist {
+  final String id, name;
+  final List<String> specialties;
+  final double rating;
+  final int ratingCount;
+  final bool onDuty;
+  const ConsultationPharmacist({
+    required this.id,
+    required this.name,
+    required this.specialties,
+    required this.rating,
+    required this.ratingCount,
+    required this.onDuty,
+  });
+  factory ConsultationPharmacist.fromJson(Map<String, dynamic> j) =>
+      ConsultationPharmacist(
+        id: j['id'] as String,
+        name: j['name'] as String,
+        specialties: List<String>.from(j['specialties'] as List),
+        rating: (j['rating'] as num).toDouble(),
+        ratingCount: j['ratingCount'] as int,
+        onDuty: j['onDuty'] as bool,
+      );
+}
+
+class ConsultationSession {
+  final String id, patientId, pharmacistId, patientName, pharmacistName, topic;
+  final String? requestNote, endedBy, cancelledBy;
+  final ConsultationStatus status;
+  final DateTime createdAt, expiresAt;
+  final DateTime? acceptedAt, endedAt;
+  const ConsultationSession({
+    required this.id,
+    required this.patientId,
+    required this.pharmacistId,
+    required this.patientName,
+    required this.pharmacistName,
+    required this.topic,
+    this.requestNote,
+    required this.status,
+    required this.createdAt,
+    required this.expiresAt,
+    this.acceptedAt,
+    this.endedAt,
+    this.endedBy,
+    this.cancelledBy,
+  });
+  factory ConsultationSession.fromJson(Map<String, dynamic> j) =>
+      ConsultationSession(
+        id: j['id'] as String,
+        patientId: j['patientId'] as String,
+        pharmacistId: j['pharmacistId'] as String,
+        patientName: j['patientName'] as String,
+        pharmacistName: j['pharmacistName'] as String,
+        topic: j['topic'] as String,
+        requestNote: j['requestNote'] as String?,
+        status: ConsultationStatus.values.byName(
+          (j['status'] as String).toLowerCase(),
+        ),
+        createdAt: DateTime.parse(j['createdAt'] as String),
+        expiresAt: DateTime.parse(j['expiresAt'] as String),
+        acceptedAt: j['acceptedAt'] == null
+            ? null
+            : DateTime.parse(j['acceptedAt'] as String),
+        endedAt: j['endedAt'] == null
+            ? null
+            : DateTime.parse(j['endedAt'] as String),
+        endedBy: j['endedBy'] as String?,
+        cancelledBy: j['cancelledBy'] as String?,
+      );
+}
+
+class ConsultationDetail {
+  final ConsultationSession session;
+  final DateTime serverNow;
+  const ConsultationDetail(this.session, this.serverNow);
+  factory ConsultationDetail.fromJson(Map<String, dynamic> j) =>
+      ConsultationDetail(
+        ConsultationSession.fromJson(j['session'] as Map<String, dynamic>),
+        DateTime.parse(j['serverNow'] as String),
+      );
+}
+
+class ConsultationPage<T> {
+  final List<T> items;
+  final String? nextAfterId;
+  final DateTime serverNow;
+  const ConsultationPage(this.items, this.nextAfterId, this.serverNow);
+}
+
+class ConsultationFailure implements Exception {
+  final int status, code;
+  final bool uncertain;
+  const ConsultationFailure(this.status, this.code, {this.uncertain = false});
+  String get message => switch ((status, code)) {
+    (401, _) => 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+    (_, 4001) =>
+      'Kiểm tra chủ đề (tối đa 200 ký tự) và ghi chú (tối đa 2000 ký tự).',
+    (_, 4002) =>
+      'Bạn chưa có quyền tư vấn từ gói Gold Health hoặc nhóm gia đình.',
+    (_, 4003) => 'Chưa kiểm tra được quyền tư vấn. Vui lòng thử lại sau.',
+    (_, 4004) =>
+      'Dược sĩ vừa ngừng trực hoặc không còn khả dụng. Hãy chọn lại.',
+    (_, 4005) => 'Không tìm thấy yêu cầu tư vấn của bạn.',
+    (_, 4006) => 'Yêu cầu đã được xử lý. Đang cập nhật trạng thái.',
+    (_, 4009) =>
+      'Chỉ dược sĩ đã được duyệt và không bị tạm ngưng mới có quyền xử lý yêu cầu.',
+    (_, 4010) => 'Yêu cầu không còn khả dụng. Đang cập nhật danh sách.',
+    (_, 4011) =>
+      'Bạn cần đang trong ca trực để chấp nhận yêu cầu. Vẫn có thể xem hoặc từ chối.',
+    (_, 4012) => 'Không có quyền đọc cuộc tư vấn này.',
+    (_, 4013) => 'Cuộc tư vấn không còn nhận tin nhắn mới.',
+    (_, 4014) => 'Mã tin nhắn đã được sử dụng. Không thể gửi lại tin này.',
+    (403, _) => 'Tài khoản không có quyền thực hiện thao tác này.',
+    _ when uncertain =>
+      'Chưa xác nhận được kết quả gửi. Kiểm tra yêu cầu của bạn trước khi gửi lại.',
+    _ => 'Không tải được dữ liệu tư vấn. Kiểm tra kết nối và thử lại.',
+  };
+}
+
+/// Preserve the server timestamp verbatim when sending the paired keyset cursor.
+class ConsultationPendingCursor {
+  final String createdAt, id;
+  const ConsultationPendingCursor(this.createdAt, this.id);
+  factory ConsultationPendingCursor.fromJson(Map<String, dynamic> j) =>
+      ConsultationPendingCursor(j['createdAt'] as String, j['id'] as String);
+}
+
+class ConsultationPendingRequest {
+  final String id, patientId, patientName, topic;
+  final String? requestNote;
+  final DateTime createdAt, expiresAt;
+  final int waitingSeconds;
+  const ConsultationPendingRequest({
+    required this.id,
+    required this.patientId,
+    required this.patientName,
+    required this.topic,
+    this.requestNote,
+    required this.createdAt,
+    required this.expiresAt,
+    required this.waitingSeconds,
+  });
+  factory ConsultationPendingRequest.fromJson(Map<String, dynamic> j) =>
+      ConsultationPendingRequest(
+        id: j['id'] as String,
+        patientId: j['patientId'] as String,
+        patientName: j['patientName'] as String,
+        topic: j['topic'] as String,
+        requestNote: j['requestNote'] as String?,
+        createdAt: DateTime.parse(j['createdAt'] as String),
+        expiresAt: DateTime.parse(j['expiresAt'] as String),
+        waitingSeconds: j['waitingSeconds'] as int,
+      );
+}
+
+class ConsultationPendingPage {
+  final List<ConsultationPendingRequest> items;
+  final ConsultationPendingCursor? nextCursor;
+  final DateTime serverNow;
+  const ConsultationPendingPage(this.items, this.nextCursor, this.serverNow);
+  factory ConsultationPendingPage.fromJson(Map<String, dynamic> j) =>
+      ConsultationPendingPage(
+        (j['items'] as List)
+            .map(
+              (e) => ConsultationPendingRequest.fromJson(
+                e as Map<String, dynamic>,
+              ),
+            )
+            .toList(),
+        j['nextCursor'] == null
+            ? null
+            : ConsultationPendingCursor.fromJson(
+                j['nextCursor'] as Map<String, dynamic>,
+              ),
+        DateTime.parse(j['serverNow'] as String),
+      );
+}
+
+/// Decimal strings deliberately retain the published bigint cursor precision.
+String consultationSequence(dynamic value) {
+  if (value is! String ||
+      !RegExp(r'^(0|[1-9][0-9]*)$').hasMatch(value) ||
+      BigInt.parse(value) > BigInt.parse('9223372036854775807')) {
+    throw const ConsultationFailure(502, 4008);
+  }
+  return value;
+}
+
+class ConsultationMessage {
+  final String id, sessionId, senderId, messageType, content, sequence;
+  final DateTime createdAt;
+  const ConsultationMessage({
+    required this.id,
+    required this.sessionId,
+    required this.senderId,
+    required this.messageType,
+    required this.content,
+    required this.sequence,
+    required this.createdAt,
+  });
+  factory ConsultationMessage.fromJson(Map<String, dynamic> j) =>
+      ConsultationMessage(
+        id: j['id'] as String,
+        sessionId: j['sessionId'] as String,
+        senderId: j['senderId'] as String,
+        messageType: j['messageType'] as String,
+        content: j['content'] as String,
+        sequence: consultationSequence(j['sequence']),
+        createdAt: DateTime.parse(j['createdAt'] as String),
+      );
+}
+
+class ConsultationMessagePage {
+  final List<ConsultationMessage> items;
+  final String nextAfter, highWater;
+  final bool hasMore;
+  final ConsultationDetail detail;
+  const ConsultationMessagePage(
+    this.items,
+    this.nextAfter,
+    this.hasMore,
+    this.highWater,
+    this.detail,
+  );
+  factory ConsultationMessagePage.fromJson(Map<String, dynamic> j) =>
+      ConsultationMessagePage(
+        (j['items'] as List)
+            .map((e) => ConsultationMessage.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        consultationSequence(j['nextAfter']),
+        j['hasMore'] as bool,
+        consultationSequence(j['highWater']),
+        ConsultationDetail.fromJson(j),
+      );
+}
+
+class ConsultationSendResult {
+  final ConsultationMessage message;
+  final bool duplicate;
+  final ConsultationDetail detail;
+  const ConsultationSendResult(this.message, this.duplicate, this.detail);
+  factory ConsultationSendResult.fromJson(Map<String, dynamic> j) =>
+      ConsultationSendResult(
+        ConsultationMessage.fromJson(j['message'] as Map<String, dynamic>),
+        j['duplicate'] as bool,
+        ConsultationDetail.fromJson(j),
+      );
+}

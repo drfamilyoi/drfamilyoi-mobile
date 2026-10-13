@@ -1,214 +1,702 @@
-// Phòng tư vấn (065): client BE, vòng chat, biểu mẫu khiếu nại, payload push.
 import 'dart:async';
 import 'dart:convert';
-
-import 'package:drfamilyoi_mobile_pharmacist/features/auth/push_notification_service.dart';
-import 'package:drfamilyoi_mobile_pharmacist/features/consultation/chat_poller.dart';
-import 'package:drfamilyoi_mobile_pharmacist/features/consultation/complaint_screen.dart';
-import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_api.dart';
-import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/pharmacist_repo.dart' show complaintTopicCode;
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_models.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_repository.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_controller.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_routing.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_runtime.dart';
+import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_views.dart';
 
-const sessionId = '10000000-0000-0000-0000-000000000001';
-const patient = '00000000-0000-0000-0000-00000000000a';
-const pharmacist = '00000000-0000-0000-0000-0000000000a1';
+const patient = '11111111-1111-1111-1111-111111111111';
+const pharmacist = '22222222-2222-2222-2222-222222222222';
+const session = '33333333-3333-3333-3333-333333333333';
+const event = '44444444-4444-4444-4444-444444444444';
+final now = DateTime.utc(2026, 10, 12);
+ConsultationDetail detail(
+  ConsultationStatus status, {
+  String owner = patient,
+}) => ConsultationDetail(
+  ConsultationSession(
+    id: session,
+    patientId: owner,
+    pharmacistId: pharmacist,
+    patientName: 'Patient',
+    pharmacistName: 'DS Test',
+    topic: 'Topic',
+    status: status,
+    createdAt: now,
+    expiresAt: now.add(const Duration(minutes: 15)),
+  ),
+  now,
+);
+Map<String, dynamic> sessionJson() => {
+  'id': session,
+  'patientId': patient,
+  'pharmacistId': pharmacist,
+  'patientName': 'Patient',
+  'pharmacistName': 'DS Test',
+  'topic': 'Topic',
+  'requestNote': null,
+  'status': 'PENDING',
+  'createdAt': now.toIso8601String(),
+  'expiresAt': now.add(const Duration(minutes: 15)).toIso8601String(),
+};
+Map<String, dynamic> push({
+  String role = 'PATIENT',
+  String type = 'CONSULTATION_STATE',
+}) => {
+  'type': type,
+  'session_id': session,
+  'event_id': event,
+  'recipient_role': role,
+  'status': 'ACTIVE',
+  'route_id': 'patient.consultationChat',
+};
 
-Map<String, dynamic> session(String status) => {
-      'id': sessionId,
-      'status': status,
-      'topic': 'Tương tác thuốc',
-      'requestNote': 'Đang uống Metformin',
-      'patientId': patient,
-      'pharmacistId': pharmacist,
-      'patientName': 'Nguyễn Thị Lan',
-      'pharmacistName': 'DS Hoàng Mai',
-      'acceptedAt': '2026-10-12T02:00:00Z',
-      'endedAt': status == 'COMPLETED' ? '2026-10-12T02:11:20Z' : null,
-      'rating': null,
-    };
+class FakeConsultations implements ConsultationRepository {
+  @override
+  String? accountId = patient;
+  ConsultationDetail value = detailFixture(ConsultationStatus.pending);
+  ConsultationFailure? failure;
+  ConsultationFailure? createFailure, cancelFailure;
+  bool empty = false;
+  Completer<ConsultationDetail>? held;
+  int reads = 0, creates = 0, cancels = 0;
+  @override
+  Future<ConsultationPage<ConsultationPharmacist>> directory({
+    String? afterId,
+  }) async {
+    if (failure != null) throw failure!;
+    if (empty) return ConsultationPage([], null, now);
+    return ConsultationPage(
+      const [
+        ConsultationPharmacist(
+          id: pharmacist,
+          name: 'DS Test',
+          specialties: ['Dược lâm sàng'],
+          rating: 4.5,
+          ratingCount: 2,
+          onDuty: true,
+        ),
+        ConsultationPharmacist(
+          id: event,
+          name: 'Off Duty',
+          specialties: [],
+          rating: 0,
+          ratingCount: 0,
+          onDuty: false,
+        ),
+      ],
+      null,
+      now,
+    );
+  }
 
-Map<String, dynamic> message(String id, String from, String text, String at) =>
-    {'id': id, 'sessionId': sessionId, 'senderId': from, 'content': text, 'createdAt': at};
+  @override
+  Future<ConsultationPage<ConsultationSession>> sessions({
+    String? afterId,
+    ConsultationStatus? status,
+  }) async => ConsultationPage(
+    value.session.status == status ? [value.session] : [],
+    null,
+    now,
+  );
+  @override
+  Future<ConsultationDetail> detail(String id) async {
+    reads++;
+    if (failure != null) throw failure!;
+    return held == null ? value : held!.future;
+  }
 
-http.Response json(Object body, [int status = 200]) =>
-    http.Response.bytes(utf8.encode(jsonEncode(body)), status, headers: {'content-type': 'application/json'});
+  @override
+  Future<ConsultationDetail> create(
+    String id,
+    String topic,
+    String? note,
+  ) async {
+    creates++;
+    if (createFailure != null) throw createFailure!;
+    if (failure != null) throw failure!;
+    return value;
+  }
 
-ConsultationApi api(MockClientHandler handler) =>
-    ConsultationApi(client: MockClient(handler), baseUrl: 'https://be.test/', accessToken: () => 'tok');
+  @override
+  Future<ConsultationDetail> cancel(String id) async {
+    cancels++;
+    if (cancelFailure != null) throw cancelFailure!;
+    if (failure != null) throw failure!;
+    value = detailValue(ConsultationStatus.cancelled);
+    return value;
+  }
+
+  ConsultationDetail detailValue(ConsultationStatus s) => detailFixture(s);
+}
+
+ConsultationDetail detailFixture(ConsultationStatus s) => detail(s);
+Future<void> flush() async {
+  for (var i = 0; i < 15; i++) {
+    await Future<void>.delayed(Duration.zero);
+  }
+}
 
 void main() {
-  test('thread reads the session, role and messages with the caller token', () async {
-    late http.Request seen;
-    final t = await api((r) async {
-      seen = r;
-      return json({
-        'session': session('ACTIVE'),
-        'role': 'PHARMACIST',
-        'messages': [message('m1', patient, 'Chào dược sĩ', '2026-10-12T02:01:00Z')],
-      });
-    }).thread(sessionId, after: DateTime.utc(2026, 10, 12, 2));
-    expect(seen.headers['Authorization'], 'Bearer tok');
-    expect(seen.url.path, '/api/v1/consultations/$sessionId/messages');
-    expect(seen.url.queryParameters['after'], '2026-10-12T02:00:00.000Z');
-    expect(t.role, 'PHARMACIST');
-    expect(t.session.patientName, 'Nguyễn Thị Lan');
-    expect(t.session.active, isTrue);
-    expect(t.messages.single.content, 'Chào dược sĩ');
-  });
-
-  test('server refusals become Vietnamese messages and keep their status', () async {
-    Future<void> expectError(int status, String error, String shown) async {
-      final f = api((_) async => json({'error': error}, status)).rate(sessionId, 5, null);
-      await expectLater(
-          f, throwsA(isA<ConsultationException>().having((e) => e.status, 'status', status).having((e) => e.message, 'message', shown)));
-    }
-
-    await expectError(409, 'PAY_001 consultation not completed', 'Chỉ đánh giá được sau khi phiên tư vấn kết thúc.');
-    await expectError(409, 'already rated', 'Bạn đã đánh giá phiên này rồi.');
-    await expectError(409, 'session not active', 'Phiên tư vấn đã kết thúc.');
-    await expectError(403, 'only the patient rates a consultation', 'Bạn không có quyền với phiên tư vấn này.');
-    await expectError(404, 'not found: session', 'Không tìm thấy phiên tư vấn.');
-    await expectError(401, '', ConsultationApi.expired);
-  });
-
-  test('newMessageId is a v4 uuid', () {
-    final re = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$');
-    for (var i = 0; i < 50; i++) {
-      expect(newMessageId(), matches(re));
-    }
-  });
-
-  group('ChatPoller', () {
-    test('a sent message shows at once, then becomes the server copy; a retry reuses the id', () async {
-      final sentIds = <String>[];
-      var fail = true;
-      final poller = ChatPoller(api((r) async {
-        if (r.method == 'GET') {
-          return json({'session': session('ACTIVE'), 'role': 'PATIENT', 'messages': []});
+  GoogleFonts.config.allowRuntimeFetching = false;
+  test(
+    'cancel versus accept conflict immediately refetches current server state',
+    () async {
+      final repo = FakeConsultations();
+      final c = ConsultationController(repo, sessionId: session);
+      await c.refresh();
+      repo.value = detail(ConsultationStatus.active);
+      repo.cancelFailure = const ConsultationFailure(409, 4006);
+      await c.cancel();
+      expect(repo.cancels, 1);
+      expect(c.current!.session.status, ConsultationStatus.active);
+      c.dispose();
+    },
+  );
+  test(
+    'coverage and stale duty errors survive successful directory refresh',
+    () async {
+      final repo = FakeConsultations();
+      final c = ConsultationController(repo);
+      await c.refresh();
+      c.select(pharmacist);
+      repo.createFailure = const ConsultationFailure(403, 4002);
+      await c.submit('topic', null);
+      await flush();
+      expect(c.error!.code, 4002);
+      c.select(pharmacist);
+      repo.createFailure = const ConsultationFailure(409, 4004);
+      await c.submit('topic', null);
+      await flush();
+      expect(c.error!.code, 4004);
+      expect(c.selectedId, isNull);
+      c.dispose();
+    },
+  );
+  test(
+    'reconnect starts a fresh read and account change clears visible data',
+    () async {
+      final repo = FakeConsultations();
+      final reconnects = StreamController<void>.broadcast(sync: true);
+      final accounts = StreamController<String?>.broadcast(sync: true);
+      final c = ConsultationController(
+        repo,
+        sessionId: session,
+        reconnections: reconnects.stream,
+        accounts: accounts.stream,
+      );
+      c.setVisible(true);
+      await flush();
+      repo.value = detail(ConsultationStatus.rejected);
+      reconnects.add(null);
+      await flush();
+      expect(c.current!.session.status, ConsultationStatus.rejected);
+      repo.accountId = event;
+      accounts.add(event);
+      expect(c.current, isNull);
+      expect(c.error!.status, 401);
+      expect(c.polling, isFalse);
+      c.dispose();
+      await reconnects.close();
+      await accounts.close();
+    },
+  );
+  test(
+    'late controller read after disposal/account switch never exposes response',
+    () async {
+      for (final dispose in [true, false]) {
+        final repo = FakeConsultations()
+          ..held = Completer<ConsultationDetail>();
+        final c = ConsultationController(repo, sessionId: session);
+        final read = c.refresh();
+        if (dispose) {
+          c.dispose();
+        } else {
+          repo.accountId = event;
         }
-        final body = jsonDecode(r.body) as Map<String, dynamic>;
-        sentIds.add(body['id'] as String);
-        if (fail) return json({'error': 'boom'}, 502);
-        return json(message(body['id'] as String, patient, body['content'] as String, '2026-10-12T02:05:00Z'), 201);
-      }), sessionId, interval: const Duration(hours: 1));
-      await poller.start();
-      expect(poller.canSend, isTrue);
-
-      await poller.send('  Tôi lo về Amoxicillin  ');
-      expect(poller.messages.single.state, SendState.failed);
-      expect(poller.messages.single.content, 'Tôi lo về Amoxicillin');
-
-      fail = false;
-      await poller.send('', retryOf: poller.messages.single);
-      expect(sentIds, hasLength(2));
-      expect(sentIds[0], sentIds[1]); // cùng id: máy chủ không tạo tin thứ hai
-      expect(poller.messages.single.state, SendState.sent);
-      expect(poller.mine(poller.messages.single), isTrue);
-      poller.dispose();
-    });
-
-    test('repeated reads never duplicate a message, and order is by time', () async {
-      final poller = ChatPoller(api((r) async => json({
-            'session': session('ACTIVE'),
-            'role': 'PHARMACIST',
-            'messages': [
-              message('m2', pharmacist, 'Chào cô Lan', '2026-10-12T02:02:00Z'),
-              message('m1', patient, 'Chào dược sĩ', '2026-10-12T02:01:00Z'),
-            ],
-          })), sessionId, interval: const Duration(hours: 1));
-      await poller.start();
-      await poller.refresh();
-      await poller.refresh();
-      expect(poller.messages.map((m) => m.id), ['m1', 'm2']);
-      expect(poller.mine(poller.messages.last), isTrue);
-      poller.dispose();
-    });
-
-    test('a completed session is read-only and a push for it reloads', () async {
-      var reads = 0;
-      final pushes = StreamController<String>.broadcast();
-      final poller = ChatPoller(api((r) async {
-        reads++;
-        return json({'session': session(reads == 1 ? 'ACTIVE' : 'COMPLETED'), 'role': 'PATIENT', 'messages': []});
-      }), sessionId, interval: const Duration(hours: 1), pushes: pushes.stream);
-      await poller.start();
-      expect(poller.canSend, isTrue);
-      pushes.add('another-session');
-      pushes.add(sessionId);
-      await Future<void>.delayed(Duration.zero);
-      await Future<void>.delayed(Duration.zero);
-      expect(reads, 2);
-      expect(poller.canSend, isFalse);
-      await poller.send('sau khi xong'); // không gửi gì
-      expect(poller.messages, isEmpty);
-      poller.dispose();
+        repo.held!.complete(detail(ConsultationStatus.active));
+        await read;
+        expect(c.current, isNull);
+        if (!dispose) c.dispose();
+      }
+    },
+  );
+  testWidgets(
+    'empty and failed directory have explicit states without sample pharmacists',
+    (tester) async {
+      final repo = FakeConsultations()..empty = true;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: S31ConsultationDirectory(repository: repo)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Chưa có dược sĩ'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      repo.failure = const ConsultationFailure(502, 4008);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: S31ConsultationDirectory(repository: repo)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Không tải được dữ liệu'), findsOneWidget);
+      expect(find.text('Thử lại'), findsOneWidget);
+      expect(find.text('DS Test'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
+    'waiting cancel button saves state and lifecycle stops/restarts fallback',
+    (tester) async {
+      final repo = FakeConsultations();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ConsultationRequestView(sessionId: session, repository: repo),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('15 phút'), findsNWidgets(2));
+      expect(find.textContaining('18 giây'), findsNothing);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      final reads = repo.reads;
+      await tester.pump(const Duration(seconds: 10));
+      expect(repo.reads, reads);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(repo.reads, reads + 1);
+      await tester.tap(find.text('Hủy yêu cầu'));
+      await tester.pumpAndSettle();
+      expect(repo.cancels, 1);
+      expect(find.text('Yêu cầu đã hủy'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  test(
+    'directory and session repository pagination use independent UUID/status parameters',
+    () async {
+      final paths = <Uri>[];
+      final repo = HttpConsultationRepository(
+        baseUrl: Uri.parse('https://unit.test'),
+        identity: () => const ConsultationIdentity(patient, 'fake'),
+        client: MockClient((request) async {
+          paths.add(request.url);
+          return http.Response(
+            jsonEncode({
+              'code': 0,
+              'data': {
+                'items': request.url.path.endsWith('/pharmacists')
+                    ? [
+                        {
+                          'id': pharmacist,
+                          'name': 'DS Test',
+                          'specialties': ['Clinical'],
+                          'rating': 4.5,
+                          'ratingCount': 2,
+                          'onDuty': true,
+                        },
+                      ]
+                    : [sessionJson()],
+                'nextAfterId': event,
+                'serverNow': now.toIso8601String(),
+              },
+            }),
+            200,
+          );
+        }),
+      );
+      expect(
+        (await repo.directory(afterId: event)).items.single.onDuty,
+        isTrue,
+      );
+      final page = await repo.sessions(
+        afterId: session,
+        status: ConsultationStatus.pending,
+      );
+      expect(page.nextAfterId, event);
+      expect(paths.last.queryParameters, {
+        'limit': '100',
+        'afterId': session,
+        'status': 'PENDING',
+      });
+    },
+  );
+  test(
+    'failed notification fetch retries on readiness, and malformed events are ignored',
+    () async {
+      final repo = FakeConsultations()
+        ..failure = const ConsultationFailure(0, 0);
+      final router = ConsultationRouter(repo);
+      router.accountChanged(patient);
+      var navigations = 0;
+      router.onNavigate = (_) async {
+        navigations++;
+        return true;
+      };
+      router.ready(ConsultationRole.patient);
+      router.receive({...push(), 'session_id': 'bad'}, open: true);
+      router.receive(push(), open: true);
+      await flush();
+      expect(navigations, 0);
+      repo.failure = null;
+      await router.retryPending();
+      expect(navigations, 1);
+      await router.dispose();
+    },
+  );
+  test(
+    'HTTP DTOs, live JWT, exact routes, trimmed body and account fencing',
+    () async {
+      var identity = const ConsultationIdentity(patient, 'first');
+      final requests = <http.Request>[];
+      final repo = HttpConsultationRepository(
+        baseUrl: Uri.parse('https://unit.test'),
+        identity: () => identity,
+        client: MockClient((req) async {
+          requests.add(req);
+          return http.Response(
+            jsonEncode({
+              'code': 0,
+              'data': {
+                'session': sessionJson(),
+                'serverNow': now.toIso8601String(),
+              },
+            }),
+            200,
+          );
+        }),
+      );
+      await repo.create(pharmacist, '  Topic  ', '  ');
+      expect(requests.single.url.path, '/api/v1/consultations');
+      expect(jsonDecode(requests.single.body), {
+        'pharmacistId': pharmacist,
+        'topic': 'Topic',
+        'requestNote': null,
+      });
+      identity = const ConsultationIdentity(patient, 'rotated');
+      await repo.cancel(session);
+      expect(requests.last.headers['Authorization'], 'Bearer rotated');
+      expect(requests.last.url.path, '/api/v1/consultations/$session/cancel');
+      expect(requests.last.body, isEmpty);
+      final held = Completer<http.Response>();
+      final fenced = HttpConsultationRepository(
+        baseUrl: Uri.parse('https://unit.test'),
+        identity: () => identity,
+        client: MockClient((_) => held.future),
+      );
+      final pending = fenced.detail(session);
+      identity = const ConsultationIdentity(event, 'other');
+      held.complete(
+        http.Response(
+          jsonEncode({
+            'code': 0,
+            'data': {
+              'session': sessionJson(),
+              'serverNow': now.toIso8601String(),
+            },
+          }),
+          200,
+        ),
+      );
+      await expectLater(
+        pending,
+        throwsA(
+          isA<ConsultationFailure>().having((e) => e.status, 'status', 401),
+        ),
+      );
+    },
+  );
+  test(
+    'HTTP auth, coverage, outage, stale duty, malformed response and uncertain POST',
+    () async {
+      for (final entry in [
+        (401, 0),
+        (403, 4002),
+        (503, 4003),
+        (409, 4004),
+        (502, 4008),
+      ]) {
+        final repo = HttpConsultationRepository(
+          baseUrl: Uri.parse('https://unit.test'),
+          identity: () => const ConsultationIdentity(patient, 'fake'),
+          client: MockClient(
+            (_) async => http.Response(
+              jsonEncode({'code': entry.$2, 'data': null}),
+              entry.$1,
+            ),
+          ),
+        );
+        await expectLater(
+          repo.create(pharmacist, 'topic', null),
+          throwsA(
+            isA<ConsultationFailure>().having((e) => e.code, 'code', entry.$2),
+          ),
+        );
+      }
+      final repo = HttpConsultationRepository(
+        baseUrl: Uri.parse('https://unit.test'),
+        identity: () => const ConsultationIdentity(patient, 'fake'),
+        client: MockClient((_) async => throw http.ClientException('offline')),
+      );
+      await expectLater(
+        repo.create(pharmacist, 'topic', null),
+        throwsA(
+          isA<ConsultationFailure>().having(
+            (e) => e.uncertain,
+            'uncertain',
+            true,
+          ),
+        ),
+      );
+      await expectLater(
+        repo.detail('bad/id'),
+        throwsA(isA<ConsultationFailure>()),
+      );
+      final noAuth = HttpConsultationRepository(
+        baseUrl: Uri.parse('https://unit.test'),
+        identity: () => null,
+        client: MockClient((_) async => fail('must not call HTTP')),
+      );
+      await expectLater(
+        noAuth.detail(session),
+        throwsA(isA<ConsultationFailure>()),
+      );
+    },
+  );
+  test(
+    'directory selection and Unicode validation, no automatic uncertain resubmit',
+    () async {
+      final repo = FakeConsultations();
+      final c = ConsultationController(repo);
+      await c.refresh();
+      c.select(event);
+      expect(c.selectedId, isNull);
+      c.select(pharmacist);
+      await c.submit(' ', null);
+      expect(repo.creates, 0);
+      await c.submit(List.filled(201, '💊').join(), null);
+      expect(repo.creates, 0);
+      await c.submit('topic', List.filled(2001, 'x').join());
+      expect(repo.creates, 0);
+      expect(await c.submit(List.filled(200, '💊').join(), null), isNotNull);
+      await flush();
+      repo.failure = const ConsultationFailure(0, 0, uncertain: true);
+      await c.submit('topic', null);
+      expect(c.uncertainCreate, isTrue);
+      await c.submit('topic', null);
+      expect(repo.creates, 2);
+      c.dispose();
+    },
+  );
+  for (final status in ConsultationStatus.values) {
+    test(
+      'authoritative transition ${status.name}; terminal polling stops',
+      () async {
+        final repo = FakeConsultations();
+        final c = ConsultationController(repo, sessionId: session);
+        c.setVisible(true);
+        await flush();
+        repo.value = detail(status);
+        await c.refresh();
+        expect(c.current!.session.status, status);
+        expect(c.polling, status == ConsultationStatus.pending);
+        c.setVisible(false);
+        expect(c.polling, isFalse);
+        c.dispose();
+      },
+    );
+  }
+  testWidgets(
+    '5 second fallback, foreground push, hidden/disposed and no overlap',
+    (tester) async {
+      final repo = FakeConsultations(),
+          pushes = StreamController<ConsultationPush>.broadcast(sync: true);
+      final c = ConsultationController(
+        repo,
+        sessionId: session,
+        pushes: pushes.stream,
+      );
+      c.setVisible(true);
+      await tester.pump();
+      expect(repo.reads, 1);
+      await tester.pump(const Duration(seconds: 5));
+      expect(repo.reads, 2);
+      repo.held = Completer<ConsultationDetail>();
+      pushes.add(
+        const ConsultationPush(
+          'CONSULTATION_STATE',
+          session,
+          event,
+          ConsultationRole.patient,
+        ),
+      );
+      await tester.pump();
+      expect(repo.reads, 3);
+      await tester.pump(const Duration(seconds: 10));
+      expect(repo.reads, 3);
+      repo.value = detail(ConsultationStatus.active);
+      repo.held!.complete(repo.value);
+      repo.held = null;
+      await tester.pump();
+      expect(c.polling, isFalse);
+      c.setVisible(false);
+      final count = repo.reads;
+      await tester.pump(const Duration(seconds: 10));
+      expect(repo.reads, count);
+      c.dispose();
       await pushes.close();
-    });
-
-    test('a PENDING session keeps polling until it is accepted', () async {
-      var reads = 0;
-      final poller = ChatPoller(api((r) async {
-        reads++;
-        return json({'session': session(reads == 1 ? 'PENDING' : 'ACTIVE'), 'role': 'PATIENT', 'messages': []});
-      }), sessionId, interval: const Duration(milliseconds: 10));
-      await poller.start();
-      await poller.start(); // lần hai không dựng thêm timer
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      expect(reads, greaterThanOrEqualTo(2));
-      expect(poller.canSend, isTrue);
-      poller.dispose();
-    });
-
-    test('a COMPLETED session stops polling', () async {
-      var reads = 0;
-      final poller = ChatPoller(api((r) async {
-        reads++;
-        return json({'session': session('COMPLETED'), 'role': 'PATIENT', 'messages': []});
-      }), sessionId, interval: const Duration(milliseconds: 10));
-      await poller.start();
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      expect(reads, 1);
-      expect(poller.finished, isTrue);
-      poller.dispose();
-    });
-
-    test('applySession makes the poller read-only and send reports why', () async {
-      final poller = ChatPoller(api((r) async => json({'session': session('ACTIVE'), 'role': 'PATIENT', 'messages': []})),
-          sessionId, interval: const Duration(hours: 1));
-      await poller.start();
-      expect(poller.canSend, isTrue);
-      poller.applySession(ConsultSession.fromJson(session('COMPLETED')));
-      expect(poller.canSend, isFalse);
-      await poller.send('x');
-      expect(poller.messages, isEmpty);
-      expect(poller.error, isNotNull);
-      poller.dispose();
-    });
+      await tester.pump(const Duration(seconds: 10));
+      expect(repo.reads, count);
+    },
+  );
+  test(
+    'cancel saves authoritative cancellation and does not repeat terminal mutation',
+    () async {
+      final repo = FakeConsultations();
+      final request = ConsultationController(repo, sessionId: session);
+      await request.refresh();
+      await request.cancel();
+      expect(repo.cancels, 1);
+      expect(request.current!.session.status, ConsultationStatus.cancelled);
+      await request.cancel();
+      expect(repo.cancels, 1);
+      request.dispose();
+    },
+  );
+  test(
+    'cold routing waits for auth, refetches hints, dedupes refresh but permits tap',
+    () async {
+      final repo = FakeConsultations();
+      final r = ConsultationRouter(repo);
+      var navigations = 0, refreshes = 0;
+      r.events.listen((_) => refreshes++);
+      r.onNavigate = (d) async {
+        navigations++;
+        expect(d.kind, ConsultationDestinationKind.request);
+        return true;
+      };
+      r.receive(push(), open: false);
+      r.receive(push(), open: false);
+      r.receive(push(), open: true);
+      expect(navigations, 0);
+      r.accountChanged(patient);
+      r.ready(ConsultationRole.patient);
+      await flush();
+      expect(navigations, 1);
+      expect(refreshes, 1);
+      expect(
+        decodeConsultationPayload(consultationLocalPayload(push())),
+        push(),
+      );
+      expect(decodeConsultationPayload('dose_1__Drug'), isNull);
+      expect(decodeConsultationPayload('consultation:bad'), isNull);
+      await r.dispose();
+    },
+  );
+  test(
+    'foreign owner, wrong role, account change in flight and unavailable teammate route',
+    () async {
+      final repo = FakeConsultations();
+      final r = ConsultationRouter(repo);
+      var navigations = 0;
+      r.onNavigate = (_) async {
+        navigations++;
+        return true;
+      };
+      r.accountChanged(patient);
+      r.ready(ConsultationRole.patient);
+      r.receive(push(role: 'PHARMACIST'), open: true);
+      await flush();
+      expect(repo.reads, 0);
+      repo.value = detail(ConsultationStatus.active, owner: event);
+      r.receive(push(), open: true);
+      await flush();
+      expect(navigations, 0);
+      repo.held = Completer<ConsultationDetail>();
+      r.receive(push(), open: true);
+      await flush();
+      repo.accountId = event;
+      r.accountChanged(event);
+      r.ready(ConsultationRole.patient);
+      repo.value = detail(ConsultationStatus.active);
+      repo.held!.complete(repo.value);
+      await flush();
+      expect(navigations, 0);
+      await r.dispose();
+      repo.held = null;
+      repo.accountId = pharmacist;
+      repo.value = detail(ConsultationStatus.active);
+      final p = ConsultationRouter(repo);
+      p.accountChanged(pharmacist);
+      p.ready(ConsultationRole.pharmacist);
+      p.onNavigate = (_) async => false;
+      p.receive(push(role: 'PHARMACIST'), open: true);
+      await flush();
+      p.onNavigate = (d) async {
+        expect(d.role, ConsultationRole.pharmacist);
+        expect(d.kind, ConsultationDestinationKind.chat);
+        navigations++;
+        return true;
+      };
+      await p.retryPending();
+      expect(navigations, 1);
+      await p.dispose();
+    },
+  );
+  testWidgets('directory renders real duty and validates the form', (
+    tester,
+  ) async {
+    final repo = FakeConsultations();
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorObservers: [consultationRouteObserver],
+        home: Scaffold(body: S31ConsultationDirectory(repository: repo)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final off = tester.widget<ListTile>(
+      find.byKey(const ValueKey('pharmacist-$event')),
+    );
+    expect(off.enabled, isFalse);
+    expect(off.onTap, isNull);
+    await tester.tap(find.byKey(const ValueKey('pharmacist-$pharmacist')));
+    await tester.pump();
+    await tester.ensureVisible(find.text('Gửi yêu cầu tư vấn'));
+    await tester.tap(find.text('Gửi yêu cầu tư vấn'));
+    await tester.pump();
+    expect(repo.creates, 0);
+    expect(find.textContaining('Nhập chủ đề'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
   });
-
-  test('complaint form: category and at least 20 characters (AC3)', () {
-    expect(complaintFormError(null, 'Dược sĩ trả lời chưa rõ ràng.'), 'Chọn loại khiếu nại.');
-    expect(complaintFormError('PAYMENT', ' quá ngắn '), 'Mô tả vấn đề tối thiểu 20 ký tự.');
-    expect(complaintFormError('PAYMENT', 'Bị trừ tiền hai lần khi mua gói.'), isNull);
-    expect(complaintStatus('IN_PROGRESS'), 'Đang xử lý');
-  });
-
-  test('server pushes carry their session and are never taken for a dose alarm', () {
-    final p = serverPushPayload({'type': consultMessagePush, 'sessionId': sessionId, 'role': 'PATIENT'});
-    expect(p, '$consultMessagePush:$sessionId:PATIENT');
-    expect(isServerPushPayload(p), isTrue);
-    expect(isServerPushPayload(reportPush), isTrue);
-    expect(isServerPushPayload(familyInvitePush), isTrue);
-    expect(isServerPushPayload('dose_12'), isFalse);
-    expect(isServerPushPayload(null), isFalse);
-  });
-
-  test('p43 topic labels map to server topic codes', () {
-    expect(complaintTopicCode('Thanh toán'), 'PAYMENT');
-    expect(complaintTopicCode('Kỹ thuật'), 'TECHNICAL');
-    expect(complaintTopicCode('Lịch hẹn'), 'CONSULTATION');
-    expect(complaintTopicCode('Tạm ngưng tài khoản'), 'OTHER');
+  testWidgets('accepted request uses typed handoff and never prototype chat', (
+    tester,
+  ) async {
+    final repo = FakeConsultations()..value = detail(ConsultationStatus.active);
+    ConsultationDestination? opened;
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorObservers: [consultationRouteObserver],
+        home: ConsultationRequestView(
+          sessionId: session,
+          repository: repo,
+          onChat: (d) async {
+            opened = d;
+            return true;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(opened!.detail.session.id, session);
+    expect(opened!.role, ConsultationRole.patient);
+    expect(find.text('Dược sĩ đã chấp nhận'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
   });
 }

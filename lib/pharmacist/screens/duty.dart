@@ -282,9 +282,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
         ),
         body: gap(15, _rise([
           const _DrugSearchEntry(),
-          // Lối vào p15 cho tới khi có yêu cầu tức thì thật. Chỉ bản debug.
-          if (kDebugMode)
-            Btn.outline('Mô phỏng yêu cầu tức thì', onTap: () => go(context, 'p15')),
+          Btn.outline('Xem yêu cầu tư vấn nhắn tin', onTap: () => go(context, 'p15')),
           Column(
             children: [
               SectionHead('Phiên đang mở',

@@ -1,0 +1,318 @@
+import 'dart:async';
+import 'dart:math';
+import 'package:flutter/foundation.dart';
+import 'consultation_models.dart';
+import 'consultation_repository.dart';
+import 'consultation_routing.dart';
+
+enum ConsultationDelivery { sending, saved, failed }
+
+class ConsultationChatItem {
+  final String id, sessionId, senderId, content;
+  ConsultationDelivery delivery;
+  ConsultationMessage? message;
+  ConsultationFailure? failure;
+  ConsultationChatItem(
+    this.id,
+    this.sessionId,
+    this.senderId,
+    this.content, {
+    this.delivery = ConsultationDelivery.sending,
+    this.message,
+  });
+}
+
+/// Shared TEXT store: account/session scoped; no patient UI or duty assumptions.
+class ConsultationChatController extends ChangeNotifier {
+  final ConsultationChatRepository repository;
+  final String sessionId;
+  final ConsultationRole role;
+  final String? _account;
+  final Stream<ConsultationPush>? pushes;
+  final Stream<void>? reconnections;
+  final String Function() newId;
+  StreamSubscription<ConsultationPush>? _pushes;
+  StreamSubscription<void>? _reconnections;
+  StreamSubscription<String?>? _accounts;
+  Timer? _timer;
+  bool _disposed = false, _invalidated = false, _visible = false;
+  bool _busy = false, _again = false;
+  bool loading = true;
+  bool _authorized = false;
+  String cursor = '0', draft = '';
+  String? validation;
+  ConsultationDetail? current;
+  ConsultationFailure? error;
+  final _items = <String, ConsultationChatItem>{};
+  ConsultationChatController(
+    this.repository, {
+    required this.sessionId,
+    required this.role,
+    this.pushes,
+    this.reconnections,
+    Stream<String?>? accounts,
+    String Function()? newId,
+  }) : _account = repository.accountId,
+       newId = newId ?? _uuid {
+    _accounts = accounts?.listen((account) {
+      if (account != _account) _clear();
+    });
+  }
+  static String _uuid() {
+    final random = Random.secure();
+    final b = List.generate(16, (_) => random.nextInt(256));
+    b[6] = (b[6] & 15) | 64;
+    b[8] = (b[8] & 63) | 128;
+    final h = b.map((v) => v.toRadixString(16).padLeft(2, '0')).join();
+    return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
+  }
+
+  bool get _valid =>
+      !_disposed &&
+      !_invalidated &&
+      _account != null &&
+      repository.accountId == _account;
+  bool get polling => _timer != null;
+  bool get accountValid => _valid;
+  bool get canCompose =>
+      _valid &&
+      _authorized &&
+      current?.session.status == ConsultationStatus.active;
+  bool get canSend => canCompose && !_busy;
+  List<ConsultationChatItem> get items {
+    final saved = _items.values.where((e) => e.message != null).toList()
+      ..sort(
+        (a, b) => BigInt.parse(
+          a.message!.sequence,
+        ).compareTo(BigInt.parse(b.message!.sequence)),
+      );
+    return [...saved, ..._items.values.where((e) => e.message == null)];
+  }
+
+  void setDraft(String text) {
+    if (_valid) draft = text;
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  void _stop() {
+    _timer?.cancel();
+    _timer = null;
+    _pushes?.cancel();
+    _pushes = null;
+    _reconnections?.cancel();
+    _reconnections = null;
+  }
+
+  void _clear() {
+    if (_disposed) return;
+    _invalidated = true;
+    _authorized = false;
+    _again = false;
+    _stop();
+    _items.clear();
+    cursor = '0';
+    draft = '';
+    current = null;
+    validation = null;
+    loading = false;
+    error = const ConsultationFailure(401, 0);
+    _notify();
+  }
+
+  void setVisible(bool value) {
+    if (!_valid || _visible == value) return;
+    _visible = value;
+    _stop();
+    if (!value) return;
+    _pushes = pushes?.listen((push) {
+      if (push.sessionId == sessionId &&
+          push.role == role &&
+          (push.type == 'CONSULTATION_MESSAGE' ||
+              push.type == 'CONSULTATION_STATE')) {
+        refresh();
+      }
+    });
+    _reconnections = reconnections?.listen((_) => refresh());
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) => refresh());
+    refresh();
+  }
+
+  void _check(ConsultationDetail detail) {
+    final s = detail.session;
+    if (s.id != sessionId ||
+        (role == ConsultationRole.patient ? s.patientId : s.pharmacistId) !=
+            _account) {
+      throw const ConsultationFailure(403, 4012);
+    }
+  }
+
+  void _merge(ConsultationMessage m) {
+    final s = current!.session;
+    if (m.sessionId != sessionId ||
+        (m.senderId != s.patientId && m.senderId != s.pharmacistId)) {
+      throw const ConsultationFailure(502, 4008);
+    }
+    final old = _items[m.id];
+    if (old != null &&
+        (old.content != m.content || old.senderId != m.senderId)) {
+      throw const ConsultationFailure(409, 4014);
+    }
+    _items[m.id] = ConsultationChatItem(
+      m.id,
+      m.sessionId,
+      m.senderId,
+      m.content,
+      delivery: ConsultationDelivery.saved,
+      message: m,
+    );
+  }
+
+  Future<void> refresh() async {
+    if (!_valid) {
+      if (!_disposed && !_invalidated) _clear();
+      return;
+    }
+    if (_busy) {
+      _again = true;
+      return;
+    }
+    _busy = true;
+    try {
+      do {
+        final before = cursor;
+        final page = await repository.messages(sessionId, after: before);
+        if (!_valid) return;
+        _check(page.detail);
+        if (BigInt.parse(page.nextAfter) < BigInt.parse(before) ||
+            (page.hasMore &&
+                BigInt.parse(page.nextAfter) <= BigInt.parse(before))) {
+          throw const ConsultationFailure(502, 4008);
+        }
+        current = page.detail;
+        for (final m in page.items) {
+          _merge(m);
+        }
+        cursor = page
+            .nextAfter; // GET only; POST/highWater/push never advance history.
+        _authorized = true;
+        error = null;
+        loading = false;
+        _notify();
+        if (!page.hasMore || !_visible) break;
+      } while (_valid);
+    } on ConsultationFailure catch (e) {
+      if (_valid) {
+        error = e;
+        if (e.status == 401 || e.status == 403) {
+          _clear();
+          error = e;
+        }
+      }
+    } catch (_) {
+      if (_valid) error = const ConsultationFailure(0, 0);
+    } finally {
+      _busy = false;
+      if (!_valid && !_disposed && !_invalidated) _clear();
+      if (_valid) {
+        loading = false;
+        _notify();
+      }
+      if (_again && _visible && _valid) {
+        _again = false;
+        refresh();
+      }
+    }
+  }
+
+  Future<bool> send() async {
+    if (!canSend) return false;
+    final content = draft;
+    if (content.trim().isEmpty ||
+        content.contains('\u0000') ||
+        content.runes.length > 4000) {
+      validation =
+          'Nhập tin nhắn không trống, tối đa 4000 ký tự, không chứa NUL.';
+      _notify();
+      return false;
+    }
+    final item = ConsultationChatItem(newId(), sessionId, _account!, content);
+    _items[item.id] = item;
+    draft = '';
+    validation = null;
+    await _send(item);
+    return true;
+  }
+
+  Future<void> retry(String id) async {
+    final item = _items[id];
+    if (!_valid ||
+        !_authorized ||
+        _busy ||
+        item == null ||
+        item.delivery != ConsultationDelivery.failed ||
+        item.failure?.code == 4014) {
+      return;
+    }
+    // Even after completion, the server may reconcile an already-saved exact replay.
+    await _send(item);
+  }
+
+  Future<void> _send(ConsultationChatItem item) async {
+    _busy = true;
+    item.delivery = ConsultationDelivery.sending;
+    item.failure = null;
+    _notify();
+    try {
+      final result = await repository.sendMessage(
+        item.sessionId,
+        item.id,
+        item.content,
+      );
+      if (!_valid) return;
+      _check(result.detail);
+      if (result.message.id != item.id ||
+          result.message.content != item.content ||
+          result.message.senderId != item.senderId) {
+        throw const ConsultationFailure(502, 4008);
+      }
+      current = result.detail;
+      _merge(result.message);
+    } on ConsultationFailure catch (e) {
+      if (_valid) {
+        item.delivery = ConsultationDelivery.failed;
+        item.failure = e;
+        if (e.code == 4013) _authorized = false;
+        if (e.status == 401 || e.status == 403) _clear();
+      }
+    } catch (_) {
+      if (_valid) {
+        item.delivery = ConsultationDelivery.failed;
+        item.failure = const ConsultationFailure(0, 0);
+      }
+    } finally {
+      _busy = false;
+      if (!_valid && !_disposed && !_invalidated) _clear();
+      if (_valid) {
+        _notify();
+        // Reconcile ambiguous outcomes and intervening incoming messages through GET.
+        _again = false;
+        await refresh();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _stop();
+    _accounts?.cancel();
+    _items.clear();
+    draft = '';
+    cursor = '0';
+    current = null;
+    super.dispose();
+  }
+}

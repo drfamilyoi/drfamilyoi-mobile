@@ -11,6 +11,8 @@ import 'mode_switch.dart';
 import 'pharmacist/data/backend.dart';
 import 'pharmacist/data/session.dart' show Auth;
 import 'prototype/app.dart';
+import 'features/consultation/consultation_routing.dart';
+import 'features/consultation/consultation_runtime.dart';
 
 Future<void> main() async {
   // Local setup: copy env.json.example to env.json, replace its three
@@ -49,6 +51,7 @@ Future<void> main() async {
     Auth.listen();
     // Phiên mất ở đâu thì cả app cũng về s02 — xem mode_switch.dart.
     listenForSignOut();
+    listenForConsultationReconnect();
     debugPrint('Supabase: $supabaseUrl');
     if (firebaseReady && auth.isSignedIn) await registerPushToken();
     // Chuông thuốc trên máy theo kịp lịch trên Supabase (sửa ở máy khác, thuốc đã xoá,
@@ -68,6 +71,11 @@ Future<void> main() async {
 
   final launchDetails = await FlutterLocalNotificationsPlugin().getNotificationAppLaunchDetails();
   final payload = launchDetails?.notificationResponse?.payload ?? '';
+  if ((launchDetails?.didNotificationLaunchApp ?? false) && payload.startsWith(consultationPayloadPrefix)) {
+    final data = decodeConsultationPayload(payload);
+    if (data != null) consultationRouter.receive(data, open: true);
+    return;
+  }
   // Thông báo của máy chủ (lời mời, gói, tư vấn, khiếu nại) không mở màn báo thức; splash vào S14 như thường.
   if ((launchDetails?.didNotificationLaunchApp ?? false) && !isServerPushPayload(payload)) {
     var drugName = 'Thuốc đã đặt';

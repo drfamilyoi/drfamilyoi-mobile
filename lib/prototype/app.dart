@@ -17,6 +17,11 @@ import 'screens/screens_pharmacist.dart';
 import 'screens/screens_misc.dart';
 import 'screens/screens_extra.dart';
 import '../features/rx/medication_tasks.dart';
+import '../screens/consultation/consultation_views.dart';
+import '../features/consultation/consultation_routing.dart';
+import '../features/consultation/consultation_runtime.dart';
+import '../features/consultation/consultation_chat_navigation.dart';
+import '../screens/consultation/consultation_chat_view.dart';
 
 final Map<String, WidgetBuilder> kRoutes = {
   's01': (_) => const S01(),
@@ -48,7 +53,31 @@ final Map<String, WidgetBuilder> kRoutes = {
   's30': (_) => const S30(),
   's31': (_) => const TabShell(2),
   's32': (_) => const S32(),
-  's33': (_) => const S33(),
+  // The old S33 mock chat is not a production destination.
+  's33': (_) => const Scaffold(
+    body: Center(child: Text('Mở cuộc tư vấn từ yêu cầu của bạn.')),
+  ),
+  consultationRequestRoute: (context) {
+    final id = ModalRoute.of(context)?.settings.arguments;
+    return id is String
+        ? ConsultationRequestView(sessionId: id)
+        : const Scaffold(
+            body: Center(child: Text('Chọn một yêu cầu tư vấn để tiếp tục.')),
+          );
+  },
+  consultationChatRoute: (context) {
+    final destination = ModalRoute.of(context)?.settings.arguments;
+    return destination is ConsultationDestination
+        ? PatientConsultationChatView(
+            key: ValueKey(
+              '${destination.role}:${destination.detail.session.id}',
+            ),
+            destination: destination,
+          )
+        : const Scaffold(
+            body: Center(child: Text('Mở cuộc tư vấn từ yêu cầu của bạn.')),
+          );
+  },
   's34': (_) => const S34(),
   's35': (_) => const S35(),
   's36': (_) => const S36(),
@@ -104,13 +133,13 @@ class _TabShellState extends State<TabShell> {
               onPageChanged: (i) => setState(() => _active = i),
               // ponytail: PageView drops a tab's scroll offset once it's 2 pages away.
               // Wrap children in AutomaticKeepAliveClientMixin if that starts to bite.
-              children: const [
-                S14(),
-                S18(),
-                S31(),
-                S28(),
-                S11(),
-                PersonalProfileView(),
+              children: [
+                const S14(),
+                const S18(),
+                S31ConsultationDirectory(visible: _active == 2),
+                const S28(),
+                const S11(),
+                const PersonalProfileView(),
               ],
             ),
           ),
@@ -135,16 +164,63 @@ class DrFamilyOiApp extends StatefulWidget {
   State<DrFamilyOiApp> createState() => _DrFamilyOiAppState();
 }
 
-class _DrFamilyOiAppState extends State<DrFamilyOiApp> with WidgetsBindingObserver {
+class _DrFamilyOiAppState extends State<DrFamilyOiApp>
+    with WidgetsBindingObserver {
+  final _chatRoutes = ConsultationChatRouteObserver();
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    consultationDestinationHandlers[(
+      ConsultationRole.patient,
+      ConsultationDestinationKind.chat,
+    )] = (destination) => dispatchPatientConsultationChat(
+      destination,
+      repository: consultationRepository,
+      ready: canOpenUserScreen,
+      navigator: rootNavigatorKey.currentState,
+      top: rootRouteObserver.top?.settings,
+      existing: _chatRoutes.find(destination),
+    );
+    consultationRouter.onNavigate = (destination) async {
+      final handler =
+          consultationDestinationHandlers[(destination.role, destination.kind)];
+      if (handler != null) return handler(destination);
+      if (destination.role != ConsultationRole.patient ||
+          !canOpenUserScreen()) {
+        return false;
+      }
+      final route = destination.kind == ConsultationDestinationKind.chat
+          ? consultationChatRoute
+          : consultationRequestRoute;
+      final args = destination.kind == ConsultationDestinationKind.chat
+          ? destination
+          : destination.detail.session.id;
+      final top = rootRouteObserver.top?.settings;
+      if (top?.name == route &&
+          (top?.arguments == args ||
+              top?.arguments is ConsultationDestination &&
+                  (top!.arguments as ConsultationDestination)
+                          .detail
+                          .session
+                          .id ==
+                      destination.detail.session.id)) {
+        return true;
+      }
+      rootNavigatorKey.currentState?.pushNamed(route, arguments: args);
+      return true;
+    };
+    consultationRouter.retryPending();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    consultationDestinationHandlers.remove((
+      ConsultationRole.patient,
+      ConsultationDestinationKind.chat,
+    ));
+    consultationRouter.onNavigate = null;
     super.dispose();
   }
 
@@ -153,6 +229,7 @@ class _DrFamilyOiAppState extends State<DrFamilyOiApp> with WidgetsBindingObserv
     if (state == AppLifecycleState.resumed) {
       // 🐴 ponytail: automatically sync offline doses whenever app is resumed
       MedicationTasks.syncOfflineData().ignore();
+      consultationRouter.retryPending();
     }
   }
 
@@ -162,7 +239,11 @@ class _DrFamilyOiAppState extends State<DrFamilyOiApp> with WidgetsBindingObserv
       title: 'DrFamilyOi',
       debugShowCheckedModeBanner: false,
       navigatorKey: rootNavigatorKey,
-      navigatorObservers: [rootRouteObserver],
+      navigatorObservers: [
+        rootRouteObserver,
+        consultationRouteObserver,
+        _chatRoutes,
+      ],
       scaffoldMessengerKey: scaffoldMessengerKey,
       theme: ThemeData(
         scaffoldBackgroundColor: T.ground,
@@ -177,8 +258,11 @@ class _DrFamilyOiAppState extends State<DrFamilyOiApp> with WidgetsBindingObserv
       initialRoute: 's01',
       onGenerateRoute: (settings) {
         if (settings.name != null && settings.name!.startsWith('/join/')) {
-           final token = settings.name!.split('/').last;
-           return MaterialPageRoute(builder: (_) => S99(initialToken: token), settings: settings);
+          final token = settings.name!.split('/').last;
+          return MaterialPageRoute(
+            builder: (_) => S99(initialToken: token),
+            settings: settings,
+          );
         }
         final b = kRoutes[settings.name];
         if (b == null) return null;

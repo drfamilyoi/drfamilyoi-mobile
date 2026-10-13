@@ -13,6 +13,8 @@ import 'pharmacist/data/backend.dart';
 import 'pharmacist/data/session.dart'
     show Auth, PharmStage, PharmStageX, clearPharmSignupFlow, currentSession;
 import 'prototype/design.dart' show toast;
+import 'features/consultation/consultation_routing.dart';
+import 'features/consultation/consultation_runtime.dart';
 
 /// Khoá cho Navigator gốc của app người dùng.
 ///
@@ -103,6 +105,7 @@ void returnToSignIn() =>
 /// Phản ứng với việc phiên vừa mất. Tách khỏi [listenForSignOut] để test được
 /// mà không cần Supabase.
 void onSignedOut() {
+  consultationRouter.accountChanged(null);
   aiChat.clear();
   if (_atSignInDoor(rootRouteObserver.top)) return;
   returnToSignIn();
@@ -110,9 +113,13 @@ void onSignedOut() {
 
 /// `main()` gọi một lần, ngay sau `Supabase.initialize`.
 void listenForSignOut() {
+  consultationRouter.accountChanged(Backend.uid);
+  Backend.auth.onAuthStateChange.listen((state) {
+    consultationRouter.accountChanged(state.session?.user.id);
+  }, onError: (Object error) { /* Resume/reconnect retries without logging auth data. */ });
   Backend.auth.onAuthStateChange
       .where((s) => s.event == AuthChangeEvent.signedOut)
-      .listen((_) => onSignedOut());
+      .listen((_) => onSignedOut(), onError: (Object error) {});
 }
 
 /// Nút "Đăng xuất" ở bất kỳ nửa nào của app.
@@ -201,10 +208,17 @@ Future<void> enterPharmacistMode(BuildContext context,
     ),
   );
   final exited = Navigator.of(context, rootNavigator: true).push(pharmacistRoute);
+  consultationRouter.notReady();
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (Backend.uid != null && currentSession.value.stage.isPharmacist) {
+      consultationRouter.ready(ConsultationRole.pharmacist);
+    }
+  });
   if (Backend.ready && currentSession.value.stage.isPharmacist) {
     _dropRoutesBelow(pharmacistRoute);
   }
   await exited;
+  if (Backend.uid != null) consultationRouter.ready(ConsultationRole.patient);
   if (pharmacistNavigator == navKey) pharmacistNavigator = null;
   // Về được tới đây nghĩa là đã pop khỏi chế độ dược sĩ.
   await _settleUserAppAfterSignUp();
@@ -216,6 +230,9 @@ Future<void> enterPharmacistMode(BuildContext context,
 void lockPharmacistMode() {
   final top = rootRouteObserver.top;
   if (top != null && top.settings.name == null) _dropRoutesBelow(top);
+  if (Backend.uid != null && currentSession.value.stage.isPharmacist) {
+    consultationRouter.ready(ConsultationRole.pharmacist);
+  }
 }
 
 /// Không còn route nào dưới [anchor]: back hệ thống ở màn đầu của chế độ dược
@@ -283,6 +300,9 @@ Future<void> goHome(BuildContext context) async {
     return;
   }
   Navigator.of(context).pushNamedAndRemoveUntil('s14', (_) => false);
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (canOpenUserScreen()) consultationRouter.ready(ConsultationRole.patient);
+  });
   // Đẩy SAU dòng trên: pushNamedAndRemoveUntil xoá sạch mọi route đang có,
   // kể cả chế độ dược sĩ nếu nó lên trước.
   final root = rootNavigatorKey.currentContext;
