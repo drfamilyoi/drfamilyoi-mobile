@@ -1,0 +1,330 @@
+// DFOI-241: p19 trên bộ chat chung (ConsultationChatController vai dược sĩ) và handler
+// (pharmacist, chat) của registry. Fake hoàn toàn, không Supabase, không mạng.
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_api.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_models.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_routing.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_workspace_navigation.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/consult_room.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/consultation_queue.dart';
+
+import 'consultation_chat_test.dart' show ChatRepo, msg;
+import 'consultation_queue_test.dart' show FakeQueue;
+import 'consultation_test.dart' as f show patient, pharmacist, session, event, detail;
+
+ConsultationDestination _dest([ConsultationStatus status = ConsultationStatus.active]) =>
+    ConsultationDestination(ConsultationRole.pharmacist, ConsultationDestinationKind.chat, f.detail(status));
+
+ChatRepo _repo() => ChatRepo()..accountId = f.pharmacist;
+
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 5; i++) {
+    await tester.pump();
+  }
+}
+
+/// Navigator giống chế độ dược sĩ: route tracker + RouteObserver riêng, p19 dựng bằng [p19].
+Widget _app(
+  GlobalKey<NavigatorState> key, {
+  ConsultationWorkspaceRouteObserver? routes,
+  RouteObserver<ModalRoute<dynamic>>? observer,
+  Widget Function(RouteSettings)? p19,
+  Widget home = const Scaffold(body: Text('Home')),
+}) =>
+    MaterialApp(
+      navigatorKey: key,
+      navigatorObservers: [?routes, ?observer],
+      home: home,
+      onGenerateRoute: (s) => MaterialPageRoute<void>(
+        settings: s,
+        builder: (_) => s.name == 'p19'
+            ? (p19?.call(s) ?? Scaffold(body: Text('p19 ${workspaceSessionId(s.arguments)}')))
+            : const Scaffold(body: Text('Cover')),
+      ),
+    );
+
+int _p19Count(WidgetTester tester) =>
+    find.textContaining('p19 ', skipOffstage: false).evaluate().length;
+
+void main() {
+  GoogleFonts.config.allowRuntimeFetching = false;
+
+  group('pharmacist chat handler', () {
+    testWidgets('refuses when not ready, wrong role/kind, or the session/account is not the current pharmacist',
+        (tester) async {
+      final key = GlobalKey<NavigatorState>(), routes = ConsultationWorkspaceRouteObserver();
+      await tester.pumpWidget(_app(key, routes: routes));
+      final repo = _repo();
+      Future<bool> dispatch(ConsultationDestination d, {bool ready = true, String? user = f.pharmacist}) =>
+          dispatchPharmacistConsultationChat(d,
+              repository: repo, ready: () => ready, userId: user, navigator: key.currentState);
+
+      expect(await dispatch(_dest(), ready: false), isFalse);
+      expect(await dispatch(_dest(), user: null), isFalse);
+      expect(await dispatch(_dest(), user: f.patient), isFalse); // người đăng nhập không phải dược sĩ của phiên
+      expect(
+          await dispatch(ConsultationDestination(
+              ConsultationRole.patient, ConsultationDestinationKind.chat, f.detail(ConsultationStatus.active))),
+          isFalse);
+      expect(
+          await dispatch(ConsultationDestination(
+              ConsultationRole.pharmacist, ConsultationDestinationKind.requests, f.detail(ConsultationStatus.active))),
+          isFalse);
+      repo.accountId = f.patient; // repository đã sang tài khoản khác
+      expect(await dispatch(_dest()), isFalse);
+      expect(
+          await dispatchPharmacistConsultationChat(_dest(),
+              repository: _repo(), ready: () => true, userId: f.pharmacist, navigator: null),
+          isFalse);
+      await tester.pumpAndSettle();
+      expect(_p19Count(tester), 0);
+      expect(find.text('Home'), findsOneWidget);
+    });
+
+    testWidgets('opens p19 with the same session id and reveals it instead of pushing a duplicate', (tester) async {
+      final key = GlobalKey<NavigatorState>(), routes = ConsultationWorkspaceRouteObserver();
+      await tester.pumpWidget(_app(key, routes: routes));
+      Future<bool> dispatch() => dispatchPharmacistConsultationChat(_dest(),
+          repository: _repo(),
+          ready: () => true,
+          userId: f.pharmacist,
+          navigator: key.currentState,
+          existing: routes.find(f.session));
+
+      // Trả true ngay, không chờ route p19 đóng lại.
+      expect(await dispatch(), isTrue);
+      await tester.pumpAndSettle();
+      final room = routes.find(f.session);
+      expect(room, isNotNull);
+      final args = room!.settings.arguments as ConsultationDestination;
+      expect(args.detail.session.id, f.session);
+      expect(find.text('p19 ${f.session}'), findsOneWidget);
+
+      // p19 bị một màn khác che: mở lại đúng route đó, không đẩy bản thứ hai.
+      key.currentState!.pushNamed('p20');
+      await tester.pumpAndSettle();
+      expect(find.text('Cover'), findsOneWidget);
+      expect(await dispatch(), isTrue);
+      await tester.pumpAndSettle();
+      expect(find.text('Cover'), findsNothing);
+      expect(routes.find(f.session), same(room));
+      expect(_p19Count(tester), 1);
+
+      // Đang mở sẵn: không đẩy thêm.
+      expect(await dispatch(), isTrue);
+      await tester.pumpAndSettle();
+      expect(_p19Count(tester), 1);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a p19 opened from p17 with a String id is the same workspace', (tester) async {
+      final key = GlobalKey<NavigatorState>(), routes = ConsultationWorkspaceRouteObserver();
+      await tester.pumpWidget(_app(key, routes: routes));
+      key.currentState!.pushNamed('p19', arguments: f.session);
+      await tester.pumpAndSettle();
+      final room = routes.find(f.session);
+      key.currentState!.pushNamed('p24', arguments: f.session);
+      await tester.pumpAndSettle();
+      // Bấm push CONSULT_ENDED đi đường này.
+      openPharmacistWorkspace(key.currentState!, f.session, routes: routes);
+      await tester.pumpAndSettle();
+      expect(routes.find(f.session), same(room));
+      expect(_p19Count(tester), 1);
+      expect(routes.find(f.event), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('accepting in p15 opens p19 for that same session', (tester) async {
+      final key = GlobalKey<NavigatorState>(), routes = ConsultationWorkspaceRouteObserver();
+      final queue = FakeQueue();
+      await tester.pumpWidget(_app(key,
+          routes: routes,
+          home: P15ConsultationQueue(
+            repository: queue,
+            onAccepted: (d) => dispatchPharmacistConsultationChat(d,
+                repository: _repo(),
+                ready: () => true,
+                userId: f.pharmacist,
+                navigator: key.currentState,
+                existing: routes.find(d.detail.session.id)),
+          )));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('accept-${f.session}')));
+      await tester.pumpAndSettle();
+      expect(queue.accepts, 1);
+      expect(find.text('p19 ${f.session}'), findsOneWidget);
+      expect(find.textContaining('chưa sẵn sàng', skipOffstage: false), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
+  group('p19 chat', () {
+    late ChatRepo repo;
+    late StreamController<ConsultationPush> pushes;
+    late int ends;
+
+    setUp(() {
+      repo = _repo()
+        ..history.addAll([
+          msg('aaaaaaaa-0000-4000-8000-000000000001', '1', content: 'Chào dược sĩ', sender: f.patient),
+          msg('aaaaaaaa-0000-4000-8000-000000000002', '2', content: 'Chào chị, tôi nghe đây'),
+        ]);
+      pushes = StreamController<ConsultationPush>.broadcast();
+      ends = 0;
+    });
+    tearDown(() => pushes.close());
+
+    ConsultationApi api() => ConsultationApi(
+          baseUrl: 'https://be.test',
+          accessToken: () => 'tok',
+          client: MockClient((r) async {
+            expect(r.url.path, '/api/v1/consultations/${f.session}/end');
+            ends++;
+            repo.value = f.detail(ConsultationStatus.completed); // máy chủ đã đóng phiên
+            return http.Response.bytes(
+                utf8.encode(jsonEncode({
+                  'id': f.session,
+                  'status': 'COMPLETED',
+                  'topic': 'Topic',
+                  'patientId': f.patient,
+                  'pharmacistId': f.pharmacist,
+                  'patientName': 'Patient',
+                  'pharmacistName': 'DS Test',
+                })),
+                200);
+          }),
+        );
+
+    Future<GlobalKey<NavigatorState>> open(WidgetTester tester, Object args) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final key = GlobalKey<NavigatorState>(), observer = RouteObserver<ModalRoute<dynamic>>();
+      await tester.pumpWidget(_app(key,
+          observer: observer,
+          p19: (_) => P19Chat(
+                observer: observer,
+                repository: repo,
+                api: api(),
+                pushes: pushes.stream,
+                reconnections: const Stream<void>.empty(),
+                accounts: const Stream<String?>.empty(),
+              )));
+      key.currentState!.pushNamed('p19', arguments: args);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await _settle(tester);
+      return key;
+    }
+
+    testWidgets('renders history from the shared repository and sends with the composer', (tester) async {
+      await open(tester, _dest());
+      expect(find.text('Chào dược sĩ'), findsOneWidget);
+      expect(find.text('Chào chị, tôi nghe đây'), findsOneWidget);
+      expect(find.text('Patient'), findsOneWidget);
+      expect(find.text('ĐANG TƯ VẤN'), findsOneWidget); // microLabel viết hoa
+
+      await tester.enterText(find.byKey(const ValueKey('consultation-message-input')), 'Chị uống sau ăn nhé');
+      await tester.tap(find.byKey(const ValueKey('consultation-message-send')));
+      await _settle(tester);
+      expect(repo.sends.single.$1, f.session);
+      expect(repo.sends.single.$3, 'Chị uống sau ăn nhé');
+      expect(find.text('Chị uống sau ăn nhé'), findsOneWidget);
+      // Ô nhập đã trống sau khi máy chủ lưu.
+      expect(tester.widget<TextField>(find.byKey(const ValueKey('consultation-message-input'))).controller!.text,
+          isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a String session id (p17, CONSULT_ENDED) opens the same chat', (tester) async {
+      await open(tester, f.session);
+      expect(find.text('Chào dược sĩ'), findsOneWidget);
+      expect(repo.reads, isNotEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a STATE push to COMPLETED makes it read-only; other sessions/roles are ignored', (tester) async {
+      await open(tester, _dest());
+      final reads = repo.reads.length;
+      repo.value = f.detail(ConsultationStatus.completed);
+      pushes.add(ConsultationPush('CONSULTATION_STATE', f.event, f.event, ConsultationRole.pharmacist));
+      pushes.add(ConsultationPush('CONSULTATION_STATE', f.session, f.event, ConsultationRole.patient));
+      await _settle(tester);
+      expect(repo.reads.length, reads);
+      expect(find.byKey(const ValueKey('consultation-message-input')), findsOneWidget);
+
+      pushes.add(ConsultationPush('CONSULTATION_STATE', f.session, f.event, ConsultationRole.pharmacist));
+      await _settle(tester);
+      expect(find.byKey(const ValueKey('consultation-message-input')), findsNothing);
+      expect(find.text('Phiên đã kết thúc. Chỉ xem lại, không nhắn thêm được.'), findsOneWidget);
+      expect(find.text('Kết thúc ca'), findsNothing);
+      expect(find.text('Chào dược sĩ'), findsOneWidget); // lịch sử vẫn đọc được
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('ending the session from p19 refreshes the chat into COMPLETED, read-only', (tester) async {
+      await open(tester, _dest());
+      await tester.tap(find.text('Kết thúc ca'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Kết thúc'));
+      await tester.pump();
+      await _settle(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(ends, 1);
+      expect(find.byKey(const ValueKey('consultation-message-input')), findsNothing);
+      expect(find.text('Phiên đã kết thúc. Chỉ xem lại, không nhắn thêm được.'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5)); // snackbar
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('polls every 5 s only while visible; covered or backgrounded stops it', (tester) async {
+      final key = await open(tester, _dest());
+      final start = repo.reads.length;
+      await tester.pump(const Duration(seconds: 5));
+      await _settle(tester);
+      expect(repo.reads.length, greaterThan(start));
+
+      key.currentState!.pushNamed('p20');
+      await tester.pumpAndSettle();
+      final covered = repo.reads.length;
+      await tester.pump(const Duration(seconds: 15));
+      expect(repo.reads.length, covered);
+
+      key.currentState!.pop(); // lộ lại: tải ngay
+      await tester.pumpAndSettle();
+      expect(repo.reads.length, greaterThan(covered));
+
+      for (final state in const [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pump();
+      final paused = repo.reads.length;
+      await tester.pump(const Duration(seconds: 15));
+      expect(repo.reads.length, paused);
+      for (final state in const [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await _settle(tester);
+      expect(repo.reads.length, greaterThan(paused));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a patient destination is refused and fetches nothing', (tester) async {
+      await open(
+          tester,
+          ConsultationDestination(
+              ConsultationRole.patient, ConsultationDestinationKind.chat, f.detail(ConsultationStatus.active)));
+      expect(find.text('Không có quyền mở cuộc tư vấn này.'), findsOneWidget);
+      expect(repo.reads, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+}

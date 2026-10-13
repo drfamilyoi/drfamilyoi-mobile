@@ -8,6 +8,9 @@ import '../../pharmacist/data/backend.dart';
 import '../../prototype/design.dart';
 import 'consultation_actions.dart';
 import 'consultation_api.dart';
+import 'consultation_models.dart';
+import 'consultation_repository.dart';
+import 'consultation_runtime.dart';
 
 const complaintTopics = {
   'CONSULTATION': 'Chất lượng tư vấn',
@@ -29,6 +32,23 @@ String? complaintFormError(String? topic, String reason) {
   if (topic == null) return 'Chọn loại khiếu nại.';
   if (reason.trim().length < 20) return 'Mô tả vấn đề tối thiểu 20 ký tự.';
   return null;
+}
+
+/// Toàn bộ tin của một phiên, cũ trước (để chọn đính kèm). Đi đúng đường của chat
+/// (DFOI-239): GET theo `nextAfter` tới khi hết trang.
+Future<List<ConsultationMessage>> consultationHistory(ConsultationChatRepository repo, String sessionId) async {
+  final byId = <String, ConsultationMessage>{};
+  var cursor = '0';
+  for (var page = 0; page < 200; page++) {
+    final p = await repo.messages(sessionId, after: cursor);
+    for (final m in p.items) {
+      byId[m.id] = m;
+    }
+    // Con trỏ không tiến thì dừng, đừng quay vòng.
+    if (!p.hasMore || BigInt.parse(p.nextAfter) <= BigInt.parse(cursor)) break;
+    cursor = p.nextAfter;
+  }
+  return byId.values.toList()..sort((a, b) => BigInt.parse(a.sequence).compareTo(BigInt.parse(b.sequence)));
 }
 
 class S42 extends StatefulWidget {
@@ -61,8 +81,8 @@ class _S42State extends State<S42> {
     final arg = ModalRoute.of(context)?.settings.arguments;
     if (arg is String) {
       _topic = 'CONSULTATION';
-      _api.thread(arg).then((t) {
-        if (mounted && _session == null) setState(() => _session = t.session);
+      _api.session(arg).then((session) {
+        if (mounted && _session == null) setState(() => _session = session);
       }, onError: (_) {
         if (mounted && _session == null) {
           setState(() => _formError = 'Không tải được tin nhắn của phiên để đính kèm.');
@@ -119,10 +139,10 @@ class _S42State extends State<S42> {
   Future<void> _pickMessages() async {
     final s = _session;
     if (s == null) return;
-    final List<ChatMessage> messages;
+    final List<ConsultationMessage> messages;
     try {
-      messages = (await _api.thread(s.id)).messages;
-    } on ConsultationException catch (e) {
+      messages = await consultationHistory(consultationRepository, s.id);
+    } on ConsultationFailure catch (e) {
       if (mounted) snack(context, e.message);
       return;
     }

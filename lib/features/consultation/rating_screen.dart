@@ -43,10 +43,10 @@ class _S35State extends State<S35> {
 
   Future<void> _load() async {
     try {
-      final t = await _api.thread(_id!);
+      final session = await _api.session(_id!);
       if (mounted) {
         setState(() {
-          _session = t.session;
+          _session = session;
           _error = null;
         });
       }

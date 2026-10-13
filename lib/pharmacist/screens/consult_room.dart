@@ -1,10 +1,17 @@
 // Group E — Consultation room (UC-PHAR-06/07 · UC 54, 55, 56, 58, 67).
+import 'dart:async';
 import 'package:flutter/material.dart';
 export 'drug_lookup.dart' show P23InCallDrugLookup;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
-import '../../features/consultation/chat_poller.dart';
 import '../../features/consultation/consultation_actions.dart';
 import '../../features/consultation/consultation_api.dart';
+import '../../features/consultation/consultation_chat_controller.dart';
+import '../../features/consultation/consultation_chat_widgets.dart';
+import '../../features/consultation/consultation_models.dart';
+import '../../features/consultation/consultation_repository.dart';
+import '../../features/consultation/consultation_routing.dart';
+import '../../features/consultation/consultation_runtime.dart';
+import '../../features/consultation/consultation_workspace_navigation.dart';
 import '../data/backend.dart';
 import '../design.dart';
 
@@ -18,55 +25,158 @@ String _initials(String name) {
 }
 
 /// 19 · Phòng tư vấn · chat — the pharmacist's workspace for one accepted consultation
-/// (DFOI-29, UC-68): chat (DFOI-48 endpoints), EMR / medicines / note tabs, end (DFOI-49).
-/// Route argument: the consultation id. Without one (prototype, route tests) it shows a sample.
+/// (DFOI-29/241, UC-68): chat, EMR / medicines / note tabs, end (DFOI-49).
+///
+/// Chat chạy trên đúng bộ của bệnh nhân (DFOI-239/240): [ConsultationChatController] vai dược sĩ
+/// qua `consultationRepository` — không có client chat thứ hai. Phiên ACTIVE nhắn được kể cả khi
+/// ngoài ca trực; COMPLETED chỉ đọc. Kết thúc ca vẫn đi `ConsultationApi.end` (065).
+///
+/// Route argument: id phiên (p17, push CONSULT_ENDED) hoặc [ConsultationDestination] (nhận ca ở
+/// p15, bấm push CONSULTATION_*). Không có thì chỉ hiện lời nhắc, không dữ liệu mẫu.
 /// BR-68: text generates no payout and never enters the call queue.
 class P19Chat extends StatefulWidget {
-  const P19Chat({super.key});
+  /// RouteObserver của navigator dược sĩ (app.dart). Không có thì coi như luôn hiện.
+  final RouteObserver<ModalRoute<dynamic>>? observer;
+  // Cho test: mặc định là bộ chung của consultation_runtime.dart.
+  final ConsultationChatRepository? repository;
+  final ConsultationApi? api;
+  final Stream<ConsultationPush>? pushes;
+  final Stream<void>? reconnections;
+  final Stream<String?>? accounts;
+  const P19Chat({
+    super.key,
+    this.observer,
+    this.repository,
+    this.api,
+    this.pushes,
+    this.reconnections,
+    this.accounts,
+  });
   @override
   State<P19Chat> createState() => _P19ChatState();
 }
 
-class _P19ChatState extends State<P19Chat> {
-  final _api = ConsultationApi();
+class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAware {
+  late final _api = widget.api ?? ConsultationApi();
   final _input = TextEditingController();
-  ChatPoller? _chat;
+  ConsultationChatController? _chat;
+  ConsultationDetail? _opened; // chi tiết đi kèm route (p15/push): hiện tên trong lúc tải lượt đầu
   String? _id;
+  bool _denied = false; // route mang một đích không phải phòng chat của dược sĩ
+  ModalRoute<dynamic>? _route;
+  bool _visible = true, _foreground = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _foreground = WidgetsBinding.instance.lifecycleState == null ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  void _start(Object? arg) {
+    if (arg is ConsultationDestination) {
+      if (arg.role != ConsultationRole.pharmacist || arg.kind != ConsultationDestinationKind.chat) {
+        _denied = true;
+        return;
+      }
+      _opened = arg.detail;
+    }
+    final id = workspaceSessionId(arg);
+    // Không có Supabase (prototype, test dựng mọi route) thì không gọi mạng.
+    if (id == null || (widget.repository == null && !Backend.ready)) return;
+    _id = id;
+    _chat = ConsultationChatController(
+      widget.repository ?? consultationRepository,
+      sessionId: id,
+      role: ConsultationRole.pharmacist,
+      pushes: widget.pushes ?? consultationRouter.events,
+      reconnections: widget.reconnections ?? consultationReconnections,
+      accounts: widget.accounts ?? consultationRouter.accounts,
+    )..addListener(_changed);
+  }
+
+  /// Mở / lộ lại / về foreground: tải ngay và chạy lượt 5 giây; bị che, chạy nền: dừng hết.
+  void _visibility() => _chat?.setVisible(_visible && _foreground);
+
+  void _changed() {
+    final chat = _chat;
+    if (chat != null && _input.text != chat.draft) {
+      _input.value = TextEditingValue(
+        text: chat.draft,
+        selection: TextSelection.collapsed(offset: chat.draft.length),
+      );
+    }
+    if (mounted) setState(() {});
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final arg = ModalRoute.of(context)?.settings.arguments;
-    if (_id == null && arg is String && Backend.ready) {
-      _id = arg;
-      _chat = ChatPoller(_api, arg, pushes: consultPushes.stream)
-        ..addListener(_changed)
-        ..start();
+    final route = ModalRoute.of(context);
+    if (route != _route && route != null) {
+      widget.observer?.unsubscribe(this);
+      if (_route == null) _start(route.settings.arguments);
+      _route = route;
+      _visible = route.isCurrent;
+      widget.observer?.subscribe(this, route);
     }
+    _visibility();
   }
 
-  void _changed() => setState(() {});
+  @override
+  void didPush() {
+    _visible = true;
+    _visibility();
+  }
+
+  @override
+  void didPopNext() {
+    _visible = true;
+    _visibility();
+  }
+
+  @override
+  void didPushNext() {
+    _visible = false;
+    _visibility();
+  }
+
+  @override
+  void didPop() {
+    _visible = false;
+    _visibility();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    _visibility();
+  }
 
   @override
   void dispose() {
+    widget.observer?.unsubscribe(this);
+    WidgetsBinding.instance.removeObserver(this);
     _chat?.dispose();
     _input.dispose();
     super.dispose();
   }
 
   Future<void> _send() async {
-    final text = _input.text;
-    if (text.trim().isEmpty) return;
-    if (!(_chat?.canSend ?? false)) return; // giữ chữ đã gõ, đừng xoá
-    _input.clear();
-    await _chat?.send(text);
+    final chat = _chat;
+    // Đang bận (một lượt tải đang chạy) thì giữ nguyên chữ đã gõ, không xoá.
+    if (chat == null || !chat.canSend) return;
+    chat.setDraft(_input.text);
+    await chat.send();
   }
 
   Future<void> _end() async {
-    final chat = _chat;
-    if (chat == null) return;
-    final ended = await confirmEndConsultation(context, _api, chat.sessionId);
-    if (ended != null) chat.applySession(ended);
+    final id = _id;
+    if (id == null) return;
+    final ended = await confirmEndConsultation(context, _api, id);
+    // Trạng thái COMPLETED lấy lại từ máy chủ qua chính controller chat: ô nhắn tự khoá.
+    if (ended != null) unawaited(_chat?.refresh());
   }
 
   Widget _tab(String label, String to, {bool sides = false}) => Expanded(
@@ -86,42 +196,7 @@ class _P19ChatState extends State<P19Chat> {
         ),
       );
 
-  Widget _bubble(ChatMessage m, bool outbound) {
-    final open = _chat?.canSend ?? false;
-    final status = switch (m.state) {
-      SendState.sending => 'Đang gửi…',
-      SendState.failed => open ? 'Chưa gửi được · chạm để gửi lại' : 'Chưa gửi được',
-      SendState.sent => _hm(m.createdAt),
-    };
-    return Align(
-      alignment: outbound ? Alignment.centerRight : Alignment.centerLeft,
-      child: GestureDetector(
-        onTap: m.state == SendState.failed && open ? () => _chat?.send('', retryOf: m) : null,
-        child: Container(
-          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.8),
-          margin: const EdgeInsets.only(bottom: 11),
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
-          decoration: BoxDecoration(
-            color: outbound ? T.primary : T.n200,
-            borderRadius: BorderRadius.circular(2),
-            border: m.state == SendState.failed ? Border.all(color: T.red) : null,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(m.content, style: serif(14, height: 1.5, color: outbound ? T.ground : T.ink)),
-              const SizedBox(height: 5),
-              Text(status,
-                  style: serif(10,
-                      color: m.state == SendState.failed ? T.redTint : (outbound ? T.onInk70 : T.n600))),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _request(ConsultSession s) => Container(
+  Widget _request(ConsultationSession s) => Container(
         margin: const EdgeInsets.only(bottom: 14),
         padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
         decoration: const BoxDecoration(color: T.tint, border: Border(left: BorderSide(color: T.primary, width: 3))),
@@ -139,19 +214,70 @@ class _P19ChatState extends State<P19Chat> {
         ),
       );
 
+  Widget _center(String text, {VoidCallback? retry}) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(text, textAlign: TextAlign.center, style: serif(13, color: T.n700)),
+            if (retry != null) ...[
+              const SizedBox(height: 10),
+              GestureDetector(onTap: retry, child: const Chip2('Thử lại', size: 12)),
+            ],
+          ]),
+        ),
+      );
+
+  String _footer(ConsultationChatController? chat) {
+    final current = chat?.current;
+    if (chat == null) return 'Chưa mở phiên nào.';
+    if (current == null) return chat.loading ? 'Đang tải phiên tư vấn…' : 'Chưa tải được phiên tư vấn.';
+    return current.session.status == ConsultationStatus.completed
+        ? 'Phiên đã kết thúc. Chỉ xem lại, không nhắn thêm được.'
+        : 'Phiên không nhận tin nhắn mới.';
+  }
+
   @override
   Widget build(BuildContext context) {
     final chat = _chat;
-    final s = chat == null ? _sample : chat.session; // null = chưa tải được lần nào
-    final messages = chat == null ? _sampleMessages : chat.messages;
-    final open = chat?.canSend ?? false;
-    final status = s == null
+    final loaded = chat?.current?.session;
+    // Trạng thái chỉ lấy từ máy chủ; chi tiết đi kèm route chỉ để hiện tên trong lúc tải.
+    final s = loaded ?? (chat?.accountValid == false ? null : _opened?.session);
+    final active = chat?.canCompose ?? false;
+    final items = chat?.items ?? const <ConsultationChatItem>[];
+    final status = loaded == null
         ? ''
-        : s.active
-            ? 'Đang tư vấn'
-            : s.status == 'COMPLETED'
-                ? 'Đã kết thúc${s.endedAt == null ? '' : ' lúc ${_hm(s.endedAt!)}'}'
-                : s.status;
+        : switch (loaded.status) {
+            ConsultationStatus.active => 'Đang tư vấn',
+            ConsultationStatus.completed =>
+              'Đã kết thúc${loaded.endedAt == null ? '' : ' lúc ${_hm(loaded.endedAt!.toLocal())}'}',
+            _ => 'Không nhận tin nhắn mới',
+          };
+    final Widget body;
+    if (_denied) {
+      body = _center('Không có quyền mở cuộc tư vấn này.');
+    } else if (chat == null) {
+      body = _center('Mở từ một ca đã nhận (Hàng đợi hoặc Yêu cầu tư vấn) để nhắn tin.');
+    } else if (loaded == null && chat.loading) {
+      body = const Center(child: CircularProgressIndicator(color: T.primary));
+    } else if (loaded == null) {
+      body = _center(chat.error?.message ?? ConsultationApi.busy, retry: chat.accountValid ? chat.refresh : null);
+    } else {
+      body = ListView.builder(
+        // Đảo chiều: tin mới nhất luôn ở đáy, bàn phím mở lên không che nó.
+        reverse: true,
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+        itemCount: items.length + 1,
+        itemBuilder: (context, index) {
+          if (index == items.length) return _request(loaded);
+          final item = items[items.length - 1 - index];
+          return ConsultationMessageBubble(
+            item: item,
+            own: item.senderId == chat.repository.accountId,
+            onRetry: () => chat.retry(item.id),
+          );
+        },
+      );
+    }
     return Scaffold(
       backgroundColor: T.ground,
       body: Column(
@@ -189,7 +315,7 @@ class _P19ChatState extends State<P19Chat> {
                                 overflow: TextOverflow.ellipsis,
                                 style: serif(15, weight: FontWeight.w600, height: 1.1, color: T.onInk)),
                             const SizedBox(height: 2),
-                            microLabel(status, color: s?.active == true ? T.accent : T.onInk60, size: 10.5, track: 0.1),
+                            microLabel(status, color: active ? T.accent : T.onInk60, size: 10.5, track: 0.1),
                           ],
                         ),
                       ),
@@ -219,51 +345,39 @@ class _P19ChatState extends State<P19Chat> {
               ],
             ),
           ),
-          if (chat?.error != null)
+          // Lỗi khi đã có lịch sử: giữ tin trên màn, báo ở dải trên cùng.
+          if (chat?.error != null && loaded != null)
             Container(
               width: double.infinity,
               color: T.redTint,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: Text(chat!.error!.message, style: serif(12, color: T.redDeepest)),
             ),
-          Expanded(
-            child: chat != null && chat.loading
-                ? const Center(child: CircularProgressIndicator(color: T.primary))
-                : s == null
-                    ? Center(
-                        child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          Text(chat!.error?.message ?? ConsultationApi.busy, style: serif(13, color: T.n700)),
-                          const SizedBox(height: 10),
-                          GestureDetector(onTap: chat.refresh, child: const Chip2('Thử lại', size: 12)),
-                        ]),
-                      )
-                    : ListView(
-                    // Đảo chiều: tin mới nhất luôn ở đáy, bàn phím mở lên không che nó.
-                    reverse: true,
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
-                    children: [
-                      for (final m in messages.reversed) _bubble(m, chat == null ? m.senderId == 'ph' : chat.mine(m)),
-                      _request(s),
-                    ],
-                  ),
-          ),
+          Expanded(child: body),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
             child: Wrap(spacing: 7, runSpacing: 7, children: [
               GestureDetector(onTap: () => go(context, 'p23'), child: const Chip2('Tra dược thư', size: 11.5)),
-              if (open) GestureDetector(onTap: _end, child: const Chip2('Kết thúc ca', size: 11.5)),
+              if (active) GestureDetector(onTap: _end, child: const Chip2('Kết thúc ca', size: 11.5)),
             ]),
           ),
+          if (chat?.validation != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(chat!.validation!, style: serif(12, color: T.red)),
+            ),
           Container(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             decoration: const BoxDecoration(color: T.ground, border: Border(top: BorderSide(color: T.ink))),
             child: SafeArea(
               top: false,
-              child: open
+              child: active
                   ? Row(children: [
                       Expanded(
                         child: TextField(
+                          key: const ValueKey('consultation-message-input'),
                           controller: _input,
+                          onChanged: chat!.setDraft,
                           minLines: 1,
                           maxLines: 4,
                           maxLength: 4000,
@@ -277,23 +391,21 @@ class _P19ChatState extends State<P19Chat> {
                       ),
                       const SizedBox(width: 10),
                       GestureDetector(
+                        key: const ValueKey('consultation-message-send'),
                         onTap: _send,
                         child: Container(
                           width: 38,
                           height: 38,
                           alignment: Alignment.center,
-                          decoration: BoxDecoration(color: T.primary, borderRadius: BorderRadius.circular(2)),
+                          decoration: BoxDecoration(
+                              color: chat.canSend ? T.primary : T.n600, borderRadius: BorderRadius.circular(2)),
                           child: const PhosphorIcon(PhosphorIconsDuotone.paperPlaneRight, size: 17, color: T.ground),
                         ),
                       ),
                     ])
                   : Padding(
                       padding: const EdgeInsets.symmetric(vertical: 10),
-                      child: Text(
-                          chat == null
-                              ? 'Bản xem thử — mở từ một ca đã nhận để nhắn tin.'
-                              : 'Phiên đã kết thúc. Chỉ xem lại, không nhắn thêm được.',
-                          style: serif(13, color: T.n700)),
+                      child: Text(_footer(chat), style: serif(13, color: T.n700)),
                     ),
             ),
           ),
@@ -302,24 +414,6 @@ class _P19ChatState extends State<P19Chat> {
     );
   }
 }
-
-const _sample = ConsultSession(
-  id: 'sample',
-  status: 'ACTIVE',
-  topic: 'Tương tác thuốc',
-  requestNote: 'Bác sĩ mới kê thêm Amlodipin 5mg, tôi đang uống Metformin và Aspirin.',
-  patientId: 'pt',
-  pharmacistId: 'ph',
-  patientName: 'Nguyễn Thị Lan',
-  pharmacistName: 'DS. Hoàng Mai',
-);
-
-final _sampleMessages = [
-  ChatMessage('m1', 'pt', 'Chào dược sĩ. Ba thuốc này uống chung có sao không ạ?', DateTime(2026, 10, 12, 9, 41)),
-  ChatMessage('m2', 'ph',
-      'Chào cô Lan. Ba thuốc này dùng chung được. Cô uống Amlodipin buổi sáng sau ăn và đo huyết áp sau 3 ngày đầu.',
-      DateTime(2026, 10, 12, 9, 43)),
-];
 
 /// Hồ sơ/thuốc thật của bệnh nhân chưa được nối: p20/p21 vẫn là dữ liệu mẫu, nên khi mở từ
 /// một phiên thật phải nói rõ.
