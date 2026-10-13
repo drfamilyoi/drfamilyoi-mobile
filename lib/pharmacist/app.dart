@@ -24,6 +24,7 @@ import 'data/session.dart';
 import '../features/consultation/consultation_runtime.dart';
 import '../features/consultation/consultation_routing.dart';
 import '../features/consultation/consultation_queue_navigation.dart';
+import '../features/consultation/consultation_workspace_navigation.dart';
 
 final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
   // A — Registration & vetting (UC 02, 04, 05, 16)
@@ -50,6 +51,7 @@ final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
   'p18': (_) => const P18Connecting(),
   // E — Consultation room (UC 68–72)
   'p19': (_) => const P19Chat(),
+  pharmacistConsultationChatRoute: (_) => const P19Chat(),
   'p20': (_) => const P20PatientRecord(),
   'p21': (_) => const P21CurrentMeds(),
   'p22': (_) => const P22VideoCall(),
@@ -116,29 +118,49 @@ class _PharmacistAppState extends State<PharmacistApp> {
   final _key = GlobalKey<NavigatorState>();
   final _observer = RouteObserver<ModalRoute<dynamic>>();
   final _routes = ConsultationQueueRouteObserver();
+  final _workspaces = ConsultationWorkspaceRouteObserver();
+  static const _requestsKey = (
+    ConsultationRole.pharmacist,
+    ConsultationDestinationKind.requests,
+  );
+  static const _chatKey = (
+    ConsultationRole.pharmacist,
+    ConsultationDestinationKind.chat,
+  );
+  bool _ready() =>
+      mounted &&
+      Backend.ready &&
+      Backend.uid != null &&
+      currentSession.value.stage.isPharmacist &&
+      currentSession.value.userId == Backend.uid;
   Future<bool> _handleRequests(ConsultationDestination destination) =>
       dispatchPharmacistConsultationRequests(
         destination,
         repository: consultationRepository,
-        ready: () =>
-            mounted &&
-            Backend.ready &&
-            Backend.uid != null &&
-            currentSession.value.stage.isPharmacist &&
-            currentSession.value.userId == Backend.uid,
+        ready: _ready,
         navigator: (widget.navigatorKey ?? _key).currentState,
         existing: _routes.queue,
       );
+  // DFOI-241: nhận ca ở p15 và bấm push CONSULTATION_* mở p19 của đúng phiên đó.
+  Future<bool> _handleChat(ConsultationDestination destination) =>
+      dispatchPharmacistConsultationChat(
+        destination,
+        repository: consultationRepository,
+        ready: _ready,
+        userId: Backend.uid,
+        navigator: (widget.navigatorKey ?? _key).currentState,
+        existing: _workspaces.find(destination.detail.session.id),
+      );
   late final Future<bool> Function(ConsultationDestination) _requests =
       _handleRequests;
+  late final Future<bool> Function(ConsultationDestination) _chat =
+      _handleChat;
   @override
   void initState() {
     super.initState();
-    consultationDestinationHandlers[(
-          ConsultationRole.pharmacist,
-          ConsultationDestinationKind.requests,
-        )] =
-        _requests;
+    consultationDestinationHandlers[_requestsKey] = _requests;
+    consultationDestinationHandlers[_chatKey] = _chat;
+    pharmacistWorkspaceRoutes = _workspaces;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) consultationRouter.retryPending();
     });
@@ -146,12 +168,14 @@ class _PharmacistAppState extends State<PharmacistApp> {
 
   @override
   void dispose() {
-    final key = (
-      ConsultationRole.pharmacist,
-      ConsultationDestinationKind.requests,
-    );
-    if (identical(consultationDestinationHandlers[key], _requests)) {
-      consultationDestinationHandlers.remove(key);
+    // Chỉ gỡ handler của chính mình: một PharmacistApp mới có thể đã đăng ký đè.
+    for (final (key, handler) in [(_requestsKey, _requests), (_chatKey, _chat)]) {
+      if (identical(consultationDestinationHandlers[key], handler)) {
+        consultationDestinationHandlers.remove(key);
+      }
+    }
+    if (identical(pharmacistWorkspaceRoutes, _workspaces)) {
+      pharmacistWorkspaceRoutes = null;
     }
     super.dispose();
   }
@@ -160,7 +184,7 @@ class _PharmacistAppState extends State<PharmacistApp> {
   Widget build(BuildContext context) {
     return MaterialApp(
       navigatorKey: widget.navigatorKey ?? _key,
-      navigatorObservers: [_observer, _routes],
+      navigatorObservers: [_observer, _routes, _workspaces],
       // MaterialApp lồng vẫn là một WidgetsApp đầy đủ, và WidgetsApp mặc định
       // TỰ NUỐT NavigationNotification của Navigator bên trong nó
       // (`_defaultOnNavigationNotification` trả `true`, nghĩa là "dừng nổi
@@ -186,11 +210,15 @@ class _PharmacistAppState extends State<PharmacistApp> {
       ),
       initialRoute: widget.initialRoute,
       onGenerateRoute: (settings) {
-        final WidgetBuilder? b =
-            settings.name == 'p15' ||
-                settings.name == pharmacistConsultationRequestsRoute
-            ? (_) => P15ConsultationQueue(observer: _observer)
-            : kRoutes[settings.name];
+        // p15 và p19 nghe RouteObserver của chính navigator dược sĩ (không dùng
+        // consultationRouteObserver của app người dùng) để biết lúc bị che / lộ lại.
+        final WidgetBuilder? b = switch (settings.name) {
+          'p15' || pharmacistConsultationRequestsRoute => (_) =>
+              P15ConsultationQueue(observer: _observer),
+          pharmacistWorkspaceRoute || pharmacistConsultationChatRoute => (_) =>
+              P19Chat(observer: _observer),
+          _ => kRoutes[settings.name],
+        };
         if (b == null) return null;
         return _transparent.contains(settings.name)
             ? PageRouteBuilder(

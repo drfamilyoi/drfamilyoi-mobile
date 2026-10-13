@@ -37,6 +37,9 @@ class ConsultationChatController extends ChangeNotifier {
   Timer? _timer;
   bool _disposed = false, _invalidated = false, _visible = false;
   bool _busy = false, _again = false;
+  // POST /end vừa trả COMPLETED: phiên đã đóng hẳn, không để một GET cũ mở lại ô nhắn.
+  bool _ended = false;
+  DateTime? _endedAt; // giờ kết thúc từ POST /end, giữ qua một GET cũ còn ACTIVE
   bool loading = true;
   bool _authorized = false;
   String cursor = '0', draft = '';
@@ -44,6 +47,9 @@ class ConsultationChatController extends ChangeNotifier {
   ConsultationDetail? current;
   ConsultationFailure? error;
   final _items = <String, ConsultationChatItem>{};
+  // Gửi/thử lại trong lúc một request khác đang chạy: chờ tới lượt, vẫn một request một lúc.
+  // `replay`: xếp hàng từ retry() — có thể đã lưu, nên luôn gửi lại đúng như cũ.
+  final _queued = <({String id, bool replay})>[];
   ConsultationChatController(
     this.repository, {
     required this.sessionId,
@@ -57,6 +63,11 @@ class ConsultationChatController extends ChangeNotifier {
     _accounts = accounts?.listen((account) {
       if (account != _account) _clear();
     });
+    // Không có tài khoản thì không bao giờ tải: báo hết phiên thay vì quay mãi.
+    if (_account == null) {
+      loading = false;
+      error = const ConsultationFailure(401, 0);
+    }
   }
   static String _uuid() {
     final random = Random.secure();
@@ -77,8 +88,10 @@ class ConsultationChatController extends ChangeNotifier {
   bool get canCompose =>
       _valid &&
       _authorized &&
+      !_ended &&
       current?.session.status == ConsultationStatus.active;
-  bool get canSend => canCompose && !_busy;
+  // Đang có request chạy thì tin mới xếp hàng (`_queued`), không bị bỏ.
+  bool get canSend => canCompose;
   List<ConsultationChatItem> get items {
     final saved = _items.values.where((e) => e.message != null).toList()
       ..sort(
@@ -113,6 +126,7 @@ class ConsultationChatController extends ChangeNotifier {
     _again = false;
     _stop();
     _items.clear();
+    _queued.clear();
     cursor = '0';
     draft = '';
     current = null;
@@ -191,7 +205,7 @@ class ConsultationChatController extends ChangeNotifier {
                 BigInt.parse(page.nextAfter) <= BigInt.parse(before))) {
           throw const ConsultationFailure(502, 4008);
         }
-        current = page.detail;
+        current = _adopt(page.detail);
         for (final m in page.items) {
           _merge(m);
         }
@@ -220,7 +234,8 @@ class ConsultationChatController extends ChangeNotifier {
         loading = false;
         _notify();
       }
-      if (_again && _visible && _valid) {
+      // Tin xếp hàng đi trước; _send tự tải lại sau đó.
+      if (!_dequeue() && _again && _visible && _valid) {
         _again = false;
         refresh();
       }
@@ -242,6 +257,12 @@ class ConsultationChatController extends ChangeNotifier {
     _items[item.id] = item;
     draft = '';
     validation = null;
+    if (_busy) {
+      // gửi ngay khi request đang chạy xong, đúng id và nội dung này
+      _queued.add((id: item.id, replay: false));
+      _notify();
+      return true;
+    }
     await _send(item);
     return true;
   }
@@ -250,13 +271,19 @@ class ConsultationChatController extends ChangeNotifier {
     final item = _items[id];
     if (!_valid ||
         !_authorized ||
-        _busy ||
         item == null ||
         item.delivery != ConsultationDelivery.failed ||
         item.failure?.code == 4014) {
       return;
     }
     // Even after completion, the server may reconcile an already-saved exact replay.
+    if (_busy) {
+      item.delivery = ConsultationDelivery.sending;
+      item.failure = null;
+      _queued.add((id: item.id, replay: true));
+      _notify();
+      return;
+    }
     await _send(item);
   }
 
@@ -278,7 +305,7 @@ class ConsultationChatController extends ChangeNotifier {
           result.message.senderId != item.senderId) {
         throw const ConsultationFailure(502, 4008);
       }
-      current = result.detail;
+      current = _adopt(result.detail);
       _merge(result.message);
     } on ConsultationFailure catch (e) {
       if (_valid) {
@@ -304,12 +331,67 @@ class ConsultationChatController extends ChangeNotifier {
     }
   }
 
+  /// Gửi tin xếp hàng kế tiếp. Trả true khi đã bắt đầu một POST (POST đó tự tải lại sau).
+  bool _dequeue() {
+    while (_valid && _queued.isNotEmpty) {
+      final next = _queued.removeAt(0);
+      final item = _items[next.id];
+      // Một GET đã đối chiếu xong tin này: không gửi lại.
+      if (item == null || item.delivery == ConsultationDelivery.saved) continue;
+      if (!next.replay && !canCompose) {
+        // Tin mới chưa từng POST mà phiên đã đóng: không gửi, báo như máy chủ báo (4013).
+        item.delivery = ConsultationDelivery.failed;
+        item.failure = const ConsultationFailure(409, 4013);
+        _notify();
+        continue;
+      }
+      unawaited(_send(item));
+      return true;
+    }
+    return false;
+  }
+
+  /// Máy chủ vừa xác nhận phiên đã kết thúc (`ConsultationApi.end` trả COMPLETED): khoá ô nhắn
+  /// và hiện "đã kết thúc" ngay, kể cả khi lượt tải lại sau đó lỗi. COMPLETED là trạng thái cuối.
+  void markCompleted({DateTime? endedAt}) {
+    if (!_valid) return;
+    _ended = true;
+    _endedAt = endedAt ?? _endedAt;
+    if (current != null) current = _adopt(current!);
+    _notify();
+  }
+
+  ConsultationDetail _adopt(ConsultationDetail d) {
+    final s = d.session;
+    if (!_ended || s.status != ConsultationStatus.active) return d;
+    return ConsultationDetail(
+      ConsultationSession(
+        id: s.id,
+        patientId: s.patientId,
+        pharmacistId: s.pharmacistId,
+        patientName: s.patientName,
+        pharmacistName: s.pharmacistName,
+        topic: s.topic,
+        requestNote: s.requestNote,
+        status: ConsultationStatus.completed,
+        createdAt: s.createdAt,
+        expiresAt: s.expiresAt,
+        acceptedAt: s.acceptedAt,
+        endedAt: s.endedAt ?? _endedAt,
+        endedBy: s.endedBy,
+        cancelledBy: s.cancelledBy,
+      ),
+      d.serverNow,
+    );
+  }
+
   @override
   void dispose() {
     _disposed = true;
     _stop();
     _accounts?.cancel();
     _items.clear();
+    _queued.clear();
     draft = '';
     cursor = '0';
     current = null;

@@ -1,19 +1,15 @@
 // Phòng tư vấn sau khi dược sĩ nhận ca (migration 065, BE ConsultationWorkspaceController):
-// chat chữ, kết thúc + đánh giá, ghi chú riêng của dược sĩ, trang đánh giá, khiếu nại.
+// kết thúc + đánh giá, ghi chú riêng của dược sĩ, trang đánh giá, khiếu nại. Chat chữ không ở đây:
+// nó là `ConsultationChatController` + `consultationRepository` (DFOI-239/240/241).
 // consultation_sessions và chat_messages đã khoá với client (063), nên mọi thứ đi qua BE —
 // không đọc Supabase trực tiếp ở đây.
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:http/http.dart' as http;
 
 import '../../pharmacist/data/backend.dart';
 import '../ai/ai_chat_api.dart' show aiBackendUrl;
-
-/// sessionId của mỗi push CONSULT_MESSAGE / CONSULT_ENDED khi app đang mở: màn chat của phiên đó
-/// tải lại ngay thay vì chờ lượt 5 giây (push_notification_service.dart đổ vào đây).
-final consultPushes = StreamController<String>.broadcast();
 
 DateTime? _time(Object? v) => v is String ? DateTime.parse(v).toLocal() : null;
 
@@ -62,30 +58,6 @@ class ConsultSession {
         endedBy: j['endedBy'] as String?,
         rating: (j['rating'] as num?)?.toInt(),
       );
-}
-
-enum SendState { sent, sending, failed }
-
-class ChatMessage {
-  final String id;
-  final String senderId;
-  final String content;
-  final DateTime createdAt;
-  final SendState state;
-
-  const ChatMessage(this.id, this.senderId, this.content, this.createdAt, [this.state = SendState.sent]);
-
-  factory ChatMessage.fromJson(Map<String, dynamic> j) =>
-      ChatMessage('${j['id']}', '${j['senderId']}', '${j['content']}', DateTime.parse('${j['createdAt']}').toLocal());
-
-  ChatMessage withState(SendState s) => ChatMessage(id, senderId, content, createdAt, s);
-}
-
-class ConsultThread {
-  final ConsultSession session;
-  final String role; // PATIENT | PHARMACIST — vai của người đang xem
-  final List<ChatMessage> messages;
-  const ConsultThread(this.session, this.role, this.messages);
 }
 
 class ConsultNote {
@@ -175,16 +147,6 @@ class ConsultationException implements Exception {
   String toString() => message;
 }
 
-/// uuid v4: app tự đặt id cho tin nhắn để gửi lại không thành tin thứ hai (DFOI-48 AC6).
-String newMessageId([Random? random]) {
-  final r = random ?? Random.secure();
-  final b = List<int>.generate(16, (_) => r.nextInt(256));
-  b[6] = (b[6] & 0x0f) | 0x40;
-  b[8] = (b[8] & 0x3f) | 0x80;
-  final h = b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
-  return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
-}
-
 class ConsultationApi {
   static const expired = 'Phiên đăng nhập đã hết. Hãy đăng nhập lại.';
   static const busy = 'Máy chủ đang bận. Thử lại sau ít phút.';
@@ -205,25 +167,22 @@ class ConsultationApi {
         _baseUrl = baseUrl.trim().replaceAll(RegExp(r'/+$'), ''),
         _accessToken = accessToken ?? (() => Backend.ready ? Backend.auth.currentSession?.accessToken : null);
 
-  Future<ConsultThread> thread(String sessionId, {DateTime? after}) async {
-    final q = after == null ? '' : '?after=${Uri.encodeQueryComponent(after.toUtc().toIso8601String())}';
-    final j = await _send('GET', '/api/v1/consultations/$sessionId/messages$q', null) as Map<String, dynamic>;
-    return ConsultThread(
-      ConsultSession.fromJson(j['session'] as Map<String, dynamic>),
-      '${j['role']}',
-      [for (final m in (j['messages'] as List? ?? const [])) ChatMessage.fromJson(m as Map<String, dynamic>)],
-    );
-  }
-
-  Future<ChatMessage> send(String sessionId, String id, String content) async => ChatMessage.fromJson(
-      await _send('POST', '/api/v1/consultations/$sessionId/messages', {'id': id, 'content': content}, expect: 201)
-          as Map<String, dynamic>);
-
   /// `ACTIVE` để vào lại phiên đang dở (DFOI-29 AC5); `COMPLETED` để gắn vào khiếu nại.
   Future<List<ConsultSession>> mine(String status) async => [
         for (final s in await _send('GET', '/api/v1/consultations/mine?status=$status', null) as List)
           ConsultSession.fromJson(s as Map<String, dynamic>),
       ];
+
+  /// Một phiên của chính người gọi, kèm `rating` (S35, S42). Tìm trong 50 phiên gần nhất mỗi
+  /// trạng thái của `/mine` — S35/S42 chỉ mở phiên vừa kết thúc hoặc đang dở.
+  Future<ConsultSession> session(String sessionId) async {
+    for (final status in const ['COMPLETED', 'ACTIVE']) {
+      for (final s in await mine(status)) {
+        if (s.id == sessionId) return s;
+      }
+    }
+    throw ConsultationException(404, explain(404, ''));
+  }
 
   Future<ConsultSession> end(String sessionId) async => ConsultSession.fromJson(
       await _send('POST', '/api/v1/consultations/$sessionId/end', const {}) as Map<String, dynamic>);

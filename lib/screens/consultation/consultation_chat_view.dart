@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../features/consultation/consultation_actions.dart';
+import '../../features/consultation/consultation_api.dart';
 import '../../features/consultation/consultation_chat_controller.dart';
 import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_models.dart';
@@ -8,12 +10,16 @@ import '../../features/consultation/consultation_runtime.dart';
 import '../../prototype/design.dart';
 import '../../features/consultation/consultation_chat_widgets.dart';
 
+const endFailed = 'Chưa kết thúc được phiên tư vấn. Vui lòng thử lại.';
+
 class PatientConsultationChatView extends StatefulWidget {
   final ConsultationDestination destination;
   final ConsultationChatRepository? repository;
   final Stream<ConsultationPush>? pushes;
   final Stream<void>? reconnections;
   final Stream<String?>? accounts;
+  // Kết thúc phiên (DFOI-49/245) đi qua BE của phòng tư vấn; test truyền bản giả.
+  final ConsultationApi? api;
   const PatientConsultationChatView({
     super.key,
     required this.destination,
@@ -21,6 +27,7 @@ class PatientConsultationChatView extends StatefulWidget {
     this.pushes,
     this.reconnections,
     this.accounts,
+    this.api,
   });
   @override
   State<PatientConsultationChatView> createState() => _ChatState();
@@ -38,8 +45,9 @@ class _ChatState extends State<PatientConsultationChatView>
     accounts: widget.accounts ?? consultationRouter.accounts,
   );
   final _input = TextEditingController();
+  late final _api = widget.api ?? ConsultationApi();
   ModalRoute<dynamic>? _route;
-  bool _foreground = true, _visible = true;
+  bool _foreground = true, _visible = true, _ending = false;
   bool get _destinationValid =>
       widget.destination.role == ConsultationRole.patient &&
       widget.destination.kind == ConsultationDestinationKind.chat;
@@ -134,6 +142,34 @@ class _ChatState extends State<PatientConsultationChatView>
     super.dispose();
   }
 
+  /// Hỏi lại rồi kết thúc (DFOI-245). Máy chủ xác nhận COMPLETED thì khoá ô nhắn ngay, tải lại,
+  /// và mở S35 một lần để đánh giá. Lỗi: toast của API, không giả là đã xong.
+  Future<void> _end() async {
+    if (_ending) return;
+    setState(() => _ending = true);
+    ConsultSession? ended;
+    try {
+      ended = await confirmEndConsultation(
+        context,
+        _api,
+        controller.sessionId,
+      );
+    } catch (_) {
+      // Lỗi ngoài ConsultationException (thân trả về lạ…): báo chung, không coi là đã kết thúc.
+      if (mounted) snack(context, endFailed);
+    } finally {
+      if (mounted) setState(() => _ending = false);
+    }
+    if (!mounted || ended == null || ended.status != 'COMPLETED') return;
+    controller.markCompleted(endedAt: ended.endedAt);
+    unawaited(controller.refresh());
+    _rate();
+  }
+
+  void _rate() => Navigator.of(
+    context,
+  ).pushNamed('s35', arguments: controller.sessionId);
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: controller,
@@ -142,7 +178,17 @@ class _ChatState extends State<PatientConsultationChatView>
       final session = controller.current?.session;
       return Scaffold(
         backgroundColor: T.ground,
-        appBar: AppBar(title: Text(session?.pharmacistName ?? 'Cuộc tư vấn')),
+        appBar: AppBar(
+          title: Text(session?.pharmacistName ?? 'Cuộc tư vấn'),
+          actions: [
+            if (_destinationValid && controller.canCompose)
+              TextButton(
+                key: const ValueKey('consultation-end'),
+                onPressed: _ending ? null : _end,
+                child: const Text('Kết thúc', style: TextStyle(color: T.red)),
+              ),
+          ],
+        ),
         body: SafeArea(
           child: Column(
             children: [
@@ -157,6 +203,21 @@ class _ChatState extends State<PatientConsultationChatView>
                         : session.status == ConsultationStatus.active
                         ? 'Tư vấn nhắn tin'
                         : 'Không nhận tin nhắn mới'}',
+                  ),
+                ),
+              if (_destinationValid &&
+                  controller.accountValid &&
+                  session?.status == ConsultationStatus.completed)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      key: const ValueKey('consultation-rate'),
+                      style: FilledButton.styleFrom(backgroundColor: T.green),
+                      onPressed: _rate,
+                      child: const Text('Đánh giá dược sĩ'),
+                    ),
                   ),
                 ),
               if (controller.loading) const LinearProgressIndicator(),

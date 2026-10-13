@@ -21,7 +21,7 @@ Future<ConsultSession?> confirmEndConsultation(BuildContext context, Consultatio
       title: const Text('Kết thúc phiên tư vấn'),
       content: const Text(cons007),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Ở lại')),
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Huỷ')),
         TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Kết thúc')),
       ],
     ),
