@@ -35,7 +35,7 @@ void main() {
     expect(serverPushPayload(data), 'MISSED_DOSE');
     expect(isServerPushPayload(serverPushPayload(data)), isTrue);
     expect(isBookingPush(missedDosePush), isFalse);
-    // Không có người dùng/navigator trong test: mở S13 là no-op nhưng đã được xử lý (true),
+    // Không có người dùng/navigator trong test: mở S11 là no-op nhưng đã được xử lý (true),
     // nên MedicationTasks._onNotificationTap không đi tiếp tới S25.
     expect(openServerPush('MISSED_DOSE'), isTrue);
     expect(openServerPush('dose_12'), isFalse);

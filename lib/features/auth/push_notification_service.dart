@@ -143,10 +143,9 @@ bool openServerPush(String? payload) {
   }
   final parts = (payload ?? '').split(':');
   switch (parts.first) {
-    case familyInvitePush:
+    case familyInvitePush || missedDosePush:
+      // S13 còn là bản mẫu số cứng; S11 là màn gia đình thật.
       openFamilyInvites();
-    case missedDosePush:
-      openMissedDoses();
     case subscriptionPush:
       openSubscription();
     case reportPush:
@@ -183,13 +182,6 @@ void openConsultationEnded(String sessionId, String role) {
 void openSubscription() {
   if (!canOpenUserScreen()) return;
   rootNavigatorKey.currentState?.pushNamed('s39');
-}
-
-/// Bấm thông báo người thân chưa uống thuốc: mở S13 (tuân thủ của gia đình), cùng điều kiện
-/// [canOpenUserScreen] như lời mời. Không bao giờ rơi sang S25.
-void openMissedDoses() {
-  if (!canOpenUserScreen()) return;
-  rootNavigatorKey.currentState?.pushNamed('s13');
 }
 
 /// Bấm thông báo lời mời: mở tab Gia đình (S11), nơi lời mời đang chờ. Chưa đăng nhập, đang ở

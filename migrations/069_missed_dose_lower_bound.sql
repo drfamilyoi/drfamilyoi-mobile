@@ -4,14 +4,12 @@
 -- dưới thì lần chạy đầu của job `POST /jobs/missed-doses` lật ~224 dòng PENDING cũ (từ 06/10)
 -- sang MISSED và push "trễ 11520 phút". Chữ ký, cột trả về, quyền: y hệt 039.
 --
--- Chạy trước khi đặt pg_cron `missed-doses`. Chạy lại được (drop if exists + create or replace).
+-- Chạy trước khi đặt pg_cron `missed-doses`. Chạy lại được (create or replace giữ nguyên grant, không có khoảng hở drop).
 
 begin;
 
 alter table public.medication_logs
   add column if not exists alerted_at timestamp with time zone;
-
-drop function if exists public.claim_missed_dose_alerts(integer);
 
 create or replace function public.claim_missed_dose_alerts(p_overdue_minutes integer default 30)
 returns table (
@@ -32,6 +30,11 @@ as $fn$
 declare
   v_now   timestamp := (now() at time zone 'Asia/Ho_Chi_Minh');
 begin
+  -- Cận trên 2 giờ mà p_overdue_minutes >= 120 thì cửa sổ rỗng, không báo lỗi: chặn từ đầu.
+  if p_overdue_minutes >= 120 then
+    raise exception 'invalid: p_overdue_minutes must be < 120';
+  end if;
+
   return query
   with missed_claimed as (
     update public.medication_logs l
