@@ -1,5 +1,7 @@
 // Cuộc gọi thoại/video (DFOI-56/256): máy trạng thái và điều hướng, không SDK (ZegoCloud không chạy
 // trong flutter test) — engine và máy chủ đều là bản giả.
+import 'dart:async';
+
 import 'package:drfamilyoi_mobile_pharmacist/features/auth/push_notification_service.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/call/call_controller.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/call/call_engine.dart';
@@ -38,6 +40,18 @@ class _Backend implements CallBackend {
 
   @override
   Future<void> endCall(String callId) async => ended.add(callId);
+}
+
+/// Máy chủ trả cuộc gọi mới, nhưng trong lúc chờ người dùng đã nghe một cuộc gọi đến.
+class _BusyAfterStart extends _Backend {
+  void closeOther() {}
+
+  @override
+  Future<CallInfo> startCall(String sessionId, String type) async {
+    final info = await super.startCall(sessionId, type);
+    CallRegistry.register('other', closeOther);
+    return info;
+  }
 }
 
 class _Engine implements CallEngine {
@@ -136,6 +150,52 @@ void main() {
       expect(opened, isNull);
       expect(backend.started, isEmpty);
       expect(find.text(callPermissionMessage), findsOneWidget);
+    });
+
+    testWidgets('trong lúc chờ máy chủ đã nghe một cuộc gọi khác: huỷ cuộc vừa tạo, không mở màn', (tester) async {
+      final backend = _BusyAfterStart();
+      CallLaunch? opened;
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => placeCall(context,
+                  backend: backend,
+                  sessionId: 's1',
+                  video: false,
+                  peerName: 'DS Mai',
+                  permissions: (_) async => true,
+                  open: (l) => opened = l),
+              child: const Text('call'),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('call'));
+      await tester.pump();
+      expect(opened, isNull);
+      expect(backend.started, ['s1:VOICE']);
+      expect(backend.ended, ['c1']);
+      expect(CallRegistry.isOpen('other'), isTrue); // cuộc đang nghe không bị đụng tới
+      CallRegistry.unregister('other', backend.closeOther);
+    });
+
+    test('engine tạo/huỷ lần lượt: bước sau chờ teardown của cuộc trước, kể cả khi nó lỗi', () async {
+      final order = <String>[];
+      final teardown = Completer<void>();
+      final leave = ZegoCallEngine.serial(() async {
+        order.add('leave');
+        await teardown.future;
+        order.add('destroyed');
+        throw StateError('native');
+      });
+      final join = ZegoCallEngine.serial(() async => order.add('create'));
+      await Future<void>.delayed(Duration.zero);
+      expect(order, ['leave']);
+      teardown.complete();
+      await join;
+      await expectLater(leave, throwsStateError);
+      expect(order, ['leave', 'destroyed', 'create']);
     });
 
     test('lỗi của máy chủ thành câu tiếng Việt theo mã', () async {

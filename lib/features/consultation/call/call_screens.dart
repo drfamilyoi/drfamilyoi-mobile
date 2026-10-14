@@ -100,7 +100,8 @@ Future<void> placeCall(
       return;
     }
     final info = await backend.startCall(sessionId, video ? 'VIDEO' : 'VOICE');
-    if (!context.mounted) {
+    // Màn đã đóng, hoặc trong lúc chờ máy chủ đã nghe một cuộc gọi đến: huỷ cuộc vừa tạo.
+    if (!context.mounted || CallRegistry.busy) {
       unawaited(backend.endCall(info.callId).catchError((_) {}));
       return;
     }

@@ -46,6 +46,19 @@ class ZegoCallEngine implements CallEngine {
   String? _room, _remoteStream;
   bool _video = false, _left = false, _created = false;
 
+  /// Engine native và các callback tĩnh `ZegoExpressEngine.on*` là của chung mọi cuộc gọi: tạo và
+  /// huỷ phải lần lượt. Không thì gọi lại / nghe máy ngay sau khi gác bị teardown (chưa chờ) của cuộc
+  /// trước huỷ mất engine vừa tạo.
+  static Future<void> _lifecycle = Future.value();
+
+  /// Chạy [step] sau mọi bước tạo/huỷ engine trước đó; lỗi của bước trước không chặn bước sau.
+  @visibleForTesting
+  static Future<T> serial<T>(Future<T> Function() step) {
+    final result = _lifecycle.then((_) => step());
+    _lifecycle = result.then((_) {}, onError: (_) {});
+    return result;
+  }
+
   @override
   Future<bool> join(CallInfo info, {required bool video, required CallEngineEvents events}) async {
     try {
@@ -58,13 +71,18 @@ class ZegoCallEngine implements CallEngine {
   Future<bool> _join(CallInfo info, bool video, CallEngineEvents events) async {
     _video = video;
     _room = info.roomId;
-    await ZegoExpressEngine.createEngineWithProfile(ZegoEngineProfile(info.appId, ZegoScenario.Default));
-    _created = true;
-    if (_left) {
-      // leave() chạy trong lúc đang tạo engine và đã bỏ qua vì chưa có gì để huỷ.
-      await ZegoExpressEngine.destroyEngine();
-      return false;
-    }
+    final created = await serial(() async {
+      if (_left) return false;
+      await ZegoExpressEngine.createEngineWithProfile(ZegoEngineProfile(info.appId, ZegoScenario.Default));
+      if (_left) {
+        // leave() chạy trong lúc đang tạo engine: bước huỷ của nó xếp sau bước này và thấy !_created.
+        await ZegoExpressEngine.destroyEngine();
+        return false;
+      }
+      _created = true;
+      return true;
+    });
+    if (!created || _left) return false;
     final own = '${info.roomId}_${info.userId}';
     ZegoExpressEngine.onRoomStreamUpdate = (room, type, streams, _) {
       for (final s in streams) {
@@ -136,15 +154,17 @@ class ZegoCallEngine implements CallEngine {
     _left = true;
     ZegoExpressEngine.onRoomStreamUpdate = null;
     ZegoExpressEngine.onNetworkQuality = null;
-    if (!_created) return;
-    try {
-      final engine = ZegoExpressEngine.instance;
-      for (final id in [_localId, _remoteId]) {
-        if (id != null) await engine.destroyCanvasView(id);
+    await serial(() async {
+      if (!_created) return;
+      try {
+        final engine = ZegoExpressEngine.instance;
+        for (final id in [_localId, _remoteId]) {
+          if (id != null) await engine.destroyCanvasView(id);
+        }
+        if (_room != null) await engine.logoutRoom(_room);
+      } finally {
+        await ZegoExpressEngine.destroyEngine();
       }
-      if (_room != null) await engine.logoutRoom(_room);
-    } finally {
-      await ZegoExpressEngine.destroyEngine();
-    }
+    });
   }
 }
