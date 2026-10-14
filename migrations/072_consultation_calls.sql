@@ -7,8 +7,9 @@
 --   call_join   — bên kia bấm nghe (hoặc bên gọi xin lại token): kiểm quyền, BE cấp token.
 --   call_end    — app gác máy / từ chối. Chỉ RÚT NGẮN được cuộc gọi, không bao giờ kéo dài.
 --   call_event  — callback phía máy chủ của ZegoCloud (room_login / room_logout). connected_at CHỈ
---                 đến từ đây: người nhận (không phải người gọi) vào phòng. App không bao giờ báo
---                 thời lượng.
+--                 đến từ đây. App không bao giờ báo thời lượng.
+--   connected_at = lúc CẢ HAI đã vào phòng (061), trong 90 giây đầu; hết 90 giây chưa kết nối là cuộc
+--   đã đóng ở started_at + 90 s. Hẹn giờ đổ chuông 45 s của app không còn là chốt chặn tiền dược sĩ.
 --   Trigger trên consultation_sessions: phiên rời ACTIVE (kết thúc, huỷ…) thì đóng cuộc đang mở.
 --
 -- Phòng ZegoCloud = id của cuộc gọi (token chỉ vào được đúng phòng đó), user ZegoCloud = id người dùng.
@@ -28,6 +29,9 @@ begin
 end $$;
 
 alter table public.call_records add column if not exists caller_id uuid references public.users (id);
+-- Mốc vào phòng của từng bên, chỉ từ callback đã ký. connected_at = mốc muộn hơn của hai cột này.
+alter table public.call_records add column if not exists caller_joined_at timestamptz;
+alter table public.call_records add column if not exists callee_joined_at timestamptz;
 
 -- Mỗi phiên tối đa một cuộc đang mở. call_start khoá phiên trước khi kiểm, index này là lưới cuối.
 create unique index if not exists call_records_one_open_per_session
@@ -55,9 +59,9 @@ begin
   if s.status <> 'ACTIVE' then
     raise exception 'forbidden: session is not active';
   end if;
-  -- Cuộc đổ chuông bị bỏ quên (app chết trước khi gác máy, không ai vào phòng): sau 90 giây không
-  -- còn chặn cuộc mới. Chưa kết nối nên không có thời lượng nào bị mất hay bị cộng.
-  update public.call_records set ended_at = greatest(now(), started_at)
+  -- Cuộc đổ chuông bị bỏ quên (app chết trước khi gác máy, chưa kết nối): sau 90 giây không còn
+  -- chặn cuộc mới, đóng ở đúng mốc hết hạn. Chưa kết nối nên không có thời lượng nào bị mất hay bị cộng.
+  update public.call_records set ended_at = least(now(), started_at + interval '90 seconds')
    where session_id = p_session and ended_at is null and connected_at is null
      and started_at < now() - interval '90 seconds';
   if exists (select 1 from public.call_records where session_id = p_session and ended_at is null) then
@@ -91,6 +95,12 @@ begin
   if c.ended_at is not null then
     raise exception 'conflict: call has ended';
   end if;
+  -- Quá 90 giây mà chưa kết nối: cuộc đã đóng ở started_at + 90 s, không cấp token nữa. RAISE huỷ mọi
+  -- thứ hàm này ghi, nên mốc đóng do người ghi kế tiếp đặt (call_event, call_end, call_start, trigger
+  -- đều dùng least(now(), started_at + 90 s)); call_event không bao giờ kết nối cuộc quá hạn đó.
+  if c.connected_at is null and c.started_at < now() - interval '90 seconds' then
+    raise exception 'conflict: call has ended';
+  end if;
   return jsonb_build_object('call_id', c.id, 'session_id', c.session_id, 'type', c.type);
 end $$;
 
@@ -110,7 +120,8 @@ begin
   if p_actor is null or p_actor not in (c.patient_id, c.pharmacist_id) then
     raise exception 'forbidden: not a participant';
   end if;
-  update public.call_records set ended_at = greatest(now(), coalesce(connected_at, started_at))
+  update public.call_records set ended_at = case when connected_at is null
+    then least(now(), started_at + interval '90 seconds') else greatest(now(), connected_at) end
    where id = p_call and ended_at is null
    returning * into c;
   if found then
@@ -125,14 +136,16 @@ begin
 end $$;
 
 -- ---- Sự kiện phía máy chủ ZegoCloud ------------------------------------------------------------
--- 'login' của NGƯỜI NHẬN = cuộc gọi kết nối (người gọi đã vào phòng từ lúc bấm gọi). Người gọi vào
--- phòng không kết nối gì. 'logout' của bất kỳ bên nào = cuộc gọi kết thúc. Cuộc/người lạ thì bỏ qua
--- im lặng: ZegoCloud gửi lại khi nhận lỗi, và một phòng không phải cuộc gọi của ta thì gửi lại cũng vô ích.
+-- 'login' ghi mốc vào phòng của bên đó (caller_joined_at / callee_joined_at, lần đầu). Cuộc gọi kết nối
+-- khi CẢ HAI đã vào: connected_at = mốc muộn hơn, nếu không quá started_at + 90 s. Một bên ngồi một mình
+-- trong phòng không bao giờ ra tiền. 'logout' của bất kỳ bên nào = cuộc gọi kết thúc. Cuộc/người lạ thì
+-- bỏ qua im lặng: ZegoCloud gửi lại khi nhận lỗi, và một phòng không phải cuộc gọi của ta thì gửi lại cũng
+-- vô ích.
 --
 -- Callback tới muộn (ZegoCloud gửi lại tới ~1 phút) vẫn được tính theo GIỜ CỦA SỰ KIỆN, không theo thứ tự tới:
 --   * logout có mốc sớm hơn ended_at hiện có (app /end, trigger, đóng cuộc bỏ quên) thì kéo ended_at về sớm
 --     hơn — chỉ rút ngắn, không bao giờ kéo dài;
---   * login của người nhận tới sau khi cuộc đã đóng vẫn đặt connected_at, nếu nó xảy ra trước lúc đóng.
+--   * login tới sau khi cuộc đã đóng vẫn được ghi, và vẫn kết nối nếu mốc cả-hai-đã-vào trước lúc đóng.
 create or replace function public.call_event(p_call uuid, p_user uuid, p_event text, p_at timestamptz)
 returns void language plpgsql security definer set search_path = '' as $$
 declare
@@ -144,10 +157,26 @@ begin
   if not found or p_user is null or p_user not in (c.patient_id, c.pharmacist_id) then
     return;
   end if;
-  if p_event = 'login' and p_user is distinct from c.caller_id then
-    update public.call_records set connected_at = greatest(v_at, started_at)
+  if p_event = 'login' then
+    if c.caller_id is null then
+      return; -- dòng trước 072: không biết ai gọi, không bao giờ kết nối
+    end if;
+    v_at := greatest(v_at, c.started_at);
+    if p_user = c.caller_id then
+      update public.call_records set caller_joined_at = v_at where id = p_call and caller_joined_at is null;
+    else
+      update public.call_records set callee_joined_at = v_at where id = p_call and callee_joined_at is null;
+    end if;
+    update public.call_records set connected_at = greatest(caller_joined_at, callee_joined_at)
+     -- greatest() bỏ qua NULL: phải đòi cả hai mốc, nếu không một bên vào là kết nối.
      where id = p_call and connected_at is null
-       and (ended_at is null or ended_at >= greatest(v_at, started_at));
+       and caller_joined_at is not null and callee_joined_at is not null
+       and greatest(caller_joined_at, callee_joined_at) <= started_at + interval '90 seconds'
+       and (ended_at is null or ended_at >= greatest(caller_joined_at, callee_joined_at));
+    -- Vào phòng khi đã quá hạn kết nối: cuộc đóng ở started_at + 90 s (xem call_join).
+    update public.call_records set ended_at = started_at + interval '90 seconds'
+     where id = p_call and connected_at is null and ended_at is null
+       and v_at > started_at + interval '90 seconds';
   elsif p_event = 'logout' then
     update public.call_records set ended_at = greatest(v_at, coalesce(connected_at, started_at))
      where id = p_call
@@ -159,7 +188,8 @@ end $$;
 create or replace function public.call_records_close_on_session_end()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
-  update public.call_records set ended_at = greatest(now(), coalesce(connected_at, started_at))
+  update public.call_records set ended_at = case when connected_at is null
+    then least(now(), started_at + interval '90 seconds') else greatest(now(), connected_at) end
    where session_id = new.id and ended_at is null;
   return null;
 end $$;
@@ -189,7 +219,8 @@ end $$;
 notify pgrst, 'reload schema';
 commit;
 
--- Kiểm sau khi chạy: 4 hàm, chỉ service_role gọi được; có cột caller_id và trigger đóng cuộc gọi.
+-- Kiểm sau khi chạy: 4 hàm, chỉ service_role gọi được; có 3 cột caller_id / caller_joined_at /
+-- callee_joined_at và trigger đóng cuộc gọi.
 select p.proname,
        has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated_can, -- false
        has_function_privilege('service_role', p.oid, 'EXECUTE') as service_role_can     -- true
@@ -197,6 +228,7 @@ select p.proname,
  where n.nspname = 'public' and p.proname in ('call_start', 'call_join', 'call_end', 'call_event')
  order by 1;
 select column_name from information_schema.columns
- where table_schema = 'public' and table_name = 'call_records' and column_name = 'caller_id'; -- 1 dòng
+ where table_schema = 'public' and table_name = 'call_records'
+   and column_name in ('caller_id', 'caller_joined_at', 'callee_joined_at'); -- 3 dòng
 select tgname from pg_trigger
  where tgrelid = 'public.consultation_sessions'::regclass and tgname = 'call_records_close_on_session_end'; -- 1 dòng
