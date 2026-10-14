@@ -28,6 +28,9 @@ create trigger pharmacist_profiles_guard_on_duty
   before update of on_duty, suspended on public.pharmacist_profiles
   for each row execute function public.guard_on_duty_suspended();
 
+-- Sửa một lần: hàng đã vừa tạm ngưng vừa đang trong ca từ trước khi có trigger.
+update public.pharmacist_profiles set on_duty = false where suspended and on_duty;
+
 commit;
 
 -- Kiểm tra (đọc, không sửa dữ liệu):
@@ -35,5 +38,4 @@ commit;
 --    where tgrelid = 'public.pharmacist_profiles'::regclass and tgname = 'pharmacist_profiles_guard_on_duty';
 --   -- 1 dòng, tgenabled = 'O'
 --   select count(*) from public.pharmacist_profiles where suspended and on_duty;
---   -- sau khi chạy 070 và có hàng nào bị đổi suspended thì số này không tăng; hàng cũ (nếu có)
---   -- cần tự đặt on_duty = false một lần.
+--   -- 0

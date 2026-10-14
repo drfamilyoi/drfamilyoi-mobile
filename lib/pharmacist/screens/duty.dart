@@ -22,7 +22,7 @@ class P11DutyConsole extends StatefulWidget {
   final Future<PharmProfile> Function()? load;
   final Future<void> Function(bool onDuty)? save;
   final Future<DutyNumbers> Function()? loadNumbers;
-  final Future<int> Function()? loadPending;
+  final Future<String> Function()? loadPending;
   final Future<int> Function()? loadCompletedToday;
   final Future<int> Function()? loadRequestedBookings;
   final Future<List<Period>> Function()? loadPeriods;
@@ -62,10 +62,12 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
     return f();
   }
 
-  static Future<int> _defaultPending() => _guard(() async {
-        final page = await consultationRepository.pending();
-        return page.items.length;
-      });
+  /// "N", hoặc "N+" khi máy chủ báo còn trang sau.
+  static Future<String> _defaultPending() async {
+    if (!Backend.ready) throw const PharmError('offline');
+    final page = await consultationRepository.pending();
+    return '${page.items.length}${page.nextCursor != null ? '+' : ''}';
+  }
 
   static Future<int> _defaultCompletedToday() => _guard(() async {
         final today = vnDay();
@@ -85,7 +87,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
       } catch (_) {}
     }
 
-    run(_loadPending, (v) => _pending = '$v');
+    run(_loadPending, (v) => _pending = v);
     run(_loadCompleted, (v) => _completed = v);
     run(_loadBookings, (v) => _bookings = v);
     run(_loadPeriods, (v) => _periods = v);
@@ -370,7 +372,8 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
           ),
           Column(
             children: [
-              const SectionHead('Việc cần làm'),
+              if ((_bookings ?? 0) > 0 || _numbers?.openPayout != null)
+                const SectionHead('Việc cần làm'),
               if ((_bookings ?? 0) > 0)
                 _Todo(
                   onTap: () => goRoot(context, 'p46'),

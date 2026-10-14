@@ -235,12 +235,12 @@ void main() {
             load: () async => _profile(onDuty: true),
             save: (_) async {},
             loadNumbers: () async => const DutyNumbers(30000, [], null),
-            loadPending: () async => 3,
+            loadPending: () async => '3+',
             loadCompletedToday: () async => 5,
             loadRequestedBookings: () async => 2));
     expect(find.textContaining('Nguyễn Thị Lan'), findsNothing);
     expect(find.textContaining('CME'), findsNothing);
-    expect(find.text('XEM YÊU CẦU TƯ VẤN NHẮN TIN · 3 ĐANG CHỜ'), findsOneWidget);
+    expect(find.text('XEM YÊU CẦU TƯ VẤN NHẮN TIN · 3+ ĐANG CHỜ'), findsOneWidget);
     expect(find.text('Đã hoàn tất hôm nay: 5 phiên'), findsOneWidget);
     expect(find.text('2 lịch hẹn chờ duyệt', findRichText: true), findsOneWidget);
   });
