@@ -24,6 +24,11 @@ class ConsultationChatItem {
 
 /// Shared TEXT store: account/session scoped; no patient UI or duty assumptions.
 class ConsultationChatController extends ChangeNotifier {
+  /// Phiên chat đang hiện trên màn hình (`sessionId|role`): push tin nhắn của đúng phiên đó
+  /// không bật thông báo, màn tự tải lại.
+  static final onScreen = <String>{};
+  static bool isOnScreen(String sessionId, ConsultationRole role) => onScreen.contains('$sessionId|$role');
+
   final ConsultationChatRepository repository;
   final String sessionId;
   final ConsultationRole role;
@@ -140,6 +145,7 @@ class ConsultationChatController extends ChangeNotifier {
     if (!_valid || _visible == value) return;
     _visible = value;
     _stop();
+    value ? onScreen.add('$sessionId|$role') : onScreen.remove('$sessionId|$role');
     if (!value) return;
     _pushes = pushes?.listen((push) {
       if (push.sessionId == sessionId &&
@@ -388,6 +394,7 @@ class ConsultationChatController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    if (_visible) onScreen.remove('$sessionId|$role');
     _stop();
     _accounts?.cancel();
     _items.clear();
