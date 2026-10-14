@@ -16,6 +16,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/constant/strings.dart';
 import '../../mode_switch.dart' show canOpenUserScreen, pharmacistNavigator, rootNavigatorKey;
+import '../consultation/consultation_chat_controller.dart';
 import '../consultation/consultation_routing.dart';
 import '../consultation/consultation_runtime.dart';
 import '../consultation/consultation_workspace_navigation.dart';
@@ -78,6 +79,14 @@ const _bookingsChannel = AndroidNotificationChannel(
   description: 'Yêu cầu đặt lịch và phản hồi của dược sĩ',
   importance: Importance.high,
 );
+
+/// Push tin nhắn của đúng phiên chat đang mở trên màn hình: không cần thông báo.
+bool chatOnScreen(Map<String, dynamic> data) {
+  final push = ConsultationPush.parse(data);
+  return push != null &&
+      push.type == 'CONSULTATION_MESSAGE' &&
+      ConsultationChatController.isOnScreen(push.sessionId, push.role);
+}
 
 bool isBookingPush(Object? type) => type == bookingRequestedPush || bookingPatientPushes.contains(type);
 
@@ -210,6 +219,7 @@ Future<void> initNotificationChannel() async {
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
       final consultation = ConsultationPush.isConsultation(message.data);
       if (consultation) consultationRouter.receive(message.data, open: false);
+      if (chatOnScreen(message.data)) return; // màn chat của phiên này đang mở và tự tải lại
       final type = message.data['type'];
       final invite = type == familyInvitePush;
       final paid = type == subscriptionPush;
