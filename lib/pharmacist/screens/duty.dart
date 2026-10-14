@@ -22,8 +22,9 @@ class P11DutyConsole extends StatefulWidget {
   final Future<PharmProfile> Function()? load;
   final Future<void> Function(bool onDuty)? save;
   final Future<DutyNumbers> Function()? loadNumbers;
-  final Future<String> Function()? loadPending;
-  final Future<int> Function()? loadCompletedToday;
+  /// (số yêu cầu ở trang đầu, còn trang sau không).
+  final Future<(int, bool)> Function()? loadPending;
+  final Future<List<ConsultSession>> Function()? loadCompleted;
   final Future<int> Function()? loadRequestedBookings;
   final Future<List<Period>> Function()? loadPeriods;
   const P11DutyConsole({
@@ -32,7 +33,7 @@ class P11DutyConsole extends StatefulWidget {
     this.save,
     this.loadNumbers,
     this.loadPending,
-    this.loadCompletedToday,
+    this.loadCompleted,
     this.loadRequestedBookings,
     this.loadPeriods,
   });
@@ -45,37 +46,32 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
   late final _save = widget.save ?? PharmacistRepo.setDuty;
   late final _loadNumbers = widget.loadNumbers ?? EarningsRepo.duty;
   late final _loadPending = widget.loadPending ?? _defaultPending;
-  late final _loadCompleted = widget.loadCompletedToday ?? _defaultCompletedToday;
+  late final _loadCompleted = widget.loadCompleted ?? _defaultCompleted;
   late final _loadBookings = widget.loadRequestedBookings ?? _defaultBookings;
   late final _loadPeriods = widget.loadPeriods ?? PharmacistRepo.periods;
   PharmProfile? _profile;
 
   /// Số yêu cầu chờ nhận ('+' khi còn trang sau), phiên đã xong hôm nay, lịch hẹn
   /// chờ duyệt, khung giờ hôm nay. null = đang tải hoặc hỏng: hiện "—" / ẩn.
-  String? _pending;
+  (int, bool)? _pending;
   int? _completed;
   int? _bookings;
   List<Period>? _periods;
 
-  static Future<int> _guard(Future<int> Function() f) {
+  static Future<V> _online<V>(Future<V> Function() f) async {
     if (!Backend.ready) throw const PharmError('offline');
     return f();
   }
 
-  /// "N", hoặc "N+" khi máy chủ báo còn trang sau.
-  static Future<String> _defaultPending() async {
-    if (!Backend.ready) throw const PharmError('offline');
-    final page = await consultationRepository.pending();
-    return '${page.items.length}${page.nextCursor != null ? '+' : ''}';
-  }
-
-  static Future<int> _defaultCompletedToday() => _guard(() async {
-        final today = vnDay();
-        final done = await ConsultationApi().mine('COMPLETED');
-        return done.where((s) => s.endedAt != null && vnDay(s.endedAt) == today).length;
+  static Future<(int, bool)> _defaultPending() => _online(() async {
+        final page = await consultationRepository.pending();
+        return (page.items.length, page.nextCursor != null);
       });
 
-  static Future<int> _defaultBookings() => _guard(() async =>
+  static Future<List<ConsultSession>> _defaultCompleted() =>
+      _online(() => ConsultationApi().mine('COMPLETED'));
+
+  static Future<int> _defaultBookings() => _online(() async =>
       (await bookingRepository.list(status: BookingStatus.requested)).items.length);
 
   /// Mỗi khối tải riêng: hỏng khối nào chỉ mất khối đó, không chặn nút trực.
@@ -88,9 +84,17 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
     }
 
     run(_loadPending, (v) => _pending = v);
-    run(_loadCompleted, (v) => _completed = v);
+    run(_loadCompleted, (v) {
+      final today = vnDay();
+      _completed = v.where((x) => x.endedAt != null && vnDay(x.endedAt) == today).length;
+    });
     run(_loadBookings, (v) => _bookings = v);
     run(_loadPeriods, (v) => _periods = v);
+  }
+
+  String _pendingText() {
+    final p = _pending;
+    return p == null ? '—' : '${p.$1}${p.$2 ? '+' : ''}';
   }
 
   /// "Khung giờ hôm nay: 08:00 — 12:00, 14:00 — 18:00" (thứ 1 = T2 … 7 = CN, giờ VN).
@@ -149,6 +153,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
     });
     try {
       await _save(value);
+      if (mounted) _fetchExtras();
     } on PharmError catch (e) {
       if (mounted) {
         setState(() => _onDuty = !value);
@@ -357,8 +362,11 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
         ),
         body: gap(15, _rise([
           const _DrugSearchEntry(),
-          Btn.outline('Xem yêu cầu tư vấn nhắn tin · ${_pending ?? '—'} đang chờ',
-              onTap: () => go(context, 'p15')),
+          Btn.outline('Xem yêu cầu tư vấn nhắn tin · ${_pendingText()} đang chờ',
+              onTap: () async {
+                await go(context, 'p15');
+                if (mounted) _fetchExtras();
+              }),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -366,7 +374,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
                   trailing:
                       LinkBtn('Xem hàng đợi', size: 12, onTap: () => goRoot(context, 'p17'))),
               const ActiveConsultations(emptyText: 'Chưa có ca đang tư vấn.'),
-              Text('Đã hoàn tất hôm nay: ${_completed ?? '—'} phiên',
+              Text('Đã kết thúc hôm nay: ${_completed ?? '—'} phiên tư vấn',
                   style: serif(12.5, color: T.n700)),
             ],
           ),
