@@ -1,3 +1,4 @@
+import 'package:drfamilyoi_mobile_pharmacist/features/auth/push_notification_service.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/family/family_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -27,5 +28,16 @@ void main() {
     expect(called, isFalse);
     await notifyInvitee('x', token: 'tok', client: MockClient((_) async => throw http.ClientException('offline')));
     await notifyInvitee('x', token: 'tok', client: MockClient((_) async => http.Response('', 502)));
+  });
+
+  test('push người thân quên thuốc: là push của máy chủ, không rơi sang màn báo thức', () {
+    final data = {'type': missedDosePush, 'patientId': 'p', 'logId': 'l'};
+    expect(serverPushPayload(data), 'MISSED_DOSE');
+    expect(isServerPushPayload(serverPushPayload(data)), isTrue);
+    expect(isBookingPush(missedDosePush), isFalse);
+    // Không có người dùng/navigator trong test: mở S13 là no-op nhưng đã được xử lý (true),
+    // nên MedicationTasks._onNotificationTap không đi tiếp tới S25.
+    expect(openServerPush('MISSED_DOSE'), isTrue);
+    expect(openServerPush('dose_12'), isFalse);
   });
 }

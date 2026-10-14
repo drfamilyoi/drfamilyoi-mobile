@@ -37,6 +37,17 @@ const _familyChannel = AndroidNotificationChannel(
   importance: Importance.high,
 );
 
+/// FCM `data.type` của cảnh báo liều thuốc người thân chưa uống (BE `/jobs/missed-doses`, DFOI-44).
+const missedDosePush = 'MISSED_DOSE';
+
+/// Kênh của BE: tách khỏi kênh nhắc thuốc để không reo như báo thức.
+const _missedDoseChannel = AndroidNotificationChannel(
+  'missed_doses',
+  'Người thân quên thuốc',
+  description: 'Người thân chưa uống thuốc đúng giờ',
+  importance: Importance.high,
+);
+
 /// FCM `data.type` khi một gói vừa kích hoạt (BE `SubscriptionService.TYPE`, DFOI-51).
 const subscriptionPush = 'SUBSCRIPTION_ACTIVATED';
 
@@ -113,7 +124,7 @@ String serverPushPayload(Map<String, dynamic> data) {
 
 bool isServerPushPayload(String? payload) {
   final type = (payload ?? '').split(':').first;
-  return const {familyInvitePush, subscriptionPush, consultEndedPush, reportPush, legacyConsultMessagePush}
+  return const {familyInvitePush, missedDosePush, subscriptionPush, consultEndedPush, reportPush, legacyConsultMessagePush}
           .contains(type) ||
       isBookingPush(type);
 }
@@ -134,6 +145,8 @@ bool openServerPush(String? payload) {
   switch (parts.first) {
     case familyInvitePush:
       openFamilyInvites();
+    case missedDosePush:
+      openMissedDoses();
     case subscriptionPush:
       openSubscription();
     case reportPush:
@@ -172,6 +185,13 @@ void openSubscription() {
   rootNavigatorKey.currentState?.pushNamed('s39');
 }
 
+/// Bấm thông báo người thân chưa uống thuốc: mở S13 (tuân thủ của gia đình), cùng điều kiện
+/// [canOpenUserScreen] như lời mời. Không bao giờ rơi sang S25.
+void openMissedDoses() {
+  if (!canOpenUserScreen()) return;
+  rootNavigatorKey.currentState?.pushNamed('s13');
+}
+
 /// Bấm thông báo lời mời: mở tab Gia đình (S11), nơi lời mời đang chờ. Chưa đăng nhập, đang ở
 /// cửa đăng nhập, chế độ dược sĩ hay một hộp thoại đang mở thì thôi ([canOpenUserScreen]) —
 /// lời mời vẫn chờ ở S11.
@@ -200,6 +220,7 @@ Future<void> initNotificationChannel() async {
       .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
   await android?.createNotificationChannel(channel);
   await android?.createNotificationChannel(_familyChannel);
+  await android?.createNotificationChannel(_missedDoseChannel);
   for (final channel in const [
     AndroidNotificationChannel('consultation_requests', 'Yêu cầu tư vấn', importance: Importance.high),
     AndroidNotificationChannel('consultation_messages', 'Tin nhắn tư vấn', importance: Importance.high),
@@ -222,6 +243,7 @@ Future<void> initNotificationChannel() async {
       if (chatOnScreen(message.data)) return; // màn chat của phiên này đang mở và tự tải lại
       final type = message.data['type'];
       final invite = type == familyInvitePush;
+      final missed = type == missedDosePush;
       final paid = type == subscriptionPush;
       final consult = type == consultEndedPush || type == reportPush;
       final booking = isBookingPush(type);
@@ -269,6 +291,17 @@ Future<void> initNotificationChannel() async {
                   icon: '@mipmap/ic_launcher',
                 ),
               )
+            : missed
+            ? const NotificationDetails(
+                android: AndroidNotificationDetails(
+                  'missed_doses',
+                  'Người thân quên thuốc',
+                  channelDescription: 'Người thân chưa uống thuốc đúng giờ',
+                  importance: Importance.high,
+                  priority: Priority.high,
+                  icon: '@mipmap/ic_launcher',
+                ),
+              )
             : invite
             ? const NotificationDetails(
                 android: AndroidNotificationDetails(
@@ -299,7 +332,7 @@ Future<void> initNotificationChannel() async {
         // Không có payload này thì bấm vào là mở màn báo thức S25 (MedicationTasks._onNotificationTap).
         payload: consultation
             ? consultationLocalPayload(message.data)
-            : invite || paid || consult || booking
+            : invite || missed || paid || consult || booking
             ? serverPushPayload(message.data)
             : null,
       );
