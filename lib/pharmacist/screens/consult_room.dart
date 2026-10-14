@@ -1067,7 +1067,10 @@ class P22VideoCall extends StatelessWidget {
                             _ctl(PhosphorIconsDuotone.notePencil,
                                 onTap: () => go(context, 'p24')),
                             _ctl(PhosphorIconsDuotone.firstAidKit,
-                                onTap: () => go(context, 'p20')),
+                                onTap: () {
+                                  final arg = ModalRoute.of(context)?.settings.arguments;
+                                  go(context, 'p20', arg is String ? arg : null);
+                                }),
                             _ctl(PhosphorIconsDuotone.phoneX,
                                 end: true, onTap: () => go(context, 'p26')),
                           ],

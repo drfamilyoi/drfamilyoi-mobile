@@ -4,6 +4,7 @@ import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/consult_room.dar
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 Future<void> _pump(WidgetTester tester, Widget screen, {String? sessionId}) async {
   GoogleFonts.config.allowRuntimeFetching = false;
@@ -126,5 +127,23 @@ void main() {
   testWidgets('p21 không có id phiên: dữ liệu mẫu', (tester) async {
     await _pump(tester, P21CurrentMeds(loadEmr: (_) async => throw StateError('không được gọi')));
     expect(find.text('Amlodipin 5 mg'), findsOneWidget);
+  });
+
+  testWidgets('p22 mở p20 kèm id phiên của cuộc gọi', (tester) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    Object? got;
+    await tester.pumpWidget(MaterialApp(
+      onGenerateRoute: (s) => MaterialPageRoute(
+          builder: (_) => s.name == 'p20' ? Text('p20-opened') : const P22VideoCall(),
+          settings: RouteSettings(name: s.name, arguments: s.name == 'p20' ? (got = s.arguments) : 's9')),
+    ));
+    await tester.pump();
+    await tester.tap(find.byWidgetPredicate((w) => w is PhosphorIcon && w.icon == PhosphorIconsDuotone.firstAidKit));
+    await tester.pumpAndSettle();
+    expect(find.text('p20-opened'), findsOneWidget);
+    expect(got, 's9');
   });
 }
