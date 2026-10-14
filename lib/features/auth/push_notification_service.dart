@@ -66,21 +66,61 @@ const _consultChannel = AndroidNotificationChannel(
   importance: Importance.high,
 );
 
-/// Payload của thông báo cục bộ cho một push của máy chủ: `type`, hoặc `type:sessionId:role`.
+/// FCM `data.type` của lịch hẹn (BE `BookingService`, DFOI-232), kèm `bookingId`. Yêu cầu mới
+/// tới dược sĩ; xác nhận, từ chối, hết hạn tới bệnh nhân.
+const bookingRequestedPush = 'BOOKING_REQUESTED';
+const bookingPatientPushes = {'BOOKING_CONFIRMED', 'BOOKING_REJECTED', 'BOOKING_EXPIRED'};
+
+/// Kênh của BE `BookingService.CHANNEL`.
+const _bookingsChannel = AndroidNotificationChannel(
+  'bookings',
+  'Lịch hẹn tư vấn',
+  description: 'Yêu cầu đặt lịch và phản hồi của dược sĩ',
+  importance: Importance.high,
+);
+
+bool isBookingPush(Object? type) => type == bookingRequestedPush || bookingPatientPushes.contains(type);
+
+/// Đích khi bấm thông báo lịch hẹn: dược sĩ mở p47 của đúng lịch (thiếu id thì p46), bệnh nhân
+/// mở S51. Null khi payload không phải lịch hẹn.
+({bool pharmacist, String route, String? bookingId})? bookingPushDestination(String? payload) {
+  final parts = (payload ?? '').split(':');
+  if (parts.first == bookingRequestedPush) {
+    final id = parts.length > 1 && parts[1].isNotEmpty ? parts[1] : null;
+    return (pharmacist: true, route: id == null ? 'p46' : 'p47', bookingId: id);
+  }
+  if (bookingPatientPushes.contains(parts.first)) return (pharmacist: false, route: 's51', bookingId: null);
+  return null;
+}
+
+/// Payload của thông báo cục bộ cho một push của máy chủ: `type`, `type:sessionId:role` hoặc
+/// `type:bookingId`.
 String serverPushPayload(Map<String, dynamic> data) {
   final type = '${data['type'] ?? ''}';
   if (type == consultEndedPush) return '$type:${data['sessionId']}:${data['role']}';
+  if (isBookingPush(type)) return '$type:${data['bookingId'] ?? ''}';
   return type;
 }
 
 bool isServerPushPayload(String? payload) {
   final type = (payload ?? '').split(':').first;
   return const {familyInvitePush, subscriptionPush, consultEndedPush, reportPush, legacyConsultMessagePush}
-      .contains(type);
+          .contains(type) ||
+      isBookingPush(type);
 }
 
 /// Bấm một thông báo của máy chủ. Trả về false khi payload không phải của máy chủ (chuông thuốc).
 bool openServerPush(String? payload) {
+  final booking = bookingPushDestination(payload);
+  if (booking != null) {
+    // Tài khoản dược sĩ luôn ở trong chế độ dược sĩ; không có navigator đó thì thôi.
+    if (booking.pharmacist) {
+      pharmacistNavigator?.currentState?.pushNamed(booking.route, arguments: booking.bookingId);
+    } else if (canOpenUserScreen()) {
+      rootNavigatorKey.currentState?.pushNamed(booking.route);
+    }
+    return true;
+  }
   final parts = (payload ?? '').split(':');
   switch (parts.first) {
     case familyInvitePush:
@@ -159,6 +199,7 @@ Future<void> initNotificationChannel() async {
   }
   await android?.createNotificationChannel(_paymentsChannel);
   await android?.createNotificationChannel(_consultChannel);
+  await android?.createNotificationChannel(_bookingsChannel);
 
   try {
     await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
@@ -173,6 +214,7 @@ Future<void> initNotificationChannel() async {
       final invite = type == familyInvitePush;
       final paid = type == subscriptionPush;
       final consult = type == consultEndedPush || type == reportPush;
+      final booking = isBookingPush(type);
       final title = message.notification?.title ?? message.data['title'] ?? 'Nhắc uống thuốc';
       final body = message.notification?.body ?? message.data['body'] ?? '';
       _localNotifications.show(
@@ -190,6 +232,17 @@ Future<void> initNotificationChannel() async {
                   'consultations',
                   'Tư vấn & khiếu nại',
                   channelDescription: 'Phiên tư vấn kết thúc, phản hồi khiếu nại',
+                  importance: Importance.high,
+                  priority: Priority.high,
+                  icon: '@mipmap/ic_launcher',
+                ),
+              )
+            : booking
+            ? const NotificationDetails(
+                android: AndroidNotificationDetails(
+                  'bookings',
+                  'Lịch hẹn tư vấn',
+                  channelDescription: 'Yêu cầu đặt lịch và phản hồi của dược sĩ',
                   importance: Importance.high,
                   priority: Priority.high,
                   icon: '@mipmap/ic_launcher',
@@ -236,7 +289,7 @@ Future<void> initNotificationChannel() async {
         // Không có payload này thì bấm vào là mở màn báo thức S25 (MedicationTasks._onNotificationTap).
         payload: consultation
             ? consultationLocalPayload(message.data)
-            : invite || paid || consult
+            : invite || paid || consult || booking
             ? serverPushPayload(message.data)
             : null,
       );

@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
+import '../../screens/consultation/booking_views.dart';
 import '../../screens/consultation/consultation_views.dart';
 export '../../features/consultation/rating_screen.dart' show S35;
 
@@ -235,148 +236,7 @@ class S34 extends StatelessWidget {
   }
 }
 
-// 55 · Đặt lịch tư vấn (UC-57 đặt, UC-61 đổi lịch khi arg == 'reschedule').
-// Khung giờ đến từ lịch trực dược sĩ đã cấu hình (BR-58/64).
-class S55 extends StatefulWidget {
+// 55 · Đặt lịch tư vấn (UC-57) — màn thật ở consultation/booking_views.dart (DFOI-232).
+class S55 extends S55BookingForm {
   const S55({super.key});
-  @override
-  State<S55> createState() => _S55State();
-}
-
-class _S55State extends State<S55> {
-  int day = 1;
-  int slot = 2;
-
-  static const _days = [
-    ('T4', '03/09', true),
-    ('T5', '04/09', true),
-    ('T6', '05/09', true),
-    ('T7', '06/09', false),
-    ('CN', '07/09', false),
-    ('T2', '08/09', true),
-    ('T9', '09/09', true),
-  ];
-  // (giờ, còn trống)
-  static const _slots = [
-    ('08:00', true),
-    ('08:30', false),
-    ('09:00', true),
-    ('09:30', true),
-    ('14:00', false),
-    ('14:30', true),
-    ('15:00', true),
-    ('15:30', true),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final again = routeArg(context) == 'reschedule';
-    return Screen(
-      masthead: Masthead(
-          kicker: again ? 'ĐỔI LỊCH · UC-61' : 'ĐẶT LỊCH · UC-57',
-          title: again ? 'Đổi lịch hẹn' : 'Đặt lịch tư vấn',
-          back: true,
-          onBack: () => go(context, again ? 's51' : 's31')),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(children: [
-            const Avatar('HM', size: 46),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('DS. Hoàng Mai', style: serif(17, weight: FontWeight.w600)),
-                const SizedBox(height: 3),
-                Text('Dược lâm sàng · ★ 4.9 · 312 ca', style: serif(12.5, color: T.n700)),
-              ]),
-            ),
-            const Tag('Gold'),
-          ]),
-          if (again) ...[
-            const SizedBox(height: 16),
-            Panel(
-              bg: T.greenTint,
-              border: T.green,
-              child: Text('Lịch hiện tại: 05/09/2026 · 09:00. Chọn khung giờ mới rồi gửi yêu cầu — '
-                  'khung giờ cũ được trả lại ngay khi dược sĩ xác nhận.',
-                  style: serif(12.5, color: T.n800, height: 1.45)),
-            ),
-          ],
-          const SectionLabel('NGÀY'),
-          SizedBox(
-            height: 68,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: _days.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 10),
-              itemBuilder: (_, i) {
-                final (dow, date, open) = _days[i];
-                final on = i == day;
-                return GestureDetector(
-                  onTap: open ? () => setState(() => day = i) : null,
-                  child: Opacity(
-                    opacity: open ? 1 : 0.4,
-                    child: Container(
-                      width: 60,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: on ? T.green : Colors.transparent,
-                        border: Border.all(color: on ? T.green : T.n400, width: 1),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        Text(dow,
-                            style: serif(11.5, weight: FontWeight.w600, color: on ? T.greenTint2 : T.n600)),
-                        const SizedBox(height: 4),
-                        Text(date,
-                            style: serif(14, weight: FontWeight.w600, color: on ? T.ground : T.ink)),
-                      ]),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-          const SectionLabel('KHUNG GIỜ TRỐNG'),
-          const InkRule(bottom: 12),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              for (var i = 0; i < _slots.length; i++)
-                Opacity(
-                  opacity: _slots[i].$2 ? 1 : 0.35,
-                  child: SizedBox(
-                    width: 78,
-                    child: Chip2(_slots[i].$1,
-                        selected: i == slot,
-                        onTap: _slots[i].$2 ? () => setState(() => slot = i) : null),
-                  ),
-                ),
-            ],
-          ),
-          const SectionLabel('CHỦ ĐỀ'),
-          const UnderlineField('Bạn muốn hỏi gì?', 'Xung đột dị ứng Amoxicillin', focused: true),
-          const SizedBox(height: 20),
-          Panel(
-            bg: T.redTint,
-            border: T.red,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              microLabel('GÓI GOLD HẾT HẠN 22/09/2026', color: T.red, size: 9.5),
-              const SizedBox(height: 6),
-              Text('Nếu gói hết hạn trước giờ hẹn, lịch này sẽ bị tự động huỷ, khung giờ được trả lại và '
-                  'cả hai bên nhận thông báo. Mua lại Gold không khôi phục lịch đã huỷ.',
-                  style: serif(12.5, color: T.redDeep, height: 1.45)),
-            ]),
-          ),
-          const SizedBox(height: 16),
-          PrimaryButton(again ? 'Gửi yêu cầu đổi lịch' : 'Gửi yêu cầu đặt lịch',
-              onTap: () => go(context, 's51')),
-          const SizedBox(height: 10),
-          Text('Dược sĩ có thể chấp nhận hoặc từ chối yêu cầu. Bạn sẽ nhận thông báo khi có phản hồi.',
-              style: serif(11.5, color: T.n600, height: 1.45)),
-        ],
-      ),
-    );
-  }
 }
