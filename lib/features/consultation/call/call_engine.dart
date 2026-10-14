@@ -110,9 +110,11 @@ class ZegoCallEngine implements CallEngine {
         _localId = id;
         if (!_left) engine.startPreview(canvas: ZegoCanvas.view(id));
       });
+      if (_left) return false;
       events.viewsChanged();
     } else {
       await engine.enableCamera(false);
+      if (_left) return false;
     }
     await engine.startPublishingStream(own);
     return !_left;

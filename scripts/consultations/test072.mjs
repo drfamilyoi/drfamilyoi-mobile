@@ -313,6 +313,22 @@ assert.equal((await call('call_join', [PH, C12])).call_id, C12);
 await call('call_end', [PAT, C12]);
 ok('join within 90 s is allowed');
 
+// --- vào lại muộn của bên đã vào sớm không đóng cuộc (callback của bên kia đến trễ) ---
+r = await call('call_start', [PAT, S6, 'VOICE']);
+const C14 = r.call_id;
+await backdate(C14);
+const t14 = (await row(C14)).started_at.toISOString();
+await call('call_event', [C14, PAT, 'login', at(t14, 1)]);
+await call('call_event', [C14, PAT, 'login', at(t14, 100)]); // vào lại, đến trước callback của callee
+c = await row(C14);
+assert.equal(c.ended_at, null);
+await call('call_event', [C14, PH, 'login', at(t14, 50)]);
+c = await row(C14);
+assert.equal(c.connected_at.toISOString(), at(t14, 50));
+assert.equal(c.ended_at, null);
+await call('call_end', [PAT, C14]);
+ok('late re-login by an early side does not close the call');
+
 // --- dòng trước 072 (caller_id null): login không bao giờ kết nối ---
 const C13 = (await one(`insert into call_records (session_id, pharmacist_id, patient_id, type)
   values ($1, $2, $3, 'VOICE') returning id`, [S6, PH, PAT])).id;

@@ -100,7 +100,7 @@ Future<void> placeCall(
       return;
     }
     final info = await backend.startCall(sessionId, video ? 'VIDEO' : 'VOICE');
-    // Màn đã đóng, hoặc trong lúc chờ máy chủ đã nghe một cuộc gọi đến: huỷ cuộc vừa tạo.
+    // Màn đã đóng, hoặc trong lúc chờ máy chủ có cuộc gọi đến (đang đổ chuông hay đã nghe máy): huỷ cuộc vừa tạo.
     if (!context.mounted || CallRegistry.busy) {
       unawaited(backend.endCall(info.callId).catchError((_) {}));
       return;
@@ -348,6 +348,8 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
     _closeRoute(context);
   }
 
+  bool _handedOff = false;
+
   Future<void> _accept() async {
     if (_busy || _done) return;
     setState(() => _busy = true);
@@ -359,7 +361,9 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
       if (!mounted || _done) return;
       _done = true;
       _timeout.cancel();
-      CallRegistry.unregister(widget.call.callId, _remoteEnded);
+      // Giữ đăng ký tới khi màn gọi mở xong (dispose bên dưới): màn gọi chỉ đăng ký ở khung hình sau,
+      // gỡ sớm thì placeCall chen vào thấy busy == false.
+      _handedOff = true;
       widget.openCall(context, CallLaunch(info, widget.call.callerName, outgoing: false));
     } on ConsultationException catch (e) {
       _leave(e.status == 409 ? callOverMessage : callFailedMessage);
@@ -372,6 +376,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
   void dispose() {
     // Bị gỡ khỏi navigator khi chưa nghe máy (đăng xuất, đổi chế độ): coi như từ chối.
     _leave(null, close: false);
+    if (_handedOff) CallRegistry.unregister(widget.call.callId, _remoteEnded);
     super.dispose();
   }
 

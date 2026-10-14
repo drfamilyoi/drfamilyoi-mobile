@@ -176,7 +176,10 @@ begin
     -- Vào phòng khi đã quá hạn kết nối: cuộc đóng ở started_at + 90 s (xem call_join).
     update public.call_records set ended_at = started_at + interval '90 seconds'
      where id = p_call and connected_at is null and ended_at is null
-       and v_at > started_at + interval '90 seconds';
+       -- Chỉ khi mốc vào đầu tiên của CHÍNH người này đã quá hạn: bên đã vào sớm mà vào lại
+       -- muộn (callback của bên kia đến trễ) không được đóng cuộc.
+       and coalesce(case when p_user = caller_id then caller_joined_at else callee_joined_at end, v_at)
+           > started_at + interval '90 seconds';
   elsif p_event = 'logout' then
     update public.call_records set ended_at = greatest(v_at, coalesce(connected_at, started_at))
      where id = p_call
