@@ -25,7 +25,7 @@ Map<String, dynamic> _emr() => {
         'id': 'p',
         'full_name': 'Nguyễn Văn An',
         'date_of_birth': '1990-01-02',
-        'gender': 'F',
+        'gender': 'FEMALE',
         'blood_type': 'O+',
         'height_cm': 160,
         'weight_kg': 55.5,
@@ -85,6 +85,23 @@ void main() {
     expect(find.text('Thử lại'), findsNothing);
   });
 
+  testWidgets('p20 404: lỗi cuối, không có nút thử lại', (tester) async {
+    await _pump(tester, P20PatientRecord(loadEmr: (_) async => throw const ConsultationException(404, 'Không thấy phiên')),
+        sessionId: 's1');
+    expect(find.text('Không thấy phiên'), findsOneWidget);
+    expect(find.text('Thử lại'), findsNothing);
+  });
+
+  testWidgets('p20 giới tính OTHER là Khác; nhãn trùng chỉ hiện một lần', (tester) async {
+    final e = _emr();
+    (e['patient'] as Map)['gender'] = 'OTHER';
+    e['chronic_conditions'] = ['Tăng huyết áp', 'Gan', 'Gan'];
+    await _pump(tester, P20PatientRecord(loadEmr: (_) async => e), sessionId: 's1');
+    expect(find.textContaining('KHÁC'), findsOneWidget);
+    expect(find.text('Tăng huyết áp'), findsOneWidget);
+    expect(find.text('Gan'), findsOneWidget);
+  });
+
   testWidgets('p20 lỗi mạng: có nút thử lại', (tester) async {
     var calls = 0;
     await _pump(
@@ -119,7 +136,7 @@ void main() {
     await _pump(tester, P21CurrentMeds(loadEmr: (_) async => {'medications': []}), sessionId: 's1');
     expect(find.text('Chưa có dữ liệu'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
-    await _pump(tester, P21CurrentMeds(loadEmr: (_) async => throw const ConsultationException(403, 'x')),
+    await _pump(tester, P21CurrentMeds(loadEmr: (_) async => throw const ConsultationException(403, ConsultationApi.emrEnded)),
         sessionId: 's1');
     expect(find.text('Phiên đã kết thúc — không còn quyền xem hồ sơ.'), findsOneWidget);
   });

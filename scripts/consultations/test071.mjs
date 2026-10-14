@@ -51,6 +51,13 @@ assert.deepEqual((await call(PH, S4)).chronic_conditions, ['Gan']);
 await db.exec(`update health_profiles set medical_data = '{"allergies":null,"chronic_conditions":null,"chronic":["Gan"]}' where user_id = '${R}'`);
 const n = await call(PH, S4);
 assert.deepEqual([n.allergies, n.chronic_conditions], [[], ['Gan']]);
+await db.exec(`update health_profiles set medical_data = '{"allergies":"x","chronic_conditions":["Tang huyet ap"],"chronic":["Gan"]}' where user_id = '${R}'`);
+const both = await call(PH, S4);
+assert.deepEqual([both.allergies, both.chronic_conditions], [[], ['Tang huyet ap', 'Gan']]);
+// grant: authenticated must not execute it
+await db.exec('grant usage on schema public to authenticated; set role authenticated');
+await assert.rejects(db.query('select public.consult_emr($1,$2)', [PH, S4]), e => { assert.match(e.message, /permission denied/); return true; });
+await db.exec('reset role');
 await db.exec(`update consultation_sessions set status = null where id = '${S4}'`);
 await fails(PH, S4, 'forbidden:');
 console.log('OK');

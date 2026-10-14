@@ -13,6 +13,7 @@ import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_routing.dart';
 import '../../features/consultation/consultation_runtime.dart';
 import '../../features/consultation/consultation_workspace_navigation.dart';
+import '../../features/profile/profile_service.dart' show healthList, text;
 import '../data/backend.dart';
 import '../design.dart';
 
@@ -451,11 +452,11 @@ class _EmrGateState extends State<_EmrGate> {
           }
           final err = snap.error;
           if (err != null) {
-            final ended = err is ConsultationException && err.status == 403;
+            final terminal = err is ConsultationException && const {401, 403, 404}.contains(err.status);
             return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text(ended ? ConsultationApi.emrEnded : (err is ConsultationException ? err.message : ConsultationApi.busy),
-                  style: serif(14, color: ended ? T.n700 : T.red, height: 1.45)),
-              if (!ended) ...[
+              Text(err is ConsultationException ? err.message : ConsultationApi.busy,
+                  style: serif(14, color: terminal ? T.n700 : T.red, height: 1.45)),
+              if (!terminal) ...[
                 const SizedBox(height: 12),
                 Btn('Thử lại', pad: 12, size: 13, onTap: () {
                   final next = widget.load(widget.sessionId);
@@ -471,21 +472,6 @@ class _EmrGateState extends State<_EmrGate> {
       );
 }
 
-String? _str(Object? v) {
-  final t = v == null ? '' : '$v'.trim();
-  return t.isEmpty ? null : t;
-}
-
-/// Mảng dị ứng/bệnh nền: mỗi phần tử là chuỗi hoặc `{name, severity}` (hai bản app ghi hai dạng).
-List<String> _labels(Object? v) => [
-      for (final e in (v is List ? v : const []))
-        if (e is Map) ...[
-          if (_str(e['name'] ?? e['label']) != null)
-            [_str(e['name'] ?? e['label']), _str(e['severity'])].whereType<String>().join(' · '),
-        ] else if (_str(e) != null)
-          _str(e)!,
-    ];
-
 String _vnTime(Object? v) {
   final d = v is String ? DateTime.tryParse(v)?.toLocal() : null;
   if (d == null) return '';
@@ -494,8 +480,9 @@ String _vnTime(Object? v) {
 }
 
 String _gender(String? g) => switch (g?.toLowerCase()) {
-      'm' || 'male' || 'nam' => 'Nam',
-      'f' || 'female' || 'nu' || 'nữ' => 'Nữ',
+      'male' => 'Nam',
+      'female' => 'Nữ',
+      'other' => 'Khác',
       _ => g ?? '',
     };
 
@@ -605,19 +592,23 @@ class P20PatientRecord extends StatelessWidget {
     String? age;
     if (dob != null) {
       final n = DateTime.now();
-      final birthday = n.month > dob.month || (n.month == dob.month && n.day >= dob.day);
-      age = '${n.year - dob.year - (birthday ? 0 : 1)} tuổi';
+      final months = (n.year - dob.year) * 12 + n.month - dob.month - (n.day >= dob.day ? 0 : 1);
+      if (months >= 24) {
+        age = '${months ~/ 12} tuổi';
+      } else if (months >= 0) {
+        age = '$months tháng';
+      }
     }
-    final name = _str(pt['full_name']) ?? 'Bệnh nhân';
+    final name = text(pt['full_name']) ?? 'Bệnh nhân';
     final body = [
-      if (_str(pt['gender']) != null) _gender(_str(pt['gender'])),
+      if (text(pt['gender']) != null) _gender(text(pt['gender'])),
       age,
-      _str(pt['blood_type']),
+      text(pt['blood_type']),
       if (pt['height_cm'] != null) '${_num(pt['height_cm'])} cm',
       if (pt['weight_kg'] != null) '${_num(pt['weight_kg'])} kg',
     ].whereType<String>().join(' · ');
-    final allergies = _labels(emr['allergies']);
-    final chronic = _labels(emr['chronic_conditions']);
+    final allergies = healthList(emr, 'allergies').toSet().toList();
+    final chronic = healthList(emr, 'chronic_conditions').toSet().toList();
     final vitals = [
       for (final v in (emr['vitals'] is List ? emr['vitals'] as List : const []))
         if (v is Map) v.cast<String, dynamic>(),
@@ -675,7 +666,7 @@ class P20PatientRecord extends StatelessWidget {
         : (v['glucose_value'] != null ? '${_num(v['glucose_value'])} mmol/L' : _noData);
     final extra = [
       if (bp && v['heart_rate'] != null) 'Nhịp tim ${_num(v['heart_rate'])} bpm',
-      if (!bp && _str(v['glucose_context']) != null) _contexts[v['glucose_context']] ?? '${v['glucose_context']}',
+      if (!bp && text(v['glucose_context']) != null) _contexts[v['glucose_context']] ?? '${v['glucose_context']}',
       if (!bp && v['insulin_units'] != null) 'Insulin ${_num(v['insulin_units'])} đơn vị',
       _vnTime(v['measured_at']),
     ].where((e) => e.isNotEmpty).join(' · ');
@@ -845,11 +836,11 @@ class P21CurrentMeds extends StatelessWidget {
           final m = meds[i];
           final times = [for (final t in (m['times'] is List ? m['times'] as List : const [])) '$t'];
           final regimen = [
-            _str(m['dosage']),
+            text(m['dosage']),
             if (times.isNotEmpty) times.join(', '),
           ].whereType<String>().join(' · ');
-          return _med(_str(m['name']) ?? 'Thuốc', const SizedBox.shrink(), regimen.isEmpty ? _noData : regimen,
-              note: _str(m['instructions']), first: i == 0);
+          return _med(text(m['name']) ?? 'Thuốc', const SizedBox.shrink(), regimen.isEmpty ? _noData : regimen,
+              note: text(m['instructions']), first: i == 0);
         }(),
     ]);
   }

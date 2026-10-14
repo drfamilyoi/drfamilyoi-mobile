@@ -1,7 +1,7 @@
--- 071_consultation_emr (DFOI-242 / DFOI-28): the patient's EMR for the pharmacist of an ACTIVE session.
+-- 071_consultation_emr (DFOI-28: 242 BE, 243 app): the patient's EMR for the pharmacist of an ACTIVE session.
 -- Called only by the backend (service_role) with p_actor = the verified JWT subject, like 065.
 -- Refusals: 'not found: ...' (404), 'forbidden: ...' (403). Every success writes one emr_access_logs row.
--- Re-runnable.
+-- Runs after 030, 031 (reads vital_readings.heart_rate / insulin_units). Re-runnable.
 
 begin;
 
@@ -34,8 +34,11 @@ begin
     'patient', jsonb_build_object(
       'id', u.id, 'full_name', u.full_name, 'date_of_birth', hp.date_of_birth, 'gender', hp.gender,
       'blood_type', hp.blood_type, 'height_cm', hp.height_cm, 'weight_kg', hp.weight_kg),
-    'allergies', coalesce(nullif(hp.medical_data -> 'allergies', 'null'::jsonb), '[]'::jsonb),
-    'chronic_conditions', coalesce(nullif(hp.medical_data -> 'chronic_conditions', 'null'::jsonb), nullif(hp.medical_data -> 'chronic', 'null'::jsonb), '[]'::jsonb),
+    'allergies', case when jsonb_typeof(hp.medical_data -> 'allergies') = 'array' then hp.medical_data -> 'allergies' else '[]'::jsonb end,
+    -- S10 writes medical_data.chronic, the health-record screen writes chronic_conditions: return both.
+    'chronic_conditions',
+      (case when jsonb_typeof(hp.medical_data -> 'chronic_conditions') = 'array' then hp.medical_data -> 'chronic_conditions' else '[]'::jsonb end)
+      || (case when jsonb_typeof(hp.medical_data -> 'chronic') = 'array' then hp.medical_data -> 'chronic' else '[]'::jsonb end),
     'vitals', coalesce((
       select jsonb_agg(jsonb_build_object(
         'metric_type', v.metric_type, 'systolic', v.systolic, 'diastolic', v.diastolic,
@@ -58,6 +61,7 @@ begin
   left join public.health_profiles hp on hp.user_id = u.id
   where u.id = s.patient_id;
 
+  if result is null then raise exception 'not found: patient'; end if;
   return result;
 end $$;
 
