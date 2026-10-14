@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'consultation_models.dart';
 import 'consultation_repository.dart';
 import 'consultation_routing.dart';
+import 'consultation_typing.dart';
 
 enum ConsultationDelivery { sending, saved, failed }
 
@@ -36,6 +37,12 @@ class ConsultationChatController extends ChangeNotifier {
   final Stream<ConsultationPush>? pushes;
   final Stream<void>? reconnections;
   final String Function() newId;
+  final TypingLink? typing;
+  StreamSubscription<void>? _peerTyping;
+  Timer? _peerTypingOff;
+  Timer? _typingCooldown;
+  /// Bên kia vừa gõ trong 4 giây qua.
+  bool peerTyping = false;
   StreamSubscription<ConsultationPush>? _pushes;
   StreamSubscription<void>? _reconnections;
   StreamSubscription<String?>? _accounts;
@@ -63,8 +70,19 @@ class ConsultationChatController extends ChangeNotifier {
     this.reconnections,
     Stream<String?>? accounts,
     String Function()? newId,
+    this.typing,
   }) : _account = repository.accountId,
        newId = newId ?? _uuid {
+    _peerTyping = typing?.peer.listen((_) {
+      if (!_valid) return;
+      peerTyping = true;
+      _peerTypingOff?.cancel();
+      _peerTypingOff = Timer(const Duration(seconds: 4), () {
+        peerTyping = false;
+        _notify();
+      });
+      _notify();
+    });
     _accounts = accounts?.listen((account) {
       if (account != _account) _clear();
     });
@@ -108,7 +126,13 @@ class ConsultationChatController extends ChangeNotifier {
   }
 
   void setDraft(String text) {
-    if (_valid) draft = text;
+    if (!_valid) return;
+    draft = text;
+    // Báo "đang nhập" tối đa 2 giây một lần.
+    if (typing != null && text.isNotEmpty && canCompose && _typingCooldown?.isActive != true) {
+      _typingCooldown = Timer(const Duration(seconds: 2), () {});
+      typing!.send();
+    }
   }
 
   void _notify() {
@@ -394,6 +418,10 @@ class ConsultationChatController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _peerTyping?.cancel();
+    _peerTypingOff?.cancel();
+    _typingCooldown?.cancel();
+    typing?.close();
     if (_visible) onScreen.remove('$sessionId|$role');
     _stop();
     _accounts?.cancel();

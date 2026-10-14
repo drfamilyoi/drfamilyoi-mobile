@@ -1,3 +1,4 @@
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_typing.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -211,6 +212,32 @@ void main() {
         isA<ConsultationFailure>().having((e) => e.status, 'status', 401),
       ),
     );
+  });
+  testWidgets('typing: sent at most every 2 s, peer indicator clears after 4 s', (tester) async {
+    var sent = 0;
+    var closed = false;
+    final peer = StreamController<void>.broadcast();
+    final c = ConsultationChatController(
+      ChatRepo(),
+      sessionId: f.detail(ConsultationStatus.active).session.id,
+      role: ConsultationRole.patient,
+      typing: TypingLink(() => sent++, peer.stream, () => closed = true),
+    );
+    c.setVisible(true);
+    await tester.pump();
+    c.setDraft('a');
+    c.setDraft('ab');
+    expect(sent, 1);
+    await tester.pump(const Duration(seconds: 2));
+    c.setDraft('abc');
+    expect(sent, 2);
+    peer.add(null);
+    await tester.pump();
+    expect(c.peerTyping, true);
+    await tester.pump(const Duration(seconds: 4));
+    expect(c.peerTyping, false);
+    c.dispose();
+    expect(closed, true);
   });
   test('message validation counts Unicode and preserves whitespace', () async {
     final r = ChatRepo();

@@ -6,6 +6,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/consultation_actions.dart';
 import '../../features/consultation/consultation_api.dart';
 import '../../features/consultation/consultation_chat_controller.dart';
+import '../../features/consultation/consultation_typing.dart';
 import '../../features/consultation/consultation_chat_widgets.dart';
 import '../../features/consultation/consultation_models.dart';
 import '../../features/consultation/consultation_repository.dart';
@@ -93,6 +94,7 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
       pushes: widget.pushes ?? consultationRouter.events,
       reconnections: widget.reconnections ?? consultationReconnections,
       accounts: widget.accounts ?? consultationRouter.accounts,
+      typing: widget.repository == null ? TypingLink.supabase(id, ConsultationRole.pharmacist) : null,
     )..addListener(_changed);
   }
 
@@ -367,6 +369,11 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Text(chat!.validation!, style: serif(12, color: T.red)),
+            ),
+          if (chat?.peerTyping == true)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+              child: Text('Bệnh nhân đang nhập…', style: serif(12, color: T.n700)),
             ),
           Container(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
