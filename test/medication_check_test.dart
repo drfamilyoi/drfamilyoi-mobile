@@ -340,11 +340,10 @@ void main() {
   });
 
   group('S23 sau khi lưu', () {
-    testWidgets('chỉ lưu ý thực phẩm, không hỏi lưu; "Xong" về S18', (tester) async {
+    testWidgets('chỉ lưu ý thực phẩm, không hỏi lưu; "Xong" về màn đã mở S19', (tester) async {
       GoogleFonts.config.allowRuntimeFetching = false;
       final check = MedicationCheck.fromJson({..._curatedJson, 'risk': 'NONE', 'conflicts': []});
       await tester.pumpWidget(MaterialApp(
-        routes: {'s18': (_) => const Scaffold(body: Text('S18'))},
         home: Builder(
           builder: (context) => TextButton(
             onPressed: () => Navigator.of(context).pushNamed('s23', arguments: SavedWithNotes(check)),
@@ -363,7 +362,8 @@ void main() {
       await tester.ensureVisible(find.text('Xong'));
       await tester.tap(find.text('Xong'));
       await tester.pumpAndSettle();
-      expect(find.text('S18'), findsOneWidget);
+      expect(find.text('mở'), findsOneWidget); // về màn đã mở, không thêm S18
+      expect(find.text('Đã lưu lịch nhắc Warfarin.'), findsNothing);
     });
   });
 

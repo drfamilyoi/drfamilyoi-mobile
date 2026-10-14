@@ -246,7 +246,6 @@ class _S19State extends State<S19> {
   List<String> _alarmTimes = ['08:00', '20:00'];
 
   static const _formOptions = ['Viên nén', 'Viên nang', 'Gói bột', 'Siro / Dung dịch', 'Thuốc tiêm', 'Thuốc bôi / nhỏ giọt'];
-  static const _mealOptions = S19.mealOptions;
   static const _durationPresets = [5, 7, 14, 30, 60, 90];
   /// Giá trị dropdown của "Dài hạn".
   static const _longTermValue = -1;
@@ -735,10 +734,10 @@ class _S19State extends State<S19> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('BỮA ĂN', style: serif(11, weight: FontWeight.w600, color: T.n600)),
                 DropdownButton<String>(
-                  value: _mealOptions.contains(_selectedMeal) ? _selectedMeal : _mealOptions.first,
+                  value: S19.mealOptions.contains(_selectedMeal) ? _selectedMeal : S19.mealOptions.first,
                   isExpanded: true,
                   underline: Container(height: 1, color: T.n400),
-                  items: _mealOptions.map((m) => DropdownMenuItem(value: m, child: Text(m, style: serif(14.5)))).toList(),
+                  items: S19.mealOptions.map((m) => DropdownMenuItem(value: m, child: Text(m, style: serif(14.5)))).toList(),
                   onChanged: (v) => setState(() => _selectedMeal = v!),
                 ),
               ]),
@@ -1007,14 +1006,18 @@ class S22 extends StatefulWidget {
 
 class _S22State extends State<S22> {
   final _saved = <int>{};
+  bool _opening = false; // chạm đúp nhanh không mở hai S19
 
   Future<void> _review(int i, OcrDrug d) async {
+    if (_opening) return;
+    _opening = true;
     final dosage = d.dosage.trim();
     final saved = await Navigator.of(context).pushNamed('s19', arguments: <String, dynamic>{
       'name': d.name,
       if (dosage.isNotEmpty && dosage != 'Xem ảnh') 'dosage_per_time': dosage,
       if (S19.mealOptions.contains(d.instructions)) 'meal_timing': d.instructions,
     });
+    _opening = false;
     if (saved == true && mounted) setState(() => _saved.add(i));
   }
 
