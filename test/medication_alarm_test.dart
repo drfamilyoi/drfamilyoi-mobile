@@ -73,4 +73,16 @@ void main() {
       expect(pendingAt(DateTime.utc(2026, 10, 8, 0, 31)), DoseOutcome.missed);
     });
   });
+
+  group('refill reminder', () {
+    test('cancel id matches the id checkRefill shows', () {
+      expect(MedicationTasks.refillNotifId('plan-x'.hashCode),
+          ((('plan-x'.hashCode).abs() % 100000) + 100000) % 2147483647);
+    });
+    test('restock above threshold clears, at or below keeps', () {
+      expect(MedicationTasks.isRestocked(6), isTrue);
+      expect(MedicationTasks.isRestocked(5), isFalse);
+      expect(MedicationTasks.isRestocked(0), isFalse);
+    });
+  });
 }
