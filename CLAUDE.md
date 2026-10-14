@@ -268,6 +268,7 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 066 | **Đã chạy 12/10/2026 (Huy).** `066_consultation_chat` (DFOI-239): `chat_messages.message_sequence` đánh số theo phiên bằng trigger (đánh cả tin do hàm của 065 ghi), schema riêng `dfoi_consultation` (bộ đếm, `message_events`, `request_events`), RPC `consultation_chat_api` chỉ `service_role`. Chạy cùng 065 được — hai bộ hàm cùng tồn tại; BE chỉ còn dùng bộ của 066 cho chat |
 | 067 | **Đã chạy 13/10/2026.** `067_consultation_eligibility` (DFOI-51 × DFOI-47): `consultation_covered(user)` — gói đang hiệu lực của chính người đó hoặc của chủ nhóm gia đình có `includes_consultation` (GOLD). BE gọi trước khi tạo yêu cầu tư vấn; chỉ `service_role` |
 | 068 | **Đã chạy 13/10/2026.** `068_consultation_bookings` (DFOI-232): lịch hẹn tư vấn ở **bảng riêng** `consultation_bookings` (không phải `consultation_sessions` — mọi dòng PENDING ở đó bị sweep 15 phút của yêu cầu tức thì). Không trùng giờ nhờ `EXCLUDE USING gist` (cần `btree_gist`). RPC `consultation_booking_api` chỉ `service_role` (slots/create/list/detail/accept/reject/join/sweep). "Vào phiên" tạo phiên ACTIVE thẳng, không qua PENDING |
+| 070 | **Chưa chạy.** `070_on_duty_suspended_guard` (DFOI-26 AC3, UC-85): trigger trên `pharmacist_profiles` — dược sĩ vừa bị tạm ngưng thì tự ra ca, đang tạm ngưng mà đặt `on_duty = true` thì lỗi 42501 (PostgREST trả 403). Trước đó chỉ nút ở p11 bị khoá |
 
 Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
 cho chạy lại được, và ghi câu query kiểm tra ở cuối file.

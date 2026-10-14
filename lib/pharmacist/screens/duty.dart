@@ -8,6 +8,10 @@ import '../data/earnings_repo.dart';
 import '../data/pharmacist_repo.dart';
 import '../data/session.dart';
 import '../design.dart';
+import '../../features/consultation/booking_api.dart';
+import '../../features/consultation/consultation_api.dart';
+import '../../features/consultation/consultation_runtime.dart';
+import 'consult_room.dart' show ActiveConsultations;
 
 /// 11 · Trang chủ — duty console. Tab **Ca trực**. Một màn, hai trạng thái
 /// theo `pharmacist_profiles.on_duty` (BR-59): xanh Trong ca, đỏ Ngoài ca.
@@ -18,7 +22,20 @@ class P11DutyConsole extends StatefulWidget {
   final Future<PharmProfile> Function()? load;
   final Future<void> Function(bool onDuty)? save;
   final Future<DutyNumbers> Function()? loadNumbers;
-  const P11DutyConsole({super.key, this.load, this.save, this.loadNumbers});
+  final Future<int> Function()? loadPending;
+  final Future<int> Function()? loadCompletedToday;
+  final Future<int> Function()? loadRequestedBookings;
+  final Future<List<Period>> Function()? loadPeriods;
+  const P11DutyConsole({
+    super.key,
+    this.load,
+    this.save,
+    this.loadNumbers,
+    this.loadPending,
+    this.loadCompletedToday,
+    this.loadRequestedBookings,
+    this.loadPeriods,
+  });
   @override
   State<P11DutyConsole> createState() => _P11DutyConsoleState();
 }
@@ -27,7 +44,62 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
   late final _load = widget.load ?? PharmacistRepo.profile;
   late final _save = widget.save ?? PharmacistRepo.setDuty;
   late final _loadNumbers = widget.loadNumbers ?? EarningsRepo.duty;
+  late final _loadPending = widget.loadPending ?? _defaultPending;
+  late final _loadCompleted = widget.loadCompletedToday ?? _defaultCompletedToday;
+  late final _loadBookings = widget.loadRequestedBookings ?? _defaultBookings;
+  late final _loadPeriods = widget.loadPeriods ?? PharmacistRepo.periods;
   PharmProfile? _profile;
+
+  /// Số yêu cầu chờ nhận ('+' khi còn trang sau), phiên đã xong hôm nay, lịch hẹn
+  /// chờ duyệt, khung giờ hôm nay. null = đang tải hoặc hỏng: hiện "—" / ẩn.
+  String? _pending;
+  int? _completed;
+  int? _bookings;
+  List<Period>? _periods;
+
+  static Future<int> _guard(Future<int> Function() f) {
+    if (!Backend.ready) throw const PharmError('offline');
+    return f();
+  }
+
+  static Future<int> _defaultPending() => _guard(() async {
+        final page = await consultationRepository.pending();
+        return page.items.length;
+      });
+
+  static Future<int> _defaultCompletedToday() => _guard(() async {
+        final today = vnDay();
+        final done = await ConsultationApi().mine('COMPLETED');
+        return done.where((s) => s.endedAt != null && vnDay(s.endedAt) == today).length;
+      });
+
+  static Future<int> _defaultBookings() => _guard(() async =>
+      (await bookingRepository.list(status: BookingStatus.requested)).items.length);
+
+  /// Mỗi khối tải riêng: hỏng khối nào chỉ mất khối đó, không chặn nút trực.
+  void _fetchExtras() {
+    void run<V>(Future<V> Function() f, void Function(V v) set) async {
+      try {
+        final v = await f();
+        if (mounted) setState(() => set(v));
+      } catch (_) {}
+    }
+
+    run(_loadPending, (v) => _pending = '$v');
+    run(_loadCompleted, (v) => _completed = v);
+    run(_loadBookings, (v) => _bookings = v);
+    run(_loadPeriods, (v) => _periods = v);
+  }
+
+  /// "Khung giờ hôm nay: 08:00 — 12:00, 14:00 — 18:00" (thứ 1 = T2 … 7 = CN, giờ VN).
+  String _windowsText() {
+    final all = _periods;
+    if (all == null) return 'Khung giờ hôm nay: —';
+    final today = all.where((p) => p.weekday == vnDay().weekday).map((p) => p.label);
+    return today.isEmpty
+        ? 'Hôm nay không có khung giờ nhận lịch hẹn'
+        : 'Khung giờ hôm nay: ${today.join(', ')}';
+  }
 
   /// null khi đang tải hoặc tải hỏng: các ô số hiện "—".
   DutyNumbers? _numbers;
@@ -40,6 +112,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
     super.initState();
     _fetch();
     _fetchNumbers();
+    _fetchExtras();
   }
 
   /// Tách khỏi [_fetch]: số liệu hỏng không được chặn nút trực.
@@ -282,86 +355,37 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
         ),
         body: gap(15, _rise([
           const _DrugSearchEntry(),
-          Btn.outline('Xem yêu cầu tư vấn nhắn tin', onTap: () => go(context, 'p15')),
+          Btn.outline('Xem yêu cầu tư vấn nhắn tin · ${_pending ?? '—'} đang chờ',
+              onTap: () => go(context, 'p15')),
           Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SectionHead('Phiên đang mở',
                   trailing:
                       LinkBtn('Xem hàng đợi', size: 12, onTap: () => goRoot(context, 'p17'))),
-              GestureDetector(
-                onTap: () => go(context, 'p19'),
-                behavior: HitTestBehavior.opaque,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 13),
-                  decoration: const BoxDecoration(
-                      border: Border(bottom: BorderSide(color: T.n300))),
-                  child: Row(
-                    children: [
-                      const Avatar('NL', size: 38, border: null),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Nguyễn Thị Lan · 68',
-                                style: serif(14.5, weight: FontWeight.w600)),
-                            const SizedBox(height: 2),
-                            Text('ĐTĐ type 2 · Tăng huyết áp · 4 thuốc',
-                                style: serif(11.5, color: T.n700)),
-                          ],
-                        ),
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          microLabel('Chưa trả lời',
-                              color: T.redDeep, size: 10, track: 0.1),
-                          const SizedBox(height: 3),
-                          money('2 phút', size: 12, color: T.n700),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+              const ActiveConsultations(emptyText: 'Chưa có ca đang tư vấn.'),
+              Text('Đã hoàn tất hôm nay: ${_completed ?? '—'} phiên',
+                  style: serif(12.5, color: T.n700)),
             ],
           ),
           Column(
             children: [
               const SectionHead('Việc cần làm'),
-              _Todo(
-                onTap: () => go(context, 'p24'),
-                child: RichText(
-                  text: TextSpan(
-                    style: serif(14),
-                    children: [
-                      const TextSpan(text: 'Ghi chú '),
-                      TextSpan(text: '#2841', style: serif(14, weight: FontWeight.w600)),
-                      const TextSpan(text: ' chưa xong'),
-                    ],
+              if ((_bookings ?? 0) > 0)
+                _Todo(
+                  onTap: () => goRoot(context, 'p46'),
+                  child: RichText(
+                    text: TextSpan(
+                      style: serif(14),
+                      children: [
+                        TextSpan(
+                            text: '$_bookings lịch hẹn',
+                            style: serif(14, weight: FontWeight.w600)),
+                        const TextSpan(text: ' chờ duyệt'),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              _Todo(
-                onTap: () => go(context, 'p09'),
-                arrow: T.red,
-                child: Text('CME hết hạn sau 41 ngày',
-                    style: serif(14, color: T.redDeep)),
-              ),
-              _Todo(
-                onTap: () => goRoot(context, 'p46'),
-                child: RichText(
-                  text: TextSpan(
-                    style: serif(14),
-                    children: [
-                      TextSpan(
-                          text: '3 lịch hẹn',
-                          style: serif(14, weight: FontWeight.w600)),
-                      const TextSpan(text: ' chờ duyệt'),
-                    ],
-                  ),
-                ),
-              ),
               if (_numbers?.openPayout case final po?) _payoutTodo(po),
             ],
           ),
@@ -413,7 +437,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
         body: gap(16, _rise([
           const _DrugSearchEntry(),
           Text(
-              'Khung giờ hôm nay: 14:00 — 18:00',
+              _windowsText(),
               style: serif(11.5, color: T.n700, height: 1.5)),
           // Lối vào p45 (lời nhắc đầu khung giờ) cho tới khi push gọi nó. Chỉ bản debug.
           if (kDebugMode)

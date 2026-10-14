@@ -227,4 +227,65 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('ĐANG TRONG CA'), findsOneWidget);
   });
+
+  testWidgets('trong ca: không còn bệnh nhân mẫu, đếm yêu cầu chờ và ca xong hôm nay', (tester) async {
+    await _pump(
+        tester,
+        P11DutyConsole(
+            load: () async => _profile(onDuty: true),
+            save: (_) async {},
+            loadNumbers: () async => const DutyNumbers(30000, [], null),
+            loadPending: () async => 3,
+            loadCompletedToday: () async => 5,
+            loadRequestedBookings: () async => 2));
+    expect(find.textContaining('Nguyễn Thị Lan'), findsNothing);
+    expect(find.textContaining('CME'), findsNothing);
+    expect(find.text('XEM YÊU CẦU TƯ VẤN NHẮN TIN · 3 ĐANG CHỜ'), findsOneWidget);
+    expect(find.text('Đã hoàn tất hôm nay: 5 phiên'), findsOneWidget);
+    expect(find.text('2 lịch hẹn chờ duyệt', findRichText: true), findsOneWidget);
+  });
+
+  testWidgets('trong ca: số tải hỏng thì "—", không có lịch chờ thì ẩn dòng', (tester) async {
+    await _pump(
+        tester,
+        P11DutyConsole(
+            load: () async => _profile(onDuty: true),
+            save: (_) async {},
+            loadNumbers: () async => const DutyNumbers(30000, [], null),
+            loadPending: () async => throw Exception('x'),
+            loadCompletedToday: () async => throw Exception('x'),
+            loadRequestedBookings: () async => throw Exception('x')));
+    expect(find.text('XEM YÊU CẦU TƯ VẤN NHẮN TIN · — ĐANG CHỜ'), findsOneWidget);
+    expect(find.text('Đã hoàn tất hôm nay: — phiên'), findsOneWidget);
+    expect(find.textContaining('chờ duyệt', findRichText: true), findsNothing);
+  });
+
+  testWidgets('ngoài ca: khung giờ hôm nay lấy từ dữ liệu', (tester) async {
+    final wd = vnDay().weekday;
+    await _pump(
+        tester,
+        P11DutyConsole(
+            load: () async => _profile(),
+            save: (_) async {},
+            loadNumbers: () async => const DutyNumbers(30000, [], null),
+            loadPeriods: () async => [
+                  Period(weekday: wd, startsAt: '08:00', endsAt: '12:00'),
+                  Period(weekday: wd, startsAt: '14:00', endsAt: '18:00'),
+                  Period(weekday: wd % 7 + 1, startsAt: '20:00', endsAt: '21:00'),
+                ]));
+    expect(find.text('Khung giờ hôm nay: 08:00 — 12:00, 14:00 — 18:00'), findsOneWidget);
+  });
+
+  testWidgets('ngoài ca: hôm nay không có khung giờ', (tester) async {
+    final wd = vnDay().weekday;
+    await _pump(
+        tester,
+        P11DutyConsole(
+            load: () async => _profile(),
+            save: (_) async {},
+            loadNumbers: () async => const DutyNumbers(30000, [], null),
+            loadPeriods: () async =>
+                [Period(weekday: wd % 7 + 1, startsAt: '20:00', endsAt: '21:00')]));
+    expect(find.text('Hôm nay không có khung giờ nhận lịch hẹn'), findsOneWidget);
+  });
 }
