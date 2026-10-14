@@ -109,7 +109,9 @@ public class MainActivity extends FlutterActivity {
         if (intent == null) return;
         final String payload  = intent.getStringExtra("payload");
         final String drugName = intent.getStringExtra("drug_name");
-        final boolean fromAlarm = intent.getBooleanExtra("from_alarm", false) || (payload != null && !payload.isEmpty());
+        // Chỉ chuông thuốc (AlarmRingActivity, AlarmScheduler) đặt from_alarm. Không suy từ "payload":
+        // flutter_local_notifications cũng gắn extra đó vào mọi thông báo, kể cả push tư vấn/lịch hẹn.
+        final boolean fromAlarm = intent.getBooleanExtra("from_alarm", false);
 
         Log.i(TAG, "handleAlarmIntent action=" + intent.getAction() + " fromAlarm=" + fromAlarm + " payload=" + payload);
         if (!fromAlarm) return;

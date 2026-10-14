@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../features/consultation/consultation_actions.dart';
 import '../../features/consultation/consultation_api.dart';
 import '../../features/consultation/consultation_chat_controller.dart';
+import '../../features/consultation/consultation_typing.dart';
 import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_models.dart';
 import '../../features/consultation/consultation_routing.dart';
@@ -43,6 +44,9 @@ class _ChatState extends State<PatientConsultationChatView>
     pushes: widget.pushes ?? consultationRouter.events,
     reconnections: widget.reconnections ?? consultationReconnections,
     accounts: widget.accounts ?? consultationRouter.accounts,
+    typing: widget.repository == null
+        ? TypingLink.supabase(widget.destination.detail.session.id, ConsultationRole.patient)
+        : null,
   );
   final _input = TextEditingController();
   late final _api = widget.api ?? ConsultationApi();
@@ -259,6 +263,11 @@ class _ChatState extends State<PatientConsultationChatView>
                 Text(
                   controller.validation!,
                   style: const TextStyle(color: T.red),
+                ),
+              if (controller.peerTyping)
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(12, 4, 12, 0),
+                  child: Text('Dược sĩ đang nhập…', style: TextStyle(color: T.n700, fontSize: 12)),
                 ),
               Padding(
                 padding: const EdgeInsets.all(12),
