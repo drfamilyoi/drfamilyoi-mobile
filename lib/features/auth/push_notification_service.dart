@@ -7,15 +7,19 @@
 // Call initNotificationChannel() once at startup, and registerPushToken()
 // right after every successful sign-in (see auth_service.dart) and again at
 // startup for a session that was already open (app relaunch, no fresh login).
+import 'dart:async';
 import 'dart:io';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/constant/strings.dart';
 import '../../mode_switch.dart' show canOpenUserScreen, pharmacistNavigator, rootNavigatorKey;
+import '../consultation/call/call_controller.dart';
+import '../consultation/call/call_models.dart';
+import '../consultation/call/call_screens.dart';
 import '../consultation/consultation_chat_controller.dart';
 import '../consultation/consultation_routing.dart';
 import '../consultation/consultation_runtime.dart';
@@ -80,6 +84,52 @@ const _bookingsChannel = AndroidNotificationChannel(
   importance: Importance.high,
 );
 
+/// FCM `data.type` của cuộc gọi (BE `CallService`, DFOI-255). `INCOMING_CALL` tới người được gọi,
+/// kèm `callId, sessionId, callType, callerName`; `CALL_ENDED` chỉ có data (`callId`), không hiện gì.
+const incomingCallPush = 'INCOMING_CALL';
+const callEndedPush = 'CALL_ENDED';
+
+/// Kênh của BE `CallService.CHANNEL`.
+const _callsChannel = AndroidNotificationChannel(
+  'calls',
+  'Cuộc gọi',
+  description: 'Cuộc gọi thoại/video của dược sĩ hoặc bệnh nhân',
+  importance: Importance.max,
+);
+
+enum CallTarget { pharmacist, patient, notYet }
+
+/// Màn cuộc gọi đến mở ở đâu: tài khoản dược sĩ luôn ở trong chế độ dược sĩ (navigator lồng),
+/// còn lại là navigator gốc khi app người dùng đang mở được. Chưa đâu cả (mở app từ thông báo,
+/// splash còn đang khôi phục phiên) thì chờ.
+CallTarget incomingCallTarget({required bool pharmacistOpen, required bool userOpen}) =>
+    pharmacistOpen ? CallTarget.pharmacist : userOpen ? CallTarget.patient : CallTarget.notYet;
+
+/// Mở màn cuộc gọi đến. Đang trong một cuộc gọi khác thì bỏ qua: engine chỉ có một, bên gọi tự
+/// hết giờ (CONS_013).
+void openIncomingCall(IncomingCall call, {int attempt = 0}) {
+  if (CallRegistry.busy) return;
+  final pharmacist = pharmacistNavigator?.currentState;
+  switch (incomingCallTarget(pharmacistOpen: pharmacist != null, userOpen: canOpenUserScreen())) {
+    case CallTarget.pharmacist:
+      pharmacist!.pushNamed('p22', arguments: call);
+    case CallTarget.patient:
+      rootNavigatorKey.currentState?.push(MaterialPageRoute<void>(
+        builder: (_) => IncomingCallScreen(
+          call: call,
+          openCall: (context, launch) => Navigator.of(context)
+              .pushReplacement(MaterialPageRoute<void>(builder: (_) => CallScreen(launch: launch))),
+        ),
+      ));
+    case CallTarget.notYet:
+      // ponytail: thử lại mỗi nửa giây trong 30 giây thay vì móc vào goHome — cuộc gọi chỉ đổ
+      // chuông 45 giây, quá đó thì /join trả 409 và màn tự báo "Cuộc gọi đã kết thúc."
+      if (attempt < 60) {
+        Timer(const Duration(milliseconds: 500), () => openIncomingCall(call, attempt: attempt + 1));
+      }
+  }
+}
+
 /// Push tin nhắn của đúng phiên chat đang mở trên màn hình: không cần thông báo.
 bool chatOnScreen(Map<String, dynamic> data) {
   final push = ConsultationPush.parse(data);
@@ -108,12 +158,20 @@ String serverPushPayload(Map<String, dynamic> data) {
   final type = '${data['type'] ?? ''}';
   if (type == consultEndedPush) return '$type:${data['sessionId']}:${data['role']}';
   if (isBookingPush(type)) return '$type:${data['bookingId'] ?? ''}';
+  if (type == incomingCallPush) return IncomingCall.fromData(data)?.toPayload(type) ?? type;
   return type;
 }
 
 bool isServerPushPayload(String? payload) {
   final type = (payload ?? '').split(':').first;
-  return const {familyInvitePush, subscriptionPush, consultEndedPush, reportPush, legacyConsultMessagePush}
+  return const {
+        familyInvitePush,
+        subscriptionPush,
+        consultEndedPush,
+        reportPush,
+        legacyConsultMessagePush,
+        incomingCallPush,
+      }
           .contains(type) ||
       isBookingPush(type);
 }
@@ -143,6 +201,9 @@ bool openServerPush(String? payload) {
       } else if (canOpenUserScreen()) {
         rootNavigatorKey.currentState?.pushNamed('s42');
       }
+    case incomingCallPush:
+      final call = IncomingCall.fromPayload(payload!);
+      if (call != null) openIncomingCall(call);
     case consultEndedPush when parts.length == 3:
       openConsultationEnded(parts[1], parts[2]);
     case legacyConsultMessagePush:
@@ -209,6 +270,7 @@ Future<void> initNotificationChannel() async {
   await android?.createNotificationChannel(_paymentsChannel);
   await android?.createNotificationChannel(_consultChannel);
   await android?.createNotificationChannel(_bookingsChannel);
+  await android?.createNotificationChannel(_callsChannel);
 
   try {
     await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
@@ -217,6 +279,16 @@ Future<void> initNotificationChannel() async {
       sound: true,
     );
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+      // App đang mở: cuộc gọi đến mở thẳng màn nghe máy, không thêm thông báo; CALL_ENDED đóng nó.
+      if (message.data['type'] == incomingCallPush) {
+        final call = IncomingCall.fromData(message.data);
+        if (call != null) openIncomingCall(call);
+        return;
+      }
+      if (message.data['type'] == callEndedPush) {
+        CallRegistry.close(message.data['callId'] as String?);
+        return;
+      }
       final consultation = ConsultationPush.isConsultation(message.data);
       if (consultation) consultationRouter.receive(message.data, open: false);
       if (chatOnScreen(message.data)) return; // màn chat của phiên này đang mở và tự tải lại
@@ -316,6 +388,9 @@ Future<void> initNotificationChannel() async {
     final initial = await FirebaseMessaging.instance.getInitialMessage();
     if (initial != null && ConsultationPush.isConsultation(initial.data)) {
       consultationRouter.receive(initial.data, open: true);
+    } else if (initial?.data['type'] == incomingCallPush) {
+      // App đã tắt hẳn, người dùng bấm thông báo cuộc gọi: chờ splash đăng nhập lại rồi mở.
+      openServerPush(serverPushPayload(initial!.data));
     }
   } catch (_) {}
 }

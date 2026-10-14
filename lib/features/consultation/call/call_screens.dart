@@ -1,0 +1,429 @@
+// Màn cuộc gọi dùng chung cho hai phía (DFOI-56/256): bệnh nhân mở bằng MaterialPageRoute, dược sĩ
+// qua route 'p22' (P22VideoCall). Một engine, một máy trạng thái; mỗi phía chỉ đổi [CallStyle].
+//
+// ponytail: không CallKit / ConnectionService, không foreground service, không nhạc chuông riêng.
+// Trần: máy chỉ "đổ chuông" bằng thông báo của push INCOMING_CALL (kênh `calls`); màn hình khoá
+// đổ chuông toàn màn và giữ cuộc gọi khi app bị hệ thống dọn thì cần ConnectionService + service.
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
+
+import '../consultation_api.dart';
+import 'call_controller.dart';
+import 'call_engine.dart';
+import 'call_models.dart';
+
+enum CallIcon { mic, micOff, camera, cameraOff, voiceOnly, hangUp, accept, phone, video }
+
+/// Màu và icon của mỗi phía. Mặc định ([material]) là của app người dùng; dược sĩ truyền bản dùng
+/// PhosphorIcon và bảng màu của mình (consult_room.dart).
+class CallStyle {
+  final Color background, panel, text, muted, danger, accept;
+  final Widget Function(CallIcon icon, Color color, double size) icon;
+  const CallStyle({
+    required this.background,
+    required this.panel,
+    required this.text,
+    required this.muted,
+    required this.danger,
+    required this.accept,
+    required this.icon,
+  });
+
+  static const material = CallStyle(
+    background: Color(0xFF141312),
+    panel: Color(0x29F3F2F2),
+    text: Color(0xFFF3F2F2),
+    muted: Color(0x99F3F2F2),
+    danger: Color(0xFFC01813),
+    accept: Color(0xFF2E7D32),
+    icon: _materialIcon,
+  );
+
+  static Widget _materialIcon(CallIcon icon, Color color, double size) => Icon(
+        switch (icon) {
+          CallIcon.mic => Icons.mic,
+          CallIcon.micOff => Icons.mic_off,
+          CallIcon.camera => Icons.videocam,
+          CallIcon.cameraOff => Icons.videocam_off,
+          CallIcon.voiceOnly => Icons.phone_in_talk,
+          CallIcon.hangUp => Icons.call_end,
+          CallIcon.accept => Icons.call,
+          CallIcon.phone => Icons.call,
+          CallIcon.video => Icons.videocam,
+        },
+        color: color,
+        size: size,
+      );
+}
+
+Future<bool> requestCallPermissions(bool video) async {
+  final result = await [Permission.microphone, if (video) Permission.camera].request();
+  return result.values.every((s) => s.isGranted);
+}
+
+void _snack(ScaffoldMessengerState? messenger, String text) =>
+    messenger?.showSnackBar(SnackBar(content: Text(text)));
+
+/// Rời màn này dù nó có đang ở trên cùng hay không (dược sĩ có thể đang mở p20 đè lên).
+void _closeRoute(BuildContext context) {
+  final route = ModalRoute.of(context);
+  if (route == null || !route.isActive) return;
+  final navigator = Navigator.of(context);
+  if (route.isCurrent) {
+    navigator.pop();
+  } else {
+    navigator.removeRoute(route);
+  }
+}
+
+bool _placing = false;
+
+/// Nút gọi ở chat của bệnh nhân và p19. Xin quyền trước (từ chối thì chưa có cuộc gọi nào để
+/// huỷ), rồi `POST …/calls`. Lỗi 403/409/503 hay mạng: snackbar, không mở màn cuộc gọi.
+Future<void> placeCall(
+  BuildContext context, {
+  required CallBackend backend,
+  required String sessionId,
+  required bool video,
+  required String peerName,
+  required void Function(CallLaunch launch) open,
+  Future<bool> Function(bool video)? permissions,
+}) async {
+  if (_placing || CallRegistry.busy) return;
+  _placing = true;
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  try {
+    if (!await (permissions ?? requestCallPermissions)(video)) {
+      _snack(messenger, callPermissionMessage);
+      return;
+    }
+    final info = await backend.startCall(sessionId, video ? 'VIDEO' : 'VOICE');
+    if (!context.mounted) {
+      unawaited(backend.endCall(info.callId).catchError((_) {}));
+      return;
+    }
+    open(CallLaunch(info, peerName));
+  } on ConsultationException catch (e) {
+    _snack(messenger, e.message);
+  } catch (_) {
+    _snack(messenger, callFailedMessage);
+  } finally {
+    _placing = false;
+  }
+}
+
+/// Màn đang gọi. Rời màn vì bất kỳ lý do gì (gác máy, hết giờ, lỗi, bị gỡ) đều gọi `/end`.
+class CallScreen extends StatefulWidget {
+  final CallLaunch launch;
+  final CallStyle style;
+  final CallBackend? backend;
+  final CallEngine? engine;
+  final Duration ringTimeout;
+
+  /// Nút riêng của từng phía, đứng trước nút gác máy (dược sĩ: ghi chú, hồ sơ bệnh nhân).
+  final List<Widget> Function(BuildContext context)? extraControls;
+  const CallScreen({
+    super.key,
+    required this.launch,
+    this.style = CallStyle.material,
+    this.backend,
+    this.engine,
+    this.ringTimeout = const Duration(seconds: 45),
+    this.extraControls,
+  });
+
+  @override
+  State<CallScreen> createState() => _CallScreenState();
+}
+
+class _CallScreenState extends State<CallScreen> {
+  late final CallController _call = CallController(
+    launch: widget.launch,
+    backend: widget.backend ?? ConsultationApi(),
+    engine: widget.engine ?? ZegoCallEngine(),
+    ringTimeout: widget.ringTimeout,
+  )..addListener(_changed);
+  Timer? _clock;
+  bool _closing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _call.start();
+  }
+
+  void _changed() {
+    if (!mounted) return;
+    if (_call.phase == CallPhase.connected && _clock == null) {
+      _clock = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+    }
+    if (_call.ended && !_closing) {
+      _closing = true;
+      _clock?.cancel();
+      final message = _call.endMessage;
+      if (message != null) _snack(ScaffoldMessenger.maybeOf(context), message);
+      _closeRoute(context);
+      return;
+    }
+    setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _clock?.cancel();
+    _call.removeListener(_changed);
+    _call.dispose(); // còn mở thì /end + rời phòng
+    super.dispose();
+  }
+
+  String _status() {
+    switch (_call.phase) {
+      case CallPhase.connecting:
+        return 'Đang kết nối…';
+      case CallPhase.ringing:
+        return widget.launch.outgoing ? 'Đang gọi…' : 'Đang kết nối…';
+      case CallPhase.connected:
+        final s = DateTime.now().difference(_call.connectedAt!).inSeconds;
+        String two(int v) => v.toString().padLeft(2, '0');
+        return s >= 3600 ? '${s ~/ 3600}:${two(s ~/ 60 % 60)}:${two(s % 60)}' : '${two(s ~/ 60)}:${two(s % 60)}';
+      case CallPhase.ended:
+        return 'Đã kết thúc';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final st = widget.style;
+    final remote = _call.video ? _call.engine.remoteView : null;
+    final local = _call.video && _call.cameraOn ? _call.engine.localView : null;
+    return PopScope(
+      canPop: false, // chỉ nút gác máy mới rời cuộc gọi
+      child: Scaffold(
+        backgroundColor: st.background,
+        body: Stack(children: [
+          if (remote != null) Positioned.fill(child: remote),
+          SafeArea(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(widget.launch.peerName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: st.text, fontSize: 20, fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 4),
+                      Text(_status(),
+                          key: const ValueKey('call-status'),
+                          style: TextStyle(
+                              color: st.muted, fontSize: 14, fontFeatures: const [FontFeature.tabularFigures()])),
+                    ]),
+                  ),
+                  if (local != null)
+                    Container(
+                      width: 104,
+                      height: 150,
+                      decoration: BoxDecoration(border: Border.all(color: st.muted)),
+                      child: local,
+                    ),
+                ]),
+              ),
+              if (_call.weakNetwork)
+                Container(
+                  key: const ValueKey('call-weak-network'),
+                  margin: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                  color: const Color(0xCC5A3A00),
+                  child: Text(weakNetworkMessage, style: TextStyle(color: st.text, fontSize: 13)),
+                ),
+              const Spacer(),
+              if (remote == null)
+                Center(child: st.icon(_call.video ? CallIcon.video : CallIcon.phone, st.muted, 56)),
+              const Spacer(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 14,
+                  runSpacing: 12,
+                  children: [
+                    _button(_call.micOn ? CallIcon.mic : CallIcon.micOff, 'Micro', _call.toggleMic,
+                        key: 'call-mic'),
+                    if (_call.video) ...[
+                      _button(_call.cameraOn ? CallIcon.camera : CallIcon.cameraOff, 'Camera', _call.toggleCamera,
+                          key: 'call-camera'),
+                      _button(CallIcon.voiceOnly, 'Chỉ thoại', _call.switchToVoice, key: 'call-voice-only'),
+                    ],
+                    ...?widget.extraControls?.call(context),
+                    _button(CallIcon.hangUp, 'Gác máy', _call.hangUp, key: 'call-hang-up', fill: st.danger),
+                  ],
+                ),
+              ),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _button(CallIcon icon, String tooltip, VoidCallback onTap, {required String key, Color? fill}) =>
+      callControl(widget.style, icon, tooltip, onTap, key: ValueKey(key), fill: fill);
+}
+
+/// Nút tròn của màn cuộc gọi; P22 dùng lại cho các nút riêng của dược sĩ.
+Widget callControl(CallStyle st, CallIcon icon, String tooltip, VoidCallback? onTap,
+        {Key? key, Color? fill, Widget? child}) =>
+    Tooltip(
+      message: tooltip,
+      child: GestureDetector(
+        key: key,
+        onTap: onTap,
+        child: Container(
+          width: 56,
+          height: 56,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: fill ?? st.panel,
+            shape: BoxShape.circle,
+            border: fill == null ? Border.all(color: st.muted) : null,
+          ),
+          child: child ?? st.icon(icon, st.text, 24),
+        ),
+      ),
+    );
+
+/// Màn có cuộc gọi đến (AC1): tên người gọi, thoại/video, Nghe / Từ chối.
+class IncomingCallScreen extends StatefulWidget {
+  final IncomingCall call;
+  final CallStyle style;
+  final CallBackend? backend;
+  final Future<bool> Function(bool video)? permissions;
+
+  /// Thay màn này bằng màn đang gọi (bệnh nhân: MaterialPageRoute, dược sĩ: 'p22').
+  final void Function(BuildContext context, CallLaunch launch) openCall;
+
+  /// Người gọi bỏ cuộc sau 45 giây; mất push CALL_ENDED thì màn này cũng không treo mãi.
+  final Duration timeout;
+  const IncomingCallScreen({
+    super.key,
+    required this.call,
+    required this.openCall,
+    this.style = CallStyle.material,
+    this.backend,
+    this.permissions,
+    this.timeout = const Duration(seconds: 50),
+  });
+
+  @override
+  State<IncomingCallScreen> createState() => _IncomingCallScreenState();
+}
+
+class _IncomingCallScreenState extends State<IncomingCallScreen> {
+  late final CallBackend _backend = widget.backend ?? ConsultationApi();
+  late final Timer _timeout;
+  bool _busy = false, _done = false;
+
+  @override
+  void initState() {
+    super.initState();
+    CallRegistry.register(widget.call.callId, _remoteEnded);
+    _timeout = Timer(widget.timeout, () => _leave(null));
+  }
+
+  void _remoteEnded() => _leave(callOverMessage);
+
+  /// Từ chối, hết giờ, bên kia gác máy, lỗi: `/end` một lần rồi đóng.
+  void _leave(String? message, {bool close = true}) {
+    if (_done) return;
+    _done = true;
+    _timeout.cancel();
+    CallRegistry.unregister(widget.call.callId, _remoteEnded);
+    unawaited(_backend.endCall(widget.call.callId).catchError((_) {}));
+    if (!close || !mounted) return;
+    if (message != null) _snack(ScaffoldMessenger.maybeOf(context), message);
+    _closeRoute(context);
+  }
+
+  Future<void> _accept() async {
+    if (_busy || _done) return;
+    setState(() => _busy = true);
+    final ok = await (widget.permissions ?? requestCallPermissions)(widget.call.video);
+    if (!mounted || _done) return;
+    if (!ok) return _leave(callPermissionMessage);
+    try {
+      final info = await _backend.joinCall(widget.call.callId);
+      if (!mounted || _done) return;
+      _done = true;
+      _timeout.cancel();
+      CallRegistry.unregister(widget.call.callId, _remoteEnded);
+      widget.openCall(context, CallLaunch(info, widget.call.callerName, outgoing: false));
+    } on ConsultationException catch (e) {
+      _leave(e.status == 409 ? callOverMessage : callFailedMessage);
+    } catch (_) {
+      _leave(callFailedMessage);
+    }
+  }
+
+  @override
+  void dispose() {
+    // Bị gỡ khỏi navigator khi chưa nghe máy (đăng xuất, đổi chế độ): coi như từ chối.
+    _leave(null, close: false);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final st = widget.style;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _leave(null); // back hệ thống = từ chối
+      },
+      child: Scaffold(
+        backgroundColor: st.background,
+        body: SafeArea(
+          child: Column(children: [
+            const Spacer(),
+            st.icon(widget.call.video ? CallIcon.video : CallIcon.phone, st.muted, 48),
+            const SizedBox(height: 18),
+            Text(widget.call.callerName,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: st.text, fontSize: 24, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 6),
+            Text(widget.call.video ? 'Cuộc gọi video đến' : 'Cuộc gọi thoại đến',
+                style: TextStyle(color: st.muted, fontSize: 15)),
+            const Spacer(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(40, 0, 40, 36),
+              child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                Column(children: [
+                  callControl(st, CallIcon.hangUp, 'Từ chối', _busy ? null : () => _leave(null),
+                      key: const ValueKey('call-decline'), fill: st.danger),
+                  const SizedBox(height: 8),
+                  Text('Từ chối', style: TextStyle(color: st.text)),
+                ]),
+                Column(children: [
+                  callControl(st, CallIcon.accept, 'Nghe', _busy ? null : _accept,
+                      key: const ValueKey('call-accept'),
+                      fill: st.accept,
+                      child: _busy
+                          ? SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: st.text),
+                            )
+                          : null),
+                  const SizedBox(height: 8),
+                  Text('Nghe', style: TextStyle(color: st.text)),
+                ]),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}

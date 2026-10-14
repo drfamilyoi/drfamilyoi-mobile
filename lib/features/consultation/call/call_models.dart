@@ -1,0 +1,87 @@
+// Cuộc gọi thoại/video trong phiên tư vấn (DFOI-56/256, BE DFOI-255, migration 072).
+//
+// Máy chủ cấp token ZegoCloud cho đúng một phòng (= id cuộc gọi); app không bao giờ giữ AppSign
+// hay server secret. Thời lượng tính tiền chỉ lấy từ callback phía máy chủ của ZegoCloud — đồng hồ
+// trên màn chỉ để xem, không gửi đi đâu.
+
+/// Câu báo lỗi kết nối của AC5.
+const callFailedMessage = 'Không thể kết nối cuộc gọi. Vui lòng thử lại sau. (CONS_013)';
+
+/// Dải cảnh báo mạng yếu của AC4 — không chặn, không kết thúc cuộc gọi.
+const weakNetworkMessage = 'Kết nối mạng yếu — chất lượng cuộc gọi có thể giảm. (CONS_014)';
+
+const callOverMessage = 'Cuộc gọi đã kết thúc.';
+
+const callPermissionMessage = 'Cần quyền micro (và camera với cuộc gọi video) để gọi. Bật trong Cài đặt rồi thử lại.';
+
+/// Thân trả về của `POST …/calls` và `POST /calls/{id}/join`.
+class CallInfo {
+  final String callId, sessionId, type, roomId, userId, token;
+  final int appId;
+  const CallInfo({
+    required this.callId,
+    required this.sessionId,
+    required this.type,
+    required this.roomId,
+    required this.appId,
+    required this.userId,
+    required this.token,
+  });
+
+  bool get video => type == 'VIDEO';
+
+  factory CallInfo.fromJson(Map<String, dynamic> j) => CallInfo(
+        callId: '${j['callId']}',
+        sessionId: '${j['sessionId']}',
+        type: '${j['type']}',
+        roomId: '${j['roomId']}',
+        appId: j['appId'] is num ? (j['appId'] as num).toInt() : int.parse('${j['appId']}'),
+        userId: '${j['userId']}',
+        token: '${j['token']}',
+      );
+}
+
+/// Đủ để mở màn cuộc gọi: token đã có trong tay, bên kia là ai.
+class CallLaunch {
+  final CallInfo info;
+  final String peerName;
+
+  /// Người bấm gọi: hiện "Đang gọi…" tới khi bên kia vào. Người nghe vào sau người gọi nên thấy
+  /// luồng của người gọi gần như ngay.
+  final bool outgoing;
+  const CallLaunch(this.info, this.peerName, {this.outgoing = true});
+}
+
+/// Push `INCOMING_CALL` của máy chủ (BE `CallService.start`).
+class IncomingCall {
+  final String callId, sessionId, callType, callerName;
+  const IncomingCall(this.callId, this.sessionId, this.callType, this.callerName);
+  bool get video => callType == 'VIDEO';
+
+  static IncomingCall? fromData(Map<String, dynamic> d) {
+    final id = d['callId'];
+    if (id is! String || id.isEmpty) return null;
+    return IncomingCall(id, '${d['sessionId'] ?? ''}', '${d['callType'] ?? 'VOICE'}',
+        '${d['callerName'] ?? ''}'.isEmpty ? 'Bên kia' : '${d['callerName']}');
+  }
+
+  /// Payload của thông báo: `INCOMING_CALL:callId:sessionId:callType:callerName` — tên có thể chứa
+  /// dấu `:` nên đứng cuối.
+  String toPayload(String type) => '$type:$callId:$sessionId:$callType:$callerName';
+
+  static IncomingCall? fromPayload(String payload) {
+    final p = payload.split(':');
+    if (p.length < 5 || p[1].isEmpty) return null;
+    return IncomingCall(p[1], p[2], p[3], p.sublist(4).join(':'));
+  }
+}
+
+/// Ba endpoint của BE `CallController`. `ConsultationApi` là bản thật; test truyền bản giả.
+abstract interface class CallBackend {
+  /// `type`: VOICE | VIDEO. Lỗi là `ConsultationException` với câu đã dịch.
+  Future<CallInfo> startCall(String sessionId, String type);
+  Future<CallInfo> joinCall(String callId);
+
+  /// Gác máy và từ chối đều là cái này; gọi lại vô hại.
+  Future<void> endCall(String callId);
+}

@@ -1,0 +1,376 @@
+// Cuộc gọi thoại/video (DFOI-56/256): máy trạng thái và điều hướng, không SDK (ZegoCloud không chạy
+// trong flutter test) — engine và máy chủ đều là bản giả.
+import 'package:drfamilyoi_mobile_pharmacist/features/auth/push_notification_service.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/call/call_controller.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/call/call_engine.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/call/call_models.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/call/call_screens.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_api.dart';
+import 'package:drfamilyoi_mobile_pharmacist/mode_switch.dart' show pharmacistNavigator;
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/consult_room.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+
+CallInfo _info(String callId, {String type = 'VOICE'}) => CallInfo(
+    callId: callId, sessionId: 's1', type: type, roomId: callId, appId: 1, userId: 'u1', token: 'tok');
+
+class _Backend implements CallBackend {
+  Object? startError, joinError;
+  final started = <String>[], joined = <String>[], ended = <String>[];
+
+  @override
+  Future<CallInfo> startCall(String sessionId, String type) async {
+    started.add('$sessionId:$type');
+    if (startError != null) throw startError!;
+    return _info('c1', type: type);
+  }
+
+  @override
+  Future<CallInfo> joinCall(String callId) async {
+    joined.add(callId);
+    if (joinError != null) throw joinError!;
+    return _info(callId);
+  }
+
+  @override
+  Future<void> endCall(String callId) async => ended.add(callId);
+}
+
+class _Engine implements CallEngine {
+  bool joinResult = true;
+  CallEngineEvents? events;
+  int leaves = 0;
+  final mic = <bool>[];
+
+  @override
+  Future<bool> join(CallInfo info, {required bool video, required CallEngineEvents events}) async {
+    this.events = events;
+    return joinResult;
+  }
+
+  @override
+  Future<void> setMic(bool on) async => mic.add(on);
+  @override
+  Future<void> setCamera(bool on) async {}
+  @override
+  Future<void> voiceOnly() async {}
+  @override
+  Future<void> leave() async => leaves++;
+  @override
+  Widget? get localView => null;
+  @override
+  Widget? get remoteView => null;
+}
+
+/// Một nút mở [screen] lên trên, để thấy màn tự đóng.
+Future<void> _open(WidgetTester tester, Widget screen) async {
+  await tester.pumpWidget(MaterialApp(
+    home: Builder(
+      builder: (context) => Scaffold(
+        body: TextButton(
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen)),
+          child: const Text('open'),
+        ),
+      ),
+    ),
+  ));
+  await tester.tap(find.text('open'));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  GoogleFonts.config.allowRuntimeFetching = false;
+
+  group('bắt đầu cuộc gọi', () {
+    testWidgets('403 khi bắt đầu: báo lỗi, không mở màn cuộc gọi', (tester) async {
+      final backend = _Backend()..startError = const ConsultationException(403, 'Chỉ gọi được khi phiên tư vấn đang diễn ra.');
+      CallLaunch? opened;
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => placeCall(context,
+                  backend: backend,
+                  sessionId: 's1',
+                  video: true,
+                  peerName: 'DS Mai',
+                  permissions: (_) async => true,
+                  open: (l) => opened = l),
+              child: const Text('call'),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('call'));
+      await tester.pump();
+      expect(opened, isNull);
+      expect(backend.started, ['s1:VIDEO']);
+      expect(find.text('Chỉ gọi được khi phiên tư vấn đang diễn ra.'), findsOneWidget);
+    });
+
+    testWidgets('từ chối quyền micro: không gọi máy chủ, không mở màn', (tester) async {
+      final backend = _Backend();
+      CallLaunch? opened;
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => placeCall(context,
+                  backend: backend,
+                  sessionId: 's1',
+                  video: false,
+                  peerName: 'DS Mai',
+                  permissions: (_) async => false,
+                  open: (l) => opened = l),
+              child: const Text('call'),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('call'));
+      await tester.pump();
+      expect(opened, isNull);
+      expect(backend.started, isEmpty);
+      expect(find.text(callPermissionMessage), findsOneWidget);
+    });
+
+    test('lỗi của máy chủ thành câu tiếng Việt theo mã', () async {
+      Future<String> startWith(int status, String body) async {
+        final api = ConsultationApi(
+            baseUrl: 'https://be.test',
+            accessToken: () => 'tok',
+            client: MockClient((_) async => http.Response(body, status)));
+        try {
+          await api.startCall('s1', 'VOICE');
+          return 'ok';
+        } on ConsultationException catch (e) {
+          return e.message;
+        }
+      }
+
+      expect(await startWith(409, '{"error":"a call is already in progress"}'),
+          'Phiên này đang có một cuộc gọi khác. Thử lại sau ít phút.');
+      expect(await startWith(503, '{"error":"calls not available"}'), contains('CONS_013'));
+      expect(await startWith(500, ''), callFailedMessage);
+    });
+  });
+
+  group('màn cuộc gọi', () {
+    testWidgets('quá 45 giây bên kia chưa vào: CONS_013, gọi /end, đóng màn', (tester) async {
+      final backend = _Backend(), engine = _Engine();
+      await _open(tester, CallScreen(launch: CallLaunch(_info('c1'), 'DS Mai'), backend: backend, engine: engine));
+      expect(find.text('Đang gọi…'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 44));
+      expect(find.byType(CallScreen), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.byType(CallScreen), findsNothing);
+      expect(find.text(callFailedMessage), findsOneWidget);
+      expect(backend.ended, ['c1']);
+      expect(engine.leaves, 1);
+    });
+
+    testWidgets('vào phòng thất bại: CONS_013 ngay', (tester) async {
+      final backend = _Backend(), engine = _Engine()..joinResult = false;
+      await _open(tester, CallScreen(launch: CallLaunch(_info('c1'), 'DS Mai'), backend: backend, engine: engine));
+      expect(find.byType(CallScreen), findsNothing);
+      expect(find.text(callFailedMessage), findsOneWidget);
+      expect(backend.ended, ['c1']);
+    });
+
+    testWidgets('gác máy gọi /end đúng một lần', (tester) async {
+      final backend = _Backend(), engine = _Engine();
+      await _open(tester, CallScreen(launch: CallLaunch(_info('c1'), 'DS Mai'), backend: backend, engine: engine));
+      engine.events!.remoteJoined();
+      await tester.pump();
+      expect(find.text('00:00'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('call-hang-up')));
+      await tester.pumpAndSettle();
+      expect(find.byType(CallScreen), findsNothing);
+      expect(backend.ended, ['c1']);
+      expect(engine.leaves, 1);
+      // Hết 45 giây sau khi đã gác máy: không có /end thứ hai.
+      await tester.pump(const Duration(seconds: 60));
+      expect(backend.ended, ['c1']);
+    });
+
+    testWidgets('CALL_ENDED đóng màn đang gọi', (tester) async {
+      final backend = _Backend(), engine = _Engine();
+      await _open(tester, CallScreen(launch: CallLaunch(_info('c1'), 'DS Mai'), backend: backend, engine: engine));
+      expect(CallRegistry.isOpen('c1'), isTrue);
+      CallRegistry.close('c1');
+      await tester.pumpAndSettle();
+      expect(find.byType(CallScreen), findsNothing);
+      expect(find.text(callOverMessage), findsOneWidget);
+      expect(backend.ended, ['c1']);
+      expect(CallRegistry.busy, isFalse);
+    });
+
+    testWidgets('mạng yếu: dải CONS_014, hết khi mạng hồi; tắt micro không rơi cuộc gọi', (tester) async {
+      final backend = _Backend(), engine = _Engine();
+      await _open(tester, CallScreen(launch: CallLaunch(_info('c1'), 'DS Mai'), backend: backend, engine: engine));
+      engine.events!.remoteJoined();
+      engine.events!.quality('u2', true);
+      await tester.pump();
+      expect(find.text(weakNetworkMessage), findsOneWidget);
+      engine.events!.quality('u2', false);
+      await tester.pump();
+      expect(find.text(weakNetworkMessage), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('call-mic')));
+      await tester.pump();
+      expect(engine.mic, [false]);
+      expect(find.byType(CallScreen), findsOneWidget);
+      expect(backend.ended, isEmpty);
+      await tester.tap(find.byKey(const ValueKey('call-hang-up')));
+      await tester.pumpAndSettle();
+    });
+  });
+
+  group('cuộc gọi đến', () {
+    testWidgets('từ chối gọi /end và đóng màn', (tester) async {
+      final backend = _Backend();
+      await _open(
+          tester,
+          IncomingCallScreen(
+              call: const IncomingCall('c9', 's1', 'VIDEO', 'Nguyễn Thị Lan'),
+              backend: backend,
+              openCall: (_, _) => fail('không được mở cuộc gọi')));
+      expect(find.text('Nguyễn Thị Lan'), findsOneWidget);
+      expect(find.text('Cuộc gọi video đến'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('call-decline')));
+      await tester.pumpAndSettle();
+      expect(find.byType(IncomingCallScreen), findsNothing);
+      expect(backend.ended, ['c9']);
+      expect(backend.joined, isEmpty);
+    });
+
+    testWidgets('nghe máy gọi /join và mở cuộc gọi bằng token đó, không /end', (tester) async {
+      final backend = _Backend();
+      CallLaunch? launch;
+      await _open(
+          tester,
+          IncomingCallScreen(
+              call: const IncomingCall('c9', 's1', 'VOICE', 'Nguyễn Thị Lan'),
+              backend: backend,
+              permissions: (_) async => true,
+              openCall: (context, l) {
+                launch = l;
+                Navigator.of(context).pop();
+              }));
+      await tester.tap(find.byKey(const ValueKey('call-accept')));
+      await tester.pumpAndSettle();
+      expect(backend.joined, ['c9']);
+      expect(launch?.info.token, 'tok');
+      expect(launch?.outgoing, isFalse);
+      expect(launch?.peerName, 'Nguyễn Thị Lan');
+      expect(backend.ended, isEmpty);
+    });
+
+    testWidgets('nghe máy khi cuộc gọi đã xong (409): báo và đóng', (tester) async {
+      final backend = _Backend()..joinError = const ConsultationException(409, callOverMessage);
+      await _open(
+          tester,
+          IncomingCallScreen(
+              call: const IncomingCall('c9', 's1', 'VOICE', 'Lan'),
+              backend: backend,
+              permissions: (_) async => true,
+              openCall: (_, _) => fail('không được mở cuộc gọi')));
+      await tester.tap(find.byKey(const ValueKey('call-accept')));
+      await tester.pumpAndSettle();
+      expect(find.byType(IncomingCallScreen), findsNothing);
+      expect(find.text(callOverMessage), findsOneWidget);
+    });
+
+    testWidgets('CALL_ENDED đóng màn đang đổ chuông', (tester) async {
+      final backend = _Backend();
+      await _open(
+          tester,
+          IncomingCallScreen(
+              call: const IncomingCall('c9', 's1', 'VOICE', 'Lan'), backend: backend, openCall: (_, _) {}));
+      CallRegistry.close('c9');
+      await tester.pumpAndSettle();
+      expect(find.byType(IncomingCallScreen), findsNothing);
+      expect(backend.ended, ['c9']);
+    });
+  });
+
+  group('push INCOMING_CALL', () {
+    test('payload giữ đủ cuộc gọi, kể cả tên có dấu hai chấm', () {
+      final payload = serverPushPayload({
+        'type': incomingCallPush,
+        'callId': 'c9',
+        'sessionId': 's1',
+        'callType': 'VIDEO',
+        'callerName': 'DS: Hoàng Mai',
+      });
+      expect(isServerPushPayload(payload), isTrue);
+      final call = IncomingCall.fromPayload(payload)!;
+      expect([call.callId, call.sessionId, call.callType, call.callerName], ['c9', 's1', 'VIDEO', 'DS: Hoàng Mai']);
+      expect(isServerPushPayload(callEndedPush), isFalse); // không bao giờ hiện thông báo
+    });
+
+    test('dược sĩ mở ở navigator dược sĩ, bệnh nhân ở navigator gốc, chưa sẵn sàng thì chờ', () {
+      expect(incomingCallTarget(pharmacistOpen: true, userOpen: false), CallTarget.pharmacist);
+      expect(incomingCallTarget(pharmacistOpen: true, userOpen: true), CallTarget.pharmacist);
+      expect(incomingCallTarget(pharmacistOpen: false, userOpen: true), CallTarget.patient);
+      expect(incomingCallTarget(pharmacistOpen: false, userOpen: false), CallTarget.notYet);
+    });
+
+    testWidgets('bấm thông báo của dược sĩ mở p22 với cuộc gọi đến', (tester) async {
+      final key = GlobalKey<NavigatorState>();
+      final opened = <RouteSettings>[];
+      await tester.pumpWidget(MaterialApp(
+        navigatorKey: key,
+        onGenerateRoute: (s) {
+          opened.add(s);
+          return MaterialPageRoute<void>(builder: (_) => Text('${s.name}'), settings: s);
+        },
+      ));
+      pharmacistNavigator = key;
+      addTearDown(() => pharmacistNavigator = null);
+      final payload = serverPushPayload(
+          {'type': incomingCallPush, 'callId': 'c9', 'sessionId': 's1', 'callType': 'VOICE', 'callerName': 'Lan'});
+      expect(openServerPush(payload), isTrue);
+      await tester.pumpAndSettle();
+      expect(opened.last.name, 'p22');
+      expect((opened.last.arguments as IncomingCall).callId, 'c9');
+    });
+  });
+
+  group('p22', () {
+    Future<Object?> pumpP22(WidgetTester tester, Object? args, {_Backend? backend, _Engine? engine}) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      Object? p20;
+      await tester.pumpWidget(MaterialApp(
+        onGenerateRoute: (s) => MaterialPageRoute<void>(
+            builder: (_) => s.name == 'p20' ? const Text('p20-opened') : P22VideoCall(backend: backend, engine: engine),
+            settings: RouteSettings(name: s.name, arguments: s.name == 'p20' ? (p20 = s.arguments) : args)),
+      ));
+      await tester.pump();
+      await tester.tap(find.byWidgetPredicate((w) => w is PhosphorIcon && w.icon == PhosphorIconsDuotone.firstAidKit));
+      await tester.pumpAndSettle();
+      expect(find.text('p20-opened'), findsOneWidget);
+      return p20;
+    }
+
+    testWidgets('đang gọi: hồ sơ bệnh nhân mở p20 của đúng phiên, cuộc gọi vẫn giữ', (tester) async {
+      final backend = _Backend(), engine = _Engine();
+      expect(await pumpP22(tester, CallLaunch(_info('c1'), 'Lan'), backend: backend, engine: engine), 's1');
+      expect(backend.ended, isEmpty);
+      CallRegistry.close('c1'); // dọn: cuộc gọi đóng dù p22 không ở trên cùng
+      await tester.pumpAndSettle();
+      expect(backend.ended, ['c1']);
+      expect(find.byType(P22VideoCall), findsNothing);
+    });
+
+    testWidgets('không có cuộc gọi: vẫn mở p20 kèm id phiên', (tester) async {
+      expect(await pumpP22(tester, 's9'), 's9');
+    });
+  });
+}

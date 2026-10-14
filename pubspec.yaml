@@ -95,6 +95,7 @@ dependencies:
   # ^0.17 cần Flutter 3.47.6; nhóm đang dùng 3.41.9
   google_mlkit_text_recognition: ^0.16.0
   timezone: ^0.9.4
+  zego_express_engine: ^3.25.0
 
 dev_dependencies:
   flutter_test:
