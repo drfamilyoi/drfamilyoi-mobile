@@ -44,6 +44,7 @@ begin
       join public.medication_plans p on p.id = s.plan_id
      where l.schedule_id = s.id
        and l.status = 'PENDING'
+       and p.status = 'ACTIVE' -- kế hoạch đã ngưng thì không báo trễ
        and (l.scheduled_date + l.scheduled_time) <= v_now - make_interval(mins => p_overdue_minutes)
        and l.alerted_at is null
        -- Liều trễ quá 2 giờ thì để nguyên PENDING: push báo trễ hàng giờ sau chỉ là nhiễu, và job
