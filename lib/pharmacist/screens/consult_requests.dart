@@ -270,157 +270,26 @@ class P16RejectReasons extends StatelessWidget {
       );
 }
 
-/// 17 · Hàng đợi gọi — Users waiting for an instant voice/video consultation,
-/// in queue order (UC 66). Text sessions are listed separately, never queued.
+/// 17 · Hàng đợi — ca đang tư vấn (thật) và lối vào hộp yêu cầu nhắn tin p15. Hàng đợi gọi
+/// thoại/video (UC 66) chờ tính năng gọi; tới lúc đó chỉ hiện trạng thái trống.
 /// Tab **Hàng đợi**.
 class P17CallQueue extends StatelessWidget {
   const P17CallQueue({super.key});
 
-  Widget _case(BuildContext context,
-          {required String initials,
-          required String name,
-          required String id,
-          required String topic,
-          required List<Widget> tags,
-          required String to,
-          bool first = false,
-          Color fill = T.tint2,
-          Color text = T.deep}) =>
-      GestureDetector(
-        onTap: () => go(context, to),
-        behavior: HitTestBehavior.opaque,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 13),
-          decoration: BoxDecoration(
-            border: Border(
-              top: first ? const BorderSide(color: T.ink) : BorderSide.none,
-              bottom: const BorderSide(color: T.n300),
-            ),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Avatar(initials, size: 40, fill: fill, border: null, text: text),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: [
-                        Flexible(
-                            child: Text(name,
-                                overflow: TextOverflow.ellipsis,
-                                style: serif(15, weight: FontWeight.w600))),
-                        const SizedBox(width: 7),
-                        Text(id, style: serif(11, color: T.n700)),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text(topic, style: serif(12, color: T.n700)),
-                    const SizedBox(height: 6),
-                    Wrap(spacing: 6, runSpacing: 6, children: tags),
-                  ],
-                ),
-              ),
-              const Padding(
-                padding: EdgeInsets.only(top: 11, left: 8),
-                child: PhosphorIcon(PhosphorIconsDuotone.arrowRight, size: 16, color: T.primary),
-              ),
-            ],
-          ),
-        ),
-      );
-
   @override
   Widget build(BuildContext context) => PScreen(
         bottom: const PharmTabBar(active: 'p17'),
-        top: const PharmTopBar(
-            kicker: 'Call queue · UC 66',
-            title: 'Hàng đợi gọi',
-            trailing: '2 đang chờ'),
+        top: const PharmTopBar(kicker: 'Hàng đợi · UC 66', title: 'Hàng đợi'),
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const ActiveConsultations(),
-            Container(
-              decoration: BoxDecoration(
-                border: Border.all(color: T.ink),
-                borderRadius: BorderRadius.circular(2),
-              ),
-              child: Row(
-                children: [
-                  for (final (i, label)
-                      in ['Hàng đợi gọi', 'Tin nhắn chờ', 'Hôm nay'].indexed)
-                    Expanded(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 9),
-                        color: i == 0 ? T.primary : null,
-                        alignment: Alignment.center,
-                        child: microLabel(label,
-                            color: i == 0 ? T.ground : T.n700, size: 12, track: 0.06),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            _case(context,
-                initials: 'PH',
-                name: 'Phạm Đức Huy',
-                id: 'Vị trí 1',
-                topic: 'Gọi video · chờ 2 phút 14 giây',
-                tags: const [Pill('Gọi video'), Pill.neutral('Gold')],
-                to: 'p18',
-                first: true),
-            _case(context,
-                initials: 'VN',
-                name: 'Vũ Hồng Nhung',
-                id: 'Vị trí 2',
-                topic: 'Gọi thoại · chờ 47 giây',
-                tags: const [Pill('Gọi thoại'), Pill.neutral('Gold')],
-                to: 'p18',
-                fill: T.n200,
-                text: T.n800),
-            const SizedBox(height: 6),
-            const Panel.neutral(
-                'Hàng đợi chỉ dành cho gọi thoại và gọi video. Bệnh nhân xem được vị trí của mình và rời hàng đợi bất cứ lúc nào trước khi cuộc gọi bắt đầu.'),
-            const SectionHead('Tin nhắn đang chờ bạn trả lời', top: 18),
-            _case(context,
-                initials: 'NL',
-                name: 'Nguyễn Thị Lan',
-                id: '#2846',
-                topic: 'Tương tác Amlodipin × Metformin',
-                tags: const [Pill('Tin nhắn'), Pill.alert('Chờ 12 phút')],
-                to: 'p19',
-                fill: T.n200,
-                text: T.n800),
-            _case(context,
-                initials: 'LT',
-                name: 'Lê Thị Thu',
-                id: '#2841',
-                topic: 'Kháng sinh cho trẻ 6 tuổi',
-                tags: const [Pill('Tin nhắn'), Pill.alert('Ghi chú chưa xong')],
-                to: 'p26',
-                fill: T.n200,
-                text: T.n800),
-            const SizedBox(height: 14),
-            microLabel('Đã hoàn tất hôm nay'),
-            const SizedBox(height: 8),
-            KV('Trần V. Bình · #2838', money('9 phút · 30.000 đ', color: T.n700),
-                kColor: T.ink, pad: 11),
-            KV('Đỗ Minh An · #2836', money('14 phút · 30.000 đ', color: T.n700),
-                kColor: T.ink, pad: 11),
-            KV('Vũ H. Nhung · #2834 · nhắn tin', money('0 đ', color: T.n600),
-                kColor: T.n600, pad: 11),
-            const SizedBox(height: 12),
-            NavRow('Lịch sử tư vấn đầy đủ', onTap: () => go(context, 'p34')),
+            const ActiveConsultations(emptyText: 'Chưa có ca đang tư vấn.'),
+            NavRow('Yêu cầu tư vấn nhắn tin', onTap: () => go(context, 'p15')),
+            const SectionHead('Hàng đợi gọi', top: 18),
+            // ponytail: chưa có tính năng gọi nên chưa có hàng đợi gọi thật — dựng khi làm DFOI-56.
+            const Panel.neutral('Chưa có cuộc gọi chờ. Hàng đợi gọi thoại/video sẽ có khi tính năng gọi hoàn tất.'),
           ],
         ),
-        footer: footnote(
-            'Tin nhắn nằm chờ tới khi bạn trả lời và không phát sinh thu nhập. Chỉ phiên có cuộc gọi thoại/video từ 1 phút mới được tính tiền.'),
       );
 }
 

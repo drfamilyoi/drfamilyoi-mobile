@@ -881,7 +881,9 @@ class P22VideoCall extends StatelessWidget {
 /// Ca đang tư vấn của dược sĩ — đầu tab Hàng đợi (p17). Mở lại app vẫn vào lại được phiên ACTIVE
 /// (DFOI-29 AC5). Không có Supabase (prototype, test dựng màn) thì không hiện gì.
 class ActiveConsultations extends StatefulWidget {
-  const ActiveConsultations({super.key});
+  /// Hiện khi không có ca nào; null thì không hiện gì.
+  final String? emptyText;
+  const ActiveConsultations({super.key, this.emptyText});
   @override
   State<ActiveConsultations> createState() => _ActiveConsultationsState();
 }
@@ -890,11 +892,21 @@ class _ActiveConsultationsState extends State<ActiveConsultations> {
   final _api = ConsultationApi();
   List<ConsultSession> _sessions = const [];
   String? _error;
+  Timer? _timer;
 
   @override
   void initState() {
     super.initState();
-    if (Backend.ready) _load();
+    if (!Backend.ready) return;
+    _load();
+    // Ca vừa nhận ở p15 hoặc vừa kết thúc ở phía bệnh nhân hiện ra mà không cần mở lại tab.
+    _timer = Timer.periodic(const Duration(seconds: 15), (_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -928,7 +940,15 @@ class _ActiveConsultationsState extends State<ActiveConsultations> {
         ),
       );
     }
-    if (_sessions.isEmpty) return const SizedBox.shrink();
+    if (_sessions.isEmpty) {
+      final empty = widget.emptyText;
+      return empty == null || !Backend.ready
+          ? const SizedBox.shrink()
+          : Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Text(empty, style: serif(12.5, color: T.n700)),
+            );
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Column(

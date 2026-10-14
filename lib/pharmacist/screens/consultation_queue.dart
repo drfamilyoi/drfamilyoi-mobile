@@ -7,6 +7,7 @@ import '../../features/consultation/consultation_routing.dart';
 import '../../features/consultation/consultation_runtime.dart';
 import '../data/backend.dart';
 import '../data/session.dart';
+import 'consult_room.dart' show ActiveConsultations;
 
 /// UC64/P15 production TEXT inbox; voice/video P17 remains separate.
 class P15ConsultationQueue extends StatefulWidget {
@@ -174,6 +175,8 @@ class _QueueState extends State<P15ConsultationQueue>
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
           children: [
+            // Ca đã nhận vẫn vào lại được sau khi rời p19 hoặc rời màn này.
+            const ActiveConsultations(),
             const Text(
               'Yêu cầu cũ nhất trước. Cần đang trong ca trực để chấp nhận; ngoài ca vẫn có thể xem và từ chối.',
             ),
