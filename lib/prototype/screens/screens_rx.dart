@@ -1027,7 +1027,7 @@ class _S22State extends State<S22> {
       final confText = '${(d.confidence * 100).toInt()}%';
       final row = GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => _review(i, d),
+        onTap: _saved.contains(i) ? null : () => _review(i, d), // đã lưu rồi thì không lưu lần hai
         child: Container(
           padding: EdgeInsets.fromLTRB(low ? T.pageH : 0, 12, low ? T.pageH : 0, 12),
           decoration: BoxDecoration(

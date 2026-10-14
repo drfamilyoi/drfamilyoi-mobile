@@ -64,12 +64,17 @@ void main() {
   });
 
   testWidgets('S19 báo đã lưu (pop true) thì dòng đó có dấu tick', (tester) async {
-    await tester.pumpWidget(_app(true, <Object?>[]));
+    final opened = <Object?>[];
+    await tester.pumpWidget(_app(true, opened));
     await tester.tap(find.text('Paracetamol 500mg'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('đóng S19'));
     await tester.pumpAndSettle();
     expect(_ticks(tester), 1);
+    await tester.tap(find.text('Paracetamol 500mg')); // đã lưu: chạm lại không mở S19
+    await tester.pumpAndSettle();
+    expect(opened.length, 1);
+    expect(find.text('đóng S19'), findsNothing);
   });
 }
 
