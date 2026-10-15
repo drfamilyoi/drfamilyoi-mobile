@@ -197,6 +197,19 @@ class ConsultationApi implements CallBackend {
   Future<ConsultNote> saveNote(String sessionId, String content) async => ConsultNote.fromJson(
       await _send('PUT', '/api/v1/consultations/$sessionId/note', {'content': content}) as Map<String, dynamic>);
 
+  static const emrEnded = 'Phiên đã kết thúc — không còn quyền xem hồ sơ.';
+
+  /// Hồ sơ bệnh nhân cho dược sĩ của phiên ACTIVE (DFOI-28, JSON thô không bọc). 403 = phiên đã
+  /// kết thúc hoặc không phải dược sĩ của phiên: quyền xem hết ngay khi phiên hết.
+  Future<Map<String, dynamic>> emr(String sessionId) async {
+    try {
+      return await _send('GET', '/api/v1/consultations/$sessionId/emr', null) as Map<String, dynamic>;
+    } on ConsultationException catch (e) {
+      if (e.status == 403) throw const ConsultationException(403, emrEnded);
+      rethrow;
+    }
+  }
+
   Future<ReviewPage> reviews({int page = 0, int size = 20}) async => ReviewPage.fromJson(
       await _send('GET', '/api/v1/pharmacist/reviews?page=$page&size=$size', null) as Map<String, dynamic>);
 

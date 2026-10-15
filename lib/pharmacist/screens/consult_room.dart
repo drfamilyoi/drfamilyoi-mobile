@@ -16,6 +16,7 @@ import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_routing.dart';
 import '../../features/consultation/consultation_runtime.dart';
 import '../../features/consultation/consultation_workspace_navigation.dart';
+import '../../features/profile/profile_service.dart' show healthList, text;
 import '../data/backend.dart';
 import '../design.dart';
 
@@ -444,32 +445,80 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
   }
 }
 
-/// Hồ sơ/thuốc thật của bệnh nhân chưa được nối: p20/p21 vẫn là dữ liệu mẫu, nên khi mở từ
-/// một phiên thật phải nói rõ.
-Widget _sampleBanner(BuildContext context) => ModalRoute.of(context)?.settings.arguments is String
-    ? Container(
-        padding: const EdgeInsets.all(11),
-        decoration: BoxDecoration(color: T.redTint, border: Border.all(color: T.red)),
-        child: Text('Dữ liệu mẫu — hồ sơ thật của bệnh nhân chưa được nối. Không dùng để tư vấn.',
-            style: serif(12.5, weight: FontWeight.w600, color: T.red, height: 1.4)),
-      )
-    : const SizedBox.shrink();
+typedef EmrLoader = Future<Map<String, dynamic>> Function(String sessionId);
+
+Future<Map<String, dynamic>> _defaultEmr(String sessionId) => ConsultationApi().emr(sessionId);
+
+/// Mở p20/p21 từ một phiên thật (route argument là id phiên): tải hồ sơ thật một lần; không có id
+/// (prototype tap-through) thì vẫn là dữ liệu mẫu. 403 = hết quyền xem (DFOI-28 AC3).
+class _EmrGate extends StatefulWidget {
+  final String sessionId;
+  final EmrLoader load;
+  final Widget Function(Map<String, dynamic> emr) builder;
+  const _EmrGate({required this.sessionId, required this.load, required this.builder});
+  @override
+  State<_EmrGate> createState() => _EmrGateState();
+}
+
+class _EmrGateState extends State<_EmrGate> {
+  late Future<Map<String, dynamic>> _f = widget.load(widget.sessionId);
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Map<String, dynamic>>(
+        future: _f,
+        builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done) {
+            return const Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator()));
+          }
+          final err = snap.error;
+          if (err != null) {
+            final terminal = err is ConsultationException && const {401, 403, 404}.contains(err.status);
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(err is ConsultationException ? err.message : ConsultationApi.busy,
+                  style: serif(14, color: terminal ? T.n700 : T.red, height: 1.45)),
+              if (!terminal) ...[
+                const SizedBox(height: 12),
+                Btn('Thử lại', pad: 12, size: 13, onTap: () {
+                  final next = widget.load(widget.sessionId);
+                  setState(() {
+                    _f = next;
+                  });
+                }),
+              ],
+            ]);
+          }
+          return widget.builder(snap.data ?? const {});
+        },
+      );
+}
+
+String _vnTime(Object? v) {
+  final d = v is String ? DateTime.tryParse(v)?.toLocal() : null;
+  if (d == null) return '';
+  String p(int n) => n.toString().padLeft(2, '0');
+  return '${p(d.hour)}:${p(d.minute)} ${p(d.day)}/${p(d.month)}/${d.year}';
+}
+
+String _gender(String? g) => switch (g?.toLowerCase()) {
+      'male' => 'Nam',
+      'female' => 'Nữ',
+      'other' => 'Khác',
+      _ => g ?? '',
+    };
+
+String _num(Object? n) => n is num ? (n == n.roundToDouble() ? n.toInt().toString() : n.toString()) : '$n';
+
+const _noData = 'Chưa có dữ liệu';
+Widget _empty() => Text(_noData, style: serif(13, color: T.n700));
 
 /// 20 · EMR · hồ sơ bệnh nhân — read-only, scoped to the active session only
 /// (UC 71, BR-34: access is revoked when the session ends).
 class P20PatientRecord extends StatelessWidget {
-  const P20PatientRecord({super.key});
-  @override
-  Widget build(BuildContext context) => PScreen(
-        top: PharmTopBar(
-          kicker: 'EMR · UC-PHAR-06',
-          title: 'Hồ sơ bệnh nhân',
-          back: true,
-          onBack: () => back(context),
-          trailing: 'Chỉ đọc',
-        ),
-        body: gap(15, [
-          _sampleBanner(context),
+  /// Thay được trong test; mặc định gọi BE (`ConsultationApi.emr`).
+  final EmrLoader loadEmr;
+  const P20PatientRecord({super.key, this.loadEmr = _defaultEmr});
+
+  Widget _sample() => gap(15, [
           Container(
             padding: const EdgeInsets.only(bottom: 14),
             decoration:
@@ -555,15 +604,126 @@ class P20PatientRecord extends StatelessWidget {
               ),
             ],
           ),
+        ]);
+
+  Widget _real(Map<String, dynamic> emr) {
+    final pt = (emr['patient'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final dob = pt['date_of_birth'] is String ? DateTime.tryParse(pt['date_of_birth'] as String) : null;
+    String? age;
+    if (dob != null) {
+      final n = DateTime.now();
+      final months = (n.year - dob.year) * 12 + n.month - dob.month - (n.day >= dob.day ? 0 : 1);
+      if (months >= 24) {
+        age = '${months ~/ 12} tuổi';
+      } else if (months >= 0) {
+        age = '$months tháng';
+      }
+    }
+    final name = text(pt['full_name']) ?? 'Bệnh nhân';
+    final body = [
+      if (text(pt['gender']) != null) _gender(text(pt['gender'])),
+      age,
+      text(pt['blood_type']),
+      if (pt['height_cm'] != null) '${_num(pt['height_cm'])} cm',
+      if (pt['weight_kg'] != null) '${_num(pt['weight_kg'])} kg',
+    ].whereType<String>().join(' · ');
+    final allergies = healthList(emr, 'allergies').toSet().toList();
+    final chronic = healthList(emr, 'chronic_conditions').toSet().toList();
+    final vitals = [
+      for (final v in (emr['vitals'] is List ? emr['vitals'] as List : const []))
+        if (v is Map) v.cast<String, dynamic>(),
+    ];
+    return gap(15, [
+      Container(
+        padding: const EdgeInsets.only(bottom: 14),
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.ink))),
+        child: Row(children: [
+          Avatar(_initials(name), size: 52, border: null),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(name, style: serif(18, weight: FontWeight.w600)),
+              const SizedBox(height: 3),
+              microLabel(body.isEmpty ? _noData : body, size: 11.5, track: 0.09),
+            ]),
+          ),
         ]),
+      ),
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        microLabel('Dị ứng · phải kiểm tra trước khi khuyên', color: T.red),
+        const SizedBox(height: 8),
+        allergies.isEmpty
+            ? _empty()
+            : chips([for (final a in allergies) Chip2(a, bg: T.redTint, fg: T.redDeepest)]),
+      ]),
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const SectionHead('Bệnh lý nền'),
+        if (chronic.isEmpty)
+          Padding(padding: const EdgeInsets.only(top: 9), child: _empty())
+        else
+          for (final c in chronic) KV(c, const SizedBox.shrink(), kColor: T.ink),
+      ]),
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const SectionHead('Chỉ số mới nhất'),
+        if (vitals.isEmpty)
+          Padding(padding: const EdgeInsets.only(top: 9), child: _empty())
+        else
+          for (final v in vitals) _vital(v),
+      ]),
+    ]);
+  }
+
+  static const _contexts = {
+    'fasting': 'Lúc đói',
+    'two_hours_after_meal': 'Sau ăn 2 giờ',
+    'random': 'Ngẫu nhiên',
+  };
+
+  Widget _vital(Map<String, dynamic> v) {
+    final bp = v['metric_type'] == 'blood_pressure';
+    final value = bp
+        ? (v['systolic'] != null && v['diastolic'] != null ? '${_num(v['systolic'])}/${_num(v['diastolic'])} mmHg' : _noData)
+        : (v['glucose_value'] != null ? '${_num(v['glucose_value'])} mmol/L' : _noData);
+    final extra = [
+      if (bp && v['heart_rate'] != null) 'Nhịp tim ${_num(v['heart_rate'])} bpm',
+      if (!bp && text(v['glucose_context']) != null) _contexts[v['glucose_context']] ?? '${v['glucose_context']}',
+      if (!bp && v['insulin_units'] != null) 'Insulin ${_num(v['insulin_units'])} đơn vị',
+      _vnTime(v['measured_at']),
+    ].where((e) => e.isNotEmpty).join(' · ');
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        microLabel(bp ? 'Huyết áp' : (v['metric_type'] == 'blood_glucose' ? 'Đường huyết' : '${v['metric_type']}'),
+            size: 10, track: 0.13),
+        const SizedBox(height: 2),
+        Text(value, style: serif(15, weight: FontWeight.w600)),
+        if (extra.isNotEmpty) Text(extra, style: serif(11.5, color: T.n700, height: 1.4)),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final arg = ModalRoute.of(context)?.settings.arguments;
+    final sid = arg is String ? arg : null;
+    return PScreen(
+        top: PharmTopBar(
+          kicker: 'EMR · UC-PHAR-06',
+          title: 'Hồ sơ bệnh nhân',
+          back: true,
+          onBack: () => back(context),
+          trailing: 'Chỉ đọc',
+        ),
+        body: sid == null ? _sample() : _EmrGate(sessionId: sid, load: loadEmr, builder: _real),
         footer: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
                 Expanded(
-                  child: Btn('Xem 4 thuốc đang dùng',
-                      pad: 13, size: 13, onTap: () => go(context, 'p21')),
+                  child: Btn(sid == null ? 'Xem 4 thuốc đang dùng' : 'Xem thuốc đang dùng',
+                      pad: 13, size: 13, onTap: () => go(context, 'p21', sid)),
                 ),
                 const SizedBox(width: 9),
                 GestureDetector(
@@ -580,16 +740,21 @@ class P20PatientRecord extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(
-                'Bạn chỉ xem được EMR trong thời gian ca mở và 24 giờ sau khi kết thúc. Mọi lần mở đều được ghi nhật ký.',
+                sid == null
+                    ? 'Bạn chỉ xem được EMR trong thời gian ca mở và 24 giờ sau khi kết thúc. Mọi lần mở đều được ghi nhật ký.'
+                    : 'Bạn chỉ xem được EMR khi phiên còn mở. Mọi lần mở đều được ghi nhật ký.',
                 style: serif(11, height: 1.5, color: T.n700)),
           ],
         ),
       );
+  }
 }
 
 /// 21 · Thuốc đang dùng — current meds + interaction summary.
 class P21CurrentMeds extends StatelessWidget {
-  const P21CurrentMeds({super.key});
+  /// Thay được trong test; mặc định gọi BE (`ConsultationApi.emr`).
+  final EmrLoader loadEmr;
+  const P21CurrentMeds({super.key, this.loadEmr = _defaultEmr});
 
   Widget _med(String name, Widget badge, String regimen,
           {String? note, Color noteColor = T.n700, bool isNew = false, bool first = false}) =>
@@ -635,22 +800,9 @@ class P21CurrentMeds extends StatelessWidget {
         ),
       );
 
-  @override
-  Widget build(BuildContext context) => PScreen(
-        top: PharmTopBar(
-          kicker: 'Current meds · UC-PHAR-06',
-          title: 'Thuốc đang dùng',
-          back: true,
-          onBack: () => back(context),
-          trailing: '4 thuốc',
-        ),
-        body: Column(
+  Widget _sample() => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (ModalRoute.of(context)?.settings.arguments is String) ...[
-              _sampleBanner(context),
-              const SizedBox(height: 12),
-            ],
             _med('Amlodipin 5 mg', const Pill.alert('Mới thêm'),
                 '1 viên · sáng sau ăn · từ 03.08',
                 note: 'Theo dõi hạ huyết áp thế đứng — bệnh nhân 68 tuổi.',
@@ -690,7 +842,43 @@ class P21CurrentMeds extends StatelessWidget {
               ),
             ),
           ],
+        );
+
+  Widget _real(Map<String, dynamic> emr) {
+    final meds = [
+      for (final m in (emr['medications'] is List ? emr['medications'] as List : const []))
+        if (m is Map) m.cast<String, dynamic>(),
+    ];
+    if (meds.isEmpty) return Padding(padding: const EdgeInsets.only(top: 6), child: _empty());
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (var i = 0; i < meds.length; i++)
+        () {
+          final m = meds[i];
+          final times = [for (final t in (m['times'] is List ? m['times'] as List : const [])) '$t'];
+          final regimen = [
+            text(m['dosage']),
+            if (times.isNotEmpty) times.join(', '),
+          ].whereType<String>().join(' · ');
+          return _med(text(m['name']) ?? 'Thuốc', const SizedBox.shrink(), regimen.isEmpty ? _noData : regimen,
+              note: text(m['instructions']), first: i == 0);
+        }(),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final arg = ModalRoute.of(context)?.settings.arguments;
+    final sid = arg is String ? arg : null;
+    return PScreen(
+
+        top: PharmTopBar(
+          kicker: 'Current meds · UC-PHAR-06',
+          title: 'Thuốc đang dùng',
+          back: true,
+          onBack: () => back(context),
+          trailing: sid == null ? '4 thuốc' : null,
         ),
+        body: sid == null ? _sample() : _EmrGate(sessionId: sid, load: loadEmr, builder: _real),
         footer: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -719,7 +907,8 @@ class P21CurrentMeds extends StatelessWidget {
                 style: serif(11, height: 1.5, color: T.n700)),
           ],
         ),
-      );
+    );
+  }
 
   static Widget _pair(String k, String v, {bool bold = false}) => Row(
         children: [
