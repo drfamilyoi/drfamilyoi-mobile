@@ -220,6 +220,14 @@ class _PharmacistAppState extends State<PharmacistApp> {
           _ => kRoutes[settings.name],
         };
         if (b == null) return null;
+        if (settings.arguments == kTabSwitch) {
+          return PageRouteBuilder(
+            transitionDuration: Duration.zero,
+            reverseTransitionDuration: Duration.zero,
+            pageBuilder: (c, _, _) => b(c),
+            settings: settings,
+          );
+        }
         return _transparent.contains(settings.name)
             ? PageRouteBuilder(
                 opaque: false,
