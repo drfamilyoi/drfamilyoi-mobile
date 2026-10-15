@@ -900,8 +900,8 @@ class MedicationTasks {
     if (wasTaken) await _restoreStock(dose);
   }
 
-  /// Hoàn tác "đã uống" bấm nhầm: cữ về PENDING (quá giờ thì job 039 vẫn báo người nhà
-  /// như mọi liều chưa uống) và trả lại số viên. Liều còn chờ offline thì chỉ cần bỏ khỏi
+  /// Hoàn tác "đã uống" bấm nhầm: cữ về PENDING (quá giờ thì job 039 báo người nhà
+  /// như mọi liều chưa uống, trừ liều trễ hơn 2 giờ: 069 không bao giờ báo) và trả lại số viên. Liều còn chờ offline thì chỉ cần bỏ khỏi
   /// hàng đợi. Cần mạng cho trường hợp còn lại (ném lỗi nếu không ghi được).
   static Future<void> undoDoseTaken(TodayDose dose) async {
     if (await _dropQueued(dose)) return;
