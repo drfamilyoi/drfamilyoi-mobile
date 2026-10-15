@@ -178,6 +178,8 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
     if (p == null) {
       return PScreen(
         bottom: const PharmTabBar(active: 'p11'),
+        // Header đen giữ chỗ lúc tải: đổi tab sang đây không làm thanh trên nháy.
+        top: const InkHeader(child: SizedBox(height: 120)),
         body: _failed
             ? Column(children: [
                 Text('Chưa tải được trạng thái trực.', style: serif(14, color: T.n700)),

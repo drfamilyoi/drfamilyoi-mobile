@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/consultation_models.dart';
 import '../../features/consultation/consultation_queue_controller.dart';
 import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_routing.dart';
 import '../../features/consultation/consultation_runtime.dart';
 import '../data/backend.dart';
+import '../design.dart';
 import '../data/session.dart';
 import 'consult_room.dart' show ActiveConsultations;
 
@@ -159,118 +161,238 @@ class _QueueState extends State<P15ConsultationQueue>
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: controller,
     builder: (context, _) => Scaffold(
-      appBar: AppBar(
-        title: const Text('Yêu cầu tư vấn nhắn tin'),
-        actions: [
-          IconButton(
-            tooltip: 'Làm mới',
-            onPressed: controller.accountValid ? controller.refresh : null,
-            icon: const Icon(Icons.refresh),
+      backgroundColor: T.ground,
+      body: Column(
+        children: [
+          PharmTopBar(
+            kicker: 'Tư vấn nhắn tin · UC 64',
+            title: 'Yêu cầu tư vấn',
+            back: true,
+            onBack: () => back(context),
+            trailing: controller.items.isEmpty
+                ? null
+                : '${controller.items.length} đang chờ',
+          ),
+          if (controller.loading || controller.busy)
+            const LinearProgressIndicator(
+              minHeight: 2,
+              color: T.primary,
+              backgroundColor: T.tint,
+            ),
+          Expanded(
+            child: RefreshIndicator(
+              color: T.primary,
+              onRefresh: controller.refresh,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(
+                  T.pageH,
+                  16,
+                  T.pageH,
+                  16 + MediaQuery.paddingOf(context).bottom,
+                ),
+                children: [
+                  // Ca đã nhận vẫn vào lại được sau khi rời p19 hoặc rời màn này.
+                  const ActiveConsultations(),
+                  for (final detail in controller.accepted.values)
+                    _accepted(detail),
+                  SectionHead(
+                    'Đang chờ',
+                    trailing: LinkBtn(
+                      'Làm mới',
+                      onTap: controller.accountValid
+                          ? controller.refresh
+                          : null,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Yêu cầu cũ nhất trước. Cần đang trong ca trực để chấp nhận; ngoài ca vẫn có thể xem và từ chối.',
+                    style: serif(12, height: 1.5, color: T.n700),
+                  ),
+                  const SizedBox(height: 14),
+                  if (controller.error != null) ...[
+                    Panel.alert(controller.error!.message),
+                    const SizedBox(height: 14),
+                  ],
+                  if (!controller.loading &&
+                      controller.items.isEmpty &&
+                      controller.error == null)
+                    const Panel.neutral(
+                      'Không có yêu cầu đang chờ.',
+                      icon: PhosphorIconsDuotone.tray,
+                    ),
+                  for (final item in controller.items) _request(item),
+                ],
+              ),
+            ),
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: controller.refresh,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16),
-          children: [
-            // Ca đã nhận vẫn vào lại được sau khi rời p19 hoặc rời màn này.
-            const ActiveConsultations(),
-            const Text(
-              'Yêu cầu cũ nhất trước. Cần đang trong ca trực để chấp nhận; ngoài ca vẫn có thể xem và từ chối.',
-            ),
-            if (controller.loading || controller.busy)
-              const LinearProgressIndicator(),
-            if (controller.error != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Text(controller.error!.message),
-              ),
-            if (!controller.loading &&
-                controller.items.isEmpty &&
-                controller.error == null)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 32),
-                child: Text('Không có yêu cầu đang chờ.'),
-              ),
-            for (final detail in controller.accepted.values)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Đã chấp nhận · ${detail.session.patientName}'),
-                      Text(detail.session.topic),
-                      const Text('Phiên đã được lưu.'),
-                      if (_navigationMessages[detail.session.id] != null)
-                        Text(_navigationMessages[detail.session.id]!)
-                      else if (widget.onAccepted == null &&
-                          consultationDestinationHandlers[(
-                                ConsultationRole.pharmacist,
-                                ConsultationDestinationKind.chat,
-                              )] ==
-                              null)
-                        const Text('Màn hình tư vấn dược sĩ chưa sẵn sàng.'),
-                      TextButton(
-                        onPressed: controller.accountValid
-                            ? () => _open(detail)
-                            : null,
-                        child: const Text('Mở phiên đã chấp nhận'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            for (final item in controller.items)
-              Card(
-                key: ValueKey(item.id),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.patientName,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      Text(item.topic),
-                      if (item.requestNote != null) Text(item.requestNote!),
-                      Text(
-                        'Đã chờ ${item.waitingSeconds ~/ 60} phút ${item.waitingSeconds % 60} giây · theo cập nhật máy chủ',
-                      ),
-                      const Text('Hết hạn sau 15 phút theo thời gian máy chủ.'),
-                      Wrap(
-                        spacing: 12,
+    ),
+  );
+
+  Widget _accepted(ConsultationDetail detail) {
+    final s = detail.session;
+    final message =
+        _navigationMessages[s.id] ??
+        (widget.onAccepted == null &&
+                consultationDestinationHandlers[(
+                      ConsultationRole.pharmacist,
+                      ConsultationDestinationKind.chat,
+                    )] ==
+                    null
+            ? 'Màn hình tư vấn dược sĩ chưa sẵn sàng.'
+            : null);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.fromLTRB(14, 13, 14, 14),
+      decoration: const BoxDecoration(
+        color: T.greenTint,
+        border: Border(left: BorderSide(color: T.green, width: 3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Đã chấp nhận · ${s.patientName}',
+            style: serif(15, weight: FontWeight.w600, color: T.greenDeep),
+          ),
+          const SizedBox(height: 3),
+          Text(s.topic, style: serif(13, color: T.n800)),
+          const SizedBox(height: 3),
+          Text('Phiên đã được lưu.', style: serif(11.5, color: T.n700)),
+          if (message != null) ...[
+            const SizedBox(height: 8),
+            Text(message, style: serif(12, color: T.red)),
+          ],
+          const SizedBox(height: 12),
+          Btn.outline(
+            'Mở phiên đã chấp nhận',
+            color: T.green,
+            pad: 10,
+            onTap: controller.accountValid ? () => _open(detail) : null,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _request(ConsultationPendingRequest item) {
+    final acting = controller.actingId == item.id;
+    return Container(
+      key: ValueKey(item.id),
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: T.n100,
+        border: Border.all(color: T.n300),
+        borderRadius: BorderRadius.circular(2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(height: 3, color: T.primary),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 13, 14, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Avatar(_initials(item.patientName), size: 42),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          FilledButton(
-                            key: ValueKey('accept-${item.id}'),
-                            onPressed: controller.canAct
-                                ? () => _decide(item.id, true)
-                                : null,
-                            child: Text(
-                              controller.actingId == item.id
-                                  ? 'Đang xử lý…'
-                                  : 'Chấp nhận',
+                          Text(
+                            item.patientName,
+                            style: serif(
+                              17,
+                              weight: FontWeight.w600,
+                              height: 1.15,
                             ),
                           ),
-                          TextButton(
-                            key: ValueKey('reject-${item.id}'),
-                            onPressed: controller.canAct
-                                ? () => _decide(item.id, false)
-                                : null,
-                            child: const Text('Từ chối'),
+                          const SizedBox(height: 3),
+                          Text(
+                            'Đã chờ ${item.waitingSeconds ~/ 60} phút ${item.waitingSeconds % 60} giây',
+                            style: serif(11.5, color: T.n700, tabular: true),
                           ),
                         ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ),
-          ],
-        ),
+                const SizedBox(height: 13),
+                microLabel('Lý do cần tư vấn'),
+                const SizedBox(height: 4),
+                Text(
+                  item.topic,
+                  style: serif(15, weight: FontWeight.w600, height: 1.35),
+                ),
+                if (item.requestNote != null) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(11, 2, 0, 2),
+                    decoration: const BoxDecoration(
+                      border: Border(
+                        left: BorderSide(color: T.tint2, width: 2),
+                      ),
+                    ),
+                    child: Text(
+                      item.requestNote!,
+                      style: serif(
+                        13.5,
+                        height: 1.5,
+                        color: T.n800,
+                        italic: true,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 13),
+                footnote('Hết hạn sau 15 phút theo thời gian máy chủ.'),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: Btn(
+                        acting ? 'Đang xử lý…' : 'Chấp nhận',
+                        key: ValueKey('accept-${item.id}'),
+                        pad: 12,
+                        busy: acting,
+                        onTap: controller.canAct
+                            ? () => _decide(item.id, true)
+                            : null,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: Btn.outline(
+                        'Từ chối',
+                        key: ValueKey('reject-${item.id}'),
+                        onTap: controller.canAct
+                            ? () => _decide(item.id, false)
+                            : null,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
-    ),
-  );
+    );
+  }
+}
+
+String _initials(String name) {
+  final parts = name.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+  if (parts.isEmpty) return '?';
+  final first = parts.length > 1 ? parts.first[0] : '';
+  return (first + parts.last[0]).toUpperCase();
 }

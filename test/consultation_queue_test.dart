@@ -10,6 +10,7 @@ import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_routing.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_runtime.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/consultation_queue.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/design.dart' show Btn;
 import 'consultation_test.dart' as fixtures;
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_queue_navigation.dart';
 
@@ -361,10 +362,10 @@ void main() {
       expect(find.textContaining('Đã chờ 1 phút'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('accept-$id')));
       await tester.pump();
-      final button = tester.widget<FilledButton>(
+      final button = tester.widget<Btn>(
         find.byKey(const ValueKey('accept-$id')),
       );
-      expect(button.onPressed, isNull);
+      expect(button.onTap, isNull);
       repo.held!.complete(fixtures.detail(ConsultationStatus.active));
       await tester.pump();
       await tester.pump();

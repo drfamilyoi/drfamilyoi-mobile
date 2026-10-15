@@ -229,7 +229,7 @@ class PharmTabBar extends StatelessWidget {
                     Expanded(
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onTap: route == active ? null : () => goRoot(context, route),
+                        onTap: route == active ? null : () => goTab(context, route),
                         child: Container(
                           padding: const EdgeInsets.fromLTRB(0, 9, 0, 6),
                           decoration: BoxDecoration(
@@ -1368,6 +1368,17 @@ void goReplace(BuildContext context, String route) =>
     Navigator.of(context).pushReplacementNamed(route);
 void goRoot(BuildContext context, String route) =>
     Navigator.of(context).pushNamedAndRemoveUntil(route, (r) => false);
+
+/// Đối số route của [goTab]: `onGenerateRoute` thấy nó thì dựng route không
+/// có chuyển cảnh.
+const kTabSwitch = #tabSwitch;
+
+/// Như [goRoot] nhưng không trượt màn: header đen và tab bar vẽ y hệt ở cả hai
+/// tab, nên đổi tab trông như chỉ thân màn đổi.
+// ponytail: mỗi tab vẫn dựng lại và tải lại dữ liệu; cần giữ trạng thái tab
+// thì chuyển sang một shell IndexedStack.
+void goTab(BuildContext context, String route) => Navigator.of(context)
+    .pushNamedAndRemoveUntil(route, (r) => false, arguments: kTabSwitch);
 /// Lùi một màn. Hết màn để lùi thì lối ra là rời hẳn chế độ dược sĩ.
 ///
 /// Chế độ dược sĩ là một MaterialApp lồng, nên `maybePop()` ở đây chỉ nói

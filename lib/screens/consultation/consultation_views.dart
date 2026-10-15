@@ -181,41 +181,86 @@ class _DirectoryState extends State<S31ConsultationDirectory>
               controller.pharmacists.isEmpty &&
               controller.error == null)
             const Text('Chưa có dược sĩ được duyệt. Vui lòng quay lại sau.'),
-          for (final p in controller.pharmacists) ...[
-            Opacity(
-              opacity: p.onDuty ? 1 : 0.45,
-              child: ListTile(
-                key: ValueKey('pharmacist-${p.id}'),
-                contentPadding: EdgeInsets.zero,
-                enabled: p.onDuty && !controller.submitting,
-                onTap: p.onDuty ? () => controller.select(p.id) : null,
-                leading: Icon(
-                  Icons.circle,
-                  color: p.onDuty ? T.green : T.n500,
-                  size: 16,
+          for (final p in controller.pharmacists)
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.fromLTRB(14, 4, 12, 12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: p.id == controller.selectedId ? T.green : T.n300,
+                  width: p.id == controller.selectedId ? 1.5 : 1,
                 ),
-                title: Text(p.name, style: serif(16, weight: FontWeight.w600)),
-                subtitle: Text(
-                  '${p.specialties.join(' · ')}\n★ ${p.rating.toStringAsFixed(1)} · ${p.ratingCount} đánh giá\n${p.onDuty ? 'Đang trực' : 'Ngoài ca'}',
-                ),
-                trailing: p.id == controller.selectedId
-                    ? const Icon(Icons.check_circle, color: T.green)
-                    : null,
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x14201E1D),
+                    blurRadius: 12,
+                    offset: Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Opacity(
+                    opacity: p.onDuty ? 1 : 0.45,
+                    child: ListTile(
+                      key: ValueKey('pharmacist-${p.id}'),
+                      contentPadding: EdgeInsets.zero,
+                      enabled: p.onDuty && !controller.submitting,
+                      onTap: p.onDuty ? () => controller.select(p.id) : null,
+                      leading: Icon(
+                        Icons.circle,
+                        color: p.onDuty ? T.green : T.n500,
+                        size: 16,
+                      ),
+                      title: Text(
+                        p.name,
+                        style: serif(16, weight: FontWeight.w600),
+                      ),
+                      subtitle: Text(
+                        '${p.specialties.join(' · ')}\n★ ${p.rating.toStringAsFixed(1)} · ${p.ratingCount} đánh giá\n${p.onDuty ? 'Đang trực' : 'Ngoài ca'}',
+                      ),
+                      trailing: p.id == controller.selectedId
+                          ? const Icon(Icons.check_circle, color: T.green)
+                          : null,
+                    ),
+                  ),
+                  // DFOI-232: đặt lịch theo khung trực, kể cả khi dược sĩ đang ngoài ca.
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: OutlinedButton.icon(
+                      key: ValueKey('book-${p.id}'),
+                      style: OutlinedButton.styleFrom(
+                        shape: const StadiumBorder(),
+                        side: const BorderSide(color: T.green),
+                        backgroundColor: T.greenTint,
+                        foregroundColor: T.green,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: () => Navigator.of(context).pushNamed(
+                        's55',
+                        arguments: BookingPharmacist(p.id, p.name),
+                      ),
+                      icon: const Icon(Icons.event_outlined, size: 16),
+                      label: Text(
+                        'Đặt lịch',
+                        style: serif(
+                          14,
+                          weight: FontWeight.w600,
+                          color: T.green,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-            // DFOI-232: đặt lịch theo khung trực, kể cả khi dược sĩ đang ngoài ca.
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                key: ValueKey('book-${p.id}'),
-                onPressed: () => Navigator.of(context).pushNamed(
-                  's55',
-                  arguments: BookingPharmacist(p.id, p.name),
-                ),
-                child: const Text('Đặt lịch'),
-              ),
-            ),
-          ],
           const SectionLabel('CHỦ ĐỀ'),
           TextField(
             key: const ValueKey('consultation-topic'),
