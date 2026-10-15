@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 
 import '../../pharmacist/data/backend.dart';
 import '../ai/ai_chat_api.dart' show aiBackendUrl;
+import 'call/call_models.dart';
 
 DateTime? _time(Object? v) => v is String ? DateTime.parse(v).toLocal() : null;
 
@@ -147,7 +148,7 @@ class ConsultationException implements Exception {
   String toString() => message;
 }
 
-class ConsultationApi {
+class ConsultationApi implements CallBackend {
   static const expired = 'Phiên đăng nhập đã hết. Hãy đăng nhập lại.';
   static const busy = 'Máy chủ đang bận. Thử lại sau ít phút.';
 
@@ -226,6 +227,34 @@ class ConsultationApi {
         for (final r in await _send('GET', '/api/v1/reports', null) as List) Complaint.fromJson(r as Map<String, dynamic>),
       ];
 
+  // Cuộc gọi (DFOI-56/255): thân trả về là map phẳng, không bọc {code,message,data}.
+  @override
+  Future<CallInfo> startCall(String sessionId, String type) async => CallInfo.fromJson(
+      await _send('POST', '/api/v1/consultations/$sessionId/calls', {'type': type}, expect: 201, explainer: _explainStart)
+          as Map<String, dynamic>);
+
+  @override
+  Future<CallInfo> joinCall(String callId) async => CallInfo.fromJson(
+      await _send('POST', '/api/v1/calls/$callId/join', const {}, explainer: _explainJoin) as Map<String, dynamic>);
+
+  @override
+  Future<void> endCall(String callId) => _send('POST', '/api/v1/calls/$callId/end', const {});
+
+  /// Lời của máy chủ là tiếng Anh ('forbidden: session is not active'…): đổi theo mã HTTP.
+  static String _explainStart(int status, String error) => switch (status) {
+        401 => expired,
+        403 => 'Chỉ gọi được khi phiên tư vấn đang diễn ra.',
+        409 => 'Phiên này đang có một cuộc gọi khác. Thử lại sau ít phút.',
+        503 => 'Máy chủ chưa bật tính năng gọi. $callFailedMessage',
+        _ => callFailedMessage,
+      };
+
+  static String _explainJoin(int status, String error) => switch (status) {
+        401 => expired,
+        409 => callOverMessage,
+        _ => callFailedMessage,
+      };
+
   /// Lời của máy chủ ('session not active', 'already rated'…) là tiếng Anh: đổi sang câu cho người dùng.
   static String explain(int status, String error) {
     if (status == 401) return expired;
@@ -238,7 +267,8 @@ class ConsultationApi {
     return busy;
   }
 
-  Future<Object?> _send(String method, String path, Object? body, {int expect = 200}) async {
+  Future<Object?> _send(String method, String path, Object? body,
+      {int expect = 200, String Function(int status, String error) explainer = explain}) async {
     final token = await _accessToken();
     if (token == null || token.isEmpty) throw const ConsultationException(401, expired);
     final http.Response res;
@@ -262,8 +292,13 @@ class ConsultationApi {
       decoded = null;
     }
     if (res.statusCode != expect) {
-      final error = decoded is Map && decoded['error'] is String ? decoded['error'] as String : '';
-      throw ConsultationException(res.statusCode, explain(res.statusCode, error));
+      // Hai dạng lỗi của BE: {error} (HttpError) và {code, message, data}.
+      final error = decoded is Map && decoded['error'] is String
+          ? decoded['error'] as String
+          : decoded is Map && decoded['message'] is String
+              ? decoded['message'] as String
+              : '';
+      throw ConsultationException(res.statusCode, explainer(res.statusCode, error));
     }
     return decoded;
   }

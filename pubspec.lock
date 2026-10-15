@@ -1773,6 +1773,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.1"
+  zego_express_engine:
+    dependency: "direct main"
+    description:
+      name: zego_express_engine
+      sha256: fa43b60e91b4d06d8f2c313de6f6145bc66078d86d823dbf8538d9b55561671f
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.25.0"
 sdks:
   dart: ">=3.11.0 <4.0.0"
   flutter: ">=3.38.4"

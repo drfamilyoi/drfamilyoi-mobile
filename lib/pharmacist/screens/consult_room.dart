@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 export 'drug_lookup.dart' show P23InCallDrugLookup;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import '../../features/consultation/call/call_engine.dart';
+import '../../features/consultation/call/call_models.dart';
+import '../../features/consultation/call/call_screens.dart';
 import '../../features/consultation/consultation_actions.dart';
 import '../../features/consultation/consultation_api.dart';
 import '../../features/consultation/consultation_chat_controller.dart';
@@ -45,6 +48,7 @@ class P19Chat extends StatefulWidget {
   final Stream<ConsultationPush>? pushes;
   final Stream<void>? reconnections;
   final Stream<String?>? accounts;
+  final Future<bool> Function(bool video)? callPermissions;
   const P19Chat({
     super.key,
     this.observer,
@@ -53,6 +57,7 @@ class P19Chat extends StatefulWidget {
     this.pushes,
     this.reconnections,
     this.accounts,
+    this.callPermissions,
   });
   @override
   State<P19Chat> createState() => _P19ChatState();
@@ -183,6 +188,28 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
     _chat?.markCompleted(endedAt: ended.endedAt);
     unawaited(_chat?.refresh());
   }
+
+  /// Gọi thoại / video (DFOI-56): chỉ khi phiên còn ACTIVE. Lỗi của máy chủ là snackbar, không mở p22.
+  Widget _callButton(PhosphorDuotoneIconData icon, bool active, {required bool video, String? name}) =>
+      GestureDetector(
+        key: ValueKey(video ? 'p19-video-call' : 'p19-voice-call'),
+        onTap: !active || _id == null
+            ? null
+            : () => placeCall(context,
+                backend: _api,
+                sessionId: _id!,
+                video: video,
+                peerName: name ?? 'Bệnh nhân',
+                permissions: widget.callPermissions,
+                open: (launch) => go(context, 'p22', launch)),
+        child: Container(
+          width: 34,
+          height: 34,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: active ? T.primary : T.n600, borderRadius: BorderRadius.circular(2)),
+          child: PhosphorIcon(icon, size: 16, color: T.ground),
+        ),
+      );
 
   Widget _tab(String label, String to, {bool sides = false}) => Expanded(
         child: GestureDetector(
@@ -325,16 +352,9 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
                         ),
                       ),
                       const SizedBox(width: 8),
-                      GestureDetector(
-                        onTap: () => go(context, 'p22', _id),
-                        child: Container(
-                          width: 34,
-                          height: 34,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(color: T.primary, borderRadius: BorderRadius.circular(2)),
-                          child: const PhosphorIcon(PhosphorIconsDuotone.videoCamera, size: 16, color: T.ground),
-                        ),
-                      ),
+                      _callButton(PhosphorIconsDuotone.phone, active, video: false, name: s?.patientName),
+                      const SizedBox(width: 6),
+                      _callButton(PhosphorIconsDuotone.videoCamera, active, video: true, name: s?.patientName),
                     ],
                   ),
                 ),
@@ -900,181 +920,91 @@ class P21CurrentMeds extends StatelessWidget {
       );
 }
 
-/// 22 · Gọi video — voice/video consultation (UC 70). The connected duration
-/// shown here is what BR-76 turns into payable whole minutes.
+/// Bảng màu + PhosphorIcon của chế độ dược sĩ cho màn cuộc gọi dùng chung (call_screens.dart).
+const pharmacistCallStyle = CallStyle(
+  background: T.videoInk,
+  panel: Color(0x29F3F2F2),
+  text: T.onInk,
+  muted: T.onInk60,
+  danger: T.red,
+  accept: T.primary,
+  icon: _phosphorCallIcon,
+);
+
+Widget _phosphorCallIcon(CallIcon icon, Color color, double size) => PhosphorIcon(
+      switch (icon) {
+        CallIcon.mic => PhosphorIconsDuotone.microphone,
+        CallIcon.micOff => PhosphorIconsDuotone.microphoneSlash,
+        CallIcon.camera => PhosphorIconsDuotone.videoCamera,
+        CallIcon.cameraOff => PhosphorIconsDuotone.videoCameraSlash,
+        CallIcon.voiceOnly => PhosphorIconsDuotone.phoneCall,
+        CallIcon.hangUp => PhosphorIconsDuotone.phoneX,
+        CallIcon.accept || CallIcon.phone => PhosphorIconsDuotone.phone,
+        CallIcon.video => PhosphorIconsDuotone.videoCamera,
+      },
+      color: color,
+      size: size,
+    );
+
+/// 22 · Cuộc gọi thoại/video (UC 70, DFOI-56/256). Route argument:
+/// - [CallLaunch]: đang gọi (p19 bấm gọi, hoặc vừa nghe máy);
+/// - [IncomingCall]: cuộc gọi đến (push INCOMING_CALL), nghe máy thì thay bằng chính p22;
+/// - id phiên / không gì: chưa có cuộc gọi, chỉ còn các nút sang hồ sơ.
+/// Đồng hồ chỉ để xem; tiền của dược sĩ tính từ callback của ZegoCloud ở máy chủ (061/072).
 class P22VideoCall extends StatelessWidget {
-  const P22VideoCall({super.key});
+  // Cho test: mặc định là ConsultationApi và ZegoCallEngine.
+  final CallBackend? backend;
+  final CallEngine? engine;
+  final Future<bool> Function(bool video)? permissions;
+  const P22VideoCall({super.key, this.backend, this.engine, this.permissions});
 
-  Widget _ctl(dynamic icon, {VoidCallback? onTap, bool end = false}) =>
-      GestureDetector(
-        onTap: onTap,
-        child: Container(
-          width: 52,
-          height: 52,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: end ? T.red : const Color(0x29F3F2F2),
-            shape: BoxShape.circle,
-            border: end ? null : Border.all(color: T.onInk30),
-          ),
-          child: PhosphorIcon(icon, size: end ? 22 : 20, color: T.onInk),
-        ),
-      );
-
-  Widget _overlay(Widget child, {EdgeInsets? pad}) => Container(
-        color: const Color(0xA8141312),
-        padding: pad ?? const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        child: child,
-      );
+  /// Ghi chú và hồ sơ bệnh nhân của đúng phiên đang gọi, mở đè lên cuộc gọi.
+  List<Widget> _extras(BuildContext context, String? sessionId) => [
+        callControl(pharmacistCallStyle, CallIcon.phone, 'Ghi chú', () => go(context, 'p24', sessionId),
+            child: const PhosphorIcon(PhosphorIconsDuotone.notePencil, size: 22, color: T.onInk)),
+        callControl(pharmacistCallStyle, CallIcon.phone, 'Hồ sơ bệnh nhân', () => go(context, 'p20', sessionId),
+            child: const PhosphorIcon(PhosphorIconsDuotone.firstAidKit, size: 22, color: T.onInk)),
+      ];
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        backgroundColor: T.videoInk,
-        body: Stack(
-          children: [
-            Positioned.fill(
-              child: Container(
-                color: T.n800,
-                alignment: Alignment.center,
-                child: microLabel('Video bệnh nhân',
-                    color: const Color(0x80F3F2F2), size: 11, track: 0.18),
-              ),
-            ),
-            SafeArea(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            _overlay(Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                    width: 7,
-                                    height: 7,
-                                    decoration: const BoxDecoration(
-                                        color: T.red, shape: BoxShape.circle)),
-                                const SizedBox(width: 6),
-                                microLabel('Đang ghi hình',
-                                    color: T.onInk, size: 11, track: 0.1),
-                              ],
-                            )),
-                            const SizedBox(width: 9),
-                            _overlay(Text('06:24',
-                                style: serif(11,
-                                    weight: FontWeight.w600,
-                                    spacing: 1.1,
-                                    color: T.onInk,
-                                    tabular: true))),
-                          ],
-                        ),
-                        const SizedBox(height: 7),
-                        // BR-76: only whole connected minutes are payable.
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: _overlay(Text('6 phút trọn vẹn · 3.000 đ',
-                              style: serif(11,
-                                  weight: FontWeight.w600,
-                                  color: T.accent,
-                                  tabular: true))),
-                        ),
-                        const SizedBox(height: 10),
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 250),
-                          child: _overlay(
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                microLabel('Phiên #2846 · UC 70',
-                                    color: T.accent, size: 10, track: 0.14),
-                                const SizedBox(height: 3),
-                                Text('Nguyễn Thị Lan · 68',
-                                    style: serif(15,
-                                        weight: FontWeight.w600, color: T.onInk)),
-                                const SizedBox(height: 2),
-                                Text('Dị ứng: Penicillin, Aspirin, tôm cua',
-                                    style: serif(11.5, color: const Color(0xBFF3F2F2))),
-                              ],
-                            ),
-                            pad: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: Container(
-                            width: 104,
-                            height: 150,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: T.deep,
-                              border: Border.all(color: const Color(0x59F3F2F2)),
-                            ),
-                            child: Text('Camera\ncủa bạn',
-                                textAlign: TextAlign.center,
-                                style: serif(10,
-                                    height: 1.4,
-                                    spacing: 1.4,
-                                    color: T.onInk60)),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Spacer(),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
-                    child: Column(
-                      children: [
-                        _overlay(
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const PhosphorIcon(PhosphorIconsDuotone.warning,
-                                  size: 17, color: T.reminder),
-                              const SizedBox(width: 9),
-                              Expanded(
-                                child: Text(
-                                    'Nhắc: xác nhận lại mức dị ứng Aspirin trước khi kết luận về thuốc chống kết tập tiểu cầu.',
-                                    style: serif(12,
-                                        height: 1.45,
-                                        color: const Color(0xE6F3F2F2))),
-                              ),
-                            ],
-                          ),
-                          pad: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
-                        ),
-                        const SizedBox(height: 16),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            _ctl(PhosphorIconsDuotone.microphone),
-                            _ctl(PhosphorIconsDuotone.videoCamera),
-                            _ctl(PhosphorIconsDuotone.notePencil,
-                                onTap: () => go(context, 'p24')),
-                            _ctl(PhosphorIconsDuotone.firstAidKit,
-                                onTap: () {
-                                  final arg = ModalRoute.of(context)?.settings.arguments;
-                                  go(context, 'p20', arg is String ? arg : null);
-                                }),
-                            _ctl(PhosphorIconsDuotone.phoneX,
-                                end: true, onTap: () => go(context, 'p26')),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+  Widget build(BuildContext context) {
+    final arg = ModalRoute.of(context)?.settings.arguments;
+    if (arg is CallLaunch) {
+      return CallScreen(
+        launch: arg,
+        style: pharmacistCallStyle,
+        backend: backend,
+        engine: engine,
+        extraControls: (context) => _extras(context, arg.info.sessionId),
       );
+    }
+    if (arg is IncomingCall) {
+      return IncomingCallScreen(
+        call: arg,
+        style: pharmacistCallStyle,
+        backend: backend,
+        permissions: permissions,
+        openCall: (context, launch) => Navigator.of(context).pushReplacementNamed('p22', arguments: launch),
+      );
+    }
+    return Scaffold(
+      backgroundColor: T.videoInk,
+      body: SafeArea(
+        child: Column(children: [
+          const Spacer(),
+          Text('Không có cuộc gọi nào đang diễn ra.', style: serif(14, color: T.onInk60)),
+          const Spacer(),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 20),
+            child: Wrap(spacing: 14, children: [
+              ..._extras(context, arg is String ? arg : null),
+              callControl(pharmacistCallStyle, CallIcon.hangUp, 'Quay lại', () => back(context), fill: T.red),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
 }
 
 /// Ca đang tư vấn của dược sĩ — đầu tab Hàng đợi (p17). Mở lại app vẫn vào lại được phiên ACTIVE

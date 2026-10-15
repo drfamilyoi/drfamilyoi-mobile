@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../features/consultation/call/call_screens.dart';
 import '../../features/consultation/consultation_actions.dart';
 import '../../features/consultation/consultation_api.dart';
 import '../../features/consultation/consultation_chat_controller.dart';
@@ -21,6 +22,7 @@ class PatientConsultationChatView extends StatefulWidget {
   final Stream<String?>? accounts;
   // Kết thúc phiên (DFOI-49/245) đi qua BE của phòng tư vấn; test truyền bản giả.
   final ConsultationApi? api;
+  final Future<bool> Function(bool video)? callPermissions;
   const PatientConsultationChatView({
     super.key,
     required this.destination,
@@ -29,6 +31,7 @@ class PatientConsultationChatView extends StatefulWidget {
     this.reconnections,
     this.accounts,
     this.api,
+    this.callPermissions,
   });
   @override
   State<PatientConsultationChatView> createState() => _ChatState();
@@ -170,6 +173,18 @@ class _ChatState extends State<PatientConsultationChatView>
     _rate();
   }
 
+  /// Gọi dược sĩ (DFOI-56). Lỗi của máy chủ (403/409/503) là snackbar, không mở màn cuộc gọi.
+  void _call(bool video, String? pharmacist) => placeCall(
+        context,
+        backend: _api,
+        sessionId: controller.sessionId,
+        video: video,
+        peerName: pharmacist ?? 'Dược sĩ',
+        permissions: widget.callPermissions,
+        open: (launch) => Navigator.of(context)
+            .push(MaterialPageRoute<void>(builder: (_) => CallScreen(launch: launch))),
+      );
+
   void _rate() => Navigator.of(
     context,
   ).pushNamed('s35', arguments: controller.sessionId);
@@ -185,6 +200,20 @@ class _ChatState extends State<PatientConsultationChatView>
         appBar: AppBar(
           title: Text(session?.pharmacistName ?? 'Cuộc tư vấn'),
           actions: [
+            if (_destinationValid && controller.canCompose) ...[
+              IconButton(
+                key: const ValueKey('consultation-voice-call'),
+                tooltip: 'Gọi thoại',
+                onPressed: () => _call(false, session?.pharmacistName),
+                icon: const Icon(Icons.call),
+              ),
+              IconButton(
+                key: const ValueKey('consultation-video-call'),
+                tooltip: 'Gọi video',
+                onPressed: () => _call(true, session?.pharmacistName),
+                icon: const Icon(Icons.videocam),
+              ),
+            ],
             if (_destinationValid && controller.canCompose)
               TextButton(
                 key: const ValueKey('consultation-end'),
