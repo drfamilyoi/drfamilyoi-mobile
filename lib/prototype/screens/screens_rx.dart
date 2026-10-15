@@ -204,6 +204,7 @@ abstract final class S19Times {
 }
 
 class S19 extends StatefulWidget {
+  static const mealOptions = ['Sau ăn', 'Trước ăn', 'Trong khi ăn', 'Trước khi ngủ', 'Không phụ thuộc bữa ăn'];
   const S19({super.key, this.searchDrugs});
 
   /// Chỉ test truyền vào; app tra `search_drug_dictionary` (DFOI-50).
@@ -245,7 +246,6 @@ class _S19State extends State<S19> {
   List<String> _alarmTimes = ['08:00', '20:00'];
 
   static const _formOptions = ['Viên nén', 'Viên nang', 'Gói bột', 'Siro / Dung dịch', 'Thuốc tiêm', 'Thuốc bôi / nhỏ giọt'];
-  static const _mealOptions = ['Sau ăn', 'Trước ăn', 'Trong khi ăn', 'Trước khi ngủ', 'Không phụ thuộc bữa ăn'];
   static const _durationPresets = [5, 7, 14, 30, 60, 90];
   /// Giá trị dropdown của "Dài hạn".
   static const _longTermValue = -1;
@@ -390,9 +390,10 @@ class _S19State extends State<S19> {
   }
 
   /// Rời S19 về màn đã mở nó (S18, S30); mở thẳng (không có gì dưới) thì về S18.
-  void _leave() {
+  /// [saved] = true báo cho màn gọi (S22 đánh dấu dòng OCR) rằng thuốc đã lưu thật.
+  void _leave([bool saved = false]) {
     final nav = Navigator.of(context);
-    nav.canPop() ? nav.pop() : goRoot(context, 's18');
+    nav.canPop() ? nav.pop(saved) : goRoot(context, 's18');
   }
 
   @override
@@ -526,7 +527,9 @@ class _S19State extends State<S19> {
         // Lưu ý thực phẩm (044) chưa ai thấy: S23 cho đọc, lịch đã lưu rồi. Chỉ khi thêm mới — sửa
         // giờ uống Warfarin không cần đọc lại. Thay S19 để back không về form đã lưu (lưu trùng).
         final notes = edit ? null : notesAfterSave(check);
-        notes == null ? _leave() : goReplace(context, 's23', notes);
+        notes == null
+            ? _leave(true)
+            : Navigator.of(context).pushReplacementNamed('s23', arguments: notes, result: true);
       }
     } catch (_) {
       // Không còn "lưu offline" giả: thuốc chưa lên server thì nói thẳng, form giữ nguyên.
@@ -731,10 +734,10 @@ class _S19State extends State<S19> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('BỮA ĂN', style: serif(11, weight: FontWeight.w600, color: T.n600)),
                 DropdownButton<String>(
-                  value: _mealOptions.contains(_selectedMeal) ? _selectedMeal : _mealOptions.first,
+                  value: S19.mealOptions.contains(_selectedMeal) ? _selectedMeal : S19.mealOptions.first,
                   isExpanded: true,
                   underline: Container(height: 1, color: T.n400),
-                  items: _mealOptions.map((m) => DropdownMenuItem(value: m, child: Text(m, style: serif(14.5)))).toList(),
+                  items: S19.mealOptions.map((m) => DropdownMenuItem(value: m, child: Text(m, style: serif(14.5)))).toList(),
                   onChanged: (v) => setState(() => _selectedMeal = v!),
                 ),
               ]),
@@ -993,16 +996,42 @@ class _S21State extends State<S21> {
 }
 
 // 22 · Xác nhận kết quả OCR (OCR review).
-class S22 extends StatelessWidget {
+// Chữ OCR là đầu vào không tin được: S22 không ghi gì cả. Mỗi thuốc mở S19 điền sẵn để người dùng
+// sửa, qua kiểm tra an toàn rồi tự bấm lưu.
+class S22 extends StatefulWidget {
   const S22({super.key});
+  @override
+  State<S22> createState() => _S22State();
+}
+
+class _S22State extends State<S22> {
+  final _saved = <int>{};
+  bool _opening = false; // chạm đúp nhanh không mở hai S19
+
+  Future<void> _review(int i, OcrDrug d) async {
+    if (_opening) return;
+    _opening = true;
+    final dosage = d.dosage.trim();
+    final saved = await Navigator.of(context).pushNamed('s19', arguments: <String, dynamic>{
+      'name': d.name,
+      if (dosage.isNotEmpty && dosage != 'Xem ảnh') 'dosage_per_time': dosage,
+      if (S19.mealOptions.contains(d.instructions)) 'meal_timing': d.instructions,
+    });
+    _opening = false;
+    if (saved == true && mounted) setState(() => _saved.add(i));
+  }
+
   @override
   Widget build(BuildContext context) {
     final result = ModalRoute.of(context)?.settings.arguments as OcrResult?;
-    
-    Widget drugWidget(OcrDrug d) {
+
+    Widget drugWidget(int i, OcrDrug d) {
       final low = d.isLowConfidence || d.confidence < 0.8;
       final confText = '${(d.confidence * 100).toInt()}%';
-      final row = Container(
+      final row = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _saved.contains(i) ? null : () => _review(i, d), // đã lưu rồi thì không lưu lần hai
+        child: Container(
           padding: EdgeInsets.fromLTRB(low ? T.pageH : 0, 12, low ? T.pageH : 0, 12),
           decoration: BoxDecoration(
             color: low ? T.redTint : null,
@@ -1025,10 +1054,12 @@ class S22 extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
+              if (_saved.contains(i)) ...[PhosphorIcon(PhosphorIconsDuotone.checkCircle, size: 18, color: T.green), const SizedBox(width: 6)],
               Tag(confText, bg: low ? T.redTint2 : T.greenTint, fg: low ? T.redDeeper : T.green),
             ],
           ),
-        );
+        ),
+      );
       return low ? bleed(context, row) : row;
     }
 
@@ -1040,45 +1071,13 @@ class S22 extends StatelessWidget {
           if (result == null)
             const Center(child: Text('Không có dữ liệu'))
           else
-            for (final d in result.drugs) drugWidget(d),
-            
+            for (var i = 0; i < result.drugs.length; i++) drugWidget(i, result.drugs[i]),
           const InkRule(top: 16, bottom: 10),
           Text('Nguồn: ${result?.sourceInfo ?? ""}', style: serif(11.5, color: T.n600)),
+          const SizedBox(height: 8),
+          Text('Chạm từng thuốc để kiểm tra và lưu', style: serif(13, color: T.n700)),
           const SizedBox(height: 20),
-          PrimaryButton('Lưu & kiểm tra an toàn', onTap: () async {
-            final drugs = result?.drugs ?? [];
-            if (drugs.isEmpty) {
-              toast('Không có dữ liệu thuốc để lưu.');
-              return;
-            }
-            var saved = 0;
-            try {
-              for (final d in drugs) {
-                await MedicationTasks.saveMedication(
-                  name: d.name,
-                  form: 'Viên nén',
-                  dosagePerTime: d.dosage.isNotEmpty && d.dosage != 'Xem ảnh' ? d.dosage : '1 viên',
-                  dosesPerDay: 1,
-                  alarmTimes: const ['08:00'],
-                  durationDays: 7,
-                  mealTiming: d.instructions.isNotEmpty ? d.instructions : 'Sau ăn',
-                  remindBefore: false,
-                  offlineAlarm: true,
-                );
-                saved++;
-              }
-            } catch (_) {
-              toast(saved == 0
-                  ? 'Chưa lưu được — kiểm tra kết nối mạng rồi thử lại.'
-                  : 'Mới lưu được $saved/${drugs.length} thuốc. Đừng bấm lưu lại (sẽ trùng) — thêm các thuốc còn lại bằng tay.',
-                  error: true);
-              return;
-            }
-            toast('Đã lưu ${drugs.length} thuốc vào lịch & báo thức.');
-            if (context.mounted) back(context);
-          }),
-          const SizedBox(height: 6),
-          Center(child: GestureDetector(onTap: () => go(context, 's19'), child: Text('Sửa thủ công từng dòng', style: serif(13, color: T.ink, decoration: TextDecoration.underline)))),
+          PrimaryButton('Xong', onTap: () => back(context)),
         ],
       ),
     );
