@@ -1,5 +1,6 @@
 // DFOI-26 · P11 là một màn, hai trạng thái theo on_duty (BR-59), và nút đổi
 // trạng thái lưu thật.
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_api.dart' show ConsultSession;
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/app.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/backend.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/earnings_repo.dart';
@@ -31,6 +32,16 @@ Future<void> _pump(WidgetTester tester, Widget screen, {bool reduceMotion = true
   ));
   if (reduceMotion) await tester.pumpAndSettle();
 }
+
+ConsultSession _done(DateTime endedAt) => ConsultSession(
+    id: '${endedAt.microsecondsSinceEpoch}',
+    status: 'COMPLETED',
+    topic: 't',
+    patientId: 'p',
+    pharmacistId: 'ph',
+    patientName: 'n',
+    pharmacistName: 'ph',
+    endedAt: endedAt);
 
 void main() {
   testWidgets('ngoài ca trong dữ liệu thì màn đỏ, có tên thật', (tester) async {
@@ -226,5 +237,102 @@ void main() {
     await tester.tap(find.text('THỬ LẠI'));
     await tester.pumpAndSettle();
     expect(find.text('ĐANG TRONG CA'), findsOneWidget);
+  });
+
+  testWidgets('trong ca: không còn bệnh nhân mẫu, đếm yêu cầu chờ và ca xong hôm nay', (tester) async {
+    await _pump(
+        tester,
+        P11DutyConsole(
+            load: () async => _profile(onDuty: true),
+            save: (_) async {},
+            loadNumbers: () async => const DutyNumbers(30000, [], null),
+            loadPending: () async => (3, true),
+            loadCompleted: () async => [
+                  for (final e in [
+                    DateTime.now().toUtc().subtract(const Duration(minutes: 1)),
+                    DateTime.now().toUtc().subtract(const Duration(minutes: 2)),
+                  ])
+                    _done(e),
+                ],
+            loadRequestedBookings: () async => 2));
+    expect(find.textContaining('Nguyễn Thị Lan'), findsNothing);
+    expect(find.textContaining('CME'), findsNothing);
+    expect(find.text('XEM YÊU CẦU TƯ VẤN NHẮN TIN · 3+ ĐANG CHỜ'), findsOneWidget);
+    expect(find.text('Đã kết thúc hôm nay: 2 phiên tư vấn'), findsOneWidget);
+    expect(find.text('2 lịch hẹn chờ duyệt', findRichText: true), findsOneWidget);
+    expect(find.text('VIỆC CẦN LÀM'), findsOneWidget);
+  });
+
+  testWidgets('trong ca: số tải hỏng thì "—", không có lịch chờ thì ẩn dòng', (tester) async {
+    await _pump(
+        tester,
+        P11DutyConsole(
+            load: () async => _profile(onDuty: true),
+            save: (_) async {},
+            loadNumbers: () async => const DutyNumbers(30000, [], null),
+            loadPending: () async => throw Exception('x'),
+            loadCompleted: () async => throw Exception('x'),
+            loadRequestedBookings: () async => throw Exception('x')));
+    expect(find.text('XEM YÊU CẦU TƯ VẤN NHẮN TIN · — ĐANG CHỜ'), findsOneWidget);
+    expect(find.text('Đã kết thúc hôm nay: — phiên tư vấn'), findsOneWidget);
+    expect(find.textContaining('chờ duyệt', findRichText: true), findsNothing);
+  });
+
+  testWidgets('ngoài ca: khung giờ hôm nay lấy từ dữ liệu', (tester) async {
+    final wd = vnDay().weekday;
+    await _pump(
+        tester,
+        P11DutyConsole(
+            load: () async => _profile(),
+            save: (_) async {},
+            loadNumbers: () async => const DutyNumbers(30000, [], null),
+            loadPeriods: () async => [
+                  Period(weekday: wd, startsAt: '08:00', endsAt: '12:00'),
+                  Period(weekday: wd, startsAt: '14:00', endsAt: '18:00'),
+                  Period(weekday: wd % 7 + 1, startsAt: '20:00', endsAt: '21:00'),
+                ]));
+    expect(find.text('Khung giờ hôm nay: 08:00 — 12:00, 14:00 — 18:00'), findsOneWidget);
+  });
+
+  testWidgets('ngoài ca: hôm nay không có khung giờ', (tester) async {
+    final wd = vnDay().weekday;
+    await _pump(
+        tester,
+        P11DutyConsole(
+            load: () async => _profile(),
+            save: (_) async {},
+            loadNumbers: () async => const DutyNumbers(30000, [], null),
+            loadPeriods: () async =>
+                [Period(weekday: wd % 7 + 1, startsAt: '20:00', endsAt: '21:00')]));
+    expect(find.text('Hôm nay không có khung giờ nhận lịch hẹn'), findsOneWidget);
+  });
+
+  testWidgets('đếm ca kết thúc hôm nay theo ngày Việt Nam, biên 00:00 giờ VN', (tester) async {
+    final startUtc = DateTime.utc(vnDay().year, vnDay().month, vnDay().day).subtract(const Duration(hours: 7));
+    await _pump(
+        tester,
+        P11DutyConsole(
+            load: () async => _profile(onDuty: true),
+            save: (_) async {},
+            loadNumbers: () async => const DutyNumbers(30000, [], null),
+            loadPending: () async => (2, false),
+            loadCompleted: () async => [
+                  _done(startUtc.add(const Duration(minutes: 30))), // 00:30 VN hôm nay
+                  _done(startUtc.subtract(const Duration(minutes: 30))), // 23:30 VN hôm qua
+                  _done(startUtc.subtract(const Duration(hours: 31))),
+                ]));
+    expect(find.text('Đã kết thúc hôm nay: 1 phiên tư vấn'), findsOneWidget);
+    expect(find.text('XEM YÊU CẦU TƯ VẤN NHẮN TIN · 2 ĐANG CHỜ'), findsOneWidget);
+  });
+
+  testWidgets('không có việc cần làm thì ẩn tiêu đề "Việc cần làm"', (tester) async {
+    await _pump(
+        tester,
+        P11DutyConsole(
+            load: () async => _profile(onDuty: true),
+            save: (_) async {},
+            loadNumbers: () async => const DutyNumbers(30000, [], null),
+            loadRequestedBookings: () async => 0));
+    expect(find.text('VIỆC CẦN LÀM'), findsNothing);
   });
 }
