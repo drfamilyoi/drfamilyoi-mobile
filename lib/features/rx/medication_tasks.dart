@@ -638,13 +638,24 @@ class MedicationTasks {
 
   // ── Refill check ─────────────────────────────────────────────────────────────
 
+  /// Id thông báo "Sắp hết thuốc" của một thuốc; checkRefill và lúc gỡ dùng chung để không lệch.
+  static int refillNotifId(int drugId) => ((drugId.abs() % 100000) + 100000) % 2147483647;
+
+  /// Nạp thêm thuốc vượt ngưỡng thì gỡ thông báo sắp hết; còn ≤ ngưỡng thì giữ nguyên.
+  static bool isRestocked(num stock) => stock > _lowStockThreshold;
+
+  static Future<void> _clearRefillIfRestocked(String planId, num stock) async {
+    if (!isRestocked(stock)) return;
+    try { await _notifications.cancel(refillNotifId(planId.hashCode)); } catch (_) {}
+  }
+
   static Future<void> checkRefill(
     int drugId,
     String drugName,
     num stockQuantity,
   ) async {
     if (stockQuantity <= _lowStockThreshold) {
-      final notifId = ((drugId.abs() % 100000) + 100000) % 2147483647;
+      final notifId = refillNotifId(drugId);
       await _notifications.show(
         notifId,
         'Sắp hết thuốc!',
@@ -1107,6 +1118,8 @@ class MedicationTasks {
       'remind_before': remindBefore,
       'alarm_enabled': offlineAlarm,
     }).eq('id', id);
+    // Sửa ở S19 cũng có thể là nạp thêm thuốc: gỡ thông báo sắp hết nếu đã vượt ngưỡng.
+    await _clearRefillIfRestocked(id, stockQuantity);
 
     // medication_logs → medication_schedules là ON DELETE CASCADE: xoá hết rồi tạo lại
     // là mất cả nhật ký uống thuốc và đổi schedule_id dưới chân chuông đang hẹn.
@@ -1155,11 +1168,7 @@ class MedicationTasks {
 
   static Future<void> updateStockQuantity(String planId, num newStock) async {
     await _db.from('medication_plans').update({'stock_quantity': newStock}).eq('id', planId);
-    // 🐴 ponytail: cancel low-stock notification when replenished above threshold
-    if (newStock > _lowStockThreshold) {
-      final notifId = ((planId.hashCode.abs() % 100000) + 100000) % 2147483647;
-      await _notifications.cancel(notifId);
-    }
+    await _clearRefillIfRestocked(planId, newStock);
   }
 
   static Future<List<Map<String, dynamic>>> fetchRefillStatus() async {
