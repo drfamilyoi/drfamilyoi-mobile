@@ -34,6 +34,7 @@ alter table public.family_relationships
 alter table public.family_invites
   add column if not exists group_id uuid references public.family_groups (id) on delete cascade;
 create index if not exists family_relationships_by_group on public.family_relationships (group_id);
+create index if not exists family_invites_by_group on public.family_invites (group_id);
 
 -- Backfill: một nhóm cho mỗi chủ nhóm đã có thành viên hoặc lời mời.
 insert into public.family_groups (host_id, name, created_at)
@@ -65,6 +66,7 @@ as $fn$
 declare
   v_id uuid;
 begin
+  perform 1 from public.users where id = p_host for update;
   select id into v_id from public.family_groups where host_id = p_host order by created_at, id limit 1;
   if v_id is null then
     insert into public.family_groups (host_id, name) values (p_host, 'Gia đình của tôi') returning id into v_id;
@@ -98,6 +100,7 @@ create trigger family_invites_group before insert on public.family_invites
   for each row execute function private.family_group_fill();
 
 revoke execute on function private.default_group(uuid) from public, anon, authenticated;
+revoke execute on function private.family_group_fill() from public, anon, authenticated;
 
 alter table public.family_groups enable row level security;
 drop policy if exists "groups host" on public.family_groups;
@@ -368,6 +371,7 @@ begin
     end if;
   end if;
 
+  perform 1 from public.family_groups where id = invite_row.group_id for update;
   if private.group_frozen(invite_row.group_id) then
     raise exception 'Nhóm này đang tạm khoá vì gói của chủ nhóm đã hết hạn.';
   end if;
@@ -406,6 +410,13 @@ begin
   v_group := coalesce(p_group, private.default_group(auth.uid()));
   if not exists (select 1 from public.family_groups where id = v_group and host_id = auth.uid()) then
     raise exception 'Không tìm thấy nhóm này.';
+  end if;
+  if private.group_frozen(v_group) then
+    raise exception 'Nhóm này đang tạm khoá vì gói của chủ nhóm đã hết hạn.';
+  end if;
+  if (select count(*) from public.family_relationships where group_id = v_group)
+       >= public.group_capacity(auth.uid()) - 1 then
+    raise exception 'Nhóm gia đình này đã đủ người theo gói hiện tại của chủ nhóm.';
   end if;
 
   select id into v_invitee from public.users
@@ -456,6 +467,7 @@ returns table (
   minutes_late   integer
 )
 language plpgsql
+security definer
 set search_path = ''
 as $fn$
 declare
@@ -596,7 +608,8 @@ $fn$;
 -- Lịch hẹn sắp tới (REQUESTED còn hạn chờ, hoặc CONFIRMED) của người không còn được tư vấn → huỷ.
 -- Trả về để BE báo cả hai bên. Đổi trạng thái là trả khung giờ: EXCLUDE của 068 chỉ tính
 -- REQUESTED/CONFIRMED. Lịch đang diễn ra không đụng: "Vào phiên" của 068 tự kiểm gói.
-create or replace function private.cancel_uncovered_bookings()
+drop function if exists private.cancel_uncovered_bookings();
+create or replace function private.cancel_uncovered_bookings(p_patients uuid[] default null)
 returns jsonb
 language sql
 volatile
@@ -605,9 +618,10 @@ set search_path = ''
 as $fn$
   with c as (
     update public.consultation_bookings b
-       set status = 'CANCELLED', reject_reason = 'Gói Gold đã kết thúc'
+       set status = 'CANCELLED', reject_reason = 'Gói Gold đã kết thúc', decided_at = now()
      where b.starts_at > now()
        and (b.status = 'CONFIRMED' or (b.status = 'REQUESTED' and b.expires_at > now()))
+       and (p_patients is null or b.patient_id = any (p_patients))
        and not public.consultation_covered(b.patient_id)
     returning b.id, b.starts_at, b.patient_id, b.pharmacist_id)
   select coalesce(jsonb_agg(jsonb_build_object(
@@ -619,7 +633,7 @@ as $fn$
     join public.users pu on pu.id = c.patient_id
     join public.users ph on ph.id = c.pharmacist_id;
 $fn$;
-revoke execute on function private.cancel_uncovered_bookings() from public, anon, authenticated;
+revoke execute on function private.cancel_uncovered_bookings(uuid[]) from public, anon, authenticated;
 
 -- Job hết hạn (BE /jobs/subscriptions/expiry, pg_cron 5 phút). Đánh dấu kỳ đã hết đúng một lần
 -- (UPDATE khoá dòng: hai lần chạy song song không báo hai lần). Chỉ báo người bị hạ gói — kỳ nối
@@ -694,7 +708,8 @@ begin
       into v_frozen
       from public.family_groups g
      where g.host_id = p_user and private.group_frozen(g.id);
-    v_bookings := private.cancel_uncovered_bookings();
+    v_bookings := private.cancel_uncovered_bookings(array(
+      select p_user union select fr.patient_id from public.family_relationships fr where fr.caregiver_id = p_user));
 
     if p_dry_run then
       raise exception using errcode = 'P0D01', message = 'dry run';

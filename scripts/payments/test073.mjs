@@ -19,7 +19,8 @@ await db.exec(`
   create function auth.uid() returns uuid language sql stable as
     $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   create schema private;
-  grant usage on schema auth, public, private to anon, authenticated, service_role;
+  grant usage on schema auth, public to anon, authenticated, service_role;
+  grant usage on schema private to authenticated; -- như live: service_role không có usage trên private
   grant execute on function auth.uid() to anon, authenticated, service_role;
   create table public.users (id uuid primary key, email varchar not null unique, full_name varchar not null,
     role varchar default 'PATIENT', fcm_token varchar, avatar_url varchar, deleted_at timestamptz);
@@ -41,8 +42,14 @@ await db.exec(`
   create table public.consultation_bookings (id uuid primary key default gen_random_uuid(),
     patient_id uuid not null references public.users(id), pharmacist_id uuid not null references public.users(id),
     starts_at timestamptz not null, ends_at timestamptz not null, expires_at timestamptz not null,
-    status text not null default 'REQUESTED', reject_reason text,
+    status text not null default 'REQUESTED', reject_reason text, decided_at timestamptz,
     check (status in ('REQUESTED','CONFIRMED','REJECTED','EXPIRED','CANCELLED')));
+  create table public.commercial_drugs (id uuid primary key default gen_random_uuid(), ten_thuoc text);
+  create table public.medication_plans (id uuid primary key default gen_random_uuid(), patient_id uuid,
+    status text, custom_medicine_name text, commercial_drug_id uuid, dosage text);
+  create table public.medication_schedules (id uuid primary key default gen_random_uuid(), plan_id uuid);
+  create table public.medication_logs (id uuid primary key default gen_random_uuid(), schedule_id uuid,
+    status text, scheduled_date date, scheduled_time time, alerted_at timestamptz);
   alter table public.family_relationships enable row level security;
   alter table public.family_invites enable row level security;
   alter table public.consultation_bookings enable row level security;
@@ -152,6 +159,23 @@ await db.exec(`insert into family_invites (caregiver_id, token, expires_at, grou
   values ('${H}', 'T-FULL', now() + interval '1 day', '${G1}')`);
 await fails('authenticated', X, `select accept_family_invite('T-FULL', 'Bạn')`, 'đã đủ người');
 ok('accept_family_invite: nhóm Miễn phí đủ 5 người thì không nhận thêm');
+await fails('authenticated', H, `select invite_family_member_by_email('x@x')`, 'đã đủ người');
+ok('invite_family_member_by_email: nhóm Miễn phí đủ 5 người thì không mời thêm');
+{
+  // Nhắc người chăm sóc về liều trễ 45 phút: chỉ thành viên đang hoạt động (service_role, grant như live).
+  for (const m of [M[0], M[4]]) {
+    await db.exec(`
+      with p as (insert into medication_plans (patient_id, status, custom_medicine_name, dosage)
+                 values ('${m}', 'ACTIVE', 'Thuốc ${m.slice(-2)}', '1 viên') returning id),
+           s as (insert into medication_schedules (plan_id) select id from p returning id)
+      insert into medication_logs (schedule_id, status, scheduled_date, scheduled_time)
+        select s.id, 'PENDING', (now() at time zone 'Asia/Ho_Chi_Minh' - interval '45 minutes')::date,
+               (now() at time zone 'Asia/Ho_Chi_Minh' - interval '45 minutes')::time from s;`);
+  }
+  const r = await rows('service_role', null, `select patient_id, caregiver_id from claim_missed_dose_alerts(30)`);
+  assert.deepEqual(r.map(x => [x.caregiver_id, x.patient_id]), [[H, M[0]]]);
+  ok('claim_missed_dose_alerts (service_role): bỏ qua liều của thành viên bị khoá, báo thành viên hoạt động');
+}
 
 await grantPkg(H, 'GOLD');
 assert.deepEqual(await Promise.all(M.slice(0, 5).map(m => active(H, m))), [true, true, true, true, true]);
@@ -195,6 +219,7 @@ await book(M[0], 'CONFIRMED', '2 days', '1 day');   // huỷ
 await book(M[0], 'REQUESTED', '3 days', '1 day');   // huỷ
 await book(M[0], 'REQUESTED', '4 days', '-1 hour'); // đã hết hạn chờ: để sweep 068 xử lý
 await book(M[0], 'CONFIRMED', '-2 days', '-3 days'); // đã qua
+await book(X, 'CONFIRMED', '5 days', '1 day');   // người lạ không có gói: cancel của H không được đụng
 const statuses = async () => (await pg(`select status from consultation_bookings where patient_id = '${M[0]}'
   order by starts_at`)).map(r => r.status);
 
@@ -204,6 +229,7 @@ const statuses = async () => (await pg(`select status from consultation_bookings
   assert.deepEqual(r.frozenGroups, ['Nhà Quận 3']);
   assert.equal(r.bookings.length, 2);
   assert.equal((await svc(`select active_package('${H}') p`)).p, 'GOLD');
+  assert.equal((await pg(`select status from consultation_bookings where patient_id = '${X}'`))[0].status, 'CONFIRMED');
   assert.deepEqual(await statuses(), ['CONFIRMED', 'CONFIRMED', 'REQUESTED', 'REQUESTED']);
   ok('xem trước = đúng việc huỷ sẽ làm, rồi hoàn tác hết');
 }
@@ -220,6 +246,7 @@ const statuses = async () => (await pg(`select status from consultation_bookings
   assert.deepEqual(await statuses(), ['CONFIRMED', 'CANCELLED', 'CANCELLED', 'REQUESTED']);
   const reason = (await pg(`select distinct reject_reason from consultation_bookings where status = 'CANCELLED'`))[0];
   assert.equal(reason.reject_reason, 'Gói Gold đã kết thúc');
+  assert.equal((await pg(`select status from consultation_bookings where patient_id = '${X}'`))[0].status, 'CONFIRMED');
   assert.equal(await active(H, M[5]), false); // Nhà Quận 3 đóng băng
   assert.equal(await active(H, M[4]), false); // vượt 5 người
   ok('huỷ: hết gói ngay, khoá thành viên, đóng băng nhóm thứ hai, huỷ lịch sắp tới và trả khung giờ');
@@ -254,7 +281,7 @@ ok('không vào được nhóm đóng băng');
   const r = (await svc(`select claim_subscription_expiries() r`)).r;
   assert.deepEqual(r.expired.map(e => [e.userId, e.packageName, e.currentName, e.token]),
     [[U, 'Gia đình', 'Miễn phí', 'tok-u']]);
-  assert.equal(r.bookings.length, 1);
+  assert.equal(r.bookings.length, 2); // lịch của U và lịch của X (quét toàn cục)
   const again = (await svc(`select claim_subscription_expiries() r`)).r;
   assert.deepEqual(again, { expired: [], bookings: [] });
   const v = await pg(`select count(*)::int n from subscriptions where user_id = '${V}' and expiry_notified_at is not null`);
