@@ -52,10 +52,12 @@ class HttpConsultationRepository
   final http.Client client;
   final Uri baseUrl;
   final ConsultationIdentity? Function() identity;
+  final Duration readTimeout;
   HttpConsultationRepository({
     required this.client,
     required this.baseUrl,
     required this.identity,
+    this.readTimeout = const Duration(seconds: 12),
   });
   @override
   String? get accountId => identity()?.userId;
@@ -137,7 +139,9 @@ class HttpConsultationRepository
                       headers: headers,
                       body: body == null ? null : jsonEncode(body),
                     ))
-              .timeout(const Duration(seconds: 40));
+              .timeout(
+                method == 'GET' ? readTimeout : const Duration(seconds: 40),
+              );
       if (accountId != actor.userId) throw const ConsultationFailure(401, 0);
       if (response.statusCode == 401) throw const ConsultationFailure(401, 0);
       final j =

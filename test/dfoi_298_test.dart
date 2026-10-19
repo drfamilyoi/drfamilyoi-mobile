@@ -806,7 +806,10 @@ void main() {
     await waiting(tester, r, eligibility: e);
     await select(tester);
     e.held = Completer<ConsultationCoverage>();
-    await tap(tester, find.byKey(const ValueKey('recover-$other')));
+    await tester.tap(find.byKey(const ValueKey('recover-$other')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byKey(const ValueKey('request-sheet-loading')), findsOneWidget);
     r.accountId = other;
     e.held!.complete(
       ConsultationCoverage.covered('OWN', 'GOLD', DateTime.utc(2027)),

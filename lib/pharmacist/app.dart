@@ -6,6 +6,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'design.dart';
+import 'tab_shell.dart';
 import 'screens/registration.dart';
 import 'screens/profile.dart';
 import 'screens/duty.dart';
@@ -212,14 +213,29 @@ class _PharmacistAppState extends State<PharmacistApp> {
       onGenerateRoute: (settings) {
         // p15 và p19 nghe RouteObserver của chính navigator dược sĩ (không dùng
         // consultationRouteObserver của app người dùng) để biết lúc bị che / lộ lại.
-        final WidgetBuilder? b = switch (settings.name) {
+        final WidgetBuilder? screenBuilder = switch (settings.name) {
+          'p17' => (_) => P17CallQueue(observer: _observer),
           'p15' || pharmacistConsultationRequestsRoute => (_) =>
               P15ConsultationQueue(observer: _observer),
           pharmacistWorkspaceRoute || pharmacistConsultationChatRoute => (_) =>
               P19Chat(observer: _observer),
           _ => kRoutes[settings.name],
         };
-        if (b == null) return null;
+        if (screenBuilder == null) return null;
+        final WidgetBuilder b = pharmacistTabRoutes.contains(settings.name)
+            ? (_) => ValueListenableBuilder<PharmSession>(
+                valueListenable: currentSession,
+                builder: (_, session, _) => PharmacistTabShell(
+                  key: ValueKey((session.userId, session.stage)),
+                  initialRoute: settings.name!,
+                  observer: _observer,
+                    bottomNavigationBuilder: (_, route) => PharmTabBar(active: route),
+                  builderFor: (route) => route == 'p17'
+                      ? (_) => P17CallQueue(observer: _observer)
+                      : kRoutes[route]!,
+                ),
+              )
+            : screenBuilder;
         if (settings.arguments == kTabSwitch) {
           return PageRouteBuilder(
             transitionDuration: Duration.zero,

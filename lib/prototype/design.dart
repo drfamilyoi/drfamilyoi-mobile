@@ -1,6 +1,7 @@
 // DrFamilyOi prototype — Broadsheet design system (tokens, type, primitives).
 // ponytail: one file for the whole DS; split when a second app needs it.
 import 'package:flutter/material.dart';
+import '../widgets/page_refresh_gesture.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:google_fonts/google_fonts.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -83,6 +84,7 @@ class Masthead extends StatelessWidget {
   final bool accent; // screen 23: red masthead
   /// Nút icon bên phải tiêu đề (S28: lịch sử, cuộc mới).
   final List<Widget> actions;
+  final bool fitTitle;
   const Masthead({
     super.key,
     required this.kicker,
@@ -92,6 +94,7 @@ class Masthead extends StatelessWidget {
     this.trailing,
     this.accent = false,
     this.actions = const [],
+    this.fitTitle = false,
   });
 
   @override
@@ -127,7 +130,13 @@ class Masthead extends StatelessWidget {
                 Text(title, style: titleStyle)
               else
                 Row(children: [
-                  Expanded(child: Text(title, style: titleStyle)),
+                  Expanded(child: fitTitle
+                      ? FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(title, style: titleStyle),
+                        )
+                      : Text(title, style: titleStyle)),
                   ...actions,
                 ]),
             ],
@@ -218,6 +227,7 @@ Widget bleed(BuildContext context, Widget child) => Transform.translate(
 // ---------------------------------------------------------------------------
 // Page scaffold: fixed masthead + scrolling body + optional bottom tab bar.
 class Screen extends StatelessWidget {
+  final Future<void> Function()? onRefresh;
   final Widget masthead;
   final Widget body;
   // ponytail: kept so the 40-odd screens don't need touching; the bar now lives in TabShell.
@@ -226,6 +236,7 @@ class Screen extends StatelessWidget {
   final bool bottomSafeArea;
   const Screen({
     super.key,
+    this.onRefresh,
     required this.masthead,
     required this.body,
     this.tab,
@@ -233,7 +244,12 @@ class Screen extends StatelessWidget {
     this.bottomSafeArea = false,
   });
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => onRefresh == null ? _screen(context)
+      : PageRefreshGesture(builder: (refreshKey, controller) =>
+          _screen(context, refreshKey: refreshKey, controller: controller));
+  Widget _screen(BuildContext context, {
+    GlobalKey<RefreshIndicatorState>? refreshKey, ScrollController? controller,
+  }) {
     return Scaffold(
       backgroundColor: T.ground,
       body: SafeArea(
@@ -242,10 +258,18 @@ class Screen extends StatelessWidget {
           children: [
             masthead,
             Expanded(
-              child: SingleChildScrollView(
-                padding: padding,
-                child: body,
-              ),
+              child: onRefresh == null ? SingleChildScrollView(padding: padding, child: body)
+                  : RefreshIndicator(
+                      key: refreshKey, onRefresh: onRefresh!,
+                      color: T.green, backgroundColor: T.ground,
+                      semanticsLabel: 'Làm mới trang',
+                      triggerMode: RefreshIndicatorTriggerMode.anywhere,
+                      child: SizedBox.expand(child: SingleChildScrollView(
+                        controller: controller,
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: padding, child: body,
+                      )),
+                    ),
             ),
 ],
         ),

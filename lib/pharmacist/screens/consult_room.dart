@@ -1,5 +1,6 @@
 // Group E — Consultation room (UC-PHAR-06/07 · UC 54, 55, 56, 58, 67).
 import 'dart:async';
+import '../tab_shell.dart';
 import 'package:flutter/material.dart';
 export 'drug_lookup.dart' show P23InCallDrugLookup;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -174,7 +175,7 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
   Future<void> _send() async {
     final chat = _chat;
     // Đang có lượt tải chạy thì controller xếp tin vào hàng, gửi ngay khi lượt đó xong.
-    if (chat == null || !chat.canSend) return;
+    if (chat == null || !chat.canSend || _input.text.trim().isEmpty) return;
     chat.setDraft(_input.text);
     await chat.send();
   }
@@ -421,17 +422,30 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
                         ),
                       ),
                       const SizedBox(width: 10),
-                      GestureDetector(
-                        key: const ValueKey('consultation-message-send'),
-                        onTap: _send,
-                        child: Container(
-                          width: 38,
-                          height: 38,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                              color: chat.canSend ? T.primary : T.n600, borderRadius: BorderRadius.circular(2)),
-                          child: const PhosphorIcon(PhosphorIconsDuotone.paperPlaneRight, size: 17, color: T.ground),
-                        ),
+                      ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _input,
+                        builder: (context, value, _) {
+                          final canSend = chat.canSend && value.text.trim().isNotEmpty;
+                          return Semantics(
+                            label: 'Gửi tin nhắn',
+                            button: true,
+                            enabled: canSend,
+                            child: GestureDetector(
+                              key: const ValueKey('consultation-message-send'),
+                              onTap: canSend ? _send : null,
+                              child: Container(
+                                width: 38,
+                                height: 38,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                    color: canSend ? T.primary : T.n300,
+                                    borderRadius: BorderRadius.circular(2)),
+                                child: PhosphorIcon(PhosphorIconsDuotone.paperPlaneRight,
+                                    size: 17, color: canSend ? T.ground : T.n600),
+                              ),
+                            ),
+                          );
+                        },
                       ),
                     ])
                   : Padding(
@@ -1015,14 +1029,30 @@ class ActiveConsultations extends StatefulWidget {
   final String? emptyText;
   const ActiveConsultations({super.key, this.emptyText});
   @override
-  State<ActiveConsultations> createState() => _ActiveConsultationsState();
+  State<ActiveConsultations> createState() => ActiveConsultationsState();
 }
 
-class _ActiveConsultationsState extends State<ActiveConsultations> {
+class ActiveConsultationsState extends State<ActiveConsultations> {
+  Future<void> refresh() => _load();
   final _api = ConsultationApi();
   List<ConsultSession> _sessions = const [];
   String? _error;
   Timer? _timer;
+  bool _tabActive = true, _reading = false;
+  Completer<void>? _readDone;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final active = PharmacistTabActivity.of(context) ?? true;
+    if (_tabActive == active) return;
+    _tabActive = active;
+    _timer?.cancel();
+    if (active && Backend.ready) {
+      _load();
+      _timer = Timer.periodic(const Duration(seconds: 15), (_) => _load());
+    }
+  }
 
   @override
   void initState() {
@@ -1040,6 +1070,10 @@ class _ActiveConsultationsState extends State<ActiveConsultations> {
   }
 
   Future<void> _load() async {
+    if (_reading) return _readDone?.future;
+    if (!_tabActive || !Backend.ready) return;
+    _reading = true;
+    final done = _readDone = Completer<void>();
     try {
       final s = await _api.mine('ACTIVE');
       if (mounted) {
@@ -1049,7 +1083,11 @@ class _ActiveConsultationsState extends State<ActiveConsultations> {
         });
       }
     } on ConsultationException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted && _sessions.isEmpty) setState(() => _error = e.message);
+    } finally {
+      _reading = false;
+      _readDone = null;
+      done.complete();
     }
   }
 

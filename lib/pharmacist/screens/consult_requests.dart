@@ -6,7 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
-import 'consult_room.dart' show ActiveConsultations;
+import '../../features/consultation/consultation_queue_controller.dart';
+import '../../features/consultation/consultation_repository.dart';
+import '../../features/consultation/consultation_runtime.dart';
+import '../tab_shell.dart';
+import 'consult_room.dart' show ActiveConsultations, ActiveConsultationsState;
 
 /// 15 · Yêu cầu tư vấn tức thì · 18 giây — accept or reject (UC 64).
 /// The countdown is real: it decrements once a second, pulses at 5s, and on
@@ -273,24 +277,126 @@ class P16RejectReasons extends StatelessWidget {
 /// 17 · Hàng đợi — ca đang tư vấn (thật) và lối vào hộp yêu cầu nhắn tin p15. Hàng đợi gọi
 /// thoại/video (UC 66) chờ tính năng gọi; tới lúc đó chỉ hiện trạng thái trống.
 /// Tab **Hàng đợi**.
-class P17CallQueue extends StatelessWidget {
-  const P17CallQueue({super.key});
+class P17CallQueue extends StatefulWidget {
+  final ConsultationQueueRepository? repository;
+  final RouteObserver<ModalRoute<dynamic>>? observer;
+  const P17CallQueue({super.key, this.repository, this.observer});
+
+  @override
+  State<P17CallQueue> createState() => _P17CallQueueState();
+}
+
+class _P17CallQueueState extends State<P17CallQueue>
+    with WidgetsBindingObserver, RouteAware {
+  final _activeKey = GlobalKey<ActiveConsultationsState>();
+  Future<void> _refreshPage() => Future.wait([
+    _requests.reconcile(),
+    if (_activeKey.currentState != null) _activeKey.currentState!.refresh(),
+  ]);
+  late final _requests = ConsultationQueueController(
+    widget.repository ?? consultationRepository,
+    pushes: consultationRouter.events,
+    reconnections: consultationReconnections,
+    accounts: consultationRouter.accounts,
+  );
+  ModalRoute<dynamic>? _route;
+  bool _foreground = true, _visible = true, _tabVisible = true;
+  void _visibility() => _requests.setVisible(_foreground && _visible && _tabVisible);
+
+  @override
+  void initState() {
+    super.initState();
+    _foreground =
+        WidgetsBinding.instance.lifecycleState == null ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tabVisible = PharmacistTabActivity.of(context) ?? true;
+    final route = ModalRoute.of(context);
+    if (route != null && route != _route) {
+      widget.observer?.unsubscribe(this);
+      _route = route;
+      _visible = route.isCurrent;
+      widget.observer?.subscribe(this, route);
+    }
+    _visibility();
+  }
+
+  @override
+  void didPush() {
+    _visible = true;
+    _visibility();
+  }
+
+  @override
+  void didPopNext() {
+    _visible = true;
+    _visibility();
+  }
+
+  @override
+  void didPushNext() {
+    _visible = false;
+    _visibility();
+  }
+
+  @override
+  void didPop() {
+    _visible = false;
+    _visibility();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    _visibility();
+  }
+
+  @override
+  void dispose() {
+    widget.observer?.unsubscribe(this);
+    WidgetsBinding.instance.removeObserver(this);
+    _requests.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => PScreen(
-        bottom: const PharmTabBar(active: 'p17'),
-        top: const PharmTopBar(kicker: 'Hàng đợi · UC 66', title: 'Hàng đợi'),
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const ActiveConsultations(emptyText: 'Chưa có ca đang tư vấn.'),
-            NavRow('Yêu cầu tư vấn nhắn tin', onTap: () => go(context, 'p15')),
-            const SectionHead('Hàng đợi gọi', top: 18),
-            // ponytail: chưa có tính năng gọi nên chưa có hàng đợi gọi thật — dựng khi làm DFOI-56.
-            const Panel.neutral('Chưa có cuộc gọi chờ. Hàng đợi gọi thoại/video sẽ có khi tính năng gọi hoàn tất.'),
-          ],
+    bottom: const PharmTabBar(active: 'p17'),
+        onRefresh: _refreshPage,
+    top: const PharmTopBar(kicker: 'Hàng đợi · UC 66', title: 'Hàng đợi'),
+    body: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ActiveConsultations(key: _activeKey, emptyText: 'Chưa có ca đang tư vấn.'),
+        AnimatedBuilder(
+          animation: _requests,
+          builder: (context, _) {
+            final count = _requests.loading
+                ? '…'
+                : _requests.accountValid &&
+                      _requests.authorized &&
+                      _requests.error == null
+                ? '${_requests.items.length}'
+                : '—';
+            return NavRow(
+              'Yêu cầu tư vấn nhắn tin ($count)',
+              onTap: () => go(context, 'p15'),
+            );
+          },
         ),
-      );
+        const SectionHead('Hàng đợi gọi', top: 18),
+        // ponytail: chưa có tính năng gọi nên chưa có hàng đợi gọi thật — dựng khi làm DFOI-56.
+        const Panel.neutral(
+          'Chưa có cuộc gọi chờ. Hàng đợi gọi thoại/video sẽ có khi tính năng gọi hoàn tất.',
+        ),
+      ],
+    ),
+  );
 }
 
 /// 18 · Đang kết nối bệnh nhân — the session opening (UC 70).

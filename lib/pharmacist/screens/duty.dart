@@ -1,6 +1,7 @@
 // Group C — Duty console (UC 55 On/Off Duty, UC 79 analytics).
 // BR-59: a single manual toggle, green on duty and red off duty.
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'dart:async';
+import 'package:flutter/foundation.dart' show kDebugMode, listEquals;
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../data/backend.dart';
@@ -11,7 +12,11 @@ import '../design.dart';
 import '../../features/consultation/booking_api.dart';
 import '../../features/consultation/consultation_api.dart';
 import '../../features/consultation/consultation_runtime.dart';
-import 'consult_room.dart' show ActiveConsultations;
+import '../../features/consultation/consultation_queue_controller.dart';
+import '../../features/consultation/consultation_repository.dart';
+import '../../features/consultation/consultation_routing.dart';
+import 'consult_room.dart' show ActiveConsultations, ActiveConsultationsState;
+import '../tab_shell.dart';
 
 /// 11 · Trang chủ — duty console. Tab **Ca trực**. Một màn, hai trạng thái
 /// theo `pharmacist_profiles.on_duty` (BR-59): xanh Trong ca, đỏ Ngoài ca.
@@ -24,6 +29,8 @@ class P11DutyConsole extends StatefulWidget {
   final Future<DutyNumbers> Function()? loadNumbers;
   /// (số yêu cầu ở trang đầu, còn trang sau không).
   final Future<(int, bool)> Function()? loadPending;
+  final ConsultationQueueRepository? pendingRepository;
+  final Stream<ConsultationPush>? pendingPushes;
   final Future<List<ConsultSession>> Function()? loadCompleted;
   final Future<int> Function()? loadRequestedBookings;
   final Future<List<Period>> Function()? loadPeriods;
@@ -33,6 +40,8 @@ class P11DutyConsole extends StatefulWidget {
     this.save,
     this.loadNumbers,
     this.loadPending,
+    this.pendingRepository,
+    this.pendingPushes,
     this.loadCompleted,
     this.loadRequestedBookings,
     this.loadPeriods,
@@ -41,7 +50,17 @@ class P11DutyConsole extends StatefulWidget {
   State<P11DutyConsole> createState() => _P11DutyConsoleState();
 }
 
-class _P11DutyConsoleState extends State<P11DutyConsole> {
+class _P11DutyConsoleState extends State<P11DutyConsole>
+    with WidgetsBindingObserver, PharmacistTabRefresh<P11DutyConsole> {
+  @override
+  Future<void> refreshTab() async {
+    if (_saving) return;
+    await Future.wait([
+      _fetch(), _fetchNumbers(), _fetchExtras(),
+      if (_requests != null) _requests.reconcile(),
+      if (_activeKey.currentState != null) _activeKey.currentState!.refresh(),
+    ]);
+  }
   late final _load = widget.load ?? PharmacistRepo.profile;
   late final _save = widget.save ?? PharmacistRepo.setDuty;
   late final _loadNumbers = widget.loadNumbers ?? EarningsRepo.duty;
@@ -50,6 +69,52 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
   late final _loadBookings = widget.loadRequestedBookings ?? _defaultBookings;
   late final _loadPeriods = widget.loadPeriods ?? PharmacistRepo.periods;
   PharmProfile? _profile;
+  final _activeKey = GlobalKey<ActiveConsultationsState>();
+  late final _requests = widget.loadPending != null
+      ? null
+      : ConsultationQueueController(
+          widget.pendingRepository ?? consultationRepository,
+          pushes: widget.pendingPushes ?? consultationRouter.events,
+          reconnections: consultationReconnections,
+          accounts: consultationRouter.accounts,
+        );
+  bool _foreground = true, _tabVisible = true, _routeVisible = true;
+
+  void _pendingChanged() {
+    final requests = _requests!;
+    final next = requests.accountValid && requests.authorized && requests.error == null
+        ? (requests.items.length, false)
+        : null;
+    if (mounted && _pending != next) setState(() => _pending = next);
+  }
+
+  void _pendingVisibility() =>
+      _requests?.setVisible(_foreground && _tabVisible && _routeVisible);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tabVisible = PharmacistTabActivity.of(context) ?? true;
+    _routeVisible = ModalRoute.isCurrentOf(context) ?? true;
+    _pendingVisibility();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    _pendingVisibility();
+  }
+
+  @override
+  void dispose() {
+    _requests?.removeListener(_pendingChanged);
+    _requests?.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+  int _profileRead = 0;
+  final _extraKeys = <String, Object>{};
+  Object? _numbersKey;
 
   /// Số yêu cầu chờ nhận ('+' khi còn trang sau), phiên đã xong hôm nay, lịch hẹn
   /// chờ duyệt, khung giờ hôm nay. null = đang tải hoặc hỏng: hiện "—" / ẩn.
@@ -75,21 +140,33 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
       (await bookingRepository.list(status: BookingStatus.requested)).items.length);
 
   /// Mỗi khối tải riêng: hỏng khối nào chỉ mất khối đó, không chặn nút trực.
-  void _fetchExtras() {
-    void run<V>(Future<V> Function() f, void Function(V v) set) async {
+  Future<void> _fetchExtras() async {
+    Future<void> run<V>(String name, Future<V> Function() f,
+        Object Function(V) signature, void Function(V v) set) async {
       try {
         final v = await f();
-        if (mounted) setState(() => set(v));
+        if (!mounted) return;
+        final key = signature(v), previous = _extraKeys[name];
+        if (previous == key ||
+            (previous is List && key is List && listEquals(previous, key))) {
+          return;
+        }
+        setState(() { _extraKeys[name] = key; set(v); });
       } catch (_) {}
     }
 
-    run(_loadPending, (v) => _pending = v);
-    run(_loadCompleted, (v) {
+    await Future.wait([
+    if (widget.loadPending != null)
+      run('pending', _loadPending, (v) => v, (v) => _pending = v),
+    run('completed', _loadCompleted,
+      (v) => v.where((x) => x.endedAt != null && vnDay(x.endedAt) == vnDay()).length, (v) {
       final today = vnDay();
       _completed = v.where((x) => x.endedAt != null && vnDay(x.endedAt) == today).length;
-    });
-    run(_loadBookings, (v) => _bookings = v);
-    run(_loadPeriods, (v) => _periods = v);
+    }),
+    run('bookings', _loadBookings, (v) => v, (v) => _bookings = v),
+    run('periods', _loadPeriods,
+      (v) => [for (final p in v) (p.id, p.weekday, p.startsAt, p.endsAt)], (v) => _periods = v),
+    ]);
   }
 
   String _pendingText() {
@@ -116,6 +193,10 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
   @override
   void initState() {
     super.initState();
+    _foreground = WidgetsBinding.instance.lifecycleState == null ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    WidgetsBinding.instance.addObserver(this);
+    _requests?.addListener(_pendingChanged);
     _fetch();
     _fetchNumbers();
     _fetchExtras();
@@ -125,28 +206,43 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
   Future<void> _fetchNumbers() async {
     try {
       final n = await _loadNumbers();
-      if (mounted) setState(() => _numbers = n);
+      final p = n.openPayout;
+      final key = (n.rateVnd, n.payableEnds.join(','),
+          p == null ? null : (p.id, p.period, p.amountVnd, p.status, p.dueDate, p.paidAt));
+      if (mounted && key != _numbersKey) {
+        setState(() { _numbers = n; _numbersKey = key; });
+      }
     } catch (_) {
       // Giữ "—"; P29 là nơi báo lỗi thu nhập đầy đủ.
     }
   }
 
   Future<void> _fetch() async {
+    final read = ++_profileRead;
     try {
       final p = await _load();
-      if (!mounted) return;
+      if (!mounted || read != _profileRead || _saving) return;
+      if (_profile?.fullName == p.fullName &&
+          _profile?.suspended == p.suspended &&
+          _profile?.licenceNumber == p.licenceNumber &&
+          _profile?.ratingAvg == p.ratingAvg && _profile?.ratingCount == p.ratingCount &&
+          _profile?.slotMinutes == p.slotMinutes && _onDuty == p.onDuty) {
+        return;
+      }
       setState(() {
         _profile = p;
         _onDuty = p.onDuty;
+        _failed = false;
       });
     } on PharmError {
-      if (mounted) setState(() => _failed = true);
+      if (mounted && read == _profileRead) setState(() => _failed = true);
     }
   }
 
   /// Đổi màu ngay rồi mới lưu; lưu hỏng thì trả về như cũ và báo lỗi.
   Future<void> _setDuty(bool value) async {
     if (_saving || value == _onDuty) return;
+    _profileRead++;
     setState(() {
       _onDuty = value;
       _saving = true;
@@ -177,6 +273,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
     final p = _profile;
     if (p == null) {
       return PScreen(
+        onRefresh: refreshPage,
         bottom: const PharmTabBar(active: 'p11'),
         // Header đen giữ chỗ lúc tải: đổi tab sang đây không làm thanh trên nháy.
         top: const InkHeader(child: SizedBox(height: 120)),
@@ -295,6 +392,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
       );
 
   Widget _onDutyView(String name, VoidCallback? toggle) => PScreen(
+        onRefresh: refreshPage,
         bottom: const PharmTabBar(active: 'p11'),
         top: InkHeader(
           child: Padding(
@@ -364,18 +462,38 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
         ),
         body: gap(15, _rise([
           const _DrugSearchEntry(),
-          Btn.outline('Xem yêu cầu tư vấn nhắn tin · ${_pendingText()} đang chờ',
+          if ((_pending?.$1 ?? 0) > 0)
+          Semantics(
+            button: true,
+            child: GestureDetector(
               onTap: () async {
                 await go(context, 'p15');
                 if (mounted) _fetchExtras();
-              }),
+              },
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                decoration: BoxDecoration(
+                  border: Border.all(color: T.ink),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+                child: Text.rich(
+                  TextSpan(children: [
+                    const TextSpan(text: 'XEM YÊU CẦU TƯ VẤN NHẮN TIN · '),
+                    TextSpan(text: _pendingText(), style: const TextStyle(color: T.red)),
+                    const TextSpan(text: ' ĐANG CHỜ...'),
+                  ]),
+                  textAlign: TextAlign.center,
+                  style: serif(13, weight: FontWeight.w600, color: T.ink, spacing: 0.65),
+                ),
+              ),
+            ),
+          ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SectionHead('Phiên đang mở',
-                  trailing:
-                      LinkBtn('Xem hàng đợi', size: 12, onTap: () => goRoot(context, 'p17'))),
-              const ActiveConsultations(emptyText: 'Chưa có ca đang tư vấn.'),
+              const SectionHead('Phiên đang mở'),
+              ActiveConsultations(key: _activeKey, emptyText: 'Chưa có ca đang tư vấn.'),
               Text('Đã kết thúc hôm nay: ${_completed ?? '—'} phiên tư vấn',
                   style: serif(12.5, color: T.n700)),
             ],
@@ -408,6 +526,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole> {
 
   /// Ngoài ca (BR-59, đỏ) — từng là p12.
   Widget _offDutyView(PharmProfile p, String name, VoidCallback? toggle) => PScreen(
+        onRefresh: refreshPage,
         bottom: const PharmTabBar(active: 'p11'),
         top: InkHeader(
           rule: T.onInk22,

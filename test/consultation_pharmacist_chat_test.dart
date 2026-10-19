@@ -15,6 +15,7 @@ import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_workspace_navigation.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/consult_room.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/consultation_queue.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/design.dart' as pharm;
 
 import 'consultation_chat_test.dart' show ChatRepo, msg;
 import 'consultation_queue_test.dart' show FakeQueue;
@@ -233,6 +234,7 @@ void main() {
       expect(find.text('ĐANG TƯ VẤN'), findsOneWidget); // microLabel viết hoa
 
       await tester.enterText(find.byKey(const ValueKey('consultation-message-input')), 'Chị uống sau ăn nhé');
+      await _settle(tester);
       await tester.tap(find.byKey(const ValueKey('consultation-message-send')));
       await _settle(tester);
       expect(repo.sends.single.$1, f.session);
@@ -241,6 +243,65 @@ void main() {
       // Ô nhập đã trống sau khi máy chủ lưu.
       expect(tester.widget<TextField>(find.byKey(const ValueKey('consultation-message-input'))).controller!.text,
           isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('send is disabled for empty/whitespace and updates for typing, clearing and restored text', (tester) async {
+      await open(tester, _dest());
+      final input = find.byKey(const ValueKey('consultation-message-input'));
+      final send = find.byKey(const ValueKey('consultation-message-send'));
+      Color? background() =>
+          (tester.widget<Container>(find.descendant(of: send, matching: find.byType(Container))).decoration as BoxDecoration).color;
+      void disabled() {
+        expect(tester.widget<GestureDetector>(send).onTap, isNull);
+        expect(background(), pharm.T.n300);
+      }
+
+      disabled();
+      await tester.tap(send);
+      await _settle(tester);
+      expect(repo.sends, isEmpty);
+      await tester.enterText(input, '   \n ');
+      await _settle(tester);
+      disabled();
+      await tester.enterText(input, 'Reply');
+      await _settle(tester);
+      expect(tester.widget<GestureDetector>(send).onTap, isNotNull);
+      expect(background(), pharm.T.primary);
+      await tester.enterText(input, '');
+      await _settle(tester);
+      disabled();
+      // Restored drafts update presentation even without TextField.onChanged.
+      tester.widget<TextField>(input).controller!.text = 'Restored reply';
+      await _settle(tester);
+      expect(tester.widget<GestureDetector>(send).onTap, isNotNull);
+      await tester.tap(send);
+      await _settle(tester);
+      expect(repo.sends.single.$3, 'Restored reply');
+      disabled();
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('typed reply can still queue while the previous send is in flight', (tester) async {
+      await open(tester, _dest());
+      repo.heldSend = Completer<void>();
+      final input = find.byKey(const ValueKey('consultation-message-input'));
+      final send = find.byKey(const ValueKey('consultation-message-send'));
+      await tester.enterText(input, 'First reply');
+      await _settle(tester);
+      await tester.tap(send);
+      await _settle(tester);
+      expect(repo.sends.length, 1);
+      expect(tester.widget<GestureDetector>(send).onTap, isNull);
+      await tester.enterText(input, 'Second reply');
+      await _settle(tester);
+      expect(tester.widget<GestureDetector>(send).onTap, isNotNull);
+      await tester.tap(send);
+      await _settle(tester);
+      repo.heldSend!.complete();
+      await _settle(tester);
+      expect(repo.sends.map((s) => s.$3), ['First reply', 'Second reply']);
+      expect(tester.widget<GestureDetector>(send).onTap, isNull);
       await tester.pumpWidget(const SizedBox());
     });
 

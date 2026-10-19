@@ -11,6 +11,7 @@ import '../../screens/daily_tips/daily_tip_detail_screen.dart';
 import '../../screens/daily_tips/daily_tip_repository.dart';
 import '../../screens/daily_tips/daily_tip_service.dart';
 import '../design.dart';
+import '../customer_tab_activity.dart';
 
 // 14 · Trang chủ · Timeline (Today). App home. Tab: Hôm nay.
 class S14 extends StatefulWidget {
@@ -25,7 +26,11 @@ class S14 extends StatefulWidget {
   State<S14> createState() => _S14State();
 }
 
-class _S14State extends State<S14> with WidgetsBindingObserver {
+class _S14State extends State<S14> with WidgetsBindingObserver, CustomerTabRefresh<S14> {
+  @override
+  Future<void> refreshTab() => Future.wait([
+    _loadDoses(), _dailyTipController.load(quiet: true),
+  ]);
   late final DailyTipController _dailyTipController;
   late final bool _ownsDailyTipController;
   List<TodayDose>? _doses;
@@ -73,7 +78,7 @@ class _S14State extends State<S14> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+    if (state == AppLifecycleState.resumed && tabVisible) {
       _dailyTipController.onAppResumed();
       // Chuông S25 ghi liều khi app ở nền; quay lại thì timeline phải theo kịp.
       _loadDoses();
@@ -254,6 +259,7 @@ class _S14State extends State<S14> with WidgetsBindingObserver {
     final doses = _doses;
     return Screen(
       tab: 's14',
+      onRefresh: refreshPage,
       masthead: Masthead(
         kicker: 'HÔM NAY · ${_weekdays[now.weekday - 1]} '
             '${now.day.toString().padLeft(2, '0')}.${now.month.toString().padLeft(2, '0')}',

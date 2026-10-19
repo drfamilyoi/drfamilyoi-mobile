@@ -12,15 +12,19 @@ import '../../features/rx/drug_suggest.dart';
 import '../../features/rx/medication_tasks.dart';
 import '../../screens/drug_dictionary/drug_dictionary_repository.dart';
 import '../design.dart';
+import '../customer_tab_activity.dart';
 
 // 18 · Đơn thuốc của tôi (Prescriptions). Tab: Thuốc.
 class S18 extends StatefulWidget {
-  const S18({super.key});
+  final Future<List<Map<String, dynamic>>> Function()? load;
+  const S18({super.key, this.load});
   @override
   State<S18> createState() => _S18State();
 }
 
-class _S18State extends State<S18> {
+class _S18State extends State<S18> with CustomerTabRefresh<S18> {
+  @override
+  Future<void> refreshTab() => _load();
   List<Map<String, dynamic>> _meds = [];
   bool _loading = true;
 
@@ -38,7 +42,7 @@ class _S18State extends State<S18> {
 
   Future<void> _load() async {
     try {
-      final data = await MedicationTasks.fetchMedications();
+      final data = await (widget.load ?? MedicationTasks.fetchMedications)();
       if (mounted) setState(() { _meds = data; _loading = false; });
     } catch (_) {
       if (mounted) setState(() => _loading = false);
@@ -96,6 +100,7 @@ class _S18State extends State<S18> {
   Widget build(BuildContext context) {
     return Screen(
       tab: 's18',
+      onRefresh: refreshPage,
       masthead: Masthead(kicker: 'THUỐC · UC-32', title: 'Đơn thuốc của tôi', trailing: '${_meds.length} đơn'),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

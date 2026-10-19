@@ -13,19 +13,31 @@ class PersonalProfileController extends ChangeNotifier {
   bool loading = false;
   bool saving = false;
   bool uploading = false;
+  int _loadGeneration = 0;
+  void clear() {
+    _loadGeneration++;
+    snapshot = null;
+    error = null;
+    loading = false;
+    notifyListeners();
+  }
 
-  Future<void> load() async {
+  Future<void> load({bool quiet = false}) async {
+    final generation = ++_loadGeneration;
     loading = true;
     error = null;
-    snapshot = null;
+    if (!quiet) snapshot = null;
     notifyListeners();
     try {
-      snapshot = await repository.load();
+      final result = await repository.load();
+      if (generation == _loadGeneration) snapshot = result;
     } catch (e) {
-      error = authErrorText(e);
+      if (generation == _loadGeneration) error = authErrorText(e);
     } finally {
-      loading = false;
-      notifyListeners();
+      if (generation == _loadGeneration) {
+        loading = false;
+        notifyListeners();
+      }
     }
   }
 

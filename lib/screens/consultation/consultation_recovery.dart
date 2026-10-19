@@ -108,6 +108,8 @@ class _SelectionState extends State<ConsultationRecoverySelection>
       _authorized = false;
   ModalRoute<dynamic>? _route;
   String? _error;
+  bool _loading = true, _loadInFlight = false;
+  Completer<void>? _loadDone;
   @override
   void initState() {
     super.initState();
@@ -134,16 +136,28 @@ class _SelectionState extends State<ConsultationRecoverySelection>
   }
 
   Future<void> _load() async {
-    final allowed = await authorizeConsultationRecovery(
-      context,
-      widget.owner,
-      widget.eligibility,
-    );
-    if (!mounted || !widget.owner.valid) return;
-    setState(() {
-      _authorized = allowed;
-    });
-    if (allowed) await controller.reconcile();
+    if (_loadInFlight) return _loadDone!.future;
+    if (!widget.owner.valid) return;
+    _loadInFlight = true;
+    final done = _loadDone = Completer<void>();
+    setState(() => _loading = true);
+    try {
+      final allowed = await authorizeConsultationRecovery(
+        context,
+        widget.owner,
+        widget.eligibility,
+      );
+      if (!mounted || !widget.owner.valid) return;
+      setState(() {
+        _authorized = allowed;
+      });
+      if (allowed) await controller.reconcile();
+    } finally {
+      _loadInFlight = false;
+      _loadDone = null;
+      done.complete();
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   @override
@@ -193,7 +207,12 @@ class _SelectionState extends State<ConsultationRecoverySelection>
   }
 
   Future<void> _choose(String id) async {
-    if (_opening || !widget.owner.valid || controller.uncertainCreate) return;
+    if (_loading ||
+        _opening ||
+        !widget.owner.valid ||
+        controller.uncertainCreate) {
+      return;
+    }
     _opening = true;
     try {
       // Reconcile duty before opening the prefilled sheet. Selection alone is read-only.
@@ -212,8 +231,8 @@ class _SelectionState extends State<ConsultationRecoverySelection>
         context,
         controller: controller,
         pharmacist: candidates.single,
-        authorize: () => authorizeConsultationRecovery(
-          context,
+        authorize: (sheetContext) => authorizeConsultationRecovery(
+          sheetContext,
           widget.owner,
           widget.eligibility,
         ),
@@ -272,10 +291,25 @@ class _SelectionState extends State<ConsultationRecoverySelection>
 
   @override
   Widget build(BuildContext context) => Screen(
-    masthead: const Masthead(
+    onRefresh: _load,
+    masthead: Masthead(
       kicker: 'TƯ VẤN NHẮN TIN',
       title: 'Chọn dược sĩ khác',
       back: true,
+      fitTitle: true,
+      actions: [
+        TextButton(
+          onPressed: _loading || !widget.owner.valid ? null : _load,
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.only(left: 8),
+            minimumSize: const Size(0, 48),
+          ),
+          child: Text(
+            'Tải lại danh sách',
+            style: serif(13, color: _loading ? T.n500 : T.green),
+          ),
+        ),
+      ],
     ),
     body: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -291,69 +325,141 @@ class _SelectionState extends State<ConsultationRecoverySelection>
             style: serif(16),
           )
         else ...[
-          if (!_authorized)
-            TextButton(
-              onPressed: _load,
-              child: const Text('Thử lại quyền tư vấn'),
+          AnimatedSwitcher(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 280),
+            switchInCurve: Curves.easeOut,
+            switchOutCurve: Curves.easeIn,
+            layoutBuilder: (current, previous) => Stack(
+              alignment: Alignment.topLeft,
+              children: [...previous, ?current],
             ),
-          if (controller.loading)
-            const Center(child: CircularProgressIndicator()),
-          if (_error != null) Text(_error!, style: serif(15, color: T.red)),
-          if (controller.error != null)
-            Text(controller.error!.message, style: serif(15, color: T.red)),
-          if (controller.directoryError != null)
-            Text(
-              'Chưa tải được danh sách dược sĩ.',
-              style: serif(15, color: T.red),
-            ),
-          TextButton(onPressed: _load, child: const Text('Tải lại danh sách')),
-          if (controller.uncertainCreate) ...[
-            Text(
-              'Yêu cầu trước có thể đã được gửi. Hãy kiểm tra các yêu cầu bên dưới trước khi tiếp tục.',
-              style: serif(16),
-            ),
-            for (final s in controller.requests.where(
-              (s) => s.patientId == currentAccountId,
-            ))
-              TextButton(
-                onPressed: () => _existing(s),
-                child: Text('Xem yêu cầu: ${s.topic}'),
-              ),
-          ],
-          if (_authorized &&
-              !controller.loading &&
-              controller.directoryError == null) ...[
-            if (!controller.pharmacists.any(
-              (p) => p.onDuty && p.id != widget.source.pharmacistId,
-            ))
-              Text(
-                'Chưa có dược sĩ khác đang trực. Bạn có thể quay lại để đặt lịch.',
-                style: serif(16),
-              ),
-            for (final p in controller.pharmacists.where(
-              (p) => p.id != widget.source.pharmacistId,
-            )) ...[
-              const Divider(height: 28, color: T.n300),
-              Text(p.name, style: serif(19, weight: FontWeight.w600)),
-              Text(
-                p.onDuty ? 'Đang trực' : 'Ngoài ca',
-                style: serif(14, color: T.n700),
-              ),
-              if (p.onDuty) ...[
-                const SizedBox(height: 10),
-                PrimaryButton(
-                  'Chọn ${p.name}',
-                  key: ValueKey('recover-${p.id}'),
-                  color: controller.uncertainCreate ? T.n400 : T.green,
-                  onTap: controller.uncertainCreate
-                      ? null
-                      : () => _choose(p.id),
-                ),
-              ],
-            ],
-          ],
+            child: _loading
+                ? _listSkeleton()
+                : Column(
+                    key: const ValueKey('recovery-list-content'),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!_authorized)
+                        TextButton(
+                          onPressed: _load,
+                          child: const Text('Thử lại quyền tư vấn'),
+                        ),
+                      if (_error != null)
+                        Text(_error!, style: serif(15, color: T.red)),
+                      if (controller.error != null)
+                        Text(
+                          controller.error!.message,
+                          style: serif(15, color: T.red),
+                        ),
+                      if (controller.directoryError != null)
+                        Text(
+                          'Chưa tải được danh sách dược sĩ.',
+                          style: serif(15, color: T.red),
+                        ),
+                      if (controller.uncertainCreate) ...[
+                        Text(
+                          'Yêu cầu trước có thể đã được gửi. Hãy kiểm tra các yêu cầu bên dưới trước khi tiếp tục.',
+                          style: serif(16),
+                        ),
+                        for (final s in controller.requests.where(
+                          (s) => s.patientId == currentAccountId,
+                        ))
+                          TextButton(
+                            onPressed: () => _existing(s),
+                            child: Text('Xem yêu cầu: ${s.topic}'),
+                          ),
+                      ],
+                      if (_authorized &&
+                          !controller.loading &&
+                          controller.directoryError == null) ...[
+                        if (!controller.pharmacists.any(
+                          (p) => p.onDuty && p.id != widget.source.pharmacistId,
+                        ))
+                          Text(
+                            'Chưa có dược sĩ khác đang trực. Bạn có thể quay lại để đặt lịch.',
+                            style: serif(16),
+                          ),
+                        for (final p in controller.pharmacists.where(
+                          (p) => p.id != widget.source.pharmacistId,
+                        )) ...[
+                          const Divider(height: 28, color: T.n300),
+                          Text(
+                            p.name,
+                            style: serif(19, weight: FontWeight.w600),
+                          ),
+                          Text(
+                            p.onDuty ? 'Đang trực' : 'Ngoài ca',
+                            style: serif(14, color: T.n700),
+                          ),
+                          if (p.onDuty) ...[
+                            const SizedBox(height: 10),
+                            PrimaryButton(
+                              'Chọn ${p.name}',
+                              key: ValueKey('recover-${p.id}'),
+                              color: controller.uncertainCreate
+                                  ? T.n400
+                                  : T.green,
+                              onTap: controller.uncertainCreate
+                                  ? null
+                                  : () => _choose(p.id),
+                            ),
+                          ],
+                        ],
+                      ],
+                    ],
+                  ),
+          ),
         ],
       ],
+    ),
+  );
+
+  Widget _listSkeleton() => Semantics(
+    label: 'Đang tải danh sách dược sĩ',
+    child: ExcludeSemantics(
+      child: IgnorePointer(
+        child: Column(
+          key: const ValueKey('recovery-list-loading'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 12),
+            const Center(
+              child: SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
+            const SizedBox(height: 12),
+            for (var i = 0; i < 3; i++) ...[
+              const Divider(height: 28, color: T.n300),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: _placeholder(width: 220, height: 23),
+              ),
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: _placeholder(width: 85, height: 18),
+              ),
+              const SizedBox(height: 10),
+              _placeholder(height: 52),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _placeholder({double? width, required double height}) => Container(
+    width: width,
+    height: height,
+    decoration: BoxDecoration(
+      color: T.n200,
+      border: Border.all(color: T.n300),
+      borderRadius: BorderRadius.circular(2),
     ),
   );
 }

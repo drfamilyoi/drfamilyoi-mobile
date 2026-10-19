@@ -7,9 +7,12 @@ import '../../features/consultation/consultation_controller.dart';
 import '../../features/consultation/consultation_eligibility.dart';
 import '../../features/consultation/consultation_models.dart';
 import '../../features/consultation/consultation_repository.dart';
+import '../../features/consultation/consultation_request_cooldown.dart';
 import '../../features/consultation/consultation_routing.dart';
 import '../../features/consultation/consultation_runtime.dart';
 import '../../prototype/design.dart';
+import '../../prototype/customer_tab_activity.dart';
+import '../../widgets/page_refresh_gesture.dart';
 import 'booking_views.dart' show BookingPharmacist;
 import 'consultation_recovery.dart';
 import 'consultation_views.dart'
@@ -36,14 +39,23 @@ Future<ConsultationDetail?> showConsultationRequestSheet(
   BuildContext context, {
   required ConsultationController controller,
   required ConsultationPharmacist pharmacist,
-  required Future<bool> Function() authorize,
+  required Future<bool> Function(BuildContext) authorize,
   ConsultationRequestDraft draft = const ConsultationRequestDraft(),
   ValueChanged<ConsultationRequestDraft>? onDraftChanged,
 }) async {
   if (controller.submitting || controller.uncertainCreate) return null;
-  if (!await authorize() || !context.mounted) return null;
-  controller.select(pharmacist.id);
-  if (!controller.canSubmit || controller.selectedId != pharmacist.id) {
+  final seconds = consultationRequestCooldown.remaining(
+    controller.repository.accountId,
+    pharmacist.id,
+  );
+  if (seconds > 0) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '${consultationRequestCooldown.notice(controller.repository.accountId, pharmacist.id)} Vui lòng chờ $seconds giây trước khi gửi lại.',
+        ),
+      ),
+    );
     return null;
   }
   return showModalBottomSheet<ConsultationDetail>(
@@ -58,6 +70,7 @@ Future<ConsultationDetail?> showConsultationRequestSheet(
       pharmacist: pharmacist,
       draft: draft,
       onDraftChanged: onDraftChanged,
+      authorize: authorize,
     ),
   );
 }
@@ -87,8 +100,11 @@ class S31ConsultationDirectory extends StatefulWidget {
 class _HubState extends State<S31ConsultationDirectory>
     with
         WidgetsBindingObserver,
-        ConsultationAccountScope<S31ConsultationDirectory>
+        ConsultationAccountScope<S31ConsultationDirectory>,
+        CustomerTabRefresh<S31ConsultationDirectory>
     implements RouteAware {
+  @override
+  Future<void> refreshTab() => _refresh();
   ConsultationRepository get repository =>
       widget.repository ?? consultationRepository;
   @override
@@ -98,7 +114,7 @@ class _HubState extends State<S31ConsultationDirectory>
   ConsultationCoverage? _coverage;
   BookingList? _bookings;
   String? _bookingError, _openError;
-  bool _readingCoverage = false, _readingBookings = false, _opening = false;
+  bool _readingBookings = false, _opening = false;
   bool _foreground = true, _routeVisible = true, _visible = false;
   bool _onDuty = true;
   String? _specialty;
@@ -142,7 +158,6 @@ class _HubState extends State<S31ConsultationDirectory>
     _bookings = null;
     _bookingError = null;
     _openError = null;
-    _readingCoverage = false;
     _readingBookings = false;
     _drafts.clear();
     _zeroRefreshed.clear();
@@ -242,10 +257,6 @@ class _HubState extends State<S31ConsultationDirectory>
 
   Future<void> _readCoverage() async {
     final ticket = accountTicket, read = ++_coverageRead;
-    setState(() {
-      _readingCoverage = true;
-      _coverage = null;
-    });
     ConsultationCoverage result;
     try {
       result = await (widget.eligibility ?? consultationEligibilityReader)
@@ -256,7 +267,6 @@ class _HubState extends State<S31ConsultationDirectory>
     if (!ownsTicket(ticket) || read != _coverageRead) return;
     setState(() {
       _coverage = result;
-      _readingCoverage = false;
     });
   }
 
@@ -291,21 +301,22 @@ class _HubState extends State<S31ConsultationDirectory>
 
   Future<void> _refresh() async {
     syncAccount();
-    await Future.wait([controller.refresh(), _readCoverage(), _readBookings()]);
+    await Future.wait([controller.reconcile(), _readCoverage(), _readBookings()]);
   }
 
-  Future<bool> _authorize() async {
+  Future<bool> _authorize([BuildContext? source]) async {
+    final target = source ?? context;
     final ticket = accountTicket;
     await _readCoverage();
-    if (!ownsTicket(ticket) || !mounted) return false;
+    if (!ownsTicket(ticket) || !target.mounted) return false;
     if (_coverage?.state == CoverageState.uncovered) {
-      await Navigator.of(context).pushNamed('s39');
+      await Navigator.of(target).pushNamed('s39');
       if (mounted) await _readCoverage();
       return false;
     }
     if (_coverage?.state != CoverageState.covered) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(target).showSnackBar(
           const SnackBar(
             content: Text('Chưa kiểm tra được quyền tư vấn. Vui lòng thử lại.'),
           ),
@@ -332,6 +343,7 @@ class _HubState extends State<S31ConsultationDirectory>
         },
       );
       if (ownsTicket(ticket) && result != null) {
+        _drafts.remove(p.id);
         await _waiting(result.session.id);
       }
     } finally {
@@ -503,17 +515,38 @@ class _HubState extends State<S31ConsultationDirectory>
                 ? priority
                 : b.createdAt.compareTo(a.createdAt);
           });
-    return Scaffold(
+    return PageRefreshGesture(builder: (refreshKey, scrollController) => Scaffold(
       backgroundColor: T.ground,
       body: SafeArea(
         bottom: false,
         child: Column(
           children: [
-            const Masthead(kicker: 'DƯỢC SĨ', title: 'Gặp dược sĩ'),
+            Masthead(
+              kicker: 'DƯỢC SĨ',
+              title: 'Gặp dược sĩ',
+              actions: [
+                SizedBox(
+                  width: 140,
+                  child: TextButton(
+                    style: TextButton.styleFrom(
+                      alignment: Alignment.centerRight,
+                    ),
+                    onPressed: () => Navigator.of(context).pushNamed('s51'),
+                    child: const Text(
+                      'Tất cả lịch tư vấn',
+                      textAlign: TextAlign.right,
+                    ),
+                  ),
+                ),
+              ],
+            ),
             Expanded(
               child: RefreshIndicator(
-                onRefresh: _refresh,
+                key: refreshKey,
+                onRefresh: refreshPage,
+                triggerMode: RefreshIndicatorTriggerMode.anywhere,
                 child: ListView(
+                  controller: scrollController,
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
                   children: [
@@ -579,10 +612,6 @@ class _HubState extends State<S31ConsultationDirectory>
                         'Chưa có lịch hẹn đã xác nhận trong 7 ngày tới.',
                         style: serif(14),
                       ),
-                    TextButton(
-                      onPressed: () => Navigator.of(context).pushNamed('s51'),
-                      child: const Text('Tất cả lịch tư vấn'),
-                    ),
                     const InkRule(),
                     const SectionLabel('DƯỢC SĨ'),
                     if (controller.directoryError != null)
@@ -682,7 +711,7 @@ class _HubState extends State<S31ConsultationDirectory>
           ],
         ),
       ),
-    );
+    ));
   }
 
   Widget _pharmacistActions(BuildContext context, ConsultationPharmacist p) {
@@ -693,23 +722,42 @@ class _HubState extends State<S31ConsultationDirectory>
       secondary: true,
     );
     if (!p.onDuty) return book;
+    final seconds = consultationRequestCooldown.remaining(
+      currentAccountId,
+      p.id,
+    );
     final message = _action(
-      'Nhắn ngay',
+      seconds > 0 ? 'Chờ ${seconds}s' : 'Nhắn ngay',
       controller.submitting || controller.uncertainCreate
           ? null
           : () => _newRequest(p),
       key: ValueKey('message-${p.id}'),
     );
+    final Widget actions;
     if (MediaQuery.textScalerOf(context).scale(14) <= 16) {
-      return Row(
+      actions = Row(
         children: [
           Expanded(child: message),
           const SizedBox(width: 8),
           Expanded(child: book),
         ],
       );
+    } else {
+      actions = Column(children: [message, const SizedBox(height: 8), book]);
     }
-    return Column(children: [message, const SizedBox(height: 8), book]);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        actions,
+        if (seconds > 0) ...[
+          const SizedBox(height: 8),
+          Text(
+            '${consultationRequestCooldown.notice(currentAccountId, p.id)} Bạn có thể gửi lại trong chốc lát.',
+            style: serif(13, color: T.n700),
+          ),
+        ],
+      ],
+    );
   }
 
   String _remaining(ConsultationSession s) {
@@ -727,7 +775,7 @@ class _HubState extends State<S31ConsultationDirectory>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (_readingCoverage || _coverage == null)
+          if (_coverage == null)
             Text('Đang kiểm tra quyền tư vấn…', style: serif(14))
           else if (_coverage!.state == CoverageState.covered)
             Text(
@@ -823,11 +871,13 @@ Widget _action(
 );
 
 class _RequestSheet extends StatefulWidget {
+  final Future<bool> Function(BuildContext) authorize;
   final ConsultationController controller;
   final ConsultationPharmacist pharmacist;
   final ConsultationRequestDraft draft;
   final ValueChanged<ConsultationRequestDraft>? onDraftChanged;
   const _RequestSheet({
+    required this.authorize,
     required this.controller,
     required this.pharmacist,
     required this.draft,
@@ -853,11 +903,51 @@ class _RequestSheetState extends State<_RequestSheet>
   late final _topic = TextEditingController(text: widget.draft.topic);
   late final _note = TextEditingController(text: widget.draft.note);
   String? _topicError, _noteError;
+  bool _preparing = true;
+  String? _prepareError;
   @override
   void initState() {
     super.initState();
     _topic.addListener(_edit);
     _note.addListener(_edit);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _prepare());
+  }
+
+  Future<void> _prepare() async {
+    if (!mounted) return;
+    final ticket = accountTicket;
+    final c = widget.controller;
+    setState(() {
+      _preparing = true;
+      _prepareError = null;
+    });
+    try {
+      if (!await widget.authorize(context)) {
+        if (mounted && ownsTicket(ticket)) Navigator.of(context).pop();
+        return;
+      }
+      if (!ownsTicket(ticket)) return;
+      await c.reconcile();
+      if (!ownsTicket(ticket)) return;
+      if (c.directoryError != null) {
+        throw c.directoryError!;
+      }
+      c.select(widget.pharmacist.id);
+      if (!c.canSubmit || c.selectedId != widget.pharmacist.id) {
+        setState(() {
+          _prepareError =
+              'Dược sĩ hiện không khả dụng. Vui lòng thử lại hoặc chọn dược sĩ khác.';
+        });
+      }
+    } catch (_) {
+      if (ownsTicket(ticket)) {
+        setState(() {
+          _prepareError = 'Chưa tải được thông tin. Vui lòng thử lại.';
+        });
+      }
+    } finally {
+      if (ownsTicket(ticket)) setState(() => _preparing = false);
+    }
   }
 
   void _edit() {
@@ -890,7 +980,13 @@ class _RequestSheetState extends State<_RequestSheet>
   Future<void> _submit() async {
     syncAccount();
     final c = widget.controller;
-    if (!c.canSubmit || c.submitting || c.uncertainCreate) return;
+    if (_preparing ||
+        _prepareError != null ||
+        !c.canSubmit ||
+        c.submitting ||
+        c.uncertainCreate) {
+      return;
+    }
     setState(() {
       _topicError =
           _topic.text.trim().isEmpty || _topic.text.trim().runes.length > 200
@@ -930,101 +1026,140 @@ class _RequestSheetState extends State<_RequestSheet>
                 children: [
                   Center(child: Container(width: 36, height: 4, color: T.n400)),
                   const SizedBox(height: 18),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
+                  SectionLabel(
+                    'NHẮN TIN TƯ VẤN',
+                    trailing: TextButton(
                       onPressed: c.submitting
                           ? null
                           : () => Navigator.of(context).pop(),
                       child: const Text('Đóng'),
                     ),
                   ),
-                  const SectionLabel('NHẮN TIN TƯ VẤN'),
-                  _person(
-                    widget.pharmacist.name,
-                    c.error?.code == 4004 ? 'Ngoài ca' : 'Đang trực',
-                  ),
-                  const SectionLabel('CHỦ ĐỀ'),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final topic in [
-                        'Tương tác thuốc',
-                        'Liều dùng',
-                        'Tác dụng phụ',
-                        'Đơn thuốc',
-                        'Khác',
-                      ])
-                        Chip2(
-                          topic,
-                          selected: _topic.text == topic,
-                          onTap: c.submitting
-                              ? null
-                              : () => _topic.text = topic,
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  _field(
-                    'BẠN MUỐN HỎI GÌ?',
-                    _topic,
-                    'consultation-topic',
-                    200,
-                    _topicError,
-                    c.submitting,
-                  ),
-                  const SizedBox(height: 18),
-                  _field(
-                    'GHI CHÚ · KHÔNG BẮT BUỘC',
-                    _note,
-                    'consultation-note',
-                    2000,
-                    _noteError,
-                    c.submitting,
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      PhosphorIcon(
-                        PhosphorIconsDuotone.shieldCheck,
-                        size: 22,
-                        color: T.green,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Trong phiên tư vấn, dược sĩ được xem hồ sơ sức khỏe và thuốc mà bạn đã cấp quyền truy cập. Mỗi lần xem đều được ghi lại.',
-                          style: serif(14, color: T.n700),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (c.error != null)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Text(
-                        c.error!.message,
-                        style: serif(14, color: T.red),
-                      ),
+                  AnimatedSwitcher(
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 280),
+                    switchInCurve: Curves.easeOut,
+                    switchOutCurve: Curves.easeIn,
+                    layoutBuilder: (current, previous) => Stack(
+                      alignment: Alignment.topLeft,
+                      children: [...previous, ?current],
                     ),
-                  if (c.error?.code == 4002)
-                    TextButton(
-                      onPressed: c.submitting
-                          ? null
-                          : () => Navigator.of(context).pushNamed('s39'),
-                      child: const Text('Xem các gói'),
-                    ),
-                  const SizedBox(height: 20),
-                  _action(
-                    c.submitting ? 'Đang gửi…' : 'Gửi yêu cầu',
-                    c.canSubmit ? _submit : null,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Dược sĩ có 15 phút để nhận. Bạn sẽ nhận thông báo.',
-                    style: serif(13, color: T.n700),
+                    child: _preparing
+                        ? _requestSkeleton()
+                        : _prepareError != null
+                        ? Column(
+                            key: const ValueKey('request-sheet-error'),
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _prepareError!,
+                                style: serif(14, color: T.red),
+                              ),
+                              TextButton(
+                                onPressed: _prepare,
+                                child: const Text('Thử lại'),
+                              ),
+                            ],
+                          )
+                        : Column(
+                            key: const ValueKey('request-sheet-form'),
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _person(
+                                widget.pharmacist.name,
+                                c.error?.code == 4004
+                                    ? 'Ngoài ca'
+                                    : 'Đang trực',
+                              ),
+                              const SectionLabel('CHỦ ĐỀ'),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  for (final topic in [
+                                    'Tương tác thuốc',
+                                    'Liều dùng',
+                                    'Tác dụng phụ',
+                                    'Đơn thuốc',
+                                    'Khác',
+                                  ])
+                                    Chip2(
+                                      topic,
+                                      selected: _topic.text == topic,
+                                      onTap: c.submitting
+                                          ? null
+                                          : () => _topic.text = topic,
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 18),
+                              _field(
+                                'BẠN MUỐN HỎI GÌ?',
+                                _topic,
+                                'consultation-topic',
+                                200,
+                                _topicError,
+                                c.submitting,
+                              ),
+                              const SizedBox(height: 18),
+                              _field(
+                                'GHI CHÚ · KHÔNG BẮT BUỘC',
+                                _note,
+                                'consultation-note',
+                                2000,
+                                _noteError,
+                                c.submitting,
+                              ),
+                              const SizedBox(height: 16),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  PhosphorIcon(
+                                    PhosphorIconsDuotone.shieldCheck,
+                                    size: 22,
+                                    color: T.green,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'Trong phiên tư vấn, dược sĩ được xem hồ sơ sức khỏe và thuốc mà bạn đã cấp quyền truy cập. Mỗi lần xem đều được ghi lại.',
+                                      style: serif(14, color: T.n700),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (c.error != null)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 12,
+                                  ),
+                                  child: Text(
+                                    c.error!.message,
+                                    style: serif(14, color: T.red),
+                                  ),
+                                ),
+                              if (c.error?.code == 4002)
+                                TextButton(
+                                  onPressed: c.submitting
+                                      ? null
+                                      : () => Navigator.of(
+                                          context,
+                                        ).pushNamed('s39'),
+                                  child: const Text('Xem các gói'),
+                                ),
+                              const SizedBox(height: 20),
+                              _action(
+                                c.submitting ? 'Đang gửi…' : 'Gửi yêu cầu',
+                                c.canSubmit ? _submit : null,
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                'Dược sĩ có 15 phút để nhận. Bạn sẽ nhận thông báo.',
+                                style: serif(13, color: T.n700),
+                              ),
+                            ],
+                          ),
                   ),
                 ],
               ),
@@ -1033,6 +1168,137 @@ class _RequestSheetState extends State<_RequestSheet>
         ),
       );
     },
+  );
+  Widget _requestSkeleton() => Semantics(
+    label: 'Đang tải biểu mẫu tư vấn',
+    child: ExcludeSemantics(
+      child: Column(
+        key: const ValueKey('request-sheet-loading'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Stack(
+                alignment: Alignment.center,
+                children: [
+                  _skeletonBox(
+                    const SizedBox(width: 44, height: 44),
+                    circle: true,
+                  ),
+                  const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _skeletonBox(
+                      Text(
+                        widget.pharmacist.name,
+                        style: serif(18, weight: FontWeight.w600),
+                      ),
+                    ),
+                    _skeletonBox(Text('Đang trực', style: serif(14))),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 22, bottom: 8),
+            child: _skeletonBox(microLabel('CHỦ ĐỀ', color: T.n700)),
+          ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final topic in [
+                'Tương tác thuốc',
+                'Liều dùng',
+                'Tác dụng phụ',
+                'Đơn thuốc',
+                'Khác',
+              ])
+                _skeletonBox(Chip2(topic)),
+            ],
+          ),
+          const SizedBox(height: 18),
+          _skeletonField('BẠN MUỐN HỎI GÌ?', 200),
+          const SizedBox(height: 18),
+          _skeletonField('GHI CHÚ · KHÔNG BẮT BUỘC', 2000),
+          const SizedBox(height: 16),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _skeletonBox(const SizedBox(width: 22, height: 22)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _skeletonBox(
+                  Text(
+                    'Trong phiên tư vấn, dược sĩ được xem hồ sơ sức khỏe và thuốc mà bạn đã cấp quyền truy cập. Mỗi lần xem đều được ghi lại.',
+                    style: serif(14, color: T.n700),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          _skeletonBox(_action('Gửi yêu cầu', null)),
+          const SizedBox(height: 12),
+          _skeletonBox(
+            Text(
+              'Dược sĩ có 15 phút để nhận. Bạn sẽ nhận thông báo.',
+              style: serif(13, color: T.n700),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _skeletonBox(Widget child, {bool circle = false}) => IgnorePointer(
+    child: Stack(
+      children: [
+        Opacity(opacity: 0, child: child),
+        Positioned.fill(
+          child: Padding(
+            padding: circle
+                ? EdgeInsets.zero
+                : const EdgeInsets.symmetric(vertical: 3),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: T.n300,
+                shape: circle ? BoxShape.circle : BoxShape.rectangle,
+                borderRadius: circle ? null : BorderRadius.circular(3),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _skeletonField(String label, int max) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      _skeletonBox(microLabel(label, color: T.n600, size: 10)),
+      _skeletonBox(
+        InputDecorator(
+          decoration: const InputDecoration(border: UnderlineInputBorder()),
+          child: Text(' ', style: serif(16)),
+        ),
+      ),
+      Align(
+        alignment: Alignment.centerRight,
+        child: _skeletonBox(Text('0/$max', style: serif(12, color: T.n600))),
+      ),
+    ],
   );
   Widget _field(
     String label,

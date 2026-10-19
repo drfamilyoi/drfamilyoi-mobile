@@ -1,0 +1,258 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import '../widgets/page_refresh_gesture.dart';
+
+const pharmacistTabRoutes = {'p11', 'p17', 'p46', 'p29', 'p07'};
+
+class PharmacistTabScope extends InheritedWidget {
+  final void Function(String) select;
+  final bool fixedNavigation;
+  const PharmacistTabScope({
+    super.key,
+    required this.select,
+    this.fixedNavigation = false,
+    required super.child,
+  });
+  static PharmacistTabScope? maybeOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<PharmacistTabScope>();
+  @override
+  bool updateShouldNotify(PharmacistTabScope oldWidget) => false;
+}
+
+class PharmacistTabActivity extends InheritedWidget {
+  final bool active;
+  const PharmacistTabActivity({
+    super.key,
+    required this.active,
+    required super.child,
+  });
+  static bool? of(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<PharmacistTabActivity>()
+      ?.active;
+  @override
+  bool updateShouldNotify(PharmacistTabActivity oldWidget) =>
+      active != oldWidget.active;
+}
+
+/// Lazy, memory-only pages. Each visited tab keeps its State and scroll position.
+class PharmacistTabShell extends StatefulWidget {
+  final String initialRoute;
+  final WidgetBuilder Function(String) builderFor;
+  final RouteObserver<ModalRoute<dynamic>> observer;
+  final Widget Function(BuildContext, String)? bottomNavigationBuilder;
+  const PharmacistTabShell({
+    super.key,
+    required this.initialRoute,
+    required this.builderFor,
+    required this.observer,
+    this.bottomNavigationBuilder,
+  });
+  @override
+  State<PharmacistTabShell> createState() => _PharmacistTabShellState();
+}
+
+class _PharmacistTabShellState extends State<PharmacistTabShell>
+    with WidgetsBindingObserver, RouteAware {
+  late String _selected = widget.initialRoute;
+  final _pages = <String, Widget>{};
+  final _refreshSlots = {
+    for (final route in pharmacistTabRoutes) route: PageRefreshSlot(),
+  };
+  late final _controller = PageController(
+    initialPage: pharmacistTabRoutes.toList().indexOf(widget.initialRoute),
+  );
+  ModalRoute<dynamic>? _route;
+  bool _foreground = true, _visible = true;
+
+  void _select(String route) {
+    if (!pharmacistTabRoutes.contains(route) || route == _selected) return;
+    FocusScope.of(context).unfocus();
+    _controller.animateToPage(
+      pharmacistTabRoutes.toList().indexOf(route),
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _foreground =
+        WidgetsBinding.instance.lifecycleState == null ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route != null && route != _route) {
+      widget.observer.unsubscribe(this);
+      _route = route;
+      _visible = route.isCurrent;
+      widget.observer.subscribe(this, route);
+    }
+  }
+
+  void _show(bool visible) {
+    if (mounted) setState(() => _visible = visible);
+  }
+
+  @override
+  void didPush() => _show(true);
+  @override
+  void didPopNext() => _show(true);
+  @override
+  void didPushNext() => _show(false);
+  @override
+  void didPop() => _show(false);
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (mounted) {
+      setState(() => _foreground = state == AppLifecycleState.resumed);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    widget.observer.unsubscribe(this);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PharmacistTabScope(
+      select: _select,
+      fixedNavigation: widget.bottomNavigationBuilder != null,
+      child: Column(
+        children: [
+          Expanded(
+            child: PageView(
+              controller: _controller,
+              onPageChanged: (index) {
+                FocusScope.of(context).unfocus();
+                setState(
+                  () => _selected = pharmacistTabRoutes.elementAt(index),
+                );
+              },
+              children: [
+                for (final route in pharmacistTabRoutes)
+                  _KeptPharmacistTab(
+                    key: ValueKey(route),
+                    child: PharmacistTabActivity(
+                      active: route == _selected && _visible && _foreground,
+                      child: PageRefreshTarget(
+                        slot: _refreshSlots[route]!,
+                        child: TickerMode(
+                          enabled:
+                              route == _selected && _visible && _foreground,
+                          child: _pages.putIfAbsent(
+                            route,
+                            () => Builder(builder: widget.builderFor(route)),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (widget.bottomNavigationBuilder != null)
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onVerticalDragStart: (details) =>
+                  _refreshSlots[_selected]!.current?.start(details),
+              onVerticalDragUpdate: (details) =>
+                  _refreshSlots[_selected]!.current?.update(details),
+              onVerticalDragEnd: (details) =>
+                  _refreshSlots[_selected]!.current?.end(details),
+              onVerticalDragCancel: () =>
+                  _refreshSlots[_selected]!.current?.cancel(),
+              child: Material(
+                type: MaterialType.transparency,
+                child: Builder(
+                  builder: (context) =>
+                      widget.bottomNavigationBuilder!(context, _selected),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _KeptPharmacistTab extends StatefulWidget {
+  final Widget child;
+  const _KeptPharmacistTab({super.key, required this.child});
+  @override
+  State<_KeptPharmacistTab> createState() => _KeptPharmacistTabState();
+}
+
+class _KeptPharmacistTabState extends State<_KeptPharmacistTab>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
+}
+
+/// Quiet checks on tab reveal/resume and every 30 seconds while visible.
+/// Initial loads remain owned by the screen. Hidden pages do not poll.
+mixin PharmacistTabRefresh<T extends StatefulWidget> on State<T> {
+  Timer? _tabTimer;
+  bool? _tabActive;
+  Future<void>? _tabRead;
+  Future<void> refreshTab();
+  Future<void> refreshPage() {
+    if (!mounted) return Future.value();
+    if (_tabRead != null) return _tabRead!;
+    final done = Completer<void>();
+    _tabRead = done.future;
+    _readTab(done);
+    return done.future;
+  }
+
+  void _readTab(Completer<void> done) async {
+    try {
+      await refreshTab();
+    } catch (_) {
+      // A background check must not replace the cached page with a loader.
+    } finally {
+      _tabRead = null;
+      done.complete();
+    }
+  }
+
+  void _check() {
+    if (mounted && _tabActive == true) refreshPage();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final active = PharmacistTabActivity.of(context);
+    if (active == null || active == _tabActive) return;
+    final previouslyMounted = _tabActive != null;
+    _tabActive = active;
+    _tabTimer?.cancel();
+    if (active) {
+      _tabTimer = Timer.periodic(const Duration(seconds: 30), (_) => _check());
+      if (previouslyMounted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _check());
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _tabTimer?.cancel();
+    super.dispose();
+  }
+}

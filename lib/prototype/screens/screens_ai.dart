@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+import '../customer_tab_activity.dart';
+import '../../widgets/page_refresh_gesture.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/ai/ai_chat_api.dart';
@@ -53,7 +55,22 @@ class S28 extends StatefulWidget {
   State<S28> createState() => _S28State();
 }
 
-class _S28State extends State<S28> {
+class _S28State extends State<S28> with CustomerTabRefresh<S28> {
+  bool _refreshing = false;
+  @override
+  Future<void> refreshTab() async {
+    if (_chat.sending) return;
+    _refreshing = true;
+    try { await _chat.refreshHistory(); } finally { _refreshing = false; }
+  }
+  @override
+  void tabHidden() {
+    if (_listening) {
+      _session++;
+      _voice.stop();
+      _listening = false;
+    }
+  }
   final _input = TextEditingController();
   final _scroll = ScrollController();
   AiChatController get _chat => widget.chat ?? aiChat;
@@ -142,7 +159,12 @@ class _S28State extends State<S28> {
 
   bool get _hasText => _input.text.trim().isNotEmpty;
 
-  void _toEnd() => WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToEnd(200));
+  void _toEnd() {
+    if (_refreshing || !tabVisible) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && tabVisible) _scrollToEnd(200);
+    });
+  }
 
   /// ListView dựng tin lười nên maxScrollExtent chỉ là ước lượng: cuộn tới đó
   /// mới dựng thêm tin, đáy thật lùi xa hơn. Cuộn xong thì nhảy tiếp tới khi
@@ -406,7 +428,9 @@ class _S28State extends State<S28> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return PageRefreshGesture(
+      scrollController: _scroll,
+      builder: (refreshKey, controller) => Scaffold(
       backgroundColor: T.ground,
       body: SafeArea(
         bottom: false,
@@ -462,7 +486,12 @@ class _S28State extends State<S28> {
             ]),
           ),
           Expanded(
-            child: Stack(children: [
+            child: RefreshIndicator(
+              key: refreshKey, onRefresh: refreshPage,
+              color: T.green, backgroundColor: T.ground,
+              semanticsLabel: 'Làm mới trò chuyện',
+              triggerMode: RefreshIndicatorTriggerMode.anywhere,
+              child: Stack(children: [
               NotificationListener<Notification>(
                 onNotification: _onScroll,
                 child: ListenableBuilder(
@@ -471,6 +500,7 @@ class _S28State extends State<S28> {
                     final turns = _chat.turns;
                     return ListView(
                       controller: _scroll,
+                      physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.fromLTRB(T.pageH, 16, T.pageH, 16),
                       children: [
                         // Lời chào cố định, không gửi lên BE.
@@ -536,7 +566,7 @@ class _S28State extends State<S28> {
                   ),
                 ),
               ),
-            ]),
+            ])),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(T.pageH, 0, T.pageH, 10),
@@ -624,6 +654,7 @@ class _S28State extends State<S28> {
             ]),
           ),
         ]),
+      ),
       ),
     );
   }

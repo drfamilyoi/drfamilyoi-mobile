@@ -12,6 +12,8 @@ import '../../features/consultation/consultation_models.dart';
 import '../../features/consultation/consultation_runtime.dart';
 import '../../features/consultation/consultation_workspace_navigation.dart';
 import '../design.dart';
+import '../tab_shell.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 
 /// 44 · Thông tin nhận thanh toán — application step 3/4 (BR-14).
 /// The application is not complete without it; Admin verifies credentials and
@@ -183,7 +185,10 @@ class P46Appointments extends StatefulWidget {
   State<P46Appointments> createState() => _P46AppointmentsState();
 }
 
-class _P46AppointmentsState extends State<P46Appointments> {
+class _P46AppointmentsState extends State<P46Appointments>
+    with PharmacistTabRefresh<P46Appointments> {
+  @override
+  Future<void> refreshTab() => _load(quiet: true);
   BookingRepository get _repo => widget.repository ?? bookingRepository;
   static const _tabs = ['Chờ duyệt', 'Đã xác nhận', 'Đã đóng'];
   int _tab = 0;
@@ -191,6 +196,7 @@ class _P46AppointmentsState extends State<P46Appointments> {
   List<Booking>? _items;
   int? _pending;
   String? _error;
+  int _loadVersion = 0;
 
   @override
   void initState() {
@@ -198,9 +204,10 @@ class _P46AppointmentsState extends State<P46Appointments> {
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool quiet = false}) async {
+    final version = ++_loadVersion;
     final tab = _tab, sort = _sort;
-    setState(() => _error = null);
+    if (!quiet) setState(() => _error = null);
     try {
       // Đã đóng = mọi trạng thái rồi lọc ở đây: máy chủ nhận một trạng thái mỗi lần.
       final list = await _repo.list(
@@ -208,15 +215,24 @@ class _P46AppointmentsState extends State<P46Appointments> {
       final pending = tab == 0
           ? list
           : await _repo.list(status: BookingStatus.requested, sort: sort);
-      if (!mounted || tab != _tab || sort != _sort) return;
+      if (!mounted || version != _loadVersion || tab != _tab || sort != _sort) return;
+      final nextItems = tab == 2
+          ? list.items.where((b) => bookingClosed.contains(b.status)).toList()
+          : list.items;
+      Object signature(Booking b) => (b.id, b.patientName, b.pharmacistName,
+          b.topic, b.requestNote, b.status, b.startsAt, b.endsAt,
+          b.createdAt, b.expiresAt, b.decidedAt, b.canJoin, b.sessionId, b.rejectReason);
+      if (_error == null && _pending == pending.items.length &&
+          _items != null && listEquals(_items!.map(signature).toList(), nextItems.map(signature).toList())) {
+        return;
+      }
       setState(() {
-        _items = tab == 2
-            ? list.items.where((b) => bookingClosed.contains(b.status)).toList()
-            : list.items;
+        _items = nextItems;
         _pending = pending.items.length;
+        _error = null;
       });
     } on ConsultationFailure catch (e) {
-      if (mounted) setState(() => _error = bookingError(e));
+      if (mounted && version == _loadVersion && (!quiet || _items == null)) setState(() => _error = bookingError(e));
     }
   }
 
@@ -284,6 +300,7 @@ class _P46AppointmentsState extends State<P46Appointments> {
     final items = _items;
     return PScreen(
       bottom: const PharmTabBar(active: 'p46'),
+      onRefresh: refreshPage,
       top: PharmTopBar(
           kicker: 'Bookings · UC 58',
           title: 'Lịch hẹn',

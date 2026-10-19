@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import 'tab_shell.dart';
+import '../widgets/page_refresh_gesture.dart';
 
 /// Design tokens from the handoff's Broadsheet system (pharmacist palette).
 class T {
@@ -274,6 +276,7 @@ class PharmTabBar extends StatelessWidget {
 // ---------------------------------------------------------------------------
 /// Page scaffold: fixed chrome → scrolling body → pinned footer → bottom chrome.
 class PScreen extends StatelessWidget {
+  final Future<void> Function()? onRefresh;
   final Widget? top;
   final Widget body;
   final Widget? footer; // the design's `margin-top:auto` block
@@ -282,6 +285,7 @@ class PScreen extends StatelessWidget {
   final Color bg;
   const PScreen({
     super.key,
+    this.onRefresh,
     this.top,
     required this.body,
     this.footer,
@@ -290,7 +294,17 @@ class PScreen extends StatelessWidget {
     this.bg = T.ground,
   });
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => onRefresh == null
+      ? _screen(context)
+      : PageRefreshGesture(
+          builder: (refreshKey, scrollController) =>
+              _screen(context, refreshKey: refreshKey, scrollController: scrollController),
+        );
+
+  Widget _screen(BuildContext context, {
+    GlobalKey<RefreshIndicatorState>? refreshKey,
+    ScrollController? scrollController,
+  }) {
     final screen = Scaffold(
         backgroundColor: bg,
         // `top` vẽ thanh trạng thái của chính nó (StatusBar) để nền tràn lên
@@ -302,7 +316,24 @@ class PScreen extends StatelessWidget {
             children: [
               ?top,
               Expanded(
-                child: SingleChildScrollView(padding: padding, child: body),
+                child: onRefresh == null
+                    ? SingleChildScrollView(padding: padding, child: body)
+                    : RefreshIndicator(
+                        key: refreshKey,
+                        onRefresh: onRefresh!,
+                        color: T.primary,
+                        backgroundColor: T.ground,
+                        semanticsLabel: 'Làm mới trang',
+                        triggerMode: RefreshIndicatorTriggerMode.anywhere,
+                        child: SizedBox.expand(
+                          child: SingleChildScrollView(
+                            controller: scrollController,
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: padding,
+                            child: body,
+                          ),
+                        ),
+                      ),
               ),
               if (footer != null)
                 Padding(
@@ -310,7 +341,10 @@ class PScreen extends StatelessWidget {
                       padding.left, 0, padding.right, padding.bottom),
                   child: footer!,
                 ),
-              ?bottom,
+                if (bottom != null &&
+                    !(bottom is PharmTabBar &&
+                        PharmacistTabScope.maybeOf(context)?.fixedNavigation == true))
+                  bottom!,
             ],
           ),
         ),
@@ -1375,10 +1409,14 @@ const kTabSwitch = #tabSwitch;
 
 /// Như [goRoot] nhưng không trượt màn: header đen và tab bar vẽ y hệt ở cả hai
 /// tab, nên đổi tab trông như chỉ thân màn đổi.
-// ponytail: mỗi tab vẫn dựng lại và tải lại dữ liệu; cần giữ trạng thái tab
-// thì chuyển sang một shell IndexedStack.
-void goTab(BuildContext context, String route) => Navigator.of(context)
-    .pushNamedAndRemoveUntil(route, (r) => false, arguments: kTabSwitch);
+void goTab(BuildContext context, String route) {
+  final tabs = PharmacistTabScope.maybeOf(context);
+  if (tabs != null && pharmacistTabRoutes.contains(route)) {
+    tabs.select(route);
+    return;
+  }
+  Navigator.of(context).pushNamedAndRemoveUntil(route, (r) => false, arguments: kTabSwitch);
+}
 /// Lùi một màn. Hết màn để lùi thì lối ra là rời hẳn chế độ dược sĩ.
 ///
 /// Chế độ dược sĩ là một MaterialApp lồng, nên `maybePop()` ở đây chỉ nói

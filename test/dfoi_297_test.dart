@@ -150,7 +150,64 @@ Future<void> openSheet(WidgetTester tester) =>
 Future<void> stop(WidgetTester tester) => tester.pumpWidget(const SizedBox());
 
 void main() {
+  test('slow directory does not delay starting pending and active reads', () async {
+    final repo = HubRepository()..holdDirectory = Completer<void>();
+    final controller = ConsultationController(repo);
+    final read = controller.refresh();
+    await f.flush();
+    expect(repo.sessionReads, 2);
+    expect(controller.reading, isTrue);
+    repo.holdDirectory!.complete();
+    await read;
+    expect(controller.pharmacists, isNotEmpty);
+    expect(controller.reading, isFalse);
+    controller.dispose();
+  });
   GoogleFonts.config.allowRuntimeFetching = false;
+  testWidgets(
+    'request sheet opens with skeleton before eligibility completes',
+    (tester) async {
+      final repo = HubRepository();
+      final coverage = HubEligibility();
+      await start(tester, repo, coverage: coverage);
+      final held = coverage.held = Completer<ConsultationCoverage>();
+      await tester.tap(find.byKey(const ValueKey('message-${f.pharmacist}')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(
+        find.byKey(const ValueKey('request-sheet-loading')),
+        findsOneWidget,
+      );
+      expect(find.text('Đóng'), findsOneWidget);
+      expect(find.byKey(const ValueKey('consultation-topic')), findsNothing);
+      expect(repo.creates, 0);
+      held.complete(coverage.value);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('request-sheet-loading')), findsNothing);
+      expect(find.byKey(const ValueKey('consultation-topic')), findsOneWidget);
+      expect(repo.creates, 0);
+      await stop(tester);
+    },
+  );
+  testWidgets('closing loading sheet prevents late eligibility navigation', (
+    tester,
+  ) async {
+    final repo = HubRepository();
+    final coverage = HubEligibility();
+    await start(tester, repo, coverage: coverage);
+    final held = coverage.held = Completer<ConsultationCoverage>();
+    await tester.tap(find.byKey(const ValueKey('message-${f.pharmacist}')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(find.text('Đóng'));
+    await tester.pumpAndSettle();
+    held.complete(const ConsultationCoverage.uncovered());
+    await tester.pumpAndSettle();
+    expect(find.text('route:s39'), findsNothing);
+    expect(find.byKey(const ValueKey('consultation-topic')), findsNothing);
+    expect(repo.creates, 0);
+    await stop(tester);
+  });
   test(
     'page clock advances locally and reanchors; no state fabrication',
     () async {
@@ -477,7 +534,7 @@ void main() {
     },
   );
   testWidgets(
-    'single-flight POST locks fields and routes to server-returned waiting ID',
+    'single-flight POST routes to waiting and clears the submitted draft',
     (tester) async {
       final repo = HubRepository()
         ..holdCreate = Completer<ConsultationDetail>();
@@ -516,6 +573,15 @@ void main() {
             .sessionId,
         f.session,
       );
+      Navigator.of(tester.element(find.byType(ConsultationRequestView))).pop();
+      await tester.pumpAndSettle();
+      await openSheet(tester);
+      for (final key in ['consultation-topic', 'consultation-note']) {
+        expect(
+          tester.widget<TextField>(find.byKey(ValueKey(key))).controller!.text,
+          isEmpty,
+        );
+      }
       await stop(tester);
     },
   );
@@ -812,7 +878,14 @@ void main() {
         );
         await tester.pumpAndSettle();
         await shot('directory-360x640-$scale');
-        await openSheet(tester);
+        final held = coverage.held = Completer<ConsultationCoverage>();
+        await tester.tap(find.byKey(const ValueKey('message-${f.pharmacist}')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        await shot('sheet-loading-360x640-$scale');
+        coverage.held = null;
+        held.complete(coverage.value);
+        await tester.pumpAndSettle();
         await shot('sheet-360x640-$scale');
         if (scale == 1.3) {
           tester.view.viewInsets = const FakeViewPadding(bottom: 260);

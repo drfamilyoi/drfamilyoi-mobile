@@ -10,26 +10,52 @@ import '../data/pharmacist_repo.dart';
 import '../data/picker.dart';
 import '../data/session.dart';
 import '../design.dart';
+import '../tab_shell.dart';
 
 /// 07 · Hồ sơ dược sĩ — professional profile (UC 17, 18). Tab **Tôi**.
 class P07Profile extends StatefulWidget {
-  const P07Profile({super.key});
+  final Future<PharmProfile> Function()? load;
+  const P07Profile({super.key, this.load});
   @override
   State<P07Profile> createState() => _P07ProfileState();
 }
 
-class _P07ProfileState extends State<P07Profile> {
+class _P07ProfileState extends State<P07Profile>
+    with PharmacistTabRefresh<P07Profile> {
   late Future<PharmProfile> _profile;
+  PharmProfile? _cached;
+  int _read = 0;
+  Future<PharmProfile> _load() => (widget.load ?? PharmacistRepo.profile)();
+  Object _signature(PharmProfile p) => (p.fullName, p.specialties.join('|'),
+      p.yearsExperience, p.ratingAvg, p.ratingCount, p.licenceNumber,
+      p.workplace, p.onDuty, p.suspended);
+
+  @override
+  Future<void> refreshTab() async {
+    final read = ++_read;
+    try {
+      final p = await _load();
+      if (!mounted || read != _read) return;
+      if (_cached != null && _signature(_cached!) == _signature(p)) return;
+      setState(() {
+        _cached = p;
+        _profile = Future.value(p);
+      });
+    } catch (_) {
+      // A failed refresh keeps the existing profile visible.
+    }
+  }
 
   @override
   void initState() {
     super.initState();
-    _profile = PharmacistRepo.profile();
+    _profile = _load();
   }
 
-  void _reload() => setState(() => _profile = PharmacistRepo.profile());
+  Future<void> _reload() => refreshTab();
 
   Future<void> _setDuty(bool value) async {
+    _read++;
     try {
       await PharmacistRepo.setDuty(value);
       _reload();
@@ -40,6 +66,7 @@ class _P07ProfileState extends State<P07Profile> {
 
   @override
   Widget build(BuildContext context) => PScreen(
+        onRefresh: refreshPage,
         top: const PharmTopBar(
             kicker: 'Profile · UC-PHAR-03', title: 'Hồ sơ dược sĩ'),
         padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
@@ -47,7 +74,10 @@ class _P07ProfileState extends State<P07Profile> {
         body: FutureBuilder<PharmProfile>(
           future: _profile,
           builder: (context, snap) {
-            final p = snap.data ?? PharmProfile.sample;
+            if (snap.connectionState == ConnectionState.done && snap.hasData) {
+              _cached = snap.data;
+            }
+            final p = _cached ?? snap.data ?? PharmProfile.sample;
             return gap(14, [
               Row(
                 children: [

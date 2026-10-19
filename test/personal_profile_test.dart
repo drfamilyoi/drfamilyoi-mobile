@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -10,6 +11,20 @@ import 'package:drfamilyoi_mobile_pharmacist/screens/personal_profile/personal_p
 
 void main() {
   group('PersonalProfileController', () {
+    test('quiet load preserves snapshot and clear discards late old-account reads', () async {
+      final repo = _FakeProfileRepository();
+      final c = PersonalProfileController(repo);
+      await c.load();
+      final original = c.snapshot;
+      repo.held = Completer<PersonalProfileSnapshot>();
+      final load = c.load(quiet: true);
+      expect(c.snapshot, same(original));
+      c.clear();
+      repo.held!.complete(original!);
+      await load;
+      expect(c.snapshot, isNull);
+      c.dispose();
+    });
     test('rejects a blank name without writing', () async {
       final repository = _FakeProfileRepository();
       final controller = PersonalProfileController(repository);
@@ -148,6 +163,7 @@ class _FakeAvatarImageFlow implements AvatarImageFlow {
 }
 
 class _FakeProfileRepository implements PersonalProfileRepository {
+  Completer<PersonalProfileSnapshot>? held;
   int updateCalls = 0;
   String? uploadedPath;
 
@@ -174,7 +190,7 @@ class _FakeProfileRepository implements PersonalProfileRepository {
   );
 
   @override
-  Future<PersonalProfileSnapshot> load() async => value;
+  Future<PersonalProfileSnapshot> load() async => held == null ? value : held!.future;
 
   @override
   Future<void> update({
