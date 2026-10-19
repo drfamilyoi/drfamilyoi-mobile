@@ -28,19 +28,25 @@ final class CallTones {
 
     static synchronized void ringtone(Context context) {
         stop();
+        context = context.getApplicationContext(); // không giữ Activity trong biến static
         AudioManager am = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
         int mode = am == null ? AudioManager.RINGER_MODE_NORMAL : am.getRingerMode();
-        if (mode != AudioManager.RINGER_MODE_NORMAL) {
+        // Rung/im lặng, hoặc âm lượng chuông bằng 0: chỉ rung, kẻo cuộc gọi đến hoàn toàn im.
+        if (mode != AudioManager.RINGER_MODE_NORMAL
+                || (am != null && am.getStreamVolume(AudioManager.STREAM_RING) == 0)) {
             vibrate(context);
             return;
         }
-        Uri uri = RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_RINGTONE);
-        if (uri == null) uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+        // getDefaultUri do settings provider phục vụ, không cần quyền; URI content:// thật của
+        // getActualDefaultRingtoneUri hay ném SecurityException nên chỉ là phương án dự phòng.
+        Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+        if (uri == null) uri = RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_RINGTONE);
         if (uri == null || !play(context, uri, 0, AudioAttributes.USAGE_NOTIFICATION_RINGTONE)) vibrate(context);
     }
 
     static synchronized void ringback(Context context) {
         stop();
+        context = context.getApplicationContext();
         int res = context.getResources().getIdentifier("call_ringback", "raw", context.getPackageName());
         if (res != 0) play(context, null, res, AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING);
     }
@@ -90,7 +96,10 @@ final class CallTones {
         Vibrator v = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
         if (v == null || !v.hasVibrator()) return;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            v.vibrate(VibrationEffect.createWaveform(PATTERN, 0));
+            v.vibrate(VibrationEffect.createWaveform(PATTERN, 0), new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build());
         } else {
             v.vibrate(PATTERN, 0);
         }

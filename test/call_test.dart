@@ -479,7 +479,15 @@ void main() {
       expect(tones, ['ringtone']);
       await tester.tap(find.byKey(const ValueKey('call-decline')));
       await tester.pumpAndSettle();
-      expect(tones, contains('stop'));
+      expect(tones, ['ringtone', 'stop']);
+    });
+
+    testWidgets('màn cuộc gọi đến bị gỡ khi chưa quyết định: tắt chuông', (tester) async {
+      await _open(tester, IncomingCallScreen(
+          call: const IncomingCall('c9', 's1', 'VOICE', 'DS Mai'), openCall: (_, _) {}, backend: _Backend()));
+      expect(tones, ['ringtone']);
+      await tester.pumpWidget(const SizedBox());
+      expect(tones, ['ringtone', 'stop']);
     });
 
     testWidgets('nghe máy là tắt chuông ngay, trước khi mở cuộc gọi', (tester) async {
