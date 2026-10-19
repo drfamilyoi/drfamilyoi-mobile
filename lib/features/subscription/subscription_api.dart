@@ -124,6 +124,7 @@ class SubscriptionApi {
   static const gatewayOff = 'Cổng thanh toán này tạm chưa dùng được. Hãy chọn cổng khác.';
   static const gatewayDown = 'Không mở được cổng thanh toán. Thử lại sau ít phút.';
   static const nothingToCancel = 'Không có gói nào đang hoạt động để huỷ.';
+  static const reasonTooLong = 'Lý do tối đa 500 ký tự.';
 
   final http.Client _client;
   final String _baseUrl;
@@ -179,11 +180,13 @@ class SubscriptionApi {
     return PaymentState('${j['status']}', ends is String ? DateTime.parse(ends).toLocal() : null);
   }
 
-  Future<CancelImpact> cancelPreview() async => CancelImpact.fromJson(await _send('GET', '/subscriptions/cancel-preview', null));
+  Future<CancelImpact> cancelPreview() async => CancelImpact.fromJson(await _send('GET', '/subscriptions/cancel-preview', null, conflict: nothingToCancel));
 
-  Future<void> cancel(String? reason) async => _send('POST', '/subscriptions/cancel', {'reason': ?reason});
+  Future<void> cancel(String? reason) async =>
+      _send('POST', '/subscriptions/cancel', {'reason': ?reason}, conflict: nothingToCancel, badRequest: reasonTooLong);
 
-  Future<Map<String, dynamic>> _send(String method, String path, Object? body, {int expect = 200}) async {
+  Future<Map<String, dynamic>> _send(String method, String path, Object? body,
+      {int expect = 200, String? conflict, String? badRequest}) async {
     final token = await _accessToken();
     if (token == null || token.isEmpty) throw const SubscriptionException(expired);
     final http.Response res;
@@ -198,7 +201,8 @@ class SubscriptionApi {
       throw const SubscriptionException(busy);
     }
     if (res.statusCode == 401) throw const SubscriptionException(expired);
-    if (res.statusCode == 409) throw const SubscriptionException(nothingToCancel);
+    if (res.statusCode == 409 && conflict != null) throw SubscriptionException(conflict);
+    if (res.statusCode == 400 && badRequest != null) throw SubscriptionException(badRequest);
     if (res.statusCode == 503) throw const SubscriptionException(gatewayOff);
     if (res.statusCode == 502) throw const SubscriptionException(gatewayDown);
     if (res.statusCode != expect) throw const SubscriptionException(busy);
@@ -243,7 +247,8 @@ String ddmmyyyy(DateTime d) =>
 
 /// Các dòng của hộp thoại huỷ gói (DFOI-295 AC2).
 List<String> cancelImpactLines(CancelImpact i) => [
-      'Gói ${i.packages.join(', ')} kết thúc ngay hôm nay, không hoàn tiền.',
+      'Gói ${{...i.packages}.join(', ')} kết thúc ngay hôm nay, không hoàn tiền.',
+      if (i.packages.length > {...i.packages}.length) 'Kỳ gia hạn đã mua trước cũng bị huỷ, không hoàn tiền.',
       if (i.frozenGroups.isNotEmpty)
         'Tạm khoá ${i.frozenGroups.length} nhóm: ${i.frozenGroups.join(', ')}. Thành viên vẫn rời nhóm được.',
       if (i.lockedMembers.isNotEmpty)

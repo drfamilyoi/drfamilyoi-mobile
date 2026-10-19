@@ -59,10 +59,33 @@ class _S39State extends State<S39> {
 
   Future<void> _buy(String code) async {
     await Navigator.of(context).pushNamed('s38', arguments: code);
-    if (mounted) setState(() => _data = _load());
+    if (mounted) {
+      setState(() {
+        _data = _load();
+      });
+    }
   }
 
+  bool _cancelling = false;
+
   Future<void> _cancel() async {
+    if (_cancelling) return;
+    setState(() {
+      _cancelling = true;
+    });
+    try {
+      await _cancelFlow();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _cancelling = false;
+          _data = _load();
+        });
+      }
+    }
+  }
+
+  Future<void> _cancelFlow() async {
     final CancelImpact impact;
     try {
       impact = await _api.cancelPreview();
@@ -95,16 +118,15 @@ class _S39State extends State<S39> {
     );
     if (ok != true || !mounted) return;
     final text = reason.text.trim();
+    if (text.runes.length > 500) {
+      toast(SubscriptionApi.reasonTooLong, error: true);
+      return;
+    }
     try {
       await _api.cancel(text.isEmpty ? null : text);
       toast('Đã huỷ gói. Bạn đang dùng gói Miễn phí.');
     } on SubscriptionException catch (e) {
       toast(e.message, error: true);
-    }
-    if (mounted) {
-      setState(() {
-        _data = _load();
-      });
     }
   }
 
@@ -118,7 +140,9 @@ class _S39State extends State<S39> {
               return Column(children: [
                 Text('Chưa tải được gói dịch vụ.', style: serif(14, color: T.n700)),
                 const SizedBox(height: 12),
-                SecondaryButton('Thử lại', onTap: () => setState(() => _data = _load())),
+                SecondaryButton('Thử lại', onTap: () => setState(() {
+                      _data = _load();
+                    })),
               ]);
             }
             if (!snap.hasData) {
@@ -187,7 +211,8 @@ class _S39State extends State<S39> {
       ),
       if (active != null) ...[
         const SizedBox(height: 12),
-        SecondaryButton('Huỷ gói ${current?.name ?? ''}', border: T.red, text: T.red, onTap: _cancel),
+        SecondaryButton(_cancelling ? 'Đang kiểm tra…' : 'Huỷ gói ${current?.name ?? ''}',
+            border: T.red, text: T.red, onTap: _cancelling ? null : _cancel),
       ],
       const SectionLabel('SO SÁNH GÓI'),
       const InkRule(bottom: 12),
@@ -394,7 +419,9 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
               return Column(children: [
                 Text('Chưa tải được bảng giá.', style: serif(14, color: T.n700)),
                 const SizedBox(height: 12),
-                SecondaryButton('Thử lại', onTap: () => setState(() => _data = _load())),
+                SecondaryButton('Thử lại', onTap: () => setState(() {
+                      _data = _load();
+                    })),
               ]);
             }
             if (!snap.hasData) {

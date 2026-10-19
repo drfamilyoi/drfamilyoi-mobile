@@ -61,7 +61,9 @@ class _P29EarningsState extends State<P29Earnings> {
               ),
             ),
             body: snap.hasError
-                ? _failed(() => setState(() => _data = _load()))
+                ? _failed(() => setState(() {
+                      _data = _load();
+                    }))
                 : data == null
                     ? _loading()
                     : _body(context, data.$1, data.$3),

@@ -161,12 +161,16 @@ bool isBookingPush(Object? type) =>
     type == bookingRequestedPush || type == bookingCancelledPush || bookingPatientPushes.contains(type);
 
 /// Đích khi bấm thông báo lịch hẹn: dược sĩ mở p47 của đúng lịch (thiếu id thì p46), bệnh nhân
-/// mở S51. `BOOKING_CANCELLED` tới cả hai bên: tài khoản dược sĩ luôn ở trong chế độ dược sĩ
-/// ([pharmacistMode]). Null khi payload không phải lịch hẹn.
+/// mở S51. `BOOKING_CANCELLED` tới cả hai bên và mang `role` (PATIENT | PHARMACIST) của người
+/// NHẬN: có thì theo `role`; BE cũ không gửi thì theo [pharmacistMode] (tài khoản dược sĩ luôn ở
+/// trong chế độ dược sĩ). Null khi payload không phải lịch hẹn.
 ({bool pharmacist, String route, String? bookingId})? bookingPushDestination(String? payload, {bool pharmacistMode = false}) {
   final parts = (payload ?? '').split(':');
   final id = parts.length > 1 && parts[1].isNotEmpty ? parts[1] : null;
-  if (parts.first == bookingRequestedPush || (parts.first == bookingCancelledPush && pharmacistMode)) {
+  final role = parts.length > 2 ? parts[2] : '';
+  final cancelledForPharmacist =
+      parts.first == bookingCancelledPush && (role == 'PHARMACIST' || (role != 'PATIENT' && pharmacistMode));
+  if (parts.first == bookingRequestedPush || cancelledForPharmacist) {
     return (pharmacist: true, route: id == null ? 'p46' : 'p47', bookingId: id);
   }
   if (parts.first == bookingCancelledPush || bookingPatientPushes.contains(parts.first)) {
@@ -180,6 +184,7 @@ bool isBookingPush(Object? type) =>
 String serverPushPayload(Map<String, dynamic> data) {
   final type = '${data['type'] ?? ''}';
   if (type == consultEndedPush) return '$type:${data['sessionId']}:${data['role']}';
+  if (type == bookingCancelledPush && data['role'] != null) return '$type:${data['bookingId'] ?? ''}:${data['role']}';
   if (isBookingPush(type)) return '$type:${data['bookingId'] ?? ''}';
   if (type == incomingCallPush) return IncomingCall.fromData(data)?.toPayload(type) ?? type;
   return type;

@@ -338,4 +338,21 @@ void main() {
       expect(isServerPushPayload(serverPushPayload({'type': type})), isTrue);
     }
   });
+
+  test('BOOKING_CANCELLED routes by role when present, by pharmacistMode otherwise', () {
+    final pharmacist = serverPushPayload({'type': bookingCancelledPush, 'bookingId': bookingId, 'role': 'PHARMACIST'});
+    final patient = serverPushPayload({'type': bookingCancelledPush, 'bookingId': bookingId, 'role': 'PATIENT'});
+    expect(pharmacist, '$bookingCancelledPush:$bookingId:PHARMACIST');
+    expect(isServerPushPayload(pharmacist) && isServerPushPayload(patient), isTrue);
+    for (final mode in [false, true]) {
+      expect(bookingPushDestination(pharmacist, pharmacistMode: mode), (pharmacist: true, route: 'p47', bookingId: bookingId));
+      expect(bookingPushDestination(patient, pharmacistMode: mode), (pharmacist: false, route: 's51', bookingId: null));
+    }
+    final old = serverPushPayload({'type': bookingCancelledPush, 'bookingId': bookingId});
+    expect(old, '$bookingCancelledPush:$bookingId');
+    expect(bookingPushDestination(old, pharmacistMode: true), (pharmacist: true, route: 'p47', bookingId: bookingId));
+    expect(bookingPushDestination(old), (pharmacist: false, route: 's51', bookingId: null));
+    expect(bookingPushDestination(bookingCancelledPush, pharmacistMode: true), (pharmacist: true, route: 'p46', bookingId: null));
+    expect(bookingPushDestination('$bookingCancelledPush::PHARMACIST'), (pharmacist: true, route: 'p46', bookingId: null));
+  });
 }
