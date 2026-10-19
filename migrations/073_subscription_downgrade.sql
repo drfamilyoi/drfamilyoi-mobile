@@ -521,6 +521,8 @@ begin
     and private.member_active(fr.caregiver_id, fr.patient_id);
 end;
 $fn$;
+revoke execute on function public.claim_missed_dose_alerts(integer) from public, anon, authenticated;
+grant  execute on function public.claim_missed_dose_alerts(integer) to service_role;
 
 notify pgrst, 'reload schema';
 commit;

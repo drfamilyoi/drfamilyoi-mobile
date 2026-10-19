@@ -259,6 +259,8 @@ await db.exec(`insert into family_invites (caregiver_id, token, expires_at, grou
   values ('${H}', 'T-FROZEN', now() + interval '1 day', '${G2}')`);
 await fails('authenticated', X, `select accept_family_invite('T-FROZEN', 'Bạn')`, 'tạm khoá');
 ok('không vào được nhóm đóng băng');
+await fails('authenticated', H, `select invite_family_member_by_email('v@x', '${G2}')`, 'tạm khoá');
+ok('invite_family_member_by_email: không mời được vào nhóm đóng băng');
 
 {
   await grantPkg(H, 'GOLD');
