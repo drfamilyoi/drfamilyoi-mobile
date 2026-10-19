@@ -714,9 +714,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Đóng'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Tất cả'));
+    await tester.ensureVisible(find.text('Tất cả').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tất cả'));
+    await tester.tap(find.text('Tất cả').last);
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const ValueKey('pharmacist-$event')));
     expect(find.byKey(const ValueKey('book-$event')), findsOneWidget);

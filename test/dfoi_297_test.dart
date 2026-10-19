@@ -1,3 +1,4 @@
+import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_runtime.dart';
 import 'dart:async';
 import 'dart:io';
@@ -150,19 +151,22 @@ Future<void> openSheet(WidgetTester tester) =>
 Future<void> stop(WidgetTester tester) => tester.pumpWidget(const SizedBox());
 
 void main() {
-  test('slow directory does not delay starting pending and active reads', () async {
-    final repo = HubRepository()..holdDirectory = Completer<void>();
-    final controller = ConsultationController(repo);
-    final read = controller.refresh();
-    await f.flush();
-    expect(repo.sessionReads, 2);
-    expect(controller.reading, isTrue);
-    repo.holdDirectory!.complete();
-    await read;
-    expect(controller.pharmacists, isNotEmpty);
-    expect(controller.reading, isFalse);
-    controller.dispose();
-  });
+  test(
+    'slow directory does not delay starting pending and active reads',
+    () async {
+      final repo = HubRepository()..holdDirectory = Completer<void>();
+      final controller = ConsultationController(repo);
+      final read = controller.refresh();
+      await f.flush();
+      expect(repo.sessionReads, 2);
+      expect(controller.reading, isTrue);
+      repo.holdDirectory!.complete();
+      await read;
+      expect(controller.pharmacists, isNotEmpty);
+      expect(controller.reading, isFalse);
+      controller.dispose();
+    },
+  );
   GoogleFonts.config.allowRuntimeFetching = false;
   testWidgets(
     'request sheet opens with skeleton before eligibility completes',
@@ -450,15 +454,12 @@ void main() {
           ),
         ], f.now);
       await start(tester, repo, bookings: bookings);
-      expect(
-        find.text(bookingTime(f.now.add(const Duration(hours: 1)))),
-        findsOneWidget,
-      );
+      expect(find.textContaining('12/10 · 08:00'), findsOneWidget);
       expect(
         find.text(bookingTime(f.now.add(const Duration(days: 3)))),
         findsNothing,
       );
-      await tap(tester, find.text('Tất cả lịch tư vấn'));
+      await tap(tester, find.byKey(const ValueKey('consultation-history')));
       expect(find.text('route:s51'), findsOneWidget);
       await stop(tester);
     },
@@ -469,9 +470,12 @@ void main() {
       final repo = HubRepository();
       await start(tester, repo, bookings: HubBookings()..fail = true);
       expect(find.text('Chưa tải được lịch hẹn.'), findsOneWidget);
-      await tap(tester, find.text('Tất cả'));
+      await tap(
+        tester,
+        find.descendant(of: find.byType(Chip2), matching: find.text('Tất cả')),
+      );
       await tap(tester, find.byKey(const ValueKey('pharmacist-${f.event}')));
-      expect(find.text('Mới'), findsOneWidget);
+      expect(find.text('Mới tham gia'), findsOneWidget);
       expect(find.text('0.0'), findsNothing);
       expect(find.byKey(const ValueKey('message-${f.event}')), findsNothing);
       await tap(tester, find.byKey(const ValueKey('book-${f.event}')));
@@ -726,12 +730,9 @@ void main() {
         ], f.now),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('Gold Health gia đình'), findsOneWidget);
+      expect(find.textContaining('GOLD HEALTH GIA ĐÌNH'), findsOneWidget);
       expect(find.text('Xem các gói'), findsNothing);
-      expect(
-        find.text(bookingTime(f.now.add(const Duration(hours: 1)))),
-        findsNothing,
-      );
+      expect(find.textContaining('12/10 · 08:00'), findsNothing);
       await stop(tester);
     },
   );
