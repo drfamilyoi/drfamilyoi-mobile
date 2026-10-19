@@ -479,6 +479,7 @@ class S52 extends StatefulWidget {
 class _S52State extends State<S52> {
   int role = 0; // 0 = chủ nhóm, 1 = thành viên
   bool confirmDanger = false;
+  bool _roleSet = false;
   Future<dynamic>? _future;
 
   @override
@@ -493,7 +494,7 @@ class _S52State extends State<S52> {
       loadMyFamily(),
       loadJoinedGroup(),
       getActiveInvite(),
-      hasHostedGroup(),
+      loadMyGroups(),
     ]);
   }
 
@@ -511,11 +512,21 @@ class _S52State extends State<S52> {
 
         final data = snap.data as List;
         final hosted = data[0] as List<(FamilyRelationshipsModel, UsersModel)>;
-        final group = selectedGroupId == null ? hosted : hosted.where((m) => memberGroup[m.$1] == selectedGroupId).toList();
-        final locked = group.where((m) => memberLocked[m.$1] == true).toList();
         final joined = data[1] as Map<String, dynamic>?;
         final invite = data[2] as FamilyInvitesModel?;
-        final hasGroup = data[3] as bool;
+        final groups = data[3] as List<FamilyGroup>;
+        final hasGroup = groups.isNotEmpty;
+        // Chọn "nhóm tham gia" ở S11 (selectedGroupId == null) thì mở thẳng tab thành viên.
+        if (!_roleSet) {
+          _roleSet = true;
+          if (selectedGroupId == null && joined != null) role = 1;
+        }
+        // Không bao giờ gọi disband_family_group() không tham số: nó xoá cả mọi nhóm khác của chủ nhóm.
+        final tg = hasGroup
+            ? groups.firstWhere((g) => g.id == selectedGroupId, orElse: () => groups.first)
+            : null;
+        final group = hosted.where((m) => memberGroup[m.$1] == tg?.id).toList();
+        final locked = group.where((m) => memberLocked[m.$1] == true).toList();
         
         // ponytail: If not a host of any group and no invite exists, they can't manage a hosted group.
         // We render what they have.
@@ -537,17 +548,21 @@ class _S52State extends State<S52> {
                   const SizedBox(height: 16),
                   PrimaryButton('Tạo nhóm mới', onTap: () => go(context, 's12')),
                 ] else ...[
-                  _group('Gia đình của tôi', 'Tạo gần đây · ${group.length + 1} người', 'Đang hoạt động', T.green, T.greenTint),
+                  _group(tg!.name, '${group.length + 1}/${tg.capacity} người', tg.frozen ? 'Đóng băng' : 'Đang hoạt động',
+                      tg.frozen ? T.red : T.green, tg.frozen ? T.redTint : T.greenTint),
                   const SizedBox(height: 14),
                   Panel(
-                    bg: locked.isEmpty ? T.greenTint : T.redTint,
-                    border: locked.isEmpty ? T.green : T.red,
+                    bg: tg.frozen || locked.isNotEmpty ? T.redTint : T.greenTint,
+                    border: tg.frozen || locked.isNotEmpty ? T.red : T.green,
                     child: Text(
-                        locked.isEmpty
-                            ? 'Nhóm tạo đầu tiên luôn dùng được theo hạn mức Miễn phí (5 người).'
-                            : '${locked.length} thành viên đang tạm khoá vì nhóm vượt hạn mức gói hiện tại. '
-                                'Bạn không xem được lịch thuốc của họ cho tới khi gia hạn gói hoặc bớt thành viên.',
-                        style: serif(12.5, color: locked.isEmpty ? T.n800 : T.redDeep, height: 1.45)),
+                        tg.frozen
+                            ? 'Nhóm này đang đóng băng vì gói của bạn đã hết hạn hoặc bị huỷ. Gia hạn gói để mở lại nhóm.'
+                            : locked.isEmpty
+                                ? 'Nhóm tối đa ${tg.capacity} người kể cả chủ nhóm.'
+                                : '${locked.length} thành viên đang tạm khoá vì nhóm vượt hạn mức gói hiện tại. '
+                                    'Bạn không xem được lịch thuốc của họ cho tới khi gia hạn gói hoặc bớt thành viên.',
+                        style: serif(12.5,
+                            color: tg.frozen || locked.isNotEmpty ? T.redDeep : T.n800, height: 1.45)),
                   ),
                   const SizedBox(height: 14),
                   if (invite != null && invite.status == 'pending') ...[
@@ -684,19 +699,25 @@ class _S52State extends State<S52> {
                       border: confirmDanger ? T.red : T.n400,
                       text: confirmDanger ? T.red : T.n500,
                       onTap: confirmDanger ? () async {
-                        if (selectedGroupId != null) {
-                          await Supabase.instance.client.from('family_groups').delete().eq('id', selectedGroupId!);
-                        } else {
-                          await Supabase.instance.client.rpc('disband_family_group');
+                        try {
+                          final del = await Supabase.instance.client
+                              .from('family_groups')
+                              .delete()
+                              .eq('id', tg.id)
+                              .select('id');
+                          if (del.isEmpty) throw Exception('Không giải tán được nhóm. (Bạn không có quyền hoặc nhóm đã bị xoá)');
+                          selectedGroupId = null;
+                          if (context.mounted) goRoot(context, 's11');
+                        } catch (e) {
+                          if (context.mounted) toast(authErrorText(e), error: true);
                         }
-                        if (context.mounted) goRoot(context, 's11');
                       } : null),
                 ],
               ] else ...[
                 const SectionLabel('NHÓM BẠN ĐANG THAM GIA'),
                 const InkRule(bottom: 4),
                 if (joined != null) ...[
-                  _group('Nhà ${(joined['caregiver'] as UsersModel).fullName}', 'Chủ nhóm: ${(joined['caregiver'] as UsersModel).fullName}', 'Thành viên', T.green, T.greenTint),
+                  _group(joined['groupName'] as String? ?? 'Nhà ${(joined['caregiver'] as UsersModel).fullName}', 'Chủ nhóm: ${(joined['caregiver'] as UsersModel).fullName}', 'Thành viên', T.green, T.greenTint),
                   const SizedBox(height: 14),
                   Panel(
                     bg: T.greenTint, border: T.green,
@@ -704,7 +725,7 @@ class _S52State extends State<S52> {
                   ),
                   const SectionLabel('RỜI NHÓM · UC-24', color: T.red),
                   const InkRule(bottom: 12, color: T.red),
-                  Panel(
+                  if (!joinedLocked(joined)) Panel(
                     bg: T.redTint, border: T.red,
                     child: Text('Gửi yêu cầu rời nhóm. Chủ nhóm sẽ duyệt và bạn sẽ mất quyền xem lịch thuốc sau đó.', style: serif(12.5, color: T.redDeep, height: 1.45)),
                   ),
@@ -727,7 +748,8 @@ class _S52State extends State<S52> {
                         SecondaryButton('Rời nhóm ngay', border: T.red, text: T.red, onTap: () async {
                           try {
                             await removeFamilyMember(myMembership.$1.id);
-                            if (context.mounted) toast('Đã rời nhóm.');
+                            if (!mounted) return;
+                            toast('Đã rời nhóm.');
                             setState(() => _load());
                           } catch (e) {
                             if (context.mounted) toast(authErrorText(e), error: true);
@@ -790,6 +812,12 @@ class _S52State extends State<S52> {
         ]
       )
     );
+  }
+
+  bool joinedLocked(Map<String, dynamic> joined) {
+    final uid = Supabase.instance.client.auth.currentUser?.id;
+    final ms = joined['members'] as List<(FamilyRelationshipsModel, UsersModel)>;
+    return ms.any((m) => m.$2.id == uid && memberLocked[m.$1] == true);
   }
 
   Widget _group(String name, String meta, String status, Color fg, Color bg) => HairlineRow(

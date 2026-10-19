@@ -724,7 +724,6 @@ class _S11State extends State<S11> {
         loadMyFamily(),
         loadJoinedGroup(),
         getActiveInvite(),
-        hasHostedGroup(),
         loadMyGroups(),
       ]);
     }
@@ -744,14 +743,25 @@ class _S11State extends State<S11> {
       ),
     );
     if (ok != true) return;
+    String? newId;
     try {
-      await createFamilyGroup(name.text);
+      newId = await createFamilyGroup(name.text);
       toast('Đã tạo nhóm ${name.text.trim()}.');
     } catch (e) {
       toast(authErrorText(e), error: true);
     }
-    if (mounted) {
-      setState(() => _future = Future.wait([loadMyFamily(), loadJoinedGroup(), getActiveInvite(), hasHostedGroup(), loadMyGroups()]));
+    if (!mounted) return;
+    setState(() {
+      _future = Future.wait([loadMyFamily(), loadJoinedGroup(), getActiveInvite(), loadMyGroups()]);
+    });
+    // Chọn chip của nhóm vừa tạo để màn hình không tự nhảy sang nhóm khác.
+    if (newId != null) {
+      final id = newId;
+      try {
+        final groups = (await _future)[3] as List<FamilyGroup>;
+        final i = groups.indexWhere((g) => g.id == id);
+        if (mounted && i >= 0) setState(() => group = i);
+      } catch (_) {}
     }
   }
 
@@ -789,7 +799,6 @@ class _S11State extends State<S11> {
                       loadMyFamily(), 
                       loadJoinedGroup(),
                       getActiveInvite(),
-                      hasHostedGroup(),
                       loadMyGroups(),
                     ]);
                   })),
@@ -798,10 +807,11 @@ class _S11State extends State<S11> {
             );
           }
 
+          selectedGroupId = null; // không để id cũ sống sót qua trạng thái rỗng
           final hosted = snap.data![0] as List<(FamilyRelationshipsModel, UsersModel)>;
           final joined = snap.data![1] as Map<String, dynamic>?;
           final activeInvite = snap.data![2] as FamilyInvitesModel?;
-          final groups = snap.data![4] as List<FamilyGroup>;
+          final groups = snap.data![3] as List<FamilyGroup>;
 
           final liveGroups = <(String, bool, int, int, String, UsersModel, List<(FamilyRelationshipsModel, UsersModel)>)>[];
           final groupIds = <String?>[];

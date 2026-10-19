@@ -226,7 +226,7 @@ class _P30PayoutHistoryState extends State<P30PayoutHistory> {
         body: FutureBuilder(
           future: _data,
           builder: (context, snap) {
-            if (snap.hasError) return _failed(() => setState(() => _data = _fetch()));
+            if (snap.hasError) return _failed(() => setState(() { _data = _fetch(); }));
             if (!snap.hasData) return _loading();
             final all = snap.data!;
             if (all.isEmpty) {
@@ -397,7 +397,7 @@ class _P33PayoutPeriodState extends State<P33PayoutPeriod> {
       body: FutureBuilder(
         future: _data,
         builder: (context, snap) {
-          if (snap.hasError) return _failed(() => setState(() => _data = EarningsRepo.month(p?.period)));
+          if (snap.hasError) return _failed(() => setState(() { _data = EarningsRepo.month(p?.period); }));
           if (!snap.hasData) return _loading();
           final m = snap.data!;
           // Kỳ đã chốt: số liệu là của dòng chi trả (đơn giá lúc chốt), không tính lại.
