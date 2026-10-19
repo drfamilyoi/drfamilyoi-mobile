@@ -199,6 +199,9 @@ await db.exec(`insert into family_relationships (caregiver_id, patient_id, relat
   await db.exec(`delete from family_groups where id = '${G3}'`);
   ok('Gold: tối đa 3 nhóm, nhóm thứ tư bị từ chối (và nếu có thì đóng băng)');
 }
+assert.deepEqual((await db.query(`select code, max_groups from subscription_packages order by sort`)).rows,
+  [{ code: 'FREE', max_groups: 1 }, { code: 'FAMILY', max_groups: 3 }, { code: 'GOLD', max_groups: 3 }]);
+ok('hạn mức nhóm: Miễn phí 1, Gia đình 3, Gold 3');
 {
   const m = await rows('authenticated', M[5], `select patient_id from get_family_group_members('${H}')`);
   assert.deepEqual(m.map(r => r.patient_id), [M[5]]);

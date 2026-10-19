@@ -126,8 +126,8 @@ commit;
 -- ============================================================================ §2 hạn mức
 begin;
 
--- Gold tối đa 3 nhóm (quyết định 19/10/2026). Gói Gia đình vẫn không giới hạn (null).
-update public.subscription_packages set max_groups = 3 where code = 'GOLD';
+-- Gia đình và Gold tối đa 3 nhóm (quyết định 19/10/2026).
+update public.subscription_packages set max_groups = 3 where code in ('FAMILY', 'GOLD');
 
 -- Số người tối đa mỗi nhóm (kể cả chủ nhóm) theo gói đang hiệu lực của chủ nhóm.
 create or replace function public.group_capacity(p_host uuid)
