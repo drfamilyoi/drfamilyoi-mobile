@@ -126,6 +126,9 @@ commit;
 -- ============================================================================ §2 hạn mức
 begin;
 
+-- Gold tối đa 3 nhóm (quyết định 19/10/2026). Gói Gia đình vẫn không giới hạn (null).
+update public.subscription_packages set max_groups = 3 where code = 'GOLD';
+
 -- Số người tối đa mỗi nhóm (kể cả chủ nhóm) theo gói đang hiệu lực của chủ nhóm.
 create or replace function public.group_capacity(p_host uuid)
 returns integer
@@ -317,7 +320,10 @@ begin
   select k.max_groups into v_max from public.subscription_packages k where k.code = public.active_package(auth.uid());
   select count(*) into v_count from public.family_groups where host_id = auth.uid();
   if v_max is not null and v_count >= v_max then
-    raise exception 'Gói Miễn phí chỉ có một nhóm. Nâng cấp gói Gia đình hoặc Gold để tạo thêm nhóm.';
+    if v_max = 1 then
+      raise exception 'Gói Miễn phí chỉ có một nhóm. Nâng cấp gói Gia đình hoặc Gold để tạo thêm nhóm.';
+    end if;
+    raise exception 'Gói hiện tại tối đa % nhóm.', v_max;
   end if;
   insert into public.family_groups (host_id, name) values (auth.uid(), v_name) returning id into v_id;
   return v_id;

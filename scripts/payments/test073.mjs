@@ -189,6 +189,17 @@ await db.exec(`insert into family_relationships (caregiver_id, patient_id, relat
   ok('Gold: mở lại thành viên bị khoá, tạo được nhóm thứ hai, 7 người mỗi nhóm');
 }
 {
+  const G3 = (await one('authenticated', H, `select create_family_group('Nhà Đà Lạt') id`)).id;
+  await fails('authenticated', H, `select create_family_group('Nhà thứ tư')`, 'tối đa 3 nhóm');
+  await db.exec(`insert into family_groups (host_id, name) values ('${H}', 'Nhóm lách hạn mức')`);
+  const mine = await rows('authenticated', H, `select name, frozen from get_my_family_groups()`);
+  assert.deepEqual(mine.map(r => [r.name, r.frozen]),
+    [['Gia đình của tôi', false], ['Nhà Quận 3', false], ['Nhà Đà Lạt', false], ['Nhóm lách hạn mức', true]]);
+  await db.exec(`delete from family_groups where host_id = '${H}' and name = 'Nhóm lách hạn mức'`);
+  await db.exec(`delete from family_groups where id = '${G3}'`);
+  ok('Gold: tối đa 3 nhóm, nhóm thứ tư bị từ chối (và nếu có thì đóng băng)');
+}
+{
   const m = await rows('authenticated', M[5], `select patient_id from get_family_group_members('${H}')`);
   assert.deepEqual(m.map(r => r.patient_id), [M[5]]);
   ok('thành viên chỉ thấy người trong nhóm của mình, không thấy nhóm khác của cùng chủ nhóm');
