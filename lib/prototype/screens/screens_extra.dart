@@ -511,6 +511,8 @@ class _S52State extends State<S52> {
 
         final data = snap.data as List;
         final hosted = data[0] as List<(FamilyRelationshipsModel, UsersModel)>;
+        final group = selectedGroupId == null ? hosted : hosted.where((m) => memberGroup[m.$1] == selectedGroupId).toList();
+        final locked = group.where((m) => memberLocked[m.$1] == true).toList();
         final joined = data[1] as Map<String, dynamic>?;
         final invite = data[2] as FamilyInvitesModel?;
         final hasGroup = data[3] as bool;
@@ -535,11 +537,17 @@ class _S52State extends State<S52> {
                   const SizedBox(height: 16),
                   PrimaryButton('Tạo nhóm mới', onTap: () => go(context, 's12')),
                 ] else ...[
-                  _group('Gia đình của tôi', 'Tạo gần đây · ${hosted.length + 1} người', 'Đang hoạt động', T.green, T.greenTint),
+                  _group('Gia đình của tôi', 'Tạo gần đây · ${group.length + 1} người', 'Đang hoạt động', T.green, T.greenTint),
                   const SizedBox(height: 14),
                   Panel(
-                    bg: T.greenTint, border: T.green,
-                    child: Text('Nhóm tạo đầu tiên luôn dùng được theo hạn mức Miễn phí (5 người).', style: serif(12.5, color: T.n800, height: 1.45)),
+                    bg: locked.isEmpty ? T.greenTint : T.redTint,
+                    border: locked.isEmpty ? T.green : T.red,
+                    child: Text(
+                        locked.isEmpty
+                            ? 'Nhóm tạo đầu tiên luôn dùng được theo hạn mức Miễn phí (5 người).'
+                            : '${locked.length} thành viên đang tạm khoá vì nhóm vượt hạn mức gói hiện tại. '
+                                'Bạn không xem được lịch thuốc của họ cho tới khi gia hạn gói hoặc bớt thành viên.',
+                        style: serif(12.5, color: locked.isEmpty ? T.n800 : T.redDeep, height: 1.45)),
                   ),
                   const SizedBox(height: 14),
                   if (invite != null && invite.status == 'pending') ...[
@@ -559,10 +567,10 @@ class _S52State extends State<S52> {
                     ),
                   ],
                   // --- Yêu cầu rời nhóm: chủ nhóm duyệt/từ chối tại đây (chuyển từ S11) ---
-                  if (hosted.any((m) => m.$1.leaveRequested == true)) ...[
+                  if (group.any((m) => m.$1.leaveRequested == true)) ...[
                     const SectionLabel('YÊU CẦU RỜI NHÓM', color: Color(0xFFE65100)),
                     const InkRule(bottom: 4, color: Color(0xFFE65100)),
-                    for (final m in hosted.where((m) => m.$1.leaveRequested == true))
+                    for (final m in group.where((m) => m.$1.leaveRequested == true))
                       HairlineRow(
                         leading: Avatar(initials(m.$2.fullName)),
                         title: m.$2.fullName,
@@ -616,14 +624,14 @@ class _S52State extends State<S52> {
                     const SizedBox(height: 14),
                   ],
                   // --- Quản lý thành viên: xóa với dialog xác nhận ---
-                  if (hosted.where((m) => m.$1.leaveRequested != true).isNotEmpty) ...[
+                  if (group.where((m) => m.$1.leaveRequested != true).isNotEmpty) ...[
                     const SectionLabel('THÀNH VIÊN'),
                     const InkRule(bottom: 4),
-                    for (final m in hosted.where((m) => m.$1.leaveRequested != true))
+                    for (final m in group.where((m) => m.$1.leaveRequested != true))
                       HairlineRow(
                         leading: Avatar(initials(m.$2.fullName)),
                         title: m.$2.fullName,
-                        subtitle: m.$1.relationship ?? 'Thành viên',
+                        subtitle: '${m.$1.relationship ?? 'Thành viên'}${memberLocked[m.$1] == true ? ' · Tạm khoá' : ''}',
                         trailing: IconButton(
                           icon: const PhosphorIcon(PhosphorIconsDuotone.trash, color: T.red, size: 20),
                           tooltip: 'Xóa thành viên',
@@ -676,7 +684,11 @@ class _S52State extends State<S52> {
                       border: confirmDanger ? T.red : T.n400,
                       text: confirmDanger ? T.red : T.n500,
                       onTap: confirmDanger ? () async {
-                        await Supabase.instance.client.rpc('disband_family_group');
+                        if (selectedGroupId != null) {
+                          await Supabase.instance.client.from('family_groups').delete().eq('id', selectedGroupId!);
+                        } else {
+                          await Supabase.instance.client.rpc('disband_family_group');
+                        }
                         if (context.mounted) goRoot(context, 's11');
                       } : null),
                 ],
@@ -703,6 +715,26 @@ class _S52State extends State<S52> {
                     final myMembership = membersList.firstWhere((m) => m.$2.id == currentUserId);
                     final isPending = myMembership.$1.leaveRequested == true; // fix nullable boolean
 
+                    if (memberLocked[myMembership.$1] == true) {
+                      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Panel(
+                          bg: T.redTint, border: T.red,
+                          child: Text('Nhóm đang tạm khoá vì gói của chủ nhóm đã hết hạn hoặc nhóm vượt hạn mức. '
+                              'Chủ nhóm tạm thời không xem được lịch thuốc của bạn. Bạn có thể rời nhóm ngay.',
+                              style: serif(12.5, color: T.redDeep, height: 1.45)),
+                        ),
+                        const SizedBox(height: 12),
+                        SecondaryButton('Rời nhóm ngay', border: T.red, text: T.red, onTap: () async {
+                          try {
+                            await removeFamilyMember(myMembership.$1.id);
+                            if (context.mounted) toast('Đã rời nhóm.');
+                            setState(() => _load());
+                          } catch (e) {
+                            if (context.mounted) toast(authErrorText(e), error: true);
+                          }
+                        }),
+                      ]);
+                    }
                     return SecondaryButton(isPending ? 'Đang chờ duyệt rời nhóm...' : 'Gửi yêu cầu rời nhóm',
                         border: isPending ? T.n400 : T.red, 
                         text: isPending ? T.n500 : T.red, 

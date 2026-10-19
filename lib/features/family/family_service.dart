@@ -10,18 +10,44 @@ import '../../data/models/users_model.dart';
 SupabaseClient get _db => Supabase.instance.client;
 String get _uid => _db.auth.currentUser!.id;
 
+/// Nhóm do mình làm chủ (073): một chủ nhóm có nhiều nhóm. [frozen] và [capacity] suy từ gói
+/// đang hiệu lực của chủ nhóm — gia hạn là mở lại, app không tự tính.
+class FamilyGroup {
+  final String id, name;
+  final bool frozen;
+  final int capacity, memberCount;
+  const FamilyGroup(this.id, this.name, this.frozen, this.capacity, this.memberCount);
+}
+
+/// ponytail: nhóm đang chọn ở S11; S12/S52 đọc lại thay vì truyền qua route. Null = nhóm đầu
+/// (máy chủ tự chọn nhóm đầu khi lời mời không kèm nhóm).
+String? selectedGroupId;
+
+/// Gắn vào từng FamilyRelationshipsModel do loadMyFamily/loadJoinedGroup trả về (model sinh từ schema).
+final memberLocked = Expando<bool>('memberLocked');
+final memberGroup = Expando<String>('memberGroup');
+
+Future<List<FamilyGroup>> loadMyGroups() async {
+  if (_db.auth.currentUser == null) return [];
+  final rows = await _db.rpc('get_my_family_groups') as List;
+  return [
+    for (final r in rows)
+      FamilyGroup('${r['id']}', '${r['name']}', r['frozen'] == true, (r['capacity'] as num).toInt(),
+          (r['member_count'] as num).toInt()),
+  ];
+}
+
+/// Gói Miễn phí chỉ một nhóm: máy chủ báo lỗi tiếng Việt, hiện nguyên văn.
+Future<String> createFamilyGroup(String name) async => '${await _db.rpc('create_family_group', params: {'p_name': name})}';
+
 /// DFOI-38: Family Group CRUD.
 /// ponytail: minimum viable implementation leveraging RLS.
 
 /// Kiểm tra xem user có phải là chủ nhóm không (dù nhóm không có thành viên nào khác)
 Future<bool> hasHostedGroup() async {
   if (_db.auth.currentUser == null) return false;
-  // Chủ nhóm nếu có người khác trong nhóm
-  final countRel = await _db.from('family_relationships').select('id').eq('caregiver_id', _uid).limit(1);
-  if (countRel.isNotEmpty) return true;
-  // Hoặc nếu đã từng tạo lời mời (có nghĩa là đã tạo nhóm)
-  final countInv = await _db.from('family_invites').select('id').eq('caregiver_id', _uid).limit(1);
-  return countInv.isNotEmpty;
+  final rows = await _db.from('family_groups').select('id').eq('host_id', _uid).limit(1);
+  return rows.isNotEmpty;
 }
 
 /// Lấy danh sách thành viên trong nhóm do mình làm chủ (host).
@@ -40,6 +66,8 @@ Future<List<(FamilyRelationshipsModel, UsersModel)>> loadMyFamily() async {
       'created_at': m['created_at'],
       'leave_requested': m['leave_requested'],
     });
+    memberLocked[rel] = m['locked'] == true;
+    memberGroup[rel] = m['group_id'] as String?;
     final user = UsersModel.fromJson({
       'id': m['patient_id'],
       'email': m['patient_email'],
@@ -56,7 +84,7 @@ Future<Map<String, dynamic>?> loadJoinedGroup() async {
   // Lấy thông tin caregiver (chủ nhóm)
   final rows = await _db
       .from('family_relationships')
-      .select('*, caregiver:caregiver_id(*)')
+      .select('*, caregiver:caregiver_id(*), group:group_id(name)')
       .eq('patient_id', _uid)
       .limit(1);
       
@@ -78,6 +106,8 @@ Future<Map<String, dynamic>?> loadJoinedGroup() async {
       'created_at': m['created_at'],
       'leave_requested': m['leave_requested'],
     });
+    memberLocked[rel] = m['locked'] == true;
+    memberGroup[rel] = m['group_id'] as String?;
     final user = UsersModel.fromJson({
       'id': m['patient_id'],
       'email': m['patient_email'],
@@ -90,6 +120,7 @@ Future<Map<String, dynamic>?> loadJoinedGroup() async {
   return {
     'caregiver': caregiver,
     'members': members,
+    'groupName': (r['group'] as Map<String, dynamic>?)?['name'] as String?,
   };
 }
 
@@ -127,16 +158,15 @@ Future<void> rejectLeaveRequest(String relationshipId) async {
 /// Lấy lời mời đang active (nếu có)
 Future<FamilyInvitesModel?> getActiveInvite() async {
   if (_db.auth.currentUser == null) return null;
-  final row = await _db
+  var q = _db
       .from('family_invites')
       .select()
       .eq('caregiver_id', _uid)
       .isFilter('invitee_id', null) // mã/QR chung, không phải lời mời email
       .eq('status', 'pending')
-      .gt('expires_at', DateTime.now().toUtc().toIso8601String())
-      .order('created_at', ascending: false)
-      .limit(1)
-      .maybeSingle();
+      .gt('expires_at', DateTime.now().toUtc().toIso8601String());
+  if (selectedGroupId != null) q = q.eq('group_id', selectedGroupId!);
+  final row = await q.order('created_at', ascending: false).limit(1).maybeSingle();
   return row == null ? null : FamilyInvitesModel.fromJson(row);
 }
 
@@ -152,6 +182,7 @@ Future<FamilyInvitesModel> createInvite() async {
     'caregiver_id': _uid,
     'token': token,
     'expires_at': DateTime.now().add(const Duration(hours: 24)).toUtc().toIso8601String(),
+    if (selectedGroupId != null) 'group_id': selectedGroupId,
   }).select().single();
   
   return FamilyInvitesModel.fromJson(row);
@@ -165,7 +196,7 @@ Future<void> revokeInvite(String id) async {
 /// Mời một người bằng email (043). Chỉ tạo lời mời chờ: người đó phải mở app và chấp
 /// nhận (S11) thì mới vào nhóm. Email chưa có tài khoản thì ném lỗi có câu tiếng Việt.
 Future<void> inviteByEmail(String email) async {
-  final id = await _db.rpc('invite_family_member_by_email', params: {'p_email': email.trim()});
+  final id = await _db.rpc('invite_family_member_by_email', params: {'p_email': email.trim(), if (selectedGroupId != null) 'p_group': selectedGroupId});
   // Push cho người được mời. Không chờ, lỗi bỏ qua: lời mời đã nằm ở S11 của họ.
   if (id is String) unawaited(notifyInvitee(id, token: _db.auth.currentSession?.accessToken));
 }
