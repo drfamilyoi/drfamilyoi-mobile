@@ -204,13 +204,45 @@ void main() {
       expect(notesAfterSave(MedicationCheck.fromJson(_curatedJson)), isNull, reason: 'S23 trước khi lưu đã hiện');
       expect(notesAfterSave(const MedicationCheck(checked: ['Augmentin'])), isNull);
     });
+  });
 
-    test('ô ma trận: tương tác giữa hoạt chất ánh xạ về đúng thuốc trong lịch', () {
-      final c = MedicationCheck.fromJson(_conflictJson);
-      expect(c.interactionBetween('Augmentin', 'Warfarin')?.drugs, ['Amoxicilin', 'Warfarin']);
-      expect(c.interactionBetween('Warfarin', 'Augmentin'), isNotNull);
-      expect(c.interactionBetween('Warfarin', 'Xyzamol'), isNull);
+  group('groupConflicts (DFOI-287)', () {
+    MedicationConflict c(String type, String risk, List<String> drugs, {String? about, String evidence = '', String source = ''}) =>
+        MedicationConflict(type: type, risk: risk, drugs: drugs, about: about, evidence: evidence, message: '$type $risk', source: source);
+
+    test('A–B, B–A và cặp tuyển chọn của cùng hai thuốc gộp làm một, giữ mức nặng nhất và mọi nguồn', () {
+      final g = groupConflicts([
+        c('INTERACTION', 'CAUTION', ['Warfarin', 'Aspirin'], evidence: 'Câu trong chuyên luận Warfarin'),
+        c('INTERACTION', 'CAUTION', ['aspirin', 'warfarin'], evidence: 'Câu trong chuyên luận Aspirin'),
+        c('INTERACTION', 'HIGH', ['Aspirin', 'Warfarin'], source: 'Tờ HDSD Warfarin'),
+        c('INTERACTION', 'CAUTION', ['Warfarin', 'Aspirin'], evidence: 'Câu trong chuyên luận Warfarin'),
+      ]);
+      expect(g, hasLength(1));
+      expect(g.single.risk, 'HIGH');
+      expect(g.single.first.message, 'INTERACTION HIGH');
+      expect(g.single.evidence, ['Câu trong chuyên luận Warfarin', 'Câu trong chuyên luận Aspirin']);
+      expect(g.single.sources, ['Tờ HDSD Warfarin']);
     });
+
+    test('khác dị ứng hoặc khác cặp thì không gộp; nặng trước, rồi dị ứng → bệnh nền → tương tác', () {
+      final g = groupConflicts([
+        c('INTERACTION', 'CAUTION', ['A', 'B']),
+        c('CONDITION', 'CAUTION', ['A'], about: 'Suy thận'),
+        c('ALLERGY', 'HIGH', ['A'], about: 'Penicillin'),
+        c('ALLERGY', 'HIGH', ['A'], about: 'penicillin '),
+        c('ALLERGY', 'CAUTION', ['A'], about: 'Sulfa'),
+        c('INTERACTION', 'HIGH', ['A', 'C']),
+      ]);
+      expect([for (final x in g) '${x.first.type}/${x.risk}/${x.first.about ?? x.first.drugs.join('+')}'], [
+        'ALLERGY/HIGH/Penicillin',
+        'INTERACTION/HIGH/A+C',
+        'ALLERGY/CAUTION/Sulfa',
+        'CONDITION/CAUTION/Suy thận',
+        'INTERACTION/CAUTION/A+B',
+      ]);
+    });
+
+    test('rỗng thì rỗng', () => expect(groupConflicts(const []), isEmpty));
   });
 
   group('checkBeforeSaving', () {
@@ -381,7 +413,7 @@ void main() {
   });
 
   group('S24', () {
-    testWidgets('ma trận đủ thuốc, chi tiết xung đột; lỗi thì có nút thử lại', (tester) async {
+    testWidgets('tóm tắt theo mức độ, chi tiết theo nhóm; lỗi thì có nút thử lại', (tester) async {
       GoogleFonts.config.allowRuntimeFetching = false;
       var fail = true;
       final api = _FakeCheck((_) async {
@@ -397,10 +429,27 @@ void main() {
       await tester.pumpAndSettle();
       expect(api.asked, [null, null]); // không kèm tên: chỉ các thuốc đang dùng
       expect(find.text('3 THUỐC'), findsOneWidget);
-      expect(find.text('AUG'), findsOneWidget); // chỉ nhãn cột; hàng ghi tên đầy đủ
-      expect(find.text('Augmentin'), findsOneWidget);
+      expect(find.text('AUG'), findsNothing); // không còn ma trận
+      expect(find.text('1 mức cao · 1 cần lưu ý'), findsOneWidget);
+      expect(find.text('AUGMENTIN'), findsOneWidget); // thẻ thuốc đã kiểm (Tag viết hoa)
+      expect(find.text('XYZAMOL · CHƯA KIỂM'), findsOneWidget);
       expect(find.textContaining('Chưa kiểm được với: Gan'), findsOneWidget);
       expect(find.text('Chuyên luận ghi: “Dùng cùng warfarin có thể làm tăng INR.”'), findsOneWidget);
+    });
+
+    testWidgets('cảnh báo trùng (A–B và B–A) chỉ hiện một lần', (tester) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      final dup = Map<String, dynamic>.from(_conflictJson);
+      final pair = (_conflictJson['conflicts'] as List)[1] as Map<String, dynamic>;
+      dup['conflicts'] = [
+        ...(_conflictJson['conflicts'] as List),
+        {...pair, 'drugs': ['Warfarin', 'Amoxicilin'], 'evidence': 'Câu thứ hai.'},
+      ];
+      await tester.pumpWidget(MaterialApp(home: S24(api: _FakeCheck((_) async => MedicationCheck.fromJson(dup)))));
+      await tester.pumpAndSettle();
+      expect(find.text(pair['message'].toString().replaceFirst('⚠ ', '')), findsOneWidget);
+      expect(find.text('Chuyên luận ghi: “Câu thứ hai.”'), findsOneWidget);
+      expect(find.text('1 mức cao · 1 cần lưu ý'), findsOneWidget);
     });
 
     testWidgets('không có thuốc nào trong lịch thì nói vậy', (tester) async {
@@ -426,7 +475,6 @@ void main() {
                   )))));
       await tester.pumpAndSettle();
       expect(find.textContaining('chưa đủ để kết luận là an toàn'), findsOneWidget);
-      expect(find.text('Không thấy trong dữ liệu'), findsOneWidget);
       expect(find.text('Không thấy tương tác'), findsNothing);
     });
   });

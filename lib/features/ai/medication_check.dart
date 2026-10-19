@@ -94,17 +94,48 @@ class MedicationCheck {
     }
     return ingredient;
   }
+}
 
-  /// Hai tên trong [checked] có tương tác với nhau không — S24 tô ô ma trận.
-  MedicationConflict? interactionBetween(String a, String b) {
-    final ia = ingredients[a] ?? const [], ib = ingredients[b] ?? const [];
-    for (final c in conflicts) {
-      if (c.type != 'INTERACTION' || c.drugs.length < 2) continue;
-      final x = c.drugs[0], y = c.drugs[1];
-      if ((ia.contains(x) && ib.contains(y)) || (ia.contains(y) && ib.contains(x))) return c;
-    }
-    return null;
+/// Một mục ở S23/S24 (DFOI-287). BE có thể trả cùng một cảnh báo nhiều lần: A–B từ chuyên luận
+/// A, B–A từ chuyên luận B, và cặp tuyển chọn (044) cho cùng cặp. Gộp theo loại + cặp thuốc
+/// không thứ tự + dị ứng/bệnh nền; [first] là cảnh báo nặng nhất (lấy câu cảnh báo của nó).
+class ConflictGroup {
+  final MedicationConflict first;
+  final List<String> evidence, sources;
+  const ConflictGroup(this.first, this.evidence, this.sources);
+  String get risk => first.risk;
+}
+
+List<ConflictGroup> groupConflicts(List<MedicationConflict> conflicts) {
+  String key(MedicationConflict c) {
+    final drugs = [for (final d in c.drugs) d.trim().toLowerCase()]..sort();
+    return '${c.type}|${drugs.join('+')}|${(c.about ?? '').trim().toLowerCase()}';
   }
+
+  int high(MedicationConflict c) => c.risk == 'HIGH' ? 0 : 1;
+  final byKey = <String, List<MedicationConflict>>{}; // giữ thứ tự gặp lần đầu
+  for (final c in conflicts) {
+    (byKey[key(c)] ??= []).add(c);
+  }
+  const typeOrder = {'ALLERGY': 0, 'CONDITION': 1, 'INTERACTION': 2};
+  final groups = <(int, ConflictGroup)>[];
+  var i = 0;
+  for (final list in byKey.values) {
+    final worst = list.firstWhere((c) => c.risk == 'HIGH', orElse: () => list.first);
+    groups.add((i++, ConflictGroup(
+      worst,
+      {for (final c in list) if (c.evidence.isNotEmpty) c.evidence}.toList(),
+      {for (final c in list) if (c.source.isNotEmpty) c.source}.toList(),
+    )));
+  }
+  // List.sort không ổn định: hoà thì giữ thứ tự gặp (chỉ số i).
+  groups.sort((a, b) {
+    final r = high(a.$2.first) - high(b.$2.first);
+    if (r != 0) return r;
+    final t = (typeOrder[a.$2.first.type] ?? 3) - (typeOrder[b.$2.first.type] ?? 3);
+    return t != 0 ? t : a.$1 - b.$1;
+  });
+  return [for (final g in groups) g.$2];
 }
 
 class MedicationCheckApi {
