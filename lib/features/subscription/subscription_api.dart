@@ -44,12 +44,33 @@ class Subscription {
   final String package;
   final DateTime startsAt;
   final DateTime endsAt;
-  const Subscription(this.package, this.startsAt, this.endsAt);
+  final DateTime? cancelledAt; // DFOI-295: huỷ là hết hiệu lực ngay
+  const Subscription(this.package, this.startsAt, this.endsAt, [this.cancelledAt]);
 
   factory Subscription.fromRow(Map<String, dynamic> r) => Subscription(
-      '${r['package']}', DateTime.parse('${r['starts_at']}').toLocal(), DateTime.parse('${r['ends_at']}').toLocal());
+      '${r['package']}',
+      DateTime.parse('${r['starts_at']}').toLocal(),
+      DateTime.parse('${r['ends_at']}').toLocal(),
+      r['cancelled_at'] == null ? null : DateTime.parse('${r['cancelled_at']}').toLocal());
 
-  bool activeAt(DateTime now) => !now.isBefore(startsAt) && now.isBefore(endsAt);
+  bool activeAt(DateTime now) => cancelledAt == null && !now.isBefore(startsAt) && now.isBefore(endsAt);
+}
+
+/// Hộp thoại huỷ gói: đúng những gì BE `cancel_subscription` (073) sẽ làm.
+class CancelImpact {
+  final List<String> packages, lockedMembers, frozenGroups;
+  final int bookingsCancelled;
+  const CancelImpact({required this.packages, this.lockedMembers = const [], this.frozenGroups = const [], this.bookingsCancelled = 0});
+
+  factory CancelImpact.fromJson(Map<String, dynamic> j) {
+    List<String> list(Object? v) => [for (final x in (v is List ? v : const [])) '$x'];
+    return CancelImpact(
+      packages: list(j['packages']),
+      lockedMembers: list(j['lockedMembers']),
+      frozenGroups: list(j['frozenGroups']),
+      bookingsCancelled: (j['bookingsCancelled'] as num?)?.toInt() ?? 0,
+    );
+  }
 }
 
 class SubscriptionPayment {
@@ -102,6 +123,7 @@ class SubscriptionApi {
   static const busy = 'Máy chủ đang bận. Thử lại sau ít phút.';
   static const gatewayOff = 'Cổng thanh toán này tạm chưa dùng được. Hãy chọn cổng khác.';
   static const gatewayDown = 'Không mở được cổng thanh toán. Thử lại sau ít phút.';
+  static const nothingToCancel = 'Không có gói nào đang hoạt động để huỷ.';
 
   final http.Client _client;
   final String _baseUrl;
@@ -127,7 +149,7 @@ class SubscriptionApi {
   Future<List<Subscription>> subscriptions() async {
     final rows = await Backend.db
         .from('subscriptions')
-        .select('package, starts_at, ends_at')
+        .select('package, starts_at, ends_at, cancelled_at')
         .order('ends_at', ascending: false)
         .limit(50);
     return [for (final r in rows) Subscription.fromRow(r)];
@@ -157,6 +179,10 @@ class SubscriptionApi {
     return PaymentState('${j['status']}', ends is String ? DateTime.parse(ends).toLocal() : null);
   }
 
+  Future<CancelImpact> cancelPreview() async => CancelImpact.fromJson(await _send('GET', '/subscriptions/cancel-preview', null));
+
+  Future<void> cancel(String? reason) async => _send('POST', '/subscriptions/cancel', {'reason': ?reason});
+
   Future<Map<String, dynamic>> _send(String method, String path, Object? body, {int expect = 200}) async {
     final token = await _accessToken();
     if (token == null || token.isEmpty) throw const SubscriptionException(expired);
@@ -172,6 +198,7 @@ class SubscriptionApi {
       throw const SubscriptionException(busy);
     }
     if (res.statusCode == 401) throw const SubscriptionException(expired);
+    if (res.statusCode == 409) throw const SubscriptionException(nothingToCancel);
     if (res.statusCode == 503) throw const SubscriptionException(gatewayOff);
     if (res.statusCode == 502) throw const SubscriptionException(gatewayDown);
     if (res.statusCode != expect) throw const SubscriptionException(busy);
@@ -196,7 +223,7 @@ Subscription? activeSubscription(List<Subscription> subs, List<SubscriptionPacka
 (DateTime, DateTime) nextPeriod(String package, List<Subscription> subs, DateTime now) {
   var start = now;
   for (final s in subs) {
-    if (s.package == package && s.endsAt.isAfter(start)) start = s.endsAt;
+    if (s.cancelledAt == null && s.package == package && s.endsAt.isAfter(start)) start = s.endsAt;
   }
   return (start, DateTime(start.year, start.month + 1, start.day, start.hour, start.minute));
 }
@@ -213,3 +240,15 @@ String vnd(int amount) {
 
 String ddmmyyyy(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
+/// Các dòng của hộp thoại huỷ gói (DFOI-295 AC2).
+List<String> cancelImpactLines(CancelImpact i) => [
+      'Gói ${i.packages.join(', ')} kết thúc ngay hôm nay, không hoàn tiền.',
+      if (i.frozenGroups.isNotEmpty)
+        'Tạm khoá ${i.frozenGroups.length} nhóm: ${i.frozenGroups.join(', ')}. Thành viên vẫn rời nhóm được.',
+      if (i.lockedMembers.isNotEmpty)
+        'Tạm khoá ${i.lockedMembers.length} thành viên vượt hạn mức gói Miễn phí: ${i.lockedMembers.join(', ')}.',
+      if (i.bookingsCancelled > 0)
+        'Huỷ ${i.bookingsCancelled} lịch hẹn tư vấn sắp tới (của bạn hoặc thành viên nhóm); khung giờ được trả lại cho dược sĩ.',
+      'Mua lại gói sẽ mở lại nhóm và thành viên, nhưng lịch hẹn đã huỷ không được khôi phục.',
+    ];

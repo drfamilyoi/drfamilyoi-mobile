@@ -43,6 +43,19 @@ class _FakeApi extends SubscriptionApi {
         gateway == 'PAYOS' ? '00020101021238570010A000000727' : null);
   }
 
+  CancelImpact impact = const CancelImpact(packages: ['Gold Health']);
+  final cancelled = <String?>[];
+  SubscriptionException? cancelError;
+
+  @override
+  Future<CancelImpact> cancelPreview() async {
+    if (cancelError != null) throw cancelError!;
+    return impact;
+  }
+
+  @override
+  Future<void> cancel(String? reason) async => cancelled.add(reason);
+
   @override
   Future<PaymentState> status(String paymentId) async {
     final s = statuses[polled < statuses.length ? polled : statuses.length - 1];
@@ -129,6 +142,61 @@ void main() {
       expect(nextPeriod('FAMILY', const [], _now).$1, _now);
       expect(vnd(399999), '399.999₫');
       expect(vnd(2000), '2.000₫');
+    });
+  });
+
+  group('huỷ gói (DFOI-295)', () {
+    final gold = Subscription('GOLD', DateTime(2026, 10, 1), DateTime(2026, 11, 1));
+
+    test('kỳ đã huỷ không còn hiệu lực và không được nối tiếp', () {
+      final c = Subscription('GOLD', DateTime(2026, 10, 1), DateTime(2026, 11, 1), DateTime(2026, 10, 5));
+      expect(c.activeAt(_now), isFalse);
+      expect(activeSubscription([c], _packages, _now), isNull);
+      expect(nextPeriod('GOLD', [c], _now).$1, _now);
+    });
+
+    test('câu tác động liệt kê đúng những gì bị ảnh hưởng', () {
+      final lines = cancelImpactLines(const CancelImpact(
+          packages: ['Gold Health'], lockedMembers: ['An', 'Bình'], frozenGroups: ['Nhà Quận 3'], bookingsCancelled: 2));
+      expect(lines.first, 'Gói Gold Health kết thúc ngay hôm nay, không hoàn tiền.');
+      expect(lines, contains('Tạm khoá 1 nhóm: Nhà Quận 3. Thành viên vẫn rời nhóm được.'));
+      expect(lines, contains('Tạm khoá 2 thành viên vượt hạn mức gói Miễn phí: An, Bình.'));
+      expect(lines.any((l) => l.startsWith('Huỷ 2 lịch hẹn tư vấn sắp tới')), isTrue);
+      expect(cancelImpactLines(const CancelImpact(packages: ['Gia đình'])).length, 2);
+    });
+
+    testWidgets('S39: gói Miễn phí không có nút huỷ', (tester) async {
+      await _pump(tester, S39(api: _FakeApi(), now: () => _now));
+      expect(find.textContaining('Huỷ gói'), findsNothing);
+    });
+
+    testWidgets('S39: huỷ hỏi lại kèm tác động, gửi lý do, rồi tải lại', (tester) async {
+      final api = _FakeApi(subs: [gold])
+        ..impact = const CancelImpact(packages: ['Gold Health'], bookingsCancelled: 1);
+      await _pump(tester, S39(api: api, now: () => _now));
+      await _tap(tester, 'Huỷ gói Gold Health');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Huỷ 1 lịch hẹn tư vấn sắp tới'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '  Đổi ý  ');
+      await tester.tap(find.text('Huỷ gói'));
+      await tester.pumpAndSettle();
+      expect(api.cancelled, ['Đổi ý']);
+    });
+
+    testWidgets('S39: bấm "Giữ gói" thì không huỷ', (tester) async {
+      final api = _FakeApi(subs: [gold]);
+      await _pump(tester, S39(api: api, now: () => _now));
+      await _tap(tester, 'Huỷ gói Gold Health');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Giữ gói'));
+      await tester.pumpAndSettle();
+      expect(api.cancelled, isEmpty);
+    });
+
+    testWidgets('S39: lịch sử kỳ gói ghi "Đã huỷ"', (tester) async {
+      final api = _FakeApi(subs: [Subscription('GOLD', DateTime(2026, 9, 1), DateTime(2026, 10, 1), DateTime(2026, 9, 9))]);
+      await _pump(tester, S39(api: api, now: () => _now));
+      expect(find.text('Đã huỷ 09/09/2026'), findsOneWidget);
     });
   });
 

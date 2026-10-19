@@ -380,7 +380,7 @@ class _S51State extends State<S51Bookings> {
 
   Widget _row(Booking b) {
     final confirmed = b.status == BookingStatus.confirmed;
-    final bad = b.status == BookingStatus.rejected;
+    final bad = b.status == BookingStatus.rejected || b.status == BookingStatus.cancelled;
     return Container(
       key: ValueKey('booking-${b.id}'),
       padding: const EdgeInsets.symmetric(vertical: 14),

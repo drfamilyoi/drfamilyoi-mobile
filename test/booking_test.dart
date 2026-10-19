@@ -328,4 +328,14 @@ void main() {
     expect(bookingPushDestination('dose_12'), isNull);
     expect(serverPushPayload({'type': familyInvitePush}), familyInvitePush);
   });
+
+  test('BOOKING_CANCELLED opens p47 in pharmacist mode and S51 otherwise', () {
+    final payload = serverPushPayload({'type': bookingCancelledPush, 'bookingId': bookingId});
+    expect(isServerPushPayload(payload), isTrue);
+    expect(bookingPushDestination(payload, pharmacistMode: true), (pharmacist: true, route: 'p47', bookingId: bookingId));
+    expect(bookingPushDestination(payload), (pharmacist: false, route: 's51', bookingId: null));
+    for (final type in subscriptionPushes) {
+      expect(isServerPushPayload(serverPushPayload({'type': type})), isTrue);
+    }
+  });
 }
