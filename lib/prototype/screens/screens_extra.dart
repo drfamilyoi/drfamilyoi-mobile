@@ -490,12 +490,19 @@ class _S52State extends State<S52> {
 
   void _load() {
     if (!profileLive) return;
-    _future = Future.wait([
-      loadMyFamily(),
-      loadJoinedGroup(),
-      getActiveInvite(),
-      loadMyGroups(),
-    ]);
+    // Lời mời phải thuộc đúng nhóm đang hiện (tg), nên đọc nhóm trước.
+    _future = () async {
+      final groups = await loadMyGroups();
+      final tid = groups.isEmpty
+          ? null
+          : groups.firstWhere((g) => g.id == selectedGroupId, orElse: () => groups.first).id;
+      final r = await Future.wait<dynamic>([
+        loadMyFamily(),
+        loadJoinedGroup(),
+        tid == null ? Future<FamilyInvitesModel?>.value(null) : getActiveInvite(groupId: tid),
+      ]);
+      return <dynamic>[r[0], r[1], r[2], groups];
+    }();
   }
 
   @override

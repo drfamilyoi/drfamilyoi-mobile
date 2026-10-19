@@ -43,13 +43,6 @@ Future<String> createFamilyGroup(String name) async => '${await _db.rpc('create_
 /// DFOI-38: Family Group CRUD.
 /// ponytail: minimum viable implementation leveraging RLS.
 
-/// Kiểm tra xem user có phải là chủ nhóm không (dù nhóm không có thành viên nào khác)
-Future<bool> hasHostedGroup() async {
-  if (_db.auth.currentUser == null) return false;
-  final rows = await _db.from('family_groups').select('id').eq('host_id', _uid).limit(1);
-  return rows.isNotEmpty;
-}
-
 /// Lấy danh sách thành viên trong nhóm do mình làm chủ (host).
 Future<List<(FamilyRelationshipsModel, UsersModel)>> loadMyFamily() async {
   if (_db.auth.currentUser == null) return [];
@@ -156,7 +149,7 @@ Future<void> rejectLeaveRequest(String relationshipId) async {
 }
 
 /// Lấy lời mời đang active (nếu có)
-Future<FamilyInvitesModel?> getActiveInvite() async {
+Future<FamilyInvitesModel?> getActiveInvite({String? groupId}) async {
   if (_db.auth.currentUser == null) return null;
   var q = _db
       .from('family_invites')
@@ -165,7 +158,8 @@ Future<FamilyInvitesModel?> getActiveInvite() async {
       .isFilter('invitee_id', null) // mã/QR chung, không phải lời mời email
       .eq('status', 'pending')
       .gt('expires_at', DateTime.now().toUtc().toIso8601String());
-  if (selectedGroupId != null) q = q.eq('group_id', selectedGroupId!);
+  final gid = groupId ?? selectedGroupId;
+  if (gid != null) q = q.eq('group_id', gid);
   final row = await q.order('created_at', ascending: false).limit(1).maybeSingle();
   return row == null ? null : FamilyInvitesModel.fromJson(row);
 }

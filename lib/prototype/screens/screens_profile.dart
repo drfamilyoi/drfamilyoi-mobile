@@ -742,11 +742,13 @@ class _S11State extends State<S11> {
         ],
       ),
     );
+    final groupName = name.text;
+    name.dispose();
     if (ok != true) return;
     String? newId;
     try {
-      newId = await createFamilyGroup(name.text);
-      toast('Đã tạo nhóm ${name.text.trim()}.');
+      newId = await createFamilyGroup(groupName);
+      toast('Đã tạo nhóm ${groupName.trim()}.');
     } catch (e) {
       toast(authErrorText(e), error: true);
     }
