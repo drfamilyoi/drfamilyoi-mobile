@@ -121,5 +121,63 @@ ok('create_family_group: gói Miễn phí không tạo được nhóm thứ hai'
   ok('RLS family_groups: thành viên đọc được tên nhóm mình, người lạ không');
 }
 
-// §2 và §3 thêm ở các task sau.
+// ---------------------------------------------------------------- §2 hạn mức
+const grantPkg = async (user, pkg) => {
+  const p = await svc(`select * from create_subscription_payment('${user}', '${pkg}', 'VNPAY')`);
+  await svc(`select activate_subscription('${p.reference}', ${p.amount}, 'T-${p.reference}')`);
+};
+const active = async (host, member) =>
+  (await pg(`select private.member_active('${host}', '${member}') a`))[0].a;
+
+assert.deepEqual(await Promise.all(M.slice(0, 5).map(m => active(H, m))), [true, true, true, true, false]);
+ok('Miễn phí: nhóm 5 người kể cả chủ nhóm — thành viên vào sau cùng bị khoá');
+{
+  const r = await one('authenticated', H, `select private.can_access_patient('${M[4]}') a,
+    private.can_access_patient('${M[3]}') b, private.can_edit_patient('${M[4]}') c,
+    private.caregiver_of('${M[4]}', false) d`);
+  assert.deepEqual(r, { a: false, b: true, c: false, d: false });
+  const pts = await rows('authenticated', H, `select patient_id from get_accessible_patients()`);
+  assert.equal(pts.length, 5); // bản thân + 4
+  const mem = await rows('authenticated', H, `select patient_id, locked, group_id from get_family_group_members('${H}')`);
+  assert.deepEqual(mem.filter(r => r.locked).map(r => r.patient_id), [M[4]]);
+  assert.ok(mem.every(r => r.group_id === G1));
+  ok('chủ nhóm mất quyền xem thành viên bị khoá; danh sách nhóm đánh dấu locked');
+}
+{
+  const r = await one('authenticated', M[4], `select private.can_access_patient('${M[4]}') a`);
+  assert.equal(r.a, true);
+  ok('thành viên bị khoá vẫn xem được dữ liệu của chính mình');
+}
+await db.exec(`insert into family_invites (caregiver_id, token, expires_at, group_id)
+  values ('${H}', 'T-FULL', now() + interval '1 day', '${G1}')`);
+await fails('authenticated', X, `select accept_family_invite('T-FULL', 'Bạn')`, 'đã đủ người');
+ok('accept_family_invite: nhóm Miễn phí đủ 5 người thì không nhận thêm');
+
+await grantPkg(H, 'GOLD');
+assert.deepEqual(await Promise.all(M.slice(0, 5).map(m => active(H, m))), [true, true, true, true, true]);
+const G2 = (await one('authenticated', H, `select create_family_group('Nhà Quận 3') id`)).id;
+await db.exec(`insert into family_relationships (caregiver_id, patient_id, relationship, group_id)
+  values ('${H}', '${M[5]}', 'Mẹ', '${G2}')`);
+{
+  const mine = await rows('authenticated', H, `select name, frozen, capacity, member_count from get_my_family_groups()`);
+  assert.deepEqual(mine.map(r => [r.name, r.frozen, r.capacity, r.member_count]),
+    [['Gia đình của tôi', false, 7, 5], ['Nhà Quận 3', false, 7, 1]]);
+  ok('Gold: mở lại thành viên bị khoá, tạo được nhóm thứ hai, 7 người mỗi nhóm');
+}
+{
+  const m = await rows('authenticated', M[5], `select patient_id from get_family_group_members('${H}')`);
+  assert.deepEqual(m.map(r => r.patient_id), [M[5]]);
+  ok('thành viên chỉ thấy người trong nhóm của mình, không thấy nhóm khác của cùng chủ nhóm');
+}
+{
+  // Email invites follow the selected group.
+  const inv = await one('authenticated', H, `select invite_family_member_by_email('x@x', '${G2}') id`);
+  const row = (await pg(`select group_id from family_invites where id = '${inv.id}'`))[0];
+  assert.equal(row.group_id, G2);
+  const dflt = await one('authenticated', H, `select invite_family_member_by_email('u@x') id`);
+  assert.equal((await pg(`select group_id from family_invites where id = '${dflt.id}'`))[0].group_id, G1);
+  ok('invite_family_member_by_email: theo nhóm được chọn, mặc định nhóm đầu');
+}
+
+// §3 thêm ở task sau.
 console.log(`\n${pass} checks passed`);

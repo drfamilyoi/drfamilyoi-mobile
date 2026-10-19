@@ -119,3 +119,396 @@ grant insert (group_id) on public.family_invites to authenticated; -- 045 cấp 
 
 notify pgrst, 'reload schema';
 commit;
+
+-- ============================================================================ §2 hạn mức
+begin;
+
+-- Số người tối đa mỗi nhóm (kể cả chủ nhóm) theo gói đang hiệu lực của chủ nhóm.
+create or replace function public.group_capacity(p_host uuid)
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $fn$
+  select k.group_capacity from public.subscription_packages k where k.code = public.active_package(p_host);
+$fn$;
+
+-- Nhóm thứ n (theo created_at) của chủ nhóm bị đóng băng khi n > max_groups; null = không giới hạn.
+create or replace function private.group_frozen(p_group uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $fn$
+  select coalesce((
+    select r.n > k.max_groups
+      from (select g.id, g.host_id,
+                   row_number() over (partition by g.host_id order by g.created_at, g.id) as n
+              from public.family_groups g
+             where g.host_id = (select host_id from public.family_groups where id = p_group)) r
+      join public.subscription_packages k on k.code = public.active_package(r.host_id)
+     where r.id = p_group), false);
+$fn$;
+
+-- Chủ nhóm còn quyền với thành viên này không: nhóm không đóng băng và thành viên nằm trong hạn mức.
+-- ponytail: xếp hạng lại nhóm mỗi lần gọi; một nhóm tối đa 6 thành viên nên rẻ.
+create or replace function private.member_active(p_host uuid, p_member uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $fn$
+  select coalesce((
+    select not private.group_frozen(m.group_id) and m.n <= public.group_capacity(p_host) - 1
+      from (select fr.patient_id, fr.group_id,
+                   row_number() over (partition by fr.group_id order by fr.created_at nulls last, fr.id) as n
+              from public.family_relationships fr
+             where fr.caregiver_id = p_host) m
+     where m.patient_id = p_member
+     limit 1), false);
+$fn$;
+
+revoke execute on function public.group_capacity(uuid) from public, anon, authenticated;
+revoke execute on function private.group_frozen(uuid) from public, anon, authenticated;
+revoke execute on function private.member_active(uuid, uuid) from public, anon, authenticated;
+
+-- Bốn chỗ cấp quyền cho chủ nhóm: như trên live, thêm member_active.
+create or replace function private.can_access_patient(p_patient uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $fn$
+  select p_patient is not null and auth.uid() is not null and (
+    p_patient = auth.uid() or exists (
+      select 1 from public.family_relationships fr
+       where fr.patient_id = p_patient and fr.caregiver_id = auth.uid()
+         and private.member_active(fr.caregiver_id, fr.patient_id)));
+$fn$;
+
+create or replace function private.can_edit_patient(p_patient uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $fn$
+  select p_patient is not null and auth.uid() is not null and (
+    p_patient = auth.uid() or exists (
+      select 1 from public.family_relationships fr
+       where fr.patient_id = p_patient and fr.caregiver_id = auth.uid() and fr.can_edit is true
+         and private.member_active(fr.caregiver_id, fr.patient_id)));
+$fn$;
+
+create or replace function private.caregiver_of(p_patient_folder text, p_need_edit boolean)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $fn$
+  select exists (
+    select 1 from public.family_relationships fr
+     where fr.patient_id::text = p_patient_folder and fr.caregiver_id = (select auth.uid())
+       and (not p_need_edit or fr.can_edit)
+       and private.member_active(fr.caregiver_id, fr.patient_id));
+$fn$;
+
+create or replace function public.get_accessible_patients()
+returns table (patient_id uuid, display_name text, avatar_url text, relationship text, can_edit boolean, is_self boolean)
+language sql
+stable
+security definer
+set search_path = ''
+as $fn$
+  select u.id as patient_id,
+         coalesce(nullif(u.full_name, ''), u.email)::text as display_name,
+         u.avatar_url::text as avatar_url,
+         'Bản thân'::text as relationship,
+         true as can_edit,
+         true as is_self
+  from public.users u
+  where u.id = auth.uid() and u.deleted_at is null
+  union all
+  select u.id as patient_id,
+         coalesce(nullif(u.full_name, ''), u.email)::text as display_name,
+         u.avatar_url::text as avatar_url,
+         fr.relationship::text as relationship,
+         fr.can_edit as can_edit,
+         false as is_self
+  from public.family_relationships fr
+  join public.users u on u.id = fr.patient_id
+  where fr.caregiver_id = auth.uid()
+    and fr.patient_id <> auth.uid()
+    and u.deleted_at is null
+    and private.member_active(fr.caregiver_id, fr.patient_id)
+  order by is_self desc, display_name;
+$fn$;
+
+-- Thêm group_id và locked. Đổi kiểu trả về nên phải drop.
+drop function if exists public.get_family_group_members(uuid);
+create function public.get_family_group_members(cg_id uuid)
+returns table (rel_id uuid, caregiver_id uuid, patient_id uuid, relationship character varying,
+  can_edit boolean, created_at timestamp with time zone, patient_email character varying,
+  patient_full_name character varying, patient_avatar_url character varying, leave_requested boolean,
+  group_id uuid, locked boolean)
+language sql
+stable
+security definer
+set search_path = ''
+as $fn$
+  select fr.id, fr.caregiver_id, fr.patient_id, fr.relationship, fr.can_edit, fr.created_at,
+         u.email, u.full_name, u.avatar_url, fr.leave_requested,
+         fr.group_id, not private.member_active(fr.caregiver_id, fr.patient_id)
+    from public.family_relationships fr
+    join public.users u on fr.patient_id = u.id
+   where fr.caregiver_id = cg_id
+     -- Chủ nhóm thấy mọi nhóm của mình; thành viên chỉ thấy nhóm mình đang ở.
+     and (cg_id = auth.uid() or fr.group_id = (
+       select me.group_id from public.family_relationships me
+        where me.caregiver_id = cg_id and me.patient_id = auth.uid() limit 1))
+   order by fr.created_at, fr.id;
+$fn$;
+revoke execute on function public.get_family_group_members(uuid) from public, anon;
+grant execute on function public.get_family_group_members(uuid) to authenticated;
+
+create or replace function public.get_my_family_groups()
+returns table (id uuid, name text, created_at timestamptz, frozen boolean, capacity integer, member_count integer)
+language sql
+stable
+security definer
+set search_path = ''
+as $fn$
+  select g.id, g.name, g.created_at, private.group_frozen(g.id), public.group_capacity(g.host_id),
+         (select count(*)::integer from public.family_relationships fr where fr.group_id = g.id)
+    from public.family_groups g
+   where g.host_id = auth.uid()
+   order by g.created_at, g.id;
+$fn$;
+revoke execute on function public.get_my_family_groups() from public, anon;
+grant execute on function public.get_my_family_groups() to authenticated;
+
+create or replace function public.create_family_group(p_name text)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+declare
+  v_name text := nullif(btrim(p_name), '');
+  v_max integer;
+  v_count integer;
+  v_id uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'Cần đăng nhập để tạo nhóm.';
+  end if;
+  if v_name is null or char_length(v_name) > 60 then
+    raise exception 'Tên nhóm cần từ 1 đến 60 ký tự.';
+  end if;
+  perform 1 from public.users where id = auth.uid() for update;
+  select k.max_groups into v_max from public.subscription_packages k where k.code = public.active_package(auth.uid());
+  select count(*) into v_count from public.family_groups where host_id = auth.uid();
+  if v_max is not null and v_count >= v_max then
+    raise exception 'Gói Miễn phí chỉ có một nhóm. Nâng cấp gói Gia đình hoặc Gold để tạo thêm nhóm.';
+  end if;
+  insert into public.family_groups (host_id, name) values (auth.uid(), v_name) returning id into v_id;
+  return v_id;
+end;
+$fn$;
+revoke execute on function public.create_family_group(text) from public, anon;
+grant execute on function public.create_family_group(text) to authenticated;
+
+-- Như trên live (043), thêm: vào đúng nhóm của lời mời, không vào nhóm đóng băng, đếm theo gói.
+create or replace function public.accept_family_invite(invite_token text, patient_relationship text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+declare
+  invite_row record;
+  member_count int;
+  existing_caregiver uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'Cần đăng nhập để tham gia nhóm.';
+  end if;
+
+  select * into invite_row from public.family_invites where token = invite_token limit 1;
+
+  if not found or invite_row.status = 'expired' or invite_row.expires_at < now() then
+    raise exception 'Mã mời/QR không hợp lệ hoặc đã hết hạn.';
+  end if;
+  if invite_row.status = 'revoked' then
+    raise exception 'Lời mời này đã bị người quản lý nhóm thu hồi.';
+  end if;
+  if invite_row.status != 'pending' then
+    raise exception 'Mã mời/QR không hợp lệ hoặc đã hết hạn.';
+  end if;
+  -- Lời mời bằng email chỉ người được mời dùng được, kể cả khi người khác có token.
+  if invite_row.invitee_id is not null and invite_row.invitee_id <> auth.uid() then
+    raise exception 'Mã mời/QR không hợp lệ hoặc đã hết hạn.';
+  end if;
+  if invite_row.caregiver_id = auth.uid() then
+    raise exception 'Bạn không thể tham gia nhóm do chính mình làm chủ.';
+  end if;
+
+  -- BR-17: tối đa một nhóm
+  select caregiver_id into existing_caregiver from public.family_relationships where patient_id = auth.uid() limit 1;
+  if existing_caregiver is not null then
+    if existing_caregiver = invite_row.caregiver_id then
+      raise exception 'Bạn đã tham gia vào nhóm gia đình này.';
+    else
+      raise exception 'Bạn đã là thành viên của một nhóm gia đình khác.';
+    end if;
+  end if;
+
+  if private.group_frozen(invite_row.group_id) then
+    raise exception 'Nhóm này đang tạm khoá vì gói của chủ nhóm đã hết hạn.';
+  end if;
+  select count(*) into member_count from public.family_relationships where group_id = invite_row.group_id;
+  if member_count >= public.group_capacity(invite_row.caregiver_id) - 1 then
+    raise exception 'Nhóm gia đình này đã đủ người theo gói hiện tại của chủ nhóm.';
+  end if;
+
+  insert into public.family_relationships (caregiver_id, patient_id, relationship, can_edit, group_id)
+  values (invite_row.caregiver_id, auth.uid(), patient_relationship, true, invite_row.group_id);
+
+  -- Lời mời bằng email dùng một lần; mã/QR thì dùng tiếp tới khi hết hạn.
+  if invite_row.invitee_id is not null then
+    update public.family_invites set status = 'accepted' where id = invite_row.id;
+  end if;
+end;
+$fn$;
+
+-- Như trên live (043), thêm p_group (null = nhóm đầu tiên). Bản một tham số phải bỏ, không thì
+-- lời gọi một tham số nhập nhằng giữa hai bản.
+drop function if exists public.invite_family_member_by_email(text);
+create or replace function public.invite_family_member_by_email(p_email text, p_group uuid default null)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+declare
+  v_invitee uuid;
+  v_group uuid;
+  v_id uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'Cần đăng nhập để mời thành viên.';
+  end if;
+  v_group := coalesce(p_group, private.default_group(auth.uid()));
+  if not exists (select 1 from public.family_groups where id = v_group and host_id = auth.uid()) then
+    raise exception 'Không tìm thấy nhóm này.';
+  end if;
+
+  select id into v_invitee from public.users
+   where lower(email) = lower(btrim(p_email)) and deleted_at is null
+   limit 1;
+  if v_invitee is null then
+    raise exception 'Không tìm thấy tài khoản DrFamilyOi nào với email này.';
+  end if;
+  if v_invitee = auth.uid() then
+    raise exception 'Bạn không thể tự mời chính mình.';
+  end if;
+  if exists (select 1 from public.family_relationships
+              where caregiver_id = auth.uid() and patient_id = v_invitee) then
+    raise exception 'Người này đã ở trong nhóm của bạn.';
+  end if;
+
+  select id into v_id from public.family_invites
+   where caregiver_id = auth.uid() and invitee_id = v_invitee and group_id = v_group
+     and status = 'pending' and expires_at > now()
+   limit 1;
+  if v_id is not null then
+    return v_id;
+  end if;
+
+  insert into public.family_invites (caregiver_id, invitee_id, token, expires_at, group_id)
+  values (auth.uid(), v_invitee,
+          'DFOI-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 10)),
+          now() + interval '7 days', v_group)
+  returning id into v_id;
+  return v_id;
+end;
+$fn$;
+revoke execute on function public.invite_family_member_by_email(text, uuid) from public, anon;
+grant execute on function public.invite_family_member_by_email(text, uuid) to authenticated;
+
+-- Như 069, thêm: không báo chủ nhóm về thành viên bị khoá/đóng băng.
+create or replace function public.claim_missed_dose_alerts(p_overdue_minutes integer default 30)
+returns table (
+  log_id         uuid,
+  patient_id     uuid,
+  patient_name   text,
+  caregiver_id   uuid,
+  caregiver_fcm  text,
+  medicine       text,
+  dosage         text,
+  due_date       date,
+  due_time       time,
+  minutes_late   integer
+)
+language plpgsql
+set search_path = ''
+as $fn$
+declare
+  v_now   timestamp := (now() at time zone 'Asia/Ho_Chi_Minh');
+begin
+  if p_overdue_minutes >= 120 then
+    raise exception 'invalid: p_overdue_minutes must be < 120';
+  end if;
+
+  return query
+  with missed_claimed as (
+    update public.medication_logs l
+       set status = 'MISSED',
+           alerted_at = now()
+      from public.medication_schedules s
+      join public.medication_plans p on p.id = s.plan_id
+     where l.schedule_id = s.id
+       and l.status = 'PENDING'
+       and p.status = 'ACTIVE'
+       and (l.scheduled_date + l.scheduled_time) <= v_now - make_interval(mins => p_overdue_minutes)
+       and l.alerted_at is null
+       and (l.scheduled_date + l.scheduled_time) > v_now - interval '2 hours'
+    returning
+      l.id as c_log_id,
+      l.schedule_id as c_schedule_id,
+      l.scheduled_date as c_due_date,
+      l.scheduled_time as c_due_time,
+      p.patient_id as c_patient_id,
+      p.custom_medicine_name as c_medicine,
+      p.commercial_drug_id as c_drug_id,
+      p.dosage as c_dosage
+  )
+  select
+    mc.c_log_id,
+    mc.c_patient_id,
+    coalesce(u_pat.full_name, 'Người thân')::text as patient_name,
+    fr.caregiver_id,
+    u_cg.fcm_token::text as caregiver_fcm,
+    coalesce(mc.c_medicine, cd.ten_thuoc, 'Thuốc uống')::text as medicine,
+    coalesce(mc.c_dosage, '')::text as dosage,
+    mc.c_due_date,
+    mc.c_due_time,
+    round(extract(epoch from (v_now - (mc.c_due_date + mc.c_due_time))) / 60)::integer as minutes_late
+  from missed_claimed mc
+  join public.users u_pat on u_pat.id = mc.c_patient_id
+  join public.family_relationships fr on fr.patient_id = mc.c_patient_id
+  join public.users u_cg on u_cg.id = fr.caregiver_id
+  left join public.commercial_drugs cd on cd.id = mc.c_drug_id
+  where u_cg.fcm_token is not null
+    and u_cg.deleted_at is null
+    and private.member_active(fr.caregiver_id, fr.patient_id);
+end;
+$fn$;
+
+notify pgrst, 'reload schema';
+commit;
