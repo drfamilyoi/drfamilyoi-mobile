@@ -179,5 +179,86 @@ await db.exec(`insert into family_relationships (caregiver_id, patient_id, relat
   ok('invite_family_member_by_email: theo nhóm được chọn, mặc định nhóm đầu');
 }
 
-// §3 thêm ở task sau.
+// ---------------------------------------------------------------- §3 huỷ và hết hạn
+{
+  const g = await one('authenticated', H, `select has_function_privilege('authenticated', 'public.cancel_subscription(uuid,text,boolean)', 'EXECUTE') a,
+    has_function_privilege('authenticated', 'public.claim_subscription_expiries()', 'EXECUTE') b,
+    has_function_privilege('service_role', 'public.cancel_subscription(uuid,text,boolean)', 'EXECUTE') c`);
+  assert.deepEqual(g, { a: false, b: false, c: true });
+  ok('chỉ service_role huỷ gói và chạy job hết hạn');
+}
+const book = (patient, status, startsIn, expiresIn) => db.exec(`insert into consultation_bookings
+  (patient_id, pharmacist_id, starts_at, ends_at, expires_at, status) values ('${patient}', '${PH}',
+   now() + interval '${startsIn}', now() + interval '${startsIn}' + interval '30 minutes',
+   now() + interval '${expiresIn}', '${status}')`);
+await book(M[0], 'CONFIRMED', '2 days', '1 day');   // huỷ
+await book(M[0], 'REQUESTED', '3 days', '1 day');   // huỷ
+await book(M[0], 'REQUESTED', '4 days', '-1 hour'); // đã hết hạn chờ: để sweep 068 xử lý
+await book(M[0], 'CONFIRMED', '-2 days', '-3 days'); // đã qua
+const statuses = async () => (await pg(`select status from consultation_bookings where patient_id = '${M[0]}'
+  order by starts_at`)).map(r => r.status);
+
+{
+  const r = (await svc(`select cancel_subscription('${H}', null, true) r`)).r;
+  assert.deepEqual(r.lockedMembers, ['Thành viên 5']);
+  assert.deepEqual(r.frozenGroups, ['Nhà Quận 3']);
+  assert.equal(r.bookings.length, 2);
+  assert.equal((await svc(`select active_package('${H}') p`)).p, 'GOLD');
+  assert.deepEqual(await statuses(), ['CONFIRMED', 'CONFIRMED', 'REQUESTED', 'REQUESTED']);
+  ok('xem trước = đúng việc huỷ sẽ làm, rồi hoàn tác hết');
+}
+{
+  const r = (await svc(`select cancel_subscription('${H}', ' đổi ý ', false) r`)).r;
+  assert.equal(r.token, 'tok-h');
+  assert.deepEqual(r.subscriptions.map(s => s.packageName), ['Gold Health']);
+  assert.equal(r.bookings[0].patientToken, 'tok-m1');
+  assert.equal(r.bookings[0].pharmacistToken, 'tok-ph');
+  assert.equal((await svc(`select active_package('${H}') p`)).p, 'FREE');
+  const s = (await pg(`select cancelled_at, cancel_reason from subscriptions where user_id = '${H}'`))[0];
+  assert.ok(s.cancelled_at);
+  assert.equal(s.cancel_reason, 'đổi ý');
+  assert.deepEqual(await statuses(), ['CONFIRMED', 'CANCELLED', 'CANCELLED', 'REQUESTED']);
+  const reason = (await pg(`select distinct reject_reason from consultation_bookings where status = 'CANCELLED'`))[0];
+  assert.equal(reason.reject_reason, 'Gói Gold đã kết thúc');
+  assert.equal(await active(H, M[5]), false); // Nhà Quận 3 đóng băng
+  assert.equal(await active(H, M[4]), false); // vượt 5 người
+  ok('huỷ: hết gói ngay, khoá thành viên, đóng băng nhóm thứ hai, huỷ lịch sắp tới và trả khung giờ');
+}
+await fails('service_role', null, `select cancel_subscription('${H}', null, false)`, '^conflict:');
+await fails('service_role', null, `select cancel_subscription('${H}', repeat('x', 501), false)`, '^invalid:');
+ok('huỷ lần hai: conflict, không đổi gì; lý do quá dài: invalid');
+
+await db.exec(`insert into family_invites (caregiver_id, token, expires_at, group_id)
+  values ('${H}', 'T-FROZEN', now() + interval '1 day', '${G2}')`);
+await fails('authenticated', X, `select accept_family_invite('T-FROZEN', 'Bạn')`, 'tạm khoá');
+ok('không vào được nhóm đóng băng');
+
+{
+  await grantPkg(H, 'GOLD');
+  const s = (await pg(`select starts_at from subscriptions where user_id = '${H}' and cancelled_at is null`))[0];
+  assert.ok(Date.now() - Date.parse(s.starts_at) < 60_000, 'kỳ mới bắt đầu ngay, không nối sau kỳ đã huỷ');
+  assert.equal(await active(H, M[4]), true);
+  assert.equal(await active(H, M[5]), true);
+  assert.deepEqual(await statuses(), ['CONFIRMED', 'CANCELLED', 'CANCELLED', 'REQUESTED']);
+  ok('mua lại: mở lại nhóm và thành viên; lịch đã huỷ không quay lại');
+}
+{
+  await grantPkg(U, 'FAMILY');
+  await db.exec(`update subscriptions set starts_at = now() - interval '40 days', ends_at = now() - interval '1 hour'
+    where user_id = '${U}'`);
+  await grantPkg(V, 'GOLD');
+  await grantPkg(V, 'GOLD'); // kỳ thứ hai nối tiếp
+  await db.exec(`update subscriptions set starts_at = starts_at - interval '32 days', ends_at = ends_at - interval '32 days'
+    where user_id = '${V}'`); // kỳ đầu đã hết (1 tháng ≤ 31 ngày), kỳ hai đang chạy
+  await book(U, 'CONFIRMED', '1 day', '12 hours');
+  const r = (await svc(`select claim_subscription_expiries() r`)).r;
+  assert.deepEqual(r.expired.map(e => [e.userId, e.packageName, e.currentName, e.token]),
+    [[U, 'Gia đình', 'Miễn phí', 'tok-u']]);
+  assert.equal(r.bookings.length, 1);
+  const again = (await svc(`select claim_subscription_expiries() r`)).r;
+  assert.deepEqual(again, { expired: [], bookings: [] });
+  const v = await pg(`select count(*)::int n from subscriptions where user_id = '${V}' and expiry_notified_at is not null`);
+  assert.equal(v[0].n, 1);
+  ok('job hết hạn: báo một lần; gói nối tiếp không báo; chạy lại không đổi gì');
+}
 console.log(`\n${pass} checks passed`);

@@ -512,3 +512,219 @@ $fn$;
 
 notify pgrst, 'reload schema';
 commit;
+
+-- ============================================================================ §3 huỷ và hết hạn
+begin;
+
+alter table public.subscriptions
+  add column if not exists cancelled_at timestamptz,
+  add column if not exists cancel_reason text,
+  add column if not exists expiry_notified_at timestamptz;
+do $$ begin
+  alter table public.subscriptions add constraint subscriptions_cancel_reason check (char_length(cancel_reason) <= 500);
+exception when duplicate_object then null; end $$;
+
+-- Kỳ đã hết trước khi có job: không báo bù.
+update public.subscriptions set expiry_notified_at = ends_at
+ where ends_at <= now() and expiry_notified_at is null;
+
+-- Như 060, bỏ kỳ đã huỷ.
+create or replace function public.active_package(p_user uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $fn$
+  select coalesce(
+    (select s.package
+       from public.subscriptions s
+       join public.subscription_packages k on k.code = s.package
+      where s.user_id = p_user and s.cancelled_at is null
+        and now() >= s.starts_at and now() < s.ends_at
+      order by k.sort desc
+      limit 1),
+    'FREE');
+$fn$;
+
+-- Như 060; kỳ mới không nối sau kỳ đã huỷ.
+create or replace function public.activate_subscription(
+  p_reference text, p_amount numeric, p_gateway_txn text
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+declare
+  v_pay   public.payments%rowtype;
+  v_start timestamptz;
+  v_sub   uuid;
+begin
+  select * into v_pay from public.payments where reference = p_reference for update;
+  if not found then
+    raise exception 'payment not found';
+  end if;
+  if v_pay.status = 'PAID' then
+    select s.id into v_sub from public.subscriptions s where s.payment_id = v_pay.id;
+    return v_sub;
+  end if;
+  if v_pay.package is null then
+    raise exception 'not a subscription payment';
+  end if;
+  if p_amount is distinct from v_pay.amount then
+    raise exception 'amount mismatch: expected %, got %', v_pay.amount, p_amount;
+  end if;
+
+  perform 1 from public.users where id = v_pay.patient_id for update;
+  select greatest(now(), coalesce(max(ends_at), now())) into v_start
+    from public.subscriptions
+   where user_id = v_pay.patient_id and package = v_pay.package and cancelled_at is null;
+
+  update public.payments
+     set status = 'PAID', paid_at = now(), gateway_txn_id = p_gateway_txn,
+         failure_reason = null, updated_at = now()
+   where id = v_pay.id;
+
+  insert into public.subscriptions (user_id, package, starts_at, ends_at, payment_id)
+  values (v_pay.patient_id, v_pay.package, v_start, v_start + interval '1 month', v_pay.id)
+  returning id into v_sub;
+  return v_sub;
+end;
+$fn$;
+
+-- Lịch hẹn sắp tới (REQUESTED còn hạn chờ, hoặc CONFIRMED) của người không còn được tư vấn → huỷ.
+-- Trả về để BE báo cả hai bên. Đổi trạng thái là trả khung giờ: EXCLUDE của 068 chỉ tính
+-- REQUESTED/CONFIRMED. Lịch đang diễn ra không đụng: "Vào phiên" của 068 tự kiểm gói.
+create or replace function private.cancel_uncovered_bookings()
+returns jsonb
+language sql
+volatile
+security definer
+set search_path = ''
+as $fn$
+  with c as (
+    update public.consultation_bookings b
+       set status = 'CANCELLED', reject_reason = 'Gói Gold đã kết thúc'
+     where b.starts_at > now()
+       and (b.status = 'CONFIRMED' or (b.status = 'REQUESTED' and b.expires_at > now()))
+       and not public.consultation_covered(b.patient_id)
+    returning b.id, b.starts_at, b.patient_id, b.pharmacist_id)
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'bookingId', c.id, 'startsAt', c.starts_at,
+           'patientName', coalesce(nullif(pu.full_name, ''), 'Bệnh nhân'), 'patientToken', pu.fcm_token,
+           'pharmacistName', coalesce(nullif(ph.full_name, ''), 'Dược sĩ'), 'pharmacistToken', ph.fcm_token)
+           order by c.starts_at), '[]'::jsonb)
+    from c
+    join public.users pu on pu.id = c.patient_id
+    join public.users ph on ph.id = c.pharmacist_id;
+$fn$;
+revoke execute on function private.cancel_uncovered_bookings() from public, anon, authenticated;
+
+-- Job hết hạn (BE /jobs/subscriptions/expiry, pg_cron 5 phút). Đánh dấu kỳ đã hết đúng một lần
+-- (UPDATE khoá dòng: hai lần chạy song song không báo hai lần). Chỉ báo người bị hạ gói — kỳ nối
+-- tiếp cùng gói đã chạy thì im lặng. Hạ gói tự có hiệu lực (suy từ ngày), job chỉ báo và huỷ lịch.
+create or replace function public.claim_subscription_expiries()
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+declare
+  v_expired jsonb;
+begin
+  with claimed as (
+    update public.subscriptions s
+       set expiry_notified_at = now()
+     where s.ends_at <= now() and s.expiry_notified_at is null and s.cancelled_at is null
+    returning s.user_id, s.package)
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'userId', c.user_id, 'package', c.package, 'packageName', k.name,
+           'currentName', cur.name, 'token', u.fcm_token)), '[]'::jsonb)
+    into v_expired
+    from (select distinct user_id, package from claimed) c
+    join public.users u on u.id = c.user_id
+    join public.subscription_packages k on k.code = c.package
+    join public.subscription_packages cur on cur.code = public.active_package(c.user_id)
+   where cur.sort < k.sort;
+  return jsonb_build_object('expired', v_expired, 'bookings', private.cancel_uncovered_bookings());
+end;
+$fn$;
+
+-- Huỷ gói (DFOI-295): ngay, không hoàn tiền; huỷ cả kỳ đang chạy lẫn kỳ nối tiếp. p_dry_run: làm
+-- thật rồi hoàn tác — hộp thoại xác nhận nói đúng những gì sẽ xảy ra, không có luật thứ hai.
+create or replace function public.cancel_subscription(p_user uuid, p_reason text, p_dry_run boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+declare
+  v_subs jsonb;
+  v_locked jsonb;
+  v_frozen jsonb;
+  v_bookings jsonb;
+begin
+  if char_length(p_reason) > 500 then
+    raise exception 'invalid: reason too long';
+  end if;
+  perform 1 from public.users where id = p_user for update;
+  begin
+    with c as (
+      update public.subscriptions s
+         set cancelled_at = now(), cancel_reason = nullif(btrim(p_reason), '')
+       where s.user_id = p_user and s.cancelled_at is null and s.ends_at > now()
+      returning s.package, s.starts_at, s.ends_at)
+    select jsonb_agg(jsonb_build_object('package', c.package, 'packageName', k.name,
+             'startsAt', c.starts_at, 'endsAt', c.ends_at) order by c.starts_at)
+      into v_subs
+      from c join public.subscription_packages k on k.code = c.package;
+    if v_subs is null then
+      raise exception 'conflict: no active subscription';
+    end if;
+
+    select coalesce(jsonb_agg(coalesce(nullif(u.full_name, ''), u.email) order by fr.created_at, fr.id), '[]'::jsonb)
+      into v_locked
+      from public.family_relationships fr
+      join public.users u on u.id = fr.patient_id
+     where fr.caregiver_id = p_user
+       and not private.group_frozen(fr.group_id)
+       and not private.member_active(fr.caregiver_id, fr.patient_id);
+    select coalesce(jsonb_agg(g.name order by g.created_at, g.id), '[]'::jsonb)
+      into v_frozen
+      from public.family_groups g
+     where g.host_id = p_user and private.group_frozen(g.id);
+    v_bookings := private.cancel_uncovered_bookings();
+
+    if p_dry_run then
+      raise exception using errcode = 'P0D01', message = 'dry run';
+    end if;
+  exception when sqlstate 'P0D01' then
+    null; -- ponytail: xem trước = huỷ thật bị hoàn tác (savepoint); biến vẫn giữ kết quả
+  end;
+  return jsonb_build_object(
+    'subscriptions', v_subs, 'lockedMembers', v_locked, 'frozenGroups', v_frozen, 'bookings', v_bookings,
+    'token', (select fcm_token from public.users where id = p_user));
+end;
+$fn$;
+
+revoke execute on function public.claim_subscription_expiries() from public, anon, authenticated;
+grant  execute on function public.claim_subscription_expiries() to service_role;
+revoke execute on function public.cancel_subscription(uuid, text, boolean) from public, anon, authenticated;
+grant  execute on function public.cancel_subscription(uuid, text, boolean) to service_role;
+
+notify pgrst, 'reload schema';
+commit;
+
+-- ---------------------------------------------------------------------------
+-- Kiểm tra sau khi chạy.
+--
+-- Mỗi chủ nhóm có ít nhất một nhóm, không thành viên/lời mời nào thiếu nhóm (0 và 0):
+--   select (select count(*) from public.family_relationships where group_id is null) rels,
+--          (select count(*) from public.family_invites where group_id is null) invites;
+-- Hàm của BE chỉ service_role gọi được (false, false):
+--   select has_function_privilege('authenticated', 'public.cancel_subscription(uuid,text,boolean)', 'EXECUTE'),
+--          has_function_privilege('authenticated', 'public.claim_subscription_expiries()', 'EXECUTE');
+-- Thành viên đang bị khoá theo gói hiện tại (Free host có > 4 thành viên):
+--   select fr.caregiver_id, fr.patient_id from public.family_relationships fr
+--    where not private.member_active(fr.caregiver_id, fr.patient_id);
