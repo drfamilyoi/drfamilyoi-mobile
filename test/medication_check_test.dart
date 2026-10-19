@@ -232,6 +232,7 @@ void main() {
         c('ALLERGY', 'HIGH', ['A'], about: 'penicillin '),
         c('ALLERGY', 'CAUTION', ['A'], about: 'Sulfa'),
         c('INTERACTION', 'HIGH', ['A', 'C']),
+        c('INTERACTION', 'CAUTION', ['D', 'E']),
       ]);
       expect([for (final x in g) '${x.first.type}/${x.risk}/${x.first.about ?? x.first.drugs.join('+')}'], [
         'ALLERGY/HIGH/Penicillin',
@@ -239,6 +240,7 @@ void main() {
         'ALLERGY/CAUTION/Sulfa',
         'CONDITION/CAUTION/Suy thận',
         'INTERACTION/CAUTION/A+B',
+        'INTERACTION/CAUTION/D+E', // hoà thì giữ thứ tự gặp
       ]);
     });
 
@@ -462,6 +464,34 @@ void main() {
     // Kiểm trên dữ liệu thật 05/10: chỉ 8/25 cặp tương tác kinh điển được bắt, vì phần
     // tương tác của nhiều chuyên luận trống hoặc rất ngắn. "Không thấy" không được đọc
     // thành "an toàn".
+    testWidgets('không xung đột nhưng có thuốc chưa kiểm thì nói rõ, giới hạn ở thuốc đã kiểm', (tester) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      await tester.pumpWidget(MaterialApp(
+          home: S24(
+              api: _FakeCheck((_) async => const MedicationCheck(
+                    checked: ['Warfarin', 'Xyzamol'],
+                    unverified: ['Xyzamol'],
+                    ingredients: {'Warfarin': ['Warfarin']},
+                  )))));
+      await tester.pumpAndSettle();
+      expect(find.text('Chưa đối chiếu được với dữ liệu thuốc: Xyzamol.'), findsOneWidget);
+      expect(find.textContaining('của các thuốc đã kiểm'), findsOneWidget);
+    });
+
+    testWidgets('mọi thuốc đều chưa kiểm thì không nói "không thấy tương tác"', (tester) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      await tester.pumpWidget(MaterialApp(
+          home: S24(
+              api: _FakeCheck((_) async => const MedicationCheck(
+                    checked: ['Xyzamol', 'Abcmol'],
+                    unverified: ['Xyzamol', 'Abcmol'],
+                  )))));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Chưa kiểm được thuốc nào'), findsOneWidget);
+      expect(find.textContaining('Không thấy tương tác'), findsNothing);
+      expect(find.text('Chưa đối chiếu được với dữ liệu thuốc: Xyzamol, Abcmol.'), findsOneWidget);
+    });
+
     testWidgets('không thấy xung đột thì nói rõ là chưa đủ để kết luận an toàn', (tester) async {
       GoogleFonts.config.allowRuntimeFetching = false;
       await tester.pumpWidget(MaterialApp(

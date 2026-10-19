@@ -7,10 +7,15 @@ import '../../features/rx/medication_tasks.dart';
 import '../design.dart';
 import 'screens_ai.dart' show aiRichText;
 
-const _advice = {
-  'HIGH': 'Không tự dùng chung. Hỏi dược sĩ hoặc bác sĩ trước khi uống tiếp.',
-  'CAUTION': 'Có thể vẫn dùng được nhưng cần theo dõi — hỏi dược sĩ về liều và giờ uống.',
-};
+const _adviceCaution = 'Có thể vẫn dùng được nhưng cần theo dõi — hỏi dược sĩ về liều và giờ uống.';
+
+/// Lời khuyên theo mức độ và loại; mức lạ rơi về lời khuyên "cần lưu ý".
+String _adviceFor(MedicationConflict c) {
+  if (c.risk != 'HIGH') return _adviceCaution;
+  return c.type == 'INTERACTION'
+      ? 'Không tự dùng chung. Hỏi dược sĩ hoặc bác sĩ trước khi uống tiếp.'
+      : 'Không tự dùng thuốc này. Hỏi dược sĩ hoặc bác sĩ trước.';
+}
 
 /// Một mục (đã gộp, DFOI-287): hai vế nối bằng mũi tên, dòng cảnh báo, lời khuyên theo mức độ,
 /// rồi mọi câu chuyên luận đã khớp và mọi nguồn (cặp tuyển chọn 044).
@@ -36,7 +41,7 @@ Widget _conflictGroup(MedicationCheck check, ConflictGroup g) {
       const SizedBox(height: 6),
       Text(c.message.replaceFirst('⚠ ', ''), style: serif(13.5, color: T.n900, height: 1.5)),
       const SizedBox(height: 4),
-      Text(_advice[g.risk]!, style: serif(12.5, weight: FontWeight.w600, color: tone, height: 1.45)),
+      Text(_adviceFor(c), style: serif(12.5, weight: FontWeight.w600, color: tone, height: 1.45)),
       for (final e in g.evidence) ...[
         const SizedBox(height: 4),
         Text('Chuyên luận ghi: “$e”', style: serif(12.5, color: T.n700, italic: true, height: 1.5)),
@@ -204,6 +209,7 @@ class _S24State extends State<S24> {
         final groups = check == null ? const <ConflictGroup>[] : groupConflicts(check.conflicts);
         final high = groups.where((g) => g.risk == 'HIGH').toList();
         final caution = groups.where((g) => g.risk != 'HIGH').toList();
+        final allUnverified = names.isNotEmpty && names.every((n) => check!.unverified.contains(n));
 
         List<Widget> section(String label, Color color, List<ConflictGroup> list) => [
               SectionLabel(label, color: color),
@@ -241,8 +247,11 @@ class _S24State extends State<S24> {
                     bg: T.surface,
                     border: T.n400,
                     child: Text(
-                        'Không thấy tương tác hay xung đột nào trong dữ liệu chuyên luận của các thuốc này — '
-                        'chưa đủ để kết luận là an toàn. Dùng nhiều thuốc cùng lúc thì hãy nhờ dược sĩ xem lại.',
+                        allUnverified
+                            ? 'Chưa kiểm được thuốc nào: không tra được các thuốc này trong dữ liệu. '
+                                'Hãy nhờ dược sĩ xem lại.'
+                            : 'Không thấy tương tác hay xung đột nào trong dữ liệu chuyên luận của các thuốc đã kiểm — '
+                                'chưa đủ để kết luận là an toàn. Dùng nhiều thuốc cùng lúc thì hãy nhờ dược sĩ xem lại.',
                         style: serif(13, color: T.n800, height: 1.5)),
                   )
                 else
@@ -252,9 +261,6 @@ class _S24State extends State<S24> {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text('${high.length} mức cao · ${caution.length} cần lưu ý',
                           style: serif(16, weight: FontWeight.w600, color: high.isNotEmpty ? T.redDeep : T.ink)),
-                      const SizedBox(height: 4),
-                      Text(high.isNotEmpty ? _advice['HIGH']! : _advice['CAUTION']!,
-                          style: serif(12.5, color: T.n800, height: 1.45)),
                     ]),
                   ),
                 // 2 · Thuốc đã kiểm.
@@ -264,10 +270,15 @@ class _S24State extends State<S24> {
                   for (final n in names)
                     check!.unverified.contains(n) ? Tag('$n · chưa kiểm', bg: T.n200, fg: T.n700) : Tag(n),
                 ]),
+                if (check!.unverified.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Text('Chưa đối chiếu được với dữ liệu thuốc: ${check.unverified.join(', ')}.',
+                      style: serif(12.5, color: T.n700, height: 1.5)),
+                ],
                 // 3 · Chi tiết, nặng trước.
                 if (high.isNotEmpty) ...section('MỨC CAO', T.red, high),
                 if (caution.isNotEmpty) ...section('CẦN LƯU Ý', T.amber, caution),
-                if (check!.uncheckedProfile.isNotEmpty) ...[
+                if (check.uncheckedProfile.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   Text(uncheckedNote(check.uncheckedProfile), style: serif(12.5, color: T.n700, height: 1.5)),
                 ],

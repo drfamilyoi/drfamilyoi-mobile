@@ -99,6 +99,7 @@ class MedicationCheck {
 /// Một mục ở S23/S24 (DFOI-287). BE có thể trả cùng một cảnh báo nhiều lần: A–B từ chuyên luận
 /// A, B–A từ chuyên luận B, và cặp tuyển chọn (044) cho cùng cặp. Gộp theo loại + cặp thuốc
 /// không thứ tự + dị ứng/bệnh nền; [first] là cảnh báo nặng nhất (lấy câu cảnh báo của nó).
+/// Nhóm đã gộp chỉ giữ câu `message` của cảnh báo nặng nhất; câu của các cảnh báo kia bị bỏ.
 class ConflictGroup {
   final MedicationConflict first;
   final List<String> evidence, sources;
@@ -109,7 +110,9 @@ class ConflictGroup {
 List<ConflictGroup> groupConflicts(List<MedicationConflict> conflicts) {
   String key(MedicationConflict c) {
     final drugs = [for (final d in c.drugs) d.trim().toLowerCase()]..sort();
-    return '${c.type}|${drugs.join('+')}|${(c.about ?? '').trim().toLowerCase()}';
+    final about = (c.about ?? '').trim().toLowerCase();
+    // Không có thuốc nào (lẽ ra không xảy ra): đừng gộp các cảnh báo khác câu vào nhau.
+    return '${c.type}|${drugs.join('+')}|$about${drugs.isEmpty ? '|${c.message}' : ''}';
   }
 
   int high(MedicationConflict c) => c.risk == 'HIGH' ? 0 : 1;
