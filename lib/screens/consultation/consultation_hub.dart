@@ -1,0 +1,1041 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import '../../features/consultation/booking_api.dart';
+import '../../features/consultation/consultation_account_scope.dart';
+import '../../features/consultation/consultation_controller.dart';
+import '../../features/consultation/consultation_eligibility.dart';
+import '../../features/consultation/consultation_models.dart';
+import '../../features/consultation/consultation_repository.dart';
+import '../../features/consultation/consultation_routing.dart';
+import '../../features/consultation/consultation_runtime.dart';
+import '../../prototype/design.dart';
+import 'booking_views.dart' show BookingPharmacist;
+import 'consultation_views.dart'
+    show
+        ConsultationRequestView,
+        consultationRequestRoute,
+        consultationChatRoute;
+
+/// Raw editable values; the existing repository owns trimming/null-note semantics.
+class ConsultationRequestDraft {
+  final String topic, note;
+  const ConsultationRequestDraft({this.topic = '', this.note = ''});
+  factory ConsultationRequestDraft.fromSession(ConsultationSession session) =>
+      ConsultationRequestDraft(
+        topic: session.topic,
+        note: session.requestNote ?? '',
+      );
+}
+
+/// Recovery entry for 298. Caller retains an account-scoped controller (including
+/// uncertainCreate), performs fresh eligibility authorization, and owns navigation.
+/// Opening/dismissing never submits. Result is the server-returned session detail.
+Future<ConsultationDetail?> showConsultationRequestSheet(
+  BuildContext context, {
+  required ConsultationController controller,
+  required ConsultationPharmacist pharmacist,
+  required Future<bool> Function() authorize,
+  ConsultationRequestDraft draft = const ConsultationRequestDraft(),
+  ValueChanged<ConsultationRequestDraft>? onDraftChanged,
+}) async {
+  if (controller.submitting || controller.uncertainCreate) return null;
+  if (!await authorize() || !context.mounted) return null;
+  controller.select(pharmacist.id);
+  if (!controller.canSubmit || controller.selectedId != pharmacist.id) {
+    return null;
+  }
+  return showModalBottomSheet<ConsultationDetail>(
+    context: context,
+    isScrollControlled: true,
+    enableDrag: false,
+    isDismissible: false,
+    useSafeArea: true,
+    backgroundColor: T.ground,
+    builder: (_) => _RequestSheet(
+      controller: controller,
+      pharmacist: pharmacist,
+      draft: draft,
+      onDraftChanged: onDraftChanged,
+    ),
+  );
+}
+
+class S31ConsultationDirectory extends StatefulWidget {
+  final ConsultationRepository? repository;
+  final BookingRepository? bookings;
+  final ConsultationEligibilityReader? eligibility;
+  final Stream<ConsultationPush>? pushes;
+  final Duration Function()? elapsedNow;
+  final bool visible;
+  final Future<bool> Function(ConsultationDestination)? onChat;
+  const S31ConsultationDirectory({
+    super.key,
+    this.repository,
+    this.bookings,
+    this.eligibility,
+    this.pushes,
+    this.elapsedNow,
+    this.visible = true,
+    this.onChat,
+  });
+  @override
+  State<S31ConsultationDirectory> createState() => _HubState();
+}
+
+class _HubState extends State<S31ConsultationDirectory>
+    with
+        WidgetsBindingObserver,
+        ConsultationAccountScope<S31ConsultationDirectory>
+    implements RouteAware {
+  ConsultationRepository get repository =>
+      widget.repository ?? consultationRepository;
+  @override
+  String? get currentAccountId => repository.accountId;
+  late ConsultationController controller;
+  ConsultationCoverage? _coverage;
+  BookingList? _bookings;
+  String? _bookingError, _openError;
+  bool _readingCoverage = false, _readingBookings = false, _opening = false;
+  bool _foreground = true, _routeVisible = true, _visible = false;
+  bool _onDuty = true;
+  String? _specialty;
+  int _coverageRead = 0, _bookingRead = 0;
+  ModalRoute<dynamic>? _route;
+  Timer? _ticker;
+  final _elapsed = Stopwatch()..start();
+  Duration get _time => widget.elapsedNow?.call() ?? _elapsed.elapsed;
+  Duration _bookingAnchor = Duration.zero;
+  final _zeroRefreshed = <String>{};
+  final _drafts = <String, ConsultationRequestDraft>{};
+
+  void _createController() {
+    controller = ConsultationController(
+      repository,
+      elapsedNow: widget.elapsedNow,
+      pushes: widget.pushes ?? consultationRouter.events,
+      reconnections: widget.repository == null
+          ? consultationReconnections
+          : null,
+    );
+    controller.addListener(_changed);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _createController();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void accountChanged() {
+    controller.removeListener(_changed);
+    controller.dispose();
+    _createController();
+    _coverageRead++;
+    _bookingRead++;
+    _coverage = null;
+    _bookings = null;
+    _bookingError = null;
+    _openError = null;
+    _readingCoverage = false;
+    _readingBookings = false;
+    _drafts.clear();
+    _zeroRefreshed.clear();
+    controller.setVisible(_visible);
+    if (_visible) {
+      _readCoverage();
+      _readBookings();
+    }
+    setState(() {});
+  }
+
+  void _changed() {
+    if (!mounted) return;
+    syncAccount();
+    setState(() {});
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route != _route && route != null) {
+      consultationRouteObserver.unsubscribe(this);
+      _route = route;
+      _routeVisible = route.isCurrent;
+      consultationRouteObserver.subscribe(this, route);
+    }
+    _visibility();
+  }
+
+  @override
+  void didUpdateWidget(S31ConsultationDirectory oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    syncAccount();
+    _visibility();
+  }
+
+  void _visibility() {
+    final visible = widget.visible && _foreground && _routeVisible;
+    if (visible == _visible) return;
+    _visible = visible;
+    _ticker?.cancel();
+    _ticker = null;
+    syncAccount();
+    controller.setVisible(visible);
+    if (visible) {
+      _readCoverage();
+      _readBookings();
+      _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+        syncAccount();
+        for (final s in controller.requests) {
+          final now = controller.serverTimeFor(s.id);
+          if (s.status == ConsultationStatus.pending &&
+              now != null &&
+              !s.expiresAt.isAfter(now) &&
+              _zeroRefreshed.add(s.id)) {
+            controller.refresh();
+          }
+          if (now != null && s.expiresAt.isAfter(now)) {
+            _zeroRefreshed.remove(s.id);
+          }
+        }
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  @override
+  void didPush() {
+    _routeVisible = true;
+    _visibility();
+  }
+
+  @override
+  void didPopNext() {
+    _routeVisible = true;
+    _visibility();
+  }
+
+  @override
+  void didPushNext() {
+    _routeVisible = false;
+    _visibility();
+  }
+
+  @override
+  void didPop() {
+    _routeVisible = false;
+    _visibility();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    _visibility();
+  }
+
+  Future<void> _readCoverage() async {
+    final ticket = accountTicket, read = ++_coverageRead;
+    setState(() {
+      _readingCoverage = true;
+      _coverage = null;
+    });
+    ConsultationCoverage result;
+    try {
+      result = await (widget.eligibility ?? consultationEligibilityReader)
+          .read();
+    } catch (_) {
+      result = const ConsultationCoverage.unavailable();
+    }
+    if (!ownsTicket(ticket) || read != _coverageRead) return;
+    setState(() {
+      _coverage = result;
+      _readingCoverage = false;
+    });
+  }
+
+  Future<void> _readBookings() async {
+    final ticket = accountTicket, read = ++_bookingRead;
+    setState(() {
+      _readingBookings = true;
+    });
+    try {
+      final list = await (widget.bookings ?? bookingRepository).list(
+        status: BookingStatus.confirmed,
+      );
+      if (!ownsTicket(ticket) || read != _bookingRead) return;
+      setState(() {
+        _bookings = list;
+        _bookingAnchor = _time;
+        _bookingError = null;
+      });
+    } catch (_) {
+      if (!ownsTicket(ticket) || read != _bookingRead) return;
+      setState(() {
+        _bookingError = 'Chưa tải được lịch hẹn.';
+      });
+    } finally {
+      if (ownsTicket(ticket) && read == _bookingRead) {
+        setState(() {
+          _readingBookings = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _refresh() async {
+    syncAccount();
+    await Future.wait([controller.refresh(), _readCoverage(), _readBookings()]);
+  }
+
+  Future<bool> _authorize() async {
+    final ticket = accountTicket;
+    await _readCoverage();
+    if (!ownsTicket(ticket) || !mounted) return false;
+    if (_coverage?.state == CoverageState.uncovered) {
+      await Navigator.of(context).pushNamed('s39');
+      if (mounted) await _readCoverage();
+      return false;
+    }
+    if (_coverage?.state != CoverageState.covered) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Chưa kiểm tra được quyền tư vấn. Vui lòng thử lại.'),
+          ),
+        );
+      }
+      return false;
+    }
+    return true;
+  }
+
+  Future<void> _newRequest(ConsultationPharmacist p) async {
+    if (_opening || controller.submitting || controller.uncertainCreate) return;
+    _opening = true;
+    final ticket = accountTicket;
+    try {
+      final result = await showConsultationRequestSheet(
+        context,
+        controller: controller,
+        pharmacist: p,
+        authorize: _authorize,
+        draft: _drafts[p.id] ?? const ConsultationRequestDraft(),
+        onDraftChanged: (draft) {
+          if (ownsTicket(ticket)) _drafts[p.id] = draft;
+        },
+      );
+      if (ownsTicket(ticket) && result != null) {
+        await _waiting(result.session.id);
+      }
+    } finally {
+      _opening = false;
+    }
+  }
+
+  Future<void> _book(ConsultationPharmacist p) async {
+    if (_opening) return;
+    _opening = true;
+    try {
+      if (await _authorize() && mounted) {
+        await Navigator.of(
+          context,
+        ).pushNamed('s55', arguments: BookingPharmacist(p.id, p.name));
+      }
+    } finally {
+      _opening = false;
+    }
+  }
+
+  Future<void> _waiting(String id) => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      settings: RouteSettings(name: consultationRequestRoute, arguments: id),
+      builder: (_) => ConsultationRequestView(
+        sessionId: id,
+        repository: widget.repository,
+        pushes: widget.pushes,
+        onChat: widget.onChat,
+      ),
+    ),
+  );
+  Future<void> _active(ConsultationSession s) async {
+    if (_opening) return;
+    _opening = true;
+    final ticket = accountTicket;
+    try {
+      final d = await repository.detail(s.id);
+      if (!ownsTicket(ticket)) return;
+      if (d.session.id != s.id || d.session.patientId != currentAccountId) {
+        throw const ConsultationFailure(403, 4012);
+      }
+      if (d.session.status != ConsultationStatus.active) {
+        await _waiting(s.id);
+        return;
+      }
+      final destination = ConsultationDestination(
+        ConsultationRole.patient,
+        ConsultationDestinationKind.chat,
+        d,
+      );
+      final handler =
+          widget.onChat ??
+          consultationDestinationHandlers[(destination.role, destination.kind)];
+      if (handler != null) {
+        await handler(destination);
+      } else if (mounted) {
+        await Navigator.of(
+          context,
+        ).pushNamed(consultationChatRoute, arguments: destination);
+      }
+    } catch (e) {
+      if (ownsTicket(ticket)) {
+        setState(() {
+          _openError = e is ConsultationFailure
+              ? e.message
+              : 'Chưa mở được cuộc tư vấn.';
+        });
+      }
+    } finally {
+      _opening = false;
+    }
+  }
+
+  Future<void> _reconcile() async {
+    final c = controller;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Gửi yêu cầu mới?', style: serif(20)),
+        content: const Text(
+          'Yêu cầu trước có thể đã được gửi. Hãy kéo xuống cập nhật và xem các yêu cầu đang chờ trước khi tiếp tục. Bạn có chắc muốn cho phép gửi một yêu cầu khác?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Quay lại'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Cho phép yêu cầu khác'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted && c == controller) {
+      c.acknowledgeUncertainCreate();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    _elapsed.stop();
+    consultationRouteObserver.unsubscribe(this);
+    WidgetsBinding.instance.removeObserver(this);
+    controller.removeListener(_changed);
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final specialties =
+        controller.pharmacists.expand((p) => p.specialties).toSet().toList()
+          ..sort();
+    final pharmacists =
+        controller.pharmacists
+            .where(
+              (p) =>
+                  (!_onDuty || p.onDuty) &&
+                  (_specialty == null || p.specialties.contains(_specialty)),
+            )
+            .toList()
+          ..sort((a, b) {
+            final duty = (b.onDuty ? 1 : 0).compareTo(a.onDuty ? 1 : 0);
+            return duty != 0 ? duty : a.id.compareTo(b.id);
+          });
+    final bookingNow = _bookings?.serverNow.add(_time - _bookingAnchor);
+    final upcoming =
+        _bookings?.items
+            .where(
+              (b) =>
+                  b.patientId == currentAccountId &&
+                  b.status == BookingStatus.confirmed &&
+                  !b.startsAt.isBefore(bookingNow!) &&
+                  !b.startsAt.isAfter(bookingNow.add(const Duration(days: 7))),
+            )
+            .toList()
+          ?..sort((a, b) => a.startsAt.compareTo(b.startsAt));
+    final sessions =
+        controller.requests
+            .where((s) => s.patientId == currentAccountId)
+            .toList()
+          ..sort((a, b) {
+            final priority = (a.status == ConsultationStatus.active ? 0 : 1)
+                .compareTo(b.status == ConsultationStatus.active ? 0 : 1);
+            return priority != 0
+                ? priority
+                : b.createdAt.compareTo(a.createdAt);
+          });
+    return Scaffold(
+      backgroundColor: T.ground,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            const Masthead(kicker: 'DƯỢC SĨ', title: 'Gặp dược sĩ'),
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: _refresh,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+                  children: [
+                    _coverageStrip(),
+                    if (controller.loading)
+                      const Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Center(child: CircularProgressIndicator()),
+                      ),
+                    if (controller.requestsError != null)
+                      _notice(
+                        'Chưa cập nhật được yêu cầu của bạn.',
+                        controller.refresh,
+                      ),
+                    if (_openError != null)
+                      _notice(_openError!, () {
+                        setState(() => _openError = null);
+                        controller.refresh();
+                      }),
+                    for (final s in sessions) ...[
+                      Panel(
+                        key: ValueKey('session-${s.id}'),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Tag(
+                              s.status == ConsultationStatus.active
+                                  ? 'Đang tư vấn'
+                                  : 'Đang chờ dược sĩ',
+                            ),
+                            const SizedBox(height: 8),
+                            _person(s.pharmacistName, s.topic),
+                            const SizedBox(height: 10),
+                            if (s.status == ConsultationStatus.pending)
+                              Text(
+                                _remaining(s),
+                                style: serif(14, color: T.green),
+                              ),
+                            _action(
+                              s.status == ConsultationStatus.active
+                                  ? 'Mở chat'
+                                  : 'Xem yêu cầu',
+                              () => s.status == ConsultationStatus.active
+                                  ? _active(s)
+                                  : _waiting(s.id),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    const SectionLabel('LỊCH HẸN SẮP TỚI'),
+                    if (_readingBookings) const LinearProgressIndicator(),
+                    if (_bookingError != null)
+                      _notice(_bookingError!, _readBookings),
+                    if (upcoming != null && upcoming.isNotEmpty)
+                      _person(
+                        upcoming.first.pharmacistName,
+                        bookingTime(upcoming.first.startsAt),
+                      )
+                    else if (!_readingBookings && _bookingError == null)
+                      Text(
+                        'Chưa có lịch hẹn đã xác nhận trong 7 ngày tới.',
+                        style: serif(14),
+                      ),
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pushNamed('s51'),
+                      child: const Text('Tất cả lịch tư vấn'),
+                    ),
+                    const InkRule(),
+                    const SectionLabel('DƯỢC SĨ'),
+                    if (controller.directoryError != null)
+                      _notice(
+                        'Chưa cập nhật được danh sách dược sĩ.',
+                        controller.refresh,
+                      ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        Chip2(
+                          'Đang trực',
+                          selected: _onDuty,
+                          onTap: () => setState(() => _onDuty = true),
+                        ),
+                        Chip2(
+                          'Tất cả',
+                          selected: !_onDuty,
+                          onTap: () => setState(() => _onDuty = false),
+                        ),
+                        for (final specialty in specialties)
+                          Chip2(
+                            specialty,
+                            selected: _specialty == specialty,
+                            onTap: () => setState(
+                              () => _specialty = _specialty == specialty
+                                  ? null
+                                  : specialty,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    if (!controller.loading &&
+                        pharmacists.isEmpty &&
+                        controller.directoryError == null)
+                      Text(
+                        'Không có dược sĩ phù hợp. Hãy thử bộ lọc khác hoặc quay lại sau.',
+                        style: serif(14),
+                      ),
+                    if (controller.uncertainCreate) ...[
+                      _notice(
+                        'Chưa xác nhận được yêu cầu trước. Kéo xuống cập nhật và kiểm tra các yêu cầu đang chờ để tránh gửi trùng.',
+                        controller.refresh,
+                      ),
+                      TextButton(
+                        onPressed: _reconcile,
+                        child: const Text('Tùy chọn gửi yêu cầu khác'),
+                      ),
+                    ],
+                    if (controller.error != null)
+                      _notice(controller.error!.message, controller.refresh),
+                    for (final p in pharmacists)
+                      Container(
+                        key: ValueKey('pharmacist-${p.id}'),
+                        margin: const EdgeInsets.only(bottom: 14),
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          border: Border.all(color: T.n300),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _person(p.name, p.specialties.join(' · ')),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                Tag(p.onDuty ? 'Đang trực' : 'Ngoài ca'),
+                                if (p.ratingCount > 0)
+                                  const PhosphorIcon(
+                                    PhosphorIconsDuotone.star,
+                                    size: 17,
+                                    color: T.green,
+                                  ),
+                                Text(
+                                  p.ratingCount == 0
+                                      ? 'Mới'
+                                      : '${p.rating.toStringAsFixed(1)} · ${p.ratingCount} đánh giá',
+                                  style: serif(13),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            _pharmacistActions(context, p),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _pharmacistActions(BuildContext context, ConsultationPharmacist p) {
+    final book = _action(
+      'Đặt lịch',
+      controller.submitting ? null : () => _book(p),
+      key: ValueKey('book-${p.id}'),
+      secondary: true,
+    );
+    if (!p.onDuty) return book;
+    final message = _action(
+      'Nhắn ngay',
+      controller.submitting || controller.uncertainCreate
+          ? null
+          : () => _newRequest(p),
+      key: ValueKey('message-${p.id}'),
+    );
+    if (MediaQuery.textScalerOf(context).scale(14) <= 16) {
+      return Row(
+        children: [
+          Expanded(child: message),
+          const SizedBox(width: 8),
+          Expanded(child: book),
+        ],
+      );
+    }
+    return Column(children: [message, const SizedBox(height: 8), book]);
+  }
+
+  String _remaining(ConsultationSession s) {
+    final now = controller.serverTimeFor(s.id);
+    if (now == null) return 'Đang cập nhật thời gian chờ…';
+    final seconds = s.expiresAt.difference(now).inSeconds;
+    return seconds <= 0
+        ? 'Đang cập nhật trạng thái…'
+        : 'Còn ${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+  }
+
+  Widget _coverageStrip() => Padding(
+    padding: const EdgeInsets.only(bottom: 14),
+    child: Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (_readingCoverage || _coverage == null)
+            Text('Đang kiểm tra quyền tư vấn…', style: serif(14))
+          else if (_coverage!.state == CoverageState.covered)
+            Text(
+              '${_coverage!.source == 'FAMILY' ? 'Gold Health gia đình' : 'Gold Health'} · đến ${bookingTime(_coverage!.endsAt!)}',
+              style: serif(14),
+            )
+          else if (_coverage!.state == CoverageState.uncovered) ...[
+            Text(
+              'Tư vấn cần gói Gold Health của bạn hoặc gia đình.',
+              style: serif(14),
+            ),
+            TextButton(
+              onPressed: () async {
+                await Navigator.of(context).pushNamed('s39');
+                if (mounted) _readCoverage();
+              },
+              child: const Text('Xem các gói'),
+            ),
+          ] else
+            _notice('Chưa kiểm tra được quyền tư vấn.', _readCoverage),
+        ],
+      ),
+    ),
+  );
+}
+
+String _initials(String name) {
+  final parts = name
+      .replaceFirst(RegExp(r'^DS\.?\s*'), '')
+      .trim()
+      .split(RegExp(r'\s+'));
+  return parts
+      .where((p) => p.isNotEmpty)
+      .toList()
+      .reversed
+      .take(2)
+      .toList()
+      .reversed
+      .map((p) => String.fromCharCode(p.runes.first))
+      .join()
+      .toUpperCase();
+}
+
+Widget _person(String name, String subtitle) => Row(
+  crossAxisAlignment: CrossAxisAlignment.start,
+  children: [
+    Avatar(_initials(name), size: 44),
+    const SizedBox(width: 10),
+    Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(name, style: serif(18, weight: FontWeight.w600)),
+          if (subtitle.isNotEmpty)
+            Text(subtitle, style: serif(14, color: T.n700)),
+        ],
+      ),
+    ),
+  ],
+);
+Widget _notice(String text, VoidCallback retry) => Column(
+  crossAxisAlignment: CrossAxisAlignment.start,
+  children: [
+    Text(text, style: serif(14, color: T.n700)),
+    TextButton(onPressed: retry, child: const Text('Thử lại')),
+  ],
+);
+Widget _action(
+  String label,
+  VoidCallback? tap, {
+  Key? key,
+  bool secondary = false,
+}) => Semantics(
+  button: true,
+  enabled: tap != null,
+  child: ConstrainedBox(
+    constraints: const BoxConstraints(minHeight: 48),
+    child: secondary
+        ? SecondaryButton(
+            label,
+            key: key,
+            onTap: tap,
+            border: tap == null ? T.n400 : T.green,
+            text: tap == null ? T.n500 : T.green,
+          )
+        : PrimaryButton(
+            label,
+            key: key,
+            onTap: tap,
+            color: tap == null ? T.n400 : T.green,
+          ),
+  ),
+);
+
+class _RequestSheet extends StatefulWidget {
+  final ConsultationController controller;
+  final ConsultationPharmacist pharmacist;
+  final ConsultationRequestDraft draft;
+  final ValueChanged<ConsultationRequestDraft>? onDraftChanged;
+  const _RequestSheet({
+    required this.controller,
+    required this.pharmacist,
+    required this.draft,
+    this.onDraftChanged,
+  });
+  @override
+  State<_RequestSheet> createState() => _RequestSheetState();
+}
+
+class _RequestSheetState extends State<_RequestSheet>
+    with ConsultationAccountScope<_RequestSheet> {
+  @override
+  String? get currentAccountId => widget.controller.repository.accountId;
+  @override
+  void accountChanged() {
+    _topic.clear();
+    _note.clear();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.of(context).pop();
+    });
+  }
+
+  late final _topic = TextEditingController(text: widget.draft.topic);
+  late final _note = TextEditingController(text: widget.draft.note);
+  String? _topicError, _noteError;
+  @override
+  void initState() {
+    super.initState();
+    _topic.addListener(_edit);
+    _note.addListener(_edit);
+  }
+
+  void _edit() {
+    if (currentAccountId != accountTicket.$1) {
+      syncAccount();
+      return;
+    }
+    widget.onDraftChanged?.call(
+      ConsultationRequestDraft(topic: _topic.text, note: _note.text),
+    );
+    setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _topic.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    syncAccount();
+    final c = widget.controller;
+    if (!c.canSubmit || c.submitting || c.uncertainCreate) return;
+    setState(() {
+      _topicError =
+          _topic.text.trim().isEmpty || _topic.text.trim().runes.length > 200
+          ? 'Nhập chủ đề từ 1–200 ký tự.'
+          : null;
+      _noteError = _note.text.trim().runes.length > 2000
+          ? 'Ghi chú tối đa 2000 ký tự.'
+          : null;
+    });
+    if (_topicError != null || _noteError != null) return;
+    final detail = await c.submit(_topic.text, _note.text);
+    if (mounted && detail != null) Navigator.of(context).pop(detail);
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: widget.controller,
+    builder: (context, _) {
+      final c = widget.controller;
+      return PopScope(
+        canPop: !c.submitting,
+        child: Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: SizedBox(
+            height: MediaQuery.sizeOf(context).height * .88,
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                12,
+                20,
+                24 + MediaQuery.paddingOf(context).bottom,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(child: Container(width: 36, height: 4, color: T.n400)),
+                  const SizedBox(height: 18),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: c.submitting
+                          ? null
+                          : () => Navigator.of(context).pop(),
+                      child: const Text('Đóng'),
+                    ),
+                  ),
+                  const SectionLabel('NHẮN TIN TƯ VẤN'),
+                  _person(
+                    widget.pharmacist.name,
+                    c.error?.code == 4004 ? 'Ngoài ca' : 'Đang trực',
+                  ),
+                  const SectionLabel('CHỦ ĐỀ'),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final topic in [
+                        'Tương tác thuốc',
+                        'Liều dùng',
+                        'Tác dụng phụ',
+                        'Đơn thuốc',
+                        'Khác',
+                      ])
+                        Chip2(
+                          topic,
+                          selected: _topic.text == topic,
+                          onTap: c.submitting
+                              ? null
+                              : () => _topic.text = topic,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  _field(
+                    'BẠN MUỐN HỎI GÌ?',
+                    _topic,
+                    'consultation-topic',
+                    200,
+                    _topicError,
+                    c.submitting,
+                  ),
+                  const SizedBox(height: 18),
+                  _field(
+                    'GHI CHÚ · KHÔNG BẮT BUỘC',
+                    _note,
+                    'consultation-note',
+                    2000,
+                    _noteError,
+                    c.submitting,
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      PhosphorIcon(
+                        PhosphorIconsDuotone.shieldCheck,
+                        size: 22,
+                        color: T.green,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Trong phiên tư vấn, dược sĩ được xem hồ sơ sức khỏe và thuốc mà bạn đã cấp quyền truy cập. Mỗi lần xem đều được ghi lại.',
+                          style: serif(14, color: T.n700),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (c.error != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Text(
+                        c.error!.message,
+                        style: serif(14, color: T.red),
+                      ),
+                    ),
+                  if (c.error?.code == 4002)
+                    TextButton(
+                      onPressed: c.submitting
+                          ? null
+                          : () => Navigator.of(context).pushNamed('s39'),
+                      child: const Text('Xem các gói'),
+                    ),
+                  const SizedBox(height: 20),
+                  _action(
+                    c.submitting ? 'Đang gửi…' : 'Gửi yêu cầu',
+                    c.canSubmit ? _submit : null,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Dược sĩ có 15 phút để nhận. Bạn sẽ nhận thông báo.',
+                    style: serif(13, color: T.n700),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+  Widget _field(
+    String label,
+    TextEditingController edit,
+    String key,
+    int max,
+    String? error,
+    bool disabled,
+  ) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      microLabel(label, color: T.n600, size: 10),
+      TextField(
+        key: ValueKey(key),
+        controller: edit,
+        enabled: !disabled,
+        minLines: 1,
+        maxLines: 4,
+        style: serif(16),
+        decoration: InputDecoration(
+          hintText: max == 200
+              ? 'Bạn muốn hỏi điều gì?'
+              : 'Thuốc đang dùng, triệu chứng…',
+          border: const UnderlineInputBorder(),
+          errorText: error,
+          errorMaxLines: 3,
+        ),
+      ),
+      Align(
+        alignment: Alignment.centerRight,
+        child: Text(
+          '${edit.text.trim().runes.length}/$max',
+          style: serif(12, color: T.n600),
+        ),
+      ),
+    ],
+  );
+}
