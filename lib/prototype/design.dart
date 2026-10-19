@@ -161,12 +161,15 @@ class BottomTabBar extends StatelessWidget {
         color: T.ground,
         border: Border(top: BorderSide(color: T.ink, width: 1)),
       ),
-      child: Column(
+      child: SafeArea(
+        top: false,
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 8, bottom: 4),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (final (i, (icon, label)) in tabs.indexed)
                   Expanded(
@@ -179,6 +182,7 @@ class BottomTabBar extends StatelessWidget {
                           PhosphorIcon(icon, size: 22, color: i == active ? T.green : T.n500),
                           const SizedBox(height: 4),
                           Text(label.toUpperCase(),
+                              textAlign: TextAlign.center,
                               style: serif(10.5,
                                   weight: FontWeight.w600,
                                   spacing: 1.15,
@@ -191,7 +195,7 @@ class BottomTabBar extends StatelessWidget {
             ),
           ),
         ],
-      ),
+      )),
     );
   }
 }
@@ -219,19 +223,21 @@ class Screen extends StatelessWidget {
   // ponytail: kept so the 40-odd screens don't need touching; the bar now lives in TabShell.
   final String? tab; // route of the tab this screen belongs to (unused here)
   final EdgeInsets padding;
+  final bool bottomSafeArea;
   const Screen({
     super.key,
     required this.masthead,
     required this.body,
     this.tab,
     this.padding = const EdgeInsets.fromLTRB(T.pageH, 16, T.pageH, 28),
+    this.bottomSafeArea = false,
   });
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: T.ground,
       body: SafeArea(
-        bottom: false,
+        bottom: bottomSafeArea,
         child: Column(
           children: [
             masthead,

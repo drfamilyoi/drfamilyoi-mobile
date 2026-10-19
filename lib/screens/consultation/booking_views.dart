@@ -211,6 +211,7 @@ class _S55State extends State<S55BookingForm>
     final target = _target, slots = _slots;
     final failure = _failure;
     return Screen(
+      bottomSafeArea: true,
       masthead: const Masthead(
         kicker: 'ĐẶT LỊCH',
         title: 'Đặt lịch tư vấn',

@@ -353,20 +353,36 @@ class _HubState extends State<S31ConsultationDirectory>
     }
   }
 
-  Future<void> _waiting(String id) => Navigator.of(context).push<void>(
-    MaterialPageRoute(
-      settings: RouteSettings(name: consultationRequestRoute, arguments: id),
-      builder: (_) => ConsultationRequestView(
-        sessionId: id,
-        repository: widget.repository,
-        pushes: widget.pushes,
-        onChat: widget.onChat,
-        eligibility: widget.eligibility,
-        elapsedNow: widget.elapsedNow,
-        recoveryOwner: _recoveryOwner,
+  Future<void> _waiting(String id) async {
+    final ticket = accountTicket;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        settings: RouteSettings(name: consultationRequestRoute, arguments: id),
+        builder: (_) => ConsultationRequestView(
+          sessionId: id,
+          repository: widget.repository,
+          pushes: widget.pushes,
+          onChat: widget.onChat,
+          eligibility: widget.eligibility,
+          elapsedNow: widget.elapsedNow,
+          recoveryOwner: _recoveryOwner,
+        ),
       ),
-    ),
-  );
+    );
+    if (ownsTicket(ticket)) _returnedToHub();
+  }
+
+  // Route callbacks can overlap sheet dismissal or a borrowed recovery owner's
+  // cleanup. Reconcile after our navigation future settles as well as on reveal.
+  void _returnedToHub() {
+    _routeVisible = _route?.isCurrent ?? false;
+    _visibility();
+    if (_visible) {
+      controller.setVisible(true);
+      controller.refresh();
+    }
+  }
+
   Future<void> _active(ConsultationSession s) async {
     if (_opening) return;
     _opening = true;
@@ -406,6 +422,7 @@ class _HubState extends State<S31ConsultationDirectory>
       }
     } finally {
       _opening = false;
+      if (ownsTicket(ticket)) _returnedToHub();
     }
   }
 
@@ -851,7 +868,16 @@ class _RequestSheetState extends State<_RequestSheet>
     widget.onDraftChanged?.call(
       ConsultationRequestDraft(topic: _topic.text, note: _note.text),
     );
-    setState(() {});
+    setState(() {
+      if (_topicError != null &&
+          _topic.text.trim().isNotEmpty &&
+          _topic.text.trim().runes.length <= 200) {
+        _topicError = null;
+      }
+      if (_noteError != null && _note.text.trim().runes.length <= 2000) {
+        _noteError = null;
+      }
+    });
   }
 
   @override
