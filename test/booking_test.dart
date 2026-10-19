@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:drfamilyoi_mobile_pharmacist/features/auth/push_notification_service.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/booking_api.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_models.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_repository.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_routing.dart';
@@ -224,7 +225,8 @@ void main() {
       ];
     final consultations = fixtures.FakeConsultations()
       ..value = fixtures.detail(ConsultationStatus.active);
-    await tester.pumpWidget(app('s51', null, S51Bookings(repository: repo, consultations: consultations)));
+    await tester.pumpWidget(app('s51', null, S51Bookings(repository: repo, consultations: consultations,
+      workspace: ConsultationApi(client: MockClient((_) async => json([])), accessToken: () => 'tok'))));
     await tester.pumpAndSettle();
     expect(find.text('Vào phiên'), findsOneWidget);
     // Tag in hoa nhãn trạng thái.
@@ -232,7 +234,7 @@ void main() {
     expect(find.text('CHỜ XÁC NHẬN'), findsOneWidget);
     expect(find.text('BỊ TỪ CHỐI'), findsNothing);
 
-    await tester.tap(find.text('ĐÃ ĐÓNG'));
+    await tester.tap(find.text('LỊCH SỬ'));
     await tester.pump();
     expect(find.text('BỊ TỪ CHỐI'), findsOneWidget);
     expect(find.text('Lý do: Trùng lịch'), findsOneWidget);
