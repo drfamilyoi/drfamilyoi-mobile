@@ -15,7 +15,8 @@ import android.util.Log;
 /**
  * Âm báo cuộc gọi tư vấn (DFOI-303). Một âm một lúc; mọi lần bắt đầu đều dừng âm cũ trước,
  * và stop() gọi bao nhiêu lần cũng được.
- *  - ringtone: chuông mặc định của máy khi đang bật tiếng; máy đang rung hoặc im lặng thì chỉ rung.
+ *  - ringtone: chuông mặc định của máy khi đang bật tiếng; máy đang rung, im lặng hoặc âm lượng
+ *    chuông bằng 0 thì chỉ rung.
  *  - ringback: tút chờ (res/raw/call_ringback.wav) ở luồng tín hiệu cuộc gọi.
  */
 final class CallTones {
@@ -39,9 +40,10 @@ final class CallTones {
         }
         // getDefaultUri do settings provider phục vụ, không cần quyền; URI content:// thật của
         // getActualDefaultRingtoneUri hay ném SecurityException nên chỉ là phương án dự phòng.
-        Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
-        if (uri == null) uri = RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_RINGTONE);
-        if (uri == null || !play(context, uri, 0, AudioAttributes.USAGE_NOTIFICATION_RINGTONE)) vibrate(context);
+        if (play(context, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE), 0,
+                AudioAttributes.USAGE_NOTIFICATION_RINGTONE)) return;
+        Uri actual = RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_RINGTONE);
+        if (actual == null || !play(context, actual, 0, AudioAttributes.USAGE_NOTIFICATION_RINGTONE)) vibrate(context);
     }
 
     static synchronized void ringback(Context context) {
