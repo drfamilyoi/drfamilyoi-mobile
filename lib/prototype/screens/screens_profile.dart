@@ -742,8 +742,7 @@ class _S11State extends State<S11> {
         ],
       ),
     );
-    final groupName = name.text;
-    name.dispose();
+    final groupName = name.text; // ponytail: no dispose - the dialog TextField still listens during its exit animation
     if (ok != true) return;
     String? newId;
     try {
