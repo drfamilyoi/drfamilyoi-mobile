@@ -214,8 +214,9 @@ void main() {
 
       expect(await startWith(409, '{"error":"a call is already in progress"}'),
           'Phiên này đang có một cuộc gọi khác. Thử lại sau ít phút.');
-      expect(await startWith(503, '{"error":"calls not available"}'), contains('CONS_013'));
-      expect(await startWith(500, ''), callFailedMessage);
+      expect(await startWith(503, '{"error":"calls not available"}'),
+          'Máy chủ chưa bật tính năng gọi. Không thể kết nối cuộc gọi. Vui lòng thử lại sau.');
+      expect(await startWith(500, ''), 'Không thể kết nối cuộc gọi. Vui lòng thử lại sau.');
     });
   });
 
