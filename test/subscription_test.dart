@@ -13,8 +13,8 @@ http.Response _json(Object body, [int status = 200]) =>
 
 const _packages = [
   SubscriptionPackage(code: 'FREE', name: 'Miễn phí', priceVnd: 0, groupCapacity: 5, maxGroups: 1, includesConsultation: false, sort: 1),
-  SubscriptionPackage(code: 'FAMILY', name: 'Gia đình', priceVnd: 199999, groupCapacity: 7, includesConsultation: false, sort: 2),
-  SubscriptionPackage(code: 'GOLD', name: 'Gold Health', priceVnd: 399999, groupCapacity: 7, includesConsultation: true, sort: 3),
+  SubscriptionPackage(code: 'FAMILY', name: 'Gia đình', priceVnd: 199999, groupCapacity: 7, maxGroups: 3, includesConsultation: false, sort: 2),
+  SubscriptionPackage(code: 'GOLD', name: 'Gold Health', priceVnd: 399999, groupCapacity: 7, maxGroups: 3, includesConsultation: true, sort: 3),
 ];
 
 final _now = DateTime(2026, 10, 10, 9);
