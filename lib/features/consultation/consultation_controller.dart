@@ -12,6 +12,8 @@ class ConsultationController extends ChangeNotifier {
   StreamSubscription<void>? _reconnections;
   StreamSubscription<String?>? _accounts;
   Timer? _timer;
+  Completer<void>? _readDone;
+  bool _invalidated = false;
   bool _disposed = false, _visible = false, _busy = false, _again = false;
   bool loading = true, submitting = false, uncertainCreate = false;
   ConsultationFailure? _refreshError, _actionError;
@@ -51,6 +53,7 @@ class ConsultationController extends ChangeNotifier {
     });
     _accounts = accounts?.listen((account) {
       if (account == _account || _disposed) return;
+      _invalidated = true;
       _timer?.cancel();
       _timer = null;
       pharmacists = [];
@@ -63,7 +66,11 @@ class ConsultationController extends ChangeNotifier {
       notifyListeners();
     });
   }
-  bool get _valid => !_disposed && repository.accountId == _account;
+  bool get _valid =>
+      !_disposed && !_invalidated && repository.accountId == _account;
+  bool get validAccount => _valid && _account != null;
+  bool get lastReadSucceeded => _refreshError == null;
+  bool get reading => _busy;
   bool get polling => _timer != null;
   bool get canSubmit =>
       !_busy &&
@@ -112,14 +119,20 @@ class ConsultationController extends ChangeNotifier {
     if (!_valid) return;
     if (_busy || submitting) {
       _again = true;
-      return;
+      return _readDone?.future;
     }
     _busy = true;
+    final done = _readDone = Completer<void>();
     try {
       if (sessionId != null) {
         final detail = await repository.detail(sessionId!);
         if (!_valid) return;
+        if (detail.session.id != sessionId ||
+            detail.session.patientId != _account) {
+          throw const ConsultationFailure(403, 4012);
+        }
         current = detail;
+        _anchors[sessionId!] = (detail.serverNow, _elapsed);
       } else {
         final directory = <ConsultationPharmacist>[];
         try {
@@ -202,6 +215,8 @@ class ConsultationController extends ChangeNotifier {
       if (_valid) _refreshError = const ConsultationFailure(0, 0);
     } finally {
       _busy = false;
+      _readDone = null;
+      done.complete();
       if (_valid) {
         loading = false;
         _schedule();
@@ -211,6 +226,14 @@ class ConsultationController extends ChangeNotifier {
         _again = false;
         refresh();
       }
+    }
+  }
+
+  /// Wait for a queued reveal/read too before acting on the resulting authority.
+  Future<void> reconcile() async {
+    await refresh();
+    while (_valid && _readDone != null) {
+      await _readDone!.future;
     }
   }
 
@@ -271,7 +294,12 @@ class ConsultationController extends ChangeNotifier {
     _notify();
     try {
       final result = await repository.cancel(sessionId!);
-      if (_valid) current = result;
+      if (_valid &&
+          result.session.id == sessionId &&
+          result.session.patientId == _account) {
+        current = result;
+        _anchors[sessionId!] = (result.serverNow, _elapsed);
+      }
     } on ConsultationFailure catch (e) {
       if (_valid) _actionError = e;
     } catch (_) {

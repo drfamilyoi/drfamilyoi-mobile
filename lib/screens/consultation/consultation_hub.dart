@@ -11,6 +11,7 @@ import '../../features/consultation/consultation_routing.dart';
 import '../../features/consultation/consultation_runtime.dart';
 import '../../prototype/design.dart';
 import 'booking_views.dart' show BookingPharmacist;
+import 'consultation_recovery.dart';
 import 'consultation_views.dart'
     show
         ConsultationRequestView,
@@ -93,6 +94,7 @@ class _HubState extends State<S31ConsultationDirectory>
   @override
   String? get currentAccountId => repository.accountId;
   late ConsultationController controller;
+  late ConsultationRecoveryOwner _recoveryOwner;
   ConsultationCoverage? _coverage;
   BookingList? _bookings;
   String? _bookingError, _openError;
@@ -119,6 +121,7 @@ class _HubState extends State<S31ConsultationDirectory>
           : null,
     );
     controller.addListener(_changed);
+    _recoveryOwner = ConsultationRecoveryOwner(controller);
   }
 
   @override
@@ -358,6 +361,9 @@ class _HubState extends State<S31ConsultationDirectory>
         repository: widget.repository,
         pushes: widget.pushes,
         onChat: widget.onChat,
+        eligibility: widget.eligibility,
+        elapsedNow: widget.elapsedNow,
+        recoveryOwner: _recoveryOwner,
       ),
     ),
   );
