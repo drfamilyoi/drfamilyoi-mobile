@@ -3,6 +3,17 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../prototype/design.dart';
 import 'consultation_chat_controller.dart';
 
+/// Door on the right, arrow pointing out to the left.
+class ConsultationExitIcon extends StatelessWidget {
+  final Color? color;
+  const ConsultationExitIcon({super.key, this.color});
+  @override
+  Widget build(BuildContext context) => Transform.flip(
+    flipX: true,
+    child: PhosphorIcon(PhosphorIconsBold.signOut, size: 20, color: color),
+  );
+}
+
 String consultationTime(DateTime value) {
   final local = value.toLocal();
   return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';

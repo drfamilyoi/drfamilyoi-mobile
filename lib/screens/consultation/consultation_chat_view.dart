@@ -306,16 +306,23 @@ class _ChatState extends State<PatientConsultationChatView>
             ),
             const SizedBox(height: 12),
             _opening(session),
-            if (session.acceptedAt != null)
-              Text(
-                'Bắt đầu lúc ${consultationTime(session.acceptedAt!)}',
-                style: serif(14),
-              ),
             if (session.status == ConsultationStatus.completed)
               Text(_completionText(session), style: serif(14)),
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Đóng'),
+            Row(
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Đóng'),
+                ),
+                if (session.acceptedAt != null)
+                  Expanded(
+                    child: Text(
+                      'Bắt đầu lúc ${consultationTime(session.acceptedAt!)}',
+                      textAlign: TextAlign.right,
+                      style: serif(14),
+                    ),
+                  ),
+              ],
             ),
           ],
         ),
@@ -530,10 +537,7 @@ class _ChatState extends State<PatientConsultationChatView>
                 borderRadius: BorderRadius.circular(4),
                 side: const BorderSide(color: T.n300),
               ),
-              icon: const PhosphorIcon(
-                PhosphorIconsDuotone.dotsThreeVertical,
-                size: 20,
-              ),
+              icon: const ConsultationExitIcon(),
               onSelected: (value) {
                 if (!_current(owner)) return;
                 if (value == 'info') {

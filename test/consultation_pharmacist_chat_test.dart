@@ -232,6 +232,21 @@ void main() {
       expect(find.text('Chào chị, tôi nghe đây'), findsOneWidget);
       expect(find.text('Patient'), findsOneWidget);
       expect(find.text('ĐANG TƯ VẤN'), findsOneWidget); // microLabel viết hoa
+      expect(find.text('Tra dược thư'), findsNothing);
+      expect(find.text('Kết thúc ca'), findsNothing);
+      final notes = tester.getCenter(find.text('GHI CHÚ'));
+      final lookup = tester.getCenter(find.text('TRA DƯỢC THƯ'));
+      expect(notes.dx, greaterThan(lookup.dx));
+      expect(lookup.dy, closeTo(notes.dy, 1));
+      expect(tester.getCenter(find.byKey(const ValueKey('p19-end-consultation'))).dx,
+          greaterThan(tester.getCenter(find.byKey(const ValueKey('p19-video-call'))).dx));
+      final voice = tester.getRect(find.byKey(const ValueKey('p19-voice-call')));
+      final video = tester.getRect(find.byKey(const ValueKey('p19-video-call')));
+      final exit = tester.getRect(find.byKey(const ValueKey('p19-end-consultation')));
+      expect(exit.size, voice.size);
+      expect(video.size, voice.size);
+      expect(video.left - voice.right, closeTo(6, .1));
+      expect(exit.left - video.right, closeTo(6, .1));
 
       await tester.enterText(find.byKey(const ValueKey('consultation-message-input')), 'Chị uống sau ăn nhé');
       await _settle(tester);
@@ -333,7 +348,7 @@ void main() {
 
     testWidgets('ending the session from p19 refreshes the chat into COMPLETED, read-only', (tester) async {
       await open(tester, _dest());
-      await tester.tap(find.text('Kết thúc ca'));
+      await tester.tap(find.byKey(const ValueKey('p19-end-consultation')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Kết thúc'));
       await tester.pump();

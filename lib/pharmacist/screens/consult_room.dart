@@ -212,7 +212,8 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
         ),
       );
 
-  Widget _tab(String label, String to, {bool sides = false}) => Expanded(
+  Widget _tab(String label, String to, {bool sides = false, int flex = 1}) => Expanded(
+        flex: flex,
         child: GestureDetector(
           onTap: () => go(context, to, _id),
           behavior: HitTestBehavior.opaque,
@@ -357,6 +358,23 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
                       _callButton(PhosphorIconsDuotone.phone, active, video: false, name: s?.patientName),
                       const SizedBox(width: 6),
                       _callButton(PhosphorIconsDuotone.videoCamera, active, video: true, name: s?.patientName),
+                      if (active) ...[
+                        const SizedBox(width: 6),
+                        IconButton(
+                          key: const ValueKey('p19-end-consultation'),
+                          tooltip: 'Kết thúc ca',
+                          onPressed: _end,
+                          constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                          padding: EdgeInsets.zero,
+                          style: IconButton.styleFrom(
+                            fixedSize: const Size.square(34),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            backgroundColor: T.primary,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(2)),
+                          ),
+                          icon: const ConsultationExitIcon(color: T.onInk),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -364,8 +382,9 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
                   decoration: const BoxDecoration(border: Border(top: BorderSide(color: T.onInk22))),
                   child: Row(children: [
                     _tab('EMR', 'p20'),
-                    _tab('Thuốc đang dùng', 'p21', sides: true),
-                    _tab('Ghi chú', 'p24'),
+                    _tab('Thuốc đang dùng', 'p21', sides: true, flex: 2),
+                    _tab('Tra dược thư', 'p23', flex: 2),
+                    _tab('Ghi chú', 'p24', sides: true),
                   ]),
                 ),
                 Container(height: 3, color: T.primary),
@@ -381,13 +400,6 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
               child: Text(chat!.error!.message, style: serif(12, color: T.redDeepest)),
             ),
           Expanded(child: body),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-            child: Wrap(spacing: 7, runSpacing: 7, children: [
-              GestureDetector(onTap: () => go(context, 'p23'), child: const Chip2('Tra dược thư', size: 11.5)),
-              if (active) GestureDetector(onTap: _end, child: const Chip2('Kết thúc ca', size: 11.5)),
-            ]),
-          ),
           if (chat?.validation != null)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
