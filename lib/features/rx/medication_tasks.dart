@@ -215,6 +215,13 @@ class MedicationTasks {
   }
 
   static void openS25Screen(String drugName, String payload) {
+    // Chuông gộp nhiều liều cùng giờ (DFOI-278, payload nối bằng '\n'): S14 đã cho
+    // xác nhận đã uống/bỏ qua từng liều, khỏi cần màn chọn riêng.
+    if (payload.contains('\n')) {
+      stopAlarmAudio();
+      rootNavigatorKey.currentState?.pushNamed('s14');
+      return;
+    }
     if (isS25Open) return;
     isS25Open = true;
 
