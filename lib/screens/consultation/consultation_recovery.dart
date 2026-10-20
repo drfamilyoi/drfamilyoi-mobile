@@ -427,9 +427,12 @@ class _SelectionState extends State<ConsultationRecoverySelection>
             const SizedBox(height: 12),
             const Center(
               child: SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: T.green,
+                ),
               ),
             ),
             const SizedBox(height: 12),

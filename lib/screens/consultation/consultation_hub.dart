@@ -10,6 +10,7 @@ import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_request_cooldown.dart';
 import '../../features/consultation/consultation_routing.dart';
 import '../../features/consultation/consultation_runtime.dart';
+import '../../features/subscription/subscription_api.dart';
 import '../../prototype/design.dart';
 import '../../prototype/customer_tab_activity.dart';
 import '../../widgets/page_refresh_gesture.dart';
@@ -78,6 +79,7 @@ Future<ConsultationDetail?> showConsultationRequestSheet(
 class S31ConsultationDirectory extends StatefulWidget {
   final ConsultationRepository? repository;
   final BookingRepository? bookings;
+  final SubscriptionApi? subscriptions;
   final ConsultationEligibilityReader? eligibility;
   final Stream<ConsultationPush>? pushes;
   final Duration Function()? elapsedNow;
@@ -87,6 +89,7 @@ class S31ConsultationDirectory extends StatefulWidget {
     super.key,
     this.repository,
     this.bookings,
+    this.subscriptions,
     this.eligibility,
     this.pushes,
     this.elapsedNow,
@@ -113,6 +116,12 @@ class _HubState extends State<S31ConsultationDirectory>
   late ConsultationRecoveryOwner _recoveryOwner;
   ConsultationCoverage? _coverage;
   BookingList? _bookings;
+  Subscription? _subscription;
+  bool _subscriptionKnown = false, _readingSubscription = false;
+  String? _subscriptionError;
+  int _subscriptionRead = 0;
+  bool get _readsSubscription =>
+      widget.subscriptions != null || widget.repository == null;
   String? _bookingError, _openError;
   bool _readingBookings = false, _opening = false;
   bool _foreground = true, _routeVisible = true, _visible = false;
@@ -154,6 +163,11 @@ class _HubState extends State<S31ConsultationDirectory>
     _createController();
     _coverageRead++;
     _bookingRead++;
+    _subscriptionRead++;
+    _subscription = null;
+    _subscriptionKnown = false;
+    _readingSubscription = false;
+    _subscriptionError = null;
     _coverage = null;
     _bookings = null;
     _bookingError = null;
@@ -165,6 +179,7 @@ class _HubState extends State<S31ConsultationDirectory>
     if (_visible) {
       _readCoverage();
       _readBookings();
+      _readSubscription();
     }
     setState(() {});
   }
@@ -206,6 +221,7 @@ class _HubState extends State<S31ConsultationDirectory>
     if (visible) {
       _readCoverage();
       _readBookings();
+      _readSubscription();
       _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
         syncAccount();
         for (final s in controller.requests) {
@@ -268,6 +284,39 @@ class _HubState extends State<S31ConsultationDirectory>
     setState(() {
       _coverage = result;
     });
+  }
+
+  Future<void> _readSubscription() async {
+    if (!_readsSubscription) return;
+    final ticket = accountTicket, read = ++_subscriptionRead;
+    setState(() => _readingSubscription = true);
+    try {
+      final api = widget.subscriptions ?? SubscriptionApi();
+      final values = await Future.wait<Object>([
+        api.packages(),
+        api.subscriptions(),
+      ]).timeout(const Duration(seconds: 12));
+      if (!ownsTicket(ticket) || read != _subscriptionRead) return;
+      final now =
+          _bookings?.serverNow.add(_time - _bookingAnchor) ?? DateTime.now();
+      final plan = activeSubscription(
+        values[1] as List<Subscription>,
+        values[0] as List<SubscriptionPackage>,
+        now,
+      );
+      setState(() {
+        _subscription = plan;
+        _subscriptionKnown = true;
+        _subscriptionError = null;
+      });
+    } catch (_) {
+      if (!ownsTicket(ticket) || read != _subscriptionRead) return;
+      setState(() => _subscriptionError = 'Chưa tải được gói dịch vụ.');
+    } finally {
+      if (ownsTicket(ticket) && read == _subscriptionRead) {
+        setState(() => _readingSubscription = false);
+      }
+    }
   }
 
   Future<void> _readBookings() async {
@@ -537,186 +586,239 @@ class _HubState extends State<S31ConsultationDirectory>
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
                     children: [
-                      _coverageStrip(),
-                      if (controller.loading)
-                        const Padding(
-                          padding: EdgeInsets.all(16),
-                          child: Center(child: CircularProgressIndicator()),
+                      AnimatedSwitcher(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 280),
+                        switchInCurve: Curves.easeOut,
+                        switchOutCurve: Curves.easeIn,
+                        layoutBuilder: (current, previous) => Stack(
+                          alignment: Alignment.topLeft,
+                          children: [
+                            ...previous.map((w) => IgnorePointer(child: w)),
+                            ?current,
+                          ],
                         ),
-                      if (controller.requestsError != null)
-                        _notice(
-                          'Chưa cập nhật được yêu cầu của bạn.',
-                          controller.refresh,
-                        ),
-                      if (_openError != null)
-                        _notice(_openError!, () {
-                          setState(() => _openError = null);
-                          controller.refresh();
-                        }),
-                      for (final s in sessions) ...[
-                        _sessionCard(s),
-                        const SizedBox(height: 12),
-                      ],
-                      _upcomingRow(upcoming?.firstOrNull),
-                      if (_readingBookings) const LinearProgressIndicator(),
-                      if (_bookingError != null)
-                        _notice(_bookingError!, _readBookings),
-                      const InkRule(),
-                      SectionLabel(
-                        'DƯỢC SĨ',
-                        trailing: Text(
-                          '${controller.pharmacists.where((p) => p.onDuty).length} ĐANG TRỰC',
-                          style: serif(
-                            11,
-                            weight: FontWeight.w600,
-                            color: T.green,
-                            spacing: 1,
-                          ),
-                        ),
-                      ),
-                      if (controller.directoryError != null)
-                        _notice(
-                          'Chưa cập nhật được danh sách dược sĩ.',
-                          controller.refresh,
-                        ),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          Chip2(
-                            'Đang trực',
-                            selected: _onDuty,
-                            onTap: () => setState(() => _onDuty = true),
-                          ),
-                          Chip2(
-                            'Tất cả',
-                            selected: !_onDuty,
-                            onTap: () => setState(() => _onDuty = false),
-                          ),
-                          for (final specialty in specialties)
-                            Chip2(
-                              specialty,
-                              selected: _specialty == specialty,
-                              onTap: () => setState(
-                                () => _specialty = _specialty == specialty
-                                    ? null
-                                    : specialty,
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      if (!controller.loading &&
-                          pharmacists.isEmpty &&
-                          controller.directoryError == null)
-                        Text(
-                          'Không có dược sĩ phù hợp. Hãy thử bộ lọc khác hoặc quay lại sau.',
-                          style: serif(14),
-                        ),
-                      if (controller.uncertainCreate) ...[
-                        _notice(
-                          'Chưa xác nhận được yêu cầu trước. Kéo xuống cập nhật và kiểm tra các yêu cầu đang chờ để tránh gửi trùng.',
-                          controller.refresh,
-                        ),
-                        TextButton(
-                          onPressed: _reconcile,
-                          child: const Text('Tùy chọn gửi yêu cầu khác'),
-                        ),
-                      ],
-                      if (controller.error != null)
-                        _notice(controller.error!.message, controller.refresh),
-                      for (final p in pharmacists)
-                        Container(
-                          key: ValueKey('pharmacist-${p.id}'),
-                          margin: const EdgeInsets.only(bottom: 14),
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            border: Border.all(color: T.n300),
-                            borderRadius: BorderRadius.circular(14),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0x09000000),
-                                blurRadius: 4,
-                                offset: Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (p.name.length > 24 ||
-                                  MediaQuery.textScalerOf(context).scale(14) >
-                                      16) ...[
-                                Align(
-                                  alignment: Alignment.centerRight,
-                                  child: Tag(
-                                    p.onDuty ? 'Đang trực' : 'Ngoài ca',
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                              ],
-                              Row(
+                        child: controller.loading
+                            ? _hubSkeleton()
+                            : Column(
+                                key: const ValueKey('hub-loaded'),
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  _directoryAvatar(p.name, p.onDuty),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          p.name,
-                                          style: serif(
-                                            19,
-                                            weight: FontWeight.w600,
-                                          ),
-                                        ),
-                                        if (p.specialties.isNotEmpty)
-                                          Text(
-                                            p.specialties.join(' · '),
-                                            style: serif(15, color: T.n700),
-                                          ),
-                                        const SizedBox(height: 3),
-                                        Row(
-                                          children: [
-                                            if (p.ratingCount > 0) ...[
-                                              const PhosphorIcon(
-                                                PhosphorIconsDuotone.star,
-                                                size: 14,
-                                                color: T.n700,
-                                              ),
-                                              const SizedBox(width: 4),
-                                            ],
-                                            Expanded(
-                                              child: Text(
-                                                p.ratingCount == 0
-                                                    ? 'Mới tham gia'
-                                                    : '${p.rating.toStringAsFixed(1)} · ${p.ratingCount} đánh giá',
-                                                style: serif(14, color: T.n700),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
+                                  _coverageStrip(),
+                                  if (controller.requestsError != null)
+                                    _notice(
+                                      'Chưa cập nhật được yêu cầu của bạn.',
+                                      controller.refresh,
+                                    ),
+                                  if (_openError != null)
+                                    _notice(_openError!, () {
+                                      setState(() => _openError = null);
+                                      controller.refresh();
+                                    }),
+                                  for (final s in sessions) ...[
+                                    _sessionCard(s),
+                                    const SizedBox(height: 12),
+                                  ],
+                                  _upcomingRow(upcoming?.firstOrNull),
+                                  if (_readingBookings)
+                                    const LinearProgressIndicator(),
+                                  if (_bookingError != null)
+                                    _notice(_bookingError!, _readBookings),
+                                  const InkRule(),
+                                  SectionLabel(
+                                    'DƯỢC SĨ',
+                                    trailing: Text(
+                                      '${controller.pharmacists.where((p) => p.onDuty).length} ĐANG TRỰC',
+                                      style: serif(
+                                        11,
+                                        weight: FontWeight.w600,
+                                        color: T.green,
+                                        spacing: 1,
+                                      ),
                                     ),
                                   ),
-                                  if (p.name.length <= 24 &&
-                                      MediaQuery.textScalerOf(
-                                            context,
-                                          ).scale(14) <=
-                                          16) ...[
-                                    const SizedBox(width: 6),
-                                    Tag(p.onDuty ? 'Đang trực' : 'Ngoài ca'),
+                                  if (controller.directoryError != null)
+                                    _notice(
+                                      'Chưa cập nhật được danh sách dược sĩ.',
+                                      controller.refresh,
+                                    ),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      Chip2(
+                                        'Đang trực',
+                                        selected: _onDuty,
+                                        onTap: () =>
+                                            setState(() => _onDuty = true),
+                                      ),
+                                      Chip2(
+                                        'Tất cả',
+                                        selected: !_onDuty,
+                                        onTap: () =>
+                                            setState(() => _onDuty = false),
+                                      ),
+                                      for (final specialty in specialties)
+                                        Chip2(
+                                          specialty,
+                                          selected: _specialty == specialty,
+                                          onTap: () => setState(
+                                            () => _specialty =
+                                                _specialty == specialty
+                                                ? null
+                                                : specialty,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 16),
+                                  if (!controller.loading &&
+                                      pharmacists.isEmpty &&
+                                      controller.directoryError == null)
+                                    Text(
+                                      'Không có dược sĩ phù hợp. Hãy thử bộ lọc khác hoặc quay lại sau.',
+                                      style: serif(14),
+                                    ),
+                                  if (controller.uncertainCreate) ...[
+                                    _notice(
+                                      'Chưa xác nhận được yêu cầu trước. Kéo xuống cập nhật và kiểm tra các yêu cầu đang chờ để tránh gửi trùng.',
+                                      controller.refresh,
+                                    ),
+                                    TextButton(
+                                      onPressed: _reconcile,
+                                      child: const Text(
+                                        'Tùy chọn gửi yêu cầu khác',
+                                      ),
+                                    ),
                                   ],
+                                  if (controller.error != null)
+                                    _notice(
+                                      controller.error!.message,
+                                      controller.refresh,
+                                    ),
+                                  for (final p in pharmacists)
+                                    Container(
+                                      key: ValueKey('pharmacist-${p.id}'),
+                                      margin: const EdgeInsets.only(bottom: 14),
+                                      padding: const EdgeInsets.all(14),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        border: Border.all(color: T.n300),
+                                        borderRadius: BorderRadius.circular(14),
+                                        boxShadow: const [
+                                          BoxShadow(
+                                            color: Color(0x09000000),
+                                            blurRadius: 4,
+                                            offset: Offset(0, 2),
+                                          ),
+                                        ],
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          if (p.name.length > 24 ||
+                                              MediaQuery.textScalerOf(
+                                                    context,
+                                                  ).scale(14) >
+                                                  16) ...[
+                                            Align(
+                                              alignment: Alignment.centerRight,
+                                              child: Tag(
+                                                p.onDuty
+                                                    ? 'Đang trực'
+                                                    : 'Ngoài ca',
+                                              ),
+                                            ),
+                                            const SizedBox(height: 8),
+                                          ],
+                                          Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              _directoryAvatar(
+                                                p.name,
+                                                p.onDuty,
+                                              ),
+                                              const SizedBox(width: 12),
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      p.name,
+                                                      style: serif(
+                                                        19,
+                                                        weight: FontWeight.w600,
+                                                      ),
+                                                    ),
+                                                    if (p
+                                                        .specialties
+                                                        .isNotEmpty)
+                                                      Text(
+                                                        p.specialties.join(
+                                                          ' · ',
+                                                        ),
+                                                        style: serif(
+                                                          15,
+                                                          color: T.n700,
+                                                        ),
+                                                      ),
+                                                    const SizedBox(height: 3),
+                                                    Row(
+                                                      children: [
+                                                        if (p.ratingCount >
+                                                            0) ...[
+                                                          const PhosphorIcon(
+                                                            PhosphorIconsDuotone
+                                                                .star,
+                                                            size: 14,
+                                                            color: T.n700,
+                                                          ),
+                                                          const SizedBox(
+                                                            width: 4,
+                                                          ),
+                                                        ],
+                                                        Expanded(
+                                                          child: Text(
+                                                            p.ratingCount == 0
+                                                                ? 'Mới tham gia'
+                                                                : '${p.rating.toStringAsFixed(1)} · ${p.ratingCount} đánh giá',
+                                                            style: serif(
+                                                              14,
+                                                              color: T.n700,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              if (p.name.length <= 24 &&
+                                                  MediaQuery.textScalerOf(
+                                                        context,
+                                                      ).scale(14) <=
+                                                      16) ...[
+                                                const SizedBox(width: 6),
+                                                Tag(
+                                                  p.onDuty
+                                                      ? 'Đang trực'
+                                                      : 'Ngoài ca',
+                                                ),
+                                              ],
+                                            ],
+                                          ),
+                                          const SizedBox(height: 14),
+                                          _pharmacistActions(context, p),
+                                        ],
+                                      ),
+                                    ),
                                 ],
                               ),
-                              const SizedBox(height: 14),
-                              _pharmacistActions(context, p),
-                            ],
-                          ),
-                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -940,14 +1042,162 @@ class _HubState extends State<S31ConsultationDirectory>
     return '$weekday ${local.day}/${local.month} · ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
   }
 
+  Widget _hubSkeleton() => Semantics(
+    key: const ValueKey('hub-loading'),
+    label: 'Đang tải danh sách dược sĩ',
+    child: ExcludeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Center(
+            child: Padding(
+              padding: EdgeInsets.only(top: 4, bottom: 16),
+              child: SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: T.green,
+                ),
+              ),
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border.all(color: T.n300),
+            ),
+            child: Row(
+              children: [
+                _placeholder(92, 22),
+                const SizedBox(width: 12),
+                Expanded(child: _placeholder(70, 14)),
+                const SizedBox(width: 20),
+                _placeholder(48, 16),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          Row(
+            children: [
+              _placeholder(22, 24),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _placeholder(126, 10),
+                    const SizedBox(height: 9),
+                    _placeholder(double.infinity, 17),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 20),
+              _placeholder(40, 14),
+            ],
+          ),
+          const InkRule(),
+          const SizedBox(height: 14),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [_placeholder(72, 10), _placeholder(86, 10)],
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final width in [94.0, 70.0, 116.0, 102.0, 138.0])
+                _placeholder(width, 34),
+            ],
+          ),
+          const SizedBox(height: 16),
+          for (var i = 0; i < 3; i++)
+            Container(
+              margin: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                border: Border.all(color: T.n300),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ClipOval(child: _placeholder(46, 46)),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _placeholder(double.infinity, 19),
+                            const SizedBox(height: 10),
+                            _placeholder(double.infinity, 14),
+                            const SizedBox(height: 10),
+                            _placeholder(106, 13),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      _placeholder(70, 20),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(child: _placeholder(double.infinity, 48)),
+                      const SizedBox(width: 8),
+                      Expanded(child: _placeholder(double.infinity, 48)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _placeholder(double width, double height) => Container(
+    width: width,
+    height: height,
+    decoration: BoxDecoration(
+      color: T.n300,
+      borderRadius: BorderRadius.circular(3),
+    ),
+  );
+
+  Future<void> _planDetails() async {
+    await Navigator.of(context).pushNamed('s39');
+    if (mounted) await Future.wait([_readCoverage(), _readSubscription()]);
+  }
+
   Widget _coverageStrip() {
     final covered = _coverage?.state == CoverageState.covered;
-    final remaining = _coverage?.endsAt?.difference(
-      _bookings?.serverNow.add(_time - _bookingAnchor) ?? DateTime.now(),
-    );
-    final days = remaining == null
-        ? 0
-        : (remaining.inSeconds / 86400).ceil().clamp(0, 9999);
+    // Membership and consultation coverage are distinct: FAMILY does not itself grant chat access.
+    final known = _readsSubscription ? _subscriptionKnown : _coverage != null;
+    final package = _readsSubscription
+        ? (_subscription?.package ?? 'FREE')
+        : covered
+        ? (_coverage!.package ?? 'GOLD')
+        : 'FREE';
+    final family = package == 'FAMILY', gold = package == 'GOLD';
+    final end = _readsSubscription ? _subscription?.endsAt : _coverage?.endsAt;
+    final now =
+        _bookings?.serverNow.add(_time - _bookingAnchor) ?? DateTime.now();
+    final days = end == null
+        ? null
+        : (end.difference(now).inSeconds / 86400).ceil().clamp(0, 9999);
+    final label = family
+        ? 'Gia đình'
+        : gold
+        ? (!_readsSubscription && _coverage?.source == 'FAMILY'
+              ? 'Gold Health gia đình'
+              : 'Gold Health')
+        : 'Miễn phí';
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -955,53 +1205,66 @@ class _HubState extends State<S31ConsultationDirectory>
         color: Colors.white,
         border: Border.all(color: T.n300),
       ),
-      child: covered
-          ? Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (known)
+            Row(
               children: [
                 Tag(
-                  _coverage!.source == 'FAMILY'
-                      ? 'Gold Health gia đình'
-                      : 'Gold Health',
-                  bg: const Color(0xFFF7EFDD),
-                  fg: const Color(0xFF936212),
+                  label,
+                  key: const ValueKey('hub-plan-badge'),
+                  bg: gold
+                      ? const Color(0xFFF7EFDD)
+                      : family
+                      ? const Color(0xFFEEE1D5)
+                      : T.n200,
+                  fg: gold
+                      ? const Color(0xFF936212)
+                      : family
+                      ? const Color(0xFF724B2C)
+                      : T.n700,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text(
-                    'còn $days ngày',
-                    style: serif(14, color: T.n700),
-                  ),
+                  child: days == null
+                      ? const SizedBox.shrink()
+                      : Text('còn $days ngày', style: serif(14, color: T.n700)),
                 ),
                 TextButton(
-                  onPressed: () async {
-                    await Navigator.of(context).pushNamed('s39');
-                    if (mounted) _readCoverage();
-                  },
+                  onPressed: _planDetails,
                   child: const Text('Chi tiết'),
                 ),
               ],
             )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (_coverage == null)
-                  Text('Đang kiểm tra quyền tư vấn…', style: serif(14))
-                else if (_coverage!.state == CoverageState.uncovered) ...[
-                  Text(
-                    'Tư vấn cần gói Gold Health của bạn hoặc gia đình.',
-                    style: serif(14),
-                  ),
-                  TextButton(
-                    onPressed: () async {
-                      await Navigator.of(context).pushNamed('s39');
-                      if (mounted) _readCoverage();
-                    },
-                    child: const Text('Xem các gói'),
-                  ),
-                ] else
-                  _notice('Chưa kiểm tra được quyền tư vấn.', _readCoverage),
-              ],
+          else if (_subscriptionError != null && !_readingSubscription)
+            _notice(_subscriptionError!, _readSubscription)
+          else
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Row(
+                children: [
+                  _placeholder(92, 22),
+                  const SizedBox(width: 12),
+                  Expanded(child: _placeholder(70, 14)),
+                  const SizedBox(width: 20),
+                  _placeholder(48, 16),
+                ],
+              ),
             ),
+          if (_coverage?.state == CoverageState.uncovered) ...[
+            Text(
+              'Tư vấn cần gói Gold Health của bạn hoặc gia đình.',
+              style: serif(14),
+            ),
+            TextButton(
+              onPressed: _planDetails,
+              child: const Text('Xem các gói'),
+            ),
+          ] else if (_coverage?.state == CoverageState.unavailable)
+            _notice('Chưa kiểm tra được quyền tư vấn.', _readCoverage),
+        ],
+      ),
     );
   }
 }
