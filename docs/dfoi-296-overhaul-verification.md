@@ -26,7 +26,7 @@ The branch also includes the consultation prerequisites from PR #82: DFOI-300 hi
 - During followups: recorded passing targeted runs cover request/sheet/recovery (74), tab caching/customer refresh (146 distinct cases across recorded runs), consultation loading/transport/controller checks (117 plus the added concurrent-read case and 21 chat cases), additional regression coverage (110), rejection cooldown/waiting/queue (67), recovery loading (43), duty counts/tab/pull/queue (63) and recovery header/refresh (48). These runs overlap; their counts must not be added into a unique-test total.
 - Latest publication check: **97 tests passed**, zero failures/skips, across `dfoi_297_test`, `dfoi_296_fixes_test`, `consultation_test`, `consultation_request_cooldown_test`, `pharmacist_tab_cache_test`, `pharmacist_pull_refresh_test`, `customer_tab_cache_refresh_test`, `consultation_queue_count_test`, `consultation_recovery_loading_test` and `consultation_hub_loading_test`.
 - Latest hub/recovery source and hub-loading test analysis: no issues. Five additional tests cover skeleton transition/cached refresh, GOLD/FAMILY/FREE colors, unchanged access rules, unknown-plan loading and failed-refresh cache preservation. Whitespace check passed. Normal/1.3x text renders were inspected; generated render churn was excluded. Updated a legacy filter selector to distinguish the filter's Tất cả from the new history action with the same label.
-- The earlier Android build predates the latest hub visual changes. No full-repository clean analyzer claim: previously identified legacy profile/medication findings remain outside this scope. Credential-dependent live suites are not included in the latest 92-test run.
+- The initial agent-run Android build predates the hub visual changes; the user subsequently rebuilt the app and manually confirmed the latest hub, skeleton loading and membership colors work. No full-repository clean analyzer claim: previously identified legacy profile/medication findings remain outside this scope. Credential-dependent live suites are not included in the latest 97-test run.
 
 ## Manual results confirmed
 
@@ -38,11 +38,12 @@ The branch also includes the consultation prerequisites from PR #82: DFOI-300 hi
 - Expired-request recovery to another on-duty pharmacist retains question/notes; explicit resubmission appears once on the destination pharmacist phone.
 - User confirmed background notification delivery and that tapping the notification opens the app. These checks PASS. This is related backend verification, not a Firebase fix contained in this mobile PR.
 
+- Manual hub/skeleton/color testing PASS: the user rebuilt the app and confirmed these changes work, explicitly noting the skeleton works well. This confirms the tested build/setup; other physical devices/iOS remain outside that evidence.
+
 ## Pending / limitations
 
 - Live voice/video calls are not passed. The local backend lacks ZEGO_APP_ID/ZEGO_SERVER_SECRET and returns calling-disabled feedback. User delegated provider/device testing to a teammate; microphone/camera, media quality, acceptance/rejection/hang-up and native/background behavior remain unverified end-to-end.
 - Notification delivery and tap-to-open are confirmed. Opening the exact associated request/chat and launching from a fully terminated process were not separately confirmed. Physical Android devices and iOS acceptance remain pending; emulator observations are not physical-device evidence.
-- User approved the latest hub/skeleton/color work for publication; automated/render checks do not establish every cached page/gesture on every device. Pull-to-refresh cannot capture operating-system gestures outside the app.
 - Server-enforced cooldown/anti-abuse, concurrent database races, production deployment/latency and a complete final Jira acceptance review were not verified. No broad DFOI-296 completion claim.
 - No migration, schema/RLS change, deployment or merge is included. The seven retained consultation dummy accounts (including all three test pharmacists) and their related data were removed after identity/session guards; 23 cleanup categories verified zero. Three replacement customer color-check accounts (GOLD/FAMILY/FREE) are retained separately until color testing is explicitly finished. Their logins and active packages were verified; no credentials are committed. Two synthetic zero-value payment records fund seven-day test plan periods, with no payment-provider call or charge.
 
