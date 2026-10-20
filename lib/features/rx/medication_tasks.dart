@@ -829,7 +829,9 @@ class MedicationTasks {
           remaining.add(act);
         }
       }
-      await prefs.setStringList(_offlineKey, remaining);
+      // Liều bấm trong lúc đang đồng bộ: giữ lại, không ghi đè mất.
+      final added = (prefs.getStringList(_offlineKey) ?? []).where((a) => !actions.contains(a));
+      await prefs.setStringList(_offlineKey, [...remaining, ...added]);
     } finally {
       _syncing = false;
     }

@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:drfamilyoi_mobile_pharmacist/features/rx/medication_tasks.dart';
 import 'package:drfamilyoi_mobile_pharmacist/mode_switch.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('parsePayload', () {
@@ -111,6 +114,25 @@ void main() {
 
     testWidgets('một liều vẫn mở S25', (tester) async {
       expect(await open(tester, 'dose_1__A__p1__10__s1__08:00'), ['s25']);
+    });
+  });
+
+  group('hàng đợi offline (DFOI-53)', () {
+    const key = 'offline_rx_actions';
+    const uuidA = '11111111-1111-1111-1111-111111111111';
+    const uuidB = '22222222-2222-2222-2222-222222222222';
+
+    test('liều bấm "đã uống" trong lúc đang đồng bộ không bị mất', () async {
+      // Không có Supabase trong test: mọi lần ghi đều lỗi, như lúc mất mạng.
+      SharedPreferences.setMockInitialValues({
+        key: [jsonEncode({'doseId': uuidA, 'action': 'taken'})],
+      });
+      final sync = MedicationTasks.syncOfflineData();
+      await MedicationTasks.markDoseTaken(uuidB, '', 'B', 1);
+      await sync;
+
+      final queue = (await SharedPreferences.getInstance()).getStringList(key)!;
+      expect(queue.map((a) => jsonDecode(a)['doseId']), unorderedEquals([uuidA, uuidB]));
     });
   });
 }
