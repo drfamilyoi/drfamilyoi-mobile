@@ -40,6 +40,8 @@ The branch also includes the consultation prerequisites from PR #82: DFOI-300 hi
 
 - Manual hub/skeleton/color testing PASS: the user rebuilt the app and confirmed these changes work, explicitly noting the skeleton works well. All three GOLD/FAMILY/FREE colors and the subscription purchase screen's matching current plan were explicitly confirmed. This confirms the tested build/setup; other physical devices/iOS remain outside that evidence.
 
+- Coverage manual PASS: user confirmed a family-shared Gold patient can open the request form and a Free patient is directed to the plan screen.
+
 ## Pending / limitations
 
 - Live voice/video calls are not passed. The local backend lacks ZEGO_APP_ID/ZEGO_SERVER_SECRET and returns calling-disabled feedback. User delegated provider/device testing to a teammate; microphone/camera, media quality, acceptance/rejection/hang-up and native/background behavior remain unverified end-to-end.
