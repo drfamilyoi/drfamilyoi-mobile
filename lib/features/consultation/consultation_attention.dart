@@ -2,12 +2,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 class ConsultationAttentionSnapshot {
-  final bool appointmentDue, pharmacistMessage;
+  final bool appointmentDue, pharmacistMessage, patientMessage;
   final DateTime serverNow;
   final DateTime? nextAppointmentAt;
+  final Map<String, int> unreadBySession;
   const ConsultationAttentionSnapshot({
     required this.appointmentDue,
     required this.pharmacistMessage,
+    this.patientMessage = false,
+    this.unreadBySession = const {},
     required this.serverNow,
     this.nextAppointmentAt,
   });
@@ -15,6 +18,12 @@ class ConsultationAttentionSnapshot {
       ConsultationAttentionSnapshot(
         appointmentDue: json['appointmentDue'] == true,
         pharmacistMessage: json['pharmacistMessage'] == true,
+        patientMessage: json['patientMessage'] == true,
+        unreadBySession: Map.unmodifiable({
+          for (final entry in (json['unreadBySession'] as Map? ?? {}).entries)
+            if (entry.key is String && entry.value is int && entry.value > 0)
+              entry.key as String: entry.value as int,
+        }),
         serverNow: DateTime.parse(json['serverNow'] as String),
         nextAppointmentAt: DateTime.tryParse(
           json['nextAppointmentAt'] as String? ?? '',
@@ -31,12 +40,17 @@ class ConsultationAttentionController extends ChangeNotifier
     required this.accountId,
     required this.read,
   });
-  bool appointmentDue = false, pharmacistMessage = false;
-  bool get pharmacistAlert => appointmentDue || pharmacistMessage;
+  bool appointmentDue = false,
+      pharmacistMessage = false,
+      patientMessage = false;
+  bool get pharmacistAlert => pharmacistMessage;
+  bool get patientAlert => appointmentDue || patientMessage;
+  Map<String, int> unreadBySession = const {};
   String? _account;
   int _epoch = 0;
   bool _started = false, _foreground = true, _disposed = false;
   int? _reading;
+  bool _refreshAgain = false;
   Timer? _poll, _due;
   StreamSubscription<dynamic>? _auth;
 
@@ -60,11 +74,17 @@ class ConsultationAttentionController extends ChangeNotifier
     if (actor != _account) {
       _account = actor;
       _epoch++;
+      _refreshAgain = false;
       _due?.cancel();
-      appointmentDue = pharmacistMessage = false;
+      appointmentDue = pharmacistMessage = patientMessage = false;
+      unreadBySession = const {};
       notifyListeners();
     }
-    if (actor == null || !_foreground || _reading == _epoch) return;
+    if (actor == null || !_foreground) return;
+    if (_reading == _epoch) {
+      _refreshAgain = true;
+      return;
+    }
     final epoch = _epoch;
     _reading = epoch;
     try {
@@ -72,6 +92,8 @@ class ConsultationAttentionController extends ChangeNotifier
       if (_disposed || epoch != _epoch || actor != accountId()) return;
       appointmentDue = snapshot.appointmentDue;
       pharmacistMessage = snapshot.pharmacistMessage;
+      patientMessage = snapshot.patientMessage;
+      unreadBySession = Map.unmodifiable(snapshot.unreadBySession);
       _due?.cancel();
       final next = snapshot.nextAppointmentAt;
       if (next != null) {
@@ -91,7 +113,13 @@ class ConsultationAttentionController extends ChangeNotifier
     } catch (_) {
       // An outage must not clear an existing badge or expose another account's state.
     } finally {
-      if (_reading == epoch) _reading = null;
+      if (_reading == epoch) {
+        _reading = null;
+        if (_refreshAgain && !_disposed && _foreground) {
+          _refreshAgain = false;
+          unawaited(refresh());
+        }
+      }
     }
   }
 
@@ -117,15 +145,81 @@ class ConsultationAttentionController extends ChangeNotifier
   }
 }
 
+/// Counts only incoming unread messages for this consultation, never requests.
+class ConsultationUnreadIcon extends StatelessWidget {
+  final ConsultationAttentionController controller;
+  final String sessionId;
+  final Widget child;
+  const ConsultationUnreadIcon({
+    super.key,
+    required this.controller,
+    required this.sessionId,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (_, _) {
+      final count = controller.unreadBySession[sessionId] ?? 0;
+      return Padding(
+        padding: const EdgeInsets.all(8),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            child,
+            if (count > 0)
+              Positioned(
+                right: -9,
+                top: -9,
+                child: Semantics(
+                  label: '$count tin nhắn chưa đọc',
+                  child: Container(
+                    key: ValueKey('consultation-unread-$sessionId'),
+                    constraints: const BoxConstraints(
+                      minWidth: 18,
+                      minHeight: 18,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFC62828),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      count > 99 ? '99+' : '$count',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        height: 1,
+                        decoration: TextDecoration.none,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
 class ConsultationAttentionIcon extends StatelessWidget {
   final ConsultationAttentionController controller;
   final bool pharmacist;
+  final bool appointmentOnly;
   final Widget child;
   const ConsultationAttentionIcon({
     super.key,
     required this.controller,
     required this.child,
     this.pharmacist = false,
+    this.appointmentOnly = false,
   });
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -134,7 +228,11 @@ class ConsultationAttentionIcon extends StatelessWidget {
       clipBehavior: Clip.none,
       children: [
         child,
-        if (pharmacist ? controller.pharmacistAlert : controller.appointmentDue)
+        if (appointmentOnly
+            ? controller.appointmentDue
+            : pharmacist
+            ? controller.pharmacistAlert
+            : controller.patientAlert)
           Positioned(
             right: -9,
             top: -5,

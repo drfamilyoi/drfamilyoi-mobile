@@ -9,6 +9,7 @@ import 'package:google_fonts/src/google_fonts_base.dart' as font_test;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_attention.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/auth/push_notification_service.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' as customer;
@@ -159,10 +160,12 @@ void main() {
   ConsultationAttentionSnapshot snapshot({
     bool due = false,
     bool message = false,
+    bool patientMessage = false,
     DateTime? next,
   }) => ConsultationAttentionSnapshot(
     appointmentDue: due,
     pharmacistMessage: message,
+    patientMessage: patientMessage,
     serverNow: now,
     nextAppointmentAt: next,
   );
@@ -201,11 +204,11 @@ void main() {
       value = snapshot(due: true);
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
-      expect(find.text('!'), findsNWidgets(3));
+      expect(find.text('!'), findsNWidgets(2));
       await tester.tap(find.text('DƯỢC SĨ'));
       await tester.pump();
       expect(tabs, 1);
-      expect(find.text('!'), findsNWidgets(3));
+      expect(find.text('!'), findsNWidgets(2));
       expect(reads, 2);
       value = snapshot();
       await controller.refresh();
@@ -247,6 +250,162 @@ void main() {
       await tester.pump();
       expect(find.text('!'), findsNWidgets(2));
       await tester.pumpWidget(const SizedBox());
+      controller.dispose();
+    },
+  );
+  test(
+    'unread count payload accepts positive counts and older servers default empty',
+    () {
+      Map<String, dynamic> payload() => {
+        'serverNow': now.toIso8601String(),
+        'unreadBySession': {'chat': 2, 'read': 0, 'invalid': -1},
+      };
+      expect(
+        ConsultationAttentionSnapshot.fromJson(payload()).unreadBySession,
+        {'chat': 2},
+      );
+      expect(
+        ConsultationAttentionSnapshot.fromJson(
+          payload()..remove('unreadBySession'),
+        ).unreadBySession,
+        isEmpty,
+      );
+    },
+  );
+  testWidgets(
+    'chat number bubble is session-specific, clears on read and returns for new messages',
+    (tester) async {
+      String? actor = 'pharmacist';
+      var counts = <String, int>{'first': 2};
+      var fail = false;
+      final controller = ConsultationAttentionController(
+        accountId: () => actor,
+        read: () async {
+          if (fail) throw Exception('offline');
+          return ConsultationAttentionSnapshot(
+            appointmentDue: false,
+            pharmacistMessage: counts.isNotEmpty,
+            unreadBySession: counts,
+            serverNow: now,
+          );
+        },
+      );
+      await controller.refresh();
+      final key = GlobalKey();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: RepaintBoundary(
+              key: key,
+              child: ColoredBox(
+                color: const Color(0xFFF3F2F2),
+                child: SizedBox(
+                  width: 360,
+                  child: MediaQuery(
+                    data: const MediaQueryData(
+                      textScaler: TextScaler.linear(1.3),
+                    ),
+                    child: Row(
+                      children: [
+                        const Expanded(child: Text('Huy296 Expiry Patient')),
+                        for (final id in ['first', 'second'])
+                          ConsultationUnreadIcon(
+                            controller: controller,
+                            sessionId: id,
+                            child: const PhosphorIcon(
+                              PhosphorIconsDuotone.chatCircleText,
+                              size: 18,
+                              color: Color(0xFF0D5060),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('2'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('consultation-unread-second')),
+        findsNothing,
+      );
+      counts = {};
+      await controller.refresh();
+      await tester.pump();
+      expect(find.text('2'), findsNothing);
+      counts = {'first': 1};
+      await controller.refresh();
+      await tester.pump();
+      expect(find.text('1'), findsOneWidget);
+      counts = {'first': 120, 'second': 3};
+      await controller.refresh();
+      await tester.pump();
+      expect(find.text('99+'), findsOneWidget);
+      expect(find.text('3'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      final boundary =
+          key.currentContext!.findRenderObject() as RenderRepaintBoundary;
+      await tester.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 2);
+        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+        await File(
+          'build/consultation-unread-counts.png',
+        ).writeAsBytes(bytes!.buffer.asUint8List());
+        image.dispose();
+      });
+      fail = true;
+      await controller.refresh();
+      await tester.pump();
+      expect(find.text('99+'), findsOneWidget);
+      actor = null;
+      await controller.refresh();
+      await tester.pump();
+      expect(find.text('99+'), findsNothing);
+      expect(find.text('3'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      controller.dispose();
+    },
+  );
+  test(
+    'receipt refresh during an older summary fetch reads the latest unread state',
+    () async {
+      final stale = Completer<ConsultationAttentionSnapshot>();
+      var reads = 0;
+      final controller = ConsultationAttentionController(
+        accountId: () => 'patient',
+        read: () => ++reads == 1 ? stale.future : Future.value(snapshot()),
+      );
+      final initial = controller.refresh();
+      await controller
+          .refresh(); // A successful room receipt arrives mid-fetch.
+      stale.complete(snapshot(patientMessage: true));
+      await initial;
+      await Future<void>.delayed(Duration.zero);
+      expect(reads, 2);
+      expect(controller.patientAlert, false);
+      controller.dispose();
+    },
+  );
+  test(
+    'patient incoming message clears after reading and returns for a new message',
+    () async {
+      var value = snapshot(patientMessage: true);
+      final controller = ConsultationAttentionController(
+        accountId: () => 'patient',
+        read: () async => value,
+      );
+      await controller.refresh();
+      expect(controller.patientAlert, true);
+      expect(controller.pharmacistAlert, false);
+      value = snapshot();
+      await controller.refresh();
+      expect(controller.patientAlert, false);
+      value = snapshot(patientMessage: true);
+      await controller.refresh();
+      expect(controller.patientAlert, true);
       controller.dispose();
     },
   );

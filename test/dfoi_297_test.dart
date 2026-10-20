@@ -275,7 +275,7 @@ void main() {
     });
   }
   for (final key in ['message', 'book']) {
-    testWidgets('uncovered $key gates to s39 before topic entry', (
+    testWidgets('uncovered $key opens its coverage gate before topic entry', (
       tester,
     ) async {
       final repo = HubRepository();
@@ -283,7 +283,10 @@ void main() {
         ..value = const ConsultationCoverage.uncovered();
       await start(tester, repo, coverage: coverage);
       await tap(tester, find.byKey(ValueKey('$key-${f.pharmacist}')));
-      expect(find.text('route:s39'), findsOneWidget);
+      expect(
+        find.text(key == 'book' ? 'route:s55' : 'route:s39'),
+        findsOneWidget,
+      );
       expect(find.byKey(const ValueKey('consultation-topic')), findsNothing);
       expect(repo.creates, 0);
       await stop(tester);
@@ -438,7 +441,7 @@ void main() {
         ..value = BookingList([
           previous.appointment(
             id: 'past',
-            start: f.now.subtract(const Duration(minutes: 1)),
+            start: f.now.subtract(const Duration(minutes: 31)),
           ),
           previous.appointment(
             id: 'far',
@@ -461,6 +464,40 @@ void main() {
       );
       await tap(tester, find.byKey(const ValueKey('consultation-history')));
       expect(find.text('route:s51'), findsOneWidget);
+      await stop(tester);
+    },
+  );
+  testWidgets(
+    'hub retains an ongoing booking until its end, matching the appointment list',
+    (tester) async {
+      var elapsed = Duration.zero;
+      final bookings = HubBookings()
+        ..value = BookingList([
+          previous.appointment(
+            start: f.now.subtract(const Duration(minutes: 20)),
+            name: 'DS Running',
+          ),
+          previous.appointment(
+            id: 'next',
+            start: f.now.add(const Duration(hours: 1)),
+            name: 'DS Next',
+          ),
+        ], f.now);
+      await start(
+        tester,
+        HubRepository(),
+        bookings: bookings,
+        elapsed: () => elapsed,
+      );
+      expect(find.textContaining('DS Running'), findsOneWidget);
+      expect(
+        find.text('Chưa có lịch hẹn đã xác nhận trong 7 ngày tới.'),
+        findsNothing,
+      );
+      elapsed = const Duration(minutes: 10);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.textContaining('DS Running'), findsNothing);
+      expect(find.textContaining('DS Next'), findsOneWidget);
       await stop(tester);
     },
   );

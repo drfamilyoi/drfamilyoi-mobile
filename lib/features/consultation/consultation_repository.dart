@@ -3,6 +3,12 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'consultation_models.dart';
 import 'consultation_attention.dart';
+import 'consultation_profile_models.dart';
+
+abstract interface class ConsultationProfileRepository {
+  String? get accountId;
+  Future<PublicPharmacistProfile> profile(String id, {int offset = 0});
+}
 
 class ConsultationIdentity {
   final String userId, accessToken;
@@ -57,6 +63,7 @@ abstract interface class ConsultationQueueRepository {
 class HttpConsultationRepository
     implements
         ConsultationRepository,
+        ConsultationProfileRepository,
         ConsultationChatRepository,
         ConsultationMessageReadCancellation,
         ConsultationRoomAcknowledgements,
@@ -65,15 +72,27 @@ class HttpConsultationRepository
   final Uri baseUrl;
   final ConsultationIdentity? Function() identity;
   final Duration readTimeout;
+  final void Function()? onAttentionChanged;
   final _messageReads = <(String?, String), Set<Completer<void>>>{};
   HttpConsultationRepository({
     required this.client,
     required this.baseUrl,
     required this.identity,
     this.readTimeout = const Duration(seconds: 12),
+    this.onAttentionChanged,
   });
   @override
   String? get accountId => identity()?.userId;
+
+  @override
+  Future<PublicPharmacistProfile> profile(String id, {int offset = 0}) async =>
+      PublicPharmacistProfile.fromJson(
+        await _request(
+          'GET',
+          '/pharmacists/${_id(id)}',
+          query: {'offset': '$offset'},
+        ),
+      );
 
   Future<ConsultationAttentionSnapshot> attention() async =>
       ConsultationAttentionSnapshot.fromJson(
@@ -88,6 +107,7 @@ class HttpConsultationRepository
       body: {'sequence': consultationSequence(sequence)},
       timeout: const Duration(seconds: 12),
     );
+    onAttentionChanged?.call();
   }
 
   @override

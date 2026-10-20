@@ -5,6 +5,8 @@ import '../../features/consultation/booking_api.dart';
 import '../../features/consultation/consultation_account_scope.dart';
 import '../../features/consultation/consultation_controller.dart';
 import '../../features/consultation/consultation_eligibility.dart';
+import '../../features/consultation/consultation_history.dart'
+    show bookingUpcoming;
 import '../../features/consultation/consultation_models.dart';
 import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_request_cooldown.dart';
@@ -16,6 +18,7 @@ import '../../prototype/customer_tab_activity.dart';
 import '../../widgets/page_refresh_gesture.dart';
 import 'booking_views.dart' show BookingPharmacist;
 import 'consultation_recovery.dart';
+import 'pharmacist_profile_sheet.dart';
 import 'consultation_views.dart'
     show
         ConsultationRequestView,
@@ -78,6 +81,7 @@ Future<ConsultationDetail?> showConsultationRequestSheet(
 
 class S31ConsultationDirectory extends StatefulWidget {
   final ConsultationRepository? repository;
+  final ConsultationProfileRepository? profileRepository;
   final BookingRepository? bookings;
   final SubscriptionApi? subscriptions;
   final ConsultationEligibilityReader? eligibility;
@@ -88,6 +92,7 @@ class S31ConsultationDirectory extends StatefulWidget {
   const S31ConsultationDirectory({
     super.key,
     this.repository,
+    this.profileRepository,
     this.bookings,
     this.subscriptions,
     this.eligibility,
@@ -452,13 +457,27 @@ class _HubState extends State<S31ConsultationDirectory>
     if (_opening) return;
     _opening = true;
     try {
-      if (await _authorize() && mounted) {
-        await Navigator.of(
-          context,
-        ).pushNamed('s55', arguments: BookingPharmacist(p.id, p.name));
-      }
+      await Navigator.of(context).pushNamed(
+        's55',
+        arguments: BookingPharmacist(p.id, p.name, requireCoverage: true),
+      );
     } finally {
       _opening = false;
+    }
+  }
+
+  bool _profileOpen = false;
+  Future<void> _profile(ConsultationPharmacist pharmacist) async {
+    if (_profileOpen) return;
+    _profileOpen = true;
+    try {
+      await showCustomerPharmacistProfile(
+        context,
+        pharmacist.id,
+        repository: widget.profileRepository,
+      );
+    } finally {
+      _profileOpen = false;
     }
   }
 
@@ -596,7 +615,7 @@ class _HubState extends State<S31ConsultationDirectory>
               (b) =>
                   b.patientId == currentAccountId &&
                   b.status == BookingStatus.confirmed &&
-                  !b.startsAt.isBefore(bookingNow!) &&
+                  bookingUpcoming(b, bookingNow!) &&
                   !b.startsAt.isAfter(bookingNow.add(const Duration(days: 7))),
             )
             .toList()
@@ -783,9 +802,19 @@ class _HubState extends State<S31ConsultationDirectory>
                                             crossAxisAlignment:
                                                 CrossAxisAlignment.start,
                                             children: [
-                                              _directoryAvatar(
-                                                p.name,
-                                                p.onDuty,
+                                              Semantics(
+                                                button: true,
+                                                label: 'Xem hồ sơ ${p.name}',
+                                                child: GestureDetector(
+                                                  key: ValueKey(
+                                                    'profile-avatar-${p.id}',
+                                                  ),
+                                                  onTap: () => _profile(p),
+                                                  child: _directoryAvatar(
+                                                    p.name,
+                                                    p.onDuty,
+                                                  ),
+                                                ),
                                               ),
                                               const SizedBox(width: 12),
                                               Expanded(
@@ -793,11 +822,18 @@ class _HubState extends State<S31ConsultationDirectory>
                                                   crossAxisAlignment:
                                                       CrossAxisAlignment.start,
                                                   children: [
-                                                    Text(
-                                                      p.name,
-                                                      style: serif(
-                                                        19,
-                                                        weight: FontWeight.w600,
+                                                    GestureDetector(
+                                                      key: ValueKey(
+                                                        'profile-name-${p.id}',
+                                                      ),
+                                                      onTap: () => _profile(p),
+                                                      child: Text(
+                                                        p.name,
+                                                        style: serif(
+                                                          19,
+                                                          weight:
+                                                              FontWeight.w600,
+                                                        ),
                                                       ),
                                                     ),
                                                     if (p
@@ -812,6 +848,21 @@ class _HubState extends State<S31ConsultationDirectory>
                                                           color: T.n700,
                                                         ),
                                                       ),
+                                                    Text(
+                                                      p.yearsExperience ==
+                                                                  null ||
+                                                              p.yearsExperience! <
+                                                                  0
+                                                          ? 'Chưa cập nhật kinh nghiệm'
+                                                          : p.yearsExperience ==
+                                                                0
+                                                          ? 'Dưới 1 năm kinh nghiệm'
+                                                          : '${p.yearsExperience} năm kinh nghiệm',
+                                                      style: serif(
+                                                        14,
+                                                        color: T.n700,
+                                                      ),
+                                                    ),
                                                     const SizedBox(height: 3),
                                                     Row(
                                                       children: [
@@ -1233,6 +1284,8 @@ class _HubState extends State<S31ConsultationDirectory>
                             _placeholder(double.infinity, 19),
                             const SizedBox(height: 10),
                             _placeholder(double.infinity, 14),
+                            const SizedBox(height: 10),
+                            _placeholder(136, 13),
                             const SizedBox(height: 10),
                             _placeholder(106, 13),
                           ],

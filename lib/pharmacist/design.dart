@@ -249,8 +249,8 @@ class PharmTabBar extends StatelessWidget {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              if (route == 'p11' || route == 'p17')
-                                ConsultationAttentionIcon(controller: attention ?? consultationAttention, pharmacist: true,
+                              if (route == 'p11' || route == 'p17' || route == 'p46')
+                                ConsultationAttentionIcon(controller: attention ?? consultationAttention, pharmacist: true, appointmentOnly: route == 'p46',
                                   child: PhosphorIcon(icon, size: 19, color: route == active ? T.accent : const Color(0x94F3F2F2)))
                               else PhosphorIcon(icon,
                                   size: 19,

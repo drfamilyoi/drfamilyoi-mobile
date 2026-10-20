@@ -10,22 +10,26 @@ import 'consultation_repository.dart';
 import 'consultation_routing.dart';
 import 'consultation_attention.dart';
 
-final consultationRepository = HttpConsultationRepository(
-  client: http.Client(),
-  baseUrl: Uri.parse(
-    const String.fromEnvironment(
-      'BACKEND_BASE_URL',
-      defaultValue: 'https://drfamilyoi-backend.onrender.com',
-    ),
-  ),
-  identity: () {
-    if (!Backend.ready) return null;
-    final session = Backend.auth.currentSession;
-    return session == null
-        ? null
-        : ConsultationIdentity(session.user.id, session.accessToken);
-  },
-);
+final HttpConsultationRepository consultationRepository =
+    HttpConsultationRepository(
+      onAttentionChanged: () {
+        consultationAttention.refresh();
+      },
+      client: http.Client(),
+      baseUrl: Uri.parse(
+        const String.fromEnvironment(
+          'BACKEND_BASE_URL',
+          defaultValue: 'https://drfamilyoi-backend.onrender.com',
+        ),
+      ),
+      identity: () {
+        if (!Backend.ready) return null;
+        final session = Backend.auth.currentSession;
+        return session == null
+            ? null
+            : ConsultationIdentity(session.user.id, session.accessToken);
+      },
+    );
 // DFOI-232: lịch hẹn đi cùng máy chủ và cùng token với tư vấn tức thì.
 final consultationAttention = ConsultationAttentionController(
   accountId: () => consultationRepository.accountId,

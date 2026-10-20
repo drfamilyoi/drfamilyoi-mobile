@@ -237,6 +237,7 @@ class _ChatState extends State<PatientConsultationChatView>
         return;
       }
       owner.markCompleted(endedAt: ended.endedAt);
+      unawaited(consultationAttention.refresh());
       unawaited(owner.refresh());
       unawaited(_rate(automatic: true));
     } catch (_) {

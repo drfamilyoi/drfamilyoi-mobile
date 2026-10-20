@@ -317,7 +317,7 @@ Future<void> initNotificationChannel() async {
       sound: true,
     );
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-      if (isBookingPush(message.data['type']) || ConsultationPush.isConsultation(message.data)) {
+      if (isBookingPush(message.data['type']) || ConsultationPush.isConsultation(message.data) || message.data['type'] == consultEndedPush) {
         consultationAttention.refresh();
       }
       // App đang mở: cuộc gọi đến mở thẳng màn nghe máy, không thêm thông báo; CALL_ENDED đóng nó.

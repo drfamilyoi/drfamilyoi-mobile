@@ -8,6 +8,7 @@ import '../../features/consultation/call/call_engine.dart';
 import '../../features/consultation/call/call_models.dart';
 import '../../features/consultation/call/call_screens.dart';
 import '../../features/consultation/consultation_actions.dart';
+import '../../features/consultation/consultation_attention.dart';
 import '../../features/consultation/consultation_api.dart';
 import '../../features/consultation/consultation_chat_controller.dart';
 import '../../features/consultation/consultation_typing.dart';
@@ -187,6 +188,7 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
     if (ended == null || ended.status != 'COMPLETED') return;
     // Máy chủ đã xác nhận: khoá ô nhắn ngay, rồi vẫn tải lại (lượt tải lỗi cũng không mở lại).
     _chat?.markCompleted(endedAt: ended.endedAt);
+    unawaited(consultationAttention.refresh());
     unawaited(_chat?.refresh());
   }
 
@@ -1152,7 +1154,11 @@ class ActiveConsultationsState extends State<ActiveConsultations> {
                       Text(s.topic, style: serif(12, color: T.n700)),
                     ]),
                   ),
-                  const PhosphorIcon(PhosphorIconsDuotone.chatCircleText, size: 18, color: T.primary),
+                  ConsultationUnreadIcon(
+                    controller: consultationAttention,
+                    sessionId: s.id,
+                    child: const PhosphorIcon(PhosphorIconsDuotone.chatCircleText, size: 18, color: T.primary),
+                  ),
                 ]),
               ),
             ),

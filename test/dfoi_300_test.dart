@@ -481,9 +481,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Xem các gói dịch vụ'), findsNothing);
-      await tester.ensureVisible(find.text('Thử lại quyền lợi'));
+      await tester.ensureVisible(find.byKey(const ValueKey('booking-connection-retry')));
       coverage.value = const ConsultationCoverage.uncovered();
-      await tester.tap(find.text('Thử lại quyền lợi'));
+      await tester.tap(find.byKey(const ValueKey('booking-connection-retry')));
       await tester.pumpAndSettle();
       expect(find.text('Xem các gói dịch vụ'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
@@ -1015,7 +1015,7 @@ void main() {
       );
       await snapshot(tester, key, 's55-form-360x640-1.3');
       expect(tester.takeException(), isNull);
-      await tester.ensureVisible(find.text('Thử lại quyền lợi'));
+      await tester.ensureVisible(find.byKey(const ValueKey('booking-connection-retry')));
       await tester.pumpAndSettle();
       await snapshot(tester, key, 's55-unavailable-360x640-1.3');
       expect(tester.takeException(), isNull);

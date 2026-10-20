@@ -13,6 +13,7 @@ class ConsultationPharmacist {
   final List<String> specialties;
   final double rating;
   final int ratingCount;
+  final int? yearsExperience;
   final bool onDuty;
   const ConsultationPharmacist({
     required this.id,
@@ -21,6 +22,7 @@ class ConsultationPharmacist {
     required this.rating,
     required this.ratingCount,
     required this.onDuty,
+    this.yearsExperience,
   });
   factory ConsultationPharmacist.fromJson(Map<String, dynamic> j) =>
       ConsultationPharmacist(
@@ -30,6 +32,7 @@ class ConsultationPharmacist {
         rating: (j['rating'] as num).toDouble(),
         ratingCount: j['ratingCount'] as int,
         onDuty: j['onDuty'] as bool,
+        yearsExperience: j['yearsExperience'] as int?,
       );
 }
 

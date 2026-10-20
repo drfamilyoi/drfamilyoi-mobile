@@ -18,6 +18,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'consultation_test.dart' as fixtures;
+import 'hub_fakes.dart' show HubEligibility;
 
 const bookingId = '55555555-5555-5555-5555-555555555555';
 // 10:00 ngày 14/10 giờ VN.
@@ -164,7 +165,7 @@ void main() {
   testWidgets('S55 shows 7 days, dims days without slots and submits the exact startsAt', (tester) async {
     final repo = FakeBookings();
     await tester.pumpWidget(app('s55', const BookingPharmacist(fixtures.pharmacist, 'DS Hoàng Mai'),
-        S55BookingForm(repository: repo)));
+        S55BookingForm(repository: repo, eligibility: HubEligibility())));
     await tester.pumpAndSettle();
     expect(repo.slotCalls, [fixtures.pharmacist]);
     for (var d = 14; d <= 20; d++) {
@@ -202,7 +203,7 @@ void main() {
   testWidgets('S55 on 4101 says the slot was just taken and reloads the slots', (tester) async {
     final repo = FakeBookings()..createFailure = const ConsultationFailure(409, 4101);
     await tester.pumpWidget(app('s55', const BookingPharmacist(fixtures.pharmacist, 'DS Hoàng Mai'),
-        S55BookingForm(repository: repo)));
+        S55BookingForm(repository: repo, eligibility: HubEligibility())));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('slot-2026-10-14T11:00:00+07:00')));
     await tester.enterText(find.byType(TextField).first, 'Insulin');
