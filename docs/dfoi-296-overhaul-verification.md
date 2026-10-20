@@ -36,12 +36,12 @@ The branch also includes the consultation prerequisites from PR #82: DFOI-300 hi
 - Cancel confirmation and 30-second cooldown; pharmacist rejection reaches the patient, rejection cooldown works and terminal request disappears from the relevant hub/queue/counts.
 - Expiry screen and removal on both sides. Only exact synthetic request timestamps were aged to leave 30 seconds for testing; the global **15-minute expiry rule never changed**.
 - Expired-request recovery to another on-duty pharmacist retains question/notes; explicit resubmission appears once on the destination pharmacist phone.
-- User confirmed the missing-background-notification fix works. This is related backend verification, not a Firebase fix contained in this mobile PR.
+- User confirmed background notification delivery and that tapping the notification opens the app. These checks PASS. This is related backend verification, not a Firebase fix contained in this mobile PR.
 
 ## Pending / limitations
 
 - Live voice/video calls are not passed. The local backend lacks ZEGO_APP_ID/ZEGO_SERVER_SECRET and returns calling-disabled feedback. User delegated provider/device testing to a teammate; microphone/camera, media quality, acceptance/rejection/hang-up and native/background behavior remain unverified end-to-end.
-- Notification cold-launch/tap routing was not separately confirmed. Physical Android devices and iOS acceptance remain pending; emulator observations are not physical-device evidence.
+- Notification delivery and tap-to-open are confirmed. Opening the exact associated request/chat and launching from a fully terminated process were not separately confirmed. Physical Android devices and iOS acceptance remain pending; emulator observations are not physical-device evidence.
 - User approved the latest hub/skeleton/color work for publication; automated/render checks do not establish every cached page/gesture on every device. Pull-to-refresh cannot capture operating-system gestures outside the app.
 - Server-enforced cooldown/anti-abuse, concurrent database races, production deployment/latency and a complete final Jira acceptance review were not verified. No broad DFOI-296 completion claim.
 - No migration, schema/RLS change, deployment or merge is included. The seven retained consultation dummy accounts (including all three test pharmacists) and their related data were removed after identity/session guards; 23 cleanup categories verified zero. Three replacement customer color-check accounts (GOLD/FAMILY/FREE) are retained separately until color testing is explicitly finished. Their logins and active packages were verified; no credentials are committed. Two synthetic zero-value payment records fund seven-day test plan periods, with no payment-provider call or charge.
