@@ -565,10 +565,11 @@ class _S51State extends State<S51Bookings>
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool boundaryOnly = false}) async {
+    _boundary?.cancel();
     final ticket = accountTicket, request = ++_request;
     bool valid() => ownsTicket(ticket) && request == _request;
-    setState(() => _loading = true);
+    if (!boundaryOnly) setState(() => _loading = true);
     // Each successful section survives a failure in the other section.
     await Future.wait([
       () async {
@@ -584,7 +585,6 @@ class _S51State extends State<S51Bookings>
             _anchor = _elapsed;
             _failure = null;
           });
-          _scheduleBoundary();
         } on ConsultationFailure catch (e) {
           if (valid()) setState(() => _failure = e);
         } catch (_) {
@@ -593,30 +593,33 @@ class _S51State extends State<S51Bookings>
           }
         }
       }(),
-      () async {
-        try {
-          final sessions = await (widget.workspace ?? consultationWorkspaceApi)
-              .mine('COMPLETED');
-          if (!valid()) return;
-          if (sessions.any(
-            (s) =>
-                s.status != 'COMPLETED' ||
-                (currentAccountId != null && s.patientId != currentAccountId),
-          )) {
-            throw const FormatException('Unexpected history');
+      if (!boundaryOnly)
+        () async {
+          try {
+            final sessions =
+                await (widget.workspace ?? consultationWorkspaceApi).mine(
+                  'COMPLETED',
+                );
+            if (!valid()) return;
+            if (sessions.any(
+              (s) =>
+                  s.status != 'COMPLETED' ||
+                  (currentAccountId != null && s.patientId != currentAccountId),
+            )) {
+              throw const FormatException('Unexpected history');
+            }
+            setState(() {
+              _completed = sessions;
+              _historyError = null;
+            });
+          } catch (_) {
+            if (valid()) {
+              setState(
+                () => _historyError = 'Chưa tải được các phiên đã kết thúc.',
+              );
+            }
           }
-          setState(() {
-            _completed = sessions;
-            _historyError = null;
-          });
-        } catch (_) {
-          if (valid()) {
-            setState(
-              () => _historyError = 'Chưa tải được các phiên đã kết thúc.',
-            );
-          }
-        }
-      }(),
+        }(),
     ]);
     if (valid()) {
       setState(() => _loading = false);
@@ -636,11 +639,22 @@ class _S51State extends State<S51Bookings>
           b.endsAt,
         ],
     ].where((t) => t.isAfter(now)).toList()..sort();
+    // A stale permission or failed boundary read must recover without a pull.
+    if (_list!.items.any(
+      (b) =>
+          b.status == BookingStatus.confirmed &&
+          !b.canJoin &&
+          !now.isBefore(b.startsAt.subtract(const Duration(minutes: 5))) &&
+          now.isBefore(b.endsAt),
+    )) {
+      boundaries.add(now.add(const Duration(seconds: 2)));
+      boundaries.sort();
+    }
     if (boundaries.isNotEmpty) {
       _boundary = Timer(boundaries.first.difference(now), () {
         if (mounted && _visible && _foreground) {
           setState(() {});
-          _load();
+          _load(boundaryOnly: true);
         }
       });
     }

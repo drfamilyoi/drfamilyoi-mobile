@@ -1,3 +1,5 @@
+import '../features/consultation/consultation_attention.dart';
+import '../features/consultation/consultation_runtime.dart' show consultationAttention;
 // An Dược Dược sĩ — Broadsheet design system, pharmacist edition.
 // Same tokens/type as the patient app; the load-bearing difference is the ink
 // chrome (#201e1d bars, inverted text) and the deep-cyan primary #0e4c5c.
@@ -214,8 +216,9 @@ const kTabs = <(dynamic, String, String)>[
 
 /// Ink bottom tab bar + home indicator. `active` is a route id from [kTabs].
 class PharmTabBar extends StatelessWidget {
+  final ConsultationAttentionController? attention;
   final String active;
-  const PharmTabBar({super.key, required this.active});
+  const PharmTabBar({super.key, required this.active, this.attention});
   @override
   Widget build(BuildContext context) => Container(
         color: T.ink,
@@ -246,7 +249,10 @@ class PharmTabBar extends StatelessWidget {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              PhosphorIcon(icon,
+                              if (route == 'p11' || route == 'p17')
+                                ConsultationAttentionIcon(controller: attention ?? consultationAttention, pharmacist: true,
+                                  child: PhosphorIcon(icon, size: 19, color: route == active ? T.accent : const Color(0x94F3F2F2)))
+                              else PhosphorIcon(icon,
                                   size: 19,
                                   color: route == active
                                       ? T.accent

@@ -166,7 +166,21 @@ Future<void> tap(WidgetTester t, Finder finder) async {
   await t.pump();
   await t.ensureVisible(finder);
   await t.tap(finder);
-  await t.pumpAndSettle();
+  await t.pump();
+  final sending = find.byWidgetPredicate(
+    (widget) =>
+        widget is ConsultationMessageBubble &&
+        widget.own &&
+        widget.item.delivery == ConsultationDelivery.sending,
+  );
+  if (sending.evaluate().isNotEmpty) {
+    // The sending clock deliberately never settles while the POST is held.
+    for (var i = 0; i < 3; i++) {
+      await t.pump(const Duration(milliseconds: 200));
+    }
+  } else {
+    await t.pumpAndSettle();
+  }
 }
 
 Future<void> menu(WidgetTester t) => tap(t, key('menu'));
@@ -177,6 +191,67 @@ Future<void> finish(WidgetTester t) async {
 
 void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
+  testWidgets(
+    'sending clock ticks 3 6 9 12, respects reduced motion and stops on save or failure',
+    (t) async {
+      final item = ConsultationChatItem(
+        'test-clock',
+        f.session,
+        f.patient,
+        'Tin nhắn thử',
+      );
+      Future<void> show({bool reducedMotion = false}) => t.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(disableAnimations: reducedMotion),
+            child: Scaffold(
+              body: ConsultationMessageBubble(
+                item: item,
+                own: true,
+                onRetry: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await show();
+      final clock = find.byKey(const ValueKey('sending-clock-test-clock'));
+      Finder face(int hour) => find.descendant(
+        of: clock,
+        matching: find.byKey(ValueKey('sending-clock-hour-$hour')),
+      );
+      expect(face(3), findsOneWidget);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 200));
+      expect(face(3), findsOneWidget);
+      await t.pump(const Duration(milliseconds: 810));
+      expect(face(6), findsOneWidget);
+      await t.pump(const Duration(seconds: 1));
+      expect(face(9), findsOneWidget);
+      await t.pump(const Duration(seconds: 1));
+      expect(face(12), findsOneWidget);
+      await t.pump(const Duration(seconds: 1));
+      expect(face(3), findsOneWidget);
+      await show(reducedMotion: true);
+      await t.pumpAndSettle();
+      await t.pump(const Duration(seconds: 1));
+      expect(face(3), findsOneWidget);
+      item.delivery = ConsultationDelivery.saved;
+      await show();
+      await t.pumpAndSettle();
+      expect(clock, findsNothing);
+      expect(find.bySemanticsLabel('Máy chủ đã nhận tin nhắn'), findsOneWidget);
+      item.delivery = ConsultationDelivery.sending;
+      await show();
+      expect(clock, findsOneWidget);
+      item.delivery = ConsultationDelivery.failed;
+      await show();
+      await t.pumpAndSettle();
+      expect(clock, findsNothing);
+      expect(find.text('Chạm để gửi lại'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
   test(
     'calendar labels and local HH:mm use dates across midnight/month/year',
     () {

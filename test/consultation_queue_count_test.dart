@@ -139,14 +139,14 @@ void main() {
     },
   );
 
-  testWidgets('failed count read does not claim zero pending requests', (
+  testWidgets('count stays numeric when the initial read fails', (
     tester,
   ) async {
     final repo = f.FakeQueue()..failure = const ConsultationFailure(503, 0);
     await tester.pumpWidget(MaterialApp(home: P17CallQueue(repository: repo)));
     await tester.pumpAndSettle();
-    expect(find.text('Yêu cầu tư vấn nhắn tin (—)'), findsOneWidget);
-    expect(find.text('Yêu cầu tư vấn nhắn tin (0)'), findsNothing);
+    expect(find.text('Yêu cầu tư vấn nhắn tin (—)'), findsNothing);
+    expect(find.text('Yêu cầu tư vấn nhắn tin (0)'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

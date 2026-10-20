@@ -52,6 +52,7 @@ Future<void> main() async {
     // Phiên mất ở đâu thì cả app cũng về s02 — xem mode_switch.dart.
     listenForSignOut();
     listenForConsultationReconnect();
+    consultationAttention.start(Backend.auth.onAuthStateChange);
     debugPrint('Supabase: $supabaseUrl');
     if (firebaseReady && auth.isSignedIn) await registerPushToken();
     // Chuông thuốc trên máy theo kịp lịch trên Supabase (sửa ở máy khác, thuốc đã xoá,

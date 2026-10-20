@@ -16,6 +16,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/constant/strings.dart';
+import '../../pharmacist/data/backend.dart' show Backend;
 import '../../mode_switch.dart' show canOpenUserScreen, pharmacistNavigator, rootNavigatorKey;
 import '../consultation/call/call_controller.dart';
 import '../consultation/call/call_models.dart';
@@ -85,6 +86,7 @@ const _consultChannel = AndroidNotificationChannel(
 /// FCM `data.type` của lịch hẹn (BE `BookingService`, DFOI-232), kèm `bookingId`. Yêu cầu mới
 /// tới dược sĩ; xác nhận, từ chối, hết hạn tới bệnh nhân.
 const bookingRequestedPush = 'BOOKING_REQUESTED';
+const bookingDuePush = 'BOOKING_DUE';
 const bookingPatientPushes = {'BOOKING_CONFIRMED', 'BOOKING_REJECTED', 'BOOKING_EXPIRED'};
 
 /// Kênh của BE `BookingService.CHANNEL`.
@@ -149,12 +151,17 @@ bool chatOnScreen(Map<String, dynamic> data) {
       ConsultationChatController.isOnScreen(push.sessionId, push.role);
 }
 
-bool isBookingPush(Object? type) => type == bookingRequestedPush || bookingPatientPushes.contains(type);
+bool isBookingPush(Object? type) => type == bookingRequestedPush || type == bookingDuePush || bookingPatientPushes.contains(type);
 
 /// Đích khi bấm thông báo lịch hẹn: dược sĩ mở p47 của đúng lịch (thiếu id thì p46), bệnh nhân
 /// mở S51. Null khi payload không phải lịch hẹn.
 ({bool pharmacist, String route, String? bookingId})? bookingPushDestination(String? payload) {
   final parts = (payload ?? '').split(':');
+  if (parts.first == bookingDuePush) {
+    final id = parts.length > 1 && parts[1].isNotEmpty ? parts[1] : null;
+    final pharmacist = parts.length > 2 && parts[2] == 'PHARMACIST';
+    return (pharmacist: pharmacist, route: pharmacist ? (id == null ? 'p46' : 'p47') : 's51', bookingId: id);
+  }
   if (parts.first == bookingRequestedPush) {
     final id = parts.length > 1 && parts[1].isNotEmpty ? parts[1] : null;
     return (pharmacist: true, route: id == null ? 'p46' : 'p47', bookingId: id);
@@ -168,6 +175,7 @@ bool isBookingPush(Object? type) => type == bookingRequestedPush || bookingPatie
 String serverPushPayload(Map<String, dynamic> data) {
   final type = '${data['type'] ?? ''}';
   if (type == consultEndedPush) return '$type:${data['sessionId']}:${data['role']}';
+  if (type == bookingDuePush) return '$type:${data['bookingId'] ?? ''}:${data['role'] ?? ''}:${data['recipientId'] ?? ''}';
   if (isBookingPush(type)) return '$type:${data['bookingId'] ?? ''}';
   if (type == incomingCallPush) return IncomingCall.fromData(data)?.toPayload(type) ?? type;
   return type;
@@ -192,12 +200,7 @@ bool isServerPushPayload(String? payload) {
 bool openServerPush(String? payload) {
   final booking = bookingPushDestination(payload);
   if (booking != null) {
-    // Tài khoản dược sĩ luôn ở trong chế độ dược sĩ; không có navigator đó thì thôi.
-    if (booking.pharmacist) {
-      pharmacistNavigator?.currentState?.pushNamed(booking.route, arguments: booking.bookingId);
-    } else if (canOpenUserScreen()) {
-      rootNavigatorKey.currentState?.pushNamed(booking.route);
-    }
+    _openBookingWhenReady(payload!, booking);
     return true;
   }
   final parts = (payload ?? '').split(':');
@@ -226,6 +229,27 @@ bool openServerPush(String? payload) {
       return false;
   }
   return true;
+}
+
+/// Cold launches restore auth/navigation after FCM delivers the tap.
+/// A due reminder belongs to one recipient; never replay it into another login.
+void _openBookingWhenReady(String payload,
+    ({bool pharmacist, String route, String? bookingId}) booking, {int attempt = 0}) {
+  final parts = payload.split(':');
+  final recipient = parts.first == bookingDuePush && parts.length > 3 && parts[3].isNotEmpty ? parts[3] : null;
+  if (recipient != null && Backend.uid != null && Backend.uid != recipient) return;
+  final pharmacist = pharmacistNavigator?.currentState;
+  if (booking.pharmacist && pharmacist != null) {
+    pharmacist.pushNamed(booking.route, arguments: booking.bookingId);
+    return;
+  }
+  if (!booking.pharmacist && canOpenUserScreen() && rootNavigatorKey.currentState != null) {
+    rootNavigatorKey.currentState!.pushNamed(booking.route);
+    return;
+  }
+  if (attempt < 120) {
+    Timer(const Duration(milliseconds: 500), () => _openBookingWhenReady(payload, booking, attempt: attempt + 1));
+  }
 }
 
 /// Bấm thông báo phiên kết thúc. Dược sĩ: p19 của phiên đó, chỉ đọc (chỉ khi đang ở chế độ dược
@@ -293,6 +317,9 @@ Future<void> initNotificationChannel() async {
       sound: true,
     );
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+      if (isBookingPush(message.data['type']) || ConsultationPush.isConsultation(message.data)) {
+        consultationAttention.refresh();
+      }
       // App đang mở: cuộc gọi đến mở thẳng màn nghe máy, không thêm thông báo; CALL_ENDED đóng nó.
       if (message.data['type'] == incomingCallPush) {
         final call = IncomingCall.fromData(message.data);
@@ -417,6 +444,8 @@ Future<void> initNotificationChannel() async {
     } else if (initial?.data['type'] == incomingCallPush) {
       // App đã tắt hẳn, người dùng bấm thông báo cuộc gọi: chờ splash đăng nhập lại rồi mở.
       openServerPush(serverPushPayload(initial!.data));
+    } else if (initial != null && isBookingPush(initial.data['type'])) {
+      openServerPush(serverPushPayload(initial.data));
     }
   } catch (_) {}
 }

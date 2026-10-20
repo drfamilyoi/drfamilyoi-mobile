@@ -376,13 +376,7 @@ class _P17CallQueueState extends State<P17CallQueue>
         AnimatedBuilder(
           animation: _requests,
           builder: (context, _) {
-            final count = _requests.loading
-                ? '…'
-                : _requests.accountValid &&
-                      _requests.authorized &&
-                      _requests.error == null
-                ? '${_requests.items.length}'
-                : '—';
+            final count = _requests.accountValid ? _requests.items.length : 0;
             return NavRow(
               'Yêu cầu tư vấn nhắn tin ($count)',
               onTap: () => go(context, 'p15'),

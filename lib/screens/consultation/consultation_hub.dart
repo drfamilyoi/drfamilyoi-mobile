@@ -124,6 +124,10 @@ class _HubState extends State<S31ConsultationDirectory>
       widget.subscriptions != null || widget.repository == null;
   String? _bookingError, _openError;
   bool _readingBookings = false, _opening = false;
+  bool _refreshing = false;
+  bool _pullRefreshing = false;
+  bool _connectionRetry = false;
+  Future<void>? _refreshTask;
   bool _foreground = true, _routeVisible = true, _visible = false;
   bool _onDuty = true;
   String? _specialty;
@@ -348,13 +352,53 @@ class _HubState extends State<S31ConsultationDirectory>
     }
   }
 
-  Future<void> _refresh() async {
+  Future<void> _refresh() {
+    final pending = _refreshTask;
+    if (pending != null) return pending;
+    final task = _refreshAll();
+    _refreshTask = task;
+    return task.whenComplete(() {
+      if (_refreshTask == task) _refreshTask = null;
+    });
+  }
+
+  Future<void> _pullRefresh() async {
+    setState(() => _pullRefreshing = true);
+    try {
+      await refreshPage();
+    } finally {
+      if (mounted) setState(() => _pullRefreshing = false);
+    }
+  }
+
+  Future<void> _refreshAll() async {
     syncAccount();
-    await Future.wait([
-      controller.reconcile(),
-      _readCoverage(),
-      _readBookings(),
-    ]);
+    setState(() {
+      _connectionRetry = _backendUnavailable;
+      _refreshing = true;
+    });
+    try {
+      await Future.wait([
+        controller.reconcile(),
+        _readCoverage(),
+        _readBookings(),
+        _readSubscription(),
+      ]);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _refreshing = false;
+          _connectionRetry = false;
+        });
+      }
+    }
+  }
+
+  bool get _backendUnavailable {
+    bool unreachable(ConsultationFailure? failure) =>
+        failure != null && (failure.status == 0 || failure.status >= 500);
+    return unreachable(controller.directoryError) &&
+        unreachable(controller.requestsError);
   }
 
   Future<bool> _authorize([BuildContext? source]) async {
@@ -579,7 +623,7 @@ class _HubState extends State<S31ConsultationDirectory>
               Expanded(
                 child: RefreshIndicator(
                   key: refreshKey,
-                  onRefresh: refreshPage,
+                  onRefresh: _pullRefresh,
                   triggerMode: RefreshIndicatorTriggerMode.anywhere,
                   child: ListView(
                     controller: scrollController,
@@ -599,8 +643,10 @@ class _HubState extends State<S31ConsultationDirectory>
                             ?current,
                           ],
                         ),
-                        child: controller.loading
+                        child: controller.loading || _pullRefreshing
                             ? _hubSkeleton()
+                            : _backendUnavailable || _connectionRetry
+                            ? _connectionError()
                             : Column(
                                 key: const ValueKey('hub-loaded'),
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1042,17 +1088,45 @@ class _HubState extends State<S31ConsultationDirectory>
     return '$weekday ${local.day}/${local.month} · ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
   }
 
-  Widget _hubSkeleton() => Semantics(
-    key: const ValueKey('hub-loading'),
-    label: 'Đang tải danh sách dược sĩ',
-    child: ExcludeSemantics(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Center(
-            child: Padding(
-              padding: EdgeInsets.only(top: 4, bottom: 16),
-              child: SizedBox(
+  Widget _connectionError() => Semantics(
+    key: const ValueKey('hub-connection-error'),
+    liveRegion: true,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(
+        minHeight: MediaQuery.sizeOf(context).height * .65,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(22),
+              decoration: const BoxDecoration(
+                color: T.greenTint,
+                shape: BoxShape.circle,
+              ),
+              child: const PhosphorIcon(
+                PhosphorIconsDuotone.cloudSlash,
+                size: 48,
+                color: T.green,
+              ),
+            ),
+            const SizedBox(height: 22),
+            Text(
+              'Không thể kết nối máy chủ',
+              textAlign: TextAlign.center,
+              style: serif(22, weight: FontWeight.w600),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Kiểm tra kết nối Internet và thử lại sau ít phút.',
+              textAlign: TextAlign.center,
+              style: serif(15, color: T.n700),
+            ),
+            const SizedBox(height: 24),
+            if (_refreshing) ...[
+              const SizedBox(
                 width: 24,
                 height: 24,
                 child: CircularProgressIndicator(
@@ -1060,8 +1134,32 @@ class _HubState extends State<S31ConsultationDirectory>
                   color: T.green,
                 ),
               ),
+              const SizedBox(height: 14),
+            ],
+            _action(
+              _refreshing ? 'Đang kết nối…' : 'Thử lại',
+              _refreshing ? null : _refresh,
+              key: const ValueKey('hub-connection-retry'),
             ),
-          ),
+            const SizedBox(height: 12),
+            Text(
+              'Bạn cũng có thể kéo xuống để thử lại.',
+              textAlign: TextAlign.center,
+              style: serif(13, color: T.n700),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _hubSkeleton() => Semantics(
+    key: const ValueKey('hub-loading'),
+    label: 'Đang tải danh sách dược sĩ',
+    child: ExcludeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
@@ -1097,7 +1195,6 @@ class _HubState extends State<S31ConsultationDirectory>
               _placeholder(40, 14),
             ],
           ),
-          const InkRule(),
           const SizedBox(height: 14),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,

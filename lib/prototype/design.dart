@@ -1,3 +1,5 @@
+import '../features/consultation/consultation_attention.dart';
+import '../features/consultation/consultation_runtime.dart' show consultationAttention;
 // DrFamilyOi prototype — Broadsheet design system (tokens, type, primitives).
 // ponytail: one file for the whole DS; split when a second app needs it.
 import 'package:flutter/material.dart';
@@ -152,9 +154,10 @@ class Masthead extends StatelessWidget {
 // Bottom 5-tab bar + gesture indicator.
 // Tab order is owned by TabShell in app.dart; this just renders index `active`.
 class BottomTabBar extends StatelessWidget {
+  final ConsultationAttentionController? attention;
   final int active; // index into kTabRoutes
   final ValueChanged<int> onTap;
-  const BottomTabBar({super.key, required this.active, required this.onTap});
+  const BottomTabBar({super.key, required this.active, required this.onTap, this.attention});
   @override
   Widget build(BuildContext context) {
     final tabs = [
@@ -188,7 +191,7 @@ class BottomTabBar extends StatelessWidget {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          PhosphorIcon(icon, size: 22, color: i == active ? T.green : T.n500),
+                          if (i == 2) ConsultationAttentionIcon(controller: attention ?? consultationAttention, child: PhosphorIcon(icon, size: 22, color: i == active ? T.green : T.n500)) else PhosphorIcon(icon, size: 22, color: i == active ? T.green : T.n500),
                           const SizedBox(height: 4),
                           Text(label.toUpperCase(),
                               textAlign: TextAlign.center,

@@ -28,7 +28,8 @@ class ConsultationChatController extends ChangeNotifier {
   /// Phiên chat đang hiện trên màn hình (`sessionId|role`): push tin nhắn của đúng phiên đó
   /// không bật thông báo, màn tự tải lại.
   static final onScreen = <String>{};
-  static bool isOnScreen(String sessionId, ConsultationRole role) => onScreen.contains('$sessionId|$role');
+  static bool isOnScreen(String sessionId, ConsultationRole role) =>
+      onScreen.contains('$sessionId|$role');
 
   final ConsultationChatRepository repository;
   final String sessionId;
@@ -41,6 +42,7 @@ class ConsultationChatController extends ChangeNotifier {
   StreamSubscription<void>? _peerTyping;
   Timer? _peerTypingOff;
   Timer? _typingCooldown;
+
   /// Bên kia vừa gõ trong 4 giây qua.
   bool peerTyping = false;
   StreamSubscription<ConsultationPush>? _pushes;
@@ -49,9 +51,12 @@ class ConsultationChatController extends ChangeNotifier {
   Timer? _timer;
   bool _disposed = false, _invalidated = false, _visible = false;
   bool _busy = false, _again = false;
+  bool _sending = false;
+  int _readVersion = 0;
   // POST /end vừa trả COMPLETED: phiên đã đóng hẳn, không để một GET cũ mở lại ô nhắn.
   bool _ended = false;
-  DateTime? _endedAt; // giờ kết thúc từ POST /end, giữ qua một GET cũ còn ACTIVE
+  DateTime?
+  _endedAt; // giờ kết thúc từ POST /end, giữ qua một GET cũ còn ACTIVE
   bool loading = true;
   bool _authorized = false;
   String cursor = '0', draft = '';
@@ -129,7 +134,10 @@ class ConsultationChatController extends ChangeNotifier {
     if (!_valid) return;
     draft = text;
     // Báo "đang nhập" tối đa 2 giây một lần.
-    if (typing != null && text.isNotEmpty && canCompose && _typingCooldown?.isActive != true) {
+    if (typing != null &&
+        text.isNotEmpty &&
+        canCompose &&
+        _typingCooldown?.isActive != true) {
       _typingCooldown = Timer(const Duration(seconds: 2), () {});
       typing!.send();
     }
@@ -151,6 +159,8 @@ class ConsultationChatController extends ChangeNotifier {
   void _clear() {
     if (_disposed) return;
     _invalidated = true;
+    _readVersion++;
+    _cancelMessageReads();
     _authorized = false;
     _again = false;
     _stop();
@@ -169,7 +179,9 @@ class ConsultationChatController extends ChangeNotifier {
     if (!_valid || _visible == value) return;
     _visible = value;
     _stop();
-    value ? onScreen.add('$sessionId|$role') : onScreen.remove('$sessionId|$role');
+    value
+        ? onScreen.add('$sessionId|$role')
+        : onScreen.remove('$sessionId|$role');
     if (!value) return;
     _pushes = pushes?.listen((push) {
       if (push.sessionId == sessionId &&
@@ -180,7 +192,9 @@ class ConsultationChatController extends ChangeNotifier {
       }
     });
     _reconnections = reconnections?.listen((_) => refresh());
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) => refresh());
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!_busy) refresh();
+    });
     refresh();
   }
 
@@ -224,11 +238,12 @@ class ConsultationChatController extends ChangeNotifier {
       return;
     }
     _busy = true;
+    final version = ++_readVersion;
     try {
       do {
         final before = cursor;
         final page = await repository.messages(sessionId, after: before);
-        if (!_valid) return;
+        if (!_valid || version != _readVersion) return;
         _check(page.detail);
         if (BigInt.parse(page.nextAfter) < BigInt.parse(before) ||
             (page.hasMore &&
@@ -245,10 +260,18 @@ class ConsultationChatController extends ChangeNotifier {
         error = null;
         loading = false;
         _notify();
+        if (_visible && repository is ConsultationRoomAcknowledgements) {
+          // Only a visible, successfully loaded room acknowledges rendered history.
+          unawaited(
+            (repository as ConsultationRoomAcknowledgements)
+                .entered(sessionId, cursor)
+                .catchError((Object _) {}),
+          );
+        }
         if (!page.hasMore || !_visible) break;
       } while (_valid);
     } on ConsultationFailure catch (e) {
-      if (_valid) {
+      if (_valid && version == _readVersion) {
         error = e;
         if (e.status == 401 || e.status == 403) {
           _clear();
@@ -256,18 +279,23 @@ class ConsultationChatController extends ChangeNotifier {
         }
       }
     } catch (_) {
-      if (_valid) error = const ConsultationFailure(0, 0);
-    } finally {
-      _busy = false;
-      if (!_valid && !_disposed && !_invalidated) _clear();
-      if (_valid) {
-        loading = false;
-        _notify();
+      if (_valid && version == _readVersion) {
+        error = const ConsultationFailure(0, 0);
       }
-      // Tin xếp hàng đi trước; _send tự tải lại sau đó.
-      if (!_dequeue() && _again && _visible && _valid) {
-        _again = false;
-        refresh();
+    } finally {
+      // A user retry can supersede this GET. Its late completion must not
+      // release the POST's busy flag or apply an obsolete response/error.
+      if (version == _readVersion) {
+        _busy = false;
+        if (!_valid && !_disposed && !_invalidated) _clear();
+        if (_valid) {
+          loading = false;
+          _notify();
+        }
+        if (!_dequeue() && _again && _visible && _valid) {
+          _again = false;
+          refresh();
+        }
       }
     }
   }
@@ -306,6 +334,13 @@ class ConsultationChatController extends ChangeNotifier {
         item.failure?.code == 4014) {
       return;
     }
+    if (_busy && !_sending) {
+      // Prioritize the explicit exact-ID retry over a slow background poll.
+      _readVersion++;
+      _cancelMessageReads();
+      _busy = false;
+      _again = false;
+    }
     // Even after completion, the server may reconcile an already-saved exact replay.
     if (_busy) {
       item.delivery = ConsultationDelivery.sending;
@@ -319,6 +354,7 @@ class ConsultationChatController extends ChangeNotifier {
 
   Future<void> _send(ConsultationChatItem item) async {
     _busy = true;
+    _sending = true;
     item.delivery = ConsultationDelivery.sending;
     item.failure = null;
     _notify();
@@ -350,6 +386,7 @@ class ConsultationChatController extends ChangeNotifier {
         item.failure = const ConsultationFailure(0, 0);
       }
     } finally {
+      _sending = false;
       _busy = false;
       if (!_valid && !_disposed && !_invalidated) _clear();
       if (_valid) {
@@ -358,6 +395,16 @@ class ConsultationChatController extends ChangeNotifier {
         _again = false;
         await refresh();
       }
+    }
+  }
+
+  void _cancelMessageReads() {
+    final source = repository, actor = _account;
+    if (actor != null && source is ConsultationMessageReadCancellation) {
+      (source as ConsultationMessageReadCancellation).cancelMessageReads(
+        sessionId,
+        accountId: actor,
+      );
     }
   }
 
@@ -418,6 +465,8 @@ class ConsultationChatController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _readVersion++;
+    _cancelMessageReads();
     _peerTyping?.cancel();
     _peerTypingOff?.cancel();
     _typingCooldown?.cancel();

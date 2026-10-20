@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_eligibility.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_models.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/subscription/subscription_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_hub.dart';
@@ -63,6 +64,72 @@ Future<void> open(
 void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
   testWidgets(
+    'backend outage shows one retry page and recovers without duplicate reads',
+    (t) async {
+      final repo = hub.HubRepository()
+        ..directoryFailure = const ConsultationFailure(0, 0)
+        ..sessionFailure = const ConsultationFailure(0, 0);
+      await open(t, repo, Plans('GOLD'), covered: true);
+      await t.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('hub-connection-error')),
+        findsOneWidget,
+      );
+      expect(find.text('Không thể kết nối máy chủ'), findsOneWidget);
+      expect(find.text('0 ĐANG TRỰC'), findsNothing);
+      expect(find.byKey(const ValueKey('hub-loaded')), findsNothing);
+      repo.directoryFailure = null;
+      repo.sessionFailure = null;
+      repo.holdDirectory = Completer<void>();
+      final reads = repo.sessionReads;
+      await t.ensureVisible(find.byKey(const ValueKey('hub-connection-retry')));
+      await t.tap(find.byKey(const ValueKey('hub-connection-retry')));
+      await t.pump(const Duration(milliseconds: 350));
+      expect(find.text('Đang kết nối…'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('hub-connection-retry')));
+      await t.pump();
+      expect(repo.sessionReads, reads + 2);
+      repo.holdDirectory!.complete();
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('hub-connection-error')), findsNothing);
+      expect(find.byKey(const ValueKey('hub-loaded')), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'cached hub survives outage and pull refresh restores content; partial failures stay local',
+    (t) async {
+      final repo = hub.HubRepository();
+      await open(t, repo, Plans('GOLD'), covered: true);
+      await t.pumpAndSettle();
+      repo.directoryFailure = const ConsultationFailure(503, 4008);
+      repo.sessionFailure = const ConsultationFailure(503, 4008);
+      await t.drag(find.byType(ListView), const Offset(0, 350));
+      await t.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('hub-connection-error')),
+        findsOneWidget,
+      );
+      repo.directoryFailure = null;
+      repo.sessionFailure = null;
+      await t.drag(find.byType(ListView), const Offset(0, 350));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('hub-loaded')), findsOneWidget);
+      repo.directoryFailure = const ConsultationFailure(503, 4008);
+      await t.drag(find.byType(ListView), const Offset(0, 350));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('hub-connection-error')), findsNothing);
+      expect(
+        find.text('Chưa cập nhật được danh sách dược sĩ.'),
+        findsOneWidget,
+      );
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'first load has form-shaped hub skeleton and no fake count or empty list',
     (t) async {
       final repo = hub.HubRepository()..holdDirectory = Completer<void>();
@@ -80,10 +147,40 @@ void main() {
       repo.holdDirectory = Completer<void>();
       await t.drag(find.byType(ListView), const Offset(0, 350));
       await t.pump(const Duration(seconds: 1));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.byKey(const ValueKey('hub-loading')), findsOneWidget);
+      expect(find.byType(RefreshProgressIndicator), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('hub-loading')),
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsNothing,
+      );
+      repo.holdDirectory!.complete();
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('hub-loading')), findsNothing);
+      expect(find.byKey(const ValueKey('hub-loaded')), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'quiet tab refresh keeps content while explicit pull uses skeleton',
+    (t) async {
+      final repo = hub.HubRepository();
+      await open(t, repo, Plans('GOLD'), covered: true);
+      await t.pumpAndSettle();
+      repo.holdDirectory = Completer<void>();
+      final dynamic state = t.state(find.byType(S31ConsultationDirectory));
+      final Future<void> read = state.refreshTab();
+      await t.pump();
       expect(find.byKey(const ValueKey('hub-loading')), findsNothing);
       expect(find.byKey(const ValueKey('hub-loaded')), findsOneWidget);
       repo.holdDirectory!.complete();
       await t.pumpAndSettle();
+      await read;
       await t.pumpWidget(const SizedBox());
     },
   );

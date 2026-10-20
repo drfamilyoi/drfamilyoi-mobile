@@ -942,6 +942,27 @@ void main() {
       await tester.pumpAndSettle();
       await shot('hub-partial-360x640-1.3');
       await stop(tester);
+      repo.directoryFailure = const ConsultationFailure(0, 0);
+      repo.sessionFailure = const ConsultationFailure(0, 0);
+      for (final scale in [1.0, 1.3]) {
+        await tester.pumpWidget(
+          previous.screenApp(
+            S31ConsultationDirectory(
+              repository: repo,
+              eligibility: coverage,
+              bookings: bookings,
+            ),
+            route: 's31',
+            capture: capture,
+            scale: scale,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await shot('hub-connection-error-360x640-$scale');
+        await stop(tester);
+      }
+      repo.directoryFailure = null;
+      repo.sessionFailure = null;
       repo.holdDirectory = Completer<void>();
       coverage.held = Completer<ConsultationCoverage>();
       await tester.pumpWidget(

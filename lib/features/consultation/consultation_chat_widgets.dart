@@ -76,16 +76,21 @@ class ConsultationMessageBubble extends StatelessWidget {
                 if (own && !failed) ...[
                   const SizedBox(width: 6),
                   Semantics(
+                    container: true,
+                    excludeSemantics: true,
                     label: item.delivery == ConsultationDelivery.sending
                         ? 'Đang gửi'
                         : 'Máy chủ đã nhận tin nhắn',
-                    child: PhosphorIcon(
-                      item.delivery == ConsultationDelivery.sending
-                          ? PhosphorIconsDuotone.clock
-                          : PhosphorIconsDuotone.check,
-                      size: 16,
-                      color: foreground,
-                    ),
+                    child: item.delivery == ConsultationDelivery.sending
+                        ? _SendingClock(
+                            key: ValueKey('sending-clock-${item.id}'),
+                            color: foreground,
+                          )
+                        : PhosphorIcon(
+                            PhosphorIconsDuotone.check,
+                            size: 16,
+                            color: foreground,
+                          ),
                   ),
                 ],
               ],
@@ -110,4 +115,80 @@ class ConsultationMessageBubble extends StatelessWidget {
       ),
     );
   }
+}
+
+class _SendingClock extends StatefulWidget {
+  final Color color;
+  const _SendingClock({super.key, required this.color});
+  @override
+  State<_SendingClock> createState() => _SendingClockState();
+}
+
+class _SendingClockState extends State<_SendingClock>
+    with SingleTickerProviderStateMixin {
+  late final _rotation = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 4000),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _rotation.stop();
+      _rotation.value = 0;
+    } else if (!_rotation.isAnimating) {
+      _rotation.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _rotation.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _rotation,
+    builder: (context, _) {
+      final frame = (_rotation.value * 4).floor().clamp(0, 3);
+      final hour = const [3, 6, 9, 12][frame];
+      return CustomPaint(
+        key: ValueKey('sending-clock-hour-$hour'),
+        size: const Size(16, 16),
+        painter: _ClockFacePainter(hour, widget.color),
+      );
+    },
+  );
+}
+
+class _ClockFacePainter extends CustomPainter {
+  final int hour;
+  final Color color;
+  const _ClockFacePainter(this.hour, this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2
+      ..strokeCap = StrokeCap.round;
+    final center = Offset(size.width / 2, size.height / 2);
+    canvas.drawCircle(center, size.shortestSide * .39, paint);
+    // The face and minute hand stay fixed; the hour hand ticks every second.
+    canvas.drawLine(center, Offset(center.dx, size.height * .21), paint);
+    final end = switch (hour) {
+      3 => Offset(size.width * .73, center.dy),
+      6 => Offset(center.dx, size.height * .73),
+      9 => Offset(size.width * .27, center.dy),
+      _ => Offset(center.dx, size.height * .27),
+    };
+    canvas.drawLine(center, end, paint);
+  }
+
+  @override
+  bool shouldRepaint(_ClockFacePainter oldDelegate) =>
+      hour != oldDelegate.hour || color != oldDelegate.color;
 }

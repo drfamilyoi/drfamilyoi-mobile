@@ -100,6 +100,32 @@ class ChatRepo implements ConsultationChatRepository {
   }
 }
 
+class AbortTrackingClient extends http.BaseClient {
+  final requests = <http.AbortableRequest>[];
+  final aborted = <http.AbortableRequest>[];
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final pending = request as http.AbortableRequest;
+    requests.add(pending);
+    await pending.abortTrigger;
+    aborted.add(pending);
+    throw http.RequestAbortedException(pending.url);
+  }
+}
+
+class ReceiptChatRepo extends ChatRepo
+    implements ConsultationRoomAcknowledgements {
+  final entries = <(String, String)>[];
+  @override
+  Future<void> entered(String sessionId, String sequence) async {
+    entries.add((sessionId, sequence));
+    throw const ConsultationFailure(
+      0,
+      0,
+    ); // receipt failure must not break chat
+  }
+}
+
 ConsultationChatController store(
   ChatRepo r, {
   Stream<ConsultationPush>? pushes,
@@ -129,6 +155,114 @@ ConsultationDestination dest([
   f.detail(status),
 );
 void main() {
+  test(
+    'only visible successfully loaded rooms acknowledge their actual cursor',
+    () async {
+      final r = ReceiptChatRepo();
+      r.history.add(msg('one', '1'));
+      final c = store(r);
+      await c.refresh();
+      expect(r.entries, isEmpty);
+      c.setVisible(true);
+      await flush();
+      expect(r.entries, [(f.session, '1')]);
+      expect(c.canCompose, true);
+      r.readFailure = const ConsultationFailure(0, 0);
+      await c.refresh();
+      expect(r.entries.length, 1);
+      c.setVisible(false);
+      r.readFailure = null;
+      await c.refresh();
+      expect(r.entries.length, 1);
+      c.dispose();
+    },
+  );
+  testWidgets(
+    'cancelled reads are scoped and message timeout aborts transport',
+    (tester) async {
+      final client = AbortTrackingClient();
+      var actor = f.patient;
+      final repo = HttpConsultationRepository(
+        client: client,
+        baseUrl: Uri.parse('https://test.invalid'),
+        identity: () => ConsultationIdentity(actor, 'test-token'),
+      );
+      Future<void> ignoreFailure(Future<Object?> operation) async {
+        try {
+          await operation;
+        } on ConsultationFailure {
+          /* expected cancellation */
+        }
+      }
+
+      final first = ignoreFailure(repo.messages(f.session));
+      actor = f.pharmacist;
+      final second = ignoreFailure(repo.messages(f.session));
+      final send = ignoreFailure(repo.sendMessage(f.session, f.event, 'Text'));
+      repo.cancelMessageReads(f.session, accountId: f.patient);
+      await tester.pump();
+      expect(client.aborted, [client.requests[0]]);
+      repo.cancelMessageReads(f.session, accountId: f.pharmacist);
+      await tester.pump();
+      expect(client.aborted, [client.requests[0], client.requests[1]]);
+      await tester.pump(const Duration(seconds: 15));
+      expect(client.aborted, client.requests);
+      expect(client.requests.length, 3);
+      await Future.wait([first, second, send]);
+    },
+  );
+  testWidgets(
+    'message send fails at 15 seconds without replay; request creation keeps 40 seconds',
+    (tester) async {
+      final held = Completer<http.Response>();
+      var posts = 0;
+      final repo = HttpConsultationRepository(
+        client: MockClient((request) {
+          posts++;
+          return held.future;
+        }),
+        baseUrl: Uri.parse('https://test.invalid'),
+        identity: () => const ConsultationIdentity(f.patient, 'test-token'),
+      );
+      Object? sendError, createError;
+      final send = repo
+          .sendMessage(f.session, f.event, 'Retry test')
+          .then<void>(
+            (_) {},
+            onError: (Object error) {
+              sendError = error;
+            },
+          );
+      final create = repo
+          .create(f.pharmacist, 'Separate request', null)
+          .then<void>(
+            (_) {},
+            onError: (Object error) {
+              createError = error;
+            },
+          );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 14));
+      expect(sendError, isNull);
+      await tester.pump(const Duration(seconds: 1));
+      expect(sendError, isA<ConsultationFailure>());
+      expect(createError, isNull);
+      expect(posts, 2);
+      await tester.pump(const Duration(seconds: 25));
+      expect(
+        createError,
+        isA<ConsultationFailure>().having(
+          (error) => error.uncertain,
+          'uncertain create',
+          true,
+        ),
+      );
+      expect(posts, 2);
+      held.complete(http.Response('{}', 500));
+      await tester.pump();
+      await Future.wait([send, create]);
+    },
+  );
   GoogleFonts.config.allowRuntimeFetching = false;
   test(
     'HTTP published message DTOs preserve decimal precision, live JWT and exact content',
@@ -213,32 +347,35 @@ void main() {
       ),
     );
   });
-  testWidgets('typing: sent at most every 2 s, peer indicator clears after 4 s', (tester) async {
-    var sent = 0;
-    var closed = false;
-    final peer = StreamController<void>.broadcast();
-    final c = ConsultationChatController(
-      ChatRepo(),
-      sessionId: f.detail(ConsultationStatus.active).session.id,
-      role: ConsultationRole.patient,
-      typing: TypingLink(() => sent++, peer.stream, () => closed = true),
-    );
-    c.setVisible(true);
-    await tester.pump();
-    c.setDraft('a');
-    c.setDraft('ab');
-    expect(sent, 1);
-    await tester.pump(const Duration(seconds: 2));
-    c.setDraft('abc');
-    expect(sent, 2);
-    peer.add(null);
-    await tester.pump();
-    expect(c.peerTyping, true);
-    await tester.pump(const Duration(seconds: 4));
-    expect(c.peerTyping, false);
-    c.dispose();
-    expect(closed, true);
-  });
+  testWidgets(
+    'typing: sent at most every 2 s, peer indicator clears after 4 s',
+    (tester) async {
+      var sent = 0;
+      var closed = false;
+      final peer = StreamController<void>.broadcast();
+      final c = ConsultationChatController(
+        ChatRepo(),
+        sessionId: f.detail(ConsultationStatus.active).session.id,
+        role: ConsultationRole.patient,
+        typing: TypingLink(() => sent++, peer.stream, () => closed = true),
+      );
+      c.setVisible(true);
+      await tester.pump();
+      c.setDraft('a');
+      c.setDraft('ab');
+      expect(sent, 1);
+      await tester.pump(const Duration(seconds: 2));
+      c.setDraft('abc');
+      expect(sent, 2);
+      peer.add(null);
+      await tester.pump();
+      expect(c.peerTyping, true);
+      await tester.pump(const Duration(seconds: 4));
+      expect(c.peerTyping, false);
+      c.dispose();
+      expect(closed, true);
+    },
+  );
   test('message validation counts Unicode and preserves whitespace', () async {
     final r = ChatRepo();
     final c = store(r);
@@ -309,6 +446,40 @@ void main() {
     expect(c.draft, 'different draft');
     c.dispose();
   });
+  test(
+    'retry bypasses stalled GET and ignores its late authorization error',
+    () async {
+      final r = ChatRepo()..failSend = true;
+      final c = store(r);
+      c.setVisible(true);
+      await flush();
+      c.setDraft('Retry without waiting');
+      await c.send();
+      final oldRead = Completer<ConsultationMessagePage>();
+      r.held = oldRead;
+      final refresh = c.refresh();
+      await flush();
+      r.failSend = false;
+      r.heldSend = Completer<void>();
+      final retry = c.retry(f.event);
+      await flush();
+      expect(r.sends.length, 2);
+      expect(r.sends.first, r.sends.last);
+      await c.retry(f.event);
+      expect(r.sends.length, 2);
+      r.held = null;
+      oldRead.completeError(const ConsultationFailure(401, 0));
+      await refresh;
+      expect(c.accountValid, true);
+      expect(c.canCompose, true);
+      expect(c.items.single.delivery, ConsultationDelivery.sending);
+      r.heldSend!.complete();
+      await retry;
+      expect(c.items.single.delivery, ConsultationDelivery.saved);
+      expect(r.history.length, 1);
+      c.dispose();
+    },
+  );
   test(
     'lost POST response reconciles saved GET UUID without duplicate',
     () async {
@@ -527,9 +698,18 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Synthetic saved history'), findsOneWidget);
-      expect(find.byKey(const ValueKey('consultation-message-input')), findsNothing);
-      expect(find.byKey(const ValueKey('consultation-message-send')), findsNothing);
-      expect(find.byKey(const ValueKey('consultation-complaint')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('consultation-message-input')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('consultation-message-send')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('consultation-complaint')),
+        findsOneWidget,
+      );
       r.accountId = null;
       accounts.add(null);
       await tester.pump();

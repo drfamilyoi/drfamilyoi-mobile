@@ -49,7 +49,7 @@ void main() {
       c.dispose();
     });
 
-    test('a retry tapped during a refresh is queued too, with the exact same request', () async {
+    test('a retry bypasses a refresh with the exact same request', () async {
       final r = ChatRepo()..failSend = true;
       final c = store(r);
       c.setVisible(true);
@@ -60,12 +60,13 @@ void main() {
       r.failSend = false;
       r.held = Completer();
       final pending = c.refresh();
-      await c.retry(f.event);
-      expect(r.sends.length, 1);
+      final retry = c.retry(f.event);
+      expect(r.sends.length, 2);
       final held = r.held!;
       r.held = null;
       held.complete(ConsultationMessagePage([], '0', false, '0', r.value));
       await pending;
+      await retry;
       await flush();
       expect(r.sends.length, 2);
       expect(r.sends[0], r.sends[1]);
@@ -104,7 +105,7 @@ void main() {
     test('a queued send is not POSTed once markCompleted closed the session', () => closedBeforeTurn(byMark: true));
     test('a queued send is not POSTed once the GET reports COMPLETED', () => closedBeforeTurn(byMark: false));
 
-    test('a queued retry that the in-flight GET already reconciled as saved is not POSTed again', () async {
+    test('a priority retry reconciles an already saved UUID without another copy', () async {
       final r = ChatRepo()..failSend = true;
       final c = store(r);
       c.setVisible(true);
@@ -115,16 +116,18 @@ void main() {
       r.failSend = false;
       r.held = Completer();
       final pending = c.refresh();
-      await c.retry(f.event);
-      // Máy chủ thật ra đã lưu tin: GET đang treo trả nó về.
+      // The server saved the original POST but its response was lost.
       final saved = msg(f.event, '1', content: 'exact', sender: f.patient);
       r.history.add(saved);
+      final retry = c.retry(f.event);
       final held = r.held!;
       r.held = null;
       held.complete(ConsultationMessagePage([saved], '1', false, '1', r.value));
       await pending;
+      await retry;
       await flush();
-      expect(r.sends.length, 1);
+      expect(r.sends.length, 2);
+      expect(r.history.length, 1);
       expect(c.items.single.delivery, ConsultationDelivery.saved);
       c.dispose();
     });

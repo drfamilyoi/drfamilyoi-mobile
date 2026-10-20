@@ -8,6 +8,7 @@ import 'consultation_api.dart';
 import 'consultation_eligibility.dart';
 import 'consultation_repository.dart';
 import 'consultation_routing.dart';
+import 'consultation_attention.dart';
 
 final consultationRepository = HttpConsultationRepository(
   client: http.Client(),
@@ -26,6 +27,11 @@ final consultationRepository = HttpConsultationRepository(
   },
 );
 // DFOI-232: lịch hẹn đi cùng máy chủ và cùng token với tư vấn tức thì.
+final consultationAttention = ConsultationAttentionController(
+  accountId: () => consultationRepository.accountId,
+  read: consultationRepository.attention,
+);
+
 final bookingRepository = HttpBookingRepository(
   client: consultationRepository.client,
   baseUrl: consultationRepository.baseUrl,

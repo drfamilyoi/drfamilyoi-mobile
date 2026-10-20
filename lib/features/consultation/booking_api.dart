@@ -1,5 +1,6 @@
 // DFOI-232 · Lịch hẹn tư vấn: client của `/api/v1/bookings` (Spring, migration 068).
 // Cùng phong bì `{code, message, data}` và cùng kiểu lỗi với HttpConsultationRepository.
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
@@ -79,21 +80,18 @@ class BookingSlots {
   final Map<String, List<BookingSlot>> days;
   final DateTime serverNow;
   const BookingSlots(this.slotMinutes, this.days, this.serverNow);
-  factory BookingSlots.fromJson(Map<String, dynamic> j) => BookingSlots(
-    (j['slotMinutes'] as num).toInt(),
-    {
-      for (final d in j['days'] as List)
-        (d as Map<String, dynamic>)['date'] as String: [
-          for (final s in d['slots'] as List)
-            BookingSlot(
-              (s as Map<String, dynamic>)['startsAt'] as String,
-              _t(s['startsAt']),
-              _t(s['endsAt']),
-            ),
-        ],
-    },
-    _t(j['serverNow']),
-  );
+  factory BookingSlots.fromJson(Map<String, dynamic> j) =>
+      BookingSlots((j['slotMinutes'] as num).toInt(), {
+        for (final d in j['days'] as List)
+          (d as Map<String, dynamic>)['date'] as String: [
+            for (final s in d['slots'] as List)
+              BookingSlot(
+                (s as Map<String, dynamic>)['startsAt'] as String,
+                _t(s['startsAt']),
+                _t(s['endsAt']),
+              ),
+          ],
+      }, _t(j['serverNow']));
 }
 
 class BookingList {
@@ -160,21 +158,15 @@ class HttpBookingRepository implements BookingRepository {
       _request(
         'GET',
         '',
-        (j) => BookingList(
-          [
-            for (final b in j['items'] as List)
-              Booking.fromJson(b as Map<String, dynamic>),
-          ],
-          _t(j['serverNow']),
-        ),
+        (j) => BookingList([
+          for (final b in j['items'] as List)
+            Booking.fromJson(b as Map<String, dynamic>),
+        ], _t(j['serverNow'])),
         query: {'status': ?status?.name.toUpperCase(), 'sort': sort},
       );
   @override
-  Future<(Booking, DateTime)> detail(String id) => _request(
-    'GET',
-    '/${_id(id)}',
-    (j) => (_booking(j), _t(j['serverNow'])),
-  );
+  Future<(Booking, DateTime)> detail(String id) =>
+      _request('GET', '/${_id(id)}', (j) => (_booking(j), _t(j['serverNow'])));
   @override
   Future<Booking> accept(String id) =>
       _request('POST', '/${_id(id)}/accept', _booking);
@@ -188,11 +180,8 @@ class HttpBookingRepository implements BookingRepository {
     },
   );
   @override
-  Future<String> join(String id) => _request(
-    'POST',
-    '/${_id(id)}/join',
-    (j) => j['sessionId'] as String,
-  );
+  Future<String> join(String id) =>
+      _request('POST', '/${_id(id)}/join', (j) => j['sessionId'] as String);
 
   static Booking _booking(Map<String, dynamic> j) =>
       Booking.fromJson(j['booking'] as Map<String, dynamic>);
@@ -215,17 +204,24 @@ class HttpBookingRepository implements BookingRepository {
         'Authorization': 'Bearer ${actor.accessToken}',
         'Content-Type': 'application/json',
       };
-      final response =
-          await (method == 'GET'
-                  ? client.get(uri, headers: headers)
-                  : client.post(
-                      uri,
-                      headers: headers,
-                      body: body == null ? null : jsonEncode(body),
-                    ))
-              .timeout(const Duration(seconds: 40));
-      if (identity()?.userId != actor.userId ||
-          response.statusCode == 401) {
+      final abort = Completer<void>();
+      final request = http.AbortableRequest(
+        method,
+        uri,
+        abortTrigger: abort.future,
+      )..headers.addAll(headers);
+      if (body != null) request.body = jsonEncode(body);
+      final response = await client
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(
+            Duration(seconds: method == 'GET' ? 12 : 40),
+            onTimeout: () {
+              if (!abort.isCompleted) abort.complete();
+              throw TimeoutException('Booking request timed out');
+            },
+          );
+      if (identity()?.userId != actor.userId || response.statusCode == 401) {
         throw const ConsultationFailure(401, 0);
       }
       final j =
@@ -258,7 +254,8 @@ class HttpBookingRepository implements BookingRepository {
 
 /// Lỗi riêng của lịch hẹn; mã chung (4002 Gold, 4009 dược sĩ, mạng…) dùng câu của tư vấn.
 String bookingError(ConsultationFailure e) => switch (e.code) {
-  4001 => 'Khung giờ không còn đặt được, hoặc nội dung quá dài. Kiểm tra lại rồi gửi.',
+  4001 =>
+    'Khung giờ không còn đặt được, hoặc nội dung quá dài. Kiểm tra lại rồi gửi.',
   4101 => 'Khung giờ này vừa có người đặt. Chọn khung khác.',
   4102 => 'Bạn đang có 3 lịch hẹn chờ hoặc đã xác nhận.',
   4103 => 'Yêu cầu này đã hết hạn hoặc đã được xử lý.',
