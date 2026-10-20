@@ -38,14 +38,14 @@ The branch also includes the consultation prerequisites from PR #82: DFOI-300 hi
 - Expired-request recovery to another on-duty pharmacist retains question/notes; explicit resubmission appears once on the destination pharmacist phone.
 - User confirmed background notification delivery and that tapping the notification opens the app. These checks PASS. This is related backend verification, not a Firebase fix contained in this mobile PR.
 
-- Manual hub/skeleton/color testing PASS: the user rebuilt the app and confirmed these changes work, explicitly noting the skeleton works well. This confirms the tested build/setup; other physical devices/iOS remain outside that evidence.
+- Manual hub/skeleton/color testing PASS: the user rebuilt the app and confirmed these changes work, explicitly noting the skeleton works well. All three GOLD/FAMILY/FREE colors and the subscription purchase screen's matching current plan were explicitly confirmed. This confirms the tested build/setup; other physical devices/iOS remain outside that evidence.
 
 ## Pending / limitations
 
 - Live voice/video calls are not passed. The local backend lacks ZEGO_APP_ID/ZEGO_SERVER_SECRET and returns calling-disabled feedback. User delegated provider/device testing to a teammate; microphone/camera, media quality, acceptance/rejection/hang-up and native/background behavior remain unverified end-to-end.
 - Notification delivery and tap-to-open are confirmed. Opening the exact associated request/chat and launching from a fully terminated process were not separately confirmed. Physical Android devices and iOS acceptance remain pending; emulator observations are not physical-device evidence.
 - Server-enforced cooldown/anti-abuse, concurrent database races, production deployment/latency and a complete final Jira acceptance review were not verified. No broad DFOI-296 completion claim.
-- No migration, schema/RLS change, deployment or merge is included. The seven retained consultation dummy accounts (including all three test pharmacists) and their related data were removed after identity/session guards; 23 cleanup categories verified zero. Three replacement customer color-check accounts (GOLD/FAMILY/FREE) are retained separately until color testing is explicitly finished. Their logins and active packages were verified; no credentials are committed. Two synthetic zero-value payment records fund seven-day test plan periods, with no payment-provider call or charge.
+- No migration, schema/RLS change, deployment or merge is included. The seven retained consultation dummy accounts (including all three test pharmacists) and their related data were removed after identity/session guards; 23 cleanup categories verified zero. The three replacement customer color-check accounts (GOLD/FAMILY/FREE) were also removed after the user confirmed all three badge colors and the subscription purchase screen showed the correct current plan. Their Auth identities/sessions/tokens, public users, subscriptions and payments were verified absent; no credentials are committed. Two synthetic zero-value payment records fund seven-day test plan periods, with no payment-provider call or charge.
 
 ## Related backend work and merge dependencies
 
