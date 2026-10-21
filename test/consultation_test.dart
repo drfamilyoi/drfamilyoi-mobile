@@ -1,3 +1,4 @@
+import 'hub_fakes.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -234,22 +235,41 @@ void main() {
       final repo = FakeConsultations()..empty = true;
       await tester.pumpWidget(
         MaterialApp(
-          home: Scaffold(body: S31ConsultationDirectory(repository: repo)),
+          home: Scaffold(
+            body: S31ConsultationDirectory(
+              repository: repo,
+              eligibility: HubEligibility(),
+              bookings: HubBookings(),
+            ),
+          ),
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('Chưa có dược sĩ'), findsOneWidget);
+      expect(find.textContaining('Không có dược sĩ phù hợp'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       repo.failure = const ConsultationFailure(502, 4008);
       await tester.pumpWidget(
         MaterialApp(
-          home: Scaffold(body: S31ConsultationDirectory(repository: repo)),
+          home: Scaffold(
+            body: S31ConsultationDirectory(
+              repository: repo,
+              eligibility: HubEligibility(),
+              bookings: HubBookings(),
+            ),
+          ),
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('Không tải được dữ liệu'), findsOneWidget);
-      expect(find.text('Thử lại'), findsOneWidget);
-      expect(find.text('DS Test'), findsNothing);
+      expect(
+        find.textContaining('Chưa cập nhật được danh sách'),
+        findsOneWidget,
+      );
+      expect(find.text('Thử lại'), findsWidgets);
+      expect(
+        find.byKey(const ValueKey('pharmacist-$pharmacist')),
+        findsNothing,
+      );
+      expect(find.byKey(const ValueKey('session-$session')), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -657,22 +677,39 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         navigatorObservers: [consultationRouteObserver],
-        home: Scaffold(body: S31ConsultationDirectory(repository: repo)),
+        home: Scaffold(
+          body: S31ConsultationDirectory(
+            repository: repo,
+            eligibility: HubEligibility(),
+            bookings: HubBookings(),
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();
-    final off = tester.widget<ListTile>(
-      find.byKey(const ValueKey('pharmacist-$event')),
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('message-$pharmacist')),
     );
-    expect(off.enabled, isFalse);
-    expect(off.onTap, isNull);
-    await tester.tap(find.byKey(const ValueKey('pharmacist-$pharmacist')));
-    await tester.pump();
-    await tester.ensureVisible(find.text('Gửi yêu cầu tư vấn'));
-    await tester.tap(find.text('Gửi yêu cầu tư vấn'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('message-$pharmacist')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Gửi yêu cầu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gửi yêu cầu'));
     await tester.pump();
     expect(repo.creates, 0);
     expect(find.textContaining('Nhập chủ đề'), findsOneWidget);
+    await tester.ensureVisible(find.text('Đóng'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Đóng'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Tất cả'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tất cả'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('pharmacist-$event')));
+    expect(find.byKey(const ValueKey('book-$event')), findsOneWidget);
+    expect(find.byKey(const ValueKey('message-$event')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
   testWidgets('accepted request uses typed handoff and never prototype chat', (

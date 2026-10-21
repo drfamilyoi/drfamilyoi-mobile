@@ -20,9 +20,21 @@ class ConsultationController extends ChangeNotifier {
   List<ConsultationPharmacist> pharmacists = [];
   List<ConsultationSession> requests = [];
   ConsultationDetail? current;
+  // Additive read metadata only: each page is anchored at receipt, not fetch time.
+  final Duration Function()? elapsedNow;
+  Duration get _elapsed => elapsedNow?.call() ?? _clock.elapsed;
+  final Stopwatch _clock = Stopwatch()..start();
+  final Map<String, (DateTime, Duration)> _anchors = {};
+  ConsultationFailure? directoryError, requestsError;
+  DateTime? serverTimeFor(String id) {
+    final anchor = _anchors[id];
+    return anchor?.$1.add(_elapsed - anchor.$2);
+  }
+
   ConsultationController(
     this.repository, {
     this.sessionId,
+    this.elapsedNow,
     Stream<ConsultationPush>? pushes,
     Stream<void>? reconnections,
     Stream<String?>? accounts,
@@ -43,6 +55,7 @@ class ConsultationController extends ChangeNotifier {
       _timer = null;
       pharmacists = [];
       requests = [];
+      _anchors.clear();
       current = null;
       selectedId = null;
       loading = false;
@@ -53,6 +66,7 @@ class ConsultationController extends ChangeNotifier {
   bool get _valid => !_disposed && repository.accountId == _account;
   bool get polling => _timer != null;
   bool get canSubmit =>
+      !_busy &&
       !loading &&
       _valid &&
       !submitting &&
@@ -60,7 +74,9 @@ class ConsultationController extends ChangeNotifier {
       selectedId != null &&
       pharmacists.any((p) => p.id == selectedId && p.onDuty);
   void select(String id) {
-    if (!submitting && pharmacists.any((p) => p.id == id && p.onDuty)) {
+    if (_valid &&
+        !submitting &&
+        pharmacists.any((p) => p.id == id && p.onDuty)) {
       selectedId = id;
       if (!uncertainCreate) _actionError = null;
       validation = null;
@@ -106,43 +122,76 @@ class ConsultationController extends ChangeNotifier {
         current = detail;
       } else {
         final directory = <ConsultationPharmacist>[];
-        String? cursor;
-        final visited = <String>{};
-        do {
-          final page = await repository.directory(afterId: cursor);
-          if (!_valid) return;
-          directory.addAll(page.items);
-          cursor = page.nextAfterId;
-          if (cursor != null && !visited.add(cursor)) {
-            throw const ConsultationFailure(502, 4008);
-          }
-        } while (cursor != null);
-        final own = <ConsultationSession>[];
-        // Separate full keyset traversals: no imposed session cap or history UI.
-        for (final status in [
-          ConsultationStatus.pending,
-          ConsultationStatus.active,
-        ]) {
-          cursor = null;
-          visited.clear();
+        try {
+          String? cursor;
+          final visited = <String>{};
           do {
-            final page = await repository.sessions(
-              afterId: cursor,
-              status: status,
-            );
+            final page = await repository.directory(afterId: cursor);
             if (!_valid) return;
-            own.addAll(page.items);
+            directory.addAll(page.items);
             cursor = page.nextAfterId;
             if (cursor != null && !visited.add(cursor)) {
               throw const ConsultationFailure(502, 4008);
             }
           } while (cursor != null);
+          pharmacists = directory;
+          directoryError = null;
+        } catch (e) {
+          if (!_valid) return;
+          directoryError = e is ConsultationFailure
+              ? e
+              : const ConsultationFailure(0, 0);
         }
-        if (!_valid) return;
-        pharmacists = directory;
-        requests = {for (final s in own) s.id: s}.values.toList()
-          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-        if (!directory.any((p) => p.id == selectedId && p.onDuty)) {
+        requestsError = null;
+        // Keep each successful status independently if another status fails.
+        for (final status in [
+          ConsultationStatus.pending,
+          ConsultationStatus.active,
+        ]) {
+          final own = <ConsultationSession>[];
+          final anchors = <String, (DateTime, Duration)>{};
+          try {
+            String? cursor;
+            final visited = <String>{};
+            do {
+              final page = await repository.sessions(
+                afterId: cursor,
+                status: status,
+              );
+              if (!_valid) return;
+              own.addAll(page.items);
+              for (final item in page.items) {
+                anchors[item.id] = (page.serverNow, _elapsed);
+              }
+              cursor = page.nextAfterId;
+              if (cursor != null && !visited.add(cursor)) {
+                throw const ConsultationFailure(502, 4008);
+              }
+            } while (cursor != null);
+            if (!_valid) return;
+            final removed = requests
+                .where((s) => s.status == status)
+                .map((s) => s.id)
+                .toSet();
+            _anchors.removeWhere((id, _) => removed.contains(id));
+            _anchors.addAll(anchors);
+            requests =
+                {
+                    for (final s in [
+                      ...requests.where((s) => s.status != status),
+                      ...own,
+                    ])
+                      s.id: s,
+                  }.values.toList()
+                  ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+          } catch (e) {
+            if (!_valid) return;
+            requestsError = e is ConsultationFailure
+                ? e
+                : const ConsultationFailure(0, 0);
+          }
+        }
+        if (!pharmacists.any((p) => p.id == selectedId && p.onDuty)) {
           selectedId = null;
         }
       }
@@ -239,6 +288,7 @@ class ConsultationController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _clock.stop();
     _timer?.cancel();
     _timer = null;
     _pushes?.cancel();
