@@ -49,6 +49,24 @@ class _S48State extends State<S48> {
   final _pages = PageController();
   int i = 0;
   bool _finishing = false;
+  bool _showSlides = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkIntroduction();
+  }
+
+  Future<void> _checkIntroduction() async {
+    final completed = await OnboardingPreferences.completed();
+    if (!mounted) return;
+    if (completed) {
+      goRoot(context, 's02');
+    } else {
+      setState(() => _showSlides = true);
+    }
+  }
+
 
   Future<void> _finish() async {
     if (_finishing) return;
@@ -75,6 +93,7 @@ class _S48State extends State<S48> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_showSlides) return const Scaffold(backgroundColor: T.ground);
     return Scaffold(
       backgroundColor: T.ground,
       body: SafeArea(

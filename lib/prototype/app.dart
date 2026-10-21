@@ -297,7 +297,8 @@ class _KeptCustomerTabState extends State<_KeptCustomerTab>
 }
 
 class DrFamilyOiApp extends StatefulWidget {
-  const DrFamilyOiApp({super.key});
+  final bool introductionCompleted;
+  const DrFamilyOiApp({super.key, this.introductionCompleted = false});
 
   @override
   State<DrFamilyOiApp> createState() => _DrFamilyOiAppState();
@@ -394,7 +395,7 @@ class _DrFamilyOiAppState extends State<DrFamilyOiApp>
         ),
         useMaterial3: true,
       ),
-      initialRoute: 's01',
+      initialRoute: widget.introductionCompleted && !auth.isSignedIn ? 's02' : 's01',
       onGenerateRoute: (settings) {
         if (settings.name != null && settings.name!.startsWith('/join/')) {
           final token = settings.name!.split('/').last;

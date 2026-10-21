@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/auth/auth_screens.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/auth/onboarding_preferences.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_auth.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype/app.dart';
 
 Widget app(GlobalKey<NavigatorState> navigator) => MaterialApp(
   navigatorKey: navigator,
@@ -25,6 +26,53 @@ Future<void> start(WidgetTester t, GlobalKey<NavigatorState> navigator) async {
 void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('returning signed-out startup paints login on its first frame', (
+    t,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      OnboardingPreferences.completedKey: true,
+    });
+    final completed = await OnboardingPreferences.completed();
+    await t.pumpWidget(DrFamilyOiApp(introductionCompleted: completed));
+    for (final delay in [
+      Duration.zero,
+      const Duration(milliseconds: 16),
+      const Duration(milliseconds: 950),
+    ]) {
+      await t.pump(delay);
+      expect(find.byType(S02), findsOneWidget);
+      expect(find.byType(S01), findsNothing);
+      expect(find.byType(S48), findsNothing);
+      expect(find.text('Không bao giờ quên một liều'), findsNothing);
+    }
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+    'stale introduction route never paints slides for a returning device',
+    (t) async {
+      SharedPreferences.setMockInitialValues({
+        OnboardingPreferences.completedKey: true,
+      });
+      final navigator = GlobalKey<NavigatorState>();
+      await t.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigator,
+          home: const S48(),
+          routes: {'s02': (_) => const Scaffold(body: Text('Login screen'))},
+        ),
+      );
+      for (var frame = 0; frame < 25; frame++) {
+        expect(find.text('Không bao giờ quên một liều'), findsNothing);
+        expect(find.text('Bỏ qua'), findsNothing);
+        await t.pump(const Duration(milliseconds: 16));
+      }
+      expect(find.text('Login screen'), findsOneWidget);
+      expect(navigator.currentState!.canPop(), isFalse);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
 
   for (final exit in ['Bỏ qua', 'Bắt đầu', 'Đã có tài khoản? Đăng nhập']) {
     testWidgets(

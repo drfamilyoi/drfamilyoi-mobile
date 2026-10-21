@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'features/auth/auth_service.dart' as auth;
 import 'features/auth/timeout_client.dart';
+import 'features/auth/onboarding_preferences.dart';
 import 'features/auth/push_notification_service.dart';
 import 'features/rx/medication_tasks.dart';
 import 'mode_switch.dart';
@@ -68,7 +69,9 @@ Future<void> main() async {
   // Tài khoản dược sĩ mở lại app là vào thẳng chế độ dược sĩ: splash S01
   // gọi goHome(), goHome() phân giải trạng thái rồi quyết định — xem
   // mode_switch.dart.
-  runApp(const DrFamilyOiApp());
+  // Resolve the device flag before the first Flutter frame, not after a route transition.
+  final introductionCompleted = await OnboardingPreferences.completed();
+  runApp(DrFamilyOiApp(introductionCompleted: introductionCompleted));
 
   final launchDetails = await FlutterLocalNotificationsPlugin().getNotificationAppLaunchDetails();
   final payload = launchDetails?.notificationResponse?.payload ?? '';
