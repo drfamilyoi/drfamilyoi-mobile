@@ -1,6 +1,7 @@
 // Group J — the use cases the earlier prototype had no screen for:
 // payout info in the application (BR-14), the scheduled-duty prompt
 // (BR-60…62), scheduled bookings (UC 58 · 59 · 60 · 63) and suspension (BR-12).
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../data/backend.dart';
@@ -8,10 +9,13 @@ import '../data/pharmacist_repo.dart';
 import '../data/session.dart';
 import 'payout_fields.dart';
 import '../../features/consultation/booking_api.dart';
+import '../../features/consultation/consultation_account_scope.dart';
 import '../../features/consultation/consultation_models.dart';
 import '../../features/consultation/consultation_runtime.dart';
 import '../../features/consultation/consultation_workspace_navigation.dart';
 import '../design.dart';
+import '../tab_shell.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 
 /// 44 · Thông tin nhận thanh toán — application step 3/4 (BR-14).
 /// The application is not complete without it; Admin verifies credentials and
@@ -183,7 +187,10 @@ class P46Appointments extends StatefulWidget {
   State<P46Appointments> createState() => _P46AppointmentsState();
 }
 
-class _P46AppointmentsState extends State<P46Appointments> {
+class _P46AppointmentsState extends State<P46Appointments>
+    with PharmacistTabRefresh<P46Appointments> {
+  @override
+  Future<void> refreshTab() => _load(quiet: true);
   BookingRepository get _repo => widget.repository ?? bookingRepository;
   static const _tabs = ['Chờ duyệt', 'Đã xác nhận', 'Đã đóng'];
   int _tab = 0;
@@ -191,6 +198,7 @@ class _P46AppointmentsState extends State<P46Appointments> {
   List<Booking>? _items;
   int? _pending;
   String? _error;
+  int _loadVersion = 0;
 
   @override
   void initState() {
@@ -198,9 +206,10 @@ class _P46AppointmentsState extends State<P46Appointments> {
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool quiet = false}) async {
+    final version = ++_loadVersion;
     final tab = _tab, sort = _sort;
-    setState(() => _error = null);
+    if (!quiet) setState(() => _error = null);
     try {
       // Đã đóng = mọi trạng thái rồi lọc ở đây: máy chủ nhận một trạng thái mỗi lần.
       final list = await _repo.list(
@@ -208,15 +217,24 @@ class _P46AppointmentsState extends State<P46Appointments> {
       final pending = tab == 0
           ? list
           : await _repo.list(status: BookingStatus.requested, sort: sort);
-      if (!mounted || tab != _tab || sort != _sort) return;
+      if (!mounted || version != _loadVersion || tab != _tab || sort != _sort) return;
+      final nextItems = tab == 2
+          ? list.items.where((b) => bookingClosed.contains(b.status)).toList()
+          : list.items;
+      Object signature(Booking b) => (b.id, b.patientName, b.pharmacistName,
+          b.topic, b.requestNote, b.status, b.startsAt, b.endsAt,
+          b.createdAt, b.expiresAt, b.decidedAt, b.canJoin, b.sessionId, b.rejectReason);
+      if (_error == null && _pending == pending.items.length &&
+          _items != null && listEquals(_items!.map(signature).toList(), nextItems.map(signature).toList())) {
+        return;
+      }
       setState(() {
-        _items = tab == 2
-            ? list.items.where((b) => bookingClosed.contains(b.status)).toList()
-            : list.items;
+        _items = nextItems;
         _pending = pending.items.length;
+        _error = null;
       });
     } on ConsultationFailure catch (e) {
-      if (mounted) setState(() => _error = bookingError(e));
+      if (mounted && version == _loadVersion && (!quiet || _items == null)) setState(() => _error = bookingError(e));
     }
   }
 
@@ -284,6 +302,7 @@ class _P46AppointmentsState extends State<P46Appointments> {
     final items = _items;
     return PScreen(
       bottom: const PharmTabBar(active: 'p46'),
+      onRefresh: refreshPage,
       top: PharmTopBar(
           kicker: 'Bookings · UC 58',
           title: 'Lịch hẹn',
@@ -357,39 +376,162 @@ class _P46AppointmentsState extends State<P46Appointments> {
 /// BR-65); lịch đã xác nhận vào phiên từ đây khi tới giờ. Route arg = id lịch hẹn.
 class P47BookingRequest extends StatefulWidget {
   final BookingRepository? repository;
-  const P47BookingRequest({super.key, this.repository});
+  final String? Function()? accountId;
+  const P47BookingRequest({super.key, this.repository, this.accountId});
   @override
   State<P47BookingRequest> createState() => _P47BookingRequestState();
 }
 
-class _P47BookingRequestState extends State<P47BookingRequest> {
+class _P47BookingRequestState extends State<P47BookingRequest>
+    with WidgetsBindingObserver, ConsultationAccountScope<P47BookingRequest> {
   BookingRepository get _repo => widget.repository ?? bookingRepository;
+  @override
+  String? get currentAccountId =>
+      widget.accountId != null ? widget.accountId!() : Backend.uid;
   String? _id, _error;
   Booking? _booking;
-  bool _busy = false, _started = false;
+  bool _busy = false, _started = false, _loading = false, _readFailed = false;
+  bool _foreground = true, _visible = true, _accountChanged = false;
+  int _readGeneration = 0;
+  Timer? _boundary;
+  DateTime? _serverNow;
+  final _elapsed = Stopwatch();
+  DateTime? get _now => _serverNow?.add(_elapsed.elapsed);
+
+  @override
+  void initState() {
+    super.initState();
+    _foreground =
+        WidgetsBinding.instance.lifecycleState == null ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    WidgetsBinding.instance.addObserver(this);
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-    final arg = ModalRoute.of(context)?.settings.arguments;
-    if (arg is String) {
-      _id = arg;
+    final route = ModalRoute.of(context);
+    final wasVisible = _visible;
+    _visible = route?.isCurrent ?? true;
+    if (!_started) {
+      _started = true;
+      final arg = route?.settings.arguments;
+      if (arg is String) _id = arg;
       _load();
+    } else if (_visible && !wasVisible) {
+      _load();
+    }
+    if (!_visible) _boundary?.cancel();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    _boundary?.cancel();
+    if (_foreground && _visible) _load();
+  }
+
+  @override
+  void accountChanged() {
+    _boundary?.cancel();
+    _readGeneration++;
+    _elapsed.stop();
+    _serverNow = null;
+    _accountChanged = true;
+    setState(() {
+      _booking = null;
+      _busy = _loading = false;
+      _error = 'Phiên đăng nhập đã thay đổi. Vui lòng mở lại lịch hẹn.';
+    });
+  }
+
+  void _scheduleBoundary() {
+    _boundary?.cancel();
+    if (!_visible || !_foreground || _busy || _accountChanged) return;
+    final b = _booking;
+    final now = _now;
+    Duration? delay;
+    if (_readFailed) {
+      delay = const Duration(seconds: 2);
+    } else if (b != null && now != null) {
+      final times = [
+        if (b.status == BookingStatus.requested) b.expiresAt,
+        if (b.status == BookingStatus.confirmed) ...[
+          b.startsAt.subtract(const Duration(minutes: 5)),
+          b.endsAt,
+        ],
+      ].where((time) => time.isAfter(now)).toList()..sort();
+      if (times.isNotEmpty) delay = times.first.difference(now);
+      if (b.status == BookingStatus.confirmed &&
+          !b.canJoin &&
+          !now.isBefore(b.startsAt.subtract(const Duration(minutes: 5))) &&
+          now.isBefore(b.endsAt)) {
+        delay = const Duration(seconds: 2);
+      }
+    }
+    if (delay != null) _boundary = Timer(delay, _load);
+  }
+
+  Future<void> _load({
+    bool preserveError = false,
+    bool afterWrite = false,
+  }) async {
+    syncAccount();
+    if (_id == null ||
+        _loading ||
+        (_busy && !afterWrite) ||
+        _accountChanged ||
+        !_visible ||
+        !_foreground) {
+      return;
+    }
+    final ticket = accountTicket;
+    final generation = ++_readGeneration;
+    _loading = true;
+    try {
+      final (booking, serverNow) = await _repo.detail(_id!);
+      if (!ownsTicket(ticket) || generation != _readGeneration) return;
+      _serverNow = serverNow;
+      _elapsed
+        ..reset()
+        ..start();
+      setState(() {
+        _booking = booking;
+        _readFailed = false;
+        if (!preserveError) _error = null;
+      });
+    } on ConsultationFailure catch (e) {
+      if (ownsTicket(ticket) && generation == _readGeneration) {
+        setState(() {
+          _error = bookingError(e);
+          _readFailed = true;
+        });
+      }
+    } finally {
+      if (ownsTicket(ticket) && generation == _readGeneration) {
+        _loading = false;
+        _scheduleBoundary();
+      }
     }
   }
 
-  Future<void> _load() async {
-    try {
-      final (booking, _) = await _repo.detail(_id!);
-      if (mounted) setState(() => _booking = booking);
-    } on ConsultationFailure catch (e) {
-      if (mounted) setState(() => _error = bookingError(e));
-    }
+  @override
+  void dispose() {
+    _readGeneration++;
+    _boundary?.cancel();
+    _elapsed.stop();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
   Future<void> _run(Future<void> Function() action) async {
+    syncAccount();
+    if (_busy || _accountChanged) return;
+    final ticket = accountTicket;
+    _boundary?.cancel();
+    // A pre-write GET must not overwrite the result of accept/reject/join.
+    _readGeneration++;
+    _loading = false;
     setState(() {
       _busy = true;
       _error = null;
@@ -397,18 +539,25 @@ class _P47BookingRequestState extends State<P47BookingRequest> {
     try {
       await action();
     } on ConsultationFailure catch (e) {
-      if (mounted) setState(() => _error = bookingError(e));
-      if (e.code == 4103 || e.code == 4104) await _load();
+      if (ownsTicket(ticket)) setState(() => _error = bookingError(e));
+      if (ownsTicket(ticket) && (e.code == 4103 || e.code == 4104)) {
+        await _load(preserveError: true, afterWrite: true);
+      }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (ownsTicket(ticket)) {
+        setState(() => _busy = false);
+        _scheduleBoundary();
+      }
     }
   }
 
   Future<void> _accept() => _run(() async {
-        await _repo.accept(_id!);
-        if (mounted) notify(context, 'Đã xác nhận lịch hẹn');
-        await _load();
-      });
+    final ticket = accountTicket;
+    await _repo.accept(_id!);
+    if (!mounted || !ownsTicket(ticket)) return;
+    notify(context, 'Đã xác nhận lịch hẹn');
+    await _load(afterWrite: true);
+  });
 
   Future<void> _reject() async {
     final reason = await showDialog<String>(
@@ -417,19 +566,26 @@ class _P47BookingRequestState extends State<P47BookingRequest> {
     );
     if (reason == null || !mounted) return;
     await _run(() async {
+      final ticket = accountTicket;
       await _repo.reject(_id!, reason: reason);
-      if (mounted) notify(context, 'Đã từ chối yêu cầu');
-      await _load();
+      if (!mounted || !ownsTicket(ticket)) return;
+      notify(context, 'Đã từ chối yêu cầu');
+      await _load(afterWrite: true);
     });
   }
 
   Future<void> _join() => _run(() async {
-        final sessionId = await _repo.join(_id!);
-        if (!mounted) return;
-        // Phòng tư vấn của dược sĩ (p19), lộ lại nếu đang mở — không bao giờ là chat bệnh nhân.
-        await openPharmacistWorkspace(Navigator.of(context), sessionId,
-            routes: pharmacistWorkspaceRoutes);
-      });
+    final ticket = accountTicket;
+    final sessionId = await _repo.join(_id!);
+    if (!mounted || !ownsTicket(ticket)) return;
+    // Phòng tư vấn của dược sĩ (p19), lộ lại nếu đang mở — không bao giờ là chat bệnh nhân.
+    await openPharmacistWorkspace(
+      Navigator.of(context),
+      sessionId,
+      routes: pharmacistWorkspaceRoutes,
+    );
+    if (mounted && ownsTicket(ticket)) await _load(afterWrite: true);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -446,20 +602,38 @@ class _P47BookingRequestState extends State<P47BookingRequest> {
       padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
       body: b == null
           ? (_id == null || _error != null
-              ? body(_error ?? 'Không tìm thấy yêu cầu đặt lịch.')
-              : const Center(child: CircularProgressIndicator()))
+                ? body(_error ?? 'Không tìm thấy yêu cầu đặt lịch.')
+                : const Center(child: CircularProgressIndicator()))
           : gap(16, [
               Container(
                 padding: const EdgeInsets.all(15),
-                decoration: BoxDecoration(color: T.tint, border: Border.all(color: T.primary)),
+                decoration: BoxDecoration(
+                  color: T.tint,
+                  border: Border.all(color: T.primary),
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    microLabel('Giờ hẹn bệnh nhân chọn', color: T.deep, size: 9.5, track: 0.16),
+                    microLabel(
+                      'Giờ hẹn bệnh nhân chọn',
+                      color: T.deep,
+                      size: 9.5,
+                      track: 0.16,
+                    ),
                     const SizedBox(height: 5),
-                    Text(bookingTime(b.startsAt), style: serif(15, color: T.deep)),
-                    Text('${bookingHour(b.startsAt)} — ${bookingHour(b.endsAt)}',
-                        style: serif(30, weight: FontWeight.w600, height: 1.15, color: T.deep)),
+                    Text(
+                      bookingTime(b.startsAt),
+                      style: serif(15, color: T.deep),
+                    ),
+                    Text(
+                      '${bookingHour(b.startsAt)} — ${bookingHour(b.endsAt)}',
+                      style: serif(
+                        30,
+                        weight: FontWeight.w600,
+                        height: 1.15,
+                        color: T.deep,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -468,8 +642,10 @@ class _P47BookingRequestState extends State<P47BookingRequest> {
                 children: [
                   const SectionHead('Yêu cầu'),
                   KV('Gửi lúc', money(bookingTime(b.createdAt))),
-                  if (requested) KV('Hết hạn lúc', money(bookingTime(b.expiresAt))),
-                  if (b.decidedAt != null) KV('Xử lý lúc', money(bookingTime(b.decidedAt!))),
+                  if (requested)
+                    KV('Hết hạn lúc', money(bookingTime(b.expiresAt))),
+                  if (b.decidedAt != null)
+                    KV('Xử lý lúc', money(bookingTime(b.decidedAt!))),
                 ],
               ),
               Column(
@@ -494,26 +670,32 @@ class _P47BookingRequestState extends State<P47BookingRequest> {
                 Panel.alert('${b.status == BookingStatus.cancelled ? 'Lý do huỷ' : 'Lý do từ chối'}: ${b.rejectReason}'),
               if (requested)
                 Panel.neutral(
-                    'Từ chối sẽ báo cho bệnh nhân và trả lại khung giờ ngay. Không trả lời trước giờ hết hạn thì yêu cầu tự hết hạn.'),
+                  'Từ chối sẽ báo cho bệnh nhân và trả lại khung giờ ngay. Không trả lời trước giờ hết hạn thì yêu cầu tự hết hạn.',
+                ),
               if (b.status == BookingStatus.confirmed && !b.canJoin)
                 Panel.neutral('Phòng tư vấn mở 5 phút trước giờ hẹn.'),
             ]),
       footer: Column(
         children: [
           ErrorNote(b == null ? null : _error),
+          if (_error != null && !_accountChanged)
+            Btn.outline('Thử lại', onTap: _busy ? null : _load),
           if (requested) ...[
             Btn('Xác nhận', size: 14, busy: _busy, onTap: _accept),
             const SizedBox(height: 9),
-            Btn('Từ chối',
-                bg: Colors.transparent,
-                fg: T.red,
-                border: T.red,
-                pad: 12,
-                size: 13.5,
-                enabled: !_busy,
-                onTap: _reject),
+            Btn(
+              'Từ chối',
+              bg: Colors.transparent,
+              fg: T.red,
+              border: T.red,
+              pad: 12,
+              size: 13.5,
+              enabled: !_busy,
+              onTap: _reject,
+            ),
           ],
-          if (b != null && b.canJoin) Btn('Vào phiên', size: 14, busy: _busy, onTap: _join),
+          if (b != null && b.canJoin)
+            Btn('Vào phiên', size: 14, busy: _busy, onTap: _join),
         ],
       ),
     );

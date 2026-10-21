@@ -13,8 +13,10 @@ import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 
 import '../../mode_switch.dart';
 import '../../prototype/design.dart';
+import '../../widgets/double_back_to_exit.dart';
 import 'auth_service.dart';
 import 'resend_cooldown.dart';
+import 'onboarding_preferences.dart';
 
 // ---------------------------------------------------------------------------
 // Shared bits.
@@ -217,6 +219,7 @@ class _S01State extends State<S01> {
   // Held so it can be cancelled: without this the gate fires into a disposed
   // tree if the user taps through first.
   Timer? _gate;
+  bool _deciding = false;
 
   @override
   void initState() {
@@ -232,9 +235,9 @@ class _S01State extends State<S01> {
   }
 
   Future<void> _decide() async {
-    if (!mounted) return;
-    // Unconfigured (no --dart-define) keeps the standalone tap-through alive.
-    if (!supabaseReady) return;
+    if (!mounted || _deciding || ModalRoute.of(context)?.isCurrent != true) return;
+    _deciding = true;
+    _gate?.cancel();
     // OTP (and Google) open a session before S46/S47, so a wizard abandoned
     // there comes back as a signed-in user. Without this the next launch lands
     // on S14 and the profile and terms steps are skipped for good. Signing out
@@ -249,9 +252,15 @@ class _S01State extends State<S01> {
     if (!mounted) return;
     // Tài khoản dược sĩ mở lại app là vào thẳng chế độ dược sĩ — goHome() lo.
     if (isSignedIn) {
-      await goHome(context);
+      await OnboardingPreferences.complete();
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        await goHome(context);
+      }
     } else {
-      goRoot(context, 's48');
+      final completed = await OnboardingPreferences.completed();
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        goRoot(context, completed ? 's02' : 's48');
+      }
     }
   }
 
@@ -261,7 +270,7 @@ class _S01State extends State<S01> {
       backgroundColor: T.ground,
       body: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => go(context, 's48'),
+        onTap: _decide,
         child: SafeArea(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 34),
@@ -361,7 +370,7 @@ class _S02State extends State<S02> with AuthForm {
 
   @override
   Widget build(BuildContext context) {
-    return Screen(
+    return DoubleBackToExit(child: Screen(
       masthead: const Masthead(
           kicker: 'AUTHENTICATION · UC-05', title: 'Đăng nhập'),
       body: Column(
@@ -428,7 +437,7 @@ class _S02State extends State<S02> with AuthForm {
           ),
         ],
       ),
-    );
+    ));
   }
 }
 

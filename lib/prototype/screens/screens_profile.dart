@@ -11,6 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import '../design.dart';
+import '../customer_tab_activity.dart';
 import '../../features/auth/auth_service.dart' show authErrorText;
 import '../../features/profile/profile_service.dart';
 import '../../data/models/health_profiles_model.dart';
@@ -699,12 +700,29 @@ class _S10State extends State<S10> {
 // 11 · Nhóm gia đình (UC-20 xem thành viên & tình trạng tuân thủ). Tab: Gia đình.
 // Một người có thể làm chủ nhiều nhóm (BR-16) nhưng chỉ là thành viên của đúng một nhóm (BR-17).
 class S11 extends StatefulWidget {
-  const S11({super.key});
+  final Future<List<dynamic>> Function()? load;
+  const S11({super.key, this.load});
   @override
   State<S11> createState() => _S11State();
 }
 
-class _S11State extends State<S11> {
+class _S11State extends State<S11> with CustomerTabRefresh<S11> {
+  final _invitesKey = GlobalKey<_PendingInvitesState>();
+  List<dynamic>? _cachedFamily;
+  bool get _familyLive => widget.load != null || profileLive;
+  int _familyRead = 0;
+  Future<List<dynamic>> _readFamily() => widget.load?.call() ?? Future.wait([
+    loadMyFamily(), loadJoinedGroup(), getActiveInvite(), loadMyGroups(),
+  ]);
+  @override
+  Future<void> refreshTab() async {
+    if (!_familyLive) return;
+    final read = ++_familyRead;
+    final data = await _readFamily();
+    if (!mounted || read != _familyRead) return;
+    setState(() { _cachedFamily = data; _future = Future.value(data); });
+    await _invitesKey.currentState?._load();
+  }
   int group = 0;
   
   late Future<List<dynamic>> _future;
@@ -719,13 +737,8 @@ class _S11State extends State<S11> {
   @override
   void initState() {
     super.initState();
-    if (profileLive) {
-      _future = Future.wait([
-        loadMyFamily(),
-        loadJoinedGroup(),
-        getActiveInvite(),
-        loadMyGroups(),
-      ]);
+    if (_familyLive) {
+      _future = _readFamily();
     }
   }
 
@@ -753,7 +766,7 @@ class _S11State extends State<S11> {
     }
     if (!mounted) return;
     setState(() {
-      _future = Future.wait([loadMyFamily(), loadJoinedGroup(), getActiveInvite(), loadMyGroups()]);
+      _future = _readFamily();
     });
     // Chọn chip của nhóm vừa tạo để màn hình không tự nhảy sang nhóm khác.
     if (newId != null) {
@@ -768,13 +781,15 @@ class _S11State extends State<S11> {
 
   @override
   Widget build(BuildContext context) {
-    if (profileLive) {
+    if (_familyLive) {
       return FutureBuilder<List<dynamic>>(
         future: _future,
         builder: (context, snap) {
-          if (snap.connectionState != ConnectionState.done) {
+          if (snap.connectionState == ConnectionState.done && snap.hasData) _cachedFamily = snap.data;
+          if (snap.connectionState != ConnectionState.done && _cachedFamily == null) {
             return Screen(
               tab: 's11',
+              onRefresh: refreshPage,
               masthead: const Masthead(kicker: 'NHÓM · UC-20', title: 'Gia đình'),
               body: const Center(
                 child: Padding(
@@ -784,9 +799,10 @@ class _S11State extends State<S11> {
               ),
             );
           }
-          if (snap.hasError) {
+          if (snap.hasError && _cachedFamily == null) {
             return Screen(
               tab: 's11',
+              onRefresh: refreshPage,
               masthead: const Masthead(kicker: 'NHÓM · UC-20', title: 'Gia đình'),
               body: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 40),
@@ -796,23 +812,18 @@ class _S11State extends State<S11> {
                       style: serif(13.5, color: T.red, height: 1.45)),
                   const SizedBox(height: 18),
                   SecondaryButton('Thử lại', onTap: () => setState(() {
-                    _future = Future.wait([
-                      loadMyFamily(), 
-                      loadJoinedGroup(),
-                      getActiveInvite(),
-                      loadMyGroups(),
-                    ]);
+                    _future = _readFamily();
                   })),
                 ]),
               ),
             );
           }
 
-          selectedGroupId = null; // không để id cũ sống sót qua trạng thái rỗng
-          final hosted = snap.data![0] as List<(FamilyRelationshipsModel, UsersModel)>;
-          final joined = snap.data![1] as Map<String, dynamic>?;
-          final activeInvite = snap.data![2] as FamilyInvitesModel?;
-          final groups = snap.data![3] as List<FamilyGroup>;
+          selectedGroupId = null;
+          final data = _cachedFamily ?? snap.data!;
+          final hosted = data[0] as List<(FamilyRelationshipsModel, UsersModel)>;
+          final joined = data[1] as Map<String, dynamic>?;
+          final groups = data[3] as List<FamilyGroup>;
 
           final liveGroups = <(String, bool, int, int, String, UsersModel, List<(FamilyRelationshipsModel, UsersModel)>)>[];
           final groupIds = <String?>[];
@@ -833,10 +844,11 @@ class _S11State extends State<S11> {
              // Empty state
              return Screen(
                tab: 's11',
+              onRefresh: refreshPage,
                masthead: const Masthead(kicker: 'NHÓM · UC-20', title: 'Gia đình'),
                body: Column(
                  children: [
-                   const _PendingInvites(),
+                   _PendingInvites(key: _invitesKey),
                    const SizedBox(height: 40),
                    Text('Bạn chưa tham gia nhóm gia đình nào.', style: serif(14, color: T.n700)),
                    const SizedBox(height: 20),
@@ -900,11 +912,12 @@ class _S11State extends State<S11> {
     final frozen = state == 'frozen';
     return Screen(
       tab: 's11',
+              onRefresh: refreshPage,
       masthead: Masthead(kicker: 'NHÓM · UC-20', title: 'Gia đình', trailing: '$count/$cap NGƯỜI'),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (isLive) const _PendingInvites(),
+          if (isLive) _PendingInvites(key: _invitesKey),
           SizedBox(
             height: 36,
             child: ListView.separated(
@@ -1047,7 +1060,7 @@ class _S11State extends State<S11> {
 /// Lời mời bằng email đang chờ mình (migrations/043). Không có thì không hiện gì.
 /// Chấp nhận đi qua S99 (chọn quan hệ, cùng accept_family_invite với mã/QR).
 class _PendingInvites extends StatefulWidget {
-  const _PendingInvites();
+  const _PendingInvites({super.key});
   @override
   State<_PendingInvites> createState() => _PendingInvitesState();
 }

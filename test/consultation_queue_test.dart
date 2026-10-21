@@ -85,6 +85,114 @@ class FakeQueue implements ConsultationQueueRepository {
 }
 
 void main() {
+  testWidgets('slow inbox polling does not chain reads or block reconcile', (
+    tester,
+  ) async {
+    final repo = FakeQueue()..heldRead = Completer<ConsultationPendingPage>();
+    final c = ConsultationQueueController(repo);
+    c.setVisible(true);
+    final joined = c.reconcile();
+    // Reconcile explicitly asks for one trailing read. Poll ticks must not keep
+    // adding more while either read is slow.
+    await tester.pump(const Duration(seconds: 15));
+    expect(repo.reads, 1);
+    final first = repo.heldRead!;
+    repo.heldRead = Completer<ConsultationPendingPage>();
+    first.complete(ConsultationPendingPage([request(id)], null, now));
+    await tester.pump();
+    expect(repo.reads, 2);
+    await tester.pump(const Duration(seconds: 15));
+    expect(repo.reads, 2);
+    final last = repo.heldRead!;
+    repo.heldRead = null;
+    last.complete(ConsultationPendingPage([request(id)], null, now));
+    await tester.pump();
+    await joined;
+    expect(repo.reads, 2);
+    expect(c.canAct, isTrue);
+    expect(c.loading, isFalse);
+    c.dispose();
+  });
+
+  testWidgets(
+    'stalled read times out sooner and retry succeeds without replaying writes',
+    (tester) async {
+      var calls = 0;
+      final held = Completer<http.Response>();
+      final repo = HttpConsultationRepository(
+        baseUrl: Uri.parse('https://unit.test'),
+        identity: () =>
+            const ConsultationIdentity(fixtures.pharmacist, 'token'),
+        client: MockClient((_) {
+          calls++;
+          if (calls == 1) return held.future;
+          return Future.value(
+            http.Response(
+              jsonEncode({
+                'code': 0,
+                'data': {
+                  'items': [],
+                  'nextCursor': null,
+                  'serverNow': now.toIso8601String(),
+                },
+              }),
+              200,
+            ),
+          );
+        }),
+      );
+      final c = ConsultationQueueController(repo);
+      final read = c.refresh();
+      await tester.pump(const Duration(seconds: 12));
+      await read;
+      expect(c.loading, isFalse);
+      expect(c.busy, isFalse);
+      expect(c.error, isNotNull);
+      expect(calls, 1);
+      await c.refresh();
+      expect(c.error, isNull);
+      expect(c.canAct, isTrue);
+      expect(calls, 2);
+      // A late response to the abandoned request cannot undo the retry.
+      held.complete(http.Response('{}', 500));
+      await tester.pump();
+      expect(c.error, isNull);
+      c.dispose();
+    },
+  );
+
+  testWidgets('slow create retains write timeout and is never replayed', (
+    tester,
+  ) async {
+    var calls = 0, finished = false;
+    final repo = HttpConsultationRepository(
+      baseUrl: Uri.parse('https://unit.test'),
+      identity: () => const ConsultationIdentity(fixtures.patient, 'token'),
+      client: MockClient((_) {
+        calls++;
+        return Completer<http.Response>().future;
+      }),
+    );
+    ConsultationFailure? failure;
+    final write = repo
+        .create(fixtures.pharmacist, 'Topic', null)
+        .then<void>(
+          (_) {
+            finished = true;
+          },
+          onError: (Object error) {
+            failure = error as ConsultationFailure;
+            finished = true;
+          },
+        );
+    await tester.pump(const Duration(seconds: 12));
+    expect(finished, isFalse);
+    await tester.pump(const Duration(seconds: 28));
+    await write;
+    expect(failure?.uncertain, isTrue);
+    expect(calls, 1);
+  });
+
   test(
     'shared transport uses live JWT paired exact cursor and empty decision body',
     () async {

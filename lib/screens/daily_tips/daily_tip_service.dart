@@ -111,10 +111,10 @@ class DailyTipController extends ChangeNotifier {
 
   DateTime get displayDate => resolvedDate ?? service.localDate;
 
-  Future<void> load() async {
-    status = DailyTipStatus.loading;
+  Future<void> load({bool quiet = false}) async {
+    if (!quiet) status = DailyTipStatus.loading;
     error = null;
-    _notify();
+    if (!quiet) _notify();
     final attemptedDate = service.localDate;
     final attemptedDateKey = DailyTipService.dateKey(attemptedDate);
     try {
@@ -126,6 +126,7 @@ class DailyTipController extends ChangeNotifier {
       status = result == null ? DailyTipStatus.empty : DailyTipStatus.success;
     } on Object catch (caught) {
       if (_disposed) return;
+      if (quiet && resolvedDateKey == attemptedDateKey && tip != null) return;
       resolvedDateKey = attemptedDateKey;
       resolvedDate = attemptedDate;
       tip = null;

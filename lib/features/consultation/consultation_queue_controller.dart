@@ -16,6 +16,7 @@ class ConsultationQueueController extends ChangeNotifier {
   Timer? _timer;
   bool _disposed = false, _invalid = false, _visible = false, _again = false;
   bool busy = false, loading = true, authorized = false;
+  Completer<void>? _readDone;
   String? actingId;
   ConsultationFailure? error;
   DateTime? serverNow;
@@ -79,7 +80,11 @@ class ConsultationQueueController extends ChangeNotifier {
       }
     });
     _reconnect = reconnections?.listen((_) => refresh());
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) => refresh());
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+      // A slow read is already freshening the inbox. Do not queue another read
+      // on every tick and keep reconcile/queue actions waiting indefinitely.
+      if (!busy) refresh();
+    });
     refresh();
   }
 
@@ -94,6 +99,13 @@ class ConsultationQueueController extends ChangeNotifier {
     }
   }
 
+  Future<void> reconcile() async {
+    await refresh();
+    while (accountValid && _readDone != null) {
+      await _readDone!.future;
+    }
+  }
+
   Future<void> refresh() async {
     if (!accountValid) {
       if (!_disposed && !_invalid) _clear();
@@ -101,9 +113,10 @@ class ConsultationQueueController extends ChangeNotifier {
     }
     if (busy) {
       _again = true;
-      return;
+      return _readDone?.future;
     }
     busy = true;
+    final done = _readDone = Completer<void>();
     _notify();
     try {
       final records = <String, ConsultationPendingRequest>{};
@@ -147,6 +160,8 @@ class ConsultationQueueController extends ChangeNotifier {
       if (accountValid) _failure(const ConsultationFailure(0, 0));
     } finally {
       busy = false;
+      _readDone = null;
+      done.complete();
       loading = false;
       if (!accountValid && !_disposed && !_invalid) _clear();
       _notify();

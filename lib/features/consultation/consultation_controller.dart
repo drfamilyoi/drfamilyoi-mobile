@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'consultation_models.dart';
 import 'consultation_repository.dart';
+import 'consultation_request_cooldown.dart';
 import 'consultation_routing.dart';
 
 class ConsultationController extends ChangeNotifier {
@@ -107,7 +108,9 @@ class ConsultationController extends ChangeNotifier {
         current?.session.status == ConsultationStatus.pending ||
         requests.any((s) => s.status == ConsultationStatus.pending);
     if (_visible && _valid && waiting) {
-      _timer = Timer.periodic(const Duration(seconds: 5), (_) => refresh());
+      _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+        if (!_busy && !submitting) refresh();
+      });
     }
   }
 
@@ -132,35 +135,42 @@ class ConsultationController extends ChangeNotifier {
           throw const ConsultationFailure(403, 4012);
         }
         current = detail;
+        if (detail.session.status == ConsultationStatus.rejected) {
+          consultationRequestCooldown.rejected(
+            _account!,
+            detail.session.pharmacistId,
+            detail.session.id,
+          );
+        }
         _anchors[sessionId!] = (detail.serverNow, _elapsed);
       } else {
-        final directory = <ConsultationPharmacist>[];
-        try {
-          String? cursor;
-          final visited = <String>{};
-          do {
-            final page = await repository.directory(afterId: cursor);
+        Future<void> readDirectory() async {
+          final directory = <ConsultationPharmacist>[];
+          try {
+            String? cursor;
+            final visited = <String>{};
+            do {
+              final page = await repository.directory(afterId: cursor);
+              if (!_valid) return;
+              directory.addAll(page.items);
+              cursor = page.nextAfterId;
+              if (cursor != null && !visited.add(cursor)) {
+                throw const ConsultationFailure(502, 4008);
+              }
+            } while (cursor != null);
+            pharmacists = directory;
+            directoryError = null;
+          } catch (e) {
             if (!_valid) return;
-            directory.addAll(page.items);
-            cursor = page.nextAfterId;
-            if (cursor != null && !visited.add(cursor)) {
-              throw const ConsultationFailure(502, 4008);
-            }
-          } while (cursor != null);
-          pharmacists = directory;
-          directoryError = null;
-        } catch (e) {
-          if (!_valid) return;
-          directoryError = e is ConsultationFailure
-              ? e
-              : const ConsultationFailure(0, 0);
+            directoryError = e is ConsultationFailure
+                ? e
+                : const ConsultationFailure(0, 0);
+          }
         }
+
         requestsError = null;
         // Keep each successful status independently if another status fails.
-        for (final status in [
-          ConsultationStatus.pending,
-          ConsultationStatus.active,
-        ]) {
+        Future<void> readRequests(ConsultationStatus status) async {
           final own = <ConsultationSession>[];
           final anchors = <String, (DateTime, Duration)>{};
           try {
@@ -204,6 +214,15 @@ class ConsultationController extends ChangeNotifier {
                 : const ConsultationFailure(0, 0);
           }
         }
+
+        // These reads are independent: a slow directory must not delay starting
+        // pending/active reads and multiply the user's wait by three.
+        await Future.wait([
+          readDirectory(),
+          readRequests(ConsultationStatus.pending),
+          readRequests(ConsultationStatus.active),
+        ]);
+        if (!_valid) return;
         if (!pharmacists.any((p) => p.id == selectedId && p.onDuty)) {
           selectedId = null;
         }
@@ -297,6 +316,12 @@ class ConsultationController extends ChangeNotifier {
       if (_valid &&
           result.session.id == sessionId &&
           result.session.patientId == _account) {
+        if (result.session.status == ConsultationStatus.cancelled) {
+          consultationRequestCooldown.cancelled(
+            _account!,
+            result.session.pharmacistId,
+          );
+        }
         current = result;
         _anchors[sessionId!] = (result.serverNow, _elapsed);
       }

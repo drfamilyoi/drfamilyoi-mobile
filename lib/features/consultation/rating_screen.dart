@@ -306,27 +306,40 @@ class _S35State extends State<S35>
                       color: _stars == 0 ? T.n400 : T.green,
                       onTap: _stars == 0 || _sending ? null : _submit,
                     ),
-                    const SizedBox(height: 8),
-                    Center(
-                      child: TextButton(
-                        onPressed: _return,
-                        child: Text('Bỏ qua', style: serif(13, color: T.n700)),
-                      ),
-                    ),
                   ],
                   const SizedBox(height: 8),
-                  Center(
-                    child: GestureDetector(
-                      onTap: () => go(context, 's42', _id),
-                      child: Text(
-                        'Có vấn đề? Gửi khiếu nại',
-                        style: serif(
-                          12.5,
-                          color: T.red,
-                          decoration: TextDecoration.underline,
+                  Row(
+                    children: [
+                      if (completed && rated == null)
+                        Expanded(
+                          child: TextButton(
+                            onPressed: _return,
+                            child: Text(
+                              'Bỏ qua',
+                              textAlign: TextAlign.center,
+                              style: serif(15, color: T.n700),
+                            ),
+                          ),
+                        ),
+                      Expanded(
+                        flex: 2,
+                        child: TextButton(
+                          onPressed: () => go(context, 's42', _id),
+                          style: TextButton.styleFrom(
+                            alignment: Alignment.centerRight,
+                          ),
+                          child: Text(
+                            'Có vấn đề? Gửi khiếu nại',
+                            textAlign: TextAlign.right,
+                            style: serif(
+                              15,
+                              color: T.red,
+                              decoration: TextDecoration.none,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
                 ],
               ),

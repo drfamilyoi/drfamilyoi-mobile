@@ -96,6 +96,59 @@ void main() {
 
   setUp(() => store = _FakeStore());
 
+  testWidgets('S28 pull refresh retains unsent input and never submits a message', (tester) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    var sends = 0;
+    final c = make((_) async { sends++; return const AiReply(reply: 'unused'); });
+    await tester.pumpWidget(MaterialApp(home: S28(chat: c)));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'unsent question');
+    store.sessionList = [_s('remote')];
+    await tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'unsent question');
+    expect(c.sessionCount, 1);
+    expect(sends, 0);
+    expect(store.created, isEmpty);
+    expect(store.saved, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+    c.dispose();
+  });
+
+  test('refresh reads stored history without sending and retains local task cards', () async {
+    var sends = 0;
+    store.sessionList = [_s('one')];
+    const task = AiReply(reply: 'Existing answer', schedule: {'drugName': 'Test'});
+    store.msgs['one'] = [const AiTurn.user('question'), AiTurn.assistant(task, id: 1)];
+    final c = make((_) async { sends++; return const AiReply(reply: 'unused'); });
+    await c.load();
+    store.msgs['one'] = [const AiTurn.user('question'),
+      AiTurn.assistant(const AiReply(reply: 'Existing answer'), id: 1, feedback: const AiFeedback('up')),
+      const AiTurn.user('remote question'), AiTurn.assistant(const AiReply(reply: 'remote answer'), id: 2)];
+    await c.refreshHistory();
+    expect(sends, 0);
+    expect(c.turns.length, 4);
+    expect(c.turns[1].reply!.schedule, {'drugName': 'Test'});
+    expect(c.turns[1].feedback!.vote, 'up');
+    c.dispose();
+  });
+
+  test('late refresh after clear cannot restore another account conversation', () async {
+    store.sessionList = [_s('old')];
+    store.msgs['old'] = [const AiTurn.user('private')];
+    final c = make();
+    await c.load();
+    store.listGate = Completer<void>();
+    final read = c.refreshHistory();
+    await Future<void>.delayed(Duration.zero);
+    c.clear();
+    store.listGate!.complete();
+    await read;
+    expect(c.turns, isEmpty);
+    expect(c.sessionCount, 0);
+    c.dispose();
+  });
+
   test('load khôi phục phiên mới nhất', () async {
     const reply = AiReply(
       reply: 'Cẩn thận',

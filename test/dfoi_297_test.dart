@@ -1,3 +1,4 @@
+import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_runtime.dart';
 import 'dart:async';
 import 'dart:io';
@@ -150,7 +151,67 @@ Future<void> openSheet(WidgetTester tester) =>
 Future<void> stop(WidgetTester tester) => tester.pumpWidget(const SizedBox());
 
 void main() {
+  test(
+    'slow directory does not delay starting pending and active reads',
+    () async {
+      final repo = HubRepository()..holdDirectory = Completer<void>();
+      final controller = ConsultationController(repo);
+      final read = controller.refresh();
+      await f.flush();
+      expect(repo.sessionReads, 2);
+      expect(controller.reading, isTrue);
+      repo.holdDirectory!.complete();
+      await read;
+      expect(controller.pharmacists, isNotEmpty);
+      expect(controller.reading, isFalse);
+      controller.dispose();
+    },
+  );
   GoogleFonts.config.allowRuntimeFetching = false;
+  testWidgets(
+    'request sheet opens with skeleton before eligibility completes',
+    (tester) async {
+      final repo = HubRepository();
+      final coverage = HubEligibility();
+      await start(tester, repo, coverage: coverage);
+      final held = coverage.held = Completer<ConsultationCoverage>();
+      await tester.tap(find.byKey(const ValueKey('message-${f.pharmacist}')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(
+        find.byKey(const ValueKey('request-sheet-loading')),
+        findsOneWidget,
+      );
+      expect(find.text('Đóng'), findsOneWidget);
+      expect(find.byKey(const ValueKey('consultation-topic')), findsNothing);
+      expect(repo.creates, 0);
+      held.complete(coverage.value);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('request-sheet-loading')), findsNothing);
+      expect(find.byKey(const ValueKey('consultation-topic')), findsOneWidget);
+      expect(repo.creates, 0);
+      await stop(tester);
+    },
+  );
+  testWidgets('closing loading sheet prevents late eligibility navigation', (
+    tester,
+  ) async {
+    final repo = HubRepository();
+    final coverage = HubEligibility();
+    await start(tester, repo, coverage: coverage);
+    final held = coverage.held = Completer<ConsultationCoverage>();
+    await tester.tap(find.byKey(const ValueKey('message-${f.pharmacist}')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(find.text('Đóng'));
+    await tester.pumpAndSettle();
+    held.complete(const ConsultationCoverage.uncovered());
+    await tester.pumpAndSettle();
+    expect(find.text('route:s39'), findsNothing);
+    expect(find.byKey(const ValueKey('consultation-topic')), findsNothing);
+    expect(repo.creates, 0);
+    await stop(tester);
+  });
   test(
     'page clock advances locally and reanchors; no state fabrication',
     () async {
@@ -214,7 +275,7 @@ void main() {
     });
   }
   for (final key in ['message', 'book']) {
-    testWidgets('uncovered $key gates to s39 before topic entry', (
+    testWidgets('uncovered $key opens its coverage gate before topic entry', (
       tester,
     ) async {
       final repo = HubRepository();
@@ -222,7 +283,10 @@ void main() {
         ..value = const ConsultationCoverage.uncovered();
       await start(tester, repo, coverage: coverage);
       await tap(tester, find.byKey(ValueKey('$key-${f.pharmacist}')));
-      expect(find.text('route:s39'), findsOneWidget);
+      expect(
+        find.text(key == 'book' ? 'route:s55' : 'route:s39'),
+        findsOneWidget,
+      );
       expect(find.byKey(const ValueKey('consultation-topic')), findsNothing);
       expect(repo.creates, 0);
       await stop(tester);
@@ -377,7 +441,7 @@ void main() {
         ..value = BookingList([
           previous.appointment(
             id: 'past',
-            start: f.now.subtract(const Duration(minutes: 1)),
+            start: f.now.subtract(const Duration(minutes: 31)),
           ),
           previous.appointment(
             id: 'far',
@@ -393,16 +457,47 @@ void main() {
           ),
         ], f.now);
       await start(tester, repo, bookings: bookings);
-      expect(
-        find.text(bookingTime(f.now.add(const Duration(hours: 1)))),
-        findsOneWidget,
-      );
+      expect(find.textContaining('12/10 · 08:00'), findsOneWidget);
       expect(
         find.text(bookingTime(f.now.add(const Duration(days: 3)))),
         findsNothing,
       );
-      await tap(tester, find.text('Tất cả lịch tư vấn'));
+      await tap(tester, find.byKey(const ValueKey('consultation-history')));
       expect(find.text('route:s51'), findsOneWidget);
+      await stop(tester);
+    },
+  );
+  testWidgets(
+    'hub retains an ongoing booking until its end, matching the appointment list',
+    (tester) async {
+      var elapsed = Duration.zero;
+      final bookings = HubBookings()
+        ..value = BookingList([
+          previous.appointment(
+            start: f.now.subtract(const Duration(minutes: 20)),
+            name: 'DS Running',
+          ),
+          previous.appointment(
+            id: 'next',
+            start: f.now.add(const Duration(hours: 1)),
+            name: 'DS Next',
+          ),
+        ], f.now);
+      await start(
+        tester,
+        HubRepository(),
+        bookings: bookings,
+        elapsed: () => elapsed,
+      );
+      expect(find.textContaining('DS Running'), findsOneWidget);
+      expect(
+        find.text('Chưa có lịch hẹn đã xác nhận trong 7 ngày tới.'),
+        findsNothing,
+      );
+      elapsed = const Duration(minutes: 10);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.textContaining('DS Running'), findsNothing);
+      expect(find.textContaining('DS Next'), findsOneWidget);
       await stop(tester);
     },
   );
@@ -412,9 +507,12 @@ void main() {
       final repo = HubRepository();
       await start(tester, repo, bookings: HubBookings()..fail = true);
       expect(find.text('Chưa tải được lịch hẹn.'), findsOneWidget);
-      await tap(tester, find.text('Tất cả'));
+      await tap(
+        tester,
+        find.descendant(of: find.byType(Chip2), matching: find.text('Tất cả')),
+      );
       await tap(tester, find.byKey(const ValueKey('pharmacist-${f.event}')));
-      expect(find.text('Mới'), findsOneWidget);
+      expect(find.text('Mới tham gia'), findsOneWidget);
       expect(find.text('0.0'), findsNothing);
       expect(find.byKey(const ValueKey('message-${f.event}')), findsNothing);
       await tap(tester, find.byKey(const ValueKey('book-${f.event}')));
@@ -476,8 +574,45 @@ void main() {
       await stop(tester);
     },
   );
+  testWidgets('request drag handle closes idle sheet and preserves the draft', (
+    tester,
+  ) async {
+    final repo = HubRepository();
+    await start(tester, repo);
+    await openSheet(tester);
+    await tester.enterText(
+      find.byKey(const ValueKey('consultation-topic')),
+      'Keep this question',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('consultation-note')),
+      'Keep this note',
+    );
+    final handle = find.byKey(const ValueKey('request-sheet-drag-handle'));
+    await tester.ensureVisible(handle);
+    await tester.drag(handle, const Offset(0, 180));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('request-sheet-form')), findsNothing);
+    expect(repo.creates, 0);
+    await openSheet(tester);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('consultation-topic')))
+          .controller!
+          .text,
+      'Keep this question',
+    );
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('consultation-note')))
+          .controller!
+          .text,
+      'Keep this note',
+    );
+    await stop(tester);
+  });
   testWidgets(
-    'single-flight POST locks fields and routes to server-returned waiting ID',
+    'single-flight POST routes to waiting and clears the submitted draft',
     (tester) async {
       final repo = HubRepository()
         ..holdCreate = Completer<ConsultationDetail>();
@@ -504,6 +639,11 @@ void main() {
             .enabled,
         isFalse,
       );
+      final handle = find.byKey(const ValueKey('request-sheet-drag-handle'));
+      await tester.ensureVisible(handle);
+      await tester.drag(handle, const Offset(0, 180));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('request-sheet-form')), findsOneWidget);
       await tap(tester, find.text('Đang gửi…'));
       expect(repo.creates, 1);
       repo.holdCreate!.complete(f.detail(ConsultationStatus.pending));
@@ -516,6 +656,15 @@ void main() {
             .sessionId,
         f.session,
       );
+      Navigator.of(tester.element(find.byType(ConsultationRequestView))).pop();
+      await tester.pumpAndSettle();
+      await openSheet(tester);
+      for (final key in ['consultation-topic', 'consultation-note']) {
+        expect(
+          tester.widget<TextField>(find.byKey(ValueKey(key))).controller!.text,
+          isEmpty,
+        );
+      }
       await stop(tester);
     },
   );
@@ -660,12 +809,9 @@ void main() {
         ], f.now),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('Gold Health gia đình'), findsOneWidget);
+      expect(find.textContaining('GOLD HEALTH GIA ĐÌNH'), findsOneWidget);
       expect(find.text('Xem các gói'), findsNothing);
-      expect(
-        find.text(bookingTime(f.now.add(const Duration(hours: 1)))),
-        findsNothing,
-      );
+      expect(find.textContaining('12/10 · 08:00'), findsNothing);
       await stop(tester);
     },
   );
@@ -812,7 +958,14 @@ void main() {
         );
         await tester.pumpAndSettle();
         await shot('directory-360x640-$scale');
-        await openSheet(tester);
+        final held = coverage.held = Completer<ConsultationCoverage>();
+        await tester.tap(find.byKey(const ValueKey('message-${f.pharmacist}')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        await shot('sheet-loading-360x640-$scale');
+        coverage.held = null;
+        held.complete(coverage.value);
+        await tester.pumpAndSettle();
         await shot('sheet-360x640-$scale');
         if (scale == 1.3) {
           tester.view.viewInsets = const FakeViewPadding(bottom: 260);
@@ -868,6 +1021,27 @@ void main() {
       await tester.pumpAndSettle();
       await shot('hub-partial-360x640-1.3');
       await stop(tester);
+      repo.directoryFailure = const ConsultationFailure(0, 0);
+      repo.sessionFailure = const ConsultationFailure(0, 0);
+      for (final scale in [1.0, 1.3]) {
+        await tester.pumpWidget(
+          previous.screenApp(
+            S31ConsultationDirectory(
+              repository: repo,
+              eligibility: coverage,
+              bookings: bookings,
+            ),
+            route: 's31',
+            capture: capture,
+            scale: scale,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await shot('hub-connection-error-360x640-$scale');
+        await stop(tester);
+      }
+      repo.directoryFailure = null;
+      repo.sessionFailure = null;
       repo.holdDirectory = Completer<void>();
       coverage.held = Completer<ConsultationCoverage>();
       await tester.pumpWidget(

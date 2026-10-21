@@ -2,7 +2,7 @@
 import 'package:flutter/material.dart';
 export 'drug_lookup.dart' show P35DrugLookup;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
-import '../../mode_switch.dart' show signOutEverywhere;
+import '../../mode_switch.dart' show confirmSignOutEverywhere;
 import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
 import '../data/rules.dart';
@@ -417,7 +417,7 @@ class P36Settings extends StatelessWidget {
                 // đúng màn họ rời đi (thường là tab Hồ sơ) với dữ liệu mẫu cho
                 // một người đã đăng xuất. signOutEverywhere() đưa Navigator
                 // GỐC về s02.
-                onTap: signOutEverywhere),
+                onTap: () => confirmSignOutEverywhere(context)),
             const SizedBox(height: 12),
             Center(
               child: microLabel('An Dược Dược sĩ · v1.0 · build 2026.08',

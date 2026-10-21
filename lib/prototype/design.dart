@@ -1,6 +1,9 @@
+import '../features/consultation/consultation_attention.dart';
+import '../features/consultation/consultation_runtime.dart' show consultationAttention;
 // DrFamilyOi prototype — Broadsheet design system (tokens, type, primitives).
 // ponytail: one file for the whole DS; split when a second app needs it.
 import 'package:flutter/material.dart';
+import '../widgets/page_refresh_gesture.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:google_fonts/google_fonts.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -83,6 +86,7 @@ class Masthead extends StatelessWidget {
   final bool accent; // screen 23: red masthead
   /// Nút icon bên phải tiêu đề (S28: lịch sử, cuộc mới).
   final List<Widget> actions;
+  final bool fitTitle;
   const Masthead({
     super.key,
     required this.kicker,
@@ -92,6 +96,7 @@ class Masthead extends StatelessWidget {
     this.trailing,
     this.accent = false,
     this.actions = const [],
+    this.fitTitle = false,
   });
 
   @override
@@ -127,7 +132,13 @@ class Masthead extends StatelessWidget {
                 Text(title, style: titleStyle)
               else
                 Row(children: [
-                  Expanded(child: Text(title, style: titleStyle)),
+                  Expanded(child: fitTitle
+                      ? FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(title, style: titleStyle),
+                        )
+                      : Text(title, style: titleStyle)),
                   ...actions,
                 ]),
             ],
@@ -143,9 +154,10 @@ class Masthead extends StatelessWidget {
 // Bottom 5-tab bar + gesture indicator.
 // Tab order is owned by TabShell in app.dart; this just renders index `active`.
 class BottomTabBar extends StatelessWidget {
+  final ConsultationAttentionController? attention;
   final int active; // index into kTabRoutes
   final ValueChanged<int> onTap;
-  const BottomTabBar({super.key, required this.active, required this.onTap});
+  const BottomTabBar({super.key, required this.active, required this.onTap, this.attention});
   @override
   Widget build(BuildContext context) {
     final tabs = [
@@ -161,12 +173,15 @@ class BottomTabBar extends StatelessWidget {
         color: T.ground,
         border: Border(top: BorderSide(color: T.ink, width: 1)),
       ),
-      child: Column(
+      child: SafeArea(
+        top: false,
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 8, bottom: 4),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (final (i, (icon, label)) in tabs.indexed)
                   Expanded(
@@ -176,9 +191,10 @@ class BottomTabBar extends StatelessWidget {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          PhosphorIcon(icon, size: 22, color: i == active ? T.green : T.n500),
+                          if (i == 2) ConsultationAttentionIcon(controller: attention ?? consultationAttention, child: PhosphorIcon(icon, size: 22, color: i == active ? T.green : T.n500)) else PhosphorIcon(icon, size: 22, color: i == active ? T.green : T.n500),
                           const SizedBox(height: 4),
                           Text(label.toUpperCase(),
+                              textAlign: TextAlign.center,
                               style: serif(10.5,
                                   weight: FontWeight.w600,
                                   spacing: 1.15,
@@ -191,7 +207,7 @@ class BottomTabBar extends StatelessWidget {
             ),
           ),
         ],
-      ),
+      )),
     );
   }
 }
@@ -214,32 +230,49 @@ Widget bleed(BuildContext context, Widget child) => Transform.translate(
 // ---------------------------------------------------------------------------
 // Page scaffold: fixed masthead + scrolling body + optional bottom tab bar.
 class Screen extends StatelessWidget {
+  final Future<void> Function()? onRefresh;
   final Widget masthead;
   final Widget body;
   // ponytail: kept so the 40-odd screens don't need touching; the bar now lives in TabShell.
   final String? tab; // route of the tab this screen belongs to (unused here)
   final EdgeInsets padding;
+  final bool bottomSafeArea;
   const Screen({
     super.key,
+    this.onRefresh,
     required this.masthead,
     required this.body,
     this.tab,
     this.padding = const EdgeInsets.fromLTRB(T.pageH, 16, T.pageH, 28),
+    this.bottomSafeArea = false,
   });
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => onRefresh == null ? _screen(context)
+      : PageRefreshGesture(builder: (refreshKey, controller) =>
+          _screen(context, refreshKey: refreshKey, controller: controller));
+  Widget _screen(BuildContext context, {
+    GlobalKey<RefreshIndicatorState>? refreshKey, ScrollController? controller,
+  }) {
     return Scaffold(
       backgroundColor: T.ground,
       body: SafeArea(
-        bottom: false,
+        bottom: bottomSafeArea,
         child: Column(
           children: [
             masthead,
             Expanded(
-              child: SingleChildScrollView(
-                padding: padding,
-                child: body,
-              ),
+              child: onRefresh == null ? SingleChildScrollView(padding: padding, child: body)
+                  : RefreshIndicator(
+                      key: refreshKey, onRefresh: onRefresh!,
+                      color: T.green, backgroundColor: T.ground,
+                      semanticsLabel: 'Làm mới trang',
+                      triggerMode: RefreshIndicatorTriggerMode.anywhere,
+                      child: SizedBox.expand(child: SingleChildScrollView(
+                        controller: controller,
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: padding, child: body,
+                      )),
+                    ),
             ),
 ],
         ),

@@ -109,6 +109,38 @@ class AiChatController extends ChangeNotifier {
   }
 
   /// Cho S50. Lỗi giao cho màn hiển thị.
+  Future<void> refreshHistory() async {
+    if (_sending) return;
+    final gen = _generation, id = _conv.id;
+    await _saving;
+    if (gen != _generation || _sending || id != _conv.id) return;
+    final original = List<AiTurn>.of(_turns);
+    final all = await _store.list();
+    if (gen != _generation || _sending || id != _conv.id) return;
+    final messages = id == null ? null : await _store.messages(id);
+    if (gen != _generation || _sending || id != _conv.id ||
+        _turns.length != original.length ||
+        (original.isNotEmpty && !identical(original.last, _turns.last))) {
+      return;
+    }
+    var changed = _sessionCount != all.length;
+    _sessionCount = all.length;
+    if (messages != null && _voting.isEmpty && !_turns.any((t) => t.error != null)) {
+      final next = [for (final message in messages)
+        if (message.id != null && original.any((t) => t.id == message.id))
+          original.firstWhere((t) => t.id == message.id).withFeedback(message.feedback)
+        else message,
+      ];
+      Object signature(AiTurn t) => (t.role, t.text, t.id,
+          t.feedback?.vote, t.feedback?.reason, t.feedback?.note);
+      if (!listEquals(original.map(signature).toList(), next.map(signature).toList())) {
+        _turns..clear()..addAll(next);
+        changed = true;
+      }
+    }
+    if (changed) notifyListeners();
+  }
+
   Future<List<AiChatSession>> sessions() async {
     final all = await _store.list();
     _sessionCount = all.length;

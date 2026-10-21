@@ -163,6 +163,48 @@ Future<void> snapshot(WidgetTester tester, GlobalKey key, String name) async {
 }
 
 void main() {
+  testWidgets(
+    'booking reads time out at 12 seconds without shortening join writes',
+    (tester) async {
+      final held = Completer<http.Response>();
+      var calls = 0;
+      final repo = HttpBookingRepository(
+        client: MockClient((_) {
+          calls++;
+          return held.future;
+        }),
+        baseUrl: Uri.parse('https://example.test'),
+        identity: () => const ConsultationIdentity(f.patient, 'test-token'),
+      );
+      Object? readError, joinError;
+      final read = repo.list().then<void>(
+        (_) {},
+        onError: (Object e) {
+          readError = e;
+        },
+      );
+      final join = repo
+          .join(b.bookingId)
+          .then<void>(
+            (_) {},
+            onError: (Object e) {
+              joinError = e;
+            },
+          );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 11));
+      expect(readError, isNull);
+      await tester.pump(const Duration(seconds: 1));
+      expect(readError, isA<ConsultationFailure>());
+      expect(joinError, isNull);
+      await tester.pump(const Duration(seconds: 28));
+      expect(joinError, isA<ConsultationFailure>());
+      expect(calls, 2);
+      held.complete(response({}, 503));
+      await tester.pump();
+      await Future.wait([read, join]);
+    },
+  );
   GoogleFonts.config.allowRuntimeFetching = false;
 
   for (final source in ['OWN', 'FAMILY']) {
@@ -469,9 +511,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Xem các gói dịch vụ'), findsNothing);
-      await tester.ensureVisible(find.text('Thử lại quyền lợi'));
+      await tester.ensureVisible(find.byKey(const ValueKey('booking-connection-retry')));
       coverage.value = const ConsultationCoverage.uncovered();
-      await tester.tap(find.text('Thử lại quyền lợi'));
+      await tester.tap(find.byKey(const ValueKey('booking-connection-retry')));
       await tester.pumpAndSettle();
       expect(find.text('Xem các gói dịch vụ'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
@@ -531,6 +573,57 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
       expect(repo.lists.length, greaterThan(pausedReads));
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
+    'S51 join window recovers from failed and stale reads without a pull',
+    (tester) async {
+      final repo = Bookings()..items = [appointment()];
+      var elapsed = Duration.zero;
+      var historyReads = 0;
+      final history = ConsultationApi(
+        client: MockClient((_) async {
+          historyReads++;
+          return response([]);
+        }),
+        accessToken: () => 'test-token',
+      );
+      await tester.pumpWidget(
+        screenApp(
+          S51Bookings(
+            repository: repo,
+            workspace: history,
+            elapsed: () => elapsed,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      repo.heldList = Completer<BookingList>();
+      elapsed = const Duration(seconds: 1);
+      await tester.pump(const Duration(seconds: 1));
+      expect(repo.lists.length, 2);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(historyReads, 1);
+      repo.heldList!.completeError(const ConsultationFailure(0, 0));
+      repo.heldList = null;
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Chưa tải được lịch hẹn.'), findsOneWidget);
+      elapsed = const Duration(seconds: 3);
+      repo.time = b.serverNow.add(elapsed);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(repo.lists.length, 3);
+      expect(find.text('Vào phiên'), findsNothing);
+      expect(find.textContaining('Chưa tải được lịch hẹn.'), findsNothing);
+      elapsed = const Duration(seconds: 5);
+      repo.time = b.serverNow.add(elapsed);
+      repo.items = [appointment(canJoin: true)];
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.text('Vào phiên'), findsOneWidget);
+      expect(repo.lists.length, 4);
+      expect(historyReads, 1);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -952,7 +1045,7 @@ void main() {
       );
       await snapshot(tester, key, 's55-form-360x640-1.3');
       expect(tester.takeException(), isNull);
-      await tester.ensureVisible(find.text('Thử lại quyền lợi'));
+      await tester.ensureVisible(find.byKey(const ValueKey('booking-connection-retry')));
       await tester.pumpAndSettle();
       await snapshot(tester, key, 's55-unavailable-360x640-1.3');
       expect(tester.takeException(), isNull);

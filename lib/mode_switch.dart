@@ -122,6 +122,42 @@ void listenForSignOut() {
       .listen((_) => onSignedOut(), onError: (Object error) {});
 }
 
+final _logoutConfirmations = <NavigatorState>{};
+
+/// Explicit logout buttons ask first; automatic session expiry stays immediate.
+Future<void> confirmSignOutEverywhere(
+  BuildContext context, {
+  String? message,
+}) async {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  if (!_logoutConfirmations.add(navigator)) return;
+  try {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Đăng xuất?'),
+        content: const Text('Bạn có chắc chắn muốn đăng xuất khỏi tài khoản?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(false),
+            child: const Text('Hủy'),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: const Color(0xFFC01813)),
+            onPressed: () => Navigator.of(dialog).pop(true),
+            child: const Text('Đăng xuất'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && context.mounted) {
+      await signOutEverywhere(message: message);
+    }
+  } finally {
+    _logoutConfirmations.remove(navigator);
+  }
+}
+
 /// Nút "Đăng xuất" ở bất kỳ nửa nào của app.
 ///
 /// Có Supabase thì chỉ huỷ phiên; [listenForSignOut] lo điều hướng. Chế độ

@@ -679,7 +679,12 @@ void main() {
   testWidgets('directory renders real duty and validates the form', (
     tester,
   ) async {
-    final repo = FakeConsultations();
+    // Earlier cancellation tests intentionally start a per-account cooldown.
+    // This independent form-validation scenario uses its own patient.
+    const formPatient = '55555555-5555-4555-8555-555555555555';
+    final repo = FakeConsultations()
+      ..accountId = formPatient
+      ..value = detail(ConsultationStatus.pending, owner: formPatient);
     await tester.pumpWidget(
       MaterialApp(
         navigatorObservers: [consultationRouteObserver],
@@ -709,9 +714,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Đóng'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Tất cả'));
+    await tester.ensureVisible(find.text('Tất cả').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tất cả'));
+    await tester.tap(find.text('Tất cả').last);
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const ValueKey('pharmacist-$event')));
     expect(find.byKey(const ValueKey('book-$event')), findsOneWidget);

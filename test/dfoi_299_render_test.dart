@@ -159,7 +159,9 @@ void main() {
       await t.pumpWidget(app(view(r, api), capture: capture, scale: 1.3));
       await t.pumpAndSettle();
       r.heldSend = Completer();
-      await tap(t, key('message-send'));
+      await t.tap(key('message-send'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
       await shot('sending-clock');
       r.failSend = true;
       r.heldSend!.complete();
@@ -272,7 +274,8 @@ void main() {
           scale: 1.3,
         ),
       );
-      await t.pumpAndSettle();
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
       await shot('pharmacist-shared-bubbles');
       await t.pumpWidget(const SizedBox());
     },

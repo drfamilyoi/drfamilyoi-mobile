@@ -40,7 +40,7 @@ class HttpConsultationEligibilityReader
     required this.client,
     required this.baseUrl,
     required this.identity,
-    this.timeout = const Duration(seconds: 40),
+    this.timeout = const Duration(seconds: 12),
   });
 
   @override

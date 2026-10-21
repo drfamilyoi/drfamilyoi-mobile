@@ -16,6 +16,9 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/constant/strings.dart';
+import '../../pharmacist/data/backend.dart' show Backend;
+import '../../pharmacist/tab_shell.dart' show pharmacistMessageListVisible;
+import '../../prototype/customer_tab_activity.dart' show customerPharmacistHubVisible;
 import '../../mode_switch.dart' show canOpenUserScreen, pharmacistNavigator, rootNavigatorKey;
 import '../consultation/call/call_controller.dart';
 import '../consultation/call/call_models.dart';
@@ -90,6 +93,7 @@ const _consultChannel = AndroidNotificationChannel(
 /// FCM `data.type` của lịch hẹn (BE `BookingService`, DFOI-232), kèm `bookingId`. Yêu cầu mới
 /// tới dược sĩ; xác nhận, từ chối, hết hạn tới bệnh nhân.
 const bookingRequestedPush = 'BOOKING_REQUESTED';
+const bookingDuePush = 'BOOKING_DUE';
 const bookingPatientPushes = {'BOOKING_CONFIRMED', 'BOOKING_REJECTED', 'BOOKING_EXPIRED'};
 
 /// Lịch bị huỷ vì bệnh nhân không còn gói Gold (073). Gửi cả hai bên: dược sĩ mở p47, bệnh nhân S51.
@@ -157,8 +161,26 @@ bool chatOnScreen(Map<String, dynamic> data) {
       ConsultationChatController.isOnScreen(push.sessionId, push.role);
 }
 
-bool isBookingPush(Object? type) =>
-    type == bookingRequestedPush || type == bookingCancelledPush || bookingPatientPushes.contains(type);
+/// Suppress banners/sounds, not router delivery or unread reconciliation.
+bool pharmacistTextOnList(Map<String, dynamic> data) {
+  final push = ConsultationPush.parse(data);
+  return push != null && push.type == 'CONSULTATION_MESSAGE' &&
+      push.role == ConsultationRole.pharmacist && pharmacistMessageListVisible;
+}
+
+bool customerTextOnPharmacistTab(Map<String, dynamic> data) {
+  final push = ConsultationPush.parse(data);
+  return push != null && push.type == 'CONSULTATION_MESSAGE' &&
+      push.role == ConsultationRole.patient && customerPharmacistHubVisible;
+}
+
+/// Foreground iOS presentation is handled here, after the same screen checks as Android.
+NotificationDetails foregroundNotificationDetails(NotificationDetails details) => NotificationDetails(
+  android: details.android,
+  iOS: details.iOS ?? const DarwinNotificationDetails(presentAlert: true, presentSound: true, presentBadge: true),
+);
+
+bool isBookingPush(Object? type) => type == bookingRequestedPush || type == bookingDuePush || type == bookingCancelledPush || bookingPatientPushes.contains(type);
 
 /// Đích khi bấm thông báo lịch hẹn: dược sĩ mở p47 của đúng lịch (thiếu id thì p46), bệnh nhân
 /// mở S51. `BOOKING_CANCELLED` tới cả hai bên và mang `role` (PATIENT | PHARMACIST) của người
@@ -168,6 +190,10 @@ bool isBookingPush(Object? type) =>
   final parts = (payload ?? '').split(':');
   final id = parts.length > 1 && parts[1].isNotEmpty ? parts[1] : null;
   final role = parts.length > 2 ? parts[2] : '';
+  if (parts.first == bookingDuePush) {
+    final pharmacist = role == 'PHARMACIST';
+    return (pharmacist: pharmacist, route: pharmacist ? (id == null ? 'p46' : 'p47') : 's51', bookingId: id);
+  }
   final cancelledForPharmacist =
       parts.first == bookingCancelledPush && (role == 'PHARMACIST' || (role != 'PATIENT' && pharmacistMode));
   if (parts.first == bookingRequestedPush || cancelledForPharmacist) {
@@ -184,6 +210,7 @@ bool isBookingPush(Object? type) =>
 String serverPushPayload(Map<String, dynamic> data) {
   final type = '${data['type'] ?? ''}';
   if (type == consultEndedPush) return '$type:${data['sessionId']}:${data['role']}';
+  if (type == bookingDuePush) return '$type:${data['bookingId'] ?? ''}:${data['role'] ?? ''}:${data['recipientId'] ?? ''}';
   if (type == bookingCancelledPush && data['role'] != null) return '$type:${data['bookingId'] ?? ''}:${data['role']}';
   if (isBookingPush(type)) return '$type:${data['bookingId'] ?? ''}';
   if (type == incomingCallPush) return IncomingCall.fromData(data)?.toPayload(type) ?? type;
@@ -209,12 +236,7 @@ bool isServerPushPayload(String? payload) {
 bool openServerPush(String? payload) {
   final booking = bookingPushDestination(payload, pharmacistMode: pharmacistNavigator?.currentState != null);
   if (booking != null) {
-    // Tài khoản dược sĩ luôn ở trong chế độ dược sĩ; không có navigator đó thì thôi.
-    if (booking.pharmacist) {
-      pharmacistNavigator?.currentState?.pushNamed(booking.route, arguments: booking.bookingId);
-    } else if (canOpenUserScreen()) {
-      rootNavigatorKey.currentState?.pushNamed(booking.route);
-    }
+    _openBookingWhenReady(payload!, booking);
     return true;
   }
   final parts = (payload ?? '').split(':');
@@ -243,6 +265,27 @@ bool openServerPush(String? payload) {
       return false;
   }
   return true;
+}
+
+/// Cold launches restore auth/navigation after FCM delivers the tap.
+/// A due reminder belongs to one recipient; never replay it into another login.
+void _openBookingWhenReady(String payload,
+    ({bool pharmacist, String route, String? bookingId}) booking, {int attempt = 0}) {
+  final parts = payload.split(':');
+  final recipient = parts.first == bookingDuePush && parts.length > 3 && parts[3].isNotEmpty ? parts[3] : null;
+  if (recipient != null && Backend.uid != null && Backend.uid != recipient) return;
+  final pharmacist = pharmacistNavigator?.currentState;
+  if (booking.pharmacist && pharmacist != null) {
+    pharmacist.pushNamed(booking.route, arguments: booking.bookingId);
+    return;
+  }
+  if (!booking.pharmacist && canOpenUserScreen() && rootNavigatorKey.currentState != null) {
+    rootNavigatorKey.currentState!.pushNamed(booking.route);
+    return;
+  }
+  if (attempt < 120) {
+    Timer(const Duration(milliseconds: 500), () => _openBookingWhenReady(payload, booking, attempt: attempt + 1));
+  }
 }
 
 /// Bấm thông báo phiên kết thúc. Dược sĩ: p19 của phiên đó, chỉ đọc (chỉ khi đang ở chế độ dược
@@ -305,11 +348,14 @@ Future<void> initNotificationChannel() async {
 
   try {
     await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
-      alert: true,
-      badge: true,
-      sound: true,
+      alert: false,
+      badge: false,
+      sound: false,
     );
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+      if (isBookingPush(message.data['type']) || ConsultationPush.isConsultation(message.data) || message.data['type'] == consultEndedPush) {
+        consultationAttention.refresh();
+      }
       // App đang mở: cuộc gọi đến mở thẳng màn nghe máy, không thêm thông báo; CALL_ENDED đóng nó.
       if (message.data['type'] == incomingCallPush) {
         final call = IncomingCall.fromData(message.data);
@@ -322,7 +368,10 @@ Future<void> initNotificationChannel() async {
       }
       final consultation = ConsultationPush.isConsultation(message.data);
       if (consultation) consultationRouter.receive(message.data, open: false);
-      if (chatOnScreen(message.data)) return; // màn chat của phiên này đang mở và tự tải lại
+      if (chatOnScreen(message.data) || pharmacistTextOnList(message.data) ||
+          customerTextOnPharmacistTab(message.data)) {
+        return;
+      }
       final type = message.data['type'];
       final invite = type == familyInvitePush;
       final missed = type == missedDosePush;
@@ -335,7 +384,7 @@ Future<void> initNotificationChannel() async {
         message.hashCode,
         title,
         body,
-        consultation
+        foregroundNotificationDetails(consultation
             ? NotificationDetails(android: AndroidNotificationDetails(
                 message.data['type'] == 'CONSULTATION_MESSAGE' ? 'consultation_messages' : 'consultation_requests',
                 message.data['type'] == 'CONSULTATION_MESSAGE' ? 'Tin nhắn tư vấn' : 'Yêu cầu tư vấn',
@@ -410,7 +459,7 @@ Future<void> initNotificationChannel() async {
                   presentAlert: true,
                   presentSound: true,
                 ),
-              ),
+              )),
         // Không có payload này thì bấm vào là mở màn báo thức S25 (MedicationTasks._onNotificationTap).
         payload: consultation
             ? consultationLocalPayload(message.data)
@@ -434,6 +483,8 @@ Future<void> initNotificationChannel() async {
     } else if (initial?.data['type'] == incomingCallPush) {
       // App đã tắt hẳn, người dùng bấm thông báo cuộc gọi: chờ splash đăng nhập lại rồi mở.
       openServerPush(serverPushPayload(initial!.data));
+    } else if (initial != null && isBookingPush(initial.data['type'])) {
+      openServerPush(serverPushPayload(initial.data));
     }
   } catch (_) {}
 }

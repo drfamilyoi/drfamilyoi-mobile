@@ -52,6 +52,19 @@ DailyTipService serviceFor({
 }) => DailyTipService(repository: repository, cache: cache, clock: clock);
 
 void main() {
+  test('quiet refresh retains the successful daily tip without a loading flash', () async {
+    final controller = DailyTipController(DailyTipService(
+      repository: FakeTipRepository([tipA]), cache: MemoryTipCache(),
+      clock: () => DateTime(2026,10,19),
+    ));
+    await controller.load();
+    final states = <DailyTipStatus>[];
+    controller.addListener(() => states.add(controller.status));
+    await controller.load(quiet: true);
+    expect(states, [DailyTipStatus.success]);
+    expect(controller.tip, tipA);
+    controller.dispose();
+  });
   group('DailyTipService', () {
     test('keeps the exact same tip for the same local date', () async {
       final cache = MemoryTipCache();

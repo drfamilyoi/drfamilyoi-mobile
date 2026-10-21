@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/booking_api.dart';
 import '../../features/consultation/consultation_account_scope.dart';
 import '../../features/consultation/consultation_api.dart';
@@ -17,7 +18,8 @@ import 'consultation_views.dart' show consultationChatRoute;
 /// Route arg của S55: dược sĩ được chọn ở S31.
 class BookingPharmacist {
   final String id, name;
-  const BookingPharmacist(this.id, this.name);
+  final bool requireCoverage;
+  const BookingPharmacist(this.id, this.name, {this.requireCoverage = false});
 }
 
 String _initials(String name) {
@@ -97,6 +99,11 @@ class _S55State extends State<S55BookingForm>
     }
     if (ownsTicket(ticket) && request == _coverageRequest) {
       setState(() => _coverage = result);
+      if (mounted &&
+          _target?.requireCoverage == true &&
+          result.state == CoverageState.uncovered) {
+        Navigator.of(context).pushReplacementNamed('s39');
+      }
     }
   }
 
@@ -107,7 +114,12 @@ class _S55State extends State<S55BookingForm>
   String? _day, _error;
   BookingSlot? _slot;
   ConsultationFailure? _failure;
-  bool _loading = false, _sending = false;
+  bool _loading = false, _sending = false, _slotsUnavailable = false;
+
+  Future<void> _refresh() async {
+    if (_sending) return;
+    await Future.wait([_load(), _readCoverage()]);
+  }
 
   @override
   void didChangeDependencies() {
@@ -129,7 +141,10 @@ class _S55State extends State<S55BookingForm>
 
   Future<void> _load() async {
     final ticket = accountTicket, request = ++_slotRequest;
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _slotsUnavailable = false;
+    });
     try {
       final slots = await _repo.slots(_target!.id);
       if (!ownsTicket(ticket) || request != _slotRequest) return;
@@ -147,7 +162,14 @@ class _S55State extends State<S55BookingForm>
       });
     } on ConsultationFailure catch (e) {
       if (ownsTicket(ticket) && request == _slotRequest) {
-        setState(() => _failure = e);
+        setState(() {
+          _failure = e;
+          _slotsUnavailable = e.status == 0 || e.status >= 500;
+        });
+      }
+    } catch (_) {
+      if (ownsTicket(ticket) && request == _slotRequest) {
+        setState(() => _slotsUnavailable = true);
       }
     } finally {
       if (ownsTicket(ticket) && request == _slotRequest) {
@@ -211,6 +233,8 @@ class _S55State extends State<S55BookingForm>
     final target = _target, slots = _slots;
     final failure = _failure;
     return Screen(
+      bottomSafeArea: true,
+      onRefresh: target == null ? null : _refresh,
       masthead: const Masthead(
         kicker: 'ĐẶT LỊCH',
         title: 'Đặt lịch tư vấn',
@@ -221,6 +245,12 @@ class _S55State extends State<S55BookingForm>
               'Chọn dược sĩ ở mục Gặp dược sĩ để đặt lịch.',
               style: serif(14),
             )
+          : _loading || _coverage == null
+          ? _skeleton()
+          : _slotsUnavailable || _coverage?.state == CoverageState.unavailable
+          ? _connectionError()
+          : target.requireCoverage && _coverage?.state != CoverageState.covered
+          ? _coveragePanel()
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -249,11 +279,6 @@ class _S55State extends State<S55BookingForm>
                     const Tag('Gold'),
                   ],
                 ),
-                if (_loading)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 16),
-                    child: LinearProgressIndicator(),
-                  ),
                 if (slots != null) ..._picker(slots),
                 if (slots == null && failure != null) ...[
                   const SizedBox(height: 16),
@@ -307,6 +332,143 @@ class _S55State extends State<S55BookingForm>
                 ),
               ],
             ),
+    );
+  }
+
+  Widget _connectionError() => Semantics(
+    key: const ValueKey('booking-connection-error'),
+    liveRegion: true,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(
+        minHeight: MediaQuery.sizeOf(context).height * .65,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                padding: const EdgeInsets.all(22),
+                decoration: const BoxDecoration(
+                  color: T.greenTint,
+                  shape: BoxShape.circle,
+                ),
+                child: const PhosphorIcon(
+                  PhosphorIconsDuotone.cloudSlash,
+                  size: 48,
+                  color: T.green,
+                ),
+              ),
+            ),
+            const SizedBox(height: 22),
+            Text(
+              'Không thể kết nối máy chủ',
+              textAlign: TextAlign.center,
+              style: serif(22, weight: FontWeight.w600),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Chưa thể tải lịch tư vấn. Hãy kiểm tra kết nối Internet và thử lại.',
+              textAlign: TextAlign.center,
+              style: serif(15, color: T.n700, height: 1.5),
+            ),
+            const SizedBox(height: 24),
+            PrimaryButton(
+              'Thử lại',
+              key: const ValueKey('booking-connection-retry'),
+              onTap: _refresh,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Bạn cũng có thể kéo xuống để thử lại.',
+              textAlign: TextAlign.center,
+              style: serif(13, color: T.n700),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _skeleton() {
+    Widget block(double width, double height, {bool circle = false}) =>
+        Container(
+          width: width,
+          height: height,
+          decoration: BoxDecoration(
+            color: T.n300,
+            borderRadius: BorderRadius.circular(circle ? height / 2 : 2),
+          ),
+        );
+    Widget label() => Padding(
+      padding: const EdgeInsets.only(top: 24, bottom: 12),
+      child: block(112, 10),
+    );
+    return Semantics(
+      key: const ValueKey('booking-form-loading'),
+      label: 'Đang tải lịch tư vấn',
+      child: ExcludeSemantics(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                block(46, 46, circle: true),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      block(double.infinity, 18),
+                      const SizedBox(height: 8),
+                      block(130, 12),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 14),
+                block(40, 18),
+              ],
+            ),
+            label(),
+            SizedBox(
+              height: 68,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                physics: const NeverScrollableScrollPhysics(),
+                children: [
+                  for (var i = 0; i < 7; i++)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 10),
+                      child: block(60, 68),
+                    ),
+                ],
+              ),
+            ),
+            label(),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [for (var i = 0; i < 8; i++) block(78, 34)],
+            ),
+            label(),
+            block(130, 10),
+            const SizedBox(height: 12),
+            block(double.infinity, 30),
+            label(),
+            block(double.infinity, 30),
+            const SizedBox(height: 20),
+            block(double.infinity, 96),
+            const SizedBox(height: 16),
+            block(double.infinity, 48),
+            const SizedBox(height: 10),
+            block(double.infinity, 12),
+            const SizedBox(height: 6),
+            block(190, 12),
+          ],
+        ),
+      ),
     );
   }
 
@@ -564,10 +726,11 @@ class _S51State extends State<S51Bookings>
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool boundaryOnly = false}) async {
+    _boundary?.cancel();
     final ticket = accountTicket, request = ++_request;
     bool valid() => ownsTicket(ticket) && request == _request;
-    setState(() => _loading = true);
+    if (!boundaryOnly) setState(() => _loading = true);
     // Each successful section survives a failure in the other section.
     await Future.wait([
       () async {
@@ -583,7 +746,6 @@ class _S51State extends State<S51Bookings>
             _anchor = _elapsed;
             _failure = null;
           });
-          _scheduleBoundary();
         } on ConsultationFailure catch (e) {
           if (valid()) setState(() => _failure = e);
         } catch (_) {
@@ -592,30 +754,33 @@ class _S51State extends State<S51Bookings>
           }
         }
       }(),
-      () async {
-        try {
-          final sessions = await (widget.workspace ?? consultationWorkspaceApi)
-              .mine('COMPLETED');
-          if (!valid()) return;
-          if (sessions.any(
-            (s) =>
-                s.status != 'COMPLETED' ||
-                (currentAccountId != null && s.patientId != currentAccountId),
-          )) {
-            throw const FormatException('Unexpected history');
+      if (!boundaryOnly)
+        () async {
+          try {
+            final sessions =
+                await (widget.workspace ?? consultationWorkspaceApi).mine(
+                  'COMPLETED',
+                );
+            if (!valid()) return;
+            if (sessions.any(
+              (s) =>
+                  s.status != 'COMPLETED' ||
+                  (currentAccountId != null && s.patientId != currentAccountId),
+            )) {
+              throw const FormatException('Unexpected history');
+            }
+            setState(() {
+              _completed = sessions;
+              _historyError = null;
+            });
+          } catch (_) {
+            if (valid()) {
+              setState(
+                () => _historyError = 'Chưa tải được các phiên đã kết thúc.',
+              );
+            }
           }
-          setState(() {
-            _completed = sessions;
-            _historyError = null;
-          });
-        } catch (_) {
-          if (valid()) {
-            setState(
-              () => _historyError = 'Chưa tải được các phiên đã kết thúc.',
-            );
-          }
-        }
-      }(),
+        }(),
     ]);
     if (valid()) {
       setState(() => _loading = false);
@@ -635,11 +800,22 @@ class _S51State extends State<S51Bookings>
           b.endsAt,
         ],
     ].where((t) => t.isAfter(now)).toList()..sort();
+    // A stale permission or failed boundary read must recover without a pull.
+    if (_list!.items.any(
+      (b) =>
+          b.status == BookingStatus.confirmed &&
+          !b.canJoin &&
+          !now.isBefore(b.startsAt.subtract(const Duration(minutes: 5))) &&
+          now.isBefore(b.endsAt),
+    )) {
+      boundaries.add(now.add(const Duration(seconds: 2)));
+      boundaries.sort();
+    }
     if (boundaries.isNotEmpty) {
       _boundary = Timer(boundaries.first.difference(now), () {
         if (mounted && _visible && _foreground) {
           setState(() {});
-          _load();
+          _load(boundaryOnly: true);
         }
       });
     }

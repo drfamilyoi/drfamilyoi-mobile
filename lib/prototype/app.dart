@@ -1,5 +1,13 @@
 // DrFamilyOi prototype — route registry + app entry.
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../features/auth/auth_service.dart' as auth;
+import 'customer_tab_activity.dart';
+import '../widgets/page_refresh_gesture.dart';
+import '../features/ai/ai_chat_controller.dart' show aiChat;
+import '../screens/personal_profile/personal_profile_controller.dart'
+    show personalProfileController;
 import 'package:google_fonts/google_fonts.dart';
 import 'design.dart';
 import '../features/auth/auth_screens.dart';
@@ -105,19 +113,96 @@ final Map<String, WidgetBuilder> kRoutes = {
 // Persistent tab shell: content swipes/slides, the bottom bar stays put.
 class TabShell extends StatefulWidget {
   final int initial;
-  const TabShell(this.initial, {super.key});
+  final List<Widget>? pages;
+  final Stream<String?>? accounts;
+  const TabShell(this.initial, {super.key, this.pages, this.accounts})
+    : assert(pages == null || pages.length == 6);
   @override
   State<TabShell> createState() => _TabShellState();
 }
 
-class _TabShellState extends State<TabShell> {
+class _TabShellState extends State<TabShell>
+    with WidgetsBindingObserver, RouteAware {
+  final _slots = List.generate(6, (_) => PageRefreshSlot());
+  StreamSubscription<String?>? _auth;
+  String? _account;
+  int _generation = 0;
+  bool _foreground = true, _revealed = true;
+  ModalRoute<dynamic>? _route;
   late final PageController _pages = PageController(
     initialPage: widget.initial,
   );
   late int _active = widget.initial;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _foreground =
+        WidgetsBinding.instance.lifecycleState == null ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    _account = auth.currentUser?.id;
+    final accounts =
+        widget.accounts ??
+        (auth.supabaseReady
+            ? Supabase.instance.client.auth.onAuthStateChange.map(
+                (event) => event.session?.user.id,
+              )
+            : null);
+    if (accounts != null) {
+      _auth = accounts.listen(
+        (account) {
+          if (!mounted || account == _account) return;
+          aiChat.clear();
+          personalProfileController.clear();
+          setState(() {
+            _account = account;
+            _generation++;
+          });
+        },
+        onError: (Object error, StackTrace stack) {
+          // A failed token refresh is not an account change.
+        },
+      );
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route != null && route != _route) {
+      consultationRouteObserver.unsubscribe(this);
+      _route = route;
+      _revealed = route.isCurrent;
+      consultationRouteObserver.subscribe(this, route);
+    }
+  }
+
+  void _reveal(bool value) {
+    if (mounted) setState(() => _revealed = value);
+  }
+
+  @override
+  void didPush() => _reveal(true);
+  @override
+  void didPopNext() => _reveal(true);
+  @override
+  void didPushNext() => _reveal(false);
+  @override
+  void didPop() => _reveal(false);
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (mounted) {
+      setState(() => _foreground = state == AppLifecycleState.resumed);
+    }
+  }
+
+  @override
   void dispose() {
+    _auth?.cancel();
+    consultationRouteObserver.unsubscribe(this);
+    WidgetsBinding.instance.removeObserver(this);
     _pages.dispose();
     super.dispose();
   }
@@ -131,25 +216,60 @@ class _TabShellState extends State<TabShell> {
           Expanded(
             child: PageView(
               controller: _pages,
-              onPageChanged: (i) => setState(() => _active = i),
-              // ponytail: PageView drops a tab's scroll offset once it's 2 pages away.
-              // Wrap children in AutomaticKeepAliveClientMixin if that starts to bite.
+              onPageChanged: (i) {
+                FocusScope.of(context).unfocus();
+                setState(() => _active = i);
+              },
               children: [
-                const S14(),
-                const S18(),
-                S31ConsultationDirectory(visible: _active == 2),
-                const S28(),
-                const S11(),
-                const PersonalProfileView(),
+                for (final (index, page)
+                    in (widget.pages ??
+                            <Widget>[
+                              const S14(),
+                              const S18(),
+                              S31ConsultationDirectory(
+                                visible:
+                                    _active == 2 && _revealed && _foreground,
+                              ),
+                              const S28(),
+                              const S11(),
+                              const PersonalProfileView(),
+                            ])
+                        .indexed)
+                  _KeptCustomerTab(
+                    key: ValueKey((_account, _generation, index)),
+                    child: CustomerTabActivity(
+                      active: index == _active && _revealed && _foreground,
+                      child: PageRefreshTarget(
+                        slot: _slots[index],
+                        child: TickerMode(
+                          enabled: index == _active && _revealed && _foreground,
+                          child: page,
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
-          BottomTabBar(
-            active: _active,
-            onTap: (i) => _pages.animateToPage(
-              i,
-              duration: const Duration(milliseconds: 260),
-              curve: Curves.easeOutCubic,
+          GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onVerticalDragStart: (details) =>
+                _slots[_active].current?.start(details),
+            onVerticalDragUpdate: (details) =>
+                _slots[_active].current?.update(details),
+            onVerticalDragEnd: (details) =>
+                _slots[_active].current?.end(details),
+            onVerticalDragCancel: () => _slots[_active].current?.cancel(),
+            child: BottomTabBar(
+              active: _active,
+              onTap: (i) {
+                FocusScope.of(context).unfocus();
+                _pages.animateToPage(
+                  i,
+                  duration: const Duration(milliseconds: 260),
+                  curve: Curves.easeOutCubic,
+                );
+              },
             ),
           ),
         ],
@@ -158,8 +278,27 @@ class _TabShellState extends State<TabShell> {
   }
 }
 
+class _KeptCustomerTab extends StatefulWidget {
+  final Widget child;
+  const _KeptCustomerTab({super.key, required this.child});
+  @override
+  State<_KeptCustomerTab> createState() => _KeptCustomerTabState();
+}
+
+class _KeptCustomerTabState extends State<_KeptCustomerTab>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
+}
+
 class DrFamilyOiApp extends StatefulWidget {
-  const DrFamilyOiApp({super.key});
+  final bool introductionCompleted;
+  const DrFamilyOiApp({super.key, this.introductionCompleted = false});
 
   @override
   State<DrFamilyOiApp> createState() => _DrFamilyOiAppState();
@@ -256,7 +395,7 @@ class _DrFamilyOiAppState extends State<DrFamilyOiApp>
         ),
         useMaterial3: true,
       ),
-      initialRoute: 's01',
+      initialRoute: widget.introductionCompleted && !auth.isSignedIn ? 's02' : 's01',
       onGenerateRoute: (settings) {
         if (settings.name != null && settings.name!.startsWith('/join/')) {
           final token = settings.name!.split('/').last;

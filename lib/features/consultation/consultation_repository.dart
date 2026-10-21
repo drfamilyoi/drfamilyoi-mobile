@@ -1,6 +1,14 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'consultation_models.dart';
+import 'consultation_attention.dart';
+import 'consultation_profile_models.dart';
+
+abstract interface class ConsultationProfileRepository {
+  String? get accountId;
+  Future<PublicPharmacistProfile> profile(String id, {int offset = 0});
+}
 
 class ConsultationIdentity {
   final String userId, accessToken;
@@ -36,6 +44,14 @@ abstract interface class ConsultationChatRepository {
   );
 }
 
+abstract interface class ConsultationMessageReadCancellation {
+  void cancelMessageReads(String sessionId, {required String accountId});
+}
+
+abstract interface class ConsultationRoomAcknowledgements {
+  Future<void> entered(String sessionId, String sequence);
+}
+
 abstract interface class ConsultationQueueRepository {
   String? get accountId;
   Future<ConsultationPendingPage> pending({ConsultationPendingCursor? after});
@@ -47,18 +63,52 @@ abstract interface class ConsultationQueueRepository {
 class HttpConsultationRepository
     implements
         ConsultationRepository,
+        ConsultationProfileRepository,
         ConsultationChatRepository,
+        ConsultationMessageReadCancellation,
+        ConsultationRoomAcknowledgements,
         ConsultationQueueRepository {
   final http.Client client;
   final Uri baseUrl;
   final ConsultationIdentity? Function() identity;
+  final Duration readTimeout;
+  final void Function()? onAttentionChanged;
+  final _messageReads = <(String?, String), Set<Completer<void>>>{};
   HttpConsultationRepository({
     required this.client,
     required this.baseUrl,
     required this.identity,
+    this.readTimeout = const Duration(seconds: 12),
+    this.onAttentionChanged,
   });
   @override
   String? get accountId => identity()?.userId;
+
+  @override
+  Future<PublicPharmacistProfile> profile(String id, {int offset = 0}) async =>
+      PublicPharmacistProfile.fromJson(
+        await _request(
+          'GET',
+          '/pharmacists/${_id(id)}',
+          query: {'offset': '$offset'},
+        ),
+      );
+
+  Future<ConsultationAttentionSnapshot> attention() async =>
+      ConsultationAttentionSnapshot.fromJson(
+        await _request('GET', '/attention'),
+      );
+
+  @override
+  Future<void> entered(String sessionId, String sequence) async {
+    await _request(
+      'POST',
+      '/${_id(sessionId)}/entered',
+      body: {'sequence': consultationSequence(sequence)},
+      timeout: const Duration(seconds: 12),
+    );
+    onAttentionChanged?.call();
+  }
 
   @override
   Future<ConsultationPendingPage> pending({
@@ -85,13 +135,35 @@ class HttpConsultationRepository
   Future<ConsultationMessagePage> messages(
     String sessionId, {
     String after = '0',
-  }) async => ConsultationMessagePage.fromJson(
-    await _request(
-      'GET',
-      '/${_id(sessionId)}/messages',
-      query: {'after': consultationSequence(after), 'limit': '50'},
-    ),
-  );
+  }) async {
+    final key = (accountId, sessionId);
+    final abort = Completer<void>();
+    final reads = _messageReads.putIfAbsent(key, () => {});
+    reads.add(abort);
+    try {
+      return ConsultationMessagePage.fromJson(
+        await _request(
+          'GET',
+          '/${_id(sessionId)}/messages',
+          query: {'after': consultationSequence(after), 'limit': '50'},
+          abortTrigger: abort.future,
+        ),
+      );
+    } finally {
+      reads.remove(abort);
+      if (reads.isEmpty && identical(_messageReads[key], reads)) {
+        _messageReads.remove(key);
+      }
+    }
+  }
+
+  @override
+  void cancelMessageReads(String sessionId, {required String accountId}) {
+    final reads = _messageReads.remove((accountId, sessionId));
+    for (final abort in reads ?? <Completer<void>>{}) {
+      if (!abort.isCompleted) abort.complete();
+    }
+  }
 
   @override
   Future<ConsultationSendResult> sendMessage(
@@ -109,6 +181,7 @@ class HttpConsultationRepository
         'POST',
         '/${_id(sessionId)}/messages',
         body: {'id': _id(id), 'content': content, 'messageType': 'TEXT'},
+        timeout: const Duration(seconds: 15),
       ),
     );
   }
@@ -118,6 +191,8 @@ class HttpConsultationRepository
     String path, {
     Map<String, String>? query,
     Map<String, dynamic>? body,
+    Duration? timeout,
+    Future<void>? abortTrigger,
   }) async {
     final actor = identity(); // Read the live token for every operation.
     if (actor == null) throw const ConsultationFailure(401, 0);
@@ -129,15 +204,29 @@ class HttpConsultationRepository
         'Authorization': 'Bearer ${actor.accessToken}',
         'Content-Type': 'application/json',
       };
-      final response =
-          await (method == 'GET'
-                  ? client.get(uri, headers: headers)
-                  : client.post(
-                      uri,
-                      headers: headers,
-                      body: body == null ? null : jsonEncode(body),
-                    ))
-              .timeout(const Duration(seconds: 40));
+      final abort = Completer<void>();
+      void cancel() {
+        if (!abort.isCompleted) abort.complete();
+      }
+
+      abortTrigger?.then((_) => cancel());
+      final request = http.AbortableRequest(
+        method,
+        uri,
+        abortTrigger: abort.future,
+      )..headers.addAll(headers);
+      if (body != null) request.body = jsonEncode(body);
+      final response = await client
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(
+            timeout ??
+                (method == 'GET' ? readTimeout : const Duration(seconds: 40)),
+            onTimeout: () {
+              cancel();
+              throw TimeoutException('Consultation request timed out');
+            },
+          );
       if (accountId != actor.userId) throw const ConsultationFailure(401, 0);
       if (response.statusCode == 401) throw const ConsultationFailure(401, 0);
       final j =

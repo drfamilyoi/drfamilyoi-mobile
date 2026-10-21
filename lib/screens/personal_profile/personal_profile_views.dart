@@ -9,6 +9,7 @@ import '../../features/profile/profile_service.dart'
 import '../../mode_switch.dart';
 import '../../pharmacist/data/session.dart';
 import '../../prototype/design.dart';
+import '../../prototype/customer_tab_activity.dart';
 import '../../prototype/screens/pharmacist_entry.dart';
 import 'avatar_image_flow.dart';
 import 'personal_profile_controller.dart';
@@ -23,7 +24,14 @@ class PersonalProfileView extends StatefulWidget {
   State<PersonalProfileView> createState() => _PersonalProfileViewState();
 }
 
-class _PersonalProfileViewState extends State<PersonalProfileView> {
+class _PersonalProfileViewState extends State<PersonalProfileView>
+    with CustomerTabRefresh<PersonalProfileView> {
+  @override
+  Future<void> refreshTab() async {
+    if (_live && !_controller.saving && !_controller.uploading) {
+      await _controller.load(quiet: true);
+    }
+  }
   late final PersonalProfileController _controller =
       widget.controller ?? personalProfileController;
 
@@ -35,9 +43,8 @@ class _PersonalProfileViewState extends State<PersonalProfileView> {
     final needsCurrentUser =
         widget.controller == null &&
         _controller.snapshot?.user.id != currentUser?.id;
-    if (_live &&
-        !_controller.loading &&
-        (_controller.snapshot == null || needsCurrentUser)) {
+    if (_live && (needsCurrentUser ||
+        (!_controller.loading && _controller.snapshot == null))) {
       _controller.load();
     }
   }
@@ -45,6 +52,7 @@ class _PersonalProfileViewState extends State<PersonalProfileView> {
   @override
   Widget build(BuildContext context) => Screen(
     tab: 's07',
+    onRefresh: refreshPage,
     masthead: const Masthead(kicker: 'HỒ SƠ', title: 'Hồ sơ của tôi'),
     body: AnimatedBuilder(
       animation: _controller,

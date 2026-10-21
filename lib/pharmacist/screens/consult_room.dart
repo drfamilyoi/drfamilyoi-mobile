@@ -1,5 +1,6 @@
 // Group E — Consultation room (UC-PHAR-06/07 · UC 54, 55, 56, 58, 67).
 import 'dart:async';
+import '../tab_shell.dart';
 import 'package:flutter/material.dart';
 export 'drug_lookup.dart' show P23InCallDrugLookup;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -7,6 +8,7 @@ import '../../features/consultation/call/call_engine.dart';
 import '../../features/consultation/call/call_models.dart';
 import '../../features/consultation/call/call_screens.dart';
 import '../../features/consultation/consultation_actions.dart';
+import '../../features/consultation/consultation_attention.dart';
 import '../../features/consultation/consultation_api.dart';
 import '../../features/consultation/consultation_chat_controller.dart';
 import '../../features/consultation/consultation_typing.dart';
@@ -174,7 +176,7 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
   Future<void> _send() async {
     final chat = _chat;
     // Đang có lượt tải chạy thì controller xếp tin vào hàng, gửi ngay khi lượt đó xong.
-    if (chat == null || !chat.canSend) return;
+    if (chat == null || !chat.canSend || _input.text.trim().isEmpty) return;
     chat.setDraft(_input.text);
     await chat.send();
   }
@@ -186,6 +188,7 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
     if (ended == null || ended.status != 'COMPLETED') return;
     // Máy chủ đã xác nhận: khoá ô nhắn ngay, rồi vẫn tải lại (lượt tải lỗi cũng không mở lại).
     _chat?.markCompleted(endedAt: ended.endedAt);
+    unawaited(consultationAttention.refresh());
     unawaited(_chat?.refresh());
   }
 
@@ -211,7 +214,8 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
         ),
       );
 
-  Widget _tab(String label, String to, {bool sides = false}) => Expanded(
+  Widget _tab(String label, String to, {bool sides = false, int flex = 1}) => Expanded(
+        flex: flex,
         child: GestureDetector(
           onTap: () => go(context, to, _id),
           behavior: HitTestBehavior.opaque,
@@ -356,6 +360,23 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
                       _callButton(PhosphorIconsDuotone.phone, active, video: false, name: s?.patientName),
                       const SizedBox(width: 6),
                       _callButton(PhosphorIconsDuotone.videoCamera, active, video: true, name: s?.patientName),
+                      if (active) ...[
+                        const SizedBox(width: 6),
+                        IconButton(
+                          key: const ValueKey('p19-end-consultation'),
+                          tooltip: 'Kết thúc ca',
+                          onPressed: _end,
+                          constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                          padding: EdgeInsets.zero,
+                          style: IconButton.styleFrom(
+                            fixedSize: const Size.square(34),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            backgroundColor: T.primary,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(2)),
+                          ),
+                          icon: const ConsultationExitIcon(color: T.onInk),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -363,8 +384,9 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
                   decoration: const BoxDecoration(border: Border(top: BorderSide(color: T.onInk22))),
                   child: Row(children: [
                     _tab('EMR', 'p20'),
-                    _tab('Thuốc đang dùng', 'p21', sides: true),
-                    _tab('Ghi chú', 'p24'),
+                    _tab('Thuốc đang dùng', 'p21', sides: true, flex: 2),
+                    _tab('Tra dược thư', 'p23', flex: 2),
+                    _tab('Ghi chú', 'p24', sides: true),
                   ]),
                 ),
                 Container(height: 3, color: T.primary),
@@ -380,13 +402,6 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
               child: Text(chat!.error!.message, style: serif(12, color: T.redDeepest)),
             ),
           Expanded(child: body),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-            child: Wrap(spacing: 7, runSpacing: 7, children: [
-              GestureDetector(onTap: () => go(context, 'p23'), child: const Chip2('Tra dược thư', size: 11.5)),
-              if (active) GestureDetector(onTap: _end, child: const Chip2('Kết thúc ca', size: 11.5)),
-            ]),
-          ),
           if (chat?.validation != null)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -421,17 +436,30 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
                         ),
                       ),
                       const SizedBox(width: 10),
-                      GestureDetector(
-                        key: const ValueKey('consultation-message-send'),
-                        onTap: _send,
-                        child: Container(
-                          width: 38,
-                          height: 38,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                              color: chat.canSend ? T.primary : T.n600, borderRadius: BorderRadius.circular(2)),
-                          child: const PhosphorIcon(PhosphorIconsDuotone.paperPlaneRight, size: 17, color: T.ground),
-                        ),
+                      ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _input,
+                        builder: (context, value, _) {
+                          final canSend = chat.canSend && value.text.trim().isNotEmpty;
+                          return Semantics(
+                            label: 'Gửi tin nhắn',
+                            button: true,
+                            enabled: canSend,
+                            child: GestureDetector(
+                              key: const ValueKey('consultation-message-send'),
+                              onTap: canSend ? _send : null,
+                              child: Container(
+                                width: 38,
+                                height: 38,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                    color: canSend ? T.primary : T.n300,
+                                    borderRadius: BorderRadius.circular(2)),
+                                child: PhosphorIcon(PhosphorIconsDuotone.paperPlaneRight,
+                                    size: 17, color: canSend ? T.ground : T.n600),
+                              ),
+                            ),
+                          );
+                        },
                       ),
                     ])
                   : Padding(
@@ -1015,14 +1043,30 @@ class ActiveConsultations extends StatefulWidget {
   final String? emptyText;
   const ActiveConsultations({super.key, this.emptyText});
   @override
-  State<ActiveConsultations> createState() => _ActiveConsultationsState();
+  State<ActiveConsultations> createState() => ActiveConsultationsState();
 }
 
-class _ActiveConsultationsState extends State<ActiveConsultations> {
+class ActiveConsultationsState extends State<ActiveConsultations> {
+  Future<void> refresh() => _load();
   final _api = ConsultationApi();
   List<ConsultSession> _sessions = const [];
   String? _error;
   Timer? _timer;
+  bool _tabActive = true, _reading = false;
+  Completer<void>? _readDone;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final active = PharmacistTabActivity.of(context) ?? true;
+    if (_tabActive == active) return;
+    _tabActive = active;
+    _timer?.cancel();
+    if (active && Backend.ready) {
+      _load();
+      _timer = Timer.periodic(const Duration(seconds: 15), (_) => _load());
+    }
+  }
 
   @override
   void initState() {
@@ -1040,6 +1084,10 @@ class _ActiveConsultationsState extends State<ActiveConsultations> {
   }
 
   Future<void> _load() async {
+    if (_reading) return _readDone?.future;
+    if (!_tabActive || !Backend.ready) return;
+    _reading = true;
+    final done = _readDone = Completer<void>();
     try {
       final s = await _api.mine('ACTIVE');
       if (mounted) {
@@ -1049,7 +1097,11 @@ class _ActiveConsultationsState extends State<ActiveConsultations> {
         });
       }
     } on ConsultationException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted && _sessions.isEmpty) setState(() => _error = e.message);
+    } finally {
+      _reading = false;
+      _readDone = null;
+      done.complete();
     }
   }
 
@@ -1102,7 +1154,11 @@ class _ActiveConsultationsState extends State<ActiveConsultations> {
                       Text(s.topic, style: serif(12, color: T.n700)),
                     ]),
                   ),
-                  const PhosphorIcon(PhosphorIconsDuotone.chatCircleText, size: 18, color: T.primary),
+                  ConsultationUnreadIcon(
+                    controller: consultationAttention,
+                    sessionId: s.id,
+                    child: const PhosphorIcon(PhosphorIconsDuotone.chatCircleText, size: 18, color: T.primary),
+                  ),
                 ]),
               ),
             ),

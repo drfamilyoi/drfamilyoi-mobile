@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
 import '../../mode_switch.dart' show goHome;
+import '../../features/auth/onboarding_preferences.dart';
 
 // 06 · Cấp quyền (Permissions).
 class S06 extends StatelessWidget {
@@ -47,6 +48,33 @@ class S48 extends StatefulWidget {
 class _S48State extends State<S48> {
   final _pages = PageController();
   int i = 0;
+  bool _finishing = false;
+  bool _showSlides = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkIntroduction();
+  }
+
+  Future<void> _checkIntroduction() async {
+    final completed = await OnboardingPreferences.completed();
+    if (!mounted) return;
+    if (completed) {
+      goRoot(context, 's02');
+    } else {
+      setState(() => _showSlides = true);
+    }
+  }
+
+
+  Future<void> _finish() async {
+    if (_finishing) return;
+    _finishing = true;
+    await OnboardingPreferences.complete();
+    if (mounted) goRoot(context, 's02');
+  }
+
 
   static const _slides = [
     (PhosphorIconsDuotone.alarm, '01', 'Không bao giờ quên một liều',
@@ -65,6 +93,7 @@ class _S48State extends State<S48> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_showSlides) return const Scaffold(backgroundColor: T.ground);
     return Scaffold(
       backgroundColor: T.ground,
       body: SafeArea(
@@ -78,7 +107,7 @@ class _S48State extends State<S48> {
               child: Row(children: [
                 Expanded(child: microLabel('GIỚI THIỆU · UC-01', color: T.green)),
                 GestureDetector(
-                  onTap: () => go(context, 's02'),
+                  onTap: _finish,
                   child: Text('Bỏ qua', style: serif(13, color: T.n700, decoration: TextDecoration.underline)),
                 ),
               ]),
@@ -114,10 +143,10 @@ class _S48State extends State<S48> {
                 const SizedBox(height: 18),
                 PrimaryButton(i == _slides.length - 1 ? 'Bắt đầu' : 'Tiếp',
                     onTap: () => i == _slides.length - 1
-                        ? go(context, 's02')
+                        ? _finish()
                         : _pages.nextPage(
                             duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic)),
-                GhostButton('Đã có tài khoản? Đăng nhập', onTap: () => go(context, 's02')),
+                GhostButton('Đã có tài khoản? Đăng nhập', onTap: _finish),
               ]),
             ),
 

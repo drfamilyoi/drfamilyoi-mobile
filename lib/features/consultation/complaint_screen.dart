@@ -269,7 +269,7 @@ class _S42State extends State<S42> {
   Widget build(BuildContext context) {
     final s = _session;
     return Screen(
-      masthead: Masthead(kicker: 'KHIẾU NẠI · UC-50', title: 'Gửi khiếu nại', back: true, onBack: () => back(context)),
+      masthead: Masthead(kicker: 'KHIẾU NẠI', title: 'Gửi khiếu nại', back: true, onBack: () => back(context)),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

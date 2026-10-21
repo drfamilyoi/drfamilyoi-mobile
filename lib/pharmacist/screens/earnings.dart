@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../data/earnings_repo.dart';
 import '../design.dart';
+import '../tab_shell.dart';
+import 'dart:convert';
 
 String _num(int amount) => vnd(amount).replaceAll(' đ', '');
 String _two(int n) => n.toString().padLeft(2, '0');
@@ -26,17 +28,47 @@ Widget _failed(VoidCallback retry) => Column(children: [
     ]);
 
 /// 29 · Thu nhập & thanh toán — earnings and payout status (UC 77/78). Tab **Thu nhập**.
+typedef EarningsSnapshot = (MonthEarnings, List<Payout>, Map<DateTime, int>);
+
 class P29Earnings extends StatefulWidget {
-  const P29Earnings({super.key});
+  final Future<EarningsSnapshot> Function()? load;
+  const P29Earnings({super.key, this.load});
   @override
   State<P29Earnings> createState() => _P29EarningsState();
 }
 
-class _P29EarningsState extends State<P29Earnings> {
+class _P29EarningsState extends State<P29Earnings>
+    with PharmacistTabRefresh<P29Earnings> {
+  (MonthEarnings, List<Payout>, Map<DateTime, int>)? _cached;
+  String? _cacheKey;
+  String _keyOf((MonthEarnings, List<Payout>, Map<DateTime, int>) data) => jsonEncode([
+    data.$1.month.toIso8601String(), data.$1.rateVnd,
+    [for (final c in data.$1.calls) [c.id, c.sessionId, c.type, c.connectedAt?.toIso8601String(), c.endedAt?.toIso8601String(), c.connectedSeconds, c.payable]],
+    [for (final p in data.$2) [p.id, p.period.toIso8601String(), p.payableCalls, p.rateVnd, p.amountVnd, p.dueDate.toIso8601String(), p.status, p.paidAt?.toIso8601String()]],
+    [for (final e in data.$3.entries) [e.key.toIso8601String(), e.value]],
+  ]);
+  @override
+  Future<void> refreshTab() async {
+    try {
+      final data = await _load();
+      if (!mounted) return;
+      final key = _keyOf(data);
+      if (key == _cacheKey) return;
+      setState(() {
+        _cached = data;
+        _cacheKey = key;
+        _data = Future.value(data);
+      });
+    } catch (_) {
+      // Keep the last successful screen during a failed background check.
+    }
+  }
   late Future<(MonthEarnings, List<Payout>, Map<DateTime, int>)> _data = _load();
 
-  Future<(MonthEarnings, List<Payout>, Map<DateTime, int>)> _load() async =>
-      (await EarningsRepo.month(), await EarningsRepo.payouts(), await EarningsRepo.monthlyCalls());
+  Future<EarningsSnapshot> _load() async {
+    if (widget.load != null) return widget.load!();
+    return (await EarningsRepo.month(), await EarningsRepo.payouts(), await EarningsRepo.monthlyCalls());
+  }
 
   Widget _headStat(String label, String value, {Color color = T.onInk}) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -51,19 +83,22 @@ class _P29EarningsState extends State<P29Earnings> {
   Widget build(BuildContext context) => FutureBuilder(
         future: _data,
         builder: (context, snap) {
-          final data = snap.data;
+          if (snap.hasData) {
+            _cached = snap.data;
+            _cacheKey = _keyOf(snap.data!);
+          }
+          final data = _cached;
           return PScreen(
             bottom: const PharmTabBar(active: 'p29'),
+            onRefresh: refreshPage,
             top: InkHeader(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(T.pageH, 9, T.pageH, 15),
                 child: data == null ? const SizedBox(height: 120) : _header(data.$1, data.$2),
               ),
             ),
-            body: snap.hasError
-                ? _failed(() => setState(() {
-                      _data = _load();
-                    }))
+            body: snap.hasError && data == null
+                ? _failed(() => setState(() => _data = _load()))
                 : data == null
                     ? _loading()
                     : _body(context, data.$1, data.$3),
