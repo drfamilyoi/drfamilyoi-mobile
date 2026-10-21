@@ -24,3 +24,7 @@ Use the rebuilt app and updated local backend for checks1–6. Keep both phones 
 **Automatic appointment-start notifications:** the last16:01 test failed because Supabase cron targeted the older Render backend and received401. Local backend changes alone do not update that cron target. After deploying the updated endpoint to the configured target (or explicitly arranging a local test target), create a future confirmed appointment, close/background both apps, check both notifications at scheduled start, and tap each to the correct appointment. Repeat a fully terminated launch separately. Minute scheduling/provider latency applies. This remains pending, not a delivery pass.
 
 Existing request/message delivery, core request/chat/end/rating/retry flows, colors, family Gold/Free routing, rebuilt skeletons and pharmacist unread bubbles already have recorded user passes. Live worker/crash races and production timing remain separate engineering checks; teammate-owned voice/video acceptance is outside this text-consultation scope.
+
+## 21 October join-window follow-up
+
+Customer automatic unlock and same-room two-account join verified live. The pharmacist P47 stale-boundary defect was fixed and retested on the running emulator: automatic button appearance and successful entry PASS. Real-device offline boundary/recovery remains pending; automated retry/resume/account/write-race checks pass. See [join-window verification](dfoi-296-join-window-verification.md).
