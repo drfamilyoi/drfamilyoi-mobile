@@ -937,10 +937,11 @@ class MedicationTasks {
       final start = DateTime.tryParse(r['start_date']?.toString() ?? '');
       final end = DateTime.tryParse(r['end_date']?.toString() ?? '');
       final longTerm = end != null && isLongTerm(end);
-      var durationDays = 30;
+      // Không suy ra được (dài hạn, ngày hỏng) thì để trống: S19 bắt nhập lại, không đoán 30.
+      int? durationDays;
       if (start != null && end != null && !longTerm) {
-        durationDays = end.difference(start).inDays;
-        if (durationDays <= 0) durationDays = 30;
+        final d = durationDaysOf(start, end);
+        if (d >= 1 && d <= maxDurationDays) durationDays = d;
       }
 
       final inst = r['instructions'] as String? ?? '';
@@ -976,10 +977,18 @@ class MedicationTasks {
   static final longTermEnd = DateTime(9999, 12, 31);
   static bool isLongTerm(DateTime end) => end.year >= 9999;
 
-  /// Ngày cuối liệu trình: [start] + [durationDays] (cách tính cũ, giữ để không lệch các
-  /// thuốc đã lưu), hoặc [longTermEnd].
+  /// S19 nhận 1–365 ngày, hoặc "Dài hạn".
+  static const maxDurationDays = 365;
+
+  /// Ngày uống cuối cùng, hoặc [longTermEnd]. end_date gồm cả ngày đó (059, job 008 lọc
+  /// `between`), nên 7 ngày từ 08/10 là tới hết 14/10. Trước DFOI-280 là bắt đầu + số ngày:
+  /// "7 ngày" reo 8 ngày, và thuốc lưu khi đó giờ mở ra thấy đúng số ngày thật (8).
   static DateTime endDateFor(DateTime start, int durationDays, {bool longTerm = false}) =>
-      longTerm ? longTermEnd : DateTime(start.year, start.month, start.day).add(Duration(days: durationDays));
+      longTerm ? longTermEnd : DateTime(start.year, start.month, start.day + durationDays - 1);
+
+  /// Ngược lại của [endDateFor]: số ngày uống, tính cả ngày bắt đầu và ngày cuối.
+  static int durationDaysOf(DateTime start, DateTime end) =>
+      DateTime.utc(end.year, end.month, end.day).difference(DateTime.utc(start.year, start.month, start.day)).inDays + 1;
 
   /// Nhật ký liều của chính người dùng ([days] ngày gần nhất, null = tất cả).
   /// Lọc theo patient_id: RLS cho đọc cả liều của người trong nhóm gia đình, trước đây

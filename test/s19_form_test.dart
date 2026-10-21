@@ -1,3 +1,4 @@
+import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_rx.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,12 +31,79 @@ void main() {
     });
   });
 
-  testWidgets('số ngày ngoài danh sách (10 ngày từ trợ lý AI) hiện đúng 10', (tester) async {
-    await tester.pumpWidget(_s19({'name': 'Augmentin', 'duration_days': 10, 'alarm_times': ['08:00', '20:00']}));
-    await tester.pump();
-    expect(find.text('10 ngày'), findsOneWidget);
-    expect(find.text('30 ngày'), findsNothing);
-    expect(tester.takeException(), isNull);
+  group('số ngày uống (DFOI-280)', () {
+    String dmy(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+    // Ô số ngày là ô duy nhất có hậu tố "ngày"; ô "Hiện có" gợi ý cùng con số (liều × lần × ngày).
+    Finder durationField() => find.widgetWithText(TextFormField, 'ngày');
+    Finder durationShows(String s) => find.descendant(of: durationField(), matching: find.text(s));
+
+    testWidgets('trợ lý AI / OCR gửi 10 ngày: ô điền sẵn 10, ngày cuối tính cả hôm nay', (tester) async {
+      await tester.pumpWidget(_s19({'name': 'Augmentin', 'duration_days': 10, 'alarm_times': ['08:00', '20:00']}));
+      await tester.pump();
+      expect(durationShows('10'), findsOneWidget);
+      final end = DateUtils.dateOnly(DateTime.now()).add(const Duration(days: 9));
+      expect(find.text('Uống tới hết ngày ${dmy(end)}.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('thêm mới không có số ngày: ô trống, không mặc định 30', (tester) async {
+      await tester.pumpWidget(_s19({'name': 'Augmentin', 'alarm_times': ['08:00']}));
+      await tester.pump();
+      expect(durationField(), findsOneWidget);
+      expect(durationShows('30'), findsNothing);
+      expect(find.textContaining('Nhập số ngày theo đơn'), findsOneWidget);
+    });
+
+    testWidgets('gõ số tự do; ngoài 1–365 thì báo đỏ', (tester) async {
+      await tester.pumpWidget(_s19({'name': 'Augmentin', 'alarm_times': ['08:00']}));
+      await tester.pump();
+      await tester.enterText(durationField(), '12');
+      await tester.pump();
+      final end = DateUtils.dateOnly(DateTime.now()).add(const Duration(days: 11));
+      expect(find.text('Uống tới hết ngày ${dmy(end)}.'), findsOneWidget);
+
+      await tester.enterText(durationField(), '400');
+      await tester.pump();
+      expect(find.text('Số ngày uống từ 1 đến 365.'), findsOneWidget);
+      await tester.enterText(durationField(), '0');
+      await tester.pump();
+      expect(find.text('Số ngày uống từ 1 đến 365.'), findsOneWidget);
+      // Chỉ nhận chữ số, tối đa 3.
+      await tester.enterText(durationField(), '7,5x');
+      await tester.pump();
+      expect(durationShows('75'), findsOneWidget);
+    });
+
+    testWidgets('Dài hạn: ô thành "Không giới hạn"; bỏ chọn thì số cũ còn nguyên', (tester) async {
+      await tester.pumpWidget(_s19({'name': 'Amlodipine', 'duration_days': 14, 'alarm_times': ['08:00']}));
+      await tester.pump();
+      await tester.tap(find.text('Dài hạn'));
+      await tester.pump();
+      expect(find.text('Không giới hạn'), findsOneWidget);
+      expect(find.textContaining('Không có ngày kết thúc'), findsOneWidget);
+      expect(durationShows('14'), findsNothing);
+
+      await tester.tap(find.text('Dài hạn'));
+      await tester.pump();
+      expect(find.text('Không giới hạn'), findsNothing);
+      expect(durationShows('14'), findsOneWidget);
+    });
+
+    testWidgets('lưu khi chưa có số ngày (không Dài hạn) thì báo, không lưu', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        scaffoldMessengerKey: scaffoldMessengerKey,
+        onGenerateRoute: (_) => MaterialPageRoute<void>(
+          settings: const RouteSettings(name: 's19', arguments: {'name': 'Augmentin', 'alarm_times': ['08:00']}),
+          builder: (_) => const S19(),
+        ),
+      ));
+      await tester.pump();
+      await tester.scrollUntilVisible(find.text('Lưu lịch nhắc'), 200, scrollable: find.byType(Scrollable).first);
+      await tester.tap(find.text('Lưu lịch nhắc'));
+      await tester.pump();
+      expect(find.text('Nhập số ngày uống từ 1 đến 365, hoặc chọn Dài hạn'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
   });
 
   testWidgets('sửa thuốc: nút là "Ngừng thuốc này", câu dưới nói nhật ký được giữ', (tester) async {
