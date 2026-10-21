@@ -7,6 +7,7 @@ import 'package:drfamilyoi_mobile_pharmacist/features/consultation/call/call_con
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/call/call_engine.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/call/call_models.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/call/call_screens.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/call/call_tones.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/mode_switch.dart' show pharmacistNavigator;
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/consult_room.dart';
@@ -431,6 +432,85 @@ void main() {
 
     testWidgets('không có cuộc gọi: vẫn mở p20 kèm id phiên', (tester) async {
       expect(await pumpP22(tester, 's9'), 's9');
+    });
+  });
+
+  group('âm báo (DFOI-303)', () {
+    final tones = <String>[];
+    setUp(() {
+      tones.clear();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(CallTones.channel, (call) async {
+        tones.add(call.method);
+        return null;
+      });
+    });
+    tearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(CallTones.channel, null));
+
+    testWidgets('người gọi nghe tút chờ tới khi bên kia vào, rồi tắt', (tester) async {
+      final backend = _Backend(), engine = _Engine();
+      await _open(tester, CallScreen(launch: CallLaunch(_info('c1'), 'DS Mai'), backend: backend, engine: engine));
+      expect(tones, ['ringback']);
+      engine.events!.remoteJoined();
+      await tester.pump();
+      expect(tones, ['ringback', 'stop']);
+      await tester.tap(find.byKey(const ValueKey('call-hang-up')));
+      await tester.pumpAndSettle();
+      expect(tones.last, 'stop');
+    });
+
+    testWidgets('hết 45 giây không ai nghe: tắt tút chờ', (tester) async {
+      await _open(tester, CallScreen(launch: CallLaunch(_info('c1'), 'DS Mai'), backend: _Backend(), engine: _Engine()));
+      await tester.pump(const Duration(seconds: 45));
+      await tester.pumpAndSettle();
+      expect(tones, ['ringback', 'stop']);
+    });
+
+    testWidgets('bên nghe máy không có tút chờ', (tester) async {
+      await _open(tester,
+          CallScreen(launch: CallLaunch(_info('c1'), 'DS Mai', outgoing: false), backend: _Backend(), engine: _Engine()));
+      expect(tones, isNot(contains('ringback')));
+    });
+
+    testWidgets('cuộc gọi đến đổ chuông; từ chối là tắt', (tester) async {
+      await _open(tester, IncomingCallScreen(
+          call: const IncomingCall('c9', 's1', 'VOICE', 'DS Mai'), openCall: (_, _) {}, backend: _Backend()));
+      expect(tones, ['ringtone']);
+      await tester.tap(find.byKey(const ValueKey('call-decline')));
+      await tester.pumpAndSettle();
+      expect(tones, ['ringtone', 'stop']);
+    });
+
+    testWidgets('màn cuộc gọi đến bị gỡ khi chưa quyết định: tắt chuông', (tester) async {
+      await _open(tester, IncomingCallScreen(
+          call: const IncomingCall('c9', 's1', 'VOICE', 'DS Mai'), openCall: (_, _) {}, backend: _Backend()));
+      expect(tones, ['ringtone']);
+      await tester.pumpWidget(const SizedBox());
+      expect(tones, ['ringtone', 'stop']);
+    });
+
+    testWidgets('nghe máy là tắt chuông ngay, trước khi mở cuộc gọi', (tester) async {
+      late List<String> atOpen;
+      await _open(tester, IncomingCallScreen(
+          call: const IncomingCall('c9', 's1', 'VOICE', 'DS Mai'),
+          openCall: (context, _) {
+            atOpen = [...tones];
+            Navigator.of(context).pop();
+          },
+          backend: _Backend(),
+          permissions: (_) async => true));
+      await tester.tap(find.byKey(const ValueKey('call-accept')));
+      await tester.pumpAndSettle();
+      expect(atOpen, ['ringtone', 'stop']);
+    });
+
+    testWidgets('bên gọi bỏ máy (CALL_ENDED) khi đang đổ chuông: tắt', (tester) async {
+      await _open(tester, IncomingCallScreen(
+          call: const IncomingCall('c9', 's1', 'VOICE', 'DS Mai'), openCall: (_, _) {}, backend: _Backend()));
+      CallRegistry.close('c9');
+      await tester.pumpAndSettle();
+      expect(tones, ['ringtone', 'stop']);
     });
   });
 }

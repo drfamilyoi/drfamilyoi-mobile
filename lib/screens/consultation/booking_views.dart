@@ -969,7 +969,9 @@ class _S51State extends State<S51Bookings>
       label: session != null
           ? 'Đã kết thúc'
           : bookingStatusLabel(booking!.status),
-      bad: booking?.status == BookingStatus.rejected,
+      bad:
+          booking?.status == BookingStatus.rejected ||
+          booking?.status == BookingStatus.cancelled,
       reason: booking?.rejectReason,
       note: session != null && booking != null
           ? 'Lịch hẹn · ${bookingTime(booking.startsAt)}'

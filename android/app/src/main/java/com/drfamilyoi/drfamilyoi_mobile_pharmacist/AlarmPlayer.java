@@ -14,8 +14,11 @@ import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
+import android.text.TextUtils;
 import android.util.Log;
 import androidx.core.app.NotificationCompat;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Owns the alarm playback and notification lifecycle independent of whether
@@ -28,6 +31,9 @@ public class AlarmPlayer {
 
     private static MediaPlayer sMediaPlayer;
     private static PowerManager.WakeLock sWakeLock;
+    // Các liều đang reo chung một chuông (DFOI-278); stop() xoá.
+    private static final List<String> sNames = new ArrayList<>();
+    private static final List<String> sPayloads = new ArrayList<>();
 
     public static synchronized void acquireWakeLock(Context context) {
         try {
@@ -47,7 +53,20 @@ public class AlarmPlayer {
         }
     }
 
-    public static synchronized void play(Context context, String drugName, String payload) {
+    /**
+     * Liều đến giờ trong lúc chuông khác còn reo thì gộp vào chuông đó: một thông báo, một
+     * màn chuông liệt kê mọi thuốc. Trước đây chuông sau ghi đè NOTIF_ID, mất tên thuốc trước.
+     * Trả về {tên gộp, payload gộp}; payload nối bằng '\n' (payload một liều không có '\n').
+     */
+    public static synchronized String[] play(Context context, String drugName, String payload) {
+        final String p = payload != null ? payload : "";
+        if (!sPayloads.contains(p)) {
+            sNames.add(drugName != null ? drugName : "Thuốc uống");
+            sPayloads.add(p);
+        }
+        drugName = TextUtils.join(", ", sNames);
+        payload = TextUtils.join("\n", sPayloads);
+
         acquireWakeLock(context);
 
         // 1. Immediately play audio & post notification right here so it rings reliably in background/foreground
@@ -68,6 +87,7 @@ public class AlarmPlayer {
         } catch (Exception e) {
             Log.w(TAG, "AlarmService start note: " + e.getMessage());
         }
+        return new String[] {drugName, payload};
     }
 
     public static synchronized void startAudio(Context context) {
@@ -135,6 +155,8 @@ public class AlarmPlayer {
 
     public static synchronized void stop(Context context) {
         stopAudioOnly();
+        sNames.clear();
+        sPayloads.clear();
 
         try {
             if (sWakeLock != null && sWakeLock.isHeld()) {

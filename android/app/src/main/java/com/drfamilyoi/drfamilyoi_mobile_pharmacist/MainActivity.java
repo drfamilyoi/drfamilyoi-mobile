@@ -16,6 +16,7 @@ import java.util.Map;
  *     over the lock screen: this activity is exported, so its extras are untrusted.
  *  2. Native AlarmManager.setAlarmClock() scheduling and cancellation.
  *  3. MethodChannel 'drfamilyoi/alarm_audio' to control FGS and pass alarm events to Flutter.
+ *  4. MethodChannel 'drfamilyoi/call_tones' for consultation call tones (DFOI-303).
  */
 public class MainActivity extends FlutterActivity {
     private static final String TAG     = "DrFamilyOiAlarm";
@@ -35,6 +36,12 @@ public class MainActivity extends FlutterActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         handleAlarmIntent(intent);
+    }
+
+    @Override
+    protected void onDestroy() {
+        CallTones.stop();
+        super.onDestroy();
     }
 
     @Override
@@ -101,6 +108,18 @@ public class MainActivity extends FlutterActivity {
             pendingAlarmData = null;
             runOnUiThread(() -> methodChannel.invokeMethod("onAlarmTriggered", copy));
         }
+
+        // DFOI-303: âm báo cuộc gọi tư vấn (lib/features/consultation/call/call_tones.dart).
+        new MethodChannel(flutterEngine.getDartExecutor().getBinaryMessenger(), "drfamilyoi/call_tones")
+                .setMethodCallHandler((call, result) -> {
+                    switch (call.method) {
+                        case "ringtone": CallTones.ringtone(this); break;
+                        case "ringback": CallTones.ringback(this); break;
+                        case "stop": CallTones.stop(); break;
+                        default: result.notImplemented(); return;
+                    }
+                    result.success(null);
+                });
     }
 
     // ── Helpers ────────────────────────────────────────────────────────────────
