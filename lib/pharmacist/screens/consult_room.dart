@@ -305,6 +305,7 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
           return ConsultationMessageBubble(
             item: item,
             own: item.senderId == chat.repository.accountId,
+            canRetry: chat.canCompose,
             onRetry: () => chat.retry(item.id),
           );
         },

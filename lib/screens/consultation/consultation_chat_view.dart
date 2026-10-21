@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/call/call_screens.dart';
 import '../../features/consultation/consultation_actions.dart';
 import '../../features/consultation/consultation_api.dart';
@@ -20,9 +21,9 @@ class PatientConsultationChatView extends StatefulWidget {
   final Stream<ConsultationPush>? pushes;
   final Stream<void>? reconnections;
   final Stream<String?>? accounts;
-  // Kết thúc phiên (DFOI-49/245) đi qua BE của phòng tư vấn; test truyền bản giả.
   final ConsultationApi? api;
   final Future<bool> Function(bool video)? callPermissions;
+  final DateTime Function()? displayNow;
   const PatientConsultationChatView({
     super.key,
     required this.destination,
@@ -32,6 +33,7 @@ class PatientConsultationChatView extends StatefulWidget {
     this.accounts,
     this.api,
     this.callPermissions,
+    this.displayNow,
   });
   @override
   State<PatientConsultationChatView> createState() => _ChatState();
@@ -48,18 +50,40 @@ class _ChatState extends State<PatientConsultationChatView>
     reconnections: widget.reconnections ?? consultationReconnections,
     accounts: widget.accounts ?? consultationRouter.accounts,
     typing: widget.repository == null
-        ? TypingLink.supabase(widget.destination.detail.session.id, ConsultationRole.patient)
+        ? TypingLink.supabase(
+            widget.destination.detail.session.id,
+            ConsultationRole.patient,
+          )
         : null,
   );
   final _input = TextEditingController();
-  late final _api = widget.api ?? ConsultationApi();
+  ConsultationApi get _api => widget.api ?? consultationWorkspaceApi;
   ModalRoute<dynamic>? _route;
-  bool _foreground = true, _visible = true, _ending = false;
+  bool _foreground = true,
+      _visible = true,
+      _ending = false,
+      _ratingOpen = false;
+  bool _ratingBusy = false, _completionSeen = false;
+  bool? _rated;
+  int _ratingRead = 0;
   bool get _destinationValid =>
       widget.destination.role == ConsultationRole.patient &&
       widget.destination.kind == ConsultationDestinationKind.chat;
+  bool _current(ConsultationChatController owner) =>
+      mounted &&
+      identical(controller, owner) &&
+      _destinationValid &&
+      owner.accountValid;
+  bool get _completed =>
+      _destinationValid &&
+      controller.accountValid &&
+      controller.current?.session.status == ConsultationStatus.completed;
   void _visibility() =>
       controller.setVisible(_destinationValid && _foreground && _visible);
+  void _inputChanged() {
+    if (mounted) setState(() {});
+  }
+
   void _changed() {
     if (_input.text != controller.draft) {
       _input.value = TextEditingValue(
@@ -67,6 +91,39 @@ class _ChatState extends State<PatientConsultationChatView>
         selection: TextSelection.collapsed(offset: controller.draft.length),
       );
     }
+    if (_completed && !_completionSeen) {
+      _completionSeen = true;
+      // One read on authoritative completion, never on each message/poll tick.
+      scheduleMicrotask(_refreshRating);
+    }
+  }
+
+  Future<void> _refreshRating({bool force = false}) async {
+    if (!_completed || (_ratingBusy && !force)) return;
+    final owner = controller, api = _api;
+    final read = ++_ratingRead;
+    final account = owner.repository.accountId;
+    setState(() {
+      _ratingBusy = true;
+      _rated = null;
+    });
+    bool? result;
+    try {
+      final value = await api.session(owner.sessionId);
+      if (value.id == owner.sessionId &&
+          value.patientId == account &&
+          value.pharmacistId == owner.current?.session.pharmacistId &&
+          value.status == 'COMPLETED') {
+        result = value.rating != null;
+      }
+    } catch (_) {
+      /* Unknown is distinct from unrated. History stays visible. */
+    }
+    if (!_current(owner) || read != _ratingRead) return;
+    setState(() {
+      _ratingBusy = false;
+      _rated = result;
+    });
   }
 
   @override
@@ -76,6 +133,7 @@ class _ChatState extends State<PatientConsultationChatView>
         WidgetsBinding.instance.lifecycleState == null ||
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
+    _input.addListener(_inputChanged);
     controller.addListener(_changed);
   }
 
@@ -89,7 +147,14 @@ class _ChatState extends State<PatientConsultationChatView>
         oldWidget.repository != widget.repository ||
         oldWidget.accounts != widget.accounts ||
         oldWidget.pushes != widget.pushes ||
-        oldWidget.reconnections != widget.reconnections) {
+        oldWidget.reconnections != widget.reconnections ||
+        oldWidget.api != widget.api) {
+      _ratingRead++;
+      _ratingBusy = false;
+      _rated = null;
+      _completionSeen = false;
+      _ending = false;
+      _ratingOpen = false;
       controller.dispose();
       _input.clear();
       controller = _createController()..addListener(_changed);
@@ -120,6 +185,7 @@ class _ChatState extends State<PatientConsultationChatView>
   void didPopNext() {
     _visible = true;
     _visibility();
+    if (!_ratingOpen) unawaited(_refreshRating(force: true));
   }
 
   @override
@@ -138,6 +204,7 @@ class _ChatState extends State<PatientConsultationChatView>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
     _visibility();
+    if (_foreground && _visible) unawaited(_refreshRating(force: true));
   }
 
   @override
@@ -149,117 +216,383 @@ class _ChatState extends State<PatientConsultationChatView>
     super.dispose();
   }
 
-  /// Hỏi lại rồi kết thúc (DFOI-245). Máy chủ xác nhận COMPLETED thì khoá ô nhắn ngay, tải lại,
-  /// và mở S35 một lần để đánh giá. Lỗi: toast của API, không giả là đã xong.
   Future<void> _end() async {
-    if (_ending) return;
+    if (_ending || !controller.canCompose) return;
+    final owner = controller;
     setState(() => _ending = true);
-    ConsultSession? ended;
     try {
-      ended = await confirmEndConsultation(
+      final ended = await confirmEndConsultation(
         context,
         _api,
-        controller.sessionId,
+        owner.sessionId,
+        isCurrent: () => _current(owner),
+        canEnd: () => owner.canCompose,
       );
+      if (!_current(owner) ||
+          ended == null ||
+          ended.id != owner.sessionId ||
+          ended.patientId != owner.repository.accountId ||
+          ended.pharmacistId != owner.current?.session.pharmacistId ||
+          ended.status != 'COMPLETED') {
+        return;
+      }
+      owner.markCompleted(endedAt: ended.endedAt);
+      unawaited(owner.refresh());
+      unawaited(_rate(automatic: true));
     } catch (_) {
-      // Lỗi ngoài ConsultationException (thân trả về lạ…): báo chung, không coi là đã kết thúc.
-      if (mounted) snack(context, endFailed);
+      if (mounted && _current(owner)) snack(context, endFailed);
     } finally {
-      if (mounted) setState(() => _ending = false);
+      if (_current(owner)) setState(() => _ending = false);
     }
-    if (!mounted || ended == null || ended.status != 'COMPLETED') return;
-    controller.markCompleted(endedAt: ended.endedAt);
-    unawaited(controller.refresh());
-    _rate();
   }
 
-  /// Gọi dược sĩ (DFOI-56). Lỗi của máy chủ (403/409/503) là snackbar, không mở màn cuộc gọi.
-  void _call(bool video, String? pharmacist) => placeCall(
-        context,
-        backend: _api,
-        sessionId: controller.sessionId,
-        video: video,
-        peerName: pharmacist ?? 'Dược sĩ',
-        permissions: widget.callPermissions,
-        open: (launch) => Navigator.of(context)
-            .push(MaterialPageRoute<void>(builder: (_) => CallScreen(launch: launch))),
-      );
+  Future<void> _call(bool video, String name) async {
+    final owner = controller, api = _api;
+    if (!owner.canCompose || !_destinationValid) return;
+    await placeCall(
+      context,
+      backend: api,
+      sessionId: owner.sessionId,
+      video: video,
+      peerName: name,
+      permissions: (video) async {
+        final allowed =
+            await (widget.callPermissions ?? requestCallPermissions)(video);
+        return allowed && _current(owner) && owner.canCompose;
+      },
+      open: (launch) {
+        if (!_current(owner) || !owner.canCompose) {
+          unawaited(api.endCall(launch.info.callId).catchError((_) {}));
+          return;
+        }
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => CallScreen(launch: launch)),
+        );
+      },
+    );
+  }
 
-  void _rate() => Navigator.of(
-    context,
-  ).pushNamed('s35', arguments: controller.sessionId);
+  Future<void> _rate({bool automatic = false}) async {
+    if (!_completed || _ratingOpen || (!automatic && _rated != false)) return;
+    final owner = controller;
+    _ratingOpen = true;
+    try {
+      await Navigator.of(context).pushNamed('s35', arguments: owner.sessionId);
+    } finally {
+      if (_current(owner)) {
+        _ratingOpen = false;
+        // Refresh for true, false and null; opening S35 never means rated.
+        await _refreshRating(force: true);
+      }
+    }
+  }
+
+  Future<void> _info(ConsultationSession session) => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: T.ground,
+    builder: (context) => SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Thông tin phiên', style: titleStyle),
+            const SizedBox(height: 16),
+            Text(
+              session.pharmacistName,
+              style: serif(18, weight: FontWeight.w600),
+            ),
+            const SizedBox(height: 12),
+            _opening(session),
+            if (session.acceptedAt != null)
+              Text(
+                'Bắt đầu lúc ${consultationTime(session.acceptedAt!)}',
+                style: serif(14),
+              ),
+            if (session.status == ConsultationStatus.completed)
+              Text(_completionText(session), style: serif(14)),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Đóng'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _opening(ConsultationSession session) => Container(
+    key: const ValueKey('consultation-opening'),
+    margin: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      border: Border.all(color: T.n300),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        microLabel('Yêu cầu của bạn'),
+        const SizedBox(height: 8),
+        Text(session.topic, style: serif(17, weight: FontWeight.w600)),
+        if (session.requestNote?.trim().isNotEmpty == true) ...[
+          const SizedBox(height: 8),
+          Text(session.requestNote!, style: serif(14)),
+        ],
+        const SizedBox(height: 10),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const PhosphorIcon(
+              PhosphorIconsDuotone.shieldCheck,
+              size: 19,
+              color: T.green,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                session.status == ConsultationStatus.active
+                    ? 'Dược sĩ được xem hồ sơ sức khỏe của bạn trong phiên này.'
+                    : 'Quyền xem hồ sơ sức khỏe trong phiên này đã kết thúc.',
+                style: serif(13, color: T.n700),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  String _completionText(ConsultationSession session) {
+    final end = session.endedAt, start = session.acceptedAt;
+    final time = end == null
+        ? 'Đã kết thúc · Chưa có giờ kết thúc'
+        : 'Đã kết thúc lúc ${consultationTime(end)}';
+    final duration = start != null && end != null && !end.isBefore(start)
+        ? '${end.difference(start).inMinutes} phút'
+        : 'Chưa có thời lượng';
+    return '$time · $duration';
+  }
+
+  Widget _footer(ConsultationSession session) => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: const BoxDecoration(
+      border: Border(top: BorderSide(color: T.n300)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          _completionText(session),
+          style: serif(14, weight: FontWeight.w600),
+        ),
+        Text('Chỉ đọc', style: serif(12, color: T.n700)),
+        if (_ratingBusy) Text('Đang kiểm tra đánh giá…', style: serif(13)),
+        if (!_ratingBusy && _rated == null)
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text('Chưa kiểm tra được đánh giá.', style: serif(13)),
+              TextButton(
+                key: const ValueKey('consultation-rating-retry'),
+                onPressed: _refreshRating,
+                child: const Text('Thử lại'),
+              ),
+            ],
+          ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            if (!_ratingBusy && _rated == false) ...[
+              Expanded(
+                child: FilledButton(
+                  key: const ValueKey('consultation-rate'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: T.green,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                  onPressed: _rate,
+                  child: const Text('Đánh giá'),
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
+            Expanded(
+              child: OutlinedButton(
+                key: const ValueKey('consultation-complaint'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: T.green,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+                onPressed: () {
+                  if (!_completed || controller.sessionId != session.id) return;
+                  Navigator.of(context).pushNamed('s42', arguments: session.id);
+                },
+                child: const Text('Khiếu nại'),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  Widget _header(ConsultationSession? session) {
+    final owner = controller;
+    final active =
+        _destinationValid && controller.canCompose && controller.error == null;
+    final name = session?.pharmacistName ?? 'Cuộc tư vấn';
+    final words = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((s) => s.isNotEmpty)
+        .toList();
+    final initials = words.isEmpty
+        ? '?'
+        : words
+              .skip(words.length > 1 ? words.length - 2 : 0)
+              .map((s) => s.characters.first)
+              .join();
+    return Container(
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: T.n300)),
+      ),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Quay lại',
+            onPressed: () => Navigator.maybePop(context),
+            icon: const PhosphorIcon(PhosphorIconsDuotone.arrowLeft),
+          ),
+          Avatar(initials, size: 36),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: serif(17, weight: FontWeight.w600),
+                ),
+                Text(
+                  session == null
+                      ? controller.error != null || !_destinationValid
+                            ? 'Không thể mở phiên tư vấn'
+                            : 'Đang tải phiên tư vấn…'
+                      : controller.error != null
+                      ? 'Chưa cập nhật được phiên tư vấn'
+                      : '${session.status == ConsultationStatus.completed
+                            ? 'Đã kết thúc'
+                            : active
+                            ? 'Đang tư vấn'
+                            : 'Không nhận tin nhắn mới'} · ${session.topic}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: serif(12, color: active ? T.green : T.n700),
+                ),
+              ],
+            ),
+          ),
+          if (active) ...[
+            IconButton(
+              key: const ValueKey('consultation-voice-call'),
+              tooltip: 'Gọi thoại',
+              onPressed: () => _call(false, name),
+              icon: const PhosphorIcon(PhosphorIconsDuotone.phone, size: 20),
+            ),
+            IconButton(
+              key: const ValueKey('consultation-video-call'),
+              tooltip: 'Gọi video',
+              onPressed: () => _call(true, name),
+              icon: const PhosphorIcon(
+                PhosphorIconsDuotone.videoCamera,
+                size: 20,
+              ),
+            ),
+          ],
+          if (session != null && _destinationValid && controller.accountValid)
+            PopupMenuButton<String>(
+              key: const ValueKey('consultation-menu'),
+              tooltip: 'Tùy chọn phiên',
+              color: T.ground,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(4),
+                side: const BorderSide(color: T.n300),
+              ),
+              icon: const PhosphorIcon(
+                PhosphorIconsDuotone.dotsThreeVertical,
+                size: 20,
+              ),
+              onSelected: (value) {
+                if (!_current(owner)) return;
+                if (value == 'info') {
+                  _info(owner.current!.session);
+                }
+                if (value == 'end') {
+                  _end();
+                }
+              },
+              itemBuilder: (_) => [
+                const PopupMenuItem(
+                  value: 'info',
+                  child: Text('Thông tin phiên'),
+                ),
+                if (active)
+                  PopupMenuItem(
+                    value: 'end',
+                    enabled: !_ending,
+                    key: const ValueKey('consultation-end'),
+                    child: const Text(
+                      'Kết thúc phiên',
+                      style: TextStyle(color: T.red),
+                    ),
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: controller,
     builder: (context, _) {
       final items = controller.items;
-      final session = controller.current?.session;
+      final session = _destinationValid && controller.accountValid
+          ? controller.current?.session
+          : null;
       return Scaffold(
         backgroundColor: T.ground,
-        appBar: AppBar(
-          title: Text(session?.pharmacistName ?? 'Cuộc tư vấn'),
-          actions: [
-            if (_destinationValid && controller.canCompose) ...[
-              IconButton(
-                key: const ValueKey('consultation-voice-call'),
-                tooltip: 'Gọi thoại',
-                onPressed: () => _call(false, session?.pharmacistName),
-                icon: const Icon(Icons.call),
-              ),
-              IconButton(
-                key: const ValueKey('consultation-video-call'),
-                tooltip: 'Gọi video',
-                onPressed: () => _call(true, session?.pharmacistName),
-                icon: const Icon(Icons.videocam),
-              ),
-            ],
-            if (_destinationValid && controller.canCompose)
-              TextButton(
-                key: const ValueKey('consultation-end'),
-                onPressed: _ending ? null : _end,
-                child: const Text('Kết thúc', style: TextStyle(color: T.red)),
-              ),
-          ],
-        ),
         body: SafeArea(
           child: Column(
             children: [
+              _header(session),
               if (!_destinationValid)
                 const Text('Không có quyền mở cuộc tư vấn này.'),
-              if (session != null)
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text(
-                    '${session.topic}\n${session.status == ConsultationStatus.completed
-                        ? 'Đã hoàn tất · Chỉ đọc'
-                        : session.status == ConsultationStatus.active
-                        ? 'Tư vấn nhắn tin'
-                        : 'Không nhận tin nhắn mới'}',
-                  ),
-                ),
-              if (_destinationValid &&
-                  controller.accountValid &&
-                  session?.status == ConsultationStatus.completed)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      key: const ValueKey('consultation-rate'),
-                      style: FilledButton.styleFrom(backgroundColor: T.green),
-                      onPressed: _rate,
-                      child: const Text('Đánh giá dược sĩ'),
-                    ),
-                  ),
-                ),
               if (controller.loading) const LinearProgressIndicator(),
               if (controller.error != null)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: Row(
                     children: [
-                      Expanded(child: Text(controller.error!.message)),
+                      Expanded(
+                        child: Text(
+                          controller.error!.message,
+                          style: serif(13),
+                        ),
+                      ),
                       TextButton(
                         onPressed: controller.accountValid
                             ? controller.refresh
@@ -270,63 +603,113 @@ class _ChatState extends State<PatientConsultationChatView>
                   ),
                 ),
               Expanded(
-                child: !controller.loading && items.isEmpty
-                    ? const Center(child: Text('Chưa có tin nhắn.'))
-                    : ListView.builder(
-                        reverse: true,
-                        padding: const EdgeInsets.all(12),
-                        itemCount: items.length,
-                        itemBuilder: (context, index) {
-                          final item = items[items.length - 1 - index];
-                          return ConsultationMessageBubble(
-                            item: item,
-                            own:
-                                item.senderId ==
-                                controller.repository.accountId,
-                            onRetry: () => controller.retry(item.id),
-                          );
-                        },
-                      ),
+                child: ListView.builder(
+                  reverse: items.isNotEmpty,
+                  padding: const EdgeInsets.all(12),
+                  itemCount: items.length + (session == null ? 0 : 1),
+                  itemBuilder: (context, index) {
+                    if (index == items.length) {
+                      return Column(
+                        children: [
+                          _opening(session!),
+                          if (items.isEmpty)
+                            Text('Chưa có tin nhắn.', style: serif(14)),
+                        ],
+                      );
+                    }
+                    final chronological = items.length - 1 - index;
+                    final item = items[chronological];
+                    final date = item.message?.createdAt;
+                    final previous = chronological == 0
+                        ? null
+                        : items[chronological - 1].message?.createdAt;
+                    final dateStart =
+                        date != null &&
+                        (previous == null ||
+                            consultationDay(date) != consultationDay(previous));
+                    return Column(
+                      children: [
+                        if (dateStart)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            child: microLabel(
+                              consultationDateLabel(
+                                date,
+                                (widget.displayNow ?? DateTime.now)(),
+                              ),
+                            ),
+                          ),
+                        ConsultationMessageBubble(
+                          item: item,
+                          own: item.senderId == controller.repository.accountId,
+                          canRetry: controller.canCompose,
+                          onRetry: () => controller.retry(item.id),
+                        ),
+                      ],
+                    );
+                  },
+                ),
               ),
               if (controller.validation != null)
                 Text(
-                  controller.validation!,
+                  'Nhập tin nhắn không trống, tối đa 4000 ký tự và không chứa ký tự không hợp lệ.',
                   style: const TextStyle(color: T.red),
                 ),
-              if (controller.peerTyping)
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(12, 4, 12, 0),
-                  child: Text('Dược sĩ đang nhập…', style: TextStyle(color: T.n700, fontSize: 12)),
+              if (controller.peerTyping && controller.canCompose)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                  child: Text(
+                    'Dược sĩ đang nhập…',
+                    style: serif(12, color: T.n700),
+                  ),
                 ),
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        key: const ValueKey('consultation-message-input'),
-                        controller: _input,
-                        enabled: controller.canCompose,
-                        onChanged: controller.setDraft,
-                        minLines: 1,
-                        maxLines: 5,
-                        decoration: InputDecoration(
-                          hintText: controller.canCompose
-                              ? 'Nhập tin nhắn…'
-                              : 'Cuộc tư vấn chỉ đọc',
+              if (session?.status == ConsultationStatus.completed)
+                _footer(session!)
+              else
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          key: const ValueKey('consultation-message-input'),
+                          controller: _input,
+                          enabled: _destinationValid && controller.canCompose,
+                          onChanged: controller.setDraft,
+                          minLines: 1,
+                          maxLines: 5,
+                          style: serif(16),
+                          decoration: const InputDecoration(
+                            hintText: 'Nhập tin nhắn…',
+                            border: OutlineInputBorder(),
+                          ),
                         ),
                       ),
-                    ),
-                    IconButton(
-                      key: const ValueKey('consultation-message-send'),
-                      tooltip: 'Gửi tin nhắn',
-                      onPressed: controller.canSend ? controller.send : null,
-                      icon: const Icon(Icons.send, color: T.green),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      IconButton(
+                        key: const ValueKey('consultation-message-send'),
+                        tooltip: 'Gửi tin nhắn',
+                        style: IconButton.styleFrom(
+                          backgroundColor: T.green,
+                          foregroundColor: Colors.white,
+                          shape: const CircleBorder(),
+                          disabledBackgroundColor: T.n300,
+                          disabledForegroundColor: T.n700,
+                        ),
+                        onPressed:
+                            _destinationValid &&
+                                controller.canSend &&
+                                _input.text.trim().isNotEmpty
+                            ? controller.send
+                            : null,
+                        icon: const PhosphorIcon(
+                          PhosphorIconsDuotone.paperPlaneTilt,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
             ],
           ),
         ),

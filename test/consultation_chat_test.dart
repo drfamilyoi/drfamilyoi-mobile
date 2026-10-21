@@ -527,22 +527,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Synthetic saved history'), findsOneWidget);
-      expect(
-        tester
-            .widget<TextField>(
-              find.byKey(const ValueKey('consultation-message-input')),
-            )
-            .enabled,
-        false,
-      );
-      expect(
-        tester
-            .widget<IconButton>(
-              find.byKey(const ValueKey('consultation-message-send')),
-            )
-            .onPressed,
-        null,
-      );
+      expect(find.byKey(const ValueKey('consultation-message-input')), findsNothing);
+      expect(find.byKey(const ValueKey('consultation-message-send')), findsNothing);
+      expect(find.byKey(const ValueKey('consultation-complaint')), findsOneWidget);
       r.accountId = null;
       accounts.add(null);
       await tester.pump();

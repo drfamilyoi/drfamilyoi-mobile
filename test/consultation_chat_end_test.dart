@@ -176,6 +176,12 @@ void main() {
           baseUrl: 'https://be.test',
           accessToken: () => 'tok',
           client: MockClient((r) async {
+            if (r.method == 'GET') {
+              return http.Response(jsonEncode([{
+                'id': f.session, 'status': 'COMPLETED', 'patientId': f.patient,
+                'pharmacistId': f.pharmacist, 'topic': 'Topic',
+              }]), 200);
+            }
             expect(r.method, 'POST');
             expect(r.url.path, '/api/v1/consultations/${f.session}/end');
             ends++;
@@ -224,6 +230,8 @@ void main() {
       expect(input(tester).enabled, isTrue);
       expect(find.byKey(const ValueKey('consultation-rate')), findsNothing);
 
+      await tester.tap(find.byKey(const ValueKey('consultation-menu')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('consultation-end')));
       await tester.pumpAndSettle();
       expect(find.text('Huỷ'), findsOneWidget);
@@ -232,13 +240,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(ends, 0);
 
+      await tester.tap(find.byKey(const ValueKey('consultation-menu')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('consultation-end')));
       await tester.pumpAndSettle();
       await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Kết thúc')));
       await tester.pumpAndSettle();
       expect(ends, 1);
       // Máy chủ fake vẫn trả ACTIVE ở GET: kết quả của /end vẫn thắng.
-      expect(input(tester).enabled, isFalse);
+      expect(find.byKey(const ValueKey('consultation-message-input'), skipOffstage: false), findsNothing);
       expect(rated, [f.session]);
       expect(find.text('S35 ${f.session}'), findsOneWidget);
 
@@ -254,6 +264,8 @@ void main() {
 
     testWidgets('a refused end shows the API message and changes nothing', (tester) async {
       await open(tester, ConsultationStatus.active, api(status: 403));
+      await tester.tap(find.byKey(const ValueKey('consultation-menu')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('consultation-end')));
       await tester.pumpAndSettle();
       await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Kết thúc')));
@@ -268,13 +280,19 @@ void main() {
 
     testWidgets('an unexpected end failure shows a generic message and re-enables "Kết thúc"', (tester) async {
       await open(tester, ConsultationStatus.active, api(body: const <Object>[])); // thân lạ: TypeError
+      await tester.tap(find.byKey(const ValueKey('consultation-menu')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('consultation-end')));
       await tester.pumpAndSettle();
       await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Kết thúc')));
       await tester.pumpAndSettle();
       expect(ends, 1);
       expect(find.text(endFailed), findsOneWidget);
-      expect(tester.widget<TextButton>(find.byKey(const ValueKey('consultation-end'))).onPressed, isNotNull);
+      await tester.tap(find.byKey(const ValueKey('consultation-menu')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<PopupMenuItem<String>>(find.byKey(const ValueKey('consultation-end'))).enabled, isTrue);
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pumpAndSettle();
       expect(input(tester).enabled, isTrue);
       expect(rated, isEmpty);
       await tester.pump(const Duration(seconds: 5));
@@ -284,8 +302,8 @@ void main() {
     testWidgets('COMPLETED: no end action; "Đánh giá dược sĩ" opens S35 with the session id', (tester) async {
       await open(tester, ConsultationStatus.completed, api());
       expect(find.byKey(const ValueKey('consultation-end')), findsNothing);
-      expect(input(tester).enabled, isFalse);
-      await tester.tap(find.text('Đánh giá dược sĩ'));
+      expect(find.byKey(const ValueKey('consultation-message-input'), skipOffstage: false), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('consultation-rate')));
       await tester.pumpAndSettle();
       expect(rated, [f.session]);
       expect(find.text('S35 ${f.session}'), findsOneWidget);

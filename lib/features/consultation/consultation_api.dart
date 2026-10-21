@@ -247,8 +247,8 @@ class ConsultationApi implements CallBackend {
         401 => expired,
         403 => 'Chỉ gọi được khi phiên tư vấn đang diễn ra.',
         409 => 'Phiên này đang có một cuộc gọi khác. Thử lại sau ít phút.',
-        503 => 'Máy chủ chưa bật tính năng gọi. $callFailedMessage',
-        _ => callFailedMessage,
+        503 => 'Máy chủ chưa bật tính năng gọi. Không thể kết nối cuộc gọi. Vui lòng thử lại sau.',
+        _ => 'Không thể kết nối cuộc gọi. Vui lòng thử lại sau.',
       };
 
   static String _explainJoin(int status, String error) => switch (status) {
