@@ -31,3 +31,7 @@ Publication verification:172 scoped mobile tests,46 backend tests and96 offline 
 ## 21 October follow-up
 
 The profile uses a green Đóng text action. Both the profile and instant-request sheets have a 40px handle drag target; dragging down dismisses an idle sheet. Request submission blocks dismissal, and reopening an idle request restores its draft. A read-only live check confirmed078/079 installed; the agent did not apply schema changes. Latest follow-up regression:73 focused mobile tests PASS, including handle dismissal, busy-write guard, stale profile responses, customer unread bubble and foreground message suppression. Final phone checks remain pending.
+
+### Finger-following sheet drag
+
+The shared handle drives the actual modal route animation, moving the sheet background and content together with the finger. Releasing after25% of sheet height, or a downward fling of600px/s, dismisses through the existing guarded callback; shorter/cancelled drags ease back. Request submission disables movement/dismissal. The user confirmed the preceding swipe-close behavior; this interactive motion still needs rebuilt-phone acceptance.44 focused gesture/request/profile tests PASS, including one-to-one movement, settle-back and blocked movement.
