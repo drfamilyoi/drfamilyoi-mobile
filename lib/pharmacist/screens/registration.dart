@@ -5,7 +5,7 @@
 // của app người dùng — xem `mode_switch.dart`.
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
-import '../../mode_switch.dart' show lockPharmacistMode, signOutEverywhere;
+import '../../mode_switch.dart' show lockPharmacistMode, confirmSignOutEverywhere;
 import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
 import '../data/picker.dart';
@@ -470,7 +470,7 @@ class _P05PendingReviewState extends State<P05PendingReview> {
               onTap: () =>
                   Navigator.of(context, rootNavigator: true).maybePop()),
           const SizedBox(height: 8),
-          LinkBtn('Đăng xuất', color: T.n700, onTap: signOutEverywhere),
+          LinkBtn('Đăng xuất', color: T.n700, onTap: () => confirmSignOutEverywhere(context)),
         ],
       ),
     );

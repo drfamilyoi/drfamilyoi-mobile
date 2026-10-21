@@ -4,7 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/profile/profile_service.dart' show uploadAvatarBytes;
-import '../../mode_switch.dart' show signOutEverywhere;
+import '../../mode_switch.dart' show confirmSignOutEverywhere;
 import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
 import '../data/picker.dart';
@@ -174,7 +174,7 @@ class _P07ProfileState extends State<P07Profile>
                 ],
               ),
               const SizedBox(height: 4),
-              Btn.outline('Đăng xuất', color: T.red, onTap: signOutEverywhere),
+              Btn.outline('Đăng xuất', color: T.red, onTap: () => confirmSignOutEverywhere(context)),
             ]);
           },
         ),

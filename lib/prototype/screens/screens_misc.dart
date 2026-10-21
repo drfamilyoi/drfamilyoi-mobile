@@ -6,7 +6,7 @@ import '../design.dart';
 export '../../screens/drug_dictionary/user_drug_screens.dart';
 export '../../features/subscription/subscription_screens.dart' show S38, S39;
 export '../../features/consultation/complaint_screen.dart' show S42;
-import '../../mode_switch.dart' show signOutEverywhere;
+import '../../mode_switch.dart' show confirmSignOutEverywhere;
 
 // 41 · Xuất báo cáo PDF (Report export).
 class S41 extends StatelessWidget {
@@ -166,7 +166,7 @@ class S44 extends StatelessWidget {
           // UC-09 · đăng xuất, thu hồi phiên và access token. Chung một hàm
           // với nút đăng xuất bên chế độ dược sĩ — xem mode_switch.dart.
           SecondaryButton('Đăng xuất', border: T.red, text: T.red,
-              onTap: () => signOutEverywhere(message: 'Đã đăng xuất.')),
+              onTap: () => confirmSignOutEverywhere(context, message: 'Đã đăng xuất.')),
           const SizedBox(height: 16),
           Center(child: Text('v1.0 · Prototype · Khoá/mở khoá tài khoản, duyệt dược sĩ và thống kê là chức năng admin web.', textAlign: TextAlign.center, style: serif(11, color: T.n600, height: 1.45))),
         ],

@@ -6,21 +6,89 @@ import 'package:drfamilyoi_mobile_pharmacist/mode_switch.dart';
 /// App gốc thu nhỏ: cùng [rootNavigatorKey] và [rootRouteObserver] như
 /// `DrFamilyOiApp`, nhưng route chỉ là một dòng chữ.
 Widget _app({String initial = 's14'}) => MaterialApp(
-      navigatorKey: rootNavigatorKey,
-      navigatorObservers: [rootRouteObserver],
-      initialRoute: initial,
-      onGenerateRoute: (s) => MaterialPageRoute(
-          settings: s, builder: (_) => Scaffold(body: Text('route ${s.name}'))),
-    );
+  navigatorKey: rootNavigatorKey,
+  navigatorObservers: [rootRouteObserver],
+  initialRoute: initial,
+  onGenerateRoute: (s) => MaterialPageRoute(
+    settings: s,
+    builder: (_) => Scaffold(body: Text('route ${s.name}')),
+  ),
+);
 
 String? _top() => rootRouteObserver.top?.settings.name;
 
 void main() {
-  testWidgets('mất phiên trong chế độ dược sĩ thì cả app về s02', (tester) async {
+  for (final pharmacist in [false, true]) {
+    final role = pharmacist ? 'pharmacist' : 'customer';
+    for (final action in ['cancel', 'back', 'outside', 'confirm']) {
+      testWidgets('$role logout requires explicit confirmation: $action', (
+        tester,
+      ) async {
+        Widget logoutPage() => Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => confirmSignOutEverywhere(context),
+              child: Text('Logout $role'),
+            ),
+          ),
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            navigatorKey: rootNavigatorKey,
+            navigatorObservers: [rootRouteObserver],
+            home: pharmacist
+                ? Navigator(
+                    onGenerateRoute: (_) =>
+                        MaterialPageRoute(builder: (_) => logoutPage()),
+                  )
+                : logoutPage(),
+            routes: {'s02': (_) => const Scaffold(body: Text('signed out'))},
+          ),
+        );
+        await tester.tap(find.text('Logout $role'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(find.text('signed out'), findsNothing);
+        switch (action) {
+          case 'cancel':
+            await tester.tap(find.text('Hủy'));
+          case 'back':
+            await tester.binding.handlePopRoute();
+          case 'outside':
+            await tester.tapAt(const Offset(5, 5));
+          case 'confirm':
+            await tester.tap(find.text('Đăng xuất'));
+        }
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(
+          find.text('signed out'),
+          action == 'confirm' ? findsOneWidget : findsNothing,
+        );
+        if (action == 'confirm') {
+          expect(rootNavigatorKey.currentState!.canPop(), isFalse);
+        } else {
+          expect(find.text('Logout $role'), findsOneWidget);
+          // A cancelled dialog must allow another logout attempt.
+          await tester.tap(find.text('Logout $role'));
+          await tester.pumpAndSettle();
+          expect(find.byType(AlertDialog), findsOneWidget);
+          await tester.tap(find.text('Hủy'));
+          await tester.pumpAndSettle();
+        }
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+  }
+
+  testWidgets('mất phiên trong chế độ dược sĩ thì cả app về s02', (
+    tester,
+  ) async {
     await tester.pumpWidget(_app());
     // Chế độ dược sĩ là một route không tên đè lên app người dùng.
-    rootNavigatorKey.currentState!.push(MaterialPageRoute(
-        builder: (_) => const Scaffold(body: Text('p07'))));
+    rootNavigatorKey.currentState!.push(
+      MaterialPageRoute(builder: (_) => const Scaffold(body: Text('p07'))),
+    );
     await tester.pumpAndSettle();
     expect(_top(), isNull);
 
@@ -29,12 +97,16 @@ void main() {
 
     expect(find.text('route s02'), findsOneWidget);
     expect(find.text('p07'), findsNothing);
-    expect(rootNavigatorKey.currentState!.canPop(), isFalse,
-        reason: 'không còn S14 nào nằm dưới để quay lại như đang đăng nhập');
+    expect(
+      rootNavigatorKey.currentState!.canPop(),
+      isFalse,
+      reason: 'không còn S14 nào nằm dưới để quay lại như đang đăng nhập',
+    );
   });
 
-  testWidgets('mất phiên ở màn cần đăng nhập của app người dùng cũng về s02',
-      (tester) async {
+  testWidgets('mất phiên ở màn cần đăng nhập của app người dùng cũng về s02', (
+    tester,
+  ) async {
     await tester.pumpWidget(_app());
     rootNavigatorKey.currentState!.pushNamed('s44');
     await tester.pumpAndSettle();
@@ -48,8 +120,9 @@ void main() {
 
   // s45 không arg là bước 3/5 của wizard đăng ký, thuộc cửa đăng nhập như s46.
   for (final route in ['s01', 's45', 's46']) {
-    testWidgets('$route thuộc cửa đăng nhập, không bị chen vào',
-        (tester) async {
+    testWidgets('$route thuộc cửa đăng nhập, không bị chen vào', (
+      tester,
+    ) async {
       await tester.pumpWidget(_app(initial: route));
       await tester.pumpAndSettle();
 
@@ -82,8 +155,10 @@ void main() {
   // đăng nhập. 'signup:'/'recovery:' thì vẫn là.
   testWidgets('mất phiên ở s03 "change:" thì về s02', (tester) async {
     await tester.pumpWidget(_app());
-    rootNavigatorKey.currentState!
-        .pushNamed('s03', arguments: 'change:lan@drfamilyoi.com');
+    rootNavigatorKey.currentState!.pushNamed(
+      's03',
+      arguments: 'change:lan@drfamilyoi.com',
+    );
     await tester.pumpAndSettle();
 
     onSignedOut();
@@ -93,7 +168,10 @@ void main() {
     expect(rootNavigatorKey.currentState!.canPop(), isFalse);
   });
 
-  for (final arg in ['signup:lan@drfamilyoi.com', 'recovery:lan@drfamilyoi.com']) {
+  for (final arg in [
+    'signup:lan@drfamilyoi.com',
+    'recovery:lan@drfamilyoi.com',
+  ]) {
     testWidgets('s03 "$arg" vẫn thuộc cửa đăng nhập', (tester) async {
       await tester.pumpWidget(_app(initial: 's02'));
       rootNavigatorKey.currentState!.pushNamed('s03', arguments: arg);

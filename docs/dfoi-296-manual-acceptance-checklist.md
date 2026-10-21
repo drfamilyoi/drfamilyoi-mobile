@@ -9,6 +9,8 @@ Use the rebuilt app and updated local backend for checks1–6. Keep both phones 
 5. **Join window and history:** keep the appointment page open across the allowed join boundary; it should enable without manual reload. Test recovery after a failed boundary read. Each recipient entering clears only their own appointment alert. Check mixed scheduled/instant upcoming/history ordering, no duplicates and correct read-only completed-session navigation. Before-window unavailability already passed.
 6. **Complaint:** submit a synthetic test complaint and confirm its success/result; navigation alone was previously confirmed.
 
+7. **Logout confirmation:** on both customer and pharmacist settings/profile, tap Đăng xuất. Hủy, Back and tapping outside keep the account signed in. Confirm Đăng xuất returns to login with no signed-in page reachable by Back. Pending/rejected pharmacist registration uses the same confirmation.
+
 ## Needs a separate fixture
 
 **Coverage expiry warning:** current fresh Gold lasts until20 November, beyond the seven-day booking picker. A new short-expiry fixture is required to test a selected appointment after coverage expiry; do not shorten the current Gold account silently.
