@@ -574,6 +574,43 @@ void main() {
       await stop(tester);
     },
   );
+  testWidgets('request drag handle closes idle sheet and preserves the draft', (
+    tester,
+  ) async {
+    final repo = HubRepository();
+    await start(tester, repo);
+    await openSheet(tester);
+    await tester.enterText(
+      find.byKey(const ValueKey('consultation-topic')),
+      'Keep this question',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('consultation-note')),
+      'Keep this note',
+    );
+    final handle = find.byKey(const ValueKey('request-sheet-drag-handle'));
+    await tester.ensureVisible(handle);
+    await tester.drag(handle, const Offset(0, 180));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('request-sheet-form')), findsNothing);
+    expect(repo.creates, 0);
+    await openSheet(tester);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('consultation-topic')))
+          .controller!
+          .text,
+      'Keep this question',
+    );
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('consultation-note')))
+          .controller!
+          .text,
+      'Keep this note',
+    );
+    await stop(tester);
+  });
   testWidgets(
     'single-flight POST routes to waiting and clears the submitted draft',
     (tester) async {
@@ -602,6 +639,11 @@ void main() {
             .enabled,
         isFalse,
       );
+      final handle = find.byKey(const ValueKey('request-sheet-drag-handle'));
+      await tester.ensureVisible(handle);
+      await tester.drag(handle, const Offset(0, 180));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('request-sheet-form')), findsOneWidget);
       await tap(tester, find.text('Đang gửi…'));
       expect(repo.creates, 1);
       repo.holdCreate!.complete(f.detail(ConsultationStatus.pending));

@@ -222,8 +222,25 @@ void main() {
     await t.pumpWidget(const SizedBox());
     repo.held = Completer<PublicPharmacistProfile>();
     await open(t, repo);
-    await t.tap(find.byTooltip('Đóng'));
+    await t.tap(find.text('Đóng'));
     await t.pumpAndSettle();
+    repo.held!.complete(PublicPharmacistProfile.fromJson(profileJson()));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+  });
+  testWidgets('profile drag handle closes loading and ignores late response', (
+    t,
+  ) async {
+    final repo = Profiles()..held = Completer<PublicPharmacistProfile>();
+    await open(t, repo);
+    expect(find.text('Đóng'), findsOneWidget);
+    await t.drag(
+      find.byKey(const ValueKey('profile-sheet-drag-handle')),
+      const Offset(0, 180),
+    );
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('profile-loading')), findsNothing);
     repo.held!.complete(PublicPharmacistProfile.fromJson(profileJson()));
     await t.pumpAndSettle();
     expect(t.takeException(), isNull);

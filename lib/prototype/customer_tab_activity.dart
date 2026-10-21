@@ -1,6 +1,17 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 
+final _visiblePharmacistHubs = <Object>{};
+bool get customerPharmacistHubVisible => _visiblePharmacistHubs.isNotEmpty;
+
+void setCustomerPharmacistHubVisible(Object owner, bool visible) {
+  if (visible) {
+    _visiblePharmacistHubs.add(owner);
+  } else {
+    _visiblePharmacistHubs.remove(owner);
+  }
+}
+
 class CustomerTabActivity extends InheritedWidget {
   final bool active;
   const CustomerTabActivity({

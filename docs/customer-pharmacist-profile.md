@@ -27,3 +27,7 @@ Workspace AGENTS.md requires migrations to remain Huy-manual; the agent has not 
 Device checks still required: name/avatar taps, real profile/avatar and reviews, close/scroll/pull refresh, offline/retry, multiple review pages, and account switching. No live writes/fixture changes, push, deployment or PR update performed for this feature.
 
 Publication verification:172 scoped mobile tests,46 backend tests and96 offline SQL assertions PASS;19-file scoped Dart analysis and staged whitespace/credential-pattern checks clean. These scoped results include overlapping earlier checks and are not a full-repository test claim.
+
+## 21 October follow-up
+
+The profile uses a green Đóng text action. Both the profile and instant-request sheets have a 40px handle drag target; dragging down dismisses an idle sheet. Request submission blocks dismissal, and reopening an idle request restores its draft. A read-only live check confirmed078/079 installed; the agent did not apply schema changes. Latest follow-up regression:73 focused mobile tests PASS, including handle dismissal, busy-write guard, stale profile responses, customer unread bubble and foreground message suppression. Final phone checks remain pending.

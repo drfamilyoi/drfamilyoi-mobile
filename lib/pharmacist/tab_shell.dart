@@ -4,6 +4,11 @@ import '../widgets/page_refresh_gesture.dart';
 
 const pharmacistTabRoutes = {'p11', 'p17', 'p46', 'p29', 'p07'};
 
+final _visibleMessageLists = <Object>{};
+
+/// Cached or covered tabs must not silence messages while another page is visible.
+bool get pharmacistMessageListVisible => _visibleMessageLists.isNotEmpty;
+
 class PharmacistTabScope extends InheritedWidget {
   final void Function(String) select;
   final bool fixedNavigation;
@@ -64,6 +69,14 @@ class _PharmacistTabShellState extends State<PharmacistTabShell>
   ModalRoute<dynamic>? _route;
   bool _foreground = true, _visible = true;
 
+  void _publishMessageVisibility() {
+    if (_foreground && _visible && (_selected == 'p11' || _selected == 'p17')) {
+      _visibleMessageLists.add(this);
+    } else {
+      _visibleMessageLists.remove(this);
+    }
+  }
+
   void _select(String route) {
     if (!pharmacistTabRoutes.contains(route) || route == _selected) return;
     FocusScope.of(context).unfocus();
@@ -93,10 +106,12 @@ class _PharmacistTabShellState extends State<PharmacistTabShell>
       _visible = route.isCurrent;
       widget.observer.subscribe(this, route);
     }
+    _publishMessageVisibility();
   }
 
   void _show(bool visible) {
     if (mounted) setState(() => _visible = visible);
+    _publishMessageVisibility();
   }
 
   @override
@@ -111,11 +126,13 @@ class _PharmacistTabShellState extends State<PharmacistTabShell>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (mounted) {
       setState(() => _foreground = state == AppLifecycleState.resumed);
+      _publishMessageVisibility();
     }
   }
 
   @override
   void dispose() {
+    _visibleMessageLists.remove(this);
     _controller.dispose();
     widget.observer.unsubscribe(this);
     WidgetsBinding.instance.removeObserver(this);
@@ -137,6 +154,7 @@ class _PharmacistTabShellState extends State<PharmacistTabShell>
                 setState(
                   () => _selected = pharmacistTabRoutes.elementAt(index),
                 );
+                _publishMessageVisibility();
               },
               children: [
                 for (final route in pharmacistTabRoutes)

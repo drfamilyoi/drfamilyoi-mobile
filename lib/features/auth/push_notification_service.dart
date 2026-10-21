@@ -17,6 +17,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/constant/strings.dart';
 import '../../pharmacist/data/backend.dart' show Backend;
+import '../../pharmacist/tab_shell.dart' show pharmacistMessageListVisible;
+import '../../prototype/customer_tab_activity.dart' show customerPharmacistHubVisible;
 import '../../mode_switch.dart' show canOpenUserScreen, pharmacistNavigator, rootNavigatorKey;
 import '../consultation/call/call_controller.dart';
 import '../consultation/call/call_models.dart';
@@ -150,6 +152,25 @@ bool chatOnScreen(Map<String, dynamic> data) {
       push.type == 'CONSULTATION_MESSAGE' &&
       ConsultationChatController.isOnScreen(push.sessionId, push.role);
 }
+
+/// Suppress banners/sounds, not router delivery or unread reconciliation.
+bool pharmacistTextOnList(Map<String, dynamic> data) {
+  final push = ConsultationPush.parse(data);
+  return push != null && push.type == 'CONSULTATION_MESSAGE' &&
+      push.role == ConsultationRole.pharmacist && pharmacistMessageListVisible;
+}
+
+bool customerTextOnPharmacistTab(Map<String, dynamic> data) {
+  final push = ConsultationPush.parse(data);
+  return push != null && push.type == 'CONSULTATION_MESSAGE' &&
+      push.role == ConsultationRole.patient && customerPharmacistHubVisible;
+}
+
+/// Foreground iOS presentation is handled here, after the same screen checks as Android.
+NotificationDetails foregroundNotificationDetails(NotificationDetails details) => NotificationDetails(
+  android: details.android,
+  iOS: details.iOS ?? const DarwinNotificationDetails(presentAlert: true, presentSound: true, presentBadge: true),
+);
 
 bool isBookingPush(Object? type) => type == bookingRequestedPush || type == bookingDuePush || bookingPatientPushes.contains(type);
 
@@ -312,9 +333,9 @@ Future<void> initNotificationChannel() async {
 
   try {
     await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
-      alert: true,
-      badge: true,
-      sound: true,
+      alert: false,
+      badge: false,
+      sound: false,
     );
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
       if (isBookingPush(message.data['type']) || ConsultationPush.isConsultation(message.data) || message.data['type'] == consultEndedPush) {
@@ -332,7 +353,10 @@ Future<void> initNotificationChannel() async {
       }
       final consultation = ConsultationPush.isConsultation(message.data);
       if (consultation) consultationRouter.receive(message.data, open: false);
-      if (chatOnScreen(message.data)) return; // màn chat của phiên này đang mở và tự tải lại
+      if (chatOnScreen(message.data) || pharmacistTextOnList(message.data) ||
+          customerTextOnPharmacistTab(message.data)) {
+        return;
+      }
       final type = message.data['type'];
       final invite = type == familyInvitePush;
       final missed = type == missedDosePush;
@@ -345,7 +369,7 @@ Future<void> initNotificationChannel() async {
         message.hashCode,
         title,
         body,
-        consultation
+        foregroundNotificationDetails(consultation
             ? NotificationDetails(android: AndroidNotificationDetails(
                 message.data['type'] == 'CONSULTATION_MESSAGE' ? 'consultation_messages' : 'consultation_requests',
                 message.data['type'] == 'CONSULTATION_MESSAGE' ? 'Tin nhắn tư vấn' : 'Yêu cầu tư vấn',
@@ -420,7 +444,7 @@ Future<void> initNotificationChannel() async {
                   presentAlert: true,
                   presentSound: true,
                 ),
-              ),
+              )),
         // Không có payload này thì bấm vào là mở màn báo thức S25 (MedicationTasks._onNotificationTap).
         payload: consultation
             ? consultationLocalPayload(message.data)

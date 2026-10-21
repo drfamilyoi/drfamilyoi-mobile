@@ -150,11 +150,13 @@ class ConsultationUnreadIcon extends StatelessWidget {
   final ConsultationAttentionController controller;
   final String sessionId;
   final Widget child;
+  final EdgeInsets padding;
   const ConsultationUnreadIcon({
     super.key,
     required this.controller,
     required this.sessionId,
     required this.child,
+    this.padding = const EdgeInsets.all(8),
   });
 
   @override
@@ -163,7 +165,7 @@ class ConsultationUnreadIcon extends StatelessWidget {
     builder: (_, _) {
       final count = controller.unreadBySession[sessionId] ?? 0;
       return Padding(
-        padding: const EdgeInsets.all(8),
+        padding: padding,
         child: Stack(
           clipBehavior: Clip.none,
           children: [

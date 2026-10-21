@@ -7,6 +7,7 @@ import '../../features/consultation/consultation_profile_models.dart';
 import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_runtime.dart';
 import '../../prototype/design.dart';
+import '../../widgets/modal_sheet_drag_handle.dart';
 
 Future<void> showCustomerPharmacistProfile(
   BuildContext context,
@@ -159,14 +160,10 @@ class _ProfileState extends State<CustomerPharmacistProfile>
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      const SizedBox(height: 10),
-      Container(
-        width: 36,
-        height: 4,
-        decoration: BoxDecoration(
-          color: T.n400,
-          borderRadius: BorderRadius.circular(4),
-        ),
+      ModalSheetDragHandle(
+        key: const ValueKey('profile-sheet-drag-handle'),
+        color: T.n400,
+        onDismiss: () => Navigator.of(context).maybePop(),
       ),
       Padding(
         padding: const EdgeInsets.fromLTRB(20, 10, 8, 4),
@@ -178,10 +175,10 @@ class _ProfileState extends State<CustomerPharmacistProfile>
                 style: serif(22, weight: FontWeight.w600),
               ),
             ),
-            IconButton(
-              tooltip: 'Đóng',
+            TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              icon: const PhosphorIcon(PhosphorIconsDuotone.x, color: T.ink),
+              style: TextButton.styleFrom(foregroundColor: T.green),
+              child: Text('Đóng', style: serif(14, color: T.green)),
             ),
           ],
         ),

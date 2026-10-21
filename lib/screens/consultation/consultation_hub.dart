@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/booking_api.dart';
 import '../../features/consultation/consultation_account_scope.dart';
+import '../../features/consultation/consultation_attention.dart';
 import '../../features/consultation/consultation_controller.dart';
 import '../../features/consultation/consultation_eligibility.dart';
 import '../../features/consultation/consultation_history.dart'
@@ -16,6 +17,7 @@ import '../../features/subscription/subscription_api.dart';
 import '../../prototype/design.dart';
 import '../../prototype/customer_tab_activity.dart';
 import '../../widgets/page_refresh_gesture.dart';
+import '../../widgets/modal_sheet_drag_handle.dart';
 import 'booking_views.dart' show BookingPharmacist;
 import 'consultation_recovery.dart';
 import 'pharmacist_profile_sheet.dart';
@@ -82,6 +84,7 @@ Future<ConsultationDetail?> showConsultationRequestSheet(
 class S31ConsultationDirectory extends StatefulWidget {
   final ConsultationRepository? repository;
   final ConsultationProfileRepository? profileRepository;
+  final ConsultationAttentionController? attention;
   final BookingRepository? bookings;
   final SubscriptionApi? subscriptions;
   final ConsultationEligibilityReader? eligibility;
@@ -93,6 +96,7 @@ class S31ConsultationDirectory extends StatefulWidget {
     super.key,
     this.repository,
     this.profileRepository,
+    this.attention,
     this.bookings,
     this.subscriptions,
     this.eligibility,
@@ -161,6 +165,9 @@ class _HubState extends State<S31ConsultationDirectory>
   @override
   void initState() {
     super.initState();
+    _foreground =
+        WidgetsBinding.instance.lifecycleState == null ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     _createController();
     WidgetsBinding.instance.addObserver(this);
   }
@@ -220,7 +227,9 @@ class _HubState extends State<S31ConsultationDirectory>
   }
 
   void _visibility() {
-    final visible = widget.visible && _foreground && _routeVisible;
+    final visible =
+        widget.visible && tabVisible && _foreground && _routeVisible;
+    setCustomerPharmacistHubVisible(this, visible);
     if (visible == _visible) return;
     _visible = visible;
     _ticker?.cancel();
@@ -582,6 +591,7 @@ class _HubState extends State<S31ConsultationDirectory>
 
   @override
   void dispose() {
+    setCustomerPharmacistHubVisible(this, false);
     _ticker?.cancel();
     _elapsed.stop();
     consultationRouteObserver.unsubscribe(this);
@@ -1009,11 +1019,20 @@ class _HubState extends State<S31ConsultationDirectory>
     final started = (s.acceptedAt ?? s.createdAt).toLocal();
     final time =
         '${started.hour.toString().padLeft(2, '0')}:${started.minute.toString().padLeft(2, '0')}';
-    final action = _action(
+    final button = _action(
       active ? 'Mở chat' : 'Xem yêu cầu',
       () => active ? _active(s) : _waiting(s.id),
+      key: ValueKey('hub-chat-action-${s.id}'),
       icon: active ? PhosphorIconsDuotone.chatCircle : null,
     );
+    final action = active
+        ? ConsultationUnreadIcon(
+            controller: widget.attention ?? consultationAttention,
+            sessionId: s.id,
+            padding: EdgeInsets.zero,
+            child: button,
+          )
+        : button;
     return Container(
       key: ValueKey('session-${s.id}'),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
@@ -1688,8 +1707,13 @@ class _RequestSheetState extends State<_RequestSheet>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Center(child: Container(width: 36, height: 4, color: T.n400)),
-                  const SizedBox(height: 18),
+                  ModalSheetDragHandle(
+                    key: const ValueKey('request-sheet-drag-handle'),
+                    color: T.n400,
+                    onDismiss: c.submitting
+                        ? null
+                        : () => Navigator.of(context).maybePop(),
+                  ),
                   SectionLabel(
                     'NHẮN TIN TƯ VẤN',
                     trailing: TextButton(
