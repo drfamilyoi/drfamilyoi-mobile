@@ -15,10 +15,6 @@ Use the rebuilt app and updated local backend for checks1–6. Keep both phones 
 
 9. **Android login exit:** first system Back/swipe shows “Nhấn quay lại lần nữa để thoát ứng dụng.” and stays on login. Second within two seconds exits. Wait longer and Back prompts again. Keyboard Back should dismiss input first; returning from another screen/background starts a new exit window. Introduction must never return.
 
-## Needs a separate fixture
-
-**Coverage expiry warning:** current fresh Gold lasts until20 November, beyond the seven-day booking picker. A new short-expiry fixture is required to test a selected appointment after coverage expiry; do not shorten the current Gold account silently.
-
 ## Needs reminder deployment/routing first
 
 **Automatic appointment-start notifications:** the last16:01 test failed because Supabase cron targeted the older Render backend and received401. Local backend changes alone do not update that cron target. After deploying the updated endpoint to the configured target (or explicitly arranging a local test target), create a future confirmed appointment, close/background both apps, check both notifications at scheduled start, and tap each to the correct appointment. Repeat a fully terminated launch separately. Minute scheduling/provider latency applies. This remains pending, not a delivery pass.
@@ -28,3 +24,7 @@ Existing request/message delivery, core request/chat/end/rating/retry flows, col
 ## 21 October join-window follow-up
 
 Customer automatic unlock and same-room two-account join verified live. The pharmacist P47 stale-boundary defect was fixed and retested on the running emulator: automatic button appearance and successful entry PASS. Both emulators subsequently passed a90-second backend-unresponsive outage across the boundary: errors appeared, automatic recovery enabled joining without Retry/refresh, and both reached one session. This used JVM pause/resume rather than a full process restart or phone-radio outage; automated retry/resume/account/write-race checks pass. See [join-window verification](dfoi-296-join-window-verification.md).
+
+## Scope correction
+
+Huy excluded the subscription-expiry booking-warning check because it is not the agreed BR/function. It is not an acceptance blocker; no short-expiry fixture is required. This correction does not change eligibility logic or subscription data.
