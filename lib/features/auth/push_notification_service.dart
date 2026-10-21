@@ -58,11 +58,16 @@ const _missedDoseChannel = AndroidNotificationChannel(
 /// FCM `data.type` khi một gói vừa kích hoạt (BE `SubscriptionService.TYPE`, DFOI-51).
 const subscriptionPush = 'SUBSCRIPTION_ACTIVATED';
 
+/// DFOI-233/295 (BE `SubscriptionLifecycle`): gói vừa hết hạn / vừa huỷ. Cùng kênh, cùng mở S39.
+const subscriptionExpiredPush = 'SUBSCRIPTION_EXPIRED';
+const subscriptionCancelledPush = 'SUBSCRIPTION_CANCELLED';
+const subscriptionPushes = {subscriptionPush, subscriptionExpiredPush, subscriptionCancelledPush};
+
 /// Kênh của BE `SubscriptionService.CHANNEL`: thông báo thường, không reo như chuông thuốc.
 const _paymentsChannel = AndroidNotificationChannel(
   'payments',
   'Thanh toán',
-  description: 'Gói dịch vụ đã kích hoạt',
+  description: 'Gói dịch vụ kích hoạt, hết hạn hoặc bị huỷ',
   importance: Importance.high,
 );
 
@@ -90,6 +95,9 @@ const _consultChannel = AndroidNotificationChannel(
 const bookingRequestedPush = 'BOOKING_REQUESTED';
 const bookingDuePush = 'BOOKING_DUE';
 const bookingPatientPushes = {'BOOKING_CONFIRMED', 'BOOKING_REJECTED', 'BOOKING_EXPIRED'};
+
+/// Lịch bị huỷ vì bệnh nhân không còn gói Gold (073). Gửi cả hai bên: dược sĩ mở p47, bệnh nhân S51.
+const bookingCancelledPush = 'BOOKING_CANCELLED';
 
 /// Kênh của BE `BookingService.CHANNEL`.
 const _bookingsChannel = AndroidNotificationChannel(
@@ -172,22 +180,28 @@ NotificationDetails foregroundNotificationDetails(NotificationDetails details) =
   iOS: details.iOS ?? const DarwinNotificationDetails(presentAlert: true, presentSound: true, presentBadge: true),
 );
 
-bool isBookingPush(Object? type) => type == bookingRequestedPush || type == bookingDuePush || bookingPatientPushes.contains(type);
+bool isBookingPush(Object? type) => type == bookingRequestedPush || type == bookingDuePush || type == bookingCancelledPush || bookingPatientPushes.contains(type);
 
 /// Đích khi bấm thông báo lịch hẹn: dược sĩ mở p47 của đúng lịch (thiếu id thì p46), bệnh nhân
-/// mở S51. Null khi payload không phải lịch hẹn.
-({bool pharmacist, String route, String? bookingId})? bookingPushDestination(String? payload) {
+/// mở S51. `BOOKING_CANCELLED` tới cả hai bên và mang `role` (PATIENT | PHARMACIST) của người
+/// NHẬN: có thì theo `role`; BE cũ không gửi thì theo [pharmacistMode] (tài khoản dược sĩ luôn ở
+/// trong chế độ dược sĩ). Null khi payload không phải lịch hẹn.
+({bool pharmacist, String route, String? bookingId})? bookingPushDestination(String? payload, {bool pharmacistMode = false}) {
   final parts = (payload ?? '').split(':');
+  final id = parts.length > 1 && parts[1].isNotEmpty ? parts[1] : null;
+  final role = parts.length > 2 ? parts[2] : '';
   if (parts.first == bookingDuePush) {
-    final id = parts.length > 1 && parts[1].isNotEmpty ? parts[1] : null;
-    final pharmacist = parts.length > 2 && parts[2] == 'PHARMACIST';
+    final pharmacist = role == 'PHARMACIST';
     return (pharmacist: pharmacist, route: pharmacist ? (id == null ? 'p46' : 'p47') : 's51', bookingId: id);
   }
-  if (parts.first == bookingRequestedPush) {
-    final id = parts.length > 1 && parts[1].isNotEmpty ? parts[1] : null;
+  final cancelledForPharmacist =
+      parts.first == bookingCancelledPush && (role == 'PHARMACIST' || (role != 'PATIENT' && pharmacistMode));
+  if (parts.first == bookingRequestedPush || cancelledForPharmacist) {
     return (pharmacist: true, route: id == null ? 'p46' : 'p47', bookingId: id);
   }
-  if (bookingPatientPushes.contains(parts.first)) return (pharmacist: false, route: 's51', bookingId: null);
+  if (parts.first == bookingCancelledPush || bookingPatientPushes.contains(parts.first)) {
+    return (pharmacist: false, route: 's51', bookingId: null);
+  }
   return null;
 }
 
@@ -197,6 +211,7 @@ String serverPushPayload(Map<String, dynamic> data) {
   final type = '${data['type'] ?? ''}';
   if (type == consultEndedPush) return '$type:${data['sessionId']}:${data['role']}';
   if (type == bookingDuePush) return '$type:${data['bookingId'] ?? ''}:${data['role'] ?? ''}:${data['recipientId'] ?? ''}';
+  if (type == bookingCancelledPush && data['role'] != null) return '$type:${data['bookingId'] ?? ''}:${data['role']}';
   if (isBookingPush(type)) return '$type:${data['bookingId'] ?? ''}';
   if (type == incomingCallPush) return IncomingCall.fromData(data)?.toPayload(type) ?? type;
   return type;
@@ -207,7 +222,7 @@ bool isServerPushPayload(String? payload) {
   return const {
         familyInvitePush,
         missedDosePush,
-        subscriptionPush,
+        ...subscriptionPushes,
         consultEndedPush,
         reportPush,
         legacyConsultMessagePush,
@@ -219,7 +234,7 @@ bool isServerPushPayload(String? payload) {
 
 /// Bấm một thông báo của máy chủ. Trả về false khi payload không phải của máy chủ (chuông thuốc).
 bool openServerPush(String? payload) {
-  final booking = bookingPushDestination(payload);
+  final booking = bookingPushDestination(payload, pharmacistMode: pharmacistNavigator?.currentState != null);
   if (booking != null) {
     _openBookingWhenReady(payload!, booking);
     return true;
@@ -229,7 +244,7 @@ bool openServerPush(String? payload) {
     case familyInvitePush || missedDosePush:
       // S13 còn là bản mẫu số cứng; S11 là màn gia đình thật.
       openFamilyInvites();
-    case subscriptionPush:
+    case subscriptionPush || subscriptionExpiredPush || subscriptionCancelledPush:
       openSubscription();
     case reportPush:
       final pn = pharmacistNavigator?.currentState;
@@ -360,7 +375,7 @@ Future<void> initNotificationChannel() async {
       final type = message.data['type'];
       final invite = type == familyInvitePush;
       final missed = type == missedDosePush;
-      final paid = type == subscriptionPush;
+      final paid = subscriptionPushes.contains(type);
       final consult = type == consultEndedPush || type == reportPush;
       final booking = isBookingPush(type);
       final title = message.notification?.title ?? message.data['title'] ?? 'Nhắc uống thuốc';
@@ -401,7 +416,7 @@ Future<void> initNotificationChannel() async {
                 android: AndroidNotificationDetails(
                   'payments',
                   'Thanh toán',
-                  channelDescription: 'Gói dịch vụ đã kích hoạt',
+                  channelDescription: 'Gói dịch vụ kích hoạt, hết hạn hoặc bị huỷ',
                   importance: Importance.high,
                   priority: Priority.high,
                   icon: '@mipmap/ic_launcher',

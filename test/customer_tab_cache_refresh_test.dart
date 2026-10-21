@@ -10,6 +10,7 @@ import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_rx.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_profile.dart';
 import 'package:drfamilyoi_mobile_pharmacist/data/models/family_relationships_model.dart';
 import 'package:drfamilyoi_mobile_pharmacist/data/models/users_model.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/family/family_service.dart';
 
 class CustomerProbe extends StatefulWidget {
   final int index;
@@ -188,7 +189,7 @@ void main() {
         tester,
         S11(
           load: () async =>
-              held == null ? [members, null, null, false] : held.future,
+              held == null ? [members, null, null, <FamilyGroup>[]] : held.future,
         ),
       );
       expect(find.text('Bạn chưa tham gia nhóm gia đình nào.'), findsOneWidget);
@@ -198,11 +199,29 @@ void main() {
           .onRefresh();
       await tester.pump();
       expect(find.text('Bạn chưa tham gia nhóm gia đình nào.'), findsOneWidget);
-      held.complete([members, null, null, true]);
+      held.complete([
+        members, null, null,
+        [const FamilyGroup('one', 'Gia đình của tôi', false, 7, 1),
+         const FamilyGroup('two', 'Nhóm thứ hai', true, 5, 1)],
+      ]);
       await refresh;
       await tester.pumpAndSettle();
       expect(find.text('Bạn chưa tham gia nhóm gia đình nào.'), findsNothing);
       expect(find.text('Gia đình của tôi'), findsWidgets);
+      expect(find.text('Nhóm thứ hai'), findsOneWidget);
+      await tester.tap(find.text('Nhóm thứ hai'));
+      await tester.pumpAndSettle();
+      expect(selectedGroupId, 'two');
+      held = Completer<List<dynamic>>();
+      final nextRefresh = tester
+          .widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+      await tester.pump();
+      expect(find.text('Nhóm thứ hai'), findsWidgets);
+      held.complete([members, null, null, <FamilyGroup>[]]);
+      await nextRefresh;
+      await tester.pumpAndSettle();
+      expect(selectedGroupId, isNull);
+      expect(find.text('Bạn chưa tham gia nhóm gia đình nào.'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );

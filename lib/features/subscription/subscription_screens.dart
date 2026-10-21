@@ -59,7 +59,75 @@ class _S39State extends State<S39> {
 
   Future<void> _buy(String code) async {
     await Navigator.of(context).pushNamed('s38', arguments: code);
-    if (mounted) setState(() => _data = _load());
+    if (mounted) {
+      setState(() {
+        _data = _load();
+      });
+    }
+  }
+
+  bool _cancelling = false;
+
+  Future<void> _cancel() async {
+    if (_cancelling) return;
+    setState(() {
+      _cancelling = true;
+    });
+    try {
+      await _cancelFlow();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _cancelling = false;
+          _data = _load();
+        });
+      }
+    }
+  }
+
+  Future<void> _cancelFlow() async {
+    final CancelImpact impact;
+    try {
+      impact = await _api.cancelPreview();
+    } on SubscriptionException catch (e) {
+      toast(e.message, error: true);
+      return;
+    }
+    if (!mounted) return;
+    // ponytail: không dispose — hộp thoại còn đang đóng khi hàm chạy tiếp.
+    final reason = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Huỷ gói ngay?', style: serif(18, weight: FontWeight.w700)),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (final line in cancelImpactLines(impact))
+              Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('· $line', style: serif(13.5, height: 1.45))),
+            const SizedBox(height: 8),
+            TextField(controller: reason, maxLength: 500, decoration: const InputDecoration(labelText: 'Lý do (không bắt buộc)')),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text('Giữ gói', style: serif(15, color: T.n600))),
+          TextButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: Text('Huỷ gói', style: serif(15, color: T.red, weight: FontWeight.w700))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final text = reason.text.trim();
+    if (text.runes.length > 500) {
+      toast(SubscriptionApi.reasonTooLong, error: true);
+      return;
+    }
+    try {
+      await _api.cancel(text.isEmpty ? null : text);
+      toast('Đã huỷ gói. Bạn đang dùng gói Miễn phí.');
+    } on SubscriptionException catch (e) {
+      toast(e.message, error: true);
+    }
   }
 
   @override
@@ -72,7 +140,9 @@ class _S39State extends State<S39> {
               return Column(children: [
                 Text('Chưa tải được gói dịch vụ.', style: serif(14, color: T.n700)),
                 const SizedBox(height: 12),
-                SecondaryButton('Thử lại', onTap: () => setState(() => _data = _load())),
+                SecondaryButton('Thử lại', onTap: () => setState(() {
+                      _data = _load();
+                    })),
               ]);
             }
             if (!snap.hasData) {
@@ -139,11 +209,46 @@ class _S39State extends State<S39> {
               style: serif(12.5, color: T.n700, height: 1.45)),
         ]),
       ),
+      if (active != null) ...[
+        const SizedBox(height: 12),
+        SecondaryButton(_cancelling ? 'Đang kiểm tra…' : 'Huỷ gói ${current?.name ?? ''}',
+            border: T.red, text: T.red, onTap: _cancelling ? null : _cancel),
+      ],
       const SectionLabel('SO SÁNH GÓI'),
       const InkRule(bottom: 12),
       for (final p in packages) plan(p),
       Text('Gói không tự động gia hạn. Khi hết hạn bạn cần mua lại.',
           style: serif(11.5, color: T.n600, height: 1.45)),
+      if (subs.isNotEmpty) ...[
+        const SectionLabel('CÁC KỲ GÓI · UC-53'),
+        const InkRule(bottom: 4),
+        for (final s in subs)
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
+            child: Row(children: [
+              Expanded(
+                  child: Text(
+                      '${packages.where((p) => p.code == s.package).firstOrNull?.name ?? s.package} · '
+                      '${ddmmyyyy(s.startsAt)} → ${ddmmyyyy(s.endsAt)}',
+                      style: serif(13.5))),
+              Text(
+                  s.cancelledAt != null
+                      ? 'Đã huỷ ${ddmmyyyy(s.cancelledAt!)}'
+                      : s.activeAt(now)
+                          ? 'Đang dùng'
+                          : now.isBefore(s.startsAt)
+                              ? 'Chờ tới lượt'
+                              : 'Đã hết hạn',
+                  style: serif(11.5, color: s.activeAt(now) ? T.green : T.n600)),
+            ]),
+          ),
+        if (subs.any((s) => s.cancelledAt != null || !now.isBefore(s.endsAt)))
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: GhostButton('Lịch hẹn bị huỷ khi gói kết thúc →', onTap: () => Navigator.of(context).pushNamed('s51')),
+          ),
+      ],
       const SectionLabel('LỊCH SỬ THANH TOÁN'),
       const InkRule(bottom: 4),
       if (payments.isEmpty)
@@ -314,7 +419,9 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
               return Column(children: [
                 Text('Chưa tải được bảng giá.', style: serif(14, color: T.n700)),
                 const SizedBox(height: 12),
-                SecondaryButton('Thử lại', onTap: () => setState(() => _data = _load())),
+                SecondaryButton('Thử lại', onTap: () => setState(() {
+                      _data = _load();
+                    })),
               ]);
             }
             if (!snap.hasData) {

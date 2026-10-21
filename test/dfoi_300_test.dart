@@ -433,6 +433,36 @@ void main() {
   );
 
   testWidgets(
+    'S51 history preserves warning badges for cancelled and rejected bookings',
+    (tester) async {
+      final repo = Bookings()
+        ..items = [
+          appointment(id: 'cancelled', status: BookingStatus.cancelled),
+          appointment(id: 'rejected', status: BookingStatus.rejected),
+          appointment(id: 'expired', status: BookingStatus.expired),
+        ];
+      await tester.pumpWidget(
+        screenApp(S51Bookings(repository: repo, workspace: workspace())),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('LỊCH SỬ'));
+      await tester.pumpAndSettle();
+      for (final id in ['cancelled', 'rejected', 'expired']) {
+        final row = find.byKey(ValueKey('history-$id'));
+        await tester.ensureVisible(row);
+        final tag = tester.widget<Tag>(
+          find.descendant(of: row, matching: find.byType(Tag)),
+        );
+        final warning = id != 'expired';
+        expect(tag.bg, warning ? T.redTint : T.n200);
+        expect(tag.fg, warning ? T.red : T.n600);
+      }
+      expect(repo.joins, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'S55 neutral coverage, selection before/at/after end, retry, no false upsell',
     (tester) async {
       final coverage = Eligibility(

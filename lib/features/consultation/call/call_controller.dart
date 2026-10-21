@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import 'call_engine.dart';
 import 'call_models.dart';
+import 'call_tones.dart';
 
 enum CallPhase { connecting, ringing, connected, ended }
 
@@ -64,6 +65,7 @@ class CallController extends ChangeNotifier {
   Future<void> start() async {
     if (_started || ended) return;
     _started = true;
+    if (launch.outgoing) unawaited(CallTones.ringback());
     CallRegistry.register(callId, remoteEnded);
     _timeout = Timer(ringTimeout, () => _finish(callFailedMessage));
     final ok = await engine.join(
@@ -87,6 +89,7 @@ class CallController extends ChangeNotifier {
   void _remoteJoined() {
     if (ended || phase == CallPhase.connected) return;
     _timeout?.cancel();
+    unawaited(CallTones.stop());
     phase = CallPhase.connected;
     connectedAt = DateTime.now();
     notifyListeners();
@@ -136,6 +139,7 @@ class CallController extends ChangeNotifier {
     phase = CallPhase.ended;
     endMessage = message;
     _timeout?.cancel();
+    unawaited(CallTones.stop());
     CallRegistry.unregister(callId, remoteEnded);
     unawaited(backend.endCall(callId).catchError((_) {}));
     unawaited(engine.leave().catchError((_) {}));

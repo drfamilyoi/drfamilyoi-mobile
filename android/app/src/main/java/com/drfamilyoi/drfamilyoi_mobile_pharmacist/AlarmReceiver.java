@@ -65,13 +65,14 @@ public class AlarmReceiver extends BroadcastReceiver {
             Log.w(TAG, "Screen WakeLock error: " + e.getMessage());
         }
 
-        // 2. Play audio + post notification (works completely offline and when app is closed)
-        AlarmPlayer.play(context, drugName, payload);
+        // 2. Play audio + post notification (works completely offline and when app is closed).
+        //    A dose due while another still rings joins that alarm instead (DFOI-278).
+        final String[] merged = AlarmPlayer.play(context, drugName, payload);
 
         // 3. Ring screen over the lock screen (Android 10+ may block this from the
         //    background; the notification's full-screen intent opens the same screen).
         try {
-            context.startActivity(AlarmPlayer.ringIntent(context, drugName, payload));
+            context.startActivity(AlarmPlayer.ringIntent(context, merged[0], merged[1]));
             Log.i(TAG, "AlarmReceiver started AlarmRingActivity");
         } catch (Exception e) {
             Log.e(TAG, "AlarmReceiver startActivity error: " + e.getMessage());

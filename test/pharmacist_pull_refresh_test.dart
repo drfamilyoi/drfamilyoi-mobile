@@ -258,12 +258,14 @@ void main() {
   ) async {
     final month = DateTime(2026, 10);
     var calls = <EarningCall>[];
+    var fail = false;
     var reads = 0;
     await start(
       tester,
       P29Earnings(
         load: () async {
           reads++;
+          if (fail) throw StateError('offline earnings refresh');
           return (
             MonthEarnings(month, 30000, calls),
             <Payout>[],
@@ -277,6 +279,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(reads, 2);
     expect(find.text('30.000 đ'), findsWidgets);
+    fail = true;
+    await pull(tester);
+    await tester.pumpAndSettle();
+    expect(reads, 3);
+    expect(find.text('30.000 đ'), findsWidgets);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
 }

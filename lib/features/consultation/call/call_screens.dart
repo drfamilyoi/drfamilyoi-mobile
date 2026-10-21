@@ -1,8 +1,9 @@
 // Màn cuộc gọi dùng chung cho hai phía (DFOI-56/256): bệnh nhân mở bằng MaterialPageRoute, dược sĩ
 // qua route 'p22' (P22VideoCall). Một engine, một máy trạng thái; mỗi phía chỉ đổi [CallStyle].
 //
-// ponytail: không CallKit / ConnectionService, không foreground service, không nhạc chuông riêng.
-// Trần: máy chỉ "đổ chuông" bằng thông báo của push INCOMING_CALL (kênh `calls`); màn hình khoá
+// ponytail: không CallKit / ConnectionService, không foreground service. Âm báo (DFOI-303) chỉ phát
+// khi app đang mở: tút chờ cho người gọi, chuông máy cho màn cuộc gọi đến (call_tones.dart).
+// Trần: app ở nền / đã tắt thì "đổ chuông" bằng thông báo của push INCOMING_CALL (kênh `calls`); màn hình khoá
 // đổ chuông toàn màn và giữ cuộc gọi khi app bị hệ thống dọn thì cần ConnectionService + service.
 import 'dart:async';
 
@@ -13,6 +14,7 @@ import '../consultation_api.dart';
 import 'call_controller.dart';
 import 'call_engine.dart';
 import 'call_models.dart';
+import 'call_tones.dart';
 
 enum CallIcon { mic, micOff, camera, cameraOff, voiceOnly, hangUp, accept, phone, video }
 
@@ -332,6 +334,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
     super.initState();
     CallRegistry.register(widget.call.callId, _remoteEnded);
     _timeout = Timer(widget.timeout, () => _leave(null));
+    unawaited(CallTones.ringtone());
   }
 
   void _remoteEnded() => _leave(callOverMessage);
@@ -341,6 +344,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
     if (_done) return;
     _done = true;
     _timeout.cancel();
+    unawaited(CallTones.stop());
     CallRegistry.unregister(widget.call.callId, _remoteEnded);
     unawaited(_backend.endCall(widget.call.callId).catchError((_) {}));
     if (!close || !mounted) return;
@@ -353,6 +357,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
   Future<void> _accept() async {
     if (_busy || _done) return;
     setState(() => _busy = true);
+    unawaited(CallTones.stop()); // đã bấm nghe: chuông không được đè lên tiếng cuộc gọi
     final ok = await (widget.permissions ?? requestCallPermissions)(widget.call.video);
     if (!mounted || _done) return;
     if (!ok) return _leave(callPermissionMessage);

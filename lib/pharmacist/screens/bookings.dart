@@ -665,9 +665,9 @@ class _P47BookingRequestState extends State<P47BookingRequest>
                     body(b.requestNote!),
                   ],
                 ),
-              if (b.status == BookingStatus.rejected &&
+              if ((b.status == BookingStatus.rejected || b.status == BookingStatus.cancelled) &&
                   (b.rejectReason ?? '').isNotEmpty)
-                Panel.alert('Lý do từ chối: ${b.rejectReason}'),
+                Panel.alert('${b.status == BookingStatus.cancelled ? 'Lý do huỷ' : 'Lý do từ chối'}: ${b.rejectReason}'),
               if (requested)
                 Panel.neutral(
                   'Từ chối sẽ báo cho bệnh nhân và trả lại khung giờ ngay. Không trả lời trước giờ hết hạn thì yêu cầu tự hết hạn.',

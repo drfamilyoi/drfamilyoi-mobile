@@ -66,6 +66,14 @@ Future<GlobalKey<NavigatorState>> start(
 
 void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
+  testWidgets('cancelled pharmacist booking retains its cancellation reason', (t) async {
+    final repo = BoundaryBookings()
+      ..current = b.booking(BookingStatus.cancelled, reason: 'Gói Gold đã kết thúc');
+    await start(t, repo);
+    expect(find.text('Lý do huỷ: Gói Gold đã kết thúc'), findsOneWidget);
+    expect(repo.joins, isEmpty);
+    await t.pumpWidget(const SizedBox());
+  });
   testWidgets('pharmacist detail enables join at boundary without reopening', (
     t,
   ) async {
