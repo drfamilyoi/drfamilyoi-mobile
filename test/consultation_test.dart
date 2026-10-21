@@ -283,7 +283,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('15 phút'), findsNWidgets(2));
+      expect(find.text('15:00'), findsOneWidget);
+      expect(find.textContaining('15 phút'), findsOneWidget);
       expect(find.textContaining('18 giây'), findsNothing);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       final reads = repo.reads;
@@ -292,7 +293,12 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
       expect(repo.reads, reads + 1);
+      await tester.ensureVisible(find.text('Hủy yêu cầu'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Hủy yêu cầu'));
+      await tester.pumpAndSettle();
+      expect(repo.cancels, 0);
+      await tester.tap(find.byKey(const ValueKey('confirm-cancel')));
       await tester.pumpAndSettle();
       expect(repo.cancels, 1);
       expect(find.text('Yêu cầu đã hủy'), findsOneWidget);
