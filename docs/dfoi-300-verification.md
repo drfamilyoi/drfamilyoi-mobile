@@ -206,10 +206,10 @@ history and return-to-origin after rating. No new live fixtures or writes are
 authorized by the older six-ticket permissions. Do not start writable jobs or apply
 SQL to run these UI checks. Parent DFOI-296 remains unaccepted until those gates and
 the remaining 297 -> 298 -> 299 scope are handled.
-# PR79 conflict resolution — 21 October 2026
+
+## PR79 conflict resolution — 21 October 2026
 
 - Merged current `dev` (`fda7baa`) into the original DFOI-300 feature branch. Preserved the upcoming/history card refactor, authorized join logic and history behavior; carried dev's cancelled-booking warning styling into the history card alongside rejected bookings.
 - Added a widget regression for cancelled/rejected warning badges, neutral expired badges and no unintended join. Both focused files (`dfoi_300_test.dart`, `booking_test.dart`) passed: **34 tests**, including the existing narrow/enlarged-text render case. Scoped analysis of the booking view and both test files passed; whitespace and unresolved-conflict checks passed.
 - The first optional render attempt lacked the font asset manifest. Reused existing local font files and temporarily declared them for the successful full focused rerun; restored the manifest and generated lockfile afterward. No font, dependency or environment changes are committed.
 - This resolves integration with current dev; it does not add the later overhaul follow-ups from PR87 or establish new device/backend acceptance. No migration was executed and no PR was merged into dev.
-
