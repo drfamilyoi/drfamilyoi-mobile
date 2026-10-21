@@ -1,6 +1,14 @@
 # DFOI-296 remaining manual checks — 21 October 2026
 
-Use the rebuilt app and updated local backend for checks1–6. Keep both phones signed in to the retained test pharmacist and fresh Gold customer. These checks are not yet recorded as manual passes.
+Use the rebuilt app and updated local backend. The original checklist below is retained for reference; consult the latest confirmed results before repeating checks.
+
+## Latest confirmed results and deferred work
+
+- User confirmed pharmacist review pagination/load-more and consistent ratings/review counts after reopening: PASS.
+- User confirmed customer account switching: subscription, chats/history, appointments and unread state belong to the signed-in account. The later stale-data report was explicitly withdrawn as a user mistake; no account-isolation defect or code fix is claimed.
+- Complaint submission is visible in admin according to the user. Admin complaint ordering is tracked separately in [DFOI-307](https://hungthinh16072005.atlassian.net/browse/DFOI-307), assigned to Thanh Dat Le in Sprint 5: LILO, oldest first and new complaints at the bottom. Admin status/response testing belongs to Dat and was skipped here.
+- Automatic appointment-start notification testing was explicitly deferred by the user. The existing cron/deployment blocker remains unresolved; this is not a delivery PASS.
+- Earlier confirmed sheet dismissal/drag animation, logout, login exit, profile core flow, booking loading/recovery and unread/quiet-screen checks remain PASS. Mixed scheduled/instant history variants and the unimplemented pharmacist history list are not newly accepted by these results.
 
 1. **Sheet dismissal:** open Nhắn ngay, enter a question/note, swipe down on the handle, reopen and confirm the draft remains. While a request is sending, dismissal stays blocked. Open a pharmacist profile: Đóng and a downward handle swipe both close it, including while loading; long reviews still scroll.
 2. **Unread counts and quiet screens:** from an active chat, send two pharmacist messages while the customer is on Dược sĩ. Mở chat shows2 without an incoming-message banner/sound. Enter chat to clear; leave and send another message to raise it again. Reverse roles on pharmacist Ca trực and Hàng đợi; confirm per-chat counts and no banner/sound there. Other tabs and background should receive normal alerts. End the consultation and confirm unread contribution disappears on both sides. Repeat on Android and iOS where available.
