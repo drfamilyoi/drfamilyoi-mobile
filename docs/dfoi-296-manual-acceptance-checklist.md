@@ -11,6 +11,8 @@ Use the rebuilt app and updated local backend for checks1–6. Keep both phones 
 
 7. **Logout confirmation:** on both customer and pharmacist settings/profile, tap Đăng xuất. Hủy, Back and tapping outside keep the account signed in. Confirm Đăng xuất returns to login with no signed-in page reachable by Back. Pending/rejected pharmacist registration uses the same confirmation.
 
+8. **One-time introduction:** finish/skip the slides, then try Back/swipe Back on login: slides must not return. Close and relaunch while signed out: go directly to login. Sign in/out and relaunch again: the introduction stays completed on that phone. Fresh app data should still show the slides once.
+
 ## Needs a separate fixture
 
 **Coverage expiry warning:** current fresh Gold lasts until20 November, beyond the seven-day booking picker. A new short-expiry fixture is required to test a selected appointment after coverage expiry; do not shorten the current Gold account silently.

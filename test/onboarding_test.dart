@@ -1,0 +1,82 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/auth/auth_screens.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/auth/onboarding_preferences.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_auth.dart';
+
+Widget app(GlobalKey<NavigatorState> navigator) => MaterialApp(
+  navigatorKey: navigator,
+  initialRoute: 's01',
+  routes: {
+    's01': (_) => const S01(),
+    's48': (_) => const S48(),
+    's02': (_) => const Scaffold(body: Text('Login screen')),
+  },
+);
+
+Future<void> start(WidgetTester t, GlobalKey<NavigatorState> navigator) async {
+  await t.pumpWidget(app(navigator));
+  await t.pump(const Duration(milliseconds: 901));
+  await t.pumpAndSettle();
+}
+
+void main() {
+  GoogleFonts.config.allowRuntimeFetching = false;
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  for (final exit in ['Bỏ qua', 'Bắt đầu', 'Đã có tài khoản? Đăng nhập']) {
+    testWidgets(
+      '$exit persists completion and removes slides from Back history',
+      (t) async {
+        final navigator = GlobalKey<NavigatorState>();
+        await start(t, navigator);
+        expect(find.byType(S48), findsOneWidget);
+        if (exit == 'Bắt đầu') {
+          for (var i = 0; i < 2; i++) {
+            await t.tap(find.text('Tiếp'));
+            await t.pumpAndSettle();
+          }
+        }
+        await t.tap(find.text(exit));
+        await t.pumpAndSettle();
+        expect(find.text('Login screen'), findsOneWidget);
+        expect(await OnboardingPreferences.completed(), isTrue);
+        expect(navigator.currentState!.canPop(), isFalse);
+        await t.binding.handlePopRoute();
+        await t.pumpAndSettle();
+        expect(find.byType(S48), findsNothing);
+        expect(find.text('Login screen'), findsOneWidget);
+
+        // Recreate the widget tree and navigator while retaining device storage.
+        await t.pumpWidget(const SizedBox());
+        final restarted = GlobalKey<NavigatorState>();
+        await start(t, restarted);
+        expect(find.text('Login screen'), findsOneWidget);
+        expect(find.byType(S48), findsNothing);
+        expect(restarted.currentState!.canPop(), isFalse);
+        await t.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
+  testWidgets(
+    'early splash tap and timer cannot stack or restore introduction',
+    (t) async {
+      SharedPreferences.setMockInitialValues({
+        OnboardingPreferences.completedKey: true,
+      });
+      final navigator = GlobalKey<NavigatorState>();
+      await t.pumpWidget(app(navigator));
+      await t.tap(find.text('Dr\nFamilyOi'));
+      await t.pumpAndSettle();
+      expect(find.text('Login screen'), findsOneWidget);
+      await t.pump(const Duration(seconds: 2));
+      await t.pumpAndSettle();
+      expect(find.byType(S48), findsNothing);
+      expect(navigator.currentState!.canPop(), isFalse);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+}
