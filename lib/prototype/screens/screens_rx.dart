@@ -209,6 +209,51 @@ abstract final class S19Times {
   }
 }
 
+/// Một ô theo cặp của S19: nhãn, rồi một dòng cao 48 có gạch chân. Ô gõ, dropdown và ô chọn
+/// ngày đứng cạnh nhau đều qua đây nên chữ và gạch chân thẳng hàng — trước đây mỗi loại một
+/// chiều cao và một gạch chân riêng. Gạch chân đậm lên khi đang gõ trong ô, như UnderlineField.
+class _S19Field extends StatefulWidget {
+  const _S19Field(this.label, {required this.child});
+  final String label;
+  final Widget child;
+
+  /// Ô gõ bên trong không tự vẽ gạch chân hay đệm: khung lo phần đó.
+  static InputDecoration input({String? hint, String? suffix}) => InputDecoration(
+        isDense: true,
+        border: InputBorder.none,
+        contentPadding: EdgeInsets.zero,
+        hintText: hint,
+        hintStyle: serif(14.5, color: T.n500),
+        suffixText: suffix,
+        suffixStyle: serif(14.5, color: T.n600),
+      );
+
+  @override
+  State<_S19Field> createState() => _S19FieldState();
+}
+
+class _S19FieldState extends State<_S19Field> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(widget.label, style: serif(11, weight: FontWeight.w600, color: T.n600)),
+        Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onFocusChange: (f) => setState(() => _focused = f),
+          child: Container(
+            height: 48,
+            alignment: Alignment.centerLeft,
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: _focused ? T.ink : T.n400, width: _focused ? 1.5 : 1)),
+            ),
+            child: widget.child,
+          ),
+        ),
+      ]);
+}
+
 class S19 extends StatefulWidget {
   static const mealOptions = ['Sau ăn', 'Trước ăn', 'Trong khi ăn', 'Trước khi ngủ', 'Không phụ thuộc bữa ăn'];
   const S19({super.key, this.searchDrugs});
@@ -624,33 +669,36 @@ class _S19State extends State<S19> {
                   style: serif(12, color: T.n600, height: 1.35)),
             ),
           const SizedBox(height: 16),
-          Row(children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('DẠNG THUỐC', style: serif(11, weight: FontWeight.w600, color: T.n600)),
-                DropdownButton<String>(
+              child: _S19Field(
+                'DẠNG THUỐC',
+                child: DropdownButton<String>(
                   value: _formOptions.contains(_selectedForm) ? _selectedForm : _formOptions.first,
                   isExpanded: true,
-                  underline: Container(height: 1, color: T.n400),
+                  isDense: true,
+                  underline: const SizedBox.shrink(),
                   items: _formOptions.map((f) => DropdownMenuItem(value: f, child: Text(f, style: serif(14.5)))).toList(),
                   onChanged: (v) => setState(() {
                     _selectedForm = v!;
                     if (!_units.contains(_unit)) _unit = _units.first;
                   }),
                 ),
-              ]),
+              ),
             ),
             const SizedBox(width: 16),
             Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('LIỀU MỖI LẦN', style: serif(11, weight: FontWeight.w600, color: T.n600)),
-                Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              // Đơn vị nằm trong cùng ô, chung một gạch chân với số.
+              child: _S19Field(
+                'LIỀU MỖI LẦN',
+                child: Row(children: [
                   Expanded(
                     child: TextFormField(
                       controller: _doseCtrl,
                       // Nửa viên, 2,5 ml: cho nhập số thập phân (dấu phẩy hay dấu chấm đều được).
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: const InputDecoration(border: UnderlineInputBorder()),
+                      style: serif(14.5),
+                      decoration: _S19Field.input(),
                       onChanged: (_) => setState(() {}),
                     ),
                   ),
@@ -658,17 +706,15 @@ class _S19State extends State<S19> {
                   if (_units.length > 1)
                     DropdownButton<String>(
                       value: _unit,
-                      underline: Container(height: 1, color: T.n400),
+                      isDense: true,
+                      underline: const SizedBox.shrink(),
                       items: _units.map((u) => DropdownMenuItem(value: u, child: Text(u, style: serif(14.5)))).toList(),
                       onChanged: (v) => setState(() => _unit = v!),
                     )
                   else
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Text(_unit, style: serif(14.5, color: T.n700)),
-                    ),
+                    Text(_unit, style: serif(14.5, color: T.n700)),
                 ]),
-              ]),
+              ),
             ),
           ]),
           const SizedBox(height: 16),
@@ -748,95 +794,83 @@ class _S19State extends State<S19> {
           const SizedBox(height: 16),
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('SỐ NGÀY UỐNG', style: serif(11, weight: FontWeight.w600, color: T.n600)),
+              child: _S19Field(
+                'SỐ NGÀY UỐNG',
                 // Dài hạn thay ô bằng chữ; bỏ chọn thì số đã gõ vẫn còn trong ô.
-                _longTerm
-                    ? Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n400))),
-                        child: Text('Không giới hạn', style: serif(14.5, color: T.n600)),
-                      )
+                child: _longTerm
+                    ? Text('Không giới hạn', style: serif(14.5, color: T.n600))
                     : TextFormField(
                         controller: _durationCtrl,
                         keyboardType: TextInputType.number,
                         inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
-                        decoration: const InputDecoration(border: UnderlineInputBorder(), hintText: 'VD: 7', suffixText: 'ngày'),
+                        style: serif(14.5),
+                        decoration: _S19Field.input(hint: 'VD: 7', suffix: 'ngày'),
                         onChanged: (_) => setState(() {}),
                       ),
-              ]),
+              ),
             ),
             const SizedBox(width: 16),
             Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('BỮA ĂN', style: serif(11, weight: FontWeight.w600, color: T.n600)),
-                DropdownButton<String>(
+              child: _S19Field(
+                'BỮA ĂN',
+                child: DropdownButton<String>(
                   value: S19.mealOptions.contains(_selectedMeal) ? _selectedMeal : S19.mealOptions.first,
                   isExpanded: true,
-                  underline: Container(height: 1, color: T.n400),
+                  isDense: true,
+                  underline: const SizedBox.shrink(),
                   items: S19.mealOptions.map((m) => DropdownMenuItem(value: m, child: Text(m, style: serif(14.5)))).toList(),
                   onChanged: (v) => setState(() => _selectedMeal = v!),
                 ),
-              ]),
+              ),
             ),
           ]),
           Padding(
             padding: const EdgeInsets.only(top: 10),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            child: Row(children: [
               // Huyết áp, tiểu đường: uống tới khi bác sĩ cho ngừng, chuông không tự tắt.
               Chip2('Dài hạn', selected: _longTerm, onTap: () => setState(() => _longTerm = !_longTerm)),
               const SizedBox(width: 12),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text(_durationNote.$1, style: serif(11.5, color: _durationNote.$2, height: 1.45)),
-                ),
-              ),
+              Expanded(child: Text(_durationNote.$1, style: serif(11.5, color: _durationNote.$2, height: 1.45))),
             ]),
           ),
           const SizedBox(height: 16),
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('BẮT ĐẦU', style: serif(11, weight: FontWeight.w600, color: T.n600)),
-                GestureDetector(
-                  onTap: () async {
-                    final today = DateUtils.dateOnly(DateTime.now());
-                    final picked = await showDatePicker(
-                      context: context,
-                      initialDate: _startDate,
-                      // Thuốc đã uống từ trước (ghi lại cho đúng) hoặc bắt đầu tuần sau.
-                      firstDate: today.subtract(const Duration(days: 365)),
-                      lastDate: today.add(const Duration(days: 365)),
-                    );
-                    if (picked != null) setState(() => _startDate = DateUtils.dateOnly(picked));
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n400))),
-                    child: Row(children: [
-                      Expanded(child: Text(_fmtDate(_startDate), style: serif(14.5))),
-                      PhosphorIcon(PhosphorIconsDuotone.calendarBlank, size: 18, color: T.n600),
-                    ]),
-                  ),
+              // Cả nhãn lẫn ô đều mở lịch, không chỉ dòng chữ.
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () async {
+                  final today = DateUtils.dateOnly(DateTime.now());
+                  final picked = await showDatePicker(
+                    context: context,
+                    initialDate: _startDate,
+                    // Thuốc đã uống từ trước (ghi lại cho đúng) hoặc bắt đầu tuần sau.
+                    firstDate: today.subtract(const Duration(days: 365)),
+                    lastDate: today.add(const Duration(days: 365)),
+                  );
+                  if (picked != null) setState(() => _startDate = DateUtils.dateOnly(picked));
+                },
+                child: _S19Field(
+                  'BẮT ĐẦU',
+                  child: Row(children: [
+                    Expanded(child: Text(_fmtDate(_startDate), style: serif(14.5))),
+                    PhosphorIcon(PhosphorIconsDuotone.calendarBlank, size: 18, color: T.n600),
+                  ]),
                 ),
-              ]),
+              ),
             ),
             const SizedBox(width: 16),
             Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('HIỆN CÓ ($_unit)', style: serif(11, weight: FontWeight.w600, color: T.n600)),
-                TextFormField(
+              child: _S19Field(
+                'HIỆN CÓ ($_unit)',
+                child: TextFormField(
                   controller: _stockCtrl,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(
-                    border: const UnderlineInputBorder(),
-                    hintText: _suggestedStock == null ? null : fmtQty(_suggestedStock!),
-                  ),
+                  style: serif(14.5),
+                  decoration: _S19Field.input(hint: _suggestedStock == null ? null : fmtQty(_suggestedStock!)),
                   onChanged: (_) => setState(() {}),
                 ),
-              ]),
+              ),
             ),
           ]),
           Padding(
