@@ -13,6 +13,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 
 import '../../mode_switch.dart';
 import '../../prototype/design.dart';
+import '../../widgets/double_back_to_exit.dart';
 import 'auth_service.dart';
 import 'resend_cooldown.dart';
 import 'onboarding_preferences.dart';
@@ -369,7 +370,7 @@ class _S02State extends State<S02> with AuthForm {
 
   @override
   Widget build(BuildContext context) {
-    return Screen(
+    return DoubleBackToExit(child: Screen(
       masthead: const Masthead(
           kicker: 'AUTHENTICATION · UC-05', title: 'Đăng nhập'),
       body: Column(
@@ -436,7 +437,7 @@ class _S02State extends State<S02> with AuthForm {
           ),
         ],
       ),
-    );
+    ));
   }
 }
 

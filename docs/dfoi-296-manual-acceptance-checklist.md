@@ -13,6 +13,8 @@ Use the rebuilt app and updated local backend for checks1–6. Keep both phones 
 
 8. **One-time introduction:** finish/skip the slides, then try Back/swipe Back on login: slides must not return. Close and relaunch while signed out: go directly to login. Sign in/out and relaunch again: the introduction stays completed on that phone. Fresh app data should still show the slides once.
 
+9. **Android login exit:** first system Back/swipe shows “Nhấn quay lại lần nữa để thoát ứng dụng.” and stays on login. Second within two seconds exits. Wait longer and Back prompts again. Keyboard Back should dismiss input first; returning from another screen/background starts a new exit window. Introduction must never return.
+
 ## Needs a separate fixture
 
 **Coverage expiry warning:** current fresh Gold lasts until20 November, beyond the seven-day booking picker. A new short-expiry fixture is required to test a selected appointment after coverage expiry; do not shorten the current Gold account silently.
