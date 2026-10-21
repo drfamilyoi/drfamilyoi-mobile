@@ -156,7 +156,7 @@ class _S07State extends State<S07> {
           HairlineRow(title: 'Chỉ số sức khỏe', subtitle: 'Huyết áp, đường huyết · UC-30', chevron: true, onTap: () => go(context, 's40')),
           HairlineRow(title: 'Nhật ký uống thuốc', subtitle: '86% tuân thủ 7 ngày qua · UC-36', chevron: true, onTap: () => go(context, 's49')),
           const SectionLabel('KHÁC'),
-          HairlineRow(title: 'Lịch hẹn & lịch sử tư vấn', subtitle: '1 lịch sắp tới · 6 phiên đã xong · UC-74', chevron: true, onTap: () => go(context, 's51')),
+          HairlineRow(title: 'Tư vấn của tôi', subtitle: 'Lịch hẹn sắp tới và các phiên đã kết thúc', chevron: true, onTap: () => go(context, 's51')),
           HairlineRow(title: 'Gói dịch vụ', subtitle: 'Gold Health · còn 18 ngày · UC-51/53', chevron: true, onTap: () => go(context, 's39')),
           HairlineRow(title: 'Đăng ký làm dược sĩ', subtitle: 'Nộp chứng chỉ hành nghề & thông tin nhận tiền · UC-15', chevron: true, onTap: () => go(context, 's54')),
           HairlineRow(title: 'Cài đặt', chevron: true, onTap: () => go(context, 's44')),

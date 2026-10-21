@@ -158,12 +158,14 @@ class ConsultationApi implements CallBackend {
 
   /// Render ngủ dậy mất ~30 s.
   final Duration timeout;
+  final String? Function()? accountId;
 
   ConsultationApi({
     http.Client? client,
     String baseUrl = aiBackendUrl,
     FutureOr<String?> Function()? accessToken,
     this.timeout = const Duration(seconds: 45),
+    this.accountId,
   })  : _client = client ?? http.Client(),
         _baseUrl = baseUrl.trim().replaceAll(RegExp(r'/+$'), ''),
         _accessToken = accessToken ?? (() => Backend.ready ? Backend.auth.currentSession?.accessToken : null);
@@ -269,7 +271,9 @@ class ConsultationApi implements CallBackend {
 
   Future<Object?> _send(String method, String path, Object? body,
       {int expect = 200, String Function(int status, String error) explainer = explain}) async {
+    final actor = accountId?.call();
     final token = await _accessToken();
+    if (actor != accountId?.call()) throw const ConsultationException(401, expired);
     if (token == null || token.isEmpty) throw const ConsultationException(401, expired);
     final http.Response res;
     try {
@@ -284,6 +288,7 @@ class ConsultationApi implements CallBackend {
     } catch (_) {
       throw const ConsultationException(0, busy);
     }
+    if (actor != accountId?.call()) throw const ConsultationException(401, expired);
     // bodyBytes chứ không phải body: không có charset thì `http` đọc latin1.
     Object? decoded;
     try {

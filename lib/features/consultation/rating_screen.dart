@@ -4,8 +4,9 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
-import '../../pharmacist/data/backend.dart';
 import '../../prototype/design.dart';
+import 'consultation_account_scope.dart';
+import 'consultation_runtime.dart';
 import 'consultation_actions.dart';
 import 'consultation_api.dart';
 
@@ -13,174 +14,323 @@ String _duration(ConsultSession s) {
   final from = s.acceptedAt, to = s.endedAt;
   if (from == null || to == null) return '—';
   final secs = to.difference(from).inSeconds;
+  if (secs < 0) return '—';
   return secs < 60 ? '$secs giây' : '${secs ~/ 60} phút ${secs % 60} giây';
 }
 
 class S35 extends StatefulWidget {
-  const S35({super.key});
+  final ConsultationApi? api;
+  final String? Function()? accountId;
+  const S35({super.key, this.api, this.accountId});
   @override
   State<S35> createState() => _S35State();
 }
 
-class _S35State extends State<S35> {
-  final _api = ConsultationApi();
+class _S35State extends State<S35>
+    with ConsultationAccountScope<S35>, WidgetsBindingObserver {
+  ConsultationApi get _api => widget.api ?? consultationWorkspaceApi;
+  @override
+  String? get currentAccountId =>
+      (widget.accountId ?? () => consultationRepository.accountId)();
   final _comment = TextEditingController();
   String? _id;
   ConsultSession? _session;
   String? _error;
   int _stars = 0;
   bool _sending = false;
+  bool _initialized = false, _loading = false;
+  int _request = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void accountChanged() {
+    setState(() {
+      _session = null;
+      _stars = 0;
+      _comment.clear();
+      _sending = false;
+    });
+    if (_id != null) _load();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      syncAccount();
+      if (_id != null) _load();
+    }
+  }
+
+  /// true = saved; false/null = dismissed. Cold entries have a safe s51 fallback.
+  void _return([bool saved = false]) {
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop(saved);
+    } else {
+      navigator.pushReplacementNamed('s51');
+    }
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final arg = ModalRoute.of(context)?.settings.arguments;
-    if (_id == null && arg is String && Backend.ready) {
-      _id = arg;
-      _load();
+    if (!_initialized) {
+      _initialized = true;
+      if (arg is String &&
+          RegExp(
+            r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+          ).hasMatch(arg)) {
+        _id = arg;
+        _load();
+      } else {
+        _error =
+            'Không tìm thấy phiên tư vấn để đánh giá. Hãy mở lại từ Tư vấn của tôi.';
+      }
     }
   }
 
   Future<void> _load() async {
+    final ticket = accountTicket, request = ++_request;
+    setState(() {
+      _loading = true;
+      _session = null;
+      _error = null;
+    });
     try {
       final session = await _api.session(_id!);
-      if (mounted) {
+      if (ownsTicket(ticket) && request == _request) {
+        if (session.id != _id ||
+            (currentAccountId != null &&
+                session.patientId != currentAccountId)) {
+          throw const ConsultationException(
+            403,
+            'Bạn không có quyền với phiên tư vấn này.',
+          );
+        }
         setState(() {
           _session = session;
           _error = null;
         });
       }
     } on ConsultationException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (ownsTicket(ticket) && request == _request) {
+        setState(() => _error = e.message);
+      }
+    } catch (_) {
+      if (ownsTicket(ticket) && request == _request) {
+        setState(
+          () => _error = 'Chưa tải được phiên tư vấn. Vui lòng thử lại.',
+        );
+      }
+    } finally {
+      if (ownsTicket(ticket) && request == _request) {
+        setState(() => _loading = false);
+      }
     }
   }
 
   Future<void> _submit() async {
-    if (_stars == 0) return;
-    if (_id == null) {
-      goRoot(context, 's14');
+    syncAccount();
+    if (_stars == 0 ||
+        _sending ||
+        _loading ||
+        _session?.status != 'COMPLETED' ||
+        _session?.rating != null ||
+        _id == null) {
       return;
     }
+    final ticket = accountTicket;
     setState(() => _sending = true);
     try {
-      await _api.rate(_id!, _stars, _comment.text.trim().isEmpty ? null : _comment.text.trim());
-      if (!mounted) return;
+      await _api.rate(
+        _id!,
+        _stars,
+        _comment.text.trim().isEmpty ? null : _comment.text.trim(),
+      );
+      if (!mounted || !ownsTicket(ticket)) return;
       snack(context, cons016);
-      goRoot(context, 's14');
+      _return(true);
     } on ConsultationException catch (e) {
-      if (!mounted) return;
+      if (!mounted || !ownsTicket(ticket)) return;
       snack(context, e.message);
       _load(); // đã đánh giá ở máy khác, hoặc phiên chưa xong: hiện đúng trạng thái
+    } catch (_) {
+      if (!mounted || !ownsTicket(ticket)) return;
+      snack(context, 'Chưa gửi được đánh giá. Vui lòng thử lại.');
+      _load();
     } finally {
-      if (mounted) setState(() => _sending = false);
+      if (ownsTicket(ticket)) setState(() => _sending = false);
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _comment.dispose();
     super.dispose();
   }
 
   Widget _row(String k, String v, {Color color = T.ink}) => Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
-        child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Text(k, style: serif(13, color: T.n700)),
-          const SizedBox(width: 12),
-          Flexible(
-              child: Text(v, textAlign: TextAlign.right, style: serif(14, weight: FontWeight.w600, color: color))),
-        ]),
-      );
+    padding: const EdgeInsets.symmetric(vertical: 12),
+    decoration: const BoxDecoration(
+      border: Border(bottom: BorderSide(color: T.n300, width: 1)),
+    ),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(k, style: serif(13, color: T.n700)),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(
+            v,
+            textAlign: TextAlign.right,
+            style: serif(14, weight: FontWeight.w600, color: color),
+          ),
+        ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final s = _session;
-    final loading = _id != null && s == null && _error == null;
-    final failed = _id != null && s == null && _error != null;
+    final loading = _loading;
+    final failed = s == null && _error != null;
     final rated = s?.rating;
-    final completed = _id == null || s?.status == 'COMPLETED';
-    return Screen(
-      masthead: Masthead(
-          kicker: 'KẾT THÚC · UC-73/75',
+    final completed = s?.status == 'COMPLETED';
+    return PopScope(
+      canPop: Navigator.of(context).canPop(),
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _return();
+      },
+      child: Screen(
+        masthead: Masthead(
+          kicker: 'ĐÁNH GIÁ',
           title: 'Kết thúc phiên tư vấn',
           back: true,
-          onBack: () => goRoot(context, 's14')),
-      body: loading
-          ? const Padding(padding: EdgeInsets.only(top: 40), child: Center(child: CircularProgressIndicator()))
-          : failed
-          ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(_error!, style: serif(13.5, color: T.red)),
-              const SizedBox(height: 12),
-              TextButton(
-                  onPressed: () {
-                    setState(() => _error = null);
-                    _load();
-                  },
-                  child: Text('Thử lại', style: serif(13.5, color: T.green))),
-            ])
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (_error != null) Text(_error!, style: serif(13.5, color: T.red)),
-                _row('Dược sĩ', s?.pharmacistName ?? 'DS. Hoàng Mai'),
-                _row('Chủ đề', s?.topic ?? 'Tương tác thuốc'),
-                _row('Thời lượng', s == null ? '11 phút 20 giây' : _duration(s)),
-                if (_id == null) _row('Chi phí', 'Thuộc gói Gold Health', color: T.green),
-                if (rated != null) ...[
-                  const SectionLabel('BẠN ĐÃ ĐÁNH GIÁ'),
-                  Text('★' * rated + '☆' * (5 - rated), style: serif(22, color: T.green)),
-                ] else if (!completed) ...[
-                  const SizedBox(height: 16),
-                  Text('Chỉ đánh giá được sau khi phiên tư vấn kết thúc.', style: serif(13.5, color: T.n700)),
-                ] else ...[
-                  const SectionLabel('BẠN ĐÁNH GIÁ PHIÊN NÀY'),
-                  Row(children: [
-                    for (var i = 1; i <= 5; i++)
-                      GestureDetector(
-                        onTap: () => setState(() => _stars = i),
-                        child: Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: PhosphorIcon(i <= _stars ? PhosphorIconsFill.star : PhosphorIconsDuotone.star,
-                              size: 33, color: i <= _stars ? T.green : T.n400),
-                        ),
-                      ),
-                    const SizedBox(width: 8),
-                    Text(_stars == 0 ? 'Chạm để chấm' : '$_stars/5', style: serif(13, color: T.n700)),
-                  ]),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: _comment,
-                    minLines: 2,
-                    maxLines: 5,
-                    maxLength: 1000,
-                    style: serif(14),
-                    decoration: InputDecoration(
-                      hintText: 'Thêm nhận xét (không bắt buộc)…',
-                      hintStyle: serif(13.5, color: T.n500),
-                      border: const OutlineInputBorder(),
-                    ),
-                  ),
+          onBack: _return,
+        ),
+        body: loading
+            ? const Padding(
+                padding: EdgeInsets.only(top: 40),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            : failed
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(_error!, style: serif(13.5, color: T.red)),
                   const SizedBox(height: 12),
-                  PrimaryButton(_sending ? 'Đang gửi…' : 'Gửi đánh giá',
-                      color: _stars == 0 ? T.n400 : T.green, onTap: _stars == 0 || _sending ? null : _submit),
+                  if (_id != null)
+                    TextButton(
+                      onPressed: () {
+                        setState(() => _error = null);
+                        _load();
+                      },
+                      child: Text(
+                        'Thử lại',
+                        style: serif(13.5, color: T.green),
+                      ),
+                    ),
+                  TextButton(onPressed: _return, child: const Text('Quay lại')),
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (_error != null)
+                    Text(_error!, style: serif(13.5, color: T.red)),
+                  _row('Dược sĩ', s?.pharmacistName ?? '—'),
+                  _row('Chủ đề', s?.topic ?? '—'),
+                  _row('Thời lượng', s == null ? '—' : _duration(s)),
+                  if (rated != null) ...[
+                    const SectionLabel('BẠN ĐÃ ĐÁNH GIÁ'),
+                    Text(
+                      '★' * rated + '☆' * (5 - rated),
+                      style: serif(22, color: T.green),
+                    ),
+                  ] else if (!completed) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      'Chỉ đánh giá được sau khi phiên tư vấn kết thúc.',
+                      style: serif(13.5, color: T.n700),
+                    ),
+                  ] else ...[
+                    const SectionLabel('BẠN ĐÁNH GIÁ PHIÊN NÀY'),
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        for (var i = 1; i <= 5; i++)
+                          GestureDetector(
+                            onTap: () => setState(() => _stars = i),
+                            child: Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: PhosphorIcon(
+                                i <= _stars
+                                    ? PhosphorIconsFill.star
+                                    : PhosphorIconsDuotone.star,
+                                size: 33,
+                                color: i <= _stars ? T.green : T.n400,
+                              ),
+                            ),
+                          ),
+                        const SizedBox(width: 8),
+                        Text(
+                          _stars == 0 ? 'Chạm để chấm' : '$_stars/5',
+                          style: serif(13, color: T.n700),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _comment,
+                      minLines: 2,
+                      maxLines: 5,
+                      maxLength: 1000,
+                      style: serif(14),
+                      decoration: InputDecoration(
+                        hintText: 'Thêm nhận xét (không bắt buộc)…',
+                        hintStyle: serif(13.5, color: T.n500),
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    PrimaryButton(
+                      _sending ? 'Đang gửi…' : 'Gửi đánh giá',
+                      color: _stars == 0 ? T.n400 : T.green,
+                      onTap: _stars == 0 || _sending ? null : _submit,
+                    ),
+                    const SizedBox(height: 8),
+                    Center(
+                      child: TextButton(
+                        onPressed: _return,
+                        child: Text('Bỏ qua', style: serif(13, color: T.n700)),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   Center(
-                    child: TextButton(
-                        onPressed: () => goRoot(context, 's14'),
-                        child: Text('Bỏ qua', style: serif(13, color: T.n700))),
+                    child: GestureDetector(
+                      onTap: () => go(context, 's42', _id),
+                      child: Text(
+                        'Có vấn đề? Gửi khiếu nại',
+                        style: serif(
+                          12.5,
+                          color: T.red,
+                          decoration: TextDecoration.underline,
+                        ),
+                      ),
+                    ),
                   ),
                 ],
-                const SizedBox(height: 8),
-                Center(
-                  child: GestureDetector(
-                    onTap: () => go(context, 's42', _id),
-                    child: Text('Có vấn đề? Gửi khiếu nại',
-                        style: serif(12.5, color: T.red, decoration: TextDecoration.underline)),
-                  ),
-                ),
-              ],
-            ),
+              ),
+      ),
     );
   }
 }
