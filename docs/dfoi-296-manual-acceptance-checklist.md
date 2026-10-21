@@ -27,4 +27,4 @@ Existing request/message delivery, core request/chat/end/rating/retry flows, col
 
 ## 21 October join-window follow-up
 
-Customer automatic unlock and same-room two-account join verified live. The pharmacist P47 stale-boundary defect was fixed and retested on the running emulator: automatic button appearance and successful entry PASS. Real-device offline boundary/recovery remains pending; automated retry/resume/account/write-race checks pass. See [join-window verification](dfoi-296-join-window-verification.md).
+Customer automatic unlock and same-room two-account join verified live. The pharmacist P47 stale-boundary defect was fixed and retested on the running emulator: automatic button appearance and successful entry PASS. Both emulators subsequently passed a90-second backend-unresponsive outage across the boundary: errors appeared, automatic recovery enabled joining without Retry/refresh, and both reached one session. This used JVM pause/resume rather than a full process restart or phone-radio outage; automated retry/resume/account/write-race checks pass. See [join-window verification](dfoi-296-join-window-verification.md).
