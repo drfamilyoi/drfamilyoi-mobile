@@ -113,7 +113,8 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
                 _tile(context, PhosphorIconsDuotone.scan, 'Chụp đơn thuốc', 'OCR · UC-37', filled: true, onTap: () async {
                   // 🐴 ponytail: native camera, no fake S20 screen
                   final picker = ImagePicker();
-                  final picked = await picker.pickImage(source: ImageSource.camera);
+                  // Cỡ ảnh như picker.dart: đủ nét để đọc, gửi lên BE (DFOI-41) nhanh và dưới mức 8 MB.
+                  final picked = await picker.pickImage(source: ImageSource.camera, maxWidth: 2200, imageQuality: 85);
                   if (picked != null && context.mounted) go(context, 's21', File(picked.path));
                 }),
                 const SizedBox(width: 12),

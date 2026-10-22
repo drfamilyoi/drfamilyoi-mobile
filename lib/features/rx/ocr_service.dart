@@ -1,7 +1,13 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show Rect;
 
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
+import 'package:http/http.dart' as http;
+
+import '../../pharmacist/data/backend.dart';
+import '../ai/ai_chat_api.dart' show aiBackendUrl;
 
 class OcrDrug {
   final String name;
@@ -148,16 +154,7 @@ List<OcrDrug> parsePrescription(String text) {
     final per = _perTime.firstMatch(instructions.toLowerCase());
     final amount = per == null ? null : (per[1] == 'i' || per[1] == 'l' ? '1' : per[1]);
     final dosage = per == null ? '' : '$amount ${_unitAccents[per[2]] ?? per[2]}';
-    // Không đọc ra liều mỗi lần hoặc hướng dẫn thì đánh dấu để người dùng kiểm.
-    final confidence = 0.95 - (dosage.isEmpty ? 0.2 : 0) - (instructions.isEmpty ? 0.1 : 0);
-    drugs.add(OcrDrug(
-      name: name,
-      dosage: dosage,
-      instructions: instructions,
-      confidence: confidence,
-      isLowConfidence: confidence < 0.8,
-      durationDays: parseDurationDays('${lines[i]}\n$instructions'),
-    ));
+    drugs.add(_draft(name, dosage, instructions, parseDurationDays('${lines[i]}\n$instructions')));
   }
   if (drugs.isEmpty && lines.isNotEmpty) {
     drugs.add(OcrDrug(name: lines.first, dosage: '', instructions: '', confidence: 0.5, isLowConfidence: true));
@@ -165,19 +162,94 @@ List<OcrDrug> parsePrescription(String text) {
   return drugs;
 }
 
+/// Không đọc ra liều mỗi lần hoặc hướng dẫn thì đánh dấu để người dùng kiểm.
+OcrDrug _draft(String name, String dosage, String instructions, int? durationDays) {
+  final confidence = 0.95 - (dosage.isEmpty ? 0.2 : 0) - (instructions.isEmpty ? 0.1 : 0);
+  return OcrDrug(
+    name: name,
+    dosage: dosage,
+    instructions: instructions,
+    confidence: confidence,
+    isLowConfidence: confidence < 0.8,
+    durationDays: durationDays,
+  );
+}
+
+/// Đọc chữ ngay trên máy bằng ML Kit (không gửi ảnh đi đâu), rồi [parsePrescription].
+Future<OcrResult> _onDevice(File imageFile) async {
+  final textRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
+  try {
+    final recognized = await textRecognizer.processImage(InputImage.fromFile(imageFile));
+    final text = joinRows([
+      for (final block in recognized.blocks)
+        for (final line in block.lines) (text: line.text, box: line.boundingBox),
+    ]);
+    return OcrResult(drugs: parsePrescription(text), sourceInfo: 'Đọc chữ trên máy (ML Kit)', rawText: text);
+  } finally {
+    await textRecognizer.close();
+  }
+}
+
+/// DFOI-41: Gemini trên BE (`POST /ai/prescription-ocr`, BE giữ key) đọc ảnh trước — ML Kit
+/// rớt dấu tiếng Việt và đọc nhầm số ("S0", "I Viên"). Lỗi gì, mất mạng hay chưa đăng nhập thì
+/// đọc trên máy bằng ML Kit. Kết quả nào cũng chỉ là bản nháp: S22 mở từng thuốc ở S19 để duyệt.
 class OcrService {
-  /// Đọc chữ ngay trên máy bằng ML Kit (không gửi ảnh đi đâu), rồi [parsePrescription].
+  final http.Client _client;
+  final String _baseUrl;
+  final FutureOr<String?> Function() _accessToken;
+  final Future<OcrResult> Function(File) _fallback;
+
+  /// Render ngủ dậy mất ~30 s.
+  final Duration timeout;
+
+  OcrService({
+    http.Client? client,
+    String baseUrl = aiBackendUrl,
+    FutureOr<String?> Function()? accessToken,
+    Future<OcrResult> Function(File)? onDevice,
+    this.timeout = const Duration(seconds: 45),
+  })  : _client = client ?? http.Client(),
+        _baseUrl = baseUrl.trim().replaceAll(RegExp(r'/+$'), ''),
+        _accessToken = accessToken ??
+            (() => Backend.ready ? Backend.auth.currentSession?.accessToken : null),
+        _fallback = onDevice ?? _onDevice;
+
   Future<OcrResult> analyzePrescription(File imageFile) async {
-    final textRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
     try {
-      final recognized = await textRecognizer.processImage(InputImage.fromFile(imageFile));
-      final text = joinRows([
-        for (final block in recognized.blocks)
-          for (final line in block.lines) (text: line.text, box: line.boundingBox),
-      ]);
-      return OcrResult(drugs: parsePrescription(text), sourceInfo: 'Đọc chữ trên máy (ML Kit)', rawText: text);
-    } finally {
-      await textRecognizer.close();
+      return await _fromBackend(imageFile);
+    } catch (_) {
+      return _fallback(imageFile);
     }
+  }
+
+  Future<OcrResult> _fromBackend(File imageFile) async {
+    final token = await _accessToken();
+    if (token == null || token.isEmpty) throw StateError('no session');
+    final request = http.MultipartRequest('POST', Uri.parse('$_baseUrl/ai/prescription-ocr'))
+      ..headers['Authorization'] = 'Bearer $token'
+      ..files.add(await http.MultipartFile.fromPath('image', imageFile.path));
+    final res = await _client.send(request).then(http.Response.fromStream).timeout(timeout);
+    if (res.statusCode != 200) throw http.ClientException('HTTP ${res.statusCode}');
+    // bodyBytes chứ không phải body: không có charset thì `http` đọc latin1.
+    final body = utf8.decode(res.bodyBytes);
+    final drugs = [
+      for (final d in (jsonDecode(body) as Map<String, dynamic>)['drugs'] as List)
+        if (d is Map<String, dynamic> && d['name'] is String && (d['name'] as String).trim().isNotEmpty) _fromGemini(d),
+    ];
+    // Không thấy thuốc nào thì để ML Kit thử: ít nhất người dùng có một dòng để sửa.
+    if (drugs.isEmpty) throw StateError('no drugs');
+    return OcrResult(drugs: drugs, sourceInfo: 'Gemini trên máy chủ', rawText: body);
+  }
+
+  static OcrDrug _fromGemini(Map<String, dynamic> d) {
+    String text(String key) => d[key] is String ? (d[key] as String).trim() : '';
+    final name = text('name');
+    final strength = text('strength');
+    return _draft(
+      strength.isEmpty || name.contains(strength) ? name : '$name $strength',
+      text('perTime'),
+      text('instructions'),
+      d['durationDays'] is int ? d['durationDays'] as int : null,
+    );
   }
 }
