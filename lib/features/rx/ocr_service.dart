@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:ui' show Rect;
+
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 
 class OcrDrug {
@@ -63,52 +65,117 @@ class OcrResult {
   });
 }
 
-class OcrService {
-  Future<OcrResult> analyzePrescription(File imageFile) async {
-    // 🐴 Ponytail Ultra: On-device OCR bằng ML Kit, parse chuỗi thủ công, khỏi cần backend.
-    final inputImage = InputImage.fromFile(imageFile);
-    final textRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
-    
-    try {
-      final RecognizedText recognizedText = await textRecognizer.processImage(inputImage);
-      final text = recognizedText.text;
-      
-      final List<OcrDrug> drugs = [];
-      final lines = text.split('\n');
-      
-      for (var i = 0; i < lines.length; i++) {
-        final line = lines[i].trim();
-        final l = line.toLowerCase();
-        
-        if (l.contains(RegExp(r'\d+\s*(mg|ml|viên|nén|nang|g|iu|đv)'))) {
-            String instructions = '';
-            if (i + 1 < lines.length) {
-                final next = lines[i+1].toLowerCase();
-                if (next.contains('lần') || next.contains('ngày') || next.contains('ăn') || next.contains('uống') || next.contains('viên')) {
-                    instructions = lines[i+1].trim();
-                }
-            }
-            
-            drugs.add(OcrDrug(
-              name: line,
-              dosage: 'Xem ảnh',
-              instructions: instructions,
-              confidence: 0.9,
-              isLowConfidence: true,
-              durationDays: parseDurationDays('$line\n$instructions'),
-            ));
-        }
-      }
-      
-      if (drugs.isEmpty && lines.isNotEmpty) {
-          drugs.add(OcrDrug(name: lines.first, dosage: 'N/A', instructions: 'Vui lòng sửa', confidence: 0.5, isLowConfidence: true));
-      }
+// Hàm lượng ngay sau số: "500mg", "5 mg", "100UI/ml", "0,5%". Không có chữ/số liền sau đơn vị,
+// nên giờ "10g30" không phải hàm lượng. "viên" là số lượng, không phải hàm lượng.
+final _strength = RegExp(r'\d+(?:[.,]\d+)?\s*(?:mg|mcg|µg|ml|g|ui|iu|%)(?![a-zà-ỹ\d])');
+// Sau số thứ tự, những chữ này mở đầu dòng hướng dẫn hoặc số lượng ("2 lần…", "20 Viên Uống"),
+// không phải tên thuốc. Có cả chữ mất dấu (ML Kit hay đọc rớt dấu).
+final _notDrugStart = RegExp(
+    r'^(?:sáng|sang|trưa|trua|chiều|chieu|tối|toi|ngày|ngay|uống|uong|mỗi|moi|lần|lan|sau|trước|truoc|khi|ngậm|tiêm|bôi|nhỏ|xịt|tái khám'
+    r'|viên|vien|hộp|hop|chai|lọ|lo|gói|goi|ống|ong|tuýp|vỉ)(?=[\s,.:;/]|$)');
+// Dòng hướng dẫn đi kèm thuốc phía trên.
+final _instructionWord = RegExp(r'uống|uong|sáng|sang|trưa|chiều|tối|lần|ngày|ngay|ăn|viên|vien|gói|giọt|ngủ');
+// Hết phần thuốc: lời dặn, địa chỉ, chẩn đoán, chữ ký… không gắn vào thuốc phía trên.
+final _sectionEnd = RegExp(r'lời dặn|loi dan|địa chỉ|dia chi|liên hệ|chẩn đoán|tái khám|bác sĩ|bac si|^\*');
+// Số thứ tự "1." "2)" — hoặc "2 " khi OCR mất dấu chấm — rồi tới chữ.
+final _numbered = RegExp(r'^\s*\d{1,2}\s*(?:[.)]\s*|\s+)(?=[^\d\s])');
+final _bullet = RegExp(r'^\s*(?:\d{1,2}\s*[.)]\s*|\d{1,2}\s+(?=[^\d\s])|[-•*]\s*)');
+// Số lượng ở cuối dòng thuốc: "x 30 viên", "SL: 60 viên", "20 Viên Uống", "2 Hộp", "1 Chai".
+final _quantity = RegExp(
+    r'(?:\s+(?:x|sl|số lượng)\s*[:.]?\s*\d.*|\s+\d+\s*(?:viên|vien|hộp|hop|chai|lọ|gói|goi|ống|ong|tuýp|vỉ)(?![a-zà-ỹ]).*)$',
+    caseSensitive: false);
+// Liều mỗi lần: "1 viên", "1/2 viên", "10 ml", "1v x 2 lần". "I Viên" là "1 Viên" đọc nhầm.
+final _perTime = RegExp(r'(\d+(?:[.,/]\d+)?|[il])\s*(viên|vien|v|gói|goi|ống|ong|giọt|giot|ml|ui)(?![a-zà-ỹ])');
+const _unitAccents = {'vien': 'viên', 'v': 'viên', 'goi': 'gói', 'ong': 'ống', 'giot': 'giọt', 'ui': 'UI'};
+// Token có chữ số lẫn chữ hay bị đọc nhầm thành chữ số: "S0" → "50", "1O" → "10", "I5" → "15".
+final _digitLike = RegExp(r'(?<![A-Za-zÀ-ỹ])(?=[0-9SOIl]*\d)[0-9SOIl]{2,4}(?![A-Za-zÀ-ỹ])');
+String _fixDigits(String s) => s.replaceAllMapped(_digitLike, (m) => m[0]!
+    .replaceAll('S', '5').replaceAll('O', '0').replaceAll('I', '1').replaceAll('l', '1'));
 
-      return OcrResult(
-        drugs: drugs,
-        sourceInfo: 'ML Kit On-device',
-        rawText: text,
-      );
+/// Chữ ML Kit theo đúng hàng của toa: ML Kit trả theo khối/cột, nên bảng hai cột ("20 Viên Uống",
+/// "10 ngày" ở cột phải) bị tách khỏi dòng thuốc. Gom các dòng có tâm gần nhau theo chiều dọc
+/// thành một hàng, trong hàng xếp trái → phải.
+String joinRows(List<({String text, Rect box})> lines) {
+  if (lines.isEmpty) return '';
+  final sorted = [...lines]..sort((a, b) => a.box.center.dy.compareTo(b.box.center.dy));
+  final heights = [for (final l in sorted) l.box.height]..sort();
+  final tolerance = heights[heights.length ~/ 2] * 0.6;
+  final rows = <List<({String text, Rect box})>>[];
+  for (final l in sorted) {
+    if (rows.isNotEmpty && (l.box.center.dy - rows.last.first.box.center.dy).abs() <= tolerance) {
+      rows.last.add(l);
+    } else {
+      rows.add([l]);
+    }
+  }
+  return [
+    for (final row in rows) ([...row]..sort((a, b) => a.box.left.compareTo(b.box.left))).map((l) => l.text).join(' '),
+  ].join('\n');
+}
+
+/// Bữa ăn của S19 ([S19.mealOptions]) đọc từ dòng hướng dẫn; không thấy thì null, không đoán.
+String? mealTimingOf(String text) {
+  final t = text.toLowerCase();
+  if (RegExp(r'trước (khi )?ngủ|truoc (khi )?ngu').hasMatch(t)) return 'Trước khi ngủ';
+  if (RegExp(r'sau (khi )?ăn|sau (khi )?an\b').hasMatch(t)) return 'Sau ăn';
+  if (RegExp(r'trước (khi )?ăn|truoc (khi )?an\b').hasMatch(t)) return 'Trước ăn';
+  if (RegExp(r'trong (khi )?ăn|trong bữa').hasMatch(t)) return 'Trong khi ăn';
+  return null;
+}
+
+/// Tách chữ OCR của một toa thuốc thành từng thuốc. Dòng thuốc là dòng đánh số hoặc có hàm lượng,
+/// và không mở đầu bằng hướng dẫn/số lượng; tối đa hai dòng hướng dẫn ngay dưới thuộc về thuốc đó.
+/// Kết quả chỉ là bản nháp: S22 bắt người dùng mở từng thuốc ở S19 để sửa trước khi lưu.
+List<OcrDrug> parsePrescription(String text) {
+  final lines = [for (final l in text.split('\n')) if (l.trim().isNotEmpty) l.trim()];
+  bool isDrug(String l) {
+    final lower = l.replaceFirst(_bullet, '').toLowerCase();
+    if (_notDrugStart.hasMatch(lower) || _sectionEnd.hasMatch(lower)) return false;
+    return _numbered.hasMatch(l) || _strength.hasMatch(lower);
+  }
+
+  final drugs = <OcrDrug>[];
+  for (var i = 0; i < lines.length; i++) {
+    if (!isDrug(lines[i])) continue;
+    final notes = <String>[];
+    for (var j = i + 1; j < lines.length && notes.length < 2 && !isDrug(lines[j]); j++) {
+      final lower = lines[j].toLowerCase();
+      if (_sectionEnd.hasMatch(lower)) break;
+      if (_instructionWord.hasMatch(lower)) notes.add(lines[j]);
+    }
+    final instructions = notes.join(' · ');
+    final name = _fixDigits(lines[i].replaceFirst(_bullet, '').replaceFirst(_quantity, '').trim());
+    final per = _perTime.firstMatch(instructions.toLowerCase());
+    final amount = per == null ? null : (per[1] == 'i' || per[1] == 'l' ? '1' : per[1]);
+    final dosage = per == null ? '' : '$amount ${_unitAccents[per[2]] ?? per[2]}';
+    // Không đọc ra liều mỗi lần hoặc hướng dẫn thì đánh dấu để người dùng kiểm.
+    final confidence = 0.95 - (dosage.isEmpty ? 0.2 : 0) - (instructions.isEmpty ? 0.1 : 0);
+    drugs.add(OcrDrug(
+      name: name,
+      dosage: dosage,
+      instructions: instructions,
+      confidence: confidence,
+      isLowConfidence: confidence < 0.8,
+      durationDays: parseDurationDays('${lines[i]}\n$instructions'),
+    ));
+  }
+  if (drugs.isEmpty && lines.isNotEmpty) {
+    drugs.add(OcrDrug(name: lines.first, dosage: '', instructions: '', confidence: 0.5, isLowConfidence: true));
+  }
+  return drugs;
+}
+
+class OcrService {
+  /// Đọc chữ ngay trên máy bằng ML Kit (không gửi ảnh đi đâu), rồi [parsePrescription].
+  Future<OcrResult> analyzePrescription(File imageFile) async {
+    final textRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
+    try {
+      final recognized = await textRecognizer.processImage(InputImage.fromFile(imageFile));
+      final text = joinRows([
+        for (final block in recognized.blocks)
+          for (final line in block.lines) (text: line.text, box: line.boundingBox),
+      ]);
+      return OcrResult(drugs: parsePrescription(text), sourceInfo: 'Đọc chữ trên máy (ML Kit)', rawText: text);
     } finally {
       await textRecognizer.close();
     }
