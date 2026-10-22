@@ -45,7 +45,12 @@ void main() {
       'duration_days': 30,
       'meal_timing': 'Sau ăn',
       'doses_per_day': 2,
+      'long_term': false,
     });
+    // Trợ lý không nói số ngày: không có khoá, S19 để trống ô (DFOI-280).
+    final noDays = s19Args({..._create}..remove('duration_days'));
+    expect(noDays.containsKey('duration_days'), isFalse);
+    expect(noDays.containsKey('long_term'), isFalse);
   });
 
   testWidgets('S28: thẻ UC-41 thật → S30 hiện lịch, câu đã nói, nhật ký → mở S19 điền sẵn', (tester) async {

@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
-OcrDrug _drug(String name, {String dosage = '1 viên', String instructions = 'Sau ăn', double conf = 0.95}) =>
-    OcrDrug(name: name, dosage: dosage, instructions: instructions, confidence: conf, isLowConfidence: conf < 0.8);
+OcrDrug _drug(String name, {String dosage = '1 viên', String instructions = 'Sau ăn', double conf = 0.95, int? days}) =>
+    OcrDrug(name: name, dosage: dosage, instructions: instructions, confidence: conf, isLowConfidence: conf < 0.8, durationDays: days);
 
 /// S22 với một S19 giả: ghi lại tham số, rồi pop [s19Result].
 Widget _app(Object? s19Result, List<Object?> opened) => MaterialApp(
@@ -21,7 +21,7 @@ Widget _app(Object? s19Result, List<Object?> opened) => MaterialApp(
           settings: RouteSettings(
             name: 's22',
             arguments: OcrResult(
-              drugs: [_drug('Paracetamol 500mg'), _drug('Amoxicillin', dosage: 'Xem ảnh', instructions: 'tăng liều gấp đôi', conf: 0.5)],
+              drugs: [_drug('Paracetamol 500mg', days: 5), _drug('Amoxicillin', dosage: 'Xem ảnh', instructions: 'tăng liều gấp đôi', conf: 0.5)],
               sourceInfo: 'Đơn thuốc',
               rawText: '',
             ),
@@ -45,6 +45,7 @@ void main() {
     expect(args.containsKey('id'), isFalse);
     expect(args.containsKey('dosage_per_time'), isFalse); // 'Xem ảnh'
     expect(args.containsKey('meal_timing'), isFalse); // không phải lựa chọn của S19
+    expect(args.containsKey('duration_days'), isFalse); // đơn không ghi số ngày: S19 để trống
   });
 
   testWidgets('S22 không có nút lưu: không dòng nào có dấu tick tới khi S19 báo đã lưu', (tester) async {
@@ -58,6 +59,7 @@ void main() {
     final args = opened.single as Map<String, dynamic>;
     expect(args['dosage_per_time'], '1 viên');
     expect(args['meal_timing'], 'Sau ăn');
+    expect(args['duration_days'], 5); // DFOI-280: số ngày OCR đọc được điền sẵn
     await tester.tap(find.text('đóng S19')); // S19 thoát không lưu
     await tester.pumpAndSettle();
     expect(_ticks(tester), 0);

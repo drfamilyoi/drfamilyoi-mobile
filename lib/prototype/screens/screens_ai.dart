@@ -828,10 +828,13 @@ String scheduleSummary(Map<String, dynamic> s) {
 }
 
 /// Route args cho S19 từ một lịch tạo mới: đúng các khoá S19 đọc, cộng số lần/ngày.
+/// Trợ lý không nói số ngày thì không có khoá: S19 để trống ô cho người dùng nhập (DFOI-280).
 Map<String, dynamic> s19Args(Map<String, dynamic> s) => {
       for (final e in s.entries)
         if (e.key != 'op') e.key: e.value,
       if (s['alarm_times'] is List) 'doses_per_day': (s['alarm_times'] as List).length,
+      // Sửa số ngày của một thuốc dài hạn: người dùng vừa nói nó có hạn.
+      if (s['duration_days'] != null) 'long_term': false,
     };
 
 // 30 · AI tạo lịch nhắc (Agent CRUD, DFOI-46). Mở từ thẻ UC-41 ở S28 với

@@ -53,8 +53,19 @@ void main() {
   });
 
   group('endDateFor', () {
-    test('liệu trình có hạn: bắt đầu + số ngày (cách tính cũ)', () {
-      expect(MedicationTasks.endDateFor(DateTime(2026, 10, 8), 7), DateTime(2026, 10, 15));
+    test('liệu trình có hạn: end_date là ngày uống cuối, tính cả ngày bắt đầu (DFOI-280)', () {
+      expect(MedicationTasks.endDateFor(DateTime(2026, 10, 8), 7), DateTime(2026, 10, 14));
+      expect(MedicationTasks.endDateFor(DateTime(2026, 10, 8), 1), DateTime(2026, 10, 8));
+      expect(MedicationTasks.endDateFor(DateTime(2026, 12, 30), 5), DateTime(2027, 1, 3));
+      expect(MedicationTasks.endDateFor(DateTime(2026, 10, 8), 365), DateTime(2027, 10, 7));
+    });
+    test('durationDaysOf là chiều ngược của endDateFor', () {
+      for (final days in [1, 7, 10, 30, 90, 365]) {
+        final start = DateTime(2026, 10, 8);
+        expect(MedicationTasks.durationDaysOf(start, MedicationTasks.endDateFor(start, days)), days);
+      }
+      // Thuốc lưu trước DFOI-280 (bắt đầu + 7) đọc ra đúng số ngày chuông reo: 8.
+      expect(MedicationTasks.durationDaysOf(DateTime(2026, 10, 8), DateTime(2026, 10, 15)), 8);
     });
     test('dài hạn: 9999-12-31', () {
       final end = MedicationTasks.endDateFor(DateTime(2026, 10, 8), 7, longTerm: true);

@@ -7,6 +7,8 @@ class OcrDrug {
   final String instructions;
   final double confidence;
   final bool isLowConfidence;
+  /// Số ngày uống ghi trên đơn, null khi không đọc được — S19 để trống cho người dùng nhập.
+  final int? durationDays;
 
   OcrDrug({
     required this.name,
@@ -14,6 +16,7 @@ class OcrDrug {
     required this.instructions,
     required this.confidence,
     required this.isLowConfidence,
+    this.durationDays,
   });
 
   factory OcrDrug.fromJson(Map<String, dynamic> json) {
@@ -23,9 +26,30 @@ class OcrDrug {
       instructions: json['instructions'] as String? ?? '',
       confidence: (json['confidence'] as num?)?.toDouble() ?? 1.0,
       isLowConfidence: json['isLowConfidence'] as bool? ?? false,
+      durationDays: json['durationDays'] as int?,
     );
   }
 }
+
+/// Số ngày uống trong một dòng đơn thuốc (DFOI-280): "x 7 ngày", "uống trong 2 tuần",
+/// "1 tháng", "Số ngày: 10". Không đọc ra (hoặc ngoài 1–365) thì null, không đoán.
+/// "2 lần/ngày", "ngày uống 2 lần" là số lần, không phải số ngày; "21 tháng 10" là ngày tháng.
+/// Chấp nhận cả chữ mất dấu ("7 ngay") — ML Kit hay đọc rớt dấu.
+int? parseDurationDays(String text) {
+  final t = text.toLowerCase();
+  final labelled = RegExp(r'số\s*ngày[^\d\n]{0,12}(\d{1,3})').firstMatch(t);
+  if (labelled != null) return _inRange(int.parse(labelled.group(1)!));
+  final m = RegExp(r'(?<!\d)(\d{1,3})\s*(ngày|ngay|tuần|tuan|tháng|thang)(?!\s*\d)').firstMatch(t);
+  if (m == null) return null;
+  final n = int.parse(m.group(1)!);
+  return _inRange(switch (m.group(2)) {
+    'tuần' || 'tuan' => n * 7,
+    'tháng' || 'thang' => n * 30,
+    _ => n,
+  });
+}
+
+int? _inRange(int days) => days >= 1 && days <= 365 ? days : null;
 
 class OcrResult {
   final List<OcrDrug> drugs;
@@ -71,6 +95,7 @@ class OcrService {
               instructions: instructions,
               confidence: 0.9,
               isLowConfidence: true,
+              durationDays: parseDurationDays('$line\n$instructions'),
             ));
         }
       }
