@@ -40,6 +40,7 @@ void main() {
     tester.state<NavigatorState>(find.byType(Navigator)).pushReplacementNamed('s21', arguments: photo);
     await tester.pumpAndSettle();
 
+    expect(find.text('Không nhận dạng được đơn thuốc. Vui lòng thử lại.'), findsOneWidget);
     expect(find.textContaining('(OCR_003)'), findsOneWidget);
     expect(find.text('MẸO CHỤP ẢNH'), findsOneWidget);
     expect(find.text('Chụp lại'), findsOneWidget);

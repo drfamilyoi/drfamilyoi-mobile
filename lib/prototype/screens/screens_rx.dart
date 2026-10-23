@@ -1097,7 +1097,8 @@ class _S21State extends State<S21> {
     final file = arg is File ? arg : null;
 
     return Screen(
-      masthead: Masthead(kicker: 'OCR · UC-37', title: 'AI đang xử lý', back: true, onBack: () => go(context, 's18')),
+      masthead: Masthead(kicker: 'OCR · UC-37', title: failure == null ? 'AI đang xử lý' : 'Không đọc được đơn',
+          back: true, onBack: () => go(context, 's18')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1110,7 +1111,6 @@ class _S21State extends State<S21> {
                 Positioned.fill(
                   child: Image.file(file, fit: BoxFit.cover),
                 ),
-              Center(child: Container(height: 2, color: T.green)),
               Positioned(top: 10, left: 12, child: microLabel('ẢNH ĐƠN THUỐC', color: file != null ? T.ground : T.n600, size: 9.5)),
             ]),
           ),
@@ -1128,7 +1128,12 @@ class _S21State extends State<S21> {
             Panel(
               bg: T.redTint,
               border: T.red,
-              child: Text(failure!.message, style: serif(13.5, color: T.redDeep, height: 1.4)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Không nhận dạng được đơn thuốc. Vui lòng thử lại.',
+                    style: serif(15, weight: FontWeight.w600, color: T.redDeep, height: 1.35)),
+                const SizedBox(height: 6),
+                Text(failure!.message, style: serif(13, color: T.redDeep, height: 1.4)),
+              ]),
             ),
             const SizedBox(height: 14),
             microLabel('MẸO CHỤP ẢNH'),

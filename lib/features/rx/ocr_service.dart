@@ -165,7 +165,7 @@ enum OcrFailure implements Exception {
   unreadable('Không đọc được chữ nào trên ảnh — ảnh có thể bị mờ, loá, quá tối hoặc bị cắt. (OCR_001)'),
   noDrugs('Đọc được chữ nhưng không thấy dòng thuốc nào — ảnh có thể không phải đơn thuốc, '
       'hoặc mẫu đơn này chưa được hỗ trợ. (OCR_002)'),
-  service('Chưa đọc được toa lúc này: máy chủ không phản hồi hoặc mất mạng. Vui lòng thử lại. (OCR_003)');
+  service('Chưa đọc được toa lúc này: máy chủ không phản hồi hoặc mất mạng. (OCR_003)');
 
   final String message;
   const OcrFailure(this.message);
