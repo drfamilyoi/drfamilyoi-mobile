@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:permission_handler/permission_handler.dart' show openAppSettings;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/rx/ocr_service.dart';
 import '../../features/ai/medication_check.dart';
@@ -110,17 +111,19 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _tile(context, PhosphorIconsDuotone.scan, 'Chụp đơn thuốc', 'OCR · UC-37', filled: true, onTap: () async {
-                  // 🐴 ponytail: native camera, no fake S20 screen
-                  final picker = ImagePicker();
-                  // Cỡ ảnh như picker.dart: đủ nét để đọc, gửi lên BE (DFOI-41) nhanh và dưới mức 8 MB.
-                  final picked = await picker.pickImage(source: ImageSource.camera, maxWidth: 2200, imageQuality: 85);
-                  if (picked != null && context.mounted) go(context, 's21', File(picked.path));
-                }),
+                // 🐴 ponytail: native camera, no fake S20 screen
+                _tile(context, PhosphorIconsDuotone.scan, 'Chụp đơn thuốc', 'OCR · UC-37', filled: true,
+                    onTap: () => pickPrescription(context, ImageSource.camera)),
                 const SizedBox(width: 12),
                 _tile(context, PhosphorIconsDuotone.plusCircle, 'Thêm thủ công', 'NHẬP TAY', filled: false, onTap: () => _openS19()),
               ],
             ),
+          ),
+          const SizedBox(height: 10),
+          GestureDetector(
+            onTap: () => pickPrescription(context, ImageSource.gallery),
+            child: Text('Chọn ảnh đơn thuốc có sẵn trong máy',
+                style: serif(13, color: T.ink, decoration: TextDecoration.underline)),
           ),
           const SectionLabel('ĐANG DÙNG'),
           if (_loading)
@@ -971,7 +974,44 @@ class _S19State extends State<S19> {
 // 🐴 Ponytail: Xoá S20 (màn hình giả lập khung camera) vì YAGNI. Dùng thẳng native ImagePicker là đủ.
 
 
-// 21 · AI đang xử lý (OCR pipeline).
+/// Ảnh toa từ camera hoặc thư viện (DFOI-314) → S21. Cỡ ảnh như picker.dart: đủ nét để đọc, gửi lên
+/// BE (DFOI-41) nhanh và dưới mức 8 MB. Thư viện mở bộ chọn ảnh của hệ thống, không xin quyền đọc cả
+/// thư viện. [replace]: từ màn dự phòng của S21, ảnh mới thay cho S21 cũ.
+Future<void> pickPrescription(BuildContext context, ImageSource source, {bool replace = false}) async {
+  final XFile? picked;
+  try {
+    picked = await ImagePicker().pickImage(source: source, maxWidth: 2200, imageQuality: 85);
+  } on PlatformException catch (e) {
+    if (!context.mounted) return;
+    if (e.code != 'camera_access_denied') {
+      toast('Không mở được ảnh. Vui lòng thử lại.', error: true);
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Chưa có quyền dùng camera', style: serif(18, weight: FontWeight.w600)),
+        content: Text('Bật quyền Camera cho DrFamilyOi trong Cài đặt, hoặc chọn ảnh đơn thuốc có sẵn trong máy. (OCR_004)',
+            style: serif(14)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Để sau')),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              openAppSettings();
+            },
+            child: const Text('Mở Cài đặt'),
+          ),
+        ],
+      ),
+    );
+    return;
+  }
+  if (picked == null || !context.mounted) return;
+  (replace ? goReplace : go)(context, 's21', File(picked.path));
+}
+
+// 21 · AI đang xử lý (OCR pipeline). Không đọc được thì ở lại đây với màn dự phòng (DFOI-313).
 class S21 extends StatefulWidget {
   const S21({super.key});
   @override
@@ -981,7 +1021,8 @@ class S21 extends StatefulWidget {
 class _S21State extends State<S21> {
   int step1 = 1;
   int step2 = 2;
-  String? error;
+  OcrFailure? failure;
+  File? _file;
 
   @override
   void initState() {
@@ -990,14 +1031,24 @@ class _S21State extends State<S21> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _processOcr());
   }
 
+  @override
+  void dispose() {
+    // Ảnh chỉ để đọc toa (DFOI-314): rời S21 là xoá. Chỉ [pickPrescription] mở S21, nên đây luôn là
+    // bản sao ImagePicker đặt trong cache của app, không phải ảnh gốc trong thư viện.
+    try {
+      _file?.deleteSync();
+    } on FileSystemException catch (_) {}
+    super.dispose();
+  }
+
   Future<void> _processOcr() async {
     final arg = ModalRoute.of(context)?.settings.arguments;
-    final file = arg is File ? arg : null;
+    _file = arg is File ? arg : null;
     try {
-      if (file == null) throw Exception('No image provided');
+      if (_file == null) throw OcrFailure.unreadable;
       setState(() { step1 = 1; step2 = 1; });
-      
-      final result = await OcrService().analyzePrescription(file);
+
+      final result = await OcrService().analyzePrescription(_file!);
       if (!mounted) return;
 
       setState(() { step1 = 0; step2 = 0; });
@@ -1010,7 +1061,7 @@ class _S21State extends State<S21> {
       setState(() {
         step1 = 2;
         step2 = 2;
-        error = e.toString();
+        failure = e is OcrFailure ? e : OcrFailure.service;
       });
     }
   }
@@ -1060,7 +1111,7 @@ class _S21State extends State<S21> {
                   child: Image.file(file, fit: BoxFit.cover),
                 ),
               Center(child: Container(height: 2, color: T.green)),
-              Positioned(top: 10, left: 12, child: microLabel('ẢNH ĐÃ CHỤP', color: file != null ? T.ground : T.n600, size: 9.5)),
+              Positioned(top: 10, left: 12, child: microLabel('ẢNH ĐƠN THUỐC', color: file != null ? T.ground : T.n600, size: 9.5)),
             ]),
           ),
           const SizedBox(height: 16),
@@ -1072,12 +1123,35 @@ class _S21State extends State<S21> {
           step('Nhận diện văn bản (Gemini)', '', step1),
           step('Tách dòng thuốc & Liều lượng', '', step2),
           step('Đối chiếu dược thư', '', 2),
-          if (error != null) ...[
+          if (failure != null) ...[
             const SizedBox(height: 16),
-            Text(error!, style: serif(13, color: T.red)),
+            Panel(
+              bg: T.redTint,
+              border: T.red,
+              child: Text(failure!.message, style: serif(13.5, color: T.redDeep, height: 1.4)),
+            ),
+            const SizedBox(height: 14),
+            microLabel('MẸO CHỤP ẢNH'),
+            const SizedBox(height: 6),
+            for (final tip in const [
+              'Đủ sáng, không loá đèn flash.',
+              'Trải phẳng tờ đơn, chụp thẳng từ trên xuống.',
+              'Cả tờ đơn nằm trong khung, chữ rõ nét.',
+            ])
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text('•  $tip', style: serif(13, color: T.n700, height: 1.4)),
+              ),
+            const SizedBox(height: 16),
+            PrimaryButton('Chụp lại', onTap: () => pickPrescription(context, ImageSource.camera, replace: true)),
+            const SizedBox(height: 8),
+            SecondaryButton('Chọn ảnh khác', onTap: () => pickPrescription(context, ImageSource.gallery, replace: true)),
+            const SizedBox(height: 8),
+            // Không đọc được thì không lưu gì: người dùng tự nhập ở S19.
+            GhostButton('Nhập tay', onTap: () => goReplace(context, 's19')),
           ],
           const SizedBox(height: 12),
-          Text('Ảnh gốc được giữ lại để đối chiếu khi cần.', style: serif(12, color: T.n600, height: 1.45)),
+          Text('Ảnh chỉ dùng để đọc đơn thuốc và không được lưu lại.', style: serif(12, color: T.n600, height: 1.45)),
         ],
       ),
     );

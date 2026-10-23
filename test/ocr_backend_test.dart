@@ -21,11 +21,11 @@ void main() {
       ..writeAsBytesSync([0xFF, 0xD8, 0xFF, 0xE0]);
   });
 
-  OcrService service(MockClient client, {String? token = 'tok'}) => OcrService(
+  OcrService service(MockClient client, {String? token = 'tok', OcrResult? onDevice}) => OcrService(
         client: client,
         baseUrl: 'https://be.test/',
         accessToken: () => token,
-        onDevice: (_) async => _onDevice,
+        onDevice: (_) async => onDevice ?? _onDevice,
         timeout: const Duration(milliseconds: 200),
       );
 
@@ -79,9 +79,44 @@ void main() {
 
     test('Render ngủ quá lâu', () => fallsBack(MockClient((_) => Completer<http.Response>().future)));
 
-    test('JSON hỏng hoặc không có thuốc nào', () async {
-      await fallsBack(MockClient((_) async => http.Response('<html>', 200)));
-      await fallsBack(MockClient((_) async => json({'drugs': []})));
+    test('JSON hỏng', () => fallsBack(MockClient((_) async => http.Response('<html>', 200))));
+
+    OcrResult local(String rawText, {bool drug = false}) => OcrResult(
+          drugs: drug ? _onDevice.drugs : const [],
+          sourceInfo: 'Đọc chữ trên máy (ML Kit)',
+          rawText: rawText,
+        );
+
+    test('Gemini không thấy thuốc: tin Gemini, không lấy "thuốc" ML Kit đoán ra (OCR_002)', () async {
+      final empty = MockClient((_) async => json({'drugs': []}));
+      await expectLater(service(empty, onDevice: local('Hoá đơn tiền điện', drug: true)).analyzePrescription(photo),
+          throwsA(OcrFailure.noDrugs));
+    });
+
+    test('ảnh không có chữ nào (OCR_001)', () async {
+      for (final client in [
+        MockClient((_) async => json({'drugs': []})),
+        MockClient((_) => throw const SocketException('offline')),
+      ]) {
+        await expectLater(service(client, onDevice: local('  ')).analyzePrescription(photo),
+            throwsA(OcrFailure.unreadable));
+      }
+    });
+
+    test('máy chủ lỗi và ML Kit có chữ mà không ra thuốc: bảo thử lại (OCR_003)', () async {
+      final down = MockClient((_) async => json({'error': 'x'}, 502));
+      await expectLater(service(down, onDevice: local('Phòng khám An Khang')).analyzePrescription(photo),
+          throwsA(OcrFailure.service));
+    });
+
+    test('ML Kit cũng hỏng (OCR_003)', () async {
+      final ocr = OcrService(
+        client: MockClient((_) async => json({'error': 'x'}, 503)),
+        baseUrl: 'https://be.test',
+        accessToken: () => 'tok',
+        onDevice: (_) => throw StateError('mlkit'),
+      );
+      await expectLater(ocr.analyzePrescription(photo), throwsA(OcrFailure.service));
     });
 
     test('chưa đăng nhập: không gọi BE', () async {

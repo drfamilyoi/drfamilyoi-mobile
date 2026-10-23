@@ -156,10 +156,19 @@ List<OcrDrug> parsePrescription(String text) {
     final dosage = per == null ? '' : '$amount ${_unitAccents[per[2]] ?? per[2]}';
     drugs.add(_draft(name, dosage, instructions, parseDurationDays('${lines[i]}\n$instructions')));
   }
-  if (drugs.isEmpty && lines.isNotEmpty) {
-    drugs.add(OcrDrug(name: lines.first, dosage: '', instructions: '', confidence: 0.5, isLowConfidence: true));
-  }
+  // Không thấy dòng thuốc nào thì trả rỗng: S21 hiện màn dự phòng (DFOI-313), không bịa một "thuốc".
   return drugs;
+}
+
+/// Vì sao không đọc được toa (DFOI-313): S21 hiện một câu riêng cho từng loại, kèm mã.
+enum OcrFailure implements Exception {
+  unreadable('Không đọc được chữ nào trên ảnh — ảnh có thể bị mờ, loá, quá tối hoặc bị cắt. (OCR_001)'),
+  noDrugs('Đọc được chữ nhưng không thấy dòng thuốc nào — ảnh có thể không phải đơn thuốc, '
+      'hoặc mẫu đơn này chưa được hỗ trợ. (OCR_002)'),
+  service('Chưa đọc được toa lúc này: máy chủ không phản hồi hoặc mất mạng. Vui lòng thử lại. (OCR_003)');
+
+  final String message;
+  const OcrFailure(this.message);
 }
 
 /// Không đọc ra liều mỗi lần hoặc hướng dẫn thì đánh dấu để người dùng kiểm.
@@ -214,12 +223,26 @@ class OcrService {
             (() => Backend.ready ? Backend.auth.currentSession?.accessToken : null),
         _fallback = onDevice ?? _onDevice;
 
+  /// Có ít nhất một thuốc thì trả về (S22 đánh dấu dòng thiếu liều). Không thì ném [OcrFailure].
   Future<OcrResult> analyzePrescription(File imageFile) async {
+    var answered = false;
     try {
-      return await _fromBackend(imageFile);
+      final result = await _fromBackend(imageFile);
+      if (result.drugs.isNotEmpty) return result;
+      // Gemini đọc được ảnh mà không thấy thuốc: tin nó. ML Kit chỉ còn để biết ảnh có chữ không.
+      answered = true;
+    } catch (_) {}
+    final OcrResult local;
+    try {
+      local = await _fallback(imageFile);
     } catch (_) {
-      return _fallback(imageFile);
+      throw OcrFailure.service;
     }
+    if (!answered && local.drugs.isNotEmpty) return local;
+    if (local.rawText.trim().isEmpty) throw OcrFailure.unreadable;
+    // Máy chủ không đọc được và ML Kit cũng không ra thuốc: bảo thử lại khi có mạng hơn là bảo
+    // "không phải đơn thuốc" — ML Kit hụt nhiều toa thật.
+    throw answered ? OcrFailure.noDrugs : OcrFailure.service;
   }
 
   Future<OcrResult> _fromBackend(File imageFile) async {
@@ -236,8 +259,6 @@ class OcrService {
       for (final d in (jsonDecode(body) as Map<String, dynamic>)['drugs'] as List)
         if (d is Map<String, dynamic> && d['name'] is String && (d['name'] as String).trim().isNotEmpty) _fromGemini(d),
     ];
-    // Không thấy thuốc nào thì để ML Kit thử: ít nhất người dùng có một dòng để sửa.
-    if (drugs.isEmpty) throw StateError('no drugs');
     return OcrResult(drugs: drugs, sourceInfo: 'Gemini trên máy chủ', rawText: body);
   }
 

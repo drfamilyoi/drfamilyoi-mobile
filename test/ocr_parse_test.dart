@@ -37,9 +37,8 @@ void main() {
     expect(d.isLowConfidence, isTrue);
   });
 
-  test('không nhận ra thuốc nào: một dòng độ tin cậy thấp để sửa tay', () {
-    final d = parsePrescription('Phòng khám An Khang\nHẹn tái khám').single;
-    expect(d.isLowConfidence, isTrue);
+  test('không nhận ra thuốc nào: rỗng, để S21 hiện màn dự phòng thay vì bịa một thuốc (DFOI-313)', () {
+    expect(parsePrescription('Phòng khám An Khang\nHẹn tái khám'), isEmpty);
   });
 
   // Toa BHYT Hoàn Mỹ (ảnh thật 22/10): bảng hai cột sau khi ghép hàng, lỗi OCR giữ nguyên.
