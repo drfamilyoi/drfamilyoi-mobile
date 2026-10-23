@@ -1115,16 +1115,17 @@ class _S21State extends State<S21> {
             ]),
           ),
           const SizedBox(height: 16),
-          Stack(children: [
-            Container(height: 3, color: T.n300),
-            FractionallySizedBox(widthFactor: step2 == 0 ? 1.0 : (step1 == 0 ? 0.5 : 0.2), child: Container(height: 3, color: T.green)),
-          ]),
-          const SizedBox(height: 8),
-          step('Nhận diện văn bản (Gemini)', '', step1),
-          step('Tách dòng thuốc & Liều lượng', '', step2),
-          step('Đối chiếu dược thư', '', 2),
-          if (failure != null) ...[
-            const SizedBox(height: 16),
+          // Đã lỗi thì thanh tiến trình và các bước không còn nghĩa gì: chỉ còn màn dự phòng.
+          if (failure == null) ...[
+            Stack(children: [
+              Container(height: 3, color: T.n300),
+              FractionallySizedBox(widthFactor: step2 == 0 ? 1.0 : (step1 == 0 ? 0.5 : 0.2), child: Container(height: 3, color: T.green)),
+            ]),
+            const SizedBox(height: 8),
+            step('Nhận diện văn bản (Gemini)', '', step1),
+            step('Tách dòng thuốc & Liều lượng', '', step2),
+            step('Đối chiếu dược thư', '', 2),
+          ] else ...[
             Panel(
               bg: T.redTint,
               border: T.red,

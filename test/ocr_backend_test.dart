@@ -103,10 +103,10 @@ void main() {
       }
     });
 
-    test('máy chủ lỗi và ML Kit có chữ mà không ra thuốc: bảo thử lại (OCR_003)', () async {
+    test('máy chủ lỗi và ML Kit có chữ mà không ra thuốc: vẫn là không phải đơn thuốc (OCR_002)', () async {
       final down = MockClient((_) async => json({'error': 'x'}, 502));
-      await expectLater(service(down, onDevice: local('Phòng khám An Khang')).analyzePrescription(photo),
-          throwsA(OcrFailure.service));
+      await expectLater(service(down, onDevice: local('HOA DON TIEN DIEN')).analyzePrescription(photo),
+          throwsA(OcrFailure.noDrugs));
     });
 
     test('ML Kit cũng hỏng (OCR_003)', () async {
