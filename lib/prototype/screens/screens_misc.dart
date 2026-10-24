@@ -141,6 +141,7 @@ class S44 extends StatelessWidget {
         children: [
           const SectionLabel('THÔNG BÁO TUỲ CHỌN · UC-49'),
           const ToggleRow(title: 'Báo thức uống thuốc', rationale: 'Chạy cả khi không có mạng.', value: true),
+          const _FullScreenRow(),
           HairlineRow(title: 'Nhắc lại khi báo thức reo', subtitle: 'Khoảng cách và số lần nhắc lại', chevron: true, onTap: () => go(context, 's56')),
           const ToggleRow(title: 'Cảnh báo bỏ liều cho chủ nhóm', rationale: 'Báo nếu thành viên bỏ liều sau 30 phút.', value: true),
           const ToggleRow(title: 'Tin nhắn tư vấn không bắt buộc', rationale: 'Nhắc đọc tin nhắn dược sĩ chưa xem.', value: true),
@@ -173,6 +174,55 @@ class S44 extends StatelessWidget {
           Center(child: Text('v1.0 · Prototype · Khoá/mở khoá tài khoản, duyệt dược sĩ và thống kê là chức năng admin web.', textAlign: TextAlign.center, style: serif(11, color: T.n600, height: 1.45))),
         ],
       ),
+    );
+  }
+}
+
+// Android 14+ tắt sẵn quyền hiện toàn màn hình: thiếu nó chuông vẫn kêu nhưng màn chuông không
+// hiện trên màn hình khoá. Chỉ hiện khi chưa có quyền; xem lại mỗi lần quay về từ Cài đặt.
+class _FullScreenRow extends StatefulWidget {
+  const _FullScreenRow();
+  @override
+  State<_FullScreenRow> createState() => _FullScreenRowState();
+}
+
+class _FullScreenRowState extends State<_FullScreenRow> with WidgetsBindingObserver {
+  bool _granted = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _check();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _check();
+  }
+
+  Future<void> _check() async {
+    final granted = await MedicationTasks.canFullScreen();
+    if (mounted) setState(() => _granted = granted);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_granted) return const SizedBox.shrink();
+    return HairlineRow(
+      leading: PhosphorIcon(PhosphorIconsDuotone.warning, size: 20, color: T.red),
+      title: 'Hiện chuông trên màn hình khoá',
+      subtitle: 'Đang tắt: chuông vẫn kêu nhưng phải mở khoá mới thấy thuốc. '
+          'Bấm để mở Cài đặt, rồi bật "Cho phép thông báo toàn màn hình".',
+      trailing: const Tag('Chưa bật', bg: T.redTint, fg: T.red),
+      chevron: true,
+      onTap: MedicationTasks.openFullScreenSettings,
     );
   }
 }

@@ -74,8 +74,9 @@ public class AlarmReceiver extends BroadcastReceiver {
             return;
         }
 
-        // 4. Ring screen over the lock screen (Android 10+ may block this from the
-        //    background; the notification's full-screen intent opens the same screen).
+        // 4. Ring screen over the lock screen. From the background Android 10+ blocks this
+        //    (BAL_BLOCK) unless "display over other apps" is on; the real path is the
+        //    notification's full-screen intent, which needs USE_FULL_SCREEN_INTENT (S44).
         try {
             context.startActivity(AlarmPlayer.ringIntent(context, merged[0], merged[1]));
             Log.i(TAG, "AlarmReceiver started AlarmRingActivity");

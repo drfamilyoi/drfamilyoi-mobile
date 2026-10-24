@@ -1,7 +1,11 @@
 package com.drfamilyoi.drfamilyoi_mobile_pharmacist;
 
+import android.app.NotificationManager;
 import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.util.Log;
 import androidx.annotation.NonNull;
 import io.flutter.embedding.android.FlutterActivity;
@@ -159,6 +163,23 @@ public class MainActivity extends FlutterActivity {
                 }
                 case "setAlarmScreenOpen": {
                     alarmScreenOpen = Boolean.TRUE.equals(call.argument("open"));
+                    result.success(null);
+                    break;
+                }
+                case "canFullScreen": {
+                    // Android 14+: quyền hiện toàn màn hình là appop người dùng tự bật; thiếu nó
+                    // thì màn chuông không bao giờ mở được trên màn hình khoá (DFOI-314).
+                    result.success(Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                            || getSystemService(NotificationManager.class).canUseFullScreenIntent());
+                    break;
+                }
+                case "openFullScreenSettings": {
+                    Uri pkg = Uri.parse("package:" + getPackageName());
+                    try {
+                        startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, pkg));
+                    } catch (Exception e) {
+                        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg));
+                    }
                     result.success(null);
                     break;
                 }

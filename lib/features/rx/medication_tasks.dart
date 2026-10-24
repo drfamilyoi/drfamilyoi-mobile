@@ -332,6 +332,21 @@ class MedicationTasks {
     } catch (_) {}
   }
 
+  /// Android 14+: không có quyền này thì màn chuông không hiện được trên màn hình khoá.
+  static Future<bool> canFullScreen() async {
+    try {
+      return await _audioChannel.invokeMethod<bool>('canFullScreen') ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  static Future<void> openFullScreenSettings() async {
+    try {
+      await _audioChannel.invokeMethod('openFullScreenSettings');
+    } catch (_) {}
+  }
+
   /// Payload cho nút thử chuông: không gắn thuốc nào, không ghi nhật ký.
   static String testPayload(String drugName, {String dose = '', String note = ''}) =>
       _payload(DateTime.now().millisecondsSinceEpoch % 2147483647, drugName, '', 0,
@@ -459,7 +474,8 @@ class MedicationTasks {
     if (android != null) {
       await android.requestNotificationsPermission();
       try { await android.requestExactAlarmsPermission(); } catch (_) {}
-      try { await android.requestFullScreenIntentPermission(); } catch (_) {}
+      // Quyền hiện chuông trên màn hình khoá: không bật lặng lẽ ở đây, S44 giải thích rồi mới
+      // mở cài đặt (canFullScreen / openFullScreenSettings).
     }
   }
 

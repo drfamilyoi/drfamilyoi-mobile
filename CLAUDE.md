@@ -324,6 +324,14 @@ Chuông là native (`android/.../AlarmPlayer.java`), chạy cả khi app tắt v
 - Máy khoá / app không ở trước mặt: `AlarmRingActivity` (singleInstance) liệt kê thuốc,
   liều đến sau gộp vào qua `onNewIntent`. Màn này không ghi "đã uống", chỉ đưa vào S25 sau
   khi mở khoá.
+  Màn này chỉ mở được qua full-screen intent của thông báo: `startActivity` từ `AlarmReceiver`
+  bị chặn (BAL_BLOCK). S44 hiện dòng "Hiện chuông trên màn hình khoá" khi
+  `canUseFullScreenIntent()` là false (Android 14+) và mở thẳng trang cài đặt đó.
+  ColorOS (OnePlus PHY110, Android 16) còn hai cửa không API nào đọc được (DFOI-314): tắt
+  "Màn hình khoá"/"Biểu ngữ" của app (mặc định tắt khi cài ngoài) hạ thông báo xuống
+  importance 3 nên full-screen intent không chạy; bật lên thì chạy, nhưng
+  `OplusInterceptLockScreenWindow` vẫn giấu màn chuông sau màn khoá với app ngoài danh sách
+  của nó. appop `USE_FULL_SCREEN_INTENT: default; rejectTime` không phải nguyên nhân.
 - App đang ở trước mặt: liều đi thẳng vào S25 (`MainActivity.deliverAlarm`), S25 đang mở
   thì gộp vào (`MedicationTasks.incomingAlarm`). Không bao giờ mở S25 thứ hai hay màn chuông
   đè lên S25 — đó là lỗi cũ: bấm "đã uống" ở màn trên, chuông của màn dưới vẫn kêu.
