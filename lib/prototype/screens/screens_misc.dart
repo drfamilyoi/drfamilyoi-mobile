@@ -180,8 +180,9 @@ class S44 extends StatelessWidget {
 
 // Thiếu thì chuông vẫn kêu nhưng màn chuông không hiện trên màn hình khoá (DFOI-314). Android 14+
 // cần quyền hiện toàn màn hình; ColorOS (OPPO/OnePlus/realme) cần thêm quyền bật lên khi ở dưới nền
-// và "Màn hình khoá" + "Biểu ngữ" trong Thông báo. Hai mục đầu đọc được nên chỉ hiện khi đang tắt;
-// mục cuối không API nào đọc được nên luôn hiện trên ColorOS. Xem lại mỗi lần quay về từ Cài đặt.
+// và "Màn hình khoá" + "Biểu ngữ" trong Thông báo, và khoá app trong Đa nhiệm (không khoá thì xoá app
+// khỏi Đa nhiệm là mất hết báo thức). Hai mục đầu đọc được nên chỉ hiện khi đang tắt; hai mục sau
+// không API nào đọc được nên luôn hiện trên ColorOS. Xem lại mỗi lần quay về từ Cài đặt.
 class _LockScreenAlarmRows extends StatefulWidget {
   const _LockScreenAlarmRows();
   @override
@@ -214,14 +215,15 @@ class _LockScreenAlarmRowsState extends State<_LockScreenAlarmRows> with Widgets
     if (mounted) setState(() => _s = s);
   }
 
-  Widget _row(String title, String subtitle, String page, {bool off = true}) => HairlineRow(
+  // [page] null: không có trang cài đặt nào mở được, dòng chỉ để đọc.
+  Widget _row(String title, String subtitle, String? page, {bool off = true}) => HairlineRow(
         leading: PhosphorIcon(off ? PhosphorIconsDuotone.warning : PhosphorIconsDuotone.lockSimple,
             size: 20, color: off ? T.red : T.n700),
         title: title,
         subtitle: subtitle,
         trailing: off ? const Tag('Chưa bật', bg: T.redTint, fg: T.red) : null,
-        chevron: true,
-        onTap: () => MedicationTasks.openAlarmSettings(page),
+        chevron: page != null,
+        onTap: page == null ? null : () => MedicationTasks.openAlarmSettings(page),
       );
 
   @override
@@ -236,6 +238,9 @@ class _LockScreenAlarmRowsState extends State<_LockScreenAlarmRows> with Widgets
       if (_s.popup != null)
         _row('Thông báo trên màn hình khoá', 'Trong Thông báo, đánh dấu cả "Màn hình khoá" và "Biểu ngữ". '
             'Máy OPPO không cho app tự kiểm tra mục này.', 'notifications', off: false),
+      if (_s.popup != null)
+        _row('Khoá DrFamilyOi trong Đa nhiệm', 'Trên OPPO, xoá app khỏi Đa nhiệm là xoá luôn mọi báo thức '
+            'tới khi mở lại app. Mở Đa nhiệm, bấm ••• trên thẻ DrFamilyOi rồi chọn "Khóa".', null, off: false),
     ]);
   }
 }

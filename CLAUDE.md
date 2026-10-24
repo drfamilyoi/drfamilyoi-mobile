@@ -334,6 +334,10 @@ Chuông là native (`android/.../AlarmPlayer.java`), chạy cả khi app tắt v
     `oplus.permission.settings.LAUNCH_FOR_EXPORT`, nên S44 mở Thông tin ứng dụng.
   - ColorOS: "Màn hình khoá" + "Biểu ngữ" trong Thông báo của app (mặc định tắt). Tắt thì thông
     báo bị hạ xuống importance 3 và full-screen intent không chạy. Không API nào đọc được.
+  - ColorOS: xoá app khỏi Đa nhiệm (vuốt lên, hoặc "Đóng" khi thẻ chưa khoá) giết app **và xoá
+    mọi báo thức của nó** (`Athena SwipeUpClearAction`, package không bị đánh dấu stopped), kể cả
+    khi pin đặt "Cho phép hoạt động dưới nền". Mở lại app thì hẹn lại. Khoá thẻ (••• → Khóa) thì
+    "Đóng" chừa app ra; vuốt lên thẻ đã khoá vẫn giết. S44 chỉ hướng dẫn được, không đọc được.
   appop `USE_FULL_SCREEN_INTENT: default; rejectTime` không phải nguyên nhân.
 - App đang ở trước mặt: liều đi thẳng vào S25 (`MainActivity.deliverAlarm`), S25 đang mở
   thì gộp vào (`MedicationTasks.incomingAlarm`). Không bao giờ mở S25 thứ hai hay màn chuông
