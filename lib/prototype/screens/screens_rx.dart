@@ -138,7 +138,6 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
             final firstMed = _meds.isNotEmpty ? _meds.first : null;
             go(context, 's25', {
               'drug_name': firstMed?['name'] ?? 'Paracetamol 500mg',
-              'time': 'Ngay bây giờ',
               'dose_info': '${firstMed?['dosage_per_time'] ?? '1 viên'} · ${firstMed?['meal_timing'] ?? 'Sau ăn'}',
               'plan_id': firstMed?['id'] ?? '',
               'stock_quantity': firstMed?['stock_quantity'] ?? 10,
@@ -924,7 +923,8 @@ class _S19State extends State<S19> {
           const SizedBox(height: 10),
           SecondaryButton('Thử báo thức sau 5 giây (khoá máy để test)', border: T.ink, text: T.ink, onTap: () async {
             final testName = _nameCtrl.text.trim().isNotEmpty ? _nameCtrl.text.trim() : 'Thuốc mẫu';
-            await MedicationTasks.scheduleTestAlarm(testName, delaySeconds: 5);
+            await MedicationTasks.scheduleTestAlarm(testName, delaySeconds: 5,
+                dose: '${_doseCtrl.text} $_unit', note: _selectedMeal);
             toast('Đã hẹn chuông sau 5 giây! Hãy bấm nút nguồn khoá máy ngay.');
           }),
           ],

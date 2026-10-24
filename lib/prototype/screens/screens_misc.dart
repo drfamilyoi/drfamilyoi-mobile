@@ -7,6 +7,7 @@ export '../../screens/drug_dictionary/user_drug_screens.dart';
 export '../../features/subscription/subscription_screens.dart' show S38, S39;
 export '../../features/consultation/complaint_screen.dart' show S42;
 import '../../mode_switch.dart' show confirmSignOutEverywhere;
+import '../../features/rx/medication_tasks.dart' show MedicationTasks, SnoozeSettings, doseLateAfter;
 
 // 41 · Xuất báo cáo PDF (Report export).
 class S41 extends StatelessWidget {
@@ -140,6 +141,7 @@ class S44 extends StatelessWidget {
         children: [
           const SectionLabel('THÔNG BÁO TUỲ CHỌN · UC-49'),
           const ToggleRow(title: 'Báo thức uống thuốc', rationale: 'Chạy cả khi không có mạng.', value: true),
+          HairlineRow(title: 'Nhắc lại khi báo thức reo', subtitle: 'Khoảng cách và số lần nhắc lại', chevron: true, onTap: () => go(context, 's56')),
           const ToggleRow(title: 'Cảnh báo bỏ liều cho chủ nhóm', rationale: 'Báo nếu thành viên bỏ liều sau 30 phút.', value: true),
           const ToggleRow(title: 'Tin nhắn tư vấn không bắt buộc', rationale: 'Nhắc đọc tin nhắn dược sĩ chưa xem.', value: true),
           const ToggleRow(title: 'Khuyến mãi & mẹo hằng ngày', value: false),
@@ -169,6 +171,123 @@ class S44 extends StatelessWidget {
               onTap: () => confirmSignOutEverywhere(context, message: 'Đã đăng xuất.')),
           const SizedBox(height: 16),
           Center(child: Text('v1.0 · Prototype · Khoá/mở khoá tài khoản, duyệt dược sĩ và thống kê là chức năng admin web.', textAlign: TextAlign.center, style: serif(11, color: T.n600, height: 1.45))),
+        ],
+      ),
+    );
+  }
+}
+
+// 56 · Nhắc lại khi báo thức reo (Snooze). Một cài đặt chung cho mọi thuốc, như "Snooze" của
+// đồng hồ báo thức: bật/tắt, khoảng cách, số lần. Lưu ở native (AlarmPlayer) để màn chuông
+// đọc được cả khi app đã tắt.
+class S56 extends StatefulWidget {
+  const S56({super.key});
+  @override
+  State<S56> createState() => _S56State();
+}
+
+class _S56State extends State<S56> {
+  static const _intervals = [5, 10, 15, 30];
+  static const _repeats = [3, 5, 0];
+  SnoozeSettings _s = const SnoozeSettings();
+
+  @override
+  void initState() {
+    super.initState();
+    MedicationTasks.snoozeSettings().then((s) {
+      if (mounted) setState(() => _s = s);
+    });
+  }
+
+  void _save(SnoozeSettings s) {
+    setState(() => _s = s);
+    MedicationTasks.setSnoozeSettings(s);
+  }
+
+  SnoozeSettings _with({bool? enabled, int? minutes, int? repeat}) =>
+      SnoozeSettings(enabled: enabled ?? _s.enabled, minutes: minutes ?? _s.minutes, repeat: repeat ?? _s.repeat);
+
+  Future<void> _custom() async {
+    final ctrl = TextEditingController(text: '${_s.minutes}');
+    final minutes = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Nhắc lại sau bao nhiêu phút?', style: serif(16, weight: FontWeight.w600)),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(suffixText: 'phút', helperText: 'Từ 1 đến 60 phút'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Huỷ')),
+          TextButton(
+            onPressed: () {
+              final m = int.tryParse(ctrl.text.trim());
+              if (m != null && m >= 1 && m <= 60) Navigator.pop(ctx, m);
+            },
+            child: const Text('Lưu'),
+          ),
+        ],
+      ),
+    );
+    if (minutes != null) _save(_with(minutes: minutes));
+  }
+
+  Widget _radio(String label, bool selected, VoidCallback onTap) => Opacity(
+        opacity: _s.enabled ? 1 : 0.45,
+        child: InkWell(
+          onTap: _s.enabled ? onTap : null,
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
+            child: Row(children: [
+              PhosphorIcon(selected ? PhosphorIconsFill.radioButton : PhosphorIconsRegular.circle,
+                  size: 22, color: selected ? T.green : T.n500),
+              const SizedBox(width: 14),
+              Expanded(child: Text(label, style: serif(15))),
+            ]),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final custom = !_intervals.contains(_s.minutes);
+    final last = _s.lastRingAfterMinutes;
+    final late = doseLateAfter.inMinutes;
+    return Screen(
+      tab: 's07',
+      masthead: Masthead(kicker: 'BÁO THỨC · UC-38', title: 'Nhắc lại', back: true, onBack: () => back(context)),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GestureDetector(
+            onTap: () => _save(_with(enabled: !_s.enabled)),
+            child: ToggleRow(
+              title: _s.enabled ? 'Bật' : 'Tắt',
+              rationale: _s.enabled ? 'Màn báo thức có nút "${_s.label}".' : 'Màn báo thức không có nút nhắc lại.',
+              value: _s.enabled,
+            ),
+          ),
+          const SectionLabel('KHOẢNG CÁCH'),
+          for (final m in _intervals) _radio('$m phút', _s.minutes == m, () => _save(_with(minutes: m))),
+          _radio(custom ? 'Tuỳ chỉnh · ${_s.minutes} phút' : 'Tuỳ chỉnh', custom, _custom),
+          const SectionLabel('SỐ LẦN'),
+          for (final r in _repeats)
+            _radio(r == 0 ? 'Không giới hạn' : '$r lần', _s.repeat == r, () => _save(_with(repeat: r))),
+          const SizedBox(height: 20),
+          // Job missed-doses (DFOI-294) tính từ giờ hẹn, không từ lần nhắc lại cuối.
+          Panel(
+            bg: last == null || last >= late ? T.ground : T.greenTint,
+            border: last == null || last >= late ? T.amber : T.green,
+            child: Text(
+              'Nhắc lại không dời giờ báo người nhà: $late phút sau giờ hẹn mà bạn chưa đánh dấu uống thì '
+              'chủ nhóm gia đình được báo bỏ liều. Uống muộn hơn vẫn ghi được, tính là uống trễ.'
+              '${last == null || last >= late ? '\n\nVới cài đặt này, chuông còn nhắc sau mốc $late phút đó.' : ''}',
+              style: serif(12.5, color: T.n800, height: 1.45),
+            ),
+          ),
         ],
       ),
     );

@@ -11,7 +11,8 @@ import android.util.Log;
  * Runs whether app is open, in background, or completely terminated.
  * 1. Plays looping alarm audio via USAGE_ALARM (AlarmPlayer).
  * 2. Posts fullScreenIntent notification with high priority.
- * 3. Wakes screen and launches AlarmRingActivity (never MainActivity: see there).
+ * 3. Wakes screen and launches AlarmRingActivity (never MainActivity: see there), or hands
+ *    the dose to the app's S25 when the app is already in front.
  */
 public class AlarmReceiver extends BroadcastReceiver {
     private static final String TAG = "DrFamilyOiAlarm";
@@ -31,12 +32,7 @@ public class AlarmReceiver extends BroadcastReceiver {
         }
 
         if (ACTION_ALARM_SNOOZE.equals(action)) {
-            AlarmPlayer.stop(context);
-            final String payload  = intent.getStringExtra("payload");
-            final String drugName = intent.getStringExtra("drug_name");
-            int snoozeId = (int) (System.currentTimeMillis() % Integer.MAX_VALUE);
-            AlarmScheduler.schedule(context, snoozeId, drugName, payload,
-                    System.currentTimeMillis() + 5 * 60 * 1000L, 0);
+            AlarmPlayer.snooze(context, intent.getStringExtra("payload"));
             return;
         }
 
@@ -46,6 +42,7 @@ public class AlarmReceiver extends BroadcastReceiver {
         // 0. setAlarmClock() là một lần: liều hằng ngày tự hẹn lại cho ngày mai trước khi reo.
         final long endAt = intent.getLongExtra("end_at", 0);
         if (endAt > 0) {
+            AlarmPlayer.resetSnoozeCount(context, payload);
             AlarmScheduler.rearmNextDay(context, intent.getIntExtra("id", 0), drugName, payload,
                     intent.getLongExtra("trigger_at", System.currentTimeMillis()), endAt);
         }
@@ -69,7 +66,15 @@ public class AlarmReceiver extends BroadcastReceiver {
         //    A dose due while another still rings joins that alarm instead (DFOI-278).
         final String[] merged = AlarmPlayer.play(context, drugName, payload);
 
-        // 3. Ring screen over the lock screen (Android 10+ may block this from the
+        // 3. App đang mở trước mặt (đã mở khoá): đưa liều vào S25 của app, S25 đang mở thì
+        //    gộp vào đó. Không mở thêm màn chuông đè lên app: hai màn chồng nhau là bấm
+        //    "đã uống" ở màn này mà chuông của màn kia vẫn kêu.
+        if (MainActivity.deliverAlarm(merged[0], merged[1])) {
+            Log.i(TAG, "AlarmReceiver delivered alarm to the open app");
+            return;
+        }
+
+        // 4. Ring screen over the lock screen (Android 10+ may block this from the
         //    background; the notification's full-screen intent opens the same screen).
         try {
             context.startActivity(AlarmPlayer.ringIntent(context, merged[0], merged[1]));

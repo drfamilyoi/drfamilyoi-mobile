@@ -6,6 +6,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.res.AssetFileDescriptor;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
@@ -17,8 +18,12 @@ import android.os.PowerManager;
 import android.text.TextUtils;
 import android.util.Log;
 import androidx.core.app.NotificationCompat;
+import java.net.URLDecoder;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Owns the alarm playback and notification lifecycle independent of whether
@@ -31,9 +36,8 @@ public class AlarmPlayer {
 
     private static MediaPlayer sMediaPlayer;
     private static PowerManager.WakeLock sWakeLock;
-    // Các liều đang reo chung một chuông (DFOI-278); stop() xoá.
-    private static final List<String> sNames = new ArrayList<>();
-    private static final List<String> sPayloads = new ArrayList<>();
+    // Các liều đang reo chung một chuông (DFOI-278): payload một liều → tên thuốc. stop() xoá.
+    private static final Map<String, String> sRinging = new LinkedHashMap<>();
 
     public static synchronized void acquireWakeLock(Context context) {
         try {
@@ -55,29 +59,31 @@ public class AlarmPlayer {
 
     /**
      * Liều đến giờ trong lúc chuông khác còn reo thì gộp vào chuông đó: một thông báo, một
-     * màn chuông liệt kê mọi thuốc. Trước đây chuông sau ghi đè NOTIF_ID, mất tên thuốc trước.
-     * Trả về {tên gộp, payload gộp}; payload nối bằng '\n' (payload một liều không có '\n').
+     * màn chuông liệt kê mọi thuốc. [payload] có thể là nhiều liều nối bằng '\n' (chuông nhắc
+     * lại của cả nhóm): tách ra từng liều, không thì nhóm đó thành một dòng tên lặp lại.
+     * Trả về {tên gộp, payload gộp}.
      */
     public static synchronized String[] play(Context context, String drugName, String payload) {
-        final String p = payload != null ? payload : "";
-        if (!sPayloads.contains(p)) {
-            sNames.add(drugName != null ? drugName : "Thuốc uống");
-            sPayloads.add(p);
+        final String[] parts = (payload != null ? payload : "").split("\n");
+        for (String p : parts) {
+            if (sRinging.containsKey(p)) continue;
+            String name = nameOf(p);
+            if (name == null) name = drugName != null && parts.length == 1 ? drugName : "Thuốc uống";
+            sRinging.put(p, name);
         }
-        drugName = TextUtils.join(", ", sNames);
-        payload = TextUtils.join("\n", sPayloads);
+        final String[] merged = merged();
 
         acquireWakeLock(context);
 
         // 1. Immediately play audio & post notification right here so it rings reliably in background/foreground
         startAudio(context);
-        postNotification(context, drugName, payload);
+        postNotification(context, merged[0], merged[1]);
 
         // 2. Also start AlarmService to protect against process death
         try {
             Intent serviceIntent = new Intent(context, AlarmService.class);
-            serviceIntent.putExtra("drug_name", drugName);
-            serviceIntent.putExtra("payload", payload);
+            serviceIntent.putExtra("drug_name", merged[0]);
+            serviceIntent.putExtra("payload", merged[1]);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(serviceIntent);
             } else {
@@ -87,7 +93,131 @@ public class AlarmPlayer {
         } catch (Exception e) {
             Log.w(TAG, "AlarmService start note: " + e.getMessage());
         }
-        return new String[] {drugName, payload};
+        return merged;
+    }
+
+    /** {tên gộp, payload gộp} của các liều đang reo; payload "" khi không còn liều nào. */
+    static synchronized String[] merged() {
+        return new String[] {TextUtils.join(", ", sRinging.values()), TextUtils.join("\n", sRinging.keySet())};
+    }
+
+    /**
+     * Đã xử lý (uống, bỏ qua, nhắc lại) đúng các liều [payloads]: bỏ chúng khỏi chuông. Chuông
+     * chỉ tắt khi không còn liều nào khác đang reo. Trước đây "đã uống" ở bất kỳ đâu tắt cả
+     * chuông, kể cả liều vừa đến mà màn đang mở chưa có.
+     * Trả về payload gộp của các liều còn reo ("" nếu chuông đã tắt).
+     */
+    public static synchronized String resolve(Context context, Collection<String> payloads) {
+        SharedPreferences.Editor counts = snoozeCounts(context).edit();
+        for (String p : payloads) {
+            sRinging.remove(p);
+            counts.remove(p);
+        }
+        counts.apply();
+        if (sRinging.isEmpty()) {
+            stop(context);
+            return "";
+        }
+        final String[] merged = merged();
+        postNotification(context, merged[0], merged[1]);
+        AlarmRingActivity.refreshIfShowing(merged[0], merged[1]);
+        return merged[1];
+    }
+
+    // ── Nhắc lại (snooze): một cài đặt chung cho mọi thuốc, sửa ở S56 ───────────────
+
+    private static SharedPreferences snoozeSettings(Context context) {
+        return context.getSharedPreferences("drfamilyoi_snooze_settings", Context.MODE_PRIVATE);
+    }
+
+    /** Số lần đã nhắc lại của từng liều; xoá khi liều được uống hoặc bỏ qua. */
+    private static SharedPreferences snoozeCounts(Context context) {
+        return context.getSharedPreferences("drfamilyoi_snooze_counts", Context.MODE_PRIVATE);
+    }
+
+    static boolean snoozeEnabled(Context context) {
+        return snoozeSettings(context).getBoolean("enabled", true);
+    }
+
+    static int snoozeMinutes(Context context) {
+        return snoozeSettings(context).getInt("minutes", 5);
+    }
+
+    /** Số lần nhắc lại tối đa; 0 = không giới hạn. */
+    static int snoozeRepeat(Context context) {
+        return snoozeSettings(context).getInt("repeat", 3);
+    }
+
+    static void setSnooze(Context context, boolean enabled, int minutes, int repeat) {
+        snoozeSettings(context).edit()
+                .putBoolean("enabled", enabled)
+                .putInt("minutes", Math.max(1, Math.min(minutes, 60)))
+                .putInt("repeat", Math.max(0, repeat))
+                .apply();
+    }
+
+    /** Còn nhắc lại được nhóm liều [payload] không: đang bật và chưa liều nào hết lượt. */
+    static boolean canSnooze(Context context, String payload) {
+        if (!snoozeEnabled(context)) return false;
+        final int repeat = snoozeRepeat(context);
+        if (repeat == 0) return true;
+        for (String p : (payload != null ? payload : "").split("\n")) {
+            if (snoozeCounts(context).getInt(p, 0) >= repeat) return false;
+        }
+        return true;
+    }
+
+    /** Cữ hằng ngày reo lần đầu trong ngày: payload ngày nào cũng như nhau, đếm lại từ 0. */
+    static void resetSnoozeCount(Context context, String payload) {
+        snoozeCounts(context).edit().remove(payload != null ? payload : "").apply();
+    }
+
+    static String snoozeLabel(Context context) {
+        return "Nhắc lại sau " + snoozeMinutes(context) + " phút";
+    }
+
+    /**
+     * Nhắc lại cả nhóm liều [payload] (nối '\n'): một chuông một lần sau N phút, rồi bỏ nhóm
+     * khỏi chuông đang reo. Màn chuông, nút trên thông báo và S25 đều đi qua đây.
+     * Trả về false, không hẹn gì, khi nhắc lại đang tắt hoặc đã hết lượt.
+     */
+    static synchronized boolean snooze(Context context, String payload) {
+        if (payload == null || !canSnooze(context, payload)) return false;
+        final List<String> payloads = new ArrayList<>();
+        final List<String> names = new ArrayList<>();
+        final Map<String, Integer> counts = new LinkedHashMap<>();
+        for (String p : payload.split("\n")) {
+            payloads.add(p);
+            String n = sRinging.get(p);
+            if (n == null) n = nameOf(p);
+            names.add(n != null ? n : "Thuốc uống");
+            counts.put(p, snoozeCounts(context).getInt(p, 0) + 1);
+        }
+        int snoozeId = (int) (System.currentTimeMillis() % Integer.MAX_VALUE);
+        AlarmScheduler.schedule(context, snoozeId, TextUtils.join(", ", names), payload,
+                System.currentTimeMillis() + snoozeMinutes(context) * 60 * 1000L, 0);
+        resolve(context, payloads);
+        // resolve() xoá số lần nhắc; liều được nhắc lại thì giữ cho lần reo tới.
+        SharedPreferences.Editor edit = snoozeCounts(context).edit();
+        for (Map.Entry<String, Integer> e : counts.entrySet()) edit.putInt(e.getKey(), e.getValue());
+        edit.apply();
+        return true;
+    }
+
+    /** Trường thứ [i] của payload một liều, đã giải mã (xem MedicationTasks._payload). */
+    static String field(String payload, int i) {
+        if (payload == null || !payload.startsWith("dose_")) return null;
+        String[] parts = payload.split("__", -1);
+        if (parts.length <= i || parts[i].isEmpty()) return null;
+        try {
+            return URLDecoder.decode(parts[i], "UTF-8");
+        } catch (Exception e) {
+            return parts[i];
+        }
+    }
+
+    static String nameOf(String payload) {
+        return field(payload, 1);
     }
 
     public static synchronized void startAudio(Context context) {
@@ -155,8 +285,7 @@ public class AlarmPlayer {
 
     public static synchronized void stop(Context context) {
         stopAudioOnly();
-        sNames.clear();
-        sPayloads.clear();
+        sRinging.clear();
 
         try {
             if (sWakeLock != null && sWakeLock.isHeld()) {
@@ -245,7 +374,7 @@ public class AlarmPlayer {
         if (drugName != null) snoozeIntent.putExtra("drug_name", drugName);
         PendingIntent snoozePi = PendingIntent.getBroadcast(context, 3, snoozeIntent, piFlags);
 
-        return new NotificationCompat.Builder(context, CHANNEL_ID)
+        NotificationCompat.Builder b = new NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle(title)
                 .setContentText(body)
@@ -256,9 +385,9 @@ public class AlarmPlayer {
                 .setFullScreenIntent(fullScreenPi, true)
                 .setOngoing(true)
                 .setAutoCancel(false)
-                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Đã uống", dismissPi)
-                .addAction(android.R.drawable.ic_lock_idle_alarm, "Nhắc lại sau 5 phút", snoozePi)
-                .build();
+                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Đã uống", dismissPi);
+        if (canSnooze(context, payload)) b.addAction(android.R.drawable.ic_lock_idle_alarm, snoozeLabel(context), snoozePi);
+        return b.build();
     }
 
     private static void postNotification(Context context, String drugName, String payload) {

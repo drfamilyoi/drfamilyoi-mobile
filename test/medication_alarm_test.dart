@@ -108,8 +108,8 @@ void main() {
       return opened;
     }
 
-    testWidgets('nhiều liều mở S14 để xác nhận từng liều', (tester) async {
-      expect(await open(tester, 'dose_1__A__p1__10__s1__08:00\ndose_2__B__p2__10__s2__08:00'), ['s14']);
+    testWidgets('nhiều liều mở một S25 liệt kê từng liều (DFOI-312)', (tester) async {
+      expect(await open(tester, 'dose_1__A__p1__10__s1__08:00\ndose_2__B__p2__10__s2__08:00'), ['s25']);
     });
 
     testWidgets('một liều vẫn mở S25', (tester) async {
