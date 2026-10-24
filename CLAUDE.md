@@ -329,8 +329,9 @@ Chuông là native (`android/.../AlarmPlayer.java`), chạy cả khi app tắt v
   - Android 14+: `canUseFullScreenIntent()`; false thì mở `ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT`.
   - ColorOS (OPPO Find X7 Ultra bản Trung Quốc, ColorOS 16): "Hiển thị ứng dụng bật lên trong khi
     ở dưới nền" (appop `android:background_start_activity`, mặc định tắt). Tắt thì
-    `OplusInterceptLockScreenWindow` giấu màn chuông sau màn khoá. Đọc được, mở bằng
-    `oplus.intent.action.settings.APP_SPECIAL_ACCESS_SETTINGS`.
+    `OplusInterceptLockScreenWindow` giấu màn chuông sau màn khoá. Đọc được; trang của nó
+    (Thông tin ứng dụng → Quyền → Quyền truy cập ứng dụng đặc biệt) cần quyền hệ thống
+    `oplus.permission.settings.LAUNCH_FOR_EXPORT`, nên S44 mở Thông tin ứng dụng.
   - ColorOS: "Màn hình khoá" + "Biểu ngữ" trong Thông báo của app (mặc định tắt). Tắt thì thông
     báo bị hạ xuống importance 3 và full-screen intent không chạy. Không API nào đọc được.
   appop `USE_FULL_SCREEN_INTENT: default; rejectTime` không phải nguyên nhân.

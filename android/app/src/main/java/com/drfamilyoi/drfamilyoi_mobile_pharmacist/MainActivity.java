@@ -192,11 +192,12 @@ public class MainActivity extends FlutterActivity {
                     Intent intent;
                     if ("full_screen".equals(page)) {
                         intent = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, pkg);
-                    } else if ("popup".equals(page)) {
-                        intent = new Intent("oplus.intent.action.settings.APP_SPECIAL_ACCESS_SETTINGS", pkg);
-                    } else {
+                    } else if ("notifications".equals(page)) {
                         intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                                 .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+                    } else {
+                        // "popup": trang riêng của ColorOS cần quyền hệ thống, nên mở Thông tin ứng dụng.
+                        intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg);
                     }
                     try {
                         startActivity(intent);

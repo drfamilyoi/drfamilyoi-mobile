@@ -231,8 +231,8 @@ class _LockScreenAlarmRowsState extends State<_LockScreenAlarmRows> with Widgets
         _row('Hiện chuông trên màn hình khoá', 'Đang tắt: chuông vẫn kêu nhưng phải mở khoá mới thấy thuốc. '
             'Bấm để mở Cài đặt, rồi bật "Cho phép thông báo toàn màn hình".', 'full_screen'),
       if (_s.popup == false)
-        _row('Cho phép hiện màn chuông', 'Đang tắt: máy giấu màn chuông sau màn hình khoá. Bấm để mở Cài đặt, '
-            'rồi bật "Hiển thị ứng dụng bật lên trong khi ở dưới nền".', 'popup'),
+        _row('Cho phép hiện màn chuông', 'Đang tắt: máy giấu màn chuông sau màn hình khoá. Bấm để mở Cài đặt → Quyền → '
+            'Quyền truy cập ứng dụng đặc biệt, rồi bật "Hiển thị ứng dụng bật lên trong khi ở dưới nền".', 'popup'),
       if (_s.popup != null)
         _row('Thông báo trên màn hình khoá', 'Trong Thông báo, đánh dấu cả "Màn hình khoá" và "Biểu ngữ". '
             'Máy OPPO không cho app tự kiểm tra mục này.', 'notifications', off: false),
