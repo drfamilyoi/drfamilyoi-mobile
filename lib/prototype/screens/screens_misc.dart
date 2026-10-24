@@ -141,7 +141,7 @@ class S44 extends StatelessWidget {
         children: [
           const SectionLabel('THÔNG BÁO TUỲ CHỌN · UC-49'),
           const ToggleRow(title: 'Báo thức uống thuốc', rationale: 'Chạy cả khi không có mạng.', value: true),
-          const _FullScreenRow(),
+          const _LockScreenAlarmRows(),
           HairlineRow(title: 'Nhắc lại khi báo thức reo', subtitle: 'Khoảng cách và số lần nhắc lại', chevron: true, onTap: () => go(context, 's56')),
           const ToggleRow(title: 'Cảnh báo bỏ liều cho chủ nhóm', rationale: 'Báo nếu thành viên bỏ liều sau 30 phút.', value: true),
           const ToggleRow(title: 'Tin nhắn tư vấn không bắt buộc', rationale: 'Nhắc đọc tin nhắn dược sĩ chưa xem.', value: true),
@@ -178,16 +178,18 @@ class S44 extends StatelessWidget {
   }
 }
 
-// Android 14+ tắt sẵn quyền hiện toàn màn hình: thiếu nó chuông vẫn kêu nhưng màn chuông không
-// hiện trên màn hình khoá. Chỉ hiện khi chưa có quyền; xem lại mỗi lần quay về từ Cài đặt.
-class _FullScreenRow extends StatefulWidget {
-  const _FullScreenRow();
+// Thiếu thì chuông vẫn kêu nhưng màn chuông không hiện trên màn hình khoá (DFOI-314). Android 14+
+// cần quyền hiện toàn màn hình; ColorOS (OPPO/OnePlus/realme) cần thêm quyền bật lên khi ở dưới nền
+// và "Màn hình khoá" + "Biểu ngữ" trong Thông báo. Hai mục đầu đọc được nên chỉ hiện khi đang tắt;
+// mục cuối không API nào đọc được nên luôn hiện trên ColorOS. Xem lại mỗi lần quay về từ Cài đặt.
+class _LockScreenAlarmRows extends StatefulWidget {
+  const _LockScreenAlarmRows();
   @override
-  State<_FullScreenRow> createState() => _FullScreenRowState();
+  State<_LockScreenAlarmRows> createState() => _LockScreenAlarmRowsState();
 }
 
-class _FullScreenRowState extends State<_FullScreenRow> with WidgetsBindingObserver {
-  bool _granted = true;
+class _LockScreenAlarmRowsState extends State<_LockScreenAlarmRows> with WidgetsBindingObserver {
+  ({bool fullScreen, bool? popup}) _s = (fullScreen: true, popup: null);
 
   @override
   void initState() {
@@ -208,22 +210,33 @@ class _FullScreenRowState extends State<_FullScreenRow> with WidgetsBindingObser
   }
 
   Future<void> _check() async {
-    final granted = await MedicationTasks.canFullScreen();
-    if (mounted) setState(() => _granted = granted);
+    final s = await MedicationTasks.lockScreenAlarm();
+    if (mounted) setState(() => _s = s);
   }
+
+  Widget _row(String title, String subtitle, String page, {bool off = true}) => HairlineRow(
+        leading: PhosphorIcon(off ? PhosphorIconsDuotone.warning : PhosphorIconsDuotone.lockSimple,
+            size: 20, color: off ? T.red : T.n700),
+        title: title,
+        subtitle: subtitle,
+        trailing: off ? const Tag('Chưa bật', bg: T.redTint, fg: T.red) : null,
+        chevron: true,
+        onTap: () => MedicationTasks.openAlarmSettings(page),
+      );
 
   @override
   Widget build(BuildContext context) {
-    if (_granted) return const SizedBox.shrink();
-    return HairlineRow(
-      leading: PhosphorIcon(PhosphorIconsDuotone.warning, size: 20, color: T.red),
-      title: 'Hiện chuông trên màn hình khoá',
-      subtitle: 'Đang tắt: chuông vẫn kêu nhưng phải mở khoá mới thấy thuốc. '
-          'Bấm để mở Cài đặt, rồi bật "Cho phép thông báo toàn màn hình".',
-      trailing: const Tag('Chưa bật', bg: T.redTint, fg: T.red),
-      chevron: true,
-      onTap: MedicationTasks.openFullScreenSettings,
-    );
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (!_s.fullScreen)
+        _row('Hiện chuông trên màn hình khoá', 'Đang tắt: chuông vẫn kêu nhưng phải mở khoá mới thấy thuốc. '
+            'Bấm để mở Cài đặt, rồi bật "Cho phép thông báo toàn màn hình".', 'full_screen'),
+      if (_s.popup == false)
+        _row('Cho phép hiện màn chuông', 'Đang tắt: máy giấu màn chuông sau màn hình khoá. Bấm để mở Cài đặt, '
+            'rồi bật "Hiển thị ứng dụng bật lên trong khi ở dưới nền".', 'popup'),
+      if (_s.popup != null)
+        _row('Thông báo trên màn hình khoá', 'Trong Thông báo, đánh dấu cả "Màn hình khoá" và "Biểu ngữ". '
+            'Máy OPPO không cho app tự kiểm tra mục này.', 'notifications', off: false),
+    ]);
   }
 }
 

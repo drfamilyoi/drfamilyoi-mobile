@@ -1,10 +1,12 @@
 package com.drfamilyoi.drfamilyoi_mobile_pharmacist;
 
+import android.app.AppOpsManager;
 import android.app.NotificationManager;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Process;
 import android.provider.Settings;
 import android.util.Log;
 import androidx.annotation.NonNull;
@@ -166,17 +168,38 @@ public class MainActivity extends FlutterActivity {
                     result.success(null);
                     break;
                 }
-                case "canFullScreen": {
-                    // Android 14+: quyền hiện toàn màn hình là appop người dùng tự bật; thiếu nó
-                    // thì màn chuông không bao giờ mở được trên màn hình khoá (DFOI-314).
-                    result.success(Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                case "lockScreenAlarm": {
+                    // Màn chuông chỉ hiện trên màn hình khoá qua full-screen intent (DFOI-314).
+                    // Android 14+: quyền đó người dùng tự bật.
+                    Map<String, Object> s = new HashMap<>();
+                    s.put("full_screen", Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
                             || getSystemService(NotificationManager.class).canUseFullScreenIntent());
+                    // ColorOS (OPPO/OnePlus/realme) còn giấu màn chuông sau màn khoá khi tắt "Hiển thị
+                    // ứng dụng bật lên trong khi ở dưới nền". Máy khác không có op này: null.
+                    s.put("popup", null);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) try {
+                        s.put("popup", getSystemService(AppOpsManager.class).unsafeCheckOpNoThrow(
+                                "android:background_start_activity", Process.myUid(), getPackageName())
+                                == AppOpsManager.MODE_ALLOWED);
+                    } catch (IllegalArgumentException ignored) {
+                    }
+                    result.success(s);
                     break;
                 }
-                case "openFullScreenSettings": {
+                case "openAlarmSettings": {
                     Uri pkg = Uri.parse("package:" + getPackageName());
+                    String page = call.argument("page");
+                    Intent intent;
+                    if ("full_screen".equals(page)) {
+                        intent = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, pkg);
+                    } else if ("popup".equals(page)) {
+                        intent = new Intent("oplus.intent.action.settings.APP_SPECIAL_ACCESS_SETTINGS", pkg);
+                    } else {
+                        intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+                    }
                     try {
-                        startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, pkg));
+                        startActivity(intent);
                     } catch (Exception e) {
                         startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg));
                     }

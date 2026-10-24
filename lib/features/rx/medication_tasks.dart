@@ -332,18 +332,20 @@ class MedicationTasks {
     } catch (_) {}
   }
 
-  /// Android 14+: không có quyền này thì màn chuông không hiện được trên màn hình khoá.
-  static Future<bool> canFullScreen() async {
+  /// Những gì còn thiếu để màn chuông hiện trên màn hình khoá (DFOI-314). `popup` null khi
+  /// máy không phải ColorOS. Lỗi kênh thì coi như đủ, để S44 không báo nhầm.
+  static Future<({bool fullScreen, bool? popup})> lockScreenAlarm() async {
     try {
-      return await _audioChannel.invokeMethod<bool>('canFullScreen') ?? true;
-    } catch (_) {
-      return true;
-    }
+      final m = await _audioChannel.invokeMapMethod<String, dynamic>('lockScreenAlarm');
+      if (m != null) return (fullScreen: m['full_screen'] != false, popup: m['popup'] as bool?);
+    } catch (_) {}
+    return (fullScreen: true, popup: null);
   }
 
-  static Future<void> openFullScreenSettings() async {
+  /// [page]: 'full_screen', 'popup' (ColorOS) hoặc 'notifications'.
+  static Future<void> openAlarmSettings(String page) async {
     try {
-      await _audioChannel.invokeMethod('openFullScreenSettings');
+      await _audioChannel.invokeMethod('openAlarmSettings', {'page': page});
     } catch (_) {}
   }
 
@@ -475,7 +477,7 @@ class MedicationTasks {
       await android.requestNotificationsPermission();
       try { await android.requestExactAlarmsPermission(); } catch (_) {}
       // Quyền hiện chuông trên màn hình khoá: không bật lặng lẽ ở đây, S44 giải thích rồi mới
-      // mở cài đặt (canFullScreen / openFullScreenSettings).
+      // mở cài đặt (lockScreenAlarm / openAlarmSettings).
     }
   }
 

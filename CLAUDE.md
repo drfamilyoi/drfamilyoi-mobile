@@ -325,13 +325,15 @@ Chuông là native (`android/.../AlarmPlayer.java`), chạy cả khi app tắt v
   liều đến sau gộp vào qua `onNewIntent`. Màn này không ghi "đã uống", chỉ đưa vào S25 sau
   khi mở khoá.
   Màn này chỉ mở được qua full-screen intent của thông báo: `startActivity` từ `AlarmReceiver`
-  bị chặn (BAL_BLOCK). S44 hiện dòng "Hiện chuông trên màn hình khoá" khi
-  `canUseFullScreenIntent()` là false (Android 14+) và mở thẳng trang cài đặt đó.
-  ColorOS (OnePlus PHY110, Android 16) còn hai cửa không API nào đọc được (DFOI-314): tắt
-  "Màn hình khoá"/"Biểu ngữ" của app (mặc định tắt khi cài ngoài) hạ thông báo xuống
-  importance 3 nên full-screen intent không chạy; bật lên thì chạy, nhưng
-  `OplusInterceptLockScreenWindow` vẫn giấu màn chuông sau màn khoá với app ngoài danh sách
-  của nó. appop `USE_FULL_SCREEN_INTENT: default; rejectTime` không phải nguyên nhân.
+  bị chặn (BAL_BLOCK). Ba cửa phải mở, S44 hiện dòng hướng dẫn cho từng cửa (DFOI-314):
+  - Android 14+: `canUseFullScreenIntent()`; false thì mở `ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT`.
+  - ColorOS (OPPO Find X7 Ultra bản Trung Quốc, ColorOS 16): "Hiển thị ứng dụng bật lên trong khi
+    ở dưới nền" (appop `android:background_start_activity`, mặc định tắt). Tắt thì
+    `OplusInterceptLockScreenWindow` giấu màn chuông sau màn khoá. Đọc được, mở bằng
+    `oplus.intent.action.settings.APP_SPECIAL_ACCESS_SETTINGS`.
+  - ColorOS: "Màn hình khoá" + "Biểu ngữ" trong Thông báo của app (mặc định tắt). Tắt thì thông
+    báo bị hạ xuống importance 3 và full-screen intent không chạy. Không API nào đọc được.
+  appop `USE_FULL_SCREEN_INTENT: default; rejectTime` không phải nguyên nhân.
 - App đang ở trước mặt: liều đi thẳng vào S25 (`MainActivity.deliverAlarm`), S25 đang mở
   thì gộp vào (`MedicationTasks.incomingAlarm`). Không bao giờ mở S25 thứ hai hay màn chuông
   đè lên S25 — đó là lỗi cũ: bấm "đã uống" ở màn trên, chuông của màn dưới vẫn kêu.
