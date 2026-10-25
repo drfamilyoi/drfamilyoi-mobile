@@ -125,6 +125,54 @@ class Dosage {
   String encode() => '$perTime ($form)';
 }
 
+/// Một thuốc trong chuông đang reo (S25), đọc từ payload — có cả khi không có mạng.
+class AlarmDose {
+  final String payload;
+  final String name;
+  final String dose; // "1 viên", rỗng với chuông hẹn trước DFOI-312
+  final String note; // "Sau ăn"
+  final String planId;
+  final int stock;
+  final String scheduleId;
+  final String time; // HH:mm của cữ
+
+  const AlarmDose({
+    required this.payload,
+    required this.name,
+    this.dose = '',
+    this.note = '',
+    this.planId = '',
+    this.stock = 0,
+    this.scheduleId = '',
+    this.time = '',
+  });
+
+  /// Dòng phụ dưới tên: "1 viên · sau ăn". Thiếu gì thì bỏ phần đó, không bao giờ "null".
+  String get meta => [dose, note.toLowerCase()].where((e) => e.isNotEmpty).join(' · ');
+}
+
+/// "Sau ăn · 3 thuốc" khi mọi thuốc cùng một ghi chú bữa ăn, không thì "3 thuốc".
+String alarmHeadline(List<AlarmDose> doses) {
+  final notes = doses.map((d) => d.note).toSet();
+  final count = '${doses.length} thuốc';
+  return notes.length == 1 && notes.first.isNotEmpty ? '${notes.first} · $count' : count;
+}
+
+/// Nhắc lại khi chuông reo: một cài đặt chung cho mọi thuốc (S56).
+class SnoozeSettings {
+  final bool enabled;
+  final int minutes;
+  final int repeat; // 0 = không giới hạn
+  final bool canSnooze; // nhóm liều đang reo còn lượt nhắc lại
+
+  const SnoozeSettings({this.enabled = true, this.minutes = 5, this.repeat = 3, this.canSnooze = true});
+
+  String get label => 'Nhắc lại sau $minutes phút';
+
+  /// Lần reo cuối cùng cách giờ hẹn bao lâu; null = không giới hạn.
+  int? get lastRingAfterMinutes => repeat == 0 ? null : minutes * repeat;
+}
+
 /// Một cữ trong timeline hôm nay (S14), từ RPC `get_daily_medication_timeline`.
 class TodayDose {
   final String scheduleId;
@@ -203,6 +251,10 @@ class MedicationTasks {
 
   static bool isS25Open = false;
 
+  /// Liều vừa reo trong lúc S25 đang mở: S25 nghe và gộp vào danh sách của nó, không mở
+  /// thêm S25 thứ hai (hai màn chồng nhau là "đã uống" ở màn trên còn chuông màn dưới kêu).
+  static final incomingAlarm = ValueNotifier<String>('');
+
   static void _setupAlarmChannel() {
     _audioChannel.setMethodCallHandler((call) async {
       if (call.method == 'onAlarmTriggered') {
@@ -214,35 +266,93 @@ class MedicationTasks {
     });
   }
 
+  /// Một S25 cho mọi liều đang reo (DFOI-278/312): [payload] là một liều hoặc nhiều liều
+  /// nối bằng '\n'. S25 đang mở thì gộp vào đó.
   static void openS25Screen(String drugName, String payload) {
-    // Chuông gộp nhiều liều cùng giờ (DFOI-278, payload nối bằng '\n'): S14 đã cho
-    // xác nhận đã uống/bỏ qua từng liều, khỏi cần màn chọn riêng.
-    if (payload.contains('\n')) {
-      stopAlarmAudio();
-      rootNavigatorKey.currentState?.pushNamed('s14');
+    if (isS25Open) {
+      incomingAlarm.value = payload;
       return;
     }
-    if (isS25Open) return;
     isS25Open = true;
-
-    final now = DateTime.now();
-    final currentTime =
-        '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
-
-    final dose = parsePayload(payload);
     rootNavigatorKey.currentState?.pushNamed('s25', arguments: {
-      'time': currentTime,
       'drug_name': drugName,
-      'dose_info': '1 viên · Sau ăn',
       'payload': payload,
-      'plan_id': dose.planId,
-      'stock_quantity': dose.stock,
-      'schedule_id': dose.scheduleId,
-      'scheduled_time': dose.time,
     }).then((_) {
       isS25Open = false;
     });
   }
+
+  /// S25 mở/đóng: màn chuông native biết để không chồng lên S25 khi máy đã mở khoá.
+  static Future<void> setAlarmScreenOpen(bool open) async {
+    try {
+      await _audioChannel.invokeMethod('setAlarmScreenOpen', {'open': open});
+    } catch (_) {}
+  }
+
+  /// S25 đã xử lý xong các liều [payloads]: chuông chỉ tắt khi không còn liều nào khác reo.
+  /// Trả về payload các liều vẫn còn reo (đến sau, S25 chưa thấy) — rỗng nếu chuông đã tắt.
+  static Future<List<String>> resolveAlarm(Iterable<String> payloads) async {
+    try {
+      final rest = await _audioChannel.invokeMethod<String>('resolveAlarm', {'payload': payloads.join('\n')});
+      return [for (final p in (rest ?? '').split('\n')) if (p.isNotEmpty) p];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Nhắc lại cả nhóm liều [payloads] theo cài đặt S56. False khi đã tắt hoặc hết lượt.
+  static Future<bool> snoozeAlarm(Iterable<String> payloads) async {
+    try {
+      return await _audioChannel.invokeMethod<bool>('snoozeAlarm', {'payload': payloads.join('\n')}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Cài đặt nhắc lại (một cho mọi thuốc, lưu ở native để màn chuông đọc được khi app
+  /// đã tắt). [payloads] cho biết nhóm liều đó còn lượt nhắc lại không.
+  static Future<SnoozeSettings> snoozeSettings([Iterable<String> payloads = const []]) async {
+    try {
+      final m = await _audioChannel.invokeMapMethod<String, dynamic>('getSnooze', {'payload': payloads.join('\n')});
+      if (m != null) {
+        return SnoozeSettings(
+          enabled: m['enabled'] != false,
+          minutes: (m['minutes'] as num?)?.toInt() ?? 5,
+          repeat: (m['repeat'] as num?)?.toInt() ?? 3,
+          canSnooze: m['can_snooze'] != false,
+        );
+      }
+    } catch (_) {}
+    return const SnoozeSettings();
+  }
+
+  static Future<void> setSnoozeSettings(SnoozeSettings s) async {
+    try {
+      await _audioChannel.invokeMethod('setSnooze', {'enabled': s.enabled, 'minutes': s.minutes, 'repeat': s.repeat});
+    } catch (_) {}
+  }
+
+  /// Những gì còn thiếu để màn chuông hiện trên màn hình khoá (DFOI-314). `popup` null khi
+  /// máy không phải ColorOS. Lỗi kênh thì coi như đủ, để S44 không báo nhầm.
+  static Future<({bool fullScreen, bool? popup})> lockScreenAlarm() async {
+    try {
+      final m = await _audioChannel.invokeMapMethod<String, dynamic>('lockScreenAlarm');
+      if (m != null) return (fullScreen: m['full_screen'] != false, popup: m['popup'] as bool?);
+    } catch (_) {}
+    return (fullScreen: true, popup: null);
+  }
+
+  /// [page]: 'full_screen', 'popup' (ColorOS) hoặc 'notifications'.
+  static Future<void> openAlarmSettings(String page) async {
+    try {
+      await _audioChannel.invokeMethod('openAlarmSettings', {'page': page});
+    } catch (_) {}
+  }
+
+  /// Payload cho nút thử chuông: không gắn thuốc nào, không ghi nhật ký.
+  static String testPayload(String drugName, {String dose = '', String note = ''}) =>
+      _payload(DateTime.now().millisecondsSinceEpoch % 2147483647, drugName, '', 0,
+          time: _hhmm(DateTime.now().hour, DateTime.now().minute), dose: dose, note: note);
 
   static int _safeNotificationId(String key, int index) =>
       (key.hashCode.abs() + index) % 2147483647;
@@ -250,22 +360,65 @@ class MedicationTasks {
   static final _uuid = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', caseSensitive: false);
   static bool _isUuid(String s) => _uuid.hasMatch(s);
 
-  /// Payload của chuông: `dose_{id}__{tên}__{planId}__{tồn}__{scheduleId}__{HH:mm}`.
+  /// Payload của chuông: `dose_{id}__{tên}__{planId}__{tồn}__{scheduleId}__{HH:mm}__{liều}__{ghi chú}`.
   /// scheduleId + giờ hẹn cho biết đúng cữ nào để ghi "đã uống" — thiếu hai thứ này
   /// (chuông hẹn trước bản này, chuông thử) thì [markDoseTaken] tự đoán theo giờ.
+  /// Liều ("1 viên") và ghi chú bữa ăn ("Sau ăn") để màn chuông hiện khi không có mạng
+  /// (DFOI-312); chuông hẹn trước bản này không có, màn chuông chỉ hiện tên.
+  /// AlarmPlayer.field() (native) đọc cùng định dạng này.
   static String _payload(int id, String drugName, String planId, int stock,
-          {String scheduleId = '', String time = ''}) =>
-      'dose_${id}__${Uri.encodeComponent(drugName)}__${planId}__${stock}__${scheduleId}__$time';
+          {String scheduleId = '', String time = '', String dose = '', String note = ''}) =>
+      'dose_${id}__${Uri.encodeComponent(drugName)}__${planId}__${stock}__${scheduleId}__$time'
+      '__${Uri.encodeComponent(dose)}__${Uri.encodeComponent(note)}';
 
-  static ({String planId, int stock, String scheduleId, String time}) parsePayload(String payload) {
+  @visibleForTesting
+  static String payloadForTest(int id, String drugName,
+          {String planId = '', String scheduleId = '', String time = '', String dose = '', String note = ''}) =>
+      _payload(id, drugName, planId, 0, scheduleId: scheduleId, time: time, dose: dose, note: note);
+
+  static ({String planId, int stock, String scheduleId, String time, String name, String dose, String note})
+      parsePayload(String payload) {
     final parts = payload.split('__');
     String at(int i) => parts.length > i ? parts[i] : '';
+    String decoded(int i) {
+      try {
+        return Uri.decodeComponent(at(i)).trim();
+      } catch (_) {
+        return at(i).trim();
+      }
+    }
     return (
       planId: at(2),
       stock: int.tryParse(at(3)) ?? 10,
       scheduleId: at(4),
       time: at(5),
+      name: payload.startsWith('dose_') ? decoded(1) : '',
+      dose: decoded(6),
+      note: decoded(7),
     );
+  }
+
+  /// Các liều trong một chuông (một payload hoặc nhiều payload nối '\n'): bỏ trùng, xếp
+  /// theo tên thuốc để thứ tự không phụ thuộc chuông nào reo trước (DFOI-312).
+  static List<AlarmDose> alarmDoses(String payloads, {String fallbackName = 'Thuốc uống'}) {
+    final seen = <String>{};
+    final out = <AlarmDose>[];
+    for (final p in payloads.split('\n')) {
+      if (p.isEmpty || !seen.add(p)) continue;
+      final d = parsePayload(p);
+      out.add(AlarmDose(
+        payload: p,
+        name: d.name.isNotEmpty ? d.name : fallbackName,
+        dose: d.dose,
+        note: d.note,
+        planId: d.planId,
+        stock: d.stock,
+        scheduleId: d.scheduleId,
+        time: d.time,
+      ));
+    }
+    out.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    return out;
   }
 
   static String _hhmm(int h, int m) =>
@@ -323,7 +476,8 @@ class MedicationTasks {
     if (android != null) {
       await android.requestNotificationsPermission();
       try { await android.requestExactAlarmsPermission(); } catch (_) {}
-      try { await android.requestFullScreenIntentPermission(); } catch (_) {}
+      // Quyền hiện chuông trên màn hình khoá: không bật lặng lẽ ở đây, S44 giải thích rồi mới
+      // mở cài đặt (lockScreenAlarm / openAlarmSettings).
     }
   }
 
@@ -474,6 +628,8 @@ class MedicationTasks {
     String? doseTime,
     DateTime? endDate,
     DateTime? startDate,
+    String dose = '',
+    String note = '',
   }) async {
     final now = DateTime.now();
     var target = DateTime(now.year, now.month, now.day, hour, minute);
@@ -503,7 +659,7 @@ class MedicationTasks {
     var delayMs = target.difference(now).inMilliseconds;
     if (delayMs < 1000) delayMs = 1000;
     final payload = _payload(id, drugName, planId, remainingStock,
-        scheduleId: scheduleId, time: doseTime ?? _hhmm(hour, minute));
+        scheduleId: scheduleId, time: doseTime ?? _hhmm(hour, minute), dose: dose, note: note);
 
     try {
       await _audioChannel.invokeMethod('scheduleAlarm', {
@@ -532,6 +688,8 @@ class MedicationTasks {
     required num stock,
     DateTime? startDate,
     bool remindBefore = false,
+    String dose = '',
+    String note = '',
   }) async {
     // Số tồn trong payload chỉ để tham khảo — markDoseTaken đọc tồn kho từ DB.
     final payloadStock = stock.round();
@@ -539,7 +697,8 @@ class MedicationTasks {
       final m = _minutesOf(slots[i].time);
       final time = _hhmm(m ~/ 60, m % 60);
       await _armDose(_safeNotificationId(planId, i), name, m ~/ 60, m % 60,
-          planId: planId, remainingStock: payloadStock, scheduleId: slots[i].id, endDate: endDate, startDate: startDate);
+          planId: planId, remainingStock: payloadStock, scheduleId: slots[i].id, endDate: endDate, startDate: startDate,
+          dose: dose, note: note);
       final preId = _safeNotificationId('${planId}_pre', i);
       if (remindBefore) {
         final pre = (m - 5 + 24 * 60) % (24 * 60);
@@ -547,7 +706,7 @@ class MedicationTasks {
         final preStart = startDate == null || pre <= m ? startDate : startDate.subtract(const Duration(days: 1));
         await _armDose(preId, '$name (uống sau 5 phút)', pre ~/ 60, pre % 60,
             planId: planId, remainingStock: payloadStock, scheduleId: slots[i].id, doseTime: time,
-            endDate: endDate, startDate: preStart);
+            endDate: endDate, startDate: preStart, dose: dose, note: note);
       } else {
         // Tắt "nhắc trước" khi sửa: gỡ chuông nhắc cũ của cữ này.
         await _cancelNative(preId);
@@ -571,7 +730,7 @@ class MedicationTasks {
     try {
       final rows = await _db
           .from('medication_plans')
-          .select('id, custom_medicine_name, stock_quantity, start_date, end_date, remind_before, alarm_enabled, '
+          .select('id, custom_medicine_name, dosage, instructions, stock_quantity, start_date, end_date, remind_before, alarm_enabled, '
               'medication_schedules(id, reminder_time)')
           .eq('patient_id', uid)
           .eq('status', 'ACTIVE')
@@ -598,6 +757,9 @@ class MedicationTasks {
           startDate: DateTime.tryParse(r['start_date']?.toString() ?? ''),
           stock: (r['stock_quantity'] as num?) ?? 0,
           remindBefore: remindBefore,
+          // Cùng cách tách của TodayDose.meta: "2 viên (Viên nén)" → "2 viên", "Bữa ăn: Sau ăn" → "Sau ăn".
+          dose: (r['dosage'] as String? ?? '').split('(').first.trim(),
+          note: (r['instructions'] as String? ?? '').replaceFirst('Bữa ăn: ', '').trim(),
         );
       }
 
@@ -626,10 +788,12 @@ class MedicationTasks {
   static Future<void> scheduleTestAlarm(
     String drugName, {
     int delaySeconds = 5,
+    String dose = '',
+    String note = '',
   }) async {
     await requestPermissions();
     final id = DateTime.now().millisecondsSinceEpoch % 2147483647;
-    final payload = _payload(id, drugName, '', 0);
+    final payload = _payload(id, drugName, '', 0, dose: dose, note: note);
 
     try {
       await _audioChannel.invokeMethod('scheduleAlarm', {
@@ -909,6 +1073,20 @@ class MedicationTasks {
     if (wasTaken) await _restoreStock(dose);
   }
 
+  /// "Đã uống" một thuốc của chuông (S25). Không có mạng thì xếp hàng, vẫn coi là xong.
+  static Future<void> takeAlarmDose(AlarmDose d) => markDoseTaken('', d.planId, d.name, d.stock,
+      doseQuantity: d.dose.isEmpty ? 1 : Dosage.parse(d.dose).amount,
+      scheduleId: d.scheduleId,
+      scheduledTime: d.time);
+
+  /// "Bỏ qua" một thuốc của chuông (S25). Cần mạng (ném lỗi). Chuông thử, chuông hẹn trước
+  /// khi có scheduleId: không có cữ nào để ghi, coi như xong.
+  static Future<void> skipAlarmDose(AlarmDose d) async {
+    if (!_isUuid(d.scheduleId) || d.time.isEmpty) return;
+    await markDoseSkipped(TodayDose(
+        scheduleId: d.scheduleId, date: doseDate(d.time, DateTime.now()), time: d.time, name: d.name, dosage: d.dose));
+  }
+
   /// Hoàn tác "đã uống" bấm nhầm: cữ về PENDING (quá giờ thì job 039 báo người nhà
   /// như mọi liều chưa uống, trừ liều trễ hơn 2 giờ: 069 không bao giờ báo) và trả lại số viên. Liều còn chờ offline thì chỉ cần bỏ khỏi
   /// hàng đợi. Cần mạng cho trường hợp còn lại (ném lỗi nếu không ghi được).
@@ -1082,6 +1260,8 @@ class MedicationTasks {
         startDate: start,
         stock: stock,
         remindBefore: remindBefore,
+        dose: dosagePerTime,
+        note: mealTiming,
       );
     }
 
@@ -1172,6 +1352,8 @@ class MedicationTasks {
         startDate: startDate,
         stock: stockQuantity,
         remindBefore: remindBefore,
+        dose: dosagePerTime,
+        note: mealTiming,
       );
     }
   }

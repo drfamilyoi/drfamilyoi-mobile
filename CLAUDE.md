@@ -316,6 +316,46 @@ Edge Function chứ không phải BE Render: hook chỉ chờ vài giây, Render
 dậy mất ~30s. Toàn bộ việc ngoài code (OA, template, secret, bật hook, token
 đầu tiên) ở `docs/zns-setup.md`. Màn đăng nhập bằng SĐT chưa làm.
 
+## Chuông uống thuốc: một màn, một chuông (DFOI-278/312)
+
+Chuông là native (`android/.../AlarmPlayer.java`), chạy cả khi app tắt và không có mạng.
+`AlarmPlayer` giữ **danh sách các liều đang reo** (payload → tên); mọi màn đọc từ đó:
+
+- Máy khoá / app không ở trước mặt: `AlarmRingActivity` (singleInstance) liệt kê thuốc,
+  liều đến sau gộp vào qua `onNewIntent`. Màn này không ghi "đã uống", chỉ đưa vào S25 sau
+  khi mở khoá.
+  Màn này chỉ mở được qua full-screen intent của thông báo: `startActivity` từ `AlarmReceiver`
+  bị chặn (BAL_BLOCK). Ba cửa phải mở, S44 hiện dòng hướng dẫn cho từng cửa (DFOI-314):
+  - Android 14+: `canUseFullScreenIntent()`; false thì mở `ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT`.
+  - ColorOS (OPPO Find X7 Ultra bản Trung Quốc, ColorOS 16): "Hiển thị ứng dụng bật lên trong khi
+    ở dưới nền" (appop `android:background_start_activity`, mặc định tắt). Tắt thì
+    `OplusInterceptLockScreenWindow` giấu màn chuông sau màn khoá. Đọc được; trang của nó
+    (Thông tin ứng dụng → Quyền → Quyền truy cập ứng dụng đặc biệt) cần quyền hệ thống
+    `oplus.permission.settings.LAUNCH_FOR_EXPORT`, nên S44 mở Thông tin ứng dụng.
+  - ColorOS: "Màn hình khoá" + "Biểu ngữ" trong Thông báo của app (mặc định tắt). Tắt thì thông
+    báo bị hạ xuống importance 3 và full-screen intent không chạy. Không API nào đọc được.
+  - ColorOS: xoá app khỏi Đa nhiệm (vuốt lên, hoặc "Đóng" khi thẻ chưa khoá) giết app **và xoá
+    mọi báo thức của nó** (`Athena SwipeUpClearAction`, package không bị đánh dấu stopped), kể cả
+    khi pin đặt "Cho phép hoạt động dưới nền". Mở lại app thì hẹn lại. Khoá thẻ (••• → Khóa) thì
+    "Đóng" chừa app ra; vuốt lên thẻ đã khoá vẫn giết. S44 chỉ hướng dẫn được, không đọc được.
+  appop `USE_FULL_SCREEN_INTENT: default; rejectTime` không phải nguyên nhân.
+- App đang ở trước mặt: liều đi thẳng vào S25 (`MainActivity.deliverAlarm`), S25 đang mở
+  thì gộp vào (`MedicationTasks.incomingAlarm`). Không bao giờ mở S25 thứ hai hay màn chuông
+  đè lên S25 — đó là lỗi cũ: bấm "đã uống" ở màn trên, chuông của màn dưới vẫn kêu.
+- **Tắt chuông theo liều**: `MedicationTasks.resolveAlarm(payloads)` bỏ đúng các liều đã xử
+  lý; chuông chỉ tắt khi không còn liều nào. Đừng gọi `stopAlarmAudio()` từ màn chuông —
+  nó tắt cả liều vừa đến mà màn chưa thấy.
+
+Payload một liều: `dose_{id}__{tên}__{planId}__{tồn}__{scheduleId}__{HH:mm}__{liều}__{ghi chú}`,
+tên/liều/ghi chú mã hoá URI. Hai trường cuối có từ DFOI-312 (chuông hẹn trước đó chỉ hiện
+tên tới lần resync kế tiếp). Native đọc bằng `AlarmPlayer.field()`, Dart bằng `parsePayload`.
+
+Nhắc lại (S56, Cài đặt → "Nhắc lại khi báo thức reo"): một cài đặt chung, lưu ở native
+(`drfamilyoi_snooze_settings`): bật/tắt, 5/10/15/30 phút hoặc tuỳ chỉnh 1–60, 3/5 lần hoặc
+không giới hạn; mặc định 5 phút × 3 lần. Nhắc lại **không dời** mốc báo người nhà: job
+`missed-doses` vẫn báo khi liều chưa TAKEN 30 phút sau **giờ hẹn**. Uống sau đó vẫn ghi được
+(MISSED → TAKEN, tính là trễ); S56 cảnh báo khi cài đặt nhắc quá mốc 30 phút.
+
 ## Việc của Admin trong lúc dev
 
 Chưa có web Admin. Ba việc Admin làm bằng tay trong SQL editor, qua các hàm của

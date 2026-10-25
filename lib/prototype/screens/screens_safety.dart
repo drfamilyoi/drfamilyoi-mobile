@@ -293,7 +293,8 @@ class _S24State extends State<S24> {
   }
 }
 
-// 25 · Báo thức offline (Offline alarm) — full-bleed green.
+// 25 · Nhắc uống thuốc (Offline alarm) — full-bleed green. Một màn cho mọi liều đang reo
+// (DFOI-278): liều đến sau gộp vào đây, từng thuốc có đã uống / bỏ qua (DFOI-312).
 class S25 extends StatefulWidget {
   const S25({super.key});
 
@@ -303,6 +304,13 @@ class S25 extends StatefulWidget {
 
 class _S25State extends State<S25> {
   bool _started = false;
+  bool _finished = false;
+  bool _test = false;
+  String _time = '';
+  List<AlarmDose> _doses = const [];
+  final _done = <String, String>{}; // payload → DoseStatus.taken | skipped
+  final _busy = <String>{};
+  SnoozeSettings _snooze = const SnoozeSettings();
 
   @override
   void didChangeDependencies() {
@@ -310,47 +318,195 @@ class _S25State extends State<S25> {
     if (_started) return;
     _started = true;
     // didChangeDependencies is the first safe place to read ModalRoute arguments.
-    // initState() always returns null from ModalRoute.of(context).
     final arg = ModalRoute.of(context)?.settings.arguments;
-    final map = arg is Map<String, dynamic> ? arg : null;
-    final drugName = map?['drug_name']?.toString() ?? 'Thuốc uống';
-    final payload  = map?['payload']?.toString()  ?? '';
-    // Start FGS: if alarm was triggered natively, FGS is already playing and
-    // startAlarm() restarts it cleanly. If S25 was opened manually (test button),
-    // this is the primary audio trigger.
-    MedicationTasks.startAlarmAudio(drugName: drugName, payload: payload);
+    final map = arg is Map ? arg : null;
+    final drugName = map?['drug_name']?.toString() ?? map?['name']?.toString() ?? 'Metformin 500mg';
+    var payload = map?['payload']?.toString() ?? '';
+    // Nút thử chuông ở S18/S19 (và thẻ mẫu ở S14): không ghi nhật ký, không trừ kho.
+    _test = map?['test'] == true || payload.isEmpty;
+    if (payload.isEmpty) {
+      final info = (map?['dose_info']?.toString() ?? '1 viên · Sau ăn').split('·');
+      payload = MedicationTasks.testPayload(drugName,
+          dose: info.first.trim(), note: info.length > 1 ? info[1].trim() : '');
+    }
+    _doses = MedicationTasks.alarmDoses(payload, fallbackName: drugName);
+    _time = map?['time']?.toString() ?? (_doses.isNotEmpty && _doses.first.time.isNotEmpty ? _doses.first.time : _now());
+    // Chuông thật đã reo từ native; nút thử thì S25 tự phát.
+    if (_test) MedicationTasks.startAlarmAudio(drugName: drugName, payload: payload);
+    MedicationTasks.isS25Open = true;
+    MedicationTasks.setAlarmScreenOpen(true);
+    MedicationTasks.incomingAlarm.addListener(_onIncoming);
+    _loadSnooze();
+  }
+
+  static String _now() {
+    final n = DateTime.now();
+    return '${n.hour.toString().padLeft(2, '0')}:${n.minute.toString().padLeft(2, '0')}';
   }
 
   @override
   void dispose() {
+    MedicationTasks.incomingAlarm.removeListener(_onIncoming);
     MedicationTasks.isS25Open = false;
-    // Stop FGS regardless of how S25 was dismissed (back, "Tôi đã uống", snooze).
-    MedicationTasks.stopAlarmAudio();
+    MedicationTasks.setAlarmScreenOpen(false);
+    // Rời màn mà chưa xử lý (back): tắt chuông của các liều trên màn này, như trước đây.
+    // Liều reo đến sau mà màn chưa thấy thì vẫn kêu.
+    if (!_finished) MedicationTasks.resolveAlarm(_doses.map((d) => d.payload));
     super.dispose();
+  }
+
+  Future<void> _loadSnooze() async {
+    final s = await MedicationTasks.snoozeSettings(_pending.map((d) => d.payload));
+    if (mounted) setState(() => _snooze = s);
+  }
+
+  List<AlarmDose> get _pending => [for (final d in _doses) if (!_done.containsKey(d.payload)) d];
+
+  void _onIncoming() => _merge(MedicationTasks.incomingAlarm.value.split('\n'));
+
+  void _merge(Iterable<String> payloads) {
+    final have = {for (final d in _doses) d.payload};
+    final fresh = payloads.where((p) => p.isNotEmpty && !have.contains(p));
+    if (fresh.isEmpty || !mounted) return;
+    setState(() => _doses = MedicationTasks.alarmDoses([...have, ...fresh].join('\n')));
+    _loadSnooze();
+  }
+
+  Future<void> _take(AlarmDose d) async {
+    if (_busy.contains(d.payload) || _done.containsKey(d.payload)) return;
+    setState(() => _busy.add(d.payload));
+    if (!_test) await MedicationTasks.takeAlarmDose(d);
+    if (!mounted) return;
+    setState(() {
+      _busy.remove(d.payload);
+      _done[d.payload] = DoseStatus.taken;
+    });
+    if (_pending.isEmpty) await _close('Đã ghi nhận uống thuốc', _doses.map((d) => d.payload));
+  }
+
+  Future<void> _skip(AlarmDose d) async {
+    if (_busy.contains(d.payload) || _done.containsKey(d.payload)) return;
+    setState(() => _busy.add(d.payload));
+    try {
+      if (!_test) await MedicationTasks.skipAlarmDose(d);
+      if (!mounted) return;
+      setState(() => _done[d.payload] = DoseStatus.skipped);
+    } catch (_) {
+      toast('Cần có mạng để bỏ qua liều này', error: true);
+    } finally {
+      if (mounted) setState(() => _busy.remove(d.payload));
+    }
+    if (mounted && _pending.isEmpty) await _close('Đã ghi nhận', _doses.map((d) => d.payload));
+  }
+
+  Future<void> _takeAll() async {
+    final pending = _pending;
+    setState(() => _busy.addAll(pending.map((d) => d.payload)));
+    for (final d in pending) {
+      if (!_test) await MedicationTasks.takeAlarmDose(d);
+      _done[d.payload] = DoseStatus.taken;
+    }
+    if (!mounted) return;
+    setState(() => _busy.clear());
+    await _close('Đã ghi nhận uống thuốc', _doses.map((d) => d.payload));
+  }
+
+  Future<void> _snoozeNow() async {
+    if (!await MedicationTasks.snoozeAlarm(_pending.map((d) => d.payload))) {
+      toast('Đã hết lượt nhắc lại', error: true);
+      _loadSnooze();
+      return;
+    }
+    await _close(_snooze.label.replaceFirst('Nhắc lại', 'Sẽ nhắc lại'), _done.keys);
+  }
+
+  /// Chuông chỉ tắt cho các liều [handled]. Có liều reo đến mà màn chưa kịp thấy thì ở lại
+  /// và hiện thêm liều đó, không đóng màn trong lúc chuông còn kêu.
+  Future<void> _close(String message, Iterable<String> handled) async {
+    final rest = await MedicationTasks.resolveAlarm(handled.toList());
+    final have = {for (final d in _doses) d.payload};
+    if (rest.any((p) => !have.contains(p))) {
+      _merge(rest);
+      return;
+    }
+    _finished = true;
+    if (!mounted) return;
+    toast(message);
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    } else {
+      goRoot(context, 's14');
+    }
+  }
+
+  Widget _row(AlarmDose d) {
+    final status = _done[d.payload];
+    final busy = _busy.contains(d.payload);
+    final dim = status == DoseStatus.skipped;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0x33FFFFFF)))),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Dấu chấm một cột riêng: tên dài xuống dòng vẫn thẳng hàng sau dấu chấm.
+          SizedBox(width: 22, child: Text('•', style: serif(20, weight: FontWeight.w600, color: dim ? T.greenMid3 : T.ground, height: 1.15))),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(d.name, style: serif(18, weight: FontWeight.w600, color: dim ? T.greenMid3 : T.ground, height: 1.3)),
+                if (d.meta.isNotEmpty || status == null) const SizedBox(height: 4),
+                Wrap(spacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  if (d.dose.isNotEmpty || d.note.isNotEmpty)
+                    Text.rich(TextSpan(children: [
+                      if (d.dose.isNotEmpty) TextSpan(text: d.dose, style: serif(14, weight: FontWeight.w600, color: dim ? T.greenMid3 : T.ground)),
+                      if (d.dose.isNotEmpty && d.note.isNotEmpty) TextSpan(text: ' · ', style: serif(14, color: T.greenMid3)),
+                      if (d.note.isNotEmpty) TextSpan(text: d.note.toLowerCase(), style: serif(14, color: T.greenMid3)),
+                    ])),
+                  if (status == DoseStatus.skipped)
+                    Text('Đã bỏ qua', style: serif(13, color: T.greenMid3))
+                  else if (status == null)
+                    GestureDetector(
+                      onTap: busy ? null : () => _skip(d),
+                      child: Text('Bỏ qua', style: serif(13, color: T.greenMid3, decoration: TextDecoration.underline)),
+                    ),
+                ]),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Semantics(
+            button: true,
+            label: status == DoseStatus.taken ? 'Đã uống ${d.name}' : 'Đánh dấu đã uống ${d.name}',
+            child: GestureDetector(
+              onTap: busy || status != null ? null : () => _take(d),
+              child: Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: status == DoseStatus.taken ? T.ground : Colors.transparent,
+                  border: Border.all(color: status == DoseStatus.taken ? T.ground : const Color(0x88FFFFFF), width: 1.5),
+                ),
+                child: busy
+                    ? const Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator(strokeWidth: 2, color: T.ground))
+                    : status == DoseStatus.taken
+                        ? PhosphorIcon(PhosphorIconsBold.check, size: 18, color: T.green)
+                        : status == DoseStatus.skipped
+                            ? PhosphorIcon(PhosphorIconsBold.minus, size: 18, color: T.greenMid3)
+                            : null,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final arg = ModalRoute.of(context)?.settings.arguments;
-    final map = arg is Map<String, dynamic> ? arg : null;
-    final time = map?['time']?.toString() ?? '19:00';
-    final drugName = map?['drug_name']?.toString() ?? map?['name']?.toString() ?? 'Metformin 500mg';
-    final doseInfo = map?['dose_info']?.toString() ??
-        '${map?['dosage_per_time'] ?? '1 viên'} · ${map?['meal_timing'] ?? 'sau ăn tối'}';
-    final doseId = map?['dose_id']?.toString() ?? '';
-    final planId = map?['plan_id']?.toString() ?? map?['id']?.toString() ?? '';
-    final stock = (map?['stock_quantity'] as num?)?.toInt() ?? 10;
-    // Cữ nào đang reo (từ payload chuông) — để ghi đúng cữ, không phải cữ đầu tiên.
-    final scheduleId = map?['schedule_id']?.toString() ?? '';
-    final scheduledTime = map?['scheduled_time']?.toString() ?? '';
-    // Nút thử chuông ở S18/S19: không ghi nhật ký, không trừ kho.
-    final isTest = map?['test'] == true;
-
-    Widget chip(String t) => Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-          decoration: BoxDecoration(border: Border.all(color: const Color(0x33FFFFFF)), borderRadius: BorderRadius.circular(2)),
-          child: Text(t, style: serif(11, weight: FontWeight.w600, color: T.greenMid3, spacing: 0.8)),
-        );
+    final pending = _pending;
     return Scaffold(
       backgroundColor: T.green,
       body: SafeArea(
@@ -359,63 +515,30 @@ class _S25State extends State<S25> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Spacer(flex: 2),
-              microLabel('BÁO THỨC OFFLINE · UC-38', color: T.greenMid3),
-              const SizedBox(height: 20),
-              Text(time, style: serif(64, weight: FontWeight.w600, height: 0.9, spacing: -2, color: T.ground)),
-              const SizedBox(height: 20),
-              Container(height: 1, color: const Color(0x33FFFFFF)),
-              const SizedBox(height: 20),
-              Text('Đã đến giờ uống thuốc', style: serif(15, color: T.greenMid3)),
-              const SizedBox(height: 8),
-              Text(drugName, style: serif(30, weight: FontWeight.w600, color: T.ground, height: 1.06)),
-              const SizedBox(height: 6),
-              Text(doseInfo, style: serif(15, color: T.greenTint2)),
-              const SizedBox(height: 20),
-              Row(children: [chip('KHÔNG CÓ MẠNG'), const SizedBox(width: 10), chip('LOCAL NOTIFICATION')]),
-              const Spacer(flex: 3),
-              PrimaryButton('Tôi đã uống', color: T.ground, textColor: T.green, onTap: () async {
-                await MedicationTasks.stopAlarmAudio();
-                // "1,5 viên · Sau ăn" → 1.5
-                final doseQty = Dosage.parse(doseInfo.split('·').first).amount;
-                if (!isTest) {
-                  await MedicationTasks.markDoseTaken(doseId, planId, drugName, stock,
-                      doseQuantity: doseQty, scheduleId: scheduleId, scheduledTime: scheduledTime);
-                }
-                if (context.mounted) {
-                  toast('Đã ghi nhận uống thuốc');
-                  if (Navigator.of(context).canPop()) {
-                    Navigator.of(context).pop();
-                  } else {
-                    goRoot(context, 's14');
-                  }
-                }
-              }),
+              const SizedBox(height: 28),
+              microLabel('Nhắc uống thuốc', color: T.greenMid3),
               const SizedBox(height: 12),
-              SecondaryButton('Nhắc lại sau 5 phút', border: const Color(0x55FFFFFF), text: T.ground, onTap: () async {
-                await MedicationTasks.stopAlarmAudio();
-                final snooze = DateTime.now().add(const Duration(minutes: 5));
-                await MedicationTasks.scheduleDoseAlarm(
-                  DateTime.now().millisecondsSinceEpoch % 2147483647,
-                  drugName,
-                  snooze.hour,
-                  snooze.minute,
-                  planId: isTest ? '' : planId,
-                  remainingStock: stock,
-                  scheduleId: isTest ? '' : scheduleId,
-                  doseTime: scheduledTime.isEmpty ? null : scheduledTime,
-                );
-                if (context.mounted) {
-                  toast('Sẽ nhắc lại sau 5 phút');
-                  if (Navigator.of(context).canPop()) {
-                    Navigator.of(context).pop();
-                  } else {
-                    goRoot(context, 's14');
-                  }
-                }
-              }),
+              Text(_time, style: serif(64, weight: FontWeight.w600, height: 0.95, spacing: -2, color: T.ground)),
+              const SizedBox(height: 18),
+              Container(height: 1, color: const Color(0x33FFFFFF)),
+              const SizedBox(height: 18),
+              Text('Đã đến giờ uống thuốc', style: serif(15, color: T.greenMid3)),
+              const SizedBox(height: 6),
+              Text(alarmHeadline(_doses), style: serif(28, weight: FontWeight.w600, color: T.ground, height: 1.1)),
+              const SizedBox(height: 14),
+              Container(height: 1, color: const Color(0x33FFFFFF)),
+              Expanded(child: ListView(padding: EdgeInsets.zero, children: [for (final d in _doses) _row(d)])),
               const SizedBox(height: 16),
-              Text('Chủ nhóm gia đình sẽ được báo nếu bạn không xác nhận sau 30 phút.', style: serif(11.5, color: T.greenMid3, height: 1.45)),
+              PrimaryButton(pending.length > 1 ? 'Tôi đã uống tất cả' : 'Tôi đã uống', color: T.ground, textColor: T.green,
+                  onTap: pending.isEmpty || _busy.isNotEmpty ? null : _takeAll),
+              if (_snooze.enabled && _snooze.canSnooze) ...[
+                const SizedBox(height: 12),
+                SecondaryButton(_snooze.label, border: const Color(0x55FFFFFF), text: T.ground,
+                    onTap: pending.isEmpty || _busy.isNotEmpty ? null : _snoozeNow),
+              ],
+              const SizedBox(height: 14),
+              Text('Chạm vào ô tròn để đánh dấu từng thuốc. Người nhà sẽ được báo nếu bạn không uống sau 30 phút.',
+                  style: serif(11.5, color: T.greenMid3, height: 1.45)),
               const SizedBox(height: 12),
             ],
           ),
