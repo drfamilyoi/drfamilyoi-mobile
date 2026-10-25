@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../ai/ai_chat_api.dart' show aiBackendUrl;
+import '../rx/medication_tasks.dart';
 import '../../data/models/family_relationships_model.dart';
 import '../../data/models/family_invites_model.dart';
 import '../../data/models/users_model.dart';
@@ -35,6 +36,30 @@ Future<List<FamilyGroup>> loadMyGroups() async {
       FamilyGroup('${r['id']}', '${r['name']}', r['frozen'] == true, (r['capacity'] as num).toInt(),
           (r['member_count'] as num).toInt()),
   ];
+}
+
+/// 080: sau bao nhiêu phút một thành viên chưa uống thì chủ nhóm được báo bỏ liều.
+const alertMinutePresets = [15, 30, 60, 90];
+
+/// Số phút nhập tay: 10–119, đúng check của 080. Không hợp lệ thì null.
+int? parseAlertMinutes(String text) {
+  final n = int.tryParse(text.trim());
+  return n != null && n >= 10 && n <= 119 ? n : null;
+}
+
+Future<int> loadAlertMinutes(String groupId) async {
+  final row = await _db.from('family_groups').select('missed_dose_alert_minutes').eq('id', groupId).single();
+  return (row['missed_dose_alert_minutes'] as num).toInt();
+}
+
+/// Chỉ chủ nhóm sửa được (policy "groups host"); người khác thì RLS lọc mất dòng, không báo lỗi.
+Future<void> setAlertMinutes(String groupId, int minutes) async {
+  final rows = await _db
+      .from('family_groups')
+      .update({'missed_dose_alert_minutes': minutes})
+      .eq('id', groupId)
+      .select('id');
+  if (rows.isEmpty) throw Exception('Không lưu được. (Bạn không phải chủ nhóm này)');
 }
 
 /// Gói Miễn phí chỉ một nhóm: máy chủ báo lỗi tiếng Việt, hiện nguyên văn.
@@ -70,6 +95,30 @@ Future<List<(FamilyRelationshipsModel, UsersModel)>> loadMyFamily() async {
     return (rel, user);
   }).toList();
 }
+
+/// Hôm nay của một thành viên cho S16. [doses] null = bị khoá hoặc không tải được.
+typedef MemberToday = ({String id, String name, String relationship, bool locked, List<TodayDose>? doses});
+
+/// S16 (DFOI-311): liều hôm nay của mọi thành viên trong các nhóm mình làm chủ. Thành viên
+/// bị khoá vẫn có dòng (không gọi RPC: can_access_patient từ chối họ).
+Future<List<MemberToday>> loadFamilyToday() async {
+  final members = await loadMyFamily();
+  return Future.wait(members.map((m) async {
+    final locked = memberLocked[m.$1] == true;
+    List<TodayDose>? doses;
+    if (!locked) {
+      try {
+        doses = await MedicationTasks.fetchToday(patientId: m.$2.id);
+      } catch (_) {} // một người lỗi không làm hỏng cả màn
+    }
+    return (id: m.$2.id, name: m.$2.fullName, relationship: m.$1.relationship ?? 'Thành viên', locked: locked, doses: doses);
+  }));
+}
+
+/// S13: tuân thủ [days] ngày gần nhất (058). RPC chạy quyền người gọi, RLS chặn người ngoài nhóm.
+Future<Map<String, dynamic>> loadMemberAdherence(String memberId, int days) async =>
+    Map<String, dynamic>.from(
+        await _db.rpc('get_member_adherence', params: {'p_member_id': memberId, 'p_days': days}) as Map);
 
 /// Lấy thông tin nhóm mà mình đang tham gia dưới tư cách thành viên (BR-17: tối đa 1 nhóm).
 Future<Map<String, dynamic>?> loadJoinedGroup() async {

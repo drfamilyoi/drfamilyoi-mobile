@@ -5,6 +5,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../data/models/daily_tips_model.dart';
 import '../../features/auth/auth_service.dart' as auth;
+import '../../features/family/family_service.dart' show MemberToday, loadFamilyToday;
+import '../../features/profile/profile_service.dart' show initials, profileLive;
 import '../../features/rx/medication_tasks.dart';
 import '../../screens/daily_tips/daily_tip_card.dart';
 import '../../screens/daily_tips/daily_tip_detail_screen.dart';
@@ -488,24 +490,66 @@ class _S15State extends State<S15> {
   }
 }
 
+/// Một dòng của S16: "Mẹ · bỏ Insulin 12:00 (+1) · 1 liều uống trễ · 2 liều chờ".
+String memberDaySummary(MemberToday m, DateTime now) {
+  final rel = m.relationship;
+  if (m.locked) return '$rel · bị khoá do vượt hạn mức gói';
+  final doses = m.doses;
+  if (doses == null) return '$rel · chưa tải được lịch hôm nay';
+  if (doses.isEmpty) return '$rel · hôm nay không có liều nào';
+  final outcomes = [for (final d in doses) d.outcomeAt(now)];
+  int count(DoseOutcome o) => outcomes.where((x) => x == o).length;
+  final missed = [for (var i = 0; i < doses.length; i++) if (outcomes[i] == DoseOutcome.missed) doses[i]];
+  final parts = [
+    if (missed.isNotEmpty)
+      'bỏ ${missed.last.name} ${missed.last.time}${missed.length > 1 ? ' (+${missed.length - 1})' : ''}',
+    if (count(DoseOutcome.late) > 0) '${count(DoseOutcome.late)} liều uống trễ',
+    if (count(DoseOutcome.skipped) > 0) '${count(DoseOutcome.skipped)} liều bỏ qua',
+    if (count(DoseOutcome.upcoming) > 0) '${count(DoseOutcome.upcoming)} liều chờ',
+  ];
+  return [rel, if (parts.isEmpty) 'đã uống đủ' else ...parts].join(' · ');
+}
+
 // 16 · Tổng quan nhóm gia đình (UC-26 lịch thuốc gộp, UC-27 tuân thủ, UC-39 cảnh báo bỏ liều). Tab: Hôm nay.
-class S16 extends StatelessWidget {
-  const S16({super.key});
+// DFOI-311: liều hôm nay của mọi thành viên trong các nhóm mình làm chủ; push bỏ liều mở màn này.
+class S16 extends StatefulWidget {
+  const S16({super.key, this.loadMembers});
+
+  /// Chỉ test truyền vào; app đọc [loadFamilyToday].
+  final Future<List<MemberToday>> Function()? loadMembers;
+
+  @override
+  State<S16> createState() => _S16State();
+}
+
+class _S16State extends State<S16> {
+  late Future<List<MemberToday>> _future = _load();
+
+  Future<List<MemberToday>> _load() =>
+      (widget.loadMembers ?? (profileLive ? loadFamilyToday : () async => <MemberToday>[]))();
+
+  Widget _member(BuildContext context, MemberToday m, DateTime now) {
+    final doses = m.doses;
+    final missed = doses?.any((d) => d.outcomeAt(now) == DoseOutcome.missed) ?? false;
+    return Opacity(
+      opacity: m.locked ? 0.5 : 1,
+      child: HairlineRow(
+        leading: Avatar(initials(m.name)),
+        title: m.name,
+        subtitle: memberDaySummary(m, now),
+        trailing: doses == null || doses.isEmpty
+            ? null
+            : Text('${doses.where((d) => d.isTaken).length}/${doses.length}',
+                style: serif(15.5, weight: FontWeight.w700, color: missed ? T.red : T.green)),
+        chevron: !m.locked,
+        onTap: m.locked ? null : () => go(context, 's13', {'id': m.id, 'name': m.name}),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    Widget dose(String time, String name, String state, Color color) => Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
-          child: Row(children: [
-            SizedBox(width: 46, child: Text(time, style: serif(14, weight: FontWeight.w600, color: T.n700))),
-            const SizedBox(width: 8),
-            Expanded(child: Text(name, style: serif(15, weight: FontWeight.w600))),
-            Text(state, style: serif(12.5, weight: FontWeight.w600, color: color)),
-          ]),
-        );
-    // 7-day adherence bars
-    final days = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
-    final colors = [T.green, T.green, T.red, T.green, T.green, T.green, T.greenMid2];
+    final now = DateTime.now();
     return Screen(
       tab: 's14',
       masthead: const Masthead(kicker: 'NHÓM · UC-26/27', title: 'Tổng quan nhóm'),
@@ -513,71 +557,39 @@ class S16 extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Segmented(const ['Của tôi', 'Nhóm gia đình'], selected: 1, onTap: (i) { if (i == 0) goRoot(context, 's14'); }),
-          const SizedBox(height: 16),
-          GestureDetector(
-            onTap: () {},
-            child: Container(
-              padding: const EdgeInsets.only(bottom: 12),
-              decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.ink, width: 1))),
-              child: Row(children: [
-                const Avatar('NL', size: 44),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Bà Nguyễn Thị Lan', style: serif(15.5, weight: FontWeight.w600)),
-                      const SizedBox(height: 2),
-                      Text('Mẹ · 68 tuổi · ĐTĐ type 2, THA', style: serif(12, color: T.n700)),
-                    ],
-                  ),
-                ),
-                PhosphorIcon(PhosphorIconsDuotone.caretDown, size: 18, color: T.n500),
-              ]),
-            ),
+          FutureBuilder<List<MemberToday>>(
+            future: _future,
+            builder: (context, snap) {
+              if (snap.connectionState != ConnectionState.done) {
+                return const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 56),
+                  child: Center(child: CircularProgressIndicator(color: T.green)),
+                );
+              }
+              if (snap.hasError) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 40),
+                  child: Column(children: [
+                    Text(auth.authErrorText(snap.error!), textAlign: TextAlign.center, style: serif(13.5, color: T.red, height: 1.45)),
+                    const SizedBox(height: 18),
+                    SecondaryButton('Thử lại', onTap: () => setState(() => _future = _load())),
+                  ]),
+                );
+              }
+              final members = snap.data!;
+              if (members.isEmpty) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 40),
+                  child: Text('Nhóm bạn làm chủ chưa có thành viên nào.', style: serif(14, color: T.n700)),
+                );
+              }
+              return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                SectionLabel('LIỀU HÔM NAY · ${members.length} THÀNH VIÊN'),
+                const InkRule(bottom: 4),
+                for (final m in members) _member(context, m, now),
+              ]);
+            },
           ),
-          const SizedBox(height: 16),
-          GestureDetector(
-            onTap: () => go(context, 's25'),
-            child: Panel(
-              bg: T.redTint,
-              border: T.red,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  microLabel('PUSH FCM · 12:34', color: T.red),
-                  const SizedBox(height: 6),
-                  Text('Thành viên chưa xác nhận Insulin Mixtard — trễ 34 phút.', style: serif(13.5, color: T.redDeep, height: 1.45)),
-                ],
-              ),
-            ),
-          ),
-          const SectionLabel('TUÂN THỦ 7 NGÀY'),
-          SizedBox(
-            height: 84,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (var i = 0; i < 7; i++)
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        Container(height: 40 + (i % 3) * 8, margin: const EdgeInsets.symmetric(horizontal: 5), color: colors[i]),
-                        const SizedBox(height: 6),
-                        Text(days[i], style: serif(10.5, weight: i == 6 ? FontWeight.w700 : FontWeight.w400, color: i == 6 ? T.green : T.n600)),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SectionLabel('LIỀU HÔM NAY'),
-          dose('07:00', 'Metformin 500mg', 'Đã uống', T.green),
-          dose('12:00', 'Insulin Mixtard', 'Bỏ liều', T.red),
-          dose('19:00', 'Metformin 500mg', 'Chưa đến', T.n500),
-          const SizedBox(height: 20),
-          SecondaryButton('Xem tuân thủ chi tiết', onTap: () => go(context, 's13')),
         ],
       ),
     );

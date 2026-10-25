@@ -1001,14 +1001,15 @@ class MedicationTasks {
     }
   }
 
-  /// Timeline hôm nay của chính người dùng (S14). RPC kiểm quyền và chỉ trả thuốc
-  /// đang dùng trong khoảng start_date..end_date.
-  static Future<List<TodayDose>> fetchToday() async {
+  /// Timeline hôm nay của chính người dùng (S14), hoặc của thành viên [patientId] (S16).
+  /// RPC kiểm quyền (thành viên bị khoá thì lỗi 42501) và chỉ trả thuốc đang dùng
+  /// trong khoảng start_date..end_date.
+  static Future<List<TodayDose>> fetchToday({String? patientId}) async {
     final uid = _db.auth.currentUser?.id;
     if (uid == null) return [];
     syncOfflineData().ignore();
     final rows = await _db.rpc('get_daily_medication_timeline', params: {
-      'p_patient_id': uid,
+      'p_patient_id': patientId ?? uid,
       'p_date': _date(DateTime.now()),
     }) as List;
     return rows.map((r) => TodayDose.fromRow(Map<String, dynamic>.from(r as Map))).toList();
