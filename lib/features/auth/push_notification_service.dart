@@ -19,7 +19,7 @@ import '../../core/constant/strings.dart';
 import '../../pharmacist/data/backend.dart' show Backend;
 import '../../pharmacist/tab_shell.dart' show pharmacistMessageListVisible;
 import '../../prototype/customer_tab_activity.dart' show customerPharmacistHubVisible;
-import '../../mode_switch.dart' show canOpenUserScreen, pharmacistNavigator, rootNavigatorKey;
+import '../../mode_switch.dart' show canOpenUserScreen, pharmacistNavigator, rootNavigatorKey, rootRouteObserver;
 import '../consultation/call/call_controller.dart';
 import '../consultation/call/call_models.dart';
 import '../consultation/call/call_screens.dart';
@@ -241,9 +241,14 @@ bool openServerPush(String? payload) {
   }
   final parts = (payload ?? '').split(':');
   switch (parts.first) {
-    case familyInvitePush || missedDosePush:
-      // S13 còn là bản mẫu số cứng; S11 là màn gia đình thật.
+    case familyInvitePush:
       openFamilyInvites();
+    case missedDosePush:
+      // DFOI-311: S16 tổng quan liều hôm nay của cả nhóm. App vừa mở từ push thì chờ S01 khôi
+      // phục phiên như push đặt lịch; S16 đang mở sẵn thì không chồng thêm.
+      if (rootRouteObserver.top?.settings.name != 's16') {
+        _openBookingWhenReady(payload!, (pharmacist: false, route: 's16', bookingId: null));
+      }
     case subscriptionPush || subscriptionExpiredPush || subscriptionCancelledPush:
       openSubscription();
     case reportPush:

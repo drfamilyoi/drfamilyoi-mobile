@@ -966,7 +966,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11> {
           const InkRule(bottom: 4),
           if (isLive) ...[
             _member(context, initials((hostUser as UsersModel).fullName.isNotEmpty ? hostUser.fullName : 'Host'), 
-              (hostUser as UsersModel).fullName.isNotEmpty ? hostUser.fullName : 'Chủ nhóm', 
+              hostUser.fullName.isNotEmpty ? hostUser.fullName : 'Chủ nhóm',
               'Chủ nhóm', '—', T.green, frozen),
             for (final m in membersList) 
               _member(context, 
@@ -980,6 +980,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11> {
                 isHost: host,
                 leaveRequested: m.$1.leaveRequested ?? false,
                 locked: frozen || memberLocked[m.$1] == true,
+                member: host && !frozen && memberLocked[m.$1] != true ? {'id': m.$2.id, 'name': m.$2.fullName} : null,
               )
           ] else ...[
             _member(context, 'NL', 'Nguyễn Thị Lan', 'Chủ nhóm · 68 tuổi', '94%', T.green, frozen),
@@ -1024,7 +1025,8 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11> {
   }
 
   Widget _member(BuildContext context, String initials, String name, String rel, String pct, Color color,
-          bool frozen, {bool locked = false, String? relId, bool isHost = false, bool leaveRequested = false}) =>
+          bool frozen, {bool locked = false, String? relId, bool isHost = false, bool leaveRequested = false,
+          Map<String, String>? member}) =>
       Opacity(
         opacity: locked ? 0.5 : 1,
         child: HairlineRow(
@@ -1052,7 +1054,10 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11> {
             ],
           ),
           chevron: relId == null,
-          onTap: () => go(context, 's13'),
+          // App thật: chỉ mở S13 khi có thành viên để đọc số thật, không rơi về số mẫu.
+          onTap: member != null
+              ? () => go(context, 's13', member)
+              : (profileLive ? null : () => go(context, 's13')),
         ),
       );
 }
@@ -1276,7 +1281,7 @@ class _S12State extends State<S12> {
                final invite = await _future;
                if (invite != null) await revokeInvite(invite.id);
             }
-            if (mounted) go(context, 's11');
+            if (context.mounted) go(context, 's11');
           }),
           const SizedBox(height: 14),
           Text('Thu hồi trước khi có người chấp nhận sẽ vô hiệu hoá cả mã QR lẫn liên kết.',
@@ -1287,24 +1292,75 @@ class _S12State extends State<S12> {
   }
 }
 
+/// "2026-10-21" → "21/10".
+String _ddmm(String date) => date.length >= 10 ? '${date.substring(8, 10)}/${date.substring(5, 7)}' : date;
+
 // 13 · Tuân thủ của thành viên (UC-27) — tỉ lệ, xu hướng, đúng giờ / trễ / bỏ / bỏ qua.
+// DFOI-311: mở kèm {'id', 'name'} (từ S16/S11) thì đọc get_member_adherence; không kèm thì số mẫu.
 class S13 extends StatefulWidget {
-  const S13({super.key});
+  const S13({super.key, this.loadAdherence});
+
+  /// Chỉ test truyền vào; app đọc [loadMemberAdherence].
+  final Future<Map<String, dynamic>> Function(String memberId, int days)? loadAdherence;
+
   @override
   State<S13> createState() => _S13State();
 }
 
 class _S13State extends State<S13> {
   int period = 1; // 0 = 7 ngày, 1 = 30 ngày, 2 = 90 ngày
+  Map? _member; // {'id', 'name'}
+  Map<String, dynamic>? _live;
+  bool _failed = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final args = ModalRoute.of(context)?.settings.arguments;
+    if (_member == null && args is Map && args['id'] != null) {
+      _member = args;
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    final days = const [7, 30, 90][period];
+    // Gọi từ didChangeDependencies / ngay sau setState: lần build kế tiếp đã thấy trạng thái chờ.
+    _live = null;
+    _failed = false;
+    try {
+      final data = await (widget.loadAdherence ?? loadMemberAdherence)('${_member!['id']}', days);
+      if (mounted && days == const [7, 30, 90][period]) setState(() => _live = data);
+    } catch (_) {
+      // Lỗi của kỳ cũ (đã đổi kỳ khác) không đè lên số của kỳ đang xem.
+      if (mounted && days == const [7, 30, 90][period]) setState(() => _failed = true);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final pct = ['91%', '88%', '84%'][period];
-    final counts = [
-      ['19', '2', '1', '0'],
-      ['79', '6', '4', '1'],
-      ['232', '19', '14', '5'],
-    ][period];
+    final live = _live;
+    final n = [for (final k in const ['on_time', 'late', 'missed', 'skipped']) (live?[k] as num?)?.toInt() ?? 0];
+    final total = n.fold(0, (a, b) => a + b);
+    final pct = _member == null
+        ? ['91%', '88%', '84%'][period]
+        : (live == null || total == 0 ? '—' : '${n[0] * 100 ~/ total}%');
+    final counts = _member == null
+        ? [
+            ['19', '2', '1', '0'],
+            ['79', '6', '4', '1'],
+            ['232', '19', '14', '5'],
+          ][period]
+        : [for (final v in n) live == null ? '—' : '$v'];
+    // weekly_trend: % đúng giờ của 5 tuần, cũ → mới. RPC trả 0 cho tuần không có liều nên 0
+    // (và lúc đang tải) tô xám, không phải đỏ; dưới 80% mới đỏ. (chiều cao cột, màu)
+    final trend = _member == null
+        ? const [(44.0, T.green), (58.0, T.green), (36.0, T.red), (64.0, T.green), (70.0, T.green)]
+        : [
+            for (final v in (live?['weekly_trend'] as List?) ?? const [0, 0, 0, 0, 0])
+              (8 + (v as num) * 0.62, v == 0 ? T.n300 : (v < 80 ? T.red : T.green)),
+          ];
+    final recent = (live?['recent_missed'] as List?) ?? const [];
     Widget stat(String label, String value, Color color) => Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(value, style: serif(24, weight: FontWeight.w700, color: color, height: 1.1)),
@@ -1319,19 +1375,29 @@ class _S13State extends State<S13> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            const Avatar('TH', size: 46),
+            Avatar(_member == null ? 'TH' : initials('${_member!['name']}'), size: 46),
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Trần Văn Hùng', style: serif(16.5, weight: FontWeight.w600)),
+                Text(_member == null ? 'Trần Văn Hùng' : '${_member!['name']}', style: serif(16.5, weight: FontWeight.w600)),
                 const SizedBox(height: 3),
-                Text('Gia đình bà Lan · tham gia 02/08/2026', style: serif(12, color: T.n600)),
+                Text(_member == null ? 'Gia đình bà Lan · tham gia 02/08/2026' : 'Thành viên nhóm gia đình',
+                    style: serif(12, color: T.n600)),
               ]),
             ),
           ]),
           const SizedBox(height: 18),
-          Segmented(const ['7 ngày', '30 ngày', '90 ngày'],
-              selected: period, onTap: (i) => setState(() => period = i)),
+          Segmented(const ['7 ngày', '30 ngày', '90 ngày'], selected: period, onTap: (i) {
+            setState(() => period = i);
+            if (_member != null) _load();
+          }),
+          if (_failed) ...[
+            const SizedBox(height: 12),
+            GestureDetector(
+              onTap: () => setState(() { _load(); }),
+              child: Text('Chưa tải được số liệu tuân thủ. Chạm để thử lại.', style: serif(13, color: T.red)),
+            ),
+          ],
           const SizedBox(height: 22),
           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Text(pct, style: serif(52, weight: FontWeight.w700, height: 0.95, color: T.green)),
@@ -1354,21 +1420,15 @@ class _S13State extends State<S13> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                for (final (i, (label, h)) in const [
-                  ('T1', 44.0),
-                  ('T2', 58.0),
-                  ('T3', 36.0),
-                  ('T4', 64.0),
-                  ('T5', 70.0),
-                ].indexed)
+                for (final (i, (h, color)) in trend.indexed)
                   Expanded(
                     child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
                       Container(
-                          height: h,
+                          height: h.toDouble(),
                           margin: const EdgeInsets.symmetric(horizontal: 6),
-                          color: i == 2 ? T.red : T.green),
+                          color: color),
                       const SizedBox(height: 6),
-                      Text(label, style: serif(10.5, color: T.n600)),
+                      Text('T${i + 1}', style: serif(10.5, color: T.n600)),
                     ]),
                   ),
               ],
@@ -1376,10 +1436,19 @@ class _S13State extends State<S13> {
           ),
           const SectionLabel('LIỀU BỎ LỠ GẦN ĐÂY'),
           const InkRule(bottom: 4),
-          HairlineRow(
-              title: 'Insulin Mixtard · 12:00',
-              subtitle: '22/08 · không xác nhận sau 30 phút — bạn đã nhận cảnh báo'),
-          HairlineRow(title: 'Metformin 500mg · 19:00', subtitle: '18/08 · bỏ liều'),
+          if (_member == null) ...[
+            HairlineRow(
+                title: 'Insulin Mixtard · 12:00',
+                subtitle: '22/08 · không xác nhận sau 30 phút — bạn đã nhận cảnh báo'),
+            HairlineRow(title: 'Metformin 500mg · 19:00', subtitle: '18/08 · bỏ liều'),
+          ] else if (live != null && recent.isEmpty)
+            HairlineRow(title: 'Không có liều bỏ lỡ trong kỳ này')
+          else
+            for (final r in recent)
+              HairlineRow(
+                title: '${r['drug_name']} · ${'${r['scheduled_time']}'.split(':').take(2).join(':')}',
+                subtitle: '${_ddmm('${r['scheduled_date']}')} · ${r['status'] == 'SKIPPED' ? 'bỏ qua' : 'bỏ liều'}',
+              ),
           const SizedBox(height: 20),
           SecondaryButton('Xem tổng quan thuốc cả nhóm', onTap: () => go(context, 's16')),
         ],

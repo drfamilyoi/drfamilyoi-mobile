@@ -500,9 +500,63 @@ class _S52State extends State<S52> {
         loadMyFamily(),
         loadJoinedGroup(),
         tid == null ? Future<FamilyInvitesModel?>.value(null) : getActiveInvite(groupId: tid),
+        tid == null ? Future<int?>.value(null) : loadAlertMinutes(tid),
       ]);
-      return <dynamic>[r[0], r[1], r[2], groups];
+      return <dynamic>[r[0], r[1], r[2], groups, r[3]];
     }();
+  }
+
+  /// 080: mốc báo bỏ liều của nhóm — 15/30/60/90 hoặc tự nhập 10–119 phút.
+  Future<void> _pickAlertMinutes(String groupId, int current) async {
+    final custom = TextEditingController(text: alertMinutePresets.contains(current) ? '' : '$current');
+    var pick = alertMinutePresets.indexOf(current);
+    if (pick < 0) pick = alertMinutePresets.length; // "Khác"
+    var bad = false;
+    final minutes = await showDialog<int>(
+      context: context,
+      builder: (c) => StatefulBuilder(builder: (c, setDialog) {
+        final other = pick == alertMinutePresets.length;
+        return AlertDialog(
+          title: Text('Báo khi uống trễ', style: serif(18, weight: FontWeight.w700)),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Thành viên chưa uống thuốc sau bao nhiêu phút thì báo bạn?', style: serif(14, height: 1.4)),
+            const SizedBox(height: 14),
+            Segmented([for (final m in alertMinutePresets) '$m', 'Khác'],
+                selected: pick, onTap: (i) => setDialog(() { pick = i; bad = false; })),
+            if (other) ...[
+              const SizedBox(height: 14),
+              UnderlineField('Số phút (10–119)', '45', controller: custom, keyboardType: TextInputType.number),
+            ],
+            if (bad) ...[
+              const SizedBox(height: 8),
+              Text('Nhập một số từ 10 tới 119.', style: serif(12.5, color: T.red)),
+            ],
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: Text('Hủy', style: serif(15, color: T.n600))),
+            TextButton(
+              onPressed: () {
+                final v = other ? parseAlertMinutes(custom.text) : alertMinutePresets[pick];
+                if (v == null) {
+                  setDialog(() => bad = true);
+                } else {
+                  Navigator.pop(c, v);
+                }
+              },
+              child: Text('Lưu', style: serif(15, color: T.green, weight: FontWeight.w700)),
+            ),
+          ],
+        );
+      }),
+    );
+    custom.dispose();
+    if (minutes == null || minutes == current) return;
+    try {
+      await setAlertMinutes(groupId, minutes);
+      if (mounted) setState(() => _load());
+    } catch (e) {
+      if (mounted) toast(authErrorText(e), error: true);
+    }
   }
 
   @override
@@ -522,6 +576,7 @@ class _S52State extends State<S52> {
         final joined = data[1] as Map<String, dynamic>?;
         final invite = data[2] as FamilyInvitesModel?;
         final groups = data[3] as List<FamilyGroup>;
+        final alertMinutes = data[4] as int?;
         final hasGroup = groups.isNotEmpty;
         // Chọn "nhóm tham gia" ở S11 (selectedGroupId == null) thì mở thẳng tab thành viên.
         if (!_roleSet) {
@@ -681,6 +736,18 @@ class _S52State extends State<S52> {
                           },
                         ),
                       ),
+                    const SizedBox(height: 14),
+                  ],
+                  if (alertMinutes != null) ...[
+                    const SectionLabel('BÁO KHI UỐNG TRỄ'),
+                    const InkRule(bottom: 4),
+                    HairlineRow(
+                      leading: const PhosphorIcon(PhosphorIconsDuotone.bellRinging, size: 22, color: T.green),
+                      title: 'Sau $alertMinutes phút',
+                      subtitle: 'Thành viên chưa uống quá mốc này thì bạn nhận thông báo bỏ liều',
+                      chevron: true,
+                      onTap: () => _pickAlertMinutes(tg.id, alertMinutes),
+                    ),
                     const SizedBox(height: 14),
                   ],
                   const SectionLabel('VÙNG NGUY HIỂM · UC-25', color: T.red),
