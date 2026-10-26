@@ -3,6 +3,7 @@ import 'package:drfamilyoi_mobile_pharmacist/features/family/family_service.dart
 import 'package:drfamilyoi_mobile_pharmacist/features/rx/medication_tasks.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_profile.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_today.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype_v2/family.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -22,27 +23,31 @@ final _mixed = [
 ];
 
 void main() {
-  group('memberDaySummary', () {
-    test('liều bỏ gần nhất, uống trễ, còn chờ', () {
-      expect(memberDaySummary(_member('Lan', _mixed), _now),
-          'Mẹ · bỏ Metformin 07:00 · 1 liều uống trễ · 1 liều chờ');
-    });
-
-    test('nhiều liều bỏ: nêu liều muộn nhất, đếm phần còn lại', () {
-      final doses = [_dose('07:00', 'Metformin'), _dose('12:00', 'Insulin')];
-      expect(memberDaySummary(_member('Lan', doses), _now), 'Mẹ · bỏ Insulin 12:00 (+1)');
-    });
-
-    test('uống đủ', () {
-      final doses = [_dose('07:00', 'Metformin', status: 'TAKEN', takenAt: '2026-10-22T00:10:00Z')];
-      expect(memberDaySummary(_member('Lan', doses), _now), 'Mẹ · đã uống đủ');
-    });
-
-    test('bị khoá, không tải được, không có liều', () {
-      expect(memberDaySummary(_member('Lan', null, locked: true), _now), 'Mẹ · bị khoá do vượt hạn mức gói');
-      expect(memberDaySummary(_member('Lan', null), _now), 'Mẹ · chưa tải được lịch hôm nay');
-      expect(memberDaySummary(_member('Lan', const []), _now), 'Mẹ · hôm nay không có liều nào');
-    });
+  testWidgets('thẻ "Hôm nay của cả nhà": bỏ liều, uống đủ, bị khoá, không tải được, không có liều', (tester) async {
+    final all = [
+      _dose('07:00', 'Insulin', status: 'TAKEN', takenAt: '2026-10-22T00:05:00Z'),
+      _dose('12:00', 'Insulin', status: 'TAKEN', takenAt: '2026-10-22T05:05:00Z'),
+    ];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: FamilyTodayCard(now: _now, onOpen: (_) {}, members: [
+            _member('Lan', _mixed),
+            _member('Mai', all),
+            _member('Hùng', null, locked: true),
+            _member('Bình', null),
+            _member('An', const []),
+          ]),
+        ),
+      ),
+    ));
+    expect(find.text('3 / 5 liều đã uống · 1 liều bỏ lỡ'), findsOneWidget);
+    expect(find.text('1 / 3 đã uống · Còn 1 liều'), findsOneWidget);
+    expect(find.text('Bỏ lỡ 1 liều'), findsOneWidget);
+    expect(find.text('2 / 2 đã uống · Còn 0 liều'), findsOneWidget);
+    expect(find.text('Đang tạm khoá · lịch nhắc đang tạm dừng.'), findsOneWidget);
+    expect(find.text('Chưa tải được lịch hôm nay.'), findsOneWidget);
+    expect(find.text('Hôm nay không có liều nào.'), findsOneWidget);
   });
 
   testWidgets('S16 liệt kê mọi thành viên, thành viên bị khoá vẫn hiện, chạm mở S13 của đúng người',
@@ -57,10 +62,10 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('Lan'), findsOneWidget);
-    expect(find.text('1/3'), findsOneWidget);
-    expect(find.text('Hùng'), findsOneWidget);
-    expect(find.text('Mẹ · bị khoá do vượt hạn mức gói'), findsOneWidget);
+    expect(find.text('Lan · Mẹ'), findsOneWidget);
+    expect(find.text('1 / 3 đã uống'), findsOneWidget);
+    expect(find.text('Hùng · Mẹ'), findsOneWidget);
+    expect(find.text('Đang tạm khoá'), findsOneWidget);
 
     await tester.tap(find.text('Hùng')); // bị khoá: không mở gì
     await tester.pumpAndSettle();
@@ -93,12 +98,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(calls, [('id-Lan', 30)]);
-    expect(find.text('Lan'), findsOneWidget);
+    expect(find.text('Lan'), findsWidgets);
     expect(find.text('60%'), findsOneWidget); // 6 đúng giờ / 10 liều
     expect(find.text('Insulin · 12:00'), findsOneWidget);
     expect(find.text('Trần Văn Hùng'), findsNothing); // không còn số mẫu
 
-    await tester.tap(find.text('7 NGÀY'));
+    await tester.tap(find.text('7 ngày'));
     await tester.pumpAndSettle();
     expect(calls.last, ('id-Lan', 7));
   });

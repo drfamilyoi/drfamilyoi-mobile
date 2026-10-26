@@ -280,8 +280,8 @@ void main() {
       await tester.pumpWidget(MaterialApp(routes: {'s23': (_) => const S23()}, home: _SaveButton(api, result)));
       await tester.tap(find.text('Lưu'));
       await tester.pumpAndSettle();
-      expect(find.text('Xung đột với tiền sử dị ứng'), findsOneWidget);
-      expect(find.text('MỨC ĐỘ CAO'), findsOneWidget); // Tag viết hoa
+      expect(find.text('Thuốc này xung đột với tiền sử dị ứng'), findsOneWidget);
+      expect(find.text('Mức cao'), findsWidgets);
       expect(find.text('Dị ứng Penicillin'), findsOneWidget);
       expect(find.text('Augmentin (Amoxicilin)'), findsNWidgets(2)); // vế thuốc của cả hai xung đột
       expect(find.textContaining('Chưa kiểm được với: Gan'), findsOneWidget);
@@ -295,7 +295,7 @@ void main() {
 
     testWidgets('có xung đột, bấm "Huỷ" = không lưu', (tester) async {
       final api = _FakeCheck((_) async => MedicationCheck.fromJson(_conflictJson));
-      expect(await run(tester, api, tapOnS23: 'Huỷ'), [false]);
+      expect(await run(tester, api, tapOnS23: 'Huỷ, không lưu'), [false]);
     });
 
     // DFOI-226: S19 toast "Đã lưu" ngay sau khi kiểm, mà toast sau xoá toast trước — nên điều
@@ -358,10 +358,10 @@ void main() {
     testWidgets('cặp tuyển chọn: S23 hiện nguồn thay câu chuyên luận, kèm lưu ý thực phẩm', (tester) async {
       final api = _FakeCheck((_) async => MedicationCheck.fromJson(_curatedJson));
       await run(tester, api);
-      expect(find.text('MỨC ĐỘ CAO'), findsOneWidget);
+      expect(find.text('Mức cao'), findsWidgets);
       expect(find.text('Nguồn: Tờ HDSD Coumadin (warfarin), FDA'), findsOneWidget);
       expect(find.textContaining('Chuyên luận ghi'), findsNothing);
-      expect(find.text('THỰC PHẨM CẦN LƯU Ý'), findsOneWidget);
+      expect(find.text('Lưu ý thực phẩm'), findsOneWidget);
       expect(find.textContaining('Đang dùng Warfarin: Rau lá xanh'), findsOneWidget);
       expect(find.text('Vẫn lưu'), findsOneWidget);
     });
@@ -410,7 +410,7 @@ void main() {
       expect(find.text('Vẫn lưu'), findsNothing);
       expect(find.text('VÌ SAO'), findsNothing);
       expect(find.text('Xem tương tác đa thuốc'), findsOneWidget);
-      expect(find.text('Hỏi dược sĩ ngay'), findsOneWidget);
+      expect(find.text('Hỏi dược sĩ'), findsOneWidget);
     });
   });
 
@@ -430,11 +430,11 @@ void main() {
       await tester.tap(find.text('Thử lại'));
       await tester.pumpAndSettle();
       expect(api.asked, [null, null]); // không kèm tên: chỉ các thuốc đang dùng
-      expect(find.text('3 THUỐC'), findsOneWidget);
+      expect(find.text('3 thuốc'), findsOneWidget);
       expect(find.text('AUG'), findsNothing); // không còn ma trận
       expect(find.text('1 mức cao · 1 cần lưu ý'), findsOneWidget);
-      expect(find.text('AUGMENTIN'), findsOneWidget); // thẻ thuốc đã kiểm (Tag viết hoa)
-      expect(find.text('XYZAMOL · CHƯA KIỂM'), findsOneWidget);
+      expect(find.text('Augmentin'), findsOneWidget); // thẻ thuốc đã kiểm
+      expect(find.text('Xyzamol · chưa kiểm'), findsOneWidget);
       expect(find.textContaining('Chưa kiểm được với: Gan'), findsOneWidget);
       expect(find.text('Chuyên luận ghi: “Dùng cùng warfarin có thể làm tăng INR.”'), findsOneWidget);
     });

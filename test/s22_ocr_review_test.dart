@@ -38,6 +38,10 @@ void main() {
     expect(find.text('Paracetamol 500mg'), findsOneWidget);
     expect(find.text('Amoxicillin'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Amoxicillin'));
+
+    await tester.pumpAndSettle();
+
     await tester.tap(find.text('Amoxicillin'));
     await tester.pumpAndSettle();
     final args = opened.single as Map<String, dynamic>;
@@ -54,6 +58,10 @@ void main() {
     expect(find.text('Lưu & kiểm tra an toàn'), findsNothing);
     expect(find.text('Xong'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Paracetamol 500mg'));
+
+    await tester.pumpAndSettle();
+
     await tester.tap(find.text('Paracetamol 500mg'));
     await tester.pumpAndSettle();
     final args = opened.single as Map<String, dynamic>;
@@ -68,11 +76,15 @@ void main() {
   testWidgets('S19 báo đã lưu (pop true) thì dòng đó có dấu tick', (tester) async {
     final opened = <Object?>[];
     await tester.pumpWidget(_app(true, opened));
+    await tester.ensureVisible(find.text('Paracetamol 500mg'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Paracetamol 500mg'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('đóng S19'));
     await tester.pumpAndSettle();
     expect(_ticks(tester), 1);
+    await tester.ensureVisible(find.text('Paracetamol 500mg'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Paracetamol 500mg')); // đã lưu: chạm lại không mở S19
     await tester.pumpAndSettle();
     expect(opened.length, 1);
@@ -81,4 +93,4 @@ void main() {
 }
 
 int _ticks(WidgetTester tester) =>
-    tester.widgetList<PhosphorIcon>(find.byType(PhosphorIcon)).where((w) => w.icon == PhosphorIconsDuotone.checkCircle).length;
+    tester.widgetList<Icon>(find.byType(Icon)).where((w) => w.icon == PhosphorIconsBold.check).length;

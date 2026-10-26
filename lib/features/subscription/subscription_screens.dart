@@ -26,6 +26,10 @@ const _gateways = [
 
 String _gatewayName(String code) => _gateways.where((g) => g.$1 == code).map((g) => g.$2).firstOrNull ?? code;
 
+/// DFOI-308 (chốt 26/10/2026): bỏ gói Gold, tư vấn trả theo từng phiên. App chỉ còn bán gói Gia
+/// đình; người đang có Gold vẫn thấy kỳ gói của mình cho tới khi hết hạn.
+bool _sold(SubscriptionPackage p) => p.priceVnd > 0 && p.code != 'GOLD';
+
 const _statusText = {'PAID': 'Thành công', 'PENDING': 'Đang chờ', 'FAILED': 'Không thành công', 'CANCELLED': 'Đã huỷ'};
 
 // ---------------------------------------------------------------------------
@@ -132,13 +136,13 @@ class _S39State extends State<S39> {
 
   @override
   Widget build(BuildContext context) => Screen(
-        masthead: const Masthead(kicker: 'GÓI DỊCH VỤ · UC-51/53', title: 'Gói dịch vụ', back: true),
+        masthead: const Masthead(kicker: '', title: 'Gói dịch vụ', back: true),
         body: FutureBuilder(
           future: _data,
           builder: (context, snap) {
             if (snap.hasError) {
               return Column(children: [
-                Text('Chưa tải được gói dịch vụ.', style: serif(14, color: T.n700)),
+                Text('Chưa tải được gói dịch vụ.', style: serif(16, color: T.n700)),
                 const SizedBox(height: 12),
                 SecondaryButton('Thử lại', onTap: () => setState(() {
                       _data = _load();
@@ -165,73 +169,86 @@ class _S39State extends State<S39> {
       final on = p.code == current?.code;
       return Container(
         width: double.infinity,
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: on ? T.greenTint : null,
-          border: Border.all(color: on ? T.green : T.n300, width: on ? 1.5 : 1),
+          color: on ? T.greenTint : T.shell,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: on ? T.green : Colors.transparent, width: 1.5),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Expanded(child: Text(p.name, style: serif(16.5, weight: FontWeight.w600))),
-            Text(p.priceVnd == 0 ? '0₫' : '${vnd(p.priceVnd)}/tháng',
-                style: serif(15.5, weight: FontWeight.w700, color: on ? T.green : T.ink)),
+            Expanded(child: Text(p.name, style: serif(18, weight: FontWeight.w700))),
+            if (on) const Tag('Đang dùng'),
           ]),
-          const SizedBox(height: 8),
-          Text('· ${_capacity(p)}', style: serif(12.5, color: T.n700, height: 1.5)),
-          Text('· ${_consult(p)}', style: serif(12.5, color: T.n700, height: 1.5)),
-          if (on) ...[const SizedBox(height: 8), const Tag('Đang dùng')],
-          if (p.priceVnd > 0) ...[
+          const SizedBox(height: 4),
+          Text(p.priceVnd == 0 ? 'Miễn phí' : '${vnd(p.priceVnd)} / tháng',
+              style: serif(22, weight: FontWeight.w700, color: on ? T.green : T.ink)),
+          const SizedBox(height: 10),
+          for (final line in [_capacity(p), _consult(p)])
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Icon(PhosphorIconsRegular.checkCircle, size: 18, color: T.green),
+                const SizedBox(width: 8),
+                Expanded(child: Text(line, style: serif(15, color: T.n700, height: 1.4))),
+              ]),
+            ),
+          if (_sold(p)) ...[
             const SizedBox(height: 10),
-            SecondaryButton(on ? 'Gia hạn ${p.name} · ${vnd(p.priceVnd)}' : 'Mua ${p.name} · ${vnd(p.priceVnd)}',
+            PrimaryButton(on ? 'Gia hạn ${p.name} · ${vnd(p.priceVnd)}' : 'Mua ${p.name} · ${vnd(p.priceVnd)}',
                 onTap: () => _buy(p.code)),
           ],
         ]),
       );
     }
 
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Container(
-        padding: const EdgeInsets.only(bottom: 12),
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.ink, width: 1))),
+    Widget rows(List<Widget> children) => ShellCard(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: Column(children: children),
+        );
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      ShellCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          microLabel('GÓI ĐANG HOẠT ĐỘNG', color: T.green),
-          const SizedBox(height: 8),
+          Tag(active == null ? 'Đang dùng gói miễn phí' : 'Đang hoạt động'),
+          const SizedBox(height: 10),
           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Expanded(child: Text(current?.name ?? 'Miễn phí', style: serif(30, weight: FontWeight.w600, height: 1.05))),
-            if (active != null) Text('còn $daysLeft ngày', style: serif(13, color: T.n700)),
+            Expanded(child: Text(current?.name ?? 'Miễn phí', style: serif(28, weight: FontWeight.w700, height: 1.15))),
+            if (active != null) Text('còn $daysLeft ngày', style: serif(15, weight: FontWeight.w600, color: T.green)),
           ]),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Text(
               active == null
-                  ? 'Mua gói Gia đình hoặc Gold Health để mở thêm nhóm và tư vấn dược sĩ.'
+                  ? 'Mua gói Gia đình để mở thêm nhóm và thêm người trong mỗi nhóm.'
                   : 'Kích hoạt ${ddmmyyyy(active.startsAt)} · hết hạn ${ddmmyyyy(active.endsAt)} · không tự động gia hạn',
-              style: serif(12.5, color: T.n700, height: 1.45)),
+              style: serif(15, color: T.n700, height: 1.45)),
         ]),
       ),
       if (active != null) ...[
         const SizedBox(height: 12),
         SecondaryButton(_cancelling ? 'Đang kiểm tra…' : 'Huỷ gói ${current?.name ?? ''}',
-            border: T.red, text: T.red, onTap: _cancelling ? null : _cancel),
+            border: T.red, onTap: _cancelling ? null : _cancel),
       ],
-      const SectionLabel('SO SÁNH GÓI'),
-      const InkRule(bottom: 12),
-      for (final p in packages) plan(p),
+      const SectionLabel('Các gói'),
+      for (final p in packages)
+        if (p.code != 'GOLD' || p.code == current?.code) plan(p),
       Text('Gói không tự động gia hạn. Khi hết hạn bạn cần mua lại.',
-          style: serif(11.5, color: T.n600, height: 1.45)),
+          style: serif(14, color: T.n700, height: 1.45)),
       if (subs.isNotEmpty) ...[
-        const SectionLabel('CÁC KỲ GÓI · UC-53'),
-        const InkRule(bottom: 4),
-        for (final s in subs)
+        const SectionLabel('Các kỳ gói'),
+        rows([
+        for (final (i, s) in subs.indexed)
           Container(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            decoration: BoxDecoration(
+                border: i < subs.length - 1 ? const Border(bottom: BorderSide(color: T.n200, width: 1)) : null),
             child: Row(children: [
               Expanded(
                   child: Text(
                       '${packages.where((p) => p.code == s.package).firstOrNull?.name ?? s.package} · '
                       '${ddmmyyyy(s.startsAt)} → ${ddmmyyyy(s.endsAt)}',
-                      style: serif(13.5))),
+                      style: serif(15))),
               Text(
                   s.cancelledAt != null
                       ? 'Đã huỷ ${ddmmyyyy(s.cancelledAt!)}'
@@ -240,45 +257,46 @@ class _S39State extends State<S39> {
                           : now.isBefore(s.startsAt)
                               ? 'Chờ tới lượt'
                               : 'Đã hết hạn',
-                  style: serif(11.5, color: s.activeAt(now) ? T.green : T.n600)),
+                  style: serif(13, weight: FontWeight.w600, color: s.activeAt(now) ? T.green : T.n700)),
             ]),
           ),
+        ]),
         if (subs.any((s) => s.cancelledAt != null || !now.isBefore(s.endsAt)))
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: GhostButton('Lịch hẹn bị huỷ khi gói kết thúc →', onTap: () => Navigator.of(context).pushNamed('s51')),
           ),
       ],
-      const SectionLabel('LỊCH SỬ THANH TOÁN'),
-      const InkRule(bottom: 4),
+      const SectionLabel('Lịch sử thanh toán'),
       if (payments.isEmpty)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Text('Chưa có giao dịch nào.', style: serif(13, color: T.n600)),
-        ),
-      for (final pay in payments)
-        Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
-          child: Row(children: [
-            Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${packages.where((p) => p.code == pay.package).firstOrNull?.name ?? pay.package} · 1 tháng',
-                  style: serif(14.5, weight: FontWeight.w600)),
-              const SizedBox(height: 2),
-              Text('${ddmmyyyy(pay.createdAt)} · ${_gatewayName(pay.gateway)} · #${pay.reference}',
-                  style: serif(11.5, color: T.n600)),
-            ])),
-            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text(vnd(pay.amount), style: serif(14.5, weight: FontWeight.w700)),
-              Text(_statusText[pay.status] ?? pay.status,
-                  style: serif(11, color: pay.status == 'PAID' ? T.green : T.n600)),
-            ]),
-          ]),
-        ),
+        Panel(bg: T.shell, child: Text('Chưa có giao dịch nào.', style: serif(16, color: T.n700)))
+      else
+        rows([
+          for (final (i, pay) in payments.indexed)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              decoration: BoxDecoration(
+                  border: i < payments.length - 1 ? const Border(bottom: BorderSide(color: T.n200, width: 1)) : null),
+              child: Row(children: [
+                Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${packages.where((p) => p.code == pay.package).firstOrNull?.name ?? pay.package} · 1 tháng',
+                      style: serif(16, weight: FontWeight.w600)),
+                  const SizedBox(height: 2),
+                  Text('${ddmmyyyy(pay.createdAt)} · ${_gatewayName(pay.gateway)} · #${pay.reference}',
+                      style: serif(13, color: T.n700)),
+                ])),
+                Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  Text(vnd(pay.amount), style: serif(16, weight: FontWeight.w700)),
+                  Text(_statusText[pay.status] ?? pay.status,
+                      style: serif(13, weight: FontWeight.w600, color: pay.status == 'PAID' ? T.green : T.n700)),
+                ]),
+              ]),
+            ),
+        ]),
       const SizedBox(height: 16),
       Text('Thanh toán gói của người dùng và tiền chi trả cho dược sĩ là hai luồng tài chính tách biệt.',
-          style: serif(11, color: T.n600, height: 1.45)),
+          style: serif(13, color: T.n700, height: 1.45)),
     ]);
   }
 }
@@ -305,7 +323,8 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
 
   Future<(List<SubscriptionPackage>, List<Subscription>)> _load() async =>
       (await _api.packages(), await _api.subscriptions());
-  String? _package;
+  // Gold không còn bán (DFOI-308): mọi lối vào S38 đều mở gói Gia đình.
+  String? _package = 'FAMILY';
   String _gateway = 'VNPAY';
   _Stage _stage = _Stage.choose;
   String? _error;
@@ -319,13 +338,6 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final arg = ModalRoute.of(context)?.settings.arguments;
-    _package ??= arg is String && (arg == 'FAMILY' || arg == 'GOLD') ? arg : 'GOLD';
   }
 
   void _stopPolling() {
@@ -408,16 +420,13 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) => Screen(
-        masthead: Masthead(
-            kicker: 'THANH TOÁN · UC-52',
-            title: _package == 'FAMILY' ? 'Gói Gia đình' : 'Gói Gold Health',
-            back: _stage != _Stage.opening),
+        masthead: Masthead(kicker: '', title: 'Xác nhận & thanh toán', back: _stage != _Stage.opening),
         body: FutureBuilder(
           future: _data,
           builder: (context, snap) {
             if (snap.hasError) {
               return Column(children: [
-                Text('Chưa tải được bảng giá.', style: serif(14, color: T.n700)),
+                Text('Chưa tải được bảng giá.', style: serif(16, color: T.n700)),
                 const SizedBox(height: 12),
                 SecondaryButton('Thử lại', onTap: () => setState(() {
                       _data = _load();
@@ -440,76 +449,84 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
       );
 
   Widget _radio(String title, String sub, {String? price, required bool on, required VoidCallback tap}) =>
-      GestureDetector(
-        onTap: tap,
-        behavior: HitTestBehavior.opaque,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 13),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
-          child: Row(children: [
-            PhosphorIcon(on ? PhosphorIconsDuotone.radioButton : PhosphorIconsDuotone.circle,
-                size: 20, color: on ? T.green : T.n400),
-            const SizedBox(width: 12),
-            Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: serif(15, weight: FontWeight.w600)),
-              Text(sub, style: serif(12, color: T.n600, height: 1.4)),
-            ])),
-            if (price != null) ...[const SizedBox(width: 8), Text(price, style: serif(15, weight: FontWeight.w600))],
-          ]),
+      Semantics(
+        button: true,
+        selected: on,
+        child: GestureDetector(
+          onTap: tap,
+          behavior: HitTestBehavior.opaque,
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: on ? T.greenTint : T.shell,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: on ? T.green : T.n200, width: on ? 1.5 : 1),
+            ),
+            child: Row(children: [
+              Icon(on ? PhosphorIconsFill.checkCircle : PhosphorIconsRegular.circle,
+                  size: 24, color: on ? T.green : T.n500),
+              const SizedBox(width: 12),
+              Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: serif(16, weight: FontWeight.w600)),
+                Text(sub, style: serif(14, color: T.n700, height: 1.4)),
+              ])),
+              if (price != null) ...[const SizedBox(width: 8), Text(price, style: serif(16, weight: FontWeight.w700))],
+            ]),
+          ),
         ),
       );
 
   Widget _choose(List<SubscriptionPackage> packages, List<Subscription> subs) {
-    final buyable = packages.where((p) => p.priceVnd > 0).toList();
+    final buyable = packages.where(_sold).toList();
     final pkg = buyable.where((p) => p.code == _package).firstOrNull ?? buyable.last;
     final now = (widget.now ?? DateTime.now)();
     final (from, to) = nextPeriod(pkg.code, subs, now);
     final renewing = subs.any((s) => s.package == pkg.code && s.endsAt.isAfter(now));
-    // AC8: Gold đã từng hết hạn → lịch hẹn bị huỷ lúc đó không quay lại.
-    final hadExpiredGold = pkg.code == 'GOLD' && !renewing && subs.any((s) => s.package == 'GOLD' && !s.endsAt.isAfter(now));
     final busy = _stage == _Stage.opening;
 
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const SectionLabel('CHỌN GÓI'),
-      const InkRule(bottom: 4),
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const SectionLabel('Gói'),
       for (final p in buyable)
         _radio(p.name, '${_capacity(p)} · ${_consult(p)}',
             price: vnd(p.priceVnd), on: p.code == pkg.code, tap: busy ? () {} : () => setState(() => _package = p.code)),
-      const SectionLabel('THỜI HẠN'),
-      const InkRule(bottom: 12),
-      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Expanded(child: Text('1 tháng · ${ddmmyyyy(from)} → ${ddmmyyyy(to)}', style: serif(14.5, weight: FontWeight.w600))),
-        const Tag('Không tự gia hạn', bg: T.n200, fg: T.n700),
-      ]),
-      const SizedBox(height: 8),
-      Text(
-          renewing
-              ? 'Bạn đang có ${pkg.name}: tháng mới nối tiếp ngày hết hạn hiện tại.'
-              : 'Gói không tự động gia hạn. Khi hết hạn bạn cần mua lại.',
-          style: serif(11.5, color: T.n600, height: 1.45)),
-      const SectionLabel('PHƯƠNG THỨC'),
-      const InkRule(bottom: 4),
+      const SectionLabel('Thời hạn'),
+      ShellCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(
+                child: Text('1 tháng · ${ddmmyyyy(from)} → ${ddmmyyyy(to)}', style: serif(16, weight: FontWeight.w600))),
+            const Tag('Không tự gia hạn', bg: T.n200, fg: T.n700),
+          ]),
+          const SizedBox(height: 6),
+          Text(
+              renewing
+                  ? 'Bạn đang có ${pkg.name}: tháng mới nối tiếp ngày hết hạn hiện tại.'
+                  : 'Gói không tự động gia hạn. Khi hết hạn bạn cần mua lại.',
+              style: serif(14, color: T.n700, height: 1.45)),
+        ]),
+      ),
+      const SectionLabel('Phương thức thanh toán'),
       for (final (code, name, sub) in _gateways)
         _radio(name, sub, on: _gateway == code, tap: busy ? () {} : () => setState(() => _gateway = code)),
-      if (hadExpiredGold) ...[
-        const SizedBox(height: 16),
-        Panel(
-          bg: T.redTint,
-          border: T.red,
-          child: Text('Các lịch hẹn đã bị huỷ khi gói Gold trước hết hạn sẽ không được khôi phục — bạn cần đặt lại.',
-              style: serif(12.5, color: T.redDeep, height: 1.45)),
-        ),
-      ],
       if (_error != null) ...[
-        const SizedBox(height: 16),
-        Text(_error!, style: serif(13, color: T.red, height: 1.4)),
+        const SizedBox(height: 8),
+        Text(_error!, style: serif(15, color: T.red, height: 1.4)),
       ],
-      const SizedBox(height: 18),
-      PrimaryButton(busy ? 'Đang mở cổng thanh toán…' : 'Thanh toán ${vnd(pkg.priceVnd)}', onTap: busy ? null : _pay),
+      const SizedBox(height: 16),
+      ShellCard(
+        child: Row(children: [
+          Expanded(child: Text('Tổng thanh toán', style: serif(16, color: T.n700))),
+          Text(vnd(pkg.priceVnd), style: serif(26, weight: FontWeight.w700)),
+        ]),
+      ),
+      const SizedBox(height: 16),
+      PrimaryButton(busy ? 'Đang mở cổng thanh toán…' : 'Thanh toán ${vnd(pkg.priceVnd)}',
+          icon: busy ? null : PhosphorIconsRegular.lockSimple, onTap: busy ? null : _pay),
       const SizedBox(height: 12),
       Text('Số tiền do máy chủ tính theo bảng giá. Gói chỉ kích hoạt khi cổng thanh toán xác nhận.',
-          style: serif(11.5, color: T.n600, height: 1.45)),
+          textAlign: TextAlign.center, style: serif(13, color: T.n700, height: 1.45)),
     ]);
   }
 
@@ -529,18 +546,18 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
       Text(
           'Hoàn tất thanh toán ở trang của cổng rồi quay lại đây. Nếu rời màn này, mở lại Gói dịch vụ để '
           'kiểm tra — gói được kích hoạt ngay khi cổng xác nhận. Mã giao dịch #${c.reference} · ${vnd(c.amount)}.',
-          style: serif(13, color: T.n700, height: 1.5)),
+          style: serif(15, color: T.n700, height: 1.5)),
       if (c.qrCode != null) ...[
         const SizedBox(height: 18),
         Center(
           child: Container(
-            padding: const EdgeInsets.all(12),
-            color: Colors.white,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(20)),
             child: QrImageView(data: c.qrCode!, size: 200, padding: EdgeInsets.zero),
           ),
         ),
         const SizedBox(height: 6),
-        Center(child: Text('Quét bằng ứng dụng ngân hàng · nội dung ${c.reference}', style: serif(11.5, color: T.n600))),
+        Center(child: Text('Quét bằng ứng dụng ngân hàng · nội dung ${c.reference}', style: serif(14, color: T.n700))),
       ],
       const SizedBox(height: 18),
       SecondaryButton('Mở trang thanh toán', onTap: () => _open(c.checkoutUrl)),
@@ -557,12 +574,12 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
     final name = packages.where((p) => p.code == _package).firstOrNull?.name ?? 'Gói dịch vụ';
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const SizedBox(height: 8),
-      PhosphorIcon(PhosphorIconsDuotone.checkCircle, size: 40, color: T.green),
+      const Icon(PhosphorIconsFill.checkCircle, size: 56, color: T.green),
       const SizedBox(height: 12),
       Text('Đã kích hoạt $name', style: serif(22, weight: FontWeight.w600)),
       const SizedBox(height: 8),
       Text(_endsAt == null ? 'Thanh toán thành công.' : 'Thanh toán thành công. Hiệu lực đến ${ddmmyyyy(_endsAt!)}.',
-          style: serif(14, color: T.n700, height: 1.5)),
+          style: serif(16, color: T.n700, height: 1.5)),
       const SizedBox(height: 20),
       PrimaryButton('Xong', onTap: () => Navigator.of(context).maybePop()),
     ]);
@@ -573,7 +590,7 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
         Text('Thanh toán không thành công', style: serif(22, weight: FontWeight.w600)),
         const SizedBox(height: 8),
         Text('Giao dịch bị huỷ hoặc không thành công. Gói chưa được kích hoạt và bạn chưa bị trừ tiền cho gói này.',
-            style: serif(14, color: T.n700, height: 1.5)),
+            style: serif(16, color: T.n700, height: 1.5)),
         const SizedBox(height: 20),
         PrimaryButton('Thử lại', onTap: () => setState(() {
               _stage = _Stage.choose;

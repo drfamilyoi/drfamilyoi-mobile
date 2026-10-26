@@ -77,12 +77,14 @@ void main() {
     testWidgets('Dài hạn: ô thành "Không giới hạn"; bỏ chọn thì số cũ còn nguyên', (tester) async {
       await tester.pumpWidget(_s19({'name': 'Amlodipine', 'duration_days': 14, 'alarm_times': ['08:00']}));
       await tester.pump();
+      await tester.ensureVisible(find.text('Dài hạn'));
       await tester.tap(find.text('Dài hạn'));
       await tester.pump();
       expect(find.text('Không giới hạn'), findsOneWidget);
       expect(find.textContaining('Không có ngày kết thúc'), findsOneWidget);
       expect(durationShows('14'), findsNothing);
 
+      await tester.ensureVisible(find.text('Dài hạn'));
       await tester.tap(find.text('Dài hạn'));
       await tester.pump();
       expect(find.text('Không giới hạn'), findsNothing);
@@ -98,8 +100,8 @@ void main() {
         ),
       ));
       await tester.pump();
-      await tester.scrollUntilVisible(find.text('Lưu lịch nhắc'), 200, scrollable: find.byType(Scrollable).first);
-      await tester.tap(find.text('Lưu lịch nhắc'));
+      await tester.scrollUntilVisible(find.text('Lưu thuốc'), 200, scrollable: find.byType(Scrollable).first);
+      await tester.tap(find.text('Lưu thuốc'));
       await tester.pump();
       expect(find.text('Nhập số ngày uống từ 1 đến 365, hoặc chọn Dài hạn'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);

@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_runtime.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/app.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype_v2/design.dart' show FloatingTabBar;
 import 'package:drfamilyoi_mobile_pharmacist/prototype/customer_tab_activity.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_rx.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_profile.dart';
@@ -96,12 +97,12 @@ void main() {
       tester.state<ScrollableState>(scroll).position.jumpTo(200);
       await tester.pump();
       final initialCreated = created[0];
-      await tester.tap(find.text('TÔI'));
+      await tester.tap(find.bySemanticsLabel('Tôi'));
       await tester.pumpAndSettle();
       final hiddenReads = reads[0];
       await tester.pump(const Duration(seconds: 31));
       expect(reads[0], hiddenReads);
-      await tester.tap(find.text('HÔM NAY'));
+      await tester.tap(find.bySemanticsLabel('Hôm nay'));
       await tester.pumpAndSettle();
       expect(created[0], initialCreated);
       expect(
@@ -139,7 +140,7 @@ void main() {
       for (final target in [
         find.text('Page 0'),
         find.byType(SingleChildScrollView).first,
-        find.byType(BottomTabBar),
+        find.byType(FloatingTabBar),
       ]) {
         final before = reads[0] ?? 0;
         await tester.drag(target, const Offset(0, 500));
@@ -192,13 +193,13 @@ void main() {
               held == null ? [members, null, null, <FamilyGroup>[]] : held.future,
         ),
       );
-      expect(find.text('Bạn chưa tham gia nhóm gia đình nào.'), findsOneWidget);
+      expect(find.text('Bạn chưa ở nhóm gia đình nào.'), findsOneWidget);
       held = Completer<List<dynamic>>();
       final refresh = tester
           .widget<RefreshIndicator>(find.byType(RefreshIndicator))
           .onRefresh();
       await tester.pump();
-      expect(find.text('Bạn chưa tham gia nhóm gia đình nào.'), findsOneWidget);
+      expect(find.text('Bạn chưa ở nhóm gia đình nào.'), findsOneWidget);
       held.complete([
         members, null, null,
         [const FamilyGroup('one', 'Gia đình của tôi', false, 7, 1),
@@ -206,7 +207,7 @@ void main() {
       ]);
       await refresh;
       await tester.pumpAndSettle();
-      expect(find.text('Bạn chưa tham gia nhóm gia đình nào.'), findsNothing);
+      expect(find.text('Bạn chưa ở nhóm gia đình nào.'), findsNothing);
       expect(find.text('Gia đình của tôi'), findsWidgets);
       expect(find.text('Nhóm thứ hai'), findsOneWidget);
       await tester.tap(find.text('Nhóm thứ hai'));
@@ -221,7 +222,7 @@ void main() {
       await nextRefresh;
       await tester.pumpAndSettle();
       expect(selectedGroupId, isNull);
-      expect(find.text('Bạn chưa tham gia nhóm gia đình nào.'), findsOneWidget);
+      expect(find.text('Bạn chưa ở nhóm gia đình nào.'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );

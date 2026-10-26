@@ -82,11 +82,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Lịch mới: Metformin · 08:00, 20:00 · 1 viên · 30 ngày · Sau ăn'), findsOneWidget);
 
-    await tester.tap(find.text('Xem & xác nhận →'));
+    await tester.tap(find.text('Xem & xác nhận lịch'));
     await tester.pumpAndSettle();
     expect(find.text('"Nhắc mình uống Metformin 8h sáng và tối"'), findsOneWidget);
-    expect(find.text('Tạo lịch mới'), findsOneWidget);
-    expect(find.text('08:00, 20:00'), findsOneWidget);
+    expect(find.text('Lịch mới'), findsOneWidget);
+    expect(find.text('Cữ Sáng'), findsOneWidget); // mỗi giờ nhắc một thẻ cữ
+    expect(find.text('08:00'), findsOneWidget);
+    expect(find.text('20:00'), findsOneWidget);
     expect(find.text('schedule create Metformin 08:00, 20:00'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Mở form để lưu'));

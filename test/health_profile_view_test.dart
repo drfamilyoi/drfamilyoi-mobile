@@ -3,6 +3,7 @@ import 'package:drfamilyoi_mobile_pharmacist/screens/health_profile/health_recor
 import 'package:drfamilyoi_mobile_pharmacist/screens/health_profile/health_record_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 void main() {
   testWidgets(
@@ -82,7 +83,7 @@ void main() {
       final chip = find.byKey(const Key('allergy-0'));
       await tester.ensureVisible(chip);
       await tester.tap(
-        find.descendant(of: chip, matching: find.byIcon(Icons.close)),
+        find.descendant(of: chip, matching: find.byIcon(PhosphorIconsRegular.x)),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('confirm-delete')));
@@ -120,10 +121,12 @@ void main() {
 
     final export = find.byKey(const Key('export-health-report'));
     await tester.scrollUntilVisible(export, 180);
+    await tester.ensureVisible(export);
+    await tester.pumpAndSettle();
     await tester.tap(export);
     await tester.pumpAndSettle();
 
-    expect(find.text('Xuất báo cáo sức khỏe'), findsOneWidget);
+    expect(find.text('Xuất báo cáo PDF'), findsOneWidget);
     expect(find.byKey(const Key('health-record-section')), findsOneWidget);
   });
 }

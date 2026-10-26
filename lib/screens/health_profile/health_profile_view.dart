@@ -3,19 +3,21 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../features/auth/auth_service.dart' show supabaseReady;
-import '../../prototype/design.dart' show toast;
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import '../../prototype/design.dart' show T, Masthead, ShellCard, sentenceCase, serif, toast;
 import '../health_report/health_report_export_screen.dart';
 import 'bloc/health_record_controller.dart';
 import 'health_record.dart';
 import 'health_record_repository.dart';
 
-const _paper = Color(0xFFF7F3EA);
-const _ink = Color(0xFF22211F);
-const _green = Color(0xFF1A391A);
-const _line = Color(0xFFD7D3CD);
-const _muted = Color(0xFF6B6862);
-const _red = Color(0xFF9C110D);
-const _redTint = Color(0xFFFDE5E3);
+// Màu lấy từ token v2 (prototype/design.dart).
+const _paper = T.ground;
+const _ink = T.ink;
+const _green = T.green;
+const _line = T.n200;
+const _muted = T.n700;
+const _red = T.red;
+const _redTint = T.redTint;
 const _bmiUnderweight = Color(0xFF2F91C8);
 const _bmiNormal = Color(0xFF69A85E);
 const _bmiOverweight = Color(0xFFD4B126);
@@ -60,28 +62,12 @@ class _HealthProfileViewState extends State<HealthProfileView> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: _paper,
-      appBar: AppBar(
-        backgroundColor: _paper,
-        foregroundColor: _ink,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        leading: Navigator.of(context).canPop()
-            ? IconButton(
-                icon: const Icon(Icons.arrow_back),
-                onPressed: () => Navigator.of(context).pop(),
-              )
-            : null,
-        titleSpacing: Navigator.of(context).canPop() ? 0 : 20,
-        title: const Text(
-          'Hồ sơ sức khỏe',
-          style: TextStyle(
-            color: _ink,
-            fontSize: 23,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
+      body: SafeArea(
+        child: Column(children: [
+          Masthead(kicker: '', title: 'Hồ sơ sức khỏe', back: Navigator.of(context).canPop()),
+          Expanded(child: _body()),
+        ]),
       ),
-      body: _body(),
     );
   }
 
@@ -100,16 +86,16 @@ class _HealthProfileViewState extends State<HealthProfileView> {
           color: _green,
           onRefresh: controller.load,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 36),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 36),
             children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const _SectionLabel('CHỈ SỐ CƠ BẢN'),
+                  const _SectionLabel('Chỉ số cơ bản'),
                   TextButton.icon(
                     key: const Key('edit-vitals'),
                     onPressed: controller.saving ? null : _editVitals,
-                    icon: const Icon(Icons.edit_outlined, size: 17),
+                    icon: const Icon(PhosphorIconsRegular.pencilSimple, size: 18),
                     label: const Text('Chỉnh sửa'),
                     style: TextButton.styleFrom(foregroundColor: _green),
                   ),
@@ -118,7 +104,7 @@ class _HealthProfileViewState extends State<HealthProfileView> {
               _VitalsGrid(record: record),
               const SizedBox(height: 26),
               _EntrySection(
-                title: 'TIỀN SỬ DỊ ỨNG',
+                title: 'Tiền sử dị ứng',
                 emptyText: 'Chưa có ghi nhận dị ứng.',
                 entries: record.allergies,
                 allergy: true,
@@ -127,7 +113,7 @@ class _HealthProfileViewState extends State<HealthProfileView> {
               ),
               const SizedBox(height: 26),
               _EntrySection(
-                title: 'BỆNH MÃN TÍNH',
+                title: 'Bệnh mãn tính',
                 emptyText: 'Chưa có ghi nhận bệnh mãn tính.',
                 entries: record.chronicConditions,
                 allergy: false,
@@ -147,13 +133,13 @@ class _HealthProfileViewState extends State<HealthProfileView> {
               FilledButton.icon(
                 key: const Key('add-record'),
                 onPressed: controller.saving ? null : () => _editEntry(),
-                icon: const Icon(Icons.add),
+                icon: const Icon(PhosphorIconsRegular.plus),
                 label: const Text('Thêm bản ghi sức khỏe'),
                 style: FilledButton.styleFrom(
                   backgroundColor: _green,
-                  foregroundColor: _paper,
+                  foregroundColor: T.shell,
                   minimumSize: const Size.fromHeight(52),
-                  shape: const RoundedRectangleBorder(),
+                  shape: const StadiumBorder(),
                 ),
               ),
               const SizedBox(height: 12),
@@ -168,13 +154,14 @@ class _HealthProfileViewState extends State<HealthProfileView> {
                           ),
                         ),
                       ),
-                icon: const Icon(Icons.picture_as_pdf_outlined),
+                icon: const Icon(PhosphorIconsRegular.filePdf),
                 label: const Text('Xuất báo cáo sức khỏe'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: _green,
+                  backgroundColor: T.greenTint,
                   minimumSize: const Size.fromHeight(52),
-                  side: const BorderSide(color: _green),
-                  shape: const RoundedRectangleBorder(),
+                  side: BorderSide.none,
+                  shape: const StadiumBorder(),
                 ),
               ),
             ],
@@ -296,14 +283,15 @@ class _VitalsGrid extends StatelessWidget {
     return Column(
       children: [
         Container(
-          color: _line,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(color: _line, borderRadius: BorderRadius.circular(20)),
           child: Column(
             children: [
               Row(
                 children: [
                   Expanded(
                     child: _Stat(
-                      label: 'NHÓM MÁU',
+                      label: 'Nhóm máu',
                       value: record.bloodType ?? '—',
                       color: _green,
                     ),
@@ -311,7 +299,7 @@ class _VitalsGrid extends StatelessWidget {
                   const SizedBox(width: 1),
                   Expanded(
                     child: _Stat(
-                      label: 'CHIỀU CAO',
+                      label: 'Chiều cao',
                       value: _number(record.heightCm),
                       unit: record.heightCm == null ? '' : 'cm',
                     ),
@@ -325,7 +313,7 @@ class _VitalsGrid extends StatelessWidget {
                   children: [
                     Expanded(
                       child: _Stat(
-                        label: 'CÂN NẶNG',
+                        label: 'Cân nặng',
                         value: _number(record.weightKg),
                         unit: record.weightKg == null ? '' : 'kg',
                       ),
@@ -541,36 +529,23 @@ class _Stat extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: _paper,
-      padding: const EdgeInsets.all(14),
+      color: T.shell,
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label,
-            style: const TextStyle(
-              color: _muted,
-              fontSize: 9.5,
-              letterSpacing: 1.25,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+          Text(label, style: serif(14, weight: FontWeight.w600, color: _muted)),
           const SizedBox(height: 7),
           RichText(
             text: TextSpan(
               children: [
                 TextSpan(
                   text: value,
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 25,
-                    height: 1.1,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: serif(26, weight: FontWeight.w700, color: color, height: 1.1),
                 ),
                 TextSpan(
                   text: unit.isEmpty ? '' : ' $unit',
-                  style: const TextStyle(color: _muted, fontSize: 12),
+                  style: serif(14, color: _muted),
                 ),
               ],
             ),
@@ -600,16 +575,24 @@ class _EntrySection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    return ShellCard(
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SectionLabel(
-          '$title · ${entries.length}',
-          color: allergy ? _red : _green,
-        ),
-        const SizedBox(height: 10),
+        Row(children: [
+          Icon(allergy ? PhosphorIconsRegular.warning : PhosphorIconsRegular.heartbeat,
+              size: 22, color: allergy ? _red : _green),
+          const SizedBox(width: 8),
+          Expanded(child: _SectionLabel(title, color: allergy ? _red : _ink)),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+            decoration: BoxDecoration(color: allergy ? _redTint : T.greenTint, borderRadius: BorderRadius.circular(999)),
+            child: Text('${entries.length}', style: serif(13, weight: FontWeight.w700, color: allergy ? _red : _green)),
+          ),
+        ]),
+        const SizedBox(height: 12),
         if (entries.isEmpty)
-          Text(emptyText, style: const TextStyle(color: _muted, fontSize: 13))
+          Text(emptyText, style: serif(15, color: _muted))
         else
           Wrap(
             spacing: 8,
@@ -623,9 +606,11 @@ class _EntrySection extends StatelessWidget {
                         ? item.$2.name
                         : '${item.$2.name} · ${item.$2.severity}',
                   ),
-                  backgroundColor: allergy ? _redTint : const Color(0xFFE4ECE0),
+                  backgroundColor: allergy ? _redTint : T.greenTint,
                   side: BorderSide.none,
-                  deleteIcon: const Icon(Icons.close, size: 17),
+                  shape: const StadiumBorder(),
+                  labelStyle: serif(15, weight: FontWeight.w600, color: allergy ? _red : _ink),
+                  deleteIcon: const Icon(PhosphorIconsRegular.x, size: 16),
                   deleteIconColor: allergy ? _red : _green,
                   onPressed: () => onEdit(item.$1),
                   onDeleted: () => onDelete(item.$1),
@@ -633,6 +618,7 @@ class _EntrySection extends StatelessWidget {
             ],
           ),
       ],
+      ),
     );
   }
 }
@@ -645,15 +631,7 @@ class _SectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: TextStyle(
-        color: color,
-        fontSize: 10.5,
-        letterSpacing: 1.25,
-        fontWeight: FontWeight.w700,
-      ),
-    );
+    return Text(sentenceCase(text), style: serif(20, weight: FontWeight.w600, color: color));
   }
 }
 
@@ -671,11 +649,7 @@ class _ErrorState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              Icons.health_and_safety_outlined,
-              size: 44,
-              color: _green,
-            ),
+            const Icon(PhosphorIconsRegular.heartbeat, size: 44, color: _green),
             const SizedBox(height: 14),
             Text(message, textAlign: TextAlign.center),
             const SizedBox(height: 16),

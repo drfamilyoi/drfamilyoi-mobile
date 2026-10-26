@@ -76,7 +76,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Không thể kết nối máy chủ'), findsOneWidget);
-      expect(find.text('0 ĐANG TRỰC'), findsNothing);
+      expect(find.text('0 đang trực'), findsNothing);
       expect(find.byKey(const ValueKey('hub-loaded')), findsNothing);
       repo.directoryFailure = null;
       repo.sessionFailure = null;
@@ -135,7 +135,7 @@ void main() {
       final repo = hub.HubRepository()..holdDirectory = Completer<void>();
       await open(t, repo, Plans('GOLD'), covered: true);
       expect(find.byKey(const ValueKey('hub-loading')), findsOneWidget);
-      expect(find.text('0 ĐANG TRỰC'), findsNothing);
+      expect(find.text('0 đang trực'), findsNothing);
       expect(find.textContaining('Không có dược sĩ phù hợp'), findsNothing);
       repo.holdDirectory!.complete();
       await t.pump();
@@ -186,8 +186,8 @@ void main() {
   );
 
   for (final (code, label, background) in [
-    ('GOLD', 'Gold Health', const Color(0xFFF7EFDD)),
-    ('FAMILY', 'Gia đình', const Color(0xFFEEE1D5)),
+    ('GOLD', 'Gold Health', T.amberTint),
+    ('FAMILY', 'Gia đình', T.greenTint),
     ('FREE', 'Miễn phí', T.n200),
   ]) {
     testWidgets(

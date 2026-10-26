@@ -296,6 +296,10 @@ void main() {
     testWidgets('câu trả lời HIGH: nhãn đỏ, nguồn, chip dược sĩ; lỗi có nút thử lại',
         (tester) async {
       GoogleFonts.config.allowRuntimeFetching = false;
+      // Màn cao như điện thoại thật: câu hỏi và câu trả lời cùng nằm trong khung.
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
       var fail = false;
       final chat = AiChatController(
         api: _FakeApi((_) async {
@@ -318,8 +322,8 @@ void main() {
       expect(find.descendant(of: find.byType(ListView), matching: find.text('Amoxicillin?')), findsOneWidget);
       // Câu hỏi đầu thành tên phiên ở header.
       expect(tester.widget<Text>(find.byKey(const Key('s28-title'))).data, 'Amoxicillin?');
-      expect(find.text('NGUY CƠ CAO'), findsOneWidget);
-      expect(find.text('NGUỒN · Chuyên luận Amoxicilin'), findsOneWidget);
+      expect(find.text('Nguy cơ cao'), findsOneWidget);
+      expect(find.text('Nguồn: Chuyên luận Amoxicilin'), findsOneWidget);
       expect(find.text('Gặp dược sĩ'), findsOneWidget);
 
       fail = true;

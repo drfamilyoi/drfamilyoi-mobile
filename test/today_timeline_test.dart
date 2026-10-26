@@ -1,5 +1,6 @@
 import 'package:drfamilyoi_mobile_pharmacist/features/rx/medication_tasks.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_today.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype_v2/design.dart' show Slot;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -68,8 +69,8 @@ void main() {
       expect(find.text('Amlodipine'), findsOneWidget);
       expect(find.text('Insulin'), findsOneWidget);
       expect(find.text('Atorvastatin'), findsOneWidget);
-      expect(find.text('Chưa đến'), findsOneWidget);
-      expect(find.text('1/3 LIỀU'), findsOneWidget);
+      expect(find.text('Sắp tới'), findsOneWidget);
+      expect(find.text('Còn 2 / 3 liều'), findsOneWidget);
       // Không còn dữ liệu mẫu cũ.
       expect(find.text('Metformin 500mg'), findsNothing);
       expect(find.text('Chào bà Lan'), findsNothing);
@@ -83,8 +84,8 @@ void main() {
       ));
       await tester.pump();
       await tester.pump();
-      expect(find.text('2 viên · Sau ăn · quá giờ'), findsOneWidget);
-      expect(find.text('0% tuân thủ'), findsOneWidget);
+      expect(find.text('2 viên · sau ăn · quá giờ'), findsOneWidget);
+      expect(find.text('Trễ cữ'), findsOneWidget);
     });
 
     testWidgets('không có liều nào hôm nay', (tester) async {
@@ -105,7 +106,7 @@ void main() {
       ));
       await tester.pump();
       await tester.pump();
-      expect(find.text('Chưa tải được lịch hôm nay.'), findsOneWidget);
+      expect(find.text('Chưa tải được lịch hôm nay. Kiểm tra mạng rồi thử lại.'), findsOneWidget);
       await tester.tap(find.text('Thử lại').first); // thẻ mẹo cũng có nút thử lại
       await tester.pump();
       await tester.pump();
@@ -128,7 +129,7 @@ void main() {
       await tester.pump();
       expect(recorded?.scheduleId, dose.scheduleId);
       expect(find.text('Đã lưu'), findsOneWidget);
-      expect(find.text(dose.time), findsOneWidget);
+      expect(find.text(dose.time), findsWidgets);
       expect(find.text('Đã ghi nhận liều Insulin'), findsOneWidget);
     });
 
@@ -159,6 +160,7 @@ void main() {
       ));
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Bỏ qua liều này'));
       await tester.tap(find.text('Bỏ qua liều này'));
       await tester.pumpAndSettle();
       expect(skipped?.scheduleId, dose.scheduleId);
@@ -174,9 +176,8 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: S14(loadDoses: () async => [a, b])));
       await tester.pump();
       await tester.pump();
-      expect(find.text('Uống cả 2'), findsOneWidget);
-      expect(find.text('${a.time} · 2 THUỐC CHƯA UỐNG'), findsOneWidget);
-      expect(find.text(a.time), findsOneWidget);
+      expect(find.text('Uống cả 2 liều ${Slot.of(a.time).label.toLowerCase()}'), findsOneWidget);
+      expect(find.text('${Slot.of(a.time).label} · ${a.time}'), findsOneWidget);
     });
 
     testWidgets('chỉ một thuốc còn chờ trong nhóm → không có nút gộp', (tester) async {
@@ -227,6 +228,7 @@ void main() {
       ));
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Ghi nhầm? Hoàn tác'));
       await tester.tap(find.text('Ghi nhầm? Hoàn tác'));
       await tester.pumpAndSettle();
       expect(undone, ['Insulin', 'Metformin']);
@@ -242,6 +244,7 @@ void main() {
         ),
       ));
       await tester.pump();
+      await tester.ensureVisible(find.text('Ghi nhầm? Hoàn tác'));
       await tester.tap(find.text('Ghi nhầm? Hoàn tác'));
       await tester.pump();
       await tester.pump();

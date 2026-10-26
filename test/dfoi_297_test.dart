@@ -809,7 +809,7 @@ void main() {
         ], f.now),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('GOLD HEALTH GIA ĐÌNH'), findsOneWidget);
+      expect(find.textContaining('Gold Health gia đình'), findsOneWidget);
       expect(find.text('Xem các gói'), findsNothing);
       expect(find.textContaining('12/10 · 08:00'), findsNothing);
       await stop(tester);

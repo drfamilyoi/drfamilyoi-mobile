@@ -236,7 +236,7 @@ class _S55State extends State<S55BookingForm>
       bottomSafeArea: true,
       onRefresh: target == null ? null : _refresh,
       masthead: const Masthead(
-        kicker: 'ĐẶT LỊCH',
+        kicker: '',
         title: 'Đặt lịch tư vấn',
         back: true,
       ),
@@ -254,41 +254,43 @@ class _S55State extends State<S55BookingForm>
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Avatar(_initials(target.name), size: 46),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            target.name,
-                            style: serif(17, weight: FontWeight.w600),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            slots == null
-                                ? 'Đang tải khung giờ…'
-                                : 'Mỗi lịch hẹn ${slots.slotMinutes} phút',
-                            style: serif(12.5, color: T.n700),
-                          ),
-                        ],
+                ShellCard(
+                  child: Row(
+                    children: [
+                      Avatar(_initials(target.name), size: 52),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              target.name,
+                              style: serif(18, weight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              slots == null
+                                  ? 'Đang tải khung giờ…'
+                                  : 'Mỗi lịch hẹn ${slots.slotMinutes} phút',
+                              style: serif(14, color: T.n700),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const Tag('Gold'),
-                  ],
+                      const Icon(PhosphorIconsRegular.calendarCheck, size: 26, color: T.green),
+                    ],
+                  ),
                 ),
                 if (slots != null) ..._picker(slots),
                 if (slots == null && failure != null) ...[
                   const SizedBox(height: 16),
-                  Text(bookingError(failure), style: serif(13, color: T.red)),
+                  Text(bookingError(failure), style: serif(15, color: T.red)),
                   TextButton(
                     onPressed: _loading ? null : _load,
                     child: const Text('Thử lại'),
                   ),
                 ],
-                const SectionLabel('CHỦ ĐỀ'),
+                const SectionLabel('Vấn đề cần tư vấn'),
                 UnderlineField(
                   'Bạn muốn hỏi gì?',
                   'Ví dụ: Liều dùng Insulin',
@@ -304,11 +306,11 @@ class _S55State extends State<S55BookingForm>
                 _coveragePanel(),
                 if (_error != null) ...[
                   const SizedBox(height: 12),
-                  Text(_error!, style: serif(13, color: T.red)),
+                  Text(_error!, style: serif(15, color: T.red)),
                 ],
                 if (slots != null && failure != null) ...[
                   const SizedBox(height: 12),
-                  Text(bookingError(failure), style: serif(13, color: T.red)),
+                  Text(bookingError(failure), style: serif(15, color: T.red)),
                   if (failure.code == 4002)
                     TextButton(
                       onPressed: () => Navigator.of(context).pushNamed('s39'),
@@ -322,13 +324,15 @@ class _S55State extends State<S55BookingForm>
                 ],
                 const SizedBox(height: 16),
                 PrimaryButton(
-                  _sending ? 'Đang gửi…' : 'Gửi yêu cầu đặt lịch',
+                  _sending ? 'Đang gửi…' : 'Xác nhận đặt lịch hẹn',
+                  icon: _sending ? null : PhosphorIconsRegular.arrowRight,
                   onTap: _sending || slots == null ? null : _submit,
                 ),
                 const SizedBox(height: 10),
                 Text(
                   'Dược sĩ có thể chấp nhận hoặc từ chối yêu cầu. Bạn sẽ nhận thông báo khi có phản hồi.',
-                  style: serif(11.5, color: T.n600, height: 1.45),
+                  textAlign: TextAlign.center,
+                  style: serif(14, color: T.n700, height: 1.45),
                 ),
               ],
             ),
@@ -355,8 +359,8 @@ class _S55State extends State<S55BookingForm>
                   color: T.greenTint,
                   shape: BoxShape.circle,
                 ),
-                child: const PhosphorIcon(
-                  PhosphorIconsDuotone.cloudSlash,
+                child: const Icon(
+                  PhosphorIconsRegular.cloudSlash,
                   size: 48,
                   color: T.green,
                 ),
@@ -475,7 +479,7 @@ class _S55State extends State<S55BookingForm>
   List<Widget> _picker(BookingSlots slots) {
     final daySlots = slots.days[_day] ?? const <BookingSlot>[];
     return [
-      const SectionLabel('NGÀY'),
+      const SectionLabel('Thời gian tư vấn'),
       SizedBox(
         height: 68 * MediaQuery.textScalerOf(context).scale(14) / 14,
         child: ListView(
@@ -489,12 +493,13 @@ class _S55State extends State<S55BookingForm>
           ],
         ),
       ),
-      const SectionLabel('KHUNG GIỜ TRỐNG'),
-      const InkRule(bottom: 12),
+      const SizedBox(height: 16),
+      Text('Khung giờ trống', style: serif(16, weight: FontWeight.w600)),
+      const SizedBox(height: 10),
       if (_day == null)
         Text(
           'Dược sĩ chưa có khung giờ trống trong 7 ngày tới.',
-          style: serif(13, color: T.n700),
+          style: serif(15, color: T.n700),
         )
       else
         Wrap(
@@ -503,7 +508,7 @@ class _S55State extends State<S55BookingForm>
           children: [
             for (final s in daySlots)
               SizedBox(
-                width: 78,
+                width: 92,
                 child: Chip2(
                   bookingHour(s.start),
                   key: ValueKey('slot-${s.startsAt}'),
@@ -532,7 +537,7 @@ class _S55State extends State<S55BookingForm>
         ? 'Khung giờ đã chọn bắt đầu ngoài thời gian được hỗ trợ (đến ${bookingTime(coverage.endsAt!)}). Kiểm tra hoặc gia hạn gói trước khi đặt.'
         : '${coverage.source == 'FAMILY' ? 'Bạn được hỗ trợ tư vấn qua gia đình' : 'Gói của bạn hỗ trợ tư vấn'} đến ${bookingTime(coverage.endsAt!)}. Lịch hẹn được xác nhận theo quyền lợi và khung giờ còn trống.';
     return Panel(
-      bg: warning ? T.redTint : T.n200,
+      bg: warning ? T.redTint : T.shell,
       border: warning ? T.red : T.n400,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -546,7 +551,7 @@ class _S55State extends State<S55BookingForm>
           Text(
             text,
             style: serif(
-              12.5,
+              15,
               color: warning ? T.redDeep : T.n700,
               height: 1.45,
             ),
@@ -585,9 +590,9 @@ class _S55State extends State<S55BookingForm>
           width: 60 * MediaQuery.textScalerOf(context).scale(14) / 14,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: on ? T.green : Colors.transparent,
-            border: Border.all(color: on ? T.green : T.n400, width: 1),
-            borderRadius: BorderRadius.circular(2),
+            color: on ? T.green : T.shell,
+            border: Border.all(color: on ? T.green : T.n200, width: 1),
+            borderRadius: BorderRadius.circular(16),
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -595,18 +600,18 @@ class _S55State extends State<S55BookingForm>
               Text(
                 _dow[date.weekday - 1],
                 style: serif(
-                  11.5,
+                  13,
                   weight: FontWeight.w600,
-                  color: on ? T.greenTint2 : T.n600,
+                  color: on ? T.greenTint2 : T.n700,
                 ),
               ),
               const SizedBox(height: 4),
               Text(
                 DateFormat('dd/MM').format(date),
                 style: serif(
-                  14,
-                  weight: FontWeight.w600,
-                  color: on ? T.ground : T.ink,
+                  15,
+                  weight: FontWeight.w700,
+                  color: on ? T.shell : T.ink,
                 ),
               ),
             ],

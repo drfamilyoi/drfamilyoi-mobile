@@ -8,8 +8,9 @@ import '../widgets/page_refresh_gesture.dart';
 import '../features/ai/ai_chat_controller.dart' show aiChat;
 import '../screens/personal_profile/personal_profile_controller.dart'
     show personalProfileController;
-import 'package:google_fonts/google_fonts.dart';
 import 'design.dart';
+import '../prototype_v2/design.dart';
+import '../prototype_v2/today.dart' show showAssistant;
 import '../features/auth/auth_screens.dart';
 import '../mode_switch.dart';
 import '../screens/health_profile/health_profile_view.dart';
@@ -56,7 +57,7 @@ final Map<String, WidgetBuilder> kRoutes = {
   's25': (_) => const S25(),
   's26': (_) => const S26(),
   's27': (_) => const S27(),
-  's28': (_) => const TabShell(3),
+  's28': (_) => const TabShell(3), // Hôm nay + sheet Trợ lý
   's29': (_) => const S29(),
   's30': (_) => const S30(),
   's31': (_) => const TabShell(2),
@@ -130,15 +131,23 @@ class _TabShellState extends State<TabShell>
   int _generation = 0;
   bool _foreground = true, _revealed = true;
   ModalRoute<dynamic>? _route;
-  late final PageController _pages = PageController(
-    initialPage: widget.initial,
-  );
-  late int _active = widget.initial;
+  // Trang thứ i của PageView là tab [_order[i]] trong bộ 6 tab cũ (chỉ số route giữ nguyên).
+  // v2 bỏ tab Trợ lý (3) và đưa Gia đình (4) lên trước Dược sĩ (2).
+  static const _order = [0, 1, 4, 2, 5];
+  late final int _start = _order.indexOf(widget.initial).clamp(0, _order.length - 1);
+  late final PageController _pages = PageController(initialPage: _start);
+  late int _active = _start;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // v2: route s28 (TabShell(3)) là Hôm nay + sheet Trợ lý, để go/goRoot('s28') cũ vẫn tới được.
+    if (!_order.contains(widget.initial)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) showAssistant(context);
+      });
+    }
     _foreground =
         WidgetsBinding.instance.lifecycleState == null ||
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
@@ -208,70 +217,71 @@ class _TabShellState extends State<TabShell>
     super.dispose();
   }
 
+  void _go(int i) {
+    FocusScope.of(context).unfocus();
+    _pages.animateToPage(
+      i,
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: T.ground,
-      body: Column(
-        children: [
-          Expanded(
-            child: PageView(
-              controller: _pages,
-              onPageChanged: (i) {
-                FocusScope.of(context).unfocus();
-                setState(() => _active = i);
-              },
-              children: [
-                for (final (index, page)
-                    in (widget.pages ??
-                            <Widget>[
-                              const S14(),
-                              const S18(),
-                              S31ConsultationDirectory(
-                                visible:
-                                    _active == 2 && _revealed && _foreground,
-                              ),
-                              const S28(),
-                              const S11(),
-                              const PersonalProfileView(),
-                            ])
-                        .indexed)
-                  _KeptCustomerTab(
-                    key: ValueKey((_account, _generation, index)),
-                    child: CustomerTabActivity(
-                      active: index == _active && _revealed && _foreground,
-                      child: PageRefreshTarget(
-                        slot: _slots[index],
-                        child: TickerMode(
-                          enabled: index == _active && _revealed && _foreground,
-                          child: page,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+    final all = widget.pages ??
+        <Widget>[
+          const S14(),
+          const S18(),
+          S31ConsultationDirectory(
+            visible: _order[_active] == 2 && _revealed && _foreground,
+          ),
+          const S28(),
+          const S11(),
+          const PersonalProfileView(),
+        ];
+    final pages = PageView(
+      controller: _pages,
+      onPageChanged: (i) {
+        FocusScope.of(context).unfocus();
+        setState(() => _active = i);
+      },
+      children: [
+        for (final (index, page) in [for (final o in _order) all[o]].indexed)
+          _KeptCustomerTab(
+            key: ValueKey((_account, _generation, index)),
+            child: CustomerTabActivity(
+              active: index == _active && _revealed && _foreground,
+              child: PageRefreshTarget(
+                slot: _slots[index],
+                child: TickerMode(
+                  enabled: index == _active && _revealed && _foreground,
+                  child: page,
+                ),
+              ),
             ),
           ),
-          GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onVerticalDragStart: (details) =>
-                _slots[_active].current?.start(details),
-            onVerticalDragUpdate: (details) =>
-                _slots[_active].current?.update(details),
-            onVerticalDragEnd: (details) =>
-                _slots[_active].current?.end(details),
-            onVerticalDragCancel: () => _slots[_active].current?.cancel(),
-            child: BottomTabBar(
-              active: _active,
-              onTap: (i) {
-                FocusScope.of(context).unfocus();
-                _pages.animateToPage(
-                  i,
-                  duration: const Duration(milliseconds: 260),
-                  curve: Curves.easeOutCubic,
-                );
-              },
-            ),
+      ],
+    );
+    // Kéo trên thanh điều hướng cũng làm mới trang đang mở.
+    Widget pullable(Widget bar) => GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onVerticalDragStart: (details) => _slots[_active].current?.start(details),
+      onVerticalDragUpdate: (details) => _slots[_active].current?.update(details),
+      onVerticalDragEnd: (details) => _slots[_active].current?.end(details),
+      onVerticalDragCancel: () => _slots[_active].current?.cancel(),
+      child: bar,
+    );
+    // Thanh nổi chỉ có ở 5 màn gốc; màn con đẩy lên trên TabShell nên tự che nó đi.
+    return Scaffold(
+      backgroundColor: T.ground,
+      body: Stack(
+        children: [
+          Positioned.fill(child: pages),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: pullable(FloatingTabBar(active: _active, onTap: _go)),
           ),
         ],
       ),
@@ -386,16 +396,7 @@ class _DrFamilyOiAppState extends State<DrFamilyOiApp>
         _chatRoutes,
       ],
       scaffoldMessengerKey: scaffoldMessengerKey,
-      theme: ThemeData(
-        scaffoldBackgroundColor: T.ground,
-        textTheme: GoogleFonts.sourceSerif4TextTheme(),
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: T.green,
-          primary: T.green,
-          surface: T.ground,
-        ),
-        useMaterial3: true,
-      ),
+      theme: appTheme(),
       initialRoute: widget.introductionCompleted && !auth.isSignedIn ? 's02' : 's01',
       onGenerateRoute: (settings) {
         if (settings.name != null && settings.name!.startsWith('/join/')) {

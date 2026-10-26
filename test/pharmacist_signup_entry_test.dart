@@ -44,7 +44,7 @@ void main() {
     await tester.pumpWidget(_app());
     await _settle(tester);
 
-    await _tap(tester, find.text('Hoặc đăng ký làm dược sĩ?', findRichText: true));
+    await _tap(tester, find.text('Bạn là dược sĩ? Đăng ký làm dược sĩ', findRichText: true));
 
     expect(find.byType(PharmacistApp), findsOneWidget);
     expect(find.byType(P50SignupEmail), findsOneWidget);
@@ -54,7 +54,7 @@ void main() {
       (tester) async {
     await tester.pumpWidget(_app());
     await _settle(tester);
-    await _tap(tester, find.text('Hoặc đăng ký làm dược sĩ?', findRichText: true));
+    await _tap(tester, find.text('Bạn là dược sĩ? Đăng ký làm dược sĩ', findRichText: true));
 
     await _tap(tester, find.text('Đã có tài khoản? Đăng nhập'));
     // Route bị xoá chỉ rời cây sau khi S02 mới đẩy lên chạy xong transition.

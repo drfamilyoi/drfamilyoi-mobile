@@ -160,7 +160,7 @@ void main() {
       final short = tester.getRect(find.text('B'));
       expect(name.height, greaterThan(short.height * 1.5), reason: 'tên dài phải xuống dòng');
       expect(name.left, short.left);
-      final bullets = find.text('•');
+      final bullets = find.byKey(const ValueKey('alarm-dot'));
       expect(tester.getTopLeft(bullets.at(0)).dx, tester.getTopLeft(bullets.at(1)).dx);
       expect(tester.takeException(), isNull);
     });

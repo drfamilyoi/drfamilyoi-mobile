@@ -346,8 +346,8 @@ void main() {
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
       await t.pumpAndSettle();
-      expect(find.text('HÔM QUA'), findsNWidgets(2));
-      expect(find.text('HÔM NAY'), findsOneWidget);
+      expect(find.text('Hôm qua'), findsNWidgets(2));
+      expect(find.text('Hôm nay'), findsOneWidget);
       expect(
         t.getTopLeft(key('opening')).dy,
         lessThan(t.getTopLeft(find.text('Tin nhắn m0')).dy),

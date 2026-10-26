@@ -176,21 +176,21 @@ class _S35State extends State<S35>
     super.dispose();
   }
 
-  Widget _row(String k, String v, {Color color = T.ink}) => Container(
+  Widget _row(String k, String v, {Color color = T.ink, bool last = false}) => Container(
     padding: const EdgeInsets.symmetric(vertical: 12),
-    decoration: const BoxDecoration(
-      border: Border(bottom: BorderSide(color: T.n300, width: 1)),
+    decoration: BoxDecoration(
+      border: last ? null : const Border(bottom: BorderSide(color: T.n200, width: 1)),
     ),
     child: Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(k, style: serif(13, color: T.n700)),
+        Text(k, style: serif(15, color: T.n700)),
         const SizedBox(width: 12),
         Flexible(
           child: Text(
             v,
             textAlign: TextAlign.right,
-            style: serif(14, weight: FontWeight.w600, color: color),
+            style: serif(16, weight: FontWeight.w600, color: color),
           ),
         ),
       ],
@@ -204,6 +204,11 @@ class _S35State extends State<S35>
     final failed = s == null && _error != null;
     final rated = s?.rating;
     final completed = s?.status == 'COMPLETED';
+    Widget star(int i, {required bool on, double size = 40}) => Icon(
+          on ? PhosphorIconsFill.star : PhosphorIconsRegular.star,
+          size: size,
+          color: on ? T.green : T.n400,
+        );
     return PopScope(
       canPop: Navigator.of(context).canPop(),
       onPopInvokedWithResult: (didPop, result) {
@@ -211,8 +216,8 @@ class _S35State extends State<S35>
       },
       child: Screen(
         masthead: Masthead(
-          kicker: 'ĐÁNH GIÁ',
-          title: 'Kết thúc phiên tư vấn',
+          kicker: '',
+          title: 'Phiếu tư vấn',
           back: true,
           onBack: _return,
         ),
@@ -222,91 +227,120 @@ class _S35State extends State<S35>
                 child: Center(child: CircularProgressIndicator()),
               )
             : failed
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(_error!, style: serif(13.5, color: T.red)),
-                  const SizedBox(height: 12),
-                  if (_id != null)
-                    TextButton(
-                      onPressed: () {
-                        setState(() => _error = null);
-                        _load();
-                      },
-                      child: Text(
-                        'Thử lại',
-                        style: serif(13.5, color: T.green),
-                      ),
-                    ),
-                  TextButton(onPressed: _return, child: const Text('Quay lại')),
-                ],
+            ? Panel(
+                bg: T.redTint,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_error!, style: serif(16, color: T.red)),
+                    const SizedBox(height: 8),
+                    Row(children: [
+                      if (_id != null)
+                        TextButton(
+                          onPressed: () {
+                            setState(() => _error = null);
+                            _load();
+                          },
+                          child: const Text('Thử lại'),
+                        ),
+                      TextButton(onPressed: _return, child: const Text('Quay lại')),
+                    ]),
+                  ],
+                ),
               )
             : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (_error != null)
-                    Text(_error!, style: serif(13.5, color: T.red)),
-                  _row('Dược sĩ', s?.pharmacistName ?? '—'),
-                  _row('Chủ đề', s?.topic ?? '—'),
-                  _row('Thời lượng', s == null ? '—' : _duration(s)),
-                  if (rated != null) ...[
-                    const SectionLabel('BẠN ĐÃ ĐÁNH GIÁ'),
-                    Text(
-                      '★' * rated + '☆' * (5 - rated),
-                      style: serif(22, color: T.green),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(_error!, style: serif(15, color: T.red)),
                     ),
-                  ] else if (!completed) ...[
-                    const SizedBox(height: 16),
-                    Text(
-                      'Chỉ đánh giá được sau khi phiên tư vấn kết thúc.',
-                      style: serif(13.5, color: T.n700),
-                    ),
-                  ] else ...[
-                    const SectionLabel('BẠN ĐÁNH GIÁ PHIÊN NÀY'),
-                    Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        for (var i = 1; i <= 5; i++)
-                          GestureDetector(
-                            onTap: () => setState(() => _stars = i),
-                            child: Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: PhosphorIcon(
-                                i <= _stars
-                                    ? PhosphorIconsFill.star
-                                    : PhosphorIconsDuotone.star,
-                                size: 33,
-                                color: i <= _stars ? T.green : T.n400,
+                  ShellCard(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      Row(children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: const BoxDecoration(color: T.greenTint, shape: BoxShape.circle),
+                          child: Icon(completed ? PhosphorIconsRegular.checkCircle : PhosphorIconsRegular.clock,
+                              size: 24, color: T.green),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(completed ? 'Đã hoàn thành buổi tư vấn' : 'Phiên tư vấn chưa kết thúc',
+                              style: serif(18, weight: FontWeight.w600)),
+                        ),
+                      ]),
+                      const SizedBox(height: 8),
+                      _row('Dược sĩ', s?.pharmacistName ?? '—'),
+                      _row('Chủ đề', s?.topic ?? '—'),
+                      _row('Thời lượng', s == null ? '—' : _duration(s), last: true),
+                    ]),
+                  ),
+                  const SizedBox(height: 16),
+                  if (rated != null)
+                    ShellCard(
+                      child: Column(children: [
+                        Text('Bạn đã đánh giá phiên này', style: serif(17, weight: FontWeight.w600)),
+                        const SizedBox(height: 10),
+                        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          for (var i = 1; i <= 5; i++) star(i, on: i <= rated, size: 32),
+                        ]),
+                      ]),
+                    )
+                  else if (!completed)
+                    Panel(
+                      bg: T.shell,
+                      child: Text('Chỉ đánh giá được sau khi phiên tư vấn kết thúc.',
+                          style: serif(16, color: T.n700)),
+                    )
+                  else
+                    ShellCard(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        Text('Đánh giá buổi tư vấn với ${s?.pharmacistName ?? 'dược sĩ'}',
+                            textAlign: TextAlign.center, style: serif(18, weight: FontWeight.w600)),
+                        const SizedBox(height: 4),
+                        Text('Ý kiến của bạn giúp dược sĩ hỗ trợ tốt hơn.',
+                            textAlign: TextAlign.center, style: serif(14, color: T.n700)),
+                        const SizedBox(height: 12),
+                        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          for (var i = 1; i <= 5; i++)
+                            Semantics(
+                              button: true,
+                              label: '$i sao',
+                              child: GestureDetector(
+                                onTap: () => setState(() => _stars = i),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                                  child: star(i, on: i <= _stars),
+                                ),
                               ),
                             ),
+                        ]),
+                        const SizedBox(height: 6),
+                        Text(_stars == 0 ? 'Chạm để chấm' : '$_stars/5',
+                            textAlign: TextAlign.center, style: serif(14, color: T.n700)),
+                        const SizedBox(height: 16),
+                        TextField(
+                          controller: _comment,
+                          minLines: 2,
+                          maxLines: 5,
+                          maxLength: 1000,
+                          style: serif(16),
+                          decoration: InputDecoration(
+                            hintText: 'Thêm nhận xét (không bắt buộc)…',
+                            hintStyle: serif(16, color: T.n500),
                           ),
-                        const SizedBox(width: 8),
-                        Text(
-                          _stars == 0 ? 'Chạm để chấm' : '$_stars/5',
-                          style: serif(13, color: T.n700),
                         ),
-                      ],
+                        const SizedBox(height: 8),
+                        PrimaryButton(
+                          _sending ? 'Đang gửi…' : 'Gửi đánh giá',
+                          color: _stars == 0 ? T.n400 : T.green,
+                          onTap: _stars == 0 || _sending ? null : _submit,
+                        ),
+                      ]),
                     ),
-                    const SizedBox(height: 16),
-                    TextField(
-                      controller: _comment,
-                      minLines: 2,
-                      maxLines: 5,
-                      maxLength: 1000,
-                      style: serif(14),
-                      decoration: InputDecoration(
-                        hintText: 'Thêm nhận xét (không bắt buộc)…',
-                        hintStyle: serif(13.5, color: T.n500),
-                        border: const OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    PrimaryButton(
-                      _sending ? 'Đang gửi…' : 'Gửi đánh giá',
-                      color: _stars == 0 ? T.n400 : T.green,
-                      onTap: _stars == 0 || _sending ? null : _submit,
-                    ),
-                  ],
                   const SizedBox(height: 8),
                   Row(
                     children: [

@@ -95,8 +95,8 @@ void main() {
     await tester.pump();
 
     expect(find.text('Nguyễn Thị Lan'), findsOneWidget);
-    expect(find.text('+84912345678'), findsOneWidget);
-    expect(find.text('Quận 3, TP.HCM'), findsOneWidget);
+    // v2: trang Tôi chỉ hiện tên; số điện thoại và địa chỉ nằm ở S08 (test dưới).
+    expect(find.text('Hồ sơ cá nhân của bạn'), findsOneWidget);
     expect(find.textContaining('UC-'), findsNothing);
   });
 

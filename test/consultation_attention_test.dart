@@ -12,13 +12,18 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_attention.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/auth/push_notification_service.dart';
-import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' as customer;
+import 'package:drfamilyoi_mobile_pharmacist/prototype_v2/design.dart' as v2;
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/design.dart'
     as pharmacist;
 
 class _TestFontManifest implements AssetManifest {
   @override
-  List<String> listAssets() => ['assets/SourceSerif4-SemiBold.ttf'];
+  List<String> listAssets() => [
+    'assets/SourceSerif4-SemiBold.ttf',
+    'assets/BeVietnamPro-Regular.ttf',
+    'assets/BeVietnamPro-SemiBold.ttf',
+    'assets/BeVietnamPro-Bold.ttf',
+  ];
   @override
   List<AssetMetadata>? getAssetVariants(String key) => null;
 }
@@ -96,6 +101,7 @@ void main() {
       for (final (family, file) in [
         ('PhosphorDuotone', 'Phosphor-Duotone.ttf'),
         ('PhosphorRegular', 'Phosphor.ttf'),
+        ('PhosphorFill', 'Phosphor-Fill.ttf'),
       ]) {
         final bytes = File.fromUri(
           root.resolve('lib/fonts/$file'),
@@ -122,8 +128,8 @@ void main() {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      customer.BottomTabBar(
-                        active: 2,
+                      v2.FloatingTabBar(
+                        active: 3,
                         onTap: (_) {},
                         attention: controller,
                       ),
@@ -188,7 +194,7 @@ void main() {
           home: Scaffold(
             body: Column(
               children: [
-                customer.BottomTabBar(
+                v2.FloatingTabBar(
                   active: 0,
                   onTap: (_) => tabs++,
                   attention: controller,
@@ -205,7 +211,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
       expect(find.text('!'), findsNWidgets(2));
-      await tester.tap(find.text('DƯỢC SĨ'));
+      await tester.tap(find.bySemanticsLabel('Dược sĩ'));
       await tester.pump();
       expect(tabs, 1);
       expect(find.text('!'), findsNWidgets(2));
@@ -234,8 +240,8 @@ void main() {
         MaterialApp(
           home: Column(
             children: [
-              customer.BottomTabBar(
-                active: 2,
+              v2.FloatingTabBar(
+                active: 3,
                 onTap: (_) {},
                 attention: controller,
               ),

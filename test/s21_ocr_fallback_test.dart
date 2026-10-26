@@ -42,10 +42,10 @@ void main() {
 
     expect(find.text('Không nhận dạng được đơn thuốc. Vui lòng thử lại.'), findsOneWidget);
     expect(find.textContaining('(OCR_003)'), findsOneWidget);
-    expect(find.text('MẸO CHỤP ẢNH'), findsOneWidget);
+    expect(find.text('Mẹo chụp ảnh'), findsOneWidget);
     expect(find.text('Chụp lại'), findsOneWidget);
     expect(find.text('Chọn ảnh khác'), findsOneWidget);
-    expect(find.text('Ảnh chỉ dùng để đọc đơn thuốc và không được lưu lại.'), findsOneWidget);
+    expect(find.textContaining('Ảnh chỉ dùng để đọc đơn thuốc và không được lưu lại.'), findsOneWidget);
 
     await tester.tap(find.text('Nhập tay'));
     await tester.pumpAndSettle();

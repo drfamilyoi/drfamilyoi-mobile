@@ -74,7 +74,7 @@ void main() {
     },
   );
 
-  for (final exit in ['Bỏ qua', 'Bắt đầu', 'Đã có tài khoản? Đăng nhập']) {
+  for (final exit in ['Bỏ qua', 'Bắt đầu', 'Đã có tài khoản? Đăng nhập ngay']) {
     testWidgets(
       '$exit persists completion and removes slides from Back history',
       (t) async {
@@ -83,7 +83,7 @@ void main() {
         expect(find.byType(S48), findsOneWidget);
         if (exit == 'Bắt đầu') {
           for (var i = 0; i < 2; i++) {
-            await t.tap(find.text('Tiếp'));
+            await t.tap(find.text('Tiếp tục'));
             await t.pumpAndSettle();
           }
         }
@@ -117,7 +117,7 @@ void main() {
       });
       final navigator = GlobalKey<NavigatorState>();
       await t.pumpWidget(app(navigator));
-      await t.tap(find.text('Dr\nFamilyOi'));
+      await t.tap(find.text('DrFamilyOi'));
       await t.pumpAndSettle();
       expect(find.text('Login screen'), findsOneWidget);
       await t.pump(const Duration(seconds: 2));

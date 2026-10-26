@@ -15,6 +15,8 @@ import '../../features/rx/medication_tasks.dart';
 import '../../screens/drug_dictionary/drug_dictionary_repository.dart';
 import '../design.dart';
 import '../customer_tab_activity.dart';
+import '../../prototype_v2/design.dart' show Slot;
+import '../../prototype_v2/today.dart' show showAssistant;
 
 // 18 · Đơn thuốc của tôi (Prescriptions). Tab: Thuốc.
 class S18 extends StatefulWidget {
@@ -45,114 +47,273 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
   Future<void> _load() async {
     try {
       final data = await (widget.load ?? MedicationTasks.fetchMedications)();
-      if (mounted) setState(() { _meds = data; _loading = false; });
+      if (mounted) setState(() { _meds = data; _loading = false; _failed = false; });
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      // Lỗi tải phải hiện ra (DFOI-320); đã có danh sách cũ thì giữ nó.
+      if (mounted) setState(() { _loading = false; _failed = _meds.isEmpty; });
     }
   }
 
-  Widget _tile(BuildContext c, dynamic icon, String label, String sub, {required bool filled, required VoidCallback onTap}) =>
-      Expanded(
-        child: GestureDetector(
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: filled ? T.green : null,
-              border: Border.all(color: filled ? T.green : T.ink, width: 1),
-              borderRadius: BorderRadius.circular(2),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                PhosphorIcon(icon, size: 30, color: filled ? T.ground : T.green),
-                const SizedBox(height: 30),
-                Text(label, style: serif(15.5, weight: FontWeight.w600, color: filled ? T.ground : T.ink)),
-                const SizedBox(height: 4),
-                Text(sub, style: serif(10.5, weight: FontWeight.w600, spacing: 1, color: filled ? T.greenMid3 : T.n600)),
-              ],
-            ),
+  bool _failed = false;
+  int _filter = 0; // 0 đang dùng · 1 sắp hết · 2 đã ngừng
+
+  static bool _ended(Map<String, dynamic> m) {
+    final start = m['start_date'] as DateTime?;
+    final days = m['duration_days'] as int?;
+    if (m['long_term'] == true || start == null || days == null) return false;
+    final today = DateTime.now();
+    return !start.add(Duration(days: days)).isAfter(DateTime(today.year, today.month, today.day));
+  }
+
+  static bool _low(Map<String, dynamic> m) => !MedicationTasks.isRestocked((m['stock_quantity'] as num?) ?? 0);
+
+  List<Map<String, dynamic>> get _shown => switch (_filter) {
+        1 => [for (final m in _meds) if (!_ended(m) && _low(m)) m],
+        2 => [for (final m in _meds) if (_ended(m)) m],
+        _ => [for (final m in _meds) if (!_ended(m)) m],
+      };
+
+  Future<void> _scan() => showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: T.shell,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+        builder: (sheet) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(T.pageH, 20, T.pageH, 12),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Quét đơn thuốc', style: serif(20, weight: FontWeight.w600)),
+              const SizedBox(height: 12),
+              HairlineRow(
+                leading: const Icon(PhosphorIconsRegular.camera, size: 24, color: T.green),
+                title: 'Chụp ảnh đơn thuốc',
+                chevron: true,
+                onTap: () {
+                  Navigator.of(sheet).pop();
+                  pickPrescription(context, ImageSource.camera);
+                },
+              ),
+              HairlineRow(
+                leading: const Icon(PhosphorIconsRegular.image, size: 24, color: T.green),
+                title: 'Chọn ảnh có sẵn trong máy',
+                chevron: true,
+                onTap: () {
+                  Navigator.of(sheet).pop();
+                  pickPrescription(context, ImageSource.gallery);
+                },
+              ),
+            ]),
           ),
         ),
       );
 
-  Widget _rx(BuildContext c, Map<String, dynamic> med, VoidCallback onTap) => GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(children: [
-                Expanded(child: Text(med['name'] ?? '', style: serif(16, weight: FontWeight.w600))),
-                GestureDetector(
-                  onTap: () => _openS19(med),
-                  child: PhosphorIcon(PhosphorIconsDuotone.pencilSimple, size: 18, color: T.n600),
+  /// "Sáng · 07:00" khi một cữ, "Trưa 11:30 · Tối 20:00" khi nhiều cữ.
+  static String _times(List<String> times) {
+    final hm = [for (final t in times) t.length >= 5 ? t.substring(0, 5) : t]..sort();
+    if (hm.length == 1) return '${Slot.of(hm.first).label} · ${hm.first}';
+    return hm.map((t) => '${Slot.of(t).label} $t').join(' · ');
+  }
+
+  static String _fmt(num n) => n == n.roundToDouble() ? n.toInt().toString() : n.toString().replaceAll('.', ',');
+
+  Widget _rx(Map<String, dynamic> med) {
+    final times = (med['alarm_times'] as List?)?.cast<String>() ?? const <String>[];
+    final stock = (med['stock_quantity'] as num?) ?? 0;
+    final perDay = ((med['amount'] as num?) ?? 1) * ((med['doses_per_day'] as num?) ?? 1);
+    final daysLeft = perDay <= 0 ? 0 : (stock / perDay).floor();
+    final meal = (med['meal_timing'] as String?)?.toLowerCase();
+    final meta = [med['dosage_per_time'], meal].where((e) => e != null && '$e'.isNotEmpty).join(' · ');
+    return InkWell(
+      onTap: () => _openS19(med),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+        child: Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(med['name'] ?? '', style: serif(17, weight: FontWeight.w600, height: 24 / 17)),
+              if (meta.isNotEmpty) Text(meta, style: serif(14, color: T.n700, height: 20 / 14)),
+              if (times.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Row(children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(color: Slot.of(times.first).color, shape: BoxShape.circle),
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(child: Text(_times(times), style: serif(14, color: T.n700, height: 20 / 14))),
+                ]),
+              ],
+              if (_low(med)) ...[
+                const SizedBox(height: 8),
+                Text(stock <= 0 ? 'Đã hết thuốc' : 'Còn ${_fmt(stock)} ${med['unit'] ?? 'viên'} · đủ $daysLeft ngày',
+                    style: serif(14, weight: FontWeight.w600, color: stock <= 0 ? T.red : T.ink)),
+                const SizedBox(height: 6),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(2),
+                  child: LinearProgressIndicator(
+                    value: (daysLeft / 7).clamp(0, 1).toDouble(), // đầy = còn đủ một tuần
+                    minHeight: 4,
+                    color: stock <= 0 ? T.red : T.green,
+                    backgroundColor: T.n200,
+                  ),
                 ),
-              ]),
-              const SizedBox(height: 4),
-              Text('${med['form'] ?? ''} · ${med['dosage_per_time'] ?? ''} · ${med['doses_per_day'] ?? 0}x/ngày', style: serif(12, color: T.n600)),
-            ],
+              ],
+            ]),
           ),
-        ),
+          const SizedBox(width: 8),
+          const Icon(PhosphorIconsRegular.caretRight, size: 20, color: T.n700),
+        ]),
+      ),
+    );
+  }
+
+  Widget _message(String text, {Widget? action}) => Panel(
+        bg: T.shell,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(text, style: serif(16, color: T.n700, height: 1.5)),
+          if (action != null) ...[const SizedBox(height: 12), action],
+        ]),
       );
+
+  void _testAlarm() {
+    final firstMed = _meds.isNotEmpty ? _meds.first : null;
+    go(context, 's25', {
+      'drug_name': firstMed?['name'] ?? 'Paracetamol 500mg',
+      'dose_info': '${firstMed?['dosage_per_time'] ?? '1 viên'} · ${firstMed?['meal_timing'] ?? 'Sau ăn'}',
+      'plan_id': firstMed?['id'] ?? '',
+      'stock_quantity': firstMed?['stock_quantity'] ?? 10,
+      'test': true,
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
+    final shown = _shown;
+    final heading = switch (_filter) {
+      1 => '${shown.length} thuốc sắp hết',
+      2 => '${shown.length} thuốc đã ngừng',
+      _ => '${shown.length} thuốc đang dùng',
+    };
+    Widget tool(IconData icon, String title, VoidCallback onTap, {bool last = false}) => HairlineRow(
+          leading: Icon(icon, size: 22, color: T.green),
+          title: title,
+          chevron: true,
+          divider: !last,
+          onTap: onTap,
+        );
     return Screen(
       tab: 's18',
       onRefresh: refreshPage,
-      masthead: Masthead(kicker: 'THUỐC · UC-32', title: 'Đơn thuốc của tôi', trailing: '${_meds.length} đơn'),
+      masthead: Masthead(
+        kicker: '',
+        title: 'Thuốc',
+        actions: [RoundIconButton(PhosphorIconsRegular.plus, tooltip: 'Thêm thuốc', onTap: () => _openS19())],
+      ),
       body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // 🐴 ponytail: native camera, no fake S20 screen
-                _tile(context, PhosphorIconsDuotone.scan, 'Chụp đơn thuốc', 'OCR · UC-37', filled: true,
-                    onTap: () => pickPrescription(context, ImageSource.camera)),
-                const SizedBox(width: 12),
-                _tile(context, PhosphorIconsDuotone.plusCircle, 'Thêm thủ công', 'NHẬP TAY', filled: false, onTap: () => _openS19()),
-              ],
+          Row(children: [
+            for (final (i, label) in const ['Đang dùng', 'Sắp hết', 'Đã ngừng'].indexed) ...[
+              if (i > 0) const SizedBox(width: 8),
+              Expanded(child: _FilterPill(label, selected: _filter == i, onTap: () => setState(() => _filter = i))),
+            ],
+          ]),
+          const SizedBox(height: 16),
+          ShellCard(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: HairlineRow(
+              leading: const Icon(PhosphorIconsRegular.scan, size: 24, color: T.green),
+              title: 'Quét đơn thuốc',
+              subtitle: 'Thêm từ ảnh đơn thuốc của bạn',
+              chevron: true,
+              divider: false,
+              onTap: _scan,
             ),
           ),
-          const SizedBox(height: 10),
-          GestureDetector(
-            onTap: () => pickPrescription(context, ImageSource.gallery),
-            child: Text('Chọn ảnh đơn thuốc có sẵn trong máy',
-                style: serif(13, color: T.ink, decoration: TextDecoration.underline)),
-          ),
-          const SectionLabel('ĐANG DÙNG'),
+          SectionLabel(heading),
           if (_loading)
-            const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator()))
-          else if (_meds.isEmpty)
-            Padding(padding: const EdgeInsets.symmetric(vertical: 20), child: Text('Chưa có đơn thuốc nào.', style: serif(14, color: T.n600)))
+            const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator(color: T.green)))
+          else if (_failed)
+            _message('Chưa tải được danh sách thuốc. Kiểm tra mạng rồi thử lại.',
+                action: SecondaryButton('Thử lại', onTap: () {
+                  setState(() { _loading = true; _failed = false; });
+                  _load();
+                }))
+          else if (shown.isEmpty)
+            _message(
+              switch (_filter) {
+                1 => 'Không có thuốc nào sắp hết.',
+                2 => 'Chưa có thuốc nào đã ngừng.',
+                _ => 'Chưa có thuốc nào. Thêm thuốc hoặc quét đơn để bắt đầu.',
+              },
+              action: _filter == 0
+                  ? PrimaryButton('Thêm thuốc', icon: PhosphorIconsRegular.plus, onTap: () => _openS19())
+                  : null,
+            )
           else
-            for (final med in _meds) _rx(context, med, () => _openS19(med)),
-          const SectionLabel('CÔNG CỤ'),
-          // ponytail: mở trực tiếp S25 để phát chuông và hiển thị màn hình báo thức
-          HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.bellRinging, size: 22, color: T.green), title: 'Thử chuông báo thức', subtitle: 'Phát thử chuông báo thức offline · UC-38', chevron: true, onTap: () {
-            final firstMed = _meds.isNotEmpty ? _meds.first : null;
-            go(context, 's25', {
-              'drug_name': firstMed?['name'] ?? 'Paracetamol 500mg',
-              'dose_info': '${firstMed?['dosage_per_time'] ?? '1 viên'} · ${firstMed?['meal_timing'] ?? 'Sau ăn'}',
-              'plan_id': firstMed?['id'] ?? '',
-              'stock_quantity': firstMed?['stock_quantity'] ?? 10,
-              'test': true,
-            });
-          }),
-          HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.listChecks, size: 22, color: T.green), title: 'Tương tác đa thuốc', chevron: true, onTap: () => go(context, 's24')),
-          HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.sparkle, size: 22, color: T.green), title: 'AI giải thích đơn', subtitle: 'Từng thuốc đang dùng · UC-43', chevron: true, onTap: () => go(context, 's27')),
-          HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.clockCounterClockwise, size: 22, color: T.green), title: 'Nhật ký uống thuốc', subtitle: 'Liều đã uống / bỏ lỡ · UC-36', chevron: true, onTap: () => go(context, 's49')),
-          HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.bellRinging, size: 22, color: T.green), title: 'Nhắc mua thêm thuốc', chevron: true, onTap: () => go(context, 's26')),
-          HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.magnifyingGlass, size: 22, color: T.green), title: 'Tra cứu dược thư', chevron: true, onTap: () => go(context, 's36')),
+            ShellCard(
+              padding: EdgeInsets.zero,
+              child: Column(children: [
+                for (final (i, med) in shown.indexed) ...[
+                  if (i > 0) const Divider(height: 1, thickness: 1, indent: 16, endIndent: 16, color: T.n200),
+                  _rx(med),
+                ],
+              ]),
+            ),
+          if (_meds.isNotEmpty) ...[
+            SectionLabel('Về ${_meds.first['name']}'),
+            Panel(
+              child: HairlineRow(
+                leading: const Icon(PhosphorIconsRegular.chatCircleText, size: 24, color: T.green),
+                title: 'Hỏi trợ lý',
+                subtitle: 'Thuốc này dùng thế nào?',
+                chevron: true,
+                divider: false,
+                onTap: () => showAssistant(context),
+              ),
+            ),
+          ],
+          // Công cụ cũ của S18 không có trong mẫu; giữ để không mất lối vào S24/S27/S49/S36/S25.
+          const SectionLabel('Công cụ'),
+          ShellCard(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Column(children: [
+              tool(PhosphorIconsRegular.listChecks, 'Kiểm tra tương tác', () => go(context, 's24')),
+              tool(PhosphorIconsRegular.sparkle, 'AI giải thích đơn', () => go(context, 's27')),
+              tool(PhosphorIconsRegular.clockCounterClockwise, 'Nhật ký uống thuốc', () => go(context, 's49')),
+              tool(PhosphorIconsRegular.magnifyingGlass, 'Tra cứu dược thư', () => go(context, 's36')),
+              tool(PhosphorIconsRegular.bellRinging, 'Thử chuông báo thức', _testAlarm, last: true),
+            ]),
+          ),
         ],
       ),
     );
   }
+}
+
+class _FilterPill extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  const _FilterPill(this.label, {required this.selected, required this.onTap});
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        selected: selected,
+        child: Material(
+          color: selected ? T.greenTint : T.shell,
+          shape: StadiumBorder(side: BorderSide(color: selected ? T.green : Colors.transparent)),
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: onTap,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 44),
+              alignment: Alignment.center,
+              child: Text(label, style: serif(15, weight: FontWeight.w600)),
+            ),
+          ),
+        ),
+      );
 }
 
 // 19 · Thêm thuốc thủ công.
@@ -223,12 +384,15 @@ class _S19Field extends StatefulWidget {
   /// Ô gõ bên trong không tự vẽ gạch chân hay đệm: khung lo phần đó.
   static InputDecoration input({String? hint, String? suffix}) => InputDecoration(
         isDense: true,
+        filled: false,
         border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
         contentPadding: EdgeInsets.zero,
         hintText: hint,
-        hintStyle: serif(14.5, color: T.n500),
+        hintStyle: serif(16, color: T.n500),
         suffixText: suffix,
-        suffixStyle: serif(14.5, color: T.n600),
+        suffixStyle: serif(16, color: T.n700),
       );
 
   @override
@@ -240,16 +404,20 @@ class _S19FieldState extends State<_S19Field> {
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(widget.label, style: serif(11, weight: FontWeight.w600, color: T.n600)),
+        Text(widget.label, style: serif(16, weight: FontWeight.w600)),
+        const SizedBox(height: 8),
         Focus(
           canRequestFocus: false,
           skipTraversal: true,
           onFocusChange: (f) => setState(() => _focused = f),
           child: Container(
-            height: 48,
+            height: 56,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             alignment: Alignment.centerLeft,
             decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: _focused ? T.ink : T.n400, width: _focused ? 1.5 : 1)),
+              color: T.shell,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: _focused ? T.ink : T.line, width: _focused ? 1.5 : 1),
             ),
             child: widget.child,
           ),
@@ -344,14 +512,6 @@ class _S19State extends State<S19> {
   }
   static const int _minDosesPerDay = 1;
   static const int _maxDosesPerDay = 6;
-
-  void _syncDefaultTimes(int count) {
-    final clamped = count.clamp(_minDosesPerDay, _maxDosesPerDay);
-    setState(() {
-      doses = clamped;
-      _alarmTimes = S19Times.resize(_alarmTimes, clamped);
-    });
-  }
 
   void _onNameChanged() {
     final text = _nameCtrl.text.trim();
@@ -627,217 +787,298 @@ class _S19State extends State<S19> {
     }
   }
 
+  /// Giờ mặc định khi chọn một buổi ở S19 (mẫu v2).
+  static const _slotDefaults = {Slot.sang: '07:00', Slot.trua: '11:30', Slot.chieu: '17:00', Slot.toi: '20:00'};
+
+  void _toggleSlot(Slot slot) {
+    final inSlot = [for (final t in _alarmTimes) if (Slot.of(t) == slot) t];
+    if (inSlot.isNotEmpty) {
+      if (inSlot.length == _alarmTimes.length) {
+        toast('Cần ít nhất một giờ uống');
+        return;
+      }
+      setState(() {
+        _alarmTimes.removeWhere(inSlot.contains);
+        doses = _alarmTimes.length;
+      });
+      return;
+    }
+    if (_alarmTimes.length >= _maxDosesPerDay) {
+      toast('Tối đa $_maxDosesPerDay lần uống mỗi ngày');
+      return;
+    }
+    setState(() {
+      _alarmTimes = [..._alarmTimes, _slotDefaults[slot]!]..sort();
+      doses = _alarmTimes.length;
+    });
+  }
+
+  Future<void> _addTime() async {
+    if (_alarmTimes.length >= _maxDosesPerDay) {
+      toast('Tối đa $_maxDosesPerDay lần uống mỗi ngày');
+      return;
+    }
+    final t = await showTimePicker(context: context, initialTime: const TimeOfDay(hour: 9, minute: 0));
+    if (t == null) return;
+    final timeStr = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    if (_alarmTimes.contains(timeStr)) {
+      toast('Đã có lần uống lúc $timeStr');
+      return;
+    }
+    setState(() {
+      _alarmTimes = [..._alarmTimes, timeStr]..sort();
+      doses = _alarmTimes.length;
+    });
+  }
+
+  Future<void> _stop() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Ngừng thuốc này?'),
+        content: const Text(
+            'Báo thức của thuốc này sẽ tắt và thuốc rời khỏi danh sách đang dùng. Nhật ký các liều đã uống vẫn được giữ.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Huỷ')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true), child: const Text('Ngừng', style: TextStyle(color: T.red))),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    try {
+      final arg = ModalRoute.of(context)?.settings.arguments;
+      final id = arg is Map ? arg['id']?.toString() : null;
+      if (id != null) {
+        await MedicationTasks.deleteMedication(id);
+        if (mounted) {
+          toast('Đã ngừng thuốc');
+          _leave();
+        }
+      }
+    } catch (_) {
+      toast('Chưa ngừng được — kiểm tra kết nối mạng rồi thử lại.', error: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final route = ModalRoute.of(context)?.settings.arguments;
     final edit = route is Map<String, dynamic> && route['id'] != null;
+    int h(String t) => int.tryParse(t.split(':').first) ?? 0;
+    final bedtimeClash = _selectedMeal == 'Trước khi ngủ'
+        ? _alarmTimes.where((t) => h(t) >= 5 && h(t) < 18).firstOrNull
+        : null;
+    Widget dropdown<V>(V value, List<V> items, ValueChanged<V> onChanged) => DropdownButton<V>(
+          value: value,
+          isExpanded: true,
+          isDense: true,
+          underline: const SizedBox.shrink(),
+          icon: const Icon(PhosphorIconsRegular.caretDown, size: 18, color: T.n700),
+          items: [for (final v in items) DropdownMenuItem(value: v, child: Text('$v', style: serif(16)))],
+          onChanged: (v) => onChanged(v as V),
+        );
+    Widget note(String text, {Color color = T.n700}) => Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(text, style: serif(14, color: color, height: 1.45)),
+        );
 
     return Screen(
       masthead: Masthead(
-          kicker: edit ? 'SỬA LỊCH · UC-34' : 'NHẬP TAY · UC-33',
-          title: edit ? 'Sửa lịch nhắc' : 'Thêm thuốc',
-          back: true,
-          onBack: _leave),
+        kicker: '',
+        title: edit ? 'Sửa thuốc' : 'Thêm thuốc',
+        actions: [RoundIconButton(PhosphorIconsRegular.x, tooltip: 'Đóng', onTap: _leave)],
+      ),
       body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          UnderlineField('Tên thuốc', '',
-              focused: true, controller: _nameCtrl,
+          UnderlineField('Tên thuốc', 'Nhập hoặc tìm trong dược thư',
+              focused: true,
+              controller: _nameCtrl,
               suffix: _searching
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                  : PhosphorIcon(
-                      _drugId != null ? PhosphorIconsDuotone.checkCircle : PhosphorIconsDuotone.magnifyingGlass,
-                      size: 18,
-                      color: _drugId != null ? T.green : T.n500)),
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : Icon(_drugId != null ? PhosphorIconsFill.checkCircle : PhosphorIconsRegular.magnifyingGlass,
+                      size: 20, color: _drugId != null ? T.green : T.n500)),
           if (_drugId != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
+            note(
                 _picked == null
                     ? 'Đã liên kết dược thư'
                     : ['Trong dược thư', _picked!.ingredient, _picked!.strength].whereType<String>().join(' · '),
-                style: serif(12, color: T.green, height: 1.35),
-              ),
-            )
+                color: T.green)
           else if (_suggestions.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            for (final e in _suggestions) _drugLine(e),
-          ] else if (_searchedEmpty || _searchFailed)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                  _searchFailed
-                      ? 'Chưa tra được dược thư (kiểm tra mạng) — vẫn lưu được với tên bạn nhập.'
-                      : 'Không thấy trong dược thư — vẫn lưu được với tên bạn nhập.',
-                  style: serif(12, color: T.n600, height: 1.35)),
+            const SizedBox(height: 8),
+            ShellCard(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Column(children: [for (final e in _suggestions) _drugLine(e)]),
             ),
+          ] else if (_searchedEmpty || _searchFailed)
+            note(_searchFailed
+                ? 'Chưa tra được dược thư (kiểm tra mạng) — vẫn lưu được với tên bạn nhập.'
+                : 'Không thấy trong dược thư — vẫn lưu được với tên bạn nhập.'),
           const SizedBox(height: 16),
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
               child: _S19Field(
-                'DẠNG THUỐC',
-                child: DropdownButton<String>(
-                  value: _formOptions.contains(_selectedForm) ? _selectedForm : _formOptions.first,
-                  isExpanded: true,
-                  isDense: true,
-                  underline: const SizedBox.shrink(),
-                  items: _formOptions.map((f) => DropdownMenuItem(value: f, child: Text(f, style: serif(14.5)))).toList(),
-                  onChanged: (v) => setState(() {
-                    _selectedForm = v!;
-                    if (!_units.contains(_unit)) _unit = _units.first;
-                  }),
-                ),
+                'Dạng thuốc',
+                child: dropdown<String>(_formOptions.contains(_selectedForm) ? _selectedForm : _formOptions.first,
+                    _formOptions, (v) => setState(() {
+                      _selectedForm = v;
+                      if (!_units.contains(_unit)) _unit = _units.first;
+                    })),
               ),
             ),
-            const SizedBox(width: 16),
+            const SizedBox(width: 12),
             Expanded(
-              // Đơn vị nằm trong cùng ô, chung một gạch chân với số.
+              // Đơn vị nằm trong cùng ô với số.
               child: _S19Field(
-                'LIỀU MỖI LẦN',
+                'Liều dùng mỗi cữ',
                 child: Row(children: [
                   Expanded(
                     child: TextFormField(
                       controller: _doseCtrl,
                       // Nửa viên, 2,5 ml: cho nhập số thập phân (dấu phẩy hay dấu chấm đều được).
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      style: serif(14.5),
+                      style: serif(16),
                       decoration: _S19Field.input(),
                       onChanged: (_) => setState(() {}),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                   if (_units.length > 1)
-                    DropdownButton<String>(
-                      value: _unit,
-                      isDense: true,
-                      underline: const SizedBox.shrink(),
-                      items: _units.map((u) => DropdownMenuItem(value: u, child: Text(u, style: serif(14.5)))).toList(),
-                      onChanged: (v) => setState(() => _unit = v!),
-                    )
+                    SizedBox(width: 64, child: dropdown<String>(_unit, _units, (v) => setState(() => _unit = v)))
                   else
-                    Text(_unit, style: serif(14.5, color: T.n700)),
+                    Text(_unit, style: serif(16, color: T.n700)),
                 ]),
               ),
             ),
           ]),
           const SizedBox(height: 16),
-          // Một chỗ chọn số lần (trước đây: nút −/+, dãy số 1–6 và "+ Thêm giờ" cùng làm một việc),
-          // một dòng cho mỗi giờ uống.
-          const SectionLabel('SỐ LẦN MỖI NGÀY'),
-          Row(children: [
-            for (var n = _minDosesPerDay; n <= _maxDosesPerDay; n++)
-              Expanded(
-                child: GestureDetector(
-                  onTap: () => _syncDefaultTimes(n),
-                  child: Container(
-                    height: 40,
-                    margin: EdgeInsets.only(right: n < _maxDosesPerDay ? 6 : 0),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: doses == n ? T.green : null,
-                      border: Border.all(color: doses == n ? T.green : T.n400),
-                      borderRadius: BorderRadius.circular(2),
+          _S19Field(
+            'Hướng dẫn dùng',
+            child: dropdown<String>(S19.mealOptions.contains(_selectedMeal) ? _selectedMeal : S19.mealOptions.first,
+                S19.mealOptions, (v) => setState(() => _selectedMeal = v)),
+          ),
+          const SizedBox(height: 24),
+          Text('Giờ uống', style: serif(20, weight: FontWeight.w600)),
+          const SizedBox(height: 4),
+          Text('Chọn buổi, rồi chỉnh giờ theo đơn thuốc của bạn.', style: serif(14, color: T.n700)),
+          const SizedBox(height: 12),
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: 2.6,
+            children: [
+              for (final slot in Slot.values)
+                Builder(builder: (context) {
+                  final on = _alarmTimes.any((t) => Slot.of(t) == slot);
+                  final shown = _alarmTimes.where((t) => Slot.of(t) == slot).firstOrNull ?? _slotDefaults[slot]!;
+                  return Semantics(
+                    button: true,
+                    selected: on,
+                    label: 'Buổi ${slot.label}, $shown',
+                    excludeSemantics: true,
+                    child: Material(
+                      color: on ? T.greenTint : T.n200,
+                      shape: StadiumBorder(side: BorderSide(color: on ? T.green : Colors.transparent, width: 1.5)),
+                      child: InkWell(
+                        customBorder: const StadiumBorder(),
+                        onTap: () => _toggleSlot(slot),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Row(children: [
+                            Container(
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(color: slot.color, shape: BoxShape.circle)),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(slot.label, style: serif(16, weight: FontWeight.w600)),
+                                    Text(shown, style: serif(14, color: T.n700)),
+                                  ]),
+                            ),
+                            Icon(on ? PhosphorIconsRegular.checkCircle : PhosphorIconsRegular.circle,
+                                size: 24, color: on ? T.green : T.n700),
+                          ]),
+                        ),
+                      ),
                     ),
-                    child: Text('$n', style: serif(15, weight: FontWeight.w600, color: doses == n ? T.ground : T.ink)),
+                  );
+                }),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Text('Giờ đã chọn', style: serif(16, weight: FontWeight.w600)),
+          const SizedBox(height: 8),
+          for (var i = 0; i < _alarmTimes.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Material(
+                color: T.shell,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14), side: const BorderSide(color: T.line)),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => _editTime(i),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 6, 4, 6),
+                    child: Row(children: [
+                      Expanded(child: Text(_partOfDay(_alarmTimes[i]), style: serif(16))),
+                      Text(_alarmTimes[i], style: serif(20, weight: FontWeight.w700)),
+                      const SizedBox(width: 8),
+                      const Icon(PhosphorIconsRegular.pencilSimple, size: 20, color: T.ink),
+                      if (_alarmTimes.length > 1)
+                        IconButton(
+                          tooltip: 'Bỏ lần uống ${_alarmTimes[i]}',
+                          onPressed: () => _removeTime(i),
+                          icon: const Icon(PhosphorIconsRegular.x, size: 18, color: T.n700),
+                        )
+                      else
+                        const SizedBox(width: 12),
+                    ]),
                   ),
                 ),
               ),
-          ]),
-          const SizedBox(height: 8),
-          const SectionLabel('GIỜ UỐNG'),
-          for (var i = 0; i < _alarmTimes.length; i++)
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
-              child: Row(children: [
-                SizedBox(width: 64, child: Text(_partOfDay(_alarmTimes[i]), style: serif(13, color: T.n600))),
-                Expanded(
-                  child: GestureDetector(
-                    onTap: () => _editTime(i),
-                    behavior: HitTestBehavior.opaque,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Row(children: [
-                        Text(_alarmTimes[i], style: serif(20, weight: FontWeight.w600, color: T.green)),
-                        const SizedBox(width: 8),
-                        PhosphorIcon(PhosphorIconsDuotone.pencilSimple, size: 16, color: T.n500),
-                      ]),
-                    ),
-                  ),
-                ),
-                if (_alarmTimes.length > 1)
-                  Semantics(
-                    label: 'Bỏ lần uống ${_alarmTimes[i]}',
-                    button: true,
-                    child: GestureDetector(
-                      onTap: () => _removeTime(i),
-                      behavior: HitTestBehavior.opaque,
-                      child: Padding(
-                        padding: const EdgeInsets.all(10),
-                        child: PhosphorIcon(PhosphorIconsDuotone.x, size: 16, color: T.n500),
-                      ),
-                    ),
-                  ),
-              ]),
             ),
-          if (_selectedMeal == 'Trước khi ngủ' &&
-              _alarmTimes.any((t) => (int.tryParse(t.split(':').first) ?? 0) >= 5 && (int.tryParse(t.split(':').first) ?? 0) < 18))
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                  'Bữa ăn đang là "Trước khi ngủ" nhưng có lần uống lúc '
-                  '${_alarmTimes.firstWhere((t) => (int.tryParse(t.split(':').first) ?? 0) >= 5 && (int.tryParse(t.split(':').first) ?? 0) < 18)} — kiểm tra lại.',
-                  style: serif(12, color: T.red, height: 1.4)),
+          if (_alarmTimes.length < _maxDosesPerDay)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _addTime,
+                icon: const Icon(PhosphorIconsRegular.plus, size: 18),
+                label: const Text('Thêm giờ khác'),
+              ),
             ),
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text('Chạm vào giờ để đổi. Muốn thêm lần uống thì chọn số lần ở trên.',
-                style: serif(11.5, color: T.n600, height: 1.45)),
-          ),
-          const SizedBox(height: 16),
+          if (bedtimeClash != null)
+            note('Hướng dẫn dùng là "Trước khi ngủ" nhưng có lần uống lúc $bedtimeClash — kiểm tra lại.',
+                color: T.red),
+          const SizedBox(height: 20),
+          Text('Thời gian dùng', style: serif(20, weight: FontWeight.w600)),
+          const SizedBox(height: 12),
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
               child: _S19Field(
-                'SỐ NGÀY UỐNG',
+                'Số ngày uống',
                 // Dài hạn thay ô bằng chữ; bỏ chọn thì số đã gõ vẫn còn trong ô.
                 child: _longTerm
-                    ? Text('Không giới hạn', style: serif(14.5, color: T.n600))
+                    ? Text('Không giới hạn', style: serif(16, color: T.n700))
                     : TextFormField(
                         controller: _durationCtrl,
                         keyboardType: TextInputType.number,
                         inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
-                        style: serif(14.5),
+                        style: serif(16),
                         decoration: _S19Field.input(hint: 'VD: 7', suffix: 'ngày'),
                         onChanged: (_) => setState(() {}),
                       ),
               ),
             ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: _S19Field(
-                'BỮA ĂN',
-                child: DropdownButton<String>(
-                  value: S19.mealOptions.contains(_selectedMeal) ? _selectedMeal : S19.mealOptions.first,
-                  isExpanded: true,
-                  isDense: true,
-                  underline: const SizedBox.shrink(),
-                  items: S19.mealOptions.map((m) => DropdownMenuItem(value: m, child: Text(m, style: serif(14.5)))).toList(),
-                  onChanged: (v) => setState(() => _selectedMeal = v!),
-                ),
-              ),
-            ),
-          ]),
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Row(children: [
-              // Huyết áp, tiểu đường: uống tới khi bác sĩ cho ngừng, chuông không tự tắt.
-              Chip2('Dài hạn', selected: _longTerm, onTap: () => setState(() => _longTerm = !_longTerm)),
-              const SizedBox(width: 12),
-              Expanded(child: Text(_durationNote.$1, style: serif(11.5, color: _durationNote.$2, height: 1.45))),
-            ]),
-          ),
-          const SizedBox(height: 16),
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const SizedBox(width: 12),
             Expanded(
               // Cả nhãn lẫn ô đều mở lịch, không chỉ dòng chữ.
               child: GestureDetector(
@@ -854,116 +1095,107 @@ class _S19State extends State<S19> {
                   if (picked != null) setState(() => _startDate = DateUtils.dateOnly(picked));
                 },
                 child: _S19Field(
-                  'BẮT ĐẦU',
+                  'Bắt đầu',
                   child: Row(children: [
-                    Expanded(child: Text(_fmtDate(_startDate), style: serif(14.5))),
-                    PhosphorIcon(PhosphorIconsDuotone.calendarBlank, size: 18, color: T.n600),
+                    Expanded(child: Text(_fmtDate(_startDate), style: serif(16))),
+                    const Icon(PhosphorIconsRegular.calendarBlank, size: 20, color: T.n700),
                   ]),
                 ),
               ),
             ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: _S19Field(
-                'HIỆN CÓ ($_unit)',
-                child: TextFormField(
-                  controller: _stockCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  style: serif(14.5),
-                  decoration: _S19Field.input(hint: _suggestedStock == null ? null : fmtQty(_suggestedStock!)),
-                  onChanged: (_) => setState(() {}),
+          ]),
+          const SizedBox(height: 10),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            // Huyết áp, tiểu đường: uống tới khi bác sĩ cho ngừng, chuông không tự tắt.
+            Chip2('Dài hạn', selected: _longTerm, onTap: () => setState(() => _longTerm = !_longTerm)),
+            const SizedBox(width: 12),
+            Expanded(child: Text(_durationNote.$1, style: serif(14, color: _durationNote.$2, height: 1.45))),
+          ]),
+          const SizedBox(height: 16),
+          _S19Field(
+            'Hiện có ($_unit)',
+            child: TextFormField(
+              controller: _stockCtrl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              style: serif(16),
+              decoration: _S19Field.input(hint: _suggestedStock == null ? null : fmtQty(_suggestedStock!)),
+              onChanged: (_) => setState(() {}),
+            ),
+          ),
+          note(_stockCtrl.text.trim().isNotEmpty
+              ? 'Dùng để nhắc mua thêm khi sắp hết.'
+              : _suggestedStock == null
+                  ? 'Để trống: tính đủ cho cả liệu trình khi đã có số ngày uống. Dùng để nhắc mua thêm.'
+                  : 'Để trống: tính đủ cho ${_longTerm ? '30 ngày' : 'cả liệu trình'} (${fmtQty(_suggestedStock!)} $_unit). Dùng để nhắc mua thêm.'),
+          const SizedBox(height: 16),
+          ShellCard(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(children: [
+              GestureDetector(
+                onTap: () => setState(() => offlineAlarm = !offlineAlarm),
+                child: ToggleRow(
+                  title: 'Chuông báo thức',
+                  rationale: offlineAlarm
+                      ? 'Reo to đúng giờ, cả khi không có mạng.'
+                      : 'Đã tắt: không có chuông, chỉ còn thông báo nhắc khi có mạng.',
+                  value: offlineAlarm,
                 ),
               ),
-            ),
-          ]),
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(
-              _stockCtrl.text.trim().isNotEmpty
-                  ? 'Dùng để nhắc mua thêm khi sắp hết.'
-                  : _suggestedStock == null
-                      ? 'Để trống: tính đủ cho cả liệu trình khi đã có số ngày uống. Dùng để nhắc mua thêm.'
-                      : 'Để trống: tính đủ cho ${_longTerm ? '30 ngày' : 'cả liệu trình'} (${fmtQty(_suggestedStock!)} $_unit). Dùng để nhắc mua thêm.',
-              style: serif(11.5, color: T.n600, height: 1.45),
+              if (offlineAlarm)
+                GestureDetector(
+                  onTap: () => setState(() => remindBefore = !remindBefore),
+                  child: ToggleRow(
+                      title: 'Báo thức sớm 5 phút',
+                      rationale: 'Thêm một lần chuông 5 phút trước mỗi cữ.',
+                      value: remindBefore),
+                ),
+            ]),
+          ),
+          const SizedBox(height: 16),
+          Panel(
+            child: HairlineRow(
+              leading: const Icon(PhosphorIconsRegular.chatCircleText, size: 24, color: T.green),
+              title: 'Hỏi trợ lý',
+              subtitle: 'Soạn lịch giúp tôi',
+              chevron: true,
+              divider: false,
+              onTap: () => showAssistant(context),
             ),
           ),
-          const SizedBox(height: 20),
-          GestureDetector(
-            onTap: () => setState(() => offlineAlarm = !offlineAlarm),
-            child: ToggleRow(
-              title: 'Chuông báo thức',
-              rationale: offlineAlarm
-                  ? 'Reo to đúng giờ, cả khi không có mạng.'
-                  : 'Đã tắt: không có chuông, chỉ còn thông báo nhắc khi có mạng.',
-              value: offlineAlarm,
-            ),
-          ),
-          if (offlineAlarm)
-            GestureDetector(
-              onTap: () => setState(() => remindBefore = !remindBefore),
-              child: ToggleRow(title: 'Báo thức sớm 5 phút', rationale: 'Thêm một lần chuông 5 phút trước mỗi cữ.', value: remindBefore),
-            ),
           // Hai nút thử chuông chỉ cho dev: người dùng không cần, và nút "khoá máy để test" lạc chỗ.
           if (kDebugMode) ...[
-          SecondaryButton('Thử chuông báo thức ngay', border: T.green, text: T.green, onTap: () {
-            final testName = _nameCtrl.text.trim().isNotEmpty ? _nameCtrl.text.trim() : 'Thuốc mẫu';
-            final now = DateTime.now();
-            final arg = ModalRoute.of(context)?.settings.arguments;
-            final planId = arg is Map ? arg['id']?.toString() ?? '' : '';
-            final stock = arg is Map ? (arg['stock_quantity'] as num?)?.toInt() ?? 10 : 10;
-            go(context, 's25', {
-              'drug_name': testName,
-              'time': '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
-              'dose_info': '${_doseCtrl.text} $_unit · $_selectedMeal',
-              'plan_id': planId,
-              'stock_quantity': stock,
-              'test': true,
-            });
-          }),
-          const SizedBox(height: 10),
-          SecondaryButton('Thử báo thức sau 5 giây (khoá máy để test)', border: T.ink, text: T.ink, onTap: () async {
-            final testName = _nameCtrl.text.trim().isNotEmpty ? _nameCtrl.text.trim() : 'Thuốc mẫu';
-            await MedicationTasks.scheduleTestAlarm(testName, delaySeconds: 5,
-                dose: '${_doseCtrl.text} $_unit', note: _selectedMeal);
-            toast('Đã hẹn chuông sau 5 giây! Hãy bấm nút nguồn khoá máy ngay.');
-          }),
-          ],
-          const SizedBox(height: 16),
-          _saving
-              ? const Center(child: CircularProgressIndicator())
-              : PrimaryButton(edit ? 'Lưu thay đổi' : 'Lưu lịch nhắc', onTap: _save),
-          if (edit) ...[
-            const SizedBox(height: 10),
-            SecondaryButton('Ngừng thuốc này', border: T.red, text: T.red, onTap: () async {
-              final confirm = await showDialog<bool>(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                  title: Text('Ngừng thuốc này?', style: serif(18, weight: FontWeight.w600)),
-                  content: Text('Báo thức của thuốc này sẽ tắt và thuốc rời khỏi danh sách đang dùng. Nhật ký các liều đã uống vẫn được giữ.', style: serif(14)),
-                  actions: [
-                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Huỷ')),
-                    TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text('Ngừng', style: TextStyle(color: T.red))),
-                  ],
-                ),
-              );
-              if (confirm != true || !mounted) return;
-              try {
-                final arg = ModalRoute.of(context)?.settings.arguments;
-                final id = arg is Map ? arg['id']?.toString() : null;
-                if (id != null) {
-                  await MedicationTasks.deleteMedication(id);
-                  if (mounted) {
-                    toast('Đã ngừng thuốc');
-                    _leave();
-                  }
-                }
-              } catch (_) {
-                toast('Chưa ngừng được — kiểm tra kết nối mạng rồi thử lại.', error: true);
-              }
+            const SizedBox(height: 16),
+            SecondaryButton('Thử chuông báo thức ngay', onTap: () {
+              final testName = _nameCtrl.text.trim().isNotEmpty ? _nameCtrl.text.trim() : 'Thuốc mẫu';
+              final now = DateTime.now();
+              final arg = ModalRoute.of(context)?.settings.arguments;
+              final planId = arg is Map ? arg['id']?.toString() ?? '' : '';
+              final stock = arg is Map ? (arg['stock_quantity'] as num?)?.toInt() ?? 10 : 10;
+              go(context, 's25', {
+                'drug_name': testName,
+                'time': '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
+                'dose_info': '${_doseCtrl.text} $_unit · $_selectedMeal',
+                'plan_id': planId,
+                'stock_quantity': stock,
+                'test': true,
+              });
             }),
             const SizedBox(height: 10),
-            Text('Ngừng thuốc không xoá nhật ký liều đã ghi trước đó (UC-35).',
-                style: serif(11.5, color: T.n600, height: 1.45)),
+            SecondaryButton('Thử báo thức sau 5 giây (khoá máy để test)', onTap: () async {
+              final testName = _nameCtrl.text.trim().isNotEmpty ? _nameCtrl.text.trim() : 'Thuốc mẫu';
+              await MedicationTasks.scheduleTestAlarm(testName,
+                  delaySeconds: 5, dose: '${_doseCtrl.text} $_unit', note: _selectedMeal);
+              toast('Đã hẹn chuông sau 5 giây! Hãy bấm nút nguồn khoá máy ngay.');
+            }),
+          ],
+          const SizedBox(height: 24),
+          _saving
+              ? const Center(child: CircularProgressIndicator())
+              : PrimaryButton(edit ? 'Lưu thay đổi' : 'Lưu thuốc', onTap: _save),
+          if (edit) ...[
+            const SizedBox(height: 10),
+            SecondaryButton('Ngừng thuốc này', border: T.red, onTap: _stop),
+            note('Ngừng thuốc không xoá nhật ký liều đã ghi trước đó.'),
           ],
         ],
       ),
@@ -1068,97 +1300,161 @@ class _S21State extends State<S21> {
 
   @override
   Widget build(BuildContext context) {
-    Widget step(String label, String meta, int state) {
-      // 0 done, 1 running, 2 pending
-      Widget icon;
-      if (state == 0) {
-        icon = PhosphorIcon(PhosphorIconsDuotone.checkCircle, size: 20, color: T.green);
-      } else if (state == 1) {
-        icon = PhosphorIcon(PhosphorIconsDuotone.circleNotch, size: 20, color: T.green);
-      } else {
-        icon = PhosphorIcon(PhosphorIconsDuotone.circle, size: 20, color: T.n400);
-      }
-      return Opacity(
-        opacity: state == 2 ? 0.5 : 1,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: state == 1 ? T.ink : T.n300, width: 1))),
-          child: Row(children: [
-            icon,
-            const SizedBox(width: 12),
-            Expanded(child: Text(label, style: serif(14.5, weight: state == 1 ? FontWeight.w700 : FontWeight.w400))),
-            Text(meta, style: serif(12, color: T.n600)),
-          ]),
-        ),
-      );
-    }
+    // 0 xong, 1 đang chạy, 2 chờ
+    Widget chip(String label, String status, int state) => Expanded(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+            decoration: BoxDecoration(
+              color: state == 0 ? T.greenTint : (state == 1 ? T.amberTint : T.ground),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: state == 0 ? T.greenMid3 : (state == 1 ? T.amber : T.n200)),
+            ),
+            child: Column(children: [
+              Icon(
+                  state == 0
+                      ? PhosphorIconsRegular.checkCircle
+                      : state == 1
+                          ? PhosphorIconsRegular.circleNotch
+                          : PhosphorIconsRegular.circle,
+                  size: 20,
+                  color: state == 1 ? T.amber : (state == 0 ? T.green : T.n500)),
+              const SizedBox(height: 4),
+              Text(label,
+                  textAlign: TextAlign.center,
+                  style: serif(13, weight: FontWeight.w600, color: state == 1 ? T.amber : T.ink)),
+              Text(status, style: serif(12, color: T.n700)),
+            ]),
+          ),
+        );
+    String status(int s) => s == 0 ? 'Xong' : (s == 1 ? 'Đang đọc' : 'Chờ');
 
     final arg = ModalRoute.of(context)?.settings.arguments;
     final file = arg is File ? arg : null;
+    final progress = step2 == 0 ? 1.0 : (step1 == 0 ? 0.5 : 0.2);
 
-    return Screen(
-      masthead: Masthead(kicker: 'OCR · UC-37', title: failure == null ? 'AI đang xử lý' : 'Không đọc được đơn',
-          back: true, onBack: () => go(context, 's18')),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            height: 172,
-            width: double.infinity,
-            decoration: BoxDecoration(color: T.surface, border: Border.all(color: T.n300, width: 1)),
-            child: Stack(children: [
-              if (file != null)
-                Positioned.fill(
-                  child: Image.file(file, fit: BoxFit.cover),
+    return Scaffold(
+      backgroundColor: T.ground,
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(T.pageH, 8, T.pageH, 24),
+          children: [
+            Row(children: [
+              RoundIconButton(PhosphorIconsRegular.x, tooltip: 'Đóng', onTap: () => go(context, 's18')),
+              Expanded(
+                child: Column(children: [
+                  Text(failure == null ? 'Quét đơn thuốc' : 'Không đọc được đơn',
+                      style: serif(18, weight: FontWeight.w600)),
+                  Text('Trợ lý AI đọc đơn', style: serif(13, color: T.n700)),
+                ]),
+              ),
+              const SizedBox(width: 48),
+            ]),
+            const SizedBox(height: 16),
+            Container(
+              height: 220,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: T.surface,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: failure == null ? T.green : T.red, width: 2),
+              ),
+              child: file != null
+                  ? Image.file(file, fit: BoxFit.cover)
+                  : const Center(child: Icon(PhosphorIconsRegular.image, size: 40, color: T.n500)),
+            ),
+            const SizedBox(height: 16),
+            // Đã lỗi thì thanh tiến trình và các bước không còn nghĩa gì: chỉ còn màn dự phòng.
+            if (failure == null)
+              ShellCard(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Row(children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: const BoxDecoration(color: T.green, shape: BoxShape.circle),
+                      child: const Icon(PhosphorIconsRegular.sparkle, size: 22, color: T.shell),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('AI đang phân tích đơn thuốc…', style: serif(17, weight: FontWeight.w600)),
+                        Text('Đối chiếu với dược thư quốc gia', style: serif(14, color: T.green)),
+                      ]),
+                    ),
+                    Text('${(progress * 100).round()}%', style: serif(20, weight: FontWeight.w700)),
+                  ]),
+                  const SizedBox(height: 12),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(3),
+                    child: LinearProgressIndicator(value: progress, minHeight: 6, backgroundColor: T.n200),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(children: [
+                    chip('Nhận diện chữ', status(step1), step1),
+                    const SizedBox(width: 8),
+                    chip('Tách thuốc & liều', status(step2), step2),
+                    const SizedBox(width: 8),
+                    chip('Đối chiếu dược thư', status(2), 2),
+                  ]),
+                ]),
+              )
+            else ...[
+              Panel(
+                bg: T.redTint,
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Icon(PhosphorIconsRegular.warningCircle, size: 22, color: T.red),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('Không nhận dạng được đơn thuốc. Vui lòng thử lại.',
+                          style: serif(16, weight: FontWeight.w600, height: 1.35)),
+                      const SizedBox(height: 4),
+                      Text(failure!.message, style: serif(15, color: T.n700, height: 1.4)),
+                    ]),
+                  ),
+                ]),
+              ),
+              const SizedBox(height: 16),
+              Text('Mẹo chụp ảnh', style: serif(17, weight: FontWeight.w600)),
+              const SizedBox(height: 8),
+              for (final tip in const [
+                'Đủ sáng, không loá đèn flash.',
+                'Trải phẳng tờ đơn, chụp thẳng từ trên xuống.',
+                'Cả tờ đơn nằm trong khung, chữ rõ nét.',
+              ])
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Icon(PhosphorIconsRegular.checkCircle, size: 18, color: T.green),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(tip, style: serif(15, color: T.n700, height: 1.4))),
+                  ]),
                 ),
-              Positioned(top: 10, left: 12, child: microLabel('ẢNH ĐƠN THUỐC', color: file != null ? T.ground : T.n600, size: 9.5)),
-            ]),
-          ),
-          const SizedBox(height: 16),
-          // Đã lỗi thì thanh tiến trình và các bước không còn nghĩa gì: chỉ còn màn dự phòng.
-          if (failure == null) ...[
-            Stack(children: [
-              Container(height: 3, color: T.n300),
-              FractionallySizedBox(widthFactor: step2 == 0 ? 1.0 : (step1 == 0 ? 0.5 : 0.2), child: Container(height: 3, color: T.green)),
-            ]),
-            const SizedBox(height: 8),
-            step('Nhận diện văn bản (Gemini)', '', step1),
-            step('Tách dòng thuốc & Liều lượng', '', step2),
-            step('Đối chiếu dược thư', '', 2),
-          ] else ...[
+              const SizedBox(height: 16),
+              PrimaryButton('Chụp lại',
+                  icon: PhosphorIconsRegular.camera,
+                  onTap: () => pickPrescription(context, ImageSource.camera, replace: true)),
+              const SizedBox(height: 8),
+              SecondaryButton('Chọn ảnh khác',
+                  icon: PhosphorIconsRegular.image,
+                  onTap: () => pickPrescription(context, ImageSource.gallery, replace: true)),
+              // Không đọc được thì không lưu gì: người dùng tự nhập ở S19.
+              GhostButton('Nhập tay', onTap: () => goReplace(context, 's19')),
+            ],
+            const SizedBox(height: 16),
             Panel(
-              bg: T.redTint,
-              border: T.red,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Không nhận dạng được đơn thuốc. Vui lòng thử lại.',
-                    style: serif(15, weight: FontWeight.w600, color: T.redDeep, height: 1.35)),
-                const SizedBox(height: 6),
-                Text(failure!.message, style: serif(13, color: T.redDeep, height: 1.4)),
+              bg: T.shell,
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Icon(PhosphorIconsRegular.lockSimple, size: 20, color: T.n700),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text('Ảnh chỉ dùng để đọc đơn thuốc và không được lưu lại. Bạn duyệt lại từng thuốc trước khi lưu.',
+                      style: serif(14, color: T.n700, height: 1.45)),
+                ),
               ]),
             ),
-            const SizedBox(height: 14),
-            microLabel('MẸO CHỤP ẢNH'),
-            const SizedBox(height: 6),
-            for (final tip in const [
-              'Đủ sáng, không loá đèn flash.',
-              'Trải phẳng tờ đơn, chụp thẳng từ trên xuống.',
-              'Cả tờ đơn nằm trong khung, chữ rõ nét.',
-            ])
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Text('•  $tip', style: serif(13, color: T.n700, height: 1.4)),
-              ),
-            const SizedBox(height: 16),
-            PrimaryButton('Chụp lại', onTap: () => pickPrescription(context, ImageSource.camera, replace: true)),
-            const SizedBox(height: 8),
-            SecondaryButton('Chọn ảnh khác', onTap: () => pickPrescription(context, ImageSource.gallery, replace: true)),
-            const SizedBox(height: 8),
-            // Không đọc được thì không lưu gì: người dùng tự nhập ở S19.
-            GhostButton('Nhập tay', onTap: () => goReplace(context, 's19')),
           ],
-          const SizedBox(height: 12),
-          Text('Ảnh chỉ dùng để đọc đơn thuốc và không được lưu lại.', style: serif(12, color: T.n600, height: 1.45)),
-        ],
+        ),
       ),
     );
   }
@@ -1194,61 +1490,164 @@ class _S22State extends State<S22> {
   @override
   Widget build(BuildContext context) {
     final result = ModalRoute.of(context)?.settings.arguments as OcrResult?;
+    final drugs = result?.drugs ?? const <OcrDrug>[];
+    final avg = drugs.isEmpty ? 0 : (drugs.map((d) => d.confidence).reduce((a, b) => a + b) / drugs.length * 100).round();
 
-    Widget drugWidget(int i, OcrDrug d) {
+    Widget drugCard(int i, OcrDrug d) {
       final low = d.isLowConfidence || d.confidence < 0.8;
-      final confText = '${(d.confidence * 100).toInt()}%';
-      final row = GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _saved.contains(i) ? null : () => _review(i, d), // đã lưu rồi thì không lưu lần hai
-        child: Container(
-          padding: EdgeInsets.fromLTRB(low ? T.pageH : 0, 12, low ? T.pageH : 0, 12),
-          decoration: BoxDecoration(
-            color: low ? T.redTint : null,
-            border: Border(bottom: BorderSide(color: low ? T.red : T.n300, width: 1)),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(children: [
-                      Text(d.name, style: serif(15.5, weight: FontWeight.w600, color: low ? T.redDeep : T.ink)),
-                      if (low) ...[const SizedBox(width: 6), PhosphorIcon(PhosphorIconsDuotone.pencilSimple, size: 15, color: T.red)],
-                    ]),
-                    const SizedBox(height: 3),
-                    Text('${d.dosage} · ${d.instructions}', style: serif(12.5, color: low ? T.redDeep : T.n700)),
-                  ],
+      final saved = _saved.contains(i);
+      return Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        decoration: BoxDecoration(
+          color: T.shell,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: low ? T.red : T.n200, width: low ? 1.5 : 1),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: saved ? null : () => _review(i, d), // đã lưu rồi thì không lưu lần hai
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 8, right: 10),
+                  child: Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(color: low ? T.red : T.green, shape: BoxShape.circle)),
                 ),
-              ),
-              const SizedBox(width: 8),
-              if (_saved.contains(i)) ...[PhosphorIcon(PhosphorIconsDuotone.checkCircle, size: 18, color: T.green), const SizedBox(width: 6)],
-              Tag(confText, bg: low ? T.redTint2 : T.greenTint, fg: low ? T.redDeeper : T.green),
-            ],
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(d.name, style: serif(19, weight: FontWeight.w700, height: 1.3)),
+                    Text([d.dosage, d.instructions].where((s) => s.trim().isNotEmpty).join(' · '),
+                        style: serif(15, color: T.n700, height: 1.4)),
+                  ]),
+                ),
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(color: saved ? T.greenTint : (low ? T.redTint : T.ground), shape: BoxShape.circle),
+                  child: Icon(saved ? PhosphorIconsBold.check : PhosphorIconsRegular.pencilSimple,
+                      size: 20, color: saved ? T.green : (low ? T.red : T.ink)),
+                ),
+              ]),
+              const SizedBox(height: 10),
+              const Divider(),
+              const SizedBox(height: 8),
+              Row(children: [
+                Text('Độ tin cậy', style: serif(14, color: T.n700)),
+                const SizedBox(width: 8),
+                Tag('${(d.confidence * 100).toInt()}%', bg: low ? T.redTint2 : T.greenTint, fg: low ? T.redDeeper : T.green),
+                const Spacer(),
+                Text(saved ? 'Đã lưu' : 'Chạm để kiểm tra & lưu',
+                    style: serif(13, weight: FontWeight.w600, color: saved ? T.green : T.n700)),
+              ]),
+              if (low) ...[
+                const SizedBox(height: 10),
+                Panel(
+                  bg: T.redTint,
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Icon(PhosphorIconsRegular.warning, size: 20, color: T.red),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text('AI đọc chưa chắc. Đối chiếu tên thuốc và liều với ảnh đơn trước khi lưu.',
+                          style: serif(14, color: T.redDeep, height: 1.45)),
+                    ),
+                  ]),
+                ),
+              ],
+            ]),
           ),
         ),
       );
-      return low ? bleed(context, row) : row;
     }
 
-    return Screen(
-      masthead: Masthead(kicker: 'DUYỆT OCR · UC-37', title: 'Xác nhận kết quả', back: true, onBack: () => back(context), trailing: 'AI TRÍCH XUẤT'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (result == null)
-            const Center(child: Text('Không có dữ liệu'))
-          else
-            for (var i = 0; i < result.drugs.length; i++) drugWidget(i, result.drugs[i]),
-          const InkRule(top: 16, bottom: 10),
-          Text('Nguồn: ${result?.sourceInfo ?? ""}', style: serif(11.5, color: T.n600)),
-          const SizedBox(height: 8),
-          Text('Chạm từng thuốc để kiểm tra và lưu', style: serif(13, color: T.n700)),
-          const SizedBox(height: 20),
-          PrimaryButton('Xong', onTap: () => back(context)),
-        ],
+    return Scaffold(
+      backgroundColor: T.ground,
+      body: SafeArea(
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(T.pageH, 8, T.pageH, 0),
+            child: Row(children: [
+              RoundIconButton(PhosphorIconsRegular.arrowLeft, tooltip: 'Quay lại', onTap: () => back(context)),
+              const SizedBox(width: 12),
+              Expanded(child: Text('Xác nhận kết quả', style: serif(24, weight: FontWeight.w700))),
+            ]),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(T.pageH, 16, T.pageH, 16),
+              children: [
+                if (result == null)
+                  Panel(bg: T.shell, child: Text('Không có dữ liệu đơn thuốc.', style: serif(16, color: T.n700)))
+                else ...[
+                  ShellCard(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Icon(PhosphorIconsRegular.checkCircle, size: 28, color: T.green),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('Đã trích xuất ${drugs.length} loại thuốc', style: serif(18, weight: FontWeight.w600)),
+                            if (result.sourceInfo.trim().isNotEmpty)
+                              Text(result.sourceInfo, style: serif(14, color: T.n700)),
+                          ]),
+                        ),
+                        Tag('$avg% khớp'),
+                      ]),
+                      const SizedBox(height: 12),
+                      Panel(
+                        child: Row(children: [
+                          const Icon(PhosphorIconsRegular.lightbulb, size: 20, color: T.green),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text('Đối chiếu giờ uống và liều dùng trước khi lưu vào tủ thuốc.',
+                                style: serif(14, height: 1.45)),
+                          ),
+                        ]),
+                      ),
+                    ]),
+                  ),
+                  const SizedBox(height: 20),
+                  Row(children: [
+                    Text('Danh sách thuốc', style: serif(20, weight: FontWeight.w600)),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(color: T.green, borderRadius: BorderRadius.circular(999)),
+                      child: Text('${drugs.length}', style: serif(13, weight: FontWeight.w700, color: T.shell)),
+                    ),
+                    const Spacer(),
+                    Text('Đã lưu ${_saved.length}/${drugs.length}', style: serif(14, color: T.n700)),
+                  ]),
+                  const SizedBox(height: 12),
+                  for (var i = 0; i < drugs.length; i++) drugCard(i, drugs[i]),
+                  Panel(
+                    child: HairlineRow(
+                      leading: const Icon(PhosphorIconsRegular.sparkle, size: 24, color: T.green),
+                      title: 'AI giải thích đơn',
+                      subtitle: 'Công dụng và cách phối hợp các thuốc này',
+                      chevron: true,
+                      divider: false,
+                      onTap: () => go(context, 's27'),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 12),
+            child: Column(children: [
+              PrimaryButton('Xong', icon: PhosphorIconsRegular.checkCircle, onTap: () => back(context)),
+              const SizedBox(height: 8),
+              SecondaryButton('Chụp lại đơn khác',
+                  icon: PhosphorIconsRegular.camera,
+                  onTap: () => pickPrescription(context, ImageSource.camera)),
+            ]),
+          ),
+        ]),
       ),
     );
   }

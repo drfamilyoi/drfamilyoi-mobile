@@ -648,7 +648,17 @@ class _HubState extends State<S31ConsultationDirectory>
           bottom: false,
           child: Column(
             children: [
-              const Masthead(kicker: 'DƯỢC SĨ', title: 'Gặp dược sĩ'),
+              Masthead(
+                kicker: '',
+                title: 'Dược sĩ',
+                actions: [
+                  RoundIconButton(
+                    PhosphorIconsRegular.clockCounterClockwise,
+                    tooltip: 'Tư vấn của tôi',
+                    onTap: () => Navigator.of(context).pushNamed('s51'),
+                  ),
+                ],
+              ),
               Expanded(
                 child: RefreshIndicator(
                   key: refreshKey,
@@ -657,7 +667,7 @@ class _HubState extends State<S31ConsultationDirectory>
                   child: ListView(
                     controller: scrollController,
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+                    padding: EdgeInsets.fromLTRB(20, 8, 20, navClearance(context)),
                     children: [
                       AnimatedSwitcher(
                         duration: MediaQuery.disableAnimationsOf(context)
@@ -700,17 +710,11 @@ class _HubState extends State<S31ConsultationDirectory>
                                     const LinearProgressIndicator(),
                                   if (_bookingError != null)
                                     _notice(_bookingError!, _readBookings),
-                                  const InkRule(),
                                   SectionLabel(
-                                    'DƯỢC SĨ',
+                                    'Dược sĩ',
                                     trailing: Text(
-                                      '${controller.pharmacists.where((p) => p.onDuty).length} ĐANG TRỰC',
-                                      style: serif(
-                                        11,
-                                        weight: FontWeight.w600,
-                                        color: T.green,
-                                        spacing: 1,
-                                      ),
+                                      '${controller.pharmacists.where((p) => p.onDuty).length} đang trực',
+                                      style: serif(14, weight: FontWeight.w600, color: T.n700),
                                     ),
                                   ),
                                   if (controller.directoryError != null)
@@ -775,19 +779,11 @@ class _HubState extends State<S31ConsultationDirectory>
                                   for (final p in pharmacists)
                                     Container(
                                       key: ValueKey('pharmacist-${p.id}'),
-                                      margin: const EdgeInsets.only(bottom: 14),
-                                      padding: const EdgeInsets.all(14),
+                                      margin: const EdgeInsets.only(bottom: 12),
+                                      padding: const EdgeInsets.all(16),
                                       decoration: BoxDecoration(
-                                        color: Colors.white,
-                                        border: Border.all(color: T.n300),
-                                        borderRadius: BorderRadius.circular(14),
-                                        boxShadow: const [
-                                          BoxShadow(
-                                            color: Color(0x09000000),
-                                            blurRadius: 4,
-                                            offset: Offset(0, 2),
-                                          ),
-                                        ],
+                                        color: T.shell,
+                                        borderRadius: BorderRadius.circular(20),
                                       ),
                                       child: Column(
                                         crossAxisAlignment:
@@ -840,9 +836,10 @@ class _HubState extends State<S31ConsultationDirectory>
                                                       child: Text(
                                                         p.name,
                                                         style: serif(
-                                                          19,
+                                                          17,
                                                           weight:
                                                               FontWeight.w600,
+                                                          height: 24 / 17,
                                                         ),
                                                       ),
                                                     ),
@@ -878,11 +875,11 @@ class _HubState extends State<S31ConsultationDirectory>
                                                       children: [
                                                         if (p.ratingCount >
                                                             0) ...[
-                                                          const PhosphorIcon(
-                                                            PhosphorIconsDuotone
+                                                          const Icon(
+                                                            PhosphorIconsFill
                                                                 .star,
                                                             size: 14,
-                                                            color: T.n700,
+                                                            color: T.greenMid,
                                                           ),
                                                           const SizedBox(
                                                             width: 4,
@@ -923,6 +920,29 @@ class _HubState extends State<S31ConsultationDirectory>
                                         ],
                                       ),
                                     ),
+                                  const SectionLabel('Trước khi trò chuyện'),
+                                  ShellCard(
+                                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                                    child: Column(
+                                      children: [
+                                        HairlineRow(
+                                          leading: const Icon(PhosphorIconsRegular.listChecks, size: 22, color: T.green),
+                                          title: 'Chuẩn bị danh sách thuốc',
+                                          subtitle: 'Gồm cả thuốc bổ sung đang dùng',
+                                          chevron: true,
+                                          onTap: () => Navigator.of(context).pushNamed('s18'),
+                                        ),
+                                        HairlineRow(
+                                          leading: const Icon(PhosphorIconsRegular.clipboardText, size: 22, color: T.green),
+                                          title: 'Cập nhật hồ sơ sức khoẻ',
+                                          subtitle: 'Dị ứng và các chỉ số gần đây',
+                                          chevron: true,
+                                          divider: false,
+                                          onTap: () => Navigator.of(context).pushNamed('s09'),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ],
                               ),
                       ),
@@ -943,7 +963,7 @@ class _HubState extends State<S31ConsultationDirectory>
       controller.submitting ? null : () => _book(p),
       key: ValueKey('book-${p.id}'),
       secondary: true,
-      icon: PhosphorIconsDuotone.calendarBlank,
+      icon: PhosphorIconsRegular.calendarBlank,
     );
     if (!p.onDuty) return book;
     final seconds = consultationRequestCooldown.remaining(
@@ -956,7 +976,7 @@ class _HubState extends State<S31ConsultationDirectory>
           ? null
           : () => _newRequest(p),
       key: ValueKey('message-${p.id}'),
-      icon: seconds > 0 ? null : PhosphorIconsDuotone.chatCircle,
+      icon: seconds > 0 ? null : PhosphorIconsRegular.chatCircle,
     );
     final Widget actions;
     if (MediaQuery.textScalerOf(context).scale(14) <= 16) {
@@ -1023,7 +1043,7 @@ class _HubState extends State<S31ConsultationDirectory>
       active ? 'Mở chat' : 'Xem yêu cầu',
       () => active ? _active(s) : _waiting(s.id),
       key: ValueKey('hub-chat-action-${s.id}'),
-      icon: active ? PhosphorIconsDuotone.chatCircle : null,
+      icon: active ? PhosphorIconsRegular.chatCircle : null,
     );
     final action = active
         ? ConsultationUnreadIcon(
@@ -1035,10 +1055,10 @@ class _HubState extends State<S31ConsultationDirectory>
         : button;
     return Container(
       key: ValueKey('session-${s.id}'),
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-      decoration: const BoxDecoration(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
         color: T.greenTint,
-        border: Border(left: BorderSide(color: T.green, width: 5)),
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1115,14 +1135,15 @@ class _HubState extends State<S31ConsultationDirectory>
     );
   }
 
-  Widget _upcomingRow(Booking? booking) => Padding(
-    padding: const EdgeInsets.only(top: 8),
+  Widget _upcomingRow(Booking? booking) => Container(
+    padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+    decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(20)),
     child: Row(
       children: [
-        const PhosphorIcon(
-          PhosphorIconsDuotone.calendarBlank,
+        const Icon(
+          PhosphorIconsRegular.calendarBlank,
           color: T.green,
-          size: 22,
+          size: 24,
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -1369,10 +1390,10 @@ class _HubState extends State<S31ConsultationDirectory>
         : 'Miễn phí';
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: T.n300),
+        color: T.shell,
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1380,19 +1401,22 @@ class _HubState extends State<S31ConsultationDirectory>
           if (known)
             Row(
               children: [
-                Tag(
+                Flexible(
+                  flex: 2,
+                  child: Tag(
                   label,
                   key: const ValueKey('hub-plan-badge'),
                   bg: gold
-                      ? const Color(0xFFF7EFDD)
+                      ? T.amberTint
                       : family
-                      ? const Color(0xFFEEE1D5)
+                      ? T.greenTint
                       : T.n200,
                   fg: gold
-                      ? const Color(0xFF936212)
+                      ? T.amber
                       : family
-                      ? const Color(0xFF724B2C)
+                      ? T.green
                       : T.n700,
+                ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -1484,72 +1508,24 @@ Widget _action(
   VoidCallback? tap, {
   Key? key,
   bool secondary = false,
-  PhosphorDuotoneIconData? icon,
+  IconData? icon,
 }) => Semantics(
   button: true,
   enabled: tap != null,
-  child: icon == null
-      ? ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: secondary
-              ? SecondaryButton(
-                  label,
-                  key: key,
-                  onTap: tap,
-                  border: tap == null ? T.n400 : T.green,
-                  text: tap == null ? T.n500 : T.green,
-                )
-              : PrimaryButton(
-                  label,
-                  key: key,
-                  onTap: tap,
-                  color: tap == null ? T.n400 : T.green,
-                ),
-        )
-      : InkWell(
+  child: secondary
+      ? SecondaryButton(
+          label,
           key: key,
           onTap: tap,
-          borderRadius: BorderRadius.circular(2),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 48),
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-            decoration: BoxDecoration(
-              color: secondary
-                  ? Colors.transparent
-                  : (tap == null ? T.n400 : T.green),
-              border: secondary
-                  ? Border.all(color: tap == null ? T.n400 : T.green)
-                  : null,
-              borderRadius: BorderRadius.circular(2),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                ...[
-                  PhosphorIcon(
-                    icon,
-                    size: 18,
-                    color: secondary ? T.green : T.ground,
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                Flexible(
-                  child: Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: serif(
-                      15,
-                      weight: FontWeight.w600,
-                      color: secondary
-                          ? (tap == null ? T.n500 : T.green)
-                          : T.ground,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          icon: icon,
+          text: tap == null ? T.n500 : T.green,
+        )
+      : PrimaryButton(
+          label,
+          key: key,
+          onTap: tap,
+          icon: icon,
+          color: tap == null ? T.n400 : T.green,
         ),
 );
 

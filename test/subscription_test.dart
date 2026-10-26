@@ -251,11 +251,12 @@ void main() {
       await _pump(tester, S39(api: api, now: () => _now));
       expect(find.text('Gold Health'), findsWidgets);
       expect(find.text('còn 22 ngày'), findsOneWidget);
-      expect(find.text('0₫'), findsOneWidget);
-      expect(find.text('199.999₫/tháng'), findsOneWidget);
-      expect(find.text('Tư vấn dược sĩ cho chủ nhóm và thành viên'), findsNothing); // prefixed with "· "
+      expect(find.text('Miễn phí'), findsWidgets);
+      expect(find.text('199.999₫ / tháng'), findsOneWidget);
       expect(find.textContaining('Tư vấn dược sĩ cho chủ nhóm'), findsOneWidget);
-      expect(find.text('Gia hạn Gold Health · 399.999₫'), findsOneWidget);
+      // DFOI-308: chỉ còn bán gói Gia đình; Gold đang dùng vẫn hiện nhưng không gia hạn được.
+      expect(find.textContaining('Gia hạn Gold Health'), findsNothing);
+      expect(find.text('Mua Gia đình · 199.999₫'), findsOneWidget);
       expect(find.textContaining('#DFOI41'), findsOneWidget);
     });
 
@@ -288,11 +289,11 @@ void main() {
             opened.add(u);
             return true;
           }),
-          arg: 'GOLD');
-      expect(find.text('Thanh toán 399.999₫'), findsOneWidget);
+          arg: 'FAMILY');
+      expect(find.text('Thanh toán 199.999₫'), findsOneWidget);
       await _tap(tester, 'MoMo');
-      await _tap(tester, 'Thanh toán 399.999₫');
-      expect(api.checkouts, [('GOLD', 'MOMO')]);
+      await _tap(tester, 'Thanh toán 199.999₫');
+      expect(api.checkouts, [('FAMILY', 'MOMO')]);
       expect(opened, [Uri.parse('https://gateway.test/pay')]);
       expect(find.text('Đang chờ xác nhận thanh toán…'), findsOneWidget);
 
@@ -300,7 +301,7 @@ void main() {
       expect(find.text('Đang chờ xác nhận thanh toán…'), findsOneWidget);
       await tester.pump(const Duration(seconds: 3)); // PAID
       await tester.pump();
-      expect(find.text('Đã kích hoạt Gold Health'), findsOneWidget);
+      expect(find.text('Đã kích hoạt Gia đình'), findsOneWidget);
       expect(find.text('Thanh toán thành công. Hiệu lực đến 10/11/2026.'), findsOneWidget);
       await tester.pump(const Duration(seconds: 9));
       expect(api.polled, 2, reason: 'thôi hỏi khi đã có kết quả');
@@ -320,30 +321,24 @@ void main() {
 
     testWidgets('PayOS hiện mã VietQR ở màn chờ', (tester) async {
       final api = _FakeApi(statuses: [const PaymentState('PENDING')]);
-      await _pump(tester, S38(api: api, now: () => _now, openUrl: (_) async => true), arg: 'GOLD');
+      await _pump(tester, S38(api: api, now: () => _now, openUrl: (_) async => true), arg: 'FAMILY');
       await _tap(tester, 'Chuyển khoản VietQR');
-      await _tap(tester, 'Thanh toán 399.999₫');
+      await _tap(tester, 'Thanh toán 199.999₫');
       expect(find.textContaining('nội dung DFOI42'), findsOneWidget);
       await tester.pumpWidget(const SizedBox()); // dispose: dừng hỏi
     });
 
     testWidgets('cổng chưa mở thì ở lại màn chọn và nói rõ', (tester) async {
       final api = _FakeApi()..checkoutError = const SubscriptionException(SubscriptionApi.gatewayOff);
-      await _pump(tester, S38(api: api, now: () => _now, openUrl: (_) async => true), arg: 'GOLD');
-      await _tap(tester, 'Thanh toán 399.999₫');
+      await _pump(tester, S38(api: api, now: () => _now, openUrl: (_) async => true), arg: 'FAMILY');
+      await _tap(tester, 'Thanh toán 199.999₫');
       expect(find.text(SubscriptionApi.gatewayOff), findsOneWidget);
-      expect(find.text('Thanh toán 399.999₫'), findsOneWidget);
-    });
-
-    testWidgets('Gold từng hết hạn: báo lịch hẹn đã huỷ không quay lại (AC8)', (tester) async {
-      final api = _FakeApi(subs: [Subscription('GOLD', DateTime(2026, 8, 1), DateTime(2026, 9, 1))]);
-      await _pump(tester, S38(api: api, now: () => _now, openUrl: (_) async => true), arg: 'GOLD');
-      expect(find.textContaining('sẽ không được khôi phục'), findsOneWidget);
+      expect(find.text('Thanh toán 199.999₫'), findsOneWidget);
     });
 
     testWidgets('gia hạn sớm hiển thị kỳ nối tiếp', (tester) async {
-      final api = _FakeApi(subs: [Subscription('GOLD', DateTime(2026, 10, 1), DateTime(2026, 11, 1))]);
-      await _pump(tester, S38(api: api, now: () => _now, openUrl: (_) async => true), arg: 'GOLD');
+      final api = _FakeApi(subs: [Subscription('FAMILY', DateTime(2026, 10, 1), DateTime(2026, 11, 1))]);
+      await _pump(tester, S38(api: api, now: () => _now, openUrl: (_) async => true), arg: 'FAMILY');
       expect(find.text('1 tháng · 01/11/2026 → 01/12/2026'), findsOneWidget);
       expect(find.textContaining('nối tiếp ngày hết hạn'), findsOneWidget);
     });

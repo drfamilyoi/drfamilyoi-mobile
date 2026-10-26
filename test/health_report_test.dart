@@ -6,6 +6,8 @@ import 'package:drfamilyoi_mobile_pharmacist/screens/health_report/health_report
 import 'package:drfamilyoi_mobile_pharmacist/screens/health_report/health_report_export_screen.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/vitals_tracking/vital_reading.dart';
 import 'package:flutter/material.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show T;
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -109,9 +111,9 @@ void main() {
     );
 
     final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
-    expect(scaffold.backgroundColor, const Color(0xFFFFFFFF));
+    expect(scaffold.backgroundColor, T.ground);
 
-    expect(find.text('Xuất báo cáo sức khỏe'), findsOneWidget);
+    expect(find.text('Xuất báo cáo PDF'), findsOneWidget);
     expect(
       find.text(
         'Báo cáo gồm hồ sơ sức khỏe và lịch sử huyết áp, đường huyết trong 90 ngày gần nhất.',
@@ -187,7 +189,7 @@ void main() {
     final rangeButton = find.byKey(const Key('customize-report-vitals-range'));
     expect(rangeButton, findsOneWidget);
     expect(
-      find.descendant(of: rangeButton, matching: find.byIcon(Icons.tune)),
+      find.descendant(of: rangeButton, matching: find.byIcon(PhosphorIconsRegular.slidersHorizontal)),
       findsOneWidget,
     );
     await tester.tap(rangeButton);

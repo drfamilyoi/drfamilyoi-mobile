@@ -6,6 +6,9 @@ import '../../features/ai/medication_check.dart';
 import '../../features/rx/medication_tasks.dart';
 import '../design.dart';
 import 'screens_ai.dart' show aiRichText;
+import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
+import '../../features/auth/auth_service.dart' as auth;
+import '../../prototype_v2/design.dart' show Slot;
 
 const _adviceCaution = 'Có thể vẫn dùng được nhưng cần theo dõi — hỏi dược sĩ về liều và giờ uống.';
 
@@ -17,8 +20,8 @@ String _adviceFor(MedicationConflict c) {
       : 'Không tự dùng thuốc này. Hỏi dược sĩ hoặc bác sĩ trước.';
 }
 
-/// Một mục (đã gộp, DFOI-287): hai vế nối bằng mũi tên, dòng cảnh báo, lời khuyên theo mức độ,
-/// rồi mọi câu chuyên luận đã khớp và mọi nguồn (cặp tuyển chọn 044).
+/// Một mục (đã gộp, DFOI-287): thẻ trắng với mức độ, hai vế, dòng cảnh báo, lời khuyên theo mức
+/// độ, rồi mọi câu chuyên luận đã khớp và mọi nguồn (cặp tuyển chọn 044).
 Widget _conflictGroup(MedicationCheck check, ConflictGroup g) {
   final c = g.first;
   final other = switch (c.type) {
@@ -26,29 +29,53 @@ Widget _conflictGroup(MedicationCheck check, ConflictGroup g) {
     'ALLERGY' => c.about == null ? 'Dị ứng' : 'Dị ứng ${c.about}',
     _ => c.about ?? '',
   };
-  final tone = g.risk == 'HIGH' ? T.red : T.amber;
+  final high = g.risk == 'HIGH';
+  final tone = high ? T.red : T.amber;
+  final curated = g.sources.isNotEmpty;
   return Container(
-    padding: const EdgeInsets.symmetric(vertical: 14),
-    decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
+    margin: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(20)),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
-        Flexible(child: Text(c.drugs.isEmpty ? '' : check.label(c.drugs.first), style: serif(15, weight: FontWeight.w600))),
-        Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: PhosphorIcon(PhosphorIconsDuotone.arrowsLeftRight, size: 16, color: tone)),
-        Flexible(child: Text(other, style: serif(15, weight: FontWeight.w600))),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(color: high ? T.redTint : T.amberTint, borderRadius: BorderRadius.circular(999)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(high ? PhosphorIconsRegular.warningCircle : PhosphorIconsRegular.warning, size: 16, color: tone),
+            const SizedBox(width: 4),
+            Text(high ? 'Mức cao' : 'Cần lưu ý', style: serif(13, weight: FontWeight.w700, color: tone)),
+          ]),
+        ),
+        const Spacer(),
+        Text(curated ? 'Cặp tuyển chọn' : 'Theo chuyên luận', style: serif(13, color: T.n700)),
       ]),
+      const SizedBox(height: 12),
+      Text(c.drugs.isEmpty ? '' : check.label(c.drugs.first), style: serif(17, weight: FontWeight.w600)),
+      const Padding(
+        padding: EdgeInsets.symmetric(vertical: 4),
+        child: Icon(PhosphorIconsRegular.arrowsDownUp, size: 18, color: T.n700),
+      ),
+      Text(other, style: serif(17, weight: FontWeight.w600)),
+      const SizedBox(height: 10),
+      Text(c.message.replaceFirst('⚠ ', ''), style: serif(15, height: 1.5)),
       const SizedBox(height: 6),
-      Text(c.message.replaceFirst('⚠ ', ''), style: serif(13.5, color: T.n900, height: 1.5)),
-      const SizedBox(height: 4),
-      Text(_adviceFor(c), style: serif(12.5, weight: FontWeight.w600, color: tone, height: 1.45)),
+      Text(_adviceFor(c), style: serif(15, weight: FontWeight.w600, color: tone, height: 1.45)),
       for (final e in g.evidence) ...[
-        const SizedBox(height: 4),
-        Text('Chuyên luận ghi: “$e”', style: serif(12.5, color: T.n700, italic: true, height: 1.5)),
+        const SizedBox(height: 6),
+        Text('Chuyên luận ghi: “$e”', style: serif(14, color: T.n700, italic: true, height: 1.5)),
       ],
-      for (final s in g.sources) ...[
+      if (curated) ...[
+        const SizedBox(height: 10),
+        const Divider(),
+        const SizedBox(height: 8),
+        for (final s in g.sources) Text('Nguồn: $s', style: serif(13, color: T.n700, height: 1.5)),
         const SizedBox(height: 4),
-        Text('Nguồn: $s', style: serif(12, color: T.n700, height: 1.5)),
+        Row(children: [
+          const Icon(PhosphorIconsRegular.clock, size: 16, color: T.ink),
+          const SizedBox(width: 6),
+          Text('Chưa được dược sĩ duyệt', style: serif(13, weight: FontWeight.w600)),
+        ]),
       ],
     ]),
   );
@@ -56,51 +83,66 @@ Widget _conflictGroup(MedicationCheck check, ConflictGroup g) {
 
 /// Lưu ý thực phẩm (044): không chặn gì, chỉ để đọc.
 List<Widget> _foods(MedicationCheck check) => [
-      const SectionLabel('THỰC PHẨM CẦN LƯU Ý'),
-      const InkRule(bottom: 0),
-      for (final c in check.foods)
-        Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(c.message.replaceFirst('⚠ ', ''), style: serif(13.5, color: T.n900, height: 1.5)),
-            if (c.source.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text('Nguồn: ${c.source}', style: serif(12, color: T.n700, height: 1.5)),
-            ],
+      const SizedBox(height: 4),
+      ShellCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(PhosphorIconsRegular.forkKnife, size: 22, color: T.green),
+            const SizedBox(width: 8),
+            Text('Lưu ý thực phẩm', style: serif(18, weight: FontWeight.w600)),
           ]),
-        ),
+          for (final c in check.foods) ...[
+            const SizedBox(height: 10),
+            Text(c.message.replaceFirst('⚠ ', ''), style: serif(15, height: 1.5)),
+            if (c.source.isNotEmpty) Text('Nguồn: ${c.source}', style: serif(13, color: T.n700, height: 1.5)),
+          ],
+        ]),
+      ),
     ];
+
+Widget _closeHeader(BuildContext context, String title, VoidCallback onClose) => Padding(
+      padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 8),
+      child: Row(children: [
+        Expanded(child: Text(title, style: titleStyle)),
+        RoundIconButton(PhosphorIconsRegular.x, tooltip: 'Đóng', onTap: onClose),
+      ]),
+    );
+
+Widget _note(String text) => Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Text(text, style: serif(14, color: T.n700, height: 1.5)),
+    );
 
 /// S23 sau khi S19 đã lưu ([SavedWithNotes]): không xung đột, chỉ còn lưu ý thực phẩm. Lịch đã
 /// lưu nên chỉ có "Xong".
 Widget _savedWithNotes(BuildContext context, MedicationCheck check) {
   final name = check.checked.isEmpty ? 'thuốc' : check.checked.first;
   return Screen(
-    masthead: Masthead(kicker: 'LƯU Ý · UC-46', title: 'Lưu ý khi dùng thuốc', back: true, onBack: () => back(context)),
+    masthead: _closeHeader(context, 'Lưu ý khi dùng', () => back(context)),
     body: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Panel(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Đã lưu lịch nhắc $name.', style: serif(16, weight: FontWeight.w600)),
+            const Icon(PhosphorIconsRegular.checkCircle, size: 26, color: T.green),
+            const SizedBox(height: 8),
+            Text('Đã lưu lịch nhắc $name.', style: serif(18, weight: FontWeight.w600)),
             const SizedBox(height: 6),
             Text('Không thấy xung đột với dị ứng, bệnh nền hay các thuốc đang dùng. Còn vài lưu ý khi ăn uống:',
-                style: serif(13, color: T.n700, height: 1.5)),
+                style: serif(15, color: T.n700, height: 1.5)),
           ]),
         ),
-        ..._foods(check),
-        const InkRule(top: 10, bottom: 16),
-        PrimaryButton('Xong', onTap: () => back(context)),
         const SizedBox(height: 16),
-        Text('Lưu ý lấy từ tờ hướng dẫn sử dụng thuốc, chỉ để tham khảo — hỏi bác sĩ/dược sĩ khi cần.',
-            style: serif(11, color: T.n600, height: 1.45)),
+        ..._foods(check),
+        const SizedBox(height: 20),
+        PrimaryButton('Xong', onTap: () => back(context)),
+        _note('Lưu ý lấy từ tờ hướng dẫn sử dụng thuốc, chỉ để tham khảo — hỏi bác sĩ/dược sĩ khi cần.'),
       ],
     ),
   );
 }
 
-// 23 · Cảnh báo xung đột (Conflict alert) — red masthead. Nối POST /ai/medication-check
+// 23 · Cảnh báo xung đột (Conflict alert). Nối POST /ai/medication-check
 // (DFOI-42, DFOI-60): S19 mở màn này kèm MedicationCheck khi thuốc sắp lưu có xung đột
 // (checkBeforeSaving). pop(true) = vẫn lưu, pop(false) = huỷ. Lưu xong mà còn lưu ý thực
 // phẩm (044) thì S19 mở lại màn này với SavedWithNotes, chỉ để đọc.
@@ -113,71 +155,53 @@ class S23 extends StatelessWidget {
     final hasCheck = arg is MedicationCheck;
     final check = arg is MedicationCheck ? arg : const MedicationCheck();
     final high = check.risk == 'HIGH';
-    final tone = high ? T.red : T.amber;
+    final allergy = check.conflicts.any((c) => c.type == 'ALLERGY');
     final name = check.checked.isEmpty ? '' : check.checked.first;
     return Screen(
-      masthead: Masthead(
-        kicker: 'CẢNH BÁO · UC-46',
-        title: check.conflicts.any((c) => c.type == 'ALLERGY') ? 'Xung đột với tiền sử dị ứng' : 'Cần lưu ý trước khi dùng',
-        back: true,
-        onBack: () => Navigator.of(context).pop(false),
-        accent: true,
-      ),
+      masthead: _closeHeader(context, 'Xung đột', () => Navigator.of(context).pop(false)),
       body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (!hasCheck)
-            Text('Chưa có kết quả kiểm tra.', style: serif(14, color: T.n700))
+            Panel(bg: T.shell, child: Text('Chưa có kết quả kiểm tra.', style: serif(16, color: T.n700)))
           else
-            Panel(
-              bg: high ? T.redTint : T.surface,
-              border: tone,
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(color: high ? T.redTint : T.amberTint, borderRadius: BorderRadius.circular(20)),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Tag(high ? 'Mức độ cao' : 'Cần lưu ý', bg: tone, fg: T.ground),
-                  const SizedBox(width: 10),
-                  Flexible(
-                      child: Text(high ? 'Không nên dùng khi chưa hỏi dược sĩ' : 'Hỏi dược sĩ trước khi dùng',
-                          style: serif(13, weight: FontWeight.w600, color: high ? T.redDeep : tone))),
-                ]),
-                const SizedBox(height: 12),
-                Text(name, style: serif(16, weight: FontWeight.w600, color: high ? T.redDeeper : T.ink)),
+                Icon(PhosphorIconsRegular.warningCircle, size: 28, color: high ? T.red : T.amber),
+                const SizedBox(height: 10),
+                Text(allergy ? 'Thuốc này xung đột với tiền sử dị ứng' : 'Các thuốc này có thể tương tác',
+                    style: serif(19, weight: FontWeight.w700, height: 1.3)),
+                const SizedBox(height: 6),
+                Text(
+                    high
+                        ? '$name: không nên dùng khi chưa hỏi dược sĩ.'
+                        : '$name: hỏi dược sĩ trước khi dùng.',
+                    style: serif(15, color: T.n800, height: 1.5)),
               ]),
             ),
           if (hasCheck) ...[
-            const SectionLabel('VÌ SAO'),
-            const InkRule(bottom: 0),
+            const SizedBox(height: 16),
             for (final g in groupConflicts(check.conflicts)) _conflictGroup(check, g),
             if (check.foods.isNotEmpty) ..._foods(check),
           ],
-          if (check.unverified.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text('Chưa đối chiếu được với dữ liệu thuốc: ${check.unverified.join(', ')}.',
-                style: serif(12.5, color: T.n700, height: 1.5)),
-          ],
-          if (check.uncheckedProfile.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(uncheckedNote(check.uncheckedProfile), style: serif(12.5, color: T.n700, height: 1.5)),
-          ],
-          const InkRule(top: 10, bottom: 16),
+          if (check.unverified.isNotEmpty)
+            _note('Chưa đối chiếu được với dữ liệu thuốc: ${check.unverified.join(', ')}.'),
+          if (check.uncheckedProfile.isNotEmpty) _note(uncheckedNote(check.uncheckedProfile)),
+          const SizedBox(height: 20),
           if (!hasCheck) ...[
             PrimaryButton('Xem tương tác đa thuốc', onTap: () => go(context, 's24')),
-            const SizedBox(height: 12),
-            SecondaryButton('Hỏi dược sĩ ngay', onTap: () => go(context, 's31')),
+            const SizedBox(height: 10),
+            SecondaryButton('Hỏi dược sĩ', onTap: () => go(context, 's31')),
           ] else ...[
-            PrimaryButton('Hỏi dược sĩ ngay', onTap: () => go(context, 's31')),
-            const SizedBox(height: 12),
-            Row(children: [
-              Expanded(child: SecondaryButton('Huỷ', onTap: () => Navigator.of(context).pop(false))),
-              const SizedBox(width: 12),
-              Expanded(
-                  child: SecondaryButton('Vẫn lưu',
-                      border: T.red, text: T.red, onTap: () => Navigator.of(context).pop(true))),
-            ]),
+            PrimaryButton('Hỏi dược sĩ', onTap: () => go(context, 's31')),
+            const SizedBox(height: 10),
+            SecondaryButton('Huỷ, không lưu', onTap: () => Navigator.of(context).pop(false)),
+            GhostButton('Vẫn lưu', text: T.red, onTap: () => Navigator.of(context).pop(true)),
           ],
-          const SizedBox(height: 16),
-          Text('Cảnh báo dựa trên chuyên luận và tờ hướng dẫn sử dụng thuốc trong dữ liệu của DrFamilyOi, chỉ để tham khảo — quyết định cuối cùng thuộc về bác sĩ/dược sĩ.',
-              style: serif(11, color: T.n600, height: 1.45)),
+          _note('Cảnh báo dựa trên chuyên luận và tờ hướng dẫn sử dụng thuốc trong dữ liệu của DrFamilyOi, chỉ để tham khảo — '
+              'quyết định cuối cùng thuộc về bác sĩ/dược sĩ.'),
         ],
       ),
     );
@@ -213,7 +237,6 @@ class _S24State extends State<S24> {
 
         List<Widget> section(String label, Color color, List<ConflictGroup> list) => [
               SectionLabel(label, color: color),
-              InkRule(bottom: 0, color: color),
               for (final g in list) _conflictGroup(check!, g),
             ];
 
@@ -264,8 +287,7 @@ class _S24State extends State<S24> {
                     ]),
                   ),
                 // 2 · Thuốc đã kiểm.
-                const SectionLabel('ĐÃ KIỂM'),
-                const InkRule(bottom: 8),
+                const SectionLabel('Đã kiểm'),
                 Wrap(spacing: 8, runSpacing: 8, children: [
                   for (final n in names)
                     check!.unverified.contains(n) ? Tag('$n · chưa kiểm', bg: T.n200, fg: T.n700) : Tag(n),
@@ -442,60 +464,80 @@ class _S25State extends State<S25> {
   Widget _row(AlarmDose d) {
     final status = _done[d.payload];
     final busy = _busy.contains(d.payload);
-    final dim = status == DoseStatus.skipped;
+    final taken = status == DoseStatus.taken;
+    final skipped = status == DoseStatus.skipped;
+    final slot = Slot.of(d.time.isNotEmpty ? d.time : _time);
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0x33FFFFFF)))),
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+      decoration: BoxDecoration(
+        color: taken ? T.greenTint : T.shell,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: taken ? Colors.transparent : T.n200),
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Dấu chấm một cột riêng: tên dài xuống dòng vẫn thẳng hàng sau dấu chấm.
-          SizedBox(width: 22, child: Text('•', style: serif(20, weight: FontWeight.w600, color: dim ? T.greenMid3 : T.ground, height: 1.15))),
+          // Chấm cữ một cột riêng: tên dài xuống dòng vẫn thẳng hàng sau chấm.
+          Padding(
+            padding: const EdgeInsets.only(top: 8, right: 10),
+            child: Container(
+              key: const ValueKey('alarm-dot'),
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(color: skipped ? T.n400 : slot.color, shape: BoxShape.circle),
+            ),
+          ),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(d.name, style: serif(18, weight: FontWeight.w600, color: dim ? T.greenMid3 : T.ground, height: 1.3)),
-                if (d.meta.isNotEmpty || status == null) const SizedBox(height: 4),
-                Wrap(spacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  if (d.dose.isNotEmpty || d.note.isNotEmpty)
-                    Text.rich(TextSpan(children: [
-                      if (d.dose.isNotEmpty) TextSpan(text: d.dose, style: serif(14, weight: FontWeight.w600, color: dim ? T.greenMid3 : T.ground)),
-                      if (d.dose.isNotEmpty && d.note.isNotEmpty) TextSpan(text: ' · ', style: serif(14, color: T.greenMid3)),
-                      if (d.note.isNotEmpty) TextSpan(text: d.note.toLowerCase(), style: serif(14, color: T.greenMid3)),
-                    ])),
-                  if (status == DoseStatus.skipped)
-                    Text('Đã bỏ qua', style: serif(13, color: T.greenMid3))
-                  else if (status == null)
-                    GestureDetector(
-                      onTap: busy ? null : () => _skip(d),
-                      child: Text('Bỏ qua', style: serif(13, color: T.greenMid3, decoration: TextDecoration.underline)),
+                Text(d.name,
+                    style: serif(18, weight: FontWeight.w600, height: 1.3, color: skipped ? T.n500 : T.ink)),
+                if (d.dose.isNotEmpty || d.note.isNotEmpty)
+                  Text([d.dose, d.note.toLowerCase()].where((s) => s.isNotEmpty).join(' · '),
+                      style: serif(15, color: T.n700, height: 1.4)),
+                if (skipped)
+                  Text('Đã bỏ qua', style: serif(14, color: T.n700))
+                else if (status == null)
+                  GestureDetector(
+                    onTap: busy ? null : () => _skip(d),
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text('Bỏ qua',
+                          style: serif(14, weight: FontWeight.w600, decoration: TextDecoration.underline)),
                     ),
-                ]),
+                  ),
               ],
             ),
           ),
           const SizedBox(width: 12),
           Semantics(
             button: true,
-            label: status == DoseStatus.taken ? 'Đã uống ${d.name}' : 'Đánh dấu đã uống ${d.name}',
+            label: taken ? 'Đã uống ${d.name}' : 'Đánh dấu đã uống ${d.name}',
             child: GestureDetector(
               onTap: busy || status != null ? null : () => _take(d),
               child: Container(
-                width: 34,
-                height: 34,
+                width: 48,
+                height: 56,
                 decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: status == DoseStatus.taken ? T.ground : Colors.transparent,
-                  border: Border.all(color: status == DoseStatus.taken ? T.ground : const Color(0x88FFFFFF), width: 1.5),
+                  color: taken ? T.greenMid3 : T.shell,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: taken ? Colors.transparent : T.line, width: 1.5),
                 ),
                 child: busy
-                    ? const Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator(strokeWidth: 2, color: T.ground))
-                    : status == DoseStatus.taken
-                        ? PhosphorIcon(PhosphorIconsBold.check, size: 18, color: T.green)
-                        : status == DoseStatus.skipped
-                            ? PhosphorIcon(PhosphorIconsBold.minus, size: 18, color: T.greenMid3)
-                            : null,
+                    ? const Padding(padding: EdgeInsets.all(14), child: CircularProgressIndicator(strokeWidth: 2))
+                    : taken
+                        ? const Icon(PhosphorIconsBold.check, size: 22, color: T.green)
+                        : skipped
+                            ? const Icon(PhosphorIconsBold.minus, size: 20, color: T.n500)
+                            : Center(
+                                child: Container(
+                                  width: 14,
+                                  height: 14,
+                                  decoration: BoxDecoration(color: slot.color, shape: BoxShape.circle),
+                                ),
+                              ),
               ),
             ),
           ),
@@ -507,41 +549,101 @@ class _S25State extends State<S25> {
   @override
   Widget build(BuildContext context) {
     final pending = _pending;
+    final slot = Slot.of(_time);
+    final user = auth.supabaseReady ? Supabase.instance.client.auth.currentUser : null;
+    final full = user?.userMetadata?['full_name']?.toString().trim() ?? '';
+    final name = full.isEmpty ? '' : full.split(RegExp(r'\s+')).last;
     return Scaffold(
-      backgroundColor: T.green,
+      backgroundColor: T.ground,
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 28),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 28),
-              microLabel('Nhắc uống thuốc', color: T.greenMid3),
-              const SizedBox(height: 12),
-              Text(_time, style: serif(64, weight: FontWeight.w600, height: 0.95, spacing: -2, color: T.ground)),
-              const SizedBox(height: 18),
-              Container(height: 1, color: const Color(0x33FFFFFF)),
-              const SizedBox(height: 18),
-              Text('Đã đến giờ uống thuốc', style: serif(15, color: T.greenMid3)),
-              const SizedBox(height: 6),
-              Text(alarmHeadline(_doses), style: serif(28, weight: FontWeight.w600, color: T.ground, height: 1.1)),
-              const SizedBox(height: 14),
-              Container(height: 1, color: const Color(0x33FFFFFF)),
-              Expanded(child: ListView(padding: EdgeInsets.zero, children: [for (final d in _doses) _row(d)])),
-              const SizedBox(height: 16),
-              PrimaryButton(pending.length > 1 ? 'Tôi đã uống tất cả' : 'Tôi đã uống', color: T.ground, textColor: T.green,
-                  onTap: pending.isEmpty || _busy.isNotEmpty ? null : _takeAll),
-              if (_snooze.enabled && _snooze.canSnooze) ...[
-                const SizedBox(height: 12),
-                SecondaryButton(_snooze.label, border: const Color(0x55FFFFFF), text: T.ground,
-                    onTap: pending.isEmpty || _busy.isNotEmpty ? null : _snoozeNow),
-              ],
-              const SizedBox(height: 14),
-              Text('Chạm vào ô tròn để đánh dấu từng thuốc. Người nhà sẽ được báo nếu bạn không uống sau 30 phút.',
-                  style: serif(11.5, color: T.greenMid3, height: 1.45)),
-              const SizedBox(height: 12),
-            ],
-          ),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(T.pageH, 8, T.pageH, 0),
+              child: Row(children: [
+                const Icon(PhosphorIconsRegular.alarm, size: 22, color: T.green),
+                const SizedBox(width: 8),
+                Expanded(child: Text('Nhắc uống thuốc', style: serif(15, weight: FontWeight.w600))),
+                RoundIconButton(PhosphorIconsRegular.x, tooltip: 'Đóng', onTap: () => Navigator.of(context).maybePop()),
+              ]),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 12),
+                children: [
+                  ShellCard(
+                    radius: 28,
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+                    child: Column(children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(color: T.greenTint, borderRadius: BorderRadius.circular(999)),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Container(
+                              width: 8, height: 8, decoration: BoxDecoration(color: slot.color, shape: BoxShape.circle)),
+                          const SizedBox(width: 6),
+                          Text('Cữ ${slot.label} · $_time', style: serif(14, weight: FontWeight.w600)),
+                        ]),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(_time, style: serif(64, weight: FontWeight.w700, height: 1, spacing: -2)),
+                      const SizedBox(height: 10),
+                      Text(name.isEmpty ? 'Đến giờ uống thuốc rồi!' : 'Đến giờ uống thuốc rồi $name ơi!',
+                          textAlign: TextAlign.center, style: serif(22, weight: FontWeight.w700, height: 1.25)),
+                      const SizedBox(height: 6),
+                      Text(alarmHeadline(_doses),
+                          textAlign: TextAlign.center, style: serif(16, color: T.n700, height: 1.4)),
+                    ]),
+                  ),
+                  const SizedBox(height: 20),
+                  Row(children: [
+                    const Icon(PhosphorIconsRegular.firstAidKit, size: 20, color: T.green),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text('Cần uống ${_doses.length} loại thuốc',
+                          style: serif(16, weight: FontWeight.w600)),
+                    ),
+                  ]),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 28, top: 2),
+                    child: Text('Chạm từng viên để đánh dấu', style: serif(14, color: T.n700)),
+                  ),
+                  const SizedBox(height: 10),
+                  for (final d in _doses) _row(d),
+                  const SizedBox(height: 4),
+                  Panel(
+                    bg: T.amberTint,
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Icon(PhosphorIconsRegular.info, size: 20, color: T.amber),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text('Người nhà sẽ được báo nếu bạn chưa uống sau 30 phút.',
+                            style: serif(15, color: T.amber, height: 1.45)),
+                      ),
+                    ]),
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 12),
+              decoration: const BoxDecoration(
+                color: T.shell,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+              ),
+              child: Column(children: [
+                PrimaryButton(pending.length > 1 ? 'Tôi đã uống tất cả' : 'Tôi đã uống',
+                    icon: PhosphorIconsRegular.checkCircle,
+                    onTap: pending.isEmpty || _busy.isNotEmpty ? null : _takeAll),
+                if (_snooze.enabled && _snooze.canSnooze) ...[
+                  const SizedBox(height: 10),
+                  SecondaryButton(_snooze.label,
+                      icon: PhosphorIconsRegular.alarm,
+                      onTap: pending.isEmpty || _busy.isNotEmpty ? null : _snoozeNow),
+                ],
+              ]),
+            ),
+          ],
         ),
       ),
     );

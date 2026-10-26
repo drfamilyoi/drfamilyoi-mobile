@@ -184,15 +184,15 @@ void main() {
     await tester.pump();
 
     // Chủ đề bắt buộc.
-    await tester.ensureVisible(find.text('Gửi yêu cầu đặt lịch'));
-    await tester.tap(find.text('Gửi yêu cầu đặt lịch'));
+    await tester.ensureVisible(find.text('Xác nhận đặt lịch hẹn'));
+    await tester.tap(find.text('Xác nhận đặt lịch hẹn'));
     await tester.pump();
     expect(repo.creates, isEmpty);
     expect(find.text('Nhập chủ đề bạn muốn hỏi.'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField).first, 'Liều dùng Insulin');
-    await tester.ensureVisible(find.text('Gửi yêu cầu đặt lịch'));
-    await tester.tap(find.text('Gửi yêu cầu đặt lịch'));
+    await tester.ensureVisible(find.text('Xác nhận đặt lịch hẹn'));
+    await tester.tap(find.text('Xác nhận đặt lịch hẹn'));
     await tester.pumpAndSettle();
     expect(repo.creates.single, (fixtures.pharmacist, '2026-10-16T09:00:00.000+07:00', 'Liều dùng Insulin', null));
     expect(find.text('route s51 null'), findsOneWidget);
@@ -207,8 +207,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('slot-2026-10-14T11:00:00+07:00')));
     await tester.enterText(find.byType(TextField).first, 'Insulin');
-    await tester.ensureVisible(find.text('Gửi yêu cầu đặt lịch'));
-    await tester.tap(find.text('Gửi yêu cầu đặt lịch'));
+    await tester.ensureVisible(find.text('Xác nhận đặt lịch hẹn'));
+    await tester.tap(find.text('Xác nhận đặt lịch hẹn'));
     await tester.pumpAndSettle();
     expect(repo.creates, hasLength(1));
     expect(repo.slotCalls, hasLength(2));
@@ -230,18 +230,17 @@ void main() {
       workspace: ConsultationApi(client: MockClient((_) async => json([])), accessToken: () => 'tok'))));
     await tester.pumpAndSettle();
     expect(find.text('Vào phiên'), findsOneWidget);
-    // Tag in hoa nhãn trạng thái.
-    expect(find.text('ĐÃ XÁC NHẬN'), findsOneWidget);
-    expect(find.text('CHỜ XÁC NHẬN'), findsOneWidget);
-    expect(find.text('BỊ TỪ CHỐI'), findsNothing);
+    expect(find.text('Đã xác nhận'), findsOneWidget);
+    expect(find.text('Chờ xác nhận'), findsOneWidget);
+    expect(find.text('Bị từ chối'), findsNothing);
 
-    await tester.tap(find.text('LỊCH SỬ'));
+    await tester.tap(find.text('Lịch sử'));
     await tester.pump();
-    expect(find.text('BỊ TỪ CHỐI'), findsOneWidget);
+    expect(find.text('Bị từ chối'), findsOneWidget);
     expect(find.text('Lý do: Trùng lịch'), findsOneWidget);
     expect(find.text('Vào phiên'), findsNothing);
 
-    await tester.tap(find.text('SẮP TỚI'));
+    await tester.tap(find.text('Sắp tới'));
     await tester.pump();
     await tester.tap(find.text('Vào phiên'));
     await tester.pumpAndSettle();

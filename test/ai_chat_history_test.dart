@@ -432,11 +432,11 @@ void main() {
       final c = make();
       await pumpApp(t, S50(chat: c));
       double y(String s) => t.getTopLeft(find.text(s)).dy;
-      expect(y('HÔM NAY') < y('Tiêu đề a'), isTrue);
-      expect(y('Tiêu đề a') < y('TUẦN NÀY'), isTrue);
-      expect(y('TUẦN NÀY') < y('Tiêu đề b'), isTrue);
-      expect(y('Tiêu đề b') < y('CŨ HƠN'), isTrue);
-      expect(y('CŨ HƠN') < y('Tiêu đề c'), isTrue);
+      expect(y('Hôm nay') < y('Tiêu đề a'), isTrue);
+      expect(y('Tiêu đề a') < y('Tuần này'), isTrue);
+      expect(y('Tuần này') < y('Tiêu đề b'), isTrue);
+      expect(y('Tiêu đề b') < y('Cũ hơn'), isTrue);
+      expect(y('Cũ hơn') < y('Tiêu đề c'), isTrue);
       expect(find.text('xem trước a'), findsOneWidget);
       expect(find.text('4 tin'), findsNWidgets(3));
       await t.tap(find.text('Tiêu đề b'));
@@ -448,9 +448,9 @@ void main() {
     testWidgets('S50 bỏ nhóm rỗng', (t) async {
       store.sessionList = [_at('c', startOfToday.subtract(const Duration(days: 30)))];
       await pumpApp(t, S50(chat: make()));
-      expect(find.text('HÔM NAY'), findsNothing);
-      expect(find.text('TUẦN NÀY'), findsNothing);
-      expect(find.text('CŨ HƠN'), findsOneWidget);
+      expect(find.text('Hôm nay'), findsNothing);
+      expect(find.text('Tuần này'), findsNothing);
+      expect(find.text('Cũ hơn'), findsOneWidget);
     });
 
     testWidgets('S50 vuốt + Xoá xoá khỏi list và store; Huỷ giữ lại', (t) async {
@@ -521,7 +521,7 @@ void main() {
       await t.pumpWidget(MaterialApp(home: S28(chat: c)));
       await settle(t);
       ScrollPosition pos() =>
-          t.state<ScrollableState>(find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable))).position;
+          t.state<ScrollableState>(find.descendant(of: find.byType(ListView).first, matching: find.byType(Scrollable)).first).position;
       expect(pos().pixels, pos().maxScrollExtent, reason: 'mở ra là ở đáy');
       expect(find.text('hỏi 0').hitTestable(), findsNothing);
       double jumpOpacity() => t
@@ -531,7 +531,7 @@ void main() {
 
       pos().jumpTo(0);
       await settle(t);
-      expect(find.text('hỏi 0').hitTestable(), findsOneWidget);
+      expect(find.textContaining('Chào bạn!').hitTestable(), findsOneWidget); // đầu danh sách
       expect(jumpOpacity(), 1);
 
       await t.tap(find.byKey(const Key('s28-jump')));
