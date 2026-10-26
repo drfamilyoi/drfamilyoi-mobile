@@ -108,6 +108,7 @@ final Map<String, WidgetBuilder> kRoutes = {
   's53': (_) => const S53(),
   's55': (_) => const S55(),
   's56': (_) => const S56(),
+  's57': (_) => const S57(),
   's99': (_) => const S99(),
 };
 

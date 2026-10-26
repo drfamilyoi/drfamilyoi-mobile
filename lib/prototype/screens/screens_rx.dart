@@ -1166,6 +1166,82 @@ Future<void> pickPrescription(BuildContext context, ImageSource source, {bool re
   (replace ? goReplace : go)(context, 's21', File(picked.path));
 }
 
+// 57 · Giờ ăn của bạn (081). Đặt một lần; lưu xong mọi thuốc theo bữa ăn dời giờ theo, thuốc giờ tự chọn giữ nguyên.
+class S57 extends StatefulWidget {
+  const S57({super.key, this.load, this.save});
+
+  /// Chỉ test truyền vào; app đọc [loadMealTimes] và lưu bằng [saveMealTimes].
+  final Future<MealTimes> Function()? load;
+  final Future<int> Function(MealTimes)? save;
+
+  @override
+  State<S57> createState() => _S57State();
+}
+
+class _S57State extends State<S57> {
+  MealTimes _times = MealTimes.defaults;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final load = widget.load ?? (auth.supabaseReady ? loadMealTimes : null);
+    load?.call().then((t) {
+      if (mounted) setState(() => _times = t);
+    }).catchError((_) {}); // mất mạng: hiện giờ mặc định, lưu lại vẫn được
+  }
+
+  Future<void> _pick(Meal m) async {
+    final p = _times.of(m).split(':');
+    final t = await showTimePicker(
+        context: context, initialTime: TimeOfDay(hour: int.parse(p[0]), minute: int.parse(p[1])));
+    if (t == null) return;
+    final s = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    setState(() => _times = MealTimes(m == Meal.breakfast ? s : _times.breakfast, m == Meal.lunch ? s : _times.lunch,
+        m == Meal.dinner ? s : _times.dinner));
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    try {
+      final moved = await (widget.save ?? saveMealTimes)(_times);
+      // Chuông nằm trên máy: hẹn lại theo giờ mới. Máy khác hẹn lại lúc mở app.
+      if (widget.save == null) await MedicationTasks.resyncAlarms();
+      toast('Đã cập nhật giờ ăn · $moved lịch đổi theo');
+      if (mounted) Navigator.of(context).maybePop(true);
+    } catch (_) {
+      toast('Chưa lưu được — kiểm tra kết nối mạng rồi thử lại.', error: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final error = validateMealTimes(_times);
+    return Screen(
+      masthead: const Masthead(kicker: 'GIỜ ĂN', title: 'Giờ ăn của bạn', back: true),
+      body: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Thuốc nhắc theo bữa ăn lấy giờ từ đây. Đổi giờ ăn thì các lịch đó dời theo; lịch giờ tự chọn giữ nguyên.',
+            style: serif(13, color: T.n700, height: 1.45)),
+        const SizedBox(height: 12),
+        for (final m in Meal.values)
+          HairlineRow(
+            title: 'Bữa ${m.noun}',
+            trailing: Text(_times.of(m), style: serif(20, weight: FontWeight.w600, color: T.green)),
+            onTap: () => _pick(m),
+          ),
+        if (error != null) ...[
+          const SizedBox(height: 10),
+          Text(error, style: serif(12.5, color: T.red, height: 1.4)),
+        ],
+        const SizedBox(height: 20),
+        PrimaryButton(_saving ? 'Đang lưu…' : 'Lưu', onTap: error != null || _saving ? null : _save),
+      ]),
+    );
+  }
+}
+
 // 21 · AI đang xử lý (OCR pipeline). Không đọc được thì ở lại đây với màn dự phòng (DFOI-313).
 class S21 extends StatefulWidget {
   const S21({super.key});
