@@ -135,4 +135,22 @@ void main() {
       expect(queue.map((a) => jsonDecode(a)['doseId']), unorderedEquals([uuidA, uuidB]));
     });
   });
+
+  group('lịch theo bữa ăn (081)', () {
+    test('giờ và bữa của từng cữ sắp theo giờ, vẫn đi cặp với nhau', () {
+      final s = MedicationTasks.planSlots([
+        {'reminder_time': '19:00:00', 'meal': 'DINNER'},
+        {'reminder_time': '07:30:00', 'meal': 'BREAKFAST'},
+        {'reminder_time': '12:00:00', 'meal': null},
+      ]);
+      expect(s.times, ['07:30:00', '12:00:00', '19:00:00']);
+      expect(s.meals, ['BREAKFAST', null, 'DINNER']);
+    });
+
+    test('thuốc không có cữ nào', () {
+      final s = MedicationTasks.planSlots(const []);
+      expect(s.times, isEmpty);
+      expect(s.meals, isEmpty);
+    });
+  });
 }

@@ -10,6 +10,7 @@ import '../../mode_switch.dart' show rootNavigatorKey;
 import '../auth/push_notification_service.dart' show openServerPush;
 import '../consultation/consultation_routing.dart';
 import '../consultation/consultation_runtime.dart';
+import 'meal_schedule.dart';
 
 /// Giá trị `medication_logs.status` — chữ hoa, như job 008/039 và các RPC
 /// `mark_medication_taken`, `get_member_adherence` đang ghi và đọc.
@@ -1108,7 +1109,7 @@ class MedicationTasks {
     syncOfflineData().ignore();
     final rows = await _db
         .from('medication_plans')
-        .select('*, medication_schedules(reminder_time)')
+        .select('*, medication_schedules(reminder_time, meal)')
         .neq('status', 'INACTIVE')
         .order('created_at', ascending: false);
     return rows.map((r) {
@@ -1128,7 +1129,7 @@ class MedicationTasks {
       if (inst.startsWith('Bữa ăn: ')) mealTiming = inst.replaceFirst('Bữa ăn: ', '');
 
       final schedules = r['medication_schedules'] as List? ?? [];
-      final alarmTimes = schedules.map((s) => s['reminder_time'] as String).toList();
+      final slots = planSlots(schedules);
       final stock = (r['stock_quantity'] as num?) ?? 0;
 
       return {
@@ -1146,10 +1147,20 @@ class MedicationTasks {
         'meal_timing': mealTiming,
         'offline_alarm': r['alarm_enabled'] != false,
         'remind_before': r['remind_before'] == true,
-        'alarm_times': alarmTimes,
+        'alarm_times': slots.times,
+        'schedule_mode': r['schedule_mode'] ?? 'CUSTOM',
+        'alarm_meals': slots.meals,
         'stock_quantity': stock,
       };
     }).toList();
+  }
+
+  /// Giờ và bữa (081) của các cữ, sắp theo giờ mà vẫn đi cặp: S19 sửa thuốc theo bữa cần biết
+  /// cữ nào là bữa nào.
+  static ({List<String> times, List<String?> meals}) planSlots(List schedules) {
+    final rows = [for (final s in schedules) (time: '${s['reminder_time']}', meal: s['meal'] as String?)]
+      ..sort((a, b) => _minutesOf(a.time).compareTo(_minutesOf(b.time)));
+    return (times: [for (final r in rows) r.time], meals: [for (final r in rows) r.meal]);
   }
 
   /// Thuốc dài hạn (huyết áp, tiểu đường): end_date = 9999-12-31 — xem migration 059.
@@ -1222,6 +1233,10 @@ class MedicationTasks {
     DateTime? startDate,
     bool longTerm = false,
     String? commercialDrugId,
+    // 081: MEAL = giờ suy từ giờ ăn, đổi giờ ăn là cữ dời theo; [slotMeals] đi cặp với [alarmTimes].
+    String scheduleMode = 'CUSTOM',
+    int? mealOffsetMinutes,
+    List<Meal?>? slotMeals,
   }) async {
     final user = _db.auth.currentUser;
     final now = DateTime.now();
@@ -1247,10 +1262,12 @@ class MedicationTasks {
       'status': 'ACTIVE',
       'remind_before': remindBefore,
       'alarm_enabled': offlineAlarm,
+      'schedule_mode': scheduleMode,
+      'meal_offset_minutes': scheduleMode == 'MEAL' ? mealOffsetMinutes : null,
     }).select().single();
 
     final planId = row['id'] as String;
-    final slots = await _insertSlots(planId, alarmTimes);
+    final slots = await _insertSlots(planId, alarmTimes, scheduleMode == 'MEAL' ? slotMeals : null);
 
     if (offlineAlarm) {
       await _armPlan(
@@ -1270,12 +1287,15 @@ class MedicationTasks {
   }
 
   /// Chèn từng giờ hẹn, trả về cả id để chuông biết mình thuộc cữ nào.
-  static Future<List<({String id, String time})>> _insertSlots(String planId, List<String> times) async {
+  static Future<List<({String id, String time})>> _insertSlots(String planId, List<String> times,
+      [List<Meal?>? meals]) async {
     final slots = <({String id, String time})>[];
-    for (final t in times) {
+    for (var i = 0; i < times.length; i++) {
+      final t = times[i];
+      final meal = meals != null && i < meals.length ? meals[i] : null;
       final r = await _db
           .from('medication_schedules')
-          .insert({'plan_id': planId, 'reminder_time': t})
+          .insert({'plan_id': planId, 'reminder_time': t, 'meal': meal?.code})
           .select('id, reminder_time')
           .single();
       slots.add((id: r['id'].toString(), time: r['reminder_time'].toString()));
@@ -1301,11 +1321,17 @@ class MedicationTasks {
     required DateTime startDate,
     bool longTerm = false,
     String? commercialDrugId,
+    String scheduleMode = 'CUSTOM',
+    int? mealOffsetMinutes,
+    List<Meal?>? slotMeals,
   }) async {
+    final meal = scheduleMode == 'MEAL';
     // Sửa không còn đặt lại tồn kho và ngày kết thúc tính từ hôm nay: S19 gửi lại số còn
     // lại và ngày bắt đầu đang có, ngày kết thúc tính từ ngày bắt đầu.
     final endDate = endDateFor(startDate, durationDays, longTerm: longTerm);
     await _db.from('medication_plans').update({
+      'schedule_mode': scheduleMode,
+      'meal_offset_minutes': meal ? mealOffsetMinutes : null,
       'custom_medicine_name': name,
       'commercial_drug_id': commercialDrugId,
       'dosage': '$dosagePerTime ($form)',
@@ -1325,21 +1351,28 @@ class MedicationTasks {
     // Chỉ xoá giờ bị bỏ, chỉ thêm giờ mới, giờ giữ nguyên thì giữ nguyên dòng.
     final existing = await _db
         .from('medication_schedules')
-        .select('id, reminder_time')
+        .select('id, reminder_time, meal')
         .eq('plan_id', id);
-    final wanted = {for (final t in alarmTimes) _minutesOf(t)};
+    // Bữa của từng giờ (081); giờ tự chọn thì không bữa nào.
+    final wanted = {
+      for (var i = 0; i < alarmTimes.length; i++)
+        _minutesOf(alarmTimes[i]): meal && slotMeals != null && i < slotMeals.length ? slotMeals[i] : null,
+    };
     final kept = <({String id, String time})>[];
     final keptMinutes = <int>{};
     for (final r in existing) {
       final m = _minutesOf(r['reminder_time'].toString());
-      if (wanted.contains(m) && keptMinutes.add(m)) {
+      if (wanted.containsKey(m) && keptMinutes.add(m)) {
         kept.add((id: r['id'].toString(), time: r['reminder_time'].toString()));
+        // Cùng giờ mà đổi chế độ / đổi bữa: sửa tại chỗ, giữ nhật ký của cữ.
+        final code = wanted[m]?.code;
+        if (r['meal'] != code) await _db.from('medication_schedules').update({'meal': code}).eq('id', r['id']);
       } else {
         await _db.from('medication_schedules').delete().eq('id', r['id']);
       }
     }
-    final added = await _insertSlots(
-        id, [for (final t in alarmTimes) if (!keptMinutes.contains(_minutesOf(t))) t]);
+    final newTimes = [for (final t in alarmTimes) if (!keptMinutes.contains(_minutesOf(t))) t];
+    final added = await _insertSlots(id, newTimes, [for (final t in newTimes) wanted[_minutesOf(t)]]);
     final slots = [...kept, ...added];
 
     await _cancelPlan(id);
