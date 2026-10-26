@@ -11,6 +11,7 @@
 -- set_meal_times(sáng, trưa, tối): lưu giờ ăn rồi dời mọi cữ theo bữa của chính người gọi (thuốc
 -- ACTIVE, MEAL) trong cùng một giao dịch. Thuốc CUSTOM không bao giờ bị đụng. Log hôm nay của cữ bị
 -- dời cũng dời theo: không thì job nhắc (008) tạo thêm một liều ở giờ mới và job bỏ liều báo nhầm.
+-- Log PENDING dời về giờ đã qua được đánh dấu đã báo (alerted_at): liều đó không còn báo người nhà.
 -- Security invoker: RLS của health_profiles / medication_* vẫn áp dụng. Chạy lại được.
 
 begin;
@@ -93,8 +94,15 @@ begin
     returning s.id
   ),
   logs as (
+    -- Log PENDING dời về một giờ đã qua (dời sớm sau khi chuông đã reo) thì coi như đã báo: không
+    -- thì job bỏ liều (039/080) thấy nó trễ ngay và báo người nhà "trễ 70 phút" cho liều vừa reo.
     update public.medication_logs l
-       set scheduled_time = t.new_time
+       set scheduled_time = t.new_time,
+           alerted_at = case
+             when l.status = 'PENDING' and (v_today + t.new_time) <= (now() at time zone 'Asia/Ho_Chi_Minh')
+               then coalesce(l.alerted_at, now())
+             else l.alerted_at
+           end
       from t
      where l.schedule_id = t.id
        and t.old_time <> t.new_time
