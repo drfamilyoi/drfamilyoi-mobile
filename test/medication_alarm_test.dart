@@ -147,6 +147,17 @@ void main() {
       expect(s.meals, ['BREAKFAST', null, 'DINNER']);
     });
 
+    test('cữ đã uống / bỏ qua hôm nay hẹn từ ngày mai, không reo lại', () {
+      final now = DateTime(2026, 10, 26, 7, 40);
+      expect(MedicationTasks.slotStart(null, now, handledToday: true), DateTime(2026, 10, 27));
+      expect(MedicationTasks.slotStart(DateTime(2026, 10, 20), now, handledToday: true), DateTime(2026, 10, 27));
+      // Chưa uống: giữ ngày bắt đầu của thuốc như cũ.
+      expect(MedicationTasks.slotStart(null, now, handledToday: false), isNull);
+      expect(MedicationTasks.slotStart(DateTime(2026, 10, 20), now, handledToday: false), DateTime(2026, 10, 20));
+      // Thuốc bắt đầu sau hôm nay: ngày bắt đầu đã muộn hơn ngày mai thì giữ nguyên.
+      expect(MedicationTasks.slotStart(DateTime(2026, 10, 30), now, handledToday: true), DateTime(2026, 10, 30));
+    });
+
     test('thuốc không có cữ nào', () {
       final s = MedicationTasks.planSlots(const []);
       expect(s.times, isEmpty);

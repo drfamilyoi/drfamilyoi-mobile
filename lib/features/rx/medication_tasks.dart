@@ -691,20 +691,23 @@ class MedicationTasks {
     bool remindBefore = false,
     String dose = '',
     String note = '',
+    Set<String> handledToday = const {},
   }) async {
     // Số tồn trong payload chỉ để tham khảo — markDoseTaken đọc tồn kho từ DB.
     final payloadStock = stock.round();
+    final now = DateTime.now();
     for (var i = 0; i < slots.length; i++) {
       final m = _minutesOf(slots[i].time);
       final time = _hhmm(m ~/ 60, m % 60);
+      final start = slotStart(startDate, now, handledToday: handledToday.contains(slots[i].id));
       await _armDose(_safeNotificationId(planId, i), name, m ~/ 60, m % 60,
-          planId: planId, remainingStock: payloadStock, scheduleId: slots[i].id, endDate: endDate, startDate: startDate,
+          planId: planId, remainingStock: payloadStock, scheduleId: slots[i].id, endDate: endDate, startDate: start,
           dose: dose, note: note);
       final preId = _safeNotificationId('${planId}_pre', i);
       if (remindBefore) {
         final pre = (m - 5 + 24 * 60) % (24 * 60);
         // Cữ 00:02 nhắc trước lúc 23:57 hôm trước: ngày bắt đầu của chuông nhắc lùi theo.
-        final preStart = startDate == null || pre <= m ? startDate : startDate.subtract(const Duration(days: 1));
+        final preStart = start == null || pre <= m ? start : start.subtract(const Duration(days: 1));
         await _armDose(preId, '$name (uống sau 5 phút)', pre ~/ 60, pre % 60,
             planId: planId, remainingStock: payloadStock, scheduleId: slots[i].id, doseTime: time,
             endDate: endDate, startDate: preStart, dose: dose, note: note);
@@ -713,6 +716,14 @@ class MedicationTasks {
         await _cancelNative(preId);
       }
     }
+  }
+
+  /// Ngày bắt đầu hẹn chuông của một cữ. Cữ hôm nay đã uống / bỏ qua thì hẹn từ ngày mai: dời giờ
+  /// ăn về sau (081) hoặc mở lại app không làm chuông reo lại cho liều đã xử lý.
+  static DateTime? slotStart(DateTime? planStart, DateTime now, {required bool handledToday}) {
+    if (!handledToday) return planStart;
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    return planStart != null && planStart.isAfter(tomorrow) ? planStart : tomorrow;
   }
 
   static Future<void> _cancelPlan(String planId) async {
@@ -736,6 +747,27 @@ class MedicationTasks {
           .eq('patient_id', uid)
           .eq('status', 'ACTIVE')
           .gte('end_date', _date(DateTime.now()));
+
+      // Cữ hôm nay đã uống / bỏ qua đúng ở giờ đang hẹn: hẹn từ ngày mai (dời giờ ăn về sau ở S57
+      // không làm chuông reo lại cho liều đã uống).
+      final timeOf = {
+        for (final r in rows)
+          for (final s in r['medication_schedules'] as List? ?? const [])
+            s['id'].toString(): _minutesOf(s['reminder_time'].toString()),
+      };
+      final handled = <String>{};
+      if (timeOf.isNotEmpty) {
+        final logs = await _db
+            .from('medication_logs')
+            .select('schedule_id, scheduled_time')
+            .inFilter('schedule_id', timeOf.keys.toList())
+            .eq('scheduled_date', _date(DateTime.now()))
+            .inFilter('status', [DoseStatus.taken, DoseStatus.skipped]);
+        for (final l in logs) {
+          final id = l['schedule_id'].toString();
+          if (timeOf[id] == _minutesOf(l['scheduled_time'].toString())) handled.add(id);
+        }
+      }
 
       final keep = <int>{};
       for (final r in rows) {
@@ -761,6 +793,7 @@ class MedicationTasks {
           // Cùng cách tách của TodayDose.meta: "2 viên (Viên nén)" → "2 viên", "Bữa ăn: Sau ăn" → "Sau ăn".
           dose: (r['dosage'] as String? ?? '').split('(').first.trim(),
           note: (r['instructions'] as String? ?? '').replaceFirst('Bữa ăn: ', '').trim(),
+          handledToday: handled,
         );
       }
 
