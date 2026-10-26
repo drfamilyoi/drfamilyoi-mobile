@@ -11,6 +11,7 @@ import '../../features/rx/ocr_service.dart';
 import '../../features/ai/medication_check.dart';
 import '../../features/auth/auth_service.dart' as auth;
 import '../../features/rx/drug_suggest.dart';
+import '../../features/rx/meal_schedule.dart';
 import '../../features/rx/medication_tasks.dart';
 import '../../screens/drug_dictionary/drug_dictionary_repository.dart';
 import '../design.dart';
@@ -169,6 +170,13 @@ abstract final class S19Times {
     return '$n $st';
   }
 
+  /// Giờ cữ theo bữa (081), sắp theo giờ, bữa đi cặp. Giờ ăn đã đúng thứ tự (validateMealTimes)
+  /// nên thứ tự bữa cũng là thứ tự giờ.
+  static ({List<String> times, List<Meal> meals}) mealSlots(Set<Meal> meals, MealTimes times, int offset) {
+    final sorted = [...meals]..sort((a, b) => a.index.compareTo(b.index));
+    return (times: [for (final m in sorted) mealSlotTime(m, times, offset)], meals: sorted);
+  }
+
   static List<String> _defaultTimes(int count) => switch (count) {
         1 => ['08:00'],
         2 => ['08:00', '20:00'],
@@ -259,10 +267,13 @@ class _S19FieldState extends State<_S19Field> {
 
 class S19 extends StatefulWidget {
   static const mealOptions = ['Sau ăn', 'Trước ăn', 'Trong khi ăn', 'Trước khi ngủ', 'Không phụ thuộc bữa ăn'];
-  const S19({super.key, this.searchDrugs});
+  const S19({super.key, this.searchDrugs, this.loadMealTimes});
 
   /// Chỉ test truyền vào; app tra `search_drug_dictionary` (DFOI-50).
   final DrugPageSearch? searchDrugs;
+
+  /// Chỉ test truyền vào; app đọc giờ ăn ở health_profiles (081).
+  final Future<MealTimes> Function()? loadMealTimes;
   @override
   State<S19> createState() => _S19State();
 }
@@ -300,6 +311,118 @@ class _S19State extends State<S19> {
   String _selectedForm = 'Viên nén';
   String _selectedMeal = 'Sau ăn';
   List<String> _alarmTimes = ['08:00', '20:00'];
+  // 081: giờ nhắc theo bữa ăn là mặc định; giờ tự chọn cho thuốc có giờ riêng (8 tiếng/lần, trước khi ngủ, lúc đói).
+  bool _mealMode = true;
+  Set<Meal> _meals = {Meal.breakfast, Meal.dinner};
+  MealTimes _mealTimes = MealTimes.defaults;
+
+  int get _mealOffset => mealOffsetFor(_selectedMeal) ?? 0;
+  ({List<String> times, List<Meal> meals}) get _mealSlots => S19Times.mealSlots(_meals, _mealTimes, _mealOffset);
+
+  @override
+  void initState() {
+    super.initState();
+    _reloadMealTimes();
+  }
+
+  /// Không đọc được (mất mạng) thì dùng giờ mặc định; lần đổi giờ ăn sau ở S57 sẽ dời lại cho đúng.
+  Future<void> _reloadMealTimes() async {
+    final load = widget.loadMealTimes ?? (auth.supabaseReady ? loadMealTimes : null);
+    if (load == null) return;
+    try {
+      final t = await load();
+      if (mounted) setState(() => _mealTimes = t);
+    } catch (_) {}
+  }
+
+  void _setMealMode(bool on) {
+    if (on == _mealMode) return;
+    if (on && mealOffsetFor(_selectedMeal) == null) {
+      toast('Lịch này cần giờ tự chọn');
+      return;
+    }
+    setState(() {
+      if (on) {
+        _meals = defaultMeals(doses).toSet();
+        doses = _meals.length;
+      } else {
+        // Sang giờ tự chọn bắt đầu từ chính các giờ đang thấy.
+        _alarmTimes = [..._mealSlots.times];
+        doses = _alarmTimes.length;
+      }
+      _mealMode = on;
+    });
+  }
+
+  void _toggleMeal(Meal m) {
+    if (_meals.contains(m) && _meals.length == 1) return;
+    setState(() {
+      _meals = _meals.contains(m) ? (_meals.toSet()..remove(m)) : (_meals.toSet()..add(m));
+      doses = _meals.length;
+    });
+  }
+
+  void _setMealTiming(String v) {
+    setState(() => _selectedMeal = v);
+    // Trước khi ngủ / không phụ thuộc bữa ăn: không có bữa nào để bám theo.
+    if (_mealMode && mealOffsetFor(v) == null) {
+      setState(() {
+        _alarmTimes = [..._mealSlots.times];
+        doses = _alarmTimes.length;
+        _mealMode = false;
+      });
+      toast('Lịch này cần giờ tự chọn');
+    }
+  }
+
+  List<Widget> _mealSection() {
+    final slots = _mealSlots;
+    final relation = switch (_mealOffset) { < 0 => 'trước', 0 => 'trong', _ => 'sau' };
+    return [
+      const SectionLabel('UỐNG VÀO BỮA'),
+      Row(children: [
+        for (final m in Meal.values)
+          Expanded(
+            child: GestureDetector(
+              onTap: () => _toggleMeal(m),
+              child: Container(
+                height: 40,
+                margin: EdgeInsets.only(right: m != Meal.dinner ? 6 : 0),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: _meals.contains(m) ? T.green : null,
+                  border: Border.all(color: _meals.contains(m) ? T.green : T.n400),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+                child: Text(m.label,
+                    style: serif(15, weight: FontWeight.w600, color: _meals.contains(m) ? T.ground : T.ink)),
+              ),
+            ),
+          ),
+      ]),
+      const SizedBox(height: 8),
+      const SectionLabel('GIỜ UỐNG'),
+      for (var i = 0; i < slots.times.length; i++)
+        Container(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
+          child: Text('${slots.times[i]} · $relation bữa ${slots.meals[i].noun}',
+              style: serif(17, weight: FontWeight.w600, color: T.green)),
+        ),
+      GestureDetector(
+        onTap: () async {
+          await Navigator.of(context).pushNamed('s57');
+          _reloadMealTimes();
+        },
+        behavior: HitTestBehavior.opaque,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text('Giờ ăn của bạn: $_mealTimes — Đổi',
+              style: serif(12.5, color: T.green, decoration: TextDecoration.underline)),
+        ),
+      ),
+    ];
+  }
 
   static const _formOptions = ['Viên nén', 'Viên nang', 'Gói bột', 'Siro / Dung dịch', 'Thuốc tiêm', 'Thuốc bôi / nhỏ giọt'];
   /// Chặn gõ nhầm (100 thay vì 1,0), không phải giới hạn y khoa.
@@ -516,6 +639,23 @@ class _S19State extends State<S19> {
           doses = _alarmTimes.isEmpty ? 1 : _alarmTimes.length.clamp(_minDosesPerDay, _maxDosesPerDay);
         }
       }
+      // 081: thuốc đã lưu theo bữa mở lại theo bữa; thuốc đã lưu giờ tự chọn, hoặc trợ lý AI / OCR
+      // gửi sẵn giờ, giữ nguyên giờ đó. Thêm mới thì theo bữa nếu cách uống bám bữa ăn được.
+      final a = arg is Map<String, dynamic> ? arg : const <String, dynamic>{};
+      final meals = {
+        for (final c in a['alarm_meals'] as List? ?? const []) Meal.fromCode(c?.toString()),
+      }.whereType<Meal>().toSet();
+      final presetTimes = a['alarm_times'] is List && (a['alarm_times'] as List).isNotEmpty;
+      if (a['schedule_mode'] == 'MEAL' && meals.isNotEmpty && mealOffsetFor(_selectedMeal) != null) {
+        _mealMode = true;
+        _meals = meals;
+      } else if (a['id'] != null || presetTimes) {
+        _mealMode = false;
+      } else {
+        _mealMode = mealOffsetFor(_selectedMeal) != null && doses <= Meal.values.length;
+        _meals = defaultMeals(doses).toSet();
+      }
+      if (_mealMode) doses = _meals.length;
       // Sau khi điền form từ arguments: mở thuốc đã lưu không tự tra tên của chính nó.
       _nameCtrl.addListener(_onNameChanged);
     }
@@ -555,11 +695,15 @@ class _S19State extends State<S19> {
       toast('Số còn lại không hợp lệ');
       return;
     }
-    if (_alarmTimes.isEmpty) {
+    // 081: theo bữa thì giờ nhắc suy từ giờ ăn, bữa của từng cữ đi kèm.
+    final mealSlots = _mealMode ? _mealSlots : null;
+    final times = mealSlots?.times ?? _alarmTimes;
+    final count = mealSlots?.times.length ?? doses;
+    if (times.isEmpty) {
       toast('Vui lòng chọn ít nhất 1 giờ nhắc');
       return;
     }
-    if (doses < _minDosesPerDay || doses > _maxDosesPerDay || _alarmTimes.length > _maxDosesPerDay) {
+    if (count < _minDosesPerDay || count > _maxDosesPerDay || times.length > _maxDosesPerDay) {
       toast('Tối đa $_maxDosesPerDay lần uống/ngày để đảm bảo an toàn y tế');
       return;
     }
@@ -581,8 +725,8 @@ class _S19State extends State<S19> {
           name: name,
           form: _selectedForm,
           dosagePerTime: dosageText,
-          dosesPerDay: doses,
-          alarmTimes: _alarmTimes,
+          dosesPerDay: count,
+          alarmTimes: times,
           // Dài hạn: số ngày không dùng tới, end_date là 9999-12-31.
           durationDays: days ?? 0,
           mealTiming: _selectedMeal,
@@ -592,14 +736,17 @@ class _S19State extends State<S19> {
           startDate: _startDate,
           longTerm: _longTerm,
           commercialDrugId: _drugId,
+          scheduleMode: _mealMode ? 'MEAL' : 'CUSTOM',
+          mealOffsetMinutes: _mealMode ? _mealOffset : null,
+          slotMeals: mealSlots?.meals,
         );
       } else {
         await MedicationTasks.saveMedication(
           name: name,
           form: _selectedForm,
           dosagePerTime: dosageText,
-          dosesPerDay: doses,
-          alarmTimes: _alarmTimes,
+          dosesPerDay: count,
+          alarmTimes: times,
           durationDays: days ?? 0,
           mealTiming: _selectedMeal,
           remindBefore: remindBefore,
@@ -608,6 +755,9 @@ class _S19State extends State<S19> {
           startDate: _startDate,
           longTerm: _longTerm,
           commercialDrugId: _drugId,
+          scheduleMode: _mealMode ? 'MEAL' : 'CUSTOM',
+          mealOffsetMinutes: _mealMode ? _mealOffset : null,
+          slotMeals: mealSlots?.meals,
         );
       }
       if (mounted) {
@@ -721,6 +871,10 @@ class _S19State extends State<S19> {
             ),
           ]),
           const SizedBox(height: 16),
+          Segmented(const ['Theo bữa ăn', 'Giờ tự chọn'],
+              selected: _mealMode ? 0 : 1, onTap: (i) => _setMealMode(i == 0)),
+          const SizedBox(height: 4),
+          if (_mealMode) ..._mealSection() else ...[
           // Một chỗ chọn số lần (trước đây: nút −/+, dãy số 1–6 và "+ Thêm giờ" cùng làm một việc),
           // một dòng cho mỗi giờ uống.
           const SectionLabel('SỐ LẦN MỖI NGÀY'),
@@ -794,6 +948,7 @@ class _S19State extends State<S19> {
             child: Text('Chạm vào giờ để đổi. Muốn thêm lần uống thì chọn số lần ở trên.',
                 style: serif(11.5, color: T.n600, height: 1.45)),
           ),
+          ],
           const SizedBox(height: 16),
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
@@ -822,7 +977,7 @@ class _S19State extends State<S19> {
                   isDense: true,
                   underline: const SizedBox.shrink(),
                   items: S19.mealOptions.map((m) => DropdownMenuItem(value: m, child: Text(m, style: serif(14.5)))).toList(),
-                  onChanged: (v) => setState(() => _selectedMeal = v!),
+                  onChanged: (v) => _setMealTiming(v!),
                 ),
               ),
             ),
@@ -1009,6 +1164,82 @@ Future<void> pickPrescription(BuildContext context, ImageSource source, {bool re
   }
   if (picked == null || !context.mounted) return;
   (replace ? goReplace : go)(context, 's21', File(picked.path));
+}
+
+// 57 · Giờ ăn của bạn (081). Đặt một lần; lưu xong mọi thuốc theo bữa ăn dời giờ theo, thuốc giờ tự chọn giữ nguyên.
+class S57 extends StatefulWidget {
+  const S57({super.key, this.load, this.save});
+
+  /// Chỉ test truyền vào; app đọc [loadMealTimes] và lưu bằng [saveMealTimes].
+  final Future<MealTimes> Function()? load;
+  final Future<int> Function(MealTimes)? save;
+
+  @override
+  State<S57> createState() => _S57State();
+}
+
+class _S57State extends State<S57> {
+  MealTimes _times = MealTimes.defaults;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final load = widget.load ?? (auth.supabaseReady ? loadMealTimes : null);
+    load?.call().then((t) {
+      if (mounted) setState(() => _times = t);
+    }).catchError((_) {}); // mất mạng: hiện giờ mặc định, lưu lại vẫn được
+  }
+
+  Future<void> _pick(Meal m) async {
+    final p = _times.of(m).split(':');
+    final t = await showTimePicker(
+        context: context, initialTime: TimeOfDay(hour: int.parse(p[0]), minute: int.parse(p[1])));
+    if (t == null) return;
+    final s = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    setState(() => _times = MealTimes(m == Meal.breakfast ? s : _times.breakfast, m == Meal.lunch ? s : _times.lunch,
+        m == Meal.dinner ? s : _times.dinner));
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    try {
+      final moved = await (widget.save ?? saveMealTimes)(_times);
+      // Chuông nằm trên máy: hẹn lại theo giờ mới. Máy khác hẹn lại lúc mở app.
+      if (widget.save == null) await MedicationTasks.resyncAlarms();
+      toast('Đã cập nhật giờ ăn · $moved lịch đổi theo');
+      if (mounted) Navigator.of(context).maybePop(true);
+    } catch (_) {
+      toast('Chưa lưu được — kiểm tra kết nối mạng rồi thử lại.', error: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final error = validateMealTimes(_times);
+    return Screen(
+      masthead: const Masthead(kicker: 'GIỜ ĂN', title: 'Giờ ăn của bạn', back: true),
+      body: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Thuốc nhắc theo bữa ăn lấy giờ từ đây. Đổi giờ ăn thì các lịch đó dời theo; lịch giờ tự chọn giữ nguyên.',
+            style: serif(13, color: T.n700, height: 1.45)),
+        const SizedBox(height: 12),
+        for (final m in Meal.values)
+          HairlineRow(
+            title: 'Bữa ${m.noun}',
+            trailing: Text(_times.of(m), style: serif(20, weight: FontWeight.w600, color: T.green)),
+            onTap: () => _pick(m),
+          ),
+        if (error != null) ...[
+          const SizedBox(height: 10),
+          Text(error, style: serif(12.5, color: T.red, height: 1.4)),
+        ],
+        const SizedBox(height: 20),
+        PrimaryButton(_saving ? 'Đang lưu…' : 'Lưu', onTap: error != null || _saving ? null : _save),
+      ]),
+    );
+  }
 }
 
 // 21 · AI đang xử lý (OCR pipeline). Không đọc được thì ở lại đây với màn dự phòng (DFOI-313).

@@ -135,4 +135,33 @@ void main() {
       expect(queue.map((a) => jsonDecode(a)['doseId']), unorderedEquals([uuidA, uuidB]));
     });
   });
+
+  group('lịch theo bữa ăn (081)', () {
+    test('giờ và bữa của từng cữ sắp theo giờ, vẫn đi cặp với nhau', () {
+      final s = MedicationTasks.planSlots([
+        {'reminder_time': '19:00:00', 'meal': 'DINNER'},
+        {'reminder_time': '07:30:00', 'meal': 'BREAKFAST'},
+        {'reminder_time': '12:00:00', 'meal': null},
+      ]);
+      expect(s.times, ['07:30:00', '12:00:00', '19:00:00']);
+      expect(s.meals, ['BREAKFAST', null, 'DINNER']);
+    });
+
+    test('cữ đã uống / bỏ qua hôm nay hẹn từ ngày mai, không reo lại', () {
+      final now = DateTime(2026, 10, 26, 7, 40);
+      expect(MedicationTasks.slotStart(null, now, handledToday: true), DateTime(2026, 10, 27));
+      expect(MedicationTasks.slotStart(DateTime(2026, 10, 20), now, handledToday: true), DateTime(2026, 10, 27));
+      // Chưa uống: giữ ngày bắt đầu của thuốc như cũ.
+      expect(MedicationTasks.slotStart(null, now, handledToday: false), isNull);
+      expect(MedicationTasks.slotStart(DateTime(2026, 10, 20), now, handledToday: false), DateTime(2026, 10, 20));
+      // Thuốc bắt đầu sau hôm nay: ngày bắt đầu đã muộn hơn ngày mai thì giữ nguyên.
+      expect(MedicationTasks.slotStart(DateTime(2026, 10, 30), now, handledToday: true), DateTime(2026, 10, 30));
+    });
+
+    test('thuốc không có cữ nào', () {
+      final s = MedicationTasks.planSlots(const []);
+      expect(s.times, isEmpty);
+      expect(s.meals, isEmpty);
+    });
+  });
 }
