@@ -113,26 +113,35 @@ void main() {
   });
 
   group('S19 số lần / giờ uống', () {
+    // Thêm mới mặc định theo bữa ăn (081): số lần và giờ tự chọn nằm ở "Giờ tự chọn".
+    Future<void> custom(WidgetTester tester) async {
+      await tester.tap(find.text('GIỜ TỰ CHỌN'));
+      await tester.pump();
+    }
+
     testWidgets('chọn 3 lần → 3 dòng giờ có buổi; × bớt một lần', (tester) async {
       await tester.pumpWidget(_s19());
       await tester.pump();
+      await custom(tester);
       await tester.tap(find.text('3'));
       await tester.pump();
-      expect(find.text('08:00'), findsOneWidget);
-      expect(find.text('14:00'), findsOneWidget);
-      expect(find.text('20:00'), findsOneWidget);
+      // Sang giờ tự chọn giữ giờ theo bữa đang thấy (07:30, 19:00); cữ thêm là giờ tròn xa hai giờ đó nhất.
+      expect(find.text('07:30'), findsOneWidget);
+      expect(find.text('13:00'), findsOneWidget);
+      expect(find.text('19:00'), findsOneWidget);
       expect(find.text('Sáng'), findsOneWidget);
       expect(find.text('Chiều'), findsOneWidget);
       expect(find.text('Tối'), findsOneWidget);
-      await tester.tap(find.bySemanticsLabel('Bỏ lần uống 14:00'));
+      await tester.tap(find.bySemanticsLabel('Bỏ lần uống 13:00'));
       await tester.pump();
-      expect(find.text('14:00'), findsNothing);
+      expect(find.text('13:00'), findsNothing);
       expect(find.text('+ Thêm giờ'), findsNothing);
     });
 
     testWidgets('một lần/ngày thì không có nút ×', (tester) async {
       await tester.pumpWidget(_s19());
       await tester.pump();
+      await custom(tester);
       await tester.tap(find.text('1').last); // ô liều cũng là "1"
       await tester.pump();
       expect(find.bySemanticsLabel(RegExp('Bỏ lần uống')), findsNothing);

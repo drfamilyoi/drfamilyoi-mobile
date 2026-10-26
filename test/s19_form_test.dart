@@ -1,3 +1,4 @@
+import 'package:drfamilyoi_mobile_pharmacist/features/rx/meal_schedule.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_rx.dart';
 import 'package:flutter/material.dart';
@@ -77,6 +78,8 @@ void main() {
     testWidgets('Dài hạn: ô thành "Không giới hạn"; bỏ chọn thì số cũ còn nguyên', (tester) async {
       await tester.pumpWidget(_s19({'name': 'Amlodipine', 'duration_days': 14, 'alarm_times': ['08:00']}));
       await tester.pump();
+      // Nút chọn "Theo bữa ăn / Giờ tự chọn" (081) đẩy ô này xuống dưới mép màn 800×600.
+      await tester.ensureVisible(find.text('Dài hạn'));
       await tester.tap(find.text('Dài hạn'));
       await tester.pump();
       expect(find.text('Không giới hạn'), findsOneWidget);
@@ -103,6 +106,103 @@ void main() {
       await tester.pump();
       expect(find.text('Nhập số ngày uống từ 1 đến 365, hoặc chọn Dài hạn'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+  });
+
+  group('lịch theo bữa ăn (081)', () {
+    Widget s19(Map<String, dynamic> args, {MealTimes meals = MealTimes.defaults}) => MaterialApp(
+          scaffoldMessengerKey: scaffoldMessengerKey,
+          onGenerateRoute: (_) => MaterialPageRoute<void>(
+            settings: RouteSettings(name: 's19', arguments: args),
+            builder: (_) => S19(loadMealTimes: () async => meals),
+          ),
+        );
+
+    test('giờ cữ theo bữa sắp theo giờ, bữa đi cặp', () {
+      final s = S19Times.mealSlots({Meal.dinner, Meal.breakfast}, MealTimes.defaults, 30);
+      expect(s.times, ['07:30', '19:00']);
+      expect(s.meals, [Meal.breakfast, Meal.dinner]);
+    });
+
+    testWidgets('thêm mới: mặc định theo bữa ăn, 2 lần = sau bữa sáng và tối', (tester) async {
+      await tester.pumpWidget(s19({'name': 'Metformin'}));
+      await tester.pump();
+      expect(find.text('07:30 · sau bữa sáng'), findsOneWidget);
+      expect(find.text('19:00 · sau bữa tối'), findsOneWidget);
+      expect(find.text('SỐ LẦN MỖI NGÀY'), findsNothing);
+      expect(find.text('Giờ ăn của bạn: 07:00 · 11:30 · 18:30 — Đổi'), findsOneWidget);
+    });
+
+    testWidgets('"Trước ăn" thì giờ lùi 30 phút trước bữa', (tester) async {
+      await tester.pumpWidget(s19({'name': 'Metformin', 'meal_timing': 'Trước ăn'}));
+      await tester.pump();
+      expect(find.text('06:30 · trước bữa sáng'), findsOneWidget);
+      expect(find.text('18:00 · trước bữa tối'), findsOneWidget);
+    });
+
+    testWidgets('chọn thêm bữa trưa; bữa cuối cùng không bỏ được', (tester) async {
+      await tester.pumpWidget(s19({'name': 'Metformin'}));
+      await tester.pump();
+      await tester.tap(find.text('Trưa'));
+      await tester.pump();
+      expect(find.text('12:00 · sau bữa trưa'), findsOneWidget);
+      await tester.tap(find.text('Sáng'));
+      await tester.tap(find.text('Tối'));
+      await tester.pump();
+      await tester.tap(find.text('Trưa'));
+      await tester.pump();
+      expect(find.text('12:00 · sau bữa trưa'), findsOneWidget);
+    });
+
+    testWidgets('chọn "Trước khi ngủ" chuyển sang giờ tự chọn', (tester) async {
+      await tester.pumpWidget(s19({'name': 'Metformin'}));
+      await tester.pump();
+      await tester.ensureVisible(find.text('Sau ăn'));
+      await tester.tap(find.text('Sau ăn'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Trước khi ngủ').last);
+      await tester.pumpAndSettle();
+      expect(find.text('SỐ LẦN MỖI NGÀY'), findsOneWidget);
+      expect(find.textContaining('· sau bữa'), findsNothing);
+    });
+
+    testWidgets('bấm "Giờ tự chọn" hiện lại số lần và giờ uống', (tester) async {
+      await tester.pumpWidget(s19({'name': 'Metformin'}));
+      await tester.pump();
+      await tester.tap(find.text('GIỜ TỰ CHỌN'));
+      await tester.pump();
+      expect(find.text('SỐ LẦN MỖI NGÀY'), findsOneWidget);
+    });
+
+    testWidgets('trợ lý AI gửi giờ sẵn: mở ở giờ tự chọn, giữ nguyên giờ', (tester) async {
+      await tester.pumpWidget(s19({'name': 'Metformin', 'alarm_times': ['06:00', '22:00'], 'meal_timing': 'Sau ăn'}));
+      await tester.pump();
+      expect(find.text('06:00'), findsOneWidget);
+      expect(find.text('22:00'), findsOneWidget);
+      expect(find.textContaining('· sau bữa'), findsNothing);
+    });
+
+    testWidgets('sửa thuốc theo bữa: đúng bữa đã lưu', (tester) async {
+      await tester.pumpWidget(s19({
+        'id': 'p1',
+        'name': 'Metformin',
+        'duration_days': 7,
+        'schedule_mode': 'MEAL',
+        'alarm_times': ['07:30:00', '12:00:00'],
+        'alarm_meals': ['BREAKFAST', 'LUNCH'],
+        'meal_timing': 'Sau ăn',
+      }));
+      await tester.pump();
+      expect(find.text('07:30 · sau bữa sáng'), findsOneWidget);
+      expect(find.text('12:00 · sau bữa trưa'), findsOneWidget);
+      expect(find.textContaining('sau bữa tối'), findsNothing);
+    });
+
+    testWidgets('giờ ăn riêng của người dùng được dùng', (tester) async {
+      await tester.pumpWidget(s19({'name': 'Metformin'}, meals: const MealTimes('06:00', '11:00', '17:30')));
+      await tester.pump();
+      expect(find.text('06:30 · sau bữa sáng'), findsOneWidget);
+      expect(find.text('18:00 · sau bữa tối'), findsOneWidget);
     });
   });
 
