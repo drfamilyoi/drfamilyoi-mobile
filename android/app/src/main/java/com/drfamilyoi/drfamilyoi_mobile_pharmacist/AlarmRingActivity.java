@@ -4,12 +4,12 @@ import android.app.Activity;
 import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.TextUtils;
+import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
@@ -44,8 +44,29 @@ public class AlarmRingActivity extends Activity {
     static final String EXTRA_DRUG_NAME = "drug_name";
     static final String EXTRA_PAYLOAD   = "payload";
 
-    // Màu của S25 (lib/prototype/design.dart): T.green, T.ground, T.greenMid3.
-    private static final int GREEN = 0xFF1A391A, GROUND = 0xFFF3F2F2, GREEN_MID3 = 0xFFADC0A7;
+    // Màu v2 của S25 (lib/prototype/design.dart): T.ink, T.ground, T.shell, T.greenTint, T.n700, T.n200,
+    // T.amber, T.amberTint.
+    private static final int INK = 0xFF1A391A, GROUND = 0xFFEEF1EE, SHELL = 0xFFFFFFFF, GREEN_TINT = 0xFFEDF1EB,
+            MUTED = 0xFF56635A, LINE = 0xFFE6EBE7, AMBER = 0xFF8A5A12, AMBER_TINT = 0xFFFBF1DF;
+
+    /** Slot.of của prototype_v2/design.dart: tên buổi và màu chấm theo giờ hẹn. */
+    private static String slotLabel(String hhmm) {
+        int h = hour(hhmm);
+        return h >= 5 && h < 10 ? "Sáng" : h >= 10 && h < 14 ? "Trưa" : h >= 14 && h < 18 ? "Chiều" : "Tối";
+    }
+
+    private static int slotColor(String hhmm) {
+        int h = hour(hhmm);
+        return h >= 5 && h < 10 ? 0xFFF2C14E : h >= 10 && h < 14 ? 0xFF6FB3E0 : h >= 14 && h < 18 ? 0xFFF2A48A : 0xFF5E5BC4;
+    }
+
+    private static int hour(String hhmm) {
+        try {
+            return Integer.parseInt(hhmm.split(":")[0].trim());
+        } catch (RuntimeException e) {
+            return 0;
+        }
+    }
 
     private static WeakReference<AlarmRingActivity> showing = new WeakReference<>(null);
 
@@ -137,71 +158,114 @@ public class AlarmRingActivity extends Activity {
             note = note == null || note.equals(n) ? n : "";
         }
 
-        getWindow().setStatusBarColor(GREEN);
-        getWindow().setNavigationBarColor(GREEN);
+        String time = doses.get(0).time;
+        if (time == null) time = new SimpleDateFormat("HH:mm", Locale.US).format(new Date());
+
+        getWindow().setStatusBarColor(GROUND);
+        getWindow().setNavigationBarColor(SHELL);
+        int bars = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) bars |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        getWindow().getDecorView().setSystemUiVisibility(bars);
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(GREEN);
-        root.setPadding(dp(28), dp(32), dp(28), dp(24));
+        root.setBackgroundColor(GROUND);
 
-        TextView label = text("NHẮC UỐNG THUỐC", 11, GREEN_MID3, false);
-        label.setLetterSpacing(0.16f);
-        root.addView(label);
-        root.addView(space(dp(12)));
-        String time = doses.get(0).time;
-        TextView clock = text(time != null ? time : new SimpleDateFormat("HH:mm", Locale.US).format(new Date()), 64, GROUND, true);
+        TextView header = text("Nhắc uống thuốc", 15, INK, true);
+        header.setPadding(dp(20), dp(20), dp(20), dp(4));
+        root.addView(header);
+
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(16), dp(12), dp(16), dp(16));
+
+        // Thẻ lớn: cữ, giờ, lời nhắc — như thẻ đầu của S25.
+        LinearLayout hero = card(28, 20);
+        hero.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout pill = new LinearLayout(this);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setPadding(dp(12), dp(6), dp(12), dp(6));
+        pill.setBackground(round(GREEN_TINT, 999));
+        pill.addView(dot(slotColor(time), 8));
+        pill.addView(hspace(dp(6)));
+        pill.addView(text("Cữ " + slotLabel(time) + " · " + time, 14, INK, true));
+        hero.addView(pill);
+        hero.addView(space(dp(10)));
+        TextView clock = text(time, 64, INK, true);
         clock.setLetterSpacing(-0.03f);
-        root.addView(clock);
-        root.addView(space(dp(16)));
-        root.addView(rule());
-        root.addView(space(dp(16)));
-        root.addView(text("Đã đến giờ uống thuốc", 15, GREEN_MID3, false));
-        root.addView(space(dp(6)));
+        hero.addView(clock);
+        hero.addView(space(dp(8)));
+        TextView title = text("Đến giờ uống thuốc rồi!", 22, INK, true);
+        title.setGravity(Gravity.CENTER);
+        hero.addView(title);
+        hero.addView(space(dp(6)));
         String count = doses.size() + " thuốc";
-        root.addView(text(note != null && !note.isEmpty() ? note + " · " + count : count, 26, GROUND, true));
-        root.addView(space(dp(12)));
+        TextView sub = text(note != null && !note.isEmpty() ? note + " · " + count : count, 16, MUTED, false);
+        sub.setGravity(Gravity.CENTER);
+        hero.addView(sub);
+        body.addView(hero);
+        body.addView(space(dp(20)));
 
-        LinearLayout list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-        list.addView(rule());
-        for (Dose d : doses) {
-            list.addView(row(d));
-            list.addView(rule());
+        body.addView(text("Cần uống " + doses.size() + " loại thuốc", 16, INK, true));
+        body.addView(space(dp(10)));
+        LinearLayout list = card(20, 4);
+        for (int i = 0; i < doses.size(); i++) {
+            if (i > 0) list.addView(rule());
+            list.addView(row(doses.get(i)));
         }
+        body.addView(list);
+        body.addView(space(dp(12)));
+
+        TextView warn = text("Người nhà sẽ được báo nếu bạn chưa uống sau 30 phút.", 15, AMBER, false);
+        warn.setLineSpacing(0, 1.3f);
+        warn.setPadding(dp(16), dp(14), dp(16), dp(14));
+        warn.setBackground(round(AMBER_TINT, 14));
+        body.addView(warn);
+
         ScrollView scroll = new ScrollView(this);
-        scroll.addView(list);
+        scroll.addView(body);
         scroll.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         root.addView(scroll);
-        root.addView(space(dp(16)));
 
-        root.addView(button("Mở khoá để xác nhận đã uống", GROUND, GREEN, 0, v -> openApp()));
+        // Đáy trắng bo trên như S25: nút chính và nhắc lại.
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.VERTICAL);
+        actions.setPadding(dp(16), dp(12), dp(16), dp(16));
+        GradientDrawable sheet = new GradientDrawable();
+        sheet.setColor(SHELL);
+        sheet.setCornerRadii(new float[] {dp(20), dp(20), dp(20), dp(20), 0, 0, 0, 0});
+        actions.setBackground(sheet);
+        actions.addView(button("Mở khoá để xác nhận đã uống", INK, SHELL, v -> openApp()));
         if (AlarmPlayer.canSnooze(this, payload)) {
-            root.addView(space(dp(12)));
-            root.addView(button(AlarmPlayer.snoozeLabel(this), Color.TRANSPARENT, GROUND, 0x55FFFFFF, v -> snooze()));
+            actions.addView(space(dp(10)));
+            actions.addView(button(AlarmPlayer.snoozeLabel(this), GREEN_TINT, INK, v -> snooze()));
         }
-        root.addView(space(dp(14)));
-        TextView foot = text("Đánh dấu từng thuốc trong app. Người nhà sẽ được báo nếu bạn không uống sau 30 phút.",
-                12, GREEN_MID3, false);
-        foot.setLineSpacing(0, 1.3f);
-        root.addView(foot);
+        actions.addView(space(dp(10)));
+        TextView foot = text("Đánh dấu từng thuốc trong app sau khi mở khoá.", 13, MUTED, false);
+        foot.setGravity(Gravity.CENTER);
+        actions.addView(foot);
+        root.addView(actions);
         setContentView(root);
     }
 
-    /** "•" cột riêng, chữ cột bên cạnh: tên dài xuống dòng vẫn thẳng hàng sau dấu chấm. */
+    /** Chấm màu cột riêng, chữ cột bên cạnh: tên dài xuống dòng vẫn thẳng hàng sau chấm. */
     private View row(Dose d) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(0, dp(12), 0, dp(12));
-        TextView bullet = text("•", 20, GROUND, true);
-        bullet.setLayoutParams(new LinearLayout.LayoutParams(dp(22), LinearLayout.LayoutParams.WRAP_CONTENT));
-        row.addView(bullet);
+        row.setPadding(dp(12), dp(12), dp(12), dp(12));
+        LinearLayout dotCol = new LinearLayout(this);
+        dotCol.setPadding(0, dp(8), 0, 0);
+        dotCol.setLayoutParams(new LinearLayout.LayoutParams(dp(22), LinearLayout.LayoutParams.WRAP_CONTENT));
+        dotCol.addView(dot(slotColor(d.time != null ? d.time : ""), 10));
+        row.addView(dotCol);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        col.addView(text(d.name, 19, GROUND, true));
+        col.addView(text(d.name, 17, INK, true));
         if (!d.meta.isEmpty()) {
-            col.addView(space(dp(4)));
-            col.addView(text(d.meta, 14, GREEN_MID3, false));
+            col.addView(space(dp(2)));
+            col.addView(text(d.meta, 14, MUTED, false));
         }
         row.addView(col);
         return row;
@@ -256,39 +320,68 @@ public class AlarmRingActivity extends Activity {
         t.setText(s);
         t.setTextSize(sp);
         t.setTextColor(color);
-        t.setTypeface(Typeface.SERIF, bold ? Typeface.BOLD : Typeface.NORMAL);
+        t.setTypeface(Typeface.create("sans-serif", bold ? Typeface.BOLD : Typeface.NORMAL));
         return t;
     }
 
-    /** PrimaryButton / SecondaryButton của prototype: chữ nhật bo 2dp, viền 1dp khi [border] != 0. */
-    private Button button(String s, int bg, int fg, int border, View.OnClickListener onClick) {
+    /** PrimaryButton / SecondaryButton của v2: viên thuốc cao 56dp. */
+    private Button button(String s, int bg, int fg, View.OnClickListener onClick) {
         Button b = new Button(this);
         b.setText(s);
         b.setAllCaps(false);
         b.setTextSize(16);
         b.setTextColor(fg);
-        b.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        b.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         b.setStateListAnimator(null);
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(bg);
-        shape.setCornerRadius(dp(2));
-        if (border != 0) shape.setStroke(Math.max(1, dp(1)), border);
-        b.setBackground(shape);
+        b.setBackground(round(bg, 999));
         b.setOnClickListener(onClick);
-        b.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)));
+        b.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)));
         return b;
+    }
+
+    private LinearLayout card(int radius, int padding) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(dp(padding), dp(padding), dp(padding), dp(padding));
+        c.setBackground(round(SHELL, radius));
+        return c;
+    }
+
+    private GradientDrawable round(int color, int radius) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(radius));
+        return g;
+    }
+
+    private View dot(int color, int size) {
+        View v = new View(this);
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(color);
+        v.setBackground(g);
+        v.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
+        return v;
     }
 
     private View rule() {
         View v = new View(this);
-        v.setBackgroundColor(0x33FFFFFF);
-        v.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
+        v.setBackgroundColor(LINE);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
+        lp.setMargins(dp(12), 0, dp(12), 0);
+        v.setLayoutParams(lp);
         return v;
     }
 
     private View space(int h) {
         View v = new View(this);
         v.setLayoutParams(new LinearLayout.LayoutParams(1, h));
+        return v;
+    }
+
+    private View hspace(int w) {
+        View v = new View(this);
+        v.setLayoutParams(new LinearLayout.LayoutParams(w, 1));
         return v;
     }
 
