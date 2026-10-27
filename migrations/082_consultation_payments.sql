@@ -688,7 +688,15 @@ declare
   v_hold   public.consultation_slot_holds%rowtype;
   v_b      public.consultation_bookings%rowtype;
   v_count  integer;
+  v_patient uuid;
 begin
+  -- Thứ tự khoá chung với create_consultation_payment: người dùng → thanh toán → khung giữ.
+  -- patient_id không bao giờ đổi nên đọc trước khi khoá là an toàn.
+  select patient_id into v_patient from public.payments where reference = p_reference;
+  if not found then
+    raise exception 'payment not found';
+  end if;
+  perform 1 from public.users where id = v_patient for update;
   select * into v_pay from public.payments where reference = p_reference for update;
   if not found then
     raise exception 'payment not found';
@@ -753,10 +761,15 @@ begin
       v_reason := 'REQUEST_FAILED';
     else
       update public.consultation_slot_holds set released_at = now() where id = v_hold.id and released_at is null;
-      perform 1 from public.users where id = v_pay.patient_id for update;
       if not exists (select 1 from public.consultation_fees(array[v_pay.pharmacist_id])) then
         v_reason := 'PHARMACIST_UNAVAILABLE';
       elsif v_hold.starts_at - interval '1 hour' <= v_now then
+        v_reason := 'SLOT_TAKEN';
+      elsif exists (select 1 from public.consultation_slot_holds h
+                     where h.payment_id <> v_pay.id and h.pharmacist_id = v_pay.pharmacist_id
+                       and h.released_at is null and h.expires_at > v_now
+                       and tstzrange(h.starts_at, h.ends_at) && tstzrange(v_hold.starts_at, v_hold.ends_at)) then
+        -- Khung đang được người khác giữ còn hiệu lực: giữ hết hạn của ta không được lấy lại (D6).
         v_reason := 'SLOT_TAKEN';
       else
         update public.consultation_bookings set status = 'EXPIRED'
@@ -779,7 +792,7 @@ begin
           if v_reason is null then
             update public.payments set booking_id = v_b.id, updated_at = now() where id = v_pay.id;
             v_out := v_out || jsonb_build_object('bookingId', v_b.id, 'notify', jsonb_build_object(
-              'token', (select u.fcm_token from public.users u where u.id = v_pay.pharmacist_id),
+              'token', (select u.fcm_token from public.users u where u.id = v_pay.pharmacist_id and u.deleted_at is null),
               'type', 'BOOKING_REQUESTED',
               'patientName', (select u.full_name from public.users u where u.id = v_pay.patient_id),
               'startsAt', v_b.starts_at));

@@ -699,6 +699,19 @@ await check('17. bấm lại đúng khung của chính mình: giữ cũ bị hu�
   assert.equal(late.refundReason, 'LATE_PAYMENT');
   await svc(`select fail_payment($1, 'CANCELLED', 'dọn')`, [second.data.reference]);
 });
+await check('10b. giữ khung hết hạn, người khác đang giữ còn hiệu lực: P hoàn SLOT_TAKEN, Q vẫn tạo được lịch', async () => {
+  // SL[3] trống lại sau ca 17.
+  const p2 = await checkout(P3, DX, { startsAt: SL[3] });
+  assert.equal(p2.code, 0, p2.message);
+  await pg(`update consultation_slot_holds set expires_at = now() - interval '1 minute' where payment_id = $1`, [p2.data.paymentId]);
+  const q = await checkout(Q3, DX, { startsAt: SL[3] });
+  assert.equal(q.code, 0, q.message);
+  const pc = await confirm(p2.data.reference, 60000);
+  assert.equal(pc.refundReason, 'SLOT_TAKEN'); assert.equal(pc.bookingId, undefined);
+  assert.equal((await payRow(p2.data.paymentId)).status, 'REFUND_PENDING');
+  const qc = await confirm(q.data.reference, 60000);
+  assert.ok(qc.bookingId); assert.equal(qc.refundReason, undefined);
+});
 await check('16. Gold mở trước lúc cắt, thành công muộn: REFUND_PENDING LATE_PAYMENT, không có kỳ gói mới', async () => {
   const price = (await pg1(`select price_vnd from subscription_packages where code = 'GOLD'`)).price_vnd;
   const g = await pg1(`insert into payments (patient_id, amount, list_price_vnd, package, gateway, payment_method, status)
