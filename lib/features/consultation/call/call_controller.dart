@@ -41,11 +41,15 @@ class CallController extends ChangeNotifier {
     required this.engine,
     this.ringTimeout = const Duration(seconds: 45),
   })  : video = launch.info.video,
-        cameraOn = launch.info.video;
+        cameraOn = launch.info.video,
+        speakerOn = launch.info.video;
 
   CallPhase phase = CallPhase.connecting;
   bool micOn = true;
   bool video, cameraOn;
+
+  /// Loa ngoài (true) hay loa trong; giữ qua tắt mic/camera và "Chỉ thoại".
+  bool speakerOn;
 
   /// Lúc luồng của bên kia xuất hiện — chỉ để hiện đồng hồ, không bao giờ gửi lên máy chủ.
   DateTime? connectedAt;
@@ -71,6 +75,7 @@ class CallController extends ChangeNotifier {
     final ok = await engine.join(
       launch.info,
       video: video,
+      speaker: speakerOn,
       events: CallEngineEvents(
         remoteJoined: _remoteJoined,
         remoteLeft: () => _finish(callOverMessage),
@@ -80,6 +85,8 @@ class CallController extends ChangeNotifier {
     );
     if (ended) return;
     if (!ok) return _finish(callFailedMessage);
+    // Bấm loa trong lúc join còn đang chờ thì engine chưa nhận: áp lại sau khi vào phòng.
+    unawaited(engine.setSpeaker(speakerOn).catchError((_) {}));
     if (phase == CallPhase.connecting) {
       phase = CallPhase.ringing;
       notifyListeners();
@@ -113,6 +120,13 @@ class CallController extends ChangeNotifier {
     await engine.setMic(micOn).catchError((_) {});
   }
 
+  Future<void> toggleSpeaker() async {
+    if (ended) return;
+    speakerOn = !speakerOn;
+    notifyListeners();
+    await engine.setSpeaker(speakerOn).catchError((_) {});
+  }
+
   Future<void> toggleCamera() async {
     if (ended || !video) return;
     cameraOn = !cameraOn;
@@ -126,6 +140,7 @@ class CallController extends ChangeNotifier {
     cameraOn = false;
     notifyListeners();
     await engine.voiceOnly().catchError((_) {});
+    await engine.setSpeaker(speakerOn).catchError((_) {}); // SDK có thể đổi đường âm thanh khi video dừng
   }
 
   void hangUp() => _finish(null);

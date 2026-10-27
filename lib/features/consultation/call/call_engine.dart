@@ -25,8 +25,11 @@ class CallEngineEvents {
 /// [CallController] và test thay engine bằng bản giả.
 abstract class CallEngine {
   /// Vào phòng và phát luồng của mình. false = loginRoom thất bại.
-  Future<bool> join(CallInfo info, {required bool video, required CallEngineEvents events});
+  Future<bool> join(CallInfo info, {required bool video, required bool speaker, required CallEngineEvents events});
   Future<void> setMic(bool on);
+
+  /// true = loa ngoài của máy, false = loa trong (tai nghe do SDK tự định tuyến).
+  Future<void> setSpeaker(bool on);
   Future<void> setCamera(bool on);
 
   /// Thoại thôi: tắt camera, dừng preview, giữ cuộc gọi.
@@ -60,15 +63,16 @@ class ZegoCallEngine implements CallEngine {
   }
 
   @override
-  Future<bool> join(CallInfo info, {required bool video, required CallEngineEvents events}) async {
+  Future<bool> join(CallInfo info,
+      {required bool video, required bool speaker, required CallEngineEvents events}) async {
     try {
-      return await _join(info, video, events);
+      return await _join(info, video, speaker, events);
     } catch (_) {
       return false; // engine đã huỷ giữa chừng, lỗi kênh native…: cùng là CONS_013
     }
   }
 
-  Future<bool> _join(CallInfo info, bool video, CallEngineEvents events) async {
+  Future<bool> _join(CallInfo info, bool video, bool speaker, CallEngineEvents events) async {
     _video = video;
     _room = info.roomId;
     final created = await serial(() async {
@@ -100,8 +104,8 @@ class ZegoCallEngine implements CallEngine {
       events.quality(user, bad(up) || bad(down));
     };
     final engine = ZegoExpressEngine.instance;
-    // Thoại: loa trong như gọi điện; video: loa ngoài.
-    await engine.setAudioRouteToSpeaker(video);
+    // Loa theo lựa chọn hiện tại (mặc định: thoại loa trong, video loa ngoài).
+    await engine.setAudioRouteToSpeaker(speaker);
     final login = await engine.loginRoom(info.roomId, ZegoUser(info.userId, info.userId),
         config: ZegoRoomConfig(0, true, info.token));
     if (login.errorCode != 0 || _left) return false;
@@ -137,6 +141,9 @@ class ZegoCallEngine implements CallEngine {
 
   @override
   Future<void> setMic(bool on) => ZegoExpressEngine.instance.muteMicrophone(!on);
+
+  @override
+  Future<void> setSpeaker(bool on) => ZegoExpressEngine.instance.setAudioRouteToSpeaker(on);
 
   @override
   Future<void> setCamera(bool on) => ZegoExpressEngine.instance.enableCamera(on);

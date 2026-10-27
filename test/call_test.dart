@@ -60,11 +60,24 @@ class _Engine implements CallEngine {
   CallEngineEvents? events;
   int leaves = 0;
   final mic = <bool>[];
+  final speaker = <bool>[];
+  bool? joinSpeaker;
+  bool speakerThrows = false;
+  Completer<void>? joinGate;
 
   @override
-  Future<bool> join(CallInfo info, {required bool video, required CallEngineEvents events}) async {
+  Future<bool> join(CallInfo info,
+      {required bool video, required bool speaker, required CallEngineEvents events}) async {
     this.events = events;
+    joinSpeaker = speaker;
+    await joinGate?.future;
     return joinResult;
+  }
+
+  @override
+  Future<void> setSpeaker(bool on) async {
+    speaker.add(on);
+    if (speakerThrows) throw StateError('native');
   }
 
   @override
@@ -289,6 +302,71 @@ void main() {
       expect(backend.ended, isEmpty);
       await tester.tap(find.byKey(const ValueKey('call-hang-up')));
       await tester.pumpAndSettle();
+    });
+  });
+
+  group('loa ngoài (DFOI-317)', () {
+    CallController make(_Engine e, {String type = 'VOICE'}) =>
+        CallController(launch: CallLaunch(_info('c1', type: type), 'DS Mai'), backend: _Backend(), engine: e);
+
+    test('thoại vào bằng loa trong', () async {
+      final e = _Engine(), c = make(e);
+      await c.start();
+      expect(e.joinSpeaker, false);
+      expect(c.speakerOn, false);
+      c.hangUp();
+    });
+
+    test('video vào bằng loa ngoài', () async {
+      final e = _Engine(), c = make(e, type: 'VIDEO');
+      await c.start();
+      expect(e.joinSpeaker, true);
+      expect(c.speakerOn, true);
+      c.hangUp();
+    });
+
+    test('bấm trước khi vào phòng xong thì áp dụng ngay sau khi vào', () async {
+      final e = _Engine()..joinGate = Completer<void>();
+      final c = make(e);
+      final started = c.start();
+      await Future<void>.delayed(Duration.zero);
+      await c.toggleSpeaker();
+      e.joinGate!.complete();
+      await started;
+      expect(e.speaker.last, true);
+      c.hangUp();
+    });
+
+    test('lựa chọn sống sót qua micro, camera và chỉ thoại', () async {
+      final e = _Engine(), c = make(e, type: 'VIDEO');
+      await c.start();
+      await c.toggleSpeaker();
+      expect(c.speakerOn, false);
+      await c.toggleMic();
+      await c.toggleCamera();
+      await c.switchToVoice();
+      expect(c.speakerOn, false);
+      expect(e.speaker.last, false);
+      c.hangUp();
+    });
+
+    test('sau khi kết thúc bấm không làm gì', () async {
+      final e = _Engine(), c = make(e);
+      await c.start();
+      c.hangUp();
+      final n = e.speaker.length;
+      await c.toggleSpeaker();
+      expect(e.speaker.length, n);
+      expect(c.speakerOn, false);
+    });
+
+    test('engine lỗi không làm rơi cuộc gọi', () async {
+      final e = _Engine(), c = make(e);
+      await c.start();
+      e.speakerThrows = true;
+      await c.toggleSpeaker();
+      expect(c.phase, isNot(CallPhase.ended));
+      c.hangUp();
     });
   });
 
