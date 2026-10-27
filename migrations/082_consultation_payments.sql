@@ -833,3 +833,186 @@ revoke execute on function public.confirm_payment(text, numeric, text) from publ
 grant  execute on function public.confirm_payment(text, numeric, text) to service_role;
 
 commit;
+
+-- ============================================================================ §4 chốt và hoàn tiền theo trạng thái
+begin;
+
+-- D12: dược sĩ "có tham gia" phiên khi có biên nhận vào phòng, một tin nhắn của họ, hoặc một cuộc gọi
+-- mà chính họ đã vào (người gọi: caller_joined_at; người nhận: callee_joined_at).
+create or replace function private.pharmacist_took_part(p_session uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $fn$
+  select exists (select 1 from public.consultation_sessions s
+                  where s.id = p_session
+                    and (exists (select 1 from dfoi_consultation.room_receipts r
+                                  where r.session_id = s.id and r.user_id = s.pharmacist_id)
+                         or exists (select 1 from public.chat_messages m
+                                     where m.session_id = s.id and m.sender_id = s.pharmacist_id)
+                         or exists (select 1 from public.call_records c
+                                     where c.session_id = s.id
+                                       and ((c.caller_id = s.pharmacist_id and c.caller_joined_at is not null)
+                                         or (c.caller_id is distinct from s.pharmacist_id and c.callee_joined_at is not null)))));
+$fn$;
+revoke execute on function private.pharmacist_took_part(uuid) from public, anon, authenticated;
+
+-- Chốt một phiên đã kết thúc: thanh toán PAID → SETTLED, một dòng thu nhập, một hoá đơn, hai sự kiện
+-- outbox. Chạy lại vô hại: chỉ thanh toán còn PAID mới đi tiếp (và hai chỉ mục duy nhất đỡ lưng).
+-- Khoá: gọi từ trigger khi hàng phiên đã bị khoá, nên thứ tự là phiên → thanh toán.
+create or replace function private.settle_consultation(p_session uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+declare
+  v_pay  public.payments%rowtype;
+  v_s    public.consultation_sessions%rowtype;
+  v_rate numeric;
+  v_comm integer;
+  v_inv  public.consultation_invoices%rowtype;
+begin
+  select * into v_pay from public.payments
+   where session_id = p_session and purpose = 'CONSULTATION' and status = 'PAID' for update;
+  if not found then
+    return;
+  end if;
+  select * into v_s from public.consultation_sessions where id = p_session;
+
+  -- Lịch hẹn mà dược sĩ không hề tham gia: hoàn tiền thay vì chốt. Phiên tức thì luôn chốt (dược sĩ đã nhận).
+  if exists (select 1 from public.consultation_bookings where session_id = p_session)
+     and not private.pharmacist_took_part(p_session) then
+    perform private.request_refund(v_pay.id, 'NO_SHOW', null);
+    return;
+  end if;
+
+  update public.payments set status = 'SETTLED', settled_at = now(), updated_at = now() where id = v_pay.id;
+
+  insert into public.pharmacist_earnings (pharmacist_id, kind, amount_vnd, earned_month, session_id, payment_id)
+  values (v_pay.pharmacist_id, 'CONSULTATION', v_pay.list_price_vnd,
+          date_trunc('month', coalesce(v_s.ended_at, now()) at time zone 'Asia/Ho_Chi_Minh')::date, p_session, v_pay.id);
+
+  select commission_rate into v_rate from public.platform_settings;
+  v_comm := round(v_pay.list_price_vnd * v_rate)::integer;
+  insert into public.consultation_invoices (payment_id, session_id, patient_id, pharmacist_id, details)
+  values (v_pay.id, p_session, v_pay.patient_id, v_pay.pharmacist_id, jsonb_build_object(
+    'sessionId', p_session, 'topic', v_s.topic,
+    'startedAt', coalesce(v_s.accepted_at, v_s.created_at), 'endedAt', v_s.ended_at,
+    'channels', (select coalesce(jsonb_agg(c.ch order by c.ord), '[]'::jsonb) from (
+        select 1 ord, 'CHAT' ch where exists (select 1 from public.chat_messages m where m.session_id = p_session)
+        union all select 2, 'VOICE' where exists (select 1 from public.call_records r
+                  where r.session_id = p_session and r.type = 'VOICE' and r.connected_at is not null)
+        union all select 3, 'VIDEO' where exists (select 1 from public.call_records r
+                  where r.session_id = p_session and r.type = 'VIDEO' and r.connected_at is not null)) c),
+    'patientName', (select u.full_name from public.users u where u.id = v_pay.patient_id),
+    'pharmacistName', (select u.full_name from public.users u where u.id = v_pay.pharmacist_id),
+    'tier', v_pay.tier, 'multiplier', v_pay.multiplier,
+    'baseFeeVnd', round(v_pay.list_price_vnd / v_pay.multiplier)::integer, 'feeVnd', v_pay.list_price_vnd,
+    'amountPaidVnd', v_pay.amount, 'gateway', v_pay.gateway, 'gatewayRef', v_pay.gateway_txn_id, 'paidAt', v_pay.paid_at,
+    'commissionRate', v_rate, 'commissionVnd', v_comm, 'netVnd', v_pay.list_price_vnd - v_comm))
+  returning * into v_inv;
+
+  insert into public.payment_events (payment_id, type, recipient_id, data)
+  select v_pay.id, 'INVOICE_ISSUED', r, jsonb_build_object('invoiceId', v_inv.id, 'reference', v_inv.reference)
+    from unnest(array[v_pay.patient_id, v_pay.pharmacist_id]) r;
+end;
+$fn$;
+revoke execute on function private.settle_consultation(uuid) from public, anon, authenticated;
+
+-- D11: mọi đường đổi trạng thái phiên (063/064/065) đi qua đây, nên không đường nào quên hoàn hay chốt.
+create or replace function private.sessions_money()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+declare
+  v_pay uuid;
+begin
+  if old.status = 'PENDING' and new.status in ('REJECTED', 'EXPIRED', 'CANCELLED') then
+    select id into v_pay from public.payments where session_id = new.id and purpose = 'CONSULTATION';
+    if found then
+      perform private.request_refund(v_pay,
+        case new.status when 'CANCELLED' then 'CANCELLED_BY_PATIENT' else new.status end, null);
+    end if;
+  elsif old.status = 'ACTIVE' and new.status = 'COMPLETED' then
+    perform private.settle_consultation(new.id);
+  end if;
+  return null;
+end;
+$fn$;
+revoke execute on function private.sessions_money() from public, anon, authenticated;
+drop trigger if exists consultation_sessions_money on public.consultation_sessions;
+create trigger consultation_sessions_money after update of status on public.consultation_sessions
+  for each row when (old.status is distinct from new.status) execute function private.sessions_money();
+
+-- Lịch hẹn: vào phiên thì nối thanh toán với phiên; từ chối/hết hạn/huỷ thì hoàn tiền. Lịch cũ
+-- từ thời Gold không có thanh toán nên không có dòng để hoàn, không làm gì.
+create or replace function private.bookings_money()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+declare
+  v_pay uuid;
+begin
+  if old.session_id is null and new.session_id is not null then
+    update public.payments set session_id = new.session_id, updated_at = now()
+     where booking_id = new.id and purpose = 'CONSULTATION' and session_id is null;
+  end if;
+  if old.status is distinct from new.status then
+    select id into v_pay from public.payments where booking_id = new.id and purpose = 'CONSULTATION';
+    if found then
+      if old.status = 'REQUESTED' and new.status in ('REJECTED', 'EXPIRED') then
+        perform private.request_refund(v_pay, new.status, null);
+      elsif new.status = 'CANCELLED' then
+        perform private.request_refund(v_pay, 'BOOKING_CANCELLED', null);
+      end if;
+    end if;
+  end if;
+  return null;
+end;
+$fn$;
+revoke execute on function private.bookings_money() from public, anon, authenticated;
+drop trigger if exists consultation_bookings_money on public.consultation_bookings;
+create trigger consultation_bookings_money after update of status, session_id on public.consultation_bookings
+  for each row execute function private.bookings_money();
+
+-- Lịch đã xác nhận, hết giờ mà không có phiên: hoàn NO_SHOW. Khoá lịch trước rồi mới tới thanh toán
+-- (cùng thứ tự với trigger); `for update` kiểm lại điều kiện nên join chen vào giữa thì bị bỏ qua.
+create or replace function private.refund_no_shows()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+declare
+  v_id uuid;
+  v_n  integer := 0;
+begin
+  for v_id in
+    select p.id from public.payments p
+      join public.consultation_bookings b on b.id = p.booking_id
+     where p.purpose = 'CONSULTATION' and p.status = 'PAID'
+       and b.status = 'CONFIRMED' and b.ends_at <= now() and b.session_id is null
+       for update of b
+  loop
+    if private.request_refund(v_id, 'NO_SHOW', null) then
+      v_n := v_n + 1;
+    end if;
+  end loop;
+  return v_n;
+end;
+$fn$;
+revoke execute on function private.refund_no_shows() from public, anon, authenticated;
+
+commit;
+
+-- Kiểm tra sau khi chạy: hai trigger có mặt, hàm private không có grant cho client.
+-- select tgname from pg_trigger where tgname in ('consultation_sessions_money', 'consultation_bookings_money');
+-- select proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+--  where n.nspname = 'private' and proname in ('settle_consultation', 'refund_no_shows', 'pharmacist_took_part');
