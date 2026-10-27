@@ -573,6 +573,7 @@ await check('4. confirm đúng số tiền: CONFIRMED, phiên PENDING, payments.
 await check('5. confirm lần hai: ALREADY_CONFIRMED, vẫn một phiên', async () => {
   const r = await confirm(inst.reference, 60000, 'GW-1');
   assert.equal(r.outcome, 'ALREADY_CONFIRMED'); assert.equal(r.paymentId, inst.paymentId);
+  assert.equal(r.sessionId, (await payRow(inst.paymentId)).session_id); assert.ok(r.sessionId);
   assert.equal(await countSessions(P3, DX), 1);
 });
 await check('6. dược sĩ nghỉ ca giữa lúc thanh toán: REFUND_PENDING PHARMACIST_UNAVAILABLE, không thêm phiên', async () => {
@@ -619,7 +620,8 @@ await check('8. confirm lịch hẹn: REQUESTED đúng công thức 068, nhả k
   assert.equal((await payRow(b1.paymentId)).booking_id, r.bookingId);
   assert.equal((await payRow(b1.paymentId)).status, 'PAID');
   assert.equal((await freeSlots()).length, 7);
-  assert.equal((await confirm(b1.reference, 60000)).outcome, 'ALREADY_CONFIRMED');
+  const again = await confirm(b1.reference, 60000);
+  assert.equal(again.outcome, 'ALREADY_CONFIRMED'); assert.equal(again.bookingId, r.bookingId);
 });
 await check('9. giữ khung hết hạn nhưng khung còn trống: vẫn tạo lịch', async () => {
   const c = await checkout(P3, DX, { startsAt: SL[1] });
@@ -736,6 +738,67 @@ await check('15. gói FAMILY: confirm_payment kích hoạt như cũ, lần hai A
   assert.equal((await pg1(`select count(*)::int n from subscriptions where payment_id = $1`, [p.id])).n, 1);
 });
 
+
+
+// ---- nhánh hoàn tiền của lịch hẹn và tức thì, mỗi nhánh một ca (xoá nhánh thì ca đỏ)
+const seedBookable = async (opts = {}) => {
+  const id = await seedPharmacist({ name: 'DS nhánh', years: 0, token: 'tok-br', ...opts });
+  await pg(`insert into availability_periods (user_id, weekday, starts_at, ends_at) values ($1, $2, '08:00', '12:00')`, [id, tmr.wd]);
+  const sl = (await pg(`select starts_at from dfoi_consultation.booking_free_slots($1, now()) order by 1`, [id])).map(r => r.starts_at);
+  return { id, sl };
+};
+await check('a. dược sĩ bị tạm ngưng giữa lúc thanh toán lịch hẹn: PHARMACIST_UNAVAILABLE', async () => {
+  const f = await seedBookable(); const pat = await seedUser('BN a');
+  const c = await checkout(pat, f.id, { startsAt: f.sl[0] });
+  assert.equal(c.code, 0, c.message); assert.equal(c.data.amount, 30000);
+  await pg(`update pharmacist_profiles set suspended = true where user_id = $1`, [f.id]);
+  const r = await confirm(c.data.reference, 30000);
+  assert.equal(r.refundReason, 'PHARMACIST_UNAVAILABLE'); assert.equal(r.bookingId, undefined);
+  assert.equal((await payRow(c.data.paymentId)).status, 'REFUND_PENDING');
+});
+await check('b. khung bắt đầu chưa tới 1 giờ lúc xác nhận: SLOT_TAKEN', async () => {
+  const f = await seedBookable(); const pat = await seedUser('BN b');
+  const c = await checkout(pat, f.id, { startsAt: f.sl[0] });
+  await pg(`update consultation_slot_holds set starts_at = now() + interval '30 minutes', ends_at = now() + interval '60 minutes'
+    where payment_id = $1`, [c.data.paymentId]);
+  const r = await confirm(c.data.reference, 30000);
+  assert.equal(r.refundReason, 'SLOT_TAKEN'); assert.equal(r.bookingId, undefined);
+});
+await check('c. bệnh nhân đã có 3 lịch mở lúc xác nhận: REQUEST_FAILED', async () => {
+  const f = await seedBookable(); const other = await seedBookable(); const pat = await seedUser('BN c');
+  const c = await checkout(pat, f.id, { startsAt: f.sl[0] });
+  for (const i of [1, 2, 3])
+    await pg(`insert into consultation_bookings (patient_id, pharmacist_id, starts_at, ends_at, topic, expires_at)
+      values ($1, $2, $3::timestamptz, $3::timestamptz + interval '30 minutes', 'x', now() + interval '2 hours')`,
+      [pat, other.id, other.sl[i]]);
+  const r = await confirm(c.data.reference, 30000);
+  assert.equal(r.refundReason, 'REQUEST_FAILED'); assert.equal(r.bookingId, undefined);
+});
+await check('d. yêu cầu tức thì bị 063 từ chối (mã khác 0/4004): REQUEST_FAILED', async () => {
+  const f = await seedPharmacist({ name: 'DS d', years: 0, onDuty: true }); const pat = await seedUser('BN d');
+  const c = await checkout(pat, f);
+  assert.equal(c.code, 0, c.message);
+  await pg(`update users set role = 'PHARMACIST' where id = $1`, [pat]);
+  const r = await confirm(c.data.reference, 30000);
+  assert.equal(r.refundReason, 'REQUEST_FAILED'); assert.equal(r.sessionId, undefined);
+  assert.equal((await payRow(c.data.paymentId)).status, 'REFUND_PENDING');
+});
+await check('e. confirm quét lịch quá hạn của người khác trước khi tạo lịch', async () => {
+  const f = await seedBookable(); const pat = await seedUser('BN e'), old = await seedUser('BN cũ');
+  const stale = (await pg1(`insert into consultation_bookings (patient_id, pharmacist_id, starts_at, ends_at, topic, expires_at)
+    values ($1, $2, $3::timestamptz, $3::timestamptz + interval '30 minutes', 'x', now() - interval '1 hour') returning id`,
+    [old, f.id, f.sl[0]])).id;
+  const c = await checkout(pat, f.id, { startsAt: f.sl[0] });
+  assert.equal(c.code, 0, c.message);
+  const r = await confirm(c.data.reference, 30000);
+  assert.ok(r.bookingId);
+  assert.equal((await pg1(`select status from consultation_bookings where id = $1`, [stale])).status, 'EXPIRED');
+});
+await check('trần giá: p_charge_vnd > giá niêm yết bị từ chối; role NULL bị từ chối', async () => {
+  assert.equal((await checkout(P3, DX, { charge: 60001 })).code, 4001);
+  const n = await seedUser('BN role null'); await pg(`update users set role = null where id = $1`, [n]);
+  assert.equal((await checkout(n, DX)).code, 4007);
+});
 
 // ---------------------------------------------------------------- tổng
 console.log(`\n${pass} passed, ${failed} failed`);

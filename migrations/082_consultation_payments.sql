@@ -584,7 +584,7 @@ declare
   v_hold  timestamptz;
 begin
   select u.role into v_role from public.users u where u.id = p_user and u.deleted_at is null;
-  if not found or v_role not in ('PATIENT', 'USER', 'HOST', 'MEMBER') then
+  if not found or coalesce(v_role, '') not in ('PATIENT', 'USER', 'HOST', 'MEMBER') then
     return jsonb_build_object('code',4007,'httpStatus',403,'message','patient account required');
   end if;
   if p_pharmacist is null or p_pharmacist = p_user
@@ -598,6 +598,10 @@ begin
   if not found then
     return jsonb_build_object('code',4009,'httpStatus',403,'message','pharmacist unavailable');
   end if;
+  -- p_charge_vnd chỉ để giảm giá khi thử (sandbox); không bao giờ thu hơn giá niêm yết.
+  if p_charge_vnd > v_fee.fee_vnd then
+    return jsonb_build_object('code',4001,'httpStatus',400,'message','invalid request');
+  end if;
 
   if p_starts_at is null then
     if not exists (select 1 from public.pharmacist_profiles p where p.user_id = p_pharmacist and p.on_duty) then
@@ -606,6 +610,7 @@ begin
   else
     -- Một bệnh nhân một lúc: giới hạn 3 lịch không bị đua (như 068).
     perform 1 from public.users where id = p_user for update;
+    v_now := clock_timestamp();
     update public.consultation_slot_holds set released_at = v_now
      where pharmacist_id = p_pharmacist and expires_at <= v_now and released_at is null;
     -- Bấm lại đúng khung mình đang giữ (thoát trang cổng rồi quay lại): huỷ lần mở cũ, không tự chặn mình.
@@ -701,6 +706,7 @@ begin
   if not found then
     raise exception 'payment not found';
   end if;
+  v_now := clock_timestamp();
 
   if v_pay.purpose = 'SUBSCRIPTION' then
     if v_pay.status in ('PAID', 'SETTLED', 'REFUND_PENDING', 'REFUNDED') then
@@ -712,7 +718,7 @@ begin
         raise exception 'amount mismatch: expected %, got %', v_pay.amount, p_amount;
       end if;
       update public.payments
-         set status = 'PAID', paid_at = now(), gateway_txn_id = p_gateway_txn, failure_reason = null, updated_at = now()
+         set status = 'PAID', paid_at = v_now, gateway_txn_id = p_gateway_txn, failure_reason = null, updated_at = v_now
        where id = v_pay.id;
       perform private.request_refund(v_pay.id, 'LATE_PAYMENT', null);
       return jsonb_build_object('outcome', 'CONFIRMED', 'purpose', 'SUBSCRIPTION', 'paymentId', v_pay.id,
@@ -724,14 +730,16 @@ begin
   end if;
 
   if v_pay.status in ('PAID', 'SETTLED', 'REFUND_PENDING', 'REFUNDED') then
-    return jsonb_build_object('outcome', 'ALREADY_CONFIRMED', 'purpose', 'CONSULTATION', 'paymentId', v_pay.id);
+    -- Kèm phiên/lịch đã tạo để BE thử lại sau sập vẫn biết đường nối.
+    return jsonb_strip_nulls(jsonb_build_object('outcome', 'ALREADY_CONFIRMED', 'purpose', 'CONSULTATION',
+      'paymentId', v_pay.id, 'sessionId', v_pay.session_id, 'bookingId', v_pay.booking_id));
   end if;
   if p_amount is distinct from v_pay.amount then
     raise exception 'amount mismatch: expected %, got %', v_pay.amount, p_amount;
   end if;
   v_was := v_pay.status;
   update public.payments
-     set status = 'PAID', paid_at = now(), gateway_txn_id = p_gateway_txn, failure_reason = null, updated_at = now()
+     set status = 'PAID', paid_at = v_now, gateway_txn_id = p_gateway_txn, failure_reason = null, updated_at = v_now
    where id = v_pay.id;
 
   v_out := jsonb_build_object('outcome', 'CONFIRMED', 'purpose', 'CONSULTATION', 'paymentId', v_pay.id,
@@ -760,8 +768,15 @@ begin
     if not found then
       v_reason := 'REQUEST_FAILED';
     else
-      update public.consultation_slot_holds set released_at = now() where id = v_hold.id and released_at is null;
-      if not exists (select 1 from public.consultation_fees(array[v_pay.pharmacist_id])) then
+      update public.consultation_slot_holds set released_at = v_now where id = v_hold.id and released_at is null;
+      -- Khoá hồ sơ dược sĩ như 068 create: tạm ngưng/đổi duyệt không chen vào giữa lúc tạo lịch.
+      perform 1 from public.pharmacist_profiles p
+        join public.users u on u.id = p.user_id
+        join public.pharmacist_applications a on a.id = p.application_id and a.user_id = p.user_id
+       where p.user_id = v_pay.pharmacist_id and u.role = 'PHARMACIST' and u.deleted_at is null
+         and a.status = 'APPROVED' and not p.suspended
+         for share of p;
+      if not found then
         v_reason := 'PHARMACIST_UNAVAILABLE';
       elsif v_hold.starts_at - interval '1 hour' <= v_now then
         v_reason := 'SLOT_TAKEN';
@@ -772,6 +787,8 @@ begin
         -- Khung đang được người khác giữ còn hiệu lực: giữ hết hạn của ta không được lấy lại (D6).
         v_reason := 'SLOT_TAKEN';
       else
+        -- Khi trigger §4 có mặt, quét này hoàn tiền cho lịch quá hạn của bệnh nhân khác; cron quét cùng lúc
+        -- có thể deadlock — Postgres huỷ một bên, BE thử lại.
         update public.consultation_bookings set status = 'EXPIRED'
          where pharmacist_id = v_pay.pharmacist_id and status = 'REQUESTED' and expires_at <= v_now;
         select count(*) into v_count from public.consultation_bookings b
