@@ -370,6 +370,61 @@ void main() {
     });
   });
 
+  group('nút loa ngoài (DFOI-317)', () {
+    final speakerBtn = find.byKey(const ValueKey('call-speaker'));
+
+    testWidgets('hiện lúc đổ chuông và khi đang gọi (thoại)', (tester) async {
+      final engine = _Engine();
+      await _open(tester, CallScreen(launch: CallLaunch(_info('c1'), 'DS Mai'), backend: _Backend(), engine: engine));
+      expect(speakerBtn, findsOneWidget);
+      expect(find.byTooltip('Bật loa ngoài'), findsOneWidget);
+      engine.events!.remoteJoined();
+      await tester.pump();
+      expect(speakerBtn, findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('call-hang-up')));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('video bắt đầu bằng loa ngoài', (tester) async {
+      await _open(tester,
+          CallScreen(launch: CallLaunch(_info('c1', type: 'VIDEO'), 'DS Mai'), backend: _Backend(), engine: _Engine()));
+      expect(find.byTooltip('Tắt loa ngoài'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('call-hang-up')));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('bấm đổi nhãn và engine', (tester) async {
+      final engine = _Engine();
+      await _open(tester, CallScreen(launch: CallLaunch(_info('c1'), 'DS Mai'), backend: _Backend(), engine: engine));
+      await tester.tap(speakerBtn);
+      await tester.pump();
+      expect(find.byTooltip('Tắt loa ngoài'), findsOneWidget);
+      expect(engine.speaker.last, true);
+      await tester.tap(speakerBtn);
+      await tester.pump();
+      expect(find.byTooltip('Bật loa ngoài'), findsOneWidget);
+      expect(engine.speaker.last, false);
+      await tester.tap(find.byKey(const ValueKey('call-hang-up')));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('kiểu dược sĩ vẽ được nút', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        onGenerateRoute: (s) => MaterialPageRoute<void>(
+            builder: (_) => P22VideoCall(backend: _Backend(), engine: _Engine()),
+            settings: RouteSettings(name: s.name, arguments: CallLaunch(_info('c1'), 'Lan'))),
+      ));
+      await tester.pump();
+      expect(speakerBtn, findsOneWidget);
+      expect(tester.takeException(), isNull);
+      CallRegistry.close('c1');
+      await tester.pumpAndSettle();
+    });
+  });
+
   group('cuộc gọi đến', () {
     testWidgets('từ chối gọi /end và đóng màn', (tester) async {
       final backend = _Backend();
