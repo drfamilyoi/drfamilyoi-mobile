@@ -284,6 +284,133 @@ await check('dược sĩ không tự sửa được số năm kinh nghiệm, v�
     { bio: 'x', years_experience: 6 });
 });
 
+// ================================================================ §2 sổ tiền, giữ khung, hoá đơn, Gold
+section('§2 cột thanh toán, giữ khung, thu nhập, hoá đơn, outbox, bỏ Gold');
+const P2 = await seedUser('Bệnh nhân P2'), Q2 = await seedUser('Bệnh nhân Q2');
+const H2 = await seedPharmacist({ name: 'DS H2', years: 6 }), H3 = await seedPharmacist({ name: 'DS H3', years: 0 });
+// Thanh toán tư vấn ghi thẳng (hàm mở checkout là việc của §3).
+const consultPayment = async ({ patient, pharmacist, amount = 60000, status = 'PENDING', session = null }) =>
+  (await pg1(`insert into payments (patient_id, pharmacist_id, purpose, amount, list_price_vnd, tier, multiplier,
+      gateway, payment_method, status, request, session_id)
+    values ($1, $2, 'CONSULTATION', $3::integer, $3::integer, 3, 2.0, 'VNPAY', 'VNPAY', $4, '{"topic":"Huyết áp"}', $5)
+    returning id`,
+    [patient, pharmacist, amount, status, session])).id;
+const newSession = async (patient, pharmacist, status = 'COMPLETED') =>
+  (await pg1(`insert into consultation_sessions (patient_id, pharmacist_id, topic, status, accepted_at, ended_at)
+    values ($1, $2, 'Huyết áp', $3, now() - interval '20 minutes', now()) returning id`, [patient, pharmacist, status])).id;
+
+await check('chạy lại không nhân đôi ràng buộc/chỉ mục của payments', async () => {
+  const r = await pg1(`select count(*) filter (where contype = 'u')::int u, count(*) filter (where contype = 'f')::int f
+    from pg_constraint where conrelid = 'public.payments'::regclass`);
+  // u: chỉ booking_id (order_code/reference là unique index của 060); f: patient, session, package,
+  // pharmacist, booking, refund_report
+  assert.deepEqual(r, { u: 1, f: 6 });
+});
+await check('hàng cũ còn nguyên, purpose = SUBSCRIPTION', async () => {
+  const r = await pg1(`select purpose, status, package from payments where id = $1`, [OLD_PAY.id]);
+  assert.deepEqual(r, { purpose: 'SUBSCRIPTION', status: 'PAID', package: 'FAMILY' });
+});
+await check('ràng buộc: thanh toán tư vấn phải đủ dược sĩ/yêu cầu/giá; trạng thái và lý do hoàn tiền hợp lệ', async () => {
+  await fails(pg(`insert into payments (patient_id, purpose, amount, list_price_vnd, tier, multiplier, gateway, request)
+    values ($1, 'CONSULTATION', 60000, 60000, 3, 2.0, 'VNPAY', '{}')`, [P2]), 'payments_consultation_shape');
+  await fails(pg(`insert into payments (patient_id, purpose, amount) values ($1, 'GIFT', 1)`, [P2]), 'payments_purpose_check');
+  await fails(pg(`insert into payments (patient_id, amount, status) values ($1, 1, 'BOGUS')`, [P2]), 'payments_status_check');
+  const id = await consultPayment({ patient: P2, pharmacist: H2, status: 'PAID' });
+  await fails(pg(`update payments set status = 'REFUND_PENDING', refund_reason = 'WHATEVER' where id = $1`, [id]),
+    'payments_refund_reason_check');
+  await pg(`update payments set status = 'REFUND_PENDING', refund_reason = 'REJECTED' where id = $1`, [id]);
+});
+await check('một phiên chỉ có một thanh toán tư vấn', async () => {
+  const s = await newSession(P2, H2, 'PENDING');
+  await consultPayment({ patient: P2, pharmacist: H2, session: s });
+  await fails(consultPayment({ patient: P2, pharmacist: H2, session: s }), 'duplicate key');
+});
+await check('giữ khung: hai khung còn hiệu lực không chồng nhau; nhả khung đầu thì khung sau vào được', async () => {
+  const hold = async (patient, startMin, endMin) => (await pg1(`insert into consultation_slot_holds
+      (payment_id, patient_id, pharmacist_id, starts_at, ends_at, expires_at)
+    values ($1, $2, $3, date_trunc('hour', now()) + interval '3 days' + make_interval(mins => $4),
+            date_trunc('hour', now()) + interval '3 days' + make_interval(mins => $5), now() + interval '5 minutes')
+    returning id`, [await consultPayment({ patient, pharmacist: H3 }), patient, H3, startMin, endMin])).id;
+  const first = await hold(P2, 0, 30);
+  await fails(hold(Q2, 15, 45), 'consultation_slot_holds_no_overlap');
+  await hold(P2, 30, 60); // liền kề, không chồng
+  await pg(`update consultation_slot_holds set released_at = now() where id = $1`, [first]);
+  await hold(Q2, 0, 30);
+  await pg(`update consultation_slot_holds set released_at = now() where pharmacist_id = $1`, [H3]);
+});
+await check('thu nhập chỉ ghi thêm: chỉ payout_id đổi được, không xoá được', async () => {
+  const s = await newSession(P2, H2);
+  const pay = await consultPayment({ patient: P2, pharmacist: H2, status: 'SETTLED', session: null });
+  const e = (await pg1(`insert into pharmacist_earnings (pharmacist_id, kind, amount_vnd, earned_month, session_id, payment_id)
+    values ($1, 'CONSULTATION', 60000, '2026-10-01', $2, $3) returning id`, [H2, s, pay])).id;
+  await fails(pg(`update pharmacist_earnings set amount_vnd = 1 where id = $1`, [e]), 'append-only');
+  await pg(`update pharmacist_earnings set payout_id = gen_random_uuid() where id = $1`, [e]);
+  await fails(pg(`delete from pharmacist_earnings where id = $1`, [e]), 'append-only');
+  await fails(pg(`insert into pharmacist_earnings (pharmacist_id, kind, amount_vnd, earned_month, session_id)
+    values ($1, 'CONSULTATION', 60000, '2026-10-01', $2)`, [H2, s]), 'duplicate key');
+  await fails(pg(`insert into pharmacist_earnings (pharmacist_id, kind, amount_vnd, earned_month)
+    values ($1, 'REVERSAL', 60000, '2026-10-01')`, [H2]), 'check');
+  await fails(pg(`insert into pharmacist_earnings (pharmacist_id, kind, amount_vnd, earned_month)
+    values ($1, 'ADJUSTMENT', 1000, '2026-10-02')`, [H2]), 'check');
+  await pg(`insert into pharmacist_earnings (pharmacist_id, kind, amount_vnd, earned_month, payment_id, reason)
+    values ($1, 'REVERSAL', -60000, '2026-10-01', $2, 'COMPLAINT')`, [H2, pay]);
+  await fails(pg(`insert into pharmacist_earnings (pharmacist_id, kind, amount_vnd, earned_month, payment_id)
+    values ($1, 'REVERSAL', -60000, '2026-10-01', $2)`, [H2, pay]), 'duplicate key');
+});
+await check('hoá đơn: mã HD000001, HD000002; không sửa, không xoá được', async () => {
+  const add = async () => {
+    const s = await newSession(P2, H2);
+    const pay = await consultPayment({ patient: P2, pharmacist: H2, status: 'SETTLED', session: s });
+    return pg1(`insert into consultation_invoices (payment_id, session_id, patient_id, pharmacist_id, details)
+      values ($1, $2, $3, $4, '{"feeVnd":60000}') returning id, reference`, [pay, s, P2, H2]);
+  };
+  const a = await add(), b = await add();
+  assert.deepEqual([a.reference, b.reference], ['HD000001', 'HD000002']);
+  await fails(pg(`update consultation_invoices set details = '{}' where id = $1`, [a.id]), 'immutable');
+  await fails(pg(`delete from consultation_invoices where id = $1`, [a.id]), 'immutable');
+});
+await check('Gold: kỳ đang chạy bị huỷ ngay, không bán nữa; Gia đình vẫn bán', async () => {
+  const s = await pg1(`select cancelled_at from subscriptions where user_id = $1 and package = 'GOLD'`, [GOLD_U]);
+  assert.ok(s.cancelled_at);
+  assert.equal((await svc(`select active_package($1) p`, [GOLD_U])).p, 'FREE');
+  assert.deepEqual(await pg1(`select sellable, includes_consultation from subscription_packages where code = 'GOLD'`),
+    { sellable: false, includes_consultation: false });
+  await fails(svc(`select * from create_subscription_payment($1, 'GOLD', 'VNPAY')`, [GOLD_U]), 'package not purchasable: GOLD');
+  await fails(svc(`select * from create_subscription_payment($1, 'FREE', 'VNPAY')`, [GOLD_U]), 'package not purchasable: FREE');
+  await buy(GOLD_U, 'FAMILY');
+  assert.equal((await svc(`select active_package($1) p`, [GOLD_U])).p, 'FAMILY');
+});
+await check('consultation_covered: luôn true (D3), vẫn chỉ service_role', async () => {
+  assert.equal((await svc(`select consultation_covered(gen_random_uuid()) c`)).c, true);
+  assert.equal((await svc(`select consultation_covered($1) c`, [P2])).c, true);
+  await fails(asUser(P2, `select consultation_covered(gen_random_uuid())`), 'permission denied');
+});
+await check('RLS: bệnh nhân thấy thanh toán của mình, dược sĩ thấy thanh toán tư vấn của mình; outbox/giữ khung ẩn', async () => {
+  const mine = await asUser(P2, `select distinct patient_id from payments`);
+  assert.deepEqual(mine.map(r => r.patient_id), [P2]);
+  const other = await consultPayment({ patient: Q2, pharmacist: H3 });
+  const ph = await asUser(H2, `select distinct purpose, pharmacist_id, patient_id from payments`);
+  assert.deepEqual(ph, [{ purpose: 'CONSULTATION', pharmacist_id: H2, patient_id: P2 }]);
+  assert.deepEqual((await asUser(H3, `select id from payments`)).map(r => r.id).includes(other), true);
+  assert.equal((await asUser(Q2, `select count(*)::int n from payments where pharmacist_id = $1 and patient_id <> $2`,
+    [H2, Q2]))[0].n, 0);
+  await pg(`insert into payment_events (payment_id, type, recipient_id) values ($1, 'INVOICE_ISSUED', $2)`, [other, Q2]);
+  for (const u of [P2, Q2, H2, H3]) {
+    await invisible(u, 'payment_events');
+    await invisible(u, 'consultation_slot_holds');
+  }
+  await pg(`delete from payment_events`);
+});
+await check('RLS: hoá đơn và thu nhập chỉ người trong cuộc đọc, không ai ghi được', async () => {
+  assert.ok((await asUser(P2, `select count(*)::int n from consultation_invoices`))[0].n >= 2);
+  assert.ok((await asUser(H2, `select count(*)::int n from consultation_invoices`))[0].n >= 2);
+  assert.equal((await asUser(Q2, `select count(*)::int n from consultation_invoices`))[0].n, 0);
+  assert.ok((await asUser(H2, `select count(*)::int n from pharmacist_earnings`))[0].n >= 1);
+  assert.equal((await asUser(P2, `select count(*)::int n from pharmacist_earnings`))[0].n, 0);
+  await fails(asUser(H2, `insert into pharmacist_earnings (pharmacist_id, kind, amount_vnd, earned_month)
+    values ('${H2}', 'ADJUSTMENT', 1, '2026-10-01')`), 'permission denied|row-level security');
+});
+
 // ---------------------------------------------------------------- tổng
 console.log(`\n${pass} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

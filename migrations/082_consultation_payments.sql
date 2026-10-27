@@ -202,3 +202,230 @@ grant  execute on function public.admin_update_pricing(uuid, integer, numeric, j
 revoke update (years_experience) on public.pharmacist_profiles from authenticated;
 
 commit;
+
+-- ============================================================================ §2 sổ tiền
+begin;
+
+-- ---- payments: thêm phần tư vấn và hoàn tiền. Hàng cũ (gói) nhận purpose = SUBSCRIPTION.
+alter table public.payments
+  add column if not exists purpose text not null default 'SUBSCRIPTION',
+  add column if not exists pharmacist_id uuid references public.users (id),
+  add column if not exists booking_id uuid unique references public.consultation_bookings (id),
+  add column if not exists request jsonb,                 -- {topic, requestNote, startsAt}
+  add column if not exists tier smallint,                 -- tier/multiplier/list_price_vnd: chụp lúc mở
+  add column if not exists multiplier numeric(3,1),
+  add column if not exists settled_at timestamptz,
+  add column if not exists refund_reason text,
+  add column if not exists refund_report_id uuid references public.reports (id),
+  add column if not exists refund_requested_at timestamptz,
+  add column if not exists refunded_at timestamptz,
+  add column if not exists refund_gateway_ref text,
+  add column if not exists refund_attempts integer not null default 0,
+  add column if not exists refund_next_attempt_at timestamptz,
+  add column if not exists refund_failure text,
+  add column if not exists refund_escalated_at timestamptz;
+
+-- NOT VALID như 060: áp cho hàng mới, không bắt hàng cũ khớp.
+alter table public.payments drop constraint if exists payments_purpose_check;
+alter table public.payments add constraint payments_purpose_check
+  check (purpose in ('SUBSCRIPTION', 'CONSULTATION')) not valid;
+alter table public.payments drop constraint if exists payments_status_check;
+alter table public.payments add constraint payments_status_check
+  check (status in ('PENDING', 'PAID', 'FAILED', 'CANCELLED', 'SETTLED', 'REFUND_PENDING', 'REFUNDED')) not valid;
+alter table public.payments drop constraint if exists payments_refund_reason_check;
+alter table public.payments add constraint payments_refund_reason_check
+  check (refund_reason in ('REJECTED', 'EXPIRED', 'CANCELLED_BY_PATIENT', 'BOOKING_CANCELLED', 'NO_SHOW',
+    'PHARMACIST_UNAVAILABLE', 'SLOT_TAKEN', 'LATE_PAYMENT', 'REQUEST_FAILED', 'COMPLAINT')) not valid;
+alter table public.payments drop constraint if exists payments_consultation_shape;
+alter table public.payments add constraint payments_consultation_shape
+  check (purpose <> 'CONSULTATION' or (pharmacist_id is not null and request is not null
+    and list_price_vnd is not null and tier is not null and multiplier is not null)) not valid;
+
+create unique index if not exists payments_consultation_session
+  on public.payments (session_id) where session_id is not null and purpose = 'CONSULTATION';
+create index if not exists payments_refund_due
+  on public.payments (refund_next_attempt_at) where status = 'REFUND_PENDING';
+
+-- "payments read own" (060) giữ nguyên cho bệnh nhân; dược sĩ đọc thanh toán tư vấn của mình.
+drop policy if exists "payments read as pharmacist" on public.payments;
+create policy "payments read as pharmacist" on public.payments
+  for select to authenticated using (pharmacist_id = auth.uid() and purpose = 'CONSULTATION');
+
+-- ---- Giữ khung lịch hẹn 5 phút từ lúc mở checkout (D6). Bảng riêng, không thêm trạng thái lịch:
+-- không hàm lịch hẹn nào của 068 đổi dạng. Khung đã nhả (released_at) không còn chặn ai.
+create table if not exists public.consultation_slot_holds (
+  id uuid primary key default gen_random_uuid(),
+  payment_id uuid not null unique references public.payments (id),
+  patient_id uuid not null references public.users (id),
+  pharmacist_id uuid not null references public.users (id),
+  starts_at timestamptz not null,
+  ends_at timestamptz not null,
+  expires_at timestamptz not null,
+  released_at timestamptz,
+  created_at timestamptz not null default now(),
+  constraint consultation_slot_holds_no_overlap exclude using gist
+    (pharmacist_id with =, tstzrange(starts_at, ends_at) with &&) where (released_at is null)
+);
+-- RLS bật, 0 policy, CỐ Ý: chỉ hàm service_role đọc/ghi.
+alter table public.consultation_slot_holds enable row level security;
+revoke all on public.consultation_slot_holds from anon, authenticated;
+
+-- ---- Thu nhập dược sĩ (D13): sổ chỉ ghi thêm, tổng = tổng các dòng. Chỉ payout_id được gắn sau
+-- (khoá ngoại của nó thêm ở 083). Hoàn tiền sau khi đã chốt = một dòng REVERSAL âm.
+create table if not exists public.pharmacist_earnings (
+  id uuid primary key default gen_random_uuid(),
+  pharmacist_id uuid not null references public.users (id),
+  kind text not null check (kind in ('CONSULTATION', 'REVERSAL', 'ADJUSTMENT')),
+  amount_vnd bigint not null,
+  earned_month date not null check (extract(day from earned_month) = 1),
+  session_id uuid references public.consultation_sessions (id),
+  payment_id uuid references public.payments (id),
+  reason text,
+  created_by uuid references public.users (id),
+  payout_id uuid,
+  created_at timestamptz not null default now(),
+  constraint pharmacist_earnings_sign check (
+    (kind = 'CONSULTATION' and amount_vnd > 0) or (kind = 'REVERSAL' and amount_vnd < 0)
+    or (kind = 'ADJUSTMENT' and amount_vnd <> 0))
+);
+create unique index if not exists pharmacist_earnings_one_per_session
+  on public.pharmacist_earnings (session_id) where kind = 'CONSULTATION';
+create unique index if not exists pharmacist_earnings_one_reversal
+  on public.pharmacist_earnings (payment_id) where kind = 'REVERSAL';
+create index if not exists pharmacist_earnings_by_month
+  on public.pharmacist_earnings (pharmacist_id, earned_month);
+
+create or replace function private.pharmacist_earnings_append_only()
+returns trigger
+language plpgsql
+set search_path = ''
+as $fn$
+begin
+  if tg_op = 'DELETE' then
+    raise exception 'pharmacist_earnings is append-only';
+  end if;
+  if (to_jsonb(old) - 'payout_id') is distinct from (to_jsonb(new) - 'payout_id') then
+    raise exception 'pharmacist_earnings is append-only: only payout_id may change';
+  end if;
+  return new;
+end;
+$fn$;
+drop trigger if exists pharmacist_earnings_append_only on public.pharmacist_earnings;
+create trigger pharmacist_earnings_append_only before update or delete on public.pharmacist_earnings
+  for each row execute function private.pharmacist_earnings_append_only();
+
+alter table public.pharmacist_earnings enable row level security;
+revoke all on public.pharmacist_earnings from anon, authenticated;
+grant select on public.pharmacist_earnings to authenticated;
+drop policy if exists "earnings read own" on public.pharmacist_earnings;
+create policy "earnings read own" on public.pharmacist_earnings
+  for select to authenticated using (pharmacist_id = auth.uid());
+
+-- ---- Hoá đơn: một thanh toán một hoá đơn, mã HD000001…; details chụp lúc chốt, bất biến.
+create table if not exists public.consultation_invoices (
+  id uuid primary key default gen_random_uuid(),
+  number bigint generated always as identity unique,
+  reference text generated always as ('HD' || lpad(number::text, 6, '0')) stored unique,
+  payment_id uuid not null unique references public.payments (id),
+  session_id uuid not null references public.consultation_sessions (id),
+  patient_id uuid not null references public.users (id),
+  pharmacist_id uuid not null references public.users (id),
+  issued_at timestamptz not null default now(),
+  details jsonb not null
+);
+
+create or replace function private.consultation_invoices_immutable()
+returns trigger
+language plpgsql
+set search_path = ''
+as $fn$
+begin
+  raise exception 'consultation_invoices is immutable';
+end;
+$fn$;
+drop trigger if exists consultation_invoices_immutable on public.consultation_invoices;
+create trigger consultation_invoices_immutable before update or delete on public.consultation_invoices
+  for each row execute function private.consultation_invoices_immutable();
+
+alter table public.consultation_invoices enable row level security;
+revoke all on public.consultation_invoices from anon, authenticated;
+grant select on public.consultation_invoices to authenticated;
+drop policy if exists "invoices read own" on public.consultation_invoices;
+create policy "invoices read own" on public.consultation_invoices
+  for select to authenticated using (auth.uid() in (patient_id, pharmacist_id));
+
+-- ---- Outbox push về tiền (D14), ghi cùng giao dịch với thay đổi tiền: không mất push, không push
+-- cho thay đổi đã rollback. Cùng dạng request_events của 063.
+create table if not exists public.payment_events (
+  id bigint generated always as identity primary key,
+  payment_id uuid not null references public.payments (id),
+  type text not null check (type in ('PAYMENT_REFUNDED', 'INVOICE_ISSUED')),
+  recipient_id uuid not null references public.users (id),
+  data jsonb not null default '{}',
+  created_at timestamptz not null default now(),
+  lease_until timestamptz,
+  sent_at timestamptz,
+  attempts integer not null default 0
+);
+-- RLS bật, 0 policy, CỐ Ý: chỉ hàm service_role đọc/ghi.
+alter table public.payment_events enable row level security;
+revoke all on public.payment_events from anon, authenticated;
+
+-- ---- Bỏ Gold (D2): ngừng bán, huỷ ngay mọi kỳ đang chạy, không hoàn tiền. Hàng cũ giữ cho lịch sử
+-- thanh toán. Chủ nhóm Gold cũ rơi về gói thật của họ; 073 tự đóng băng/khoá theo gói đó.
+alter table public.subscription_packages add column if not exists sellable boolean not null default true;
+update public.subscription_packages set sellable = false, includes_consultation = false where code = 'GOLD';
+update public.subscriptions set cancelled_at = now()
+ where package = 'GOLD' and cancelled_at is null and now() < ends_at;
+
+-- Như 060, từ chối gói không còn bán.
+create or replace function public.create_subscription_payment(
+  p_user uuid, p_package text, p_gateway text, p_charge_vnd integer default null
+)
+returns table (id uuid, reference text, order_code bigint, amount numeric, created_at timestamptz)
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+declare
+  v_price integer;
+begin
+  select k.price_vnd into v_price from public.subscription_packages k where k.code = p_package and k.sellable;
+  if v_price is null or p_package = 'FREE' then
+    raise exception 'package not purchasable: %', p_package;
+  end if;
+  if p_gateway is null or p_gateway not in ('VNPAY', 'MOMO', 'PAYOS') then
+    raise exception 'unknown gateway: %', p_gateway;
+  end if;
+  if p_charge_vnd is not null and p_charge_vnd <= 0 then
+    raise exception 'charge must be positive';
+  end if;
+  if not exists (select 1 from public.users u where u.id = p_user) then
+    raise exception 'user not found';
+  end if;
+
+  return query
+    insert into public.payments as p (patient_id, amount, list_price_vnd, package, gateway, payment_method, status)
+    values (p_user, coalesce(p_charge_vnd, v_price), v_price, p_package, p_gateway, p_gateway, 'PENDING')
+    returning p.id, p.reference, p.order_code, p.amount, p.created_at;
+end;
+$fn$;
+revoke execute on function public.create_subscription_payment(uuid, text, text, integer) from public, anon, authenticated;
+grant  execute on function public.create_subscription_payment(uuid, text, text, integer) to service_role;
+
+-- D3: tư vấn giờ trả từng phiên, không theo gói, nên ai cũng "được tư vấn". Hàm còn vì 068 ('join')
+-- và 073 (cancel_uncovered_bookings) vẫn gọi: lịch đã CONFIRMED thời Gold chạy tiếp không cần trả
+-- tiền, và không lịch nào bị huỷ vì hết gói nữa.
+create or replace function public.consultation_covered(p_user uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $fn$
+  select true;
+$fn$;
+revoke execute on function public.consultation_covered(uuid) from public, anon, authenticated;
+grant  execute on function public.consultation_covered(uuid) to service_role;
+
+commit;
