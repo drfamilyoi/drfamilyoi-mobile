@@ -165,7 +165,7 @@ class _PersonalProfileViewState extends State<PersonalProfileView>
                   subtitle: 'Huyết áp, đường huyết'),
               _row(PhosphorIconsRegular.clockCounterClockwise, 'Nhật ký uống thuốc', () => go(context, 's49'),
                   subtitle: 'Liều đã uống, uống trễ, bỏ lỡ'),
-              _row(PhosphorIconsRegular.chatCircleText, 'Trò chuyện với trợ lý', () => go(context, 's50'), last: true),
+              _row(PhosphorIconsRegular.chatCircleText, 'Trò chuyện với trợ lý AI', () => go(context, 's50'), last: true),
             ]),
             const SizedBox(height: 16),
             _group([

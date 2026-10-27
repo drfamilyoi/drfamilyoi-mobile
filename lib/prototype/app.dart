@@ -6,6 +6,7 @@ import '../features/auth/auth_service.dart' as auth;
 import 'customer_tab_activity.dart';
 import '../widgets/page_refresh_gesture.dart';
 import '../features/ai/ai_chat_controller.dart' show aiChat;
+import '../features/ai/assistive_touch.dart' show AssistiveTouchLayer;
 import '../screens/personal_profile/personal_profile_controller.dart'
     show personalProfileController;
 import 'design.dart';
@@ -219,6 +220,10 @@ class _TabShellState extends State<TabShell>
 
   void _go(int i) {
     FocusScope.of(context).unfocus();
+    final far = (i - (_pages.page ?? _active)).abs() > 1;
+    setState(() => _active = i);
+    // Trượt qua nhiều trang thì từng tab ở giữa lần lượt được bật rồi tắt (tải dữ liệu, thanh nhảy từng nấc): nhảy thẳng.
+    if (far) return _pages.jumpToPage(i);
     _pages.animateToPage(
       i,
       duration: const Duration(milliseconds: 260),
@@ -397,6 +402,7 @@ class _DrFamilyOiAppState extends State<DrFamilyOiApp>
       ],
       scaffoldMessengerKey: scaffoldMessengerKey,
       theme: appTheme(),
+      builder: (context, child) => AssistiveTouchLayer(child: child!),
       initialRoute: widget.introductionCompleted && !auth.isSignedIn ? 's02' : 's01',
       onGenerateRoute: (settings) {
         if (settings.name != null && settings.name!.startsWith('/join/')) {

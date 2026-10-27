@@ -577,5 +577,24 @@ void main() {
       expect(find.text('Thử lại'), findsOneWidget);
       expect(t.takeException(), isNull);
     });
+
+    testWidgets('S50 mở từ màn khác (Tôi) thì back lùi về đó, không bật sheet Trợ lý', (t) async {
+      store.sessionList = three();
+      await pumpApp(t, const Scaffold(body: Text('Tôi')));
+      t.state<NavigatorState>(find.byType(Navigator)).push(MaterialPageRoute(builder: (_) => S50(chat: make())));
+      await settle(t);
+      await t.tap(find.byTooltip('Quay lại'));
+      await settle(t);
+      expect(find.text('Tôi'), findsOneWidget);
+      expect(find.text('ROUTE s28'), findsNothing);
+    });
+
+    testWidgets('S50 là màn gốc thì back mở s28', (t) async {
+      store.sessionList = three();
+      await pumpApp(t, S50(chat: make()));
+      await t.tap(find.byTooltip('Quay lại'));
+      await settle(t);
+      expect(find.text('ROUTE s28'), findsOneWidget);
+    });
   });
 }

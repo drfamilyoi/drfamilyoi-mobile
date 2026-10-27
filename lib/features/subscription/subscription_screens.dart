@@ -175,6 +175,7 @@ class _S39State extends State<S39> {
           color: on ? T.greenTint : T.shell,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: on ? T.green : Colors.transparent, width: 1.5),
+          boxShadow: [BoxShadow(color: T.green.withValues(alpha: .08), blurRadius: 16, offset: const Offset(0, 4))],
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [

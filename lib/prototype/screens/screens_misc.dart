@@ -7,6 +7,7 @@ export '../../screens/drug_dictionary/user_drug_screens.dart';
 export '../../features/subscription/subscription_screens.dart' show S38, S39;
 export '../../features/consultation/complaint_screen.dart' show S42;
 import '../../mode_switch.dart' show confirmSignOutEverywhere;
+import '../../features/ai/assistive_touch.dart' show assistiveTouch, setAssistiveTouch;
 import '../../features/rx/medication_tasks.dart' show MedicationTasks, SnoozeSettings, doseLateAfter;
 
 // 41 · Xuất báo cáo PDF (Report export).
@@ -156,6 +157,17 @@ class S44 extends StatelessWidget {
                 style: serif(12.5, color: T.n800, height: 1.45)),
           ),
           const SectionLabel('ỨNG DỤNG'),
+          ValueListenableBuilder<bool>(
+            valueListenable: assistiveTouch,
+            builder: (context, on, _) => GestureDetector(
+              onTap: () => setAssistiveTouch(!on),
+              child: ToggleRow(
+                title: 'Nút trợ lý nổi',
+                rationale: 'Nút kéo thả được như AssistiveTouch, chạm để mở cuộc trò chuyện mới với trợ lý AI.',
+                value: on,
+              ),
+            ),
+          ),
           HairlineRow(title: 'Ngôn ngữ', trailing: Text('Tiếng Việt · EN', style: serif(13, color: T.n600)), chevron: true),
           HairlineRow(title: 'Cỡ chữ', trailing: Text('Lớn', style: serif(13, color: T.n600)), chevron: true),
           HairlineRow(title: 'Đồng bộ & dữ liệu offline', trailing: const Tag('3 chờ', bg: T.redTint, fg: T.red), chevron: true, onTap: () => go(context, 's43')),

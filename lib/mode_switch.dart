@@ -26,26 +26,32 @@ final rootNavigatorKey = GlobalKey<NavigatorState>();
 /// Route trên cùng của Navigator gốc. `null` trước khung hình đầu tiên; route
 /// chế độ dược sĩ không có tên, nên đứng trên cùng thì `settings.name` là
 /// `null`.
-class TopRouteObserver extends NavigatorObserver {
+/// Báo listener mỗi khi [top] có thể đã đổi — có thể giữa lúc Navigator đang build.
+class TopRouteObserver extends NavigatorObserver with ChangeNotifier {
   Route<dynamic>? top;
 
   @override
-  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
-      top = route;
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    top = route;
+    notifyListeners();
+  }
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
     if (route == top) top = previousRoute;
+    notifyListeners();
   }
 
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
     if (route == top) top = previousRoute;
+    notifyListeners();
   }
 
   @override
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
     if (oldRoute == top) top = newRoute;
+    notifyListeners();
   }
 }
 

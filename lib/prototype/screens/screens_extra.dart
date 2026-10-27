@@ -471,7 +471,9 @@ class _S50State extends State<S50> {
   Widget build(BuildContext context) {
     return Screen(
       masthead: Masthead(
-          kicker: 'TRỢ LÝ · UC-44', title: 'Lịch sử trò chuyện', back: true, onBack: () => goRoot(context, 's28')),
+          kicker: 'TRỢ LÝ · UC-44', title: 'Lịch sử trò chuyện', back: true,
+          // Mở từ "Tôi" hay nút nổi thì lùi về đó; chỉ khi là màn gốc mới mở sheet Trợ lý.
+          onBack: () => Navigator.of(context).canPop() ? back(context) : goRoot(context, 's28')),
       body: Builder(
         builder: (context) {
           if (_failed) {

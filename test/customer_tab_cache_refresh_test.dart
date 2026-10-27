@@ -63,6 +63,18 @@ Future<void> start(WidgetTester tester, Widget page) async {
 
 void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
+  testWidgets('Hôm nay → Tôi nhảy thẳng, không dựng các tab ở giữa', (tester) async {
+    final created = <int, int>{}, reads = <int, int>{};
+    await start(
+      tester,
+      TabShell(0, pages: [for (var i = 0; i < 6; i++) CustomerProbe(i, created, reads)]),
+    );
+    await tester.tap(find.bySemanticsLabel('Tôi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Page 5'), findsOneWidget);
+    expect(created.keys.toSet(), {0, 5});
+  });
+
   testWidgets(
     'distant customer tabs retain draft/scroll and clear on account changes',
     (tester) async {
