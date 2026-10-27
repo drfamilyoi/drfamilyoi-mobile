@@ -21,6 +21,7 @@ import '../../data/models/family_relationships_model.dart';
 import '../../features/family/family_service.dart';
 import '../../features/rx/medication_tasks.dart' show MedicationTasks, TodayDose;
 import '../../prototype_v2/family.dart';
+import '../../features/rx/meal_schedule.dart';
 
 typedef _Row = (UsersModel, HealthProfilesModel?);
 
@@ -83,11 +84,21 @@ class S07 extends StatefulWidget {
 
 class _S07State extends State<S07> {
   late Future<_Row> _future;
+  MealTimes _meals = MealTimes.defaults;
 
   @override
   void initState() {
     super.initState();
     if (profileLive) _future = loadProfile();
+    _loadMeals();
+  }
+
+  /// Giờ ăn (081) đọc riêng: lỗi thì dòng vẫn hiện giờ mặc định, hồ sơ không hỏng theo.
+  void _loadMeals() {
+    if (!profileLive) return;
+    loadMealTimes().then((t) {
+      if (mounted) setState(() => _meals = t);
+    }).catchError((_) {});
   }
 
   @override
@@ -158,6 +169,15 @@ class _S07State extends State<S07> {
           HairlineRow(title: 'Hồ sơ sức khỏe', chevron: true, onTap: () => go(context, 's09')),
           HairlineRow(title: 'Chỉ số sức khỏe', subtitle: 'Huyết áp, đường huyết · UC-30', chevron: true, onTap: () => go(context, 's40')),
           HairlineRow(title: 'Nhật ký uống thuốc', subtitle: '86% tuân thủ 7 ngày qua · UC-36', chevron: true, onTap: () => go(context, 's49')),
+          HairlineRow(
+            title: 'Giờ ăn',
+            subtitle: '$_meals — lịch theo bữa tự đổi theo',
+            chevron: true,
+            onTap: () async {
+              await Navigator.of(context).pushNamed('s57');
+              _loadMeals();
+            },
+          ),
           const SectionLabel('KHÁC'),
           HairlineRow(title: 'Tư vấn của tôi', subtitle: 'Lịch hẹn sắp tới và các phiên đã kết thúc', chevron: true, onTap: () => go(context, 's51')),
           HairlineRow(title: 'Gói dịch vụ', subtitle: 'Gold Health · còn 18 ngày · UC-51/53', chevron: true, onTap: () => go(context, 's39')),

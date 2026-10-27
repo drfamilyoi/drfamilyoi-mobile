@@ -113,9 +113,18 @@ void main() {
   });
 
   group('S19 số lần / giờ uống', () {
+    // Thêm mới mặc định theo bữa ăn (081): giờ tự chọn nằm ở "Giờ tự chọn".
+    Future<void> custom(WidgetTester tester) async {
+      await tester.ensureVisible(find.text('Giờ tự chọn'));
+      await tester.tap(find.text('Giờ tự chọn'));
+      await tester.pump();
+    }
+
     testWidgets('chọn buổi Trưa → thêm 11:30 vào giờ đã chọn; × bớt một lần', (tester) async {
       await tester.pumpWidget(_s19());
       await tester.pump();
+      await custom(tester);
+      // Sang giờ tự chọn giữ giờ theo bữa đang thấy (07:30, 19:00).
       final noon = find.bySemanticsLabel('Buổi Trưa, 11:30');
       await tester.ensureVisible(noon);
       await tester.tap(noon);
@@ -126,12 +135,13 @@ void main() {
       await tester.tap(drop);
       await tester.pump();
       expect(find.byTooltip('Bỏ lần uống 11:30'), findsNothing);
-      expect(find.byTooltip('Bỏ lần uống 08:00'), findsOneWidget);
+      expect(find.byTooltip('Bỏ lần uống 07:30'), findsOneWidget);
     });
 
     testWidgets('một lần/ngày thì không có nút ×', (tester) async {
       await tester.pumpWidget(_s19(args: {'name': 'X', 'alarm_times': ['08:00']}));
       await tester.pump();
+      await custom(tester);
       expect(find.byWidgetPredicate((w) => w is Tooltip && (w.message ?? '').startsWith('Bỏ lần uống')), findsNothing);
     });
 
