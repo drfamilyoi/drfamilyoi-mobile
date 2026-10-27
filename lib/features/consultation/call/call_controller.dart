@@ -140,6 +140,7 @@ class CallController extends ChangeNotifier {
     cameraOn = false;
     notifyListeners();
     await engine.voiceOnly().catchError((_) {});
+    if (ended) return;
     await engine.setSpeaker(speakerOn).catchError((_) {}); // SDK có thể đổi đường âm thanh khi video dừng
   }
 

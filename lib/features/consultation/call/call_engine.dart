@@ -29,6 +29,8 @@ abstract class CallEngine {
   Future<void> setMic(bool on);
 
   /// true = loa ngoài của máy, false = loa trong (tai nghe do SDK tự định tuyến).
+  // ponytail: có tai nghe dây/Bluetooth thì SDK giữ âm thanh ở tai nghe, nhãn vẫn nói "loa ngoài" — chấp nhận ở DFOI-317
+  // (tai nghe ngoài phạm vi); muốn đúng thì nghe sự kiện đổi đường âm thanh của Zego.
   Future<void> setSpeaker(bool on);
   Future<void> setCamera(bool on);
 

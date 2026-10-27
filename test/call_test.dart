@@ -331,8 +331,10 @@ void main() {
       final started = c.start();
       await Future<void>.delayed(Duration.zero);
       await c.toggleSpeaker();
+      final before = e.speaker.length;
       e.joinGate!.complete();
       await started;
+      expect(e.speaker.length, before + 1); // áp lại sau khi vào phòng
       expect(e.speaker.last, true);
       c.hangUp();
     });
@@ -344,7 +346,9 @@ void main() {
       expect(c.speakerOn, false);
       await c.toggleMic();
       await c.toggleCamera();
+      final n = e.speaker.length;
       await c.switchToVoice();
+      expect(e.speaker.length, n + 1);
       expect(c.speakerOn, false);
       expect(e.speaker.last, false);
       c.hangUp();
