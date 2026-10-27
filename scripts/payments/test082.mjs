@@ -1091,6 +1091,179 @@ await check('admin_update_pricing: giá bậc làm tròn dưới 1₫ bị từ 
     [ADMIN, JSON.stringify([{ tier: 1, minYears: 0, multiplier: 0.1 }])]), '^invalid: tiers');
 });
 
+// ================================================================ §5 hàng đợi hoàn tiền, outbox, khiếu nại
+section('§5 claim/complete/fail refund, outbox, hoàn tiền theo khiếu nại, quyền hàm');
+// Dọn hàng tồn từ §3/§4: hoãn mọi hoàn tiền đang chờ, coi mọi sự kiện cũ là đã gửi.
+const quiet = async () => {
+  await pg(`update payments set refund_next_attempt_at = now() + interval '1 day' where status = 'REFUND_PENDING' and refund_escalated_at is null`);
+  await pg(`update payment_events set sent_at = coalesce(sent_at, now())`);
+};
+const pendingRefund = async () => {
+  const x = await paidInstant();
+  await setSession(x.session, `status = 'REJECTED'`);
+  return x;
+};
+const settledPay = async () => {
+  const x = await paidInstant();
+  await activate(x.session);
+  await endBy(x.pat, x.session);
+  assert.equal((await payRow(x.pay)).status, 'SETTLED');
+  return x;
+};
+const mkReport = async (pat, session) => (await pg1(
+  `insert into reports (reporter_id, session_id, reason, topic) values ($1, $2, 'Dược sĩ tư vấn sai thuốc cho tôi', 'CONSULTATION') returning id`,
+  [pat, session])).id;
+const claim = async (n = 10) => (await svc(`select claim_refunds($1) r`, [n])).r.refunds;
+await check('1. claim_refunds: nhận 2 hàng đến hạn, gọi lại ngay thì 0 (lease 10 phút)', async () => {
+  await quiet();
+  const ref1 = await pendingRefund(); await pendingRefund();
+  const got = await claim(10);
+  assert.equal(got.length, 2);
+  const g = got.find(r => r.paymentId === ref1.pay);
+  const row = await payRow(ref1.pay);
+  assert.deepEqual(Object.keys(g).sort(), ['amount', 'attempt', 'gateway', 'gatewayTxn', 'paymentId', 'reason', 'reference']);
+  assert.equal(g.reference, row.reference); assert.equal(g.gateway, 'VNPAY'); assert.equal(Number(g.amount), 60000);
+  assert.equal(g.gatewayTxn, row.gateway_txn_id); assert.equal(g.reason, 'REJECTED'); assert.equal(g.attempt, 1);
+  assert.equal((await claim(10)).length, 0);
+  const lease = await pg1(`select refund_next_attempt_at > now() + interval '9 minutes' ok from payments where id = $1`, [ref1.pay]);
+  assert.equal(lease.ok, true);
+});
+await check('1b. claim_refunds tôn trọng p_limit và tự quét lịch vắng mặt (refund_no_shows)', async () => {
+  await quiet();
+  const a = await pendingRefund(); const b = await pendingRefund();
+  await pg(`update payments set refund_next_attempt_at = now() where id in ($1, $2)`, [a.pay, b.pay]);
+  assert.equal((await claim(1)).length, 1);
+  const nb = await paidBooking();
+  await setBooking(nb.booking, `status = 'CONFIRMED', starts_at = now() - interval '2 hours', ends_at = now() - interval '1 hour'`);
+  const got = await claim(50);
+  assert.ok(got.some(r => r.paymentId === nb.pay && r.reason === 'NO_SHOW'));
+});
+await check('2. complete_refund: REFUNDED + một PAYMENT_REFUNDED cho bệnh nhân; lần hai {changed:false}', async () => {
+  await quiet();
+  const x = await pendingRefund();
+  const r = (await svc(`select complete_refund($1, 'SBRF-1') r`, [x.pay])).r;
+  assert.equal(r.changed, true);
+  const row = await payRow(x.pay);
+  assert.equal(row.status, 'REFUNDED'); assert.ok(row.refunded_at);
+  assert.equal(row.refund_gateway_ref, 'SBRF-1'); assert.equal(row.refund_failure, null);
+  const ev = await pg(`select recipient_id, data from payment_events where payment_id = $1 and type = 'PAYMENT_REFUNDED'`, [x.pay]);
+  assert.equal(ev.length, 1); assert.equal(ev[0].recipient_id, x.pat);
+  assert.equal(ev[0].data.reason, 'REJECTED'); assert.equal(Number(ev[0].data.amount), 60000);
+  assert.deepEqual((await svc(`select complete_refund($1, 'SBRF-2') r`, [x.pay])).r, { changed: false });
+  assert.equal((await payRow(x.pay)).refund_gateway_ref, 'SBRF-1');
+  assert.equal(await cnt(`payment_events where payment_id = $1 and type = 'PAYMENT_REFUNDED'`, [x.pay]), 1);
+  const y = await paidInstant();
+  assert.deepEqual((await svc(`select complete_refund($1, 'x') r`, [y.pay])).r, { changed: false }); // PAID: không phải đang hoàn
+});
+await check('2b. complete_refund kèm khiếu nại ghi reportReference', async () => {
+  await quiet();
+  const x = await settledPay(); const rep = await mkReport(x.pat, x.session);
+  await svc(`select admin_resolve_report_with_refund($1, $2, 'ok')`, [ADMIN, rep]);
+  await svc(`select complete_refund($1, 'SBRF-C')`, [x.pay]);
+  const ev = await pg1(`select data from payment_events where payment_id = $1 and type = 'PAYMENT_REFUNDED'`, [x.pay]);
+  assert.equal(ev.data.reason, 'COMPLAINT');
+  assert.equal(ev.data.reportReference, (await pg1(`select reference from reports where id = $1`, [rep])).reference);
+});
+await check('3. fail_refund 3 lần → escalated, hết claim; admin_retry_refund chỉ admin, rồi claim lại được', async () => {
+  await quiet();
+  const x = await pendingRefund();
+  let r = (await svc(`select fail_refund($1, $2) r`, [x.pay, 'x'.repeat(600)])).r;
+  assert.deepEqual(r, { attempts: 1, escalated: false });
+  let row = await payRow(x.pay);
+  assert.equal(row.refund_failure.length, 500); assert.ok(row.refund_next_attempt_at > new Date(Date.now() + 25 * 60000));
+  r = (await svc(`select fail_refund($1, 'e') r`, [x.pay])).r;
+  assert.deepEqual(r, { attempts: 2, escalated: false });
+  row = await payRow(x.pay);
+  assert.ok(row.refund_next_attempt_at > new Date(Date.now() + 55 * 60000));
+  r = (await svc(`select fail_refund($1, 'e') r`, [x.pay])).r;
+  assert.deepEqual(r, { attempts: 3, escalated: true });
+  row = await payRow(x.pay);
+  assert.ok(row.refund_escalated_at); assert.equal(row.refund_next_attempt_at, null);
+  assert.equal((await claim(50)).some(c => c.paymentId === x.pay), false);
+  await fails(svc(`select admin_retry_refund($1, $2)`, [x.pat, x.pay]), '^forbidden');
+  const ok = (await svc(`select admin_retry_refund($1, $2) r`, [ADMIN, x.pay])).r;
+  assert.equal(ok.status, 'REFUND_PENDING');
+  row = await payRow(x.pay);
+  assert.equal(row.refund_escalated_at, null); assert.equal(row.refund_attempts, 3);
+  const got = await claim(50);
+  assert.equal(got.find(c => c.paymentId === x.pay).attempt, 4);
+  assert.deepEqual((await svc(`select fail_refund($1, 'e') r`, [x.pay])).r, { attempts: 4, escalated: true });
+  const y = await paidInstant();
+  await fails(svc(`select admin_retry_refund($1, $2)`, [ADMIN, y.pay]), '^conflict: not refunding');
+  await fails(svc(`select admin_retry_refund($1, $2)`, [ADMIN, randomUUID()]), '^conflict: not refunding');
+});
+await check('4. admin_resolve_report_with_refund: RESOLVED + REFUND_PENDING COMPLAINT + một REVERSAL; gọi lại không hoàn hai lần', async () => {
+  const x = await settledPay(); const rep = await mkReport(x.pat, x.session);
+  await fails(svc(`select admin_resolve_report_with_refund($1, $2, 'ok')`, [x.pat, rep]), '^forbidden');
+  assert.equal((await payRow(x.pay)).status, 'SETTLED');
+  const r = (await svc(`select admin_resolve_report_with_refund($1, $2, 'Đã hoàn tiền') r`, [ADMIN, rep])).r;
+  assert.equal(r.report.status, 'RESOLVED'); assert.equal(r.report.id, rep);
+  assert.deepEqual(r.payment, { id: x.pay, status: 'REFUND_PENDING', refundReason: 'COMPLAINT' });
+  const row = await payRow(x.pay);
+  assert.equal(row.status, 'REFUND_PENDING'); assert.equal(row.refund_reason, 'COMPLAINT'); assert.equal(row.refund_report_id, rep);
+  assert.equal(await cnt(`pharmacist_earnings where payment_id = $1 and kind = 'REVERSAL'`, [x.pay]), 1);
+  const r2 = (await svc(`select admin_resolve_report_with_refund($1, $2, 'lại') r`, [ADMIN, rep])).r;
+  assert.equal(r2.payment.status, 'REFUND_PENDING');
+  assert.equal(await cnt(`pharmacist_earnings where payment_id = $1 and kind = 'REVERSAL'`, [x.pay]), 1);
+  // Đã hoàn xong cho chính khiếu nại này: gọi lại vẫn chạy được, vẫn một REVERSAL.
+  await svc(`select complete_refund($1, 'R')`, [x.pay]);
+  const r3 = (await svc(`select admin_resolve_report_with_refund($1, $2, 'lại') r`, [ADMIN, rep])).r;
+  assert.equal(r3.payment.status, 'REFUNDED');
+  assert.equal(await cnt(`pharmacist_earnings where payment_id = $1 and kind = 'REVERSAL'`, [x.pay]), 1);
+});
+await check('4b. đã hoàn vì lý do khác → conflict (báo cáo không bị đóng); không có phiên → invalid; không có báo cáo → not found', async () => {
+  const x = await pendingRefund();
+  await svc(`select complete_refund($1, 'R')`, [x.pay]);
+  const rep = await mkReport(x.pat, x.session);
+  await fails(svc(`select admin_resolve_report_with_refund($1, $2, 'ok')`, [ADMIN, rep]), '^conflict: nothing to refund');
+  assert.equal((await pg1(`select status from reports where id = $1`, [rep])).status, 'OPEN');
+  // PAID chưa chốt cũng không phải chuyện của khiếu nại.
+  const y = await paidInstant(); const rep2 = await mkReport(y.pat, y.session);
+  await fails(svc(`select admin_resolve_report_with_refund($1, $2, 'ok')`, [ADMIN, rep2]), '^conflict: nothing to refund');
+  // Phiên không có thanh toán (phiên cũ).
+  const old = (await pg1(`insert into consultation_sessions (patient_id, pharmacist_id, topic, status) values ($1, $2, 'x', 'COMPLETED') returning id`, [y.pat, DS4])).id;
+  const rep3 = await mkReport(y.pat, old);
+  await fails(svc(`select admin_resolve_report_with_refund($1, $2, 'ok')`, [ADMIN, rep3]), '^conflict: nothing to refund');
+  const none = (await pg1(`insert into reports (reporter_id, reason, topic) values ($1, 'Lỗi thanh toán không rõ nguyên nhân', 'PAYMENT') returning id`, [y.pat])).id;
+  await fails(svc(`select admin_resolve_report_with_refund($1, $2, 'ok')`, [ADMIN, none]), '^invalid: report has no session');
+  await fails(svc(`select admin_resolve_report_with_refund($1, $2, 'ok')`, [ADMIN, randomUUID()]), '^not found');
+});
+await check('5. claim_payment_events: INVOICE_ISSUED đúng role + token; ack thì hết; hết lease thì lại ra', async () => {
+  await quiet();
+  const x = await settledPay();
+  await pg(`update users set fcm_token = 'tok-pat' where id = $1`, [x.pat]);
+  const got = (await svc(`select claim_payment_events(50) r`)).r.events.filter(e => e.paymentId === x.pay);
+  assert.equal(got.length, 2);
+  const pat = got.find(e => e.recipientId === x.pat), ph = got.find(e => e.recipientId === DS4);
+  assert.equal(pat.role, 'PATIENT'); assert.equal(ph.role, 'PHARMACIST');
+  assert.equal(pat.type, 'INVOICE_ISSUED'); assert.equal(pat.token, 'tok-pat');
+  assert.equal(typeof pat.id, 'number'); assert.ok(pat.data.invoiceId);
+  assert.equal((await svc(`select claim_payment_events(50) r`)).r.events.length, 0); // đang lease
+  await svc(`select ack_payment_event($1, true)`, [pat.id]);
+  await svc(`select ack_payment_event($1, false)`, [ph.id]);
+  assert.ok((await pg1(`select sent_at from payment_events where id = $1`, [pat.id])).sent_at);
+  const ph2 = await pg1(`select sent_at, lease_until, attempts from payment_events where id = $1`, [ph.id]);
+  assert.equal(ph2.sent_at, null); assert.equal(ph2.lease_until, null); assert.equal(ph2.attempts, 1);
+  const again = (await svc(`select claim_payment_events(50) r`)).r.events;
+  assert.deepEqual(again.map(e => e.id), [ph.id]);
+  await pg(`update payment_events set lease_until = now() - interval '1 minute' where id = $1`, [ph.id]);
+  assert.deepEqual((await svc(`select claim_payment_events(50) r`)).r.events.map(e => e.id), [ph.id]);
+  await pg(`update payment_events set attempts = 5, lease_until = null where id = $1`, [ph.id]);
+  assert.equal((await svc(`select claim_payment_events(50) r`)).r.events.length, 0); // quá 5 lần thì thôi
+});
+await check('6. quyền hàm: authenticated bị từ chối confirm_payment, claim_refunds…; consultation_fee dùng được', async () => {
+  const u = await seedUser('BN quyền');
+  for (const q of [`confirm_payment('DFOI1', 1, 'x')`, `claim_refunds(1)`, `complete_refund('${randomUUID()}', 'x')`,
+    `fail_refund('${randomUUID()}', 'x')`, `admin_retry_refund('${u}', '${randomUUID()}')`,
+    `admin_resolve_report_with_refund('${u}', '${randomUUID()}', null)`, `claim_payment_events(1)`, `ack_payment_event(1, true)`])
+    await fails(asUser(u, `select ${q}`), 'permission denied');
+  assert.equal((await asUser(u, `select fee_vnd from consultation_fee($1)`, [DS4]))[0].fee_vnd, 60000);
+  for (const f of ['claim_refunds(integer)', 'complete_refund(uuid, text)', 'fail_refund(uuid, text)', 'admin_retry_refund(uuid, uuid)',
+    'admin_resolve_report_with_refund(uuid, uuid, text)', 'claim_payment_events(integer)', 'ack_payment_event(bigint, boolean)'])
+    for (const role of ['anon', 'authenticated'])
+      assert.equal((await pg1(`select has_function_privilege('${role}', 'public.${f}', 'execute') x`)).x, false, `${role} ${f}`);
+});
+
 // ---------------------------------------------------------------- tổng
 console.log(`\n${pass} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

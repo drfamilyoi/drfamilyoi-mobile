@@ -14,6 +14,9 @@
 --   §3 Checkout và xác nhận thanh toán (create_consultation_payment, confirm_payment, fail_payment, request_refund).
 --   §4 Chốt và hoàn tiền theo trạng thái: trigger trên phiên và lịch hẹn (settle_consultation,
 --      refund_no_shows, pharmacist_took_part).
+--   §5 Hàng đợi hoàn tiền (claim_refunds, complete_refund, fail_refund, admin_retry_refund), outbox push
+--      (claim_payment_events, ack_payment_event) và hoàn tiền khi khiếu nại được chấp nhận.
+--   §6 Câu kiểm tra sau khi chạy (chỉ là chú thích).
 --
 -- Trạng thái thanh toán (máy trạng thái, mọi bước là UPDATE … WHERE status = <từ>):
 --   PENDING → PAID → SETTLED;  PAID → REFUND_PENDING → REFUNDED;  SETTLED → REFUND_PENDING
@@ -1027,3 +1030,245 @@ commit;
 -- select tgname from pg_trigger where tgname in ('consultation_sessions_money', 'consultation_bookings_money');
 -- select proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
 --  where n.nspname = 'private' and proname in ('settle_consultation', 'refund_no_shows', 'pharmacist_took_part');
+
+-- ============================================================================ §5 hàng đợi hoàn tiền, outbox, khiếu nại
+begin;
+
+-- Mẫu claim → act → complete có lease (D5): BE nhận hàng đến hạn, gọi cổng sandbox, rồi báo kết quả.
+-- Lease 10 phút đặt ngay lúc nhận, nên hai lần chạy song song không hoàn một khoản hai lần.
+-- Quét lịch vắng mặt trước để NO_SHOW vào hàng đợi cùng lượt.
+create or replace function public.claim_refunds(p_limit integer default 20)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+declare
+  v_out jsonb;
+begin
+  perform private.refund_no_shows();
+  with picked as (
+    select p.id from public.payments p
+     where p.status = 'REFUND_PENDING' and p.refund_escalated_at is null and p.refund_next_attempt_at <= now()
+     order by p.refund_next_attempt_at, p.id
+     limit greatest(coalesce(p_limit, 20), 0)
+       for update skip locked
+  ), upd as (
+    update public.payments p
+       set refund_next_attempt_at = now() + interval '10 minutes', updated_at = now()
+      from picked where p.id = picked.id
+    returning p.*
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'paymentId', upd.id, 'reference', upd.reference, 'gateway', upd.gateway, 'amount', upd.amount,
+           'gatewayTxn', upd.gateway_txn_id, 'reason', upd.refund_reason, 'attempt', upd.refund_attempts + 1)
+         order by upd.refund_requested_at, upd.id), '[]'::jsonb)
+    into v_out from upd;
+  return jsonb_build_object('refunds', v_out);
+end;
+$fn$;
+
+-- Cổng đã hoàn: REFUND_PENDING → REFUNDED, đúng một sự kiện cho bệnh nhân. Đã REFUNDED (hoặc không
+-- đang hoàn) thì không làm gì.
+create or replace function public.complete_refund(p_payment uuid, p_gateway_ref text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+declare
+  v_pay public.payments%rowtype;
+begin
+  select * into v_pay from public.payments where id = p_payment for update;
+  if not found or v_pay.status <> 'REFUND_PENDING' then
+    return jsonb_build_object('changed', false);
+  end if;
+  update public.payments
+     set status = 'REFUNDED', refunded_at = now(), refund_gateway_ref = p_gateway_ref,
+         refund_failure = null, refund_next_attempt_at = null, updated_at = now()
+   where id = v_pay.id;
+  insert into public.payment_events (payment_id, type, recipient_id, data)
+  values (v_pay.id, 'PAYMENT_REFUNDED', v_pay.patient_id,
+    jsonb_strip_nulls(jsonb_build_object('reason', v_pay.refund_reason, 'amount', v_pay.amount,
+      'reportReference', (select r.reference from public.reports r where r.id = v_pay.refund_report_id))));
+  return jsonb_build_object('changed', true);
+end;
+$fn$;
+
+-- Cổng hoàn lỗi: tăng số lần, thử lại sau n × 30 phút; đủ 3 lần thì báo Admin (hiện ở web Admin).
+create or replace function public.fail_refund(p_payment uuid, p_error text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+declare
+  v_pay public.payments%rowtype;
+  v_attempts integer;
+  v_escalated boolean;
+begin
+  select * into v_pay from public.payments where id = p_payment for update;
+  if not found or v_pay.status <> 'REFUND_PENDING' then
+    raise exception 'conflict: not refunding';
+  end if;
+  v_attempts := v_pay.refund_attempts + 1;
+  v_escalated := v_attempts >= 3;
+  update public.payments
+     set refund_attempts = v_attempts, refund_failure = left(p_error, 500),
+         refund_escalated_at = case when v_escalated then now() else refund_escalated_at end,
+         refund_next_attempt_at = case when v_escalated then null else now() + v_attempts * interval '30 minutes' end,
+         updated_at = now()
+   where id = v_pay.id;
+  return jsonb_build_object('attempts', v_attempts, 'escalated', v_escalated);
+end;
+$fn$;
+
+-- Admin cho thử lại khoản đã báo: giữ refund_attempts nên lỗi tiếp là báo ngay.
+create or replace function public.admin_retry_refund(p_admin uuid, p_payment uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+declare
+  v_id uuid;
+begin
+  perform private.require_admin(p_admin);
+  update public.payments
+     set refund_escalated_at = null, refund_next_attempt_at = now(), updated_at = now()
+   where id = p_payment and status = 'REFUND_PENDING'
+  returning id into v_id;
+  if v_id is null then
+    raise exception 'conflict: not refunding';
+  end if;
+  return jsonb_build_object('id', v_id, 'status', 'REFUND_PENDING');
+end;
+$fn$;
+
+-- Chấp nhận khiếu nại kèm hoàn tiền. Khoá báo cáo trước (admin_update_report), rồi mới tới thanh toán
+-- (request_refund). Gọi lại cho cùng báo cáo không hoàn hai lần (request_refund chỉ đổi từ SETTLED);
+-- lỗi sau khi cập nhật báo cáo thì cả giao dịch lùi.
+create or replace function public.admin_resolve_report_with_refund(p_admin uuid, p_report uuid, p_admin_notes text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+declare
+  v_session uuid;
+  v_pay public.payments%rowtype;
+  v_report jsonb;
+begin
+  perform private.require_admin(p_admin);
+  select r.session_id into v_session from public.reports r where r.id = p_report;
+  if not found then
+    raise exception 'not found: report';
+  end if;
+  if v_session is null then
+    raise exception 'invalid: report has no session';
+  end if;
+  select * into v_pay from public.payments where session_id = v_session and purpose = 'CONSULTATION';
+  if not found or not (v_pay.status = 'SETTLED'
+      or (v_pay.status in ('REFUND_PENDING', 'REFUNDED') and v_pay.refund_reason = 'COMPLAINT' and v_pay.refund_report_id = p_report)) then
+    raise exception 'conflict: nothing to refund';
+  end if;
+  v_report := public.admin_update_report(p_admin, p_report, 'RESOLVED', p_admin_notes);
+  perform private.request_refund(v_pay.id, 'COMPLAINT', p_report);
+  select * into v_pay from public.payments where id = v_pay.id;
+  if v_pay.refund_reason is distinct from 'COMPLAINT' or v_pay.refund_report_id is distinct from p_report then
+    raise exception 'conflict: nothing to refund'; -- thanh toán đổi trạng thái giữa chừng
+  end if;
+  return jsonb_build_object('report', v_report,
+    'payment', jsonb_build_object('id', v_pay.id, 'status', v_pay.status, 'refundReason', v_pay.refund_reason));
+end;
+$fn$;
+
+-- Outbox push (D14): nhận tối đa p_limit sự kiện chưa gửi, lease 2 phút, tối đa 5 lần.
+-- role suy từ thanh toán: người nhận là bệnh nhân hay dược sĩ.
+create or replace function public.claim_payment_events(p_limit integer default 50)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+declare
+  v_out jsonb;
+begin
+  with picked as (
+    select e.id from public.payment_events e
+     where e.sent_at is null and e.attempts < 5 and (e.lease_until is null or e.lease_until < now())
+     order by e.id
+     limit greatest(coalesce(p_limit, 50), 0)
+       for update skip locked
+  ), upd as (
+    update public.payment_events e
+       set lease_until = now() + interval '2 minutes', attempts = e.attempts + 1
+      from picked where e.id = picked.id
+    returning e.*
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'id', upd.id, 'type', upd.type, 'paymentId', upd.payment_id, 'recipientId', upd.recipient_id,
+           'role', case when upd.recipient_id = p.patient_id then 'PATIENT' else 'PHARMACIST' end,
+           'token', u.fcm_token, 'data', upd.data) order by upd.id), '[]'::jsonb)
+    into v_out
+    from upd
+    join public.payments p on p.id = upd.payment_id
+    left join public.users u on u.id = upd.recipient_id;
+  return jsonb_build_object('events', v_out);
+end;
+$fn$;
+
+create or replace function public.ack_payment_event(p_id bigint, p_sent boolean)
+returns void
+language sql
+security definer
+set search_path = ''
+as $fn$
+  update public.payment_events
+     set lease_until = null, sent_at = case when p_sent then now() else sent_at end
+   where id = p_id;
+$fn$;
+
+-- Chỉ service_role. Default privileges của Supabase cấp cho anon/authenticated nên phải thu rõ.
+do $$
+declare f text;
+begin
+  foreach f in array array[
+    'claim_refunds(integer)', 'complete_refund(uuid, text)', 'fail_refund(uuid, text)',
+    'admin_retry_refund(uuid, uuid)', 'admin_resolve_report_with_refund(uuid, uuid, text)',
+    'claim_payment_events(integer)', 'ack_payment_event(bigint, boolean)'] loop
+    execute format('revoke all on function public.%s from public, anon, authenticated', f);
+    execute format('grant execute on function public.%s to service_role', f);
+  end loop;
+end $$;
+
+notify pgrst, 'reload schema';
+commit;
+
+-- ============================================================================ §6 kiểm tra sau khi chạy
+-- Policy của bảng mới: platform_settings / consultation_price_tiers (select, authenticated);
+-- payments "payments read as pharmacist"; pharmacist_earnings "earnings read own";
+-- consultation_invoices "invoices read own"; consultation_slot_holds và payment_events: 0 policy, cố ý.
+-- select tablename, policyname, cmd from pg_policies
+--  where tablename in ('platform_settings', 'consultation_price_tiers', 'consultation_slot_holds',
+--    'pharmacist_earnings', 'consultation_invoices', 'payment_events') or policyname = 'payments read as pharmacist'
+--  order by 1, 2;
+--
+-- Grant của mọi hàm mới: chỉ service_role (authenticated_can = false), trừ consultation_fee còn cho authenticated.
+-- select p.proname, has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated_can,
+--        has_function_privilege('service_role', p.oid, 'EXECUTE') as service_role_can
+--   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+--  where n.nspname = 'public' and p.proname in ('consultation_fee', 'consultation_fees', 'admin_set_years_experience',
+--    'admin_update_pricing', 'create_consultation_payment', 'confirm_payment', 'fail_payment', 'claim_refunds',
+--    'complete_refund', 'fail_refund', 'admin_retry_refund', 'admin_resolve_report_with_refund',
+--    'claim_payment_events', 'ack_payment_event')
+--  order by 1;
+--
+-- Gold ngừng bán, FAMILY còn bán:
+-- select code, sellable, includes_consultation from public.subscription_packages order by 1;
+--
+-- Không còn kỳ Gold nào đang chạy → 0:
+-- select count(*) from public.subscriptions where package = 'GOLD' and cancelled_at is null and now() < ends_at;
+--
+-- Giá mỗi dược sĩ (tier, multiplier, fee_vnd):
+-- select * from public.consultation_fees(array(select user_id from public.pharmacist_profiles));
