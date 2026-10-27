@@ -998,6 +998,99 @@ await check('khiếu nại trên thanh toán PAID chưa chốt: hoàn tiền, kh
   assert.equal(await cnt(`pharmacist_earnings where payment_id = $1`, [x.pay]), 0);
 });
 
+// ---- §4 qua hàm chuyển trạng thái thật (063/064/068), không UPDATE trần
+const reqApi = (op, actor, args = {}) => svc(`select consultation_request_api($1, $2, $3::jsonb) r`, [op, actor, JSON.stringify(args)]).then(x => x.r);
+const bookApi = (op, actor, args = {}) => svc(`select consultation_booking_api($1, $2, $3::jsonb) r`, [op, actor, JSON.stringify(args)]).then(x => x.r);
+await check('a1. pharmacist_request_api reject → REJECTED', async () => {
+  const x = await paidInstant();
+  const r = await reqApi('reject', DS4, { id: x.session });
+  assert.equal(r.code, 0, r.message);
+  await refunded(x.pay, 'REJECTED');
+});
+await check('a2. request_api cancel → CANCELLED_BY_PATIENT', async () => {
+  const x = await paidInstant();
+  const r = await reqApi('cancel', x.pat, { id: x.session });
+  assert.equal(r.code, 0, r.message);
+  await refunded(x.pay, 'CANCELLED_BY_PATIENT');
+});
+await check('a3. request_api sweep phiên PENDING quá 15 phút → EXPIRED', async () => {
+  const x = await paidInstant();
+  await setSession(x.session, `created_at = now() - interval '20 minutes'`);
+  assert.equal((await payRow(x.pay)).status, 'PAID');
+  const r = await reqApi('sweep', null);
+  assert.equal(r.code, 0, r.message);
+  await refunded(x.pay, 'EXPIRED');
+});
+await check('a4. consultation_booking_api reject và sweep', async () => {
+  const a = await paidBooking();
+  const r = await bookApi('reject', a.ph, { id: a.booking, reason: 'bận' });
+  assert.equal(r.code, 0, r.message);
+  await refunded(a.pay, 'REJECTED');
+  const b = await paidBooking();
+  await setBooking(b.booking, `expires_at = now() - interval '1 minute'`);
+  assert.equal((await payRow(b.pay)).status, 'PAID');
+  const s = await bookApi('sweep', null);
+  assert.equal(s.code, 0, s.message);
+  await refunded(b.pay, 'EXPIRED');
+});
+await check('a5. booking accept + join thật: trigger chép session_id sang payments; huỷ sau join không hoàn', async () => {
+  const b = await paidBooking();
+  assert.equal((await bookApi('accept', b.ph, { id: b.booking })).code, 0);
+  await setBooking(b.booking, `starts_at = now() - interval '1 minute', ends_at = now() + interval '29 minutes'`);
+  const j = await bookApi('join', b.pat, { id: b.booking });
+  assert.equal(j.code, 0, j.message);
+  assert.equal((await payRow(b.pay)).session_id, j.data.sessionId);
+  assert.equal((await payRow(b.pay)).status, 'PAID');
+  // f. đã có phiên rồi lịch bị CANCELLED: kết cục thuộc trigger của phiên, thanh toán không bị hoàn.
+  await setBooking(b.booking, `status = 'CANCELLED'`);
+  assert.equal((await payRow(b.pay)).status, 'PAID');
+});
+await check('b. ranh giới tháng giờ VN: 31/10 23:30+07 → 2026-10-01, 01/11 00:30+07 → 2026-11-01', async () => {
+  for (const [ended, want] of [['2026-10-31 23:30+07', '2026-10-01'], ['2026-11-01 00:30+07', '2026-11-01']]) {
+    const x = await paidInstant();
+    await activate(x.session);
+    await setSession(x.session, `status = 'COMPLETED', ended_at = '${ended}'`);
+    assert.equal((await pg1(`select earned_month::text m from pharmacist_earnings where payment_id = $1`, [x.pay])).m, want);
+  }
+});
+await check('c. dược sĩ là người gọi: caller_joined_at → SETTLED; chỉ callee_joined_at → NO_SHOW', async () => {
+  const a = await paidBooking(); const sa = await joinBooking(a);
+  await pg(`insert into call_records (session_id, pharmacist_id, patient_id, type, caller_id, caller_joined_at)
+    values ($1, $2, $3, 'VOICE', $2, now())`, [sa, a.ph, a.pat]);
+  await endBy(a.pat, sa);
+  assert.equal((await payRow(a.pay)).status, 'SETTLED');
+  const b = await paidBooking(); const sb = await joinBooking(b);
+  await pg(`insert into call_records (session_id, pharmacist_id, patient_id, type, caller_id, callee_joined_at)
+    values ($1, $2, $3, 'VOICE', $2, now())`, [sb, b.ph, b.pat]);
+  await endBy(b.pat, sb);
+  await refunded(b.pay, 'NO_SHOW');
+});
+await check('d. phiên tức thì cũ không có thanh toán: PENDING→EXPIRED và ACTIVE→COMPLETED không lỗi, không ghi gì', async () => {
+  const pat = await seedUser('BN cũ phiên');
+  const tables = ['payments', 'pharmacist_earnings', 'consultation_invoices', 'payment_events'];
+  const before = await Promise.all(tables.map(t => cnt(t)));
+  const s1 = (await pg1(`insert into consultation_sessions (patient_id, pharmacist_id, topic, status) values ($1, $2, 'x', 'PENDING') returning id`,
+    [pat, DS4])).id;
+  await setSession(s1, `status = 'EXPIRED'`);
+  const s2 = (await pg1(`insert into consultation_sessions (patient_id, pharmacist_id, topic, status, accepted_at) values ($1, $2, 'x', 'ACTIVE', now()) returning id`,
+    [pat, DS4])).id;
+  await setSession(s2, `status = 'COMPLETED', ended_at = now()`);
+  assert.deepEqual(await Promise.all(tables.map(t => cnt(t))), before);
+});
+await check('e. refund_no_shows bỏ qua lịch chưa hết giờ và lịch đã có phiên', async () => {
+  const fut = await paidBooking();
+  await setBooking(fut.booking, `status = 'CONFIRMED'`);
+  const joined = await paidBooking(); await joinBooking(joined);
+  await setBooking(joined.booking, `starts_at = now() - interval '2 hours', ends_at = now() - interval '1 hour'`);
+  assert.equal((await pg1(`select private.refund_no_shows() n`)).n, 0);
+  assert.equal((await payRow(fut.pay)).status, 'PAID');
+  assert.equal((await payRow(joined.pay)).status, 'PAID');
+});
+await check('admin_update_pricing: giá bậc làm tròn dưới 1₫ bị từ chối', async () => {
+  await fails(svc(`select admin_update_pricing($1, 1, 0.30, $2)`,
+    [ADMIN, JSON.stringify([{ tier: 1, minYears: 0, multiplier: 0.1 }])]), '^invalid: tiers');
+});
+
 // ---------------------------------------------------------------- tổng
 console.log(`\n${pass} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

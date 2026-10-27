@@ -11,6 +11,9 @@
 --      5 phút (consultation_slot_holds); thu nhập dược sĩ chỉ ghi thêm (pharmacist_earnings);
 --      hoá đơn bất biến (consultation_invoices); outbox push (payment_events). Gold ngừng bán và
 --      huỷ ngay các kỳ đang chạy, không hoàn tiền; consultation_covered() luôn true.
+--   §3 Checkout và xác nhận thanh toán (create_consultation_payment, confirm_payment, fail_payment, request_refund).
+--   §4 Chốt và hoàn tiền theo trạng thái: trigger trên phiên và lịch hẹn (settle_consultation,
+--      refund_no_shows, pharmacist_took_part).
 --
 -- Trạng thái thanh toán (máy trạng thái, mọi bước là UPDATE … WHERE status = <từ>):
 --   PENDING → PAID → SETTLED;  PAID → REFUND_PENDING → REFUNDED;  SETTLED → REFUND_PENDING
@@ -166,6 +169,7 @@ begin
                  or (x->>'minYears')::numeric <> trunc((x->>'minYears')::numeric)
                  or (x->>'minYears')::numeric > 100
                  or (x->>'multiplier')::numeric not between 0.1 and 99.9
+                 or round(p_base_fee_vnd * (x->>'multiplier')::numeric) < 1
                  or (x->>'multiplier')::numeric <> round((x->>'multiplier')::numeric, 1))
      or (select count(distinct (x->>'tier')::numeric) from jsonb_array_elements(p_tiers) x) <> v_n
      or (select count(distinct (x->>'minYears')::numeric) from jsonb_array_elements(p_tiers) x) <> v_n
@@ -453,7 +457,7 @@ begin;
 
 -- Hoàn tiền (D5, D11): chỉ chuyển PAID → REFUND_PENDING (hoặc SETTLED khi khiếu nại được chấp nhận,
 -- kèm một dòng REVERSAL âm trong sổ thu nhập). Việc gọi cổng hoàn tiền là của BE, qua claim/complete
--- ở §4. Trả true khi có đổi; trạng thái khác thì không làm gì, nên gọi lại vô hại.
+-- ở §5. Trả true khi có đổi; trạng thái khác thì không làm gì, nên gọi lại vô hại.
 create or replace function private.request_refund(p_payment uuid, p_reason text, p_report uuid)
 returns boolean
 language plpgsql
@@ -609,7 +613,8 @@ begin
     end if;
   else
     -- Một bệnh nhân một lúc: giới hạn 3 lịch không bị đua (như 068).
-    perform 1 from public.users where id = p_user for update;
+    -- no key update: settle chốt thanh toán rồi kiểm khoá ngoại tới users (FOR KEY SHARE); for update sẽ deadlock với nó.
+    perform 1 from public.users where id = p_user for no key update;
     v_now := clock_timestamp();
     update public.consultation_slot_holds set released_at = v_now
      where pharmacist_id = p_pharmacist and expires_at <= v_now and released_at is null;
@@ -701,7 +706,8 @@ begin
   if not found then
     raise exception 'payment not found';
   end if;
-  perform 1 from public.users where id = v_patient for update;
+  -- no key update: settle chốt thanh toán rồi kiểm khoá ngoại tới users (FOR KEY SHARE); for update sẽ deadlock với nó.
+  perform 1 from public.users where id = v_patient for no key update;
   select * into v_pay from public.payments where reference = p_reference for update;
   if not found then
     raise exception 'payment not found';
@@ -895,7 +901,9 @@ begin
   values (v_pay.pharmacist_id, 'CONSULTATION', v_pay.list_price_vnd,
           date_trunc('month', coalesce(v_s.ended_at, now()) at time zone 'Asia/Ho_Chi_Minh')::date, p_session, v_pay.id);
 
-  select commission_rate into v_rate from public.platform_settings;
+  -- Cố ý không raise: hàng cài đặt hỏng không được chặn consult_end; mặc định 30%.
+  select coalesce(commission_rate, 0.3) into v_rate from public.platform_settings;
+  v_rate := coalesce(v_rate, 0.3);
   v_comm := round(v_pay.list_price_vnd * v_rate)::integer;
   insert into public.consultation_invoices (payment_id, session_id, patient_id, pharmacist_id, details)
   values (v_pay.id, p_session, v_pay.patient_id, v_pay.pharmacist_id, jsonb_build_object(
@@ -969,7 +977,8 @@ begin
     if found then
       if old.status = 'REQUESTED' and new.status in ('REJECTED', 'EXPIRED') then
         perform private.request_refund(v_pay, new.status, null);
-      elsif new.status = 'CANCELLED' then
+      elsif new.status = 'CANCELLED' and new.session_id is null then
+        -- Đã vào phiên thì kết cục do trigger của phiên quyết định.
         perform private.request_refund(v_pay, 'BOOKING_CANCELLED', null);
       end if;
     end if;
@@ -980,7 +989,8 @@ $fn$;
 revoke execute on function private.bookings_money() from public, anon, authenticated;
 drop trigger if exists consultation_bookings_money on public.consultation_bookings;
 create trigger consultation_bookings_money after update of status, session_id on public.consultation_bookings
-  for each row execute function private.bookings_money();
+  for each row when (old.status is distinct from new.status or old.session_id is distinct from new.session_id)
+  execute function private.bookings_money();
 
 -- Lịch đã xác nhận, hết giờ mà không có phiên: hoàn NO_SHOW. Khoá lịch trước rồi mới tới thanh toán
 -- (cùng thứ tự với trigger); `for update` kiểm lại điều kiện nên join chen vào giữa thì bị bỏ qua.
@@ -999,6 +1009,7 @@ begin
       join public.consultation_bookings b on b.id = p.booking_id
      where p.purpose = 'CONSULTATION' and p.status = 'PAID'
        and b.status = 'CONFIRMED' and b.ends_at <= now() and b.session_id is null
+       order by b.id
        for update of b
   loop
     if private.request_refund(v_id, 'NO_SHOW', null) then
