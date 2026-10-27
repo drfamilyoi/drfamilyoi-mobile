@@ -204,7 +204,7 @@ grant  execute on function public.admin_set_years_experience(uuid, uuid, integer
 revoke execute on function public.admin_update_pricing(uuid, integer, numeric, jsonb) from public, anon, authenticated;
 grant  execute on function public.admin_update_pricing(uuid, integer, numeric, jsonb) to service_role;
 
--- Số năm quyết định giá: dược sĩ không tự sửa nữa (018 mở 7 cột, còn 6).
+-- Số năm quyết định giá: dược sĩ không tự sửa nữa (018 mở 7 cột, 082 thu lại years_experience, còn 6).
 revoke update (years_experience) on public.pharmacist_profiles from authenticated;
 
 commit;
@@ -253,13 +253,12 @@ create index if not exists payments_refund_due
   on public.payments (refund_next_attempt_at) where status = 'REFUND_PENDING';
 
 -- "payments read own" (060) giữ nguyên cho bệnh nhân; dược sĩ đọc thanh toán tư vấn của mình.
+-- Dược sĩ chỉ thấy thanh toán đã gắn phiên hoặc lịch hẹn: yêu cầu còn PENDING/CANCELLED chưa tới họ.
 drop policy if exists "payments read as pharmacist" on public.payments;
 create policy "payments read as pharmacist" on public.payments
   for select to authenticated using (pharmacist_id = (select auth.uid()) and purpose = 'CONSULTATION'
     and (session_id is not null or booking_id is not null));
 create index if not exists payments_by_pharmacist on public.payments (pharmacist_id) where purpose = 'CONSULTATION';
-
--- Dược sĩ chỉ thấy thanh toán đã gắn phiên hoặc lịch hẹn: yêu cầu còn PENDING/CANCELLED chưa tới họ.
 
 -- ---- Giữ khung lịch hẹn 5 phút từ lúc mở checkout (D6). Bảng riêng, không thêm trạng thái lịch:
 -- không hàm lịch hẹn nào của 068 đổi dạng. Khung đã nhả (released_at) không còn chặn ai.

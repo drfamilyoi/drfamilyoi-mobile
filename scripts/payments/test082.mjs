@@ -362,7 +362,7 @@ await check('giữ khung: ends_at phải sau starts_at', async () => {
   const pay = await consultPayment({ patient: P2, pharmacist: H3 });
   await fails(pg(`insert into consultation_slot_holds (payment_id, patient_id, pharmacist_id, starts_at, ends_at, expires_at)
     values ($1, $2, $3, now() + interval '5 days', now() + interval '5 days', now() + interval '5 minutes')`, [pay, P2, H3]),
-    'consultation_slot_holds_check|check');
+    'consultation_slot_holds_window');
 });
 await check('giữ khung: hai khung còn hiệu lực không chồng nhau; nhả khung đầu thì khung sau vào được', async () => {
   const hold = async (patient, startMin, endMin) => (await pg1(`insert into consultation_slot_holds
@@ -392,15 +392,15 @@ await check('thu nhập chỉ ghi thêm: chỉ payout_id đổi được, không
   // Dòng CONSULTATION phải có cả phiên lẫn thanh toán; REVERSAL phải có thanh toán.
   const s2 = await newSession(P2, H2);
   await fails(pg(`insert into pharmacist_earnings (pharmacist_id, kind, amount_vnd, earned_month, session_id)
-    values ($1, 'CONSULTATION', 60000, '2026-10-01', $2)`, [H2, s2]), 'check');
+    values ($1, 'CONSULTATION', 60000, '2026-10-01', $2)`, [H2, s2]), 'pharmacist_earnings_consultation_refs');
   await fails(pg(`insert into pharmacist_earnings (pharmacist_id, kind, amount_vnd, earned_month, payment_id)
-    values ($1, 'CONSULTATION', 60000, '2026-10-01', $2)`, [H2, pay]), 'check');
+    values ($1, 'CONSULTATION', 60000, '2026-10-01', $2)`, [H2, pay]), 'pharmacist_earnings_consultation_refs');
   await fails(pg(`insert into pharmacist_earnings (pharmacist_id, kind, amount_vnd, earned_month)
-    values ($1, 'REVERSAL', -1000, '2026-10-01')`, [H2]), 'check');
+    values ($1, 'REVERSAL', -1000, '2026-10-01')`, [H2]), 'pharmacist_earnings_reversal_refs');
   await fails(pg(`insert into pharmacist_earnings (pharmacist_id, kind, amount_vnd, earned_month)
-    values ($1, 'REVERSAL', 60000, '2026-10-01')`, [H2]), 'check');
+    values ($1, 'REVERSAL', 60000, '2026-10-01')`, [H2]), 'pharmacist_earnings_(reversal_refs|sign)');
   await fails(pg(`insert into pharmacist_earnings (pharmacist_id, kind, amount_vnd, earned_month)
-    values ($1, 'ADJUSTMENT', 1000, '2026-10-02')`, [H2]), 'check');
+    values ($1, 'ADJUSTMENT', 1000, '2026-10-02')`, [H2]), 'pharmacist_earnings_earned_month_check');
   await pg(`insert into pharmacist_earnings (pharmacist_id, kind, amount_vnd, earned_month, payment_id, reason)
     values ($1, 'REVERSAL', -60000, '2026-10-01', $2, 'COMPLAINT')`, [H2, pay]);
   await fails(pg(`insert into pharmacist_earnings (pharmacist_id, kind, amount_vnd, earned_month, payment_id)
