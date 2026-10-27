@@ -31,7 +31,8 @@
 begin;
 
 revoke update on public.pharmacist_profiles from anon, authenticated;
-grant update (bio, specialties, languages, workplace, years_experience,
+-- years_experience đã bị 082 lấy lại (Admin đổi qua admin_set_years_experience): không cấp lại ở đây.
+grant update (bio, specialties, languages, workplace,
               on_duty, booking_slot_minutes)
   on public.pharmacist_profiles to authenticated;
 

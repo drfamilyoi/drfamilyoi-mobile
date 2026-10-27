@@ -39,9 +39,12 @@ create table if not exists public.consultation_price_tiers (
   min_years integer not null unique check (min_years >= 0),
   multiplier numeric(3,1) not null check (multiplier > 0)
 );
+-- Chỉ gieo khi bảng rỗng: Admin đã sửa bảng giá thì chạy lại file không được dựng lại bậc mặc định.
 insert into public.consultation_price_tiers (tier, min_years, multiplier)
-values (1, 0, 1.0), (2, 3, 1.5), (3, 5, 2.0), (4, 10, 3.0)
-on conflict (tier) do nothing;
+select v.tier, v.min_years, v.multiplier
+  from (values (1::smallint, 0, 1.0::numeric), (2::smallint, 3, 1.5), (3::smallint, 5, 2.0), (4::smallint, 10, 3.0))
+       as v (tier, min_years, multiplier)
+ where not exists (select 1 from public.consultation_price_tiers);
 
 -- Giá không bí mật: ai đăng nhập cũng đọc được. Chỉ Admin (qua hàm) đổi.
 alter table public.platform_settings enable row level security;
@@ -162,13 +165,16 @@ begin
                  or (x->>'minYears')::numeric < 0
                  or (x->>'minYears')::numeric <> trunc((x->>'minYears')::numeric)
                  or (x->>'minYears')::numeric > 100
-                 or (x->>'multiplier')::numeric not between 0.1 and 99.9)
+                 or (x->>'multiplier')::numeric not between 0.1 and 99.9
+                 or (x->>'multiplier')::numeric <> round((x->>'multiplier')::numeric, 1))
      or (select count(distinct (x->>'tier')::numeric) from jsonb_array_elements(p_tiers) x) <> v_n
      or (select count(distinct (x->>'minYears')::numeric) from jsonb_array_elements(p_tiers) x) <> v_n
      or not exists (select 1 from jsonb_array_elements(p_tiers) x where (x->>'minYears')::numeric = 0) then
     raise exception 'invalid: tiers';
   end if;
 
+  -- Khoá dòng cài đặt: hai Admin sửa giá cùng lúc phải đi lần lượt.
+  perform 1 from public.platform_settings where id for update;
   delete from public.consultation_price_tiers;
   insert into public.consultation_price_tiers (tier, min_years, multiplier)
   select (x->>'tier')::smallint, (x->>'minYears')::integer, (x->>'multiplier')::numeric
@@ -249,7 +255,11 @@ create index if not exists payments_refund_due
 -- "payments read own" (060) giữ nguyên cho bệnh nhân; dược sĩ đọc thanh toán tư vấn của mình.
 drop policy if exists "payments read as pharmacist" on public.payments;
 create policy "payments read as pharmacist" on public.payments
-  for select to authenticated using (pharmacist_id = auth.uid() and purpose = 'CONSULTATION');
+  for select to authenticated using (pharmacist_id = (select auth.uid()) and purpose = 'CONSULTATION'
+    and (session_id is not null or booking_id is not null));
+create index if not exists payments_by_pharmacist on public.payments (pharmacist_id) where purpose = 'CONSULTATION';
+
+-- Dược sĩ chỉ thấy thanh toán đã gắn phiên hoặc lịch hẹn: yêu cầu còn PENDING/CANCELLED chưa tới họ.
 
 -- ---- Giữ khung lịch hẹn 5 phút từ lúc mở checkout (D6). Bảng riêng, không thêm trạng thái lịch:
 -- không hàm lịch hẹn nào của 068 đổi dạng. Khung đã nhả (released_at) không còn chặn ai.
@@ -263,6 +273,7 @@ create table if not exists public.consultation_slot_holds (
   expires_at timestamptz not null,
   released_at timestamptz,
   created_at timestamptz not null default now(),
+  constraint consultation_slot_holds_window check (ends_at > starts_at),
   constraint consultation_slot_holds_no_overlap exclude using gist
     (pharmacist_id with =, tstzrange(starts_at, ends_at) with &&) where (released_at is null)
 );
@@ -286,7 +297,9 @@ create table if not exists public.pharmacist_earnings (
   created_at timestamptz not null default now(),
   constraint pharmacist_earnings_sign check (
     (kind = 'CONSULTATION' and amount_vnd > 0) or (kind = 'REVERSAL' and amount_vnd < 0)
-    or (kind = 'ADJUSTMENT' and amount_vnd <> 0))
+    or (kind = 'ADJUSTMENT' and amount_vnd <> 0)),
+  constraint pharmacist_earnings_consultation_refs check (kind <> 'CONSULTATION' or (session_id is not null and payment_id is not null)),
+  constraint pharmacist_earnings_reversal_refs check (kind <> 'REVERSAL' or payment_id is not null)
 );
 create unique index if not exists pharmacist_earnings_one_per_session
   on public.pharmacist_earnings (session_id) where kind = 'CONSULTATION';
@@ -307,6 +320,10 @@ begin
   if (to_jsonb(old) - 'payout_id') is distinct from (to_jsonb(new) - 'payout_id') then
     raise exception 'pharmacist_earnings is append-only: only payout_id may change';
   end if;
+  -- payout_id chỉ được gắn một lần: null → giá trị.
+  if old.payout_id is distinct from new.payout_id and old.payout_id is not null then
+    raise exception 'pharmacist_earnings is append-only: payout_id is set once';
+  end if;
   return new;
 end;
 $fn$;
@@ -319,13 +336,13 @@ revoke all on public.pharmacist_earnings from anon, authenticated;
 grant select on public.pharmacist_earnings to authenticated;
 drop policy if exists "earnings read own" on public.pharmacist_earnings;
 create policy "earnings read own" on public.pharmacist_earnings
-  for select to authenticated using (pharmacist_id = auth.uid());
+  for select to authenticated using (pharmacist_id = (select auth.uid()));
 
 -- ---- Hoá đơn: một thanh toán một hoá đơn, mã HD000001…; details chụp lúc chốt, bất biến.
 create table if not exists public.consultation_invoices (
   id uuid primary key default gen_random_uuid(),
   number bigint generated always as identity unique,
-  reference text generated always as ('HD' || lpad(number::text, 6, '0')) stored unique,
+  reference text generated always as ('HD' || lpad(number::text, greatest(6, length(number::text)), '0')) stored unique,
   payment_id uuid not null unique references public.payments (id),
   session_id uuid not null references public.consultation_sessions (id),
   patient_id uuid not null references public.users (id),
@@ -352,7 +369,9 @@ revoke all on public.consultation_invoices from anon, authenticated;
 grant select on public.consultation_invoices to authenticated;
 drop policy if exists "invoices read own" on public.consultation_invoices;
 create policy "invoices read own" on public.consultation_invoices
-  for select to authenticated using (auth.uid() in (patient_id, pharmacist_id));
+  for select to authenticated using ((select auth.uid()) in (patient_id, pharmacist_id));
+create index if not exists consultation_invoices_patient on public.consultation_invoices (patient_id);
+create index if not exists consultation_invoices_pharmacist on public.consultation_invoices (pharmacist_id);
 
 -- ---- Outbox push về tiền (D14), ghi cùng giao dịch với thay đổi tiền: không mất push, không push
 -- cho thay đổi đã rollback. Cùng dạng request_events của 063.
@@ -375,7 +394,7 @@ revoke all on public.payment_events from anon, authenticated;
 -- thanh toán. Chủ nhóm Gold cũ rơi về gói thật của họ; 073 tự đóng băng/khoá theo gói đó.
 alter table public.subscription_packages add column if not exists sellable boolean not null default true;
 update public.subscription_packages set sellable = false, includes_consultation = false where code = 'GOLD';
-update public.subscriptions set cancelled_at = now()
+update public.subscriptions set cancelled_at = now(), cancel_reason = 'Gói Gold ngừng kinh doanh'
  where package = 'GOLD' and cancelled_at is null and now() < ends_at;
 
 -- Như 060, từ chối gói không còn bán.
