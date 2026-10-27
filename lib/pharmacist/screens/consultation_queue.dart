@@ -205,10 +205,9 @@ class _QueueState extends State<P15ConsultationQueue>
                           : null,
                     ),
                   ),
-                  const SizedBox(height: 10),
                   Text(
                     'Yêu cầu cũ nhất trước. Cần đang trong ca trực để chấp nhận; ngoài ca vẫn có thể xem và từ chối.',
-                    style: serif(12, height: 1.5, color: T.n700),
+                    style: serif(14, height: 1.5, color: T.n700),
                   ),
                   const SizedBox(height: 14),
                   if (controller.error != null) ...[
@@ -245,32 +244,27 @@ class _QueueState extends State<P15ConsultationQueue>
             ? 'Màn hình tư vấn dược sĩ chưa sẵn sàng.'
             : null);
     return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.fromLTRB(14, 13, 14, 14),
-      decoration: const BoxDecoration(
-        color: T.greenTint,
-        border: Border(left: BorderSide(color: T.green, width: 3)),
-      ),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: T.greenTint, borderRadius: BorderRadius.circular(20)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             'Đã chấp nhận · ${s.patientName}',
-            style: serif(15, weight: FontWeight.w600, color: T.greenDeep),
+            style: serif(17, weight: FontWeight.w600),
           ),
-          const SizedBox(height: 3),
-          Text(s.topic, style: serif(13, color: T.n800)),
-          const SizedBox(height: 3),
-          Text('Phiên đã được lưu.', style: serif(11.5, color: T.n700)),
+          const SizedBox(height: 2),
+          Text(s.topic, style: serif(15, color: T.n800)),
+          const SizedBox(height: 2),
+          Text('Phiên đã được lưu.', style: serif(14, color: T.n700)),
           if (message != null) ...[
             const SizedBox(height: 8),
-            Text(message, style: serif(12, color: T.red)),
+            Text(message, style: serif(14, color: T.red)),
           ],
           const SizedBox(height: 12),
-          Btn.outline(
+          Btn(
             'Mở phiên đã chấp nhận',
-            color: T.green,
-            pad: 10,
             onTap: controller.accountValid ? () => _open(detail) : null,
           ),
         ],
@@ -282,100 +276,79 @@ class _QueueState extends State<P15ConsultationQueue>
     final acting = controller.actingId == item.id;
     return Container(
       key: ValueKey(item.id),
-      margin: const EdgeInsets.only(bottom: 14),
-      decoration: BoxDecoration(
-        color: T.n100,
-        border: Border.all(color: T.n300),
-        borderRadius: BorderRadius.circular(2),
-      ),
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(20)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(height: 3, color: T.primary),
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 13, 14, 14),
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    Avatar(_initials(item.patientName), size: 42),
+                    Avatar(_initials(item.patientName), size: 44),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item.patientName,
-                            style: serif(
-                              17,
-                              weight: FontWeight.w600,
-                              height: 1.15,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            'Đã chờ ${item.waitingSeconds ~/ 60} phút ${item.waitingSeconds % 60} giây',
-                            style: serif(11.5, color: T.n700, tabular: true),
-                          ),
-                        ],
+                      child: Text(
+                        item.patientName,
+                        style: serif(17, weight: FontWeight.w600, height: 1.3),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: T.amberTint,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        'Chờ ${item.waitingSeconds ~/ 60} phút ${item.waitingSeconds % 60} giây',
+                        style: serif(13, weight: FontWeight.w600, color: T.amber, tabular: true),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 13),
-                microLabel('Lý do cần tư vấn'),
-                const SizedBox(height: 4),
+                const SizedBox(height: 12),
                 Text(
                   item.topic,
-                  style: serif(15, weight: FontWeight.w600, height: 1.35),
+                  style: serif(16, weight: FontWeight.w600, height: 1.4),
                 ),
                 if (item.requestNote != null) ...[
-                  const SizedBox(height: 8),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.fromLTRB(11, 2, 0, 2),
-                    decoration: const BoxDecoration(
-                      border: Border(
-                        left: BorderSide(color: T.tint2, width: 2),
-                      ),
-                    ),
-                    child: Text(
-                      item.requestNote!,
-                      style: serif(
-                        13.5,
-                        height: 1.5,
-                        color: T.n800,
-                        italic: true,
-                      ),
-                    ),
+                  const SizedBox(height: 4),
+                  Text(
+                    item.requestNote!,
+                    style: serif(14, height: 1.5, color: T.n700),
                   ),
                 ],
-                const SizedBox(height: 13),
-                footnote('Hết hạn sau 15 phút theo thời gian máy chủ.'),
+                const SizedBox(height: 8),
+                Text('Hết hạn sau 15 phút theo thời gian máy chủ.',
+                    style: serif(13, color: T.n700)),
                 const SizedBox(height: 12),
                 Row(
                   children: [
                     Expanded(
-                      flex: 3,
-                      child: Btn(
-                        acting ? 'Đang xử lý…' : 'Chấp nhận',
-                        key: ValueKey('accept-${item.id}'),
-                        pad: 12,
-                        busy: acting,
+                      child: Btn.outline(
+                        'Từ chối',
+                        key: ValueKey('reject-${item.id}'),
+                        pad: 13,
+                        size: 15,
                         onTap: controller.canAct
-                            ? () => _decide(item.id, true)
+                            ? () => _decide(item.id, false)
                             : null,
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      flex: 2,
-                      child: Btn.outline(
-                        'Từ chối',
-                        key: ValueKey('reject-${item.id}'),
+                      child: Btn(
+                        acting ? 'Đang xử lý…' : 'Chấp nhận',
+                        key: ValueKey('accept-${item.id}'),
+                        pad: 13,
+                        size: 15,
+                        busy: acting,
                         onTap: controller.canAct
-                            ? () => _decide(item.id, false)
+                            ? () => _decide(item.id, true)
                             : null,
                       ),
                     ),

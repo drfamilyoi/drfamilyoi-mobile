@@ -70,15 +70,6 @@ class _P29EarningsState extends State<P29Earnings>
     return (await EarningsRepo.month(), await EarningsRepo.payouts(), await EarningsRepo.monthlyCalls());
   }
 
-  Widget _headStat(String label, String value, {Color color = T.onInk}) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          microLabel(label, color: T.onInk60, size: 9, track: 0.14),
-          const SizedBox(height: 2),
-          Text(value, style: serif(17, weight: FontWeight.w600, color: color, tabular: true)),
-        ],
-      );
-
   @override
   Widget build(BuildContext context) => FutureBuilder(
         future: _data,
@@ -93,23 +84,25 @@ class _P29EarningsState extends State<P29Earnings>
             onRefresh: refreshPage,
             top: InkHeader(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(T.pageH, 9, T.pageH, 15),
-                child: data == null ? const SizedBox(height: 120) : _header(data.$1, data.$2),
+                padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 8),
+                child: Text('Thu nhập', style: serif(28, weight: FontWeight.w700, height: 1.2)),
               ),
             ),
             body: snap.hasError && data == null
                 ? _failed(() => setState(() => _data = _load()))
                 : data == null
                     ? _loading()
-                    : _body(context, data.$1, data.$3),
+                    : gap(14, [_header(data.$1, data.$2), _body(context, data.$1, data.$3)]),
             footer: footnote(
                 'Admin chuyển khoản thủ công trước ngày 05 hằng tháng cho các phiên trong tháng trước. Chưa ghi nhận đúng hạn thì kỳ đó chuyển sang Quá hạn.'),
           );
         },
       );
 
+  /// Thẻ tạm tính tháng này (số lớn) và thẻ kỳ thanh toán gần nhất.
   Widget _header(MonthEarnings now, List<Payout> payouts) {
     final last = payouts.firstOrNull;
+    final late = last?.status == 'OVERDUE';
     final when = last == null
         ? 'Kỳ đầu tiên được chốt vào ngày 01 tháng sau'
         : switch (last.status) {
@@ -117,37 +110,65 @@ class _P29EarningsState extends State<P29Earnings>
             'OVERDUE' => 'Quá hạn từ ${_ddmm(last.dueDate)} — đã nhắc Admin',
             _ => 'Sẽ được trả trước ngày ${_ddmm(last.dueDate)}',
           };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(children: [
+    return gap(14, [
+      ShellCard(
+        radius: 28,
+        padding: const EdgeInsets.all(20),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Tháng ${_two(now.month.month)} tạm tính', style: serif(14, color: T.n700)),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: RichText(
+              text: TextSpan(
+                text: '${_num(now.amountVnd)} ',
+                style: serif(40, weight: FontWeight.w700, height: 1.15, spacing: -1, tabular: true),
+                children: [TextSpan(text: 'đ', style: serif(20, color: T.n700))],
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text('${now.payableCalls} phiên có cuộc gọi từ 1 phút × ${vnd(now.rateVnd)}',
+              style: serif(15, color: T.n700, height: 1.45)),
+        ]),
+      ),
+      ShellCard(
+        child: Row(children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+                color: late ? T.redTint : T.tint, shape: BoxShape.circle),
+            child: Icon(
+                last?.status == 'PAID'
+                    ? PhosphorIconsRegular.check
+                    : late
+                        ? PhosphorIconsRegular.warning
+                        : PhosphorIconsRegular.clock,
+                size: 22,
+                color: late ? T.red : T.ink),
+          ),
+          const SizedBox(width: 12),
           Expanded(
-            child: microLabel(last == null ? 'Kỳ thanh toán' : 'Kỳ thanh toán · tháng ${_two(last.period.month)}',
-                color: T.accent, size: 10, track: 0.19),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(
+                  last == null
+                      ? 'Kỳ thanh toán'
+                      : 'Kỳ tháng ${_two(last.period.month)} · ${vnd(last.amountVnd)}',
+                  style: serif(16, weight: FontWeight.w600, height: 1.4)),
+              Text(when, style: serif(14, color: late ? T.red : T.n700, height: 1.4)),
+              if (last != null)
+                Text('${last.payableCalls} phiên tính tiền', style: serif(13, color: T.n700)),
+            ]),
           ),
-          if (last != null)
-            last.status == 'OVERDUE' ? const Pill.alert('Quá hạn') : Pill(last.label, bg: T.accent, fg: T.deep),
+          if (last != null) ...[
+            const SizedBox(width: 8),
+            late ? const Pill.alert('Quá hạn') : Pill(last.label),
+          ],
         ]),
-        const SizedBox(height: 9),
-        Text(when, style: serif(11.5, color: last?.status == 'OVERDUE' ? T.red : T.onInk70)),
-        const SizedBox(height: 2),
-        RichText(
-          text: TextSpan(
-            text: '${_num(last?.amountVnd ?? 0)} ',
-            style: serif(38, weight: FontWeight.w600, height: 1.05, spacing: -0.76, color: T.onInk, tabular: true),
-            children: [TextSpan(text: 'đ', style: serif(17, color: T.onInk60))],
-          ),
-        ),
-        const SizedBox(height: 13),
-        Container(height: 1, color: T.onInk22),
-        const SizedBox(height: 12),
-        Row(children: [
-          Expanded(child: _headStat('Phiên tính tiền', '${last?.payableCalls ?? 0} phiên')),
-          const SizedBox(width: 16),
-          Expanded(child: _headStat('Tháng ${_two(now.month.month)} tạm tính', vnd(now.amountVnd), color: T.accent)),
-        ]),
-      ],
-    );
+      ),
+    ]);
   }
 
   Widget _body(BuildContext context, MonthEarnings now, Map<DateTime, int> history) {
@@ -157,42 +178,51 @@ class _P29EarningsState extends State<P29Earnings>
     final unpaid = count((c) => !c.payable);
     final peak = history.values.fold(1, (a, b) => a > b ? a : b);
     final m = _two(now.month.month);
-    return gap(15, [
+    return gap(14, [
       Panel('',
-          icon: PhosphorIconsDuotone.info,
+          icon: PhosphorIconsRegular.info,
           child: RichText(
             text: TextSpan(
-              style: serif(12, height: 1.5, color: T.deep),
+              style: serif(14, height: 1.5, color: T.ink),
               children: [
                 const TextSpan(text: 'Mỗi phiên tư vấn có cuộc gọi thoại/video kết nối từ 1 phút được tính '),
-                TextSpan(text: vnd(now.rateVnd), style: serif(12, weight: FontWeight.w600, height: 1.5, color: T.deep)),
+                TextSpan(text: vnd(now.rateVnd), style: serif(14, weight: FontWeight.w700, height: 1.5, color: T.ink)),
                 const TextSpan(
                     text: '. Gọi lại trong cùng phiên không tính thêm. Tư vấn bằng tin nhắn không phát sinh thu nhập.'),
               ],
             ),
           )),
-      Column(children: [
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         SectionHead('Tháng $m · đang chạy, chưa chốt'),
-        KV('Phiên có gọi video', money('$video phiên')),
-        KV('Phiên có gọi thoại', money('$voice phiên')),
-        KV('Cuộc không tính tiền', money('$unpaid cuộc · 0 đ', color: T.n600)),
-        KV('Phiên × đơn giá', money('${now.payableCalls} × ${vnd(now.rateVnd)}')),
-        KV.total('Tạm tính', money(vnd(now.amountVnd), color: T.primary, size: 16, w: FontWeight.w600)),
+        ShellCard(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: Column(children: [
+            KV('Phiên có gọi video', money('$video phiên', size: 15)),
+            KV('Phiên có gọi thoại', money('$voice phiên', size: 15)),
+            KV('Cuộc không tính tiền', money('$unpaid cuộc · 0 đ', color: T.n600, size: 15)),
+            KV('Phiên × đơn giá', money('${now.payableCalls} × ${vnd(now.rateVnd)}', size: 15)),
+            KV.total('Tạm tính', money(vnd(now.amountVnd), size: 17, w: FontWeight.w700)),
+          ]),
+        ),
       ]),
-      Column(children: [
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const SectionHead('Phiên tính tiền 6 tháng'),
-        const SizedBox(height: 14),
-        barChart([
-          for (final (i, e) in history.entries.indexed)
-            (_two(e.key.month), 4 + 100 * e.value / peak, i == history.length - 1 ? T.primary : T.tint2),
-        ], height: 118, activeLabel: T.ink),
+        ShellCard(
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+          child: barChart([
+            for (final (i, e) in history.entries.indexed)
+              (_two(e.key.month), 4 + 100 * e.value / peak, i == history.length - 1 ? T.primary : T.tint2),
+          ], height: 118, activeLabel: T.ink),
+        ),
       ]),
-      Column(children: [
-        const SectionHead('Đi tới'),
-        NavRow('Lịch sử thanh toán', onTap: () => go(context, 'p30')),
-        NavRow('Thông tin nhận thanh toán', onTap: () => go(context, 'p32')),
-        NavRow('Cuộc gọi tháng $m', onTap: () => go(context, 'p33')),
-      ]),
+      ShellCard(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Column(children: [
+          NavRow('Lịch sử thanh toán', onTap: () => go(context, 'p30')),
+          NavRow('Thông tin nhận thanh toán', onTap: () => go(context, 'p32')),
+          NavRow('Cuộc gọi tháng $m', onTap: () => go(context, 'p33')),
+        ]),
+      ),
     ]);
   }
 }
@@ -215,8 +245,9 @@ class _P30PayoutHistoryState extends State<P30PayoutHistory> {
         onTap: () => go(context, 'p33', p),
         behavior: HitTestBehavior.opaque,
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(20)),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -227,19 +258,19 @@ class _P30PayoutHistoryState extends State<P30PayoutHistory> {
                     Row(children: [
                       Flexible(
                           child: Text('Tháng ${_two(p.period.month)}.${p.period.year}',
-                              overflow: TextOverflow.ellipsis, style: serif(14.5, weight: FontWeight.w600))),
+                              overflow: TextOverflow.ellipsis, style: serif(16, weight: FontWeight.w600))),
                       const SizedBox(width: 8),
                       payoutPill(p.label),
                     ]),
                     const SizedBox(height: 3),
                     Text(
                         '${p.payableCalls} phiên · ${p.status == 'PAID' ? 'trả ${_ddmm(p.paidAt ?? p.dueDate)}' : 'đến hạn ${_ddmm(p.dueDate)}'}',
-                        style: serif(11.5, color: T.n700)),
+                        style: serif(14, color: T.n700)),
                   ],
                 ),
               ),
               const SizedBox(width: 10),
-              money(vnd(p.amountVnd), size: 15, w: FontWeight.w600, color: p.status == 'OVERDUE' ? T.red : T.ink),
+              money(vnd(p.amountVnd), size: 16, w: FontWeight.w700, color: p.status == 'OVERDUE' ? T.red : T.ink),
             ],
           ),
         ),
@@ -249,7 +280,7 @@ class _P30PayoutHistoryState extends State<P30PayoutHistory> {
     final on = _filter == value;
     return GestureDetector(
       onTap: () => setState(() => _filter = value),
-      child: Chip2(label, bg: on ? T.primary : null, fg: on ? T.ground : null, size: 11.5),
+      child: Chip2(label, selected: on),
     );
   }
 

@@ -46,7 +46,7 @@ ConsultSession _done(DateTime endedAt) => ConsultSession(
 void main() {
   testWidgets('ngoài ca trong dữ liệu thì màn đỏ, có tên thật', (tester) async {
     await _pump(tester, P11DutyConsole(load: () async => _profile(), save: (_) async {}));
-    expect(find.text('NGOÀI CA'), findsOneWidget);
+    expect(find.text('Ngoài ca'), findsOneWidget);
     expect(find.text('DS. Lê Thu Hà'), findsOneWidget);
     expect(find.text('Vào ca'), findsOneWidget);
   });
@@ -58,7 +58,7 @@ void main() {
     await tester.tap(find.text('Vào ca'));
     await tester.pumpAndSettle();
     expect(saved, [true]);
-    expect(find.text('ĐANG TRONG CA'), findsOneWidget);
+    expect(find.text('Đang trong ca'), findsOneWidget);
   });
 
   testWidgets('lưu hỏng thì trả về trạng thái cũ và báo lỗi', (tester) async {
@@ -69,7 +69,7 @@ void main() {
             save: (_) async => throw const PharmError('Mất kết nối tới máy chủ.')));
     await tester.tap(find.text('Vào ca'));
     await tester.pumpAndSettle();
-    expect(find.text('NGOÀI CA'), findsOneWidget);
+    expect(find.text('Ngoài ca'), findsOneWidget);
     expect(find.text('Mất kết nối tới máy chủ.'), findsOneWidget);
   });
 
@@ -78,7 +78,7 @@ void main() {
     await _pump(tester,
         P11DutyConsole(load: () async => _profile(onDuty: true), save: (v) async => saved.add(v)));
     expect(find.byType(DutyBadge), findsNothing);
-    await tester.tap(find.text('ĐANG TRONG CA'), warnIfMissed: false);
+    await tester.tap(find.text('Đang trong ca'), warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(find.text('Trạng thái trực'), findsNothing);
     expect(saved, isEmpty);
@@ -94,7 +94,7 @@ void main() {
     await tester.tap(find.text('Vào ca'));
     await tester.pumpAndSettle();
     expect(saved, isEmpty);
-    expect(find.text('NGOÀI CA'), findsOneWidget);
+    expect(find.text('Ngoài ca'), findsOneWidget);
   });
 
   test('phiên tính tiền đếm theo ngày giờ Việt Nam', () {
@@ -201,24 +201,24 @@ void main() {
     expect(field.focusNode.hasFocus, isTrue);
   });
 
-  testWidgets('status bar: icon trắng trên header đen, sang dược thư (nền sáng) thì icon tối',
+  testWidgets('status bar: đầu màn sáng (v2) nên icon tối, cả khi sang dược thư rồi quay lại',
       (tester) async {
     // Vùng status bar như máy thật; mặc định của test là 0 px và StatusBar
     // cao 0 thì Flutter không dò thấy nó.
     tester.view.padding = const FakeViewPadding(top: 48);
     await _pump(tester, P11DutyConsole(load: () async => _profile(onDuty: true), save: (_) async {}));
-    expect(SystemChrome.latestStyle?.statusBarIconBrightness, Brightness.light);
+    expect(SystemChrome.latestStyle?.statusBarIconBrightness, Brightness.dark);
     await tester.tap(find.text('Tra thuốc, hoạt chất, số đăng ký'));
     await tester.pumpAndSettle();
     expect(SystemChrome.latestStyle?.statusBarIconBrightness, Brightness.dark);
     Navigator.of(tester.element(find.byType(EditableText))).pop();
     await tester.pumpAndSettle();
-    expect(SystemChrome.latestStyle?.statusBarIconBrightness, Brightness.light);
+    expect(SystemChrome.latestStyle?.statusBarIconBrightness, Brightness.dark);
   });
 
   testWidgets('chạm hàng số liệu mở thống kê p14', (tester) async {
     await _pump(tester, P11DutyConsole(load: () async => _profile(onDuty: true), save: (_) async {}));
-    await tester.tap(find.text('HÔM NAY'));
+    await tester.tap(find.text('Hôm nay'));
     await tester.pumpAndSettle();
     expect(find.text('Thống kê của tôi'), findsOneWidget);
   });
@@ -234,9 +234,9 @@ void main() {
             },
             save: (_) async {}));
     expect(find.text('Chưa tải được trạng thái trực.'), findsOneWidget);
-    await tester.tap(find.text('THỬ LẠI'));
+    await tester.tap(find.text('Thử lại'));
     await tester.pumpAndSettle();
-    expect(find.text('ĐANG TRONG CA'), findsOneWidget);
+    expect(find.text('Đang trong ca'), findsOneWidget);
   });
 
   testWidgets('trong ca: không còn bệnh nhân mẫu, đếm yêu cầu chờ và ca xong hôm nay', (tester) async {
@@ -257,10 +257,10 @@ void main() {
             loadRequestedBookings: () async => 2));
     expect(find.textContaining('Nguyễn Thị Lan'), findsNothing);
     expect(find.textContaining('CME'), findsNothing);
-    expect(find.text('XEM YÊU CẦU TƯ VẤN NHẮN TIN · 3+ ĐANG CHỜ...'), findsOneWidget);
+    expect(find.text('3+ yêu cầu đang chờ'), findsOneWidget);
     expect(find.text('Đã kết thúc hôm nay: 2 phiên tư vấn'), findsOneWidget);
     expect(find.text('2 lịch hẹn chờ duyệt', findRichText: true), findsOneWidget);
-    expect(find.text('VIỆC CẦN LÀM'), findsOneWidget);
+    expect(find.text('Việc cần làm'), findsOneWidget);
   });
 
   testWidgets('trong ca: số tải hỏng thì "—", không có lịch chờ thì ẩn dòng', (tester) async {
@@ -273,7 +273,7 @@ void main() {
             loadPending: () async => throw Exception('x'),
             loadCompleted: () async => throw Exception('x'),
             loadRequestedBookings: () async => throw Exception('x')));
-    expect(find.textContaining('XEM YÊU CẦU TƯ VẤN NHẮN TIN'), findsNothing);
+    expect(find.textContaining('yêu cầu đang chờ'), findsNothing);
     expect(find.text('Đã kết thúc hôm nay: — phiên tư vấn'), findsOneWidget);
     expect(find.textContaining('chờ duyệt', findRichText: true), findsNothing);
   });
@@ -322,7 +322,7 @@ void main() {
                   _done(startUtc.subtract(const Duration(hours: 31))),
                 ]));
     expect(find.text('Đã kết thúc hôm nay: 1 phiên tư vấn'), findsOneWidget);
-    expect(find.text('XEM YÊU CẦU TƯ VẤN NHẮN TIN · 2 ĐANG CHỜ...'), findsOneWidget);
+    expect(find.text('2 yêu cầu đang chờ'), findsOneWidget);
   });
 
   testWidgets('không có việc cần làm thì ẩn tiêu đề "Việc cần làm"', (tester) async {
@@ -333,6 +333,6 @@ void main() {
             save: (_) async {},
             loadNumbers: () async => const DutyNumbers(30000, [], null),
             loadRequestedBookings: () async => 0));
-    expect(find.text('VIỆC CẦN LÀM'), findsNothing);
+    expect(find.text('Việc cần làm'), findsNothing);
   });
 }

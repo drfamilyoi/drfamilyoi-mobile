@@ -64,7 +64,7 @@ void main() {
   testWidgets('P31: cuộc dưới 1 phút không tính tiền và nói vì sao', (tester) async {
     const call = EarningCall('c', 's', 'VOICE', null, null, 47, false);
     await _pump(tester, const P31CallRecord(), arg: (call, 30000));
-    expect(find.text('KHÔNG TÍNH TIỀN'), findsOneWidget); // microLabel viết hoa
+    expect(find.text('Không tính tiền'), findsOneWidget);
     expect(find.text('Cuộc gọi kết nối dưới 1 phút nên không tính tiền.'), findsOneWidget);
   });
 

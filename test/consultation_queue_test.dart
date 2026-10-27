@@ -467,7 +467,7 @@ void main() {
       await tester.pump();
       expect(find.text('Patient'), findsOneWidget);
       expect(find.text('Manual note'), findsOneWidget);
-      expect(find.textContaining('Đã chờ 1 phút'), findsOneWidget);
+      expect(find.textContaining('Chờ 1 phút'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('accept-$id')));
       await tester.pump();
       final button = tester.widget<Btn>(

@@ -254,11 +254,11 @@ void main() {
     await tester.pumpWidget(app('p46', null, P46Appointments(repository: repo)));
     await tester.pumpAndSettle();
     expect(repo.lists, [(BookingStatus.requested, 'startsAt')]);
-    expect(find.text('1 CHỜ DUYỆT'), findsOneWidget);
+    expect(find.text('1 chờ duyệt'), findsOneWidget);
     expect(find.text('Nguyễn Thị Lan · Liều dùng Insulin'), findsOneWidget);
 
     repo.lists.clear();
-    await tester.tap(find.text('ĐÃ XÁC NHẬN'));
+    await tester.tap(find.text('Đã xác nhận'));
     await tester.pumpAndSettle();
     expect(repo.lists, [(BookingStatus.confirmed, 'startsAt'), (BookingStatus.requested, 'startsAt')]);
 
@@ -268,7 +268,7 @@ void main() {
     expect(repo.lists.first, (BookingStatus.confirmed, 'createdAt'));
 
     repo.lists.clear();
-    await tester.tap(find.text('ĐÃ ĐÓNG'));
+    await tester.tap(find.text('Đã đóng'));
     await tester.pumpAndSettle();
     // Đã đóng: mọi trạng thái rồi lọc REJECTED/EXPIRED/CANCELLED ở máy.
     expect(repo.lists.first, (null, 'createdAt'));
@@ -287,7 +287,7 @@ void main() {
     expect(repo.accepts, 1);
     expect(repo.details, 2);
     expect(find.text('Xác nhận'), findsNothing);
-    expect(find.text('ĐÃ XÁC NHẬN'), findsOneWidget);
+    expect(find.text('Đã xác nhận'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

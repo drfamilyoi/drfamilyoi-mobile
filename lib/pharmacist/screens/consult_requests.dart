@@ -372,17 +372,41 @@ class _P17CallQueueState extends State<P17CallQueue>
     body: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ActiveConsultations(key: _activeKey, emptyText: 'Chưa có ca đang tư vấn.'),
+        Text('Yêu cầu tự hết hạn sau 15 phút nếu chưa ai nhận.',
+            style: serif(15, color: T.n700, height: 1.45)),
+        const SizedBox(height: 14),
         AnimatedBuilder(
           animation: _requests,
           builder: (context, _) {
             final count = _requests.accountValid ? _requests.items.length : 0;
-            return NavRow(
-              'Yêu cầu tư vấn nhắn tin ($count)',
-              onTap: () => go(context, 'p15'),
+            return Semantics(
+              button: true,
+              child: GestureDetector(
+                onTap: () => go(context, 'p15'),
+                child: ShellCard(
+                  child: Row(children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                          color: count > 0 ? T.redTint : T.tint, shape: BoxShape.circle),
+                      child: Icon(PhosphorIconsRegular.chatCircleText,
+                          size: 24, color: count > 0 ? T.red : T.ink),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Text('Yêu cầu tư vấn nhắn tin ($count)',
+                          style: serif(17, weight: FontWeight.w600, height: 1.35)),
+                    ),
+                    const Icon(PhosphorIconsRegular.caretRight, size: 20, color: T.n700),
+                  ]),
+                ),
+              ),
             );
           },
         ),
+        const SizedBox(height: 14),
+        ActiveConsultations(key: _activeKey, emptyText: 'Chưa có ca đang tư vấn.'),
         const SectionHead('Hàng đợi gọi', top: 18),
         // ponytail: chưa có tính năng gọi nên chưa có hàng đợi gọi thật — dựng khi làm DFOI-56.
         const Panel.neutral(

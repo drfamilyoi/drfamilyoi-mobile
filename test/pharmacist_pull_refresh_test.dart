@@ -224,18 +224,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(reads, 2);
     expect(
-      find.text('XEM YÊU CẦU TƯ VẤN NHẮN TIN · 2 ĐANG CHỜ...'),
+      find.text('2 yêu cầu đang chờ'),
       findsOneWidget,
     );
     pending = 0;
     await pull(tester);
     await tester.pumpAndSettle();
-    expect(find.textContaining('XEM YÊU CẦU TƯ VẤN NHẮN TIN'), findsNothing);
+    expect(find.textContaining('yêu cầu đang chờ'), findsNothing);
     pending = 1;
     await pull(tester);
     await tester.pumpAndSettle();
     expect(
-      find.text('XEM YÊU CẦU TƯ VẤN NHẮN TIN · 1 ĐANG CHỜ...'),
+      find.text('1 yêu cầu đang chờ'),
       findsOneWidget,
     );
     await tester.pumpWidget(const SizedBox());

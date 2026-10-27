@@ -121,8 +121,9 @@ class P45ScheduledDutyPrompt extends StatelessWidget {
                           const PhosphorIcon(PhosphorIconsDuotone.bellRinging,
                               size: 22, color: T.primary),
                           const SizedBox(width: 9),
-                          microLabel('Khung giờ trực đã bắt đầu',
-                              color: T.primary, size: 10, track: 0.19),
+                          Expanded(
+                            child: microLabel('Khung giờ trực đã bắt đầu', color: T.primary),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 8),
@@ -255,13 +256,9 @@ class _P46AppointmentsState extends State<P46Appointments>
         },
         behavior: HitTestBehavior.opaque,
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 13),
-          decoration: BoxDecoration(
-            border: Border(
-              top: first ? const BorderSide(color: T.ink) : BorderSide.none,
-              bottom: const BorderSide(color: T.n300),
-            ),
-          ),
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(20)),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -270,15 +267,15 @@ class _P46AppointmentsState extends State<P46Appointments>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(bookingTime(b.startsAt),
-                        style: serif(15, weight: FontWeight.w600, color: T.deep)),
+                        style: serif(17, weight: FontWeight.w700, height: 1.35)),
                     const SizedBox(height: 2),
                     Text('${b.patientName} · ${b.topic}',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: serif(12, color: T.n700)),
+                        style: serif(15, color: T.n800, height: 1.4)),
                     const SizedBox(height: 2),
                     Text('Gửi lúc ${bookingTime(b.createdAt)}',
-                        style: serif(11, color: T.n600)),
+                        style: serif(13, color: T.n700)),
                     if (_tab == 2) ...[
                       const SizedBox(height: 6),
                       b.status == BookingStatus.rejected
@@ -289,8 +286,8 @@ class _P46AppointmentsState extends State<P46Appointments>
                 ),
               ),
               const Padding(
-                padding: EdgeInsets.only(top: 3, left: 8),
-                child: PhosphorIcon(PhosphorIconsDuotone.arrowRight, size: 16, color: T.primary),
+                padding: EdgeInsets.only(top: 2, left: 8),
+                child: Icon(PhosphorIconsRegular.caretRight, size: 20, color: T.n700),
               ),
             ],
           ),
@@ -311,23 +308,30 @@ class _P46AppointmentsState extends State<P46Appointments>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            decoration: BoxDecoration(
-              border: Border.all(color: T.ink),
-              borderRadius: BorderRadius.circular(2),
-            ),
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(color: T.n200, borderRadius: BorderRadius.circular(999)),
             child: Row(
               children: [
                 for (final (i, label) in _tabs.indexed)
                   Expanded(
-                    child: GestureDetector(
-                      onTap: i == _tab ? null : () => _show(tab: i),
-                      behavior: HitTestBehavior.opaque,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 9),
-                        color: i == _tab ? T.primary : null,
-                        alignment: Alignment.center,
-                        child: microLabel(label,
-                            color: i == _tab ? T.ground : T.n700, size: 12, track: 0.06),
+                    child: Semantics(
+                      button: true,
+                      selected: i == _tab,
+                      child: GestureDetector(
+                        onTap: i == _tab ? null : () => _show(tab: i),
+                        behavior: HitTestBehavior.opaque,
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 44),
+                          decoration: BoxDecoration(
+                            color: i == _tab ? T.primary : null,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(label,
+                              textAlign: TextAlign.center,
+                              style: serif(14,
+                                  weight: FontWeight.w600, color: i == _tab ? T.shell : T.ink)),
+                        ),
                       ),
                     ),
                   ),
@@ -339,9 +343,9 @@ class _P46AppointmentsState extends State<P46Appointments>
             children: [
               Expanded(
                   child: Text(_sort == 'startsAt' ? 'Theo giờ hẹn' : 'Theo giờ gửi',
-                      style: serif(12, color: T.n700))),
+                      style: serif(14, color: T.n700))),
               LinkBtn(_sort == 'startsAt' ? 'Theo giờ gửi' : 'Theo giờ hẹn',
-                  size: 12,
+                  size: 14,
                   onTap: () => _show(sort: _sort == 'startsAt' ? 'createdAt' : 'startsAt')),
             ],
           ),
@@ -362,8 +366,11 @@ class _P46AppointmentsState extends State<P46Appointments>
             )
           else
             for (final (i, b) in items.indexed) _row(b, first: i == 0),
-          const SizedBox(height: 14),
-          NavRow('Khung giờ nhận đặt lịch', onTap: () => go(context, 'p10')),
+          const SizedBox(height: 6),
+          ShellCard(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: NavRow('Khung giờ nhận đặt lịch', onTap: () => go(context, 'p10')),
+          ),
         ],
       ),
       footer: footnote(
@@ -840,7 +847,7 @@ class P49Suspended extends StatelessWidget {
           children: [
             PhosphorIcon(icon, size: 18, color: color),
             const SizedBox(width: 10),
-            Expanded(child: Text(text, style: serif(13.5, height: 1.45))),
+            Expanded(child: Text(text, style: serif(15, height: 1.45))),
           ],
         ),
       );
@@ -849,28 +856,18 @@ class P49Suspended extends StatelessWidget {
   Widget build(BuildContext context) => PScreen(
         bottom: const PharmTabBar(active: 'p11'),
         top: InkHeader(
-          rule: T.red,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(T.pageH, 9, T.pageH, 15),
+            padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: microLabel('Suspended · BR-12',
-                          color: T.reminder, size: 10, track: 0.19),
-                    ),
-                    const DutyBadge(false),
-                  ],
-                ),
-                const SizedBox(height: 8),
+                const DutyBadge(false),
+                const SizedBox(height: 10),
                 Text('Tài khoản dược sĩ đang bị tạm ngưng',
-                    style: serif(23,
-                        weight: FontWeight.w600, height: 1.08, color: T.onInk)),
+                    style: serif(26, weight: FontWeight.w700, height: 1.25, color: T.redDeep)),
                 const SizedBox(height: 6),
                 Text(currentSession.value.reason ?? 'Admin chưa ghi lý do',
-                    style: serif(12, color: T.onInk70)),
+                    style: serif(15, color: T.n700, height: 1.45)),
               ],
             ),
           ),
@@ -911,7 +908,7 @@ class P49Suspended extends StatelessWidget {
         ]),
         footer: Column(
           children: [
-            Btn('Gửi phản hồi cho Admin', size: 14, onTap: () => go(context, 'p43')),
+            Btn('Gửi phản hồi cho Admin', onTap: () => go(context, 'p43')),
             const SizedBox(height: 9),
             Btn.outline('Xem thu nhập', onTap: () => goRoot(context, 'p29')),
           ],

@@ -144,9 +144,10 @@ class _PharmacistTabShellState extends State<PharmacistTabShell>
     return PharmacistTabScope(
       select: _select,
       fixedNavigation: widget.bottomNavigationBuilder != null,
-      child: Column(
+      // Thanh tab nổi đè lên trang; mỗi trang tự chừa chỗ dưới (PScreen).
+      child: Stack(
         children: [
-          Expanded(
+          Positioned.fill(
             child: PageView(
               controller: _controller,
               onPageChanged: (index) {
@@ -179,21 +180,26 @@ class _PharmacistTabShellState extends State<PharmacistTabShell>
             ),
           ),
           if (widget.bottomNavigationBuilder != null)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onVerticalDragStart: (details) =>
-                  _refreshSlots[_selected]!.current?.start(details),
-              onVerticalDragUpdate: (details) =>
-                  _refreshSlots[_selected]!.current?.update(details),
-              onVerticalDragEnd: (details) =>
-                  _refreshSlots[_selected]!.current?.end(details),
-              onVerticalDragCancel: () =>
-                  _refreshSlots[_selected]!.current?.cancel(),
-              child: Material(
-                type: MaterialType.transparency,
-                child: Builder(
-                  builder: (context) =>
-                      widget.bottomNavigationBuilder!(context, _selected),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onVerticalDragStart: (details) =>
+                    _refreshSlots[_selected]!.current?.start(details),
+                onVerticalDragUpdate: (details) =>
+                    _refreshSlots[_selected]!.current?.update(details),
+                onVerticalDragEnd: (details) =>
+                    _refreshSlots[_selected]!.current?.end(details),
+                onVerticalDragCancel: () =>
+                    _refreshSlots[_selected]!.current?.cancel(),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Builder(
+                    builder: (context) =>
+                        widget.bottomNavigationBuilder!(context, _selected),
+                  ),
                 ),
               ),
             ),

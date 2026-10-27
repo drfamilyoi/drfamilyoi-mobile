@@ -121,7 +121,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(reads, {'p17': 1});
-      await tester.tap(find.text('THU NHẬP'));
+      await tester.tap(find.bySemanticsLabel('Thu nhập'));
       await tester.pumpAndSettle();
       expect(
         tester.widget<PharmTabBar>(find.byType(PharmTabBar)).active,
@@ -280,7 +280,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('60.000 đ'), findsWidgets);
-      await tester.tap(find.text('CA TRỰC'));
+      await tester.tap(find.bySemanticsLabel('Ca trực'));
       await tester.pumpAndSettle();
       held = Completer<EarningsSnapshot>();
       await tester.tap(find.text('tab-p29'));
@@ -420,13 +420,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('ĐÃ XÁC NHẬN'));
+      await tester.tap(find.text('Đã xác nhận'));
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('booking-${f.bookingId}')),
         findsOneWidget,
       );
-      await tester.tap(find.text('CA TRỰC'));
+      await tester.tap(find.bySemanticsLabel('Ca trực'));
       await tester.pumpAndSettle();
       final reads = repo.lists.length;
       await tester.pump(const Duration(seconds: 31));

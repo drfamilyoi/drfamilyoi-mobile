@@ -99,14 +99,14 @@ void main() {
       await t.pumpAndSettle();
       expect(repo.details, 2);
       expect(find.text('Nguyễn Thị Lan'), findsOneWidget);
-      expect(find.text('THỬ LẠI'), findsOneWidget);
+      expect(find.text('Thử lại'), findsOneWidget);
       repo.readFailure = null;
       repo.open();
       await t.pump(const Duration(seconds: 2));
       await t.pumpAndSettle();
       expect(repo.details, 3);
       expect(find.text('Vào phiên'), findsOneWidget);
-      expect(find.text('THỬ LẠI'), findsNothing);
+      expect(find.text('Thử lại'), findsNothing);
       await t.pumpWidget(const SizedBox());
     },
   );
@@ -178,7 +178,7 @@ void main() {
     repo.oldRead.complete((oldBooking, repo.now));
     await t.pumpAndSettle();
     expect(find.text('Xác nhận'), findsNothing);
-    expect(find.text('ĐÃ XÁC NHẬN'), findsOneWidget);
+    expect(find.text('Đã xác nhận'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
   testWidgets('late previous-account detail is discarded', (t) async {
