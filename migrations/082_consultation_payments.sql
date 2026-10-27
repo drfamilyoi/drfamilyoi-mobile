@@ -447,3 +447,359 @@ revoke execute on function public.consultation_covered(uuid) from public, anon, 
 grant  execute on function public.consultation_covered(uuid) to service_role;
 
 commit;
+
+-- ============================================================================ §3 checkout và xác nhận
+begin;
+
+-- Hoàn tiền (D5, D11): chỉ chuyển PAID → REFUND_PENDING (hoặc SETTLED khi khiếu nại được chấp nhận,
+-- kèm một dòng REVERSAL âm trong sổ thu nhập). Việc gọi cổng hoàn tiền là của BE, qua claim/complete
+-- ở §4. Trả true khi có đổi; trạng thái khác thì không làm gì, nên gọi lại vô hại.
+create or replace function private.request_refund(p_payment uuid, p_reason text, p_report uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+declare
+  v_pay public.payments%rowtype;
+begin
+  select * into v_pay from public.payments where id = p_payment for update;
+  if not found then
+    return false;
+  end if;
+  if v_pay.status = 'PAID' or (v_pay.status = 'SETTLED' and p_reason = 'COMPLAINT') then
+    update public.payments
+       set status = 'REFUND_PENDING', refund_reason = p_reason, refund_report_id = p_report,
+           refund_requested_at = now(), refund_next_attempt_at = now(), refund_attempts = 0,
+           refund_failure = null, refund_escalated_at = null, updated_at = now()
+     where id = v_pay.id;
+    if v_pay.status = 'SETTLED' then
+      insert into public.pharmacist_earnings (pharmacist_id, kind, amount_vnd, earned_month, session_id, payment_id, reason)
+      values (v_pay.pharmacist_id, 'REVERSAL', -v_pay.list_price_vnd,
+              date_trunc('month', now() at time zone 'Asia/Ho_Chi_Minh')::date, v_pay.session_id, v_pay.id, 'COMPLAINT');
+    end if;
+    return true;
+  end if;
+  return false;
+end;
+$fn$;
+revoke execute on function private.request_refund(uuid, text, uuid) from public, anon, authenticated;
+
+-- Như 068, thêm một nhánh loại khung đang bị giữ (checkout chưa trả, còn trong 5 phút).
+create or replace function dfoi_consultation.booking_free_slots(p_pharmacist uuid, p_now timestamptz)
+returns table(starts_at timestamptz, ends_at timestamptz)
+language sql
+stable
+security definer
+set search_path = ''
+as $fn$
+  with prof as (
+    select make_interval(mins => p.booking_slot_minutes) len
+      from public.pharmacist_profiles p
+      join public.users u on u.id = p.user_id
+      join public.pharmacist_applications a on a.id = p.application_id and a.user_id = p.user_id
+     where p.user_id = p_pharmacist and u.role = 'PHARMACIST' and u.deleted_at is null
+       and a.status = 'APPROVED' and not p.suspended
+  ), days as (
+    select (p_now at time zone 'Asia/Ho_Chi_Minh')::date + i as d from generate_series(0, 6) i
+  ), windows as (
+    select (days.d + w.starts_at) at time zone 'Asia/Ho_Chi_Minh' as ws,
+           (days.d + w.ends_at) at time zone 'Asia/Ho_Chi_Minh' as we
+      from days
+      join public.availability_periods w on w.user_id = p_pharmacist and w.weekday = extract(isodow from days.d)
+  ), slots as (
+    select s, s + prof.len as e
+      from windows, prof, generate_series(windows.ws, windows.we - prof.len, prof.len) s
+  )
+  select distinct slots.s, slots.e
+    from slots
+   where slots.s >= p_now + interval '1 hour'
+     and not exists (
+       select 1 from public.consultation_bookings b
+        where b.pharmacist_id = p_pharmacist
+          and b.status in ('REQUESTED','CONFIRMED')
+          and dfoi_consultation.booking_status(b, p_now) in ('REQUESTED','CONFIRMED')
+          and tstzrange(b.starts_at, b.ends_at) && tstzrange(slots.s, slots.e))
+     and not exists (
+       select 1 from public.consultation_slot_holds h
+        where h.pharmacist_id = p_pharmacist and h.released_at is null and h.expires_at > p_now
+          and tstzrange(h.starts_at, h.ends_at) && tstzrange(slots.s, slots.e))
+   order by slots.s;
+$fn$;
+revoke execute on function dfoi_consultation.booking_free_slots(uuid, timestamptz) from public, anon, authenticated;
+
+-- fail_payment như 060, thêm: thanh toán tư vấn rời PENDING thì nhả khung đang giữ.
+create or replace function public.fail_payment(p_reference text, p_status text, p_reason text)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+declare
+  v_status  text;
+  v_id      uuid;
+  v_purpose text;
+begin
+  if p_status not in ('FAILED', 'CANCELLED') then
+    raise exception 'status must be FAILED or CANCELLED';
+  end if;
+  update public.payments
+     set status = p_status, failure_reason = p_reason, updated_at = now()
+   where reference = p_reference and status = 'PENDING'
+   returning id, purpose into v_id, v_purpose;
+  if v_purpose = 'CONSULTATION' then
+    update public.consultation_slot_holds set released_at = now() where payment_id = v_id and released_at is null;
+  end if;
+  select status into v_status from public.payments where reference = p_reference;
+  if v_status is null then
+    raise exception 'payment not found';
+  end if;
+  return v_status;
+end;
+$fn$;
+revoke execute on function public.fail_payment(text, text, text) from public, anon, authenticated;
+grant  execute on function public.fail_payment(text, text, text) to service_role;
+
+-- Mở checkout tư vấn (D6, D9): người mua luôn là người được tư vấn. Trả cùng dạng
+-- {code, httpStatus, message, data} với yêu cầu tức thì (063) và lịch hẹn (068). Lịch hẹn: khung được
+-- giữ 5 phút trong cùng giao dịch với hàng payments; hai người cùng bấm một khung thì đúng một người được.
+create or replace function public.create_consultation_payment(
+  p_user uuid, p_pharmacist uuid, p_topic text, p_note text, p_starts_at timestamptz, p_gateway text,
+  p_charge_vnd integer default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+declare
+  v_now   timestamptz := clock_timestamp();
+  v_role  text;
+  v_topic text := btrim(p_topic);
+  v_fee   record;
+  v_end   timestamptz;
+  v_count integer;
+  v_old   record;
+  v_pay   public.payments%rowtype;
+  v_hold  timestamptz;
+begin
+  select u.role into v_role from public.users u where u.id = p_user and u.deleted_at is null;
+  if not found or v_role not in ('PATIENT', 'USER', 'HOST', 'MEMBER') then
+    return jsonb_build_object('code',4007,'httpStatus',403,'message','patient account required');
+  end if;
+  if p_pharmacist is null or p_pharmacist = p_user
+     or v_topic is null or char_length(v_topic) not between 1 and 200
+     or char_length(p_note) > 2000
+     or p_gateway is null or p_gateway not in ('VNPAY', 'MOMO', 'PAYOS')
+     or (p_charge_vnd is not null and p_charge_vnd <= 0) then
+    return jsonb_build_object('code',4001,'httpStatus',400,'message','invalid request');
+  end if;
+  select * into v_fee from public.consultation_fee(p_pharmacist);
+  if not found then
+    return jsonb_build_object('code',4009,'httpStatus',403,'message','pharmacist unavailable');
+  end if;
+
+  if p_starts_at is null then
+    if not exists (select 1 from public.pharmacist_profiles p where p.user_id = p_pharmacist and p.on_duty) then
+      return jsonb_build_object('code',4004,'httpStatus',409,'message','CONS_009');
+    end if;
+  else
+    -- Một bệnh nhân một lúc: giới hạn 3 lịch không bị đua (như 068).
+    perform 1 from public.users where id = p_user for update;
+    update public.consultation_slot_holds set released_at = v_now
+     where pharmacist_id = p_pharmacist and expires_at <= v_now and released_at is null;
+    -- Bấm lại đúng khung mình đang giữ (thoát trang cổng rồi quay lại): huỷ lần mở cũ, không tự chặn mình.
+    -- Nếu lần cũ vẫn thành công muộn, confirm_payment thấy CANCELLED và hoàn tiền LATE_PAYMENT.
+    for v_old in
+      select pm.reference from public.consultation_slot_holds h
+        join public.payments pm on pm.id = h.payment_id
+       where h.patient_id = p_user and h.pharmacist_id = p_pharmacist and h.starts_at = p_starts_at
+         and h.released_at is null and h.expires_at > v_now and pm.status = 'PENDING'
+    loop
+      perform public.fail_payment(v_old.reference, 'CANCELLED', 'superseded by retry');
+    end loop;
+    select (select count(*) from public.consultation_bookings b
+             where b.patient_id = p_user and b.ends_at > v_now
+               and dfoi_consultation.booking_status(b, v_now) in ('REQUESTED', 'CONFIRMED'))
+         + (select count(*) from public.consultation_slot_holds h
+             where h.patient_id = p_user and h.released_at is null and h.expires_at > v_now)
+      into v_count;
+    if v_count >= 3 then
+      return jsonb_build_object('code',4102,'httpStatus',409,'message','too many open bookings');
+    end if;
+    select f.ends_at into v_end from dfoi_consultation.booking_free_slots(p_pharmacist, v_now) f
+     where f.starts_at = p_starts_at;
+    if v_end is null then
+      if exists (select 1 from public.consultation_bookings b
+                  where b.pharmacist_id = p_pharmacist and b.status in ('REQUESTED', 'CONFIRMED')
+                    and tstzrange(b.starts_at, b.ends_at) @> p_starts_at)
+         or exists (select 1 from public.consultation_slot_holds h
+                     where h.pharmacist_id = p_pharmacist and h.released_at is null and h.expires_at > v_now
+                       and tstzrange(h.starts_at, h.ends_at) @> p_starts_at) then
+        return jsonb_build_object('code',4101,'httpStatus',409,'message','slot taken');
+      end if;
+      return jsonb_build_object('code',4001,'httpStatus',400,'message','not a bookable slot');
+    end if;
+  end if;
+
+  -- Khối con: va chạm khung ở bước giữ thì hàng payments cũng quay lại.
+  begin
+    insert into public.payments (patient_id, pharmacist_id, purpose, amount, list_price_vnd, tier, multiplier,
+                                 gateway, payment_method, status, request)
+    values (p_user, p_pharmacist, 'CONSULTATION', coalesce(p_charge_vnd, v_fee.fee_vnd), v_fee.fee_vnd,
+            v_fee.tier, v_fee.multiplier, p_gateway, p_gateway, 'PENDING',
+            jsonb_build_object('topic', v_topic, 'requestNote', nullif(btrim(p_note), ''), 'startsAt', p_starts_at))
+    returning * into v_pay;
+    if p_starts_at is not null then
+      v_hold := v_now + interval '5 minutes';
+      insert into public.consultation_slot_holds (payment_id, patient_id, pharmacist_id, starts_at, ends_at, expires_at)
+      values (v_pay.id, p_user, p_pharmacist, p_starts_at, v_end, v_hold);
+    end if;
+  exception when exclusion_violation then
+    return jsonb_build_object('code',4101,'httpStatus',409,'message','slot taken');
+  end;
+
+  return jsonb_build_object('code',0,'httpStatus',201,'message','OK','data', jsonb_build_object(
+    'paymentId', v_pay.id, 'reference', v_pay.reference, 'orderCode', v_pay.order_code,
+    'amount', v_pay.amount, 'createdAt', v_pay.created_at,
+    'fee', jsonb_build_object('tier', v_fee.tier, 'multiplier', v_fee.multiplier, 'feeVnd', v_fee.fee_vnd),
+    'holdExpiresAt', v_hold));
+end;
+$fn$;
+
+-- Cửa duy nhất BE gọi sau khi cổng báo thành công đã kiểm chứng (webhook, hỏi lại cổng, reconcile).
+-- Gói: như cũ (activate_subscription). Tư vấn: ghi PAID rồi tạo yêu cầu/lịch hẹn; không làm được
+-- (hết ca, khung bị lấy, trả muộn…) thì chuyển REFUND_PENDING cùng giao dịch — tiền không bao giờ
+-- ở lại PAID mà không có gì được tạo.
+create or replace function public.confirm_payment(p_reference text, p_amount numeric, p_gateway_txn text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+declare
+  v_now    timestamptz := clock_timestamp();
+  v_pay    public.payments%rowtype;
+  v_was    text;
+  v_sub    uuid;
+  v_reason text;
+  v_out    jsonb;
+  v_res    jsonb;
+  v_hold   public.consultation_slot_holds%rowtype;
+  v_b      public.consultation_bookings%rowtype;
+  v_count  integer;
+begin
+  select * into v_pay from public.payments where reference = p_reference for update;
+  if not found then
+    raise exception 'payment not found';
+  end if;
+
+  if v_pay.purpose = 'SUBSCRIPTION' then
+    if v_pay.status in ('PAID', 'SETTLED', 'REFUND_PENDING', 'REFUNDED') then
+      return jsonb_build_object('outcome', 'ALREADY_CONFIRMED', 'purpose', 'SUBSCRIPTION', 'paymentId', v_pay.id);
+    end if;
+    -- Gói đã ngừng bán (Gold mở trước lúc cắt, hoặc thành công muộn): nhận tiền rồi hoàn, không cấp kỳ.
+    if not coalesce((select k.sellable from public.subscription_packages k where k.code = v_pay.package), true) then
+      if p_amount is distinct from v_pay.amount then
+        raise exception 'amount mismatch: expected %, got %', v_pay.amount, p_amount;
+      end if;
+      update public.payments
+         set status = 'PAID', paid_at = now(), gateway_txn_id = p_gateway_txn, failure_reason = null, updated_at = now()
+       where id = v_pay.id;
+      perform private.request_refund(v_pay.id, 'LATE_PAYMENT', null);
+      return jsonb_build_object('outcome', 'CONFIRMED', 'purpose', 'SUBSCRIPTION', 'paymentId', v_pay.id,
+        'patientId', v_pay.patient_id, 'refundReason', 'LATE_PAYMENT');
+    end if;
+    v_sub := public.activate_subscription(p_reference, p_amount, p_gateway_txn);
+    return jsonb_build_object('outcome', 'CONFIRMED', 'purpose', 'SUBSCRIPTION', 'paymentId', v_pay.id,
+      'subscriptionId', v_sub, 'patientId', v_pay.patient_id);
+  end if;
+
+  if v_pay.status in ('PAID', 'SETTLED', 'REFUND_PENDING', 'REFUNDED') then
+    return jsonb_build_object('outcome', 'ALREADY_CONFIRMED', 'purpose', 'CONSULTATION', 'paymentId', v_pay.id);
+  end if;
+  if p_amount is distinct from v_pay.amount then
+    raise exception 'amount mismatch: expected %, got %', v_pay.amount, p_amount;
+  end if;
+  v_was := v_pay.status;
+  update public.payments
+     set status = 'PAID', paid_at = now(), gateway_txn_id = p_gateway_txn, failure_reason = null, updated_at = now()
+   where id = v_pay.id;
+
+  v_out := jsonb_build_object('outcome', 'CONFIRMED', 'purpose', 'CONSULTATION', 'paymentId', v_pay.id,
+    'patientId', v_pay.patient_id, 'pharmacistId', v_pay.pharmacist_id);
+
+  if v_was in ('FAILED', 'CANCELLED') then
+    v_reason := 'LATE_PAYMENT';
+
+  elsif v_pay.request->>'startsAt' is null then
+    -- Tức thì: cùng đường với POST /consultations cũ, nên kiểm tra ca trực/tạm ngưng là của 063.
+    v_res := dfoi_consultation.request_api('create', v_pay.patient_id, jsonb_build_object(
+      'pharmacistId', v_pay.pharmacist_id, 'topic', v_pay.request->>'topic', 'requestNote', v_pay.request->>'requestNote'));
+    if (v_res->>'code')::integer = 0 then
+      update public.payments set session_id = (v_res->'data'->'session'->>'id')::uuid, updated_at = now()
+       where id = v_pay.id;
+      v_out := v_out || jsonb_build_object('sessionId', v_res->'data'->'session'->>'id', 'notifySession', true);
+    elsif (v_res->>'code')::integer = 4004 then
+      v_reason := 'PHARMACIST_UNAVAILABLE';
+    else
+      v_reason := 'REQUEST_FAILED';
+    end if;
+
+  else
+    -- Lịch hẹn: giữ khung hết hạn vẫn được nếu khung còn trống (D6), nên chỉ nhả giữ rồi thử tạo lịch.
+    select * into v_hold from public.consultation_slot_holds where payment_id = v_pay.id for update;
+    if not found then
+      v_reason := 'REQUEST_FAILED';
+    else
+      update public.consultation_slot_holds set released_at = now() where id = v_hold.id and released_at is null;
+      perform 1 from public.users where id = v_pay.patient_id for update;
+      if not exists (select 1 from public.consultation_fees(array[v_pay.pharmacist_id])) then
+        v_reason := 'PHARMACIST_UNAVAILABLE';
+      elsif v_hold.starts_at - interval '1 hour' <= v_now then
+        v_reason := 'SLOT_TAKEN';
+      else
+        update public.consultation_bookings set status = 'EXPIRED'
+         where pharmacist_id = v_pay.pharmacist_id and status = 'REQUESTED' and expires_at <= v_now;
+        select count(*) into v_count from public.consultation_bookings b
+         where b.patient_id = v_pay.patient_id and b.ends_at > v_now
+           and dfoi_consultation.booking_status(b, v_now) in ('REQUESTED', 'CONFIRMED');
+        if v_count >= 3 then
+          v_reason := 'REQUEST_FAILED';
+        else
+          begin
+            insert into public.consultation_bookings (patient_id, pharmacist_id, starts_at, ends_at, topic, request_note,
+                                                      expires_at, created_at)
+            values (v_pay.patient_id, v_pay.pharmacist_id, v_hold.starts_at, v_hold.ends_at, v_pay.request->>'topic',
+                    v_pay.request->>'requestNote', least(v_now + interval '24 hours', v_hold.starts_at - interval '1 hour'), v_now)
+            returning * into v_b;
+          exception when exclusion_violation then
+            v_reason := 'SLOT_TAKEN';
+          end;
+          if v_reason is null then
+            update public.payments set booking_id = v_b.id, updated_at = now() where id = v_pay.id;
+            v_out := v_out || jsonb_build_object('bookingId', v_b.id, 'notify', jsonb_build_object(
+              'token', (select u.fcm_token from public.users u where u.id = v_pay.pharmacist_id),
+              'type', 'BOOKING_REQUESTED',
+              'patientName', (select u.full_name from public.users u where u.id = v_pay.patient_id),
+              'startsAt', v_b.starts_at));
+          end if;
+        end if;
+      end if;
+    end if;
+  end if;
+
+  if v_reason is not null then
+    perform private.request_refund(v_pay.id, v_reason, null);
+    v_out := v_out || jsonb_build_object('refundReason', v_reason);
+  end if;
+  return v_out;
+end;
+$fn$;
+
+revoke execute on function public.create_consultation_payment(uuid, uuid, text, text, timestamptz, text, integer) from public, anon, authenticated;
+grant  execute on function public.create_consultation_payment(uuid, uuid, text, text, timestamptz, text, integer) to service_role;
+revoke execute on function public.confirm_payment(text, numeric, text) from public, anon, authenticated;
+grant  execute on function public.confirm_payment(text, numeric, text) to service_role;
+
+commit;
