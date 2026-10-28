@@ -1134,12 +1134,13 @@ declare
   v_id uuid;
 begin
   perform private.require_admin(p_admin);
+  -- Chỉ hàng đã báo Admin: hàng job đang giữ (lease 10 phút) mà mở lại thì lần chạy sau gọi cổng lần hai.
   update public.payments
      set refund_escalated_at = null, refund_next_attempt_at = now(), updated_at = now()
-   where id = p_payment and status = 'REFUND_PENDING'
+   where id = p_payment and status = 'REFUND_PENDING' and refund_escalated_at is not null
   returning id into v_id;
   if v_id is null then
-    raise exception 'conflict: not refunding';
+    raise exception 'conflict: not an escalated refund';
   end if;
   return jsonb_build_object('id', v_id, 'status', 'REFUND_PENDING');
 end;

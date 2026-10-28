@@ -1189,8 +1189,11 @@ await check('3. fail_refund 3 lần → escalated, hết claim; admin_retry_refu
   assert.equal(got.find(c => c.paymentId === x.pay).attempt, 4);
   assert.deepEqual((await svc(`select fail_refund($1, 'e') r`, [x.pay])).r, { attempts: 4, escalated: true });
   const y = await paidInstant();
-  await fails(svc(`select admin_retry_refund($1, $2)`, [ADMIN, y.pay]), '^conflict: not refunding');
-  await fails(svc(`select admin_retry_refund($1, $2)`, [ADMIN, randomUUID()]), '^conflict: not refunding');
+  await fails(svc(`select admin_retry_refund($1, $2)`, [ADMIN, y.pay]), '^conflict: not an escalated refund');
+  await fails(svc(`select admin_retry_refund($1, $2)`, [ADMIN, randomUUID()]), '^conflict: not an escalated refund');
+  // Đang hoàn, chưa báo Admin (job có thể đang giữ hàng): không mở lại.
+  const z = await pendingRefund();
+  await fails(svc(`select admin_retry_refund($1, $2)`, [ADMIN, z.pay]), '^conflict: not an escalated refund');
 });
 await check('4. admin_resolve_report_with_refund: RESOLVED + REFUND_PENDING COMPLAINT + một REVERSAL; gọi lại không hoàn hai lần', async () => {
   const x = await settledPay(); const rep = await mkReport(x.pat, x.session);
