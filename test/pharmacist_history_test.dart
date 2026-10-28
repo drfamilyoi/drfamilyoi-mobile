@@ -1,0 +1,51 @@
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/earnings_repo.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/earnings.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/history.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+import 'consultation_history_test.dart' show FakeHistoryApi, historyJson;
+
+Future<void> _pump(WidgetTester tester, Widget w) async {
+  GoogleFonts.config.allowRuntimeFetching = false;
+  await tester.pumpWidget(MaterialApp(home: w, onGenerateRoute: (s) => MaterialPageRoute(builder: (_) => const Scaffold())));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  const totals = {'earnedVnd': 120000, 'commissionRate': 0.3, 'commissionVnd': 36000, 'netVnd': 84000};
+
+  testWidgets('P28: số tháng từ totals, phiên bị đảo hiện âm', (tester) async {
+    await _pump(tester, P28ConsultationHistory(
+        now: () => DateTime.utc(2026, 10, 20),
+        api: FakeHistoryApi([historyJson('p1', 'SETTLED'), historyJson('p4', 'REVERSED')], totalsJson: totals)));
+    expect(find.text('120.000 đ'), findsOneWidget);
+    expect(find.text('36.000 đ'), findsOneWidget);
+    expect(find.text('84.000 đ'), findsOneWidget);
+    expect(find.text('ĐÃ ĐẢO THEO KHIẾU NẠI'), findsOneWidget); // Pill viết hoa
+    expect(find.text('−60.000 đ'), findsOneWidget);
+  });
+
+  testWidgets('P52: phí 60.000 → phí nền tảng 18.000, thực nhận 42.000 (từ hoá đơn)', (tester) async {
+    final j = {
+      ...historyJson('p1', 'SETTLED'),
+      'role': 'PHARMACIST',
+      'breakdown': {'baseFeeVnd': 30000, 'multiplier': 2.0, 'feeVnd': 60000, 'finalPaidVnd': 60000,
+        'paid': {'at': '2026-10-14T03:00:00Z', 'gateway': 'VNPAY'},
+        'commissionRate': 0.3, 'commissionVnd': 18000, 'netVnd': 42000},
+      'invoice': null, 'canRate': false,
+    };
+    await _pump(tester, P52ConsultationEarning(paymentId: 'p1', api: FakeHistoryApi(const [], detail: j)));
+    expect(find.text('60.000 đ'), findsOneWidget);
+    expect(find.text('−18.000 đ'), findsOneWidget);
+    expect(find.text('42.000 đ'), findsOneWidget);
+  });
+
+  testWidgets('P29 có đường vào P28', (tester) async {
+    await _pump(tester, P29Earnings(
+        now: () => DateTime.utc(2026, 10, 3, 3),
+        load: () async => (earnings: <Earning>[], payouts: <Payout>[], rate: 0.3, bankLast4: '6789')));
+    expect(find.text('Lịch sử từng phiên'), findsOneWidget);
+  });
+}

@@ -105,6 +105,7 @@ class _P29EarningsState extends State<P29Earnings> with PharmacistTabRefresh<P29
       ]),
       Column(children: [
         const SectionHead('Đi tới'),
+        NavRow('Lịch sử từng phiên', onTap: () => go(context, 'p28')),
         NavRow('Lịch sử chuyển khoản', onTap: () => go(context, 'p30')),
         NavRow('Thông tin nhận thanh toán', onTap: () => go(context, 'p32')),
       ]),

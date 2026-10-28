@@ -1139,17 +1139,20 @@ Widget statCell(String label, String value,
         children: [
           microLabel(label, size: 9, track: 0.13),
           const SizedBox(height: 2),
-          RichText(
-            text: TextSpan(
-              text: value,
-              style: serif(valueSize,
-                  weight: FontWeight.w600, height: 1.2, color: valueColor, tabular: true),
-              children: [
-                if (unit != null)
-                  TextSpan(text: unit, style: serif(valueSize * 0.5, color: T.n700)),
-              ],
-            ),
-          ),
+          unit == null
+              ? Text(value,
+                  style: serif(valueSize,
+                      weight: FontWeight.w600, height: 1.2, color: valueColor, tabular: true))
+              : RichText(
+                  text: TextSpan(
+                    text: value,
+                    style: serif(valueSize,
+                        weight: FontWeight.w600, height: 1.2, color: valueColor, tabular: true),
+                    children: [
+                      TextSpan(text: unit, style: serif(valueSize * 0.5, color: T.n700)),
+                    ],
+                  ),
+                ),
           if (sub != null)
             Padding(
               padding: const EdgeInsets.only(top: 2),
