@@ -258,8 +258,9 @@ class _SelectionState extends State<ConsultationRecoverySelection>
           Navigator.of(context).pop(detail);
         } else {
           setState(() {
-            _error =
-                'Chưa xác nhận được yêu cầu mới. Vui lòng tải lại danh sách.';
+            // Tiền đã trả (result != null): nói rõ để người dùng không trả lần hai.
+            _error = 'Đã thanh toán và gửi yêu cầu mới nhưng chưa tải được. '
+                'Vui lòng tải lại danh sách, đừng thanh toán lại.';
           });
         }
       }
