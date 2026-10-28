@@ -66,7 +66,6 @@ final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
   // H — Earnings & payout (UC 78, 90)
   'p29': (_) => const P29Earnings(),
   'p30': (_) => const P30PayoutHistory(),
-  'p31': (_) => const P31CallRecord(),
   // I — Payout info, records & settings (UC 19, 74, 47, 49)
   'p32': (_) => const P32PayoutInfo(),
   'p33': (_) => const P33PayoutPeriod(),
