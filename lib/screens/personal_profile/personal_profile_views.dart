@@ -132,6 +132,11 @@ class _PersonalProfileViewState extends State<PersonalProfileView>
           onTap: () => go(context, 's51'),
         ),
         HairlineRow(
+          title: 'Lịch sử thanh toán tư vấn',
+          chevron: true,
+          onTap: () => go(context, 's54'),
+        ),
+        HairlineRow(
           title: 'Gói dịch vụ',
           chevron: true,
           onTap: () => go(context, 's39'),

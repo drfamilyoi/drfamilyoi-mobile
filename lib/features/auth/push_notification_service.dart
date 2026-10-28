@@ -72,6 +72,17 @@ const payoutPushes = {'PAYOUT_PAID', 'PAYOUT_FAILED'};
   return (pharmacist: true, route: 'p33', bookingId: parts.length > 1 && parts[1].isNotEmpty ? parts[1] : null);
 }
 
+/// DFOI-308/310 (BE `PaymentNotices`): hoàn tiền / hoá đơn của một thanh toán tư vấn, kèm `paymentId` và `role` của
+/// người NHẬN. Bệnh nhân mở S58, dược sĩ mở P52.
+const paymentPushes = {'PAYMENT_REFUNDED', 'INVOICE_ISSUED'};
+
+({bool pharmacist, String route, String? bookingId})? paymentPushDestination(String? payload) {
+  final parts = (payload ?? '').split(':');
+  if (!paymentPushes.contains(parts.first) || parts.length < 2 || parts[1].isEmpty) return null;
+  final pharmacist = parts.length > 2 && parts[2] == 'PHARMACIST';
+  return (pharmacist: pharmacist, route: pharmacist ? 'p52' : 's58', bookingId: parts[1]);
+}
+
 /// Kênh của BE `SubscriptionService.CHANNEL`: thông báo thường, không reo như chuông thuốc.
 const _paymentsChannel = AndroidNotificationChannel(
   'payments',
@@ -224,6 +235,7 @@ String serverPushPayload(Map<String, dynamic> data) {
   if (isBookingPush(type)) return '$type:${data['bookingId'] ?? ''}';
   if (type == incomingCallPush) return IncomingCall.fromData(data)?.toPayload(type) ?? type;
   if (payoutPushes.contains(type)) return '$type:${data['payoutId'] ?? ''}';
+  if (paymentPushes.contains(type)) return '$type:${data['paymentId'] ?? ''}:${data['role'] ?? ''}';
   return type;
 }
 
@@ -234,6 +246,7 @@ bool isServerPushPayload(String? payload) {
         missedDosePush,
         ...subscriptionPushes,
         ...payoutPushes,
+        ...paymentPushes,
         consultEndedPush,
         reportPush,
         legacyConsultMessagePush,
@@ -253,6 +266,11 @@ bool openServerPush(String? payload) {
   final payout = payoutPushDestination(payload);
   if (payout != null) {
     _openBookingWhenReady(payload!, payout);
+    return true;
+  }
+  final receipt = paymentPushDestination(payload);
+  if (receipt != null) {
+    _openBookingWhenReady(payload!, receipt);
     return true;
   }
   final parts = (payload ?? '').split(':');
@@ -301,7 +319,7 @@ void _openBookingWhenReady(String payload,
     return;
   }
   if (!booking.pharmacist && canOpenUserScreen() && rootNavigatorKey.currentState != null) {
-    rootNavigatorKey.currentState!.pushNamed(booking.route);
+    rootNavigatorKey.currentState!.pushNamed(booking.route, arguments: booking.bookingId);
     return;
   }
   if (attempt < 120) {
@@ -396,7 +414,7 @@ Future<void> initNotificationChannel() async {
       final type = message.data['type'];
       final invite = type == familyInvitePush;
       final missed = type == missedDosePush;
-      final paid = subscriptionPushes.contains(type) || payoutPushes.contains(type);
+      final paid = subscriptionPushes.contains(type) || payoutPushes.contains(type) || paymentPushes.contains(type);
       final consult = type == consultEndedPush || type == reportPush;
       final booking = isBookingPush(type);
       final title = message.notification?.title ?? message.data['title'] ?? 'Nhắc uống thuốc';
