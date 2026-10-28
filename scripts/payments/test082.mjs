@@ -1246,9 +1246,9 @@ await check('5. claim_payment_events: INVOICE_ISSUED đúng role + token; ack th
   await svc(`select ack_payment_event($1, false)`, [ph.id]);
   assert.ok((await pg1(`select sent_at from payment_events where id = $1`, [pat.id])).sent_at);
   const ph2 = await pg1(`select sent_at, lease_until, attempts from payment_events where id = $1`, [ph.id]);
-  assert.equal(ph2.sent_at, null); assert.equal(ph2.lease_until, null); assert.equal(ph2.attempts, 1);
-  const again = (await svc(`select claim_payment_events(50) r`)).r.events;
-  assert.deepEqual(again.map(e => e.id), [ph.id]);
+  assert.equal(ph2.sent_at, null); assert.ok(ph2.lease_until > new Date()); assert.equal(ph2.attempts, 1);
+  // Gửi lỗi vẫn giữ lease: claim ngay sau đó không trả lại (không vòng lặp đốt lượt).
+  assert.equal((await svc(`select claim_payment_events(50) r`)).r.events.length, 0);
   await pg(`update payment_events set lease_until = now() - interval '1 minute' where id = $1`, [ph.id]);
   assert.deepEqual((await svc(`select claim_payment_events(50) r`)).r.events.map(e => e.id), [ph.id]);
   await pg(`update payment_events set attempts = 5, lease_until = null where id = $1`, [ph.id]);

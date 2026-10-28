@@ -1226,7 +1226,9 @@ security definer
 set search_path = ''
 as $fn$
   update public.payment_events
-     set lease_until = null, sent_at = case when p_sent then now() else sent_at end
+     -- Gửi lỗi thì giữ lease 2 phút của lần claim: không vòng lại ngay và đốt hết 5 lần trong vài giây.
+     set lease_until = case when p_sent then null else lease_until end,
+         sent_at = case when p_sent then now() else sent_at end
    where id = p_id;
 $fn$;
 
