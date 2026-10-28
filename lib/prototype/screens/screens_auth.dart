@@ -105,7 +105,7 @@ class _S48State extends State<S48> {
             Padding(
               padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 12),
               child: Row(children: [
-                Expanded(child: microLabel('GIỚI THIỆU · UC-01', color: T.green)),
+                Expanded(child: microLabel('GIỚI THIỆU', color: T.green)),
                 GestureDetector(
                   onTap: _finish,
                   child: Text('Bỏ qua', style: serif(13, color: T.n700, decoration: TextDecoration.underline)),

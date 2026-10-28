@@ -372,7 +372,7 @@ class _S02State extends State<S02> with AuthForm {
   Widget build(BuildContext context) {
     return DoubleBackToExit(child: Screen(
       masthead: const Masthead(
-          kicker: 'AUTHENTICATION · UC-05', title: 'Đăng nhập'),
+          kicker: 'AUTHENTICATION', title: 'Đăng nhập'),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
