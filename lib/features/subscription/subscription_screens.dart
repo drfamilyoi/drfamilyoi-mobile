@@ -80,8 +80,8 @@ class _S39State extends State<S39> {
     return (await _api.packages(), await _api.subscriptions(), payments);
   }
 
-  Future<void> _buy(String code) async {
-    await Navigator.of(context).pushNamed('s38', arguments: code);
+  Future<void> _buy() async {
+    await Navigator.of(context).pushNamed('s38');
     if (mounted) {
       setState(() {
         _data = _load();
@@ -207,7 +207,7 @@ class _S39State extends State<S39> {
           if (p.priceVnd > 0) ...[
             const SizedBox(height: 10),
             SecondaryButton(on ? 'Gia hạn ${p.name} · ${vnd(p.priceVnd)}' : 'Mua ${p.name} · ${vnd(p.priceVnd)}',
-                onTap: () => _buy(p.code)),
+                onTap: _buy),
           ],
         ]),
       );
@@ -240,7 +240,10 @@ class _S39State extends State<S39> {
       const SectionLabel('SO SÁNH GÓI'),
       const InkRule(bottom: 12),
       for (final p in packages.where((p) => p.sellable)) plan(p),
-      Text('Gói không tự động gia hạn. Khi hết hạn bạn cần mua lại.',
+      Text(
+          current != null && !current.sellable
+              ? '${current.name} không còn bán; dùng tới hết hạn.'
+              : 'Gói không tự động gia hạn. Khi hết hạn bạn cần mua lại.',
           style: serif(11.5, color: T.n600, height: 1.45)),
       if (subs.isNotEmpty) ...[
         const SectionLabel('CÁC KỲ GÓI · UC-53'),
@@ -307,7 +310,7 @@ class _S39State extends State<S39> {
 }
 
 // ---------------------------------------------------------------------------
-// 38 · Mua / gia hạn gói. Route arg: mã gói ('FAMILY').
+// 38 · Mua / gia hạn gói. Từ 082 chỉ còn gói Gia đình; route arg (nếu có) bị bỏ qua.
 
 class S38 extends StatefulWidget {
   /// Chỉ test truyền vào.
@@ -328,7 +331,7 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
 
   Future<(List<SubscriptionPackage>, List<Subscription>)> _load() async =>
       (await _api.packages(), await _api.subscriptions());
-  String? _package;
+  String _package = 'FAMILY'; // 082: chỉ còn một gói bán
   String _gateway = 'VNPAY';
   _Stage _stage = _Stage.choose;
   String? _error;
@@ -342,12 +345,6 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _package ??= 'FAMILY'; // 082: chỉ còn một gói bán; route arg cũ ('GOLD') cũng thành Gia đình
   }
 
   void _stopPolling() {
@@ -368,13 +365,14 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed && _stage == _Stage.waiting) _check();
   }
 
-  Future<void> _pay() async {
+  Future<void> _pay(String code) async {
     setState(() {
+      _package = code;
       _stage = _Stage.opening;
       _error = null;
     });
     try {
-      final c = await _api.checkout(_package!, _gateway);
+      final c = await _api.checkout(code, _gateway);
       if (!mounted) return;
       setState(() {
         _checkout = c;
@@ -463,6 +461,7 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
 
   Widget _choose(List<SubscriptionPackage> packages, List<Subscription> subs) {
     final buyable = packages.where((p) => p.priceVnd > 0 && p.sellable).toList();
+    if (buyable.isEmpty) return Text('Chưa có gói nào đang bán.', style: serif(14, color: T.n700));
     final pkg = buyable.where((p) => p.code == _package).firstOrNull ?? buyable.last;
     final now = (widget.now ?? DateTime.now)();
     final (from, to) = nextPeriod(pkg.code, subs, now);
@@ -496,7 +495,7 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
         Text(_error!, style: serif(13, color: T.red, height: 1.4)),
       ],
       const SizedBox(height: 18),
-      PrimaryButton(busy ? 'Đang mở cổng thanh toán…' : 'Thanh toán ${vnd(pkg.priceVnd)}', onTap: busy ? null : _pay),
+      PrimaryButton(busy ? 'Đang mở cổng thanh toán…' : 'Thanh toán ${vnd(pkg.priceVnd)}', onTap: busy ? null : () => _pay(pkg.code)),
       const SizedBox(height: 12),
       Text('Số tiền do máy chủ tính theo bảng giá. Gói chỉ kích hoạt khi cổng thanh toán xác nhận.',
           style: serif(11.5, color: T.n600, height: 1.45)),

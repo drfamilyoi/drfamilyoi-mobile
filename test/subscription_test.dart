@@ -14,7 +14,7 @@ http.Response _json(Object body, [int status = 200]) =>
 const _packages = [
   SubscriptionPackage(code: 'FREE', name: 'Miễn phí', priceVnd: 0, groupCapacity: 5, maxGroups: 1, includesConsultation: false, sort: 1),
   SubscriptionPackage(code: 'FAMILY', name: 'Gia đình', priceVnd: 199999, groupCapacity: 7, maxGroups: 3, includesConsultation: false, sort: 2),
-  SubscriptionPackage(code: 'GOLD', name: 'Gold Health', priceVnd: 399999, groupCapacity: 7, maxGroups: 3, includesConsultation: true, sort: 3),
+  SubscriptionPackage(code: 'GOLD', name: 'Gold Health', priceVnd: 399999, groupCapacity: 7, maxGroups: 3, includesConsultation: false, sort: 3, sellable: false),
 ];
 
 final _now = DateTime(2026, 10, 10, 9);
@@ -251,7 +251,7 @@ void main() {
   });
 
   group('S39', () {
-    testWidgets('hiện gói đang dùng, so sánh ba gói và lịch sử', (tester) async {
+    testWidgets('người dùng Gold cũ: giữ Gold tới hết hạn, chỉ mời mua Gia đình, lịch sử vẫn tên Gold', (tester) async {
       final api = _FakeApi(
         subs: [Subscription('GOLD', DateTime(2026, 10, 1), DateTime(2026, 11, 1))],
         history: [SubscriptionPayment('p41', 'GOLD', 'MOMO', 399999, 'PAID', 'DFOI41', DateTime(2026, 10, 1))],
@@ -261,10 +261,17 @@ void main() {
       expect(find.text('còn 22 ngày'), findsOneWidget);
       expect(find.text('0₫'), findsOneWidget);
       expect(find.text('199.999₫/tháng'), findsOneWidget);
-      expect(find.text('Tư vấn dược sĩ cho chủ nhóm và thành viên'), findsNothing); // prefixed with "· "
-      expect(find.textContaining('Tư vấn dược sĩ cho chủ nhóm'), findsOneWidget);
-      expect(find.text('Gia hạn Gold Health · 399.999₫'), findsOneWidget);
+      expect(find.textContaining('Gia hạn Gold'), findsNothing);
+      expect(find.text('Mua Gia đình · 199.999₫'), findsOneWidget);
+      expect(find.text('Huỷ gói Gold Health'), findsOneWidget);
+      expect(find.textContaining('không còn bán; dùng tới hết hạn'), findsOneWidget);
       expect(find.textContaining('#DFOI41'), findsOneWidget);
+    });
+
+    testWidgets('không có gói nào đang bán thì S38 báo rõ, không lỗi', (tester) async {
+      final none = [_packages[0], const SubscriptionPackage(code: 'FAMILY', name: 'Gia đình', priceVnd: 199999, groupCapacity: 7, includesConsultation: false, sort: 2, sellable: false)];
+      await pumpS38(tester, _FakeApi(packages: none));
+      expect(find.text('Chưa có gói nào đang bán.'), findsOneWidget);
     });
 
     testWidgets('trả xong rồi đóng màn chờ: mở S39 thì hỏi lại thanh toán còn chờ', (tester) async {
@@ -352,13 +359,6 @@ void main() {
   });
 
   group('DFOI-308: Gold không còn bán', () {
-    final noGold = [
-      _packages[0],
-      _packages[1],
-      const SubscriptionPackage(code: 'GOLD', name: 'Gold Health', priceVnd: 399999, groupCapacity: 7, maxGroups: 3,
-          includesConsultation: false, sort: 3, sellable: false),
-    ];
-
     test('sellable đọc từ cột, thiếu cột thì coi như còn bán', () {
       final row = {'code': 'GOLD', 'name': 'Gold Health', 'price_vnd': 399999, 'group_capacity': 7, 'max_groups': 3,
           'includes_consultation': false, 'sort': 3};
@@ -367,13 +367,13 @@ void main() {
     });
 
     testWidgets('S39 không còn thẻ Gold và không nhắc tới Gold', (tester) async {
-      await pumpS39(tester, _FakeApi(packages: noGold));
+      await pumpS39(tester, _FakeApi(packages: _packages));
       expect(find.textContaining('Gold'), findsNothing);
       expect(find.text('Gia đình'), findsWidgets);
     });
 
     testWidgets('S38 mở với "GOLD" thì thành mua gói Gia đình', (tester) async {
-      await pumpS38(tester, _FakeApi(packages: noGold), arg: 'GOLD');
+      await pumpS38(tester, _FakeApi(packages: _packages), arg: 'GOLD');
       expect(find.text('Gói Gia đình'), findsOneWidget);
       expect(find.textContaining('Gold'), findsNothing);
       expect(find.text('Thanh toán 199.999₫'), findsOneWidget);
