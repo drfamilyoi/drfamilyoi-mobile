@@ -17,6 +17,7 @@ await db.exec(`
   create function public.compute_monthly_payouts(p_period date default null) returns integer language sql as $$ select 0 $$;
   create function public.record_payout_paid(p_payout uuid, p_admin uuid) returns void language plpgsql as $$ begin end $$;
   create table public.wallets (id uuid primary key default gen_random_uuid(), user_id uuid, balance numeric default 0);
+  -- withdraw_requests: dạng rút gọn (live có thêm cột), chỉ để kiểm 083 xoá hết dòng.
   create table public.withdraw_requests (id uuid primary key default gen_random_uuid(),
     wallet_id uuid references public.wallets(id), amount numeric);
 `);
@@ -36,8 +37,9 @@ console.log('083 chạy hai lần: ok');
 // ---------------------------------------------------------------- công cụ
 const ADMIN = await seedUser('Admin', 'ADMIN');
 const P = await seedUser('Bệnh nhân');
-const verify = (uid) => pg(`insert into payout_accounts (user_id, bank_name, bank_bin, account_number, account_holder_name,
-  status, verified_at) values ($1, 'Vietcombank', '970436', '0123456789', 'NGUYEN D', 'VERIFIED', '2026-09-01T00:00:00Z')`, [uid]);
+const verify = (uid, acct = '0123456789', at = '2026-09-01T00:00:00Z') => pg(`insert into payout_accounts (user_id, bank_name, bank_bin,
+  account_number, account_holder_name, status, verified_at) values ($1, 'Vietcombank', '970436', $2, 'NGUYEN D', 'VERIFIED', $3)`, [uid, acct, at]);
+const suspend = (u, s) => pg(`update pharmacist_profiles set suspended = $2 where user_id = $1`, [u, s]);
 // Một phiên đã chốt [amount]₫ ghi vào tháng [month] ('2026-09-01'): phiên + thanh toán SETTLED + dòng thu nhập.
 async function earning(pharmacist, amount, month) {
   const s = await pg1(`insert into consultation_sessions (patient_id, pharmacist_id, topic, status)
@@ -57,7 +59,7 @@ async function reversal(pharmacist, amount, month) {
     values ($1, 'REVERSAL', $2, $3, $4)`, [pharmacist, -amount, month, pay.id]);
 }
 const claim = async (now) => (await svc(`select claim_due_payouts($1::timestamptz) j`, [now])).j.payouts;
-const vn = (date, time = '09:00') => `${date}T${time}:00+07:00`;
+const vn = (date, time = '09:00') => `${date}T${time.length === 5 ? time + ':00' : time}+07:00`;
 
 // ================================================================ §1 xoá mô hình cũ
 section('§1 xoá mô hình 062 và ví');
@@ -134,16 +136,14 @@ await earning(G, 30000, '2026-09-01');
 await check('lỗi 3 lần qua 3 ngày thì báo Admin, không tự thử nữa', async () => {
   let [p] = (await claim(vn('2026-10-06'))).filter(x => x.pharmacistId === G);
   for (let attempt = 1; attempt <= 3; attempt++) {
-    const f = (await svc(`select fail_payout($1, 'sandbox transfer configured to fail') j`, [p.payoutId])).j;
+    const f = (await svc(`select fail_payout($1, 'sandbox transfer configured to fail', $2::timestamptz) j`,
+      [p.payoutId, vn(`2026-10-0${5 + attempt}`, '09:00:40')])).j;
     assert.equal(f.attempts, attempt);
     assert.equal(f.escalated, attempt === 3);
-    const row = await pg1(`select next_attempt_at > now() + interval '23 hours' later, next_attempt_at is null none
-      from pharmacist_payouts where id = $1`, [p.payoutId]);
-    assert.equal(attempt < 3 ? row.later : row.none, true);
-    // fail_payout đặt hạn theo đồng hồ thật; test chạy trên lịch cố định nên dời hạn về đầu ngày hôm sau của lịch test.
+    const row = await pg1(`select next_attempt_at = $2::timestamptz same, next_attempt_at is null none
+      from pharmacist_payouts where id = $1`, [p.payoutId, vn(`2026-10-0${6 + attempt}`, '00:00:00')]);
+    assert.equal(attempt < 3 ? row.same : row.none, true);
     const day = `2026-10-0${6 + attempt}`;
-    if (attempt < 3) await pg(`update pharmacist_payouts set next_attempt_at = $2::timestamptz where id = $1`,
-      [p.payoutId, `${day}T00:00:00+07:00`]);
     const next = (await claim(vn(day))).filter(x => x.pharmacistId === G);
     if (attempt < 3) { assert.equal(next.length, 1); assert.equal(next[0].attempt, attempt + 1); p = next[0]; }
     else assert.equal(next.length, 0);
@@ -198,14 +198,75 @@ await check('điều chỉnh: 0 thì invalid; 5.000 thì một dòng ADJUSTMENT 
 
 await check('tổng tài chính cho Admin', async () => {
   const s = (await svc(`select admin_finance_summary($1, '2026-09-01') j`, [ADMIN])).j;
-  assert.equal(s.commissionVnd >= 31500, true);
-  assert.equal(typeof s.refundsVnd, 'number');
+  // D 31.500 + G 9.000 + H 9.000 (kỳ đã tạo) + E, F chưa trả 60.000 × 0,3 = 18.000
+  assert.deepEqual(s, { month: '2026-09-01', commissionVnd: 67500, payoutsNetVnd: 73500, refundsVnd: 0 });
   await fails(svc(`select admin_finance_summary($1, '2026-09-01')`, [P]), 'not an admin');
+});
+
+await check('admin retry: dược sĩ đang tạm ngưng thì conflict', async () => {
+  const S = await seedPharmacist({ name: 'DS S', years: 0 });
+  await verify(S); await earning(S, 30000, '2026-09-01');
+  const [p] = (await claim(vn('2026-10-08'))).filter(x => x.pharmacistId === S);
+  await svc(`select fail_payout($1, 'x')`, [p.payoutId]);
+  await suspend(S, true);
+  await fails(svc(`select admin_retry_payout($1, $2)`, [ADMIN, p.payoutId]), 'pharmacist suspended');
+});
+
+section('§4b làm tròn, mang khoản âm sang tháng sau, ranh giới giờ VN');
+await check('làm tròn: 10.005 × 0,3 = 3.001,5 → 3.002, net 7.003', async () => {
+  const R = await seedPharmacist({ name: 'DS R', years: 0 });
+  await verify(R); await earning(R, 10005, '2026-09-01');
+  const [p] = (await claim(vn('2026-10-09'))).filter(x => x.pharmacistId === R);
+  assert.deepEqual(await pg1(`select commission_vnd::int c, net_vnd::int n from pharmacist_payouts where id = $1`, [p.payoutId]), { c: 3002, n: 7003 });
+});
+await check('khoản âm (K) được trừ vào kỳ sau: +50.000 tháng 11 → gross 20.000, net 14.000, REVERSAL gắn vào kỳ', async () => {
+  const K = (await pg1(`select pharmacist_id k from pharmacist_earnings where kind = 'REVERSAL' and amount_vnd = -30000 and payout_id is null`)).k;
+  await earning(K, 50000, '2026-11-01');
+  const [p] = (await claim(vn('2026-12-05'))).filter(x => x.pharmacistId === K);
+  assert.deepEqual(await pg1(`select period::text, gross_vnd::int g, net_vnd::int n from pharmacist_payouts where id = $1`, [p.payoutId]),
+    { period: '2026-11-01', g: 20000, n: 14000 });
+  assert.equal((await pg1(`select payout_id from pharmacist_earnings where pharmacist_id = $1 and kind = 'REVERSAL'`, [K])).payout_id, p.payoutId);
+});
+await check('ngày 05 giờ VN bắt đầu lúc 17:00Z ngày 04', async () => {
+  const V = await seedPharmacist({ name: 'DS V', years: 0 });
+  await verify(V); await earning(V, 30000, '2026-12-01');
+  assert.equal((await claim('2027-01-04T16:59:59Z')).filter(x => x.pharmacistId === V).length, 0);
+  assert.equal((await claim('2027-01-04T17:00:00Z')).filter(x => x.pharmacistId === V).length, 1);
+});
+
+section('§4c thử lại qua cùng cổng với kỳ mới');
+await check('FAILED + tạm ngưng: giữ; bỏ tạm ngưng + TK mới: lượt 2 với TK mới', async () => {
+  const S = await seedPharmacist({ name: 'DS PS', years: 0 }); await verify(S); await earning(S, 30000, '2026-09-01');
+  const [p] = (await claim(vn('2026-10-10'))).filter(x => x.pharmacistId === S);
+  await svc(`select fail_payout($1, 'x', $2::timestamptz)`, [p.payoutId, vn('2026-10-10', '09:01:00')]);
+  await suspend(S, true);
+  assert.equal((await claim(vn('2026-10-11', '12:00:00'))).filter(x => x.pharmacistId === S).length, 0);
+  assert.deepEqual(await pg1(`select status, attempts from pharmacist_payouts where id = $1`, [p.payoutId]), { status: 'FAILED', attempts: 1 });
+  await suspend(S, false); await verify(S, '999', '2026-10-10T12:00:00Z');
+  const [q] = (await claim(vn('2026-10-12', '12:00:00'))).filter(x => x.pharmacistId === S);
+  assert.equal(q.bank.accountNumber, '999'); assert.equal(q.attempt, 2);
+});
+await check('FAILED + không còn TK đã xác minh: giữ', async () => {
+  const B = await seedPharmacist({ name: 'DS PB', years: 0 }); await verify(B); await earning(B, 30000, '2026-09-01');
+  const [p] = (await claim(vn('2026-10-10'))).filter(x => x.pharmacistId === B);
+  await svc(`select fail_payout($1, 'x', $2::timestamptz)`, [p.payoutId, vn('2026-10-10', '09:01:00')]);
+  await pg(`update payout_accounts set status = 'REJECTED' where user_id = $1`, [B]);
+  assert.equal((await claim(vn('2026-10-11', '12:00:00'))).filter(x => x.pharmacistId === B).length, 0);
+  assert.equal((await pg1(`select status from pharmacist_payouts where id = $1`, [p.payoutId])).status, 'FAILED');
+});
+await check('PROCESSING bỏ dở + tạm ngưng: giữ; sau đó trả lại với TK cũ (không làm mới)', async () => {
+  const T = await seedPharmacist({ name: 'DS PT', years: 0 }); await verify(T); await earning(T, 30000, '2026-09-01');
+  const [p] = (await claim(vn('2026-10-10'))).filter(x => x.pharmacistId === T);
+  await suspend(T, true); await verify(T, '777', '2026-10-10T05:00:00Z');
+  assert.equal((await claim(vn('2026-10-11'))).filter(x => x.pharmacistId === T).length, 0);
+  await suspend(T, false);
+  const [q] = (await claim(vn('2026-10-12'))).filter(x => x.pharmacistId === T);
+  assert.equal(q.payoutId, p.payoutId); assert.equal(q.bank.accountNumber, '0123456789');
 });
 
 section('§5 quyền');
 await check('client không gọi được hàm job/Admin; dược sĩ chỉ đọc kỳ của mình', async () => {
-  for (const q of [`claim_due_payouts()`, `complete_payout(gen_random_uuid(), 'x')`, `fail_payout(gen_random_uuid(), 'x')`,
+  for (const q of [`claim_due_payouts()`, `complete_payout(gen_random_uuid(), 'x')`, `fail_payout(gen_random_uuid(), 'x')`, `fail_payout(gen_random_uuid(), 'x', now())`,
     `admin_retry_payout(gen_random_uuid(), gen_random_uuid())`, `admin_add_adjustment(gen_random_uuid(), gen_random_uuid(), 1, 'x')`,
     `admin_finance_summary(gen_random_uuid(), '2026-09-01')`])
     await fails(asUser(D, `select ${q}`), 'permission denied');

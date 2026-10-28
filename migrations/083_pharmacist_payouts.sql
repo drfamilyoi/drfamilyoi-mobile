@@ -95,6 +95,8 @@ alter table public.pharmacist_earnings add constraint pharmacist_earnings_payout
   foreign key (payout_id) references public.pharmacist_payouts (id);
 create index if not exists pharmacist_earnings_unpaid
   on public.pharmacist_earnings (pharmacist_id) where payout_id is null;
+create index if not exists pharmacist_earnings_by_payout
+  on public.pharmacist_earnings (payout_id) where payout_id is not null;
 commit;
 
 -- ============================================================================ §3 hàm (chỉ service_role)
@@ -126,8 +128,19 @@ as $fn$
    order by a.verified_at desc nulls last
    limit 1;
 $fn$;
-revoke execute on function private.payout_claim(public.pharmacist_payouts), private.verified_bank(uuid)
-  from public, anon, authenticated;
+-- Giữ lại (không trả) khi dược sĩ đang tạm ngưng hoặc chưa có TK đã xác minh: dùng cho cả kỳ mới lẫn thử lại.
+create or replace function private.payout_held(p_pharmacist uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $fn$
+  select exists (select 1 from public.pharmacist_profiles pp where pp.user_id = p_pharmacist and pp.suspended)
+      or private.verified_bank(p_pharmacist) is null;
+$fn$;
+revoke execute on function private.payout_claim(public.pharmacist_payouts), private.verified_bank(uuid),
+  private.payout_held(uuid) from public, anon, authenticated;
 
 -- Job hằng ngày: (1) kỳ lỗi đến hạn thử lại, (2) kỳ PROCESSING bỏ dở quá 15 phút, (3) từ ngày 05, kỳ mới.
 create or replace function public.claim_due_payouts(p_now timestamptz default now())
@@ -147,17 +160,23 @@ declare
   v_p      public.pharmacist_payouts%rowtype;
   r        record;
 begin
+  -- Thử lại: cùng cổng với kỳ mới (tạm ngưng / không TK thì giữ), và trả vào TK đã xác minh hiện tại.
   for v_p in
-    update public.pharmacist_payouts set status = 'PROCESSING', updated_at = p_now
-     where status = 'FAILED' and attempts < 3 and next_attempt_at <= p_now
+    update public.pharmacist_payouts x
+       set status = 'PROCESSING', bank_snapshot = private.verified_bank(x.pharmacist_id), updated_at = p_now
+     where x.status = 'FAILED' and x.attempts < 3 and x.next_attempt_at <= p_now
+       and not private.payout_held(x.pharmacist_id)
     returning *
   loop
     v_out := v_out || private.payout_claim(v_p);
   end loop;
 
+  -- PROCESSING bỏ dở: chỉ chặn khi tạm ngưng. KHÔNG làm mới TK và KHÔNG chặn theo TK, vì lần chuyển trước
+  -- có thể đã chạy với id kỳ này; cổng nhận id kỳ làm khoá idempotent nên phải gửi lại đúng TK cũ.
   for v_p in
-    update public.pharmacist_payouts set updated_at = p_now
-     where status = 'PROCESSING' and updated_at < p_now - interval '15 minutes'
+    update public.pharmacist_payouts x set updated_at = p_now
+     where x.status = 'PROCESSING' and x.updated_at < p_now - interval '15 minutes'
+       and not exists (select 1 from public.pharmacist_profiles pp where pp.user_id = x.pharmacist_id and pp.suspended)
     returning *
   loop
     v_out := v_out || private.payout_claim(v_p);
@@ -167,7 +186,7 @@ begin
     select commission_rate into v_rate from public.platform_settings;
     v_rate := coalesce(v_rate, 0.3);
     for r in
-      select e.pharmacist_id, sum(e.amount_vnd)::bigint as gross
+      select e.pharmacist_id, sum(e.amount_vnd)::bigint as gross, array_agg(e.id) as ids
         from public.pharmacist_earnings e
         join public.pharmacist_profiles pp on pp.user_id = e.pharmacist_id and not pp.suspended
        where e.payout_id is null and e.earned_month < v_month
@@ -187,7 +206,7 @@ begin
       returning * into v_p;
       continue when not found;                             -- lần chạy song song đã tạo kỳ này
       update public.pharmacist_earnings set payout_id = v_p.id
-       where pharmacist_id = r.pharmacist_id and payout_id is null and earned_month < v_month;
+       where id = any(r.ids);
       v_out := v_out || private.payout_claim(v_p);
     end loop;
   end if;
@@ -219,8 +238,9 @@ begin
 end;
 $fn$;
 
--- Cổng lỗi: FAILED, thử lại sau 1 ngày; đủ 3 lần thì dừng (escalated) cho Admin.
-create or replace function public.fail_payout(p_payout uuid, p_reason text)
+-- Cổng lỗi: FAILED, thử lại từ đầu ngày VN kế tiếp (job 09:00 luôn bắt được); đủ 3 lần thì dừng (escalated) cho Admin.
+drop function if exists public.fail_payout(uuid, text);
+create or replace function public.fail_payout(p_payout uuid, p_reason text, p_now timestamptz default now())
 returns jsonb
 language plpgsql
 security definer
@@ -231,7 +251,9 @@ declare
 begin
   update public.pharmacist_payouts
      set status = 'FAILED', attempts = attempts + 1, failure_reason = left(p_reason, 500),
-         next_attempt_at = case when attempts + 1 < 3 then now() + interval '1 day' end, updated_at = now()
+         next_attempt_at = case when attempts + 1 < 3 then
+           ((p_now at time zone 'Asia/Ho_Chi_Minh')::date + 1)::timestamp at time zone 'Asia/Ho_Chi_Minh' end,
+         updated_at = p_now
    where id = p_payout and status = 'PROCESSING'
   returning * into v_p;
   if not found then
@@ -260,6 +282,9 @@ begin
   end if;
   if v_p.status <> 'FAILED' then
     raise exception 'conflict: not failed';
+  end if;
+  if exists (select 1 from public.pharmacist_profiles where user_id = v_p.pharmacist_id and suspended) then
+    raise exception 'conflict: pharmacist suspended';
   end if;
   v_bank := private.verified_bank(v_p.pharmacist_id);
   if v_bank is null then
@@ -337,7 +362,7 @@ do $$
 declare f text;
 begin
   foreach f in array array[
-    'claim_due_payouts(timestamptz)', 'complete_payout(uuid, text)', 'fail_payout(uuid, text)',
+    'claim_due_payouts(timestamptz)', 'complete_payout(uuid, text)', 'fail_payout(uuid, text, timestamptz)',
     'admin_retry_payout(uuid, uuid)', 'admin_add_adjustment(uuid, uuid, bigint, text)',
     'admin_finance_summary(uuid, date)'] loop
     execute format('revoke all on function public.%s from public, anon, authenticated', f);

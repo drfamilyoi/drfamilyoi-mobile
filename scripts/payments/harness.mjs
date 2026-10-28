@@ -1,10 +1,8 @@
 // Nền PGlite chung cho test082/083/084: bảng nền dựng đúng dạng hosted, nạp thật các migration phụ thuộc,
 // công cụ truy vấn theo vai, section()/check(), seedUser/seedPharmacist.
-// (Chi tiết nền: xem phần đầu test082.mjs cũ — cột lấy từ information_schema ngày 27/10/2026.)
-//
 // Bảng nền dựng đúng dạng hosted (cột lấy từ information_schema ngày 27/10/2026), dạng TRƯỚC các
-// migration được nạp thật: 060, 063, 064, 065, 067, 068, 018 (khoá cột), 073. Rồi 082 chạy HAI lần
-// (chạy lại được). 063/064 cho dfoi_consultation.request_api('create'), 065 cho consult_end và
+// migration được nạp thật: 060, 063, 064, 065, 067, 068, 018 (khoá cột), 073. Test nào cần 082/083
+// thì tự nạp (hai lần, để kiểm chạy lại được); harness không nạp. 063/064 cho dfoi_consultation.request_api('create'), 065 cho consult_end và
 // admin_update_report — nạp thật, không stub.
 // Ngoài bộ đó, dựng tay theo dạng live (không nạp migration của chúng):
 //   call_records (061 + 072 + 074), dfoi_consultation.room_receipts (074_consultation_attention),
