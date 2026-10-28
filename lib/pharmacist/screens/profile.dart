@@ -186,7 +186,10 @@ class _P07ProfileState extends State<P07Profile>
 /// Tên và số CCHN đến từ giấy tờ đã thẩm định nên khoá cứng — chỉ phần mô tả,
 /// chuyên môn hiển thị và ngôn ngữ là sửa được.
 class P08PublicProfile extends StatefulWidget {
-  const P08PublicProfile({super.key});
+  /// Chỉ test truyền vào.
+  final Future<PharmProfile> Function()? load;
+  final Future<({int tier, int feeVnd})?> Function()? fee;
+  const P08PublicProfile({super.key, this.load, this.fee});
   @override
   State<P08PublicProfile> createState() => _P08PublicProfileState();
 }
@@ -195,10 +198,11 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
   final _bio = TextEditingController();
   final _languages = TextEditingController();
   final _workplace = TextEditingController();
-  late final _fee = PharmacistRepo.myFee().catchError((_) => null);
+  late final _fee = (widget.fee ?? PharmacistRepo.myFee)().catchError((_) => null);
   PharmProfile _profile = PharmProfile.sample;
   List<String> _specialties = [];
   bool _loading = true;
+  bool _loaded = false; // chưa tải được thì không hiện số năm của hồ sơ mẫu
   bool _busy = false;
   String? _error;
 
@@ -228,10 +232,11 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
 
   Future<void> _load() async {
     try {
-      final p = await PharmacistRepo.profile();
+      final p = await (widget.load ?? PharmacistRepo.profile)();
       if (!mounted) return;
       setState(() {
         _profile = p;
+        _loaded = true;
         _bio.text = p.bio;
         _languages.text = p.languages.join(' · ');
         _workplace.text = p.workplace;
@@ -354,7 +359,14 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             microLabel('Số năm kinh nghiệm', size: 9.5, track: 0.16),
             const SizedBox(height: 6),
-            Text(_profile.yearsExperience == null ? 'Chưa xác minh' : '${_profile.yearsExperience} năm',
+            Text(
+                _loading
+                    ? 'Đang tải…'
+                    : !_loaded
+                        ? '—'
+                        : _profile.yearsExperience == null
+                            ? 'Chưa xác minh'
+                            : '${_profile.yearsExperience} năm',
                 key: const ValueKey('p08-years'), style: serif(15)),
             Text('Đã xác minh khi duyệt hồ sơ. Liên hệ Admin để cập nhật.', style: serif(12, color: T.n600)),
           ]),

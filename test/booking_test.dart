@@ -205,8 +205,8 @@ void main() {
     expect(bookingTime(DateTime.parse('2026-10-15T02:00:00Z')), '09:00 15/10/2026');
   });
 
-  testWidgets('S55 shows 7 days, dims days without slots and refuses to pay without a price', (tester) async {
-    final repo = FakeBookings();
+  testWidgets('S55 shows 7 days, dims days without slots and validates the topic before paying', (tester) async {
+    final repo = FakeBookings()..fee = const ConsultationFee(tier: 3, multiplier: 2, feeVnd: 60000);
     await tester.pumpWidget(app('s55', const BookingPharmacist(fixtures.pharmacist, 'DS Hoàng Mai'),
         S55BookingForm(repository: repo, eligibility: HubEligibility())));
     await tester.pumpAndSettle();
@@ -227,19 +227,27 @@ void main() {
     await tester.pump();
 
     // Chủ đề bắt buộc.
-    await tester.ensureVisible(find.text('Gửi yêu cầu đặt lịch'));
-    await tester.tap(find.text('Gửi yêu cầu đặt lịch'));
+    await tester.ensureVisible(find.text('Thanh toán 60.000₫'));
+    await tester.tap(find.text('Thanh toán 60.000₫'));
     await tester.pump();
     expect(repo.creates, isEmpty);
     expect(find.text('Nhập chủ đề bạn muốn hỏi.'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField).first, 'Liều dùng Insulin');
-    await tester.ensureVisible(find.text('Gửi yêu cầu đặt lịch'));
-    await tester.tap(find.text('Gửi yêu cầu đặt lịch'));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('S55 without a price disables the button and never opens the pay screen', (tester) async {
+    final repo = FakeBookings();
+    await tester.pumpWidget(app('s55', const BookingPharmacist(fixtures.pharmacist, 'DS Hoàng Mai'),
+        S55BookingForm(repository: repo, eligibility: HubEligibility())));
     await tester.pumpAndSettle();
-    // Không có giá thì không thanh toán, cũng không gọi create (DFOI-308); đường trả tiền ở consultation_checkout_test.
-    expect(repo.creates, isEmpty);
-    expect(find.text('Dược sĩ chưa có giá tư vấn. Hãy chọn dược sĩ khác.'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('slot-2026-10-14T11:00:00+07:00')));
+    await tester.enterText(find.byType(TextField).first, 'Insulin');
+    await tester.ensureVisible(find.text('Dược sĩ chưa có giá'));
+    await tester.tap(find.text('Dược sĩ chưa có giá'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ConsultationPaymentView), findsNothing);
+    expect(repo.created, isEmpty);
     await tester.pumpWidget(const SizedBox());
   });
 

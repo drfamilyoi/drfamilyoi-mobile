@@ -288,8 +288,9 @@ class PharmacistRepo {
 
   /// DFOI-308: giá một phiên của chính mình (082 `consultation_fee`); null = chưa có giá.
   static Future<({int tier, int feeVnd})?> myFee() async {
+    // ponytail: giá giả khi chưa có Supabase (prototype); không bao giờ là giá thật.
     if (!Backend.ready || Backend.uid == null) return (tier: 1, feeVnd: 30000);
-    final rows = await Backend.db.rpc('consultation_fee', params: {'p_pharmacist': Backend.uid!}) as List;
+    final rows = await guard(() => Backend.db.rpc('consultation_fee', params: {'p_pharmacist': Backend.uid!})) as List;
     if (rows.isEmpty) return null;
     final r = rows.first as Map<String, dynamic>;
     return (tier: (r['tier'] as num).toInt(), feeVnd: (r['fee_vnd'] as num).toInt());

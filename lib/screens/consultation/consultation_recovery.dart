@@ -245,12 +245,17 @@ class _SelectionState extends State<ConsultationRecoverySelection>
         onDraftChanged: (draft) => widget.owner.edit(widget.source.id, draft),
         checkout: widget.checkout,
       );
-      if (mounted &&
-          widget.owner.valid &&
-          result != null &&
-          result.session.patientId == currentAccountId) {
-        if (result.session.id != widget.source.id) {
-          Navigator.of(context).pop(result);
+      if (mounted && widget.owner.valid && result != null) {
+        // Đã trả: đọc detail theo id; lỗi gì cũng không được nuốt yêu cầu đã trả.
+        ConsultationDetail? detail;
+        try {
+          detail = await controller.repository.detail(result);
+        } catch (_) {}
+        if (!mounted || !widget.owner.valid) return;
+        if (detail != null &&
+            detail.session.id != widget.source.id &&
+            detail.session.patientId == currentAccountId) {
+          Navigator.of(context).pop(detail);
         } else {
           setState(() {
             _error =

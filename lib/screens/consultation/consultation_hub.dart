@@ -42,8 +42,9 @@ class ConsultationRequestDraft {
 
 /// Recovery entry for 298. Caller retains an account-scoped controller (including
 /// uncertainCreate), performs fresh eligibility authorization, and owns navigation.
-/// Opening/dismissing never submits. Result is the server-returned session detail.
-Future<ConsultationDetail?> showConsultationRequestSheet(
+/// Opening/dismissing never submits. Result is the id of the session created by a PAID checkout (DFOI-308):
+/// callers open it by id, so a failed detail read can never turn a paid request into null.
+Future<String?> showConsultationRequestSheet(
   BuildContext context, {
   required ConsultationController controller,
   required ConsultationPharmacist pharmacist,
@@ -67,7 +68,7 @@ Future<ConsultationDetail?> showConsultationRequestSheet(
     );
     return null;
   }
-  return showModalBottomSheet<ConsultationDetail>(
+  return showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
     enableDrag: false,
@@ -464,7 +465,7 @@ class _HubState extends State<S31ConsultationDirectory>
       );
       if (ownsTicket(ticket) && result != null) {
         _drafts.remove(p.id);
-        await _waiting(result.session.id);
+        await _waiting(result);
       }
     } finally {
       _opening = false;
@@ -512,6 +513,7 @@ class _HubState extends State<S31ConsultationDirectory>
           eligibility: widget.eligibility,
           elapsedNow: widget.elapsedNow,
           recoveryOwner: _recoveryOwner,
+          checkout: widget.checkout,
         ),
       ),
     );
@@ -882,12 +884,13 @@ class _HubState extends State<S31ConsultationDirectory>
                                                         color: T.n700,
                                                       ),
                                                     ),
-                                                    if (p.fee != null)
-                                                      Text(
-                                                        '${vnd(p.fee!.feeVnd)} / phiên · Hạng ${p.fee!.tier}',
-                                                        key: ValueKey('fee-${p.id}'),
-                                                        style: serif(14, weight: FontWeight.w600),
-                                                      ),
+                                                    Text(
+                                                      p.fee == null
+                                                          ? 'Chưa có giá tư vấn'
+                                                          : '${vnd(p.fee!.feeVnd)} / phiên · Hạng ${p.fee!.tier}',
+                                                      key: ValueKey('fee-${p.id}'),
+                                                      style: serif(14, weight: FontWeight.w600),
+                                                    ),
                                                     const SizedBox(height: 3),
                                                     Row(
                                                       children: [
@@ -1682,13 +1685,8 @@ class _RequestSheetState extends State<_RequestSheet>
     ));
     final session = paid?.sessionId;
     if (!mounted || session == null) return;
-    try {
-      final detail = await c.repository.detail(session);
-      if (mounted) Navigator.of(context).pop(detail);
-    } on ConsultationFailure {
-      // Đã trả và đã có yêu cầu; danh sách yêu cầu của S31 hiện nó khi tải lại.
-      if (mounted) Navigator.of(context).pop();
-    }
+    // Đã trả và đã có yêu cầu: trả id cho nơi gọi mở theo id, không đọc detail ở đây.
+    Navigator.of(context).pop(session);
   }
 
   @override

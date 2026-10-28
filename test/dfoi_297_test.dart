@@ -659,6 +659,36 @@ void main() {
     expect(text('consultation-note'), isEmpty);
     await stop(tester);
   });
+  testWidgets('PAID then detail() throws: the request view still opens and the draft is gone', (
+    tester,
+  ) async {
+    final repo = _DetailFails();
+    await start(tester, repo, checkout: paidCheckout(f.session));
+    await openSheet(tester);
+    await tester.enterText(
+      find.byKey(const ValueKey('consultation-topic')),
+      'Liều dùng',
+    );
+    await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+    await payThrough(tester);
+    expect(
+      tester
+          .widget<ConsultationRequestView>(find.byType(ConsultationRequestView))
+          .sessionId,
+      f.session,
+    );
+    Navigator.of(tester.element(find.byType(ConsultationRequestView))).pop();
+    await tester.pumpAndSettle();
+    await openSheet(tester);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('consultation-topic')))
+          .controller!
+          .text,
+      isEmpty,
+    );
+    await stop(tester);
+  });
   testWidgets('account switch discards old coverage/bookings and sheet data', (
     tester,
   ) async {
@@ -1006,4 +1036,9 @@ void main() {
       await tester.pump();
     },
   );
+}
+
+class _DetailFails extends HubRepository {
+  @override
+  Future<ConsultationDetail> detail(String id) async => throw StateError('detail down');
 }

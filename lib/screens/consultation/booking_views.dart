@@ -134,7 +134,14 @@ class _S55State extends State<S55BookingForm>
       if (!ownsTicket(ticket) || request != _slotRequest) return;
       setState(() {
         _slots = slots;
-        _slot = null;
+        // Giữ khung đã chọn nếu vẫn còn trong danh sách vừa tải (vd. chỉ rời màn thanh toán).
+        final keep = _slot?.startsAt;
+        _slot = keep == null
+            ? null
+            : slots.days.values
+                  .expand((d) => d)
+                  .where((s) => s.startsAt == keep)
+                  .firstOrNull;
         // Câu "khung vừa có người đặt" phải còn sau khi tải lại khung giờ.
         if (_failure?.code != 4101) _failure = null;
         // Giữ ngày đang chọn nếu còn khung, không thì nhảy tới ngày đầu tiên còn trống.
@@ -212,7 +219,7 @@ class _S55State extends State<S55BookingForm>
         ),
       ));
       if (!mounted || !ownsTicket(ticket)) return;
-      if (paid?.bookingId != null) {
+      if (paid != null) {
         toast('Đã thanh toán và gửi yêu cầu đặt lịch');
         Navigator.of(context).pushReplacementNamed('s51');
       } else {
@@ -304,7 +311,7 @@ class _S55State extends State<S55BookingForm>
                   Text(bookingError(failure), style: serif(13, color: T.red)),
                   if (!const {4101, 4102}.contains(failure.code))
                     TextButton(
-                      onPressed: _sending ? null : _submit,
+                      onPressed: _sending || _loading ? null : _load,
                       child: const Text('Thử lại'),
                     ),
                 ],
@@ -313,9 +320,9 @@ class _S55State extends State<S55BookingForm>
                   _sending
                       ? 'Đang xử lý…'
                       : slots?.fee == null
-                      ? 'Gửi yêu cầu đặt lịch'
+                      ? 'Dược sĩ chưa có giá'
                       : 'Thanh toán ${vnd(slots!.fee!.feeVnd)}',
-                  onTap: _sending || slots == null ? null : _submit,
+                  onTap: _sending || slots?.fee == null ? null : _submit,
                 ),
                 const SizedBox(height: 10),
                 Text(
