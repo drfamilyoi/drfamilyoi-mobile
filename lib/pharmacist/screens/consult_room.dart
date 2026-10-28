@@ -964,6 +964,8 @@ Widget _phosphorCallIcon(CallIcon icon, Color color, double size) => PhosphorIco
       switch (icon) {
         CallIcon.mic => PhosphorIconsDuotone.microphone,
         CallIcon.micOff => PhosphorIconsDuotone.microphoneSlash,
+        CallIcon.speaker => PhosphorIconsDuotone.speakerHigh,
+        CallIcon.speakerOff => PhosphorIconsDuotone.ear,
         CallIcon.camera => PhosphorIconsDuotone.videoCamera,
         CallIcon.cameraOff => PhosphorIconsDuotone.videoCameraSlash,
         CallIcon.voiceOnly => PhosphorIconsDuotone.phoneCall,
