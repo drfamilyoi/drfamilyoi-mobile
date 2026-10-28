@@ -49,13 +49,14 @@ class P29Earnings extends StatefulWidget {
 
 class _P29EarningsState extends State<P29Earnings> with PharmacistTabRefresh<P29Earnings> {
   late Future<EarningsSnapshot> _data = _load();
+  EarningsSnapshot? _fresh; // lần đọc nền gần nhất; thắng dữ liệu của _data
   Future<EarningsSnapshot> _load() => widget.load?.call() ?? EarningsRepo.snapshot();
 
   @override
   Future<void> refreshTab() async {
     try {
       final d = await _load();
-      if (mounted) setState(() => _data = Future.value(d));
+      if (mounted) setState(() => _fresh = d);
     } catch (_) {
       // Giữ màn đang có khi kiểm tra nền lỗi.
     }
@@ -68,11 +69,11 @@ class _P29EarningsState extends State<P29Earnings> with PharmacistTabRefresh<P29
         top: const PharmTopBar(kicker: 'Earnings · UC 77', title: 'Thu nhập'),
         body: FutureBuilder(
           future: _data,
-          builder: (context, snap) => snap.hasError
-              ? _failed(() => setState(() => _data = _load()))
-              : !snap.hasData
-                  ? _loading()
-                  : _body(snap.data!),
+          builder: (context, snap) {
+            final d = _fresh ?? snap.data;
+            if (d != null) return _body(d);
+            return snap.hasError ? _failed(() => setState(() => _data = _load())) : _loading();
+          },
         ),
         footer: footnote('Bệnh nhân trả phí từng phiên; bạn nhận phần còn lại sau phí nền tảng. Hệ thống tự chuyển khoản '
             'từ ngày 05 hằng tháng cho các phiên của tháng trước.'),
