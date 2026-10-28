@@ -179,4 +179,62 @@ void main() {
     expect(find.text('Cổng thanh toán này tạm chưa dùng được. Hãy chọn cổng khác.'), findsOneWidget);
     expect(find.text('Thanh toán 60.000₫'), findsOneWidget);
   });
+
+  testWidgets('đặt lịch gặp 4102: câu của lịch hẹn', (tester) async {
+    final (api, _) = _api(checkoutStatus: 409, checkoutBody: {'code': 4102, 'message': 'x', 'data': null});
+    await _open(tester, _view(api, [], startsAt: '2026-10-30T02:00:00Z', slotLabel: '09:00 30/10'));
+    await tester.tap(find.text('Thanh toán 60.000₫'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bạn đang có 3 lịch hẹn chờ hoặc đã xác nhận.'), findsOneWidget);
+  });
+
+  testWidgets('4009: câu dành cho bệnh nhân', (tester) async {
+    final (api, _) = _api(checkoutStatus: 403, checkoutBody: {'code': 4009, 'message': 'x', 'data': null});
+    await _open(tester, _view(api, []));
+    await tester.tap(find.text('Thanh toán 60.000₫'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dược sĩ này hiện chưa nhận tư vấn. Hãy chọn dược sĩ khác.'), findsOneWidget);
+  });
+
+  testWidgets('4101: "Chọn khung giờ khác" đóng màn với null', (tester) async {
+    final (api, _) = _api(checkoutStatus: 409, checkoutBody: {'code': 4101, 'message': 'x', 'data': null});
+    final popped = await _open(tester, _view(api, [], startsAt: '2026-10-30T02:00:00Z', slotLabel: '09:00 30/10'));
+    await tester.tap(find.text('Thanh toán 60.000₫'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chọn khung giờ khác'));
+    await tester.pumpAndSettle();
+    expect(popped, [null]);
+  });
+
+  testWidgets('quay lại app từ trình duyệt: hỏi trạng thái ngay', (tester) async {
+    final (api, sent) = _api(); // PENDING mãi
+    await _open(tester, _view(api, []));
+    await tester.tap(find.text('Thanh toán 60.000₫'));
+    await _tick(tester, 2);
+    final before = sent.where((r) => r.method == 'GET').length;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(sent.where((r) => r.method == 'GET').length, greaterThan(before));
+  });
+
+  testWidgets('trạng thái lạ: vẫn chờ, không báo thất bại', (tester) async {
+    final (api, _) = _api(statuses: [{'status': 'WHATEVER'}]);
+    await _open(tester, _view(api, []));
+    await tester.tap(find.text('Thanh toán 60.000₫'));
+    await _tick(tester, 10);
+    expect(find.text('Đang chờ cổng thanh toán xác nhận'), findsOneWidget);
+  });
+
+  testWidgets('mở cổng thất bại: báo và còn nút mở lại', (tester) async {
+    final (api, _) = _api();
+    await _open(
+        tester,
+        ConsultationPaymentView(
+            api: api, pharmacistId: 'd1', pharmacistName: 'DS', fee: _fee, topic: 'x',
+            poll: const Duration(milliseconds: 10), openUrl: (_) async => false));
+    await tester.tap(find.text('Thanh toán 60.000₫'));
+    await _tick(tester, 3);
+    expect(find.textContaining('Không mở được trang thanh toán'), findsOneWidget);
+    expect(find.text('Mở lại trang thanh toán'), findsOneWidget);
+  });
 }

@@ -54,7 +54,7 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
   String _gateway = 'VNPAY';
   _Stage _stage = _Stage.choose;
   String? _error, _refundReason;
-  bool _slotTaken = false, _checking = false;
+  bool _slotTaken = false, _checking = false, _closed = false;
   ConsultationCheckout? _checkout;
   Timer? _timer;
 
@@ -71,6 +71,14 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
     super.dispose();
   }
 
+  /// Mọi đường đóng màn đi qua đây: dừng hỏi, và chỉ pop một lần.
+  void _leave([Object? result]) {
+    if (_closed) return;
+    _closed = true;
+    _timer?.cancel();
+    Navigator.of(context).pop(result);
+  }
+
   /// Quay lại từ trình duyệt: hỏi ngay.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -78,6 +86,7 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
   }
 
   Future<void> _pay() async {
+    if (_stage != _Stage.choose) return;
     setState(() {
       _stage = _Stage.opening;
       _error = null;
@@ -94,6 +103,7 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
         _checkout = c;
         _stage = _Stage.waiting;
       });
+      // ponytail: không có hạn bỏ cuộc — BE đóng yêu cầu chưa trả sau 15 phút thành CANCELLED nên vòng hỏi tự dừng.
       _timer = Timer.periodic(widget.poll, (_) => _check());
       await _open(c.checkoutUrl);
     } on ConsultationFailure catch (e) {
@@ -101,7 +111,11 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
       setState(() {
         _stage = _Stage.choose;
         _slotTaken = e.code == 4101;
-        _error = _slotTaken ? bookingError(e) : e.message;
+        _error = e.code == 4009
+            ? 'Dược sĩ này hiện chưa nhận tư vấn. Hãy chọn dược sĩ khác.'
+            : widget.startsAt != null
+                ? bookingError(e)
+                : e.message;
       });
     }
   }
@@ -109,34 +123,36 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
   Future<void> _open(String url) async {
     if (url.isEmpty) return;
     final open = widget.openUrl ?? (Uri u) => launchUrl(u, mode: LaunchMode.externalApplication);
+    var ok = false;
     try {
-      await open(Uri.parse(url));
-    } catch (_) {
-      // Không mở được trình duyệt: nút "Mở lại trang thanh toán" vẫn còn.
+      ok = await open(Uri.parse(url));
+    } catch (_) {}
+    if (!ok && mounted && !_closed) {
+      setState(() => _error = 'Không mở được trang thanh toán. Bấm "Mở lại trang thanh toán" để thử lại.');
     }
   }
 
-  Future<void> _check() async {
+  Future<void> _check({bool manual = false}) async {
     final c = _checkout;
-    if (c == null || _checking || _stage != _Stage.waiting) return;
+    if (c == null || _checking || _closed || _stage != _Stage.waiting) return;
     _checking = true;
     try {
       final s = await _api.status(c.paymentId);
-      if (!mounted || s.status == 'PENDING') return;
+      if (!mounted || _closed) return;
       if ((s.status == 'PAID' || s.status == 'SETTLED') && (s.sessionId != null || s.bookingId != null)) {
-        _timer?.cancel();
-        Navigator.of(context).pop(ConsultationPaid(sessionId: s.sessionId, bookingId: s.bookingId));
+        _leave(ConsultationPaid(sessionId: s.sessionId, bookingId: s.bookingId));
         return;
       }
-      if (s.status == 'PAID') return; // confirm_payment chưa gắn phiên: hỏi lại nhịp sau
+      final refunded = s.status == 'REFUND_PENDING' || s.status == 'REFUNDED';
+      if (!refunded && s.status != 'FAILED' && s.status != 'CANCELLED') return; // PENDING, PAID chưa gắn phiên, lạ: hỏi tiếp
       _timer?.cancel();
       setState(() {
-        final refunded = s.status == 'REFUND_PENDING' || s.status == 'REFUNDED';
         _stage = refunded ? _Stage.refunded : _Stage.failed;
         _refundReason = s.refundReason;
       });
-    } on ConsultationFailure {
-      // Mạng chập chờn: nhịp sau hỏi lại.
+    } on ConsultationFailure catch (e) {
+      // Nhịp tự động im lặng; bấm tay thì báo.
+      if (manual && mounted && !_closed) setState(() => _error = e.message);
     } finally {
       _checking = false;
     }
@@ -147,7 +163,8 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
         masthead: Masthead(
             kicker: widget.startsAt == null ? 'THANH TOÁN · TƯ VẤN NGAY' : 'THANH TOÁN · LỊCH HẸN',
             title: widget.pharmacistName,
-            back: _stage != _Stage.opening),
+            back: _stage != _Stage.opening,
+            onBack: _leave),
         body: switch (_stage) {
           _Stage.choose || _Stage.opening => _choose(),
           _Stage.waiting => _waiting(_checkout!),
@@ -155,7 +172,7 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
               'Không tạo được yêu cầu',
               'Không tạo được yêu cầu: ${refundReasonText(_refundReason)} '
                   'Tiền sẽ được hoàn tự động về phương thức thanh toán ban đầu.',
-              PrimaryButton('Đóng', onTap: () => Navigator.of(context).pop())),
+              PrimaryButton('Đóng', onTap: () => _leave())),
           _Stage.failed => _outcome(
               'Thanh toán không thành công',
               'Giao dịch bị huỷ hoặc không thành công. Yêu cầu chưa được gửi và bạn chưa bị trừ tiền.',
@@ -191,7 +208,7 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
       ],
       const SizedBox(height: 18),
       if (_slotTaken)
-        SecondaryButton('Chọn khung giờ khác', onTap: () => Navigator.of(context).pop())
+        SecondaryButton('Chọn khung giờ khác', onTap: () => _leave())
       else
         PrimaryButton(busy ? 'Đang mở cổng thanh toán…' : 'Thanh toán ${vnd(fee.feeVnd)}', onTap: busy ? null : _pay),
     ]);
@@ -221,10 +238,14 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
         const SizedBox(height: 18),
         SecondaryButton('Mở lại trang thanh toán', onTap: () => _open(c.checkoutUrl)),
         const SizedBox(height: 10),
-        PrimaryButton('Tôi đã thanh toán — kiểm tra ngay', onTap: _check),
+        PrimaryButton('Tôi đã thanh toán — kiểm tra ngay', onTap: () => _check(manual: true)),
+        if (_error != null) ...[
+          const SizedBox(height: 10),
+          Text(_error!, style: serif(13, color: T.red, height: 1.4)),
+        ],
         const SizedBox(height: 10),
         // ponytail: rời màn không huỷ thanh toán; trả xong muộn thì yêu cầu vẫn được tạo và hiện ở S31.
-        GhostButton('Huỷ', onTap: () => Navigator.of(context).pop()),
+        GhostButton('Huỷ', onTap: () => _leave()),
       ]);
 
   Widget _outcome(String title, String text, Widget action) =>
