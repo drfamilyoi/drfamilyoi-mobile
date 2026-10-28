@@ -18,6 +18,7 @@ import android.os.PowerManager;
 import android.text.TextUtils;
 import android.util.Log;
 import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
 import java.net.URLDecoder;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -375,7 +376,8 @@ public class AlarmPlayer {
         PendingIntent snoozePi = PendingIntent.getBroadcast(context, 3, snoozeIntent, piFlags);
 
         NotificationCompat.Builder b = new NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setColor(ContextCompat.getColor(context, R.color.notification_accent))
                 .setContentTitle(title)
                 .setContentText(body)
                 .setPriority(NotificationCompat.PRIORITY_MAX)
@@ -386,7 +388,7 @@ public class AlarmPlayer {
                 .setOngoing(true)
                 .setAutoCancel(false)
                 .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Đã uống", dismissPi);
-        if (canSnooze(context, payload)) b.addAction(android.R.drawable.ic_lock_idle_alarm, snoozeLabel(context), snoozePi);
+        if (canSnooze(context, payload)) b.addAction(R.drawable.ic_notification, snoozeLabel(context), snoozePi);
         return b.build();
     }
 
