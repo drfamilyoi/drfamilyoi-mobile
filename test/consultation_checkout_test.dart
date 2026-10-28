@@ -237,4 +237,17 @@ void main() {
     expect(find.textContaining('Không mở được trang thanh toán'), findsOneWidget);
     expect(find.text('Mở lại trang thanh toán'), findsOneWidget);
   });
+
+  testWidgets('back hệ thống: nhịp PAID muộn không pop thêm', (tester) async {
+    final (api, _) = _api(statuses: [for (var i = 0; i < 8; i++) {'status': 'PENDING'}, {'status': 'PAID', 'sessionId': 's1'}]);
+    final popped = await _open(tester, _view(api, []));
+    await tester.tap(find.text('Thanh toán 60.000₫'));
+    await _tick(tester, 1);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('open'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(popped, [null]);
+    expect(find.text('open'), findsOneWidget);
+  });
 }

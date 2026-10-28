@@ -159,7 +159,17 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
   }
 
   @override
-  Widget build(BuildContext context) => Screen(
+  Widget build(BuildContext context) => PopScope(
+      // Back hệ thống/vuốt: dừng hỏi để một nhịp PAID muộn không pop thêm màn bên dưới.
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) {
+          _closed = true;
+          _timer?.cancel();
+        }
+      },
+      child: _screen());
+
+  Widget _screen() => Screen(
         masthead: Masthead(
             kicker: widget.startsAt == null ? 'THANH TOÁN · TƯ VẤN NGAY' : 'THANH TOÁN · LỊCH HẸN',
             title: widget.pharmacistName,
