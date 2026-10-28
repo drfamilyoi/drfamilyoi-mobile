@@ -98,7 +98,7 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
           note: widget.note,
           startsAt: widget.startsAt,
           gateway: _gateway);
-      if (!mounted) return;
+      if (!mounted || _closed) return;
       setState(() {
         _checkout = c;
         _stage = _Stage.waiting;
@@ -107,7 +107,7 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
       _timer = Timer.periodic(widget.poll, (_) => _check());
       await _open(c.checkoutUrl);
     } on ConsultationFailure catch (e) {
-      if (!mounted) return;
+      if (!mounted || _closed) return;
       setState(() {
         _stage = _Stage.choose;
         _slotTaken = e.code == 4101;
@@ -127,9 +127,8 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
     try {
       ok = await open(Uri.parse(url));
     } catch (_) {}
-    if (!ok && mounted && !_closed) {
-      setState(() => _error = 'Không mở được trang thanh toán. Bấm "Mở lại trang thanh toán" để thử lại.');
-    }
+    if (!mounted || _closed) return;
+    setState(() => _error = ok ? null : 'Không mở được trang thanh toán. Bấm "Mở lại trang thanh toán" để thử lại.');
   }
 
   Future<void> _check({bool manual = false}) async {
@@ -189,6 +188,7 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
               PrimaryButton('Thử lại',
                   onTap: () => setState(() {
                         _stage = _Stage.choose;
+                        _error = null;
                         _checkout = null;
                       }))),
         },
