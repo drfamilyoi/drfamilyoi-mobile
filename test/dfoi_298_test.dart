@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_controller.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_eligibility.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_checkout_api.dart';
+import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_payment_view.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_models.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_runtime.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_routing.dart';
@@ -62,6 +64,7 @@ class Repo extends hub.HubRepository {
           rating: 0,
           ratingCount: 0,
           onDuty: duty,
+          fee: const ConsultationFee(tier: 1, multiplier: 1, feeVnd: 45000),
         ),
       ],
       null,
@@ -147,10 +150,12 @@ Future<void> waiting(
   Future<bool> Function(dynamic)? chat,
   ConsultationRecoveryOwner? owner,
   void Function(RouteSettings)? routing,
+  ConsultationCheckoutApi? checkout,
 }) async {
   await tester.pumpWidget(
     app(
       ConsultationRequestView(
+        checkout: checkout,
         sessionId: f.session,
         repository: repo,
         eligibility: eligibility ?? HubEligibility(),
@@ -453,45 +458,21 @@ void main() {
     },
   );
   testWidgets(
-    'explicit sheet submit opens only server-returned NEW session ID',
+    'recovery pays first, then opens only the NEW session the server created',
     (tester) async {
       final r = Repo()..value = state(ConsultationStatus.rejected);
-      await waiting(tester, r);
+      await waiting(tester, r, checkout: paidCheckout(newId));
       await select(tester);
       await sheet(tester);
       expect(r.creates, 0);
-      await tap(tester, find.text('Gửi yêu cầu'));
+      await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+      expect(find.byType(ConsultationPaymentView), findsOneWidget);
+      await payThrough(tester);
       final view = tester.widget<ConsultationRequestView>(
         find.byType(ConsultationRequestView).last,
       );
       expect(view.sessionId, newId);
-      expect(r.creates, 1);
-      expect(r.payloads.single.$1, other);
-      expect(r.payloads.single.$2, r.value.session.topic);
-      await tester.pumpWidget(const SizedBox());
-    },
-  );
-  testWidgets(
-    'uncertain create persists through sheet and selection route changes',
-    (tester) async {
-      final r = Repo()
-        ..value = state(ConsultationStatus.cancelled)
-        ..createFailure = const ConsultationFailure(0, 0, uncertain: true);
-      final nav = GlobalKey<NavigatorState>();
-      await waiting(tester, r, nav: nav);
-      await select(tester);
-      await sheet(tester);
-      await tap(tester, find.text('Gửi yêu cầu'));
-      expect(r.creates, 1);
-      await tap(tester, find.text('Đóng'));
-      nav.currentState!.pop();
-      await tester.pumpAndSettle();
-      await select(tester);
-      await tap(tester, find.byKey(const ValueKey('recover-$other')));
-      expect(find.byType(TextField), findsNothing);
-      expect(r.creates, 1);
-      await tap(tester, find.text('Tải lại danh sách'));
-      expect(r.creates, 1);
+      expect(r.creates, 0); // the old create endpoint is never called
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -759,42 +740,6 @@ void main() {
       await sheet(tester);
       expect(find.byType(TextField), findsNWidgets(2));
       expect(r.creates, 0);
-      await tester.pumpWidget(const SizedBox());
-    },
-  );
-  testWidgets(
-    'server duty refusal retains later raw edits across a reopened sheet',
-    (tester) async {
-      final r = Repo()
-        ..value = state(ConsultationStatus.expired)
-        ..createFailure = const ConsultationFailure(409, 4004);
-      await waiting(tester, r);
-      await select(tester);
-      await sheet(tester);
-      await tester.enterText(
-        find.byKey(const ValueKey('consultation-topic')),
-        '  Chủ đề khác  ',
-      );
-      await tester.enterText(
-        find.byKey(const ValueKey('consultation-note')),
-        '  Ghi chú khác  ',
-      );
-      await tap(tester, find.text('Gửi yêu cầu'));
-      expect(r.payloads.single, (other, '  Chủ đề khác  ', '  Ghi chú khác  '));
-      expect(
-        find.byType(ConsultationRequestView),
-        findsNothing,
-      ); // Waiting is below the selector/sheet.
-      await tap(tester, find.text('Đóng'));
-      await sheet(tester);
-      expect(
-        tester
-            .widget<TextField>(find.byKey(const ValueKey('consultation-topic')))
-            .controller!
-            .text,
-        '  Chủ đề khác  ',
-      );
-      expect(r.creates, 1);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -1071,9 +1016,8 @@ void main() {
           await shot('recovery-360x640-1.3');
           await sheet(tester);
           await shot('recovery-sheet-360x640-1.3');
-          r.createFailure = const ConsultationFailure(503, 4003);
-          await tap(tester, find.text('Gửi yêu cầu'));
-          await shot('recovery-error-360x640-1.3');
+          await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+          await shot('recovery-pay-360x640-1.3');
         }
         await tester.pumpWidget(const SizedBox());
       }

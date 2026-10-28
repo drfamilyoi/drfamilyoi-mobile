@@ -737,7 +737,7 @@ class _RejectDialogState extends State<_RejectDialog> {
 }
 
 /// 48 · Lịch hẹn đã xác nhận — the confirmed appointment, cancellable
-/// before it starts (UC 63, BR-85 for the Gold-expiry auto-cancel).
+/// before it starts (UC 63).
 class P48ConfirmedAppointment extends StatelessWidget {
   const P48ConfirmedAppointment({super.key});
   @override
@@ -801,8 +801,6 @@ class P48ConfirmedAppointment extends StatelessWidget {
                   ],
                 ),
               )),
-          Panel.alert(
-              'Nếu gói Gold của bệnh nhân hết hạn trước giờ hẹn, hệ thống tự huỷ lịch này, báo cho cả hai bên và trả lại khung giờ cho bạn.'),
           Column(
             children: [
               const SectionHead('Trước phiên'),

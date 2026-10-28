@@ -4,12 +4,14 @@ import 'dart:convert';
 import 'package:drfamilyoi_mobile_pharmacist/features/auth/push_notification_service.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/booking_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_api.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_checkout_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_models.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_repository.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_routing.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/bookings.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show scaffoldMessengerKey;
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/booking_views.dart';
+import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_payment_view.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_views.dart'
     show consultationChatRoute;
 import 'package:flutter/material.dart';
@@ -58,6 +60,8 @@ class FakeBookings implements BookingRepository {
   final rejects = <(String, String?)>[];
   int accepts = 0, details = 0;
   ConsultationFailure? createFailure, acceptFailure;
+  ConsultationFee? fee;
+  final created = <String>[];
   Booking current = booking(BookingStatus.requested);
   List<Booking> items = [booking(BookingStatus.requested)];
 
@@ -67,12 +71,13 @@ class FakeBookings implements BookingRepository {
     return BookingSlots(30, {
       '2026-10-14': [slot('2026-10-14T11:00:00+07:00'), slot('2026-10-14T11:30:00+07:00')],
       '2026-10-16': [slot('2026-10-16T09:00:00.000+07:00')],
-    }, serverNow);
+    }, serverNow, fee);
   }
 
   @override
   Future<Booking> create(String pharmacistId, String startsAt, String topic, String? note) async {
     creates.add((pharmacistId, startsAt, topic, note));
+    created.add(startsAt);
     final failure = createFailure;
     createFailure = null;
     if (failure != null) throw failure;
@@ -128,6 +133,44 @@ Widget app(String name, Object? args, Widget screen) => MaterialApp(
 http.Response json(Object body, [int status = 200]) =>
     http.Response.bytes(utf8.encode(jsonEncode(body)), status, headers: {'content-type': 'application/json'});
 
+
+// DFOI-308: S55 trả trước. Checkout giả: [booked] trả PAID kèm lịch hẹn, ngược lại 409/4101.
+ConsultationCheckoutApi _bookingCheckout({required bool booked}) => ConsultationCheckoutApi(
+      client: MockClient((req) async {
+        if (req.url.path == '/api/v1/consultations/checkout') {
+          if (!booked) return json({'code': 4101, 'message': 'taken', 'data': null}, 409);
+          return json({
+            'code': 0,
+            'message': 'OK',
+            'data': {
+              'paymentId': 'pay-1', 'reference': 'DFOI9', 'amount': 60000,
+              'fee': {'tier': 3, 'multiplier': 2.0, 'feeVnd': 60000},
+              'holdExpiresAt': null, 'gateway': 'VNPAY', 'checkoutUrl': '', 'qrCode': null,
+            },
+          }, 201);
+        }
+        return json({'paymentId': 'pay-1', 'status': 'PAID', 'bookingId': bookingId});
+      }),
+      baseUrl: Uri.parse('https://be.test/'),
+      identity: () => const ConsultationIdentity(fixtures.patient, 'tok'),
+    );
+
+Future<FakeBookings> _pumpPaying(WidgetTester tester, {required bool booked}) async {
+  final repo = FakeBookings()..fee = const ConsultationFee(tier: 3, multiplier: 2, feeVnd: 60000);
+  await tester.pumpWidget(app('s55', const BookingPharmacist(fixtures.pharmacist, 'DS Hoàng Mai'),
+      S55BookingForm(repository: repo, eligibility: HubEligibility(), checkout: _bookingCheckout(booked: booked))));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('slot-2026-10-14T11:00:00+07:00')));
+  await tester.enterText(find.byType(TextField).first, 'Insulin');
+  await tester.ensureVisible(find.text('Thanh toán 60.000₫'));
+  await tester.tap(find.text('Thanh toán 60.000₫'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Thanh toán 60.000₫'));
+  await tester.pump();
+  await tester.pump();
+  return repo;
+}
+
 void main() {
   test('client sends the exact startsAt, maps the envelope and surfaces booking codes', () async {
     final seen = <String>[];
@@ -162,8 +205,8 @@ void main() {
     expect(bookingTime(DateTime.parse('2026-10-15T02:00:00Z')), '09:00 15/10/2026');
   });
 
-  testWidgets('S55 shows 7 days, dims days without slots and submits the exact startsAt', (tester) async {
-    final repo = FakeBookings();
+  testWidgets('S55 shows 7 days, dims days without slots and validates the topic before paying', (tester) async {
+    final repo = FakeBookings()..fee = const ConsultationFee(tier: 3, multiplier: 2, feeVnd: 60000);
     await tester.pumpWidget(app('s55', const BookingPharmacist(fixtures.pharmacist, 'DS Hoàng Mai'),
         S55BookingForm(repository: repo, eligibility: HubEligibility())));
     await tester.pumpAndSettle();
@@ -184,36 +227,50 @@ void main() {
     await tester.pump();
 
     // Chủ đề bắt buộc.
-    await tester.ensureVisible(find.text('Gửi yêu cầu đặt lịch'));
-    await tester.tap(find.text('Gửi yêu cầu đặt lịch'));
+    await tester.ensureVisible(find.text('Thanh toán 60.000₫'));
+    await tester.tap(find.text('Thanh toán 60.000₫'));
     await tester.pump();
     expect(repo.creates, isEmpty);
     expect(find.text('Nhập chủ đề bạn muốn hỏi.'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField).first, 'Liều dùng Insulin');
-    await tester.ensureVisible(find.text('Gửi yêu cầu đặt lịch'));
-    await tester.tap(find.text('Gửi yêu cầu đặt lịch'));
-    await tester.pumpAndSettle();
-    expect(repo.creates.single, (fixtures.pharmacist, '2026-10-16T09:00:00.000+07:00', 'Liều dùng Insulin', null));
-    expect(find.text('route s51 null'), findsOneWidget);
-    expect(find.text('Đã gửi yêu cầu đặt lịch'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('S55 on 4101 says the slot was just taken and reloads the slots', (tester) async {
-    final repo = FakeBookings()..createFailure = const ConsultationFailure(409, 4101);
+  testWidgets('S55 without a price disables the button and never opens the pay screen', (tester) async {
+    final repo = FakeBookings();
     await tester.pumpWidget(app('s55', const BookingPharmacist(fixtures.pharmacist, 'DS Hoàng Mai'),
         S55BookingForm(repository: repo, eligibility: HubEligibility())));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('slot-2026-10-14T11:00:00+07:00')));
     await tester.enterText(find.byType(TextField).first, 'Insulin');
-    await tester.ensureVisible(find.text('Gửi yêu cầu đặt lịch'));
-    await tester.tap(find.text('Gửi yêu cầu đặt lịch'));
+    await tester.ensureVisible(find.text('Dược sĩ chưa có giá'));
+    await tester.tap(find.text('Dược sĩ chưa có giá'));
     await tester.pumpAndSettle();
-    expect(repo.creates, hasLength(1));
+    expect(find.byType(ConsultationPaymentView), findsNothing);
+    expect(repo.created, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('S55 after a PAID checkout with a booking toasts and routes to S51', (tester) async {
+    final repo = await _pumpPaying(tester, booked: true);
+    await tester.pump(const Duration(seconds: 3)); // nhịp hỏi trạng thái đầu tiên
+    await tester.pumpAndSettle();
+    expect(find.text('route s51 null'), findsOneWidget);
+    expect(find.text('Đã thanh toán và gửi yêu cầu đặt lịch'), findsOneWidget);
+    expect(repo.created, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('S55 checkout 409/4101: "Chọn khung giờ khác" reloads the slots', (tester) async {
+    final repo = await _pumpPaying(tester, booked: false);
+    await tester.pumpAndSettle();
+    expect(repo.slotCalls, hasLength(1));
+    await tester.ensureVisible(find.text('Chọn khung giờ khác'));
+    await tester.tap(find.text('Chọn khung giờ khác'));
+    await tester.pumpAndSettle();
     expect(repo.slotCalls, hasLength(2));
-    expect(find.text('Khung giờ này vừa có người đặt. Chọn khung khác.'), findsOneWidget);
-    expect(find.text('route s51 null'), findsNothing);
+    expect(find.byType(ConsultationPaymentView), findsNothing);
+    expect(repo.created, isEmpty);
     await tester.pumpWidget(const SizedBox());
   });
 

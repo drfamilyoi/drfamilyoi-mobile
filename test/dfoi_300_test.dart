@@ -463,63 +463,6 @@ void main() {
   );
 
   testWidgets(
-    'S55 neutral coverage, selection before/at/after end, retry, no false upsell',
-    (tester) async {
-      final coverage = Eligibility(
-        ConsultationCoverage.covered(
-          'FAMILY',
-          'GOLD',
-          DateTime.parse('2026-10-14T04:30:00Z'),
-        ),
-      );
-      final repo = Bookings();
-      await tester.pumpWidget(
-        screenApp(
-          S55BookingForm(repository: repo, eligibility: coverage),
-          route: 's55',
-          args: const BookingPharmacist(f.pharmacist, 'DS. Phạm Vy'),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(
-        find.textContaining('Bạn được hỗ trợ tư vấn qua gia đình'),
-      );
-      expect(find.textContaining('ngoài thời gian'), findsNothing);
-      await tester.ensureVisible(find.text('11:00'));
-      await tester.tap(find.text('11:00'));
-      await tester.pump();
-      expect(find.textContaining('ngoài thời gian'), findsNothing);
-      await tester.tap(find.text('11:30'));
-      await tester.pump();
-      expect(find.textContaining('ngoài thời gian'), findsOneWidget);
-      await tester.ensureVisible(find.byKey(const ValueKey('day-2026-10-16')));
-      await tester.tap(find.byKey(const ValueKey('day-2026-10-16')));
-      await tester.pump();
-      expect(find.textContaining('ngoài thời gian'), findsNothing);
-      await tester.tap(find.text('09:00'));
-      await tester.pump();
-      expect(find.textContaining('ngoài thời gian'), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-
-      coverage.value = const ConsultationCoverage.unavailable();
-      await tester.pumpWidget(
-        screenApp(
-          S55BookingForm(repository: repo, eligibility: coverage),
-          route: 's55',
-          args: const BookingPharmacist(f.pharmacist, 'DS'),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Xem các gói dịch vụ'), findsNothing);
-      await tester.ensureVisible(find.byKey(const ValueKey('booking-connection-retry')));
-      coverage.value = const ConsultationCoverage.uncovered();
-      await tester.tap(find.byKey(const ValueKey('booking-connection-retry')));
-      await tester.pumpAndSettle();
-      expect(find.text('Xem các gói dịch vụ'), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-    },
-  );
-  testWidgets(
     'S51 boundary refresh, server refusal, in-flight guard, resume and hidden timer',
     (tester) async {
       final repo = Bookings()..items = [appointment()];
@@ -705,38 +648,6 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets(
-    'S55 preserves authoritative 4002 and never changes the selected slot string',
-    (tester) async {
-      final repo = Bookings()
-        ..createFailure = const ConsultationFailure(403, 4002);
-      await tester.pumpWidget(
-        screenApp(
-          S55BookingForm(
-            repository: repo,
-            eligibility: Eligibility(
-              ConsultationCoverage.covered('OWN', 'GOLD', DateTime.utc(2027)),
-            ),
-          ),
-          route: 's55',
-          args: const BookingPharmacist(f.pharmacist, 'DS'),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('11:00'));
-      await tester.enterText(find.byType(TextField).first, 'Tư vấn thuốc');
-      await tester.ensureVisible(find.text('Gửi yêu cầu đặt lịch'));
-      await tester.tap(find.text('Gửi yêu cầu đặt lịch'));
-      await tester.pumpAndSettle();
-      expect(repo.creates.single.$2, '2026-10-14T11:00:00+07:00');
-      expect(find.text('Xem các gói dịch vụ'), findsOneWidget);
-      expect(
-        find.text(bookingError(const ConsultationFailure(403, 4002))),
-        findsOneWidget,
-      );
-      await tester.pumpWidget(const SizedBox());
-    },
-  );
   testWidgets(
     'S51 dedup renders one completed row, and a non-completed detail keeps its actual state',
     (tester) async {

@@ -236,20 +236,6 @@ void main() {
     expect(PayoutAccount.sampleVerified.masked, '••••0412');
   });
 
-  group('DFOI-25 AC2 · số năm kinh nghiệm', () {
-    test('chặn số âm và số vô lý trước khi ghi', () async {
-      for (final bad in [-1, 81]) {
-        await expectLater(PharmacistRepo.saveProfile(yearsExperience: bad),
-            throwsA(isA<PharmError>()), reason: '$bad');
-      }
-    });
-
-    test('0 và 80 hợp lệ', () async {
-      await PharmacistRepo.saveProfile(yearsExperience: 0);
-      await PharmacistRepo.saveProfile(yearsExperience: 80);
-    });
-  });
-
   group('DFOI-25 AC3 · ảnh đại diện', () {
     test('nhận ảnh jpg/png/webp dưới 5 MB', () {
       for (final name in ['a.jpg', 'a.jpeg', 'a.png', 'a.webp', 'khong-duoi']) {

@@ -8,6 +8,22 @@ enum ConsultationStatus {
   completed,
 }
 
+/// DFOI-308: giá một phiên với dược sĩ này, do máy chủ tính từ số năm kinh nghiệm đã xác minh (082).
+class ConsultationFee {
+  final int tier, feeVnd;
+  final double multiplier;
+  const ConsultationFee({required this.tier, required this.multiplier, required this.feeVnd});
+  factory ConsultationFee.fromJson(Map<String, dynamic> j) => ConsultationFee(
+        tier: (j['tier'] as num).toInt(),
+        multiplier: (j['multiplier'] as num).toDouble(),
+        feeVnd: (j['feeVnd'] as num).toInt(),
+      );
+  static ConsultationFee? maybe(Object? j) => j is Map<String, dynamic> ? ConsultationFee.fromJson(j) : null;
+
+  /// "×2", "×1.5".
+  String get times => '×${multiplier == multiplier.roundToDouble() ? multiplier.toInt() : multiplier}';
+}
+
 class ConsultationPharmacist {
   final String id, name;
   final List<String> specialties;
@@ -15,6 +31,7 @@ class ConsultationPharmacist {
   final int ratingCount;
   final int? yearsExperience;
   final bool onDuty;
+  final ConsultationFee? fee;
   const ConsultationPharmacist({
     required this.id,
     required this.name,
@@ -23,6 +40,7 @@ class ConsultationPharmacist {
     required this.ratingCount,
     required this.onDuty,
     this.yearsExperience,
+    this.fee,
   });
   factory ConsultationPharmacist.fromJson(Map<String, dynamic> j) =>
       ConsultationPharmacist(
@@ -33,6 +51,7 @@ class ConsultationPharmacist {
         ratingCount: j['ratingCount'] as int,
         onDuty: j['onDuty'] as bool,
         yearsExperience: j['yearsExperience'] as int?,
+        fee: ConsultationFee.maybe(j['fee']),
       );
 }
 
@@ -110,7 +129,7 @@ class ConsultationFailure implements Exception {
     (_, 4001) =>
       'Kiểm tra chủ đề (tối đa 200 ký tự) và ghi chú (tối đa 2000 ký tự).',
     (_, 4002) =>
-      'Bạn chưa có quyền tư vấn từ gói Gold Health hoặc nhóm gia đình.',
+      'Bản ứng dụng này đã cũ. Hãy cập nhật để thanh toán và tư vấn.',
     (_, 4003) => 'Chưa kiểm tra được quyền tư vấn. Vui lòng thử lại sau.',
     (_, 4004) =>
       'Dược sĩ vừa ngừng trực hoặc không còn khả dụng. Hãy chọn lại.',
@@ -124,6 +143,8 @@ class ConsultationFailure implements Exception {
     (_, 4012) => 'Không có quyền đọc cuộc tư vấn này.',
     (_, 4013) => 'Cuộc tư vấn không còn nhận tin nhắn mới.',
     (_, 4014) => 'Mã tin nhắn đã được sử dụng. Không thể gửi lại tin này.',
+    (_, 4201) => 'Cổng thanh toán này tạm chưa dùng được. Hãy chọn cổng khác.',
+    (_, 4202) => 'Không mở được cổng thanh toán. Thử lại sau ít phút.',
     (403, _) => 'Tài khoản không có quyền thực hiện thao tác này.',
     _ when uncertain =>
       'Chưa xác nhận được kết quả gửi. Kiểm tra yêu cầu của bạn trước khi gửi lại.',

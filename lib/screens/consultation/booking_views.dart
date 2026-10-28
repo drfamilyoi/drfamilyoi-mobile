@@ -6,18 +6,22 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/booking_api.dart';
 import '../../features/consultation/consultation_account_scope.dart';
 import '../../features/consultation/consultation_api.dart';
+import '../../features/consultation/consultation_checkout_api.dart';
 import '../../features/consultation/consultation_eligibility.dart';
 import '../../features/consultation/consultation_history.dart';
 import '../../features/consultation/consultation_models.dart';
 import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_routing.dart';
 import '../../features/consultation/consultation_runtime.dart';
+import '../../features/subscription/subscription_api.dart' show vnd;
 import '../../prototype/design.dart';
+import 'consultation_payment_view.dart';
 import 'consultation_views.dart' show consultationChatRoute;
 
 /// Route arg của S55: dược sĩ được chọn ở S31.
 class BookingPharmacist {
   final String id, name;
+  // ponytail: unused since 082; kept so the existing call sites compile.
   final bool requireCoverage;
   const BookingPharmacist(this.id, this.name, {this.requireCoverage = false});
 }
@@ -37,13 +41,18 @@ const _dow = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 /// đặt được cả khi dược sĩ đang ngoài ca. Đổi lịch (UC-61) chưa làm.
 class S55BookingForm extends StatefulWidget {
   final BookingRepository? repository;
+  // ponytail: unused since 082; kept so the existing call sites compile.
   final ConsultationEligibilityReader? eligibility;
   final String? Function()? accountId;
+
+  /// Chỉ test truyền vào.
+  final ConsultationCheckoutApi? checkout;
   const S55BookingForm({
     super.key,
     this.repository,
     this.eligibility,
     this.accountId,
+    this.checkout,
   });
   @override
   State<S55BookingForm> createState() => _S55State();
@@ -54,19 +63,16 @@ class _S55State extends State<S55BookingForm>
   @override
   String? get currentAccountId =>
       (widget.accountId ?? () => consultationRepository.accountId)();
-  ConsultationCoverage? _coverage;
-  int _coverageRequest = 0, _slotRequest = 0;
+  int _slotRequest = 0;
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _readCoverage();
   }
 
   @override
   void accountChanged() {
     setState(() {
-      _coverage = null;
       _slots = null;
       _slot = null;
       _failure = null;
@@ -74,7 +80,6 @@ class _S55State extends State<S55BookingForm>
       _topic.clear();
       _note.clear();
     });
-    _readCoverage();
     if (_target != null) _load();
   }
 
@@ -82,28 +87,7 @@ class _S55State extends State<S55BookingForm>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       syncAccount();
-      _readCoverage();
       if (_target != null) _load();
-    }
-  }
-
-  Future<void> _readCoverage() async {
-    final ticket = accountTicket, request = ++_coverageRequest;
-    setState(() => _coverage = null);
-    ConsultationCoverage result;
-    try {
-      result = await (widget.eligibility ?? consultationEligibilityReader)
-          .read();
-    } catch (_) {
-      result = const ConsultationCoverage.unavailable();
-    }
-    if (ownsTicket(ticket) && request == _coverageRequest) {
-      setState(() => _coverage = result);
-      if (mounted &&
-          _target?.requireCoverage == true &&
-          result.state == CoverageState.uncovered) {
-        Navigator.of(context).pushReplacementNamed('s39');
-      }
     }
   }
 
@@ -118,7 +102,7 @@ class _S55State extends State<S55BookingForm>
 
   Future<void> _refresh() async {
     if (_sending) return;
-    await Future.wait([_load(), _readCoverage()]);
+    await _load();
   }
 
   @override
@@ -150,7 +134,14 @@ class _S55State extends State<S55BookingForm>
       if (!ownsTicket(ticket) || request != _slotRequest) return;
       setState(() {
         _slots = slots;
-        _slot = null;
+        // Giữ khung đã chọn nếu vẫn còn trong danh sách vừa tải (vd. chỉ rời màn thanh toán).
+        final keep = _slot?.startsAt;
+        _slot = keep == null
+            ? null
+            : slots.days.values
+                  .expand((d) => d)
+                  .where((s) => s.startsAt == keep)
+                  .firstOrNull;
         // Câu "khung vừa có người đặt" phải còn sau khi tải lại khung giờ.
         if (_failure?.code != 4101) _failure = null;
         // Giữ ngày đang chọn nếu còn khung, không thì nhảy tới ngày đầu tiên còn trống.
@@ -208,21 +199,32 @@ class _S55State extends State<S55BookingForm>
       _failure = null;
     });
     if (invalid != null) return;
+    final fee = _slots?.fee;
+    if (fee == null) {
+      setState(() => _error = 'Dược sĩ chưa có giá tư vấn. Hãy chọn dược sĩ khác.');
+      return;
+    }
     setState(() => _sending = true);
     try {
-      await _repo.create(
-        _target!.id,
-        _slot!.startsAt,
-        topic,
-        note.isEmpty ? null : note,
-      );
+      final paid = await Navigator.of(context).push<ConsultationPaid>(MaterialPageRoute(
+        builder: (_) => ConsultationPaymentView(
+          api: widget.checkout,
+          pharmacistId: _target!.id,
+          pharmacistName: _target!.name,
+          fee: fee,
+          topic: topic,
+          note: note.isEmpty ? null : note,
+          startsAt: _slot!.startsAt, // nguyên văn chuỗi của /slots
+          slotLabel: bookingTime(_slot!.start),
+        ),
+      ));
       if (!mounted || !ownsTicket(ticket)) return;
-      toast('Đã gửi yêu cầu đặt lịch');
-      Navigator.of(context).pushReplacementNamed('s51');
-    } on ConsultationFailure catch (e) {
-      if (!ownsTicket(ticket)) return;
-      setState(() => _failure = e);
-      if (e.code == 4101) await _load();
+      if (paid != null) {
+        toast('Đã thanh toán và gửi yêu cầu đặt lịch');
+        Navigator.of(context).pushReplacementNamed('s51');
+      } else {
+        await _load(); // khung vừa bị đặt, hoặc người dùng rời màn thanh toán
+      }
     } finally {
       if (ownsTicket(ticket)) setState(() => _sending = false);
     }
@@ -245,12 +247,10 @@ class _S55State extends State<S55BookingForm>
               'Chọn dược sĩ ở mục Gặp dược sĩ để đặt lịch.',
               style: serif(14),
             )
-          : _loading || _coverage == null
+          : _loading
           ? _skeleton()
-          : _slotsUnavailable || _coverage?.state == CoverageState.unavailable
+          : _slotsUnavailable
           ? _connectionError()
-          : target.requireCoverage && _coverage?.state != CoverageState.covered
-          ? _coveragePanel()
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -270,13 +270,14 @@ class _S55State extends State<S55BookingForm>
                           Text(
                             slots == null
                                 ? 'Đang tải khung giờ…'
-                                : 'Mỗi lịch hẹn ${slots.slotMinutes} phút',
+                                : 'Mỗi lịch hẹn ${slots.slotMinutes} phút'
+                                    '${slots.fee == null ? '' : ' · Phí tư vấn: ${vnd(slots.fee!.feeVnd)}'}',
                             style: serif(12.5, color: T.n700),
                           ),
                         ],
                       ),
                     ),
-                    const Tag('Gold'),
+                    if (slots?.fee case final fee?) Tag('Hạng ${fee.tier}'),
                   ],
                 ),
                 if (slots != null) ..._picker(slots),
@@ -301,7 +302,6 @@ class _S55State extends State<S55BookingForm>
                   controller: _note,
                 ),
                 const SizedBox(height: 20),
-                _coveragePanel(),
                 if (_error != null) ...[
                   const SizedBox(height: 12),
                   Text(_error!, style: serif(13, color: T.red)),
@@ -309,21 +309,20 @@ class _S55State extends State<S55BookingForm>
                 if (slots != null && failure != null) ...[
                   const SizedBox(height: 12),
                   Text(bookingError(failure), style: serif(13, color: T.red)),
-                  if (failure.code == 4002)
+                  if (!const {4101, 4102}.contains(failure.code))
                     TextButton(
-                      onPressed: () => Navigator.of(context).pushNamed('s39'),
-                      child: const Text('Xem các gói dịch vụ'),
-                    )
-                  else if (!const {4101, 4102}.contains(failure.code))
-                    TextButton(
-                      onPressed: _sending ? null : _submit,
+                      onPressed: _sending || _loading ? null : _load,
                       child: const Text('Thử lại'),
                     ),
                 ],
                 const SizedBox(height: 16),
                 PrimaryButton(
-                  _sending ? 'Đang gửi…' : 'Gửi yêu cầu đặt lịch',
-                  onTap: _sending || slots == null ? null : _submit,
+                  _sending
+                      ? 'Đang xử lý…'
+                      : slots?.fee == null
+                      ? 'Dược sĩ chưa có giá'
+                      : 'Thanh toán ${vnd(slots!.fee!.feeVnd)}',
+                  onTap: _sending || slots?.fee == null ? null : _submit,
                 ),
                 const SizedBox(height: 10),
                 Text(
@@ -514,59 +513,6 @@ class _S55State extends State<S55BookingForm>
           ],
         ),
     ];
-  }
-
-  Widget _coveragePanel() {
-    final coverage = _coverage;
-    final warning =
-        _slot != null && coverage?.outsideCoverage(_slot!.start) == true;
-    final unavailable = coverage?.state == CoverageState.unavailable;
-    final uncovered = coverage?.state == CoverageState.uncovered;
-    final text = coverage == null
-        ? 'Đang kiểm tra quyền lợi tư vấn…'
-        : unavailable
-        ? 'Chưa kiểm tra được quyền lợi tư vấn. Bạn có thể thử lại.'
-        : uncovered
-        ? 'Bạn hiện chưa có quyền lợi tư vấn. Xem gói dịch vụ để tìm hiểu thêm.'
-        : warning
-        ? 'Khung giờ đã chọn bắt đầu ngoài thời gian được hỗ trợ (đến ${bookingTime(coverage.endsAt!)}). Kiểm tra hoặc gia hạn gói trước khi đặt.'
-        : '${coverage.source == 'FAMILY' ? 'Bạn được hỗ trợ tư vấn qua gia đình' : 'Gói của bạn hỗ trợ tư vấn'} đến ${bookingTime(coverage.endsAt!)}. Lịch hẹn được xác nhận theo quyền lợi và khung giờ còn trống.';
-    return Panel(
-      bg: warning ? T.redTint : T.n200,
-      border: warning ? T.red : T.n400,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          microLabel(
-            'QUYỀN LỢI TƯ VẤN',
-            color: warning ? T.red : T.green,
-            size: 9.5,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            text,
-            style: serif(
-              12.5,
-              color: warning ? T.redDeep : T.n700,
-              height: 1.45,
-            ),
-          ),
-          if (unavailable)
-            TextButton(
-              onPressed: _readCoverage,
-              child: const Text('Thử lại quyền lợi'),
-            ),
-          if (uncovered)
-            TextButton(
-              onPressed: () async {
-                await Navigator.of(context).pushNamed('s39');
-                if (mounted) _readCoverage();
-              },
-              child: const Text('Xem các gói dịch vụ'),
-            ),
-        ],
-      ),
-    );
   }
 
   Widget _dayCell(String key, bool open) {

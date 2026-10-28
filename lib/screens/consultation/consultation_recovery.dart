@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../features/consultation/consultation_account_scope.dart';
 import '../../features/consultation/consultation_controller.dart';
+import '../../features/consultation/consultation_checkout_api.dart';
 import '../../features/consultation/consultation_eligibility.dart';
 import '../../features/consultation/consultation_models.dart';
 import '../../features/consultation/consultation_runtime.dart';
@@ -84,11 +85,15 @@ class ConsultationRecoverySelection extends StatefulWidget {
   final ConsultationRecoveryOwner owner;
   final ConsultationSession source;
   final ConsultationEligibilityReader eligibility;
+
+  /// Chỉ test truyền vào (DFOI-308).
+  final ConsultationCheckoutApi? checkout;
   const ConsultationRecoverySelection({
     super.key,
     required this.owner,
     required this.source,
     required this.eligibility,
+    this.checkout,
   });
   @override
   State<ConsultationRecoverySelection> createState() => _SelectionState();
@@ -238,17 +243,24 @@ class _SelectionState extends State<ConsultationRecoverySelection>
         ),
         draft: widget.owner.draft(widget.source),
         onDraftChanged: (draft) => widget.owner.edit(widget.source.id, draft),
+        checkout: widget.checkout,
       );
-      if (mounted &&
-          widget.owner.valid &&
-          result != null &&
-          result.session.patientId == currentAccountId) {
-        if (result.session.id != widget.source.id) {
-          Navigator.of(context).pop(result);
+      if (mounted && widget.owner.valid && result != null) {
+        // Đã trả: đọc detail theo id; lỗi gì cũng không được nuốt yêu cầu đã trả.
+        ConsultationDetail? detail;
+        try {
+          detail = await controller.repository.detail(result);
+        } catch (_) {}
+        if (!mounted || !widget.owner.valid) return;
+        if (detail != null &&
+            detail.session.id != widget.source.id &&
+            detail.session.patientId == currentAccountId) {
+          Navigator.of(context).pop(detail);
         } else {
           setState(() {
-            _error =
-                'Chưa xác nhận được yêu cầu mới. Vui lòng tải lại danh sách.';
+            // Tiền đã trả (result != null): nói rõ để người dùng không trả lần hai.
+            _error = 'Đã thanh toán và gửi yêu cầu mới nhưng chưa tải được. '
+                'Vui lòng tải lại danh sách, đừng thanh toán lại.';
           });
         }
       }

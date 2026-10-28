@@ -832,7 +832,7 @@ class P13DutyToggle extends StatelessWidget {
                           icon: PhosphorIconsDuotone.broadcast,
                           title: 'Trong ca',
                           desc:
-                              'Bệnh nhân Gold gọi hoặc nhắn cho bạn ngay.',
+                              'Bệnh nhân đã thanh toán gọi hoặc nhắn cho bạn ngay.',
                           value: true,
                           color: T.green,
                           selected: onDuty == true),
