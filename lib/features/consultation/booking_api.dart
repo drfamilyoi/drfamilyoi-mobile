@@ -79,7 +79,10 @@ class BookingSlots {
   /// Khoá là ngày giờ VN `yyyy-MM-dd`; chỉ có những ngày còn khung trống.
   final Map<String, List<BookingSlot>> days;
   final DateTime serverNow;
-  const BookingSlots(this.slotMinutes, this.days, this.serverNow);
+
+  /// DFOI-308: giá một lịch hẹn với dược sĩ này; null = dược sĩ chưa có giá (không đặt được).
+  final ConsultationFee? fee;
+  const BookingSlots(this.slotMinutes, this.days, this.serverNow, [this.fee]);
   factory BookingSlots.fromJson(Map<String, dynamic> j) =>
       BookingSlots((j['slotMinutes'] as num).toInt(), {
         for (final d in j['days'] as List)
@@ -91,7 +94,7 @@ class BookingSlots {
                 _t(s['endsAt']),
               ),
           ],
-      }, _t(j['serverNow']));
+      }, _t(j['serverNow']), ConsultationFee.maybe(j['fee']));
 }
 
 class BookingList {
@@ -252,7 +255,7 @@ class HttpBookingRepository implements BookingRepository {
   }
 }
 
-/// Lỗi riêng của lịch hẹn; mã chung (4002 Gold, 4009 dược sĩ, mạng…) dùng câu của tư vấn.
+/// Lỗi riêng của lịch hẹn; mã chung (4002 bản cũ, 4009 dược sĩ, mạng…) dùng câu của tư vấn.
 String bookingError(ConsultationFailure e) => switch (e.code) {
   4001 =>
     'Khung giờ không còn đặt được, hoặc nội dung quá dài. Kiểm tra lại rồi gửi.',

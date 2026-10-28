@@ -5,6 +5,7 @@ import 'package:internet_connection_checker/internet_connection_checker.dart';
 import '../../pharmacist/data/backend.dart';
 import 'booking_api.dart';
 import 'consultation_api.dart';
+import 'consultation_checkout_api.dart';
 import 'consultation_eligibility.dart';
 import 'consultation_repository.dart';
 import 'consultation_routing.dart';
@@ -37,6 +38,11 @@ final consultationAttention = ConsultationAttentionController(
 );
 
 final bookingRepository = HttpBookingRepository(
+  client: consultationRepository.client,
+  baseUrl: consultationRepository.baseUrl,
+  identity: consultationRepository.identity,
+);
+final consultationCheckoutApi = ConsultationCheckoutApi(
   client: consultationRepository.client,
   baseUrl: consultationRepository.baseUrl,
   identity: consultationRepository.identity,

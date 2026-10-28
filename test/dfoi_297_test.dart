@@ -686,7 +686,7 @@ void main() {
       expect(find.byKey(const ValueKey('consultation-topic')), findsOneWidget);
       expect(
         find.textContaining(
-          code == 4004 ? 'vừa ngừng trực' : 'chưa có quyền tư vấn',
+          code == 4004 ? 'vừa ngừng trực' : 'Bản ứng dụng này đã cũ',
         ),
         findsWidgets,
       );

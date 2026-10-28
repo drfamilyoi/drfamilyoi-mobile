@@ -1,0 +1,182 @@
+import 'dart:convert';
+
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/booking_api.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_checkout_api.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_models.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_repository.dart';
+import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_payment_view.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+const _fee = ConsultationFee(tier: 3, multiplier: 2, feeVnd: 60000);
+const _json = {'content-type': 'application/json; charset=utf-8'};
+
+Map<String, dynamic> _checkoutData({String? hold}) => {
+      'paymentId': 'pay-1', 'reference': 'DFOI9', 'amount': 60000,
+      'fee': {'tier': 3, 'multiplier': 2.0, 'feeVnd': 60000},
+      'holdExpiresAt': hold, 'gateway': 'VNPAY', 'checkoutUrl': 'https://gw.test/pay', 'qrCode': null,
+    };
+
+/// GET /payments/pay-1 answers [statuses] in order, then repeats the last one.
+(ConsultationCheckoutApi, List<http.Request>) _api(
+    {int checkoutStatus = 201,
+    Map<String, dynamic>? checkoutBody,
+    List<Map<String, dynamic>> statuses = const [{'status': 'PENDING'}]}) {
+  final sent = <http.Request>[];
+  var i = 0;
+  final client = MockClient((req) async {
+    sent.add(req);
+    if (req.url.path == '/api/v1/consultations/checkout') {
+      return http.Response(jsonEncode(checkoutBody ?? {'code': 0, 'message': 'OK', 'data': _checkoutData()}),
+          checkoutStatus, headers: _json);
+    }
+    final s = statuses[i < statuses.length - 1 ? i++ : statuses.length - 1];
+    return http.Response(jsonEncode({'paymentId': 'pay-1', ...s}), 200, headers: _json);
+  });
+  return (
+    ConsultationCheckoutApi(
+        client: client, baseUrl: Uri.parse('https://be.test'), identity: () => const ConsultationIdentity('u1', 'tok')),
+    sent
+  );
+}
+
+/// Opens [view] above a launcher; returns what the route popped with.
+Future<List<Object?>> _open(WidgetTester tester, Widget view) async {
+  GoogleFonts.config.allowRuntimeFetching = false;
+  final popped = <Object?>[];
+  await tester.pumpWidget(MaterialApp(
+      home: Builder(
+          builder: (context) => TextButton(
+              onPressed: () async => popped.add(await Navigator.of(context).push(MaterialPageRoute(builder: (_) => view))),
+              child: const Text('open')))));
+  await tester.tap(find.text('open'));
+  await tester.pumpAndSettle();
+  return popped;
+}
+
+/// The waiting state spins forever, so never pumpAndSettle while waiting.
+Future<void> _tick(WidgetTester tester, [int times = 6]) async {
+  for (var i = 0; i < times; i++) {
+    await tester.pump(const Duration(milliseconds: 20));
+  }
+}
+
+ConsultationPaymentView _view(ConsultationCheckoutApi api, List<Uri> opened, {String? startsAt, String? slotLabel}) =>
+    ConsultationPaymentView(
+      api: api,
+      pharmacistId: 'd1',
+      pharmacistName: 'DS Lan',
+      fee: _fee,
+      topic: 'Liều Insulin',
+      startsAt: startsAt,
+      slotLabel: slotLabel,
+      poll: const Duration(milliseconds: 10),
+      openUrl: (u) async {
+        opened.add(u);
+        return true;
+      },
+    );
+
+void main() {
+  test('checkout gửi dược sĩ, nội dung và cổng — không bao giờ gửi số tiền', () async {
+    final (api, sent) = _api();
+    final c = await api.checkout(
+        pharmacistId: 'd1', topic: 'Liều', note: null, startsAt: '2026-10-30T02:00:00Z', gateway: 'MOMO');
+    expect(jsonDecode(sent.single.body),
+        {'pharmacistId': 'd1', 'topic': 'Liều', 'requestNote': null, 'startsAt': '2026-10-30T02:00:00Z', 'gateway': 'MOMO'});
+    expect(sent.single.headers['Authorization'], 'Bearer tok');
+    expect((c.paymentId, c.fee.feeVnd, c.checkoutUrl, c.holdExpiresAt), ('pay-1', 60000, 'https://gw.test/pay', null));
+  });
+
+  test('409/4101 thành ConsultationFailure 4101', () async {
+    final (api, _) = _api(checkoutStatus: 409, checkoutBody: {'code': 4101, 'message': 'slot taken', 'data': null});
+    await expectLater(api.checkout(pharmacistId: 'd1', topic: 'x', gateway: 'VNPAY'),
+        throwsA(isA<ConsultationFailure>().having((e) => e.code, 'code', 4101)));
+  });
+
+  test('lý do hoàn tiền giống hệt câu của máy chủ', () {
+    expect(refundReasonText('PHARMACIST_UNAVAILABLE'), 'Dược sĩ không còn nhận tư vấn.');
+    expect(refundReasonText('SLOT_TAKEN'), 'Khung giờ đã có người đặt.');
+    expect(refundReasonText('???'), 'Không tạo được yêu cầu.');
+  });
+
+  test('khung giờ và danh bạ đọc phí', () {
+    final slots = BookingSlots.fromJson({
+      'slotMinutes': 30, 'days': [], 'serverNow': '2026-10-28T03:00:00Z',
+      'fee': {'tier': 2, 'multiplier': 1.5, 'feeVnd': 45000},
+    });
+    expect((slots.fee!.feeVnd, slots.fee!.times), (45000, '×1.5'));
+    final p = ConsultationPharmacist.fromJson({
+      'id': 'd1', 'name': 'DS', 'specialties': [], 'rating': 0, 'ratingCount': 0, 'onDuty': true,
+      'fee': {'tier': 1, 'multiplier': 1.0, 'feeVnd': 30000},
+    });
+    expect((p.fee!.tier, p.fee!.feeVnd, p.fee!.times), (1, 30000, '×1'));
+  });
+
+  testWidgets('hiện giá, hạng và nút thanh toán', (tester) async {
+    final (api, _) = _api();
+    await _open(tester, _view(api, []));
+    expect(find.text('60.000₫'), findsOneWidget);
+    expect(find.text('Hạng 3 · ×2'), findsOneWidget);
+    expect(find.text('Thanh toán 60.000₫'), findsOneWidget);
+  });
+
+  testWidgets('trả xong: mở cổng, chờ, PAID kèm phiên thì đóng màn với id phiên', (tester) async {
+    final opened = <Uri>[];
+    final (api, _) = _api(statuses: [{'status': 'PENDING'}, {'status': 'PAID', 'sessionId': 's1'}]);
+    final popped = await _open(tester, _view(api, opened));
+    await tester.tap(find.text('Thanh toán 60.000₫'));
+    await _tick(tester);
+    expect(opened.single, Uri.parse('https://gw.test/pay'));
+    await _tick(tester, 10);
+    await tester.pumpAndSettle();
+    expect(popped.single, isA<ConsultationPaid>().having((p) => p.sessionId, 'sessionId', 's1'));
+  });
+
+  testWidgets('đặt lịch: giữ chỗ tới giờ máy chủ báo, PAID kèm lịch thì trả id lịch', (tester) async {
+    final (api, _) = _api(
+      checkoutBody: {'code': 0, 'message': 'OK', 'data': _checkoutData(hold: '2026-10-30T01:05:00Z')},
+      statuses: [{'status': 'PENDING'}, {'status': 'PENDING'}, {'status': 'PAID', 'bookingId': 'b1'}],
+    );
+    final popped = await _open(tester, _view(api, [], startsAt: '2026-10-30T02:00:00Z', slotLabel: '09:00 30/10'));
+    expect(find.textContaining('09:00 30/10'), findsOneWidget);
+    await tester.tap(find.text('Thanh toán 60.000₫'));
+    await _tick(tester, 2);
+    expect(find.text('Giữ chỗ đến 08:05'), findsOneWidget); // 01:05Z = 08:05 giờ VN
+    await _tick(tester, 10);
+    await tester.pumpAndSettle();
+    expect(popped.single, isA<ConsultationPaid>().having((p) => p.bookingId, 'bookingId', 'b1'));
+  });
+
+  testWidgets('trả xong nhưng dược sĩ vừa ngừng nhận: báo hoàn tự động', (tester) async {
+    final (api, _) = _api(statuses: [{'status': 'REFUND_PENDING', 'refundReason': 'PHARMACIST_UNAVAILABLE'}]);
+    await _open(tester, _view(api, []));
+    await tester.tap(find.text('Thanh toán 60.000₫'));
+    await _tick(tester, 10);
+    expect(find.textContaining('Dược sĩ không còn nhận tư vấn'), findsOneWidget);
+    expect(find.textContaining('hoàn tự động'), findsOneWidget);
+  });
+
+  testWidgets('cổng huỷ: "Thử lại" quay về nút thanh toán', (tester) async {
+    final (api, _) = _api(statuses: [{'status': 'CANCELLED'}]);
+    await _open(tester, _view(api, []));
+    await tester.tap(find.text('Thanh toán 60.000₫'));
+    await _tick(tester, 10);
+    expect(find.text('Thanh toán không thành công'), findsOneWidget);
+    await tester.tap(find.text('Thử lại'));
+    await tester.pumpAndSettle();
+    expect(find.text('Thanh toán 60.000₫'), findsOneWidget);
+  });
+
+  testWidgets('cổng chưa cấu hình (4201): báo và ở lại màn', (tester) async {
+    final (api, _) = _api(checkoutStatus: 503, checkoutBody: {'code': 4201, 'message': 'gateway not available', 'data': null});
+    await _open(tester, _view(api, []));
+    await tester.tap(find.text('Thanh toán 60.000₫'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cổng thanh toán này tạm chưa dùng được. Hãy chọn cổng khác.'), findsOneWidget);
+    expect(find.text('Thanh toán 60.000₫'), findsOneWidget);
+  });
+}
