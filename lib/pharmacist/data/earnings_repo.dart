@@ -1,95 +1,130 @@
-// Thu nhập và chi trả của dược sĩ (DFOI-32, DFOI-33). Đọc thẳng Supabase dưới
-// RLS — dược sĩ chỉ thấy cuộc gọi và kỳ của chính mình (061/062):
-//   call_records              cuộc gọi, thời lượng do BE ghi từ sự kiện máy chủ
-//   payable_calls             mỗi phiên tối đa một cuộc tính tiền (kết nối ≥ 60 s)
-//   pharmacist_payout_status  các kỳ đã chốt, display_status PENDING/OVERDUE/PAID
-// Đơn giá do payout_rate_per_call() quyết; app không tự đặt giá.
+// DFOI-309 · Thu nhập dược sĩ trên sổ của 082/083. Mỗi phiên tư vấn đã chốt là một dòng CONSULTATION
+// bằng giá bệnh nhân trả; hoàn theo khiếu nại sau khi chốt là REVERSAL âm; Admin điều chỉnh là ADJUSTMENT.
+// Từ ngày 05 hằng tháng hệ thống tự chuyển khoản mọi dòng chưa trả của các tháng trước, sau phí nền tảng.
+// Mọi tổng ở đây là tổng các dòng (309 AC8); app không tự tính tiền nào khác.
 import 'backend.dart';
 
-class EarningCall {
-  final String id;
-  final String sessionId;
-  final String type; // VOICE | VIDEO
-  final DateTime? connectedAt;
-  final DateTime? endedAt;
-  final int connectedSeconds;
-  final bool payable;
-  const EarningCall(this.id, this.sessionId, this.type, this.connectedAt, this.endedAt, this.connectedSeconds, this.payable);
-}
+class Earning {
+  final String id, kind; // CONSULTATION | REVERSAL | ADJUSTMENT
+  final int amountVnd;
+  final DateTime earnedMonth; // ngày 1, giờ VN
+  final DateTime createdAt;
+  final String? sessionId, paymentId, reason, payoutId;
+  const Earning(
+      {required this.id,
+      required this.kind,
+      required this.amountVnd,
+      required this.earnedMonth,
+      required this.createdAt,
+      this.sessionId,
+      this.paymentId,
+      this.reason,
+      this.payoutId});
 
-class MonthEarnings {
-  final DateTime month; // ngày 1, giờ VN
-  final int rateVnd;
-  final List<EarningCall> calls; // mới nhất trước
-  const MonthEarnings(this.month, this.rateVnd, this.calls);
+  factory Earning.fromRow(Map<String, dynamic> r) => Earning(
+        id: '${r['id']}',
+        kind: '${r['kind']}',
+        amountVnd: (r['amount_vnd'] as num).toInt(),
+        earnedMonth: _month(r['earned_month']),
+        createdAt: DateTime.parse('${r['created_at']}'),
+        sessionId: r['session_id'] as String?,
+        paymentId: r['payment_id'] as String?,
+        reason: r['reason'] as String?,
+        payoutId: r['payout_id'] as String?,
+      );
 
-  int get payableCalls => calls.where((c) => c.payable).length;
-  int get amountVnd => payableCalls * rateVnd;
-
-  /// Bản không có Supabase (prototype, test dựng màn).
-  static MonthEarnings sample(DateTime m) => MonthEarnings(m, 30000, [
-        EarningCall('c3', 's3', 'VIDEO', DateTime(m.year, m.month, 12, 9, 41), DateTime(m.year, m.month, 12, 10, 12), 1885, true),
-        EarningCall('c2', 's2', 'VOICE', DateTime(m.year, m.month, 9, 15, 2), DateTime(m.year, m.month, 9, 15, 2, 47), 47, false),
-        EarningCall('c1', 's1', 'VOICE', DateTime(m.year, m.month, 3, 8, 30), DateTime(m.year, m.month, 3, 8, 48), 1080, true),
-      ]);
+  /// Bản không có Supabase (prototype).
+  static final sample = [
+    Earning(id: 's1', kind: 'CONSULTATION', amountVnd: 60000, earnedMonth: vnMonth(), createdAt: DateTime.now()),
+    Earning(id: 's2', kind: 'CONSULTATION', amountVnd: 45000, earnedMonth: vnMonth(), createdAt: DateTime.now()),
+  ];
 }
 
 class Payout {
-  final String id;
-  final DateTime period; // ngày 1 của tháng được trả
-  final int payableCalls;
-  final int rateVnd;
-  final int amountVnd;
-  final DateTime dueDate;
-  final String status; // PENDING | OVERDUE | PAID
+  final String id, status; // PROCESSING | PAID | FAILED
+  final DateTime period, createdAt;
+  final int grossVnd, commissionVnd, netVnd, attempts;
+  final double commissionRate;
+  final String? failureReason, gatewayRef, bankLast4;
   final DateTime? paidAt;
-  const Payout(this.id, this.period, this.payableCalls, this.rateVnd, this.amountVnd, this.dueDate, this.status, this.paidAt);
+  const Payout(
+      {required this.id,
+      required this.period,
+      required this.grossVnd,
+      required this.commissionRate,
+      required this.commissionVnd,
+      required this.netVnd,
+      required this.status,
+      required this.attempts,
+      required this.createdAt,
+      this.failureReason,
+      this.gatewayRef,
+      this.bankLast4,
+      this.paidAt});
 
-  factory Payout.fromRow(Map<String, dynamic> r) => Payout(
-        '${r['id']}',
-        DateTime.parse('${r['period']}'),
-        (r['payable_calls'] as num).toInt(),
-        (r['rate_vnd'] as num).toInt(),
-        (r['amount_vnd'] as num).toInt(),
-        DateTime.parse('${r['due_date']}'),
-        '${r['display_status']}',
-        r['paid_at'] == null ? null : DateTime.parse('${r['paid_at']}').toLocal(),
-      );
-
-  static final sample = [
-    Payout('po2', DateTime(2026, 9), 14, 30000, 420000, DateTime(2026, 10, 5), 'PENDING', null),
-    Payout('po1', DateTime(2026, 8), 11, 30000, 330000, DateTime(2026, 9, 5), 'PAID', DateTime(2026, 9, 4, 10)),
-  ];
-
-  /// Nhãn trên pill (payoutPill).
-  String get label => switch (status) { 'PAID' => 'Đã trả', 'OVERDUE' => 'Quá hạn', _ => 'Chờ trả' };
+  factory Payout.fromRow(Map<String, dynamic> r) {
+    final account = '${(r['bank_snapshot'] as Map?)?['accountNumber'] ?? ''}';
+    return Payout(
+      id: '${r['id']}',
+      period: _month(r['period']),
+      grossVnd: (r['gross_vnd'] as num).toInt(),
+      commissionRate: (r['commission_rate'] as num).toDouble(),
+      commissionVnd: (r['commission_vnd'] as num).toInt(),
+      netVnd: (r['net_vnd'] as num).toInt(),
+      status: '${r['status']}',
+      attempts: (r['attempts'] as num? ?? 0).toInt(),
+      createdAt: DateTime.parse('${r['created_at']}'),
+      failureReason: r['failure_reason'] as String?,
+      gatewayRef: r['gateway_ref'] as String?,
+      bankLast4: account.isEmpty ? null : account.substring(account.length < 4 ? 0 : account.length - 4),
+      paidAt: r['paid_at'] == null ? null : DateTime.parse('${r['paid_at']}'),
+    );
+  }
 }
 
-/// Số liệu cho màn ca trực P11: phiên tính tiền theo ngày giờ VN, và kỳ chi
-/// trả còn chưa trả (nếu có).
+/// Dữ liệu của P29.
+typedef EarningsSnapshot = ({List<Earning> earnings, List<Payout> payouts, double rate, String? bankLast4});
+
+class NextTransfer {
+  final int gross, commission, net;
+  final DateTime date;
+  const NextTransfer(this.gross, this.commission, this.net, this.date);
+}
+
+/// Tổng các dòng ghi vào [month].
+int earnedIn(List<Earning> earnings, DateTime month) =>
+    earnings.where((e) => e.earnedMonth == month).fold(0, (a, e) => a + e.amountVnd);
+
+/// Kỳ kế tiếp: mọi dòng chưa trả của các tháng trước [todayVn], trừ phí như 083 (`round`).
+NextTransfer nextTransfer(List<Earning> earnings, double rate, DateTime todayVn) {
+  final month = DateTime(todayVn.year, todayVn.month);
+  final gross = earnings
+      .where((e) => e.payoutId == null && e.earnedMonth.isBefore(month))
+      .fold(0, (a, e) => a + e.amountVnd);
+  final commission = (gross * rate).round();
+  final date = todayVn.day >= 5 ? DateTime(todayVn.year, todayVn.month + 1, 5) : DateTime(todayVn.year, todayVn.month, 5);
+  return NextTransfer(gross, commission, gross - commission, date);
+}
+
+/// Số liệu cho màn ca trực P11: các phiên đã chốt gần đây và kỳ chuyển lỗi gần nhất.
 class DutyNumbers {
-  final int rateVnd;
+  /// (lúc chốt, số tiền) của mỗi dòng CONSULTATION từ ngày 1 của tháng chứa hôm qua.
+  final List<(DateTime, int)> sessions;
+  final Payout? failedPayout;
+  const DutyNumbers(this.sessions, this.failedPayout);
 
-  /// `ended_at` của mọi phiên tính tiền từ ngày 1 của tháng chứa hôm qua — đủ
-  /// cho hôm nay, hôm qua và tháng này kể cả khi hôm nay là ngày 1.
-  final List<DateTime> payableEnds;
-
-  /// Kỳ quá hạn nếu có, không thì kỳ đang chờ trả mới nhất.
-  final Payout? openPayout;
-  const DutyNumbers(this.rateVnd, this.payableEnds, this.openPayout);
-
-  int payableOn(DateTime day) => payableEnds.where((t) => vnDay(t) == day).length;
-  int payableIn(DateTime month) => payableEnds.where((t) => vnMonth(t) == month).length;
+  int payableOn(DateTime day) => sessions.where((s) => vnDay(s.$1) == day).length;
+  int earnedOn(DateTime day) => sessions.where((s) => vnDay(s.$1) == day).fold(0, (a, s) => a + s.$2);
+  int earnedIn(DateTime month) => sessions.where((s) => vnMonth(s.$1) == month).fold(0, (a, s) => a + s.$2);
 
   /// Bản không có Supabase (prototype, test dựng màn): 4 phiên hôm nay, 7 hôm qua.
   static DutyNumbers sample(DateTime today) {
     DateTime at(DateTime d) => DateTime.utc(d.year, d.month, d.day, 3); // 10:00 giờ VN
     final yesterday = DateTime(today.year, today.month, today.day - 1);
-    return DutyNumbers(30000, [
-      for (var i = 0; i < 4; i++) at(today),
-      for (var i = 0; i < 7; i++) at(yesterday),
-      if (today.day > 2) for (var i = 0; i < 20; i++) at(DateTime(today.year, today.month)),
-    ], Payout.sample.first);
+    return DutyNumbers([
+      for (var i = 0; i < 4; i++) (at(today), 30000),
+      for (var i = 0; i < 7; i++) (at(yesterday), 45000),
+    ], null);
   }
 }
 
@@ -105,94 +140,98 @@ DateTime vnDay([DateTime? at]) {
   return DateTime(vn.year, vn.month, vn.day);
 }
 
+DateTime _month(Object? v) {
+  final d = DateTime.parse('$v');
+  return DateTime(d.year, d.month);
+}
+
 /// Nửa đêm giờ VN dưới dạng UTC ("…T17:00:00.000Z"): không để '+07:00' đi qua query string.
 String _vnMidnightIso(DateTime d) =>
     DateTime.utc(d.year, d.month, d.day).subtract(const Duration(hours: 7)).toIso8601String();
 
-String _date(DateTime d) =>
-    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-
 class EarningsRepo {
-  /// Cuộc gọi của [month] (mặc định tháng này) và cuộc nào được tính tiền.
-  static Future<MonthEarnings> month([DateTime? month]) async {
-    final m = month ?? vnMonth();
-    if (!Backend.ready || Backend.uid == null) return MonthEarnings.sample(m);
-    final from = _vnMidnightIso(m), to = _vnMidnightIso(DateTime(m.year, m.month + 1));
-    final uid = Backend.uid!;
-    final rate = (await Backend.db.rpc('payout_rate_per_call') as num).toInt();
-    final calls = await Backend.db
-        .from('call_records')
-        .select('id, session_id, type, connected_at, ended_at, connected_seconds')
-        .eq('pharmacist_id', uid)
-        .gte('ended_at', from)
-        .lt('ended_at', to)
-        .order('ended_at', ascending: false);
-    final payable = await Backend.db
-        .from('payable_calls')
-        .select('call_id')
-        .eq('pharmacist_id', uid)
-        .gte('ended_at', from)
-        .lt('ended_at', to);
-    final paid = {for (final r in payable) '${r['call_id']}'};
-    DateTime? at(Object? v) => v == null ? null : DateTime.parse('$v').toLocal();
-    return MonthEarnings(m, rate, [
-      for (final c in calls)
-        EarningCall('${c['id']}', '${c['session_id']}', '${c['type']}', at(c['connected_at']), at(c['ended_at']),
-            (c['connected_seconds'] as num? ?? 0).toInt(), paid.contains('${c['id']}')),
-    ]);
+  static bool get _offline => !Backend.ready || Backend.uid == null;
+
+  static Future<List<Earning>> earnings() async {
+    if (_offline) return Earning.sample;
+    final rows = await Backend.db
+        .from('pharmacist_earnings')
+        .select('id, kind, amount_vnd, earned_month, session_id, payment_id, reason, payout_id, created_at')
+        .eq('pharmacist_id', Backend.uid!)
+        .order('created_at', ascending: false)
+        .limit(500);
+    return [for (final r in rows) Earning.fromRow(r)];
   }
 
-  /// Số cuộc tính tiền mỗi tháng, [months] tháng gần nhất kể cả tháng này (biểu đồ P29).
-  static Future<Map<DateTime, int>> monthlyCalls({int months = 6}) async {
-    final now = vnMonth();
-    final first = DateTime(now.year, now.month - months + 1);
-    final out = {for (var i = 0; i < months; i++) DateTime(first.year, first.month + i): 0};
-    if (!Backend.ready || Backend.uid == null) {
-      return {for (final (i, k) in out.keys.indexed) k: [9, 12, 15, 13, 18, 7][i % 6]};
-    }
+  static Future<List<Payout>> payouts() async {
+    if (_offline) return const [];
     final rows = await Backend.db
-        .from('pharmacist_month_earnings')
-        .select('month, payable_calls')
+        .from('pharmacist_payouts')
+        .select('id, period, gross_vnd, commission_rate, commission_vnd, net_vnd, status, attempts, failure_reason, '
+            'gateway_ref, bank_snapshot, paid_at, created_at')
         .eq('pharmacist_id', Backend.uid!)
-        .gte('month', _date(first));
-    for (final r in rows) {
-      final d = DateTime.parse('${r['month']}');
-      out[DateTime(d.year, d.month)] = (r['payable_calls'] as num).toInt();
-    }
-    return out;
+        .order('period', ascending: false);
+    return [for (final r in rows) Payout.fromRow(r)];
+  }
+
+  static Future<double> commissionRate() async {
+    if (_offline) return 0.3;
+    final r = await Backend.db.from('platform_settings').select('commission_rate').maybeSingle();
+    return (r?['commission_rate'] as num?)?.toDouble() ?? 0.3;
+  }
+
+  /// 4 số cuối của TK đã xác minh mới nhất, hoặc null.
+  static Future<String?> verifiedLast4() async {
+    if (_offline) return '6789';
+    final rows = await Backend.db
+        .from('payout_accounts')
+        .select('account_number')
+        .eq('user_id', Backend.uid!)
+        .eq('status', 'VERIFIED')
+        .order('verified_at', ascending: false)
+        .limit(1);
+    if (rows.isEmpty) return null;
+    final n = '${rows.first['account_number']}';
+    return n.substring(n.length < 4 ? 0 : n.length - 4);
+  }
+
+  static Future<EarningsSnapshot> snapshot() async {
+    final (e, p, r, b) = await (earnings(), payouts(), commissionRate(), verifiedLast4()).wait;
+    return (earnings: e, payouts: p, rate: r, bankLast4: b);
+  }
+
+  /// Một kỳ và đúng các dòng nó đã trả.
+  static Future<(Payout, List<Earning>)> payoutDetail(String id) async {
+    final row = await Backend.db
+        .from('pharmacist_payouts')
+        .select('id, period, gross_vnd, commission_rate, commission_vnd, net_vnd, status, attempts, failure_reason, '
+            'gateway_ref, bank_snapshot, paid_at, created_at')
+        .eq('id', id)
+        .single();
+    final rows = await Backend.db
+        .from('pharmacist_earnings')
+        .select('id, kind, amount_vnd, earned_month, session_id, payment_id, reason, payout_id, created_at')
+        .eq('payout_id', id)
+        .order('created_at');
+    return (Payout.fromRow(row), [for (final r in rows) Earning.fromRow(r)]);
   }
 
   /// Số liệu cho P11 (xem [DutyNumbers]).
   static Future<DutyNumbers> duty() async {
     final today = vnDay();
-    if (!Backend.ready || Backend.uid == null) return DutyNumbers.sample(today);
+    if (_offline) return DutyNumbers.sample(today);
     final yesterday = DateTime(today.year, today.month, today.day - 1);
-    final from = _vnMidnightIso(DateTime(yesterday.year, yesterday.month));
-    final (rate, rows, all) = await (
-      Backend.db.rpc('payout_rate_per_call'),
+    final (rows, all) = await (
       Backend.db
-          .from('payable_calls')
-          .select('ended_at')
+          .from('pharmacist_earnings')
+          .select('amount_vnd, created_at')
           .eq('pharmacist_id', Backend.uid!)
-          .gte('ended_at', from),
+          .eq('kind', 'CONSULTATION')
+          .gte('created_at', _vnMidnightIso(DateTime(yesterday.year, yesterday.month))),
       payouts(),
     ).wait;
-    final unpaid = all.where((p) => p.status != 'PAID');
-    return DutyNumbers(
-      (rate as num).toInt(),
-      [for (final r in rows) DateTime.parse('${r['ended_at']}')],
-      unpaid.where((p) => p.status == 'OVERDUE').firstOrNull ?? unpaid.firstOrNull,
-    );
-  }
-
-  /// Các kỳ đã chốt, mới nhất trước.
-  static Future<List<Payout>> payouts() async {
-    if (!Backend.ready || Backend.uid == null) return Payout.sample;
-    final rows = await Backend.db
-        .from('pharmacist_payout_status')
-        .select('id, period, payable_calls, rate_vnd, amount_vnd, due_date, display_status, paid_at')
-        .eq('pharmacist_id', Backend.uid!)
-        .order('period', ascending: false);
-    return [for (final r in rows) Payout.fromRow(r)];
+    return DutyNumbers([
+      for (final r in rows) (DateTime.parse('${r['created_at']}'), (r['amount_vnd'] as num).toInt()),
+    ], all.where((p) => p.status == 'FAILED').firstOrNull);
   }
 }

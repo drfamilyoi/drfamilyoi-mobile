@@ -98,29 +98,28 @@ void main() {
   });
 
   test('phiên tính tiền đếm theo ngày giờ Việt Nam', () {
-    // 17:30 UTC ngày 10/10 đã là 00:30 ngày 11/10 ở Việt Nam.
-    final n = DutyNumbers(30000, [DateTime.utc(2026, 10, 10, 17, 30), DateTime.utc(2026, 9, 30, 9)], null);
+    final n = DutyNumbers([(DateTime.utc(2026, 10, 10, 17, 30), 60000), (DateTime.utc(2026, 9, 30, 9), 30000)], null);
     expect(n.payableOn(DateTime(2026, 10, 11)), 1);
+    expect(n.earnedOn(DateTime(2026, 10, 11)), 60000);
     expect(n.payableOn(DateTime(2026, 10, 10)), 0);
-    expect(n.payableIn(DateTime(2026, 10)), 1);
-    expect(n.payableIn(DateTime(2026, 9)), 1);
+    expect(n.earnedIn(DateTime(2026, 9)), 30000);
   });
 
   DateTime at(DateTime vnDate) => DateTime.utc(vnDate.year, vnDate.month, vnDate.day, 3);
 
   testWidgets('đầu màn: số phiên, thu nhập hôm nay và tạm tính tháng từ dữ liệu', (tester) async {
     final today = vnDay();
-    final overdue = Payout('po', DateTime(2026, 9), 14, 30000, 420000, DateTime(2026, 10, 5), 'OVERDUE', null);
+    final failed = Payout(id: 'po', period: DateTime(2026, 9), grossVnd: 105000, commissionRate: 0.3, commissionVnd: 31500, netVnd: 73500, status: 'FAILED', attempts: 1, createdAt: DateTime(2026, 10, 5));
     await _pump(
         tester,
         P11DutyConsole(
             load: () async => _profile(onDuty: true),
             save: (_) async {},
-            loadNumbers: () async => DutyNumbers(30000, [at(today), at(today)], overdue)));
+            loadNumbers: () async => DutyNumbers([(at(today), 30000), (at(today), 30000)], failed)));
     expect(find.text('2 phiên', findRichText: true), findsOneWidget);
     expect(find.text('60.000 đ', findRichText: true), findsNWidgets(2), reason: 'hôm nay và cả tháng');
     expect(find.textContaining('120.000'), findsNothing, reason: 'không còn số cứng');
-    expect(find.text('Kỳ T09 · 420.000 đ · quá hạn 05.10', findRichText: true), findsOneWidget);
+    expect(find.text('Kỳ T09 · 73.500 đ · chuyển lỗi, hệ thống thử lại', findRichText: true), findsOneWidget);
   });
 
   testWidgets('không có kỳ chờ trả thì không có dòng chi trả', (tester) async {
@@ -129,7 +128,7 @@ void main() {
         P11DutyConsole(
             load: () async => _profile(onDuty: true),
             save: (_) async {},
-            loadNumbers: () async => const DutyNumbers(30000, [], null)));
+            loadNumbers: () async => const DutyNumbers([], null)));
     expect(find.textContaining('Kỳ T', findRichText: true), findsNothing);
     expect(find.text('0 phiên', findRichText: true), findsOneWidget);
   });
@@ -157,7 +156,7 @@ void main() {
         P11DutyConsole(
             load: () async => _profile(onDuty: true),
             save: (_) async {},
-            loadNumbers: () async => DutyNumbers(30000, [for (var i = 0; i < 7; i++) at(today)], null)));
+            loadNumbers: () async => DutyNumbers([for (var i = 0; i < 7; i++) (at(today), 30000)], null)));
     await tester.pump(); // dữ liệu về
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('210.000 đ', findRichText: true), findsNothing, reason: 'đang đếm');
@@ -173,7 +172,7 @@ void main() {
         P11DutyConsole(
             load: () async => _profile(onDuty: true),
             save: (_) async {},
-            loadNumbers: () async => DutyNumbers(30000, [at(vnDay())], null)));
+            loadNumbers: () async => DutyNumbers([(at(vnDay()), 30000)], null)));
     expect(find.text('30.000 đ', findRichText: true), findsNWidgets(2));
     expect(tester.hasRunningAnimations, isFalse);
   });
@@ -245,7 +244,7 @@ void main() {
         P11DutyConsole(
             load: () async => _profile(onDuty: true),
             save: (_) async {},
-            loadNumbers: () async => const DutyNumbers(30000, [], null),
+            loadNumbers: () async => const DutyNumbers([], null),
             loadPending: () async => (3, true),
             loadCompleted: () async => [
                   for (final e in [
@@ -269,7 +268,7 @@ void main() {
         P11DutyConsole(
             load: () async => _profile(onDuty: true),
             save: (_) async {},
-            loadNumbers: () async => const DutyNumbers(30000, [], null),
+            loadNumbers: () async => const DutyNumbers([], null),
             loadPending: () async => throw Exception('x'),
             loadCompleted: () async => throw Exception('x'),
             loadRequestedBookings: () async => throw Exception('x')));
@@ -285,7 +284,7 @@ void main() {
         P11DutyConsole(
             load: () async => _profile(),
             save: (_) async {},
-            loadNumbers: () async => const DutyNumbers(30000, [], null),
+            loadNumbers: () async => const DutyNumbers([], null),
             loadPeriods: () async => [
                   Period(weekday: wd, startsAt: '08:00', endsAt: '12:00'),
                   Period(weekday: wd, startsAt: '14:00', endsAt: '18:00'),
@@ -301,7 +300,7 @@ void main() {
         P11DutyConsole(
             load: () async => _profile(),
             save: (_) async {},
-            loadNumbers: () async => const DutyNumbers(30000, [], null),
+            loadNumbers: () async => const DutyNumbers([], null),
             loadPeriods: () async =>
                 [Period(weekday: wd % 7 + 1, startsAt: '20:00', endsAt: '21:00')]));
     expect(find.text('Hôm nay không có khung giờ nhận lịch hẹn'), findsOneWidget);
@@ -314,7 +313,7 @@ void main() {
         P11DutyConsole(
             load: () async => _profile(onDuty: true),
             save: (_) async {},
-            loadNumbers: () async => const DutyNumbers(30000, [], null),
+            loadNumbers: () async => const DutyNumbers([], null),
             loadPending: () async => (2, false),
             loadCompleted: () async => [
                   _done(startUtc.add(const Duration(minutes: 30))), // 00:30 VN hôm nay
@@ -331,7 +330,7 @@ void main() {
         P11DutyConsole(
             load: () async => _profile(onDuty: true),
             save: (_) async {},
-            loadNumbers: () async => const DutyNumbers(30000, [], null),
+            loadNumbers: () async => const DutyNumbers([], null),
             loadRequestedBookings: () async => 0));
     expect(find.text('VIỆC CẦN LÀM'), findsNothing);
   });

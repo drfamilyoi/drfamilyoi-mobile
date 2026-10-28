@@ -212,7 +212,7 @@ void main() {
             onDuty: true,
           );
         },
-        loadNumbers: () async => const DutyNumbers(30000, [], null),
+        loadNumbers: () async => const DutyNumbers([], null),
         loadPending: () async => (pending, false),
         loadCompleted: () async => [],
         loadRequestedBookings: () async => 0,
@@ -257,7 +257,7 @@ void main() {
     tester,
   ) async {
     final month = DateTime(2026, 10);
-    var calls = <EarningCall>[];
+    var earnings = <Earning>[];
     var fail = false;
     var reads = 0;
     await start(
@@ -267,23 +267,24 @@ void main() {
           reads++;
           if (fail) throw StateError('offline earnings refresh');
           return (
-            MonthEarnings(month, 30000, calls),
-            <Payout>[],
-            {month: calls.length},
+            earnings: earnings,
+            payouts: <Payout>[],
+            rate: 0.3,
+            bankLast4: '6789',
           );
         },
       ),
     );
-    calls = [EarningCall('test', 'session', 'VIDEO', month, month, 100, true)];
+    earnings = [Earning(id: 's1', kind: 'CONSULTATION', amountVnd: 30000, earnedMonth: month, createdAt: month)];
     await pull(tester);
     await tester.pumpAndSettle();
     expect(reads, 2);
-    expect(find.text('30.000 đ'), findsWidgets);
+    expect(find.textContaining('30.000', findRichText: true), findsWidgets);
     fail = true;
     await pull(tester);
     await tester.pumpAndSettle();
     expect(reads, 3);
-    expect(find.text('30.000 đ'), findsWidgets);
+    expect(find.textContaining('30.000', findRichText: true), findsWidgets);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

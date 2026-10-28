@@ -206,9 +206,9 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
   Future<void> _fetchNumbers() async {
     try {
       final n = await _loadNumbers();
-      final p = n.openPayout;
-      final key = (n.rateVnd, n.payableEnds.join(','),
-          p == null ? null : (p.id, p.period, p.amountVnd, p.status, p.dueDate, p.paidAt));
+      final p = n.failedPayout;
+      final key = (n.sessions.map((s) => '${s.$1.toIso8601String()}:${s.$2}').join(','),
+          p == null ? null : (p.id, p.attempts, p.failureReason));
       if (mounted && key != _numbersKey) {
         setState(() { _numbers = n; _numbersKey = key; });
       }
@@ -345,35 +345,26 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
 
   int? _earned(int Function(DutyNumbers n) pick) {
     final n = _numbers;
-    return n == null ? null : pick(n) * n.rateVnd;
+    return n == null ? null : pick(n);
   }
 
   /// Số tiền không kèm " đ" — đơn vị vẽ nhỏ riêng.
   static String _money(int v) => vnd(v).replaceAll(' đ', '');
 
-  Widget _payoutTodo(Payout po) {
-    final late = po.status == 'OVERDUE';
-    final color = late ? T.redDeep : T.ink;
-    return _Todo(
-      onTap: () => goRoot(context, 'p29'),
-      arrow: late ? T.red : T.primary,
-      child: RichText(
-        text: TextSpan(
-          style: serif(14, color: color),
-          children: [
-            TextSpan(text: 'Kỳ T${_two(po.period.month)} · '),
-            TextSpan(
-                text: vnd(po.amountVnd),
-                style: serif(14, weight: FontWeight.w600, color: color)),
-            TextSpan(
-                text: late
-                    ? ' · quá hạn ${_ddmm(po.dueDate)}'
-                    : ' · trả ${_ddmm(po.dueDate)}'),
-          ],
+  Widget _payoutTodo(Payout po) => _Todo(
+        onTap: () => go(context, 'p33', po.id),
+        arrow: T.red,
+        child: RichText(
+          text: TextSpan(
+            style: serif(14, color: T.redDeep),
+            children: [
+              TextSpan(text: 'Kỳ T${_two(po.period.month)} · '),
+              TextSpan(text: vnd(po.netVnd), style: serif(14, weight: FontWeight.w600, color: T.redDeep)),
+              TextSpan(text: po.attempts < 3 ? ' · chuyển lỗi, hệ thống thử lại' : ' · chuyển lỗi, Admin đang xử lý'),
+            ],
+          ),
         ),
-      ),
-    );
-  }
+      );
 
   Widget _big(String v, {String? unit, Color color = T.onInk, String? unit2, String? v2}) =>
       RichText(
@@ -437,14 +428,14 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
                       const SizedBox(width: 18),
                       _inlineStat(
                           'Thu nhập',
-                          _CountUp(_earned((n) => n.payableOn(vnDay())),
+                          _CountUp(_earned((n) => n.earnedOn(vnDay())),
                               format: _money,
                               step: 1000,
                               (v, ready) => _big(v, unit: ready ? ' đ' : null, color: T.accent))),
                       const SizedBox(width: 18),
                       _inlineStat(
                           'Tháng ${vnMonth().month}',
-                          _CountUp(_earned((n) => n.payableIn(vnMonth())),
+                          _CountUp(_earned((n) => n.earnedIn(vnMonth())),
                               format: _money,
                               step: 1000,
                               (v, ready) => _big(v, unit: ready ? ' đ' : null))),
@@ -500,7 +491,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
           ),
           Column(
             children: [
-              if ((_bookings ?? 0) > 0 || _numbers?.openPayout != null)
+              if ((_bookings ?? 0) > 0 || _numbers?.failedPayout != null)
                 const SectionHead('Việc cần làm'),
               if ((_bookings ?? 0) > 0)
                 _Todo(
@@ -517,7 +508,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
                     ),
                   ),
                 ),
-              if (_numbers?.openPayout case final po?) _payoutTodo(po),
+              if (_numbers?.failedPayout case final po?) _payoutTodo(po),
             ],
           ),
         ])),
@@ -588,7 +579,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
                         valueColor: T.primary,
                         pad: const EdgeInsets.symmetric(horizontal: 13, vertical: 12))),
                 _CountUp(
-                    _earned((n) => n.payableOn(_yesterday())),
+                    _earned((n) => n.earnedOn(_yesterday())),
                     format: _money,
                     step: 1000,
                     (v, ready) => statCell('Thu nhập', v,
@@ -597,7 +588,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
                         valueColor: T.primary,
                         pad: const EdgeInsets.symmetric(horizontal: 13, vertical: 12))),
                 _CountUp(
-                    _earned((n) => n.payableIn(vnMonth())),
+                    _earned((n) => n.earnedIn(vnMonth())),
                     format: _money,
                     step: 1000,
                     (v, ready) => statCell('Tháng ${vnMonth().month}', v,
@@ -617,7 +608,6 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
 }
 
 String _two(int n) => n.toString().padLeft(2, '0');
-String _ddmm(DateTime d) => '${_two(d.day)}.${_two(d.month)}';
 
 DateTime _yesterday() {
   final t = vnDay();
