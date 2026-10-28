@@ -1,3 +1,5 @@
+import 'dart:ui' show Color;
+
 // App
 const String appTitle = 'Gear Store';
 
@@ -25,4 +27,9 @@ const String notificationChannelName = 'Nhắc uống thuốc';
 const String notificationChannelDesc =
     'Thông báo nhắc giờ uống thuốc từ DrFamilyOi.';
 const String notificationRingtoneName = 'special_ringtone';
+
+// DFOI-315: icon nhỏ của mọi thông báo (bóng trắng logo, res/drawable-*/ic_notification.png) và màu
+// nhấn, trùng meta-data FCM trong AndroidManifest.xml và values/colors.xml.
+const String notificationIcon = '@drawable/ic_notification';
+const Color notificationAccent = Color(0xFF1A391A);
 

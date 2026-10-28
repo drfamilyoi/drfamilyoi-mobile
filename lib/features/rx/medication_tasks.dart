@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
+import '../../core/constant/strings.dart' show notificationAccent, notificationIcon;
 import '../../mode_switch.dart' show rootNavigatorKey;
 import '../auth/push_notification_service.dart' show openServerPush;
 import '../consultation/consultation_routing.dart';
@@ -494,7 +495,7 @@ class MedicationTasks {
     }
 
     const initSettings = InitializationSettings(
-      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+      android: AndroidInitializationSettings(notificationIcon),
       iOS: DarwinInitializationSettings(
         requestAlertPermission: true,
         requestBadgePermission: true,
@@ -872,6 +873,7 @@ class MedicationTasks {
             importance: Importance.high,
             priority: Priority.high,
             playSound: true,
+            color: notificationAccent,
           ),
           iOS: DarwinNotificationDetails(presentAlert: true, presentSound: true),
         ),

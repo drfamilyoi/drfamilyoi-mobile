@@ -87,6 +87,14 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="medication_reminders" />
+        <!-- DFOI-315: push tới lúc app ở nền / đã tắt do FCM tự vẽ, không qua Dart: icon và màu phải
+             khai ở đây, không thì Android dùng icon launcher thành ô vuông xám. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_notification" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notification_accent" />
 
 
         <!-- AlarmReceiver: catches AlarmManager.setAlarmClock() broadcasts -->
