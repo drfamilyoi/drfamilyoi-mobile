@@ -144,10 +144,11 @@ void main() {
     addTearDown(t.view.resetPhysicalSize);
     addTearDown(t.view.resetDevicePixelRatio);
     final key = GlobalKey();
-    final coverage = HubEligibility()..held = Completer<ConsultationCoverage>();
+    // DFOI-308: S55 no longer waits on eligibility; the skeleton is the slot load.
+    final repo = SlowSlots()..held = Completer<BookingSlots>();
     await t.pumpWidget(
       views.screenApp(
-        S55BookingForm(repository: b.FakeBookings(), eligibility: coverage),
+        S55BookingForm(repository: repo, eligibility: HubEligibility()),
         route: 's55',
         args: const BookingPharmacist(f.pharmacist, 'DS'),
         scale: 1.3,
@@ -167,7 +168,7 @@ void main() {
       ).writeAsBytes(data!.buffer.asUint8List());
       image.dispose();
     });
-    coverage.held!.complete(const ConsultationCoverage.unavailable());
+    repo.held!.completeError(const ConsultationFailure(0, 0));
     await t.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('booking-connection-error')),
