@@ -4,6 +4,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../data/models/daily_tips_model.dart';
+import '../../features/ai/medication_check.dart' show MedicationCheck, MedicationCheckApi, MedicationConflict;
 import '../../features/auth/auth_service.dart' as auth;
 import '../../features/family/family_service.dart' show MemberToday, loadFamilyToday;
 import '../../features/profile/profile_service.dart' show profileLive;
@@ -19,12 +20,15 @@ import '../../prototype_v2/design.dart' show Slot;
 
 // 14 · Trang chủ · Timeline (Today). App home. Tab: Hôm nay.
 class S14 extends StatefulWidget {
-  const S14({super.key, this.dailyTipController, this.loadDoses});
+  const S14({super.key, this.dailyTipController, this.loadDoses, this.checkMedications});
 
   final DailyTipController? dailyTipController;
 
   /// Chỉ test truyền vào; app đọc [MedicationTasks.fetchToday].
   final Future<List<TodayDose>> Function()? loadDoses;
+
+  /// Chỉ test truyền vào; app gọi `/ai/medication-check {}` như S24 (DFOI-319).
+  final Future<MedicationCheck> Function()? checkMedications;
 
   @override
   State<S14> createState() => _S14State();
@@ -33,12 +37,24 @@ class S14 extends StatefulWidget {
 class _S14State extends State<S14> with WidgetsBindingObserver, CustomerTabRefresh<S14> {
   @override
   Future<void> refreshTab() => Future.wait([
-    _loadDoses(), _dailyTipController.load(quiet: true),
+    _loadDoses(), _dailyTipController.load(quiet: true), _loadConflicts(),
   ]);
   late final DailyTipController _dailyTipController;
   late final bool _ownsDailyTipController;
   List<TodayDose>? _doses;
   bool _dosesFailed = false;
+  List<MedicationConflict> _conflicts = const [];
+
+  /// Xung đột thật của thuốc đang dùng. Chưa kiểm được (Render ngủ, mất mạng) thì giữ kết quả cũ,
+  /// không bao giờ đoán: S24 vẫn là chỗ xem đầy đủ.
+  Future<void> _loadConflicts() async {
+    final check = widget.checkMedications ?? (auth.supabaseReady ? () => MedicationCheckApi().check() : null);
+    if (check == null) return;
+    try {
+      final result = await check();
+      if (mounted) setState(() => _conflicts = result.conflicts);
+    } catch (_) {}
+  }
 
   @override
   void initState() {
@@ -49,6 +65,7 @@ class _S14State extends State<S14> with WidgetsBindingObserver, CustomerTabRefre
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _dailyTipController.load();
       if (mounted) _loadDoses();
+      if (mounted) _loadConflicts();
     });
   }
 
@@ -136,6 +153,7 @@ class _S14State extends State<S14> with WidgetsBindingObserver, CustomerTabRefre
         onRefresh: refreshPage,
         tips: _dailyTipController,
         onOpenTip: _openTip,
+        conflicts: _conflicts,
       );
 }
 
@@ -269,7 +287,7 @@ class _S15State extends State<S15> {
                         child: Row(mainAxisSize: MainAxisSize.min, children: [
                           const Icon(PhosphorIconsRegular.checkCircle, size: 16, color: T.green),
                           const SizedBox(width: 6),
-                          Text('Vỉ thuốc ${slot.label.toLowerCase()}', style: serif(13, weight: FontWeight.w600)),
+                          Text('Vỉ thuốc ${slot.label.toLowerCase()}', style: serif(14, weight: FontWeight.w600)),
                         ]),
                       ),
                       const Spacer(),
@@ -296,7 +314,7 @@ class _S15State extends State<S15> {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     textAlign: TextAlign.center,
-                                    style: serif(13, weight: FontWeight.w600)),
+                                    style: serif(14, weight: FontWeight.w600)),
                               ),
                             ]),
                         ]),

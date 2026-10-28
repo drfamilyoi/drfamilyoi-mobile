@@ -1,3 +1,4 @@
+import 'package:drfamilyoi_mobile_pharmacist/features/ai/medication_check.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/rx/medication_tasks.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_today.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype_v2/design.dart' show Slot;
@@ -66,11 +67,13 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      expect(find.text('Amlodipine'), findsOneWidget);
+      // Amlodipine (đã uống) ở một buổi đã xong thì buổi đó gọn một dòng (DFOI-319), còn không thì hiện dòng.
+      final amlodipineShown = find.text('Amlodipine').evaluate().isNotEmpty;
+      expect(amlodipineShown || find.textContaining('đã uống đủ 1 liều').evaluate().isNotEmpty, isTrue);
       expect(find.text('Insulin'), findsOneWidget);
       expect(find.text('Atorvastatin'), findsOneWidget);
       expect(find.text('Sắp tới'), findsOneWidget);
-      expect(find.text('Còn 2 / 3 liều'), findsOneWidget);
+      expect(find.text('Đã uống 1/3 liều hôm nay'), findsOneWidget);
       // Không còn dữ liệu mẫu cũ.
       expect(find.text('Metformin 500mg'), findsNothing);
       expect(find.text('Chào bà Lan'), findsNothing);
@@ -79,13 +82,14 @@ void main() {
 
     testWidgets('quá giờ 30 phút mà chưa uống → đỏ, vẫn bấm được', (tester) async {
       if (DateTime.now().hour < 2) return;
+      final insulin = _dose('Insulin', const Duration(minutes: -90));
       await tester.pumpWidget(MaterialApp(
-        home: S14(loadDoses: () async => [_dose('Insulin', const Duration(minutes: -90))]),
+        home: S14(loadDoses: () async => [insulin]),
       ));
       await tester.pump();
       await tester.pump();
-      expect(find.text('2 viên · sau ăn · quá giờ'), findsOneWidget);
-      expect(find.text('Trễ cữ'), findsOneWidget);
+      expect(find.text('${insulin.time} · 2 viên · sau ăn · quá giờ'), findsOneWidget);
+      expect(find.text('Trễ giờ uống'), findsOneWidget);
     });
 
     testWidgets('không có liều nào hôm nay', (tester) async {
@@ -169,7 +173,7 @@ void main() {
   });
 
   group('Nhóm cùng giờ & hoàn tác', () {
-    testWidgets('hai thuốc cùng giờ còn chờ → đầu nhóm "Uống cả 2", giờ in một lần', (tester) async {
+    testWidgets('hai thuốc cùng giờ còn chờ → "Uống cả 2", nhóm theo buổi, giờ ở từng dòng', (tester) async {
       if (DateTime.now().hour < 1) return;
       final a = _dose('Insulin', const Duration(minutes: -5));
       final b = _dose('Metformin', const Duration(minutes: -5));
@@ -177,7 +181,9 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.text('Uống cả 2 liều ${Slot.of(a.time).label.toLowerCase()}'), findsOneWidget);
-      expect(find.text('${Slot.of(a.time).label} · ${a.time}'), findsOneWidget);
+      // DFOI-319: tiêu đề là buổi, không còn "Sáng · 08:00" cho từng giờ.
+      expect(find.text('${Slot.of(a.time).label} · ${a.time}'), findsNothing);
+      expect(find.textContaining('${a.time} · '), findsNWidgets(2));
     });
 
     testWidgets('chỉ một thuốc còn chờ trong nhóm → không có nút gộp', (tester) async {
@@ -191,6 +197,35 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.textContaining('Uống cả'), findsNothing);
+      // DFOI-319: một liều tới giờ vẫn có nút lớn ở khối đầu.
+      expect(find.text('Đã uống Insulin'), findsOneWidget);
+    });
+
+    testWidgets('S14 lấy xung đột thật từ máy chủ, không có thì không có thẻ', (tester) async {
+      const conflict = MedicationConflict(
+          type: 'ALLERGY', risk: 'HIGH', drugs: ['Amoxicillin'], about: 'Penicillin', message: 'Amoxicillin: dị ứng Penicillin.');
+      await tester.pumpWidget(MaterialApp(
+        home: S14(
+          loadDoses: () async => [_dose('Amoxicillin', const Duration(hours: 1))],
+          checkMedications: () async =>
+              const MedicationCheck(risk: 'HIGH', conflicts: [conflict], checked: ['Amoxicillin']),
+        ),
+      ));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Amoxicillin: dị ứng Penicillin.'), findsOneWidget);
+    });
+
+    testWidgets('S14 kiểm xung đột lỗi (máy chủ ngủ, mất mạng) thì không hiện gì, không đoán', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        home: S14(
+          loadDoses: () async => [_dose('Amoxicillin', const Duration(hours: 1))],
+          checkMedications: () async => throw Exception('offline'),
+        ),
+      ));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const Key('today-conflict')), findsNothing);
     });
 
     testWidgets('S15 nhiều liều: ghi từng liều, không cho bỏ qua cả nhóm', (tester) async {
