@@ -11,13 +11,16 @@ import '../../pharmacist/data/backend.dart';
 import '../ai/ai_chat_api.dart' show aiBackendUrl;
 
 class SubscriptionPackage {
-  final String code; // FREE | FAMILY | GOLD
+  final String code; // FREE | FAMILY | GOLD (GOLD chỉ còn trong lịch sử: 082 ngừng bán)
   final String name;
   final int priceVnd;
   final int groupCapacity;
   final int? maxGroups; // null = không giới hạn
   final bool includesConsultation;
   final int sort;
+
+  /// 082: false = không còn bán (GOLD). Hàng cũ vẫn giữ để lịch sử thanh toán có tên gói.
+  final bool sellable;
 
   const SubscriptionPackage({
     required this.code,
@@ -27,6 +30,7 @@ class SubscriptionPackage {
     this.maxGroups,
     required this.includesConsultation,
     required this.sort,
+    this.sellable = true,
   });
 
   factory SubscriptionPackage.fromRow(Map<String, dynamic> r) => SubscriptionPackage(
@@ -37,6 +41,7 @@ class SubscriptionPackage {
         maxGroups: (r['max_groups'] as num?)?.toInt(),
         includesConsultation: r['includes_consultation'] == true,
         sort: (r['sort'] as num).toInt(),
+        sellable: r['sellable'] != false,
       );
 }
 

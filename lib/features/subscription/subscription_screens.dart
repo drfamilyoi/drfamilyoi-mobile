@@ -18,13 +18,36 @@ String _capacity(SubscriptionPackage p) => p.maxGroups == null
 String _consult(SubscriptionPackage p) =>
     p.includesConsultation ? 'Tư vấn dược sĩ cho chủ nhóm và thành viên' : 'Không có tư vấn dược sĩ';
 
-const _gateways = [
+/// Cổng thanh toán sandbox: dùng chung cho S38 và màn trả phí tư vấn (DFOI-308).
+const paymentGateways = [
   ('VNPAY', 'VNPay', 'Thẻ ATM, ứng dụng ngân hàng, QR VNPay'),
   ('MOMO', 'MoMo', 'Ví MoMo, thẻ ATM hoặc thẻ quốc tế'),
   ('PAYOS', 'Chuyển khoản VietQR', 'Quét mã bằng ứng dụng ngân hàng bất kỳ'),
 ];
 
-String _gatewayName(String code) => _gateways.where((g) => g.$1 == code).map((g) => g.$2).firstOrNull ?? code;
+String _gatewayName(String code) => paymentGateways.where((g) => g.$1 == code).map((g) => g.$2).firstOrNull ?? code;
+
+/// Một dòng chọn (gói hoặc cổng) của S38 và màn trả phí tư vấn.
+Widget paymentRadio(String title, String sub, {String? price, required bool on, required VoidCallback tap}) =>
+    GestureDetector(
+      onTap: tap,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 13),
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
+        child: Row(children: [
+          PhosphorIcon(on ? PhosphorIconsDuotone.radioButton : PhosphorIconsDuotone.circle,
+              size: 20, color: on ? T.green : T.n400),
+          const SizedBox(width: 12),
+          Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: serif(15, weight: FontWeight.w600)),
+            Text(sub, style: serif(12, color: T.n600, height: 1.4)),
+          ])),
+          if (price != null) ...[const SizedBox(width: 8), Text(price, style: serif(15, weight: FontWeight.w600))],
+        ]),
+      ),
+    );
 
 const _statusText = {'PAID': 'Thành công', 'PENDING': 'Đang chờ', 'FAILED': 'Không thành công', 'CANCELLED': 'Đã huỷ'};
 
@@ -204,7 +227,7 @@ class _S39State extends State<S39> {
           const SizedBox(height: 6),
           Text(
               active == null
-                  ? 'Mua gói Gia đình hoặc Gold Health để mở thêm nhóm và tư vấn dược sĩ.'
+                  ? 'Mua gói Gia đình để mở thêm nhóm gia đình.'
                   : 'Kích hoạt ${ddmmyyyy(active.startsAt)} · hết hạn ${ddmmyyyy(active.endsAt)} · không tự động gia hạn',
               style: serif(12.5, color: T.n700, height: 1.45)),
         ]),
@@ -216,7 +239,7 @@ class _S39State extends State<S39> {
       ],
       const SectionLabel('SO SÁNH GÓI'),
       const InkRule(bottom: 12),
-      for (final p in packages) plan(p),
+      for (final p in packages.where((p) => p.sellable)) plan(p),
       Text('Gói không tự động gia hạn. Khi hết hạn bạn cần mua lại.',
           style: serif(11.5, color: T.n600, height: 1.45)),
       if (subs.isNotEmpty) ...[
@@ -284,7 +307,7 @@ class _S39State extends State<S39> {
 }
 
 // ---------------------------------------------------------------------------
-// 38 · Mua / gia hạn gói. Route arg: mã gói ('FAMILY' | 'GOLD').
+// 38 · Mua / gia hạn gói. Route arg: mã gói ('FAMILY').
 
 class S38 extends StatefulWidget {
   /// Chỉ test truyền vào.
@@ -324,8 +347,7 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final arg = ModalRoute.of(context)?.settings.arguments;
-    _package ??= arg is String && (arg == 'FAMILY' || arg == 'GOLD') ? arg : 'GOLD';
+    _package ??= 'FAMILY'; // 082: chỉ còn một gói bán; route arg cũ ('GOLD') cũng thành Gia đình
   }
 
   void _stopPolling() {
@@ -410,7 +432,7 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
   Widget build(BuildContext context) => Screen(
         masthead: Masthead(
             kicker: 'THANH TOÁN · UC-52',
-            title: _package == 'FAMILY' ? 'Gói Gia đình' : 'Gói Gold Health',
+            title: 'Gói Gia đình',
             back: _stage != _Stage.opening),
         body: FutureBuilder(
           future: _data,
@@ -439,42 +461,19 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
         ),
       );
 
-  Widget _radio(String title, String sub, {String? price, required bool on, required VoidCallback tap}) =>
-      GestureDetector(
-        onTap: tap,
-        behavior: HitTestBehavior.opaque,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 13),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
-          child: Row(children: [
-            PhosphorIcon(on ? PhosphorIconsDuotone.radioButton : PhosphorIconsDuotone.circle,
-                size: 20, color: on ? T.green : T.n400),
-            const SizedBox(width: 12),
-            Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: serif(15, weight: FontWeight.w600)),
-              Text(sub, style: serif(12, color: T.n600, height: 1.4)),
-            ])),
-            if (price != null) ...[const SizedBox(width: 8), Text(price, style: serif(15, weight: FontWeight.w600))],
-          ]),
-        ),
-      );
-
   Widget _choose(List<SubscriptionPackage> packages, List<Subscription> subs) {
-    final buyable = packages.where((p) => p.priceVnd > 0).toList();
+    final buyable = packages.where((p) => p.priceVnd > 0 && p.sellable).toList();
     final pkg = buyable.where((p) => p.code == _package).firstOrNull ?? buyable.last;
     final now = (widget.now ?? DateTime.now)();
     final (from, to) = nextPeriod(pkg.code, subs, now);
     final renewing = subs.any((s) => s.package == pkg.code && s.endsAt.isAfter(now));
-    // AC8: Gold đã từng hết hạn → lịch hẹn bị huỷ lúc đó không quay lại.
-    final hadExpiredGold = pkg.code == 'GOLD' && !renewing && subs.any((s) => s.package == 'GOLD' && !s.endsAt.isAfter(now));
     final busy = _stage == _Stage.opening;
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const SectionLabel('CHỌN GÓI'),
       const InkRule(bottom: 4),
       for (final p in buyable)
-        _radio(p.name, '${_capacity(p)} · ${_consult(p)}',
+        paymentRadio(p.name, '${_capacity(p)} · ${_consult(p)}',
             price: vnd(p.priceVnd), on: p.code == pkg.code, tap: busy ? () {} : () => setState(() => _package = p.code)),
       const SectionLabel('THỜI HẠN'),
       const InkRule(bottom: 12),
@@ -490,17 +489,8 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
           style: serif(11.5, color: T.n600, height: 1.45)),
       const SectionLabel('PHƯƠNG THỨC'),
       const InkRule(bottom: 4),
-      for (final (code, name, sub) in _gateways)
-        _radio(name, sub, on: _gateway == code, tap: busy ? () {} : () => setState(() => _gateway = code)),
-      if (hadExpiredGold) ...[
-        const SizedBox(height: 16),
-        Panel(
-          bg: T.redTint,
-          border: T.red,
-          child: Text('Các lịch hẹn đã bị huỷ khi gói Gold trước hết hạn sẽ không được khôi phục — bạn cần đặt lại.',
-              style: serif(12.5, color: T.redDeep, height: 1.45)),
-        ),
-      ],
+      for (final (code, name, sub) in paymentGateways)
+        paymentRadio(name, sub, on: _gateway == code, tap: busy ? () {} : () => setState(() => _gateway = code)),
       if (_error != null) ...[
         const SizedBox(height: 16),
         Text(_error!, style: serif(13, color: T.red, height: 1.4)),
