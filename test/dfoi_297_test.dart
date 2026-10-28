@@ -6,6 +6,8 @@ import 'dart:ui' as ui;
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/booking_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_controller.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_eligibility.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_checkout_api.dart';
+import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_payment_view.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_models.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_routing.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_views.dart';
@@ -131,6 +133,7 @@ Future<void> start(
   bool visible = true,
   Duration Function()? elapsed,
   Future<bool> Function(ConsultationDestination)? chat,
+  ConsultationCheckoutApi? checkout,
 }) async {
   await tester.pumpWidget(
     hubApp(
@@ -141,6 +144,7 @@ Future<void> start(
         visible: visible,
         elapsedNow: elapsed,
         onChat: chat,
+        checkout: checkout,
       ),
     ),
   );
@@ -612,6 +616,49 @@ void main() {
     );
     await stop(tester);
   });
+  testWidgets('after payment the submitted draft is dropped; backing out of the pay screen keeps it', (
+    tester,
+  ) async {
+    final repo = HubRepository();
+    await start(tester, repo, checkout: paidCheckout(f.session));
+    String text(String key) =>
+        tester.widget<TextField>(find.byKey(ValueKey(key))).controller!.text;
+    // Rời màn thanh toán: bản nháp còn nguyên.
+    await openSheet(tester);
+    await tester.enterText(
+      find.byKey(const ValueKey('consultation-topic')),
+      'Liều dùng',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('consultation-note')),
+      'Ghi chú',
+    );
+    await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+    expect(find.byType(ConsultationPaymentView), findsOneWidget);
+    Navigator.of(tester.element(find.byType(ConsultationPaymentView))).pop();
+    await tester.pumpAndSettle();
+    expect(text('consultation-topic'), 'Liều dùng');
+    await tap(tester, find.text('Đóng'));
+    await openSheet(tester);
+    expect(text('consultation-topic'), 'Liều dùng');
+    expect(text('consultation-note'), 'Ghi chú');
+    // Trả xong: vào màn chờ, bản nháp bị xoá.
+    await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+    await payThrough(tester);
+    expect(
+      tester
+          .widget<ConsultationRequestView>(find.byType(ConsultationRequestView))
+          .sessionId,
+      f.session,
+    );
+    expect(repo.creates, 0);
+    Navigator.of(tester.element(find.byType(ConsultationRequestView))).pop();
+    await tester.pumpAndSettle();
+    await openSheet(tester);
+    expect(text('consultation-topic'), isEmpty);
+    expect(text('consultation-note'), isEmpty);
+    await stop(tester);
+  });
   testWidgets('account switch discards old coverage/bookings and sheet data', (
     tester,
   ) async {
@@ -875,11 +922,9 @@ void main() {
           await tester.pumpAndSettle();
           await shot('sheet-keyboard-360x640-1.3');
           tester.view.resetViewInsets();
-          repo.createFailure = const ConsultationFailure(409, 4004);
           await tester.pumpAndSettle();
           await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
-          await shot('sheet-error-360x640-1.3');
-          repo.createFailure = null;
+          await shot('pay-360x640-1.3');
         }
         await stop(tester);
       }

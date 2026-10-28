@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_controller.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_eligibility.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_checkout_api.dart';
+import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_payment_view.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_models.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_runtime.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_routing.dart';
@@ -148,10 +150,12 @@ Future<void> waiting(
   Future<bool> Function(dynamic)? chat,
   ConsultationRecoveryOwner? owner,
   void Function(RouteSettings)? routing,
+  ConsultationCheckoutApi? checkout,
 }) async {
   await tester.pumpWidget(
     app(
       ConsultationRequestView(
+        checkout: checkout,
         sessionId: f.session,
         repository: repo,
         eligibility: eligibility ?? HubEligibility(),
@@ -450,6 +454,25 @@ void main() {
         ' Ghi chú mới ',
       );
       expect(r.creates, 0);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
+    'recovery pays first, then opens only the NEW session the server created',
+    (tester) async {
+      final r = Repo()..value = state(ConsultationStatus.rejected);
+      await waiting(tester, r, checkout: paidCheckout(newId));
+      await select(tester);
+      await sheet(tester);
+      expect(r.creates, 0);
+      await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+      expect(find.byType(ConsultationPaymentView), findsOneWidget);
+      await payThrough(tester);
+      final view = tester.widget<ConsultationRequestView>(
+        find.byType(ConsultationRequestView).last,
+      );
+      expect(view.sessionId, newId);
+      expect(r.creates, 0); // the old create endpoint is never called
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -993,9 +1016,8 @@ void main() {
           await shot('recovery-360x640-1.3');
           await sheet(tester);
           await shot('recovery-sheet-360x640-1.3');
-          r.createFailure = const ConsultationFailure(503, 4003);
           await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
-          await shot('recovery-error-360x640-1.3');
+          await shot('recovery-pay-360x640-1.3');
         }
         await tester.pumpWidget(const SizedBox());
       }

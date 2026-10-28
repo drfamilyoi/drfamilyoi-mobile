@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../features/consultation/consultation_account_scope.dart';
 import '../../features/consultation/consultation_controller.dart';
+import '../../features/consultation/consultation_checkout_api.dart';
 import '../../features/consultation/consultation_eligibility.dart';
 import '../../features/consultation/consultation_models.dart';
 import '../../features/consultation/consultation_runtime.dart';
@@ -84,11 +85,15 @@ class ConsultationRecoverySelection extends StatefulWidget {
   final ConsultationRecoveryOwner owner;
   final ConsultationSession source;
   final ConsultationEligibilityReader eligibility;
+
+  /// Chỉ test truyền vào (DFOI-308).
+  final ConsultationCheckoutApi? checkout;
   const ConsultationRecoverySelection({
     super.key,
     required this.owner,
     required this.source,
     required this.eligibility,
+    this.checkout,
   });
   @override
   State<ConsultationRecoverySelection> createState() => _SelectionState();
@@ -238,6 +243,7 @@ class _SelectionState extends State<ConsultationRecoverySelection>
         ),
         draft: widget.owner.draft(widget.source),
         onDraftChanged: (draft) => widget.owner.edit(widget.source.id, draft),
+        checkout: widget.checkout,
       );
       if (mounted &&
           widget.owner.valid &&

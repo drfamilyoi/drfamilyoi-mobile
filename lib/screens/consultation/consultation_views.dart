@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/consultation_account_scope.dart';
 import '../../features/consultation/consultation_controller.dart';
+import '../../features/consultation/consultation_checkout_api.dart';
 import '../../features/consultation/consultation_eligibility.dart';
 import '../../features/consultation/consultation_models.dart';
 import '../../features/consultation/consultation_repository.dart';
@@ -25,6 +26,9 @@ class ConsultationRequestView extends StatefulWidget {
   final Duration Function()? elapsedNow;
   final ConsultationEligibilityReader? eligibility;
   final ConsultationRecoveryOwner? recoveryOwner;
+
+  /// Chỉ test truyền vào (DFOI-308): đi tới luồng khôi phục → thanh toán.
+  final ConsultationCheckoutApi? checkout;
   const ConsultationRequestView({
     super.key,
     required this.sessionId,
@@ -34,6 +38,7 @@ class ConsultationRequestView extends StatefulWidget {
     this.elapsedNow,
     this.eligibility,
     this.recoveryOwner,
+    this.checkout,
   });
   @override
   State<ConsultationRequestView> createState() => _RequestState();
@@ -377,6 +382,7 @@ class _RequestState extends State<ConsultationRequestView>
             owner: recovery,
             source: controller.current!.session,
             eligibility: widget.eligibility ?? consultationEligibilityReader,
+            checkout: widget.checkout,
           ),
         ),
       );

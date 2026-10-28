@@ -545,7 +545,7 @@ class PharmProfile {
   final String bio;
   final List<String> specialties;
   final List<String> languages;
-  final int yearsExperience;
+  final int? yearsExperience;
   final bool onDuty;
   final bool suspended;
   final int slotMinutes;
@@ -561,7 +561,7 @@ class PharmProfile {
     this.bio = '',
     this.specialties = const [],
     this.languages = const ['Tiếng Việt'],
-    this.yearsExperience = 0,
+    this.yearsExperience,
     this.onDuty = false,
     this.suspended = false,
     this.slotMinutes = 30,
@@ -598,7 +598,7 @@ class PharmProfile {
       bio: (row['bio'] as String?) ?? '',
       specialties: _strings(row['specialties']),
       languages: _strings(row['languages']),
-      yearsExperience: (row['years_experience'] as int?) ?? 0,
+      yearsExperience: row['years_experience'] as int?,
       onDuty: row['on_duty'] == true,
       suspended: row['suspended'] == true,
       slotMinutes: (row['booking_slot_minutes'] as int?) ?? 30,

@@ -4,12 +4,14 @@ import 'dart:convert';
 import 'package:drfamilyoi_mobile_pharmacist/features/auth/push_notification_service.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/booking_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_api.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_checkout_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_models.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_repository.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_routing.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/bookings.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show scaffoldMessengerKey;
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/booking_views.dart';
+import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_payment_view.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_views.dart'
     show consultationChatRoute;
 import 'package:flutter/material.dart';
@@ -131,6 +133,44 @@ Widget app(String name, Object? args, Widget screen) => MaterialApp(
 http.Response json(Object body, [int status = 200]) =>
     http.Response.bytes(utf8.encode(jsonEncode(body)), status, headers: {'content-type': 'application/json'});
 
+
+// DFOI-308: S55 trả trước. Checkout giả: [booked] trả PAID kèm lịch hẹn, ngược lại 409/4101.
+ConsultationCheckoutApi _bookingCheckout({required bool booked}) => ConsultationCheckoutApi(
+      client: MockClient((req) async {
+        if (req.url.path == '/api/v1/consultations/checkout') {
+          if (!booked) return json({'code': 4101, 'message': 'taken', 'data': null}, 409);
+          return json({
+            'code': 0,
+            'message': 'OK',
+            'data': {
+              'paymentId': 'pay-1', 'reference': 'DFOI9', 'amount': 60000,
+              'fee': {'tier': 3, 'multiplier': 2.0, 'feeVnd': 60000},
+              'holdExpiresAt': null, 'gateway': 'VNPAY', 'checkoutUrl': '', 'qrCode': null,
+            },
+          }, 201);
+        }
+        return json({'paymentId': 'pay-1', 'status': 'PAID', 'bookingId': bookingId});
+      }),
+      baseUrl: Uri.parse('https://be.test/'),
+      identity: () => const ConsultationIdentity(fixtures.patient, 'tok'),
+    );
+
+Future<FakeBookings> _pumpPaying(WidgetTester tester, {required bool booked}) async {
+  final repo = FakeBookings()..fee = const ConsultationFee(tier: 3, multiplier: 2, feeVnd: 60000);
+  await tester.pumpWidget(app('s55', const BookingPharmacist(fixtures.pharmacist, 'DS Hoàng Mai'),
+      S55BookingForm(repository: repo, eligibility: HubEligibility(), checkout: _bookingCheckout(booked: booked))));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('slot-2026-10-14T11:00:00+07:00')));
+  await tester.enterText(find.byType(TextField).first, 'Insulin');
+  await tester.ensureVisible(find.text('Thanh toán 60.000₫'));
+  await tester.tap(find.text('Thanh toán 60.000₫'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Thanh toán 60.000₫'));
+  await tester.pump();
+  await tester.pump();
+  return repo;
+}
+
 void main() {
   test('client sends the exact startsAt, maps the envelope and surfaces booking codes', () async {
     final seen = <String>[];
@@ -200,6 +240,29 @@ void main() {
     // Không có giá thì không thanh toán, cũng không gọi create (DFOI-308); đường trả tiền ở consultation_checkout_test.
     expect(repo.creates, isEmpty);
     expect(find.text('Dược sĩ chưa có giá tư vấn. Hãy chọn dược sĩ khác.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('S55 after a PAID checkout with a booking toasts and routes to S51', (tester) async {
+    final repo = await _pumpPaying(tester, booked: true);
+    await tester.pump(const Duration(seconds: 3)); // nhịp hỏi trạng thái đầu tiên
+    await tester.pumpAndSettle();
+    expect(find.text('route s51 null'), findsOneWidget);
+    expect(find.text('Đã thanh toán và gửi yêu cầu đặt lịch'), findsOneWidget);
+    expect(repo.created, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('S55 checkout 409/4101: "Chọn khung giờ khác" reloads the slots', (tester) async {
+    final repo = await _pumpPaying(tester, booked: false);
+    await tester.pumpAndSettle();
+    expect(repo.slotCalls, hasLength(1));
+    await tester.ensureVisible(find.text('Chọn khung giờ khác'));
+    await tester.tap(find.text('Chọn khung giờ khác'));
+    await tester.pumpAndSettle();
+    expect(repo.slotCalls, hasLength(2));
+    expect(find.byType(ConsultationPaymentView), findsNothing);
+    expect(repo.created, isEmpty);
     await tester.pumpWidget(const SizedBox());
   });
 

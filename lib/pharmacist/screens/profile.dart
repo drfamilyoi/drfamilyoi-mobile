@@ -94,7 +94,7 @@ class _P07ProfileState extends State<P07Profile>
                         const SizedBox(height: 4),
                         microLabel(
                             '${p.specialties.isEmpty ? 'Dược sĩ' : p.specialties.first}'
-                            ' · ${p.yearsExperience} năm',
+                            '${p.yearsExperience == null ? '' : ' · ${p.yearsExperience} năm'}',
                             color: T.primary,
                             size: 11.5,
                             track: 0.1),
@@ -354,7 +354,7 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             microLabel('Số năm kinh nghiệm', size: 9.5, track: 0.16),
             const SizedBox(height: 6),
-            Text(_profile.yearsExperience == 0 ? 'Chưa xác minh' : '${_profile.yearsExperience} năm',
+            Text(_profile.yearsExperience == null ? 'Chưa xác minh' : '${_profile.yearsExperience} năm',
                 key: const ValueKey('p08-years'), style: serif(15)),
             Text('Đã xác minh khi duyệt hồ sơ. Liên hệ Admin để cập nhật.', style: serif(12, color: T.n600)),
           ]),
