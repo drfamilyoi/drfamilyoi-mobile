@@ -47,11 +47,7 @@ final consultationCheckoutApi = ConsultationCheckoutApi(
   baseUrl: consultationRepository.baseUrl,
   identity: consultationRepository.identity,
 );
-final consultationEligibilityReader = HttpConsultationEligibilityReader(
-  client: consultationRepository.client,
-  baseUrl: consultationRepository.baseUrl,
-  identity: consultationRepository.identity,
-);
+final ConsultationEligibilityReader consultationEligibilityReader = const PaidPerSessionEligibility();
 final consultationWorkspaceApi = ConsultationApi(
   client: consultationRepository.client,
   baseUrl: consultationRepository.baseUrl.toString(),

@@ -96,7 +96,7 @@ const bookingRequestedPush = 'BOOKING_REQUESTED';
 const bookingDuePush = 'BOOKING_DUE';
 const bookingPatientPushes = {'BOOKING_CONFIRMED', 'BOOKING_REJECTED', 'BOOKING_EXPIRED'};
 
-/// Lịch bị huỷ vì bệnh nhân không còn gói Gold (073). Gửi cả hai bên: dược sĩ mở p47, bệnh nhân S51.
+/// Lịch hẹn bị huỷ (073). Gửi cả hai bên: dược sĩ mở p47, bệnh nhân S51.
 const bookingCancelledPush = 'BOOKING_CANCELLED';
 
 /// Kênh của BE `BookingService.CHANNEL`.

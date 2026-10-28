@@ -2,14 +2,21 @@ import 'dart:convert';
 
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/booking_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_checkout_api.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_eligibility.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_models.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_repository.dart';
+import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/booking_views.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_payment_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+
+import 'booking_test.dart' as b;
+import 'consultation_test.dart' as f;
+import 'dfoi_297_test.dart' as hub;
+import 'hub_fakes.dart' show HubEligibility;
 
 const _fee = ConsultationFee(tier: 3, multiplier: 2, feeVnd: 60000);
 const _json = {'content-type': 'application/json; charset=utf-8'};
@@ -250,4 +257,66 @@ void main() {
     expect(popped, [null]);
     expect(find.text('open'), findsOneWidget);
   });
+
+  test('không còn ai bị chặn vì gói (D3)', () async {
+    expect((await const PaidPerSessionEligibility().read()).state, CoverageState.covered);
+  });
+
+  testWidgets('S55 shows the fee and goes to the pay screen instead of create()', (tester) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    final repo = b.FakeBookings()..fee = _fee;
+    const startsAt = '2026-10-16T09:00:00.000+07:00';
+    await tester.pumpWidget(b.app('s55', const BookingPharmacist(f.pharmacist, 'DS Hoàng Mai'),
+        S55BookingForm(repository: repo, eligibility: HubEligibility())));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Phí tư vấn: 60.000₫'), findsOneWidget);
+    expect(find.text('Gold'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('day-2026-10-16')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('slot-$startsAt')));
+    await tester.enterText(find.byType(TextField).first, 'Liều Insulin');
+    await tester.ensureVisible(find.text('Thanh toán 60.000₫'));
+    await tester.tap(find.text('Thanh toán 60.000₫'));
+    await tester.pumpAndSettle();
+    final view = tester.widget<ConsultationPaymentView>(find.byType(ConsultationPaymentView));
+    expect((view.startsAt, view.fee.feeVnd), (startsAt, 60000));
+    expect(repo.created, isEmpty); // the old create endpoint is never called
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('S31 shows the fee and the request sheet goes to the pay screen', (tester) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    tester.view.physicalSize = const Size(360, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repo = _FeeDirectory();
+    await hub.start(tester, repo);
+    expect(find.text('45.000₫ / phiên · Hạng 1'), findsOneWidget);
+    await hub.tap(tester, find.byKey(const ValueKey('message-${f.pharmacist}')));
+    await tester.enterText(find.byType(TextField).first, 'Tương tác thuốc');
+    await hub.tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+    expect(find.byType(ConsultationPaymentView), findsOneWidget);
+    expect(repo.creates, 0);
+    await hub.stop(tester);
+  });
+}
+
+class _FeeDirectory extends hub.HubRepository {
+  @override
+  Future<ConsultationPage<ConsultationPharmacist>> directory({String? afterId}) async => ConsultationPage(
+        [
+          ConsultationPharmacist(
+            id: f.pharmacist,
+            name: 'DS Test',
+            specialties: ['Dược lâm sàng'],
+            rating: 4.5,
+            ratingCount: 2,
+            onDuty: true,
+            fee: const ConsultationFee(tier: 1, multiplier: 1, feeVnd: 45000),
+          ),
+        ],
+        null,
+        f.now,
+      );
 }

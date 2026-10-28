@@ -276,21 +276,23 @@ class PharmacistRepo {
       {String? bio,
       List<String>? specialties,
       List<String>? languages,
-      String? workplace,
-      // Bắt buộc truyền: `null` nghĩa là xoá (ô để trống), không phải "giữ nguyên".
-      required int? yearsExperience}) async {
-    // Cùng biên với BE (/pharmacist/apply cũ): 0–80 năm.
-    if (yearsExperience != null && (yearsExperience < 0 || yearsExperience > 80)) {
-      throw const PharmError('Số năm kinh nghiệm phải từ 0 đến 80.');
-    }
+      String? workplace}) async {
     if (!Backend.ready || Backend.uid == null) return;
     await guard(() => Backend.db.from('pharmacist_profiles').update({
           if (bio != null) 'bio': bio.trim(),
           'specialties': ?specialties,
           'languages': ?languages,
           if (workplace != null) 'workplace': workplace.trim(),
-          'years_experience': yearsExperience,
         }).eq('user_id', Backend.uid!));
+  }
+
+  /// DFOI-308: giá một phiên của chính mình (082 `consultation_fee`); null = chưa có giá.
+  static Future<({int tier, int feeVnd})?> myFee() async {
+    if (!Backend.ready || Backend.uid == null) return (tier: 1, feeVnd: 30000);
+    final rows = await Backend.db.rpc('consultation_fee', params: {'p_pharmacist': Backend.uid!}) as List;
+    if (rows.isEmpty) return null;
+    final r = rows.first as Map<String, dynamic>;
+    return (tier: (r['tier'] as num).toInt(), feeVnd: (r['fee_vnd'] as num).toInt());
   }
 
   /// BR-59 · toggle Trong ca / Ngoài ca.

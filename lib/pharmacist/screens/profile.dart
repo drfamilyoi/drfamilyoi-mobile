@@ -149,7 +149,7 @@ class _P07ProfileState extends State<P07Profile>
                 p.onDuty ? 'Trong ca' : 'Ngoài ca',
                 rationale: p.suspended
                     ? 'Tài khoản đang tạm ngưng — không nhận được ca mới.'
-                    : 'Bệnh nhân Gold chỉ gọi tức thì được khi bạn Trong ca.',
+                    : 'Bệnh nhân chỉ gọi tức thì được khi bạn Trong ca.',
                 value: p.onDuty,
                 locked: p.suspended,
                 onChanged: _setDuty,
@@ -182,7 +182,7 @@ class _P07ProfileState extends State<P07Profile>
 }
 
 /// 08 · Hồ sơ công khai — the patient-facing view (UC 17, 18).
-/// BR-72: Gold covers consultations, so there is no per-session fee to set.
+/// DFOI-308: giá theo số năm kinh nghiệm đã xác minh, dược sĩ không tự đặt phí.
 /// Tên và số CCHN đến từ giấy tờ đã thẩm định nên khoá cứng — chỉ phần mô tả,
 /// chuyên môn hiển thị và ngôn ngữ là sửa được.
 class P08PublicProfile extends StatefulWidget {
@@ -195,7 +195,7 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
   final _bio = TextEditingController();
   final _languages = TextEditingController();
   final _workplace = TextEditingController();
-  final _years = TextEditingController();
+  late final _fee = PharmacistRepo.myFee().catchError((_) => null);
   PharmProfile _profile = PharmProfile.sample;
   List<String> _specialties = [];
   bool _loading = true;
@@ -223,7 +223,6 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
     _bio.dispose();
     _languages.dispose();
     _workplace.dispose();
-    _years.dispose();
     super.dispose();
   }
 
@@ -236,7 +235,6 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
         _bio.text = p.bio;
         _languages.text = p.languages.join(' · ');
         _workplace.text = p.workplace;
-        _years.text = p.yearsExperience == 0 ? '' : '${p.yearsExperience}';
         _specialties = [...p.specialties];
         _loading = false;
       });
@@ -255,7 +253,6 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
       _error = null;
     });
     try {
-      final years = _years.text.trim();
       await PharmacistRepo.saveProfile(
         bio: _bio.text,
         specialties: _specialties,
@@ -265,7 +262,6 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
             .where((s) => s.isNotEmpty)
             .toList(),
         workplace: _workplace.text,
-        yearsExperience: years.isEmpty ? null : int.tryParse(years) ?? -1,
       );
       if (!mounted) return;
       notify(context, 'Đã lưu hồ sơ công khai.');
@@ -355,10 +351,13 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
               height: 1.5),
           Field.input('Nơi làm việc',
               controller: _workplace, hint: 'Nhà thuốc · quận'),
-          Field.input('Số năm kinh nghiệm',
-              controller: _years,
-              hint: '0',
-              keyboardType: TextInputType.number),
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            microLabel('Số năm kinh nghiệm', size: 9.5, track: 0.16),
+            const SizedBox(height: 6),
+            Text(_profile.yearsExperience == 0 ? 'Chưa xác minh' : '${_profile.yearsExperience} năm',
+                key: const ValueKey('p08-years'), style: serif(15)),
+            Text('Đã xác minh khi duyệt hồ sơ. Liên hệ Admin để cập nhật.', style: serif(12, color: T.n600)),
+          ]),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -398,8 +397,12 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
                   onTap: () => go(context, 'p10')),
             ],
           ),
-          const Panel(
-              'Tư vấn nằm trong gói Gold Health của bệnh nhân — bạn không đặt phí riêng cho từng phiên. Thu nhập tính theo phiên có cuộc gọi thoại/video từ 1 phút.'),
+          FutureBuilder(
+            future: _fee,
+            builder: (context, snap) => Panel(snap.data == null
+                ? 'Bệnh nhân trả phí từng phiên theo số năm kinh nghiệm đã xác minh của bạn. Bạn nhận 70% sau phí nền tảng 30%, chuyển khoản tự động ngày 05 hằng tháng.'
+                : 'Bệnh nhân trả ${vnd(snap.data!.feeVnd)} mỗi phiên (hạng ${snap.data!.tier}, theo số năm kinh nghiệm đã xác minh). Bạn nhận 70% sau phí nền tảng 30%, chuyển khoản tự động ngày 05 hằng tháng.'),
+          ),
         ]),
         footer: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

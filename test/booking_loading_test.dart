@@ -114,63 +114,6 @@ void main() {
     expect(find.text('11:00'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
-  testWidgets(
-    'booking entry redirects uncovered to plans and unknown access offers retry',
-    (t) async {
-      final coverage = HubEligibility()
-        ..held = Completer<ConsultationCoverage>();
-      await t.pumpWidget(
-        views.screenApp(
-          S55BookingForm(repository: b.FakeBookings(), eligibility: coverage),
-          route: 's55',
-          args: const BookingPharmacist(
-            f.pharmacist,
-            'DS',
-            requireCoverage: true,
-          ),
-        ),
-      );
-      await t.pump();
-      expect(loading, findsOneWidget);
-      coverage.held!.complete(const ConsultationCoverage.uncovered());
-      await t.pumpAndSettle();
-      expect(find.text('route:s39'), findsOneWidget);
-      await t.pumpWidget(const SizedBox());
-      coverage.held = null;
-      coverage.value = const ConsultationCoverage.unavailable();
-      await t.pumpWidget(
-        views.screenApp(
-          S55BookingForm(repository: b.FakeBookings(), eligibility: coverage),
-          route: 's55',
-          args: const BookingPharmacist(
-            f.pharmacist,
-            'DS',
-            requireCoverage: true,
-          ),
-        ),
-      );
-      await t.pumpAndSettle();
-      expect(find.text('Không thể kết nối máy chủ'), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('booking-connection-retry')),
-        findsOneWidget,
-      );
-      expect(find.byType(TextField), findsNothing);
-      expect(find.text('route:s39'), findsNothing);
-      final reads = coverage.reads;
-      coverage.value = ConsultationCoverage.covered(
-        'OWN',
-        'GOLD',
-        DateTime.utc(2027),
-      );
-      await t.tap(find.byKey(const ValueKey('booking-connection-retry')));
-      await t.pumpAndSettle();
-      expect(coverage.reads, reads + 1);
-      expect(find.text('Không thể kết nối máy chủ'), findsNothing);
-      expect(find.byType(TextField), findsNWidgets(2));
-      await t.pumpWidget(const SizedBox());
-    },
-  );
   testWidgets('booking skeleton fits narrow screen at enlarged text scale', (
     t,
   ) async {

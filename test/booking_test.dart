@@ -58,6 +58,8 @@ class FakeBookings implements BookingRepository {
   final rejects = <(String, String?)>[];
   int accepts = 0, details = 0;
   ConsultationFailure? createFailure, acceptFailure;
+  ConsultationFee? fee;
+  final created = <String>[];
   Booking current = booking(BookingStatus.requested);
   List<Booking> items = [booking(BookingStatus.requested)];
 
@@ -67,12 +69,13 @@ class FakeBookings implements BookingRepository {
     return BookingSlots(30, {
       '2026-10-14': [slot('2026-10-14T11:00:00+07:00'), slot('2026-10-14T11:30:00+07:00')],
       '2026-10-16': [slot('2026-10-16T09:00:00.000+07:00')],
-    }, serverNow);
+    }, serverNow, fee);
   }
 
   @override
   Future<Booking> create(String pharmacistId, String startsAt, String topic, String? note) async {
     creates.add((pharmacistId, startsAt, topic, note));
+    created.add(startsAt);
     final failure = createFailure;
     createFailure = null;
     if (failure != null) throw failure;
@@ -162,7 +165,7 @@ void main() {
     expect(bookingTime(DateTime.parse('2026-10-15T02:00:00Z')), '09:00 15/10/2026');
   });
 
-  testWidgets('S55 shows 7 days, dims days without slots and submits the exact startsAt', (tester) async {
+  testWidgets('S55 shows 7 days, dims days without slots and refuses to pay without a price', (tester) async {
     final repo = FakeBookings();
     await tester.pumpWidget(app('s55', const BookingPharmacist(fixtures.pharmacist, 'DS Hoàng Mai'),
         S55BookingForm(repository: repo, eligibility: HubEligibility())));
@@ -194,26 +197,9 @@ void main() {
     await tester.ensureVisible(find.text('Gửi yêu cầu đặt lịch'));
     await tester.tap(find.text('Gửi yêu cầu đặt lịch'));
     await tester.pumpAndSettle();
-    expect(repo.creates.single, (fixtures.pharmacist, '2026-10-16T09:00:00.000+07:00', 'Liều dùng Insulin', null));
-    expect(find.text('route s51 null'), findsOneWidget);
-    expect(find.text('Đã gửi yêu cầu đặt lịch'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('S55 on 4101 says the slot was just taken and reloads the slots', (tester) async {
-    final repo = FakeBookings()..createFailure = const ConsultationFailure(409, 4101);
-    await tester.pumpWidget(app('s55', const BookingPharmacist(fixtures.pharmacist, 'DS Hoàng Mai'),
-        S55BookingForm(repository: repo, eligibility: HubEligibility())));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('slot-2026-10-14T11:00:00+07:00')));
-    await tester.enterText(find.byType(TextField).first, 'Insulin');
-    await tester.ensureVisible(find.text('Gửi yêu cầu đặt lịch'));
-    await tester.tap(find.text('Gửi yêu cầu đặt lịch'));
-    await tester.pumpAndSettle();
-    expect(repo.creates, hasLength(1));
-    expect(repo.slotCalls, hasLength(2));
-    expect(find.text('Khung giờ này vừa có người đặt. Chọn khung khác.'), findsOneWidget);
-    expect(find.text('route s51 null'), findsNothing);
+    // Không có giá thì không thanh toán, cũng không gọi create (DFOI-308); đường trả tiền ở consultation_checkout_test.
+    expect(repo.creates, isEmpty);
+    expect(find.text('Dược sĩ chưa có giá tư vấn. Hãy chọn dược sĩ khác.'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

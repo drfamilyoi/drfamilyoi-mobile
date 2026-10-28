@@ -83,6 +83,7 @@ class FakeConsultations implements ConsultationRepository {
           rating: 4.5,
           ratingCount: 2,
           onDuty: true,
+          fee: ConsultationFee(tier: 1, multiplier: 1, feeVnd: 45000),
         ),
         ConsultationPharmacist(
           id: event,
@@ -704,9 +705,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('message-$pharmacist')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Gửi yêu cầu'));
+    await tester.ensureVisible(find.text('Tiếp tục thanh toán · 45.000₫'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Gửi yêu cầu'));
+    await tester.tap(find.text('Tiếp tục thanh toán · 45.000₫'));
     await tester.pump();
     expect(repo.creates, 0);
     expect(find.textContaining('Nhập chủ đề'), findsOneWidget);

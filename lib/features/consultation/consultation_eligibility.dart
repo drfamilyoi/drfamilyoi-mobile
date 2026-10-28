@@ -98,3 +98,12 @@ class HttpConsultationEligibilityReader
     return const ConsultationCoverage.unavailable();
   }
 }
+
+/// DFOI-308 (082): mọi người trả phí từng phiên, không ai bị chặn vì gói nữa. S31, S55 và luồng khôi phục
+/// vẫn gọi reader này — nên đây là chỗ duy nhất phải đổi.
+/// ponytail: gỡ hẳn ống reader khi viết lại các màn đó.
+class PaidPerSessionEligibility implements ConsultationEligibilityReader {
+  const PaidPerSessionEligibility();
+  @override
+  Future<ConsultationCoverage> read() async => ConsultationCoverage.covered(null, null, DateTime.utc(9999));
+}

@@ -4,6 +4,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/booking_api.dart';
 import '../../features/consultation/consultation_account_scope.dart';
 import '../../features/consultation/consultation_attention.dart';
+import '../../features/consultation/consultation_checkout_api.dart';
 import '../../features/consultation/consultation_controller.dart';
 import '../../features/consultation/consultation_eligibility.dart';
 import '../../features/consultation/consultation_history.dart'
@@ -19,6 +20,7 @@ import '../../prototype/customer_tab_activity.dart';
 import '../../widgets/page_refresh_gesture.dart';
 import '../../widgets/modal_sheet_drag_handle.dart';
 import 'booking_views.dart' show BookingPharmacist;
+import 'consultation_payment_view.dart';
 import 'consultation_recovery.dart';
 import 'pharmacist_profile_sheet.dart';
 import 'consultation_views.dart'
@@ -48,6 +50,7 @@ Future<ConsultationDetail?> showConsultationRequestSheet(
   required Future<bool> Function(BuildContext) authorize,
   ConsultationRequestDraft draft = const ConsultationRequestDraft(),
   ValueChanged<ConsultationRequestDraft>? onDraftChanged,
+  ConsultationCheckoutApi? checkout,
 }) async {
   if (controller.submitting || controller.uncertainCreate) return null;
   final seconds = consultationRequestCooldown.remaining(
@@ -77,6 +80,7 @@ Future<ConsultationDetail?> showConsultationRequestSheet(
       draft: draft,
       onDraftChanged: onDraftChanged,
       authorize: authorize,
+      checkout: checkout,
     ),
   );
 }
@@ -92,6 +96,9 @@ class S31ConsultationDirectory extends StatefulWidget {
   final Duration Function()? elapsedNow;
   final bool visible;
   final Future<bool> Function(ConsultationDestination)? onChat;
+
+  /// Chỉ test truyền vào.
+  final ConsultationCheckoutApi? checkout;
   const S31ConsultationDirectory({
     super.key,
     this.repository,
@@ -104,6 +111,7 @@ class S31ConsultationDirectory extends StatefulWidget {
     this.elapsedNow,
     this.visible = true,
     this.onChat,
+    this.checkout,
   });
   @override
   State<S31ConsultationDirectory> createState() => _HubState();
@@ -448,6 +456,7 @@ class _HubState extends State<S31ConsultationDirectory>
         controller: controller,
         pharmacist: p,
         authorize: _authorize,
+        checkout: widget.checkout,
         draft: _drafts[p.id] ?? const ConsultationRequestDraft(),
         onDraftChanged: (draft) {
           if (ownsTicket(ticket)) _drafts[p.id] = draft;
@@ -873,6 +882,12 @@ class _HubState extends State<S31ConsultationDirectory>
                                                         color: T.n700,
                                                       ),
                                                     ),
+                                                    if (p.fee != null)
+                                                      Text(
+                                                        '${vnd(p.fee!.feeVnd)} / phiên · Hạng ${p.fee!.tier}',
+                                                        key: ValueKey('fee-${p.id}'),
+                                                        style: serif(14, weight: FontWeight.w600),
+                                                      ),
                                                     const SizedBox(height: 3),
                                                     Row(
                                                       children: [
@@ -952,7 +967,7 @@ class _HubState extends State<S31ConsultationDirectory>
     );
     final message = _action(
       seconds > 0 ? 'Chờ ${seconds}s' : 'Nhắn ngay',
-      controller.submitting || controller.uncertainCreate
+      controller.submitting || controller.uncertainCreate || p.fee == null
           ? null
           : () => _newRequest(p),
       key: ValueKey('message-${p.id}'),
@@ -1345,28 +1360,17 @@ class _HubState extends State<S31ConsultationDirectory>
   }
 
   Widget _coverageStrip() {
-    final covered = _coverage?.state == CoverageState.covered;
-    // Membership and consultation coverage are distinct: FAMILY does not itself grant chat access.
-    final known = _readsSubscription ? _subscriptionKnown : _coverage != null;
-    final package = _readsSubscription
-        ? (_subscription?.package ?? 'FREE')
-        : covered
-        ? (_coverage!.package ?? 'GOLD')
-        : 'FREE';
-    final family = package == 'FAMILY', gold = package == 'GOLD';
-    final end = _readsSubscription ? _subscription?.endsAt : _coverage?.endsAt;
+    // DFOI-308: tư vấn trả theo phiên; dải này chỉ còn cho biết gói thành viên (S39).
+    final known = _readsSubscription ? _subscriptionKnown : true;
+    final package = _subscription?.package ?? 'FREE';
+    final family = package == 'FAMILY';
+    final end = _subscription?.endsAt;
     final now =
         _bookings?.serverNow.add(_time - _bookingAnchor) ?? DateTime.now();
     final days = end == null
         ? null
         : (end.difference(now).inSeconds / 86400).ceil().clamp(0, 9999);
-    final label = family
-        ? 'Gia đình'
-        : gold
-        ? (!_readsSubscription && _coverage?.source == 'FAMILY'
-              ? 'Gold Health gia đình'
-              : 'Gold Health')
-        : 'Miễn phí';
+    final label = family ? 'Gia đình' : 'Miễn phí';
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -1383,16 +1387,8 @@ class _HubState extends State<S31ConsultationDirectory>
                 Tag(
                   label,
                   key: const ValueKey('hub-plan-badge'),
-                  bg: gold
-                      ? const Color(0xFFF7EFDD)
-                      : family
-                      ? const Color(0xFFEEE1D5)
-                      : T.n200,
-                  fg: gold
-                      ? const Color(0xFF936212)
-                      : family
-                      ? const Color(0xFF724B2C)
-                      : T.n700,
+                  bg: family ? const Color(0xFFEEE1D5) : T.n200,
+                  fg: family ? const Color(0xFF724B2C) : T.n700,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -1421,17 +1417,6 @@ class _HubState extends State<S31ConsultationDirectory>
                 ],
               ),
             ),
-          if (_coverage?.state == CoverageState.uncovered) ...[
-            Text(
-              'Tư vấn cần gói Gold Health của bạn hoặc gia đình.',
-              style: serif(14),
-            ),
-            TextButton(
-              onPressed: _planDetails,
-              child: const Text('Xem các gói'),
-            ),
-          ] else if (_coverage?.state == CoverageState.unavailable)
-            _notice('Chưa kiểm tra được quyền tư vấn.', _readCoverage),
         ],
       ),
     );
@@ -1559,12 +1544,14 @@ class _RequestSheet extends StatefulWidget {
   final ConsultationPharmacist pharmacist;
   final ConsultationRequestDraft draft;
   final ValueChanged<ConsultationRequestDraft>? onDraftChanged;
+  final ConsultationCheckoutApi? checkout;
   const _RequestSheet({
     required this.authorize,
     required this.controller,
     required this.pharmacist,
     required this.draft,
     this.onDraftChanged,
+    this.checkout,
   });
   @override
   State<_RequestSheet> createState() => _RequestSheetState();
@@ -1680,8 +1667,28 @@ class _RequestSheetState extends State<_RequestSheet>
           : null;
     });
     if (_topicError != null || _noteError != null) return;
-    final detail = await c.submit(_topic.text, _note.text);
-    if (mounted && detail != null) Navigator.of(context).pop(detail);
+    // DFOI-308: trả trước; confirm_payment tạo yêu cầu. Bản nháp chỉ bị xoá khi đã trả xong (S31 làm việc đó).
+    final fee = widget.pharmacist.fee;
+    if (fee == null) return;
+    final paid = await Navigator.of(context).push<ConsultationPaid>(MaterialPageRoute(
+      builder: (_) => ConsultationPaymentView(
+        api: widget.checkout,
+        pharmacistId: widget.pharmacist.id,
+        pharmacistName: widget.pharmacist.name,
+        fee: fee,
+        topic: _topic.text.trim(),
+        note: _note.text.trim().isEmpty ? null : _note.text.trim(),
+      ),
+    ));
+    final session = paid?.sessionId;
+    if (!mounted || session == null) return;
+    try {
+      final detail = await c.repository.detail(session);
+      if (mounted) Navigator.of(context).pop(detail);
+    } on ConsultationFailure {
+      // Đã trả và đã có yêu cầu; danh sách yêu cầu của S31 hiện nó khi tải lại.
+      if (mounted) Navigator.of(context).pop();
+    }
   }
 
   @override
@@ -1827,23 +1834,16 @@ class _RequestSheetState extends State<_RequestSheet>
                                     style: serif(14, color: T.red),
                                   ),
                                 ),
-                              if (c.error?.code == 4002)
-                                TextButton(
-                                  onPressed: c.submitting
-                                      ? null
-                                      : () => Navigator.of(
-                                          context,
-                                        ).pushNamed('s39'),
-                                  child: const Text('Xem các gói'),
-                                ),
                               const SizedBox(height: 20),
                               _action(
-                                c.submitting ? 'Đang gửi…' : 'Gửi yêu cầu',
-                                c.canSubmit ? _submit : null,
+                                widget.pharmacist.fee == null
+                                    ? 'Dược sĩ chưa có giá'
+                                    : 'Tiếp tục thanh toán · ${vnd(widget.pharmacist.fee!.feeVnd)}',
+                                c.canSubmit && widget.pharmacist.fee != null ? _submit : null,
                               ),
                               const SizedBox(height: 12),
                               Text(
-                                'Dược sĩ có 15 phút để nhận. Bạn sẽ nhận thông báo.',
+                                'Trả trước, dược sĩ có 15 phút để nhận. Không nhận thì hoàn tiền tự động.',
                                 style: serif(13, color: T.n700),
                               ),
                             ],
