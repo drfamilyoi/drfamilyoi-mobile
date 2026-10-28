@@ -31,7 +31,11 @@ import java.util.Map;
  */
 public class AlarmPlayer {
     private static final String TAG = "DrFamilyOiAlarm";
-    public static final String CHANNEL_ID = "drfamilyoi_alarm_channel_v1";
+    // Kênh im lặng: tiếng chuông chỉ do sMediaPlayer phát. Kênh v1 (Dart vẫn dùng cho "sắp hết thuốc")
+    // mang chính file chuông, nên mỗi lần đăng lại thông báo (play, AlarmService, liều gộp vào) hệ
+    // thống phát thêm một lượt chồng lên tiếng đang lặp. Âm thanh của kênh không đổi được sau khi
+    // tạo, vì vậy phải là id mới.
+    public static final String CHANNEL_ID = "drfamilyoi_alarm_ring_v2";
     public static final int NOTIF_ID = 9001;
 
     private static MediaPlayer sMediaPlayer;
@@ -329,20 +333,11 @@ public class AlarmPlayer {
     public static Notification buildNotification(Context context, String drugName, String payload) {
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            int resId = context.getResources().getIdentifier("drfamilyoi_alarm_v1", "raw", context.getPackageName());
-            final Uri soundUri = resId != 0
-                    ? Uri.parse("android.resource://" + context.getPackageName() + "/" + resId)
-                    : RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-
-            final AudioAttributes attrs = new AudioAttributes.Builder()
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .build();
-
+            // IMPORTANCE_HIGH vẫn cần cho full-screen intent (màn chuông); chỉ bỏ âm thanh.
             NotificationChannel channel = new NotificationChannel(
-                    CHANNEL_ID, "Báo thức uống thuốc", NotificationManager.IMPORTANCE_HIGH);
-            channel.setDescription("Báo thức nhắc giờ uống thuốc đúng giờ");
-            channel.setSound(soundUri, attrs);
+                    CHANNEL_ID, "Chuông uống thuốc", NotificationManager.IMPORTANCE_HIGH);
+            channel.setDescription("Màn chuông khi đến giờ uống thuốc. Tiếng chuông do ứng dụng phát.");
+            channel.setSound(null, null);
             channel.enableVibration(true);
             channel.setBypassDnd(true);
             channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
@@ -383,6 +378,8 @@ public class AlarmPlayer {
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setContentIntent(tapPi)
                 .setFullScreenIntent(fullScreenPi, true)
+                // Cập nhật danh sách liều (liều gộp vào, AlarmService đăng lại) không rung lại.
+                .setOnlyAlertOnce(true)
                 .setOngoing(true)
                 .setAutoCancel(false)
                 .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Đã uống", dismissPi);
