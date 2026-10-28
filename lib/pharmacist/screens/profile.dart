@@ -3,6 +3,7 @@
 // `availability_periods`; không có Supabase thì rơi về dữ liệu mẫu.
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import '../../features/consultation/consultation_runtime.dart' show consultationWorkspaceApi;
 import '../../features/profile/profile_service.dart' show uploadAvatarBytes;
 import '../../mode_switch.dart' show confirmSignOutEverywhere;
 import '../data/backend.dart';
@@ -13,6 +14,23 @@ import '../design.dart';
 import '../tab_shell.dart';
 
 /// 07 · Hồ sơ dược sĩ — professional profile (UC 17, 18). Tab **Tôi**.
+/// DFOI-324 AC5: không chuyển sang tài khoản người dùng khi đang trong ca hoặc còn phiên tư vấn
+/// mở — chuyển đi không được lặng lẽ kết thúc ca hay phiên. Trả câu báo, hoặc null nếu được.
+Future<String?> userAccountBlocker({
+  required Future<PharmProfile> Function() profile,
+  required Future<int> Function() activeSessions,
+}) async {
+  try {
+    if ((await profile()).onDuty) return 'Hãy ra ca trước khi chuyển sang tài khoản người dùng.';
+    if (await activeSessions() > 0) {
+      return 'Bạn còn phiên tư vấn chưa kết thúc. Kết thúc phiên trước khi chuyển tài khoản.';
+    }
+    return null;
+  } catch (_) {
+    return 'Không kiểm tra được ca trực và phiên tư vấn. Vui lòng thử lại.';
+  }
+}
+
 class P07Profile extends StatefulWidget {
   final Future<PharmProfile> Function()? load;
   const P07Profile({super.key, this.load});
@@ -53,6 +71,63 @@ class _P07ProfileState extends State<P07Profile>
   }
 
   Future<void> _reload() => refreshTab();
+
+  bool _switching = false;
+
+  /// DFOI-324: dùng app với một tài khoản người dùng KHÁC. Không đăng xuất trước: S02/S05 mở
+  /// đè lên chế độ dược sĩ trên Navigator gốc, huỷ là quay lại đây với phiên còn nguyên; chỉ
+  /// khi tài khoản kia vào được phiên thì chế độ dược sĩ mới bị gỡ (onAccountSwitched).
+  /// Không biết chắc người này đã có tài khoản người dùng chưa, nên luôn cho chọn cả hai.
+  Future<void> _useUserAccount() async {
+    if (_switching) return;
+    setState(() => _switching = true);
+    try {
+      final blocked = await userAccountBlocker(
+        profile: PharmacistRepo.profile,
+        activeSessions: () async => (await consultationWorkspaceApi.mine('ACTIVE')).length,
+      );
+      if (!mounted) return;
+      if (blocked != null) {
+        notify(context, blocked, bad: true);
+        return;
+      }
+      final route = await showModalBottomSheet<String>(
+        context: context,
+        backgroundColor: T.ground,
+        shape: const RoundedRectangleBorder(),
+        builder: (sheet) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                child: Text(
+                    'Tài khoản dược sĩ vẫn giữ nguyên. Huỷ ở bước đăng nhập là quay lại đây.',
+                    style: serif(13.5, color: T.n700, height: 1.4)),
+              ),
+              ListTile(
+                leading: PhosphorIcon(PhosphorIconsDuotone.signIn, color: T.primary),
+                title: Text('Đăng nhập tài khoản người dùng', style: serif(15)),
+                onTap: () => Navigator.pop(sheet, 's02'),
+              ),
+              ListTile(
+                leading: PhosphorIcon(PhosphorIconsDuotone.userPlus, color: T.primary),
+                title: Text('Tạo tài khoản người dùng', style: serif(15)),
+                onTap: () => Navigator.pop(sheet, 's05'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (route == null || !mounted) return;
+      // Navigator gốc: S02/S05 thuộc app người dùng, mở đè lên chế độ dược sĩ.
+      Navigator.of(context, rootNavigator: true)
+          .pushNamed(route, arguments: route == 's02' ? 'switch' : null);
+    } finally {
+      if (mounted) setState(() => _switching = false);
+    }
+  }
 
   Future<void> _setDuty(bool value) async {
     _read++;
@@ -171,6 +246,8 @@ class _P07ProfileState extends State<P07Profile>
                   NavRow('Dữ liệu & tài khoản', onTap: () => go(context, 'p42')),
                   NavRow('Khiếu nại & hỗ trợ', onTap: () => go(context, 'p43')),
                   NavRow('Cài đặt & thông báo', onTap: () => go(context, 'p36')),
+                  NavRow(_switching ? 'Đang kiểm tra…' : 'Dùng tài khoản người dùng',
+                      onTap: _useUserAccount),
                 ],
               ),
               const SizedBox(height: 4),
