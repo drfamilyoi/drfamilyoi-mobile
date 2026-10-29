@@ -1,6 +1,7 @@
 // DFOI-308 · Trả trước một phiên tư vấn (BR-new-6). Mở từ bảng gửi yêu cầu của S31 và từ S55; trả về
 // [ConsultationPaid] khi BE xác nhận và đã tạo yêu cầu/lịch hẹn, null khi người dùng rời màn hoặc khung giờ
 // vừa bị đặt. Quay lại từ trình duyệt chưa phải là đã trả: chỉ `GET /payments/{id}` nói PAID.
+// DFOI-331: rời màn lúc đang chờ cổng thì hỏi lại rồi huỷ giao dịch ở BE (nhả khung giờ đang giữ).
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -54,7 +55,7 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
   String _gateway = 'VNPAY';
   _Stage _stage = _Stage.choose;
   String? _error, _refundReason;
-  bool _slotTaken = false, _checking = false, _closed = false;
+  bool _slotTaken = false, _checking = false, _closed = false, _cancelling = false, _asking = false;
   ConsultationCheckout? _checkout;
   Timer? _timer;
 
@@ -76,7 +77,9 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
     if (_closed) return;
     _closed = true;
     _timer?.cancel();
-    Navigator.of(context).pop(result);
+    final navigator = Navigator.of(context);
+    if (_asking) navigator.pop(); // nhịp hỏi báo PAID khi "Huỷ thanh toán?" đang mở: đóng hộp thoại trước
+    navigator.pop(result);
   }
 
   /// Quay lại từ trình duyệt: hỏi ngay.
@@ -98,7 +101,11 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
           note: widget.note,
           startsAt: widget.startsAt,
           gateway: _gateway);
-      if (!mounted || _closed) return;
+      if (!mounted || _closed) {
+        // Rời màn khi cổng còn đang mở: giao dịch vừa tạo không ai trả nữa, huỷ ngay để nhả khung giờ.
+        unawaited(_cancelQuietly(c.paymentId));
+        return;
+      }
       setState(() {
         _checkout = c;
         _stage = _Stage.waiting;
@@ -131,13 +138,68 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
     setState(() => _error = ok ? null : 'Không mở được trang thanh toán. Bấm "Mở lại trang thanh toán" để thử lại.');
   }
 
+  Future<void> _cancelQuietly(String paymentId) async {
+    try {
+      await _api.cancel(paymentId);
+    } on ConsultationFailure {
+      // BE vẫn đóng giao dịch chưa trả sau 15 phút và báo bệnh nhân.
+    }
+  }
+
+  /// DFOI-331 · Back, vuốt hay "Huỷ" khi đang chờ cổng: hỏi lại rồi huỷ ở BE. Máy chủ hỏi cổng trước khi huỷ,
+  /// nên vừa trả xong thì vẫn đi tiếp như đã trả.
+  Future<void> _leaveWaiting() async {
+    final c = _checkout;
+    if (c == null || _cancelling || _asking || _closed || _stage != _Stage.waiting) return;
+    _asking = true;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text('Huỷ thanh toán?', style: serif(18, weight: FontWeight.w700)),
+        content: Text(
+            '${widget.startsAt == null ? 'Yêu cầu chỉ được gửi tới dược sĩ sau khi thanh toán xong.' : 'Khung giờ đang giữ sẽ được nhả cho người khác.'}'
+            ' Nếu đã trả tiền, hãy chọn "Tiếp tục chờ" để hệ thống xác nhận.',
+            style: serif(13.5, height: 1.45)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: Text('Tiếp tục chờ', style: serif(15, color: T.n600))),
+          TextButton(
+              onPressed: () => Navigator.pop(d, true),
+              child: Text('Huỷ thanh toán', style: serif(15, color: T.red, weight: FontWeight.w700))),
+        ],
+      ),
+    );
+    _asking = false;
+    if (ok != true || !mounted || _closed || _stage != _Stage.waiting) return;
+    _timer?.cancel();
+    setState(() => _cancelling = true);
+    ConsultationPaymentStatus? s;
+    try {
+      s = await _api.cancel(c.paymentId);
+    } on ConsultationFailure {
+      // Mạng lỗi: vẫn rời màn — BE đóng giao dịch chưa trả sau 15 phút và báo bệnh nhân.
+    }
+    if (!mounted || _closed) return;
+    if (s != null && (s.status == 'PAID' || s.status == 'SETTLED') && (s.sessionId != null || s.bookingId != null)) {
+      _leave(ConsultationPaid(sessionId: s.sessionId, bookingId: s.bookingId));
+    } else if (s != null && (s.status == 'REFUND_PENDING' || s.status == 'REFUNDED')) {
+      setState(() {
+        _cancelling = false;
+        _stage = _Stage.refunded;
+        _refundReason = s?.refundReason;
+      });
+    } else {
+      _leave();
+    }
+  }
+
   Future<void> _check({bool manual = false}) async {
     final c = _checkout;
-    if (c == null || _checking || _closed || _stage != _Stage.waiting) return;
+    if (c == null || _checking || _closed || _cancelling || _stage != _Stage.waiting) return;
     _checking = true;
     try {
       final s = await _api.status(c.paymentId);
-      if (!mounted || _closed) return;
+      // Đang huỷ: câu trả lời của lệnh huỷ quyết định, không phải nhịp hỏi này.
+      if (!mounted || _closed || _cancelling) return;
       if ((s.status == 'PAID' || s.status == 'SETTLED') && (s.sessionId != null || s.bookingId != null)) {
         _leave(ConsultationPaid(sessionId: s.sessionId, bookingId: s.bookingId));
         return;
@@ -159,12 +221,16 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
 
   @override
   Widget build(BuildContext context) => PopScope(
-      // Back hệ thống/vuốt: dừng hỏi để một nhịp PAID muộn không pop thêm màn bên dưới.
+      // Đang chờ cổng: back hệ thống/vuốt hỏi lại trước khi huỷ (DFOI-331).
+      canPop: _stage != _Stage.waiting,
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop) {
-          _closed = true;
-          _timer?.cancel();
+        if (!didPop) {
+          _leaveWaiting();
+          return;
         }
+        // Dừng hỏi để một nhịp PAID muộn không pop thêm màn bên dưới.
+        _closed = true;
+        _timer?.cancel();
       },
       child: _screen());
 
@@ -173,7 +239,7 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
             kicker: widget.startsAt == null ? 'THANH TOÁN · TƯ VẤN NGAY' : 'THANH TOÁN · LỊCH HẸN',
             title: widget.pharmacistName,
             back: _stage != _Stage.opening,
-            onBack: _leave),
+            onBack: _stage == _Stage.waiting ? _leaveWaiting : _leave),
         body: switch (_stage) {
           _Stage.choose || _Stage.opening => _choose(),
           _Stage.waiting => _waiting(_checkout!),
@@ -254,8 +320,7 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
           Text(_error!, style: serif(13, color: T.red, height: 1.4)),
         ],
         const SizedBox(height: 10),
-        // ponytail: rời màn không huỷ thanh toán; trả xong muộn thì yêu cầu vẫn được tạo và hiện ở S31.
-        GhostButton('Huỷ', onTap: () => _leave()),
+        GhostButton(_cancelling ? 'Đang huỷ…' : 'Huỷ', onTap: _leaveWaiting),
       ]);
 
   Widget _outcome(String title, String text, Widget action) =>

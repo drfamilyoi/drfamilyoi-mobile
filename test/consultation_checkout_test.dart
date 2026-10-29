@@ -27,11 +27,12 @@ Map<String, dynamic> _checkoutData({String? hold}) => {
       'holdExpiresAt': hold, 'gateway': 'VNPAY', 'checkoutUrl': 'https://gw.test/pay', 'qrCode': null,
     };
 
-/// GET /payments/pay-1 answers [statuses] in order, then repeats the last one.
+/// GET /payments/pay-1 answers [statuses] in order, then repeats the last one; POST …/cancel answers [cancelled].
 (ConsultationCheckoutApi, List<http.Request>) _api(
     {int checkoutStatus = 201,
     Map<String, dynamic>? checkoutBody,
-    List<Map<String, dynamic>> statuses = const [{'status': 'PENDING'}]}) {
+    List<Map<String, dynamic>> statuses = const [{'status': 'PENDING'}],
+    Map<String, dynamic> cancelled = const {'status': 'CANCELLED'}}) {
   final sent = <http.Request>[];
   var i = 0;
   final client = MockClient((req) async {
@@ -39,6 +40,9 @@ Map<String, dynamic> _checkoutData({String? hold}) => {
     if (req.url.path == '/api/v1/consultations/checkout') {
       return http.Response(jsonEncode(checkoutBody ?? {'code': 0, 'message': 'OK', 'data': _checkoutData()}),
           checkoutStatus, headers: _json);
+    }
+    if (req.url.path == '/payments/pay-1/cancel') {
+      return http.Response(jsonEncode({'paymentId': 'pay-1', ...cancelled}), 200, headers: _json);
     }
     final s = statuses[i < statuses.length - 1 ? i++ : statuses.length - 1];
     return http.Response(jsonEncode({'paymentId': 'pay-1', ...s}), 200, headers: _json);
@@ -245,17 +249,65 @@ void main() {
     expect(find.text('Mở lại trang thanh toán'), findsOneWidget);
   });
 
-  testWidgets('back hệ thống: nhịp PAID muộn không pop thêm', (tester) async {
-    final (api, _) = _api(statuses: [for (var i = 0; i < 8; i++) {'status': 'PENDING'}, {'status': 'PAID', 'sessionId': 's1'}]);
+  testWidgets('back hệ thống khi đang chờ: hỏi lại, huỷ ở BE, nhịp PAID muộn không pop thêm', (tester) async {
+    final (api, sent) =
+        _api(statuses: [for (var i = 0; i < 40; i++) {'status': 'PENDING'}, {'status': 'PAID', 'sessionId': 's1'}]);
+    final popped = await _open(tester, _view(api, []));
+    await tester.tap(find.text('Thanh toán 60.000₫'));
+    await _tick(tester, 2);
+    await tester.binding.handlePopRoute();
+    await _tick(tester);
+    expect(find.text('Huỷ thanh toán?'), findsOneWidget);
+    expect(popped, isEmpty);
+    await tester.tap(find.text('Huỷ thanh toán'));
+    await tester.pumpAndSettle();
+    expect(find.text('open'), findsOneWidget);
+    expect(sent.where((r) => r.method == 'POST' && r.url.path == '/payments/pay-1/cancel'), hasLength(1));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(popped, [null]);
+    expect(find.text('open'), findsOneWidget);
+  });
+
+  testWidgets('PAID tới khi hộp thoại huỷ đang mở: đóng hộp thoại, đi tiếp như đã trả', (tester) async {
+    final (api, sent) = _api(statuses: [{'status': 'PENDING'}, {'status': 'PENDING'}, {'status': 'PAID', 'sessionId': 's1'}]);
     final popped = await _open(tester, _view(api, []));
     await tester.tap(find.text('Thanh toán 60.000₫'));
     await _tick(tester, 1);
     await tester.binding.handlePopRoute();
+    await _tick(tester, 10);
     await tester.pumpAndSettle();
-    expect(find.text('open'), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(popped, [null]);
-    expect(find.text('open'), findsOneWidget);
+    expect(find.text('Huỷ thanh toán?'), findsNothing);
+    expect(popped.single, isA<ConsultationPaid>().having((p) => p.sessionId, 'sessionId', 's1'));
+    expect(sent.where((r) => r.url.path.endsWith('/cancel')), isEmpty);
+  });
+
+  testWidgets('"Tiếp tục chờ" ở lại màn và không huỷ', (tester) async {
+    final (api, sent) = _api();
+    final popped = await _open(tester, _view(api, []));
+    await tester.tap(find.text('Thanh toán 60.000₫'));
+    await _tick(tester, 2);
+    await tester.ensureVisible(find.text('Huỷ'));
+    await tester.tap(find.text('Huỷ'));
+    await _tick(tester);
+    await tester.tap(find.text('Tiếp tục chờ'));
+    await _tick(tester);
+    expect(find.text('Đang chờ cổng thanh toán xác nhận'), findsOneWidget);
+    expect(popped, isEmpty);
+    expect(sent.where((r) => r.url.path.endsWith('/cancel')), isEmpty);
+  });
+
+  testWidgets('huỷ khi cổng vừa báo đã trả: đi tiếp như đã trả', (tester) async {
+    final (api, _) = _api(cancelled: {'status': 'PAID', 'bookingId': 'b1'});
+    final popped = await _open(tester, _view(api, [], startsAt: '2026-10-30T02:00:00Z', slotLabel: '09:00 30/10'));
+    await tester.tap(find.text('Thanh toán 60.000₫'));
+    await _tick(tester, 2);
+    await tester.ensureVisible(find.text('Huỷ'));
+    await tester.tap(find.text('Huỷ'));
+    await _tick(tester);
+    expect(find.textContaining('Khung giờ đang giữ sẽ được nhả'), findsOneWidget);
+    await tester.tap(find.text('Huỷ thanh toán'));
+    await tester.pumpAndSettle();
+    expect(popped.single, isA<ConsultationPaid>().having((p) => p.bookingId, 'bookingId', 'b1'));
   });
 
   test('không còn ai bị chặn vì gói (D3)', () async {

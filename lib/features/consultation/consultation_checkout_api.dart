@@ -80,6 +80,11 @@ class ConsultationCheckoutApi {
   Future<ConsultationPaymentStatus> status(String paymentId) async =>
       ConsultationPaymentStatus.fromJson(await _send('GET', '/payments/$paymentId', null));
 
+  /// DFOI-331 · Rời màn khi chưa trả: BE hỏi cổng trước — đã trả thì xác nhận như thường, chưa thì huỷ và nhả khung
+  /// đang giữ. Trả lời như [status].
+  Future<ConsultationPaymentStatus> cancel(String paymentId) async =>
+      ConsultationPaymentStatus.fromJson(await _send('POST', '/payments/$paymentId/cancel', null));
+
   Future<Map<String, dynamic>> _send(String method, String path, Map<String, dynamic>? body) async {
     final actor = identity();
     if (actor == null) throw const ConsultationFailure(401, 0);

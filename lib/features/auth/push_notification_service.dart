@@ -83,6 +83,23 @@ const paymentPushes = {'PAYMENT_REFUNDED', 'INVOICE_ISSUED'};
   return (pharmacist: pharmacist, route: pharmacist ? 'p52' : 's58', bookingId: parts[1]);
 }
 
+/// DFOI-331 (BE `SubscriptionService`): thanh toán tư vấn trả trước đã xác nhận, kèm `paymentId` và `sessionId`
+/// (yêu cầu tức thì) hoặc `bookingId` (lịch hẹn); và giao dịch bỏ dở mà BE đóng sau 15 phút. Chỉ tới bệnh nhân.
+const consultationPaidPush = 'CONSULTATION_PAID';
+const consultationPaymentExpiredPush = 'CONSULTATION_PAYMENT_EXPIRED';
+const consultationPaymentPushes = {consultationPaidPush, consultationPaymentExpiredPush};
+
+/// Payload `type:paymentId:sessionId:bookingId`. Lịch hẹn đã trả mở S51; giao dịch bỏ dở (hay payload thiếu id)
+/// mở S31 để gửi lại. Yêu cầu tức thì là null: nó mở màn chờ của đúng yêu cầu qua [openPaidConsultation].
+({bool pharmacist, String route, String? bookingId})? consultationPaymentPushDestination(String? payload) {
+  final parts = (payload ?? '').split(':');
+  if (!consultationPaymentPushes.contains(parts.first)) return null;
+  final session = parts.length > 2 ? parts[2] : '', booking = parts.length > 3 ? parts[3] : '';
+  if (parts.first == consultationPaidPush && session.isNotEmpty && parts[1].isNotEmpty) return null;
+  final s51 = parts.first == consultationPaidPush && booking.isNotEmpty;
+  return (pharmacist: false, route: s51 ? 's51' : 's31', bookingId: null);
+}
+
 /// Kênh của BE `SubscriptionService.CHANNEL`: thông báo thường, không reo như chuông thuốc.
 const _paymentsChannel = AndroidNotificationChannel(
   'payments',
@@ -236,6 +253,9 @@ String serverPushPayload(Map<String, dynamic> data) {
   if (type == incomingCallPush) return IncomingCall.fromData(data)?.toPayload(type) ?? type;
   if (payoutPushes.contains(type)) return '$type:${data['payoutId'] ?? ''}';
   if (paymentPushes.contains(type)) return '$type:${data['paymentId'] ?? ''}:${data['role'] ?? ''}';
+  if (consultationPaymentPushes.contains(type)) {
+    return '$type:${data['paymentId'] ?? ''}:${data['sessionId'] ?? ''}:${data['bookingId'] ?? ''}';
+  }
   return type;
 }
 
@@ -247,6 +267,7 @@ bool isServerPushPayload(String? payload) {
         ...subscriptionPushes,
         ...payoutPushes,
         ...paymentPushes,
+        ...consultationPaymentPushes,
         consultEndedPush,
         reportPush,
         legacyConsultMessagePush,
@@ -273,8 +294,16 @@ bool openServerPush(String? payload) {
     _openBookingWhenReady(payload!, receipt);
     return true;
   }
+  final consultationPayment = consultationPaymentPushDestination(payload);
+  if (consultationPayment != null) {
+    _openBookingWhenReady(payload!, consultationPayment);
+    return true;
+  }
   final parts = (payload ?? '').split(':');
   switch (parts.first) {
+    case consultationPaidPush:
+      // consultationPaymentPushDestination chỉ trả null khi có cả paymentId và sessionId.
+      openPaidConsultation(parts[1], parts[2]);
     case familyInvitePush:
       openFamilyInvites();
     case missedDosePush:
@@ -339,6 +368,15 @@ void openConsultationEnded(String sessionId, String role) {
   rootNavigatorKey.currentState?.pushNamed('s35', arguments: sessionId);
 }
 
+/// Bấm thông báo đã trả một yêu cầu tức thì: mở màn chờ của đúng yêu cầu qua [consultationRouter], như bấm
+/// push `CONSULTATION_STATE` — router tự đọc phiên, kiểm đúng chủ và chờ app sẵn sàng sau khởi động lạnh.
+/// `paymentId` (UUID) làm `event_id`.
+void openPaidConsultation(String paymentId, String sessionId) =>
+    consultationRouter.receive(paidConsultationPush(paymentId, sessionId), open: true);
+
+Map<String, dynamic> paidConsultationPush(String paymentId, String sessionId) =>
+    {'type': 'CONSULTATION_STATE', 'session_id': sessionId, 'event_id': paymentId, 'recipient_role': 'PATIENT'};
+
 /// Bấm thông báo gói đã kích hoạt: mở S39 Gói dịch vụ.
 void openSubscription() {
   if (!canOpenUserScreen()) return;
@@ -392,7 +430,8 @@ Future<void> initNotificationChannel() async {
       sound: false,
     );
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-      if (isBookingPush(message.data['type']) || ConsultationPush.isConsultation(message.data) || message.data['type'] == consultEndedPush) {
+      if (isBookingPush(message.data['type']) || ConsultationPush.isConsultation(message.data) || message.data['type'] == consultEndedPush ||
+          consultationPaymentPushes.contains(message.data['type'])) {
         consultationAttention.refresh();
       }
       // App đang mở: cuộc gọi đến mở thẳng màn nghe máy, không thêm thông báo; CALL_ENDED đóng nó.
@@ -414,7 +453,8 @@ Future<void> initNotificationChannel() async {
       final type = message.data['type'];
       final invite = type == familyInvitePush;
       final missed = type == missedDosePush;
-      final paid = subscriptionPushes.contains(type) || payoutPushes.contains(type) || paymentPushes.contains(type);
+      final paid = subscriptionPushes.contains(type) || payoutPushes.contains(type) || paymentPushes.contains(type) ||
+          consultationPaymentPushes.contains(type);
       final consult = type == consultEndedPush || type == reportPush;
       final booking = isBookingPush(type);
       final title = message.notification?.title ?? message.data['title'] ?? 'Nhắc uống thuốc';
@@ -522,7 +562,9 @@ Future<void> initNotificationChannel() async {
     } else if (initial?.data['type'] == incomingCallPush) {
       // App đã tắt hẳn, người dùng bấm thông báo cuộc gọi: chờ splash đăng nhập lại rồi mở.
       openServerPush(serverPushPayload(initial!.data));
-    } else if (initial != null && isBookingPush(initial.data['type'])) {
+    } else if (initial != null &&
+        (isBookingPush(initial.data['type']) || consultationPaymentPushes.contains(initial.data['type']))) {
+      // DFOI-331: trả xong rồi tắt app — bấm "Đã thanh toán" phải mở đúng yêu cầu/lịch hẹn.
       openServerPush(serverPushPayload(initial.data));
     }
   } catch (_) {}

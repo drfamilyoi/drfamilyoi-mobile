@@ -1,4 +1,5 @@
 import 'package:drfamilyoi_mobile_pharmacist/features/auth/push_notification_service.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_routing.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/payments/consultation_history_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/payments/invoice_pdf.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/payments/consultation_history_views.dart';
@@ -142,5 +143,27 @@ void main() {
     expect(paymentPushDestination('PAYMENT_REFUNDED:p1:PATIENT'), (pharmacist: false, route: 's58', bookingId: 'p1'));
     expect(paymentPushDestination('INVOICE_ISSUED:p1:PHARMACIST'), (pharmacist: true, route: 'p52', bookingId: 'p1'));
     expect(paymentPushDestination('INVOICE_ISSUED::PATIENT'), isNull);
+  });
+
+  test('DFOI-331: đã trả yêu cầu tức thì mở đúng yêu cầu, lịch hẹn mở S51, bỏ dở mở S31', () {
+    const pay = '0b9e8c1d-6a4f-4f0e-8d3b-5c2a1e7f9d40', session = '6f1c0a52-3c1e-4d55-9a7e-2b5f4f0d9a11';
+    final instant = serverPushPayload({'type': consultationPaidPush, 'paymentId': pay, 'sessionId': session});
+    final booking = serverPushPayload({'type': consultationPaidPush, 'paymentId': pay, 'bookingId': 'b1'});
+    final expired = serverPushPayload({'type': consultationPaymentExpiredPush, 'paymentId': pay});
+    expect(instant, 'CONSULTATION_PAID:$pay:$session:');
+    expect(booking, 'CONSULTATION_PAID:$pay::b1');
+    for (final p in [instant, booking, expired]) {
+      expect(isServerPushPayload(p), isTrue);
+      expect(paymentPushDestination(p), isNull);
+      expect(bookingPushDestination(p), isNull);
+    }
+    // Tức thì: không phải tuyến tên — đi qua consultationRouter như một push CONSULTATION_STATE của bệnh nhân.
+    expect(consultationPaymentPushDestination(instant), isNull);
+    final push = ConsultationPush.parse(paidConsultationPush(pay, session))!;
+    expect((push.sessionId, push.eventId, push.role), (session, pay, ConsultationRole.patient));
+    expect(consultationPaymentPushDestination(booking), (pharmacist: false, route: 's51', bookingId: null));
+    expect(consultationPaymentPushDestination(expired), (pharmacist: false, route: 's31', bookingId: null));
+    expect(consultationPaymentPushDestination('CONSULTATION_PAID:::'), (pharmacist: false, route: 's31', bookingId: null));
+    expect(consultationPaymentPushDestination('PAYMENT_REFUNDED:p1:PATIENT'), isNull);
   });
 }
