@@ -1,17 +1,17 @@
 // DFOI-308 · Trả trước một phiên tư vấn (BR-new-6). Mở từ bảng gửi yêu cầu của S31 và từ S55; trả về
 // [ConsultationPaid] khi BE xác nhận và đã tạo yêu cầu/lịch hẹn, null khi người dùng rời màn hoặc khung giờ
-// vừa bị đặt. Quay lại từ trình duyệt chưa phải là đã trả: chỉ `GET /payments/{id}` nói PAID.
+// vừa bị đặt. Trang cổng (WebView trong app, DFOI-330) quay về chưa phải là đã trả: chỉ `GET /payments/{id}` nói PAID.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../features/consultation/booking_api.dart' show bookingError, bookingHour;
 import '../../features/consultation/consultation_checkout_api.dart';
 import '../../features/consultation/consultation_models.dart';
 import '../../features/consultation/consultation_runtime.dart' show consultationCheckoutApi;
+import '../../features/subscription/payment_webview.dart';
 import '../../features/subscription/subscription_api.dart' show vnd;
 import '../../features/subscription/subscription_screens.dart' show paymentGateways, paymentRadio;
 import '../../prototype/design.dart';
@@ -76,10 +76,11 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
     if (_closed) return;
     _closed = true;
     _timer?.cancel();
+    closePaymentPage(context); // nhịp PAID tới khi trang cổng còn mở: không pop nhầm trang đó với kết quả
     Navigator.of(context).pop(result);
   }
 
-  /// Quay lại từ trình duyệt: hỏi ngay.
+  /// Quay lại từ app ví/ngân hàng: hỏi ngay.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && _stage == _Stage.waiting) _check();
@@ -120,9 +121,15 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
     }
   }
 
+  /// Trang của cổng mở trong app (DFOI-330): máy không có trình duyệt vẫn trả được. Đóng trang thì hỏi ngay.
   Future<void> _open(String url) async {
     if (url.isEmpty) return;
-    final open = widget.openUrl ?? (Uri u) => launchUrl(u, mode: LaunchMode.externalApplication);
+    final open = widget.openUrl ??
+        (Uri u) async {
+          await showPaymentPage(context, u);
+          _check();
+          return true;
+        };
     var ok = false;
     try {
       ok = await open(Uri.parse(url));

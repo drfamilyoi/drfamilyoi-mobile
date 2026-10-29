@@ -1,14 +1,14 @@
 // S39 Gói dịch vụ (UC-51 so sánh gói) và S38 Mua / gia hạn gói (UC-52), DFOI-51.
-// Một tháng, không tự gia hạn. Thanh toán ở trang của cổng (trình duyệt), app
+// Một tháng, không tự gia hạn. Thanh toán ở trang của cổng (WebView trong app), app
 // chỉ chờ BE xác nhận: quay về app chưa phải là đã trả.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../prototype/design.dart';
+import 'payment_webview.dart';
 import 'subscription_api.dart';
 
 String _capacity(SubscriptionPackage p) => p.maxGroups == null
@@ -359,7 +359,7 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  /// Quay lại từ trình duyệt: hỏi ngay, không chờ nhịp kế tiếp.
+  /// Quay lại từ app ví/ngân hàng: hỏi ngay, không chờ nhịp kế tiếp.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && _stage == _Stage.waiting) _check();
@@ -391,13 +391,19 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
     }
   }
 
+  /// Trang của cổng mở trong app (DFOI-330): máy không có trình duyệt vẫn trả được. Đóng trang thì hỏi ngay.
   Future<void> _open(String url) async {
     if (url.isEmpty) return;
-    final open = widget.openUrl ?? (Uri u) => launchUrl(u, mode: LaunchMode.externalApplication);
+    final open = widget.openUrl ??
+        (Uri u) async {
+          await showPaymentPage(context, u);
+          _check();
+          return true;
+        };
     try {
       await open(Uri.parse(url));
     } catch (_) {
-      // Không mở được trình duyệt: nút "Mở trang thanh toán" vẫn còn ở màn chờ.
+      // Nút "Mở trang thanh toán" vẫn còn ở màn chờ.
     }
   }
 
@@ -415,6 +421,7 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
       final s = await _api.status(c.paymentId);
       if (!mounted || !s.settled) return;
       _stopPolling();
+      closePaymentPage(context);
       setState(() {
         _stage = s.status == 'PAID' ? _Stage.paid : _Stage.failed;
         _endsAt = s.endsAt;
