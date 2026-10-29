@@ -129,6 +129,14 @@ cũ đã bỏ. Mọi thứ nối hai nửa app nằm trong `lib/mode_switch.dart
   và đăng xuất **các máy khác** (`SignOutScope.others`), máy này giữ phiên.
 - Thoát chế độ dược sĩ sau khi wizard p50 đã mở phiên: đăng ký xong thì app
   người dùng về S14, bỏ dở thì đăng xuất.
+- Dược sĩ dùng app bằng tài khoản người dùng **khác** (DFOI-324): P07 → "Dùng tài
+  khoản người dùng" mở S02 (arg `'switch'`, có nút back, không DoubleBackToExit)
+  hoặc S05 trên Navigator gốc, đè lên chế độ dược sĩ, **không đăng xuất trước** —
+  huỷ là quay lại P07 với phiên còn nguyên. Tài khoản khác vào phiên (đăng nhập,
+  hoặc OTP của S05) thì `onAccountSwitched()` gỡ route chế độ dược sĩ cũ và dọn
+  `aiChat`; `enterPharmacistMode` thấy uid đã đổi thì không tự điều hướng. Push
+  của dược sĩ thôi về máy này nhờ trigger 046. Chặn khi đang trong ca hoặc còn
+  phiên ACTIVE (`userAccountBlocker`).
 
 ## Gọi Supabase hay gọi BE server?
 
