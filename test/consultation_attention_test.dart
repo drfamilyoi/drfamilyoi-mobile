@@ -146,6 +146,7 @@ void main() {
     final boundary =
         key.currentContext!.findRenderObject() as RenderRepaintBoundary;
     await tester.runAsync(() async {
+      await Directory('build').create(recursive: true);
       final image = await boundary.toImage(pixelRatio: 2);
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
       await File(
@@ -349,6 +350,7 @@ void main() {
       final boundary =
           key.currentContext!.findRenderObject() as RenderRepaintBoundary;
       await tester.runAsync(() async {
+        await Directory('build').create(recursive: true);
         final image = await boundary.toImage(pixelRatio: 2);
         final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
         await File(
