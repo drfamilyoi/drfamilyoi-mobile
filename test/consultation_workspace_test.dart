@@ -140,5 +140,7 @@ class _History implements ConsultationChatRepository {
   }
 
   @override
-  Future<ConsultationSendResult> sendMessage(String sessionId, String id, String content) => throw UnimplementedError();
+  Future<ConsultationSendResult> sendMessage(String sessionId, String id, String content,
+          {List<String> attachmentIds = const []}) =>
+      throw UnimplementedError();
 }

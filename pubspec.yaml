@@ -97,6 +97,13 @@ dependencies:
   timezone: ^0.9.4
   zego_express_engine: ^3.25.0
   webview_flutter: ^4.14.1
+  file_picker: ^10.3.10
+  # DFOI-335: xem video trong chat. video_player_android ghim 2.9.5: từ 2.9.6 plugin chỉ chạy với
+  # Built-in Kotlin của AGP 9, mà android/gradle.properties đang tắt (`android.builtInKotlin=false`).
+  # video_player 2.11.x là bản cuối nhận 2.9.5 và còn chạy với Flutter 3.41.
+  video_player: ^2.11.1
+  video_player_android: 2.9.5
+  photo_view: ^0.15.0
 
 dev_dependencies:
   flutter_test:

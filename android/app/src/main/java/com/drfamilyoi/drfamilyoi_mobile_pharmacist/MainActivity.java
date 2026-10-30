@@ -25,6 +25,7 @@ import java.util.Map;
  *  2. Native AlarmManager.setAlarmClock() scheduling and cancellation.
  *  3. MethodChannel 'drfamilyoi/alarm_audio' to control FGS and pass alarm events to Flutter.
  *  4. MethodChannel 'drfamilyoi/call_tones' for consultation call tones (DFOI-303).
+ *  5. MethodChannel 'drfamilyoi/attachment_downloads' to save consultation attachments (DFOI-335).
  */
 public class MainActivity extends FlutterActivity {
     private static final String TAG     = "DrFamilyOiAlarm";
@@ -245,6 +246,35 @@ public class MainActivity extends FlutterActivity {
                         default: result.notImplemented(); return;
                     }
                     result.success(null);
+                });
+
+        // DFOI-335: lưu tệp đính kèm tư vấn (lib/features/consultation/attachment_downloads.dart).
+        new MethodChannel(flutterEngine.getDartExecutor().getBinaryMessenger(), "drfamilyoi/attachment_downloads")
+                .setMethodCallHandler((call, result) -> {
+                    try {
+                        switch (call.method) {
+                            case "needsStoragePermission":
+                                result.success(AttachmentDownloads.needsStoragePermission(this));
+                                break;
+                            case "enqueue":
+                                result.success(AttachmentDownloads.enqueue(this, call.argument("url"),
+                                        call.argument("name"), call.argument("mime"), call.argument("kind")));
+                                break;
+                            case "query":
+                                result.success(AttachmentDownloads.query(this, call.argument("ids")));
+                                break;
+                            case "cancel": {
+                                Number id = call.argument("id");
+                                AttachmentDownloads.cancel(this, id.longValue());
+                                result.success(null);
+                                break;
+                            }
+                            default: result.notImplemented();
+                        }
+                    } catch (Exception e) {
+                        Log.w(TAG, "attachment_downloads " + call.method + " failed", e);
+                        result.error("download", e.getMessage(), null);
+                    }
                 });
     }
 

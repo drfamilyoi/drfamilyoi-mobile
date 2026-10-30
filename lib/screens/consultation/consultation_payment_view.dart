@@ -1,6 +1,8 @@
 // DFOI-308 · Trả trước một phiên tư vấn (BR-new-6). Mở từ bảng gửi yêu cầu của S31 và từ S55; trả về
 // [ConsultationPaid] khi BE xác nhận và đã tạo yêu cầu/lịch hẹn, null khi người dùng rời màn hoặc khung giờ
 // vừa bị đặt. Trang cổng (WebView trong app, DFOI-330) quay về chưa phải là đã trả: chỉ `GET /payments/{id}` nói PAID.
+// DFOI-335: tệp kèm ghi chú đã tải lên ở S31/S55; ở đây chỉ gắn vào thanh toán ngay sau checkout, trước khi
+// mở cổng — yêu cầu/lịch hẹn chỉ có khi đã trả, nên dược sĩ không bao giờ thấy ghi chú thiếu tệp.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -8,6 +10,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../features/consultation/booking_api.dart' show bookingError, bookingHour;
+import '../../features/consultation/consultation_attachments.dart';
 import '../../features/consultation/consultation_checkout_api.dart';
 import '../../features/consultation/consultation_models.dart';
 import '../../features/consultation/consultation_runtime.dart' show consultationCheckoutApi;
@@ -25,9 +28,11 @@ class ConsultationPaymentView extends StatefulWidget {
   final String pharmacistId, pharmacistName, topic;
   final String? note, startsAt, slotLabel;
   final ConsultationFee fee;
+  final List<String> attachmentIds;
 
   /// Chỉ test truyền vào.
   final ConsultationCheckoutApi? api;
+  final ConsultationAttachmentStore? store;
   final Future<bool> Function(Uri)? openUrl;
   final Duration poll;
   const ConsultationPaymentView({
@@ -39,7 +44,9 @@ class ConsultationPaymentView extends StatefulWidget {
     this.note,
     this.startsAt,
     this.slotLabel,
+    this.attachmentIds = const [],
     this.api,
+    this.store,
     this.openUrl,
     this.poll = const Duration(seconds: 3),
   });
@@ -51,6 +58,7 @@ enum _Stage { choose, opening, waiting, refunded, failed }
 
 class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingObserver {
   late final _api = widget.api ?? consultationCheckoutApi;
+  late final _store = widget.store ?? consultationAttachments;
   String _gateway = 'VNPAY';
   _Stage _stage = _Stage.choose;
   String? _error, _refundReason;
@@ -100,6 +108,12 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
           startsAt: widget.startsAt,
           gateway: _gateway);
       if (!mounted || _closed) return;
+      if (widget.attachmentIds.isNotEmpty) {
+        // Lỗi thì không mở cổng. Bấm lại là một thanh toán mới; 085 cho chuyển tệp từ thanh toán cũ chưa
+        // thành yêu cầu sang thanh toán mới.
+        await _store.linkToPayment(c.paymentId, widget.attachmentIds);
+        if (!mounted || _closed) return;
+      }
       setState(() {
         _checkout = c;
         _stage = _Stage.waiting;
@@ -114,9 +128,9 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
         _slotTaken = e.code == 4101;
         _error = e.code == 4009
             ? 'Dược sĩ này hiện chưa nhận tư vấn. Hãy chọn dược sĩ khác.'
-            : widget.startsAt != null
-                ? bookingError(e)
-                : e.message;
+            : e.code >= 4300 || widget.startsAt == null
+                ? e.message
+                : bookingError(e);
       });
     }
   }
@@ -211,6 +225,10 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
       if (widget.slotLabel != null) ...[
         const SizedBox(height: 6),
         Text('Lịch hẹn ${widget.slotLabel}', style: serif(14, weight: FontWeight.w600)),
+      ],
+      if (widget.attachmentIds.isNotEmpty) ...[
+        const SizedBox(height: 6),
+        Text('Kèm ${widget.attachmentIds.length} tệp gửi dược sĩ', style: serif(13, color: T.n700)),
       ],
       const SizedBox(height: 10),
       Text('Tiền được giữ tới khi phiên kết thúc. Có sự cố trước khi bắt đầu thì hoàn tự động về phương thức thanh toán.',

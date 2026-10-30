@@ -191,7 +191,7 @@ void main() {
         find.byKey(const ValueKey('request-sheet-loading')),
         findsOneWidget,
       );
-      expect(find.text('Đóng'), findsOneWidget);
+      expect(find.byKey(const ValueKey('request-sheet-drag-handle')), findsOneWidget);
       expect(find.byKey(const ValueKey('consultation-topic')), findsNothing);
       expect(repo.creates, 0);
       held.complete(coverage.value);
@@ -212,7 +212,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('message-${f.pharmacist}')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
-    await tester.tap(find.text('Đóng'));
+    // Sheet không có nút Đóng: vuốt thanh kéo xuống.
+    await tester.ensureVisible(find.byKey(const ValueKey('request-sheet-drag-handle')));
+    await tester.drag(find.byKey(const ValueKey('request-sheet-drag-handle')), const Offset(0, 180));
     await tester.pumpAndSettle();
     held.complete(const ConsultationCoverage.uncovered());
     await tester.pumpAndSettle();
@@ -548,8 +550,14 @@ void main() {
       final repo = HubRepository();
       await start(tester, repo);
       await openSheet(tester);
+      // Chưa có chủ đề: nút mờ, bấm không có gì xảy ra.
+      expect(tester
+            .widget<PrimaryButton>(
+              find.ancestor(of: find.text('Tiếp tục thanh toán · 45.000₫'), matching: find.byType(PrimaryButton)),
+            )
+            .onTap, isNull);
       await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
-      expect(find.text('Nhập chủ đề từ 1–200 ký tự.'), findsOneWidget);
+      expect(find.text('Nhập chủ đề từ 1–200 ký tự.'), findsNothing);
       expect(repo.creates, 0);
       await tester.enterText(
         find.byKey(const ValueKey('consultation-topic')),
@@ -562,7 +570,10 @@ void main() {
       await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
       expect(find.text('Ghi chú tối đa 2000 ký tự.'), findsOneWidget);
       expect(find.text('2/200'), findsOneWidget);
-      await tap(tester, find.text('Đóng'));
+      // Sheet không có nút Đóng: vuốt thanh kéo xuống.
+      await tester.ensureVisible(find.byKey(const ValueKey('request-sheet-drag-handle')));
+      await tester.drag(find.byKey(const ValueKey('request-sheet-drag-handle')), const Offset(0, 180));
+      await tester.pumpAndSettle();
       await openSheet(tester);
       expect(
         tester
@@ -642,7 +653,10 @@ void main() {
     Navigator.of(tester.element(find.byType(ConsultationPaymentView))).pop();
     await tester.pumpAndSettle();
     expect(text('consultation-topic'), 'Liều dùng');
-    await tap(tester, find.text('Đóng'));
+    // Sheet không có nút Đóng: vuốt thanh kéo xuống.
+    await tester.ensureVisible(find.byKey(const ValueKey('request-sheet-drag-handle')));
+    await tester.drag(find.byKey(const ValueKey('request-sheet-drag-handle')), const Offset(0, 180));
+    await tester.pumpAndSettle();
     await openSheet(tester);
     expect(text('consultation-topic'), 'Liều dùng');
     expect(text('consultation-note'), 'Ghi chú');

@@ -6,6 +6,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/booking_api.dart';
 import '../../features/consultation/consultation_account_scope.dart';
 import '../../features/consultation/consultation_api.dart';
+import '../../features/consultation/consultation_attachments.dart';
 import '../../features/consultation/consultation_checkout_api.dart';
 import '../../features/consultation/consultation_eligibility.dart';
 import '../../features/consultation/consultation_history.dart';
@@ -68,6 +69,14 @@ class _S55State extends State<S55BookingForm>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Nút thanh toán sáng lên khi chủ đề có chữ.
+    _topic.addListener(_topicChanged);
+  }
+
+  bool _hasTopic = false;
+  void _topicChanged() {
+    final has = _topic.text.trim().isNotEmpty;
+    if (has != _hasTopic && mounted) setState(() => _hasTopic = has);
   }
 
   @override
@@ -79,6 +88,7 @@ class _S55State extends State<S55BookingForm>
       _sending = false;
       _topic.clear();
       _note.clear();
+      _uploads.clear();
     });
     if (_target != null) _load();
   }
@@ -93,6 +103,9 @@ class _S55State extends State<S55BookingForm>
 
   BookingRepository get _repo => widget.repository ?? bookingRepository;
   final _topic = TextEditingController(), _note = TextEditingController();
+  // DFOI-335: tệp tải lên ngay khi chọn; gửi chỉ khi mọi tệp đã lên.
+  final _uploads = NoteAttachmentUploads();
+  bool _showFileBlocker = false;
   BookingPharmacist? _target;
   BookingSlots? _slots;
   String? _day, _error;
@@ -120,6 +133,7 @@ class _S55State extends State<S55BookingForm>
     WidgetsBinding.instance.removeObserver(this);
     _topic.dispose();
     _note.dispose();
+    _uploads.dispose();
     super.dispose();
   }
 
@@ -197,27 +211,33 @@ class _S55State extends State<S55BookingForm>
     setState(() {
       _error = invalid;
       _failure = null;
+      _showFileBlocker = _uploads.blocker != null;
     });
-    if (invalid != null) return;
+    if (invalid != null || _showFileBlocker) return;
     final fee = _slots?.fee;
     if (fee == null) {
-      setState(() => _error = 'Dược sĩ chưa có giá tư vấn. Hãy chọn dược sĩ khác.');
+      setState(
+        () => _error = 'Dược sĩ chưa có giá tư vấn. Hãy chọn dược sĩ khác.',
+      );
       return;
     }
     setState(() => _sending = true);
     try {
-      final paid = await Navigator.of(context).push<ConsultationPaid>(MaterialPageRoute(
-        builder: (_) => ConsultationPaymentView(
-          api: widget.checkout,
-          pharmacistId: _target!.id,
-          pharmacistName: _target!.name,
-          fee: fee,
-          topic: topic,
-          note: note.isEmpty ? null : note,
-          startsAt: _slot!.startsAt, // nguyên văn chuỗi của /slots
-          slotLabel: bookingTime(_slot!.start),
+      final paid = await Navigator.of(context).push<ConsultationPaid>(
+        MaterialPageRoute(
+          builder: (_) => ConsultationPaymentView(
+            api: widget.checkout,
+            pharmacistId: _target!.id,
+            pharmacistName: _target!.name,
+            fee: fee,
+            topic: topic,
+            note: note.isEmpty ? null : note,
+            attachmentIds: _uploads.ids,
+            startsAt: _slot!.startsAt, // nguyên văn chuỗi của /slots
+            slotLabel: bookingTime(_slot!.start),
+          ),
         ),
-      ));
+      );
       if (!mounted || !ownsTicket(ticket)) return;
       if (paid != null) {
         toast('Đã thanh toán và gửi yêu cầu đặt lịch');
@@ -271,7 +291,7 @@ class _S55State extends State<S55BookingForm>
                             slots == null
                                 ? 'Đang tải khung giờ…'
                                 : 'Mỗi lịch hẹn ${slots.slotMinutes} phút'
-                                    '${slots.fee == null ? '' : ' · Phí tư vấn: ${vnd(slots.fee!.feeVnd)}'}',
+                                      '${slots.fee == null ? '' : ' · Phí tư vấn: ${vnd(slots.fee!.feeVnd)}'}',
                             style: serif(12.5, color: T.n700),
                           ),
                         ],
@@ -301,6 +321,12 @@ class _S55State extends State<S55BookingForm>
                   'Thuốc đang dùng, triệu chứng…',
                   controller: _note,
                 ),
+                const SizedBox(height: 6),
+                NoteAttachmentPicker(
+                  uploads: _uploads,
+                  enabled: !_sending,
+                  showBlocker: _showFileBlocker,
+                ),
                 const SizedBox(height: 20),
                 if (_error != null) ...[
                   const SizedBox(height: 12),
@@ -322,7 +348,12 @@ class _S55State extends State<S55BookingForm>
                       : slots?.fee == null
                       ? 'Dược sĩ chưa có giá'
                       : 'Thanh toán ${vnd(slots!.fee!.feeVnd)}',
-                  onTap: _sending || slots?.fee == null ? null : _submit,
+                  onTap: _sending || slots?.fee == null || !_hasTopic
+                      ? null
+                      : _submit,
+                  color: _sending || slots?.fee == null || !_hasTopic
+                      ? T.n400
+                      : T.green,
                 ),
                 const SizedBox(height: 10),
                 Text(

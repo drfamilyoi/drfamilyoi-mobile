@@ -82,10 +82,20 @@ void main() {
     final repo = hub.HubRepository();
     await hub.start(tester, repo);
     await hub.openSheet(tester);
+    // Chưa có chủ đề: nút mờ, không có lỗi nào.
+    expect(tester
+            .widget<PrimaryButton>(
+              find.ancestor(of: find.text('Tiếp tục thanh toán · 45.000₫'), matching: find.byType(PrimaryButton)),
+            )
+            .onTap, isNull);
     await hub.tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
-    expect(find.text('Nhập chủ đề từ 1–200 ký tự.'), findsOneWidget);
-    await hub.tap(tester, find.text('Tương tác thuốc'));
     expect(find.text('Nhập chủ đề từ 1–200 ký tự.'), findsNothing);
+    await hub.tap(tester, find.text('Tương tác thuốc'));
+    expect(tester
+            .widget<PrimaryButton>(
+              find.ancestor(of: find.text('Tiếp tục thanh toán · 45.000₫'), matching: find.byType(PrimaryButton)),
+            )
+            .onTap, isNotNull);
     await tester.enterText(
       find.byKey(const ValueKey('consultation-topic')),
       'x' * 201,

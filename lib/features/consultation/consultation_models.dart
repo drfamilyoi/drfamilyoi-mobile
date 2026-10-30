@@ -1,4 +1,6 @@
 // Explicit Spring API DTOs; independent of generated Supabase models.
+import 'consultation_attachments.dart' show ConsultationAttachment;
+
 enum ConsultationStatus {
   pending,
   active,
@@ -143,6 +145,9 @@ class ConsultationFailure implements Exception {
     (_, 4012) => 'Không có quyền đọc cuộc tư vấn này.',
     (_, 4013) => 'Cuộc tư vấn không còn nhận tin nhắn mới.',
     (_, 4014) => 'Mã tin nhắn đã được sử dụng. Không thể gửi lại tin này.',
+    (_, 4015) => 'Tệp đính kèm không hợp lệ hoặc đã được gửi ở tin khác.',
+    (_, 4301) => 'Chưa tải được tệp lên. Kiểm tra kết nối và thử lại.',
+    (_, 4302) => 'Chưa đính kèm được tệp vào yêu cầu. Vui lòng thử lại.',
     (_, 4201) => 'Cổng thanh toán này tạm chưa dùng được. Hãy chọn cổng khác.',
     (_, 4202) => 'Không mở được cổng thanh toán. Thử lại sau ít phút.',
     (403, _) => 'Tài khoản không có quyền thực hiện thao tác này.',
@@ -224,7 +229,9 @@ String consultationSequence(dynamic value) {
 class ConsultationMessage {
   final String id, sessionId, senderId, messageType, content, sequence;
   final DateTime createdAt;
+  final List<ConsultationAttachment> attachments; // DFOI-335: chỉ tin ATTACHMENT
   const ConsultationMessage({
+    this.attachments = const [],
     required this.id,
     required this.sessionId,
     required this.senderId,
@@ -242,6 +249,7 @@ class ConsultationMessage {
         content: j['content'] as String,
         sequence: consultationSequence(j['sequence']),
         createdAt: DateTime.parse(j['createdAt'] as String),
+        attachments: ConsultationAttachment.list(j['attachments']),
       );
 }
 
