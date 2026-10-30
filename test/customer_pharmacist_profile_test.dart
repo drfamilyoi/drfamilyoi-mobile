@@ -1,3 +1,4 @@
+import 'support/render_fonts.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -106,7 +107,10 @@ Future<void> reveal(WidgetTester t, Finder target) async {
 }
 
 void main() {
+  setUpAll(loadRenderFonts);
+  final oldFetching = GoogleFonts.config.allowRuntimeFetching;
   GoogleFonts.config.allowRuntimeFetching = false;
+  tearDownAll(() => GoogleFonts.config.allowRuntimeFetching = oldFetching);
   test(
     'profile HTTP uses authenticated pharmacist endpoint and review offset',
     () async {
@@ -249,25 +253,15 @@ void main() {
   testWidgets('profile and loading layout render at 360px and 1.3 scale', (
     t,
   ) async {
+    await t.runAsync(() => Directory('build').create(recursive: true));
     await t.runAsync(() async {
-      for (final variant in ['regular', '500', '600', '700']) {
-        final filled = FontLoader(
-          'packages/phosphoricons_flutter/PhosphorFill',
-        );
-        filled.addFont(
-          rootBundle.load(
-            'packages/phosphoricons_flutter/lib/fonts/Phosphor-Fill.ttf',
-          ),
-        );
-        await filled.load();
-        final loader = FontLoader('SourceSerif4_$variant');
-        loader.addFont(
-          File(
-            'build/SourceSerif4-$variant.ttf',
-          ).readAsBytes().then((b) => ByteData.sublistView(b)),
-        );
-        await loader.load();
-      }
+      final filled = FontLoader('packages/phosphoricons_flutter/PhosphorFill');
+      filled.addFont(
+        rootBundle.load(
+          'packages/phosphoricons_flutter/lib/fonts/Phosphor-Fill.ttf',
+        ),
+      );
+      await filled.load();
       final loader = FontLoader(
         'packages/phosphoricons_flutter/PhosphorDuotone',
       );

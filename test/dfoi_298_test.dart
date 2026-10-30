@@ -1,3 +1,4 @@
+import 'support/render_fonts.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -177,7 +178,10 @@ Future<void> select(WidgetTester tester) async {
 Future<void> sheet(WidgetTester tester) =>
     tap(tester, find.byKey(const ValueKey('recover-$other')));
 void main() {
+  setUpAll(loadRenderFonts);
+  final oldFetching = GoogleFonts.config.allowRuntimeFetching;
   GoogleFonts.config.allowRuntimeFetching = false;
+  tearDownAll(() => GoogleFonts.config.allowRuntimeFetching = oldFetching);
   test(
     'detail anchor advances monotonically and reanchors only successful reads',
     () async {
@@ -924,15 +928,8 @@ void main() {
   testWidgets(
     'render pending zero confirmation outcomes recovery and errors at 360x640 1.3x',
     (tester) async {
+
       await tester.runAsync(() async {
-        for (final variant in ['regular', '500', '600', '700']) {
-          await (FontLoader('SourceSerif4_$variant')..addFont(
-                File(
-                  'build/SourceSerif4-$variant.ttf',
-                ).readAsBytes().then(ByteData.sublistView),
-              ))
-              .load();
-        }
         await (FontLoader(
               'packages/phosphoricons_flutter/PhosphorDuotone',
             )..addFont(
@@ -955,9 +952,9 @@ void main() {
         await tester.runAsync(() async {
           final img = await boundary.toImage(pixelRatio: 2);
           final data = await img.toByteData(format: ui.ImageByteFormat.png);
-          await Directory('docs/dfoi-298-render').create(recursive: true);
+          await Directory('build/dfoi-298-render').create(recursive: true);
           await File(
-            'docs/dfoi-298-render/$name.png',
+            'build/dfoi-298-render/$name.png',
           ).writeAsBytes(data!.buffer.asUint8List());
           img.dispose();
         });

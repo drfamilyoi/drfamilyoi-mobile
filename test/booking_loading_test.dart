@@ -1,3 +1,4 @@
+import 'support/render_fonts.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -27,7 +28,10 @@ class SlowSlots extends b.FakeBookings {
 }
 
 void main() {
+  setUpAll(loadRenderFonts);
+  final oldFetching = GoogleFonts.config.allowRuntimeFetching;
   GoogleFonts.config.allowRuntimeFetching = false;
+  tearDownAll(() => GoogleFonts.config.allowRuntimeFetching = oldFetching);
   final loading = find.byKey(const ValueKey('booking-form-loading'));
   testWidgets(
     'hub booking navigates immediately without waiting for eligibility',
@@ -117,17 +121,7 @@ void main() {
   testWidgets('booking skeleton fits narrow screen at enlarged text scale', (
     t,
   ) async {
-    await t.runAsync(() async {
-      for (final variant in ['regular', '500', '600', '700']) {
-        final loader = FontLoader('SourceSerif4_$variant');
-        loader.addFont(
-          File(
-            'build/SourceSerif4-$variant.ttf',
-          ).readAsBytes().then((b) => ByteData.sublistView(b)),
-        );
-        await loader.load();
-      }
-    });
+    await t.runAsync(() => Directory('build').create(recursive: true));
     await t.runAsync(() async {
       final loader = FontLoader(
         'packages/phosphoricons_flutter/PhosphorDuotone',

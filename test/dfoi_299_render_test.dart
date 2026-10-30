@@ -1,3 +1,4 @@
+import 'support/render_fonts.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -6,7 +7,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:google_fonts/src/google_fonts_base.dart' as fonts;
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_chat_controller.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_chat_widgets.dart';
@@ -15,71 +15,25 @@ import 'consultation_chat_test.dart' show ChatRepo;
 import 'consultation_test.dart' as f;
 import 'dfoi_299_test.dart';
 
-class RenderManifest implements AssetManifest {
-  @override
-  List<String> listAssets() => [
-    'Regular',
-    'Medium',
-    'SemiBold',
-    'Bold',
-  ].map((v) => 'fonts/SourceSerif4-$v.ttf').toList();
-  @override
-  List<AssetMetadata>? getAssetVariants(String key) => null;
-}
-
 void main() {
+  setUpAll(loadRenderFonts);
+  final oldFetching = GoogleFonts.config.allowRuntimeFetching;
   GoogleFonts.config.allowRuntimeFetching = false;
+  tearDownAll(() => GoogleFonts.config.allowRuntimeFetching = oldFetching);
   testWidgets(
     'render all chat states at 360x640 and 1.3x including keyboard and pharmacist bubbles',
     (t) async {
       await t.runAsync(() async {
-        for (final variant in ['regular', '500', '600', '700']) {
-          await (FontLoader('SourceSerif4_$variant')..addFont(
-                File(
-                  'build/SourceSerif4-$variant.ttf',
-                ).readAsBytes().then(ByteData.sublistView),
+        for (final variant in ['Duotone', 'Bold']) {
+          await (FontLoader(
+                'packages/phosphoricons_flutter/Phosphor$variant',
+              )..addFont(
+                rootBundle.load(
+                  'packages/phosphoricons_flutter/lib/fonts/Phosphor-$variant.ttf',
+                ),
               ))
               .load();
         }
-        await (FontLoader(
-              'packages/phosphoricons_flutter/PhosphorDuotone',
-            )..addFont(
-              rootBundle.load(
-                'packages/phosphoricons_flutter/lib/fonts/Phosphor-Duotone.ttf',
-              ),
-            ))
-            .load();
-      });
-      final oldManifest = fonts.assetManifest;
-      fonts.assetManifest = RenderManifest();
-      t.binding.defaultBinaryMessenger.setMockMessageHandler('flutter/assets', (
-        message,
-      ) async {
-        final path = const StringCodec().decodeMessage(message)!;
-        final names = {
-          'Regular': 'regular',
-          'Medium': '500',
-          'SemiBold': '600',
-          'Bold': '700',
-        };
-        for (final entry in names.entries) {
-          if (path == 'fonts/SourceSerif4-${entry.key}.ttf') {
-            return ByteData.sublistView(
-              await File('build/SourceSerif4-${entry.value}.ttf').readAsBytes(),
-            );
-          }
-        }
-        final asset = File('build/unit_test_assets/$path');
-        return await asset.exists()
-            ? ByteData.sublistView(await asset.readAsBytes())
-            : null;
-      });
-      addTearDown(() {
-        fonts.assetManifest = oldManifest;
-        t.binding.defaultBinaryMessenger.setMockMessageHandler(
-          'flutter/assets',
-          null,
-        );
       });
       t.view.physicalSize = const Size(360, 640);
       t.view.devicePixelRatio = 1;
@@ -93,9 +47,9 @@ void main() {
         await t.runAsync(() async {
           final img = await boundary.toImage(pixelRatio: 2);
           final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
-          await Directory('docs/dfoi-299-render').create(recursive: true);
+          await Directory('build/dfoi-299-render').create(recursive: true);
           await File(
-            'docs/dfoi-299-render/$name.png',
+            'build/dfoi-299-render/$name.png',
           ).writeAsBytes(bytes!.buffer.asUint8List());
           img.dispose();
         });

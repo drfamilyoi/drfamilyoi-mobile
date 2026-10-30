@@ -1,3 +1,4 @@
+import 'support/render_fonts.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_runtime.dart';
 import 'dart:async';
@@ -156,6 +157,7 @@ Future<void> openSheet(WidgetTester tester) =>
 Future<void> stop(WidgetTester tester) => tester.pumpWidget(const SizedBox());
 
 void main() {
+  setUpAll(loadRenderFonts);
   test(
     'slow directory does not delay starting pending and active reads',
     () async {
@@ -172,7 +174,9 @@ void main() {
       controller.dispose();
     },
   );
+  final oldFetching = GoogleFonts.config.allowRuntimeFetching;
   GoogleFonts.config.allowRuntimeFetching = false;
+  tearDownAll(() => GoogleFonts.config.allowRuntimeFetching = oldFetching);
   testWidgets(
     'request sheet opens with skeleton before eligibility completes',
     (tester) async {
@@ -855,16 +859,8 @@ void main() {
   testWidgets(
     'render hub sheet empty partial loading keyboard at 360x640 and 1.3x',
     (tester) async {
+
       await tester.runAsync(() async {
-        for (final variant in ['regular', '500', '600', '700']) {
-          final loader = FontLoader('SourceSerif4_$variant')
-            ..addFont(
-              File(
-                'build/SourceSerif4-$variant.ttf',
-              ).readAsBytes().then(ByteData.sublistView),
-            );
-          await loader.load();
-        }
         final loader =
             FontLoader(
               'packages/phosphoricons_flutter/PhosphorDuotone',
@@ -888,9 +884,9 @@ void main() {
         await tester.runAsync(() async {
           final img = await boundary.toImage(pixelRatio: 2);
           final data = await img.toByteData(format: ui.ImageByteFormat.png);
-          await Directory('docs/dfoi-297-render').create(recursive: true);
+          await Directory('build/dfoi-297-render').create(recursive: true);
           await File(
-            'docs/dfoi-297-render/$name.png',
+            'build/dfoi-297-render/$name.png',
           ).writeAsBytes(data!.buffer.asUint8List());
           img.dispose();
         });

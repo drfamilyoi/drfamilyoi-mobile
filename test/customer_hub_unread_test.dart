@@ -1,5 +1,4 @@
-// ignore: implementation_imports
-import 'package:google_fonts/src/google_fonts_base.dart' as font_test;
+import 'support/render_fonts.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
@@ -17,18 +16,6 @@ import 'consultation_test.dart' as f;
 import 'dfoi_297_test.dart' as hub;
 import 'hub_fakes.dart';
 
-class _FontManifest implements AssetManifest {
-  @override
-  List<String> listAssets() => [
-    'assets/SourceSerif4-Regular.ttf',
-    'assets/SourceSerif4-Medium.ttf',
-    'assets/SourceSerif4-SemiBold.ttf',
-    'assets/SourceSerif4-Bold.ttf',
-  ];
-  @override
-  List<AssetMetadata>? getAssetVariants(String key) => null;
-}
-
 Map<String, dynamic> push({
   String role = 'PATIENT',
   String type = 'CONSULTATION_MESSAGE',
@@ -39,20 +26,16 @@ Map<String, dynamic> push({
   'event_id': f.event,
 };
 void main() {
+  setUpAll(loadRenderFonts);
+  final oldFetching = GoogleFonts.config.allowRuntimeFetching;
   GoogleFonts.config.allowRuntimeFetching = false;
+  tearDownAll(() => GoogleFonts.config.allowRuntimeFetching = oldFetching);
   testWidgets(
     'open chat bubble tracks incoming count, hides zero and caps99+ without changing button size',
     (t) async {
+
+      await t.runAsync(() => Directory('build').create(recursive: true));
       await t.runAsync(() async {
-        for (final variant in ['regular', '500', '600', '700']) {
-          final loader = FontLoader('SourceSerif4_$variant');
-          loader.addFont(
-            File(
-              'build/SourceSerif4-$variant.ttf',
-            ).readAsBytes().then((b) => ByteData.sublistView(b)),
-          );
-          await loader.load();
-        }
         final icons = FontLoader(
           'packages/phosphoricons_flutter/PhosphorDuotone',
         );
@@ -62,27 +45,6 @@ void main() {
           ),
         );
         await icons.load();
-      });
-      final oldManifest = font_test.assetManifest;
-      font_test.assetManifest = _FontManifest();
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMessageHandler('flutter/assets', (message) async {
-            final name = const StringCodec().decodeMessage(message) ?? '';
-            final variant = name.contains('SemiBold')
-                ? '600'
-                : name.contains('Medium')
-                ? '500'
-                : name.contains('Bold')
-                ? '700'
-                : 'regular';
-            return ByteData.sublistView(
-              File('build/SourceSerif4-$variant.ttf').readAsBytesSync(),
-            );
-          });
-      addTearDown(() {
-        font_test.assetManifest = oldManifest;
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-            .setMockMessageHandler('flutter/assets', null);
       });
       t.view.physicalSize = const Size(360, 800);
       t.view.devicePixelRatio = 1;
