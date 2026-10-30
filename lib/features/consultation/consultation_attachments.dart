@@ -602,22 +602,99 @@ class AttachButton extends StatelessWidget {
       );
 }
 
-/// Tệp đã lưu: ảnh hiện ngay, video/tài liệu là một dòng bấm để mở bằng ứng dụng khác.
+/// Cạnh ô vuông ảnh/video trong chat: một tệp thì lớn, nhiều tệp thì lưới nhỏ.
+double mediaTileSize(int count) => count == 1 ? 180 : 96;
+
+/// Ô vuông nền tối có nút play: chưa trích khung hình video nên mọi video hiện cùng một kiểu.
+Widget _videoSquare({String? label}) => Container(
+      color: T.ink,
+      alignment: Alignment.center,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const PhosphorIcon(PhosphorIconsFill.playCircle, size: 36, color: Colors.white),
+        if (label != null) ...[
+          const SizedBox(height: 4),
+          Text(label, style: serif(11, color: Colors.white70)),
+        ],
+      ]),
+    );
+
+Widget _square(double size, Widget child, {Key? key, VoidCallback? onTap, String? label}) => Semantics(
+      label: label,
+      button: onTap != null,
+      child: GestureDetector(
+        key: key,
+        onTap: onTap,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: SizedBox(width: size, height: size, child: ColoredBox(color: T.n200, child: child)),
+        ),
+      ),
+    );
+
+/// Tệp đã lưu: ảnh và video là ô vuông (ảnh có thumbnail, video có nút play), tài liệu là một dòng.
+/// Chạm ảnh để xem lớn; video và tài liệu mở bằng ứng dụng khác.
 class AttachmentGallery extends StatelessWidget {
   final List<ConsultationAttachment> attachments;
   final Color foreground;
   const AttachmentGallery({super.key, required this.attachments, this.foreground = T.ink});
   @override
   Widget build(BuildContext context) {
-    final images = attachments.where((a) => a.kind == AttachmentKind.image).toList();
-    final others = attachments.where((a) => a.kind != AttachmentKind.image).toList();
+    final media = attachments.where((a) => a.kind != AttachmentKind.document).toList();
+    final docs = attachments.where((a) => a.kind == AttachmentKind.document).toList();
+    final size = mediaTileSize(media.length);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      if (images.isNotEmpty)
+      if (media.isNotEmpty)
         Wrap(spacing: 6, runSpacing: 6, children: [
-          for (final a in images) _Thumb(a, size: images.length == 1 ? 200 : 96),
+          for (final a in media)
+            a.kind == AttachmentKind.image
+                ? _Thumb(a, size: size)
+                : _square(size, _videoSquare(label: size > 100 ? formatBytes(a.sizeBytes) : null),
+                    key: ValueKey('attachment-${a.id}'),
+                    label: 'Video ${a.name}',
+                    onTap: () => _openExternal(context, a)),
         ]),
-      if (images.isNotEmpty && others.isNotEmpty) const SizedBox(height: 6),
-      for (final a in others) _FileRow(a, foreground: foreground),
+      if (media.isNotEmpty && docs.isNotEmpty) const SizedBox(height: 6),
+      for (final a in docs) _FileRow(a, foreground: foreground),
+    ]);
+  }
+}
+
+Future<void> _openExternal(BuildContext context, ConsultationAttachment a) async {
+  try {
+    final url = await consultationAttachments.signedUrl(a.path);
+    if (!await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication)) throw StateError('launch');
+  } catch (_) {
+    if (context.mounted) _snack(context, 'Không mở được "${a.name}". Thử lại sau.');
+  }
+}
+
+/// Tin đang gửi: ảnh/video lấy từ tệp trên máy, cùng ô vuông như khi đã lưu; tài liệu là thẻ tên tệp.
+class LocalAttachmentPreview extends StatelessWidget {
+  final List<PickedAttachment> files;
+  const LocalAttachmentPreview({super.key, required this.files});
+  @override
+  Widget build(BuildContext context) {
+    final media = files.where((f) => f.kind != AttachmentKind.document).toList();
+    final docs = files.where((f) => f.kind == AttachmentKind.document).toList();
+    final size = mediaTileSize(media.length);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      if (media.isNotEmpty)
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final f in media)
+            _square(
+              size,
+              f.kind == AttachmentKind.image
+                  ? Image.file(File(f.path),
+                      fit: BoxFit.cover,
+                      cacheWidth: 360,
+                      errorBuilder: (_, _, _) =>
+                          const Center(child: PhosphorIcon(PhosphorIconsDuotone.image, color: T.n600)))
+                  : _videoSquare(),
+              label: f.name,
+            ),
+        ]),
+      if (media.isNotEmpty && docs.isNotEmpty) const SizedBox(height: 6),
+      AttachmentDraftStrip(files: docs),
     ]);
   }
 }
@@ -629,31 +706,25 @@ class _Thumb extends StatelessWidget {
   @override
   Widget build(BuildContext context) => FutureBuilder<String>(
         future: consultationAttachments.signedUrl(a.path),
-        builder: (context, snap) => GestureDetector(
+        builder: (context, snap) => _square(
+          size,
+          snap.data == null
+              ? Center(
+                  child: snap.hasError
+                      ? const PhosphorIcon(PhosphorIconsDuotone.image, color: T.n600)
+                      : const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)))
+              : Image.network(snap.data!,
+                  fit: BoxFit.cover,
+                  cacheWidth: 360,
+                  errorBuilder: (_, _, _) =>
+                      const Center(child: PhosphorIcon(PhosphorIconsDuotone.image, color: T.n600))),
           key: ValueKey('attachment-${a.id}'),
+          label: 'Ảnh ${a.name}',
           onTap: snap.data == null
               ? null
               : () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => _ImageViewer(url: snap.data!, title: a.name),
                   )),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: Container(
-              width: size,
-              height: size,
-              color: T.n200,
-              child: snap.data == null
-                  ? Center(
-                      child: snap.hasError
-                          ? const PhosphorIcon(PhosphorIconsDuotone.image, color: T.n600)
-                          : const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)))
-                  : Image.network(snap.data!,
-                      fit: BoxFit.cover,
-                      semanticLabel: a.name,
-                      errorBuilder: (_, _, _) =>
-                          const Center(child: PhosphorIcon(PhosphorIconsDuotone.image, color: T.n600))),
-            ),
-          ),
         ),
       );
 }
@@ -665,19 +736,11 @@ class _FileRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => InkWell(
         key: ValueKey('attachment-${a.id}'),
-        onTap: () async {
-          try {
-            final url = await consultationAttachments.signedUrl(a.path);
-            if (!await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication)) throw StateError('launch');
-          } catch (_) {
-            if (context.mounted) _snack(context, 'Không mở được "${a.name}". Thử lại sau.');
-          }
-        },
+        onTap: () => _openExternal(context, a),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            PhosphorIcon(a.kind == AttachmentKind.video ? PhosphorIconsDuotone.playCircle : _icon(a.kind, a.mimeType),
-                size: 26, color: foreground),
+            PhosphorIcon(_icon(a.kind, a.mimeType), size: 26, color: foreground),
             const SizedBox(width: 8),
             Flexible(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
@@ -685,7 +748,7 @@ class _FileRow extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: serif(14, weight: FontWeight.w600, color: foreground)),
-                Text('${a.kind == AttachmentKind.video ? 'Video' : 'Tài liệu'} · ${formatBytes(a.sizeBytes)}',
+                Text('Tài liệu · ${formatBytes(a.sizeBytes)}',
                     style: serif(12, color: foreground)),
               ]),
             ),

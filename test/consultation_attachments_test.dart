@@ -197,6 +197,66 @@ void main() {
     expect(find.byType(SelectableText), findsNothing);
   });
 
+  group('chat media tiles', () {
+    Widget bubble(ConsultationChatItem item, {bool own = false}) => MaterialApp(
+          home: Scaffold(body: ConsultationMessageBubble(item: item, own: own, onRetry: () {})),
+        );
+    ConsultationAttachment att(String id, String name, String mime) =>
+        ConsultationAttachment(id: id, path: 'p/$id/$name', name: name, mimeType: mime, sizeBytes: 2048);
+    ConsultationChatItem saved(List<ConsultationAttachment> files, {String sender = 'p'}) {
+      final m = ConsultationMessage(
+        id: 'm1', sessionId: f.session, senderId: sender, messageType: 'ATTACHMENT', content: '',
+        sequence: '1', createdAt: DateTime.utc(2026, 10, 30), attachments: files,
+      );
+      return ConsultationChatItem('m1', f.session, sender, '', delivery: ConsultationDelivery.saved, message: m);
+    }
+
+    testWidgets('images and videos are squares for both sides; documents stay a row', (tester) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      consultationAttachments = FakeStore();
+      final files = [
+        att('a1', 'don.jpg', 'image/jpeg'),
+        att('a2', 'ho.mp4', 'video/mp4'),
+        att('a3', 'kq.pdf', 'application/pdf'),
+      ];
+      for (final own in [false, true]) {
+        await tester.pumpWidget(bubble(saved(files), own: own));
+        await tester.pump();
+        expect(tester.getSize(find.byKey(const ValueKey('attachment-a1'))), const Size(96, 96));
+        expect(tester.getSize(find.byKey(const ValueKey('attachment-a2'))), const Size(96, 96));
+        expect(find.byIcon(PhosphorIconsFill.playCircle), findsOneWidget);
+        expect(find.text('kq.pdf'), findsOneWidget);
+        expect(tester.getSize(find.byKey(const ValueKey('attachment-a3'))).height, lessThan(96));
+      }
+    });
+
+    testWidgets('a single image or video is one large square', (tester) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      consultationAttachments = FakeStore();
+      await tester.pumpWidget(bubble(saved([att('a1', 'don.jpg', 'image/jpeg')])));
+      await tester.pump();
+      expect(tester.getSize(find.byKey(const ValueKey('attachment-a1'))), const Size(180, 180));
+      await tester.pumpWidget(bubble(saved([att('a2', 'ho.mp4', 'video/mp4')])));
+      await tester.pump();
+      expect(tester.getSize(find.byKey(const ValueKey('attachment-a2'))), const Size(180, 180));
+    });
+
+    testWidgets('a message still sending shows its picked image and video as squares', (tester) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      const mp4 = PickedAttachment(path: '/tmp/c.mp4', name: 'ho.mp4', mimeType: 'video/mp4', sizeBytes: 9000);
+      final item = ConsultationChatItem('m2', f.session, 'u', '', files: const [_jpg, mp4, _pdf]);
+      await tester.pumpWidget(bubble(item, own: true));
+      await tester.pump();
+      final squares = find.descendant(of: find.byType(LocalAttachmentPreview), matching: find.byType(ClipRRect));
+      expect(squares, findsNWidgets(2));
+      for (final e in squares.evaluate()) {
+        expect(e.size, const Size(96, 96));
+      }
+      expect(find.byIcon(PhosphorIconsFill.playCircle), findsOneWidget);
+      expect(find.textContaining('xet-nghiem.pdf'), findsOneWidget);
+    });
+  });
+
   group('payment view', () {
     const fee = ConsultationFee(tier: 1, multiplier: 1, feeVnd: 30000);
     const headers = {'content-type': 'application/json; charset=utf-8'};

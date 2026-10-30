@@ -109,8 +109,8 @@ class ConsultationMessageBubble extends StatelessWidget {
                 foreground: foreground,
               )
             else if (item.files.isNotEmpty)
-              // Chưa lưu: chỉ tên tệp, chưa có URL để xem.
-              AttachmentDraftStrip(files: item.files),
+              // Chưa lưu: ảnh/video xem từ tệp trên máy, cùng ô vuông như khi đã lưu.
+              LocalAttachmentPreview(files: item.files),
             if ((item.attachments.isNotEmpty || item.files.isNotEmpty) &&
                 item.content.isNotEmpty)
               const SizedBox(height: 6),
