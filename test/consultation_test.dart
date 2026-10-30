@@ -1,3 +1,4 @@
+import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart';
 import 'hub_fakes.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -707,13 +708,29 @@ void main() {
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Tiếp tục thanh toán · 45.000₫'));
     await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<PrimaryButton>(
+            find.ancestor(
+              of: find.text('Tiếp tục thanh toán · 45.000₫'),
+              matching: find.byType(PrimaryButton),
+            ),
+          )
+          .onTap,
+      isNull,
+    );
     await tester.tap(find.text('Tiếp tục thanh toán · 45.000₫'));
     await tester.pump();
     expect(repo.creates, 0);
-    expect(find.textContaining('Nhập chủ đề'), findsOneWidget);
-    await tester.ensureVisible(find.text('Đóng'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Đóng'));
+    expect(find.textContaining('Nhập chủ đề'), findsNothing);
+    // Sheet không có nút Đóng: vuốt thanh kéo xuống.
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('request-sheet-drag-handle')),
+    );
+    await tester.drag(
+      find.byKey(const ValueKey('request-sheet-drag-handle')),
+      const Offset(0, 180),
+    );
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Tất cả').last);
     await tester.pumpAndSettle();

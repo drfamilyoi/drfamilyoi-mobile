@@ -9,7 +9,7 @@ import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_repository.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_routing.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/bookings.dart';
-import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show scaffoldMessengerKey;
+import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show PrimaryButton, scaffoldMessengerKey;
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/booking_views.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_payment_view.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_views.dart'
@@ -162,6 +162,7 @@ Future<FakeBookings> _pumpPaying(WidgetTester tester, {required bool booked}) as
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const ValueKey('slot-2026-10-14T11:00:00+07:00')));
   await tester.enterText(find.byType(TextField).first, 'Insulin');
+  await tester.pump();
   await tester.ensureVisible(find.text('Thanh toán 60.000₫'));
   await tester.tap(find.text('Thanh toán 60.000₫'));
   await tester.pumpAndSettle();
@@ -226,12 +227,24 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('slot-2026-10-16T09:00:00.000+07:00')));
     await tester.pump();
 
-    // Chủ đề bắt buộc.
+    // Chủ đề bắt buộc: chưa gõ thì nút mờ, gõ vào thì sáng.
     await tester.ensureVisible(find.text('Thanh toán 60.000₫'));
+    expect(tester
+            .widget<PrimaryButton>(
+              find.ancestor(of: find.text('Thanh toán 60.000₫'), matching: find.byType(PrimaryButton)),
+            )
+            .onTap, isNull);
     await tester.tap(find.text('Thanh toán 60.000₫'));
     await tester.pump();
     expect(repo.creates, isEmpty);
-    expect(find.text('Nhập chủ đề bạn muốn hỏi.'), findsOneWidget);
+    expect(find.text('Nhập chủ đề bạn muốn hỏi.'), findsNothing);
+    await tester.enterText(find.byType(TextField).first, 'Insulin');
+    await tester.pump();
+    expect(tester
+            .widget<PrimaryButton>(
+              find.ancestor(of: find.text('Thanh toán 60.000₫'), matching: find.byType(PrimaryButton)),
+            )
+            .onTap, isNotNull);
 
     await tester.pumpWidget(const SizedBox());
   });

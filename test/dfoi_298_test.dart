@@ -438,7 +438,15 @@ void main() {
         find.byKey(const ValueKey('consultation-note')),
         ' Ghi chú mới ',
       );
-      await tap(tester, find.text('Đóng'));
+      // Sheet không có nút Đóng: vuốt thanh kéo xuống.
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('request-sheet-drag-handle')),
+      );
+      await tester.drag(
+        find.byKey(const ValueKey('request-sheet-drag-handle')),
+        const Offset(0, 180),
+      );
+      await tester.pumpAndSettle();
       nav.currentState!.pop();
       await tester.pumpAndSettle();
       await select(tester);
@@ -928,7 +936,6 @@ void main() {
   testWidgets(
     'render pending zero confirmation outcomes recovery and errors at 360x640 1.3x',
     (tester) async {
-
       await tester.runAsync(() async {
         await (FontLoader(
               'packages/phosphoricons_flutter/PhosphorDuotone',

@@ -1066,17 +1066,21 @@ void main() {
       final selected = find.byKey(const ValueKey('slot-2026-10-14T11:30:00+07:00'));
       await tester.tap(selected);
       await tester.pump();
-      // Replace the retired subscription-expiry warning with current form
-      // validation. No checkout is requested while the required topic is empty.
+      // The pay button stays dimmed while the required topic is empty, and no
+      // checkout is requested.
       final pay = find.text('Thanh toán 60.000₫');
       await tester.ensureVisible(pay);
+      expect(tester
+            .widget<PrimaryButton>(
+              find.ancestor(of: find.text('Thanh toán 60.000₫'), matching: find.byType(PrimaryButton)),
+            )
+            .onTap, isNull);
       await tester.tap(pay);
       await tester.pumpAndSettle();
-      expect(find.text('Nhập chủ đề bạn muốn hỏi.'), findsOneWidget);
+      expect(find.text('Nhập chủ đề bạn muốn hỏi.'), findsNothing);
       expect(eligibility.reads, 0);
       expect(repo.creates, isEmpty);
-      await tester.ensureVisible(find.text('Nhập chủ đề bạn muốn hỏi.'));
-      await snapshot(tester, key, 's55-topic-validation-360x640-1.3');
+      await snapshot(tester, key, 's55-topic-required-360x640-1.3');
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },

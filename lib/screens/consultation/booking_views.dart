@@ -69,6 +69,14 @@ class _S55State extends State<S55BookingForm>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Nút thanh toán sáng lên khi chủ đề có chữ.
+    _topic.addListener(_topicChanged);
+  }
+
+  bool _hasTopic = false;
+  void _topicChanged() {
+    final has = _topic.text.trim().isNotEmpty;
+    if (has != _hasTopic && mounted) setState(() => _hasTopic = has);
   }
 
   @override
@@ -340,7 +348,12 @@ class _S55State extends State<S55BookingForm>
                       : slots?.fee == null
                       ? 'Dược sĩ chưa có giá'
                       : 'Thanh toán ${vnd(slots!.fee!.feeVnd)}',
-                  onTap: _sending || slots?.fee == null ? null : _submit,
+                  onTap: _sending || slots?.fee == null || !_hasTopic
+                      ? null
+                      : _submit,
+                  color: _sending || slots?.fee == null || !_hasTopic
+                      ? T.n400
+                      : T.green,
                 ),
                 const SizedBox(height: 10),
                 Text(

@@ -1715,8 +1715,11 @@ class _RequestSheetState extends State<_RequestSheet>
           padding: EdgeInsets.only(
             bottom: MediaQuery.viewInsetsOf(context).bottom,
           ),
-          child: SizedBox(
-            height: MediaQuery.sizeOf(context).height * .88,
+          // Co theo nội dung, chỉ cuộn khi dài hơn 88% màn hình: không chừa khoảng trống dưới nút.
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * .88,
+            ),
             child: SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(
                 20,
@@ -1733,15 +1736,6 @@ class _RequestSheetState extends State<_RequestSheet>
                     onDismiss: c.submitting
                         ? null
                         : () => Navigator.of(context).maybePop(),
-                  ),
-                  SectionLabel(
-                    'NHẮN TIN TƯ VẤN',
-                    trailing: TextButton(
-                      onPressed: c.submitting
-                          ? null
-                          : () => Navigator.of(context).pop(),
-                      child: const Text('Đóng'),
-                    ),
                   ),
                   AnimatedSwitcher(
                     duration: MediaQuery.disableAnimationsOf(context)
@@ -1858,7 +1852,10 @@ class _RequestSheetState extends State<_RequestSheet>
                                 widget.pharmacist.fee == null
                                     ? 'Dược sĩ chưa có giá'
                                     : 'Tiếp tục thanh toán · ${vnd(widget.pharmacist.fee!.feeVnd)}',
-                                c.canSubmit && widget.pharmacist.fee != null
+                                // Chưa gõ chủ đề thì nút mờ, không báo lỗi.
+                                c.canSubmit &&
+                                        widget.pharmacist.fee != null &&
+                                        _topic.text.trim().isNotEmpty
                                     ? _submit
                                     : null,
                               ),

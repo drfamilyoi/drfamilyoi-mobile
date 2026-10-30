@@ -275,6 +275,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('slot-$startsAt')));
     await tester.enterText(find.byType(TextField).first, 'Liều Insulin');
+    await tester.pump();
     await tester.ensureVisible(find.text('Thanh toán 60.000₫'));
     await tester.tap(find.text('Thanh toán 60.000₫'));
     await tester.pumpAndSettle();
