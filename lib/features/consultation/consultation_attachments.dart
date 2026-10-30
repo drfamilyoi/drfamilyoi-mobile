@@ -16,6 +16,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../pharmacist/data/backend.dart';
 import '../../prototype/design.dart';
+import 'attachment_viewers.dart';
 import 'consultation_models.dart';
 
 const maxAttachmentFiles = 5;
@@ -695,7 +696,8 @@ Widget _square(double size, Widget child, {Key? key, VoidCallback? onTap, String
     );
 
 /// Tệp đã lưu: ảnh và video là ô vuông (ảnh có thumbnail, video có nút play), tài liệu là một dòng.
-/// Chạm ảnh để xem lớn; video và tài liệu mở bằng ứng dụng khác.
+/// Chạm ảnh mở màn xem ảnh của app (vuốt qua các ảnh cùng tin), chạm video mở trình phát của app;
+/// tài liệu mở bằng ứng dụng khác.
 class AttachmentGallery extends StatelessWidget {
   final List<ConsultationAttachment> attachments;
   final Color foreground;
@@ -704,17 +706,18 @@ class AttachmentGallery extends StatelessWidget {
   Widget build(BuildContext context) {
     final media = attachments.where((a) => a.kind != AttachmentKind.document).toList();
     final docs = attachments.where((a) => a.kind == AttachmentKind.document).toList();
+    final images = media.where((a) => a.kind == AttachmentKind.image).toList();
     final size = mediaTileSize(media.length);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
       if (media.isNotEmpty)
         Wrap(spacing: 6, runSpacing: 6, children: [
           for (final a in media)
             a.kind == AttachmentKind.image
-                ? _Thumb(a, size: size)
+                ? _Thumb(a, size: size, onTap: () => openPhotoViewer(context, images, images.indexOf(a)))
                 : _square(size, _videoSquare(label: size > 100 ? formatBytes(a.sizeBytes) : null),
                     key: ValueKey('attachment-${a.id}'),
                     label: 'Video ${a.name}',
-                    onTap: () => _openExternal(context, a)),
+                    onTap: () => openVideoPlayer(context, a)),
         ]),
       if (media.isNotEmpty && docs.isNotEmpty) const SizedBox(height: 6),
       for (final a in docs) _FileRow(a, foreground: foreground),
@@ -765,7 +768,8 @@ class LocalAttachmentPreview extends StatelessWidget {
 class _Thumb extends StatelessWidget {
   final ConsultationAttachment a;
   final double size;
-  const _Thumb(this.a, {required this.size});
+  final VoidCallback onTap;
+  const _Thumb(this.a, {required this.size, required this.onTap});
   @override
   Widget build(BuildContext context) => FutureBuilder<String>(
         future: consultationAttachments.signedUrl(a.path),
@@ -783,11 +787,7 @@ class _Thumb extends StatelessWidget {
                       const Center(child: PhosphorIcon(PhosphorIconsDuotone.image, color: T.n600))),
           key: ValueKey('attachment-${a.id}'),
           label: 'Ảnh ${a.name}',
-          onTap: snap.data == null
-              ? null
-              : () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => _ImageViewer(url: snap.data!, title: a.name),
-                  )),
+          onTap: snap.data == null ? null : onTap,
         ),
       );
 }
@@ -817,28 +817,6 @@ class _FileRow extends StatelessWidget {
             ),
           ]),
         ),
-      );
-}
-
-class _ImageViewer extends StatelessWidget {
-  final String url, title;
-  const _ImageViewer({required this.url, required this.title});
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        backgroundColor: Colors.black,
-        appBar: AppBar(
-          backgroundColor: Colors.black,
-          foregroundColor: Colors.white,
-          title: Text(title, overflow: TextOverflow.ellipsis, style: serif(15, color: Colors.white)),
-          actions: [
-            IconButton(
-              tooltip: 'Mở bằng ứng dụng khác',
-              onPressed: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
-              icon: const PhosphorIcon(PhosphorIconsBold.arrowSquareOut, color: Colors.white),
-            ),
-          ],
-        ),
-        body: Center(child: InteractiveViewer(maxScale: 5, child: Image.network(url))),
       );
 }
 

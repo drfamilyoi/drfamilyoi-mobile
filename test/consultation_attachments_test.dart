@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/attachment_viewers.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_attachments.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_chat_controller.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_chat_widgets.dart';
@@ -16,6 +17,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:video_player/video_player.dart';
 
 import 'consultation_chat_test.dart' show ChatRepo, flush;
 import 'consultation_test.dart' as f show session, event;
@@ -57,6 +59,29 @@ class FakeStore implements ConsultationAttachmentStore {
 
 ConsultationChatController _chat(ChatRepo r, FakeStore s) => ConsultationChatController(r,
     sessionId: f.session, role: ConsultationRole.patient, newId: () => f.event, attachments: s);
+
+/// Không gọi nền tảng: initialize/play/pause chỉ đổi value.
+class FakeVideo extends VideoPlayerController {
+  final bool fail;
+  FakeVideo({this.fail = false}) : super.networkUrl(Uri.parse('https://cdn.test/v.mp4'));
+  @override
+  Future<void> initialize() async {
+    if (fail) throw StateError('no codec');
+    value = value.copyWith(
+        isInitialized: true, duration: const Duration(seconds: 75), size: const Size(1280, 720));
+  }
+
+  @override
+  Future<void> play() async => value = value.copyWith(isPlaying: true);
+  @override
+  Future<void> pause() async => value = value.copyWith(isPlaying: false);
+  @override
+  Future<void> seekTo(Duration position) async => value = value.copyWith(position: position);
+  // Lớp cha gọi nền tảng; test không có player thật để giải phóng.
+  @override
+  // ignore: must_call_super
+  Future<void> dispose() async {}
+}
 
 void main() {
   group('acceptAttachments', () {
@@ -195,6 +220,92 @@ void main() {
     expect(find.text('ket-qua.pdf'), findsOneWidget);
     expect(find.text('Tài liệu · 3.0 MB'), findsOneWidget);
     expect(find.byType(SelectableText), findsNothing);
+  });
+
+  group('in-app viewers', () {
+    ConsultationAttachment att(String id, String name, String mime) =>
+        ConsultationAttachment(id: id, path: 'p/$id/$name', name: name, mimeType: mime, sizeBytes: 2048);
+    ConsultationChatItem saved(List<ConsultationAttachment> files) {
+      final m = ConsultationMessage(
+        id: 'm1', sessionId: f.session, senderId: 'p', messageType: 'ATTACHMENT', content: '',
+        sequence: '1', createdAt: DateTime.utc(2026, 10, 30), attachments: files,
+      );
+      return ConsultationChatItem('m1', f.session, 'p', '', delivery: ConsultationDelivery.saved, message: m);
+    }
+
+    testWidgets('tapping an image opens the photo viewer at that image among the message images', (tester) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      consultationAttachments = FakeStore();
+      final files = [
+        att('a1', 'mat-truoc.jpg', 'image/jpeg'),
+        att('v1', 'ho.mp4', 'video/mp4'),
+        att('a2', 'mat-sau.jpg', 'image/jpeg'),
+      ];
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(body: ConsultationMessageBubble(item: saved(files), own: false, onRetry: () {}))));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('attachment-a2')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(AttachmentPhotoViewer), findsOneWidget);
+      expect(find.text('2/2'), findsOneWidget);
+      expect(find.text('mat-sau.jpg'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('viewer-close')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(AttachmentPhotoViewer), findsNothing);
+    });
+
+    testWidgets('tapping a video opens the in-app player', (tester) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      consultationAttachments = FakeStore();
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: ConsultationMessageBubble(
+                  item: saved([att('v1', 'ho.mp4', 'video/mp4')]), own: true, onRetry: () {}))));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('attachment-v1')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(AttachmentVideoPlayer), findsOneWidget);
+    });
+
+    testWidgets('the player plays, pauses and shows the duration', (tester) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      consultationAttachments = FakeStore();
+      final video = FakeVideo();
+      await tester.pumpWidget(MaterialApp(
+          home: AttachmentVideoPlayer(video: att('v1', 'ho.mp4', 'video/mp4'), controllerFor: (_) => video)));
+      await tester.pump();
+      await tester.pump();
+      expect(video.value.isPlaying, true);
+      expect(find.text('01:15'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('video-play-pause')));
+      await tester.pump();
+      expect(video.value.isPlaying, false);
+      // Đang dừng thì điều khiển không tự ẩn.
+      await tester.pump(const Duration(seconds: 4));
+      expect(find.byKey(const ValueKey('video-play-pause')).hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('a video that cannot play offers a retry', (tester) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      consultationAttachments = FakeStore();
+      var fail = true;
+      await tester.pumpWidget(MaterialApp(
+          home: AttachmentVideoPlayer(
+              video: att('v1', 'ho.mp4', 'video/mp4'), controllerFor: (_) => FakeVideo(fail: fail))));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Không phát được video.'), findsOneWidget);
+      fail = false;
+      await tester.tap(find.text('Thử lại'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Không phát được video.'), findsNothing);
+      expect(find.text('01:15'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+    });
   });
 
   group('chat media tiles', () {
