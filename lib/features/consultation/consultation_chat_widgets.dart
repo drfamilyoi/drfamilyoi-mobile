@@ -55,7 +55,197 @@ String consultationDateLabel(DateTime value, DateTime now) {
   final day = consultationDay(value), today = consultationDay(now);
   if (day == today) return 'Hôm nay';
   if (day == DateTime(today.year, today.month, today.day - 1)) return 'Hôm qua';
-  return '${day.day.toString().padLeft(2, '0')}/${day.month.toString().padLeft(2, '0')}';
+  final dm = '${day.day.toString().padLeft(2, '0')}/${day.month.toString().padLeft(2, '0')}';
+  return day.year == today.year ? dm : '$dm/${day.year}';
+}
+
+/// Vạch ngày giữa các tin, như các app nhắn tin: "Hôm nay", "Hôm qua", "27/10".
+class ConsultationDayDivider extends StatelessWidget {
+  final String label;
+  const ConsultationDayDivider(this.label, {super.key});
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 10),
+    child: Center(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        decoration: BoxDecoration(
+          color: T.n200,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Text(label, style: serif(12, weight: FontWeight.w600, color: T.n700)),
+      ),
+    ),
+  );
+}
+
+/// Danh sách tin của hai phía (DFOI-335): đảo chiều để tin mới nhất ở đáy, vạch ngày trước tin đầu
+/// tiên của mỗi ngày, và nút mũi tên xuống khi đã cuộn lên xem tin cũ — có số tin mới của bên kia
+/// đến trong lúc đó. Tự gửi tin thì cuộn về đáy.
+class ConsultationMessageList extends StatefulWidget {
+  final List<ConsultationChatItem> items;
+  final String? accountId;
+  final bool canRetry;
+  final void Function(String id) onRetry;
+
+  /// Trên tin đầu tiên: thẻ yêu cầu tư vấn.
+  final Widget? top;
+  final EdgeInsetsGeometry padding;
+  final DateTime Function() now;
+  const ConsultationMessageList({
+    super.key,
+    required this.items,
+    required this.accountId,
+    required this.canRetry,
+    required this.onRetry,
+    this.top,
+    this.padding = const EdgeInsets.all(12),
+    this.now = DateTime.now,
+  });
+  @override
+  State<ConsultationMessageList> createState() => _ConsultationMessageListState();
+}
+
+class _ConsultationMessageListState extends State<ConsultationMessageList> {
+  /// Cuộn lên quá chừng này (px) thì hiện nút về tin mới nhất.
+  static const _away = 240.0;
+  final _scroll = ScrollController();
+  bool _showJump = false;
+  int _unseen = 0;
+  String? _lastId;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastId = widget.items.lastOrNull?.id;
+    _scroll.addListener(_scrolled);
+  }
+
+  bool get _isAway => _scroll.hasClients && _scroll.offset > _away;
+
+  void _scrolled() {
+    final away = _isAway;
+    if (away == _showJump && (away || _unseen == 0)) return;
+    setState(() {
+      _showJump = away;
+      if (!away) _unseen = 0;
+    });
+  }
+
+  @override
+  void didUpdateWidget(ConsultationMessageList old) {
+    super.didUpdateWidget(old);
+    final items = widget.items;
+    final last = items.lastOrNull?.id;
+    if (last == _lastId) return;
+    final from = items.indexWhere((e) => e.id == _lastId);
+    _lastId = last;
+    // Không thấy tin cuối cũ (tải lại cả danh sách): không đếm gì.
+    if (from < 0 && old.items.isNotEmpty) return;
+    final added = items.sublist(from + 1);
+    if (added.any((e) => e.senderId == widget.accountId)) {
+      // Tự gửi: về đáy để thấy tin vừa gửi.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToLatest());
+    } else if (_isAway) {
+      _unseen += added.length;
+    }
+  }
+
+  void _jumpToLatest() {
+    if (!_scroll.hasClients) return;
+    _scroll.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
+    setState(() => _unseen = 0);
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = widget.items;
+    final now = widget.now();
+    // Tin đang gửi chưa có giờ của máy chủ: nó thuộc về lúc này.
+    DateTime at(int i) => items[i].message?.createdAt ?? now;
+    final top = widget.top;
+    return Stack(children: [
+      ListView.builder(
+        controller: _scroll,
+        // Chưa có tin thì thẻ yêu cầu nằm trên cùng, không dạt xuống đáy.
+        reverse: items.isNotEmpty,
+        padding: widget.padding,
+        itemCount: items.length + (top == null ? 0 : 1),
+        itemBuilder: (context, index) {
+          if (index == items.length) return top!;
+          final i = items.length - 1 - index;
+          final item = items[i];
+          final dayStart = i == 0 || consultationDay(at(i)) != consultationDay(at(i - 1));
+          final bubble = ConsultationMessageBubble(
+            item: item,
+            own: item.senderId == widget.accountId,
+            canRetry: widget.canRetry,
+            onRetry: () => widget.onRetry(item.id),
+          );
+          if (!dayStart) return bubble;
+          return Column(mainAxisSize: MainAxisSize.min, children: [
+            ConsultationDayDivider(consultationDateLabel(at(i), now), key: ValueKey('chat-day-${consultationDay(at(i))}')),
+            bubble,
+          ]);
+        },
+      ),
+      Positioned(
+        right: 12,
+        bottom: 12,
+        child: IgnorePointer(
+          ignoring: !_showJump,
+          child: AnimatedScale(
+            scale: _showJump ? 1 : 0,
+            duration: const Duration(milliseconds: 160),
+            child: _JumpToLatest(unseen: _unseen, onTap: _jumpToLatest),
+          ),
+        ),
+      ),
+    ]);
+  }
+}
+
+class _JumpToLatest extends StatelessWidget {
+  final int unseen;
+  final VoidCallback onTap;
+  const _JumpToLatest({required this.unseen, required this.onTap});
+  @override
+  Widget build(BuildContext context) => Stack(clipBehavior: Clip.none, children: [
+    Material(
+      color: Colors.white,
+      shape: const CircleBorder(side: BorderSide(color: T.n200)),
+      elevation: 3,
+      child: InkWell(
+        key: const ValueKey('chat-jump-latest'),
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: const SizedBox(
+          width: 40,
+          height: 40,
+          child: Center(child: PhosphorIcon(PhosphorIconsBold.caretDown, size: 18, color: T.ink)),
+        ),
+      ),
+    ),
+    if (unseen > 0)
+      Positioned(
+        top: -4,
+        right: -4,
+        child: Container(
+          key: const ValueKey('chat-jump-unseen'),
+          constraints: const BoxConstraints(minWidth: 18),
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+          decoration: BoxDecoration(color: T.red, borderRadius: BorderRadius.circular(9)),
+          child: Text(unseen > 99 ? '99+' : '$unseen',
+              textAlign: TextAlign.center, style: serif(11, weight: FontWeight.w700, color: Colors.white)),
+        ),
+      ),
+  ]);
 }
 
 /// Shared TEXT row. A check acknowledges server persistence, never delivery/read.

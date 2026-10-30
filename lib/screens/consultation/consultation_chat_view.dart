@@ -610,51 +610,21 @@ class _ChatState extends State<PatientConsultationChatView>
                   ),
                 ),
               Expanded(
-                child: ListView.builder(
-                  reverse: items.isNotEmpty,
-                  padding: const EdgeInsets.all(12),
-                  itemCount: items.length + (session == null ? 0 : 1),
-                  itemBuilder: (context, index) {
-                    if (index == items.length) {
-                      return Column(
-                        children: [
-                          _opening(session!),
-                          if (items.isEmpty)
-                            Text('Chưa có tin nhắn.', style: serif(14)),
-                        ],
-                      );
-                    }
-                    final chronological = items.length - 1 - index;
-                    final item = items[chronological];
-                    final date = item.message?.createdAt;
-                    final previous = chronological == 0
-                        ? null
-                        : items[chronological - 1].message?.createdAt;
-                    final dateStart =
-                        date != null &&
-                        (previous == null ||
-                            consultationDay(date) != consultationDay(previous));
-                    return Column(
-                      children: [
-                        if (dateStart)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            child: microLabel(
-                              consultationDateLabel(
-                                date,
-                                (widget.displayNow ?? DateTime.now)(),
-                              ),
-                            ),
-                          ),
-                        ConsultationMessageBubble(
-                          item: item,
-                          own: item.senderId == controller.repository.accountId,
-                          canRetry: controller.canCompose,
-                          onRetry: () => controller.retry(item.id),
+                child: ConsultationMessageList(
+                  items: items,
+                  accountId: controller.repository.accountId,
+                  canRetry: controller.canCompose,
+                  onRetry: controller.retry,
+                  now: widget.displayNow ?? DateTime.now,
+                  top: session == null
+                      ? null
+                      : Column(
+                          children: [
+                            _opening(session),
+                            if (items.isEmpty)
+                              Text('Chưa có tin nhắn.', style: serif(14)),
+                          ],
                         ),
-                      ],
-                    );
-                  },
                 ),
               ),
               if (controller.validation != null)

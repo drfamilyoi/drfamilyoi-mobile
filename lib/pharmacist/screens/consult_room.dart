@@ -300,21 +300,14 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
     } else if (loaded == null) {
       body = _center(chat.error?.message ?? ConsultationApi.busy, retry: chat.accountValid ? chat.refresh : null);
     } else {
-      body = ListView.builder(
-        // Đảo chiều: tin mới nhất luôn ở đáy, bàn phím mở lên không che nó.
-        reverse: true,
+      // Tin mới nhất luôn ở đáy, bàn phím mở lên không che nó; vạch ngày và nút về tin mới nhất.
+      body = ConsultationMessageList(
+        items: items,
+        accountId: chat.repository.accountId,
+        canRetry: chat.canCompose,
+        onRetry: chat.retry,
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
-        itemCount: items.length + 1,
-        itemBuilder: (context, index) {
-          if (index == items.length) return _request(loaded);
-          final item = items[items.length - 1 - index];
-          return ConsultationMessageBubble(
-            item: item,
-            own: item.senderId == chat.repository.accountId,
-            canRetry: chat.canCompose,
-            onRetry: () => chat.retry(item.id),
-          );
-        },
+        top: _request(loaded),
       );
     }
     return Scaffold(
