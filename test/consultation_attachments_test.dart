@@ -249,7 +249,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byType(AttachmentPhotoViewer), findsOneWidget);
       expect(find.text('2/2'), findsOneWidget);
-      expect(find.text('mat-sau.jpg'), findsOneWidget);
+      expect(find.text('mat-sau.jpg'), findsNothing);
       await tester.tap(find.byKey(const ValueKey('viewer-close')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));

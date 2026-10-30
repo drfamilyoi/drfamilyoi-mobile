@@ -87,10 +87,7 @@ class _PhotoViewerState extends State<AttachmentPhotoViewer> {
           duration: const Duration(milliseconds: 150),
           child: IgnorePointer(
             ignoring: !_chrome,
-            child: _TopBar(
-              title: widget.images[_index].name,
-              trailing: count > 1 ? '${_index + 1}/$count' : null,
-            ),
+            child: _TopBar(trailing: count > 1 ? '${_index + 1}/$count' : null),
           ),
         ),
       ]),
@@ -235,7 +232,7 @@ class _VideoPlayerState extends State<AttachmentVideoPlayer> {
         AnimatedOpacity(
           opacity: _controls || c == null || _failed ? 1 : 0,
           duration: const Duration(milliseconds: 150),
-          child: _TopBar(title: widget.video.name),
+          child: const _TopBar(),
         ),
       ]),
     );
@@ -289,10 +286,10 @@ class _VideoBar extends StatelessWidget {
   }
 }
 
+/// Không hiện tên tệp, như các app nhắn tin: chỉ nút đóng và bộ đếm ảnh.
 class _TopBar extends StatelessWidget {
-  final String title;
   final String? trailing;
-  const _TopBar({required this.title, this.trailing});
+  const _TopBar({this.trailing});
   @override
   Widget build(BuildContext context) => Align(
         alignment: Alignment.topCenter,
@@ -312,9 +309,7 @@ class _TopBar extends StatelessWidget {
               onPressed: () => Navigator.of(context).maybePop(),
               icon: const PhosphorIcon(PhosphorIconsBold.x, color: Colors.white),
             ),
-            Expanded(
-              child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: serif(15, color: Colors.white)),
-            ),
+            const Spacer(),
             if (trailing != null) Text(trailing!, style: serif(14, weight: FontWeight.w600, color: Colors.white)),
           ]),
         ),
