@@ -8,6 +8,7 @@ import '../../features/consultation/call/call_engine.dart';
 import '../../features/consultation/call/call_models.dart';
 import '../../features/consultation/call/call_screens.dart';
 import '../../features/consultation/consultation_actions.dart';
+import '../../features/consultation/consultation_attachments.dart';
 import '../../features/consultation/consultation_attention.dart';
 import '../../features/consultation/consultation_api.dart';
 import '../../features/consultation/consultation_chat_controller.dart';
@@ -176,7 +177,7 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
   Future<void> _send() async {
     final chat = _chat;
     // Đang có lượt tải chạy thì controller xếp tin vào hàng, gửi ngay khi lượt đó xong.
-    if (chat == null || !chat.canSend || _input.text.trim().isEmpty) return;
+    if (chat == null || !chat.canSend || (_input.text.trim().isEmpty && chat.draftFiles.isEmpty)) return;
     chat.setDraft(_input.text);
     await chat.send();
   }
@@ -246,6 +247,7 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
               const SizedBox(height: 3),
               Text(s.requestNote!, style: serif(12.5, height: 1.45, color: T.deep)),
             ],
+            NoteAttachments(sessionId: s.id),
           ],
         ),
       );
@@ -418,12 +420,22 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
             child: SafeArea(
               top: false,
               child: active
-                  ? Row(children: [
+                  ? Column(mainAxisSize: MainAxisSize.min, children: [
+                    if (chat!.draftFiles.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: AttachmentDraftStrip(files: chat.draftFiles, onRemove: chat.removeFile),
+                        ),
+                      ),
+                    Row(children: [
+                      ConsultationComposerAttachments(controller: chat, enabled: true),
                       Expanded(
                         child: TextField(
                           key: const ValueKey('consultation-message-input'),
                           controller: _input,
-                          onChanged: chat!.setDraft,
+                          onChanged: chat.setDraft,
                           minLines: 1,
                           maxLines: 4,
                           maxLength: 4000,
@@ -439,7 +451,8 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
                       ValueListenableBuilder<TextEditingValue>(
                         valueListenable: _input,
                         builder: (context, value, _) {
-                          final canSend = chat.canSend && value.text.trim().isNotEmpty;
+                          final canSend =
+                              chat.canSend && (value.text.trim().isNotEmpty || chat.draftFiles.isNotEmpty);
                           return Semantics(
                             label: 'Gửi tin nhắn',
                             button: true,
@@ -461,7 +474,8 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
                           );
                         },
                       ),
-                    ])
+                    ]),
+                  ])
                   : Padding(
                       padding: const EdgeInsets.symmetric(vertical: 10),
                       child: Text(_footer(chat), style: serif(13, color: T.n700)),

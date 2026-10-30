@@ -37,11 +37,14 @@ abstract interface class ConsultationChatRepository {
     String sessionId, {
     String after = '0',
   });
+
+  /// [attachmentIds] (DFOI-335): tệp đã tải lên; có tệp thì [content] là chú thích, được để trống.
   Future<ConsultationSendResult> sendMessage(
     String sessionId,
     String id,
-    String content,
-  );
+    String content, {
+    List<String> attachmentIds = const [],
+  });
 }
 
 abstract interface class ConsultationMessageReadCancellation {
@@ -169,9 +172,11 @@ class HttpConsultationRepository
   Future<ConsultationSendResult> sendMessage(
     String sessionId,
     String id,
-    String content,
-  ) async {
-    if (content.trim().isEmpty ||
+    String content, {
+    List<String> attachmentIds = const [],
+  }) async {
+    if ((attachmentIds.isEmpty && content.trim().isEmpty) ||
+        attachmentIds.length > 5 ||
         content.contains('\u0000') ||
         content.runes.length > 4000) {
       throw const ConsultationFailure(400, 4001);
@@ -180,7 +185,13 @@ class HttpConsultationRepository
       await _request(
         'POST',
         '/${_id(sessionId)}/messages',
-        body: {'id': _id(id), 'content': content, 'messageType': 'TEXT'},
+        body: {
+          'id': _id(id),
+          'content': content,
+          'messageType': attachmentIds.isEmpty ? 'TEXT' : 'ATTACHMENT',
+          if (attachmentIds.isNotEmpty)
+            'attachmentIds': [for (final a in attachmentIds) _id(a)],
+        },
         timeout: const Duration(seconds: 15),
       ),
     );

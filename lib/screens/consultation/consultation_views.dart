@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../features/consultation/consultation_attachments.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/consultation_account_scope.dart';
 import '../../features/consultation/consultation_controller.dart';
@@ -533,6 +534,7 @@ class _RequestState extends State<ConsultationRequestView>
               const SizedBox(height: 6),
               Text(s.requestNote!, style: serif(16)),
             ],
+            NoteAttachments(sessionId: s.id),
             const Divider(height: 32, color: T.n300),
             if (pending) ...[
               Container(

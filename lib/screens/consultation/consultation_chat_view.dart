@@ -4,6 +4,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/call/call_screens.dart';
 import '../../features/consultation/consultation_actions.dart';
 import '../../features/consultation/consultation_api.dart';
+import '../../features/consultation/consultation_attachments.dart';
 import '../../features/consultation/consultation_chat_controller.dart';
 import '../../features/consultation/consultation_typing.dart';
 import '../../features/consultation/consultation_repository.dart';
@@ -349,6 +350,7 @@ class _ChatState extends State<PatientConsultationChatView>
           const SizedBox(height: 8),
           Text(session.requestNote!, style: serif(14)),
         ],
+        NoteAttachments(sessionId: session.id),
         const SizedBox(height: 10),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -670,12 +672,27 @@ class _ChatState extends State<PatientConsultationChatView>
                 ),
               if (session?.status == ConsultationStatus.completed)
                 _footer(session!)
-              else
+              else ...[
+                if (controller.draftFiles.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: AttachmentDraftStrip(
+                        files: controller.draftFiles,
+                        onRemove: controller.removeFile,
+                      ),
+                    ),
+                  ),
                 Padding(
                   padding: const EdgeInsets.all(12),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
+                      ConsultationComposerAttachments(
+                        controller: controller,
+                        enabled: _destinationValid,
+                      ),
                       Expanded(
                         child: TextField(
                           key: const ValueKey('consultation-message-input'),
@@ -705,7 +722,8 @@ class _ChatState extends State<PatientConsultationChatView>
                         onPressed:
                             _destinationValid &&
                                 controller.canSend &&
-                                _input.text.trim().isNotEmpty
+                                (_input.text.trim().isNotEmpty ||
+                                    controller.draftFiles.isNotEmpty)
                             ? controller.send
                             : null,
                         icon: const PhosphorIcon(
@@ -715,6 +733,7 @@ class _ChatState extends State<PatientConsultationChatView>
                     ],
                   ),
                 ),
+              ],
             ],
           ),
         ),

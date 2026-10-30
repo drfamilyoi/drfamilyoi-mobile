@@ -49,6 +49,7 @@ class ChatRepo implements ConsultationChatRepository {
   final history = <ConsultationMessage>[];
   final reads = <String>[];
   final sends = <(String, String, String)>[];
+  final sentAttachments = <List<String>>[];
   bool failSend = false, saveBeforeFailure = false;
   ConsultationFailure? readFailure, sendFailure;
   Completer<ConsultationMessagePage>? held;
@@ -79,9 +80,11 @@ class ChatRepo implements ConsultationChatRepository {
   Future<ConsultationSendResult> sendMessage(
     String sid,
     String id,
-    String text,
-  ) async {
+    String text, {
+    List<String> attachmentIds = const [],
+  }) async {
     sends.add((sid, id, text));
+    sentAttachments.add(attachmentIds);
     if (heldSend != null) await heldSend!.future;
     if (sendFailure != null) throw sendFailure!;
     var existing = history.where((m) => m.id == id).firstOrNull;

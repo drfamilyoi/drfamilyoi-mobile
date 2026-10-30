@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../features/consultation/consultation_attachments.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/consultation_models.dart';
 import '../../features/consultation/consultation_queue_controller.dart';
@@ -351,6 +352,7 @@ class _QueueState extends State<P15ConsultationQueue>
                     ),
                   ),
                 ],
+                NoteAttachments(sessionId: item.id),
                 const SizedBox(height: 13),
                 footnote('Hết hạn sau 15 phút theo thời gian máy chủ.'),
                 const SizedBox(height: 12),

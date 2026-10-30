@@ -97,6 +97,7 @@ dependencies:
   timezone: ^0.9.4
   zego_express_engine: ^3.25.0
   webview_flutter: ^4.14.1
+  file_picker: ^10.3.10
 
 dev_dependencies:
   flutter_test:

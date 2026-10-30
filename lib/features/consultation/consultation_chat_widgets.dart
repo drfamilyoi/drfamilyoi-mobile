@@ -1,7 +1,34 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../prototype/design.dart';
+import 'consultation_attachments.dart';
 import 'consultation_chat_controller.dart';
+
+/// Ô soạn tin chung của hai phía (DFOI-335): tệp đã chọn ở trên, nút kẹp giấy bên trái ô chữ.
+class ConsultationComposerAttachments extends StatelessWidget {
+  final ConsultationChatController controller;
+  final bool enabled;
+  const ConsultationComposerAttachments({
+    super.key,
+    required this.controller,
+    required this.enabled,
+  });
+  @override
+  Widget build(BuildContext context) => AttachButton(
+    onPressed:
+        enabled &&
+            controller.canCompose &&
+            controller.draftFiles.length < maxAttachmentFiles
+        ? () async {
+            final files = await pickConsultationAttachments(
+              context,
+              already: controller.draftFiles.length,
+            );
+            if (files.isNotEmpty) controller.addFiles(files);
+          }
+        : null,
+  );
+}
 
 /// Door on the right, arrow pointing out to the left.
 class ConsultationExitIcon extends StatelessWidget {
@@ -52,7 +79,8 @@ class ConsultationMessageBubble extends StatelessWidget {
         failed &&
         canRetry &&
         item.failure?.code != 4014 &&
-        item.failure?.code != 4013;
+        item.failure?.code != 4013 &&
+        item.failure?.code != 4015;
     return Align(
       alignment: own ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
@@ -75,7 +103,19 @@ class ConsultationMessageBubble extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            SelectableText(item.content, style: serif(16, color: foreground)),
+            if (item.attachments.isNotEmpty)
+              AttachmentGallery(
+                attachments: item.attachments,
+                foreground: foreground,
+              )
+            else if (item.files.isNotEmpty)
+              // Chưa lưu: chỉ tên tệp, chưa có URL để xem.
+              AttachmentDraftStrip(files: item.files),
+            if ((item.attachments.isNotEmpty || item.files.isNotEmpty) &&
+                item.content.isNotEmpty)
+              const SizedBox(height: 6),
+            if (item.content.isNotEmpty)
+              SelectableText(item.content, style: serif(16, color: foreground)),
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -112,6 +152,8 @@ class ConsultationMessageBubble extends StatelessWidget {
                 4014 => 'Tin nhắn này bị trùng mã và không thể gửi lại.',
                 4013 => 'Phiên tư vấn không còn nhận tin nhắn mới.',
                 4001 => 'Tin nhắn không hợp lệ.',
+                4015 => 'Tệp đính kèm không hợp lệ hoặc đã được gửi.',
+                4301 => 'Chưa tải được tệp lên. Kiểm tra kết nối.',
                 _ => 'Chưa xác nhận được tin nhắn. Kiểm tra kết nối.',
               }, style: serif(12, color: T.red)),
               if (retryable)

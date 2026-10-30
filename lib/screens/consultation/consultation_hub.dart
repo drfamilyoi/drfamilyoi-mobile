@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/booking_api.dart';
 import '../../features/consultation/consultation_account_scope.dart';
+import '../../features/consultation/consultation_attachments.dart';
 import '../../features/consultation/consultation_attention.dart';
 import '../../features/consultation/consultation_checkout_api.dart';
 import '../../features/consultation/consultation_controller.dart';
@@ -888,8 +889,13 @@ class _HubState extends State<S31ConsultationDirectory>
                                                       p.fee == null
                                                           ? 'Chưa có giá tư vấn'
                                                           : '${vnd(p.fee!.feeVnd)} / phiên · Hạng ${p.fee!.tier}',
-                                                      key: ValueKey('fee-${p.id}'),
-                                                      style: serif(14, weight: FontWeight.w600),
+                                                      key: ValueKey(
+                                                        'fee-${p.id}',
+                                                      ),
+                                                      style: serif(
+                                                        14,
+                                                        weight: FontWeight.w600,
+                                                      ),
                                                     ),
                                                     const SizedBox(height: 3),
                                                     Row(
@@ -1568,6 +1574,7 @@ class _RequestSheetState extends State<_RequestSheet>
   void accountChanged() {
     _topic.clear();
     _note.clear();
+    _files = const [];
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) Navigator.of(context).pop();
     });
@@ -1576,6 +1583,7 @@ class _RequestSheetState extends State<_RequestSheet>
   late final _topic = TextEditingController(text: widget.draft.topic);
   late final _note = TextEditingController(text: widget.draft.note);
   String? _topicError, _noteError;
+  List<PickedAttachment> _files = const [];
   bool _preparing = true;
   String? _prepareError;
   @override
@@ -1673,16 +1681,19 @@ class _RequestSheetState extends State<_RequestSheet>
     // DFOI-308: trả trước; confirm_payment tạo yêu cầu. Bản nháp chỉ bị xoá khi đã trả xong (S31 làm việc đó).
     final fee = widget.pharmacist.fee;
     if (fee == null) return;
-    final paid = await Navigator.of(context).push<ConsultationPaid>(MaterialPageRoute(
-      builder: (_) => ConsultationPaymentView(
-        api: widget.checkout,
-        pharmacistId: widget.pharmacist.id,
-        pharmacistName: widget.pharmacist.name,
-        fee: fee,
-        topic: _topic.text.trim(),
-        note: _note.text.trim().isEmpty ? null : _note.text.trim(),
+    final paid = await Navigator.of(context).push<ConsultationPaid>(
+      MaterialPageRoute(
+        builder: (_) => ConsultationPaymentView(
+          api: widget.checkout,
+          pharmacistId: widget.pharmacist.id,
+          pharmacistName: widget.pharmacist.name,
+          fee: fee,
+          topic: _topic.text.trim(),
+          note: _note.text.trim().isEmpty ? null : _note.text.trim(),
+          attachments: _files,
+        ),
       ),
-    ));
+    );
     final session = paid?.sessionId;
     if (!mounted || session == null) return;
     // Đã trả và đã có yêu cầu: trả id cho nơi gọi mở theo id, không đọc detail ở đây.
@@ -1804,6 +1815,13 @@ class _RequestSheetState extends State<_RequestSheet>
                                 _noteError,
                                 c.submitting,
                               ),
+                              const SizedBox(height: 6),
+                              NoteAttachmentPicker(
+                                files: _files,
+                                enabled: !c.submitting,
+                                onChanged: (files) =>
+                                    setState(() => _files = files),
+                              ),
                               const SizedBox(height: 16),
                               Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1837,7 +1855,9 @@ class _RequestSheetState extends State<_RequestSheet>
                                 widget.pharmacist.fee == null
                                     ? 'Dược sĩ chưa có giá'
                                     : 'Tiếp tục thanh toán · ${vnd(widget.pharmacist.fee!.feeVnd)}',
-                                c.canSubmit && widget.pharmacist.fee != null ? _submit : null,
+                                c.canSubmit && widget.pharmacist.fee != null
+                                    ? _submit
+                                    : null,
                               ),
                               const SizedBox(height: 12),
                               Text(

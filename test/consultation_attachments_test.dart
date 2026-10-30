@@ -1,0 +1,284 @@
+// DFOI-335 · Tệp đính kèm của ghi chú và chat tư vấn.
+import 'dart:convert';
+
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_attachments.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_chat_controller.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_chat_widgets.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_checkout_api.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_models.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_repository.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_routing.dart';
+import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_payment_view.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+import 'consultation_chat_test.dart' show ChatRepo, flush;
+import 'consultation_test.dart' as f show session, event;
+
+const _pdf = PickedAttachment(path: '/tmp/a.pdf', name: 'xet-nghiem.pdf', mimeType: 'application/pdf', sizeBytes: 2048);
+const _jpg = PickedAttachment(path: '/tmp/b.jpg', name: 'don-thuoc.jpg', mimeType: 'image/jpeg', sizeBytes: 4096);
+
+class FakeStore implements ConsultationAttachmentStore {
+  final uploads = <String>[];
+  final links = <(String, List<String>)>[];
+  final failNames = <String>{};
+  bool failLink = false;
+  List<ConsultationAttachment> note = const [];
+  var _n = 0;
+
+  @override
+  Future<ConsultationAttachment> upload(PickedAttachment file) async {
+    uploads.add(file.name);
+    if (failNames.contains(file.name)) throw const ConsultationFailure(0, 4301);
+    final id = '00000000-0000-4000-8000-00000000000${++_n}';
+    return ConsultationAttachment(
+        id: id, path: 'u/$id/${file.name}', name: file.name, mimeType: file.mimeType, sizeBytes: file.sizeBytes);
+  }
+
+  @override
+  Future<void> linkToPayment(String paymentId, List<String> ids) async {
+    links.add((paymentId, List.of(ids)));
+    if (failLink) throw const ConsultationFailure(0, 4302);
+  }
+
+  @override
+  Future<List<ConsultationAttachment>> noteAttachments({String? sessionId, String? bookingId}) async => note;
+
+  @override
+  Future<String> signedUrl(String path) async => 'https://cdn.test/$path';
+}
+
+ConsultationChatController _chat(ChatRepo r, FakeStore s) => ConsultationChatController(r,
+    sessionId: f.session, role: ConsultationRole.patient, newId: () => f.event, attachments: s);
+
+void main() {
+  group('acceptAttachments', () {
+    test('keeps supported files and reports type, size and count limits', () {
+      final r = acceptAttachments([
+        (path: '/a', name: 'anh.PNG', size: 10),
+        (path: '/b', name: 'virus.exe', size: 10),
+        (path: '/c', name: 'phim.mp4', size: maxAttachmentBytes + 1),
+        (path: '/d', name: 'toa.pdf', size: 10),
+      ], already: 3);
+      expect(r.files.map((e) => (e.name, e.mimeType)), [('anh.PNG', 'image/png'), ('toa.pdf', 'application/pdf')]);
+      expect(r.error, isNotNull);
+
+      final full = acceptAttachments([(path: '/a', name: 'a.jpg', size: 1), (path: '/b', name: 'b.jpg', size: 1)],
+          already: maxAttachmentFiles - 1);
+      expect(full.files.length, 1);
+      expect(full.error, 'Mỗi lần gửi tối đa $maxAttachmentFiles tệp.');
+    });
+
+    test('a file name can never escape its storage folder', () {
+      expect(safeAttachmentName('../../x/y.pdf'), '.._.._x_y.pdf');
+      final long = safeAttachmentName('${'a' * 300}.docx');
+      expect(long.length, 200);
+      expect(long.endsWith('.docx'), true);
+    });
+  });
+
+  test('messages parse attachments and default to none', () {
+    final m = ConsultationMessage.fromJson({
+      'id': 'm', 'sessionId': 's', 'senderId': 'u', 'messageType': 'ATTACHMENT', 'content': '',
+      'sequence': '3', 'createdAt': '2026-10-30T01:00:00Z',
+      'attachments': [
+        {'id': 'a', 'path': 'u/a/x.pdf', 'name': 'x.pdf', 'mimeType': 'application/pdf', 'sizeBytes': 12}
+      ],
+    });
+    expect(m.attachments.single.kind, AttachmentKind.document);
+    final old = ConsultationMessage.fromJson({
+      'id': 'm', 'sessionId': 's', 'senderId': 'u', 'messageType': 'TEXT', 'content': 'hi',
+      'sequence': '1', 'createdAt': '2026-10-30T01:00:00Z',
+    });
+    expect(old.attachments, isEmpty);
+  });
+
+  group('HTTP sendMessage', () {
+    late List<Map<String, dynamic>> bodies;
+    late HttpConsultationRepository repo;
+    setUp(() {
+      bodies = [];
+      repo = HttpConsultationRepository(
+        client: MockClient((req) async {
+          bodies.add(jsonDecode(req.body) as Map<String, dynamic>);
+          return http.Response('{}', 500);
+        }),
+        baseUrl: Uri.parse('https://be.test'),
+        identity: () => const ConsultationIdentity('u1', 'tok'),
+      );
+    });
+
+    test('files make an ATTACHMENT message whose caption may be empty', () async {
+      await expectLater(
+          repo.sendMessage(f.session, f.event, '', attachmentIds: ['00000000-0000-4000-8000-000000000001']),
+          throwsA(isA<ConsultationFailure>()));
+      expect(bodies.single['messageType'], 'ATTACHMENT');
+      expect(bodies.single['attachmentIds'], ['00000000-0000-4000-8000-000000000001']);
+      expect(bodies.single['content'], '');
+    });
+
+    test('an empty text message without files never reaches the server', () async {
+      await expectLater(repo.sendMessage(f.session, f.event, '  '), throwsA(isA<ConsultationFailure>()));
+      expect(bodies, isEmpty);
+    });
+  });
+
+  group('chat controller', () {
+    test('uploads every file first, then posts the ids with an empty caption', () async {
+      final r = ChatRepo(), s = FakeStore(), c = _chat(r, s);
+      await c.refresh();
+      c.addFiles([_pdf, _jpg]);
+      expect(c.hasDraft, true);
+      await c.send();
+      await flush();
+      expect(s.uploads, ['xet-nghiem.pdf', 'don-thuoc.jpg']);
+      expect(r.sends.single.$3, '');
+      expect(r.sentAttachments.single.length, 2);
+      expect(c.draftFiles, isEmpty);
+      expect(c.items.single.delivery, ConsultationDelivery.saved);
+    });
+
+    test('a failed upload never posts; retry uploads only what is missing and keeps the ids', () async {
+      final r = ChatRepo(), s = FakeStore()..failNames.add('don-thuoc.jpg'), c = _chat(r, s);
+      await c.refresh();
+      c.addFiles([_pdf, _jpg]);
+      c.setDraft('Toa của tôi');
+      await c.send();
+      await flush();
+      final item = c.items.single;
+      expect(item.delivery, ConsultationDelivery.failed);
+      expect(item.failure?.code, 4301);
+      expect(r.sends, isEmpty);
+
+      s.failNames.clear();
+      await c.retry(item.id);
+      await flush();
+      expect(s.uploads, ['xet-nghiem.pdf', 'don-thuoc.jpg', 'don-thuoc.jpg']);
+      expect(r.sends.single.$3, 'Toa của tôi');
+      expect(r.sentAttachments.single, item.uploadedIds);
+    });
+
+    test('at most five files per message', () async {
+      final r = ChatRepo(), c = _chat(r, FakeStore());
+      await c.refresh();
+      c.addFiles(List.filled(7, _jpg));
+      expect(c.draftFiles.length, maxAttachmentFiles);
+    });
+  });
+
+  testWidgets('a bubble shows saved attachments and hides an empty caption', (tester) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    consultationAttachments = FakeStore();
+    final message = ConsultationMessage(
+      id: 'm1', sessionId: f.session, senderId: 'p', messageType: 'ATTACHMENT', content: '',
+      sequence: '1', createdAt: DateTime.utc(2026, 10, 30),
+      attachments: const [
+        ConsultationAttachment(id: 'a1', path: 'p/a1/ket-qua.pdf', name: 'ket-qua.pdf', mimeType: 'application/pdf', sizeBytes: 3 * 1024 * 1024),
+      ],
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ConsultationMessageBubble(
+          item: ConsultationChatItem('m1', f.session, 'p', '', delivery: ConsultationDelivery.saved, message: message),
+          own: false,
+          onRetry: () {},
+        ),
+      ),
+    ));
+    expect(find.text('ket-qua.pdf'), findsOneWidget);
+    expect(find.text('Tài liệu · 3.0 MB'), findsOneWidget);
+    expect(find.byType(SelectableText), findsNothing);
+  });
+
+  group('payment view', () {
+    const fee = ConsultationFee(tier: 1, multiplier: 1, feeVnd: 30000);
+    const headers = {'content-type': 'application/json; charset=utf-8'};
+
+    (ConsultationCheckoutApi, List<String>) api() {
+      final calls = <String>[];
+      return (
+        ConsultationCheckoutApi(
+          client: MockClient((req) async {
+            calls.add(req.url.path);
+            if (req.url.path.endsWith('/checkout')) {
+              return http.Response(
+                  jsonEncode({
+                    'code': 0,
+                    'data': {
+                      'paymentId': 'pay-1', 'reference': 'DFOI1', 'amount': 30000, 'checkoutUrl': 'https://gw.test',
+                      'fee': {'tier': 1, 'multiplier': 1, 'feeVnd': 30000},
+                    }
+                  }),
+                  201,
+                  headers: headers);
+            }
+            return http.Response(jsonEncode({'status': 'PENDING'}), 200, headers: headers);
+          }),
+          baseUrl: Uri.parse('https://be.test'),
+          identity: () => const ConsultationIdentity('u1', 'tok'),
+        ),
+        calls
+      );
+    }
+
+    Future<void> pay(WidgetTester tester, ConsultationPaymentView view) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      await tester.pumpWidget(MaterialApp(home: view));
+      await tester.tap(find.text('Thanh toán 30.000₫'));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+    }
+
+    testWidgets('uploads before checkout and links the files to the payment before opening the gateway',
+        (tester) async {
+      final (a, calls) = api();
+      final s = FakeStore();
+      final opened = <Uri>[];
+      await pay(
+          tester,
+          ConsultationPaymentView(
+              api: a,
+              store: s,
+              pharmacistId: 'd1',
+              pharmacistName: 'DS Lan',
+              fee: fee,
+              topic: 'Liều',
+              attachments: const [_pdf, _jpg],
+              openUrl: (u) async {
+                opened.add(u);
+                return true;
+              }));
+      expect(s.uploads, ['xet-nghiem.pdf', 'don-thuoc.jpg']);
+      expect(calls.first, '/api/v1/consultations/checkout');
+      expect(s.links.single.$1, 'pay-1');
+      expect(s.links.single.$2.length, 2);
+      expect(opened.single, Uri.parse('https://gw.test'));
+    });
+
+    testWidgets('a failed link never opens the gateway', (tester) async {
+      final (a, _) = api();
+      final s = FakeStore()..failLink = true;
+      final opened = <Uri>[];
+      await pay(
+          tester,
+          ConsultationPaymentView(
+              api: a,
+              store: s,
+              pharmacistId: 'd1',
+              pharmacistName: 'DS Lan',
+              fee: fee,
+              topic: 'Liều',
+              attachments: const [_pdf],
+              openUrl: (u) async {
+                opened.add(u);
+                return true;
+              }));
+      expect(opened, isEmpty);
+      expect(find.text('Chưa đính kèm được tệp vào yêu cầu. Vui lòng thử lại.'), findsOneWidget);
+    });
+  });
+}
