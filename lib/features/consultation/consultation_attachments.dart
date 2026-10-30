@@ -384,35 +384,50 @@ class NoteAttachmentUploads extends ChangeNotifier {
   }
 }
 
-/// Dưới ô ghi chú của S31/S55: nút đính kèm, từng tệp kèm trạng thái tải lên. [showBlocker]: người dùng
-/// vừa bấm gửi lúc chưa xong — hiện lý do tới khi hết lý do.
+/// Dưới ô ghi chú của S31/S55: mỗi tệp một ô vuông (ảnh hiện thumbnail, video có nút play, tài liệu có
+/// biểu tượng), thêm ô "+" khi còn chỗ. [showBlocker]: người dùng vừa bấm gửi lúc chưa xong — hiện lý do
+/// tới khi hết lý do.
 class NoteAttachmentPicker extends StatelessWidget {
   final NoteAttachmentUploads uploads;
   final bool enabled;
   final bool showBlocker;
   const NoteAttachmentPicker({super.key, required this.uploads, this.enabled = true, this.showBlocker = false});
+
+  static const tile = 76.0;
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: uploads,
         builder: (context, _) {
           final items = uploads.items;
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            TextButton.icon(
-              key: const ValueKey('note-attach'),
-              style: TextButton.styleFrom(foregroundColor: T.green, padding: EdgeInsets.zero),
-              onPressed: enabled && items.length < maxAttachmentFiles
-                  ? () async {
-                      final picked = await pickConsultationAttachments(context, already: items.length);
-                      if (picked.isNotEmpty) uploads.add(picked);
-                    }
-                  : null,
-              icon: const PhosphorIcon(PhosphorIconsDuotone.paperclip, size: 18),
-              label: Text(
-                items.isEmpty ? 'Đính kèm ảnh, video, tài liệu' : 'Thêm tệp (${items.length}/$maxAttachmentFiles)',
-                style: serif(14, weight: FontWeight.w600, color: enabled ? T.green : T.n600),
-              ),
+            Text(
+              'ĐÍNH KÈM · ${items.length}/$maxAttachmentFiles',
+              style: serif(10.5, weight: FontWeight.w600, color: T.n700, spacing: 1.6),
             ),
-            for (final u in items) _UploadRow(u, enabled: enabled, uploads: uploads),
+            const SizedBox(height: 10),
+            // Chừa 6px phía trên/phải cho nút bỏ tệp nằm lấn ra ngoài góc ô.
+            Padding(
+              padding: const EdgeInsets.only(top: 6, right: 6),
+              child: Wrap(spacing: 10, runSpacing: 12, children: [
+                for (var i = 0; i < items.length; i++)
+                  _UploadTile(items[i], index: i, enabled: enabled, uploads: uploads),
+                if (items.length < maxAttachmentFiles)
+                  _AddTile(
+                    onTap: enabled
+                        ? () async {
+                            final picked = await pickConsultationAttachments(context, already: items.length);
+                            if (picked.isNotEmpty) uploads.add(picked);
+                          }
+                        : null,
+                  ),
+              ]),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Ảnh, video, tài liệu · mỗi tệp tối đa ${formatBytes(maxAttachmentBytes)}',
+              style: serif(12, color: T.n600),
+            ),
             if (showBlocker && uploads.blocker != null)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
@@ -423,59 +438,151 @@ class NoteAttachmentPicker extends StatelessWidget {
       );
 }
 
-class _UploadRow extends StatelessWidget {
+class _AddTile extends StatelessWidget {
+  final VoidCallback? onTap;
+  const _AddTile({required this.onTap});
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        enabled: onTap != null,
+        label: 'Đính kèm ảnh, video, tài liệu',
+        child: InkWell(
+          key: const ValueKey('note-attach'),
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(6),
+          child: Container(
+            width: NoteAttachmentPicker.tile,
+            height: NoteAttachmentPicker.tile,
+            decoration: BoxDecoration(
+              color: T.greenTint,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: onTap == null ? T.n300 : T.greenMid2, width: 1.2),
+            ),
+            child: PhosphorIcon(PhosphorIconsBold.plus, size: 26, color: onTap == null ? T.n500 : T.green),
+          ),
+        ),
+      );
+}
+
+/// Một tệp đã chọn: ảnh hiện thumbnail, video có nút play, tài liệu có biểu tượng và đuôi tệp. Đang tải thì
+/// phủ mờ kèm vòng quay; lỗi thì phủ đỏ, chạm để thử lại. Nút × ở góc để bỏ tệp.
+class _UploadTile extends StatelessWidget {
   final NoteUpload u;
+  final int index;
   final bool enabled;
   final NoteAttachmentUploads uploads;
-  const _UploadRow(this.u, {required this.enabled, required this.uploads});
+  const _UploadTile(this.u, {required this.index, required this.enabled, required this.uploads});
+
+  Widget _preview() {
+    final f = u.file;
+    final dot = f.name.lastIndexOf('.');
+    final ext = dot < 0 ? '' : f.name.substring(dot + 1).toUpperCase();
+    return switch (f.kind) {
+      AttachmentKind.image => Image.file(
+          File(f.path),
+          fit: BoxFit.cover,
+          cacheWidth: 200,
+          errorBuilder: (_, _, _) =>
+              const Center(child: PhosphorIcon(PhosphorIconsDuotone.image, size: 28, color: T.n600)),
+        ),
+      AttachmentKind.video => Container(
+          color: T.ink,
+          alignment: Alignment.center,
+          child: const PhosphorIcon(PhosphorIconsFill.playCircle, size: 34, color: Colors.white),
+        ),
+      AttachmentKind.document => Container(
+          color: T.n200,
+          padding: const EdgeInsets.fromLTRB(6, 8, 6, 6),
+          // Chữ hệ thống phóng to thì thu cả khối lại cho vừa ô, không tràn.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: SizedBox(
+              width: NoteAttachmentPicker.tile - 12,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                PhosphorIcon(_icon(f.kind, f.mimeType), size: 28, color: T.green),
+                const SizedBox(height: 4),
+                Text(ext, maxLines: 1, style: serif(10, weight: FontWeight.w600, color: T.green, spacing: 0.8)),
+                Text(f.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: serif(9.5, color: T.n700)),
+              ]),
+            ),
+          ),
+        ),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final failed = u.state == NoteUploadState.failed;
-    return Container(
-      key: ValueKey('note-upload-${uploads.items.indexOf(u)}'),
-      margin: const EdgeInsets.only(top: 6),
-      padding: const EdgeInsets.fromLTRB(10, 6, 2, 6),
-      decoration: BoxDecoration(
-        color: failed ? T.redTint : T.greenTint,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Row(children: [
-        PhosphorIcon(_icon(u.file.kind, u.file.mimeType), size: 18, color: failed ? T.red : T.green),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(u.file.name, overflow: TextOverflow.ellipsis, style: serif(13.5)),
-            Text(
-              switch (u.state) {
-                NoteUploadState.uploading => 'Đang tải lên… · ${formatBytes(u.file.sizeBytes)}',
-                NoteUploadState.done => 'Đã tải lên · ${formatBytes(u.file.sizeBytes)}',
-                NoteUploadState.failed => 'Chưa tải lên được',
-              },
-              style: serif(12, color: failed ? T.red : T.n700),
+    final state = switch (u.state) {
+      NoteUploadState.uploading => 'đang tải lên',
+      NoteUploadState.done => 'đã tải lên',
+      NoteUploadState.failed => 'chưa tải lên được, chạm để thử lại',
+    };
+    return SizedBox(
+      key: ValueKey('note-upload-$index'),
+      width: NoteAttachmentPicker.tile,
+      height: NoteAttachmentPicker.tile,
+      child: Stack(clipBehavior: Clip.none, children: [
+        Positioned.fill(
+          child: Semantics(
+            label: '${u.file.name}, $state',
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: Stack(fit: StackFit.expand, children: [
+                _preview(),
+                if (u.state == NoteUploadState.uploading)
+                  Container(
+                    key: ValueKey('note-upload-busy-$index'),
+                    color: Colors.black38,
+                    alignment: Alignment.center,
+                    child: const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
+                    ),
+                  ),
+                if (failed)
+                  Material(
+                    color: T.red.withValues(alpha: .75),
+                    child: InkWell(
+                      key: ValueKey('note-upload-retry-$index'),
+                      onTap: enabled ? () => uploads.retry(u) : null,
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        const PhosphorIcon(PhosphorIconsBold.arrowClockwise, size: 20, color: Colors.white),
+                        const SizedBox(height: 2),
+                        Text('Thử lại', style: serif(11, weight: FontWeight.w600, color: Colors.white)),
+                      ]),
+                    ),
+                  ),
+              ]),
             ),
-          ]),
+          ),
         ),
-        switch (u.state) {
-          NoteUploadState.uploading => const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 10),
-              child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: T.green)),
+        Positioned(
+          top: -6,
+          right: -6,
+          child: Semantics(
+            button: true,
+            label: 'Bỏ ${u.file.name}',
+            child: GestureDetector(
+              key: ValueKey('note-upload-remove-$index'),
+              onTap: enabled ? () => uploads.remove(u) : null,
+              child: Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  color: T.ink,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 1.5),
+                ),
+                child: const PhosphorIcon(PhosphorIconsBold.x, size: 11, color: Colors.white),
+              ),
             ),
-          NoteUploadState.done => const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 4),
-              child: PhosphorIcon(PhosphorIconsBold.check, size: 16, color: T.green),
-            ),
-          NoteUploadState.failed => TextButton(
-              onPressed: enabled ? () => uploads.retry(u) : null,
-              style: TextButton.styleFrom(foregroundColor: T.red),
-              child: const Text('Thử lại'),
-            ),
-        },
-        IconButton(
-          tooltip: 'Bỏ tệp',
-          visualDensity: VisualDensity.compact,
-          iconSize: 16,
-          onPressed: enabled ? () => uploads.remove(u) : null,
-          icon: const PhosphorIcon(PhosphorIconsBold.x),
+          ),
         ),
       ]),
     );

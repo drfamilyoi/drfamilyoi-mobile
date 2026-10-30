@@ -12,6 +12,7 @@ import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_payment_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -311,7 +312,7 @@ void main() {
       expect(u.ids.length, 1);
     });
 
-    testWidgets('each file shows its upload state and failed ones offer a retry', (tester) async {
+    testWidgets('square tiles show upload state; failed ones retry on tap', (tester) async {
       GoogleFonts.config.allowRuntimeFetching = false;
       final s = FakeStore()
         ..failNames.add('don-thuoc.jpg')
@@ -319,20 +320,48 @@ void main() {
       final u = NoteAttachmentUploads(store: s)..add([_pdf, _jpg]);
       await tester.pumpWidget(
           MaterialApp(home: Scaffold(body: NoteAttachmentPicker(uploads: u, showBlocker: true))));
-      expect(find.textContaining('Đang tải lên…'), findsNWidgets(2));
+      expect(find.byKey(const ValueKey('note-upload-busy-0')), findsOneWidget);
+      expect(find.byKey(const ValueKey('note-upload-busy-1')), findsOneWidget);
       expect(find.text('Đang tải tệp lên, vui lòng chờ xong rồi gửi.'), findsOneWidget);
+      expect(tester.getSize(find.byKey(const ValueKey('note-upload-0'))), const Size(76, 76));
       s.gate!.complete();
       s.gate = null;
       await tester.pump();
-      expect(find.text('Đã tải lên · 2 KB'), findsOneWidget);
-      expect(find.text('Chưa tải lên được'), findsOneWidget);
+      expect(find.byKey(const ValueKey('note-upload-busy-0')), findsNothing);
+      expect(find.byKey(const ValueKey('note-upload-retry-0')), findsNothing);
+      expect(find.byKey(const ValueKey('note-upload-retry-1')), findsOneWidget);
       expect(find.text('Có tệp chưa tải lên được. Bấm "Thử lại" hoặc bỏ tệp đó.'), findsOneWidget);
       s.failNames.clear();
-      await tester.tap(find.text('Thử lại'));
+      await tester.tap(find.byKey(const ValueKey('note-upload-retry-1')));
       await tester.pump();
       await tester.pump();
-      expect(find.text('Chưa tải lên được'), findsNothing);
+      expect(find.byKey(const ValueKey('note-upload-retry-1')), findsNothing);
       expect(find.textContaining('vui lòng chờ'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('note-upload-remove-0')));
+      await tester.pump();
+      expect(u.items.single.file.name, 'don-thuoc.jpg');
+    });
+
+    testWidgets('image shows a thumbnail, video a play icon, a document its icon; + only while room is left',
+        (tester) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      const mp4 = PickedAttachment(path: '/tmp/c.mp4', name: 'ho.mp4', mimeType: 'video/mp4', sizeBytes: 9000);
+      final u = NoteAttachmentUploads(store: FakeStore())..add([_jpg, mp4, _pdf]);
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: NoteAttachmentPicker(uploads: u))));
+      await tester.pump();
+      expect(find.descendant(of: find.byKey(const ValueKey('note-upload-0')), matching: find.byType(Image)),
+          findsOneWidget);
+      final play = tester.widget<PhosphorIcon>(
+          find.descendant(of: find.byKey(const ValueKey('note-upload-1')), matching: find.byType(PhosphorIcon)).first);
+      expect(play.icon, PhosphorIconsFill.playCircle);
+      expect(find.descendant(of: find.byKey(const ValueKey('note-upload-2')), matching: find.text('PDF')),
+          findsOneWidget);
+      expect(find.byKey(const ValueKey('note-attach')), findsOneWidget);
+      expect(find.text('ĐÍNH KÈM · 3/5'), findsOneWidget);
+      u.add([_pdf, _pdf]);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const ValueKey('note-attach')), findsNothing);
     });
   });
 }
