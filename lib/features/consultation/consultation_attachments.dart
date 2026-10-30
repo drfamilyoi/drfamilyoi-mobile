@@ -464,6 +464,108 @@ class _AddTile extends StatelessWidget {
       );
 }
 
+/// Xem trước một tệp trên máy, lấp đầy ô vuông: ảnh là thumbnail, video có nút play, tài liệu có biểu tượng,
+/// đuôi và tên tệp. Dùng chung cho ô ghi chú (S31/S55) và ô soạn tin của chat.
+Widget localAttachmentPreview(PickedAttachment f) {
+  final dot = f.name.lastIndexOf('.');
+  final ext = dot < 0 ? '' : f.name.substring(dot + 1).toUpperCase();
+  return switch (f.kind) {
+    AttachmentKind.image => Image.file(
+        File(f.path),
+        fit: BoxFit.cover,
+        cacheWidth: 200,
+        errorBuilder: (_, _, _) =>
+            const Center(child: PhosphorIcon(PhosphorIconsDuotone.image, size: 28, color: T.n600)),
+      ),
+    AttachmentKind.video => Container(
+        color: T.ink,
+        alignment: Alignment.center,
+        child: const PhosphorIcon(PhosphorIconsFill.playCircle, size: 34, color: Colors.white),
+      ),
+    AttachmentKind.document => Container(
+        color: T.n200,
+        padding: const EdgeInsets.fromLTRB(6, 8, 6, 6),
+        // Chữ hệ thống phóng to thì thu cả khối lại cho vừa ô, không tràn.
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: SizedBox(
+            width: NoteAttachmentPicker.tile - 12, // FittedBox thu lại cho ô nhỏ hơn
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              PhosphorIcon(_icon(f.kind, f.mimeType), size: 28, color: T.green),
+              const SizedBox(height: 4),
+              Text(ext, maxLines: 1, style: serif(10, weight: FontWeight.w600, color: T.green, spacing: 0.8)),
+              Text(f.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: serif(9.5, color: T.n700)),
+            ]),
+          ),
+        ),
+      ),
+  };
+}
+
+/// Ô soạn tin của chat (bệnh nhân và p19): tệp đã chọn, chưa gửi, mỗi tệp một ô vuông có thumbnail và nút ×.
+class ComposerAttachmentTiles extends StatelessWidget {
+  final List<PickedAttachment> files;
+  final void Function(int index)? onRemove;
+  const ComposerAttachmentTiles({super.key, required this.files, this.onRemove});
+
+  static const tile = 64.0;
+
+  @override
+  Widget build(BuildContext context) {
+    if (files.isEmpty) return const SizedBox.shrink();
+    // Chừa 6px phía trên/phải cho nút × nằm lấn ra ngoài góc ô.
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, right: 6),
+      child: Wrap(spacing: 10, runSpacing: 10, children: [
+        for (var i = 0; i < files.length; i++)
+          SizedBox(
+            key: ValueKey('attachment-draft-$i'),
+            width: tile,
+            height: tile,
+            child: Stack(clipBehavior: Clip.none, children: [
+              Positioned.fill(
+                child: Semantics(
+                  label: files[i].name,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: localAttachmentPreview(files[i]),
+                  ),
+                ),
+              ),
+              if (onRemove != null)
+                Positioned(
+                  top: -6,
+                  right: -6,
+                  child: Semantics(
+                    button: true,
+                    label: 'Bỏ ${files[i].name}',
+                    child: GestureDetector(
+                      key: ValueKey('attachment-draft-remove-$i'),
+                      onTap: () => onRemove!(i),
+                      child: Container(
+                        width: 22,
+                        height: 22,
+                        decoration: BoxDecoration(
+                          color: T.ink,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 1.5),
+                        ),
+                        child: const PhosphorIcon(PhosphorIconsBold.x, size: 11, color: Colors.white),
+                      ),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+      ]),
+    );
+  }
+}
+
 /// Một tệp đã chọn: ảnh hiện thumbnail, video có nút play, tài liệu có biểu tượng và đuôi tệp. Đang tải thì
 /// phủ mờ kèm vòng quay; lỗi thì phủ đỏ, chạm để thử lại. Nút × ở góc để bỏ tệp.
 class _UploadTile extends StatelessWidget {
@@ -473,46 +575,7 @@ class _UploadTile extends StatelessWidget {
   final NoteAttachmentUploads uploads;
   const _UploadTile(this.u, {required this.index, required this.enabled, required this.uploads});
 
-  Widget _preview() {
-    final f = u.file;
-    final dot = f.name.lastIndexOf('.');
-    final ext = dot < 0 ? '' : f.name.substring(dot + 1).toUpperCase();
-    return switch (f.kind) {
-      AttachmentKind.image => Image.file(
-          File(f.path),
-          fit: BoxFit.cover,
-          cacheWidth: 200,
-          errorBuilder: (_, _, _) =>
-              const Center(child: PhosphorIcon(PhosphorIconsDuotone.image, size: 28, color: T.n600)),
-        ),
-      AttachmentKind.video => Container(
-          color: T.ink,
-          alignment: Alignment.center,
-          child: const PhosphorIcon(PhosphorIconsFill.playCircle, size: 34, color: Colors.white),
-        ),
-      AttachmentKind.document => Container(
-          color: T.n200,
-          padding: const EdgeInsets.fromLTRB(6, 8, 6, 6),
-          // Chữ hệ thống phóng to thì thu cả khối lại cho vừa ô, không tràn.
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: SizedBox(
-              width: NoteAttachmentPicker.tile - 12,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                PhosphorIcon(_icon(f.kind, f.mimeType), size: 28, color: T.green),
-                const SizedBox(height: 4),
-                Text(ext, maxLines: 1, style: serif(10, weight: FontWeight.w600, color: T.green, spacing: 0.8)),
-                Text(f.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: serif(9.5, color: T.n700)),
-              ]),
-            ),
-          ),
-        ),
-    };
-  }
+  Widget _preview() => localAttachmentPreview(u.file);
 
   @override
   Widget build(BuildContext context) {

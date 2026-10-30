@@ -426,7 +426,7 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
                         padding: const EdgeInsets.only(bottom: 6),
                         child: Align(
                           alignment: Alignment.centerLeft,
-                          child: AttachmentDraftStrip(files: chat.draftFiles, onRemove: chat.removeFile),
+                          child: ComposerAttachmentTiles(files: chat.draftFiles, onRemove: chat.removeFile),
                         ),
                       ),
                     Row(children: [

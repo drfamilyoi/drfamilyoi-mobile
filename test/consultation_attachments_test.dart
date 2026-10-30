@@ -241,6 +241,25 @@ void main() {
       expect(tester.getSize(find.byKey(const ValueKey('attachment-a2'))), const Size(180, 180));
     });
 
+    testWidgets('the composer shows picked files as square thumbnails with a remove button', (tester) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      const mp4 = PickedAttachment(path: '/tmp/c.mp4', name: 'ho.mp4', mimeType: 'video/mp4', sizeBytes: 9000);
+      final removed = <int>[];
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(body: ComposerAttachmentTiles(files: const [_jpg, mp4, _pdf], onRemove: removed.add))));
+      for (var i = 0; i < 3; i++) {
+        expect(tester.getSize(find.byKey(ValueKey('attachment-draft-$i'))), const Size(64, 64));
+      }
+      expect(find.descendant(of: find.byKey(const ValueKey('attachment-draft-0')), matching: find.byType(Image)),
+          findsOneWidget);
+      expect(find.byIcon(PhosphorIconsFill.playCircle), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('attachment-draft-2')), matching: find.text('PDF')),
+          findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('attachment-draft-remove-1')));
+      expect(removed, [1]);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('a message still sending shows its picked image and video as squares', (tester) async {
       GoogleFonts.config.allowRuntimeFetching = false;
       const mp4 = PickedAttachment(path: '/tmp/c.mp4', name: 'ho.mp4', mimeType: 'video/mp4', sizeBytes: 9000);

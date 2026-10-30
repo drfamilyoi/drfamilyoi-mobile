@@ -678,7 +678,7 @@ class _ChatState extends State<PatientConsultationChatView>
                     padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: AttachmentDraftStrip(
+                      child: ComposerAttachmentTiles(
                         files: controller.draftFiles,
                         onRemove: controller.removeFile,
                       ),
