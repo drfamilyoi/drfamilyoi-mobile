@@ -1,8 +1,8 @@
 // DFOI-308 · Trả trước một phiên tư vấn (BR-new-6). Mở từ bảng gửi yêu cầu của S31 và từ S55; trả về
 // [ConsultationPaid] khi BE xác nhận và đã tạo yêu cầu/lịch hẹn, null khi người dùng rời màn hoặc khung giờ
 // vừa bị đặt. Trang cổng (WebView trong app, DFOI-330) quay về chưa phải là đã trả: chỉ `GET /payments/{id}` nói PAID.
-// DFOI-335: tệp kèm ghi chú tải lên trước checkout và gắn vào thanh toán ngay sau đó, trước khi mở cổng —
-// yêu cầu/lịch hẹn chỉ có khi đã trả, nên dược sĩ không bao giờ thấy ghi chú thiếu tệp.
+// DFOI-335: tệp kèm ghi chú đã tải lên ở S31/S55; ở đây chỉ gắn vào thanh toán ngay sau checkout, trước khi
+// mở cổng — yêu cầu/lịch hẹn chỉ có khi đã trả, nên dược sĩ không bao giờ thấy ghi chú thiếu tệp.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -28,7 +28,7 @@ class ConsultationPaymentView extends StatefulWidget {
   final String pharmacistId, pharmacistName, topic;
   final String? note, startsAt, slotLabel;
   final ConsultationFee fee;
-  final List<PickedAttachment> attachments;
+  final List<String> attachmentIds;
 
   /// Chỉ test truyền vào.
   final ConsultationCheckoutApi? api;
@@ -44,7 +44,7 @@ class ConsultationPaymentView extends StatefulWidget {
     this.note,
     this.startsAt,
     this.slotLabel,
-    this.attachments = const [],
+    this.attachmentIds = const [],
     this.api,
     this.store,
     this.openUrl,
@@ -59,9 +59,6 @@ enum _Stage { choose, opening, waiting, refunded, failed }
 class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingObserver {
   late final _api = widget.api ?? consultationCheckoutApi;
   late final _store = widget.store ?? consultationAttachments;
-  // Tệp đã tải lên (theo thứ tự [ConsultationPaymentView.attachments]): bấm thanh toán lại không tải lại.
-  final _uploaded = <String>[];
-  bool _uploading = false;
   String _gateway = 'VNPAY';
   _Stage _stage = _Stage.choose;
   String? _error, _refundReason;
@@ -104,14 +101,6 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
       _error = null;
     });
     try {
-      if (_uploaded.length < widget.attachments.length) {
-        setState(() => _uploading = true);
-        for (final f in widget.attachments.skip(_uploaded.length)) {
-          _uploaded.add((await _store.upload(f)).id);
-          if (!mounted || _closed) return;
-        }
-        setState(() => _uploading = false);
-      }
       final c = await _api.checkout(
           pharmacistId: widget.pharmacistId,
           topic: widget.topic,
@@ -119,10 +108,10 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
           startsAt: widget.startsAt,
           gateway: _gateway);
       if (!mounted || _closed) return;
-      if (_uploaded.isNotEmpty) {
-        // Lỗi thì không mở cổng: thanh toán PENDING này bỏ đi (BE huỷ sau 15 phút), tệp chưa gắn nên lần
-        // bấm sau gắn lại được vào thanh toán mới.
-        await _store.linkToPayment(c.paymentId, _uploaded);
+      if (widget.attachmentIds.isNotEmpty) {
+        // Lỗi thì không mở cổng. Bấm lại là một thanh toán mới; 085 cho chuyển tệp từ thanh toán cũ chưa
+        // thành yêu cầu sang thanh toán mới.
+        await _store.linkToPayment(c.paymentId, widget.attachmentIds);
         if (!mounted || _closed) return;
       }
       setState(() {
@@ -135,7 +124,6 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
     } on ConsultationFailure catch (e) {
       if (!mounted || _closed) return;
       setState(() {
-        _uploading = false;
         _stage = _Stage.choose;
         _slotTaken = e.code == 4101;
         _error = e.code == 4009
@@ -223,7 +211,6 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
                         _stage = _Stage.choose;
                         _error = null;
                         _checkout = null;
-                        _uploaded.clear(); // đã gắn vào thanh toán hỏng: tải lại thành tệp mới
                       }))),
         },
       );
@@ -239,9 +226,9 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
         const SizedBox(height: 6),
         Text('Lịch hẹn ${widget.slotLabel}', style: serif(14, weight: FontWeight.w600)),
       ],
-      if (widget.attachments.isNotEmpty) ...[
+      if (widget.attachmentIds.isNotEmpty) ...[
         const SizedBox(height: 6),
-        Text('Kèm ${widget.attachments.length} tệp gửi dược sĩ', style: serif(13, color: T.n700)),
+        Text('Kèm ${widget.attachmentIds.length} tệp gửi dược sĩ', style: serif(13, color: T.n700)),
       ],
       const SizedBox(height: 10),
       Text('Tiền được giữ tới khi phiên kết thúc. Có sự cố trước khi bắt đầu thì hoàn tự động về phương thức thanh toán.',
@@ -258,13 +245,7 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
       if (_slotTaken)
         SecondaryButton('Chọn khung giờ khác', onTap: () => _leave())
       else
-        PrimaryButton(
-            _uploading
-                ? 'Đang tải tệp lên…'
-                : busy
-                    ? 'Đang mở cổng thanh toán…'
-                    : 'Thanh toán ${vnd(fee.feeVnd)}',
-            onTap: busy ? null : _pay),
+        PrimaryButton(busy ? 'Đang mở cổng thanh toán…' : 'Thanh toán ${vnd(fee.feeVnd)}', onTap: busy ? null : _pay),
     ]);
   }
 

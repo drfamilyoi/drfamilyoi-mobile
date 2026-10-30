@@ -304,36 +304,182 @@ class AttachmentDraftStrip extends StatelessWidget {
   }
 }
 
-/// Dưới ô ghi chú của S31/S55: nút đính kèm và các tệp đã chọn. Tệp chỉ tải lên khi bấm thanh toán.
-class NoteAttachmentPicker extends StatelessWidget {
-  final List<PickedAttachment> files;
-  final ValueChanged<List<PickedAttachment>> onChanged;
-  final bool enabled;
-  const NoteAttachmentPicker({super.key, required this.files, required this.onChanged, this.enabled = true});
+enum NoteUploadState { uploading, done, failed }
+
+class NoteUpload {
+  final PickedAttachment file;
+  NoteUploadState state = NoteUploadState.uploading;
+  ConsultationAttachment? saved;
+  NoteUpload(this.file);
+}
+
+/// Tệp kèm ghi chú của S31/S55: tải lên ngay khi chọn, còn ở màn tư vấn, nên người dùng thấy trạng thái
+/// từng tệp và thử lại tại chỗ. Màn thanh toán chỉ nhận [ids] đã xong để gắn vào thanh toán.
+class NoteAttachmentUploads extends ChangeNotifier {
+  final ConsultationAttachmentStore? _store;
+  NoteAttachmentUploads({ConsultationAttachmentStore? store}) : _store = store;
+  ConsultationAttachmentStore get store => _store ?? consultationAttachments;
+
+  final items = <NoteUpload>[];
+  bool _disposed = false;
+
+  bool get uploading => items.any((u) => u.state == NoteUploadState.uploading);
+  bool get hasFailed => items.any((u) => u.state == NoteUploadState.failed);
+  List<String> get ids => [for (final u in items) if (u.saved != null) u.saved!.id];
+
+  /// Lý do chưa gửi được, hoặc null khi mọi tệp đã lên.
+  String? get blocker => uploading
+      ? 'Đang tải tệp lên, vui lòng chờ xong rồi gửi.'
+      : hasFailed
+          ? 'Có tệp chưa tải lên được. Bấm "Thử lại" hoặc bỏ tệp đó.'
+          : null;
+
+  void add(List<PickedAttachment> files) {
+    for (final f in files.take(maxAttachmentFiles - items.length)) {
+      final u = NoteUpload(f);
+      items.add(u);
+      _run(u);
+    }
+    _notify();
+  }
+
+  void retry(NoteUpload u) {
+    if (u.state != NoteUploadState.failed || !items.contains(u)) return;
+    u.state = NoteUploadState.uploading;
+    _notify();
+    _run(u);
+  }
+
+  /// Tệp đã lên mà bị bỏ vẫn nằm trong thư mục của mình, chưa gắn vào đâu nên không ai khác đọc được.
+  void remove(NoteUpload u) {
+    items.remove(u);
+    _notify();
+  }
+
+  void clear() {
+    items.clear();
+    _notify();
+  }
+
+  Future<void> _run(NoteUpload u) async {
+    try {
+      final saved = await store.upload(u.file);
+      u
+        ..saved = saved
+        ..state = NoteUploadState.done;
+    } catch (_) {
+      u.state = NoteUploadState.failed;
+    }
+    _notify();
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
   @override
-  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        TextButton.icon(
-          key: const ValueKey('note-attach'),
-          style: TextButton.styleFrom(foregroundColor: T.green, padding: EdgeInsets.zero),
-          onPressed: enabled && files.length < maxAttachmentFiles
-              ? () async {
-                  final picked = await pickConsultationAttachments(context, already: files.length);
-                  if (picked.isNotEmpty) onChanged([...files, ...picked]);
-                }
-              : null,
-          icon: const PhosphorIcon(PhosphorIconsDuotone.paperclip, size: 18),
-          label: Text(
-            files.isEmpty
-                ? 'Đính kèm ảnh, video, tài liệu'
-                : 'Thêm tệp (${files.length}/$maxAttachmentFiles)',
-            style: serif(14, weight: FontWeight.w600, color: enabled ? T.green : T.n600),
-          ),
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
+
+/// Dưới ô ghi chú của S31/S55: nút đính kèm, từng tệp kèm trạng thái tải lên. [showBlocker]: người dùng
+/// vừa bấm gửi lúc chưa xong — hiện lý do tới khi hết lý do.
+class NoteAttachmentPicker extends StatelessWidget {
+  final NoteAttachmentUploads uploads;
+  final bool enabled;
+  final bool showBlocker;
+  const NoteAttachmentPicker({super.key, required this.uploads, this.enabled = true, this.showBlocker = false});
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: uploads,
+        builder: (context, _) {
+          final items = uploads.items;
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            TextButton.icon(
+              key: const ValueKey('note-attach'),
+              style: TextButton.styleFrom(foregroundColor: T.green, padding: EdgeInsets.zero),
+              onPressed: enabled && items.length < maxAttachmentFiles
+                  ? () async {
+                      final picked = await pickConsultationAttachments(context, already: items.length);
+                      if (picked.isNotEmpty) uploads.add(picked);
+                    }
+                  : null,
+              icon: const PhosphorIcon(PhosphorIconsDuotone.paperclip, size: 18),
+              label: Text(
+                items.isEmpty ? 'Đính kèm ảnh, video, tài liệu' : 'Thêm tệp (${items.length}/$maxAttachmentFiles)',
+                style: serif(14, weight: FontWeight.w600, color: enabled ? T.green : T.n600),
+              ),
+            ),
+            for (final u in items) _UploadRow(u, enabled: enabled, uploads: uploads),
+            if (showBlocker && uploads.blocker != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(uploads.blocker!, style: serif(13, color: T.red)),
+              ),
+          ]);
+        },
+      );
+}
+
+class _UploadRow extends StatelessWidget {
+  final NoteUpload u;
+  final bool enabled;
+  final NoteAttachmentUploads uploads;
+  const _UploadRow(this.u, {required this.enabled, required this.uploads});
+  @override
+  Widget build(BuildContext context) {
+    final failed = u.state == NoteUploadState.failed;
+    return Container(
+      key: ValueKey('note-upload-${uploads.items.indexOf(u)}'),
+      margin: const EdgeInsets.only(top: 6),
+      padding: const EdgeInsets.fromLTRB(10, 6, 2, 6),
+      decoration: BoxDecoration(
+        color: failed ? T.redTint : T.greenTint,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Row(children: [
+        PhosphorIcon(_icon(u.file.kind, u.file.mimeType), size: 18, color: failed ? T.red : T.green),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(u.file.name, overflow: TextOverflow.ellipsis, style: serif(13.5)),
+            Text(
+              switch (u.state) {
+                NoteUploadState.uploading => 'Đang tải lên… · ${formatBytes(u.file.sizeBytes)}',
+                NoteUploadState.done => 'Đã tải lên · ${formatBytes(u.file.sizeBytes)}',
+                NoteUploadState.failed => 'Chưa tải lên được',
+              },
+              style: serif(12, color: failed ? T.red : T.n700),
+            ),
+          ]),
         ),
-        AttachmentDraftStrip(
-          files: files,
-          onRemove: enabled ? (i) => onChanged([...files]..removeAt(i)) : null,
+        switch (u.state) {
+          NoteUploadState.uploading => const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 10),
+              child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: T.green)),
+            ),
+          NoteUploadState.done => const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 4),
+              child: PhosphorIcon(PhosphorIconsBold.check, size: 16, color: T.green),
+            ),
+          NoteUploadState.failed => TextButton(
+              onPressed: enabled ? () => uploads.retry(u) : null,
+              style: TextButton.styleFrom(foregroundColor: T.red),
+              child: const Text('Thử lại'),
+            ),
+        },
+        IconButton(
+          tooltip: 'Bỏ tệp',
+          visualDensity: VisualDensity.compact,
+          iconSize: 16,
+          onPressed: enabled ? () => uploads.remove(u) : null,
+          icon: const PhosphorIcon(PhosphorIconsBold.x),
         ),
-      ]);
+      ]),
+    );
+  }
 }
 
 /// Nút kẹp giấy mở [pickConsultationAttachments].

@@ -122,7 +122,10 @@ grant execute on function private.consultation_attachment_dto(public.consultatio
 
 -- ---- Ghi chú: gắn và đọc ------------------------------------------------------------------------
 -- App gọi ngay sau POST /api/v1/consultations/checkout, trước khi mở cổng. Gọi lại với cùng danh sách
--- là vô hại. Tối đa 5 tệp mỗi ghi chú.
+-- là vô hại. Tối đa 5 tệp mỗi ghi chú. Tệp tải lên ở S31/S55 từ trước khi checkout, nên rời màn thanh toán
+-- rồi bấm lại là một thanh toán mới với cùng tệp: tệp được chuyển từ thanh toán cũ của chính người đó khi
+-- thanh toán cũ chưa thành yêu cầu/lịch hẹn (PENDING/FAILED/CANCELLED, chưa có phiên). Thanh toán cũ còn
+-- PENDING mà trả muộn thì yêu cầu đó không có tệp — chấp nhận.
 create or replace function public.link_consultation_note_attachments(p_payment uuid, p_ids uuid[])
 returns integer
 language plpgsql
@@ -144,9 +147,13 @@ begin
   if v_pay.status <> 'PENDING' or v_pay.session_id is not null or v_pay.booking_id is not null then
     raise exception 'conflict: payment is no longer pending';
   end if;
-  select count(*) into v_ok from public.consultation_attachments
-   where id = any(v_ids) and owner_id = v_uid and message_id is null
-     and (payment_id is null or payment_id = p_payment);
+  select count(*) into v_ok from public.consultation_attachments a
+   where a.id = any(v_ids) and a.owner_id = v_uid and a.message_id is null
+     and (a.payment_id is null or a.payment_id = p_payment
+          or exists (select 1 from public.payments op
+                      where op.id = a.payment_id and op.patient_id = v_uid
+                        and op.session_id is null and op.booking_id is null
+                        and op.status in ('PENDING', 'FAILED', 'CANCELLED')));
   if v_ok <> cardinality(v_ids) then raise exception 'invalid: unknown or already used attachment'; end if;
   if (select count(*) from public.consultation_attachments
        where payment_id = p_payment and not (id = any(v_ids))) + cardinality(v_ids) > 5 then

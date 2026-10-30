@@ -80,7 +80,7 @@ class _S55State extends State<S55BookingForm>
       _sending = false;
       _topic.clear();
       _note.clear();
-      _files = const [];
+      _uploads.clear();
     });
     if (_target != null) _load();
   }
@@ -95,7 +95,9 @@ class _S55State extends State<S55BookingForm>
 
   BookingRepository get _repo => widget.repository ?? bookingRepository;
   final _topic = TextEditingController(), _note = TextEditingController();
-  List<PickedAttachment> _files = const [];
+  // DFOI-335: tệp tải lên ngay khi chọn; gửi chỉ khi mọi tệp đã lên.
+  final _uploads = NoteAttachmentUploads();
+  bool _showFileBlocker = false;
   BookingPharmacist? _target;
   BookingSlots? _slots;
   String? _day, _error;
@@ -123,6 +125,7 @@ class _S55State extends State<S55BookingForm>
     WidgetsBinding.instance.removeObserver(this);
     _topic.dispose();
     _note.dispose();
+    _uploads.dispose();
     super.dispose();
   }
 
@@ -200,8 +203,9 @@ class _S55State extends State<S55BookingForm>
     setState(() {
       _error = invalid;
       _failure = null;
+      _showFileBlocker = _uploads.blocker != null;
     });
-    if (invalid != null) return;
+    if (invalid != null || _showFileBlocker) return;
     final fee = _slots?.fee;
     if (fee == null) {
       setState(
@@ -220,7 +224,7 @@ class _S55State extends State<S55BookingForm>
             fee: fee,
             topic: topic,
             note: note.isEmpty ? null : note,
-            attachments: _files,
+            attachmentIds: _uploads.ids,
             startsAt: _slot!.startsAt, // nguyên văn chuỗi của /slots
             slotLabel: bookingTime(_slot!.start),
           ),
@@ -311,9 +315,9 @@ class _S55State extends State<S55BookingForm>
                 ),
                 const SizedBox(height: 6),
                 NoteAttachmentPicker(
-                  files: _files,
+                  uploads: _uploads,
                   enabled: !_sending,
-                  onChanged: (files) => setState(() => _files = files),
+                  showBlocker: _showFileBlocker,
                 ),
                 const SizedBox(height: 20),
                 if (_error != null) ...[

@@ -1,4 +1,5 @@
 // DFOI-335 · Tệp đính kèm của ghi chú và chat tư vấn.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_attachments.dart';
@@ -26,12 +27,14 @@ class FakeStore implements ConsultationAttachmentStore {
   final links = <(String, List<String>)>[];
   final failNames = <String>{};
   bool failLink = false;
+  Completer<void>? gate; // uploads wait here while set
   List<ConsultationAttachment> note = const [];
   var _n = 0;
 
   @override
   Future<ConsultationAttachment> upload(PickedAttachment file) async {
     uploads.add(file.name);
+    if (gate != null) await gate!.future;
     if (failNames.contains(file.name)) throw const ConsultationFailure(0, 4301);
     final id = '00000000-0000-4000-8000-00000000000${++_n}';
     return ConsultationAttachment(
@@ -233,8 +236,7 @@ void main() {
       }
     }
 
-    testWidgets('uploads before checkout and links the files to the payment before opening the gateway',
-        (tester) async {
+    testWidgets('links the already uploaded files to the payment before opening the gateway', (tester) async {
       final (a, calls) = api();
       final s = FakeStore();
       final opened = <Uri>[];
@@ -247,15 +249,15 @@ void main() {
               pharmacistName: 'DS Lan',
               fee: fee,
               topic: 'Liều',
-              attachments: const [_pdf, _jpg],
+              attachmentIds: const ['a1', 'a2'],
               openUrl: (u) async {
                 opened.add(u);
                 return true;
               }));
-      expect(s.uploads, ['xet-nghiem.pdf', 'don-thuoc.jpg']);
+      expect(s.uploads, isEmpty);
       expect(calls.first, '/api/v1/consultations/checkout');
       expect(s.links.single.$1, 'pay-1');
-      expect(s.links.single.$2.length, 2);
+      expect(s.links.single.$2, ['a1', 'a2']);
       expect(opened.single, Uri.parse('https://gw.test'));
     });
 
@@ -272,13 +274,65 @@ void main() {
               pharmacistName: 'DS Lan',
               fee: fee,
               topic: 'Liều',
-              attachments: const [_pdf],
+              attachmentIds: const ['a1'],
               openUrl: (u) async {
                 opened.add(u);
                 return true;
               }));
       expect(opened, isEmpty);
       expect(find.text('Chưa đính kèm được tệp vào yêu cầu. Vui lòng thử lại.'), findsOneWidget);
+    });
+  });
+
+  group('note uploads on the consultation screen', () {
+    test('upload starts on pick; only finished files count and failures block sending', () async {
+      final s = FakeStore()..failNames.add('don-thuoc.jpg');
+      final u = NoteAttachmentUploads(store: s);
+      u.add([_pdf, _jpg]);
+      expect(u.uploading, true);
+      expect(u.blocker, 'Đang tải tệp lên, vui lòng chờ xong rồi gửi.');
+      await flush();
+      expect(s.uploads, ['xet-nghiem.pdf', 'don-thuoc.jpg']);
+      expect(u.ids.length, 1);
+      expect(u.hasFailed, true);
+      expect(u.blocker, isNotNull);
+
+      u.retry(u.items.last);
+      expect(u.items.last.state, NoteUploadState.uploading);
+      await flush();
+      expect(u.items.last.state, NoteUploadState.failed);
+      s.failNames.clear();
+      u.retry(u.items.last);
+      await flush();
+      expect(u.blocker, isNull);
+      expect(u.ids.length, 2);
+
+      u.remove(u.items.first);
+      expect(u.ids.length, 1);
+    });
+
+    testWidgets('each file shows its upload state and failed ones offer a retry', (tester) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      final s = FakeStore()
+        ..failNames.add('don-thuoc.jpg')
+        ..gate = Completer<void>();
+      final u = NoteAttachmentUploads(store: s)..add([_pdf, _jpg]);
+      await tester.pumpWidget(
+          MaterialApp(home: Scaffold(body: NoteAttachmentPicker(uploads: u, showBlocker: true))));
+      expect(find.textContaining('Đang tải lên…'), findsNWidgets(2));
+      expect(find.text('Đang tải tệp lên, vui lòng chờ xong rồi gửi.'), findsOneWidget);
+      s.gate!.complete();
+      s.gate = null;
+      await tester.pump();
+      expect(find.text('Đã tải lên · 2 KB'), findsOneWidget);
+      expect(find.text('Chưa tải lên được'), findsOneWidget);
+      expect(find.text('Có tệp chưa tải lên được. Bấm "Thử lại" hoặc bỏ tệp đó.'), findsOneWidget);
+      s.failNames.clear();
+      await tester.tap(find.text('Thử lại'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Chưa tải lên được'), findsNothing);
+      expect(find.textContaining('vui lòng chờ'), findsNothing);
     });
   });
 }

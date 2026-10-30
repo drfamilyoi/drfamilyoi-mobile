@@ -1574,7 +1574,7 @@ class _RequestSheetState extends State<_RequestSheet>
   void accountChanged() {
     _topic.clear();
     _note.clear();
-    _files = const [];
+    _uploads.clear();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) Navigator.of(context).pop();
     });
@@ -1583,7 +1583,9 @@ class _RequestSheetState extends State<_RequestSheet>
   late final _topic = TextEditingController(text: widget.draft.topic);
   late final _note = TextEditingController(text: widget.draft.note);
   String? _topicError, _noteError;
-  List<PickedAttachment> _files = const [];
+  // DFOI-335: tệp tải lên ngay khi chọn; gửi chỉ khi mọi tệp đã lên.
+  final _uploads = NoteAttachmentUploads();
+  bool _showFileBlocker = false;
   bool _preparing = true;
   String? _prepareError;
   @override
@@ -1655,6 +1657,7 @@ class _RequestSheetState extends State<_RequestSheet>
   void dispose() {
     _topic.dispose();
     _note.dispose();
+    _uploads.dispose();
     super.dispose();
   }
 
@@ -1676,8 +1679,9 @@ class _RequestSheetState extends State<_RequestSheet>
       _noteError = _note.text.trim().runes.length > 2000
           ? 'Ghi chú tối đa 2000 ký tự.'
           : null;
+      _showFileBlocker = _uploads.blocker != null;
     });
-    if (_topicError != null || _noteError != null) return;
+    if (_topicError != null || _noteError != null || _showFileBlocker) return;
     // DFOI-308: trả trước; confirm_payment tạo yêu cầu. Bản nháp chỉ bị xoá khi đã trả xong (S31 làm việc đó).
     final fee = widget.pharmacist.fee;
     if (fee == null) return;
@@ -1690,7 +1694,7 @@ class _RequestSheetState extends State<_RequestSheet>
           fee: fee,
           topic: _topic.text.trim(),
           note: _note.text.trim().isEmpty ? null : _note.text.trim(),
-          attachments: _files,
+          attachmentIds: _uploads.ids,
         ),
       ),
     );
@@ -1817,10 +1821,9 @@ class _RequestSheetState extends State<_RequestSheet>
                               ),
                               const SizedBox(height: 6),
                               NoteAttachmentPicker(
-                                files: _files,
+                                uploads: _uploads,
                                 enabled: !c.submitting,
-                                onChanged: (files) =>
-                                    setState(() => _files = files),
+                                showBlocker: _showFileBlocker,
                               ),
                               const SizedBox(height: 16),
                               Row(
