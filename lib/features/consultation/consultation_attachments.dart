@@ -9,6 +9,7 @@ import 'dart:math';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -16,6 +17,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../pharmacist/data/backend.dart';
 import '../../prototype/design.dart';
+import 'attachment_downloads.dart';
 import 'attachment_viewers.dart';
 import 'consultation_models.dart';
 
@@ -682,22 +684,151 @@ Widget _videoSquare({String? label}) => Container(
       ]),
     );
 
-Widget _square(double size, Widget child, {Key? key, VoidCallback? onTap, String? label}) => Semantics(
-      label: label,
-      button: onTap != null,
-      child: GestureDetector(
-        key: key,
-        onTap: onTap,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(6),
-          child: SizedBox(width: size, height: size, child: ColoredBox(color: T.n200, child: child)),
+/// [saving]: tệp đã lưu trên máy chủ — nhấn giữ để lưu về máy, ô vẽ tiến trình lưu.
+Widget _square(double size, Widget child,
+        {Key? key, VoidCallback? onTap, String? label, ConsultationAttachment? saving}) =>
+    Builder(
+      builder: (context) => Semantics(
+        label: label,
+        button: onTap != null,
+        child: GestureDetector(
+          key: key,
+          onTap: onTap,
+          onLongPress: saving == null ? null : () => showAttachmentActions(context, saving),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: SizedBox(
+              width: size,
+              height: size,
+              child: ColoredBox(
+                color: T.n200,
+                child: saving == null ? child : _SaveOverlay(saving, compact: size < 120, child: child),
+              ),
+            ),
+          ),
         ),
       ),
     );
 
+/// Nhấn giữ một tệp đã gửi: lưu về máy, hoặc huỷ khi đang lưu.
+Future<void> showAttachmentActions(BuildContext context, ConsultationAttachment a) {
+  HapticFeedback.mediumImpact();
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheet) => SafeArea(
+      child: ListenableBuilder(
+        listenable: attachmentDownloads,
+        builder: (_, _) {
+          final p = attachmentDownloads.of(a.id);
+          return Column(mainAxisSize: MainAxisSize.min, children: [
+            ListTile(
+              leading: PhosphorIcon(_icon(a.kind, a.mimeType), color: T.n600),
+              title: Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+              subtitle: Text(formatBytes(a.sizeBytes)),
+            ),
+            const Divider(height: 1),
+            if (p?.active ?? false)
+              ListTile(
+                key: const ValueKey('attachment-save-cancel'),
+                leading: const PhosphorIcon(PhosphorIconsBold.x),
+                title: const Text('Huỷ lưu'),
+                onTap: () {
+                  Navigator.of(sheet).pop();
+                  attachmentDownloads.cancel(a);
+                },
+              )
+            else
+              ListTile(
+                key: const ValueKey('attachment-save'),
+                leading: const PhosphorIcon(PhosphorIconsDuotone.downloadSimple),
+                title: Text(p?.state == SaveState.saved ? 'Lưu thêm một bản về máy' : 'Lưu về máy'),
+                subtitle: Text('Vào ${savedFolder(a.kind)}'),
+                onTap: () {
+                  Navigator.of(sheet).pop();
+                  attachmentDownloads.save(a);
+                },
+              ),
+          ]);
+        },
+      ),
+    ),
+  );
+}
+
+String _savingLabel(SaveProgress p) {
+  if (p.state == SaveState.waitingForNetwork) return 'Chờ mạng';
+  final f = p.fraction;
+  return f == null ? 'Đang lưu' : '${(f * 100).round()}%';
+}
+
+/// Tiến trình lưu trên ô vuông: thanh ở đáy khi đang lưu, dấu ✓ hoặc ! ở góc khi xong.
+class _SaveOverlay extends StatelessWidget {
+  final ConsultationAttachment a;
+  final bool compact;
+  final Widget child;
+  const _SaveOverlay(this.a, {required this.compact, required this.child});
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: attachmentDownloads,
+        child: child,
+        builder: (context, child) {
+          final p = attachmentDownloads.of(a.id);
+          return Stack(fit: StackFit.expand, children: [
+            child!,
+            if (p != null && p.active)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: Container(
+                  key: ValueKey('save-progress-${a.id}'),
+                  color: Colors.black54,
+                  padding: EdgeInsets.fromLTRB(6, compact ? 3 : 5, 6, 6),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                    Text(_savingLabel(p), style: serif(compact ? 10.5 : 12, color: Colors.white)),
+                    const SizedBox(height: 3),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(2),
+                      child: LinearProgressIndicator(
+                        value: p.fraction,
+                        minHeight: 3,
+                        color: Colors.white,
+                        backgroundColor: Colors.white24,
+                      ),
+                    ),
+                  ]),
+                ),
+              )
+            else if (p != null)
+              Positioned(top: 5, right: 5, child: _SavedBadge(a.id, p.state == SaveState.saved)),
+          ]);
+        },
+      );
+}
+
+class _SavedBadge extends StatelessWidget {
+  final String id;
+  final bool saved;
+  const _SavedBadge(this.id, this.saved);
+  @override
+  Widget build(BuildContext context) => Container(
+        key: ValueKey(saved ? 'save-done-$id' : 'save-failed-$id'),
+        width: 22,
+        height: 22,
+        decoration: BoxDecoration(
+          color: saved ? T.green : T.red,
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white, width: 1.5),
+        ),
+        child: PhosphorIcon(saved ? PhosphorIconsBold.check : PhosphorIconsBold.exclamationMark,
+            size: 12, color: Colors.white),
+      );
+}
+
 /// Tệp đã lưu: ảnh và video là ô vuông (ảnh có thumbnail, video có nút play), tài liệu là một dòng.
 /// Chạm ảnh mở màn xem ảnh của app (vuốt qua các ảnh cùng tin), chạm video mở trình phát của app;
-/// tài liệu mở bằng ứng dụng khác.
+/// tài liệu mở bằng ứng dụng khác. Nhấn giữ tệp nào để lưu tệp đó về máy ([showAttachmentActions]).
 class AttachmentGallery extends StatelessWidget {
   final List<ConsultationAttachment> attachments;
   final Color foreground;
@@ -717,6 +848,7 @@ class AttachmentGallery extends StatelessWidget {
                 : _square(size, _videoSquare(label: size > 100 ? formatBytes(a.sizeBytes) : null),
                     key: ValueKey('attachment-${a.id}'),
                     label: 'Video ${a.name}',
+                    saving: a,
                     onTap: () => openVideoPlayer(context, a)),
         ]),
       if (media.isNotEmpty && docs.isNotEmpty) const SizedBox(height: 6),
@@ -787,6 +919,7 @@ class _Thumb extends StatelessWidget {
                       const Center(child: PhosphorIcon(PhosphorIconsDuotone.image, color: T.n600))),
           key: ValueKey('attachment-${a.id}'),
           label: 'Ảnh ${a.name}',
+          saving: a,
           onTap: snap.data == null ? null : onTap,
         ),
       );
@@ -800,20 +933,49 @@ class _FileRow extends StatelessWidget {
   Widget build(BuildContext context) => InkWell(
         key: ValueKey('attachment-${a.id}'),
         onTap: () => _openExternal(context, a),
+        onLongPress: () => showAttachmentActions(context, a),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             PhosphorIcon(_icon(a.kind, a.mimeType), size: 26, color: foreground),
             const SizedBox(width: 8),
             Flexible(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Text(a.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: serif(14, weight: FontWeight.w600, color: foreground)),
-                Text('Tài liệu · ${formatBytes(a.sizeBytes)}',
-                    style: serif(12, color: foreground)),
-              ]),
+              child: ListenableBuilder(
+                listenable: attachmentDownloads,
+                builder: (context, _) {
+                  final p = attachmentDownloads.of(a.id);
+                  final status = switch (p?.state) {
+                    null => 'Tài liệu · ${formatBytes(a.sizeBytes)}',
+                    SaveState.saved => 'Đã lưu về máy · ${formatBytes(a.sizeBytes)}',
+                    SaveState.failed => 'Chưa lưu được · nhấn giữ để thử lại',
+                    _ => 'Đang lưu · ${_savingLabel(p!)}',
+                  };
+                  return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                    Text(a.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: serif(14, weight: FontWeight.w600, color: foreground)),
+                    Text(status, style: serif(12, color: foreground)),
+                    if (p != null && p.active)
+                      Padding(
+                        key: ValueKey('save-progress-${a.id}'),
+                        padding: const EdgeInsets.only(top: 4),
+                        child: SizedBox(
+                          width: 160,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(2),
+                            child: LinearProgressIndicator(
+                              value: p.fraction,
+                              minHeight: 3,
+                              color: foreground,
+                              backgroundColor: foreground.withValues(alpha: .2),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ]);
+                },
+              ),
             ),
           ]),
         ),
