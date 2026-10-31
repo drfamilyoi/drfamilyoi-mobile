@@ -307,13 +307,26 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
         itemCount: items.length + 1,
         itemBuilder: (context, index) {
           if (index == items.length) return _request(loaded);
-          final item = items[items.length - 1 - index];
-          return ConsultationMessageBubble(
-            item: item,
-            own: item.senderId == chat.repository.accountId,
-            canRetry: chat.canCompose,
-            onRetry: () => chat.retry(item.id),
-          );
+          final chronological = items.length - 1 - index;
+          final item = items[chronological];
+          // Nhãn ngày giữa các tin như chat của bệnh nhân: hai phía thấy cùng một mạch.
+          final date = item.message?.createdAt;
+          final previous = chronological == 0 ? null : items[chronological - 1].message?.createdAt;
+          final dateStart =
+              date != null && (previous == null || consultationDay(date) != consultationDay(previous));
+          return Column(children: [
+            if (dateStart)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: microLabel(consultationDateLabel(date, DateTime.now())),
+              ),
+            ConsultationMessageBubble(
+              item: item,
+              own: item.senderId == chat.repository.accountId,
+              canRetry: chat.canCompose,
+              onRetry: () => chat.retry(item.id),
+            ),
+          ]);
         },
       );
     }

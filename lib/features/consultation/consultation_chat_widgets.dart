@@ -61,28 +61,35 @@ class ConsultationMessageBubble extends StatelessWidget {
           maxWidth: MediaQuery.sizeOf(context).width * .82,
         ),
         margin: const EdgeInsets.symmetric(vertical: 5),
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+        // Đuôi bong bóng (góc nhỏ) quay về phía người gửi — giống nhau ở cả hai app.
         decoration: BoxDecoration(
           color: failed
               ? Colors.white
               : own
               ? T.green
-              : T.surface,
+              : T.shell,
           border: failed ? Border.all(color: T.red) : null,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.only(
+            topLeft: const Radius.circular(20),
+            topRight: const Radius.circular(20),
+            bottomLeft: Radius.circular(own ? 20 : 6),
+            bottomRight: Radius.circular(own ? 6 : 20),
+          ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            SelectableText(item.content, style: serif(16, color: foreground)),
+            SelectableText(item.content, style: serif(15, color: foreground, height: 1.45)),
+            const SizedBox(height: 4),
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (item.message != null)
                   Text(
                     consultationTime(item.message!.createdAt),
-                    style: serif(11, color: foreground),
+                    style: serif(12, color: foreground.withValues(alpha: .75)),
                   ),
                 if (own && !failed) ...[
                   const SizedBox(width: 6),
