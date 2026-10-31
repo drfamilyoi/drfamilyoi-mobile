@@ -260,7 +260,12 @@ void main() {
     'earnings stay visible through slow or failed refresh, then update',
     (tester) async {
       final month = DateTime(2026, 10);
-      EarningsSnapshot data = (MonthEarnings.sample(month), [], {month: 2});
+      EarningsSnapshot data = (
+        earnings: [Earning(id: 's1', kind: 'CONSULTATION', amountVnd: 60000, earnedMonth: month, createdAt: month)],
+        payouts: <Payout>[],
+        rate: 0.3,
+        bankLast4: '6789'
+      );
       Completer<EarningsSnapshot>? held;
       final observer = RouteObserver<ModalRoute<dynamic>>();
       await tester.pumpWidget(
@@ -279,23 +284,28 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('60.000 đ'), findsWidgets);
+      expect(find.textContaining('60.000', findRichText: true), findsWidgets);
       await tester.tap(find.bySemanticsLabel('Ca trực'));
       await tester.pumpAndSettle();
       held = Completer<EarningsSnapshot>();
       await tester.tap(find.text('tab-p29'));
       await tester.pumpAndSettle();
-      expect(find.text('60.000 đ'), findsWidgets);
+      expect(find.textContaining('60.000', findRichText: true), findsWidgets);
       expect(find.byType(CircularProgressIndicator), findsNothing);
       held.completeError(StateError('network offline'));
       await tester.pumpAndSettle();
-      expect(find.text('60.000 đ'), findsWidgets);
+      expect(find.textContaining('60.000', findRichText: true), findsWidgets);
       held = null;
-      data = (MonthEarnings(month, 30000, []), [], {month: 0});
+      data = (
+        earnings: <Earning>[],
+        payouts: <Payout>[],
+        rate: 0.3,
+        bankLast4: '6789'
+      );
       await tester.pump(const Duration(seconds: 30));
       await tester.pumpAndSettle();
-      expect(find.text('60.000 đ'), findsNothing);
-      expect(find.text('0 đ'), findsWidgets);
+      expect(find.textContaining('60.000', findRichText: true), findsNothing);
+      expect(find.textContaining('0 đ', findRichText: true), findsWidgets);
       await tester.pumpWidget(const SizedBox());
     },
   );

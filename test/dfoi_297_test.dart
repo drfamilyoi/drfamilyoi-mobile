@@ -1,3 +1,4 @@
+import 'support/render_fonts.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_runtime.dart';
 import 'dart:async';
@@ -6,6 +7,8 @@ import 'dart:ui' as ui;
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/booking_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_controller.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_eligibility.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_checkout_api.dart';
+import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_payment_view.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_models.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_routing.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_views.dart';
@@ -62,6 +65,7 @@ class HubRepository extends f.FakeConsultations {
               rating: p.rating,
               ratingCount: p.ratingCount,
               onDuty: p.onDuty,
+              fee: p.fee,
             ),
           )
           .toList(),
@@ -130,6 +134,7 @@ Future<void> start(
   bool visible = true,
   Duration Function()? elapsed,
   Future<bool> Function(ConsultationDestination)? chat,
+  ConsultationCheckoutApi? checkout,
 }) async {
   await tester.pumpWidget(
     hubApp(
@@ -140,6 +145,7 @@ Future<void> start(
         visible: visible,
         elapsedNow: elapsed,
         onChat: chat,
+        checkout: checkout,
       ),
     ),
   );
@@ -151,6 +157,7 @@ Future<void> openSheet(WidgetTester tester) =>
 Future<void> stop(WidgetTester tester) => tester.pumpWidget(const SizedBox());
 
 void main() {
+  setUpAll(loadRenderFonts);
   test(
     'slow directory does not delay starting pending and active reads',
     () async {
@@ -167,7 +174,9 @@ void main() {
       controller.dispose();
     },
   );
+  final oldFetching = GoogleFonts.config.allowRuntimeFetching;
   GoogleFonts.config.allowRuntimeFetching = false;
+  tearDownAll(() => GoogleFonts.config.allowRuntimeFetching = oldFetching);
   testWidgets(
     'request sheet opens with skeleton before eligibility completes',
     (tester) async {
@@ -182,7 +191,7 @@ void main() {
         find.byKey(const ValueKey('request-sheet-loading')),
         findsOneWidget,
       );
-      expect(find.text('Đóng'), findsOneWidget);
+      expect(find.byKey(const ValueKey('request-sheet-drag-handle')), findsOneWidget);
       expect(find.byKey(const ValueKey('consultation-topic')), findsNothing);
       expect(repo.creates, 0);
       held.complete(coverage.value);
@@ -203,7 +212,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('message-${f.pharmacist}')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
-    await tester.tap(find.text('Đóng'));
+    // Sheet không có nút Đóng: vuốt thanh kéo xuống.
+    await tester.ensureVisible(find.byKey(const ValueKey('request-sheet-drag-handle')));
+    await tester.drag(find.byKey(const ValueKey('request-sheet-drag-handle')), const Offset(0, 180));
     await tester.pumpAndSettle();
     held.complete(const ConsultationCoverage.uncovered());
     await tester.pumpAndSettle();
@@ -539,8 +550,14 @@ void main() {
       final repo = HubRepository();
       await start(tester, repo);
       await openSheet(tester);
-      await tap(tester, find.text('Gửi yêu cầu'));
-      expect(find.text('Nhập chủ đề từ 1–200 ký tự.'), findsOneWidget);
+      // Chưa có chủ đề: nút mờ, bấm không có gì xảy ra.
+      expect(tester
+            .widget<PrimaryButton>(
+              find.ancestor(of: find.text('Tiếp tục thanh toán · 45.000₫'), matching: find.byType(PrimaryButton)),
+            )
+            .onTap, isNull);
+      await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+      expect(find.text('Nhập chủ đề từ 1–200 ký tự.'), findsNothing);
       expect(repo.creates, 0);
       await tester.enterText(
         find.byKey(const ValueKey('consultation-topic')),
@@ -550,10 +567,13 @@ void main() {
         find.byKey(const ValueKey('consultation-note')),
         'x' * 2001,
       );
-      await tap(tester, find.text('Gửi yêu cầu'));
+      await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
       expect(find.text('Ghi chú tối đa 2000 ký tự.'), findsOneWidget);
       expect(find.text('2/200'), findsOneWidget);
-      await tap(tester, find.text('Đóng'));
+      // Sheet không có nút Đóng: vuốt thanh kéo xuống.
+      await tester.ensureVisible(find.byKey(const ValueKey('request-sheet-drag-handle')));
+      await tester.drag(find.byKey(const ValueKey('request-sheet-drag-handle')), const Offset(0, 180));
+      await tester.pumpAndSettle();
       await openSheet(tester);
       expect(
         tester
@@ -611,107 +631,80 @@ void main() {
     );
     await stop(tester);
   });
-  testWidgets(
-    'single-flight POST routes to waiting and clears the submitted draft',
-    (tester) async {
-      final repo = HubRepository()
-        ..holdCreate = Completer<ConsultationDetail>();
-      await start(tester, repo);
-      await openSheet(tester);
-      await tester.enterText(
-        find.byKey(const ValueKey('consultation-topic')),
-        '  Liều dùng 😀  ',
-      );
-      await tester.enterText(
-        find.byKey(const ValueKey('consultation-note')),
-        '  Ghi chú  ',
-      );
-      await tap(tester, find.text('Gửi yêu cầu'));
-      expect(repo.creates, 1);
-      expect(repo.payloads.single, (
-        f.pharmacist,
-        '  Liều dùng 😀  ',
-        '  Ghi chú  ',
-      ));
-      expect(
-        tester
-            .widget<TextField>(find.byKey(const ValueKey('consultation-topic')))
-            .enabled,
-        isFalse,
-      );
-      final handle = find.byKey(const ValueKey('request-sheet-drag-handle'));
-      await tester.ensureVisible(handle);
-      await tester.drag(handle, const Offset(0, 180));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('request-sheet-form')), findsOneWidget);
-      await tap(tester, find.text('Đang gửi…'));
-      expect(repo.creates, 1);
-      repo.holdCreate!.complete(f.detail(ConsultationStatus.pending));
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<ConsultationRequestView>(
-              find.byType(ConsultationRequestView),
-            )
-            .sessionId,
-        f.session,
-      );
-      Navigator.of(tester.element(find.byType(ConsultationRequestView))).pop();
-      await tester.pumpAndSettle();
-      await openSheet(tester);
-      for (final key in ['consultation-topic', 'consultation-note']) {
-        expect(
-          tester.widget<TextField>(find.byKey(ValueKey(key))).controller!.text,
-          isEmpty,
-        );
-      }
-      await stop(tester);
-    },
-  );
-  for (final code in [4004, 4002]) {
-    testWidgets('server $code refusal preserves draft without fake success', (
-      tester,
-    ) async {
-      final repo = HubRepository()
-        ..createFailure = ConsultationFailure(403, code);
-      await start(tester, repo);
-      await openSheet(tester);
-      await tester.enterText(
-        find.byKey(const ValueKey('consultation-topic')),
-        'Tác dụng phụ',
-      );
-      await tap(tester, find.text('Gửi yêu cầu'));
-      expect(repo.creates, 1);
-      expect(find.byType(ConsultationRequestView), findsNothing);
-      expect(find.byKey(const ValueKey('consultation-topic')), findsOneWidget);
-      expect(
-        find.textContaining(
-          code == 4004 ? 'vừa ngừng trực' : 'chưa có quyền tư vấn',
-        ),
-        findsWidgets,
-      );
-      await stop(tester);
-    });
-  }
-  testWidgets('uncertain create never automatically resends or clears guard', (
+  testWidgets('after payment the submitted draft is dropped; backing out of the pay screen keeps it', (
     tester,
   ) async {
-    final repo = HubRepository()
-      ..createFailure = const ConsultationFailure(0, 0, uncertain: true);
-    await start(tester, repo);
+    final repo = HubRepository();
+    await start(tester, repo, checkout: paidCheckout(f.session));
+    String text(String key) =>
+        tester.widget<TextField>(find.byKey(ValueKey(key))).controller!.text;
+    // Rời màn thanh toán: bản nháp còn nguyên.
     await openSheet(tester);
     await tester.enterText(
       find.byKey(const ValueKey('consultation-topic')),
-      'Tương tác thuốc',
+      'Liều dùng',
     );
-    await tap(tester, find.text('Gửi yêu cầu'));
-    await tap(tester, find.text('Gửi yêu cầu'));
-    expect(repo.creates, 1);
-    await tap(tester, find.text('Đóng'));
-    await tap(tester, find.text('Tùy chọn gửi yêu cầu khác'));
-    expect(find.text('Gửi yêu cầu mới?'), findsOneWidget);
-    await tap(tester, find.text('Quay lại'));
-    expect(repo.creates, 1);
+    await tester.enterText(
+      find.byKey(const ValueKey('consultation-note')),
+      'Ghi chú',
+    );
+    await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+    expect(find.byType(ConsultationPaymentView), findsOneWidget);
+    Navigator.of(tester.element(find.byType(ConsultationPaymentView))).pop();
+    await tester.pumpAndSettle();
+    expect(text('consultation-topic'), 'Liều dùng');
+    // Sheet không có nút Đóng: vuốt thanh kéo xuống.
+    await tester.ensureVisible(find.byKey(const ValueKey('request-sheet-drag-handle')));
+    await tester.drag(find.byKey(const ValueKey('request-sheet-drag-handle')), const Offset(0, 180));
+    await tester.pumpAndSettle();
+    await openSheet(tester);
+    expect(text('consultation-topic'), 'Liều dùng');
+    expect(text('consultation-note'), 'Ghi chú');
+    // Trả xong: vào màn chờ, bản nháp bị xoá.
+    await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+    await payThrough(tester);
+    expect(
+      tester
+          .widget<ConsultationRequestView>(find.byType(ConsultationRequestView))
+          .sessionId,
+      f.session,
+    );
+    expect(repo.creates, 0);
+    Navigator.of(tester.element(find.byType(ConsultationRequestView))).pop();
+    await tester.pumpAndSettle();
+    await openSheet(tester);
+    expect(text('consultation-topic'), isEmpty);
+    expect(text('consultation-note'), isEmpty);
+    await stop(tester);
+  });
+  testWidgets('PAID then detail() throws: the request view still opens and the draft is gone', (
+    tester,
+  ) async {
+    final repo = _DetailFails();
+    await start(tester, repo, checkout: paidCheckout(f.session));
+    await openSheet(tester);
+    await tester.enterText(
+      find.byKey(const ValueKey('consultation-topic')),
+      'Liều dùng',
+    );
+    await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+    await payThrough(tester);
+    expect(
+      tester
+          .widget<ConsultationRequestView>(find.byType(ConsultationRequestView))
+          .sessionId,
+      f.session,
+    );
+    Navigator.of(tester.element(find.byType(ConsultationRequestView))).pop();
+    await tester.pumpAndSettle();
+    await openSheet(tester);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('consultation-topic')))
+          .controller!
+          .text,
+      isEmpty,
+    );
     await stop(tester);
   });
   testWidgets('account switch discards old coverage/bookings and sheet data', (
@@ -809,7 +802,6 @@ void main() {
         ], f.now),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('Gold Health gia đình'), findsOneWidget);
       expect(find.text('Xem các gói'), findsNothing);
       expect(find.textContaining('12/10 · 08:00'), findsNothing);
       await stop(tester);
@@ -881,16 +873,8 @@ void main() {
   testWidgets(
     'render hub sheet empty partial loading keyboard at 360x640 and 1.3x',
     (tester) async {
+
       await tester.runAsync(() async {
-        for (final variant in ['regular', '500', '600', '700']) {
-          final loader = FontLoader('SourceSerif4_$variant')
-            ..addFont(
-              File(
-                'build/SourceSerif4-$variant.ttf',
-              ).readAsBytes().then(ByteData.sublistView),
-            );
-          await loader.load();
-        }
         final loader =
             FontLoader(
               'packages/phosphoricons_flutter/PhosphorDuotone',
@@ -914,9 +898,9 @@ void main() {
         await tester.runAsync(() async {
           final img = await boundary.toImage(pixelRatio: 2);
           final data = await img.toByteData(format: ui.ImageByteFormat.png);
-          await Directory('docs/dfoi-297-render').create(recursive: true);
+          await Directory('build/dfoi-297-render').create(recursive: true);
           await File(
-            'docs/dfoi-297-render/$name.png',
+            'build/dfoi-297-render/$name.png',
           ).writeAsBytes(data!.buffer.asUint8List());
           img.dispose();
         });
@@ -974,15 +958,13 @@ void main() {
             'Tôi muốn hỏi về cách dùng thuốc cùng bữa ăn',
           );
           await tester.pumpAndSettle();
-          await tester.ensureVisible(find.text('Gửi yêu cầu'));
+          await tester.ensureVisible(find.text('Tiếp tục thanh toán · 45.000₫'));
           await tester.pumpAndSettle();
           await shot('sheet-keyboard-360x640-1.3');
           tester.view.resetViewInsets();
-          repo.createFailure = const ConsultationFailure(409, 4004);
           await tester.pumpAndSettle();
-          await tap(tester, find.text('Gửi yêu cầu'));
-          await shot('sheet-error-360x640-1.3');
-          repo.createFailure = null;
+          await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+          await shot('pay-360x640-1.3');
         }
         await stop(tester);
       }
@@ -1064,4 +1046,9 @@ void main() {
       await tester.pump();
     },
   );
+}
+
+class _DetailFails extends HubRepository {
+  @override
+  Future<ConsultationDetail> detail(String id) async => throw StateError('detail down');
 }

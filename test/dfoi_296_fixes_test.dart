@@ -42,6 +42,7 @@ void main() {
               repository: repo,
               eligibility: HubEligibility(),
               bookings: HubBookings(),
+              checkout: paidCheckout(f.session),
             ),
             onGenerateRoute: (settings) => MaterialPageRoute<void>(
               settings: settings,
@@ -55,7 +56,8 @@ void main() {
           find.byKey(const ValueKey('consultation-topic')),
           'Topic',
         );
-        await hub.tap(tester, find.text('Gửi yêu cầu'));
+        await hub.tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+        await payThrough(tester);
         expect(find.byType(ConsultationRequestView), findsOneWidget);
         repo.value = f.detail(ConsultationStatus.active);
         await tester.pump(const Duration(seconds: 5));
@@ -81,10 +83,20 @@ void main() {
     final repo = hub.HubRepository();
     await hub.start(tester, repo);
     await hub.openSheet(tester);
-    await hub.tap(tester, find.text('Gửi yêu cầu'));
-    expect(find.text('Nhập chủ đề từ 1–200 ký tự.'), findsOneWidget);
-    await hub.tap(tester, find.text('Tương tác thuốc'));
+    // Chưa có chủ đề: nút mờ, không có lỗi nào.
+    expect(tester
+            .widget<PrimaryButton>(
+              find.ancestor(of: find.text('Tiếp tục thanh toán · 45.000₫'), matching: find.byType(PrimaryButton)),
+            )
+            .onTap, isNull);
+    await hub.tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
     expect(find.text('Nhập chủ đề từ 1–200 ký tự.'), findsNothing);
+    await hub.tap(tester, find.text('Tương tác thuốc'));
+    expect(tester
+            .widget<PrimaryButton>(
+              find.ancestor(of: find.text('Tiếp tục thanh toán · 45.000₫'), matching: find.byType(PrimaryButton)),
+            )
+            .onTap, isNotNull);
     await tester.enterText(
       find.byKey(const ValueKey('consultation-topic')),
       'x' * 201,
@@ -93,7 +105,7 @@ void main() {
       find.byKey(const ValueKey('consultation-note')),
       'x' * 2001,
     );
-    await hub.tap(tester, find.text('Gửi yêu cầu'));
+    await hub.tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
     expect(repo.creates, 0);
     expect(find.text('Nhập chủ đề từ 1–200 ký tự.'), findsOneWidget);
     expect(find.text('Ghi chú tối đa 2000 ký tự.'), findsOneWidget);

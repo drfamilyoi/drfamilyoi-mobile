@@ -3,6 +3,7 @@
 // (BR-60…62), scheduled bookings (UC 58 · 59 · 60 · 63) and suspension (BR-12).
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../features/consultation/consultation_attachments.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
@@ -672,6 +673,8 @@ class _P47BookingRequestState extends State<P47BookingRequest>
                     body(b.requestNote!),
                   ],
                 ),
+              // Có thể có tệp mà không có chữ.
+              NoteAttachments(bookingId: b.id),
               if ((b.status == BookingStatus.rejected || b.status == BookingStatus.cancelled) &&
                   (b.rejectReason ?? '').isNotEmpty)
                 Panel.alert('${b.status == BookingStatus.cancelled ? 'Lý do huỷ' : 'Lý do từ chối'}: ${b.rejectReason}'),
@@ -744,7 +747,7 @@ class _RejectDialogState extends State<_RejectDialog> {
 }
 
 /// 48 · Lịch hẹn đã xác nhận — the confirmed appointment, cancellable
-/// before it starts (UC 63, BR-85 for the Gold-expiry auto-cancel).
+/// before it starts (UC 63).
 class P48ConfirmedAppointment extends StatelessWidget {
   const P48ConfirmedAppointment({super.key});
   @override
@@ -808,8 +811,6 @@ class P48ConfirmedAppointment extends StatelessWidget {
                   ],
                 ),
               )),
-          Panel.alert(
-              'Nếu gói Gold của bệnh nhân hết hạn trước giờ hẹn, hệ thống tự huỷ lịch này, báo cho cả hai bên và trả lại khung giờ cho bạn.'),
           Column(
             children: [
               const SectionHead('Trước phiên'),

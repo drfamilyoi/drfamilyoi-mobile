@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
+import 'consultation_attachments.dart';
 import 'consultation_models.dart';
 import 'consultation_repository.dart';
 import 'consultation_routing.dart';
@@ -13,6 +14,11 @@ class ConsultationChatItem {
   ConsultationDelivery delivery;
   ConsultationMessage? message;
   ConsultationFailure? failure;
+
+  /// Tệp chọn từ máy (DFOI-335). [uploadedIds] lớn dần khi tải lên xong từng tệp, nên thử lại chỉ tải
+  /// phần còn thiếu và POST lại đúng bộ id cũ.
+  final List<PickedAttachment> files;
+  final List<String> uploadedIds = [];
   ConsultationChatItem(
     this.id,
     this.sessionId,
@@ -20,10 +26,14 @@ class ConsultationChatItem {
     this.content, {
     this.delivery = ConsultationDelivery.sending,
     this.message,
+    this.files = const [],
   });
+  List<ConsultationAttachment> get attachments =>
+      message?.attachments ?? const [];
+  bool get uploaded => uploadedIds.length >= files.length;
 }
 
-/// Shared TEXT store: account/session scoped; no patient UI or duty assumptions.
+/// Shared TEXT/ATTACHMENT store: account/session scoped; no patient UI or duty assumptions.
 class ConsultationChatController extends ChangeNotifier {
   /// Phiên chat đang hiện trên màn hình (`sessionId|role`): push tin nhắn của đúng phiên đó
   /// không bật thông báo, màn tự tải lại.
@@ -39,6 +49,12 @@ class ConsultationChatController extends ChangeNotifier {
   final Stream<void>? reconnections;
   final String Function() newId;
   final TypingLink? typing;
+  final ConsultationAttachmentStore? _store;
+  ConsultationAttachmentStore get attachmentStore =>
+      _store ?? consultationAttachments;
+
+  /// Tệp đã chọn cho tin sắp gửi.
+  final draftFiles = <PickedAttachment>[];
   StreamSubscription<void>? _peerTyping;
   Timer? _peerTypingOff;
   Timer? _typingCooldown;
@@ -76,7 +92,9 @@ class ConsultationChatController extends ChangeNotifier {
     Stream<String?>? accounts,
     String Function()? newId,
     this.typing,
+    ConsultationAttachmentStore? attachments,
   }) : _account = repository.accountId,
+       _store = attachments,
        newId = newId ?? _uuid {
     _peerTyping = typing?.peer.listen((_) {
       if (!_valid) return;
@@ -143,6 +161,22 @@ class ConsultationChatController extends ChangeNotifier {
     }
   }
 
+  /// Thêm tệp đã qua [acceptAttachments]; quá [maxAttachmentFiles] thì phần thừa bị bỏ.
+  void addFiles(List<PickedAttachment> files) {
+    if (!_valid || !canCompose) return;
+    draftFiles.addAll(files.take(maxAttachmentFiles - draftFiles.length));
+    validation = null;
+    _notify();
+  }
+
+  void removeFile(int index) {
+    if (!_valid || index < 0 || index >= draftFiles.length) return;
+    draftFiles.removeAt(index);
+    _notify();
+  }
+
+  bool get hasDraft => draft.trim().isNotEmpty || draftFiles.isNotEmpty;
+
   void _notify() {
     if (!_disposed) notifyListeners();
   }
@@ -168,6 +202,7 @@ class ConsultationChatController extends ChangeNotifier {
     _queued.clear();
     cursor = '0';
     draft = '';
+    draftFiles.clear();
     current = null;
     validation = null;
     loading = false;
@@ -302,8 +337,10 @@ class ConsultationChatController extends ChangeNotifier {
 
   Future<bool> send() async {
     if (!canSend) return false;
-    final content = draft;
-    if (content.trim().isEmpty ||
+    final files = List<PickedAttachment>.of(draftFiles);
+    // Có tệp thì chữ là chú thích, được để trống (085).
+    final content = files.isEmpty ? draft : draft.trim();
+    if ((files.isEmpty && content.trim().isEmpty) ||
         content.contains('\u0000') ||
         content.runes.length > 4000) {
       validation =
@@ -311,10 +348,18 @@ class ConsultationChatController extends ChangeNotifier {
       _notify();
       return false;
     }
-    final item = ConsultationChatItem(newId(), sessionId, _account!, content);
+    final item = ConsultationChatItem(
+      newId(),
+      sessionId,
+      _account!,
+      content,
+      files: files,
+    );
     _items[item.id] = item;
     draft = '';
+    draftFiles.clear();
     validation = null;
+    if (!await _upload(item)) return true;
     if (_busy) {
       // gửi ngay khi request đang chạy xong, đúng id và nội dung này
       _queued.add((id: item.id, replay: false));
@@ -334,6 +379,7 @@ class ConsultationChatController extends ChangeNotifier {
         item.failure?.code == 4014) {
       return;
     }
+    if (!item.uploaded && !await _upload(item)) return;
     if (_busy && !_sending) {
       // Prioritize the explicit exact-ID retry over a slow background poll.
       _readVersion++;
@@ -352,6 +398,32 @@ class ConsultationChatController extends ChangeNotifier {
     await _send(item);
   }
 
+  /// Tải lên các tệp còn thiếu của [item] trước khi POST. Lỗi thì tin chuyển sang "chưa gửi được"
+  /// (4301); không bao giờ POST một tin thiếu tệp. Không giữ `_busy`: tải video lâu không chặn tải lại.
+  Future<bool> _upload(ConsultationChatItem item) async {
+    if (item.uploaded) return true;
+    item.delivery = ConsultationDelivery.sending;
+    item.failure = null;
+    _notify();
+    try {
+      for (final file in item.files.skip(item.uploadedIds.length)) {
+        final saved = await attachmentStore.upload(file);
+        if (!_valid) return false;
+        item.uploadedIds.add(saved.id);
+      }
+      return true;
+    } catch (e) {
+      if (_valid) {
+        item.delivery = ConsultationDelivery.failed;
+        item.failure = e is ConsultationFailure
+            ? e
+            : const ConsultationFailure(0, 4301);
+        _notify();
+      }
+      return false;
+    }
+  }
+
   Future<void> _send(ConsultationChatItem item) async {
     _busy = true;
     _sending = true;
@@ -363,6 +435,7 @@ class ConsultationChatController extends ChangeNotifier {
         item.sessionId,
         item.id,
         item.content,
+        attachmentIds: List.of(item.uploadedIds),
       );
       if (!_valid) return;
       _check(result.detail);
@@ -477,6 +550,7 @@ class ConsultationChatController extends ChangeNotifier {
     _items.clear();
     _queued.clear();
     draft = '';
+    draftFiles.clear();
     cursor = '0';
     current = null;
     super.dispose();

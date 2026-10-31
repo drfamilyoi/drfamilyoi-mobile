@@ -3,6 +3,7 @@
 // `availability_periods`; không có Supabase thì rơi về dữ liệu mẫu.
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import '../../features/consultation/consultation_runtime.dart' show consultationWorkspaceApi;
 import '../../features/profile/profile_service.dart' show uploadAvatarBytes;
 import '../../mode_switch.dart' show confirmSignOutEverywhere;
 import '../data/backend.dart';
@@ -13,6 +14,23 @@ import '../design.dart';
 import '../tab_shell.dart';
 
 /// 07 · Hồ sơ dược sĩ — professional profile (UC 17, 18). Tab **Tôi**.
+/// DFOI-324 AC5: không chuyển sang tài khoản người dùng khi đang trong ca hoặc còn phiên tư vấn
+/// mở — chuyển đi không được lặng lẽ kết thúc ca hay phiên. Trả câu báo, hoặc null nếu được.
+Future<String?> userAccountBlocker({
+  required Future<PharmProfile> Function() profile,
+  required Future<int> Function() activeSessions,
+}) async {
+  try {
+    if ((await profile()).onDuty) return 'Hãy ra ca trước khi chuyển sang tài khoản người dùng.';
+    if (await activeSessions() > 0) {
+      return 'Bạn còn phiên tư vấn chưa kết thúc. Kết thúc phiên trước khi chuyển tài khoản.';
+    }
+    return null;
+  } catch (_) {
+    return 'Không kiểm tra được ca trực và phiên tư vấn. Vui lòng thử lại.';
+  }
+}
+
 class P07Profile extends StatefulWidget {
   final Future<PharmProfile> Function()? load;
   const P07Profile({super.key, this.load});
@@ -54,6 +72,63 @@ class _P07ProfileState extends State<P07Profile>
 
   Future<void> _reload() => refreshTab();
 
+  bool _switching = false;
+
+  /// DFOI-324: dùng app với một tài khoản người dùng KHÁC. Không đăng xuất trước: S02/S05 mở
+  /// đè lên chế độ dược sĩ trên Navigator gốc, huỷ là quay lại đây với phiên còn nguyên; chỉ
+  /// khi tài khoản kia vào được phiên thì chế độ dược sĩ mới bị gỡ (onAccountSwitched).
+  /// Không biết chắc người này đã có tài khoản người dùng chưa, nên luôn cho chọn cả hai.
+  Future<void> _useUserAccount() async {
+    if (_switching) return;
+    setState(() => _switching = true);
+    try {
+      final blocked = await userAccountBlocker(
+        profile: PharmacistRepo.profile,
+        activeSessions: () async => (await consultationWorkspaceApi.mine('ACTIVE')).length,
+      );
+      if (!mounted) return;
+      if (blocked != null) {
+        notify(context, blocked, bad: true);
+        return;
+      }
+      final route = await showModalBottomSheet<String>(
+        context: context,
+        backgroundColor: T.ground,
+        shape: const RoundedRectangleBorder(),
+        builder: (sheet) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                child: Text(
+                    'Tài khoản dược sĩ vẫn giữ nguyên. Huỷ ở bước đăng nhập là quay lại đây.',
+                    style: serif(13.5, color: T.n700, height: 1.4)),
+              ),
+              ListTile(
+                leading: PhosphorIcon(PhosphorIconsDuotone.signIn, color: T.primary),
+                title: Text('Đăng nhập tài khoản người dùng', style: serif(15)),
+                onTap: () => Navigator.pop(sheet, 's02'),
+              ),
+              ListTile(
+                leading: PhosphorIcon(PhosphorIconsDuotone.userPlus, color: T.primary),
+                title: Text('Tạo tài khoản người dùng', style: serif(15)),
+                onTap: () => Navigator.pop(sheet, 's05'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (route == null || !mounted) return;
+      // Navigator gốc: S02/S05 thuộc app người dùng, mở đè lên chế độ dược sĩ.
+      Navigator.of(context, rootNavigator: true)
+          .pushNamed(route, arguments: route == 's02' ? 'switch' : null);
+    } finally {
+      if (mounted) setState(() => _switching = false);
+    }
+  }
+
   Future<void> _setDuty(bool value) async {
     _read++;
     try {
@@ -93,7 +168,7 @@ class _P07ProfileState extends State<P07Profile>
                         const SizedBox(height: 2),
                         Text(
                             '${p.specialties.isEmpty ? 'Dược sĩ' : p.specialties.first}'
-                            ' · ${p.yearsExperience} năm',
+                            '${p.yearsExperience == null ? '' : ' · ${p.yearsExperience} năm'}',
                             style: serif(14, color: T.n700)),
                         const SizedBox(height: 4),
                         Row(
@@ -142,7 +217,7 @@ class _P07ProfileState extends State<P07Profile>
                       p.onDuty ? 'Trong ca' : 'Ngoài ca',
                       rationale: p.suspended
                           ? 'Tài khoản đang tạm ngưng — không nhận được ca mới.'
-                          : 'Bệnh nhân Gold chỉ gọi tức thì được khi bạn Trong ca.',
+                          : 'Bệnh nhân chỉ gọi tức thì được khi bạn Trong ca.',
                       value: p.onDuty,
                       locked: p.suspended,
                       onChanged: _setDuty,
@@ -167,6 +242,8 @@ class _P07ProfileState extends State<P07Profile>
                   NavRow('Dữ liệu & tài khoản', onTap: () => go(context, 'p42')),
                   NavRow('Khiếu nại & hỗ trợ', onTap: () => go(context, 'p43')),
                   NavRow('Cài đặt & thông báo', onTap: () => go(context, 'p36')),
+                  NavRow(_switching ? 'Đang kiểm tra…' : 'Dùng tài khoản người dùng',
+                      onTap: _useUserAccount),
                 ],
               ),
               ),
@@ -179,11 +256,14 @@ class _P07ProfileState extends State<P07Profile>
 }
 
 /// 08 · Hồ sơ công khai — the patient-facing view (UC 17, 18).
-/// BR-72: Gold covers consultations, so there is no per-session fee to set.
+/// DFOI-308: giá theo số năm kinh nghiệm đã xác minh, dược sĩ không tự đặt phí.
 /// Tên và số CCHN đến từ giấy tờ đã thẩm định nên khoá cứng — chỉ phần mô tả,
 /// chuyên môn hiển thị và ngôn ngữ là sửa được.
 class P08PublicProfile extends StatefulWidget {
-  const P08PublicProfile({super.key});
+  /// Chỉ test truyền vào.
+  final Future<PharmProfile> Function()? load;
+  final Future<({int tier, int feeVnd})?> Function()? fee;
+  const P08PublicProfile({super.key, this.load, this.fee});
   @override
   State<P08PublicProfile> createState() => _P08PublicProfileState();
 }
@@ -192,10 +272,11 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
   final _bio = TextEditingController();
   final _languages = TextEditingController();
   final _workplace = TextEditingController();
-  final _years = TextEditingController();
+  late final _fee = (widget.fee ?? PharmacistRepo.myFee)().catchError((_) => null);
   PharmProfile _profile = PharmProfile.sample;
   List<String> _specialties = [];
   bool _loading = true;
+  bool _loaded = false; // chưa tải được thì không hiện số năm của hồ sơ mẫu
   bool _busy = false;
   String? _error;
 
@@ -220,20 +301,19 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
     _bio.dispose();
     _languages.dispose();
     _workplace.dispose();
-    _years.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
     try {
-      final p = await PharmacistRepo.profile();
+      final p = await (widget.load ?? PharmacistRepo.profile)();
       if (!mounted) return;
       setState(() {
         _profile = p;
+        _loaded = true;
         _bio.text = p.bio;
         _languages.text = p.languages.join(' · ');
         _workplace.text = p.workplace;
-        _years.text = p.yearsExperience == 0 ? '' : '${p.yearsExperience}';
         _specialties = [...p.specialties];
         _loading = false;
       });
@@ -252,7 +332,6 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
       _error = null;
     });
     try {
-      final years = _years.text.trim();
       await PharmacistRepo.saveProfile(
         bio: _bio.text,
         specialties: _specialties,
@@ -262,7 +341,6 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
             .where((s) => s.isNotEmpty)
             .toList(),
         workplace: _workplace.text,
-        yearsExperience: years.isEmpty ? null : int.tryParse(years) ?? -1,
       );
       if (!mounted) return;
       notify(context, 'Đã lưu hồ sơ công khai.');
@@ -352,10 +430,20 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
               height: 1.5),
           Field.input('Nơi làm việc',
               controller: _workplace, hint: 'Nhà thuốc · quận'),
-          Field.input('Số năm kinh nghiệm',
-              controller: _years,
-              hint: '0',
-              keyboardType: TextInputType.number),
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            microLabel('Số năm kinh nghiệm', size: 9.5, track: 0.16),
+            const SizedBox(height: 6),
+            Text(
+                _loading
+                    ? 'Đang tải…'
+                    : !_loaded
+                        ? '—'
+                        : _profile.yearsExperience == null
+                            ? 'Chưa xác minh'
+                            : '${_profile.yearsExperience} năm',
+                key: const ValueKey('p08-years'), style: serif(15)),
+            Text('Đã xác minh khi duyệt hồ sơ. Liên hệ Admin để cập nhật.', style: serif(12, color: T.n600)),
+          ]),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -395,8 +483,12 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
                   onTap: () => go(context, 'p10')),
             ],
           ),
-          const Panel(
-              'Tư vấn nằm trong gói Gold Health của bệnh nhân — bạn không đặt phí riêng cho từng phiên. Thu nhập tính theo phiên có cuộc gọi thoại/video từ 1 phút.'),
+          FutureBuilder(
+            future: _fee,
+            builder: (context, snap) => Panel(snap.data == null
+                ? 'Bệnh nhân trả phí từng phiên theo số năm kinh nghiệm đã xác minh của bạn. Bạn nhận 70% sau phí nền tảng 30%, chuyển khoản tự động ngày 05 hằng tháng.'
+                : 'Bệnh nhân trả ${vnd(snap.data!.feeVnd)} mỗi phiên (hạng ${snap.data!.tier}, theo số năm kinh nghiệm đã xác minh). Bạn nhận 70% sau phí nền tảng 30%, chuyển khoản tự động ngày 05 hằng tháng.'),
+          ),
         ]),
         footer: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

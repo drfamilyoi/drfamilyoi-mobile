@@ -1,3 +1,4 @@
+import 'support/render_fonts.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -58,9 +59,15 @@ class Eligibility implements ConsultationEligibilityReader {
 
 class Bookings extends b.FakeBookings {
   DateTime time = b.serverNow;
-  ConsultationFailure? listFailure, joinFailure;
+  ConsultationFailure? listFailure, joinFailure, slotsFailure;
   Completer<BookingList>? heldList;
   Completer<String>? heldJoin;
+  @override
+  Future<BookingSlots> slots(String pharmacistId) async {
+    if (slotsFailure != null) throw slotsFailure!;
+    return super.slots(pharmacistId);
+  }
+
   @override
   Future<BookingList> list({
     BookingStatus? status,
@@ -162,6 +169,7 @@ Future<void> snapshot(WidgetTester tester, GlobalKey key, String name) async {
 }
 
 void main() {
+  setUpAll(loadRenderFonts);
   testWidgets(
     'booking reads time out at 12 seconds without shortening join writes',
     (tester) async {
@@ -204,7 +212,9 @@ void main() {
       await Future.wait([read, join]);
     },
   );
+  final oldFetching = GoogleFonts.config.allowRuntimeFetching;
   GoogleFonts.config.allowRuntimeFetching = false;
+  tearDownAll(() => GoogleFonts.config.allowRuntimeFetching = oldFetching);
 
   for (final source in ['OWN', 'FAMILY']) {
     test(
@@ -462,63 +472,6 @@ void main() {
   );
 
   testWidgets(
-    'S55 neutral coverage, selection before/at/after end, retry, no false upsell',
-    (tester) async {
-      final coverage = Eligibility(
-        ConsultationCoverage.covered(
-          'FAMILY',
-          'GOLD',
-          DateTime.parse('2026-10-14T04:30:00Z'),
-        ),
-      );
-      final repo = Bookings();
-      await tester.pumpWidget(
-        screenApp(
-          S55BookingForm(repository: repo, eligibility: coverage),
-          route: 's55',
-          args: const BookingPharmacist(f.pharmacist, 'DS. Phạm Vy'),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(
-        find.textContaining('Bạn được hỗ trợ tư vấn qua gia đình'),
-      );
-      expect(find.textContaining('ngoài thời gian'), findsNothing);
-      await tester.ensureVisible(find.text('11:00'));
-      await tester.tap(find.text('11:00'));
-      await tester.pump();
-      expect(find.textContaining('ngoài thời gian'), findsNothing);
-      await tester.tap(find.text('11:30'));
-      await tester.pump();
-      expect(find.textContaining('ngoài thời gian'), findsOneWidget);
-      await tester.ensureVisible(find.byKey(const ValueKey('day-2026-10-16')));
-      await tester.tap(find.byKey(const ValueKey('day-2026-10-16')));
-      await tester.pump();
-      expect(find.textContaining('ngoài thời gian'), findsNothing);
-      await tester.tap(find.text('09:00'));
-      await tester.pump();
-      expect(find.textContaining('ngoài thời gian'), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-
-      coverage.value = const ConsultationCoverage.unavailable();
-      await tester.pumpWidget(
-        screenApp(
-          S55BookingForm(repository: repo, eligibility: coverage),
-          route: 's55',
-          args: const BookingPharmacist(f.pharmacist, 'DS'),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Xem các gói dịch vụ'), findsNothing);
-      await tester.ensureVisible(find.byKey(const ValueKey('booking-connection-retry')));
-      coverage.value = const ConsultationCoverage.uncovered();
-      await tester.tap(find.byKey(const ValueKey('booking-connection-retry')));
-      await tester.pumpAndSettle();
-      expect(find.text('Xem các gói dịch vụ'), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-    },
-  );
-  testWidgets(
     'S51 boundary refresh, server refusal, in-flight guard, resume and hidden timer',
     (tester) async {
       final repo = Bookings()..items = [appointment()];
@@ -704,38 +657,6 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets(
-    'S55 preserves authoritative 4002 and never changes the selected slot string',
-    (tester) async {
-      final repo = Bookings()
-        ..createFailure = const ConsultationFailure(403, 4002);
-      await tester.pumpWidget(
-        screenApp(
-          S55BookingForm(
-            repository: repo,
-            eligibility: Eligibility(
-              ConsultationCoverage.covered('OWN', 'GOLD', DateTime.utc(2027)),
-            ),
-          ),
-          route: 's55',
-          args: const BookingPharmacist(f.pharmacist, 'DS'),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('11:00'));
-      await tester.enterText(find.byType(TextField).first, 'Tư vấn thuốc');
-      await tester.ensureVisible(find.text('Xác nhận đặt lịch hẹn'));
-      await tester.tap(find.text('Xác nhận đặt lịch hẹn'));
-      await tester.pumpAndSettle();
-      expect(repo.creates.single.$2, '2026-10-14T11:00:00+07:00');
-      expect(find.text('Xem các gói dịch vụ'), findsOneWidget);
-      expect(
-        find.text(bookingError(const ConsultationFailure(403, 4002))),
-        findsOneWidget,
-      );
-      await tester.pumpWidget(const SizedBox());
-    },
-  );
   testWidgets(
     'S51 dedup renders one completed row, and a non-completed detail keeps its actual state',
     (tester) async {
@@ -972,17 +893,7 @@ void main() {
   testWidgets(
     'render S51/S55/S35 at 360x640 and 1.3 text scale',
     (tester) async {
-      // Optional render assets are prepared outside tests; no test downloads fonts.
       await tester.runAsync(() async {
-        for (final variant in ['regular', '500', '600', '700']) {
-          final loader = FontLoader('SourceSerif4_$variant');
-          loader.addFont(
-            File(
-              'build/SourceSerif4-$variant.ttf',
-            ).readAsBytes().then((b) => ByteData.sublistView(b)),
-          );
-          await loader.load();
-        }
         for (final variant in ['Duotone', 'Fill']) {
           final loader = FontLoader(
             'packages/phosphoricons_flutter/Phosphor$variant',
@@ -1001,6 +912,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       final key = GlobalKey();
       final repo = Bookings()
+        ..fee = const ConsultationFee(tier: 3, multiplier: 2, feeVnd: 60000)
         ..items = [
           appointment(canJoin: true, sessionId: f.session),
           appointment(
@@ -1044,9 +956,33 @@ void main() {
       );
       await snapshot(tester, key, 's55-form-360x640-1.3');
       expect(tester.takeException(), isNull);
-      await tester.ensureVisible(find.byKey(const ValueKey('booking-connection-retry')));
+      expect(find.text('11:30'), findsOneWidget);
+      // S55 loads slots directly since DFOI-308; unavailable subscription
+      // eligibility does not create a connection error. Fail the slot read.
+      expect(eligibility.reads, 0);
+      await tester.pumpWidget(const SizedBox());
+      repo.slotsFailure = const ConsultationFailure(0, 0);
+      await tester.pumpWidget(
+        screenApp(
+          S55BookingForm(repository: repo, eligibility: eligibility),
+          route: 's55',
+          args: const BookingPharmacist(f.pharmacist, 'DS. Nguyễn Hoàng Minh Phương'),
+          capture: key,
+          scale: 1.3,
+        ),
+      );
       await tester.pumpAndSettle();
+      final retry = find.byKey(const ValueKey('booking-connection-retry'));
+      expect(find.byKey(const ValueKey('booking-connection-error')), findsOneWidget);
+      await tester.ensureVisible(retry);
       await snapshot(tester, key, 's55-unavailable-360x640-1.3');
+      expect(tester.takeException(), isNull);
+      repo.slotsFailure = null;
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('booking-connection-error')), findsNothing);
+      expect(find.text('11:30'), findsOneWidget);
+      await snapshot(tester, key, 's55-recovered-360x640-1.3');
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(
@@ -1126,17 +1062,26 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('11:30'));
+      final selected = find.byKey(const ValueKey('slot-2026-10-14T11:30:00+07:00'));
+      await tester.tap(selected);
       await tester.pump();
-      await tester.ensureVisible(
-        find.textContaining('Khung giờ đã chọn bắt đầu ngoài'),
-      );
-      await snapshot(tester, key, 's55-expiry-warning-360x640-1.3');
+      // The pay button stays dimmed while the required topic is empty, and no
+      // checkout is requested.
+      final pay = find.text('Thanh toán 60.000₫');
+      await tester.ensureVisible(pay);
+      expect(tester
+            .widget<PrimaryButton>(
+              find.ancestor(of: find.text('Thanh toán 60.000₫'), matching: find.byType(PrimaryButton)),
+            )
+            .onTap, isNull);
+      await tester.tap(pay);
+      await tester.pumpAndSettle();
+      expect(find.text('Nhập chủ đề bạn muốn hỏi.'), findsNothing);
+      expect(eligibility.reads, 0);
+      expect(repo.creates, isEmpty);
+      await snapshot(tester, key, 's55-topic-required-360x640-1.3');
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
-    skip:
-        !File('build/SourceSerif4-regular.ttf').existsSync() ||
-        !File('build/SourceSerif4-600.ttf').existsSync(),
   );
 }

@@ -531,8 +531,11 @@ class _S02State extends State<S02> with AuthForm {
 
   @override
   Widget build(BuildContext context) {
-    return DoubleBackToExit(child: AuthScaffold(
-      back: false,
+    // DFOI-324: mở đè lên chế độ dược sĩ để vào một tài khoản người dùng khác. Back phải về
+    // chế độ dược sĩ (phiên vẫn còn), không phải "bấm lần nữa để thoát".
+    final switching = routeArg(context) == 'switch';
+    final screen = AuthScaffold(
+      back: switching,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -648,7 +651,8 @@ class _S02State extends State<S02> with AuthForm {
           authFooter(),
         ],
       ),
-    ));
+    );
+    return switching ? screen : DoubleBackToExit(child: screen);
   }
 }
 
@@ -776,7 +780,9 @@ class _S03State extends State<S03> with AuthForm, ResendCooldown {
       },
       // 'change' came from S45 'change', which sits right below.
       onBack: () => switch (purpose) {
-            OtpPurpose.signup => go(context, 's05'),
+            // S05 đẩy S03 lên: lùi về đúng S05 đó (S05 giờ pop về S02 hoặc chế độ dược sĩ,
+            // DFOI-324), không đẩy thêm một S05 mới.
+            OtpPurpose.signup => Navigator.of(context).canPop() ? Navigator.of(context).pop() : go(context, 's05'),
             OtpPurpose.recovery => go(context, 's04'),
             OtpPurpose.change => back(context),
           },
@@ -1002,7 +1008,8 @@ class _S05State extends State<S05> with AuthForm {
   @override
   Widget build(BuildContext context) {
     return AuthScaffold(
-      onBack: () => go(context, 's02'),
+      // Mở từ S02 (hoặc đè lên chế độ dược sĩ, DFOI-324) thì lùi về đúng chỗ đó.
+      onBack: () => Navigator.of(context).canPop() ? Navigator.of(context).pop() : go(context, 's02'),
       progress: const StepDots(1, 5, label: 'Thông tin đăng ký'),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

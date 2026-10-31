@@ -186,7 +186,6 @@ void main() {
   );
 
   for (final (code, label, background) in [
-    ('GOLD', 'Gold Health', T.amberTint),
     ('FAMILY', 'Gia đình', T.greenTint),
     ('FREE', 'Miễn phí', T.n200),
   ]) {
@@ -197,7 +196,6 @@ void main() {
           t,
           hub.HubRepository(),
           Plans(code),
-          covered: code == 'GOLD',
         );
         await t.pumpAndSettle();
         final badge = t.widget<Tag>(
@@ -205,24 +203,21 @@ void main() {
         );
         expect(badge.text, label);
         expect(badge.bg, background);
-        expect(
-          find.text('Xem các gói'),
-          code == 'GOLD' ? findsNothing : findsOneWidget,
-        );
+        expect(find.text('Xem các gói'), findsNothing); // DFOI-308: không còn dải mời nâng cấp
         await t.pumpWidget(const SizedBox());
       },
     );
   }
 
   testWidgets(
-    'unknown membership never flashes Free and failed refresh retains Gold',
+    'unknown membership never flashes Free and failed refresh retains the plan',
     (t) async {
-      final plans = Plans('GOLD')..held = Completer<List<Subscription>>();
+      final plans = Plans('FAMILY')..held = Completer<List<Subscription>>();
       await open(t, hub.HubRepository(), plans, covered: true);
       await t.pumpAndSettle();
       expect(find.byKey(const ValueKey('hub-plan-badge')), findsNothing);
       plans.held!.complete([
-        Subscription('GOLD', DateTime.utc(2020), DateTime.utc(2030)),
+        Subscription('FAMILY', DateTime.utc(2020), DateTime.utc(2030)),
       ]);
       plans.held = null;
       await t.pumpAndSettle();
@@ -231,7 +226,7 @@ void main() {
       await t.pumpAndSettle();
       expect(
         t.widget<Tag>(find.byKey(const ValueKey('hub-plan-badge'))).text,
-        'Gold Health',
+        'Gia đình',
       );
       await t.pumpWidget(const SizedBox());
     },

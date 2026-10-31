@@ -120,8 +120,13 @@ void onSignedOut() {
 /// `main()` gọi một lần, ngay sau `Supabase.initialize`.
 void listenForSignOut() {
   consultationRouter.accountChanged(Backend.uid);
+  var lastUid = Backend.uid;
   Backend.auth.onAuthStateChange.listen((state) {
-    consultationRouter.accountChanged(state.session?.user.id);
+    final uid = state.session?.user.id;
+    consultationRouter.accountChanged(uid);
+    if (lastUid != null && uid != null && uid != lastUid) onAccountSwitched();
+    if (uid != null) lastUid = uid;
+    if (state.event == AuthChangeEvent.signedOut) lastUid = null;
   }, onError: (Object error) { /* Resume/reconnect retries without logging auth data. */ });
   Backend.auth.onAuthStateChange
       .where((s) => s.event == AuthChangeEvent.signedOut)
@@ -209,6 +214,23 @@ Widget wrapNestedSystemBack({
 /// vấn (push_notification_service.dart) mở p19 trên navigator này.
 GlobalKey<NavigatorState>? pharmacistNavigator;
 
+/// Route của chế độ dược sĩ đang mở (null khi không mở). [onAccountSwitched] gỡ nó khi một
+/// tài khoản khác vào phiên từ S02/S05 mở đè lên (DFOI-324).
+@visibleForTesting
+Route<dynamic>? pharmacistRoute;
+
+/// Phiên vừa đổi sang một tài khoản KHÁC mà không qua đăng xuất: S02/S05 mở đè lên chế độ
+/// dược sĩ (DFOI-324). Dọn như đăng xuất, và gỡ chế độ dược sĩ của tài khoản cũ nếu nó còn
+/// nằm dưới — wizard đăng ký bỏ dở sau bước OTP không được lùi về đó. Điều hướng còn lại do
+/// luồng của tài khoản mới lo (goHome / S01).
+void onAccountSwitched() {
+  aiChat.clear();
+  final route = pharmacistRoute;
+  if (route == null || !route.isActive || route.isCurrent) return;
+  pharmacistRoute = null;
+  rootNavigatorKey.currentState?.removeRoute(route);
+}
+
 /// Mở chế độ dược sĩ chồng lên app người dùng. Trả về khi người dùng thoát ra.
 ///
 /// Tài khoản dược sĩ (đã duyệt hoặc tạm ngưng) bị khoá trong chế độ này: app
@@ -233,6 +255,8 @@ Future<void> enterPharmacistMode(BuildContext context,
   // thật ở lần vào này (Defect A) — `_P37ForgotPasswordState.initState()` cũng dọn cờ, nhưng
   // đây là lối vào chung cho MỌI route, không riêng p37.
   clearPharmSignupFlow();
+  // Tài khoản mở chế độ này. Wizard p50 mở từ lúc chưa có phiên nên là null.
+  final owner = Backend.uid;
   // Khoá riêng cho lần mở này, không phải hằng số cấp module.
   // `enterPharmacistMode` luôn được `await`, và route nó push ra là toàn màn
   // hình che hết app người dùng — không có đường nào gọi lại hàm này lần hai
@@ -243,13 +267,14 @@ Future<void> enterPharmacistMode(BuildContext context,
   // còn đúng.
   final navKey = GlobalKey<NavigatorState>();
   pharmacistNavigator = navKey;
-  final pharmacistRoute = MaterialPageRoute<void>(
+  final opened = MaterialPageRoute<void>(
     builder: (_) => wrapNestedSystemBack(
       navigatorKey: navKey,
       child: pharm.PharmacistApp(initialRoute: route, navigatorKey: navKey),
     ),
   );
-  final exited = Navigator.of(context, rootNavigator: true).push(pharmacistRoute);
+  final exited = Navigator.of(context, rootNavigator: true).push(opened);
+  pharmacistRoute = opened;
   consultationRouter.notReady();
   WidgetsBinding.instance.addPostFrameCallback((_) {
     if (Backend.uid != null && currentSession.value.stage.isPharmacist) {
@@ -257,11 +282,14 @@ Future<void> enterPharmacistMode(BuildContext context,
     }
   });
   if (Backend.ready && currentSession.value.stage.isPharmacist) {
-    _dropRoutesBelow(pharmacistRoute);
+    _dropRoutesBelow(opened);
   }
   await exited;
-  if (Backend.uid != null) consultationRouter.ready(ConsultationRole.patient);
   if (pharmacistNavigator == navKey) pharmacistNavigator = null;
+  if (pharmacistRoute == opened) pharmacistRoute = null;
+  // Tài khoản khác đã vào phiên đè lên (DFOI-324): luồng của nó lo điều hướng.
+  if (owner != null && Backend.uid != owner) return;
+  if (Backend.uid != null) consultationRouter.ready(ConsultationRole.patient);
   // Về được tới đây nghĩa là đã pop khỏi chế độ dược sĩ.
   await _settleUserAppAfterSignUp();
 }

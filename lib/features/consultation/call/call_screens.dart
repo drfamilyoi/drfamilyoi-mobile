@@ -16,7 +16,7 @@ import 'call_engine.dart';
 import 'call_models.dart';
 import 'call_tones.dart';
 
-enum CallIcon { mic, micOff, camera, cameraOff, voiceOnly, hangUp, accept, phone, video }
+enum CallIcon { mic, micOff, speaker, speakerOff, camera, cameraOff, voiceOnly, hangUp, accept, phone, video }
 
 /// Màu và icon của mỗi phía. Mặc định ([material]) là của app người dùng; dược sĩ truyền bản dùng
 /// PhosphorIcon và bảng màu của mình (consult_room.dart).
@@ -47,6 +47,8 @@ class CallStyle {
         switch (icon) {
           CallIcon.mic => Icons.mic,
           CallIcon.micOff => Icons.mic_off,
+          CallIcon.speaker => Icons.volume_up,
+          CallIcon.speakerOff => Icons.hearing,
           CallIcon.camera => Icons.videocam,
           CallIcon.cameraOff => Icons.videocam_off,
           CallIcon.voiceOnly => Icons.phone_in_talk,
@@ -255,6 +257,9 @@ class _CallScreenState extends State<CallScreen> {
                   children: [
                     _button(_call.micOn ? CallIcon.mic : CallIcon.micOff, 'Micro', _call.toggleMic,
                         key: 'call-mic'),
+                    _button(_call.speakerOn ? CallIcon.speaker : CallIcon.speakerOff,
+                        _call.speakerOn ? 'Tắt loa ngoài' : 'Bật loa ngoài', _call.toggleSpeaker,
+                        key: 'call-speaker'),
                     if (_call.video) ...[
                       _button(_call.cameraOn ? CallIcon.camera : CallIcon.cameraOff, 'Camera', _call.toggleCamera,
                           key: 'call-camera'),

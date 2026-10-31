@@ -32,6 +32,7 @@ import '../features/consultation/consultation_routing.dart';
 import '../features/consultation/consultation_runtime.dart';
 import '../features/consultation/consultation_chat_navigation.dart';
 import '../screens/consultation/consultation_chat_view.dart';
+import '../screens/payments/consultation_history_views.dart';
 
 final Map<String, WidgetBuilder> kRoutes = {
   's01': (_) => const S01(),
@@ -108,7 +109,9 @@ final Map<String, WidgetBuilder> kRoutes = {
   's51': (_) => const S51(),
   's52': (_) => const S52(),
   's53': (_) => const S53(),
+  's54': (_) => const S54ConsultationHistory(),
   's55': (_) => const S55(),
+  's58': (_) => const S58ConsultationReceipt(),
   's56': (_) => const S56(),
   's57': (_) => const S57(),
   's99': (_) => const S99(),

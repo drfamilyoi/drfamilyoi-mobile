@@ -60,11 +60,24 @@ class _Engine implements CallEngine {
   CallEngineEvents? events;
   int leaves = 0;
   final mic = <bool>[];
+  final speaker = <bool>[];
+  bool? joinSpeaker;
+  bool speakerThrows = false;
+  Completer<void>? joinGate;
 
   @override
-  Future<bool> join(CallInfo info, {required bool video, required CallEngineEvents events}) async {
+  Future<bool> join(CallInfo info,
+      {required bool video, required bool speaker, required CallEngineEvents events}) async {
     this.events = events;
+    joinSpeaker = speaker;
+    await joinGate?.future;
     return joinResult;
+  }
+
+  @override
+  Future<void> setSpeaker(bool on) async {
+    speaker.add(on);
+    if (speakerThrows) throw StateError('native');
   }
 
   @override
@@ -288,6 +301,130 @@ void main() {
       expect(find.byType(CallScreen), findsOneWidget);
       expect(backend.ended, isEmpty);
       await tester.tap(find.byKey(const ValueKey('call-hang-up')));
+      await tester.pumpAndSettle();
+    });
+  });
+
+  group('loa ngoài (DFOI-317)', () {
+    CallController make(_Engine e, {String type = 'VOICE'}) =>
+        CallController(launch: CallLaunch(_info('c1', type: type), 'DS Mai'), backend: _Backend(), engine: e);
+
+    test('thoại vào bằng loa trong', () async {
+      final e = _Engine(), c = make(e);
+      await c.start();
+      expect(e.joinSpeaker, false);
+      expect(c.speakerOn, false);
+      c.hangUp();
+    });
+
+    test('video vào bằng loa ngoài', () async {
+      final e = _Engine(), c = make(e, type: 'VIDEO');
+      await c.start();
+      expect(e.joinSpeaker, true);
+      expect(c.speakerOn, true);
+      c.hangUp();
+    });
+
+    test('bấm trước khi vào phòng xong thì áp dụng ngay sau khi vào', () async {
+      final e = _Engine()..joinGate = Completer<void>();
+      final c = make(e);
+      final started = c.start();
+      await Future<void>.delayed(Duration.zero);
+      await c.toggleSpeaker();
+      final before = e.speaker.length;
+      e.joinGate!.complete();
+      await started;
+      expect(e.speaker.length, before + 1); // áp lại sau khi vào phòng
+      expect(e.speaker.last, true);
+      c.hangUp();
+    });
+
+    test('lựa chọn sống sót qua micro, camera và chỉ thoại', () async {
+      final e = _Engine(), c = make(e, type: 'VIDEO');
+      await c.start();
+      await c.toggleSpeaker();
+      expect(c.speakerOn, false);
+      await c.toggleMic();
+      await c.toggleCamera();
+      final n = e.speaker.length;
+      await c.switchToVoice();
+      expect(e.speaker.length, n + 1);
+      expect(c.speakerOn, false);
+      expect(e.speaker.last, false);
+      c.hangUp();
+    });
+
+    test('sau khi kết thúc bấm không làm gì', () async {
+      final e = _Engine(), c = make(e);
+      await c.start();
+      c.hangUp();
+      final n = e.speaker.length;
+      await c.toggleSpeaker();
+      expect(e.speaker.length, n);
+      expect(c.speakerOn, false);
+    });
+
+    test('engine lỗi không làm rơi cuộc gọi', () async {
+      final e = _Engine(), c = make(e);
+      await c.start();
+      e.speakerThrows = true;
+      await c.toggleSpeaker();
+      expect(c.phase, isNot(CallPhase.ended));
+      c.hangUp();
+    });
+  });
+
+  group('nút loa ngoài (DFOI-317)', () {
+    final speakerBtn = find.byKey(const ValueKey('call-speaker'));
+
+    testWidgets('hiện lúc đổ chuông và khi đang gọi (thoại)', (tester) async {
+      final engine = _Engine();
+      await _open(tester, CallScreen(launch: CallLaunch(_info('c1'), 'DS Mai'), backend: _Backend(), engine: engine));
+      expect(speakerBtn, findsOneWidget);
+      expect(find.byTooltip('Bật loa ngoài'), findsOneWidget);
+      engine.events!.remoteJoined();
+      await tester.pump();
+      expect(speakerBtn, findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('call-hang-up')));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('video bắt đầu bằng loa ngoài', (tester) async {
+      await _open(tester,
+          CallScreen(launch: CallLaunch(_info('c1', type: 'VIDEO'), 'DS Mai'), backend: _Backend(), engine: _Engine()));
+      expect(find.byTooltip('Tắt loa ngoài'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('call-hang-up')));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('bấm đổi nhãn và engine', (tester) async {
+      final engine = _Engine();
+      await _open(tester, CallScreen(launch: CallLaunch(_info('c1'), 'DS Mai'), backend: _Backend(), engine: engine));
+      await tester.tap(speakerBtn);
+      await tester.pump();
+      expect(find.byTooltip('Tắt loa ngoài'), findsOneWidget);
+      expect(engine.speaker.last, true);
+      await tester.tap(speakerBtn);
+      await tester.pump();
+      expect(find.byTooltip('Bật loa ngoài'), findsOneWidget);
+      expect(engine.speaker.last, false);
+      await tester.tap(find.byKey(const ValueKey('call-hang-up')));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('kiểu dược sĩ vẽ được nút', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        onGenerateRoute: (s) => MaterialPageRoute<void>(
+            builder: (_) => P22VideoCall(backend: _Backend(), engine: _Engine()),
+            settings: RouteSettings(name: s.name, arguments: CallLaunch(_info('c1'), 'Lan'))),
+      ));
+      await tester.pump();
+      expect(speakerBtn, findsOneWidget);
+      expect(tester.takeException(), isNull);
+      CallRegistry.close('c1');
       await tester.pumpAndSettle();
     });
   });

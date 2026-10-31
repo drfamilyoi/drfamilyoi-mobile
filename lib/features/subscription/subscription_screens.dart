@@ -1,14 +1,14 @@
 // S39 Gói dịch vụ (UC-51 so sánh gói) và S38 Mua / gia hạn gói (UC-52), DFOI-51.
-// Một tháng, không tự gia hạn. Thanh toán ở trang của cổng (trình duyệt), app
+// Một tháng, không tự gia hạn. Thanh toán ở trang của cổng (WebView trong app), app
 // chỉ chờ BE xác nhận: quay về app chưa phải là đã trả.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../prototype/design.dart';
+import 'payment_webview.dart';
 import 'subscription_api.dart';
 
 String _capacity(SubscriptionPackage p) => p.maxGroups == null
@@ -18,17 +18,49 @@ String _capacity(SubscriptionPackage p) => p.maxGroups == null
 String _consult(SubscriptionPackage p) =>
     p.includesConsultation ? 'Tư vấn dược sĩ cho chủ nhóm và thành viên' : 'Không có tư vấn dược sĩ';
 
-const _gateways = [
+/// Cổng thanh toán sandbox: dùng chung cho S38 và màn trả phí tư vấn (DFOI-308).
+const paymentGateways = [
   ('VNPAY', 'VNPay', 'Thẻ ATM, ứng dụng ngân hàng, QR VNPay'),
   ('MOMO', 'MoMo', 'Ví MoMo, thẻ ATM hoặc thẻ quốc tế'),
   ('PAYOS', 'Chuyển khoản VietQR', 'Quét mã bằng ứng dụng ngân hàng bất kỳ'),
 ];
 
-String _gatewayName(String code) => _gateways.where((g) => g.$1 == code).map((g) => g.$2).firstOrNull ?? code;
+String _gatewayName(String code) => paymentGateways.where((g) => g.$1 == code).map((g) => g.$2).firstOrNull ?? code;
+
+/// Một dòng chọn (gói hoặc cổng) của S38 và màn trả phí tư vấn: thẻ trắng bo 20, chọn thì nền xanh nhạt.
+Widget paymentRadio(String title, String sub, {String? price, required bool on, required VoidCallback tap}) =>
+    Semantics(
+      button: true,
+      selected: on,
+      child: GestureDetector(
+        onTap: tap,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: on ? T.greenTint : T.shell,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: on ? T.green : T.n200, width: on ? 1.5 : 1),
+          ),
+          child: Row(children: [
+            Icon(on ? PhosphorIconsFill.checkCircle : PhosphorIconsRegular.circle,
+                size: 24, color: on ? T.green : T.n500),
+            const SizedBox(width: 12),
+            Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: serif(16, weight: FontWeight.w600)),
+              Text(sub, style: serif(14, color: T.n700, height: 1.4)),
+            ])),
+            if (price != null) ...[const SizedBox(width: 8), Text(price, style: serif(16, weight: FontWeight.w700))],
+          ]),
+        ),
+      ),
+    );
 
 /// DFOI-308 (chốt 26/10/2026): bỏ gói Gold, tư vấn trả theo từng phiên. App chỉ còn bán gói Gia
 /// đình; người đang có Gold vẫn thấy kỳ gói của mình cho tới khi hết hạn.
-bool _sold(SubscriptionPackage p) => p.priceVnd > 0 && p.code != 'GOLD';
+bool _sold(SubscriptionPackage p) => p.priceVnd > 0 && p.sellable;
 
 const _statusText = {'PAID': 'Thành công', 'PENDING': 'Đang chờ', 'FAILED': 'Không thành công', 'CANCELLED': 'Đã huỷ'};
 
@@ -61,8 +93,8 @@ class _S39State extends State<S39> {
     return (await _api.packages(), await _api.subscriptions(), payments);
   }
 
-  Future<void> _buy(String code) async {
-    await Navigator.of(context).pushNamed('s38', arguments: code);
+  Future<void> _buy() async {
+    await Navigator.of(context).pushNamed('s38');
     if (mounted) {
       setState(() {
         _data = _load();
@@ -198,7 +230,7 @@ class _S39State extends State<S39> {
           if (_sold(p)) ...[
             const SizedBox(height: 10),
             PrimaryButton(on ? 'Gia hạn ${p.name} · ${vnd(p.priceVnd)}' : 'Mua ${p.name} · ${vnd(p.priceVnd)}',
-                onTap: () => _buy(p.code)),
+                onTap: _buy),
           ],
         ]),
       );
@@ -221,7 +253,7 @@ class _S39State extends State<S39> {
           const SizedBox(height: 8),
           Text(
               active == null
-                  ? 'Mua gói Gia đình để mở thêm nhóm và thêm người trong mỗi nhóm.'
+                  ? 'Mua gói Gia đình để mở thêm nhóm gia đình.'
                   : 'Kích hoạt ${ddmmyyyy(active.startsAt)} · hết hạn ${ddmmyyyy(active.endsAt)} · không tự động gia hạn',
               style: serif(15, color: T.n700, height: 1.45)),
         ]),
@@ -231,10 +263,12 @@ class _S39State extends State<S39> {
         SecondaryButton(_cancelling ? 'Đang kiểm tra…' : 'Huỷ gói ${current?.name ?? ''}',
             border: T.red, onTap: _cancelling ? null : _cancel),
       ],
-      const SectionLabel('Các gói'),
-      for (final p in packages)
-        if (p.code != 'GOLD' || p.code == current?.code) plan(p),
-      Text('Gói không tự động gia hạn. Khi hết hạn bạn cần mua lại.',
+      const SectionLabel('So sánh gói'),
+      for (final p in packages.where((p) => p.sellable)) plan(p),
+      Text(
+          current != null && !current.sellable
+              ? '${current.name} không còn bán; dùng tới hết hạn.'
+              : 'Gói không tự động gia hạn. Khi hết hạn bạn cần mua lại.',
           style: serif(14, color: T.n700, height: 1.45)),
       if (subs.isNotEmpty) ...[
         const SectionLabel('Các kỳ gói'),
@@ -303,7 +337,7 @@ class _S39State extends State<S39> {
 }
 
 // ---------------------------------------------------------------------------
-// 38 · Mua / gia hạn gói. Route arg: mã gói ('FAMILY' | 'GOLD').
+// 38 · Mua / gia hạn gói. Từ 082 chỉ còn gói Gia đình; route arg (nếu có) bị bỏ qua.
 
 class S38 extends StatefulWidget {
   /// Chỉ test truyền vào.
@@ -324,8 +358,7 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
 
   Future<(List<SubscriptionPackage>, List<Subscription>)> _load() async =>
       (await _api.packages(), await _api.subscriptions());
-  // Gold không còn bán (DFOI-308): mọi lối vào S38 đều mở gói Gia đình.
-  String? _package = 'FAMILY';
+  String _package = 'FAMILY'; // 082: chỉ còn một gói bán
   String _gateway = 'VNPAY';
   _Stage _stage = _Stage.choose;
   String? _error;
@@ -353,19 +386,20 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  /// Quay lại từ trình duyệt: hỏi ngay, không chờ nhịp kế tiếp.
+  /// Quay lại từ app ví/ngân hàng: hỏi ngay, không chờ nhịp kế tiếp.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && _stage == _Stage.waiting) _check();
   }
 
-  Future<void> _pay() async {
+  Future<void> _pay(String code) async {
     setState(() {
+      _package = code;
       _stage = _Stage.opening;
       _error = null;
     });
     try {
-      final c = await _api.checkout(_package!, _gateway);
+      final c = await _api.checkout(code, _gateway);
       if (!mounted) return;
       setState(() {
         _checkout = c;
@@ -384,13 +418,19 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
     }
   }
 
+  /// Trang của cổng mở trong app (DFOI-330): máy không có trình duyệt vẫn trả được. Đóng trang thì hỏi ngay.
   Future<void> _open(String url) async {
     if (url.isEmpty) return;
-    final open = widget.openUrl ?? (Uri u) => launchUrl(u, mode: LaunchMode.externalApplication);
+    final open = widget.openUrl ??
+        (Uri u) async {
+          await showPaymentPage(context, u);
+          _check();
+          return true;
+        };
     try {
       await open(Uri.parse(url));
     } catch (_) {
-      // Không mở được trình duyệt: nút "Mở trang thanh toán" vẫn còn ở màn chờ.
+      // Nút "Mở trang thanh toán" vẫn còn ở màn chờ.
     }
   }
 
@@ -408,6 +448,7 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
       final s = await _api.status(c.paymentId);
       if (!mounted || !s.settled) return;
       _stopPolling();
+      closePaymentPage(context);
       setState(() {
         _stage = s.status == 'PAID' ? _Stage.paid : _Stage.failed;
         _endsAt = s.endsAt;
@@ -449,38 +490,9 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
         ),
       );
 
-  Widget _radio(String title, String sub, {String? price, required bool on, required VoidCallback tap}) =>
-      Semantics(
-        button: true,
-        selected: on,
-        child: GestureDetector(
-          onTap: tap,
-          behavior: HitTestBehavior.opaque,
-          child: Container(
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: on ? T.greenTint : T.shell,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: on ? T.green : T.n200, width: on ? 1.5 : 1),
-            ),
-            child: Row(children: [
-              Icon(on ? PhosphorIconsFill.checkCircle : PhosphorIconsRegular.circle,
-                  size: 24, color: on ? T.green : T.n500),
-              const SizedBox(width: 12),
-              Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, style: serif(16, weight: FontWeight.w600)),
-                Text(sub, style: serif(14, color: T.n700, height: 1.4)),
-              ])),
-              if (price != null) ...[const SizedBox(width: 8), Text(price, style: serif(16, weight: FontWeight.w700))],
-            ]),
-          ),
-        ),
-      );
-
   Widget _choose(List<SubscriptionPackage> packages, List<Subscription> subs) {
-    final buyable = packages.where(_sold).toList();
+    final buyable = packages.where((p) => p.priceVnd > 0 && p.sellable).toList();
+    if (buyable.isEmpty) return Text('Chưa có gói nào đang bán.', style: serif(14, color: T.n700));
     final pkg = buyable.where((p) => p.code == _package).firstOrNull ?? buyable.last;
     final now = (widget.now ?? DateTime.now)();
     final (from, to) = nextPeriod(pkg.code, subs, now);
@@ -490,7 +502,7 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const SectionLabel('Gói'),
       for (final p in buyable)
-        _radio(p.name, '${_capacity(p)} · ${_consult(p)}',
+        paymentRadio(p.name, '${_capacity(p)} · ${_consult(p)}',
             price: vnd(p.priceVnd), on: p.code == pkg.code, tap: busy ? () {} : () => setState(() => _package = p.code)),
       const SectionLabel('Thời hạn'),
       ShellCard(
@@ -509,8 +521,8 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
         ]),
       ),
       const SectionLabel('Phương thức thanh toán'),
-      for (final (code, name, sub) in _gateways)
-        _radio(name, sub, on: _gateway == code, tap: busy ? () {} : () => setState(() => _gateway = code)),
+      for (final (code, name, sub) in paymentGateways)
+        paymentRadio(name, sub, on: _gateway == code, tap: busy ? () {} : () => setState(() => _gateway = code)),
       if (_error != null) ...[
         const SizedBox(height: 8),
         Text(_error!, style: serif(15, color: T.red, height: 1.4)),
@@ -524,7 +536,7 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
       ),
       const SizedBox(height: 16),
       PrimaryButton(busy ? 'Đang mở cổng thanh toán…' : 'Thanh toán ${vnd(pkg.priceVnd)}',
-          icon: busy ? null : PhosphorIconsRegular.lockSimple, onTap: busy ? null : _pay),
+          icon: busy ? null : PhosphorIconsRegular.lockSimple, onTap: busy ? null : () => _pay(pkg.code)),
       const SizedBox(height: 12),
       Text('Số tiền do máy chủ tính theo bảng giá. Gói chỉ kích hoạt khi cổng thanh toán xác nhận.',
           textAlign: TextAlign.center, style: serif(13, color: T.n700, height: 1.45)),

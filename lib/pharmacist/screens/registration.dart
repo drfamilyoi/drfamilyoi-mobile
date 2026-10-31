@@ -573,7 +573,7 @@ class P06Approved extends StatelessWidget {
                             color: T.onInk)),
                     const TextSpan(
                         text:
-                            ', bệnh nhân Gold thấy bạn màu xanh và gọi được ngay. Lịch hẹn thì chạy theo khung giờ bạn cấu hình.'),
+                            ', bệnh nhân thấy bạn màu xanh và gọi được ngay. Lịch hẹn thì chạy theo khung giờ bạn cấu hình.'),
                   ],
                 ),
               ),

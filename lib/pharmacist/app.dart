@@ -20,6 +20,7 @@ import 'screens/bookings.dart';
 import 'screens/account.dart';
 import 'screens/signup.dart';
 import 'screens/consultation_queue.dart';
+import 'screens/history.dart';
 import 'data/backend.dart';
 import 'data/session.dart';
 import '../features/consultation/consultation_runtime.dart';
@@ -64,9 +65,10 @@ final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
   // G — Reviews (UC 76)
   'p27': (_) => const P27Reviews(),
   // H — Earnings & payout (UC 78, 90)
+  'p28': (_) => const P28ConsultationHistory(),
   'p29': (_) => const P29Earnings(),
   'p30': (_) => const P30PayoutHistory(),
-  'p31': (_) => const P31CallRecord(),
+  'p52': (_) => const P52ConsultationEarning(),
   // I — Payout info, records & settings (UC 19, 74, 47, 49)
   'p32': (_) => const P32PayoutInfo(),
   'p33': (_) => const P33PayoutPeriod(),

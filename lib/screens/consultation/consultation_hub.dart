@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/booking_api.dart';
 import '../../features/consultation/consultation_account_scope.dart';
+import '../../features/consultation/consultation_attachments.dart';
 import '../../features/consultation/consultation_attention.dart';
+import '../../features/consultation/consultation_checkout_api.dart';
 import '../../features/consultation/consultation_controller.dart';
 import '../../features/consultation/consultation_eligibility.dart';
 import '../../features/consultation/consultation_history.dart'
@@ -19,6 +21,7 @@ import '../../prototype/customer_tab_activity.dart';
 import '../../widgets/page_refresh_gesture.dart';
 import '../../widgets/modal_sheet_drag_handle.dart';
 import 'booking_views.dart' show BookingPharmacist;
+import 'consultation_payment_view.dart';
 import 'consultation_recovery.dart';
 import 'pharmacist_profile_sheet.dart';
 import 'consultation_views.dart'
@@ -40,14 +43,16 @@ class ConsultationRequestDraft {
 
 /// Recovery entry for 298. Caller retains an account-scoped controller (including
 /// uncertainCreate), performs fresh eligibility authorization, and owns navigation.
-/// Opening/dismissing never submits. Result is the server-returned session detail.
-Future<ConsultationDetail?> showConsultationRequestSheet(
+/// Opening/dismissing never submits. Result is the id of the session created by a PAID checkout (DFOI-308):
+/// callers open it by id, so a failed detail read can never turn a paid request into null.
+Future<String?> showConsultationRequestSheet(
   BuildContext context, {
   required ConsultationController controller,
   required ConsultationPharmacist pharmacist,
   required Future<bool> Function(BuildContext) authorize,
   ConsultationRequestDraft draft = const ConsultationRequestDraft(),
   ValueChanged<ConsultationRequestDraft>? onDraftChanged,
+  ConsultationCheckoutApi? checkout,
 }) async {
   if (controller.submitting || controller.uncertainCreate) return null;
   final seconds = consultationRequestCooldown.remaining(
@@ -64,7 +69,7 @@ Future<ConsultationDetail?> showConsultationRequestSheet(
     );
     return null;
   }
-  return showModalBottomSheet<ConsultationDetail>(
+  return showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
     enableDrag: false,
@@ -77,6 +82,7 @@ Future<ConsultationDetail?> showConsultationRequestSheet(
       draft: draft,
       onDraftChanged: onDraftChanged,
       authorize: authorize,
+      checkout: checkout,
     ),
   );
 }
@@ -92,6 +98,9 @@ class S31ConsultationDirectory extends StatefulWidget {
   final Duration Function()? elapsedNow;
   final bool visible;
   final Future<bool> Function(ConsultationDestination)? onChat;
+
+  /// Chỉ test truyền vào.
+  final ConsultationCheckoutApi? checkout;
   const S31ConsultationDirectory({
     super.key,
     this.repository,
@@ -104,6 +113,7 @@ class S31ConsultationDirectory extends StatefulWidget {
     this.elapsedNow,
     this.visible = true,
     this.onChat,
+    this.checkout,
   });
   @override
   State<S31ConsultationDirectory> createState() => _HubState();
@@ -448,6 +458,7 @@ class _HubState extends State<S31ConsultationDirectory>
         controller: controller,
         pharmacist: p,
         authorize: _authorize,
+        checkout: widget.checkout,
         draft: _drafts[p.id] ?? const ConsultationRequestDraft(),
         onDraftChanged: (draft) {
           if (ownsTicket(ticket)) _drafts[p.id] = draft;
@@ -455,7 +466,7 @@ class _HubState extends State<S31ConsultationDirectory>
       );
       if (ownsTicket(ticket) && result != null) {
         _drafts.remove(p.id);
-        await _waiting(result.session.id);
+        await _waiting(result);
       }
     } finally {
       _opening = false;
@@ -503,6 +514,7 @@ class _HubState extends State<S31ConsultationDirectory>
           eligibility: widget.eligibility,
           elapsedNow: widget.elapsedNow,
           recoveryOwner: _recoveryOwner,
+          checkout: widget.checkout,
         ),
       ),
     );
@@ -870,6 +882,18 @@ class _HubState extends State<S31ConsultationDirectory>
                                                         color: T.n700,
                                                       ),
                                                     ),
+                                                    Text(
+                                                      p.fee == null
+                                                          ? 'Chưa có giá tư vấn'
+                                                          : '${vnd(p.fee!.feeVnd)} / phiên · Hạng ${p.fee!.tier}',
+                                                      key: ValueKey(
+                                                        'fee-${p.id}',
+                                                      ),
+                                                      style: serif(
+                                                        14,
+                                                        weight: FontWeight.w600,
+                                                      ),
+                                                    ),
                                                     const SizedBox(height: 3),
                                                     Row(
                                                       children: [
@@ -972,7 +996,7 @@ class _HubState extends State<S31ConsultationDirectory>
     );
     final message = _action(
       seconds > 0 ? 'Chờ ${seconds}s' : 'Nhắn ngay',
-      controller.submitting || controller.uncertainCreate
+      controller.submitting || controller.uncertainCreate || p.fee == null
           ? null
           : () => _newRequest(p),
       key: ValueKey('message-${p.id}'),
@@ -1366,28 +1390,17 @@ class _HubState extends State<S31ConsultationDirectory>
   }
 
   Widget _coverageStrip() {
-    final covered = _coverage?.state == CoverageState.covered;
-    // Membership and consultation coverage are distinct: FAMILY does not itself grant chat access.
-    final known = _readsSubscription ? _subscriptionKnown : _coverage != null;
-    final package = _readsSubscription
-        ? (_subscription?.package ?? 'FREE')
-        : covered
-        ? (_coverage!.package ?? 'GOLD')
-        : 'FREE';
-    final family = package == 'FAMILY', gold = package == 'GOLD';
-    final end = _readsSubscription ? _subscription?.endsAt : _coverage?.endsAt;
+    // DFOI-308: tư vấn trả theo phiên; dải này chỉ còn cho biết gói thành viên (S39).
+    final known = _readsSubscription ? _subscriptionKnown : true;
+    final package = _subscription?.package ?? 'FREE';
+    final family = package == 'FAMILY';
+    final end = _subscription?.endsAt;
     final now =
         _bookings?.serverNow.add(_time - _bookingAnchor) ?? DateTime.now();
     final days = end == null
         ? null
         : (end.difference(now).inSeconds / 86400).ceil().clamp(0, 9999);
-    final label = family
-        ? 'Gia đình'
-        : gold
-        ? (!_readsSubscription && _coverage?.source == 'FAMILY'
-              ? 'Gold Health gia đình'
-              : 'Gold Health')
-        : 'Miễn phí';
+    final label = family ? 'Gia đình' : 'Miễn phí';
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
@@ -1406,16 +1419,8 @@ class _HubState extends State<S31ConsultationDirectory>
                   child: Tag(
                   label,
                   key: const ValueKey('hub-plan-badge'),
-                  bg: gold
-                      ? T.amberTint
-                      : family
-                      ? T.greenTint
-                      : T.n200,
-                  fg: gold
-                      ? T.amber
-                      : family
-                      ? T.green
-                      : T.n700,
+                  bg: family ? T.greenTint : T.n200,
+                  fg: family ? T.green : T.n700,
                 ),
                 ),
                 const SizedBox(width: 10),
@@ -1445,17 +1450,6 @@ class _HubState extends State<S31ConsultationDirectory>
                 ],
               ),
             ),
-          if (_coverage?.state == CoverageState.uncovered) ...[
-            Text(
-              'Tư vấn cần gói Gold Health của bạn hoặc gia đình.',
-              style: serif(14),
-            ),
-            TextButton(
-              onPressed: _planDetails,
-              child: const Text('Xem các gói'),
-            ),
-          ] else if (_coverage?.state == CoverageState.unavailable)
-            _notice('Chưa kiểm tra được quyền tư vấn.', _readCoverage),
         ],
       ),
     );
@@ -1535,12 +1529,14 @@ class _RequestSheet extends StatefulWidget {
   final ConsultationPharmacist pharmacist;
   final ConsultationRequestDraft draft;
   final ValueChanged<ConsultationRequestDraft>? onDraftChanged;
+  final ConsultationCheckoutApi? checkout;
   const _RequestSheet({
     required this.authorize,
     required this.controller,
     required this.pharmacist,
     required this.draft,
     this.onDraftChanged,
+    this.checkout,
   });
   @override
   State<_RequestSheet> createState() => _RequestSheetState();
@@ -1554,6 +1550,7 @@ class _RequestSheetState extends State<_RequestSheet>
   void accountChanged() {
     _topic.clear();
     _note.clear();
+    _uploads.clear();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) Navigator.of(context).pop();
     });
@@ -1562,6 +1559,9 @@ class _RequestSheetState extends State<_RequestSheet>
   late final _topic = TextEditingController(text: widget.draft.topic);
   late final _note = TextEditingController(text: widget.draft.note);
   String? _topicError, _noteError;
+  // DFOI-335: tệp tải lên ngay khi chọn; gửi chỉ khi mọi tệp đã lên.
+  final _uploads = NoteAttachmentUploads();
+  bool _showFileBlocker = false;
   bool _preparing = true;
   String? _prepareError;
   @override
@@ -1633,6 +1633,7 @@ class _RequestSheetState extends State<_RequestSheet>
   void dispose() {
     _topic.dispose();
     _note.dispose();
+    _uploads.dispose();
     super.dispose();
   }
 
@@ -1654,10 +1655,29 @@ class _RequestSheetState extends State<_RequestSheet>
       _noteError = _note.text.trim().runes.length > 2000
           ? 'Ghi chú tối đa 2000 ký tự.'
           : null;
+      _showFileBlocker = _uploads.blocker != null;
     });
-    if (_topicError != null || _noteError != null) return;
-    final detail = await c.submit(_topic.text, _note.text);
-    if (mounted && detail != null) Navigator.of(context).pop(detail);
+    if (_topicError != null || _noteError != null || _showFileBlocker) return;
+    // DFOI-308: trả trước; confirm_payment tạo yêu cầu. Bản nháp chỉ bị xoá khi đã trả xong (S31 làm việc đó).
+    final fee = widget.pharmacist.fee;
+    if (fee == null) return;
+    final paid = await Navigator.of(context).push<ConsultationPaid>(
+      MaterialPageRoute(
+        builder: (_) => ConsultationPaymentView(
+          api: widget.checkout,
+          pharmacistId: widget.pharmacist.id,
+          pharmacistName: widget.pharmacist.name,
+          fee: fee,
+          topic: _topic.text.trim(),
+          note: _note.text.trim().isEmpty ? null : _note.text.trim(),
+          attachmentIds: _uploads.ids,
+        ),
+      ),
+    );
+    final session = paid?.sessionId;
+    if (!mounted || session == null) return;
+    // Đã trả và đã có yêu cầu: trả id cho nơi gọi mở theo id, không đọc detail ở đây.
+    Navigator.of(context).pop(session);
   }
 
   @override
@@ -1671,8 +1691,11 @@ class _RequestSheetState extends State<_RequestSheet>
           padding: EdgeInsets.only(
             bottom: MediaQuery.viewInsetsOf(context).bottom,
           ),
-          child: SizedBox(
-            height: MediaQuery.sizeOf(context).height * .88,
+          // Co theo nội dung, chỉ cuộn khi dài hơn 88% màn hình: không chừa khoảng trống dưới nút.
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * .88,
+            ),
             child: SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(
                 20,
@@ -1689,15 +1712,6 @@ class _RequestSheetState extends State<_RequestSheet>
                     onDismiss: c.submitting
                         ? null
                         : () => Navigator.of(context).maybePop(),
-                  ),
-                  SectionLabel(
-                    'NHẮN TIN TƯ VẤN',
-                    trailing: TextButton(
-                      onPressed: c.submitting
-                          ? null
-                          : () => Navigator.of(context).pop(),
-                      child: const Text('Đóng'),
-                    ),
                   ),
                   AnimatedSwitcher(
                     duration: MediaQuery.disableAnimationsOf(context)
@@ -1775,6 +1789,12 @@ class _RequestSheetState extends State<_RequestSheet>
                                 _noteError,
                                 c.submitting,
                               ),
+                              const SizedBox(height: 6),
+                              NoteAttachmentPicker(
+                                uploads: _uploads,
+                                enabled: !c.submitting,
+                                showBlocker: _showFileBlocker,
+                              ),
                               const SizedBox(height: 16),
                               Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1803,23 +1823,21 @@ class _RequestSheetState extends State<_RequestSheet>
                                     style: serif(14, color: T.red),
                                   ),
                                 ),
-                              if (c.error?.code == 4002)
-                                TextButton(
-                                  onPressed: c.submitting
-                                      ? null
-                                      : () => Navigator.of(
-                                          context,
-                                        ).pushNamed('s39'),
-                                  child: const Text('Xem các gói'),
-                                ),
                               const SizedBox(height: 20),
                               _action(
-                                c.submitting ? 'Đang gửi…' : 'Gửi yêu cầu',
-                                c.canSubmit ? _submit : null,
+                                widget.pharmacist.fee == null
+                                    ? 'Dược sĩ chưa có giá'
+                                    : 'Tiếp tục thanh toán · ${vnd(widget.pharmacist.fee!.feeVnd)}',
+                                // Chưa gõ chủ đề thì nút mờ, không báo lỗi.
+                                c.canSubmit &&
+                                        widget.pharmacist.fee != null &&
+                                        _topic.text.trim().isNotEmpty
+                                    ? _submit
+                                    : null,
                               ),
                               const SizedBox(height: 12),
                               Text(
-                                'Dược sĩ có 15 phút để nhận. Bạn sẽ nhận thông báo.',
+                                'Trả trước, dược sĩ có 15 phút để nhận. Không nhận thì hoàn tiền tự động.',
                                 style: serif(13, color: T.n700),
                               ),
                             ],

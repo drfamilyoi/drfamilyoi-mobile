@@ -238,4 +238,49 @@ void main() {
     expect(opensPharmacistModeOnHome(PharmStage.user, pending: true), isTrue);
     expect(opensPharmacistModeOnHome(PharmStage.guest, pending: true), isFalse);
   });
+  testWidgets('DFOI-324 · tài khoản khác vào phiên thì gỡ chế độ dược sĩ bên dưới',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      navigatorKey: rootNavigatorKey,
+      navigatorObservers: [rootRouteObserver],
+      initialRoute: 's14',
+      onGenerateRoute: (s) => MaterialPageRoute(
+          settings: s, builder: (_) => Text('route ${s.name}')),
+    ));
+    final pharm = MaterialPageRoute<void>(builder: (_) => const Text('p07'));
+    rootNavigatorKey.currentState!.push(pharm);
+    await tester.pumpAndSettle();
+    lockPharmacistMode();
+    pharmacistRoute = pharm;
+    rootNavigatorKey.currentState!.pushNamed('s05');
+    await tester.pumpAndSettle();
+
+    onAccountSwitched();
+    await tester.pumpAndSettle();
+
+    expect(rootNavigatorKey.currentState!.canPop(), isFalse,
+        reason: 'back ở S05 không được rơi về chế độ dược sĩ của tài khoản cũ');
+    expect(find.text('route s05'), findsOneWidget);
+    expect(pharmacistRoute, isNull);
+  });
+
+  testWidgets('DFOI-324 · chế độ dược sĩ đang ở trên cùng thì không gỡ', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      navigatorKey: rootNavigatorKey,
+      navigatorObservers: [rootRouteObserver],
+      initialRoute: 's14',
+      onGenerateRoute: (s) => MaterialPageRoute(
+          settings: s, builder: (_) => Text('route ${s.name}')),
+    ));
+    final pharm = MaterialPageRoute<void>(builder: (_) => const Text('p07'));
+    rootNavigatorKey.currentState!.push(pharm);
+    await tester.pumpAndSettle();
+    pharmacistRoute = pharm;
+
+    onAccountSwitched();
+    await tester.pumpAndSettle();
+
+    expect(find.text('p07'), findsOneWidget);
+    pharmacistRoute = null;
+  });
 }

@@ -41,7 +41,7 @@ void main() {
               licenceNumber: 'TEST',
               onDuty: true,
             ),
-            loadNumbers: () async => const DutyNumbers(30000, [], null),
+            loadNumbers: () async => const DutyNumbers([], null),
             loadCompleted: () async => [],
             loadRequestedBookings: () async => 0,
             loadPeriods: () async => [],

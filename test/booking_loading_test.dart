@@ -1,3 +1,4 @@
+import 'support/render_fonts.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -27,7 +28,10 @@ class SlowSlots extends b.FakeBookings {
 }
 
 void main() {
+  setUpAll(loadRenderFonts);
+  final oldFetching = GoogleFonts.config.allowRuntimeFetching;
   GoogleFonts.config.allowRuntimeFetching = false;
+  tearDownAll(() => GoogleFonts.config.allowRuntimeFetching = oldFetching);
   final loading = find.byKey(const ValueKey('booking-form-loading'));
   testWidgets(
     'hub booking navigates immediately without waiting for eligibility',
@@ -114,77 +118,10 @@ void main() {
     expect(find.text('11:00'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
-  testWidgets(
-    'booking entry redirects uncovered to plans and unknown access offers retry',
-    (t) async {
-      final coverage = HubEligibility()
-        ..held = Completer<ConsultationCoverage>();
-      await t.pumpWidget(
-        views.screenApp(
-          S55BookingForm(repository: b.FakeBookings(), eligibility: coverage),
-          route: 's55',
-          args: const BookingPharmacist(
-            f.pharmacist,
-            'DS',
-            requireCoverage: true,
-          ),
-        ),
-      );
-      await t.pump();
-      expect(loading, findsOneWidget);
-      coverage.held!.complete(const ConsultationCoverage.uncovered());
-      await t.pumpAndSettle();
-      expect(find.text('route:s39'), findsOneWidget);
-      await t.pumpWidget(const SizedBox());
-      coverage.held = null;
-      coverage.value = const ConsultationCoverage.unavailable();
-      await t.pumpWidget(
-        views.screenApp(
-          S55BookingForm(repository: b.FakeBookings(), eligibility: coverage),
-          route: 's55',
-          args: const BookingPharmacist(
-            f.pharmacist,
-            'DS',
-            requireCoverage: true,
-          ),
-        ),
-      );
-      await t.pumpAndSettle();
-      expect(find.text('Không thể kết nối máy chủ'), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('booking-connection-retry')),
-        findsOneWidget,
-      );
-      expect(find.byType(TextField), findsNothing);
-      expect(find.text('route:s39'), findsNothing);
-      final reads = coverage.reads;
-      coverage.value = ConsultationCoverage.covered(
-        'OWN',
-        'GOLD',
-        DateTime.utc(2027),
-      );
-      await t.tap(find.byKey(const ValueKey('booking-connection-retry')));
-      await t.pumpAndSettle();
-      expect(coverage.reads, reads + 1);
-      expect(find.text('Không thể kết nối máy chủ'), findsNothing);
-      expect(find.byType(TextField), findsNWidgets(2));
-      await t.pumpWidget(const SizedBox());
-    },
-  );
   testWidgets('booking skeleton fits narrow screen at enlarged text scale', (
     t,
   ) async {
-    await t.runAsync(() async {
-      for (final variant in ['regular', '500', '600', '700']) {
-        final loader = FontLoader('SourceSerif4_$variant');
-        loader.addFont(
-          File(
-            'build/SourceSerif4-$variant.ttf',
-          ).readAsBytes().then((b) => ByteData.sublistView(b)),
-        );
-        await loader.load();
-      }
-    });
+    await t.runAsync(() => Directory('build').create(recursive: true));
     await t.runAsync(() async {
       final loader = FontLoader(
         'packages/phosphoricons_flutter/PhosphorDuotone',
@@ -201,10 +138,11 @@ void main() {
     addTearDown(t.view.resetPhysicalSize);
     addTearDown(t.view.resetDevicePixelRatio);
     final key = GlobalKey();
-    final coverage = HubEligibility()..held = Completer<ConsultationCoverage>();
+    // DFOI-308: S55 no longer waits on eligibility; the skeleton is the slot load.
+    final repo = SlowSlots()..held = Completer<BookingSlots>();
     await t.pumpWidget(
       views.screenApp(
-        S55BookingForm(repository: b.FakeBookings(), eligibility: coverage),
+        S55BookingForm(repository: repo, eligibility: HubEligibility()),
         route: 's55',
         args: const BookingPharmacist(f.pharmacist, 'DS'),
         scale: 1.3,
@@ -224,7 +162,7 @@ void main() {
       ).writeAsBytes(data!.buffer.asUint8List());
       image.dispose();
     });
-    coverage.held!.complete(const ConsultationCoverage.unavailable());
+    repo.held!.completeError(const ConsultationFailure(0, 0));
     await t.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('booking-connection-error')),
