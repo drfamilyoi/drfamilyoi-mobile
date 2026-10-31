@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../features/ai/medication_check.dart' show ConflictGroup, MedicationCheck, groupConflicts;
 import '../features/rx/medication_tasks.dart';
 import '../prototype/design.dart' show go;
 import '../prototype/screens/screens_ai.dart' show S28;
 import '../screens/daily_tips/daily_tip_service.dart';
+import '../screens/vitals_tracking/vital_reading.dart';
 import '../widgets/page_refresh_gesture.dart';
 import 'design.dart';
 
@@ -31,6 +33,13 @@ class TodayV2 extends StatefulWidget {
   final Future<void> Function() onRefresh;
   final DailyTipController tips;
   final VoidCallback onOpenTip;
+
+  /// Kết quả POST /ai/medication-check `{}` (như S24); null = chưa có hoặc lỗi, không hiện gì.
+  final MedicationCheck? check;
+
+  /// false = chưa đọc được `vital_readings` hôm nay: dòng chỉ số không nói trạng thái.
+  final bool vitalsKnown;
+  final VitalReading? vitalToday; // lần ghi mới nhất hôm nay
   const TodayV2({
     super.key,
     required this.doses,
@@ -42,29 +51,22 @@ class TodayV2 extends StatefulWidget {
     required this.onRefresh,
     required this.tips,
     required this.onOpenTip,
+    this.check,
+    this.vitalsKnown = false,
+    this.vitalToday,
   });
   @override
   State<TodayV2> createState() => _TodayV2State();
 }
 
 class _TodayV2State extends State<TodayV2> {
-  final _rows = <String, GlobalKey>{};
-  GlobalKey _rowKey(TodayDose d) => _rows.putIfAbsent('${d.scheduleId}@${d.time}', GlobalKey.new);
+  final _expanded = <Slot>{}; // buổi đã xong mà người dùng mở ra xem lại
 
   static const _weekdays = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật'];
 
   void _mark(List<TodayDose> doses) {
     HapticFeedback.lightImpact();
     widget.onMark(doses);
-  }
-
-  void _reveal(TodayDose d) {
-    final row = _rowKey(d).currentContext;
-    if (row != null) {
-      Scrollable.ensureVisible(row,
-          alignment: .3,
-          duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 300));
-    }
   }
 
   @override
@@ -89,10 +91,10 @@ class _TodayV2State extends State<TodayV2> {
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('${_weekdays[now.weekday - 1]}, ${now.day} tháng ${now.month}',
-                          style: vn(14, height: 20, color: T2.muted)),
-                      const SizedBox(height: 4),
                       Text(widget.greeting, style: vn(28, weight: FontWeight.w700, height: 34)),
+                      const SizedBox(height: 4),
+                      Text('${_weekdays[now.weekday - 1]}, ${_two(now.day)}/${_two(now.month)}',
+                          style: vn(16, height: 22, color: T2.muted)),
                     ]),
                   ),
                   if (initial.isNotEmpty) ...[
@@ -108,8 +110,6 @@ class _TodayV2State extends State<TodayV2> {
                     ),
                   ],
                 ]),
-                const SizedBox(height: 16),
-                _AskBar(onTap: () => showAssistant(context)),
                 const SizedBox(height: 16),
                 ..._doses(context, now),
               ]),
@@ -132,7 +132,7 @@ class _TodayV2State extends State<TodayV2> {
         ];
       }
       return [
-        const SizedBox(height: 56),
+        const SizedBox(height: 40),
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(color: T2.alertTint, borderRadius: BorderRadius.circular(14)),
@@ -144,168 +144,220 @@ class _TodayV2State extends State<TodayV2> {
         ),
         const SizedBox(height: 24),
         _WideButton('Thử lại', icon: PhosphorIconsRegular.arrowClockwise, onTap: widget.onRetry),
+        ..._rest(context),
       ];
     }
     if (doses.isEmpty) {
       return [
-        const SizedBox(height: 40),
-        Center(
-          child: Container(
-            width: 224,
-            padding: const EdgeInsets.fromLTRB(24, 32, 24, 28),
-            decoration: BoxDecoration(
-              color: const Color(0xFFE3E8E3),
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(color: T2.line),
-            ),
-            child: Column(children: [
-              const Icon(PhosphorIconsRegular.pill, size: 32, color: T2.forestMid),
-              const SizedBox(height: 12),
-              Text('Vỉ thuốc đang trống', style: vn(14, color: T2.muted)),
-              const SizedBox(height: 12),
-              Container(height: 1, color: T2.line),
-            ]),
-          ),
+        const SizedBox(height: 24),
+        Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(color: T2.shell, borderRadius: BorderRadius.circular(28)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Icon(PhosphorIconsRegular.pill, size: 32, color: T2.forestMid),
+            const SizedBox(height: 12),
+            Text('Hôm nay không có liều nào.',
+                textAlign: TextAlign.center, style: vn(20, weight: FontWeight.w600, height: 26)),
+            const SizedBox(height: 8),
+            Text('Thêm thuốc để bắt đầu lưu lịch dùng thuốc của bạn.',
+                textAlign: TextAlign.center, style: vn(16, height: 24, color: T2.muted)),
+            const SizedBox(height: 20),
+            _WideButton('Thêm thuốc đầu tiên', icon: PhosphorIconsRegular.plus, onTap: () => go(context, 's19')),
+            const SizedBox(height: 10),
+            _WideButton('Chụp đơn thuốc',
+                icon: PhosphorIconsRegular.camera, light: true, onTap: () => go(context, 's21')),
+          ]),
         ),
-        const SizedBox(height: 24),
-        Text('Hôm nay không có liều nào.',
-            textAlign: TextAlign.center, style: vn(20, weight: FontWeight.w600, height: 26)),
-        const SizedBox(height: 8),
-        Text('Thêm thuốc để bắt đầu lưu lịch dùng thuốc của bạn.',
-            textAlign: TextAlign.center, style: vn(16, height: 24, color: T2.muted)),
-        const SizedBox(height: 24),
-        _WideButton('Thêm thuốc', icon: PhosphorIconsRegular.plus, onTap: () => go(context, 's19')),
+        ..._rest(context),
       ];
     }
-    final groups = <String, List<TodayDose>>{};
-    for (final d in doses) {
-      groups.putIfAbsent(d.time, () => []).add(d);
-    }
-    // DFOI-319: cữ còn liều lên đầu theo giờ, cữ đã xong xuống cuối.
-    bool settled(List<TodayDose> g) => g.every((d) => d.isTaken || d.isSkipped);
-    final ordered = [
-      ...groups.entries.where((e) => !settled(e.value)),
-      ...groups.entries.where((e) => settled(e.value)),
-    ];
+    final taken = doses.where((d) => d.isTaken).length;
+    final groups = widget.check == null ? const <ConflictGroup>[] : groupConflicts(widget.check!.conflicts);
     return [
-      _BlisterCard(doses: doses, now: now, onMark: _mark, onCell: _reveal),
-      const SizedBox(height: 16),
-      _ConflictCard(onAsk: () => showAssistant(context)),
-      for (final MapEntry(key: time, value: group) in ordered) ...[
-        const SizedBox(height: 24),
-        Row(children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(color: Slot.of(time).color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 8),
-          Text('${Slot.of(time).label} · $time', style: vn(20, weight: FontWeight.w600, height: 26)),
-        ]),
-        const SizedBox(height: 10),
-        Container(
-          decoration: BoxDecoration(color: T2.shell, borderRadius: BorderRadius.circular(20)),
-          child: Column(children: [
-            for (final (i, d) in group.indexed) ...[
-              if (i > 0) const Divider(height: 1, thickness: 1, indent: 16, endIndent: 16, color: T2.foil),
-              KeyedSubtree(key: _rowKey(d), child: _DoseRow(dose: d, now: now, onMark: () => _mark([d]))),
-            ],
-          ]),
+      _DueCard(doses: doses, now: now, onMark: _mark),
+      const SizedBox(height: 20),
+      // Con số tiến độ duy nhất trên màn; không đỏ: đỏ chỉ dành cho liều quá giờ.
+      Text('Đã uống $taken/${doses.length} liều hôm nay', style: vn(16, weight: FontWeight.w600, height: 22)),
+      const SizedBox(height: 8),
+      ClipRRect(
+        borderRadius: BorderRadius.circular(4),
+        child: LinearProgressIndicator(
+          value: taken / doses.length,
+          minHeight: 8,
+          color: T2.forest,
+          backgroundColor: T2.line,
         ),
-      ],
-      const SizedBox(height: 24),
-      _LinkRow(
-        icon: PhosphorIconsRegular.heartbeat,
-        title: 'Ghi chỉ số hôm nay',
-        subtitle: 'Huyết áp · đường huyết',
-        onTap: () => go(context, 's40'),
       ),
-      _TipRow(controller: widget.tips, onOpen: widget.onOpenTip),
+      if (groups.isNotEmpty) ...[
+        const SizedBox(height: 16),
+        _ConflictNotice(groups: groups),
+      ],
+      const SizedBox(height: 28),
+      Text('Lịch uống hôm nay', style: vn(20, weight: FontWeight.w600, height: 26)),
+      for (final slot in Slot.values)
+        if (doses.where((d) => Slot.of(d.time) == slot).toList() case final group when group.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _period(slot, group, now),
+        ],
+      ..._rest(context),
     ];
   }
-}
 
-/// Khối nổi bật duy nhất: cữ tới, số liều còn lại và vỉ thuốc của cả ngày.
-class _BlisterCard extends StatelessWidget {
-  final List<TodayDose> doses;
-  final DateTime now;
-  final void Function(List<TodayDose>) onMark;
-  final ValueChanged<TodayDose> onCell;
-  const _BlisterCard({required this.doses, required this.now, required this.onMark, required this.onCell});
-
-  @override
-  Widget build(BuildContext context) {
-    final open = doses.where((d) => !d.isTaken && !d.isSkipped).toList();
-    final taken = doses.where((d) => d.isTaken).toList();
-    final next = open.isEmpty ? null : open.first;
-    final late = next != null && next.outcomeAt(now) == DoseOutcome.missed;
-    // "Uống cả N" như bản cũ: các liều cùng giờ sớm nhất đang đánh dấu được.
-    final due = doses.where((d) => d.canMarkAt(now)).toList();
-    final batch = due.isEmpty ? <TodayDose>[] : due.where((d) => d.time == due.first.time).toList();
-    final takenSlots = {for (final d in taken) Slot.of(d.time)};
-    final takenLine = taken.isEmpty
-        ? null
-        : takenSlots.length == 1
-            ? 'Đã uống ${taken.length} liều ${takenSlots.first.label.toLowerCase()}'
-            : 'Đã uống ${taken.length} liều';
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: T2.shell,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: T2.line),
+  /// Một buổi: thẻ các liều, hoặc một dòng khi mọi liều đã uống/bỏ qua (chạm để mở lại).
+  Widget _period(Slot slot, List<TodayDose> group, DateTime now) {
+    final settled = group.every((d) => d.isTaken || d.isSkipped);
+    final open = !settled || _expanded.contains(slot);
+    final taken = group.where((d) => d.isTaken).length;
+    final summary = taken == group.length ? 'đã uống đủ $taken liều' : 'đã xong, uống $taken/${group.length} liều';
+    final header = Row(children: [
+      Container(width: 10, height: 10, decoration: BoxDecoration(color: slot.color, shape: BoxShape.circle)),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Text(settled ? '${slot.label} · $summary' : slot.label,
+            style: vn(17, weight: FontWeight.w600, height: 24, color: settled ? T2.muted : T2.forest)),
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(next == null ? 'Xong thuốc hôm nay' : (late ? 'Trễ cữ' : 'Cữ tới'),
-                  style: vn(20, weight: FontWeight.w600, height: 26, color: late ? T2.alert : T2.forest)),
-              if (next != null)
-                Text(next.time,
-                    style: vn(40, weight: FontWeight.w700, height: 44, spacing: -1, color: late ? T2.alert : T2.forest)),
-            ]),
-          ),
-          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text('Còn ${open.length} / ${doses.length} liều', style: vn(16, weight: FontWeight.w700, height: 22)),
-            if (takenLine != null) Text(takenLine, style: vn(14, height: 20, color: T2.muted)),
-          ]),
-        ]),
-        const SizedBox(height: 16),
-        BlisterStrip(doses: doses, now: now, onCell: onCell),
-        if (batch.length >= 2) ...[
-          const SizedBox(height: 16),
-          _WideButton('Uống cả ${batch.length} liều ${Slot.of(batch.first.time).label.toLowerCase()}',
-              onTap: () => onMark(batch)),
-        ],
+      if (settled)
+        Icon(open ? PhosphorIconsRegular.caretUp : PhosphorIconsRegular.caretDown, size: 20, color: T2.muted),
+    ]);
+    return Material(
+      color: T2.shell,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (settled)
+          InkWell(
+            onTap: () => setState(() => _expanded.contains(slot) ? _expanded.remove(slot) : _expanded.add(slot)),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14), child: header),
+            ),
+          )
+        else
+          Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 0), child: header),
+        if (open)
+          for (final (i, d) in group.indexed) ...[
+            if (i > 0 || settled) const Divider(height: 1, thickness: 1, indent: 16, endIndent: 16, color: T2.foil),
+            _DoseRow(dose: d, now: now, onMark: () => _mark([d])),
+          ],
       ]),
     );
   }
+
+  /// Phần dưới lịch, có cả khi chưa có liều: việc khác, hỏi trợ lý, mẹo.
+  List<Widget> _rest(BuildContext context) => [
+        const SizedBox(height: 28),
+        Text('Việc khác hôm nay', style: vn(20, weight: FontWeight.w600, height: 26)),
+        const SizedBox(height: 12),
+        _LinkRow(
+          icon: PhosphorIconsRegular.heartbeat,
+          title: 'Ghi chỉ số hôm nay',
+          subtitle: _vitalsLine(),
+          onTap: () => go(context, 's40'),
+        ),
+        const SizedBox(height: 12),
+        _AskBar(onTap: () => showAssistant(context)),
+        _TipRow(controller: widget.tips, onOpen: widget.onOpenTip),
+      ];
+
+  String _vitalsLine() {
+    if (!widget.vitalsKnown) return 'Huyết áp · đường huyết';
+    final r = widget.vitalToday;
+    if (r == null) return 'Chưa ghi hôm nay';
+    final at = r.measuredAt.toLocal();
+    final value = r.metricType == VitalMetricType.bloodPressure
+        ? '${r.systolic}/${r.diastolic}'
+        : '${r.glucoseValue?.toStringAsFixed(1).replaceAll('.', ',')} mmol/L';
+    return 'Đã ghi lúc ${_two(at.hour)}:${_two(at.minute)} · $value';
+  }
 }
 
-/// Vỉ thuốc: mỗi liều một ô, nhóm theo cữ. Uống rồi thì ô "bóc" xẹp xuống.
-class BlisterStrip extends StatelessWidget {
+String _two(int n) => n.toString().padLeft(2, '0');
+
+/// Giờ hẹn của liều theo giờ máy, cùng cách [TodayDose.canMarkAt] tính.
+DateTime? _at(TodayDose d) {
+  final day = DateTime.tryParse(d.date);
+  final t = d.time.split(':');
+  if (day == null) return null;
+  return DateTime(day.year, day.month, day.day, int.tryParse(t[0]) ?? 0, t.length > 1 ? int.tryParse(t[1]) ?? 0 : 0);
+}
+
+/// "còn 2 giờ", "còn 3 giờ 45 phút", "còn 20 phút".
+String _until(DateTime at, DateTime now) {
+  final m = at.difference(now).inMinutes.clamp(1, 24 * 60);
+  final h = m ~/ 60, r = m % 60;
+  return 'còn ${[if (h > 0) '$h giờ', if (r > 0) '$r phút'].join(' ')}';
+}
+
+/// Khối đầu màn: liều cần uống ngay (nút to), liều tiếp theo, hoặc đã xong cả ngày.
+class _DueCard extends StatelessWidget {
   final List<TodayDose> doses;
   final DateTime now;
-  final ValueChanged<TodayDose>? onCell;
-  const BlisterStrip({super.key, required this.doses, required this.now, this.onCell});
+  final void Function(List<TodayDose>) onMark;
+  const _DueCard({required this.doses, required this.now, required this.onMark});
 
   @override
   Widget build(BuildContext context) {
-    final bySlot = <Slot, List<TodayDose>>{
-      for (final s in Slot.values) s: [for (final d in doses) if (Slot.of(d.time) == s) d],
-    }..removeWhere((_, v) => v.isEmpty);
-    return Wrap(spacing: 12, runSpacing: 12, alignment: WrapAlignment.spaceBetween, children: [
-      for (final MapEntry(key: slot, value: group) in bySlot.entries)
-        Column(crossAxisAlignment: CrossAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
-          Text(slot.label, style: vn(13, weight: FontWeight.w600, height: 16, color: T2.muted)),
-          const SizedBox(height: 6),
-          Wrap(spacing: 4, runSpacing: 4, children: [
-            for (final d in group)
-              BlisterCell(key: ValueKey('${d.scheduleId}@${d.time}'), dose: d, now: now, onTap: () => onCell?.call(d)),
-          ]),
+    // Nhóm cùng giờ sớm nhất đang đánh dấu được: tới giờ, quá giờ, hoặc còn dưới 60 phút.
+    final markable = doses.where((d) => d.canMarkAt(now)).toList()..sort((a, b) => a.time.compareTo(b.time));
+    final batch = markable.isEmpty ? <TodayDose>[] : markable.where((d) => d.time == markable.first.time).toList();
+    final upcoming = doses.where((d) => !d.isTaken && !d.isSkipped).toList()..sort((a, b) => a.time.compareTo(b.time));
+
+    final String title;
+    final List<TodayDose> listed;
+    var late = false;
+    if (batch.isNotEmpty) {
+      final at = _at(batch.first);
+      late = batch.any((d) => d.outcomeAt(now) == DoseOutcome.missed);
+      title = late
+          ? 'Quá giờ · ${batch.first.time}'
+          : at != null && at.isAfter(now)
+              ? 'Sắp đến giờ · ${batch.first.time} · ${_until(at, now)}'
+              : 'Cần uống ngay · ${batch.first.time}';
+      listed = batch;
+    } else if (upcoming.isNotEmpty) {
+      final next = upcoming.first;
+      final at = _at(next);
+      title = 'Liều tiếp theo: ${next.time}${at == null ? '' : ', ${_until(at, now)}'}';
+      listed = upcoming.where((d) => d.time == next.time).toList();
+    } else {
+      final allTaken = doses.every((d) => d.isTaken);
+      return Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(color: T2.forestTint, borderRadius: BorderRadius.circular(28)),
+        child: Row(children: [
+          const Icon(PhosphorIconsRegular.checkCircle, size: 28, color: T2.forest),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(allTaken ? 'Hôm nay bạn đã uống đủ thuốc' : 'Đã xong lịch thuốc hôm nay',
+                style: vn(18, weight: FontWeight.w600, height: 24)),
+          ),
         ]),
-    ]);
+      );
+    }
+
+    final due = batch.isNotEmpty;
+    final bg = due ? (late ? T2.alert : T2.forest) : T2.shell;
+    final fg = due ? T2.shell : T2.forest;
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(28),
+        border: due ? null : Border.all(color: T2.line),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(title, style: vn(16, weight: FontWeight.w600, height: 22, color: due ? fg : T2.muted)),
+        const SizedBox(height: 8),
+        for (final d in listed)
+          Text([d.name, d.dosage.split('(').first.trim()].where((s) => s.isNotEmpty).join(' · '),
+              style: vn(20, weight: FontWeight.w600, height: 28, color: fg)),
+        if (due) ...[
+          const SizedBox(height: 16),
+          _WideButton(batch.length >= 2 ? 'Uống cả ${batch.length}' : 'Ghi đã uống',
+              light: true, ink: bg, onTap: () => onMark(batch)),
+        ],
+      ]),
+    );
   }
 }
 
@@ -389,7 +441,7 @@ class _DoseRow extends StatelessWidget {
       right = Column(mainAxisSize: MainAxisSize.min, children: [
         const Icon(PhosphorIconsRegular.checkCircle, size: 22, color: T2.forest),
         const SizedBox(height: 2),
-        Text(outcome == DoseOutcome.late ? 'Uống trễ' : 'Đã uống', style: vn(13, color: T2.muted)),
+        Text(outcome == DoseOutcome.late ? 'Uống trễ' : 'Đã uống', style: vn(14, color: T2.muted)),
       ]);
     } else if (dose.isSkipped) {
       right = Text('Đã bỏ qua', style: vn(14, color: T2.muted));
@@ -404,6 +456,11 @@ class _DoseRow extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Row(children: [
+          SizedBox(
+            width: 56,
+            child: Text(dose.time,
+                style: vn(16, weight: FontWeight.w600, height: 24, color: overdue ? T2.alert : T2.forest)),
+          ),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(dose.name, style: vn(17, weight: FontWeight.w600, height: 24)),
@@ -434,7 +491,7 @@ class _OutlinePill extends StatelessWidget {
           customBorder: const StadiumBorder(),
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 44, minWidth: 48),
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 18),
               child: Center(widthFactor: 1, child: Text(label, style: vn(15, weight: FontWeight.w600))),
@@ -444,28 +501,33 @@ class _OutlinePill extends StatelessWidget {
       );
 }
 
-/// Nút chính cả chiều ngang, cao 52.
+/// Nút chính cả chiều ngang, cao 52. [light]: nền trắng, chữ màu [ink] (trên thẻ đậm, hoặc nút phụ).
 class _WideButton extends StatelessWidget {
   final String label;
   final IconData? icon;
   final VoidCallback onTap;
-  const _WideButton(this.label, {this.icon, required this.onTap});
+  final bool light;
+  final Color ink;
+  const _WideButton(this.label, {this.icon, required this.onTap, this.light = false, this.ink = T2.forest});
   @override
-  Widget build(BuildContext context) => Material(
-        color: T2.forest,
-        shape: const StadiumBorder(),
-        child: InkWell(
-          customBorder: const StadiumBorder(),
-          onTap: onTap,
-          child: SizedBox(
-            height: 52,
-            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              if (icon != null) ...[Icon(icon, size: 20, color: T2.shell), const SizedBox(width: 8)],
-              Text(label, style: vn(16, weight: FontWeight.w600, color: T2.shell)),
-            ]),
-          ),
+  Widget build(BuildContext context) {
+    final fg = light ? ink : T2.shell;
+    return Material(
+      color: light ? T2.shell : T2.forest,
+      shape: light && ink == T2.forest ? const StadiumBorder(side: BorderSide(color: T2.line)) : const StadiumBorder(),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: SizedBox(
+          height: 52,
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            if (icon != null) ...[Icon(icon, size: 20, color: fg), const SizedBox(width: 8)],
+            Text(label, style: vn(17, weight: FontWeight.w700, color: fg)),
+          ]),
         ),
-      );
+      ),
+    );
+  }
 }
 
 class _AskBar extends StatelessWidget {
@@ -493,30 +555,36 @@ class _AskBar extends StatelessWidget {
       );
 }
 
-// shortcut: cảnh báo cố định như S14 bản cũ, chưa đọc xung đột thật; nối khi S14 có nguồn dữ liệu.
-class _ConflictCard extends StatelessWidget {
-  final VoidCallback onAsk;
-  const _ConflictCard({required this.onAsk});
+/// Xung đột thật từ /ai/medication-check, gọn một dòng: hổ phách khi chỉ cần lưu ý, đỏ khi có mức cao.
+class _ConflictNotice extends StatelessWidget {
+  final List<ConflictGroup> groups;
+  const _ConflictNotice({required this.groups});
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-        decoration: BoxDecoration(color: T2.alertTint, borderRadius: BorderRadius.circular(14)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Icon(PhosphorIconsRegular.warningCircle, size: 22, color: T2.alert),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text('Amoxicillin có thể xung đột với dị ứng Penicillin của bạn.',
-                  style: vn(16, height: 24)),
-            ),
-          ]),
-          Row(children: [
-            const SizedBox(width: 22),
-            TextButton(onPressed: () => go(context, 's23'), child: const Text('Xem')),
-            TextButton(onPressed: onAsk, child: const Text('Hỏi trợ lý')),
-          ]),
-        ]),
-      );
+  Widget build(BuildContext context) {
+    final high = groups.where((g) => g.risk == 'HIGH').length;
+    final (fg, bg) = high > 0 ? (T2.alert, T2.alertTint) : (T2.caution, T2.cautionTint);
+    final text = high > 0 ? 'Có $high cảnh báo thuốc mức cao' : 'Có ${groups.length} lưu ý về thuốc';
+    return Material(
+      color: bg,
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => go(context, 's24'),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(children: [
+              Icon(PhosphorIconsRegular.warning, size: 22, color: fg),
+              const SizedBox(width: 10),
+              Expanded(child: Text(text, style: vn(16, weight: FontWeight.w600, height: 22, color: fg))),
+              Icon(PhosphorIconsRegular.caretRight, size: 20, color: fg),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _LinkRow extends StatelessWidget {

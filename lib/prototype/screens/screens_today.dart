@@ -4,6 +4,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../data/models/daily_tips_model.dart';
+import '../../features/ai/medication_check.dart' show MedicationCheck, MedicationCheckApi;
 import '../../features/auth/auth_service.dart' as auth;
 import '../../features/family/family_service.dart' show MemberToday, loadFamilyToday;
 import '../../features/profile/profile_service.dart' show profileLive;
@@ -11,6 +12,8 @@ import '../../features/rx/medication_tasks.dart';
 import '../../screens/daily_tips/daily_tip_detail_screen.dart';
 import '../../screens/daily_tips/daily_tip_repository.dart';
 import '../../screens/daily_tips/daily_tip_service.dart';
+import '../../screens/vitals_tracking/supabase_vital_reading_repository.dart';
+import '../../screens/vitals_tracking/vital_reading.dart';
 import '../design.dart';
 import '../customer_tab_activity.dart';
 import '../../prototype_v2/today.dart';
@@ -19,12 +22,18 @@ import '../../prototype_v2/design.dart' show Slot;
 
 // 14 · Trang chủ · Timeline (Today). App home. Tab: Hôm nay.
 class S14 extends StatefulWidget {
-  const S14({super.key, this.dailyTipController, this.loadDoses});
+  const S14({super.key, this.dailyTipController, this.loadDoses, this.checkMedications, this.loadVitals});
 
   final DailyTipController? dailyTipController;
 
   /// Chỉ test truyền vào; app đọc [MedicationTasks.fetchToday].
   final Future<List<TodayDose>> Function()? loadDoses;
+
+  /// Chỉ test truyền vào; app gọi POST /ai/medication-check `{}` như S24.
+  final Future<MedicationCheck> Function()? checkMedications;
+
+  /// Chỉ test truyền vào; app đọc lần ghi `vital_readings` mới nhất hôm nay.
+  final Future<VitalReading?> Function()? loadVitals;
 
   @override
   State<S14> createState() => _S14State();
@@ -33,12 +42,15 @@ class S14 extends StatefulWidget {
 class _S14State extends State<S14> with WidgetsBindingObserver, CustomerTabRefresh<S14> {
   @override
   Future<void> refreshTab() => Future.wait([
-    _loadDoses(), _dailyTipController.load(quiet: true),
+    _loadDoses(), _loadVitals(), _dailyTipController.load(quiet: true),
   ]);
   late final DailyTipController _dailyTipController;
   late final bool _ownsDailyTipController;
   List<TodayDose>? _doses;
   bool _dosesFailed = false;
+  MedicationCheck? _check;
+  bool _vitalsKnown = false;
+  VitalReading? _vital;
 
   @override
   void initState() {
@@ -49,7 +61,39 @@ class _S14State extends State<S14> with WidgetsBindingObserver, CustomerTabRefre
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _dailyTipController.load();
       if (mounted) _loadDoses();
+      if (mounted) _loadVitals();
+      if (mounted) _loadCheck();
     });
+  }
+
+  /// Không chạy theo nhịp 30 s của tab (BE trên Render): lúc mở và khi kéo làm mới.
+  /// Lỗi thì không hiện gì — S14 không bao giờ nói "an toàn".
+  Future<void> _loadCheck() async {
+    final check = widget.checkMedications ?? (auth.supabaseReady ? MedicationCheckApi().check : null);
+    if (check == null) return;
+    try {
+      final result = await check();
+      if (mounted) setState(() => _check = result);
+    } catch (_) {}
+  }
+
+  Future<void> _loadVitals() async {
+    final load = widget.loadVitals ??
+        (auth.supabaseReady
+            ? () async {
+                final now = DateTime.now();
+                final rows = await SupabaseVitalReadingRepository(Supabase.instance.client)
+                    .load(from: DateTime(now.year, now.month, now.day), to: now);
+                return rows.isEmpty ? null : rows.first; // mới nhất trước
+              }
+            : null);
+    if (load == null) return;
+    try {
+      final vital = await load();
+      if (mounted) setState(() { _vital = vital; _vitalsKnown = true; });
+    } catch (_) {
+      if (mounted) setState(() => _vitalsKnown = false);
+    }
   }
 
   Future<void> _loadDoses() async {
@@ -133,9 +177,12 @@ class _S14State extends State<S14> with WidgetsBindingObserver, CustomerTabRefre
           _loadDoses();
         },
         onMark: _markTaken,
-        onRefresh: refreshPage,
+        onRefresh: () => Future.wait([refreshPage(), _loadCheck()]),
         tips: _dailyTipController,
         onOpenTip: _openTip,
+        check: _check,
+        vitalsKnown: _vitalsKnown,
+        vitalToday: _vital,
       );
 }
 
@@ -229,7 +276,7 @@ class _S15State extends State<S15> {
     final (syncText, syncColor, syncIcon) = switch (_synced) {
       null => ('Đang lưu…', T.n700, PhosphorIconsRegular.circleNotch),
       true => ('Đã lưu', T.green, PhosphorIconsRegular.cloudCheck),
-      false => ('Đã lưu offline · tự động sync', T.amber, PhosphorIconsRegular.cloudSlash),
+      false => ('Đã lưu, sẽ tự gửi khi có mạng', T.amber, PhosphorIconsRegular.cloudSlash),
     };
     void close() => Navigator.of(context).pop();
     return Scaffold(

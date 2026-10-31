@@ -66,11 +66,12 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      expect(find.text('Amlodipine'), findsOneWidget);
+      // Amlodipine đã uống: buổi của nó có thể đã thu gọn, nên chỉ kiểm hai liều còn mở.
       expect(find.text('Insulin'), findsOneWidget);
       expect(find.text('Atorvastatin'), findsOneWidget);
       expect(find.text('Sắp tới'), findsOneWidget);
-      expect(find.text('Còn 2 / 3 liều'), findsOneWidget);
+      expect(find.text('Đã uống 1/3 liều hôm nay'), findsOneWidget);
+      expect(find.textContaining('Cần uống ngay'), findsOneWidget);
       // Không còn dữ liệu mẫu cũ.
       expect(find.text('Metformin 500mg'), findsNothing);
       expect(find.text('Chào bà Lan'), findsNothing);
@@ -79,13 +80,15 @@ void main() {
 
     testWidgets('quá giờ 30 phút mà chưa uống → đỏ, vẫn bấm được', (tester) async {
       if (DateTime.now().hour < 2) return;
+      final late = _dose('Insulin', const Duration(minutes: -90));
       await tester.pumpWidget(MaterialApp(
-        home: S14(loadDoses: () async => [_dose('Insulin', const Duration(minutes: -90))]),
+        home: S14(loadDoses: () async => [late]),
       ));
       await tester.pump();
       await tester.pump();
       expect(find.text('2 viên · sau ăn · quá giờ'), findsOneWidget);
-      expect(find.text('Trễ cữ'), findsOneWidget);
+      expect(find.text('Quá giờ · ${late.time}'), findsOneWidget);
+      expect(find.text('Ghi đã uống'), findsOneWidget);
     });
 
     testWidgets('không có liều nào hôm nay', (tester) async {
@@ -138,7 +141,7 @@ void main() {
         home: S15(doses: [_dose('Insulin', Duration.zero)], recordTaken: (_) async => false),
       ));
       await tester.pump();
-      expect(find.text('Đã lưu offline · tự động sync'), findsOneWidget);
+      expect(find.text('Đã lưu, sẽ tự gửi khi có mạng'), findsOneWidget);
     });
 
     testWidgets('bỏ qua liều gọi recordSkipped', (tester) async {
@@ -176,8 +179,9 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: S14(loadDoses: () async => [a, b])));
       await tester.pump();
       await tester.pump();
-      expect(find.text('Uống cả 2 liều ${Slot.of(a.time).label.toLowerCase()}'), findsOneWidget);
-      expect(find.text('${Slot.of(a.time).label} · ${a.time}'), findsOneWidget);
+      expect(find.text('Uống cả 2'), findsOneWidget);
+      expect(find.text('Cần uống ngay · ${a.time}'), findsOneWidget);
+      expect(find.text(Slot.of(a.time).label), findsOneWidget);
     });
 
     testWidgets('chỉ một thuốc còn chờ trong nhóm → không có nút gộp', (tester) async {
