@@ -296,6 +296,7 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 083 | **Đã chạy 28/10/2026.** `083_pharmacist_payouts` (DFOI-309): xoá mô hình 062 cũ và ví; `pharmacist_payouts` (PROCESSING/PAID/FAILED, khoá khi PAID, không xoá được), `claim_due_payouts` (từ ngày 05 VN, net > 0, trừ hoa hồng 30%), `complete_payout` / `fail_payout` (thử lại 3 ngày rồi báo Admin), `admin_retry_payout`, `admin_add_adjustment`, `admin_finance_summary`. Chạy sau 082. Kiểm: `scripts/payments/test083.mjs` |
 | 084 | **Đã chạy 28/10/2026.** `084_consultation_history` (DFOI-310): `consultation_history`, `consultation_history_item`, `consultation_history_totals` — security definer, chỉ `auth.uid()`, grant `authenticated` (D15: không qua BE). S54/S58 bệnh nhân, P28/P52 dược sĩ đọc thẳng. SQL editor không có `auth.uid()` nên luôn rỗng — kiểm bằng JWT thật. Chạy sau 083. Kiểm: `scripts/payments/test084.mjs` |
 | 085 | **Chưa chạy — chạy trước khi deploy BE có `attachmentIds` và trước khi cài bản app có nó.** `085_consultation_attachments` (DFOI-335, UC-69): bucket riêng tư `consultation-attachments` (50 MB/tệp, ảnh/video/PDF/Office/txt), bảng `consultation_attachments` (own-row, client chỉ chèn dòng của tệp mình vừa tải lên). Ghi chú S31/S55: tệp tải lên ngay khi chọn (trạng thái từng tệp, thử lại tại chỗ, chưa xong thì không cho gửi), rồi gắn qua `link_consultation_note_attachments(payment, ids)` ngay sau checkout, trước khi mở cổng — chuyển được tệp từ thanh toán cũ chưa thành yêu cầu; đọc bằng `consultation_note_attachments(session?, booking?)`. Chat: tin `ATTACHMENT` (chú thích được trống, `chat_messages_text_only` → `chat_messages_content_shape`), `send_message` nhận `attachmentIds` (≤ 5), `message_dto` trả `attachments[]`. Storage SELECT chỉ người tải lên hoặc người của phiên/lịch hẹn đã gắn. Chạy sau 066 + 082 |
+| 088 | **Chưa chạy — chạy cùng APK có DFOI-353 (APK cũ ghi phone ở S08 sẽ bị 403).** `088_phone_verification` (DFOI-353): thu quyền ghi `users.phone` của client, trigger `on_auth_phone_verified` trên `auth.users` chép số đã xác minh sang `public.users.phone` chỉ khi đã có `terms_accepted_at`, `phone_available` (authenticated) / `phone_registered` (anon), xoá số cũ chưa xác minh. Mã OTP: Supabase Auth (SMS OTP Expiry 300 s, length 6) + Send SMS Hook `send-sms-zns`; demo dùng được số thử của dashboard |
 
 Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
 cho chạy lại được, và ghi câu query kiểm tra ở cuối file.
@@ -330,7 +331,7 @@ Supabase Auth sinh OTP số điện thoại như thường; Send SMS Hook gọi 
 `supabase/functions/send-sms-zns` để gửi mã qua một template ZNS thay vì SMS.
 Edge Function chứ không phải BE Render: hook chỉ chờ vài giây, Render free ngủ
 dậy mất ~30s. Toàn bộ việc ngoài code (OA, template, secret, bật hook, token
-đầu tiên) ở `docs/zns-setup.md`. Màn đăng nhập bằng SĐT chưa làm.
+đầu tiên) ở `docs/zns-setup.md`. Xác minh số (S46/p51 → S60/p56), khôi phục mật khẩu bằng số (S04 → S60 → S45 `reset`) và đổi số (S08 → S61 → S60) chạy trên hook này từ DFOI-353. Đăng nhập bằng SĐT + mật khẩu vẫn chưa làm.
 
 ## Chuông uống thuốc: một màn, một chuông (DFOI-278/312)
 
