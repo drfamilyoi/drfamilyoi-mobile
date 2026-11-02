@@ -951,6 +951,7 @@ class Field extends StatefulWidget {
 
   /// Thông báo lỗi dưới gạch chân; gạch chân chuyển đỏ khi có lỗi.
   final String? error;
+  final String? helper;
 
   const Field(
     this.label,
@@ -970,6 +971,7 @@ class Field extends StatefulWidget {
     this.maxLines = 1,
     this.readOnly = false,
     this.error,
+    this.helper,
   });
 
   /// Ô nhập. `value` trở thành placeholder khi controller còn rỗng.
@@ -984,6 +986,7 @@ class Field extends StatefulWidget {
     int maxLines = 1,
     bool readOnly = false,
     String? error,
+    String? helper,
     Widget? suffix,
     double size = 16.5,
     double? height,
@@ -999,6 +1002,7 @@ class Field extends StatefulWidget {
           maxLines: maxLines,
           readOnly: readOnly,
           error: error,
+          helper: helper,
           suffix: suffix,
           size: size,
           height: height,
@@ -1069,6 +1073,12 @@ class _FieldState extends State<Field> {
             padding: const EdgeInsets.only(top: 5),
             child: Text(widget.error!,
                 style: serif(11.5, color: T.redDeep, height: 1.35)),
+          )
+        else if (widget.helper != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 5),
+            child: Text(widget.helper!,
+                style: serif(11.5, color: T.n700, height: 1.35)),
           ),
       ],
     );
