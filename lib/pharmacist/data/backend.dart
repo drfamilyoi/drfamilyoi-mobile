@@ -57,6 +57,11 @@ Future<T> guard<T>(Future<T> Function() run) async {
       _ => 'Không tải được tệp lên. Kiểm tra kết nối rồi thử lại.',
     });
   } on PostgrestException catch (e) {
+    if (e.code == 'P0001') {
+      final m = e.message;
+      final i = m.indexOf(':');
+      throw PharmError(i < 0 ? m : m.substring(i + 1).trim());
+    }
     throw PharmError(switch (e.code) {
       '23505' => 'Hồ sơ của bạn đã tồn tại và đang chờ thẩm định.',
       '23514' => 'Dữ liệu không hợp lệ. Kiểm tra lại các trường bắt buộc.',

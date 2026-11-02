@@ -25,6 +25,9 @@ enum PharmStage {
   /// Hồ sơ bị từ chối. Giữ nguyên quyền User (AC5).
   rejected,
 
+  /// Admin yêu cầu bổ sung (thường là thương lượng giá). Gửi lại ở p05.
+  changesRequested,
+
   /// Đã được cấp quyền dược sĩ.
   approved,
 
@@ -48,6 +51,7 @@ extension PharmStageX on PharmStage {
         PharmStage.user => 'p03',
         PharmStage.pending => 'p05',
         PharmStage.rejected => 'p05',
+        PharmStage.changesRequested => 'p05',
         PharmStage.approved => 'p11',
         PharmStage.suspended => 'p49',
       };
@@ -232,6 +236,7 @@ class Auth {
       (true, _, _) => PharmStage.approved,
       (_, _, 'PENDING') => PharmStage.pending,
       (_, _, 'REJECTED') => PharmStage.rejected,
+      (_, _, 'CHANGES_REQUESTED') => PharmStage.changesRequested,
       _ => PharmStage.user,
     };
 
