@@ -36,9 +36,8 @@ void main() {
     final opened = <Object?>[];
     await tester.pumpWidget(_app(false, opened));
     expect(find.text('Paracetamol 500mg'), findsOneWidget);
+    await tester.dragUntilVisible(find.text('Amoxicillin'), find.byType(ListView), const Offset(0, -100));
     expect(find.text('Amoxicillin'), findsOneWidget);
-
-    await tester.ensureVisible(find.text('Amoxicillin'));
 
     await tester.pumpAndSettle();
 
@@ -89,6 +88,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(opened.length, 1);
     expect(find.text('đóng S19'), findsNothing);
+  });
+
+  testWidgets('còn thuốc chưa lưu thì Xong hỏi lại trước khi bỏ danh sách', (tester) async {
+    final opened = <Object?>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+            settings: RouteSettings(
+              arguments: OcrResult(drugs: [_drug('Paracetamol 500mg')], sourceInfo: '', rawText: ''),
+            ),
+            builder: (_) => const S22(),
+          )),
+          child: const Text('mở S22'),
+        ),
+      ),
+      onGenerateRoute: (settings) {
+        opened.add(settings.arguments);
+        return null;
+      },
+    ));
+    await tester.tap(find.text('mở S22'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Xong'));
+    await tester.pumpAndSettle();
+    expect(find.text('Còn 1 thuốc chưa lưu'), findsOneWidget);
+    await tester.tap(find.text('Ở lại'));
+    await tester.pumpAndSettle();
+    expect(find.byType(S22), findsOneWidget);
+
+    await tester.tap(find.text('Xong'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rời đi'));
+    await tester.pumpAndSettle();
+    expect(find.byType(S22), findsNothing);
   });
 }
 

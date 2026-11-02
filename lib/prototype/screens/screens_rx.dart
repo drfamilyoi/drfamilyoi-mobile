@@ -1706,11 +1706,29 @@ class _S22State extends State<S22> {
     final saved = await Navigator.of(context).pushNamed('s19', arguments: <String, dynamic>{
       'name': d.name,
       if (dosage.isNotEmpty && dosage != 'Xem ảnh') 'dosage_per_time': dosage,
-      if (S19.mealOptions.contains(d.instructions)) 'meal_timing': d.instructions,
+      ...ocrScheduleArgs(d.instructions),
       if (d.durationDays != null) 'duration_days': d.durationDays,
     });
     _opening = false;
     if (saved == true && mounted) setState(() => _saved.add(i));
+  }
+
+  /// Danh sách OCR chỉ sống trên màn này: rời đi khi còn thuốc chưa lưu là phải quét lại đơn.
+  Future<bool> _confirmLeave(int unsaved) async {
+    if (unsaved == 0) return true;
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Còn $unsaved thuốc chưa lưu'),
+        content: const Text('Rời màn này thì danh sách từ đơn sẽ mất, muốn lưu tiếp phải quét lại đơn.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Ở lại')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true), child: const Text('Rời đi', style: TextStyle(color: T.red))),
+        ],
+      ),
+    );
+    return leave == true;
   }
 
   @override
@@ -1718,6 +1736,7 @@ class _S22State extends State<S22> {
     final result = ModalRoute.of(context)?.settings.arguments as OcrResult?;
     final drugs = result?.drugs ?? const <OcrDrug>[];
     final avg = drugs.isEmpty ? 0 : (drugs.map((d) => d.confidence).reduce((a, b) => a + b) / drugs.length * 100).round();
+    final unsaved = drugs.length - _saved.length;
 
     Widget drugCard(int i, OcrDrug d) {
       final low = d.isLowConfidence || d.confidence < 0.8;
@@ -1789,7 +1808,7 @@ class _S22State extends State<S22> {
       );
     }
 
-    return Scaffold(
+    final screen = Scaffold(
       backgroundColor: T.ground,
       body: SafeArea(
         child: Column(children: [
@@ -1868,13 +1887,22 @@ class _S22State extends State<S22> {
             child: Column(children: [
               PrimaryButton('Xong', icon: PhosphorIconsRegular.checkCircle, onTap: () => back(context)),
               const SizedBox(height: 8),
-              SecondaryButton('Chụp lại đơn khác',
-                  icon: PhosphorIconsRegular.camera,
-                  onTap: () => pickPrescription(context, ImageSource.camera)),
+              SecondaryButton('Chụp lại đơn khác', icon: PhosphorIconsRegular.camera, onTap: () async {
+                if (await _confirmLeave(unsaved) && context.mounted) {
+                  await pickPrescription(context, ImageSource.camera);
+                }
+              }),
             ]),
           ),
         ]),
       ),
+    );
+    return PopScope(
+      canPop: unsaved == 0,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (!didPop && await _confirmLeave(unsaved) && context.mounted) Navigator.of(context).pop();
+      },
+      child: screen,
     );
   }
 }
