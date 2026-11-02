@@ -13,6 +13,9 @@
 -- CHẠY KHI: APK đọc được tier = null đã ở mọi máy thử (app cũ crash ở S31/S55). Chạy xong deploy BE.
 -- Bảng bậc giá và base_fee_vnd bỏ ở 090, sau khi BE mới đã lên.
 -- Kiểm: scripts/fees/test086.sql.
+-- THỨ TỰ VỚI LIFECYCLE CỦA HUY: 086 chạy trước. Bản lifecycle chạy sau phải dựng trên bản 086 của
+-- consultation_fees, grant_pharmacist_on_approval, review_pharmacist_application, resubmit_pharmacist_application,
+-- request_fee_change và ba hàm admin_* ở §5 — create or replace của bên chạy sau ghi đè im lặng bên chạy trước.
 
 -- ============================================================================ §1 cột + backfill
 begin;
@@ -93,7 +96,7 @@ commit;
 -- ============================================================================ §3 giá đọc từ hồ sơ
 begin;
 
--- Điều kiện WHERE giữ đúng bản live ngày 02/11 (có cấm vĩnh viễn của Huy).
+-- Điều kiện WHERE giữ đúng bản live ngày 02/11 (sau khi Huy gỡ lifecycle, chạy thử trên live 02/11: test086 OK).
 create or replace function public.consultation_fees(p_pharmacists uuid[])
 returns table (pharmacist_id uuid, tier smallint, multiplier numeric, fee_vnd integer)
 language sql
