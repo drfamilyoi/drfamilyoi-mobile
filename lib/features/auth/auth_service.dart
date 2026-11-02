@@ -322,7 +322,8 @@ String? validatePhone(String? v) {
   return null;
 }
 
-String maskPhone(String e164) => '+84 ••• ••• ${e164.substring(e164.length - 3)}';
+String maskPhone(String e164) =>
+    '+84 ••• ••• ${e164.length < 3 ? e164 : e164.substring(e164.length - 3)}';
 
 /// S46 / p51 / S61. Kiểm số còn trống rồi mới gửi mã phone_change tới số MỚI (AC1, AC2, AC8).
 Future<void> sendPhoneChangeOtp(String e164) async {
