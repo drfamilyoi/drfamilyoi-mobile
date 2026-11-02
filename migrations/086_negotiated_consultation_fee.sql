@@ -6,7 +6,8 @@
 -- pharmacist_fee_change_requests được Admin duyệt.
 --
 -- consultation_fees() giữ nguyên kiểu trả về; tier/multiplier luôn NULL. Nhờ vậy
--- create_consultation_payment, hoá đơn và lịch sử (đều của 082/084 + bản lifecycle của Huy)
+-- create_consultation_payment, hoá đơn và lịch sử (082/084)
+-- (viết lại 02/11 theo schema live sau khi Huy gỡ phần lifecycle: không gọi private.lifecycle_active)
 -- không phải sửa: thanh toán mới có tier/multiplier NULL, thanh toán cũ giữ nguyên.
 --
 -- CHẠY KHI: APK đọc được tier = null đã ở mọi máy thử (app cũ crash ở S31/S55). Chạy xong deploy BE.
@@ -106,8 +107,7 @@ as $fn$
     join public.pharmacist_applications a on a.id = p.application_id and a.user_id = p.user_id
    where p.user_id = any (p_pharmacists)
      and a.status = 'APPROVED' and not p.suspended
-     and u.role = 'PHARMACIST' and u.deleted_at is null
-     and not p.permanent_access_banned and not private.pharmacist_permanently_banned(u.id);
+     and u.role = 'PHARMACIST' and u.deleted_at is null;
 $fn$;
 
 commit;
@@ -242,7 +242,7 @@ declare
   v_uid uuid := auth.uid();
   v_id uuid;
 begin
-  if v_uid is null or not private.lifecycle_active(v_uid) then
+  if v_uid is null or exists (select 1 from public.users u where u.id = v_uid and (u.deleted_at is not null or u.banned_at is not null)) then
     raise exception 'forbidden: account restricted';
   end if;
   select a.id into v_id from public.pharmacist_applications a
@@ -306,7 +306,7 @@ declare
   v_min integer;
   v_row public.pharmacist_fee_change_requests;
 begin
-  if v_uid is null or not private.lifecycle_active(v_uid) then
+  if v_uid is null or exists (select 1 from public.users u where u.id = v_uid and (u.deleted_at is not null or u.banned_at is not null)) then
     raise exception 'forbidden: account restricted';
   end if;
   select p.consultation_fee_vnd into v_current
@@ -387,7 +387,6 @@ declare
   v_req public.pharmacist_fee_change_requests;
 begin
   perform private.require_admin(p_admin);
-  if not private.lifecycle_active(p_admin) then raise exception 'forbidden: account restricted'; end if;
   select * into v_req from public.pharmacist_fee_change_requests where id = p_request for update;
   if not found then raise exception 'not found: fee change request'; end if;
   if v_req.status <> 'PENDING' then raise exception 'conflict: Đề nghị đã được xử lý'; end if;
@@ -420,7 +419,6 @@ set search_path = ''
 as $fn$
 begin
   perform private.require_admin(p_admin);
-  if not private.lifecycle_active(p_admin) then raise exception 'forbidden: account restricted'; end if;
   if p_commission_rate is null or p_commission_rate not between 0 and 1 then
     raise exception 'invalid: commission rate';
   end if;
