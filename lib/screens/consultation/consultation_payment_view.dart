@@ -219,7 +219,6 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
     final busy = _stage == _Stage.opening;
     final fee = widget.fee;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('Hạng ${fee.tier} · ${fee.times}', style: serif(13, color: T.n700)),
       const SizedBox(height: 4),
       Text(vnd(fee.feeVnd), style: serif(28, weight: FontWeight.w600)),
       if (widget.slotLabel != null) ...[

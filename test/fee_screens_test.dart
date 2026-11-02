@@ -14,7 +14,7 @@ void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
 
   testWidgets('P53 previews current → new with percent', (t) async {
-    await t.pumpWidget(MaterialApp(home: P53FeeChange(currentFee: () async => 50000, submit: (_, __) async {})));
+    await t.pumpWidget(MaterialApp(home: P53FeeChange(currentFee: () async => 50000, submit: (_, _) async {})));
     await t.pumpAndSettle();
     await t.enterText(find.byKey(const Key('fee-new')), '60000');
     await t.pump();
