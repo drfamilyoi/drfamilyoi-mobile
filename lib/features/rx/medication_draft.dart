@@ -1,0 +1,121 @@
+import 'drug_suggest.dart' show foldVietnamese;
+import 'meal_schedule.dart';
+import 'medication_tasks.dart';
+import 'ocr_service.dart';
+
+/// Chặn gõ nhầm (100 thay vì 1,0), không phải giới hạn y khoa.
+const maxPerDose = {'viên': 10, 'gói': 5, 'ml': 100, 'UI': 300, 'giọt': 50, 'lần': 10};
+const minDosesPerDay = 1;
+const maxDosesPerDay = 6;
+
+/// Luật kiểm của S19 trước khi lưu một thuốc; S22 lưu cả đơn cũng qua đúng luật này (DFOI-343).
+/// Null = hợp lệ, không thì là câu báo cho người dùng.
+String? medicationError({
+  required String name,
+  required num? amount,
+  required String unit,
+  required bool longTerm,
+  required int? days,
+  required num? stock,
+  required List<String> times,
+  required int count,
+}) {
+  if (name.trim().isEmpty) return 'Vui lòng nhập tên thuốc';
+  final max = maxPerDose[unit] ?? 20;
+  if (amount == null || amount <= 0 || amount > max) return 'Liều mỗi lần không hợp lệ (lớn hơn 0, tối đa $max $unit)';
+  if (!longTerm && days == null) {
+    return 'Nhập số ngày uống từ 1 đến ${MedicationTasks.maxDurationDays}, hoặc chọn Dài hạn';
+  }
+  if (stock == null || stock < 0) return 'Số còn lại không hợp lệ';
+  if (times.isEmpty) return 'Vui lòng chọn ít nhất 1 giờ nhắc';
+  if (count < minDosesPerDay || count > maxDosesPerDay || times.length > maxDosesPerDay) {
+    return 'Tối đa $maxDosesPerDay lần uống/ngày để đảm bảo an toàn y tế';
+  }
+  return null;
+}
+
+/// Một dòng đơn OCR (S22, DFOI-343) thành đúng thứ S19 lưu nếu mở dòng đó rồi bấm lưu ngay: dạng
+/// Viên nén, liều và số ngày trên đơn, lịch theo bữa (081) từ dòng hướng dẫn. Thiếu gì thì [missing]
+/// nói thiếu gì — S22 không đoán, người dùng bổ sung ở S19.
+class OcrDraft {
+  static const form = 'Viên nén';
+  final String name;
+  final Dosage? dose; // null = không đọc được liều viên
+  final int? days;
+  final String mealTiming;
+  final List<Meal> meals; // rỗng = chưa có lịch theo bữa
+
+  const OcrDraft._(this.name, this.dose, this.days, this.mealTiming, this.meals);
+
+  factory OcrDraft.of(OcrDrug d) {
+    final m = RegExp(r'^(\d+(?:[.,]\d+)?)\s*([^\s/(,]*)').firstMatch(d.dosage.trim());
+    final amount = m == null ? null : parseQty(m.group(1)!);
+    // ML Kit hay rớt dấu ("1 vien"). Đơn vị khác viên cần chọn dạng thuốc ở S19.
+    final pill = m != null && const {'', 'v', 'vien'}.contains(foldVietnamese(m.group(2)!));
+    final args = ocrScheduleArgs(d.instructions);
+    final timing = args['meal_timing'] as String? ?? 'Sau ăn'; // mặc định của S19
+    final n = args['doses_per_day'] as int?;
+    final onPrescription = [
+      for (final c in args['alarm_meals'] as List? ?? const []) Meal.fromCode('$c'),
+    ].whereType<Meal>().toList();
+    final meals = mealOffsetFor(timing) == null
+        ? const <Meal>[]
+        : onPrescription.isNotEmpty
+            ? onPrescription
+            : n != null && n <= Meal.values.length
+                ? defaultMeals(n)
+                : const <Meal>[];
+    return OcrDraft._(d.name.trim(), amount != null && pill ? Dosage(amount, 'viên', form) : null, d.durationDays,
+        timing, meals);
+  }
+
+  String? get missing => dose == null
+      ? 'liều'
+      : days == null
+          ? 'số ngày'
+          : meals.isEmpty
+              ? 'lịch uống'
+              : null;
+
+  /// "Sáng – Tối, sau ăn · 7 ngày"
+  String get summary => [
+        if (meals.isNotEmpty) '${meals.map((m) => m.label).join(' – ')}, ${mealTiming.toLowerCase()}',
+        if (days != null) '$days ngày',
+      ].join(' · ');
+
+  ({List<String> times, List<Meal> meals}) slots(MealTimes t) => slotsForMeals(meals.toSet(), t, mealOffsetFor(mealTiming) ?? 0);
+
+  String? error(MealTimes t) {
+    final s = slots(t);
+    final amount = dose?.amount;
+    return medicationError(
+      name: name,
+      amount: amount,
+      unit: dose?.unit ?? 'viên',
+      longTerm: false,
+      days: days,
+      stock: amount == null || days == null ? null : amount * s.times.length * days!,
+      times: s.times,
+      count: s.times.length,
+    );
+  }
+
+  /// Lưu như S19 lưu thuốc mới theo bữa: báo thức sớm tắt, chuông offline bật, số còn lại đủ cả liệu trình.
+  Future<void> save(MealTimes t) async {
+    final s = slots(t);
+    await MedicationTasks.saveMedication(
+      name: name,
+      form: form,
+      dosagePerTime: dose!.perTime,
+      dosesPerDay: s.times.length,
+      alarmTimes: s.times,
+      durationDays: days!,
+      mealTiming: mealTiming,
+      remindBefore: false,
+      offlineAlarm: true,
+      scheduleMode: 'MEAL',
+      mealOffsetMinutes: mealOffsetFor(mealTiming),
+      slotMeals: s.meals,
+    );
+  }
+}

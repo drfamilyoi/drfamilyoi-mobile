@@ -81,6 +81,13 @@ String _hhmm(int minutes) {
 
 String mealSlotTime(Meal meal, MealTimes times, int offset) => _hhmm(_minutes(times.of(meal)) + offset);
 
+/// Giờ cữ theo bữa, sắp theo giờ, bữa đi cặp. Giờ ăn đã đúng thứ tự (validateMealTimes) nên thứ tự
+/// bữa cũng là thứ tự giờ.
+({List<String> times, List<Meal> meals}) slotsForMeals(Set<Meal> meals, MealTimes times, int offset) {
+  final sorted = [...meals]..sort((a, b) => a.index.compareTo(b.index));
+  return (times: [for (final m in sorted) mealSlotTime(m, times, offset)], meals: sorted);
+}
+
 /// Cùng luật với set_meal_times (081): 01:00–23:00 để giờ ăn ± 30 không vắt qua nửa đêm, đúng thứ
 /// tự và cách nhau ≥ 90 phút để các cữ không đổi chỗ cho nhau.
 String? validateMealTimes(MealTimes t) {
