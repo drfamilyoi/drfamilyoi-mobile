@@ -888,7 +888,7 @@ class _HubState extends State<S31ConsultationDirectory>
                                                     Text(
                                                       p.fee == null
                                                           ? 'Chưa có giá tư vấn'
-                                                          : '${vnd(p.fee!.feeVnd)} / phiên · Hạng ${p.fee!.tier}',
+                                                          : '${vnd(p.fee!.feeVnd)} / phiên',
                                                       key: ValueKey(
                                                         'fee-${p.id}',
                                                       ),

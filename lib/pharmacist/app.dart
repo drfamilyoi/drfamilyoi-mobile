@@ -19,7 +19,9 @@ import 'screens/records_settings.dart';
 import 'screens/bookings.dart';
 import 'screens/account.dart';
 import 'screens/signup.dart';
+import '../features/auth/phone_screens.dart' as auth;
 import 'screens/consultation_queue.dart';
+import 'screens/fee.dart';
 import 'screens/history.dart';
 import 'data/backend.dart';
 import 'data/session.dart';
@@ -94,6 +96,12 @@ final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
   // L — đăng ký dược sĩ, hai bước app dược sĩ chưa có
   'p50': (_) => const P50SignupEmail(),
   'p51': (_) => const P51SignupProfile(),
+  'p56': (context) {
+    final (:purpose, :phone) = auth.parsePhoneArg(ModalRoute.of(context)?.settings.arguments as String?);
+    return auth.PhoneVerifyView(purpose: purpose, phone: phone, onVerified: (c) => go(c, 'p41'));
+  },
+  'p53': (_) => const P53FeeChange(),
+  'p54': (_) => const P54FeeHistory(),
 };
 
 /// Screens 13 and 45 are sheets: they sit over the screen below them.

@@ -12,8 +12,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../data/models/health_profiles_model.dart';
 import '../../data/models/users_model.dart';
-import '../auth/auth_service.dart'
-    show isSignedIn, normalizePhone, supabaseReady;
+import '../auth/auth_service.dart' show isSignedIn, supabaseReady;
 
 SupabaseClient get _db => Supabase.instance.client;
 String get _uid => _db.auth.currentUser!.id;
@@ -49,7 +48,6 @@ Future<(UsersModel, HealthProfilesModel?)> loadProfile() async {
 /// the row may not exist yet (see 003 for the unique index it conflicts on).
 Future<void> saveProfile({
   required String fullName,
-  String? phone,
   String? address,
   String? dateOfBirth, // ISO yyyy-MM-dd
   String? gender, // MALE | FEMALE | OTHER
@@ -57,17 +55,10 @@ Future<void> saveProfile({
   num? heightCm,
   num? weightKg,
 }) async {
-  final p = _orNull(phone);
   await _db
       .from('users')
       .update({
         'full_name': fullName.trim(),
-        // users.phone is UNIQUE, and '' collides with every other blank row —
-        // an empty field has to go in as NULL or the second user to clear their
-        // phone gets a duplicate key error instead of a saved profile. Normalized
-        // for the same reason: 0912…, +84912… and 84912… are one person, and the
-        // unique index only sees them as one if they are stored one way.
-        'phone': p == null ? null : normalizePhone(p),
         'address': _orNull(address),
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       })

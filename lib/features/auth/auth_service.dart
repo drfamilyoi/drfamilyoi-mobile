@@ -173,6 +173,7 @@ class SignUpDraft {
   String email = '';
   String password = '';
   String fullName = '';
+  String phone = '';
   String? dateOfBirth; // ISO yyyy-MM-dd
   String? gender;
   bool acceptedTerms = false;
@@ -180,7 +181,7 @@ class SignUpDraft {
   bool acceptedMarketing = false;
 
   void clear() {
-    email = password = fullName = '';
+    email = password = fullName = phone = '';
     dateOfBirth = gender = null;
     acceptedTerms = acceptedHealthData = acceptedMarketing = false;
   }
@@ -272,7 +273,8 @@ Future<void> createAccount() async {
   // Last, because terms_accepted_at is what hasCompletedSignUp() reads: if a
   // write above fails, the account still reads as unfinished and a retry runs
   // the whole thing again. No password on the Google path — Google is the
-  // credential there.
+  // credential there. Writing terms_accepted_at also fires migration 088's
+  // trigger to copy the verified auth phone into public.users.phone.
   await _db.auth.updateUser(UserAttributes(
     password: d.password.isEmpty ? null : d.password,
     data: {
@@ -284,10 +286,9 @@ Future<void> createAccount() async {
 }
 
 // ---------------------------------------------------------------------------
-// Phone. There is no SMS verification: no provider is enabled in Supabase →
-// Auth → Providers → Phone, and the two updateUser/verifyOTP calls that used to
-// sit here had no screen behind them. The number is a profile field the user
-// types in S08 — see git history if an SMS provider ever gets turned on.
+// Phone (DFOI-353). Supabase Auth sinh và kiểm mã; Send SMS Hook (send-sms-zns) gửi qua Zalo.
+// Mục đích = loại mã của GoTrue: đăng ký/đổi số là phone_change, khôi phục là sms; mã loại này
+// không xác minh được loại kia. users.phone do trigger 088 ghi, app không ghi.
 
 /// Vietnamese numbers to E.164, so users.phone (UNIQUE) holds one form per
 /// person. Accepts 0912…, 912…, 84912…, +84 912 345 678.
@@ -300,6 +301,49 @@ String normalizePhone(String input) {
   }
   return '+84$d';
 }
+
+enum PhonePurpose { register, recovery, change }
+
+({PhonePurpose purpose, String phone}) parsePhoneArg(String? arg) {
+  final a = arg ?? '';
+  final i = a.indexOf(':');
+  final p = switch (i < 0 ? '' : a.substring(0, i)) {
+    'recovery' => PhonePurpose.recovery,
+    'change' => PhonePurpose.change,
+    _ => PhonePurpose.register,
+  };
+  return (purpose: p, phone: i < 0 ? a : a.substring(i + 1));
+}
+
+String? validatePhone(String? v) {
+  final s = (v ?? '').trim();
+  if (s.isEmpty) return 'Vui lòng nhập số điện thoại.';
+  if (!RegExp(r'^\+84[35789]\d{8}$').hasMatch(normalizePhone(s))) return 'Số điện thoại không hợp lệ.';
+  return null;
+}
+
+String maskPhone(String e164) =>
+    '+84 ••• ••• ${e164.length < 3 ? e164 : e164.substring(e164.length - 3)}';
+
+/// S46 / p51 / S61. Kiểm số còn trống rồi mới gửi mã phone_change tới số MỚI (AC1, AC2, AC8).
+Future<void> sendPhoneChangeOtp(String e164) async {
+  final free = await _db.rpc('phone_available', params: {'p_phone': e164}) as bool;
+  if (!free) throw const AuthException('Số điện thoại này đã được dùng cho một tài khoản khác.');
+  await _db.auth.updateUser(UserAttributes(phone: e164));
+}
+
+Future<void> verifyPhoneChangeOtp(String e164, String token) =>
+    _db.auth.verifyOTP(type: OtpType.phoneChange, phone: e164, token: token);
+
+/// S04 → S60 'recovery'. Mã sms đăng nhập luôn: phiên đó là phiên khôi phục, S45 'reset' đặt mật khẩu.
+Future<void> sendPhoneRecoveryOtp(String e164) async {
+  final known = await _db.rpc('phone_registered', params: {'p_phone': e164}) as bool;
+  if (!known) throw const AuthException('Số điện thoại chưa được đăng ký.');
+  await _db.auth.signInWithOtp(phone: e164, shouldCreateUser: false);
+}
+
+Future<void> verifyPhoneRecoveryOtp(String e164, String token) =>
+    _db.auth.verifyOTP(type: OtpType.sms, phone: e164, token: token);
 
 // ---------------------------------------------------------------------------
 // Validation. Mirrors the rules S45 already lists on screen.
@@ -353,7 +397,9 @@ String authErrorText(Object e) {
     }
     if (m.contains('already registered') ||
         m.contains('already been registered')) {
-      return 'Email này đã được đăng ký.';
+      return m.contains('phone')
+          ? 'Số điện thoại này đã được dùng cho một tài khoản khác.'
+          : 'Email này đã được đăng ký.';
     }
     if (m.contains('email not confirmed')) return 'Email chưa được xác nhận.';
     // Chỉ lộ ra khi Supabase từ chối — app không biết mật khẩu cũ.

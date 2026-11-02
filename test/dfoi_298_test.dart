@@ -65,7 +65,7 @@ class Repo extends hub.HubRepository {
           rating: 0,
           ratingCount: 0,
           onDuty: duty,
-          fee: const ConsultationFee(tier: 1, multiplier: 1, feeVnd: 45000),
+          fee: const ConsultationFee(feeVnd: 45000),
         ),
       ],
       null,

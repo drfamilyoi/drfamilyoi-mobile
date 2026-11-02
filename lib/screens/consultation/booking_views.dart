@@ -297,7 +297,6 @@ class _S55State extends State<S55BookingForm>
                         ],
                       ),
                     ),
-                    if (slots?.fee case final fee?) Tag('Hạng ${fee.tier}'),
                   ],
                 ),
                 if (slots != null) ..._picker(slots),

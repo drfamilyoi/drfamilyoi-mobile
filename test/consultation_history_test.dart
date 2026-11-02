@@ -100,7 +100,7 @@ void main() {
     await _pump(tester, S58ConsultationReceipt(paymentId: 'p4', api: FakeHistoryApi(const [], detail: _detail(base,
         refund: {'at': '2026-10-20T03:00:00Z', 'destination': 'VNPAY', 'reason': 'COMPLAINT',
           'complaintReference': 'KN000003', 'done': true}))));
-    expect(find.text('30.000₫ × 2 = 60.000₫'), findsOneWidget);
+    expect(find.text('60.000₫'), findsOneWidget);
     expect(find.textContaining('Khiếu nại KN000003'), findsOneWidget);
     expect(find.text('0₫'), findsOneWidget); // thực trả
     expect(find.text('Đánh giá dược sĩ'), findsNothing);

@@ -77,6 +77,9 @@ const payoutPushes = {'PAYOUT_PAID', 'PAYOUT_FAILED'};
 /// người NHẬN. Bệnh nhân mở S58, dược sĩ mở P52.
 const paymentPushes = {'PAYMENT_REFUNDED', 'INVOICE_ISSUED'};
 
+/// DFOI-339: Admin duyệt / từ chối đề nghị đổi giá → dược sĩ mở p54.
+const feeChangePushes = {'FEE_CHANGE_APPROVED', 'FEE_CHANGE_REJECTED'};
+
 ({bool pharmacist, String route, String? bookingId})? paymentPushDestination(String? payload) {
   final parts = (payload ?? '').split(':');
   if (!paymentPushes.contains(parts.first) || parts.length < 2 || parts[1].isEmpty) return null;
@@ -248,6 +251,7 @@ bool isServerPushPayload(String? payload) {
         ...subscriptionPushes,
         ...payoutPushes,
         ...paymentPushes,
+        ...feeChangePushes,
         consultEndedPush,
         reportPush,
         legacyConsultMessagePush,
@@ -327,6 +331,8 @@ bool openServerPush(String? payload) {
       if (parts.length == 3 && parts[2] == 'PHARMACIST') openConsultationEnded(parts[1], parts[2]);
     case 'BROADCAST':
       openInbox();
+    case final t when feeChangePushes.contains(t):
+      _openBookingWhenReady(payload!, (pharmacist: true, route: 'p54', bookingId: null));
     default:
       return false;
   }
@@ -443,7 +449,8 @@ Future<void> initNotificationChannel() async {
       final type = message.data['type'];
       final invite = type == familyInvitePush;
       final missed = type == missedDosePush;
-      final paid = subscriptionPushes.contains(type) || payoutPushes.contains(type) || paymentPushes.contains(type);
+      final paid = subscriptionPushes.contains(type) || payoutPushes.contains(type) || paymentPushes.contains(type) ||
+          feeChangePushes.contains(type);
       final consult = type == consultEndedPush || type == reportPush;
       final booking = isBookingPush(type);
       final title = message.notification?.title ?? message.data['title'] ?? 'Nhắc uống thuốc';
