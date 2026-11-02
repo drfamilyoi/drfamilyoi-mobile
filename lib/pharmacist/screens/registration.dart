@@ -28,6 +28,8 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
   late final _workplace = TextEditingController(text: _draft.workplace);
   late final _years = TextEditingController(
       text: _draft.yearsExperience == null ? '' : '${_draft.yearsExperience}');
+  late final _fee = TextEditingController(
+      text: _draft.proposedFeeVnd == null ? '' : '${_draft.proposedFeeVnd}');
 
   static const _allSpecialties = [
     'Dược lâm sàng',
@@ -39,7 +41,7 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
 
   @override
   void dispose() {
-    for (final c in [_name, _licence, _issuer, _workplace, _years]) {
+    for (final c in [_name, _licence, _issuer, _workplace, _years, _fee]) {
       c.dispose();
     }
     super.dispose();
@@ -51,7 +53,8 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
       ..licenceNumber = _licence.text
       ..licenceIssuer = _issuer.text
       ..workplace = _workplace.text
-      ..yearsExperience = int.tryParse(_years.text.replaceAll(RegExp(r'\D'), ''));
+      ..yearsExperience = int.tryParse(_years.text.replaceAll(RegExp(r'\D'), ''))
+      ..proposedFeeVnd = parseFee(_fee.text);
   }
 
   @override
@@ -115,11 +118,25 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
             controller: _years,
             hint: '6',
             keyboardType: TextInputType.number),
+        Builder(builder: (context) {
+          final fee = parseFee(_fee.text);
+          final typed = _fee.text.trim().isNotEmpty;
+          return Field.input('Giá tư vấn đề xuất (₫/phiên)',
+              controller: _fee,
+              hint: '50000',
+              keyboardType: TextInputType.number,
+              onChanged: (_) => setState(() {}),
+              error: typed ? feeError(fee) : null,
+              helper: fee != null && feeError(fee) == null
+                  ? 'Bạn nhận 70%: ${vnd(takeHomeVnd(fee))} / phiên'
+                  : 'Tối thiểu 50.000 ₫, bước 1.000 ₫. Admin đồng ý giá khi duyệt hồ sơ.');
+        }),
       ]),
       footer: Btn('Tiếp tục · Tải giấy tờ',
           enabled: _name.text.trim().isNotEmpty &&
               licenceOk &&
-              _draft.specialties.isNotEmpty,
+              _draft.specialties.isNotEmpty &&
+              feeError(parseFee(_fee.text)) == null,
           onTap: () {
             _commit();
             go(context, 'p04');
@@ -323,11 +340,34 @@ class P05PendingReview extends StatefulWidget {
 class _P05PendingReviewState extends State<P05PendingReview> {
   ApplicationStatus _status = ApplicationStatus.sample;
   bool _busy = false;
+  late final _fee = TextEditingController();
+  bool _sending = false;
 
   @override
   void initState() {
     super.initState();
     _refresh();
+  }
+
+  @override
+  void dispose() {
+    _fee.dispose();
+    super.dispose();
+  }
+
+  Future<void> _resubmit() async {
+    final fee = parseFee(_fee.text);
+    if (feeError(fee) != null) return;
+    setState(() => _sending = true);
+    try {
+      await PharmacistRepo.resubmitApplication(fee!);
+      await Auth.resolve();
+      await _refresh();
+    } on PharmError catch (e) {
+      if (mounted) notify(context, e.message, bad: true);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
   }
 
   Future<void> _refresh() async {
@@ -336,6 +376,9 @@ class _P05PendingReviewState extends State<P05PendingReview> {
       final status = await PharmacistRepo.applicationStatus();
       if (!mounted) return;
       setState(() => _status = status);
+      if (status.isChangesRequested && _fee.text.isEmpty && status.proposedFeeVnd != null) {
+        _fee.text = '${status.proposedFeeVnd}';
+      }
       if (status.isApproved) {
         await Auth.resolve();
         // Từ giờ là dược sĩ: khoá trong chế độ này như lúc đăng nhập.
@@ -351,6 +394,62 @@ class _P05PendingReviewState extends State<P05PendingReview> {
 
   @override
   Widget build(BuildContext context) {
+    if (_status.isChangesRequested) {
+      final fee = parseFee(_fee.text);
+      final typed = _fee.text.trim().isNotEmpty;
+      return PScreen(
+        top: PharmTopBar(
+          kicker: 'Changes requested · UC 16',
+          title: 'Admin cần bạn bổ sung',
+          trailing: 'Bước 4/4',
+          back: true,
+          onBack: () => back(context),
+        ),
+        padding: const EdgeInsets.all(T.pageH),
+        body: gap(18, [
+          steps(4, of: 4),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              microLabel('Ghi chú của Admin'),
+              const SizedBox(height: 6),
+              Text(
+                _status.reason ?? '',
+                style: serif(13.5, color: T.n700, height: 1.55),
+              ),
+            ],
+          ),
+          Field.input('Giá tư vấn đề xuất (₫/phiên)',
+              controller: _fee,
+              hint: '50000',
+              keyboardType: TextInputType.number,
+              onChanged: (_) => setState(() {}),
+              error: typed ? feeError(fee) : null,
+              helper: fee != null && feeError(fee) == null
+                  ? 'Bạn nhận 70%: ${vnd(takeHomeVnd(fee))} / phiên'
+                  : 'Tối thiểu 50.000 ₫, bước 1.000 ₫. Admin đồng ý giá khi duyệt hồ sơ.'),
+        ]),
+        footer: Column(
+          children: [
+            Btn('Gửi lại hồ sơ',
+                busy: _sending,
+                enabled: feeError(parseFee(_fee.text)) == null,
+                onTap: _resubmit),
+            const SizedBox(height: 9),
+            Btn('Dùng DrFamilyOi trong lúc chờ',
+                bg: Colors.transparent,
+                fg: T.ink,
+                border: T.ink,
+                pad: 12,
+                size: 13.5,
+                onTap: () =>
+                    Navigator.of(context, rootNavigator: true).maybePop()),
+            const SizedBox(height: 8),
+            LinkBtn('Đăng xuất', color: T.n700, onTap: () => confirmSignOutEverywhere(context)),
+          ],
+        ),
+      );
+    }
     final rejected = _status.isRejected;
     return PScreen(
       top: PharmTopBar(

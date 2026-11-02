@@ -18,7 +18,7 @@ import 'consultation_test.dart' as f;
 import 'dfoi_297_test.dart' as hub;
 import 'hub_fakes.dart' show HubEligibility;
 
-const _fee = ConsultationFee(tier: 3, multiplier: 2, feeVnd: 60000);
+const _fee = ConsultationFee(feeVnd: 60000);
 const _json = {'content-type': 'application/json; charset=utf-8'};
 
 Map<String, dynamic> _checkoutData({String? hold}) => {
@@ -119,19 +119,18 @@ void main() {
       'slotMinutes': 30, 'days': [], 'serverNow': '2026-10-28T03:00:00Z',
       'fee': {'tier': 2, 'multiplier': 1.5, 'feeVnd': 45000},
     });
-    expect((slots.fee!.feeVnd, slots.fee!.times), (45000, '×1.5'));
+    expect(slots.fee!.feeVnd, 45000);
     final p = ConsultationPharmacist.fromJson({
       'id': 'd1', 'name': 'DS', 'specialties': [], 'rating': 0, 'ratingCount': 0, 'onDuty': true,
       'fee': {'tier': 1, 'multiplier': 1.0, 'feeVnd': 30000},
     });
-    expect((p.fee!.tier, p.fee!.feeVnd, p.fee!.times), (1, 30000, '×1'));
+    expect(p.fee!.feeVnd, 30000);
   });
 
-  testWidgets('hiện giá, hạng và nút thanh toán', (tester) async {
+  testWidgets('hiện giá và nút thanh toán', (tester) async {
     final (api, _) = _api();
     await _open(tester, _view(api, []));
     expect(find.text('60.000₫'), findsOneWidget);
-    expect(find.text('Hạng 3 · ×2'), findsOneWidget);
     expect(find.text('Thanh toán 60.000₫'), findsOneWidget);
   });
 
@@ -297,7 +296,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final repo = _FeeDirectory();
     await hub.start(tester, repo);
-    expect(find.text('45.000₫ / phiên · Hạng 1'), findsOneWidget);
+    expect(find.text('45.000₫ / phiên'), findsOneWidget);
     await hub.tap(tester, find.byKey(const ValueKey('message-${f.pharmacist}')));
     await tester.enterText(find.byType(TextField).first, 'Tương tác thuốc');
     await hub.tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
@@ -318,7 +317,7 @@ class _FeeDirectory extends hub.HubRepository {
             rating: 4.5,
             ratingCount: 2,
             onDuty: true,
-            fee: const ConsultationFee(tier: 1, multiplier: 1, feeVnd: 45000),
+            fee: const ConsultationFee(feeVnd: 45000),
           ),
         ],
         null,

@@ -92,6 +92,7 @@ bool _atSignInDoor(Route<dynamic>? route) {
   return switch (settings?.name) {
     's45' => args == null,
     's03' => !(args is String && args.startsWith('change:')),
+    's60' => args is String && args.startsWith('recovery:'),
     final name => _signedOutRoutes.contains(name),
   };
 }

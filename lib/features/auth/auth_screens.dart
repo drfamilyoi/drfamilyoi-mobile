@@ -883,15 +883,29 @@ class S04 extends StatefulWidget {
 
 class _S04State extends State<S04> with AuthForm {
   final _email = TextEditingController();
+  final _phone = TextEditingController();
+  bool _byPhone = false;
   String? _emailError;
 
   @override
   void dispose() {
     _email.dispose();
+    _phone.dispose();
     super.dispose();
   }
 
   void _send() {
+    if (_byPhone) {
+      final err = validatePhone(_phone.text);
+      if (err != null) return setState(() => error = err);
+      final e164 = normalizePhone(_phone.text);
+      if (!supabaseReady) return go(context, 's60', 'recovery:$e164');
+      run(() async {
+        await sendPhoneRecoveryOtp(e164); // AC7; 'chưa được đăng ký' khi không thuộc ai
+        if (mounted) go(context, 's60', 'recovery:$e164');
+      });
+      return;
+    }
     final bad = validateEmail(_email.text);
     setState(() => _emailError = bad);
     if (bad != null) return;
@@ -926,23 +940,48 @@ class _S04State extends State<S04> with AuthForm {
           const SizedBox(height: 12),
           Text('Quên mật khẩu?', style: serif(32, weight: FontWeight.w700, height: 38 / 32)),
           const SizedBox(height: 8),
-          Text('Đừng lo, nhập email đã đăng ký để nhận mã đặt lại mật khẩu và truy cập lại tủ thuốc gia đình.',
+          Text(
+              _byPhone
+                  ? 'Đừng lo, nhập số điện thoại đã đăng ký để nhận mã đặt lại mật khẩu và truy cập lại tủ thuốc gia đình.'
+                  : 'Đừng lo, nhập email đã đăng ký để nhận mã đặt lại mật khẩu và truy cập lại tủ thuốc gia đình.',
               style: serif(16, color: T.n700, height: 1.5)),
           const SizedBox(height: 24),
-          LiveField('Email đã đăng ký', 'ban@email.com',
-              controller: _email,
-              keyboard: TextInputType.emailAddress,
-              prefix: const Icon(PhosphorIconsRegular.envelopeSimple, size: 22, color: T.n700),
-              error: _emailError),
-          const SizedBox(height: 20),
+          if (_byPhone)
+            LiveField('Số điện thoại đã đăng ký', '0912 345 678',
+                controller: _phone,
+                keyboard: TextInputType.phone,
+                prefix: const Icon(PhosphorIconsRegular.phone, size: 22, color: T.n700))
+          else
+            LiveField('Email đã đăng ký', 'ban@email.com',
+                controller: _email,
+                keyboard: TextInputType.emailAddress,
+                prefix: const Icon(PhosphorIconsRegular.envelopeSimple, size: 22, color: T.n700),
+                error: _emailError),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () => setState(() {
+                _byPhone = !_byPhone;
+                error = null;
+                _emailError = null;
+              }),
+              child: Text(_byPhone ? 'Dùng email' : 'Dùng số điện thoại',
+                  style: serif(15, weight: FontWeight.w600, decoration: TextDecoration.underline)),
+            ),
+          ),
+          const SizedBox(height: 12),
           Panel(
             bg: T.amberTint,
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Icon(PhosphorIconsRegular.shieldWarning, size: 22, color: T.amber),
               const SizedBox(width: 10),
               Expanded(
-                child: Text('Để bảo vệ đơn thuốc và dữ liệu sức khoẻ, đặt lại mật khẩu cần mã 6 số gửi tới email của bạn. '
-                    'Mã có hiệu lực 60 phút.',
+                child: Text(
+                    _byPhone
+                        ? 'Để bảo vệ đơn thuốc và dữ liệu sức khoẻ, đặt lại mật khẩu cần mã 6 số gửi qua Zalo tới số của bạn. '
+                            'Mã có hiệu lực 5 phút.'
+                        : 'Để bảo vệ đơn thuốc và dữ liệu sức khoẻ, đặt lại mật khẩu cần mã 6 số gửi tới email của bạn. '
+                            'Mã có hiệu lực 60 phút.',
                     style: serif(15, color: T.amber, height: 1.5)),
               ),
             ]),
@@ -1283,10 +1322,13 @@ class S46 extends StatefulWidget {
 
 class _S46State extends State<S46> with AuthForm {
   final _name = TextEditingController(text: signUpDraft.fullName);
+  final _phone = TextEditingController(
+      text: signUpDraft.phone.isEmpty ? '' : signUpDraft.phone);
   final _dob = TextEditingController();
   DateTime? _birthday;
   int _gender = 1;
   String? _nameError;
+  String? _phoneError;
 
   static const _genders = ['Nam', 'Nữ', 'Khác'];
   static const _genderCodes = ['MALE', 'FEMALE', 'OTHER'];
@@ -1300,6 +1342,7 @@ class _S46State extends State<S46> with AuthForm {
   @override
   void dispose() {
     _name.dispose();
+    _phone.dispose();
     _dob.dispose();
     super.dispose();
   }
@@ -1335,7 +1378,19 @@ class _S46State extends State<S46> with AuthForm {
           ? null
           : '${_birthday!.year}-${_birthday!.month.toString().padLeft(2, '0')}-'
               '${_birthday!.day.toString().padLeft(2, '0')}';
-    go(context, 's47');
+    final perr = validatePhone(_phone.text);
+    if (perr != null) return setState(() => _phoneError = perr);
+    setState(() => _phoneError = null);
+    final e164 = normalizePhone(_phone.text);
+    if (signUpDraft.phone == e164) return go(context, 's47'); // đã xác minh số này trong lần trước
+    if (!supabaseReady) {
+      signUpDraft.phone = e164;
+      return go(context, 's47');
+    }
+    run(() async {
+      await sendPhoneChangeOtp(e164); // AC1/AC2
+      if (mounted) go(context, 's60', 'register:$e164');
+    });
   }
 
   @override
@@ -1390,6 +1445,12 @@ class _S46State extends State<S46> with AuthForm {
           ShellCard(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               LiveField('Họ và tên *', 'Nguyễn Thị Lan', controller: _name, error: _nameError),
+              const SizedBox(height: 20),
+              LiveField('Số điện thoại *', '0912 345 678',
+                  controller: _phone,
+                  keyboard: TextInputType.phone,
+                  prefix: const Icon(PhosphorIconsRegular.phone, size: 22, color: T.n700),
+                  error: _phoneError),
               const SizedBox(height: 20),
               LiveField('Ngày tháng năm sinh', 'dd/mm/yyyy',
                   controller: _dob,

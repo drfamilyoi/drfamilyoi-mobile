@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../features/ai/medication_check.dart' show ConflictGroup, MedicationCheck, groupConflicts;
+import '../features/notifications/inbox_view.dart' show NotificationBell;
 import '../features/rx/medication_tasks.dart';
 import '../prototype/design.dart' show go;
 import '../prototype/screens/screens_ai.dart' show S28;
@@ -97,8 +98,9 @@ class _TodayV2State extends State<TodayV2> {
                           style: vn(16, height: 22, color: T2.muted)),
                     ]),
                   ),
+                  NotificationBell(color: T2.forest, onTap: () => go(context, 's59')),
                   if (initial.isNotEmpty) ...[
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 4),
                     ExcludeSemantics(
                       child: Container(
                         width: 56,

@@ -388,7 +388,7 @@ void main() {
   });
 
   group('payment view', () {
-    const fee = ConsultationFee(tier: 1, multiplier: 1, feeVnd: 30000);
+    const fee = ConsultationFee(feeVnd: 30000);
     const headers = {'content-type': 'application/json; charset=utf-8'};
 
     (ConsultationCheckoutApi, List<String>) api() {

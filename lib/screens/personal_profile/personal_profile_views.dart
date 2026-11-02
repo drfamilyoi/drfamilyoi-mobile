@@ -393,16 +393,22 @@ class _PersonalProfileEditViewState extends State<PersonalProfileEditView> {
                 controller: _name,
               ),
               const SizedBox(height: 16),
-              // TODO(OTP): Keep phone read-only until the team implements and wires
-              // the verified phone-number change flow required by Report 3.
-              UnderlineField(
-                'Số điện thoại',
-                text(snapshot.user.phone) ?? 'Chưa cập nhật',
-                suffix: const Icon(PhosphorIconsRegular.lockSimple, size: 20, color: T.n500),
+              // DFOI-353: Đổi số điện thoại qua S61 → S60; quay về thì tải lại hồ sơ.
+              GestureDetector(
+                onTap: () => Navigator.of(context).pushNamed('s61').then((_) {
+                  if (_live && mounted) _controller.load(quiet: true);
+                }),
+                behavior: HitTestBehavior.opaque,
+                child: UnderlineField(
+                  'Số điện thoại',
+                  text(snapshot.user.phone) ?? 'Chưa cập nhật',
+                  suffix: Text('Đổi số',
+                      style: serif(15, weight: FontWeight.w600, decoration: TextDecoration.underline)),
+                ),
               ),
               const SizedBox(height: 6),
               Text(
-                'Thay đổi số điện thoại sẽ được mở sau khi có xác thực OTP.',
+                'Thay đổi số điện thoại qua xác thực OTP.',
                 style: serif(14, color: T.n700, height: 1.4),
               ),
               const SizedBox(height: 16),

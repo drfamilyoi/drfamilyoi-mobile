@@ -198,7 +198,7 @@ class _P52State extends State<P52ConsultationEarning> {
         Expanded(child: Text(i.counterpartName, style: serif(17, weight: FontWeight.w600))),
         _pill(i),
       ]),
-      Text('${_vnAt(i.paidAt)} · ${tierYears(i.tier)} · ×${timesText(i.multiplier)}', style: serif(12.5, color: T.n700)),
+      Text(_vnAt(i.paidAt), style: serif(12.5, color: T.n700)),
       Column(children: [
         KV('Phí tư vấn', money(vnd(i.feeVnd))),
         if (d.commissionVnd != null) ...[

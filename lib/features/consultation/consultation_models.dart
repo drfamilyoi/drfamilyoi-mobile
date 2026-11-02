@@ -10,20 +10,12 @@ enum ConsultationStatus {
   completed,
 }
 
-/// DFOI-308: giá một phiên với dược sĩ này, do máy chủ tính từ số năm kinh nghiệm đã xác minh (082).
+/// DFOI-339: giá một phiên với dược sĩ này, do dược sĩ đề xuất và Admin duyệt (086).
 class ConsultationFee {
-  final int tier, feeVnd;
-  final double multiplier;
-  const ConsultationFee({required this.tier, required this.multiplier, required this.feeVnd});
-  factory ConsultationFee.fromJson(Map<String, dynamic> j) => ConsultationFee(
-        tier: (j['tier'] as num).toInt(),
-        multiplier: (j['multiplier'] as num).toDouble(),
-        feeVnd: (j['feeVnd'] as num).toInt(),
-      );
+  final int feeVnd;
+  const ConsultationFee({required this.feeVnd});
+  factory ConsultationFee.fromJson(Map<String, dynamic> j) => ConsultationFee(feeVnd: (j['feeVnd'] as num).toInt());
   static ConsultationFee? maybe(Object? j) => j is Map<String, dynamic> ? ConsultationFee.fromJson(j) : null;
-
-  /// "×2", "×1.5".
-  String get times => '×${multiplier == multiplier.roundToDouble() ? multiplier.toInt() : multiplier}';
 }
 
 class ConsultationPharmacist {

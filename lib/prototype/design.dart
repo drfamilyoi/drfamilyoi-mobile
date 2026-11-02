@@ -612,7 +612,12 @@ class ToggleRow extends StatelessWidget {
   final String? rationale;
   final bool value;
   final Widget? leadingNum;
-  const ToggleRow({super.key, required this.title, this.rationale, required this.value, this.leadingNum});
+  /// Không có thì hàng chỉ để đọc, như prototype cũ.
+  final ValueChanged<bool>? onChanged;
+  /// Loại bắt buộc (DFOI-361): luôn bật, có khoá, không bấm được.
+  final bool locked;
+  const ToggleRow({super.key, required this.title, this.rationale, required this.value, this.leadingNum,
+      this.onChanged, this.locked = false});
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(vertical: 14),
@@ -625,7 +630,13 @@ class ToggleRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: serif(16, weight: FontWeight.w600, height: 22 / 16)),
+                  Row(children: [
+                    Flexible(child: Text(title, style: serif(16, weight: FontWeight.w600, height: 22 / 16))),
+                    if (locked) ...[
+                      const SizedBox(width: 6),
+                      const Icon(PhosphorIconsRegular.lockSimple, size: 16, color: T.n700),
+                    ],
+                  ]),
                   if (rationale != null) ...[
                     const SizedBox(height: 2),
                     Text(rationale!, style: serif(14, color: T.n700, height: 20 / 14)),
@@ -634,7 +645,15 @@ class ToggleRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 12),
-            Toggle(value),
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: locked
+                  ? const Opacity(opacity: 0.5, child: Toggle(true))
+                  : GestureDetector(
+                      onTap: onChanged == null ? null : () => onChanged!(!value),
+                      behavior: HitTestBehavior.opaque,
+                      child: Toggle(value)),
+            ),
           ],
         ),
       );

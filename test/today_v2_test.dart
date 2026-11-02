@@ -97,7 +97,7 @@ void main() {
     await tester.tap(find.text('Uống cả 2'));
     expect(marked.single.map((d) => d.name), ['Amlodipine', 'Aspirin']);
 
-    final pill = find.ancestor(of: find.text('Đã uống').first, matching: find.byType(InkWell));
+    final pill = find.ancestor(of: find.text('Đã uống'), matching: find.byType(InkWell));
     expect(tester.getSize(pill.first).height, greaterThanOrEqualTo(48));
   });
 

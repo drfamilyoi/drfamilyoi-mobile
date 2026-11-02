@@ -156,7 +156,7 @@ ConsultationCheckoutApi _bookingCheckout({required bool booked}) => Consultation
     );
 
 Future<FakeBookings> _pumpPaying(WidgetTester tester, {required bool booked}) async {
-  final repo = FakeBookings()..fee = const ConsultationFee(tier: 3, multiplier: 2, feeVnd: 60000);
+  final repo = FakeBookings()..fee = const ConsultationFee(feeVnd: 60000);
   await tester.pumpWidget(app('s55', const BookingPharmacist(fixtures.pharmacist, 'DS Hoàng Mai'),
       S55BookingForm(repository: repo, eligibility: HubEligibility(), checkout: _bookingCheckout(booked: booked))));
   await tester.pumpAndSettle();
@@ -209,7 +209,7 @@ void main() {
   });
 
   testWidgets('S55 shows 7 days, dims days without slots and validates the topic before paying', (tester) async {
-    final repo = FakeBookings()..fee = const ConsultationFee(tier: 3, multiplier: 2, feeVnd: 60000);
+    final repo = FakeBookings()..fee = const ConsultationFee(feeVnd: 60000);
     await tester.pumpWidget(app('s55', const BookingPharmacist(fixtures.pharmacist, 'DS Hoàng Mai'),
         S55BookingForm(repository: repo, eligibility: HubEligibility())));
     await tester.pumpAndSettle();

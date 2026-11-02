@@ -17,15 +17,13 @@ Future<Uint8List> buildInvoicePdf(Map<String, dynamic> invoice,
   final when = DateFormat('dd/MM/yyyy HH:mm');
   String at(Object? v) => v == null ? '—' : when.format(DateTime.parse('$v').toLocal());
   int n(String k) => (d[k] as num? ?? 0).toInt();
-  final times = timesText((d['multiplier'] as num? ?? 1).toDouble());
   final rows = <(String, String)>[
     ('Chủ đề', '${d['topic'] ?? ''}'),
     ('Bệnh nhân', '${d['patientName'] ?? ''}'),
     ('Dược sĩ', '${d['pharmacistName'] ?? ''}'),
     ('Hình thức', [for (final c in d['channels'] as List? ?? const []) channelLabel('$c')].join(', ')),
     ('Thời gian', '${at(d['startedAt'])} – ${at(d['endedAt'])}'),
-    ('Hạng dược sĩ', '${tierYears((d['tier'] as num? ?? 1).toInt())} · ×$times'),
-    ('Phí tư vấn', '${vnd(n('baseFeeVnd'))} × $times = ${vnd(n('feeVnd'))}'),
+    ('Phí tư vấn', vnd(n('feeVnd'))),
     ('Đã thanh toán', '${vnd(n('amountPaidVnd'))} · ${gatewayLabel('${d['gateway'] ?? ''}')} · ${at(d['paidAt'])}'),
     ('Mã giao dịch', '${d['gatewayRef'] ?? '—'}'),
     if (pharmacistCopy) ...[

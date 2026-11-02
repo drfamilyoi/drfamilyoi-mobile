@@ -27,6 +27,7 @@ import '../consultation/consultation_chat_controller.dart';
 import '../consultation/consultation_routing.dart';
 import '../consultation/consultation_runtime.dart';
 import '../consultation/consultation_workspace_navigation.dart';
+import '../notifications/inbox.dart';
 
 SupabaseClient get _db => Supabase.instance.client;
 
@@ -75,6 +76,9 @@ const payoutPushes = {'PAYOUT_PAID', 'PAYOUT_FAILED'};
 /// DFOI-308/310 (BE `PaymentNotices`): hoàn tiền / hoá đơn của một thanh toán tư vấn, kèm `paymentId` và `role` của
 /// người NHẬN. Bệnh nhân mở S58, dược sĩ mở P52.
 const paymentPushes = {'PAYMENT_REFUNDED', 'INVOICE_ISSUED'};
+
+/// DFOI-339: Admin duyệt / từ chối đề nghị đổi giá → dược sĩ mở p54.
+const feeChangePushes = {'FEE_CHANGE_APPROVED', 'FEE_CHANGE_REJECTED'};
 
 ({bool pharmacist, String route, String? bookingId})? paymentPushDestination(String? payload) {
   final parts = (payload ?? '').split(':');
@@ -247,13 +251,38 @@ bool isServerPushPayload(String? payload) {
         ...subscriptionPushes,
         ...payoutPushes,
         ...paymentPushes,
+        ...feeChangePushes,
         consultEndedPush,
         reportPush,
         legacyConsultMessagePush,
         incomingCallPush,
+        'BROADCAST',
       }
           .contains(type) ||
       isBookingPush(type);
+}
+
+/// Một chỗ quyết định bấm vào dữ liệu push mở màn nào: dùng cho cả push lẫn mục trong hộp thư.
+void openPushData(Map<String, dynamic> data) {
+  if (ConsultationPush.isConsultation(data)) {
+    consultationRouter.receive(data, open: true);
+    return;
+  }
+  if (data['type'] == 'BROADCAST') {
+    openInbox();
+    return;
+  }
+  openServerPush(serverPushPayload(data));
+}
+
+/// Bấm thông báo hệ thống: mở hộp thư ở đúng chế độ.
+void openInbox() {
+  final pn = pharmacistNavigator?.currentState;
+  if (pn != null) {
+    pn.pushNamed('p55');
+  } else if (canOpenUserScreen()) {
+    rootNavigatorKey.currentState?.pushNamed('s59');
+  }
 }
 
 /// Bấm một thông báo của máy chủ. Trả về false khi payload không phải của máy chủ (chuông thuốc).
@@ -300,6 +329,10 @@ bool openServerPush(String? payload) {
     case legacyConsultMessagePush:
       // Dược sĩ: lộ lại / mở p19 của phiên đó. Bệnh nhân: thôi — chat mở từ yêu cầu tư vấn.
       if (parts.length == 3 && parts[2] == 'PHARMACIST') openConsultationEnded(parts[1], parts[2]);
+    case 'BROADCAST':
+      openInbox();
+    case final t when feeChangePushes.contains(t):
+      _openBookingWhenReady(payload!, (pharmacist: true, route: 'p54', bookingId: null));
     default:
       return false;
   }
@@ -392,6 +425,7 @@ Future<void> initNotificationChannel() async {
       sound: false,
     );
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+      InboxRepo.refreshUnread();
       if (isBookingPush(message.data['type']) || ConsultationPush.isConsultation(message.data) || message.data['type'] == consultEndedPush) {
         consultationAttention.refresh();
       }
@@ -407,14 +441,16 @@ Future<void> initNotificationChannel() async {
       }
       final consultation = ConsultationPush.isConsultation(message.data);
       if (consultation) consultationRouter.receive(message.data, open: false);
-      if (chatOnScreen(message.data) || pharmacistTextOnList(message.data) ||
-          customerTextOnPharmacistTab(message.data)) {
+      if (message.data['category'] != 'SYSTEM_ANNOUNCEMENT' &&
+          (chatOnScreen(message.data) || pharmacistTextOnList(message.data) ||
+              customerTextOnPharmacistTab(message.data))) {
         return;
       }
       final type = message.data['type'];
       final invite = type == familyInvitePush;
       final missed = type == missedDosePush;
-      final paid = subscriptionPushes.contains(type) || payoutPushes.contains(type) || paymentPushes.contains(type);
+      final paid = subscriptionPushes.contains(type) || payoutPushes.contains(type) || paymentPushes.contains(type) ||
+          feeChangePushes.contains(type);
       final consult = type == consultEndedPush || type == reportPush;
       final booking = isBookingPush(type);
       final title = message.notification?.title ?? message.data['title'] ?? 'Nhắc uống thuốc';
@@ -502,7 +538,7 @@ Future<void> initNotificationChannel() async {
         // Không có payload này thì bấm vào là mở màn báo thức S25 (MedicationTasks._onNotificationTap).
         payload: consultation
             ? consultationLocalPayload(message.data)
-            : invite || missed || paid || consult || booking
+            : invite || missed || paid || consult || booking || message.data['type'] == 'BROADCAST'
             ? serverPushPayload(message.data)
             : null,
       );
@@ -510,11 +546,7 @@ Future<void> initNotificationChannel() async {
     // App đang chạy nền, người dùng bấm thông báo lời mời. App đã tắt hẳn thì mở như thường:
     // ponytail: không đọc getInitialMessage — splash tự đưa vào S14, lời mời chờ ở S11.
     FirebaseMessaging.onMessageOpenedApp.listen((message) {
-      if (ConsultationPush.isConsultation(message.data)) {
-        consultationRouter.receive(message.data, open: true);
-        return;
-      }
-      openServerPush(serverPushPayload(message.data));
+      openPushData(message.data);
     });
     final initial = await FirebaseMessaging.instance.getInitialMessage();
     if (initial != null && ConsultationPush.isConsultation(initial.data)) {
@@ -537,6 +569,7 @@ Future<void> initNotificationChannel() async {
 Future<void> registerPushToken() async {
   final uid = _db.auth.currentUser?.id;
   if (uid == null) return;
+  unawaited(InboxRepo.refreshUnread());
 
   // One try around both the token fetch and the listener setup: if Firebase
   // was never initialized (no google-services.json yet — see main.dart),
@@ -573,6 +606,7 @@ Future<void> registerPushToken() async {
 /// names) and family invites. Never blocks sign-out — offline, migration 046
 /// still moves the address off the old account when the next person signs in here.
 Future<void> unregisterPushToken() async {
+  unreadCount.value = 0;
   final uid = _db.auth.currentUser?.id;
   if (uid == null) return;
   try {

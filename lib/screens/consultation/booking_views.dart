@@ -298,8 +298,7 @@ class _S55State extends State<S55BookingForm>
                           ],
                         ),
                       ),
-                      if (slots?.fee case final fee?) Tag('Hạng ${fee.tier}')
-                      else const Icon(PhosphorIconsRegular.calendarCheck, size: 26, color: T.green),
+                      const Icon(PhosphorIconsRegular.calendarCheck, size: 26, color: T.green),
                     ],
                   ),
                 ),

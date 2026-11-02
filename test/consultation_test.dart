@@ -84,7 +84,7 @@ class FakeConsultations implements ConsultationRepository {
           rating: 4.5,
           ratingCount: 2,
           onDuty: true,
-          fee: ConsultationFee(tier: 1, multiplier: 1, feeVnd: 45000),
+          fee: ConsultationFee(feeVnd: 45000),
         ),
         ConsultationPharmacist(
           id: event,

@@ -13,6 +13,7 @@ import 'design.dart';
 import '../prototype_v2/design.dart';
 import '../prototype_v2/today.dart' show showAssistant;
 import '../features/auth/auth_screens.dart';
+import '../features/auth/phone_screens.dart';
 import '../mode_switch.dart';
 import '../screens/health_profile/health_profile_view.dart';
 import '../screens/personal_profile/personal_profile_views.dart';
@@ -112,6 +113,9 @@ final Map<String, WidgetBuilder> kRoutes = {
   's54': (_) => const S54ConsultationHistory(),
   's55': (_) => const S55(),
   's58': (_) => const S58ConsultationReceipt(),
+  's59': (_) => const S59Inbox(),
+  's60': (_) => const S60PhoneVerify(),
+  's61': (_) => const S61ChangePhone(),
   's56': (_) => const S56(),
   's57': (_) => const S57(),
   's99': (_) => const S99(),
