@@ -7,6 +7,7 @@ import 'features/auth/auth_service.dart' as auth;
 import 'features/auth/timeout_client.dart';
 import 'features/auth/onboarding_preferences.dart';
 import 'features/auth/push_notification_service.dart';
+import 'features/notifications/inbox.dart' show InboxRepo;
 import 'features/rx/medication_tasks.dart';
 import 'mode_switch.dart';
 import 'pharmacist/data/backend.dart';
@@ -56,6 +57,8 @@ Future<void> main() async {
     consultationAttention.start(Backend.auth.onAuthStateChange);
     debugPrint('Supabase: $supabaseUrl');
     if (firebaseReady && auth.isSignedIn) await registerPushToken();
+    // DFOI-361: số trên chuông theo kịp khi app quay lại trước mặt.
+    AppLifecycleListener(onResume: InboxRepo.refreshUnread);
     // Chuông thuốc trên máy theo kịp lịch trên Supabase (sửa ở máy khác, thuốc đã xoá,
     // chuông hẹn trước bản lặp hằng ngày).
     if (auth.isSignedIn) MedicationTasks.resyncAlarms().ignore();

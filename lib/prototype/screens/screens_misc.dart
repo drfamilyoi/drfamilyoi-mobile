@@ -3,6 +3,8 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
+import '../../features/notifications/inbox_view.dart';
+import '../../features/auth/push_notification_service.dart' show openPushData;
 export '../../screens/drug_dictionary/user_drug_screens.dart';
 export '../../features/subscription/subscription_screens.dart' show S38, S39;
 export '../../features/consultation/complaint_screen.dart' show S42;
@@ -360,4 +362,18 @@ class _S56State extends State<S56> {
       ),
     );
   }
+}
+
+// 59 · Hộp thư thông báo (DFOI-361). Không dùng Screen: thân hộp thư tự cuộn.
+class S59Inbox extends StatelessWidget {
+  const S59Inbox({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: T.ground,
+        body: SafeArea(child: Column(children: [
+          Masthead(kicker: 'THÔNG BÁO · DFOI-361', title: 'Thông báo', back: true,
+              onBack: () => Navigator.of(context).maybePop()),
+          Expanded(child: NotificationInboxBody.live(open: (i) => openPushData(i.data))),
+        ])),
+      );
 }

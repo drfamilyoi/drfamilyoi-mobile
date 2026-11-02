@@ -75,6 +75,7 @@ final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
   'p34': (_) => const P34ConsultHistory(),
   'p35': (_) => const P35DrugLookup(),
   'p36': (_) => const P36Settings(),
+  'p55': (_) => const P55Inbox(),
   // K — account, auth & compliance (from the UC doc, not the design handoff)
   'p37': (_) => const P37ForgotPassword(),
   'p38': (_) => const P38Otp(),

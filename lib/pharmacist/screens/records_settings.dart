@@ -8,6 +8,8 @@ import '../data/pharmacist_repo.dart';
 import '../data/rules.dart';
 import '../data/vietqr.dart';
 import '../design.dart';
+import '../../features/notifications/inbox_view.dart';
+import '../../features/auth/push_notification_service.dart' show openPushData;
 import 'payout_fields.dart';
 
 /// 32 · Thông tin nhận thanh toán — payout info (UC 19, BR-74).
@@ -425,5 +427,18 @@ class P36Settings extends StatelessWidget {
             ),
           ],
         ),
+      );
+}
+
+// P55 · Hộp thư thông báo của dược sĩ (DFOI-361). Thân hộp thư tự cuộn nên không qua PScreen.
+class P55Inbox extends StatelessWidget {
+  const P55Inbox({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: T.ground,
+        body: SafeArea(child: Column(children: [
+          PharmTopBar(kicker: 'Inbox · DFOI-361', title: 'Thông báo', back: true, onBack: () => back(context)),
+          Expanded(child: NotificationInboxBody.live(open: (i) => openPushData(i.data))),
+        ])),
       );
 }
