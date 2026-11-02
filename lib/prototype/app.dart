@@ -111,6 +111,7 @@ final Map<String, WidgetBuilder> kRoutes = {
   's54': (_) => const S54ConsultationHistory(),
   's55': (_) => const S55(),
   's58': (_) => const S58ConsultationReceipt(),
+  's59': (_) => const S59Inbox(),
   's60': (_) => const S60PhoneVerify(),
   's61': (_) => const S61ChangePhone(),
   's56': (_) => const S56(),

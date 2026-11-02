@@ -235,7 +235,7 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 011 | `email_taken()` — S05 báo "email đã tồn tại", S04 báo "email chưa đăng ký". **Chưa chạy thì S05/S04 lỗi ngay ở nút gửi mã.** |
 | 012 | `email_taken()` đọc `full_name` từ metadata auth thay vì `users.full_name` (trigger 001 điền cột đó bằng phần trước `@`, nên nó không bao giờ rỗng). **Chưa chạy thì người bỏ dở wizard bị S05 báo "email đã tồn tại".** |
 | 013 | **Đã chạy 21/09/2026.** Gộp schema dược sĩ: 5 bảng mới, thay hẳn `pharmacist_applications` của 007 (bảng cũ đếm được 0 dòng trước khi drop), bucket `pharmacist-docs`. Kiểm tra sau khi chạy ra đủ 6 bảng có policy. Kèm `auto_approve_application()` **chỉ dành cho dev** |
-| 014 | **Chưa chạy, cố ý** — gỡ tự duyệt. Đồ án capstone, không phát hành, nên tự duyệt giữ tới khi cần thử luồng duyệt thật |
+| 014 | **Không cần chạy nữa.** Trigger tự duyệt của 013 (`auto_approve_application` / `on_application_auto_approve`) đã mất trên live ngày 02/11/2026 (phần lifecycle của Huy xoá, bản gỡ của Huy không trả lại) và Khoa quyết định để vậy: hồ sơ dược sĩ chờ Admin duyệt trên web admin |
 | 015 | Trả lại khoá ngoại `pharmacist_profiles.application_id` |
 | 016 | **Đã chạy 24/09/2026.** `email_taken()` đọc `terms_accepted_at` thay cho `full_name`, backfill cờ cho mọi tài khoản đã có mật khẩu. Chưa chạy thì người đăng ký email trước đây, lần đầu đăng nhập Google, bị bắt đi lại S46/S47 |
 | 017 | **Đã chạy 25/09/2026.** Ba hàm duyệt của Admin, chỉ `service_role`/SQL editor gọi được — xem mục dưới. Thêm `payout_accounts.rejection_reason`. Có 017 rồi thì chạy 014 lúc nào cũng được mà không khoá cửa vào chế độ dược sĩ |
@@ -299,7 +299,7 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 086 | **Chưa chạy — chạy sau khi APK có DFOI-339 đã ở mọi máy thử, rồi deploy BE ngay.** `086_negotiated_consultation_fee` (DFOI-339/340/341): giá theo từng dược sĩ `pharmacist_profiles.consultation_fee_vnd` (≥ `platform_settings.min_consultation_fee_vnd` = 50.000, bước 1.000, trigger `enforce_min_consultation_fee`), `pharmacist_applications.proposed_fee_vnd` chép sang khi duyệt ở **cả hai** đường (trigger + `review_pharmacist_application`), `pharmacist_fee_change_requests` (một đề nghị PENDING mỗi dược sĩ), `request_fee_change` / `resubmit_pharmacist_application` (authenticated), `admin_fee_change_requests` / `admin_review_fee_change` / `admin_update_platform_pricing` (service_role). `consultation_fees()` giữ kiểu trả về, `tier`/`multiplier` luôn NULL. Backfill 50/50/50/50/60/60 nghìn. Kiểm: `scripts/fees/test086.sql` |
 | 087 | **Chưa chạy.** `087_lifestyle_interactions` (DFOI-277): 5 `food_tags` lối sống (`tap_luyen`, `lai_xe`, `giac_ngu`, `nang`, `hut_thuoc`) + ~25 hàng `drug_interactions` (lối sống và thêm thuốc–thực phẩm), chưa duyệt. Agent nêu chủ đề bằng tool `find_lifestyle` (BE). Kiểm tên thuốc khớp chuyên luận: câu Kiểm 1 cuối file ra 0 dòng. Câu hỏi demo + `scripts/ai/demo-eval.mjs` |
 | 088 | **Chưa chạy — chạy cùng APK có DFOI-353 (APK cũ ghi phone ở S08 sẽ bị 403).** `088_phone_verification` (DFOI-353): thu quyền ghi `users.phone` của client, trigger `on_auth_phone_verified` trên `auth.users` chép số đã xác minh sang `public.users.phone` chỉ khi đã có `terms_accepted_at`, `phone_available` (authenticated) / `phone_registered` (anon), xoá số cũ chưa xác minh. Mã OTP: Supabase Auth (SMS OTP Expiry 300 s, length 6) + Send SMS Hook `send-sms-zns`; demo dùng được số thử của dashboard |
-| 089 | **Giữ chỗ** — DFOI-361 `089_notifications` |
+| 089 | **Chưa chạy — chạy trước khi deploy BE có `Inbox`.** `089_notifications` (DFOI-361): `notifications` (own-row SELECT, chỉ máy chủ ghi), `notification_preferences` (own-row, không có hàng = bật hết), `notification_category(type)`, `record_notification` + `push_allowed` (service_role), trigger `broadcast_to_inbox` trên `broadcast_deliveries` (mọi người được nhắm tới, kể cả không có token), `mark_notifications_read(ids|null)` (authenticated). Kiểm: `scripts/notifications/test089.sql` |
 | 090 | **Chưa chạy — chạy sau khi BE của DFOI-339 đã lên.** `090_drop_price_tiers`: bỏ `consultation_price_tiers`, `platform_settings.base_fee_vnd`, `admin_update_pricing` |
 
 Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
@@ -390,7 +390,7 @@ update public.users set role = 'ADMIN' where email = '<email của bạn>';
 |---|---|
 | Duyệt / từ chối đề nghị đổi tài khoản nhận tiền (p32) | `select review_payout_change('<payout id>', '<admin id>', true, null);` — từ chối: `false, '<lý do>'`, lý do hiện trên p32 |
 | Xác minh chứng chỉ tải sau (p09) | `select verify_credential('<credential id>', '<admin id>');` |
-| Duyệt / từ chối hồ sơ dược sĩ | `select review_pharmacist_application('<application id>', '<admin id>', true, null);` — **hiện chưa cần**: trigger tự duyệt của 013 duyệt mọi hồ sơ ngay khi nộp. Muốn thử p05 thì đặt hồ sơ về `PENDING` và `users.role` về `PATIENT` bằng tay |
+| Duyệt / từ chối hồ sơ dược sĩ | Trên web admin, hoặc `select review_pharmacist_application('<application id>', '<admin id>', true, null);`. Từ 02/11/2026 không còn tự duyệt: mọi hồ sơ nộp xong nằm ở `PENDING` tới khi Admin duyệt |
 
 Từ chối không gửi push, dược sĩ thấy lý do khi mở p32. Từ chối phải có lý do,
 thiếu thì hàm báo `reason required`.

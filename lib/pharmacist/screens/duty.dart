@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show kDebugMode, listEquals;
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import '../../features/notifications/inbox_view.dart' show NotificationBell;
 import '../data/backend.dart';
 import '../data/earnings_repo.dart';
 import '../data/pharmacist_repo.dart';
@@ -410,6 +411,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
                         ],
                       ),
                     ),
+                    NotificationBell(color: T.onInk, onTap: () => go(context, 'p55')),
                   ],
                 ),
                 const SizedBox(height: 13),
@@ -545,6 +547,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
                         ],
                       ),
                     ),
+                    NotificationBell(color: T.onInk, onTap: () => go(context, 'p55')),
                   ],
                 ),
                 const SizedBox(height: 13),

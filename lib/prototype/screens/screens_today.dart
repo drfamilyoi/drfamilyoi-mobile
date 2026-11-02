@@ -13,6 +13,7 @@ import '../../screens/daily_tips/daily_tip_detail_screen.dart';
 import '../../screens/daily_tips/daily_tip_repository.dart';
 import '../../screens/daily_tips/daily_tip_service.dart';
 import '../design.dart';
+import '../../features/notifications/inbox_view.dart' show NotificationBell;
 import '../customer_tab_activity.dart';
 
 // 14 · Trang chủ · Timeline (Today). App home. Tab: Hôm nay.
@@ -269,6 +270,7 @@ class _S14State extends State<S14> with WidgetsBindingObserver, CustomerTabRefre
         trailing: doses == null || doses.isEmpty
             ? null
             : '${doses.where((d) => d.isTaken).length}/${doses.length} LIỀU',
+        actions: [NotificationBell(onTap: () => go(context, 's59'))],
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -8,6 +8,9 @@ import '../data/pharmacist_repo.dart';
 import '../data/rules.dart';
 import '../data/vietqr.dart';
 import '../design.dart';
+import '../../features/notifications/inbox_view.dart';
+import '../../features/notifications/preferences.dart';
+import '../../features/auth/push_notification_service.dart' show openPushData;
 import 'payout_fields.dart';
 
 /// 32 · Thông tin nhận thanh toán — payout info (UC 19, BR-74).
@@ -352,8 +355,16 @@ class P34ConsultHistory extends StatelessWidget {
 }
 
 /// 36 · Cài đặt & thông báo — settings (UC 49, BR-54). Tab **Tôi**.
-class P36Settings extends StatelessWidget {
+class P36Settings extends StatefulWidget {
   const P36Settings({super.key});
+  @override
+  State<P36Settings> createState() => _P36SettingsState();
+}
+
+class _P36SettingsState extends State<P36Settings> with NotificationPrefsState<P36Settings> {
+  @override
+  void prefsToast(String message, {bool error = false}) => notify(context, message, bad: error);
+
   @override
   Widget build(BuildContext context) => PScreen(
         bottom: const PharmTabBar(active: 'p07'),
@@ -369,6 +380,8 @@ class P36Settings extends StatelessWidget {
             // BR-54: consultation-state, payout and security notices cannot be
             // switched off; only the optional categories below them can.
             const SectionHead('Thông báo bắt buộc'),
+            const ToggleRow('Thông báo hệ thống',
+                rationale: 'Thông báo quan trọng từ DrFamilyOi', value: true, locked: true),
             const ToggleRow('Yêu cầu tư vấn tức thì',
                 rationale: 'Trạng thái phiên tư vấn', value: true, locked: true),
             const ToggleRow('Yêu cầu và huỷ lịch hẹn',
@@ -388,8 +401,9 @@ class P36Settings extends StatelessWidget {
                 rationale: 'Gộp một lần mỗi ngày', value: true),
             const ToggleRow('Nhắc hoàn tất ghi chú tư vấn',
                 rationale: 'Khi phiên kết thúc mà chưa có ghi chú', value: true),
-            const ToggleRow('Tin tức & khuyến mại nền tảng',
-                rationale: 'Không liên quan tới phiên tư vấn', value: false),
+            ToggleRow('Tin tức & khuyến mại nền tảng',
+                rationale: 'Không liên quan tới phiên tư vấn', value: prefs.promotions,
+                onChanged: (v) => setPrefs(prefs.copyWith(promotions: v))),
             const SectionHead('Bảo mật', top: 16),
             const ToggleRow('Yêu cầu sinh trắc học khi mở EMR',
                 rationale: 'Bắt buộc theo chính sách dữ liệu y tế', value: true),
@@ -425,5 +439,18 @@ class P36Settings extends StatelessWidget {
             ),
           ],
         ),
+      );
+}
+
+// P55 · Hộp thư thông báo của dược sĩ (DFOI-361). Thân hộp thư tự cuộn nên không qua PScreen.
+class P55Inbox extends StatelessWidget {
+  const P55Inbox({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: T.ground,
+        body: SafeArea(child: Column(children: [
+          PharmTopBar(kicker: 'Inbox · DFOI-361', title: 'Thông báo', back: true, onBack: () => back(context)),
+          Expanded(child: NotificationInboxBody.live(open: (i) => openPushData(i.data))),
+        ])),
       );
 }
