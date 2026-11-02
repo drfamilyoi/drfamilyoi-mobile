@@ -913,7 +913,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       final key = GlobalKey();
       final repo = Bookings()
-        ..fee = const ConsultationFee(tier: 3, multiplier: 2, feeVnd: 60000)
+        ..fee = const ConsultationFee(feeVnd: 60000)
         ..items = [
           appointment(canJoin: true, sessionId: f.session),
           appointment(

@@ -26,12 +26,6 @@ String moneyStatusLabel(MoneyStatus s) => switch (s) {
 String gatewayLabel(String g) => switch (g) { 'VNPAY' => 'VNPay', 'MOMO' => 'MoMo', 'PAYOS' => 'PayOS', _ => g };
 String channelLabel(String c) => switch (c) { 'VOICE' => 'Gọi thoại', 'VIDEO' => 'Gọi video', _ => 'Nhắn tin' };
 
-/// Hạng của 082 (`consultation_price_tiers`): 0 / 3 / 5 / 10 năm.
-String tierYears(int tier) => switch (tier) { 2 => '3–5 năm', 3 => '5–10 năm', 4 => 'Từ 10 năm', _ => 'Dưới 3 năm' };
-
-/// 2.0 → "2", 1.5 → "1.5".
-String timesText(double m) => m == m.roundToDouble() ? '${m.toInt()}' : '$m';
-
 /// Tháng theo giờ Việt Nam (luôn UTC+7).
 DateTime vnMonthOf(DateTime at) {
   final vn = at.toUtc().add(const Duration(hours: 7));
@@ -48,9 +42,8 @@ class HistoryItem {
   final String? refundReason, complaintReference, invoiceId, invoiceReference, payoutId, payoutStatus;
   final DateTime paidAt;
   final DateTime? startedAt, endedAt, refundedAt, payoutPaidAt;
-  final int tier, feeVnd, amountPaidVnd;
+  final int feeVnd, amountPaidVnd;
   final int? durationSeconds;
-  final double multiplier;
   final List<String> channels;
   final MoneyStatus money;
 
@@ -59,10 +52,8 @@ class HistoryItem {
     required this.counterpartName,
     required this.gateway,
     required this.paidAt,
-    required this.tier,
     required this.feeVnd,
     required this.amountPaidVnd,
-    required this.multiplier,
     required this.channels,
     required this.money,
     this.counterpartId,
@@ -93,8 +84,6 @@ class HistoryItem {
       avatarUrl: c['avatarUrl'] as String?,
       gateway: '${j['gateway'] ?? ''}',
       paidAt: DateTime.parse('${j['paidAt']}'),
-      tier: _int(j['tier']),
-      multiplier: (j['multiplier'] as num? ?? 1).toDouble(),
       feeVnd: _int(j['feeVnd']),
       amountPaidVnd: _int(j['amountPaidVnd']),
       channels: [for (final c in j['channels'] as List? ?? const []) '$c'],

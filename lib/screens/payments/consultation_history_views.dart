@@ -164,7 +164,6 @@ class _HistoryCard extends StatelessWidget {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(i.counterpartName, style: serif(15, weight: FontWeight.w600)),
-                Text('${tierYears(i.tier)} · ×${timesText(i.multiplier)}', style: serif(12, color: T.n700)),
                 Text(
                     [
                       _at(i.paidAt),
@@ -232,12 +231,11 @@ class _S58State extends State<S58ConsultationReceipt> {
       Tag(moneyStatusLabel(i.money), bg: i.refunded ? T.greenTint : T.n200, fg: i.refunded ? T.green : T.n800),
       const SizedBox(height: 10),
       _row('Dược sĩ', i.counterpartName),
-      _row('Hạng', '${tierYears(i.tier)} · ×${timesText(i.multiplier)}'),
       if (i.startedAt != null) _row('Bắt đầu', _at(i.startedAt!)),
       if (i.durationSeconds != null) _row('Thời lượng', _minutes(i.durationSeconds!)),
       if (i.channels.isNotEmpty) _row('Hình thức', i.channels.map(channelLabel).join(', ')),
       const InkRule(),
-      _row('Phí cơ bản', '${vnd(d.baseFeeVnd)} × ${timesText(i.multiplier)} = ${vnd(i.feeVnd)}'),
+      _row('Phí tư vấn', vnd(i.feeVnd)),
       _row('Đã thanh toán',
           [vnd(i.amountPaidVnd), gatewayLabel(i.gateway), if (d.paidRef != null) d.paidRef!, _at(i.paidAt)].join(' · ')),
       if (r != null)

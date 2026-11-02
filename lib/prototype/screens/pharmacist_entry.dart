@@ -35,7 +35,7 @@ PharmacistEntry pharmacistEntryFor(PharmStage stage) => switch (stage) {
           route: 'p49',
           isSwitch: true,
         ),
-      PharmStage.pending => const PharmacistEntry(
+      PharmStage.pending || PharmStage.changesRequested => const PharmacistEntry(
           title: 'Hồ sơ dược sĩ đang chờ duyệt',
           subtitle: 'Admin thẩm định chứng chỉ và thông tin nhận tiền · BR-14',
           route: 'p05',
