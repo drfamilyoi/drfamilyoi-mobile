@@ -130,9 +130,13 @@ class P51SignupProfile extends StatefulWidget {
 
 class _P51SignupProfileState extends State<P51SignupProfile> {
   final _name = TextEditingController(text: auth.signUpDraft.fullName);
+  final _phone = TextEditingController(
+      text: auth.signUpDraft.phone.isEmpty ? '' : auth.signUpDraft.phone);
   final _dob = TextEditingController();
   DateTime? _birthday;
   int _gender = 0;
+  bool _busy = false;
+  String? _phoneError;
 
   static const _genders = ['Nam', 'Nữ', 'Khác'];
   static const _genderCodes = ['MALE', 'FEMALE', 'OTHER'];
@@ -140,6 +144,7 @@ class _P51SignupProfileState extends State<P51SignupProfile> {
   @override
   void dispose() {
     _name.dispose();
+    _phone.dispose();
     _dob.dispose();
     super.dispose();
   }
@@ -163,7 +168,7 @@ class _P51SignupProfileState extends State<P51SignupProfile> {
     });
   }
 
-  void _next() {
+  Future<void> _next() async {
     auth.signUpDraft
       ..fullName = normalizeName(_name.text)
       ..gender = _genderCodes[_gender]
@@ -171,7 +176,31 @@ class _P51SignupProfileState extends State<P51SignupProfile> {
           ? null
           : '${_birthday!.year}-${_birthday!.month.toString().padLeft(2, '0')}'
               '-${_birthday!.day.toString().padLeft(2, '0')}';
-    go(context, 'p41');
+    final perr = auth.validatePhone(_phone.text);
+    if (perr != null) {
+      setState(() => _phoneError = perr);
+      return;
+    }
+    setState(() => _phoneError = null);
+    final e164 = auth.normalizePhone(_phone.text);
+    if (auth.signUpDraft.phone == e164) {
+      go(context, 'p41');
+      return;
+    }
+    if (!auth.supabaseReady) {
+      auth.signUpDraft.phone = e164;
+      go(context, 'p41');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await auth.sendPhoneChangeOtp(e164);
+      if (mounted) go(context, 'p56', 'register:$e164');
+    } catch (e) {
+      if (mounted) notify(context, auth.authErrorText(e), bad: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -189,6 +218,13 @@ class _P51SignupProfileState extends State<P51SignupProfile> {
           Field.input('Họ và tên',
               controller: _name,
               hint: 'Trần Minh Khoa',
+              onChanged: (_) => setState(() {}),
+              size: 17),
+          Field.input('Số điện thoại',
+              controller: _phone,
+              hint: '0912 345 678',
+              keyboardType: TextInputType.phone,
+              error: _phoneError,
               onChanged: (_) => setState(() {}),
               size: 17),
           // `Field.input` không có `textCapitalization`; `readOnly` thì có, và
@@ -216,6 +252,8 @@ class _P51SignupProfileState extends State<P51SignupProfile> {
           ),
         ]),
         footer: Btn('Tiếp tục',
-            enabled: normalizeName(_name.text).isNotEmpty, onTap: _next),
+            busy: _busy,
+            enabled: normalizeName(_name.text).isNotEmpty,
+            onTap: _next),
       );
 }

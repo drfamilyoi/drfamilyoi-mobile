@@ -314,7 +314,6 @@ class _S08State extends State<S08> {
     try {
       await saveProfile(
         fullName: name,
-        phone: _phone.text,
         address: _address.text,
         dateOfBirth: isoDate(_birthday),
         gender: _gender < 0 ? null : genderCodes[_gender],
@@ -392,9 +391,24 @@ class _S08State extends State<S08> {
           UnderlineField('Họ và tên', 'Nguyễn Thị Lan',
               focused: true, controller: profileLive ? _name : null),
           const SizedBox(height: 20),
-          UnderlineField('Số điện thoại', '+84 912 345 678',
-              controller: profileLive ? _phone : null,
-              keyboardType: TextInputType.phone),
+          HairlineRow(
+            title: 'Số điện thoại',
+            trailing: Text(
+              profileLive
+                  ? (_phone.text.isEmpty ? 'Chưa có' : _phone.text)
+                  : '+84 912 345 678',
+              style: serif(14.5, weight: FontWeight.w600),
+            ),
+            chevron: true,
+            onTap: () => Navigator.of(context).pushNamed('s61').then((_) {
+              if (profileLive && mounted) {
+                setState(() {
+                  _seeded = false;
+                  _future = loadProfile();
+                });
+              }
+            }),
+          ),
           const SizedBox(height: 20),
           UnderlineField('Địa chỉ', 'Quận 3, TP.HCM',
               controller: profileLive ? _address : null),
