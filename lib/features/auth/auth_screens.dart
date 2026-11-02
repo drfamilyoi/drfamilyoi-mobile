@@ -655,15 +655,29 @@ class S04 extends StatefulWidget {
 
 class _S04State extends State<S04> with AuthForm {
   final _email = TextEditingController();
+  final _phone = TextEditingController();
+  bool _byPhone = false;
   String? _emailError;
 
   @override
   void dispose() {
     _email.dispose();
+    _phone.dispose();
     super.dispose();
   }
 
   void _send() {
+    if (_byPhone) {
+      final err = validatePhone(_phone.text);
+      if (err != null) return setState(() => error = err);
+      final e164 = normalizePhone(_phone.text);
+      if (!supabaseReady) return go(context, 's60', 'recovery:$e164');
+      run(() async {
+        await sendPhoneRecoveryOtp(e164); // AC7; 'chưa được đăng ký' khi không thuộc ai
+        if (mounted) go(context, 's60', 'recovery:$e164');
+      });
+      return;
+    }
     final bad = validateEmail(_email.text);
     setState(() => _emailError = bad);
     if (bad != null) return;
@@ -695,21 +709,47 @@ class _S04State extends State<S04> with AuthForm {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Nhập email đã đăng ký để nhận mã đặt lại mật khẩu.',
+          Text(
+              _byPhone
+                  ? 'Nhập số điện thoại đã đăng ký để nhận mã đặt lại mật khẩu.'
+                  : 'Nhập email đã đăng ký để nhận mã đặt lại mật khẩu.',
               style: serif(14, color: T.n800, height: 1.5)),
           const SizedBox(height: 24),
-          LiveField('Email', 'ban@email.com',
-              controller: _email,
-              keyboard: TextInputType.emailAddress,
-              error: _emailError),
-          const SizedBox(height: 24),
+          if (_byPhone)
+            LiveField('Số điện thoại', '0912 345 678',
+                controller: _phone, keyboard: TextInputType.phone)
+          else
+            LiveField('Email', 'ban@email.com',
+                controller: _email,
+                keyboard: TextInputType.emailAddress,
+                error: _emailError),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () => setState(() {
+                _byPhone = !_byPhone;
+                error = null;
+                _emailError = null;
+              }),
+              child: Text(
+                _byPhone ? 'Dùng email' : 'Dùng số điện thoại',
+                style: serif(13,
+                    color: T.ink, decoration: TextDecoration.underline),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
           ErrorNote(error),
           submitButton('Gửi mã', _send),
           const SizedBox(height: 20),
           Panel(
             bg: T.greenTint,
             border: T.green,
-            child: Text('Mã gồm 6 chữ số và có hiệu lực trong 60 phút. Kiểm tra hộp thư của bạn.',
+            child: Text(
+                _byPhone
+                    ? 'Mã gồm 6 chữ số và có hiệu lực trong 5 phút. Kiểm tra tin nhắn Zalo của bạn.'
+                    : 'Mã gồm 6 chữ số và có hiệu lực trong 60 phút. Kiểm tra hộp thư của bạn.',
                 style: serif(13.5, color: T.n800, height: 1.5)),
           ),
           const SizedBox(height: 40),
@@ -1012,10 +1052,13 @@ class S46 extends StatefulWidget {
 
 class _S46State extends State<S46> with AuthForm {
   final _name = TextEditingController(text: signUpDraft.fullName);
+  final _phone = TextEditingController(
+      text: signUpDraft.phone.isEmpty ? '' : signUpDraft.phone);
   final _dob = TextEditingController();
   DateTime? _birthday;
   int _gender = 1;
   String? _nameError;
+  String? _phoneError;
 
   static const _genders = ['Nam', 'Nữ', 'Khác'];
   static const _genderCodes = ['MALE', 'FEMALE', 'OTHER'];
@@ -1023,6 +1066,7 @@ class _S46State extends State<S46> with AuthForm {
   @override
   void dispose() {
     _name.dispose();
+    _phone.dispose();
     _dob.dispose();
     super.dispose();
   }
@@ -1058,7 +1102,19 @@ class _S46State extends State<S46> with AuthForm {
           ? null
           : '${_birthday!.year}-${_birthday!.month.toString().padLeft(2, '0')}-'
               '${_birthday!.day.toString().padLeft(2, '0')}';
-    go(context, 's47');
+    final perr = validatePhone(_phone.text);
+    if (perr != null) return setState(() => _phoneError = perr);
+    setState(() => _phoneError = null);
+    final e164 = normalizePhone(_phone.text);
+    if (signUpDraft.phone == e164) return go(context, 's47'); // đã xác minh số này trong lần trước
+    if (!supabaseReady) {
+      signUpDraft.phone = e164;
+      return go(context, 's47');
+    }
+    run(() async {
+      await sendPhoneChangeOtp(e164); // AC1/AC2
+      if (mounted) go(context, 's60', 'register:$e164');
+    });
   }
 
   @override
@@ -1079,6 +1135,11 @@ class _S46State extends State<S46> with AuthForm {
           const SizedBox(height: 24),
           LiveField('Họ và tên', 'Nguyễn Thị Lan',
               controller: _name, error: _nameError),
+          const SizedBox(height: 22),
+          LiveField('Số điện thoại', '0912 345 678',
+              controller: _phone,
+              keyboard: TextInputType.phone,
+              error: _phoneError),
           const SizedBox(height: 22),
           LiveField('Ngày sinh', 'dd/mm/yyyy',
               controller: _dob, readOnly: true, onTap: _pickBirthday),
