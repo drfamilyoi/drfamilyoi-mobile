@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show ToggleRow;
 import 'package:drfamilyoi_mobile_pharmacist/features/notifications/inbox.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/notifications/inbox_view.dart';
 
@@ -39,5 +40,16 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Thử lại'), findsOneWidget);
     expect(find.text('Bạn chưa có thông báo nào.'), findsNothing);
+  });
+
+  testWidgets('S44 toggle row: optional switches, locked never calls back', (t) async {
+    final got = <bool>[];
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: Column(children: [
+      ToggleRow(title: 'opt', value: true, onChanged: got.add),
+      ToggleRow(title: 'sys', value: true, locked: true, onChanged: got.add),
+    ]))));
+    await t.tap(find.descendant(of: find.widgetWithText(ToggleRow, 'opt'), matching: find.byType(GestureDetector)));
+    await t.tap(find.text('sys'));
+    expect(got, [false]);
   });
 }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
 import '../../features/notifications/inbox_view.dart';
+import '../../features/notifications/preferences.dart';
 import '../../features/auth/push_notification_service.dart' show openPushData;
 export '../../screens/drug_dictionary/user_drug_screens.dart';
 export '../../features/subscription/subscription_screens.dart' show S38, S39;
@@ -131,8 +132,16 @@ class S43 extends StatelessWidget {
 }
 
 // 44 · Cài đặt (Settings). Tab: Tôi. (No vitals entry per requirement.)
-class S44 extends StatelessWidget {
+class S44 extends StatefulWidget {
   const S44({super.key});
+  @override
+  State<S44> createState() => _S44State();
+}
+
+class _S44State extends State<S44> with NotificationPrefsState<S44> {
+  @override
+  void prefsToast(String message, {bool error = false}) => toast(message, error: error);
+
   @override
   Widget build(BuildContext context) {
     return Screen(
@@ -146,9 +155,15 @@ class S44 extends StatelessWidget {
           const _LockScreenAlarmRows(),
           HairlineRow(title: 'Nhắc lại khi báo thức reo', subtitle: 'Khoảng cách và số lần nhắc lại', chevron: true, onTap: () => go(context, 's56')),
           const ToggleRow(title: 'Cảnh báo bỏ liều cho chủ nhóm', rationale: 'Báo nếu thành viên bỏ liều sau 30 phút.', value: true),
-          const ToggleRow(title: 'Tin nhắn tư vấn không bắt buộc', rationale: 'Nhắc đọc tin nhắn dược sĩ chưa xem.', value: true),
-          const ToggleRow(title: 'Khuyến mãi & mẹo hằng ngày', value: false),
+          ToggleRow(title: 'Nhắc uống thuốc từ máy chủ', rationale: 'Báo thức trên máy vẫn reo khi tắt mục này.',
+              value: prefs.medicationReminders, onChanged: (v) => setPrefs(prefs.copyWith(medicationReminders: v))),
+          ToggleRow(title: 'Tin nhắn tư vấn không bắt buộc', rationale: 'Nhắc đọc tin nhắn dược sĩ chưa xem.',
+              value: prefs.consultationMessages, onChanged: (v) => setPrefs(prefs.copyWith(consultationMessages: v))),
+          ToggleRow(title: 'Khuyến mãi', value: prefs.promotions,
+              onChanged: (v) => setPrefs(prefs.copyWith(promotions: v))),
           const SectionLabel('THÔNG BÁO BẮT BUỘC'),
+          const ToggleRow(title: 'Thông báo hệ thống', rationale: 'Thông báo quan trọng từ DrFamilyOi, không thể tắt.',
+              value: true, locked: true),
           const InkRule(bottom: 12),
           Panel(
             bg: T.greenTint,
