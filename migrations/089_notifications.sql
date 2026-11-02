@@ -55,7 +55,8 @@ as $fn$
   select case
     when p_type = 'PROMOTION' then 'PROMOTION'
     when p_type like 'SUBSCRIPTION\_%' or p_type like 'PAYMENT\_%' or p_type like 'PAYOUT\_%'
-      or p_type like 'FEE\_CHANGE\_%' or p_type = 'INVOICE_ISSUED' then 'TRANSACTION'
+      or p_type like 'FEE\_CHANGE\_%' or p_type in ('INVOICE_ISSUED', 'CONSULTATION_PAID', 'CONSULTATION_PAYMENT_EXPIRED')
+      then 'TRANSACTION'
     else 'GENERAL'
   end;
 $fn$;
@@ -70,14 +71,16 @@ set search_path = ''
 as $fn$
   select coalesce(
     nullif(p_data->>'recipientId', '')::uuid,
+    -- Token trước session: push gửi tới dược sĩ không kèm role (CONSULTATION_CANCELLED) vẫn đúng người.
+    (select u.id from public.users u where p_token is not null and u.fcm_token = p_token),
     (select case when coalesce(p_data->>'recipient_role', p_data->>'role') = 'PHARMACIST' then s.pharmacist_id else s.patient_id end
        from public.consultation_sessions s
       where s.id = nullif(coalesce(p_data->>'session_id', p_data->>'sessionId'), '')::uuid),
     (select case when p_data->>'role' = 'PHARMACIST' or (p_data->>'role' is null and p_type = 'BOOKING_REQUESTED')
                  then b.pharmacist_id else b.patient_id end
        from public.consultation_bookings b where b.id = nullif(p_data->>'bookingId', '')::uuid),
-    (select p.pharmacist_id from public.pharmacist_payouts p where p.id = nullif(p_data->>'payoutId', '')::uuid),
-    (select u.id from public.users u where p_token is not null and u.fcm_token = p_token));
+    (select p.pharmacist_id from public.pharmacist_payouts p where p.id = nullif(p_data->>'payoutId', '')::uuid));
+
 $fn$;
 revoke execute on function private.inbox_recipient(text, jsonb, text) from public, anon, authenticated;
 

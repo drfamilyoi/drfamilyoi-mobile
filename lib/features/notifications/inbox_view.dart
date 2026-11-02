@@ -115,11 +115,14 @@ class _NotificationInboxBodyState extends State<NotificationInboxBody> with Widg
         leading: Icon(Icons.circle, size: 8, color: it.read ? Colors.transparent : T.green),
         title: Text(it.title, maxLines: 1, overflow: TextOverflow.ellipsis,
             style: serif(14, weight: it.read ? FontWeight.w400 : FontWeight.w700)),
-        subtitle: Text('${it.body}\n${const {'GENERAL': 'Chung', 'PROMOTION': 'Khuyến mãi', 'TRANSACTION': 'Giao dịch'}[it.category]} · ${timeLabel(it.createdAt, now)}',
-            maxLines: 3, overflow: TextOverflow.ellipsis, style: serif(12.5, color: T.n700)),
+        // Nhóm + giờ luôn ở dòng riêng, thân dài không đẩy chúng ra khỏi mục.
+        subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(it.body, maxLines: 2, overflow: TextOverflow.ellipsis, style: serif(12.5, color: T.n700)),
+          Text('${const {'GENERAL': 'Chung', 'PROMOTION': 'Khuyến mãi', 'TRANSACTION': 'Giao dịch'}[it.category]} · ${timeLabel(it.createdAt, now)}',
+              style: serif(11.5, color: T.n600)),
+        ]),
       ));
     }
-    final anyUnread = _items.any((i) => !i.read) || unreadCount.value > 0;
     return Column(children: [
       SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
         for (final c in InboxCategory.values)
@@ -128,7 +131,12 @@ class _NotificationInboxBodyState extends State<NotificationInboxBody> with Widg
                   onSelected: (_) { _cat = c; _reload(); })),
       ])),
       Align(alignment: Alignment.centerRight,
-          child: TextButton(onPressed: anyUnread ? _markAll : null, child: const Text('Đánh dấu tất cả đã đọc'))),
+          child: ValueListenableBuilder<int>(
+            valueListenable: unreadCount,
+            builder: (context, n, _) => TextButton(
+                onPressed: _items.any((i) => !i.read) || n > 0 ? _markAll : null,
+                child: const Text('Đánh dấu tất cả đã đọc')),
+          )),
       Expanded(child: RefreshIndicator(
         onRefresh: _reload,
         child: _failed && _items.isEmpty

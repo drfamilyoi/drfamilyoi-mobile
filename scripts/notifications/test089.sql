@@ -10,6 +10,7 @@ declare
 begin
   assert public.notification_category('PAYOUT_PAID') = 'TRANSACTION', 'payout → transaction';
   assert public.notification_category('FEE_CHANGE_REJECTED') = 'TRANSACTION', 'fee → transaction';
+  assert public.notification_category('CONSULTATION_PAID') = 'TRANSACTION', 'consult payment → transaction';
   assert public.notification_category('BOOKING_REQUESTED') = 'GENERAL', 'booking → general';
 
   -- AC9: broadcast tới người không có token vẫn vào hộp thư
