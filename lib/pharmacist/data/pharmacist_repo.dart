@@ -104,6 +104,7 @@ class ApplicationDraft {
   List<String> specialties = [];
   String workplace = '';
   int? yearsExperience;
+  int? proposedFeeVnd;
 
   // Bước 2 · giấy tờ
   PickedDoc? certificate;
@@ -118,7 +119,8 @@ class ApplicationDraft {
   bool get step1Complete =>
       certificateName.trim().isNotEmpty &&
       isValidLicenceNumber(licenceNumber) &&
-      specialties.isNotEmpty;
+      specialties.isNotEmpty &&
+      feeError(proposedFeeVnd) == null;
 
   /// Ảnh chân dung và CCHN là bắt buộc; chứng chỉ chuyên môn thì không.
   bool get step2Complete =>
@@ -141,6 +143,7 @@ class ApplicationDraft {
     specialties = [];
     workplace = '';
     yearsExperience = null;
+    proposedFeeVnd = null;
     certificate = null;
     idDocuments = [];
     portrait = null;
@@ -210,6 +213,7 @@ class PharmacistRepo {
           'specialties': draft.specialties,
           'workplace': draft.workplace.trim(),
           'years_experience': draft.yearsExperience,
+          'proposed_fee_vnd': draft.proposedFeeVnd,
           'certificate_path': certificatePath,
           'id_document_paths': idPaths,
           'portrait_path': portraitPath,
@@ -239,7 +243,7 @@ class PharmacistRepo {
     if (!Backend.ready || Backend.uid == null) return ApplicationStatus.sample;
     final row = await guard(() => Backend.db
         .from('pharmacist_applications')
-        .select('status, rejection_reason, created_at, reviewed_at')
+        .select('status, rejection_reason, proposed_fee_vnd, created_at, reviewed_at')
         .eq('user_id', Backend.uid!)
         .order('created_at', ascending: false)
         .limit(1)
@@ -248,6 +252,7 @@ class PharmacistRepo {
     return ApplicationStatus(
       status: row['status'] as String,
       reason: row['rejection_reason'] as String?,
+      proposedFeeVnd: (row['proposed_fee_vnd'] as num?)?.toInt(),
       submittedAt: DateTime.tryParse(row['created_at'] as String? ?? ''),
       reviewedAt: DateTime.tryParse(row['reviewed_at'] as String? ?? ''),
     );
@@ -286,14 +291,35 @@ class PharmacistRepo {
         }).eq('user_id', Backend.uid!));
   }
 
-  /// DFOI-308: giá một phiên của chính mình (082 `consultation_fee`); null = chưa có giá.
-  static Future<({int tier, int feeVnd})?> myFee() async {
+  /// DFOI-339: giá một phiên của chính mình (086 `consultation_fee`); null = chưa có giá.
+  static Future<int?> myFee() async {
     // ponytail: giá giả khi chưa có Supabase (prototype); không bao giờ là giá thật.
-    if (!Backend.ready || Backend.uid == null) return (tier: 1, feeVnd: 30000);
+    if (!Backend.ready || Backend.uid == null) return 50000;
     final rows = await guard(() => Backend.db.rpc('consultation_fee', params: {'p_pharmacist': Backend.uid!})) as List;
     if (rows.isEmpty) return null;
-    final r = rows.first as Map<String, dynamic>;
-    return (tier: (r['tier'] as num).toInt(), feeVnd: (r['fee_vnd'] as num).toInt());
+    return ((rows.first as Map<String, dynamic>)['fee_vnd'] as num).toInt();
+  }
+
+  /// DFOI-340: đề nghị đổi giá của chính mình, mới nhất trước (RLS chỉ trả hàng của mình).
+  static Future<List<FeeChangeRequest>> feeRequests() async {
+    if (!Backend.ready || Backend.uid == null) return const [];
+    final rows = await guard(() => Backend.db
+        .from('pharmacist_fee_change_requests')
+        .select('id, current_fee_vnd, requested_fee_vnd, reason, status, admin_reason, created_at, reviewed_at')
+        .order('created_at', ascending: false)) as List;
+    return [for (final r in rows) FeeChangeRequest.fromRow(r as Map<String, dynamic>)];
+  }
+
+  /// Lỗi 'invalid:' / 'conflict:' của 086 đi qua guard() thành PharmError với câu tiếng Việt.
+  static Future<void> requestFeeChange(int fee, String reason) async {
+    if (!Backend.ready) return;
+    await guard(() => Backend.db.rpc('request_fee_change', params: {'p_requested': fee, 'p_reason': reason.trim()}));
+  }
+
+  /// p05 · gửi lại hồ sơ đang CHANGES_REQUESTED với giá mới.
+  static Future<void> resubmitApplication(int fee) async {
+    if (!Backend.ready) return;
+    await guard(() => Backend.db.rpc('resubmit_pharmacist_application', params: {'p_proposed_fee': fee}));
   }
 
   /// BR-59 · toggle Trong ca / Ngoài ca.
@@ -521,10 +547,11 @@ class PharmacistRepo {
 class ApplicationStatus {
   final String status;
   final String? reason;
+  final int? proposedFeeVnd;
   final DateTime? submittedAt;
   final DateTime? reviewedAt;
   const ApplicationStatus(
-      {required this.status, this.reason, this.submittedAt, this.reviewedAt});
+      {required this.status, this.reason, this.proposedFeeVnd, this.submittedAt, this.reviewedAt});
 
   static const none = ApplicationStatus(status: 'NONE');
   static const sample = ApplicationStatus(status: 'PENDING');
@@ -532,6 +559,30 @@ class ApplicationStatus {
   bool get isPending => status == 'PENDING';
   bool get isApproved => status == 'APPROVED';
   bool get isRejected => status == 'REJECTED';
+  bool get isChangesRequested => status == 'CHANGES_REQUESTED';
+}
+
+class FeeChangeRequest {
+  final String id, status, reason;
+  final int currentFeeVnd, requestedFeeVnd;
+  final String? adminReason;
+  final DateTime createdAt;
+  final DateTime? reviewedAt;
+  const FeeChangeRequest({required this.id, required this.status, required this.reason,
+      required this.currentFeeVnd, required this.requestedFeeVnd, this.adminReason,
+      required this.createdAt, this.reviewedAt});
+  factory FeeChangeRequest.fromRow(Map<String, dynamic> r) => FeeChangeRequest(
+        id: r['id'] as String,
+        status: r['status'] as String,
+        reason: r['reason'] as String? ?? '',
+        currentFeeVnd: (r['current_fee_vnd'] as num).toInt(),
+        requestedFeeVnd: (r['requested_fee_vnd'] as num).toInt(),
+        adminReason: r['admin_reason'] as String?,
+        createdAt: DateTime.parse(r['created_at'] as String),
+        reviewedAt: DateTime.tryParse(r['reviewed_at'] as String? ?? ''),
+      );
+  bool get pending => status == 'PENDING';
+  String get statusLabel => switch (status) { 'APPROVED' => 'Đã duyệt', 'REJECTED' => 'Từ chối', _ => 'Chờ duyệt' };
 }
 
 class PharmProfile {
