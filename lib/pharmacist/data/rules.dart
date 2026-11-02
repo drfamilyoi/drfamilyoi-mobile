@@ -118,3 +118,37 @@ bool isValidLicenceNumber(String raw) =>
     RegExp(r'^[0-9]{2,5}\s*-\s*[0-9]{3,6}\s*/\s*[A-Za-zÀ-ỹ]{2,10}(-CCHN)?$',
             caseSensitive: false)
         .hasMatch(raw.trim());
+
+
+// ---------------------------------------------------------------------------
+// DFOI-339 · giá tư vấn theo từng dược sĩ.
+
+/// Mức tối thiểu của platform_settings.min_consultation_fee_vnd (086).
+/// ponytail: hằng số ở app chỉ để báo lỗi sớm; trigger của 086 mới là chốt chặn.
+const kMinConsultationFeeVnd = 50000;
+
+/// Phần dược sĩ nhận sau hoa hồng 30% (platform_settings.commission_rate).
+/// ponytail: hằng số; đọc platform_settings khi hoa hồng thật sự đổi.
+const kPharmacistShare = 0.7;
+
+int? parseFee(String text) {
+  final digits = text.replaceAll(RegExp(r'\D'), '');
+  return digits.isEmpty ? null : int.parse(digits);
+}
+
+String? feeError(int? fee) {
+  if (fee == null) return 'Nhập giá tư vấn đề xuất.';
+  if (fee < kMinConsultationFeeVnd) return 'Giá tối thiểu là 50.000 ₫/phiên.';
+  if (fee % 1000 != 0) return 'Giá phải chia hết cho 1.000 ₫.';
+  return null;
+}
+
+int takeHomeVnd(int fee) => (fee * kPharmacistShare).round();
+
+/// "+20%", "−16.7%".
+String changePercentText(int from, int to) {
+  final p = (to - from) * 100 / from;
+  final r = (p * 10).round() / 10;
+  final s = r == r.roundToDouble() ? '${r.abs().toInt()}' : '${r.abs()}';
+  return '${r < 0 ? '−' : '+'}$s%';
+}
