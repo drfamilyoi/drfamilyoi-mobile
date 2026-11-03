@@ -14,6 +14,7 @@ import '../consultation_api.dart';
 import 'call_controller.dart';
 import 'call_engine.dart';
 import 'call_models.dart';
+import 'call_notification.dart';
 import 'call_tones.dart';
 
 enum CallIcon { mic, micOff, speaker, speakerOff, camera, cameraOff, voiceOnly, hangUp, accept, phone, video }
@@ -339,10 +340,12 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
     super.initState();
     CallRegistry.register(widget.call.callId, _remoteEnded);
     _timeout = Timer(widget.timeout, () => _leave(null));
+    // Màn này tự reo: gỡ thông báo đang reo của cùng cuộc gọi (mở từ thông báo / full-screen), không reo hai lần.
+    unawaited(cancelCallNotification(widget.call.callId));
     unawaited(CallTones.ringtone());
   }
 
-  void _remoteEnded() => _leave(callOverMessage);
+  void _remoteEnded([String message = callOverMessage]) => _leave(message);
 
   /// Từ chối, hết giờ, bên kia gác máy, lỗi: `/end` một lần rồi đóng.
   void _leave(String? message, {bool close = true}) {
@@ -376,7 +379,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
       _handedOff = true;
       widget.openCall(context, CallLaunch(info, widget.call.callerName, outgoing: false));
     } on ConsultationException catch (e) {
-      _leave(e.status == 409 ? callOverMessage : callFailedMessage);
+      _leave(e.status == 409 ? e.message : callFailedMessage);
     } catch (_) {
       _leave(callFailedMessage);
     }

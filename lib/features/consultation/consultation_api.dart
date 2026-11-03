@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 
 import '../../pharmacist/data/backend.dart';
 import '../ai/ai_chat_api.dart' show aiBackendUrl;
+import '../auth/device_id.dart';
 import 'call/call_models.dart';
 
 DateTime? _time(Object? v) => v is String ? DateTime.parse(v).toLocal() : null;
@@ -236,11 +237,14 @@ class ConsultationApi implements CallBackend {
           as Map<String, dynamic>);
 
   @override
-  Future<CallInfo> joinCall(String callId) async => CallInfo.fromJson(
-      await _send('POST', '/api/v1/calls/$callId/join', const {}, explainer: _explainJoin) as Map<String, dynamic>);
+  Future<CallInfo> joinCall(String callId) async => CallInfo.fromJson(await _send(
+      'POST', '/api/v1/calls/$callId/join', {'deviceId': await deviceId()},
+      explainer: _explainJoin) as Map<String, dynamic>);
 
+  /// deviceId (DFOI-362): máy chưa nghe gác/đóng màn sau khi máy khác của mình đã nghe thì máy chủ bỏ qua.
   @override
-  Future<void> endCall(String callId) => _send('POST', '/api/v1/calls/$callId/end', const {});
+  Future<void> endCall(String callId) async =>
+      _send('POST', '/api/v1/calls/$callId/end', {'deviceId': await deviceId()});
 
   /// Lời của máy chủ là tiếng Anh ('forbidden: session is not active'…): đổi theo mã HTTP.
   static String _explainStart(int status, String error) => switch (status) {
@@ -253,6 +257,7 @@ class ConsultationApi implements CallBackend {
 
   static String _explainJoin(int status, String error) => switch (status) {
         401 => expired,
+        409 when error.contains('another device') => answeredElsewhereMessage,
         409 => callOverMessage,
         _ => callFailedMessage,
       };
