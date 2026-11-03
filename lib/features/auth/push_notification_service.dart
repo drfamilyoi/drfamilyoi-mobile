@@ -487,7 +487,7 @@ Future<void> initNotificationChannel() async {
             ? NotificationDetails(android: AndroidNotificationDetails(
                 message.data['type'] == 'CONSULTATION_MESSAGE' ? 'consultation_messages' : 'consultation_requests',
                 message.data['type'] == 'CONSULTATION_MESSAGE' ? 'Tin nhắn tư vấn' : 'Yêu cầu tư vấn',
-                importance: Importance.high, priority: Priority.high, icon: '@mipmap/ic_launcher'))
+                importance: Importance.high, priority: Priority.high, icon: notificationIcon, color: notificationAccent))
             : consult
             ? const NotificationDetails(
                 android: AndroidNotificationDetails(
@@ -496,7 +496,7 @@ Future<void> initNotificationChannel() async {
                   channelDescription: 'Phiên tư vấn kết thúc, phản hồi khiếu nại',
                   importance: Importance.high,
                   priority: Priority.high,
-                  icon: '@mipmap/ic_launcher',
+                  icon: notificationIcon, color: notificationAccent,
                 ),
               )
             : booking
@@ -507,7 +507,7 @@ Future<void> initNotificationChannel() async {
                   channelDescription: 'Yêu cầu đặt lịch và phản hồi của dược sĩ',
                   importance: Importance.high,
                   priority: Priority.high,
-                  icon: '@mipmap/ic_launcher',
+                  icon: notificationIcon, color: notificationAccent,
                 ),
               )
             : paid
@@ -518,7 +518,7 @@ Future<void> initNotificationChannel() async {
                   channelDescription: 'Gói dịch vụ kích hoạt, hết hạn hoặc bị huỷ',
                   importance: Importance.high,
                   priority: Priority.high,
-                  icon: '@mipmap/ic_launcher',
+                  icon: notificationIcon, color: notificationAccent,
                 ),
               )
             : missed
@@ -529,7 +529,7 @@ Future<void> initNotificationChannel() async {
                   channelDescription: 'Người thân chưa uống thuốc đúng giờ',
                   importance: Importance.high,
                   priority: Priority.high,
-                  icon: '@mipmap/ic_launcher',
+                  icon: notificationIcon, color: notificationAccent,
                 ),
               )
             : invite
@@ -540,7 +540,7 @@ Future<void> initNotificationChannel() async {
                   channelDescription: 'Có người mời bạn vào nhóm gia đình',
                   importance: Importance.high,
                   priority: Priority.high,
-                  icon: '@mipmap/ic_launcher',
+                  icon: notificationIcon, color: notificationAccent,
                 ),
               )
             : const NotificationDetails(
@@ -552,7 +552,7 @@ Future<void> initNotificationChannel() async {
                   priority: Priority.high,
                   sound: RawResourceAndroidNotificationSound(notificationRingtoneName),
                   playSound: true,
-                  icon: '@mipmap/ic_launcher',
+                  icon: notificationIcon, color: notificationAccent,
                 ),
                 iOS: DarwinNotificationDetails(
                   presentAlert: true,
