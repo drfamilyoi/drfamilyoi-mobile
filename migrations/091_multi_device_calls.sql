@@ -18,7 +18,8 @@
 -- App cũ không gửi device: coi như device ''. Hai máy cùng app cũ vẫn như trước 091.
 -- Thời lượng / tiền (061, 072): không đổi — chỉ máy thắng có token ZegoCloud.
 --
--- Chạy lại được. Deploy BE trước hay sau đều được (tham số mới có default, khoá cũ vẫn trả).
+-- Chạy lại được. CHẠY TRƯỚC khi deploy BE có DFOI-362: BE đó gửi p_device khi app mới gửi deviceId, thiếu
+-- 091 thì join/end của app mới lỗi. BE cũ chạy bình thường trên 091 (tham số mới có default, khoá cũ vẫn trả).
 -- Kiểm offline: cd scripts/consultations && npm install --no-save @electric-sql/pglite@0.5.8 && node test091.mjs
 begin;
 
@@ -54,8 +55,10 @@ begin
   if p_device is null or length(p_device) not between 8 and 64 or coalesce(p_token, '') = '' then
     raise exception 'invalid: device and token required';
   end if;
+  -- Chỉ theo token (bí mật của máy, 051 giấu khỏi người khác), KHÔNG theo device_id: bên kia của cuộc gọi
+  -- đọc được call_records.callee_device (061), khớp theo id thì họ gỡ được máy của người khác.
   delete from public.user_devices
-   where (fcm_token = p_token or device_id = p_device)
+   where fcm_token = p_token
      and not (user_id = v_uid and device_id = p_device);
   insert into public.user_devices (user_id, device_id, fcm_token) values (v_uid, p_device, p_token)
   on conflict (user_id, device_id) do update set fcm_token = excluded.fcm_token, updated_at = now();

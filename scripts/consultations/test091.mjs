@@ -52,6 +52,9 @@ await as(OTHER, 'register_push_device', ['device-o-1', 'tok-shared']);
 await as(PH, 'register_push_device', ['device-ph-C', 'tok-shared']); // máy dùng chung, người sau đăng nhập
 const rows = (await db.query(`select user_id, device_id, fcm_token from public.user_devices order by 2`)).rows;
 assert.deepEqual(rows.map(r => `${r.device_id}=${r.fcm_token}`), ['device-ph-A=tok-A', 'device-ph-B=tok-B2', 'device-ph-C=tok-shared']);
+await as(OTHER, 'register_push_device', ['device-ph-A', 'tok-other']); // biết id máy của người khác: không gỡ được máy đó
+assert.equal((await db.query(`select count(*)::int n from public.user_devices where device_id = 'device-ph-A'`)).rows[0].n, 2);
+await as(OTHER, 'unregister_push_device', ['device-ph-A']);
 await fails(as(null, 'register_push_device', ['device-x-1', 'tok']), /forbidden/);
 await fails(as(PH, 'register_push_device', ['short', 'tok']), /invalid/);
 await as(PH, 'unregister_push_device', ['device-ph-C']);
