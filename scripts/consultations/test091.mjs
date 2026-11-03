@@ -63,7 +63,8 @@ assert.equal((await db.query(`select count(*)::int n from public.user_devices`))
 
 // 2. Bệnh nhân gọi: đổ chuông mọi máy của dược sĩ + token cũ (app chưa cập nhật).
 const start = await call('call_start', [PAT, S1, 'VIDEO']);
-assert.deepEqual(sorted(start.callee_tokens), ['tok-A', 'tok-B2', 'tok-ph-legacy']);
+assert.deepEqual(sorted(start.callee_tokens), ['tok-A', 'tok-B2']); // máy đã đăng ký; token cũ đi riêng
+assert.equal(start.callee_id, PH);
 assert.equal(start.callee_token, 'tok-ph-legacy');
 const C1 = start.call_id;
 

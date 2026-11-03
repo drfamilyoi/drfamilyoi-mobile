@@ -83,6 +83,11 @@ Future<void> main() async {
     if (data != null) consultationRouter.receive(data, open: true);
     return;
   }
+  // App đã tắt, mở từ thông báo cuộc gọi đến (bấm, hoặc full-screen trên màn khoá — DFOI-362).
+  if ((launchDetails?.didNotificationLaunchApp ?? false) && payload.startsWith('$incomingCallPush:')) {
+    openServerPush(payload);
+    return;
+  }
   // Thông báo của máy chủ (lời mời, gói, tư vấn, khiếu nại) không mở màn báo thức; splash vào S14 như thường.
   if ((launchDetails?.didNotificationLaunchApp ?? false) && !isServerPushPayload(payload)) {
     var drugName = 'Thuốc đã đặt';

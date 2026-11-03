@@ -6,7 +6,8 @@
 --   user_devices         — một dòng mỗi (tài khoản, máy). device_id là id ngẫu nhiên app tự sinh lúc cài.
 --                          RLS bật, 0 policy CỐ Ý: client chỉ đi qua register_push_device /
 --                          unregister_push_device. users.fcm_token giữ nguyên cho mọi push khác.
---   call_start           — thêm callee_tokens: mọi máy của người được gọi (+ users.fcm_token cho app cũ).
+--   call_start           — thêm callee_id + callee_tokens: mọi máy đã đăng ký của người được gọi (chỉ-data,
+--                          app tự reo và tự kiểm người đang đăng nhập). callee_token cũ giữ cho app cũ.
 --   call_join(p_device)  — người được gọi nghe máy: chiếm call_records.callee_device dưới khoá hàng. Máy
 --                          khác của cùng người đó vào sau → 'conflict: answered on another device'.
 --                          Lần chiếm đầu trả answered_tokens để BE push CALL_ANSWERED (máy khác thôi đổ chuông).
@@ -140,8 +141,13 @@ begin
   v_callee := case when p_actor = s.patient_id then s.pharmacist_id else s.patient_id end;
   return jsonb_build_object('call_id', c.id, 'session_id', c.session_id, 'type', c.type,
     'caller_name', (select u.full_name from public.users u where u.id = p_actor),
+    'callee_id', v_callee,
     'callee_token', (select u.fcm_token from public.users u where u.id = v_callee and u.deleted_at is null),
-    'callee_tokens', private.user_push_tokens(v_callee));
+    -- Chỉ máy đã đăng ký (app có 091): BE gửi chỉ-data, app tự dựng thông báo reo. callee_token (app cũ,
+    -- không có trong danh sách này) vẫn nhận thông báo do Android hiện như trước.
+    'callee_tokens', (select coalesce(jsonb_agg(d.fcm_token), '[]'::jsonb) from public.user_devices d
+                       join public.users u on u.id = d.user_id
+                      where d.user_id = v_callee and u.deleted_at is null));
 end $$;
 
 -- ---- Vào phòng: người được gọi chiếm cuộc gọi cho máy của mình -----------------------------------

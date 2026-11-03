@@ -21,6 +21,7 @@ import '../../pharmacist/tab_shell.dart' show pharmacistMessageListVisible;
 import '../../prototype/customer_tab_activity.dart' show customerPharmacistHubVisible;
 import '../../mode_switch.dart' show canOpenUserScreen, pharmacistNavigator, rootNavigatorKey, rootRouteObserver;
 import '../consultation/call/call_controller.dart';
+import '../consultation/call/call_notification.dart';
 import 'device_id.dart';
 import '../consultation/call/call_models.dart';
 import '../consultation/call/call_screens.dart';
@@ -134,11 +135,11 @@ const _bookingsChannel = AndroidNotificationChannel(
 
 /// FCM `data.type` của cuộc gọi (BE `CallService`, DFOI-255). `INCOMING_CALL` tới người được gọi,
 /// kèm `callId, sessionId, callType, callerName`; `CALL_ENDED` chỉ có data (`callId`), không hiện gì.
-const incomingCallPush = 'INCOMING_CALL';
-const callEndedPush = 'CALL_ENDED';
+const incomingCallPush = incomingCallType;
+const callEndedPush = callEndedType;
 
 /// DFOI-362: một máy của người được gọi đã nghe (`callId`, `deviceId` của máy đó), chỉ có data.
-const callAnsweredPush = 'CALL_ANSWERED';
+const callAnsweredPush = callAnsweredType;
 
 /// Kênh của BE `CallService.CHANNEL`.
 const _callsChannel = AndroidNotificationChannel(
@@ -259,6 +260,7 @@ bool isServerPushPayload(String? payload) {
         consultEndedPush,
         reportPush,
         legacyConsultMessagePush,
+        callMissedType,
         incomingCallPush,
         'BROADCAST',
       }
@@ -335,6 +337,8 @@ bool openServerPush(String? payload) {
       if (parts.length == 3 && parts[2] == 'PHARMACIST') openConsultationEnded(parts[1], parts[2]);
     case 'BROADCAST':
       openInbox();
+    case callMissedType:
+      break; // chỉ mở app
     case final t when feeChangePushes.contains(t):
       _openBookingWhenReady(payload!, (pharmacist: true, route: 'p54', bookingId: null));
     default:
@@ -421,8 +425,11 @@ Future<void> initNotificationChannel() async {
   await android?.createNotificationChannel(_consultChannel);
   await android?.createNotificationChannel(_bookingsChannel);
   await android?.createNotificationChannel(_callsChannel);
+  await android?.createNotificationChannel(callRingChannel);
 
   try {
+    // DFOI-362: cuộc gọi đến / đã nghe ở máy khác / đã kết thúc khi app ở nền hoặc đã tắt.
+    FirebaseMessaging.onBackgroundMessage(callPushInBackground);
     await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
       alert: false,
       badge: false,
@@ -435,11 +442,14 @@ Future<void> initNotificationChannel() async {
       }
       // App đang mở: cuộc gọi đến mở thẳng màn nghe máy, không thêm thông báo; CALL_ENDED đóng nó.
       if (message.data['type'] == incomingCallPush) {
+        // Máy này đang đăng nhập tài khoản khác (vừa đổi tài khoản, DFOI-324): không phải cuộc gọi của mình.
+        final callee = message.data['calleeId'];
         final call = IncomingCall.fromData(message.data);
-        if (call != null) openIncomingCall(call);
+        if (call != null && (callee == null || callee == _db.auth.currentUser?.id)) openIncomingCall(call);
         return;
       }
       if (message.data['type'] == callEndedPush) {
+        unawaited(cancelCallNotification(message.data['callId'] as String?));
         CallRegistry.close(message.data['callId'] as String?);
         return;
       }
@@ -447,7 +457,9 @@ Future<void> initNotificationChannel() async {
         // Tới mọi máy của người nghe, kể cả máy đã nghe: máy đó bỏ qua, máy khác thôi đổ chuông.
         final callId = message.data['callId'] as String?;
         unawaited(deviceId().then((me) {
-          if (message.data['deviceId'] != me) CallRegistry.close(callId, answeredElsewhereMessage);
+          if (message.data['deviceId'] == me) return;
+          unawaited(cancelCallNotification(callId));
+          CallRegistry.close(callId, answeredElsewhereMessage);
         }));
         return;
       }
@@ -582,6 +594,12 @@ Future<void> registerPushToken() async {
   final uid = _db.auth.currentUser?.id;
   if (uid == null) return;
   unawaited(InboxRepo.refreshUnread());
+  // Cuộc gọi chỉ đổ chuông cho đúng người đang đăng nhập máy này (call_notification.dart). Mất phiên
+  // bằng bất kỳ đường nào (kể cả lúc mất mạng) là máy thôi reo, không cần máy chủ biết.
+  await setPushUser(uid);
+  _signOutWatch ??= _db.auth.onAuthStateChange.listen((s) {
+    if (s.event == AuthChangeEvent.signedOut) unawaited(setPushUser(null));
+  });
 
   // One try around both the token fetch and the listener setup: if Firebase
   // was never initialized (no google-services.json yet — see main.dart),
@@ -615,6 +633,8 @@ Future<void> registerPushToken() async {
   }
 }
 
+StreamSubscription<AuthState>? _signOutWatch;
+
 /// Cuộc gọi đổ chuông trên mọi máy đang đăng nhập (DFOI-362): ngoài users.fcm_token (một máy, cho mọi
 /// push khác), mỗi máy có một dòng riêng trong `user_devices`. Chưa có 091 thì lỗi, bỏ qua.
 Future<void> _registerDevice(String token) async {
@@ -631,6 +651,8 @@ Future<void> _registerDevice(String token) async {
 /// still moves the address off the old account when the next person signs in here.
 Future<void> unregisterPushToken() async {
   unreadCount.value = 0;
+  await setPushUser(null); // trước mọi việc qua mạng: đăng xuất lúc mất mạng cũng thôi reo
+
   final uid = _db.auth.currentUser?.id;
   if (uid == null) return;
   try {
