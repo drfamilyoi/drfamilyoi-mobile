@@ -342,7 +342,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
     unawaited(CallTones.ringtone());
   }
 
-  void _remoteEnded() => _leave(callOverMessage);
+  void _remoteEnded([String message = callOverMessage]) => _leave(message);
 
   /// Từ chối, hết giờ, bên kia gác máy, lỗi: `/end` một lần rồi đóng.
   void _leave(String? message, {bool close = true}) {
@@ -376,7 +376,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
       _handedOff = true;
       widget.openCall(context, CallLaunch(info, widget.call.callerName, outgoing: false));
     } on ConsultationException catch (e) {
-      _leave(e.status == 409 ? callOverMessage : callFailedMessage);
+      _leave(e.status == 409 ? e.message : callFailedMessage);
     } catch (_) {
       _leave(callFailedMessage);
     }

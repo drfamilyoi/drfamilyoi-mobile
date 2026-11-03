@@ -21,6 +21,7 @@ import '../../pharmacist/tab_shell.dart' show pharmacistMessageListVisible;
 import '../../prototype/customer_tab_activity.dart' show customerPharmacistHubVisible;
 import '../../mode_switch.dart' show canOpenUserScreen, pharmacistNavigator, rootNavigatorKey, rootRouteObserver;
 import '../consultation/call/call_controller.dart';
+import 'device_id.dart';
 import '../consultation/call/call_models.dart';
 import '../consultation/call/call_screens.dart';
 import '../consultation/consultation_chat_controller.dart';
@@ -135,6 +136,9 @@ const _bookingsChannel = AndroidNotificationChannel(
 /// kèm `callId, sessionId, callType, callerName`; `CALL_ENDED` chỉ có data (`callId`), không hiện gì.
 const incomingCallPush = 'INCOMING_CALL';
 const callEndedPush = 'CALL_ENDED';
+
+/// DFOI-362: một máy của người được gọi đã nghe (`callId`, `deviceId` của máy đó), chỉ có data.
+const callAnsweredPush = 'CALL_ANSWERED';
 
 /// Kênh của BE `CallService.CHANNEL`.
 const _callsChannel = AndroidNotificationChannel(
@@ -439,6 +443,14 @@ Future<void> initNotificationChannel() async {
         CallRegistry.close(message.data['callId'] as String?);
         return;
       }
+      if (message.data['type'] == callAnsweredPush) {
+        // Tới mọi máy của người nghe, kể cả máy đã nghe: máy đó bỏ qua, máy khác thôi đổ chuông.
+        final callId = message.data['callId'] as String?;
+        unawaited(deviceId().then((me) {
+          if (message.data['deviceId'] != me) CallRegistry.close(callId, answeredElsewhereMessage);
+        }));
+        return;
+      }
       final consultation = ConsultationPush.isConsultation(message.data);
       if (consultation) consultationRouter.receive(message.data, open: false);
       if (message.data['category'] != 'SYSTEM_ANNOUNCEMENT' &&
@@ -581,6 +593,7 @@ Future<void> registerPushToken() async {
     final token = await FirebaseMessaging.instance.getToken();
     if (token != null) {
       await _db.from('users').update({'fcm_token': token}).eq('id', uid);
+      await _registerDevice(token);
     }
 
     // The token rotates on reinstall, cleared app data, or a restored backup.
@@ -595,9 +608,20 @@ Future<void> registerPushToken() async {
           .update({'fcm_token': newToken})
           .eq('id', id)
           .catchError((e) => debugPrint('onTokenRefresh: $e'));
+      unawaited(_registerDevice(newToken));
     });
   } catch (e) {
     debugPrint('registerPushToken: $e');
+  }
+}
+
+/// Cuộc gọi đổ chuông trên mọi máy đang đăng nhập (DFOI-362): ngoài users.fcm_token (một máy, cho mọi
+/// push khác), mỗi máy có một dòng riêng trong `user_devices`. Chưa có 091 thì lỗi, bỏ qua.
+Future<void> _registerDevice(String token) async {
+  try {
+    await _db.rpc('register_push_device', params: {'p_device': await deviceId(), 'p_token': token});
+  } catch (e) {
+    debugPrint('register_push_device: $e');
   }
 }
 
@@ -610,8 +634,15 @@ Future<void> unregisterPushToken() async {
   final uid = _db.auth.currentUser?.id;
   if (uid == null) return;
   try {
-    await _db.from('users').update({'fcm_token': null}).eq('id', uid).timeout(const Duration(seconds: 5));
+    // 091: gỡ đúng máy này, và users.fcm_token chỉ khi nó đang là token của máy này — đăng xuất ở đây
+    // không làm máy khác của cùng tài khoản mất push (DFOI-362).
+    await _db.rpc('unregister_push_device', params: {'p_device': await deviceId()}).timeout(const Duration(seconds: 5));
   } catch (e) {
-    debugPrint('unregisterPushToken: $e');
+    debugPrint('unregister_push_device: $e');
+    try {
+      await _db.from('users').update({'fcm_token': null}).eq('id', uid).timeout(const Duration(seconds: 5));
+    } catch (e) {
+      debugPrint('unregisterPushToken: $e');
+    }
   }
 }

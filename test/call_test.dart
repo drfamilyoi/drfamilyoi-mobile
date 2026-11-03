@@ -45,7 +45,7 @@ class _Backend implements CallBackend {
 
 /// Máy chủ trả cuộc gọi mới, nhưng trong lúc chờ người dùng đã nghe một cuộc gọi đến.
 class _BusyAfterStart extends _Backend {
-  void closeOther() {}
+  void closeOther(String _) {}
 
   @override
   Future<CallInfo> startCall(String sessionId, String type) async {
@@ -482,6 +482,29 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(IncomingCallScreen), findsNothing);
       expect(find.text(callOverMessage), findsOneWidget);
+    });
+
+    testWidgets('DFOI-362: máy khác đã nghe (409 hoặc CALL_ANSWERED): báo đúng câu và đóng', (tester) async {
+      final backend = _Backend()..joinError = const ConsultationException(409, answeredElsewhereMessage);
+      await _open(
+          tester,
+          IncomingCallScreen(
+              call: const IncomingCall('c9', 's1', 'VOICE', 'Lan'),
+              backend: backend,
+              permissions: (_) async => true,
+              openCall: (_, _) => fail('không được mở cuộc gọi')));
+      await tester.tap(find.byKey(const ValueKey('call-accept')));
+      await tester.pumpAndSettle();
+      expect(find.text(answeredElsewhereMessage), findsOneWidget);
+
+      await _open(
+          tester,
+          IncomingCallScreen(
+              call: const IncomingCall('c8', 's1', 'VOICE', 'Lan'), backend: _Backend(), openCall: (_, _) {}));
+      CallRegistry.close('c8', answeredElsewhereMessage);
+      await tester.pumpAndSettle();
+      expect(find.byType(IncomingCallScreen), findsNothing);
+      expect(find.text(answeredElsewhereMessage), findsWidgets);
     });
 
     testWidgets('CALL_ENDED đóng màn đang đổ chuông', (tester) async {
