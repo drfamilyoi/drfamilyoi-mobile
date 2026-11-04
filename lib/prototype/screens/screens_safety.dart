@@ -27,6 +27,7 @@ Widget _conflictGroup(MedicationCheck check, ConflictGroup g) {
   final other = switch (c.type) {
     'INTERACTION' => c.drugs.length > 1 ? check.label(c.drugs[1]) : '',
     'ALLERGY' => c.about == null ? 'Dị ứng' : 'Dị ứng ${c.about}',
+    'DUPLICATE' => 'Cùng hoạt chất: ${c.evidence}',
     _ => c.about ?? '',
   };
   final high = g.risk == 'HIGH';
@@ -115,8 +116,8 @@ Widget _note(String text) => Padding(
 
 /// S23 sau khi S19 đã lưu ([SavedWithNotes]): không xung đột, chỉ còn lưu ý thực phẩm. Lịch đã
 /// lưu nên chỉ có "Xong".
-Widget _savedWithNotes(BuildContext context, MedicationCheck check) {
-  final name = check.checked.isEmpty ? 'thuốc' : check.checked.first;
+Widget _savedWithNotes(BuildContext context, MedicationCheck check, [String? what]) {
+  final name = what ?? (check.checked.isEmpty ? 'thuốc' : check.checked.first);
   return Screen(
     masthead: _closeHeader(context, 'Lưu ý khi dùng', () => back(context)),
     body: Column(
@@ -142,16 +143,67 @@ Widget _savedWithNotes(BuildContext context, MedicationCheck check) {
   );
 }
 
+/// Cả đơn S22 có xung đột: chưa thuốc nào được lưu. HIGH (dị ứng, tương tác nặng) thì phải bỏ chọn
+/// hoặc sửa thuốc đó; chỉ khi mọi xung đột là CAUTION mới có "Vẫn lưu cả lô".
+Widget _batch(BuildContext context, BatchConflicts b) {
+  final check = b.check;
+  final high = check.risk == 'HIGH';
+  final involved = b.involved;
+  void pop(BatchDecision d) => Navigator.of(context).pop(d);
+  return Screen(
+    masthead: _closeHeader(context, 'Xung đột', () => pop(BatchDecision.edit)),
+    body: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(color: high ? T.redTint : T.amberTint, borderRadius: BorderRadius.circular(20)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(PhosphorIconsRegular.warningCircle, size: 28, color: high ? T.red : T.amber),
+            const SizedBox(height: 10),
+            Text('Chưa lưu thuốc nào', style: serif(19, weight: FontWeight.w700, height: 1.3)),
+            const SizedBox(height: 6),
+            Text(
+                involved.isEmpty
+                    ? 'Đơn này có xung đột với hồ sơ hoặc các thuốc đang dùng.'
+                    : 'Thuốc dính xung đột: ${involved.join(', ')}.',
+                style: serif(15, color: T.n800, height: 1.5)),
+          ]),
+        ),
+        const SizedBox(height: 16),
+        for (final g in groupConflicts(check.conflicts)) _conflictGroup(check, g),
+        if (check.foods.isNotEmpty) ..._foods(check),
+        if (check.unverified.isNotEmpty)
+          _note('Chưa đối chiếu được với dữ liệu thuốc: ${check.unverified.join(', ')}.'),
+        if (check.uncheckedProfile.isNotEmpty) _note(uncheckedNote(check.uncheckedProfile)),
+        const SizedBox(height: 20),
+        if (involved.isNotEmpty) ...[
+          PrimaryButton('Bỏ chọn thuốc xung đột', onTap: () => pop(BatchDecision.untick)),
+          const SizedBox(height: 10),
+        ],
+        SecondaryButton('Quay lại chỉnh sửa', onTap: () => pop(BatchDecision.edit)),
+        const SizedBox(height: 10),
+        SecondaryButton('Hỏi dược sĩ', onTap: () => go(context, 's31')),
+        if (!high) GhostButton('Vẫn lưu cả lô', text: T.red, onTap: () => pop(BatchDecision.saveAnyway)),
+        _note('Cảnh báo dựa trên chuyên luận và tờ hướng dẫn sử dụng thuốc trong dữ liệu của DrFamilyOi, chỉ để tham khảo — '
+            'quyết định cuối cùng thuộc về bác sĩ/dược sĩ.'),
+      ],
+    ),
+  );
+}
+
 // 23 · Cảnh báo xung đột (Conflict alert). Nối POST /ai/medication-check
 // (DFOI-42, DFOI-60): S19 mở màn này kèm MedicationCheck khi thuốc sắp lưu có xung đột
 // (checkBeforeSaving). pop(true) = vẫn lưu, pop(false) = huỷ. Lưu xong mà còn lưu ý thực
 // phẩm (044) thì S19 mở lại màn này với SavedWithNotes, chỉ để đọc.
+// S22 (DFOI-343) mở với BatchConflicts cho cả đơn, trả BatchDecision.
 class S23 extends StatelessWidget {
   const S23({super.key});
   @override
   Widget build(BuildContext context) {
     final arg = ModalRoute.of(context)?.settings.arguments;
-    if (arg is SavedWithNotes) return _savedWithNotes(context, arg.check);
+    if (arg is SavedWithNotes) return _savedWithNotes(context, arg.check, arg.what);
+    if (arg is BatchConflicts) return _batch(context, arg);
     final hasCheck = arg is MedicationCheck;
     final check = arg is MedicationCheck ? arg : const MedicationCheck();
     final high = check.risk == 'HIGH';

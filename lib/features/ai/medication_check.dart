@@ -13,7 +13,7 @@ import '../../prototype/design.dart' show toast;
 import 'ai_chat_api.dart' show AiChatApi, AiChatException, aiBackendUrl;
 
 class MedicationConflict {
-  final String type; // ALLERGY | CONDITION | INTERACTION | FOOD
+  final String type; // ALLERGY | CONDITION | INTERACTION | DUPLICATE (cùng hoạt chất, DFOI-343) | FOOD
   final String risk; // HIGH | CAUTION
   final List<String> drugs; // một thuốc, hoặc hai thuốc với INTERACTION
   final String? about; // dị ứng / bệnh nền như hồ sơ ghi; tag thực phẩm với FOOD
@@ -94,6 +94,14 @@ class MedicationCheck {
     }
     return ingredient;
   }
+
+  /// [c] có dính tới thuốc [name] đã gửi kiểm không: qua hoạt chất của nó, hoặc qua tên biệt dược
+  /// (dị ứng theo thành phần ghi `ten_thuoc`, vd. "Augmentin 625mg" cho "Augmentin").
+  bool involves(MedicationConflict c, String name) {
+    final mine = ingredients[name] ?? const [];
+    final n = name.trim().toLowerCase();
+    return c.drugs.any((d) => mine.contains(d) || (n.isNotEmpty && d.toLowerCase().contains(n)));
+  }
 }
 
 /// Một mục ở S23/S24 (DFOI-287). BE có thể trả cùng một cảnh báo nhiều lần: A–B từ chuyên luận
@@ -160,7 +168,12 @@ class MedicationCheckApi {
             (() => Backend.ready ? Backend.auth.currentSession?.accessToken : null);
 
   /// [name] null = chỉ các thuốc đang dùng (S24).
-  Future<MedicationCheck> check([String? name]) async {
+  Future<MedicationCheck> check([String? name]) => _post({'name': ?name});
+
+  /// Cả đơn thuốc S22 sắp lưu (DFOI-343): các thuốc này với nhau và với các thuốc đang dùng.
+  Future<MedicationCheck> checkAll(List<String> names) => _post({'names': names});
+
+  Future<MedicationCheck> _post(Map<String, Object> body) async {
     final token = await _accessToken();
     if (token == null || token.isEmpty) throw const AiChatException(AiChatApi.expired);
     try {
@@ -168,7 +181,7 @@ class MedicationCheckApi {
           .post(
             Uri.parse('$_baseUrl/ai/medication-check'),
             headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
-            body: jsonEncode({'name': ?name}),
+            body: jsonEncode(body),
           )
           .timeout(timeout);
       if (res.statusCode == 401) throw const AiChatException(AiChatApi.expired);
@@ -243,9 +256,27 @@ void toastSaved(MedicationCheck check, String name) {
 /// xung đột, S23 trước khi lưu đã liệt kê thực phẩm rồi nên không mở lại.
 class SavedWithNotes {
   final MedicationCheck check;
-  const SavedWithNotes(this.check);
+  /// Đã lưu gì, cho câu "Đã lưu lịch nhắc …": S22 lưu nhiều thuốc một lần. Null = thuốc đầu của [check].
+  final String? what;
+  const SavedWithNotes(this.check, {this.what});
 }
 
 /// Cái S19 mở sau khi lưu: [SavedWithNotes] khi có lưu ý thực phẩm chưa hiện, không thì null (về S18).
 SavedWithNotes? notesAfterSave(MedicationCheck check) =>
     check.foods.isNotEmpty && check.conflicts.isEmpty ? SavedWithNotes(check) : null;
+
+/// S22 mở S23 với cả đơn (DFOI-343), trước khi lưu thuốc nào. [names] là các thuốc đã gửi kiểm.
+class BatchConflicts {
+  final MedicationCheck check;
+  final List<String> names;
+  const BatchConflicts(this.check, this.names);
+
+  /// Các thuốc trong lô dính ít nhất một xung đột.
+  List<String> get involved => [
+        for (final n in names)
+          if (check.conflicts.any((c) => check.involves(c, n))) n,
+      ];
+}
+
+/// S23 trả gì cho S22. Đóng màn = [edit]. [saveAnyway] chỉ có khi không xung đột nào HIGH.
+enum BatchDecision { untick, edit, saveAnyway }

@@ -147,6 +147,40 @@ void main() {
       expect(jsonDecode(sent.body), <String, dynamic>{});
     });
 
+    test('S22 gửi cả lô bằng names (DFOI-343)', () async {
+      late http.Request sent;
+      final api = MedicationCheckApi(
+          client: MockClient((req) async {
+            sent = req;
+            return _json({'risk': 'NONE', 'conflicts': [], 'checked': [], 'unverified': [], 'ingredients': {}});
+          }),
+          accessToken: () => 'tok');
+      await api.checkAll(['Hapacol', 'Augmentin']);
+      expect(jsonDecode(sent.body), {'names': ['Hapacol', 'Augmentin']});
+    });
+  });
+
+  group('MedicationCheck.involves', () {
+    final check = MedicationCheck.fromJson({
+      'risk': 'HIGH',
+      'conflicts': [],
+      'checked': ['Hapacol', 'Augmentin', 'Panadol'],
+      'ingredients': {
+        'Hapacol': ['Paracetamol'],
+        'Augmentin': ['Amoxicilin'],
+        'Panadol': ['Paracetamol'],
+      },
+    });
+    MedicationConflict c(String type, List<String> drugs) =>
+        MedicationConflict(type: type, risk: 'CAUTION', drugs: drugs, message: '');
+
+    test('theo hoạt chất của thuốc, hoặc theo tên biệt dược (dị ứng thành phần)', () {
+      expect(check.involves(c('DUPLICATE', ['Paracetamol']), 'Hapacol'), isTrue);
+      expect(check.involves(c('DUPLICATE', ['Paracetamol']), 'Augmentin'), isFalse);
+      expect(check.involves(c('ALLERGY', ['Augmentin 625mg']), 'Augmentin'), isTrue);
+      expect(check.involves(c('INTERACTION', ['Amoxicilin', 'Warfarin']), 'Augmentin'), isTrue);
+    });
+
     test('401 → hết phiên; lỗi khác, JSON hỏng → bận; không phiên thì không gọi mạng', () async {
       Future<Object> fails(http.Response res) async {
         try {

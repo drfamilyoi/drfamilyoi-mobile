@@ -8,10 +8,12 @@ import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart' show openAppSettings;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/rx/ocr_service.dart';
+import '../../features/ai/ai_chat_api.dart' show AiChatException;
 import '../../features/ai/medication_check.dart';
 import '../../features/auth/auth_service.dart' as auth;
 import '../../features/rx/drug_suggest.dart';
 import '../../features/rx/meal_schedule.dart';
+import '../../features/rx/medication_draft.dart';
 import '../../features/rx/medication_tasks.dart';
 import '../../screens/drug_dictionary/drug_dictionary_repository.dart';
 import '../design.dart';
@@ -333,10 +335,8 @@ abstract final class S19Times {
 
   /// Giờ cữ theo bữa (081), sắp theo giờ, bữa đi cặp. Giờ ăn đã đúng thứ tự (validateMealTimes)
   /// nên thứ tự bữa cũng là thứ tự giờ.
-  static ({List<String> times, List<Meal> meals}) mealSlots(Set<Meal> meals, MealTimes times, int offset) {
-    final sorted = [...meals]..sort((a, b) => a.index.compareTo(b.index));
-    return (times: [for (final m in sorted) mealSlotTime(m, times, offset)], meals: sorted);
-  }
+  static ({List<String> times, List<Meal> meals}) mealSlots(Set<Meal> meals, MealTimes times, int offset) =>
+      slotsForMeals(meals, times, offset);
 
   static List<String> _defaultTimes(int count) => switch (count) {
         1 => ['08:00'],
@@ -587,8 +587,6 @@ class _S19State extends State<S19> {
   }
 
   static const _formOptions = ['Viên nén', 'Viên nang', 'Gói bột', 'Siro / Dung dịch', 'Thuốc tiêm', 'Thuốc bôi / nhỏ giọt'];
-  /// Chặn gõ nhầm (100 thay vì 1,0), không phải giới hạn y khoa.
-  static const _maxPerDose = {'viên': 10, 'gói': 5, 'ml': 100, 'UI': 300, 'giọt': 50, 'lần': 10};
 
   List<String> get _units => unitsByForm[_selectedForm] ?? const ['viên'];
 
@@ -627,8 +625,8 @@ class _S19State extends State<S19> {
     }
     return ('Số ngày uống từ 1 đến ${MedicationTasks.maxDurationDays}.', T.red);
   }
-  static const int _minDosesPerDay = 1;
-  static const int _maxDosesPerDay = 6;
+  static const int _minDosesPerDay = minDosesPerDay;
+  static const int _maxDosesPerDay = maxDosesPerDay;
 
   void _onNameChanged() {
     final text = _nameCtrl.text.trim();
@@ -828,37 +826,18 @@ class _S19State extends State<S19> {
 
   Future<void> _save() async {
     final name = _nameCtrl.text.trim();
-    if (name.isEmpty) {
-      toast('Vui lòng nhập tên thuốc');
-      return;
-    }
     final amount = parseQty(_doseCtrl.text);
-    final maxPerDose = _maxPerDose[_unit] ?? 20;
-    if (amount == null || amount <= 0 || amount > maxPerDose) {
-      toast('Liều mỗi lần không hợp lệ (lớn hơn 0, tối đa $maxPerDose $_unit)');
-      return;
-    }
     final days = _durationDays;
-    if (!_longTerm && days == null) {
-      toast('Nhập số ngày uống từ 1 đến ${MedicationTasks.maxDurationDays}, hoặc chọn Dài hạn');
-      return;
-    }
     final stockText = _stockCtrl.text.trim();
     final stock = stockText.isEmpty ? _suggestedStock : parseQty(stockText);
-    if (stock == null || stock < 0) {
-      toast('Số còn lại không hợp lệ');
-      return;
-    }
     // 081: theo bữa thì giờ nhắc suy từ giờ ăn, bữa của từng cữ đi kèm.
     final mealSlots = _mealMode ? _mealSlots : null;
     final times = mealSlots?.times ?? _alarmTimes;
     final count = mealSlots?.times.length ?? doses;
-    if (times.isEmpty) {
-      toast('Vui lòng chọn ít nhất 1 giờ nhắc');
-      return;
-    }
-    if (count < _minDosesPerDay || count > _maxDosesPerDay || times.length > _maxDosesPerDay) {
-      toast('Tối đa $_maxDosesPerDay lần uống/ngày để đảm bảo an toàn y tế');
+    final error = medicationError(
+        name: name, amount: amount, unit: _unit, longTerm: _longTerm, days: days, stock: stock, times: times, count: count);
+    if (error != null) {
+      toast(error);
       return;
     }
 
@@ -868,7 +847,7 @@ class _S19State extends State<S19> {
       // S30 mở S19 với lịch trợ lý soạn sẵn: có map nhưng chưa có id = vẫn là thêm mới.
       final edit = arg is Map<String, dynamic> && arg['id'] != null;
       final id = edit ? arg['id'] : null;
-      final dosageText = Dosage(amount, _unit, _selectedForm).perTime;
+      final dosageText = Dosage(amount!, _unit, _selectedForm).perTime;
       // DFOI-42 / DFOI-60: dị ứng, bệnh nền, tương tác trước khi lưu; có xung đột thì S23 hỏi.
       final check = await checkBeforeSaving(context, name);
       if (check == null || !mounted) return;
@@ -886,7 +865,7 @@ class _S19State extends State<S19> {
           mealTiming: _selectedMeal,
           remindBefore: remindBefore,
           offlineAlarm: offlineAlarm,
-          stockQuantity: stock,
+          stockQuantity: stock!,
           startDate: _startDate,
           longTerm: _longTerm,
           commercialDrugId: _drugId,
@@ -1687,109 +1666,374 @@ class _S21State extends State<S21> {
 }
 
 // 22 · Xác nhận kết quả OCR (OCR review).
-// Chữ OCR là đầu vào không tin được: S22 không ghi gì cả. Mỗi thuốc mở S19 điền sẵn để người dùng
-// sửa, qua kiểm tra an toàn rồi tự bấm lưu.
+// Chữ OCR là đầu vào không tin được. DFOI-291: không thuốc nào được lưu mà không qua luật kiểm của S19
+// và kiểm tra an toàn. DFOI-343: tick các dòng đọc đúng rồi lưu một lần — cả lô qua đúng luật đó
+// (medicationError) và một lượt medication-check; có xung đột thì chưa lưu thuốc nào, S23 liệt kê.
+// Chạm một dòng vẫn mở S19 để sửa kỹ và lưu riêng dòng đó.
 class S22 extends StatefulWidget {
-  const S22({super.key});
+  const S22({super.key, this.checkAll, this.save, this.loadMeds, this.loadMealTimes});
+
+  /// Chỉ test truyền vào; app gọi `POST /ai/medication-check` với `names`.
+  final Future<MedicationCheck> Function(List<String> names)? checkAll;
+
+  /// Chỉ test truyền vào; app lưu như S19 (OcrDraft.save).
+  final Future<void> Function(OcrDraft draft, MealTimes times)? save;
+
+  /// Chỉ test truyền vào; app đọc tủ thuốc để nhận ra thuốc đã có.
+  final Future<List<Map<String, dynamic>>> Function()? loadMeds;
+
+  /// Chỉ test truyền vào; app đọc giờ ăn ở health_profiles (081).
+  final Future<MealTimes> Function()? loadMealTimes;
+
   @override
   State<S22> createState() => _S22State();
 }
 
 class _S22State extends State<S22> {
+  List<OcrDrug> _drugs = const [];
+  List<OcrDraft> _drafts = const [];
   final _saved = <int>{};
+  final _ticked = <int>{};
+  final _confirmedLow = <int>{}; // dòng độ tin cậy thấp người dùng đã xác nhận tên
+  final _failed = <int>{}; // lỗi mạng lúc lưu: còn tick, bấm lưu lại là thử lại
+  final _flagged = <int>{}; // vừa bị bỏ chọn vì xung đột, hoặc sai luật S19
+  final _errors = <int, String>{};
+  // dòng → thuốc cùng tên đang dùng: không lưu thêm, chạm để sửa thuốc cũ.
+  final _existing = <int, Map<String, dynamic>>{};
+  MealTimes _mealTimes = MealTimes.defaults;
+  bool _initialized = false;
   bool _opening = false; // chạm đúp nhanh không mở hai S19
+  bool _saving = false;
 
-  Future<void> _review(int i, OcrDrug d) async {
-    if (_opening) return;
-    _opening = true;
-    final dosage = d.dosage.trim();
-    final saved = await Navigator.of(context).pushNamed('s19', arguments: <String, dynamic>{
-      'name': d.name,
-      if (dosage.isNotEmpty && dosage != 'Xem ảnh') 'dosage_per_time': dosage,
-      if (S19.mealOptions.contains(d.instructions)) 'meal_timing': d.instructions,
-      if (d.durationDays != null) 'duration_days': d.durationDays,
-    });
-    _opening = false;
-    if (saved == true && mounted) setState(() => _saved.add(i));
-  }
+  static String _key(String name) => foldVietnamese(name).replaceAll(RegExp(r'\s+'), '');
+
+  bool _low(int i) => _drugs[i].isLowConfidence || _drugs[i].confidence < 0.8;
+
+  /// Tick được: chưa lưu, không trùng thuốc đang dùng, đủ liều/số ngày/lịch.
+  bool _eligible(int i) => !_saved.contains(i) && !_existing.containsKey(i) && _drafts[i].missing == null;
 
   @override
-  Widget build(BuildContext context) {
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _initialized = true;
     final result = ModalRoute.of(context)?.settings.arguments as OcrResult?;
-    final drugs = result?.drugs ?? const <OcrDrug>[];
-    final avg = drugs.isEmpty ? 0 : (drugs.map((d) => d.confidence).reduce((a, b) => a + b) / drugs.length * 100).round();
+    // Một thuốc đọc ra hai dòng: giữ dòng đầu.
+    final seen = <String>{};
+    _drugs = [for (final d in result?.drugs ?? const <OcrDrug>[]) if (seen.add(_key(d.name))) d];
+    _drafts = [for (final d in _drugs) OcrDraft.of(d)];
+    for (var i = 0; i < _drugs.length; i++) {
+      if (_eligible(i) && !_low(i)) _ticked.add(i);
+    }
+    _loadContext();
+  }
 
-    Widget drugCard(int i, OcrDrug d) {
-      final low = d.isLowConfidence || d.confidence < 0.8;
-      final saved = _saved.contains(i);
-      return Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        decoration: BoxDecoration(
-          color: T.shell,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: low ? T.red : T.n200, width: low ? 1.5 : 1),
+  /// Giờ ăn và tủ thuốc. Không đọc được thì giờ ăn mặc định và không nhận ra thuốc trùng —
+  /// BE vẫn báo trùng hoạt chất lúc kiểm.
+  Future<void> _loadContext() async {
+    final mealLoad = widget.loadMealTimes ?? (auth.supabaseReady ? loadMealTimes : null);
+    final medsLoad = widget.loadMeds ?? (auth.supabaseReady ? MedicationTasks.fetchMedications : null);
+    try {
+      if (mealLoad != null) {
+        final t = await mealLoad();
+        if (mounted) setState(() => _mealTimes = t);
+      }
+    } catch (_) {}
+    try {
+      final meds = medsLoad == null ? const <Map<String, dynamic>>[] : await medsLoad();
+      final today = DateUtils.dateOnly(DateTime.now());
+      final byName = <String, Map<String, dynamic>>{
+        for (final m in meds)
+          if (_ongoing(m, today)) _key('${m['name']}'): m,
+      };
+      if (!mounted) return;
+      setState(() {
+        for (var i = 0; i < _drugs.length; i++) {
+          final m = byName[_key(_drugs[i].name)];
+          if (m == null) continue;
+          _existing[i] = m;
+          _ticked.remove(i);
+        }
+      });
+    } catch (_) {}
+  }
+
+  // shortcut: so tên đã bỏ dấu và khoảng trắng — OCR đọc sai một chữ là không nhận ra; BE vẫn bắt trùng hoạt chất.
+  static bool _ongoing(Map<String, dynamic> m, DateTime today) {
+    if (m['long_term'] == true) return true;
+    final start = m['start_date'], days = m['duration_days'];
+    if (start is! DateTime || days is! int) return true;
+    return DateUtils.dateOnly(start).add(Duration(days: days)).isAfter(today);
+  }
+
+  Future<void> _review(int i) async {
+    if (_opening || _saving) return;
+    _opening = true;
+    final d = _drugs[i];
+    final dosage = d.dosage.trim();
+    final existing = _existing[i];
+    // Thuốc đã có: mở chính thuốc đó để gia hạn, đổi liều theo đơn mới — không tạo thuốc thứ hai.
+    final saved = await Navigator.of(context).pushNamed('s19',
+        arguments: existing ??
+            <String, dynamic>{
+              'name': d.name,
+              if (dosage.isNotEmpty && dosage != 'Xem ảnh') 'dosage_per_time': dosage,
+              ...ocrScheduleArgs(d.instructions),
+              if (d.durationDays != null) 'duration_days': d.durationDays,
+            });
+    _opening = false;
+    if (saved == true && mounted) {
+      setState(() {
+        _saved.add(i);
+        _ticked.remove(i);
+        _failed.remove(i);
+        _errors.remove(i);
+      });
+    }
+  }
+
+  Future<void> _toggle(int i, bool on) async {
+    if (!on) return setState(() => _ticked.remove(i));
+    if (_low(i) && !_confirmedLow.contains(i)) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Kiểm tra lại tên thuốc'),
+          content: Text('AI đọc "${_drugs[i].name}" chưa chắc. Đối chiếu tên và liều với ảnh đơn trước khi chọn.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Huỷ')),
+            TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Tôi đã kiểm tra tên thuốc này')),
+          ],
         ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: saved ? null : () => _review(i, d), // đã lưu rồi thì không lưu lần hai
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 8, right: 10),
-                  child: Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(color: low ? T.red : T.green, shape: BoxShape.circle)),
-                ),
-                Expanded(
+      );
+      if (ok != true || !mounted) return;
+      _confirmedLow.add(i);
+    }
+    setState(() {
+      _ticked.add(i);
+      _flagged.remove(i);
+    });
+  }
+
+  /// "Chọn tất cả" không chọn hộ dòng độ tin cậy thấp chưa xác nhận: dòng đó cần người dùng đọc lại.
+  List<int> get _selectable => [
+        for (var i = 0; i < _drugs.length; i++)
+          if (_eligible(i) && (!_low(i) || _confirmedLow.contains(i))) i,
+      ];
+
+  List<int> get _pending => [for (final i in _ticked) if (!_saved.contains(i)) i]..sort();
+
+  Future<void> _saveSelected() async {
+    final rows = _pending;
+    if (rows.isEmpty || _saving) return;
+    final errors = <int, String>{
+      for (final i in rows) i: ?_drafts[i].error(_mealTimes),
+    };
+    if (errors.isNotEmpty) {
+      setState(() {
+        _errors
+          ..clear()
+          ..addAll(errors);
+        _flagged.addAll(errors.keys);
+      });
+      toast('${_drugs[errors.keys.first].name}: ${errors.values.first}', error: true);
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _errors.clear();
+    });
+    try {
+      final names = [for (final i in rows) _drafts[i].name];
+      MedicationCheck check;
+      try {
+        check = await (widget.checkAll ?? MedicationCheckApi().checkAll)(names);
+      } on AiChatException {
+        check = const MedicationCheck(); // máy chủ bận: vẫn lưu như S19, nhưng nói rõ là chưa kiểm
+      }
+      if (!mounted) return;
+      if (check.conflicts.isNotEmpty) {
+        final batch = BatchConflicts(check, names);
+        final decision = await Navigator.of(context).pushNamed('s23', arguments: batch);
+        if (!mounted) return;
+        if (decision == BatchDecision.untick) {
+          final involved = batch.involved.toSet();
+          setState(() {
+            for (final i in rows) {
+              if (!involved.contains(_drafts[i].name)) continue;
+              _ticked.remove(i);
+              _flagged.add(i);
+            }
+          });
+        }
+        if (decision != BatchDecision.saveAnyway) return;
+      }
+      final saved = <int>[];
+      for (final i in rows) {
+        try {
+          await (widget.save ?? (d, t) => d.save(t))(_drafts[i], _mealTimes);
+          saved.add(i);
+        } catch (_) {
+          _failed.add(i);
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _saved.addAll(saved);
+        _ticked.removeAll(saved);
+        _failed.removeAll(saved);
+      });
+      final failed = rows.where(_failed.contains).toList();
+      if (failed.isNotEmpty) {
+        toast(
+            'Đã lưu ${saved.length}/${rows.length} thuốc. Chưa lưu được: '
+            '${failed.map((i) => _drugs[i].name).join(', ')} — kiểm tra mạng rồi bấm lưu lại.',
+            error: true,
+            duration: const Duration(seconds: 6));
+      } else if (check.checked.isEmpty) {
+        toast('Đã lưu ${saved.length} thuốc. $notCheckedNote', error: true, duration: const Duration(seconds: 6));
+      } else {
+        toast('Đã lưu ${saved.length} thuốc');
+      }
+      final notes = saved.isEmpty ? null : notesAfterSave(check);
+      if (notes != null && mounted) {
+        await Navigator.of(context)
+            .pushNamed('s23', arguments: SavedWithNotes(check, what: '${saved.length} thuốc'));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  /// Rời màn khi còn dòng đã tick mà chưa lưu: hỏi trước. Dòng không tick là đã chủ ý bỏ.
+  Future<bool> _confirmLeave() async {
+    final n = _pending.length;
+    if (n == 0) return true;
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Còn $n thuốc chưa lưu'),
+        content: const Text('Thoát và bỏ kết quả? Muốn lưu lại phải quét lại đơn.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Ở lại')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Bỏ', style: TextStyle(color: T.red))),
+        ],
+      ),
+    );
+    return leave == true;
+  }
+
+  Widget _drugCard(int i) {
+    final d = _drugs[i];
+    final draft = _drafts[i];
+    final low = _low(i);
+    final saved = _saved.contains(i);
+    final existing = _existing.containsKey(i);
+    final missing = draft.missing;
+    final ticked = _ticked.contains(i);
+    final red = _flagged.contains(i) || _failed.contains(i) || (low && !saved && !existing);
+    final status = saved
+        ? ('Đã lưu', T.green)
+        : existing
+            ? ('Đã có trong tủ thuốc – chạm để cập nhật', T.n700)
+            : missing != null
+                ? ('Thiếu $missing – chạm để bổ sung', T.redDeep)
+                : _failed.contains(i)
+                    ? ('Chưa lưu được – bấm lưu để thử lại', T.redDeep)
+                    : ('Chạm để sửa', T.n700);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: T.shell,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: red ? T.red : T.n200, width: red ? 1.5 : 1),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: saved ? null : () => _review(i), // đã lưu rồi thì không lưu lần hai
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 12, 16, 16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Checkbox(
+                value: saved || ticked,
+                onChanged: saved || !_eligible(i) || _saving ? null : (v) => _toggle(i, v == true),
+                activeColor: T.green,
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 6),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(d.name, style: serif(19, weight: FontWeight.w700, height: 1.3)),
-                    Text([d.dosage, d.instructions].where((s) => s.trim().isNotEmpty).join(' · '),
+                    Text([d.dosage, draft.summary].where((s) => s.trim().isNotEmpty).join(' · '),
                         style: serif(15, color: T.n700, height: 1.4)),
                   ]),
                 ),
-                Container(
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Container(
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(color: saved ? T.greenTint : (low ? T.redTint : T.ground), shape: BoxShape.circle),
                   child: Icon(saved ? PhosphorIconsBold.check : PhosphorIconsRegular.pencilSimple,
                       size: 20, color: saved ? T.green : (low ? T.red : T.ink)),
                 ),
-              ]),
-              const SizedBox(height: 10),
-              const Divider(),
-              const SizedBox(height: 8),
-              Row(children: [
+              ),
+            ]),
+            const SizedBox(height: 8),
+            const Divider(),
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: Row(children: [
                 Text('Độ tin cậy', style: serif(14, color: T.n700)),
                 const SizedBox(width: 8),
                 Tag('${(d.confidence * 100).toInt()}%', bg: low ? T.redTint2 : T.greenTint, fg: low ? T.redDeeper : T.green),
-                const Spacer(),
-                Text(saved ? 'Đã lưu' : 'Chạm để kiểm tra & lưu',
-                    style: serif(13, weight: FontWeight.w600, color: saved ? T.green : T.n700)),
-              ]),
-              if (low) ...[
-                const SizedBox(height: 10),
-                Panel(
-                  bg: T.redTint,
-                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Icon(PhosphorIconsRegular.warning, size: 20, color: T.red),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text('AI đọc chưa chắc. Đối chiếu tên thuốc và liều với ảnh đơn trước khi lưu.',
-                          style: serif(14, color: T.redDeep, height: 1.45)),
-                    ),
-                  ]),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(status.$1,
+                      textAlign: TextAlign.end, style: serif(13, weight: FontWeight.w600, color: status.$2)),
                 ),
-              ],
-            ]),
-          ),
+              ]),
+            ),
+            if (_errors[i] case final e?) ...[
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Text(e, style: serif(14, color: T.redDeep, height: 1.4)),
+              ),
+            ],
+            if (low && !saved && !existing) ...[
+              const SizedBox(height: 10),
+              Panel(
+                bg: T.redTint,
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Icon(PhosphorIconsRegular.warning, size: 20, color: T.red),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text('Kiểm tra lại tên thuốc. AI đọc chưa chắc — đối chiếu tên và liều với ảnh đơn.',
+                        style: serif(14, color: T.redDeep, height: 1.45)),
+                  ),
+                ]),
+              ),
+            ],
+          ]),
         ),
-      );
-    }
+      ),
+    );
+  }
 
-    return Scaffold(
+  @override
+  Widget build(BuildContext context) {
+    final result = ModalRoute.of(context)?.settings.arguments as OcrResult?;
+    final drugs = _drugs;
+    final avg = drugs.isEmpty ? 0 : (drugs.map((d) => d.confidence).reduce((a, b) => a + b) / drugs.length * 100).round();
+    final pending = _pending.length;
+    final selectable = _selectable;
+    final allTicked = selectable.isNotEmpty && selectable.every(_ticked.contains);
+
+    final screen = Scaffold(
       backgroundColor: T.ground,
       body: SafeArea(
         child: Column(children: [
@@ -1828,27 +2072,28 @@ class _S22State extends State<S22> {
                           const Icon(PhosphorIconsRegular.lightbulb, size: 20, color: T.green),
                           const SizedBox(width: 8),
                           Expanded(
-                            child: Text('Đối chiếu giờ uống và liều dùng trước khi lưu vào tủ thuốc.',
+                            child: Text('Tick các thuốc đọc đúng rồi lưu một lần. Chạm một thuốc để sửa kỹ.',
                                 style: serif(14, height: 1.45)),
                           ),
                         ]),
                       ),
                     ]),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 16),
                   Row(children: [
-                    Text('Danh sách thuốc', style: serif(20, weight: FontWeight.w600)),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(color: T.green, borderRadius: BorderRadius.circular(999)),
-                      child: Text('${drugs.length}', style: serif(13, weight: FontWeight.w700, color: T.shell)),
+                    Checkbox(
+                      value: allTicked,
+                      onChanged: selectable.isEmpty || _saving
+                          ? null
+                          : (v) => setState(() => v == true ? _ticked.addAll(selectable) : _ticked.removeAll(selectable)),
+                      activeColor: T.green,
                     ),
+                    Text('Chọn tất cả', style: serif(16, weight: FontWeight.w600)),
                     const Spacer(),
-                    Text('Đã lưu ${_saved.length}/${drugs.length}', style: serif(14, color: T.n700)),
+                    Text('Đã chọn $pending/${drugs.length}', style: serif(14, color: T.n700)),
                   ]),
-                  const SizedBox(height: 12),
-                  for (var i = 0; i < drugs.length; i++) drugCard(i, drugs[i]),
+                  const SizedBox(height: 8),
+                  for (var i = 0; i < drugs.length; i++) _drugCard(i),
                   Panel(
                     child: HairlineRow(
                       leading: const Icon(PhosphorIconsRegular.sparkle, size: 24, color: T.green),
@@ -1866,15 +2111,28 @@ class _S22State extends State<S22> {
           Container(
             padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 12),
             child: Column(children: [
-              PrimaryButton('Xong', icon: PhosphorIconsRegular.checkCircle, onTap: () => back(context)),
+              PrimaryButton(_saving ? 'Đang kiểm tra…' : 'Xác nhận & lưu ($pending)',
+                  icon: PhosphorIconsRegular.checkCircle, onTap: pending == 0 || _saving ? null : _saveSelected),
               const SizedBox(height: 8),
-              SecondaryButton('Chụp lại đơn khác',
-                  icon: PhosphorIconsRegular.camera,
-                  onTap: () => pickPrescription(context, ImageSource.camera)),
+              SecondaryButton('Xong', onTap: _saving ? null : () => back(context)),
+              GhostButton('Chụp lại đơn khác', onTap: () async {
+                if (_saving) return;
+                if (await _confirmLeave() && context.mounted) {
+                  await pickPrescription(context, ImageSource.camera);
+                }
+              }),
             ]),
           ),
         ]),
       ),
+    );
+    return PopScope(
+      canPop: pending == 0 && !_saving,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop || _saving) return;
+        if (await _confirmLeave() && context.mounted) Navigator.of(context).pop();
+      },
+      child: screen,
     );
   }
 }
