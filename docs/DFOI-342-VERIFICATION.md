@@ -197,3 +197,8 @@ was performed.
 ## 6 November live acceptance update
 
 [Actual live API/emulator results and cleanup](DFOI-342-LIVE-QA-2026-11-06.md) supersede earlier pending live-race/emulator statuses.69 live assertions/15emulator observations passed; all11fixtures removed. AC7 quota remains blocked. Observed30s management scroll/confirmation reset is disclosed for follow-up. No migrations executed in this test-only follow-up.
+
+
+## Management refresh issue resolved — 6 November follow-up
+
+[Background refresh fix and actual verification](DFOI-342-REFRESH-FIX-2026-11-06.md) supersede the earlier scroll/confirmation-reset limitation.27Flutter tests, clean scoped analysis, debug build and real35s emulator verification passed. Account/group/member changes invalidate stale consent; routine polling preserves context. No migration/quota/backend change.

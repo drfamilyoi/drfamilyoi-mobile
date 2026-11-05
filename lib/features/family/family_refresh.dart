@@ -20,7 +20,10 @@ mixin FamilyRefresh<T extends StatefulWidget> on State<T> {
   StreamSubscription<void>? _changes;
   Timer? _poll;
   String? _account;
+  bool get familyPollingEnabled => familyClientAvailable;
   void familyChanged();
+  void familyAccountChanged() => familyChanged();
+  void familyMembershipChanged() => familyChanged();
 
   @override
   void initState() {
@@ -33,9 +36,11 @@ mixin FamilyRefresh<T extends StatefulWidget> on State<T> {
         if (_account == familyAccountId) return;
         _account = familyAccountId;
         resetFamilyContext();
-        if (mounted) familyChanged();
+        if (mounted) familyAccountChanged();
       });
-      _changes = familyChanges.listen((_) { if (mounted) familyChanged(); });
+    }
+    _changes = familyChanges.listen((_) { if (mounted) familyMembershipChanged(); });
+    if (familyPollingEnabled) {
       _poll = Timer.periodic(const Duration(seconds: 30), (_) {
         if (mounted) familyChanged();
       });
