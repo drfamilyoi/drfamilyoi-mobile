@@ -18,3 +18,6 @@ and deferred lifecycle work are out of scope. 206 Done confirms immediate leave.
 DoD incomplete until Huy applies reviewed atomic cleanup+095, verifies hosted
 invariants and races, deploys matching backend/mobile, performs phone acceptance,
 and supplies compatible quota dependencies. See [per-AC status and checklist](DFOI-342-VERIFICATION.md).
+
+
+6 November 2026 — Huy supplied a freshly run DFOI-342 global preview. Offline validation confirms the same exact keep/remove IDs: keep six groups/all four member links; remove one extra group and one invite; no orphan or residual over-six group. Saved supplied fingerprints and regenerated exact-ID atomic cleanup+095 reproducibly. No shared database operation or cleanup executed. Manual execution and post-verifier remain pending; AC7 quota remains blocked.

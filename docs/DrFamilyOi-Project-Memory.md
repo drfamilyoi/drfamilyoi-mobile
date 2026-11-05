@@ -35,3 +35,6 @@ Documentation index:
 - [Requirements supplement](DFOI-342-SRS-SUPPLEMENT.md)
 - [Approved plan](DFOI-342-IMPLEMENTATION-PLAN.md) (pre-existing untracked document)
 - [Workload continuation](DrFamilyOi-Jira-Workload.md)
+
+
+6 November 2026 — Huy supplied a freshly run DFOI-342 global preview. Offline validation confirms the same exact keep/remove IDs: keep six groups/all four member links; remove one extra group and one invite; no orphan or residual over-six group. Saved supplied fingerprints and regenerated exact-ID atomic cleanup+095 reproducibly. No shared database operation or cleanup executed. Manual execution and post-verifier remain pending; AC7 quota remains blocked.
