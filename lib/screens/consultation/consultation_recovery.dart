@@ -156,7 +156,7 @@ class _SelectionState extends State<ConsultationRecoverySelection>
       setState(() {
         _authorized = allowed;
       });
-      if (allowed) await controller.reconcile();
+      if (allowed) await controller.reconcile(refreshDirectory: true);
     } finally {
       _loadInFlight = false;
       _loadDone = null;
@@ -367,7 +367,9 @@ class _SelectionState extends State<ConsultationRecoverySelection>
                         ),
                       if (controller.directoryError != null)
                         Text(
-                          'Chưa tải được danh sách dược sĩ.',
+                          controller.directoryError!.code == 4401
+                              ? controller.directoryError!.message
+                              : 'Chưa tải được danh sách dược sĩ.',
                           style: serif(15, color: T.red),
                         ),
                       if (controller.uncertainCreate) ...[

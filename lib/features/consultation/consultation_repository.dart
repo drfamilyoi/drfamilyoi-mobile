@@ -267,6 +267,8 @@ class HttpConsultationRepository
     }
   }
 
+  // The directory-only adapter keeps the Dart port compatible with existing consumers.
+  // afterId here carries the opaque directory cursor; it is sent as cursor, never as UUID afterId.
   @override
   Future<ConsultationPage<ConsultationPharmacist>> directory({
     String? afterId,
@@ -274,16 +276,21 @@ class HttpConsultationRepository
     final j = await _request(
       'GET',
       '/pharmacists',
-      query: {'limit': '100', 'afterId': ?afterId},
+      query: {'limit': '100', 'ranking': 'ranked-v1', 'cursor': ?afterId},
     );
+    if (!j.containsKey('nextCursor') || j['snapshotCursor'] is! String) {
+      throw const ConsultationFailure(502, 4008);
+    }
     return ConsultationPage(
       (j['items'] as List)
           .map(
             (e) => ConsultationPharmacist.fromJson(e as Map<String, dynamic>),
           )
           .toList(),
-      j['nextAfterId'] as String?,
+      null,
       DateTime.parse(j['serverNow'] as String),
+      nextCursor: j['nextCursor'] as String?,
+      snapshotCursor: j['snapshotCursor'] as String?,
     );
   }
 

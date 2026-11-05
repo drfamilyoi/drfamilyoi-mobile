@@ -15,6 +15,8 @@ class ConsultationController extends ChangeNotifier {
   Timer? _timer;
   Completer<void>? _readDone;
   bool _invalidated = false;
+  String? _browseCursor;
+  bool _againDirectory = false;
   bool _disposed = false, _visible = false, _busy = false, _again = false;
   bool loading = true, submitting = false, uncertainCreate = false;
   ConsultationFailure? _refreshError, _actionError;
@@ -46,11 +48,11 @@ class ConsultationController extends ChangeNotifier {
       if (push.role == ConsultationRole.patient &&
           _visible &&
           (sessionId == null || sessionId == push.sessionId)) {
-        refresh();
+        refresh(refreshDirectory: false);
       }
     });
     _reconnections = reconnections?.listen((_) {
-      if (_visible) refresh();
+      if (_visible) refresh(refreshDirectory: false);
     });
     _accounts = accounts?.listen((account) {
       if (account == _account || _disposed) return;
@@ -98,7 +100,7 @@ class ConsultationController extends ChangeNotifier {
     _visible = visible;
     _timer?.cancel();
     _timer = null;
-    if (visible) refresh();
+    if (visible) refresh(refreshDirectory: false);
   }
 
   void _schedule() {
@@ -109,7 +111,7 @@ class ConsultationController extends ChangeNotifier {
         requests.any((s) => s.status == ConsultationStatus.pending);
     if (_visible && _valid && waiting) {
       _timer = Timer.periodic(const Duration(seconds: 5), (_) {
-        if (!_busy && !submitting) refresh();
+        if (!_busy && !submitting) refresh(refreshDirectory: false);
       });
     }
   }
@@ -118,10 +120,11 @@ class ConsultationController extends ChangeNotifier {
     if (_valid) notifyListeners();
   }
 
-  Future<void> refresh() async {
+  Future<void> refresh({bool refreshDirectory = true}) async {
     if (!_valid) return;
     if (_busy || submitting) {
       _again = true;
+      _againDirectory = _againDirectory || refreshDirectory;
       return _readDone?.future;
     }
     _busy = true;
@@ -147,17 +150,21 @@ class ConsultationController extends ChangeNotifier {
         Future<void> readDirectory() async {
           final directory = <ConsultationPharmacist>[];
           try {
-            String? cursor;
+            String? cursor = refreshDirectory ? null : _browseCursor;
             final visited = <String>{};
+            final seen = <String>{};
+            String? browse;
             do {
               final page = await repository.directory(afterId: cursor);
               if (!_valid) return;
-              directory.addAll(page.items);
-              cursor = page.nextAfterId;
+              browse ??= page.snapshotCursor;
+              directory.addAll(page.items.where((p) => seen.add(p.id)));
+              cursor = page.nextCursor ?? page.nextAfterId;
               if (cursor != null && !visited.add(cursor)) {
                 throw const ConsultationFailure(502, 4008);
               }
             } while (cursor != null);
+            _browseCursor = browse;
             pharmacists = directory;
             directoryError = null;
           } catch (e) {
@@ -243,14 +250,16 @@ class ConsultationController extends ChangeNotifier {
       }
       if (_again && _visible && _valid) {
         _again = false;
-        refresh();
+        final newBrowse = _againDirectory;
+        _againDirectory = false;
+        refresh(refreshDirectory: newBrowse);
       }
     }
   }
 
   /// Wait for a queued reveal/read too before acting on the resulting authority.
-  Future<void> reconcile() async {
-    await refresh();
+  Future<void> reconcile({bool refreshDirectory = false}) async {
+    await refresh(refreshDirectory: refreshDirectory);
     while (_valid && _readDone != null) {
       await _readDone!.future;
     }
@@ -288,7 +297,7 @@ class ConsultationController extends ChangeNotifier {
     } finally {
       submitting = false;
       _notify();
-      if (_valid) refresh();
+      if (_valid) refresh(refreshDirectory: false);
     }
   }
 
@@ -333,7 +342,7 @@ class ConsultationController extends ChangeNotifier {
       submitting = false;
       if (_valid) {
         _notify();
-        await refresh();
+        await refresh(refreshDirectory: false);
       }
     }
   }

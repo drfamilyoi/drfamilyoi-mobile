@@ -308,7 +308,7 @@ void main() {
     },
   );
   test(
-    'directory and session repository pagination use independent UUID/status parameters',
+    'ranked directory and session repository pagination use independent cursor parameters',
     () async {
       final paths = <Uri>[];
       final repo = HttpConsultationRepository(
@@ -333,6 +333,8 @@ void main() {
                       ]
                     : [sessionJson()],
                 'nextAfterId': event,
+                'nextCursor': null,
+                'snapshotCursor': 'browse',
                 'serverNow': now.toIso8601String(),
               },
             }),
@@ -344,6 +346,7 @@ void main() {
         (await repo.directory(afterId: event)).items.single.onDuty,
         isTrue,
       );
+      expect(paths.single.queryParameters, {'limit': '100', 'ranking': 'ranked-v1', 'cursor': event});
       final page = await repo.sessions(
         afterId: session,
         status: ConsultationStatus.pending,
