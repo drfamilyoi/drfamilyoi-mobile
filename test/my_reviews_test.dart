@@ -19,6 +19,11 @@ ConsultationApi api(Future<http.Response> Function(http.Request) handler, {Strin
   ConsultationApi(client: MockClient(handler), baseUrl: 'https://test.invalid', accessToken: () => 'test', accountId: account);
 
 void main() {
+  test('history dates are readable local dates and handle absent or malformed values', () {
+    expect(reviewHistoryDate('2026-11-05T14:30:00'), '05/11/2026 14:30');
+    expect(reviewHistoryDate(null), 'Không rõ thời gian');
+    expect(reviewHistoryDate('invalid'), 'Không rõ thời gian');
+  });
   setUp(() => GoogleFonts.config.allowRuntimeFetching = false);
   test('all chips use server ranges, paging metadata and safe dates', () async {
     for (final rating in <int?>[null,5,4,3,2]) {

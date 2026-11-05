@@ -4,6 +4,13 @@ import '../../features/consultation/consultation_api.dart';
 import '../data/backend.dart';
 import '../design.dart';
 
+String reviewHistoryDate(Object? value) {
+  final date = DateTime.tryParse('$value')?.toLocal();
+  if (date == null) return 'Không rõ thời gian';
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(date.day)}/${two(date.month)}/${date.year} ${two(date.hour)}:${two(date.minute)}';
+}
+
 /// Review context intentionally never constructs an active chat/call/note editor.
 class ReviewHistory extends StatefulWidget {
   final String sessionId;
@@ -93,21 +100,21 @@ class _ReviewHistoryState extends State<ReviewHistory> {
         if (_busy) const LinearProgressIndicator(),
         if (h != null) ...[
           Text('${h['topic'] ?? ''}', style: serif(20)),
-          Text('Phiên đã hoàn tất · ${h['endedAt'] ?? ''}', style: serif(12)),
+          Text('Phiên đã hoàn tất · ${reviewHistoryDate(h['endedAt'])}', style: serif(12)),
           Text('Ghi chú của tôi', style: serif(16)),
           SelectableText((h['note'] as String?)?.trim().isNotEmpty == true ? h['note'] as String : 'Chưa có ghi chú'),
           Text('Lịch sử cuộc gọi', style: serif(16)),
           if ((h['calls'] as List).isEmpty) const Text('Không có cuộc gọi'),
           for (final c in h['calls'] as List)
             Text(
-              '${c['type'] == 'VIDEO' ? 'Video' : 'Thoại'} · ${c['startedAt']} · '
+              '${c['type'] == 'VIDEO' ? 'Video' : 'Thoại'} · ${reviewHistoryDate(c['startedAt'])} · '
               '${c['connectedAt'] == null ? 'Không kết nối' : 'Đã kết nối'}',
             ),
           Text('Lịch sử trò chuyện', style: serif(16)),
           if (_messages.isEmpty) const Text('Không có tin nhắn'),
           for (final m in _messages)
             Semantics(
-              label: '${m['mine'] == true ? 'Tôi' : 'Bệnh nhân'} · ${m['createdAt']}',
+              label: '${m['mine'] == true ? 'Tôi' : 'Bệnh nhân'} · ${reviewHistoryDate(m['createdAt'])}',
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: SelectableText(
