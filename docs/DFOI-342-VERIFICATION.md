@@ -189,3 +189,6 @@ was performed.
 - Mobile flows/tests: `4f61d00d5cd81425947681e9a84b783a2357113a`.
 - Backend delivery guard: `8e26a973381cd55e5f55bece84159168e5e09f1a`.
 - A following documentation checkpoint records repository memory/workload and this index.
+
+
+6 November 2026 — At Huy’s request, agent ran post-install structural verification inside explicit REPEATABLE READ READ ONLY (transaction_read_only=on). All six invariant counts are zero and all five unauthorized privilege checks false. Retained six group IDs and four membership IDs match the reviewed preview exactly; the reviewed extra group/invite are absent. Current shared state therefore confirms the reviewed cleanup targets and installed membership/capacity guards structurally. No agent migration/cleanup/data write performed. Receipt: scripts/family/dfoi342_applied_readonly_verification.json. Actual multi-session mutation/race tests, matching backend/mobile deployment and phone acceptance remain pending; AC7 quota remains blocked by374. This supersedes the earlier missing-first-two-result status, not the remaining acceptance gates.
