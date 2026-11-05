@@ -598,10 +598,11 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
                         unit: ready ? ' đ' : null,
                         valueSize: 25,
                         pad: const EdgeInsets.symmetric(horizontal: 13, vertical: 12))),
-                statCell('Đánh giá',
+                Semantics(button: true, label: 'Đánh giá của tôi', child: InkWell(
+                  onTap: () => go(context, 'p27'), child: statCell('Đánh giá',
                     p.ratingCount == 0 ? '—' : p.ratingAvg.toStringAsFixed(1),
                     valueSize: 25,
-                    pad: const EdgeInsets.symmetric(horizontal: 13, vertical: 12)),
+                    pad: const EdgeInsets.symmetric(horizontal: 13, vertical: 12)))),
               ]),
             ],
           ),

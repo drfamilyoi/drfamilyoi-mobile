@@ -1,26 +1,35 @@
 // Group G — Reviews & ratings (UC 76, BR-71, DFOI-31).
 // ponytail: the UC doc has no pharmacist reply to a review, so the old
 // reply screen is gone — read-only is the whole use case.
+import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../features/consultation/consultation_runtime.dart' show consultationWorkspaceApi;
+import 'review_history.dart';
 import '../../features/consultation/consultation_api.dart';
 import '../data/backend.dart';
 import '../design.dart';
 
-String _ddmmyyyy(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
+String _ddmmyyyy(DateTime d) => '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
 
 /// 27 · Đánh giá & nhận xét — ratings left by patients on this pharmacist's completed sessions,
 /// with the average and count (UC 76). Only one's own: the endpoint takes no pharmacist id.
 /// The patient shows by first name only (decided 12/10/2026). Tab **Tôi**.
 class P27Reviews extends StatefulWidget {
-  const P27Reviews({super.key});
+  final ConsultationApi? api;
+  final String? Function()? accountId;
+  const P27Reviews({super.key, this.api, this.accountId});
   @override
   State<P27Reviews> createState() => _P27ReviewsState();
 }
 
 class _P27ReviewsState extends State<P27Reviews> {
   static const _size = 20;
-  final _api = ConsultationApi();
+  late final _api = widget.api ?? consultationWorkspaceApi;
+  int _generation = 0;
+  int? _filter;
+  StreamSubscription<dynamic>? _auth;
+  String? _displayActor;
+  String? get _actor => (widget.accountId ?? (() => Backend.uid))();
   ReviewPage? _page;
   final List<Review> _items = [];
   String? _error;
@@ -31,7 +40,17 @@ class _P27ReviewsState extends State<P27Reviews> {
   @override
   void initState() {
     super.initState();
-    if (Backend.ready) {
+    _displayActor = _actor;
+    if (Backend.ready || widget.api != null) {
+      if (Backend.ready) {
+        _auth = Backend.auth.onAuthStateChange.listen((_) {
+          if (_displayActor != _actor) {
+            _page = null;
+            _displayActor = _actor;
+            _load(reset: true);
+          }
+        });
+      }
       _load(reset: true);
     } else {
       _page = _sample;
@@ -39,147 +58,260 @@ class _P27ReviewsState extends State<P27Reviews> {
     }
   }
 
+  @override
+  void dispose() {
+    _generation++;
+    _auth?.cancel();
+    super.dispose();
+  }
+
   Future<void> _load({bool reset = false}) async {
-    if (_busy) return;
-    setState(() => _busy = true);
+    if (!reset && (_busy || (!_more && _error == null))) return;
+    if (reset) {
+      _generation++;
+      _next = 0;
+      _items.clear();
+      _more = false;
+    }
+    final generation = _generation;
+    final actor = _actor;
+    final index = _next;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    bool current() => mounted && generation == _generation && actor == _actor;
     try {
-      final p = await _api.reviews(page: reset ? 0 : _next, size: _size);
-      if (!mounted) return;
+      final p = await _api.reviews(page: index, size: _size, minRating: _filter == 2 ? 1 : _filter, maxRating: _filter);
+      if (!current()) return;
       setState(() {
         _page = p;
-        if (reset) _items.clear();
-        _next = (reset ? 0 : _next) + 1;
+        _next = index + 1;
         final seen = {for (final r in _items) r.sessionId};
         _items.addAll(p.items.where((r) => seen.add(r.sessionId)));
-        _more = p.items.length == _size;
-        _error = null;
+        _more = p.hasMore ?? p.items.length == _size;
       });
-    } on ConsultationException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+    } catch (e) {
+      if (current()) { setState(() => _error = e is ConsultationException ? e.message : ConsultationApi.busy); }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (current()) setState(() => _busy = false);
     }
   }
 
-  Widget _histo(int star, int count, int total) => Padding(
-        padding: const EdgeInsets.only(top: 5),
-        child: Row(
-          children: [
-            SizedBox(width: 14, child: Text('$star', style: serif(11, color: T.n700))),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Container(
-                height: 6,
-                color: T.n300,
-                child: FractionallySizedBox(
-                  alignment: Alignment.centerLeft,
-                  widthFactor: total == 0 ? 0 : count / total,
-                  child: Container(color: star <= 2 ? T.red : T.primary),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            SizedBox(width: 28, child: Text('$count', textAlign: TextAlign.right, style: serif(11, color: T.n700))),
-          ],
-        ),
-      );
+  void _select(int? filter) {
+    if (_filter == filter) return;
+    _filter = filter;
+    _load(reset: true);
+  }
 
-  Widget _review(Review r, {bool first = false}) => Container(
-        padding: const EdgeInsets.symmetric(vertical: 13),
-        decoration: BoxDecoration(
-          border: Border(
-            top: first ? const BorderSide(color: T.ink) : BorderSide.none,
-            bottom: const BorderSide(color: T.n300),
+  void _open(Review review) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ReviewHistory(sessionId: review.sessionId, api: _api, accountId: widget.accountId),
+      ),
+    );
+  }
+
+  Widget _histo(int star, int count, int total) => Padding(
+    padding: const EdgeInsets.only(top: 5),
+    child: Row(
+      children: [
+        SizedBox(
+          width: 14,
+          child: Text('$star', style: serif(11, color: T.n700)),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Container(
+            height: 6,
+            color: T.n300,
+            child: FractionallySizedBox(
+              alignment: Alignment.centerLeft,
+              widthFactor: total == 0 ? 0 : (count / total).clamp(0.0, 1.0),
+              child: Container(color: star <= 2 ? T.red : T.primary),
+            ),
           ),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Expanded(child: Text(r.patientFirstName, style: serif(14.5, weight: FontWeight.w600))),
-                Text(stars(r.rating), style: serif(12, color: r.rating <= 3 ? T.red : T.primary)),
-              ],
-            ),
-            if ((r.feedback ?? '').isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(r.feedback!, style: serif(13.5, height: 1.5, color: T.n900)),
-            ],
-            const SizedBox(height: 7),
-            Text('${_ddmmyyyy(r.ratedAt)} · ${r.topic}', style: serif(11, color: T.n700)),
-          ],
+        const SizedBox(width: 8),
+        SizedBox(
+          width: 28,
+          child: Text(
+            '$count',
+            textAlign: TextAlign.right,
+            style: serif(11, color: T.n700),
+          ),
         ),
-      );
+      ],
+    ),
+  );
+
+  Widget _review(Review r, {bool first = false}) => InkWell(
+    onTap: () => _open(r),
+    child: Container(
+      padding: const EdgeInsets.symmetric(vertical: 13),
+      decoration: BoxDecoration(
+        border: Border(
+          top: first ? const BorderSide(color: T.ink) : BorderSide.none,
+          bottom: const BorderSide(color: T.n300),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Expanded(
+                child: Text(r.patientFirstName, style: serif(14.5, weight: FontWeight.w600)),
+              ),
+              Text(stars(r.rating), style: serif(12, color: r.rating <= 3 ? T.red : T.primary)),
+            ],
+          ),
+          ...[
+            const SizedBox(height: 6),
+            Text(
+              (r.feedback ?? '').trim().isEmpty ? 'Không có nhận xét' : r.feedback!.trim(),
+              style: serif(13.5, height: 1.5, color: T.n900),
+            ),
+          ],
+          const SizedBox(height: 7),
+          Tooltip(
+            message: r.ratedAt == null ? 'Không rõ ngày' : _ddmmyyyy(r.ratedAt!),
+            child: Text(
+              '${reviewRelativeDate(r.ratedAt, DateTime.now())} · ${r.topic}',
+              style: serif(11, color: T.n700),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final page = _page;
-    return PScreen(
-      bottom: const PharmTabBar(active: 'p07'),
-      top: PharmTopBar(
-        kicker: 'Reviews · UC-PHAR-09',
-        title: 'Đánh giá từ bệnh nhân',
-        back: true,
-        onBack: () => back(context),
-        trailing: page == null ? null : '${page.ratingCount}',
-      ),
-      body: page == null
-          ? (_error != null
-              ? Column(children: [
-                  Text(_error!, style: serif(14, color: T.n700)),
-                  const SizedBox(height: 12),
-                  Btn.outline('Thử lại', onTap: () => _load(reset: true)),
-                ])
-              : const Padding(
-                  padding: EdgeInsets.only(top: 40),
-                  child: Center(child: CircularProgressIndicator(color: T.primary))))
-          : gap(15, [
-              if (_error != null) Text(_error!, style: serif(13, color: T.red)),
-              Container(
-                padding: const EdgeInsets.only(bottom: 14),
-                decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.ink))),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+    return NotificationListener<ScrollNotification>(
+      onNotification: (n) {
+        if (n.depth == 0 && n.metrics.extentAfter < 300 && _more && !_busy && _error == null) _load();
+        return false;
+      },
+      child: PScreen(
+        bottom: const PharmTabBar(active: 'p07'),
+        top: PharmTopBar(
+          kicker: 'Reviews · UC-PHAR-09',
+          title: 'Đánh giá của tôi',
+          back: true,
+          onBack: () => back(context),
+          trailing: page == null ? null : '${page.ratingCount}',
+        ),
+        onRefresh: () => _load(reset: true),
+        body: page == null
+            ? (_error != null
+                  ? Column(
                       children: [
-                        Text(page.ratingCount == 0 ? '–' : page.ratingAvg.toStringAsFixed(1),
-                            style: serif(46, weight: FontWeight.w600, height: 0.9, color: T.primary)),
-                        const SizedBox(height: 5),
-                        microLabel('${page.ratingCount} đánh giá', size: 11, track: 0.1),
+                        Text(_error!, style: serif(14, color: T.n700)),
+                        const SizedBox(height: 12),
+                        Btn.outline('Thử lại', onTap: () => _load(reset: true)),
                       ],
-                    ),
-                    const SizedBox(width: 20),
-                    Expanded(
-                      child: Column(children: [
-                        for (var s = 5; s >= 1; s--) _histo(s, page.histogram[s] ?? 0, page.ratingCount),
-                      ]),
-                    ),
+                    )
+                  : Column(
+                      children: [
+                        for (var i = 0; i < 4; i++)
+                          Container(height: 90, margin: const EdgeInsets.only(bottom: 12), color: T.n300),
+                      ],
+                    ))
+            : gap(15, [
+                if (_error != null) Text(_error!, style: serif(13, color: T.red)),
+                Container(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  decoration: const BoxDecoration(
+                    border: Border(bottom: BorderSide(color: T.ink)),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            page.ratingCount == 0 ? '–' : page.ratingAvg.toStringAsFixed(1),
+                            style: serif(46, weight: FontWeight.w600, height: 0.9, color: T.primary),
+                          ),
+                          const SizedBox(height: 5),
+                          microLabel('${page.ratingCount} đánh giá', size: 11, track: 0.1),
+                        ],
+                      ),
+                      const SizedBox(width: 20),
+                      Expanded(
+                        child: Column(
+                          children: [for (var s = 5; s >= 1; s--) _histo(s, page.histogram[s] ?? 0, page.ratingCount)],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final f in <int?>[null, 5, 4, 3, 2])
+                      ChoiceChip(
+                        label: Text(
+                          f == null
+                              ? 'Tất cả'
+                              : f == 2
+                              ? '≤2 sao'
+                              : '$f sao',
+                        ),
+                        selected: _filter == f,
+                        onSelected: (_) => _select(f),
+                      ),
                   ],
                 ),
-              ),
-              if (_items.isEmpty)
-                // ponytail: Phụ lục 5.3 chưa có câu cho trạng thái rỗng (DFOI-31 AC3).
-                Text('Chưa có đánh giá nào. Bệnh nhân đánh giá sau khi phiên tư vấn kết thúc.',
-                    style: serif(14, color: T.n700, height: 1.45))
-              else
-                Column(children: [
-                  for (var i = 0; i < _items.length; i++) _review(_items[i], first: i == 0),
-                ]),
-              if (_more) Btn.outline('Xem thêm', onTap: _busy ? null : () => _load()),
-              if (Backend.ready) Btn.outline('Làm mới', onTap: _busy ? null : () => _load(reset: true)),
-            ]),
-      footer: footnote(
-          'Bệnh nhân chỉ đánh giá được sau khi phiên đã Hoàn tất, mỗi phiên một lần. Điểm trung bình cập nhật ngay sau mỗi lượt đánh giá.'),
+                if (_items.isEmpty && !_busy && _error == null)
+                  // ponytail: Phụ lục 5.3 chưa có câu cho trạng thái rỗng (DFOI-31 AC3).
+                  Text(
+                    _filter == null ? 'Chưa có đánh giá nào' : 'Không có đánh giá phù hợp với bộ lọc',
+                    style: serif(14, color: T.n700, height: 1.45),
+                  )
+                else
+                  Column(children: [for (var i = 0; i < _items.length; i++) _review(_items[i], first: i == 0)]),
+                if (_busy) const LinearProgressIndicator(),
+                if (_error != null) Btn.outline('Thử lại', onTap: () => _load()),
+                if (!_more && _items.isNotEmpty) Text('Đã xem tất cả đánh giá', style: serif(12, color: T.n700)),
+              ]),
+        footer: footnote(
+          'Bệnh nhân chỉ đánh giá được sau khi phiên đã Hoàn tất, mỗi phiên một lần. Điểm trung bình cập nhật ngay sau mỗi lượt đánh giá.',
+        ),
+      ),
     );
   }
 }
 
-final _sample = ReviewPage(4.5, 2, const {1: 0, 2: 0, 3: 0, 4: 1, 5: 1}, [
-  Review('s2', 5, 'Dược sĩ giải thích rất dễ hiểu, còn dặn tôi cách đứng lên chậm.', 'Tương tác thuốc',
-      DateTime(2026, 10, 12), 'Lan'),
-  Review('s1', 4, null, 'Huyết áp', DateTime(2026, 10, 10), 'Hùng'),
-]);
+String reviewRelativeDate(DateTime? date, DateTime now) {
+  if (date == null) return 'Không rõ ngày';
+  final age = now.difference(date);
+  if (age.isNegative || age.inMinutes < 1) return 'Vừa xong';
+  if (age.inHours < 1) return '${age.inMinutes} phút trước';
+  if (age.inDays < 1) return '${age.inHours} giờ trước';
+  if (age.inDays < 30) return '${age.inDays} ngày trước';
+  if (age.inDays < 365) return '${age.inDays ~/ 30} tháng trước';
+  return '${age.inDays ~/ 365} năm trước';
+}
+
+final _sample = ReviewPage(
+  4.5,
+  2,
+  const {1: 0, 2: 0, 3: 0, 4: 1, 5: 1},
+  [
+    Review(
+      's2',
+      5,
+      'Dược sĩ giải thích rất dễ hiểu, còn dặn tôi cách đứng lên chậm.',
+      'Tương tác thuốc',
+      DateTime(2026, 10, 12),
+      'Lan',
+    ),
+    Review('s1', 4, null, 'Huyết áp', DateTime(2026, 10, 10), 'Hùng'),
+  ],
+);
