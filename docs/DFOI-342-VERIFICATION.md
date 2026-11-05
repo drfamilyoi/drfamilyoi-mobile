@@ -192,3 +192,8 @@ was performed.
 
 
 6 November 2026 — At Huy’s request, agent ran post-install structural verification inside explicit REPEATABLE READ READ ONLY (transaction_read_only=on). All six invariant counts are zero and all five unauthorized privilege checks false. Retained six group IDs and four membership IDs match the reviewed preview exactly; the reviewed extra group/invite are absent. Current shared state therefore confirms the reviewed cleanup targets and installed membership/capacity guards structurally. No agent migration/cleanup/data write performed. Receipt: scripts/family/dfoi342_applied_readonly_verification.json. Actual multi-session mutation/race tests, matching backend/mobile deployment and phone acceptance remain pending; AC7 quota remains blocked by374. This supersedes the earlier missing-first-two-result status, not the remaining acceptance gates.
+
+
+## 6 November live acceptance update
+
+[Actual live API/emulator results and cleanup](DFOI-342-LIVE-QA-2026-11-06.md) supersede earlier pending live-race/emulator statuses.69 live assertions/15emulator observations passed; all11fixtures removed. AC7 quota remains blocked. Observed30s management scroll/confirmation reset is disclosed for follow-up. No migrations executed in this test-only follow-up.
