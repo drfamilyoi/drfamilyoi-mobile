@@ -182,3 +182,10 @@ Supabase changelog index and current [RLS guidance](https://supabase.com/docs/gu
 and [function security guidance](https://supabase.com/docs/guides/database/functions)
 were reviewed. No CLI upgrade, hosted schema write or test query that mutates data
 was performed.
+
+## Local checkpoint commits
+
+- Mobile SQL/cleanup: `fd4aba584c2e1a8bde53166114f8598aa693224a`.
+- Mobile flows/tests: `4f61d00d5cd81425947681e9a84b783a2357113a`.
+- Backend delivery guard: `8e26a973381cd55e5f55bece84159168e5e09f1a`.
+- A following documentation checkpoint records repository memory/workload and this index.

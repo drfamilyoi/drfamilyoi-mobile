@@ -1,0 +1,37 @@
+# Project memory — repository continuation
+
+## 5 November 2026 — DFOI-342
+
+User's strict three-original-repository restriction supersedes the workspace rule
+to write global Downloads notes. Those global notes were read but left unchanged;
+this continuation keeps task artifacts in the existing mobile/docs directory.
+
+- Branch `feature/dfoi-342-single-family-group`, base origin/dev `8c0e6b2`.
+  Backend same branch, base `347d89a`; Admin unchanged. Unmerged 368/369 excluded.
+- Source checkpoints: mobile schema/cleanup `fd4aba584c2e1a8bde53166114f8598aa693224a`,
+  mobile UI `4f61d00d5cd81425947681e9a84b783a2357113a`, backend notification guard
+  `8e26a973381cd55e5f55bece84159168e5e09f1a`.
+- Prepared 095: cross-role occupancy primary key, six people including host,
+  serialized family writers, secure invite acceptance, direct-write/helper guards,
+  immediate leave, exact disband, access/inbox/notification revocation. Minimal 373
+  field compatibility only. No subscription/ledger reset/refund/cancellation.
+- Actual checks: 54 isolated PostgreSQL assertions, 21 cleanup assertions, 21 Flutter
+  tests and 70 backend tests pass; scoped analysis no errors/warnings, one existing
+  dropdown deprecation. No genuine multi-session race result is claimed.
+- Shared operations were explicit READ ONLY. Preview of seven groups/four links
+  retains six groups/all links, proposes one group/one invite removal. All accounts,
+  Auth identities and 52 protected public tables fingerprinted. Cleanup SQL prepared
+  but **not executed**. No max_group_members or quota tables exist on inspected DB.
+- Manual gates: regenerate/review preview with stopped writers; run atomic cleanup
+  plus095; read-only verifier; two-session races; backend deployment/mobile install;
+  phone checks. AC7 quota remains blocked by374. Jira flag/workflow unchanged.
+- Unrelated env.json.example/pubspec.lock, untracked092, original plan/prompt and
+  backend untracked scripts preserved; no new directories/worktrees/clones, pushes,
+  merges, database/provider writes or runtime startup/jobs performed.
+
+Documentation index:
+
+- [Implementation and manual verification](DFOI-342-VERIFICATION.md)
+- [Requirements supplement](DFOI-342-SRS-SUPPLEMENT.md)
+- [Approved plan](DFOI-342-IMPLEMENTATION-PLAN.md) (pre-existing untracked document)
+- [Workload continuation](DrFamilyOi-Jira-Workload.md)

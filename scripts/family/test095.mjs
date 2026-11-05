@@ -1,7 +1,5 @@
-// DFOI-342: real 095 on isolated in-memory PostgreSQL, never shared Supabase.
-//   cd scripts/payments && npm install --no-save @electric-sql/pglite@0.5.8 && node test073.mjs
-// Bảng nền đúng dạng hosted (users, family_*, consultation_bookings của 068 rút gọn), rồi chạy
-// nguyên 060, 067 và 073 (hai lần: chạy lại được).
+// DFOI-342 isolated PostgreSQL fixtures. Uses existing PGlite; no install or shared DB.
+// Run from mobile: node scripts/family/test095.mjs
 import { PGlite } from '../../build/attention-sql/node_modules/@electric-sql/pglite/dist/index.js';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
