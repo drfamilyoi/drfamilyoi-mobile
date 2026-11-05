@@ -11,6 +11,7 @@ import '../../features/consultation/consultation_eligibility.dart';
 import '../../features/consultation/consultation_history.dart'
     show bookingUpcoming;
 import '../../features/consultation/consultation_models.dart';
+import '../../features/consultation/rating_format.dart';
 import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_request_cooldown.dart';
 import '../../features/consultation/consultation_routing.dart';
@@ -914,7 +915,7 @@ class _HubState extends State<S31ConsultationDirectory>
                                                           child: Text(
                                                             p.ratingCount == 0
                                                                 ? 'Mới'
-                                                                : '${p.rating.toStringAsFixed(1)} · ${p.ratingCount} đánh giá',
+                                                                : '${consultationRatingText(p.rating)} · ${p.ratingCount} đánh giá',
                                                             style: serif(
                                                               14,
                                                               color: T.n700,

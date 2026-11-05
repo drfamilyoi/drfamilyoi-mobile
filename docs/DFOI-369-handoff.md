@@ -1,3 +1,5 @@
+> Current status: Huy applied 092/093/094; live API/emulator/snapshot verification passed and fixtures were cleaned. The earlier cached-rating warning was a false positive. See DFOI-092-093-Verification-2026-11-05.md for the superseding acceptance record and remaining provider/physical-phone limits. Older pending statements below describe the original handoff.
+
 # DFOI-369 — ranked pharmacist directory
 
 5 November 2026. Independent branch `feature/dfoi-369-pharmacist-ranking` from freshly fetched origin/dev: mobile `8c0e6b2`, backend `347d89a`. DFOI-368 was already pushed and remote tips verified before this ticket began: mobile `1847034`, backend `f187265`. No 368 code or migration is included here; 093 deliberately avoids its unmerged 092 number.
