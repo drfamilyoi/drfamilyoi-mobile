@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../features/consultation/consultation_runtime.dart' show consultationWorkspaceApi;
 import 'review_history.dart';
 import '../../features/consultation/consultation_api.dart';
+import '../../features/consultation/rating_format.dart';
 import '../data/backend.dart';
 import '../design.dart';
 
@@ -235,7 +236,7 @@ class _P27ReviewsState extends State<P27Reviews> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            page.ratingCount == 0 ? '–' : page.ratingAvg.toStringAsFixed(1),
+                            page.ratingCount == 0 ? '–' : consultationRatingText(page.ratingAvg),
                             style: serif(46, weight: FontWeight.w600, height: 0.9, color: T.primary),
                           ),
                           const SizedBox(height: 5),

@@ -7,7 +7,8 @@ from public.users u left join (
   from public.consultation_sessions where rating between 1 and 5 group by pharmacist_id
 ) r on r.pharmacist_id=u.id
 where u.role='PHARMACIST' and
-  (coalesce(u.rating_avg,0) is distinct from coalesce(r.average,0)
+  -- users.rating_avg is numeric(2,1); compare its storage precision to avoid false positives.
+  (coalesce(u.rating_avg,0) is distinct from round(coalesce(r.average,0),1)
    or coalesce(u.rating_count,0) is distinct from coalesce(r.n,0));
 -- Expected zero discrepancies; investigate, do not automatically backfill.
 select n.nspname,p.proname,p.prosecdef,p.proconfig,p.proacl
