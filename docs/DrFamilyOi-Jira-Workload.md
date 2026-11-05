@@ -21,3 +21,6 @@ and supplies compatible quota dependencies. See [per-AC status and checklist](DF
 
 
 6 November 2026 — Huy supplied a freshly run DFOI-342 global preview. Offline validation confirms the same exact keep/remove IDs: keep six groups/all four member links; remove one extra group and one invite; no orphan or residual over-six group. Saved supplied fingerprints and regenerated exact-ID atomic cleanup+095 reproducibly. No shared database operation or cleanup executed. Manual execution and post-verifier remain pending; AC7 quota remains blocked.
+
+
+6 November 2026 — Huy supplied a SQL result screenshot matching the six reviewed retained group IDs, with people counts 1/1/1/3/3/1 (six hosts plus four member links). Observed final retained-group result only; earlier invariant-count and privilege result sets and explicit transaction completion are not visible. Full cleanup/095 verification is not yet claimed; request all violation counts zero and all unauthorized privilege booleans false before deployment/device acceptance. No agent database execution.
