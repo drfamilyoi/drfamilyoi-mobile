@@ -11,6 +11,7 @@ import '../../features/consultation/consultation_eligibility.dart';
 import '../../features/consultation/consultation_history.dart'
     show bookingUpcoming;
 import '../../features/consultation/consultation_models.dart';
+import '../../features/consultation/rating_format.dart';
 import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_request_cooldown.dart';
 import '../../features/consultation/consultation_routing.dart';
@@ -258,7 +259,7 @@ class _HubState extends State<S31ConsultationDirectory>
               now != null &&
               !s.expiresAt.isAfter(now) &&
               _zeroRefreshed.add(s.id)) {
-            controller.refresh();
+            controller.refresh(refreshDirectory: false);
           }
           if (now != null && s.expiresAt.isAfter(now)) {
             _zeroRefreshed.remove(s.id);
@@ -403,7 +404,7 @@ class _HubState extends State<S31ConsultationDirectory>
     });
     try {
       await Future.wait([
-        controller.reconcile(),
+        controller.reconcile(refreshDirectory: true),
         _readCoverage(),
         _readBookings(),
         _readSubscription(),
@@ -528,7 +529,7 @@ class _HubState extends State<S31ConsultationDirectory>
     _visibility();
     if (_visible) {
       controller.setVisible(true);
-      controller.refresh();
+      controller.refresh(refreshDirectory: false);
     }
   }
 
@@ -625,11 +626,7 @@ class _HubState extends State<S31ConsultationDirectory>
                   (!_onDuty || p.onDuty) &&
                   (_specialty == null || p.specialties.contains(_specialty)),
             )
-            .toList()
-          ..sort((a, b) {
-            final duty = (b.onDuty ? 1 : 0).compareTo(a.onDuty ? 1 : 0);
-            return duty != 0 ? duty : a.id.compareTo(b.id);
-          });
+            .toList();
     final bookingNow = _bookings?.serverNow.add(_time - _bookingAnchor);
     final upcoming =
         _bookings?.items
@@ -701,7 +698,7 @@ class _HubState extends State<S31ConsultationDirectory>
                                   if (_openError != null)
                                     _notice(_openError!, () {
                                       setState(() => _openError = null);
-                                      controller.refresh();
+                                      controller.refresh(refreshDirectory: false);
                                     }),
                                   for (final s in sessions) ...[
                                     _sessionCard(s),
@@ -727,7 +724,9 @@ class _HubState extends State<S31ConsultationDirectory>
                                   ),
                                   if (controller.directoryError != null)
                                     _notice(
-                                      'Chưa cập nhật được danh sách dược sĩ.',
+                                      controller.directoryError!.code == 4401
+                                          ? controller.directoryError!.message
+                                          : 'Chưa cập nhật được danh sách dược sĩ.',
                                       controller.refresh,
                                     ),
                                   Wrap(
@@ -915,8 +914,8 @@ class _HubState extends State<S31ConsultationDirectory>
                                                         Expanded(
                                                           child: Text(
                                                             p.ratingCount == 0
-                                                                ? 'Mới tham gia'
-                                                                : '${p.rating.toStringAsFixed(1)} · ${p.ratingCount} đánh giá',
+                                                                ? 'Mới'
+                                                                : '${consultationRatingText(p.rating)} · ${p.ratingCount} đánh giá',
                                                             style: serif(
                                                               14,
                                                               color: T.n700,

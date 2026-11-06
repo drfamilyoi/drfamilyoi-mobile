@@ -111,7 +111,8 @@ class ConsultationPage<T> {
   final List<T> items;
   final String? nextAfterId;
   final DateTime serverNow;
-  const ConsultationPage(this.items, this.nextAfterId, this.serverNow);
+  final String? nextCursor, snapshotCursor;
+  const ConsultationPage(this.items, this.nextAfterId, this.serverNow, {this.nextCursor, this.snapshotCursor});
 }
 
 class ConsultationFailure implements Exception {
@@ -138,6 +139,9 @@ class ConsultationFailure implements Exception {
     (_, 4013) => 'Cuộc tư vấn không còn nhận tin nhắn mới.',
     (_, 4014) => 'Mã tin nhắn đã được sử dụng. Không thể gửi lại tin này.',
     (_, 4015) => 'Tệp đính kèm không hợp lệ hoặc đã được gửi ở tin khác.',
+    (_, 4401) => 'Danh sách đã hết hạn. Kéo xuống để làm mới danh sách.',
+    (_, 4402) => 'Danh sách không còn hợp lệ. Kéo xuống để làm mới.',
+    (_, 4403) => 'Chưa tạo được danh sách. Vui lòng thử lại sau.',
     (_, 4301) => 'Chưa tải được tệp lên. Kiểm tra kết nối và thử lại.',
     (_, 4302) => 'Chưa đính kèm được tệp vào yêu cầu. Vui lòng thử lại.',
     (_, 4201) => 'Cổng thanh toán này tạm chưa dùng được. Hãy chọn cổng khác.',
