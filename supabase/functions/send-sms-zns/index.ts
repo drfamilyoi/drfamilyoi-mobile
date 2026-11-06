@@ -1,3 +1,7 @@
+// DEPRECATED 06/11/2026: ZNS cần OA doanh nghiệp đã xác thực + ví ZCA, capstone
+// không có. OTP số điện thoại dùng số thử của Supabase (CLAUDE.md, mục "OTP số
+// điện thoại"). Hàm vẫn deploy nhưng Send SMS hook để TẮT. Giữ lại làm tham khảo.
+//
 // Send SMS Hook của Supabase Auth → gửi OTP qua Zalo ZNS thay vì SMS.
 //
 // Supabase Auth sinh OTP (signInWithOtp(phone), updateUser(phone)…) rồi gọi
