@@ -77,12 +77,12 @@ class Review {
   final int rating;
   final String? feedback;
   final String topic;
-  final DateTime ratedAt;
+  final DateTime? ratedAt;
   final String patientFirstName;
   const Review(this.sessionId, this.rating, this.feedback, this.topic, this.ratedAt, this.patientFirstName);
 
   factory Review.fromJson(Map<String, dynamic> j) => Review('${j['sessionId']}', (j['rating'] as num).toInt(),
-      j['feedback'] as String?, '${j['topic'] ?? ''}', DateTime.parse('${j['ratedAt']}').toLocal(),
+      j['feedback'] as String?, '${j['topic'] ?? ''}', DateTime.tryParse('${j['ratedAt']}')?.toLocal(),
       '${j['patientFirstName'] ?? 'Bệnh nhân'}');
 }
 
@@ -91,7 +91,8 @@ class ReviewPage {
   final int ratingCount;
   final Map<int, int> histogram; // sao → số lượt
   final List<Review> items;
-  const ReviewPage(this.ratingAvg, this.ratingCount, this.histogram, this.items);
+  final bool? hasMore;
+  const ReviewPage(this.ratingAvg, this.ratingCount, this.histogram, this.items, {this.hasMore});
 
   factory ReviewPage.fromJson(Map<String, dynamic> j) {
     final h = (j['histogram'] as Map<String, dynamic>?) ?? const {};
@@ -100,6 +101,7 @@ class ReviewPage {
       (j['ratingCount'] as num? ?? 0).toInt(),
       {for (var s = 1; s <= 5; s++) s: (h['$s'] as num? ?? 0).toInt()},
       [for (final r in (j['items'] as List? ?? const [])) Review.fromJson(r as Map<String, dynamic>)],
+      hasMore: j['hasMore'] as bool?,
     );
   }
 }
@@ -213,8 +215,14 @@ class ConsultationApi implements CallBackend {
     }
   }
 
-  Future<ReviewPage> reviews({int page = 0, int size = 20}) async => ReviewPage.fromJson(
-      await _send('GET', '/api/v1/pharmacist/reviews?page=$page&size=$size', null) as Map<String, dynamic>);
+  Future<ReviewPage> reviews({int page = 0, int size = 20, int? minRating, int? maxRating}) async => ReviewPage.fromJson(
+      await _send('GET', '/api/v1/pharmacist/reviews?page=$page&size=$size'
+          '${minRating == null ? '' : '&minRating=$minRating'}'
+          '${maxRating == null ? '' : '&maxRating=$maxRating'}', null) as Map<String, dynamic>);
+
+  Future<Map<String, dynamic>> reviewHistory(String id, {String after = '0'}) async =>
+      await _send('GET', '/api/v1/pharmacist/reviews/${Uri.encodeComponent(id)}/history?after=$after', null)
+          as Map<String, dynamic>;
 
   Future<Complaint> submitReport({
     required String topic,

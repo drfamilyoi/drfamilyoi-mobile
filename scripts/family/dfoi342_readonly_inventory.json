@@ -1,0 +1,111 @@
+{
+  "quota_tables": [],
+  "access_helpers": [
+    {
+      "name": "can_access_patient",
+      "body_md5": "f47fc8a322fa461b0024a48f7f2def32",
+      "uses_relationship": true,
+      "uses_member_active": true
+    },
+    {
+      "name": "can_edit_patient",
+      "body_md5": "8883dd5ddd7695f13e7f231844b18ff5",
+      "uses_relationship": true,
+      "uses_member_active": true
+    },
+    {
+      "name": "caregiver_of",
+      "body_md5": "596abc4a6644bc38bac904ed51159bb6",
+      "uses_relationship": true,
+      "uses_member_active": true
+    },
+    {
+      "name": "claim_missed_dose_alerts",
+      "body_md5": "8951e794e945f034bc7e5d31fbbd0da9",
+      "uses_relationship": true,
+      "uses_member_active": true
+    },
+    {
+      "name": "get_accessible_patients",
+      "body_md5": "e16ee91d68df5bd881d6f218d5f94dc8",
+      "uses_relationship": true,
+      "uses_member_active": true
+    }
+  ],
+  "family_policies": [
+    {
+      "name": "groups host",
+      "check": "(host_id = ( SELECT auth.uid() AS uid))",
+      "table": "family_groups",
+      "using": "(host_id = ( SELECT auth.uid() AS uid))",
+      "command": "ALL"
+    },
+    {
+      "name": "groups member read",
+      "check": null,
+      "table": "family_groups",
+      "using": "(EXISTS ( SELECT 1\n   FROM family_relationships fr\n  WHERE ((fr.group_id = family_groups.id) AND (fr.patient_id = ( SELECT auth.uid() AS uid)))))",
+      "command": "SELECT"
+    },
+    {
+      "name": "invites caregiver create code",
+      "check": "((( SELECT auth.uid() AS uid) = caregiver_id) AND (invitee_id IS NULL) AND ((status)::text = 'pending'::text) AND (expires_at <= (now() + '2 days'::interval)))",
+      "table": "family_invites",
+      "using": null,
+      "command": "INSERT"
+    },
+    {
+      "name": "invites caregiver read",
+      "check": null,
+      "table": "family_invites",
+      "using": "(( SELECT auth.uid() AS uid) = caregiver_id)",
+      "command": "SELECT"
+    },
+    {
+      "name": "invites caregiver revoke",
+      "check": "((( SELECT auth.uid() AS uid) = caregiver_id) AND ((status)::text = 'revoked'::text))",
+      "table": "family_invites",
+      "using": "(( SELECT auth.uid() AS uid) = caregiver_id)",
+      "command": "UPDATE"
+    },
+    {
+      "name": "family delete own side",
+      "check": null,
+      "table": "family_relationships",
+      "using": "((( SELECT auth.uid() AS uid) = caregiver_id) OR (( SELECT auth.uid() AS uid) = patient_id))",
+      "command": "DELETE"
+    },
+    {
+      "name": "family read own side",
+      "check": null,
+      "table": "family_relationships",
+      "using": "((( SELECT auth.uid() AS uid) = caregiver_id) OR (( SELECT auth.uid() AS uid) = patient_id))",
+      "command": "SELECT"
+    },
+    {
+      "name": "family update own side",
+      "check": "((( SELECT auth.uid() AS uid) = caregiver_id) OR (( SELECT auth.uid() AS uid) = patient_id))",
+      "table": "family_relationships",
+      "using": "((( SELECT auth.uid() AS uid) = caregiver_id) OR (( SELECT auth.uid() AS uid) = patient_id))",
+      "command": "UPDATE"
+    }
+  ],
+  "package_capacity": [
+    {
+      "code": "FREE",
+      "capacity": 5,
+      "max_groups": 1
+    },
+    {
+      "code": "FAMILY",
+      "capacity": 7,
+      "max_groups": 3
+    },
+    {
+      "code": "GOLD",
+      "capacity": 7,
+      "max_groups": 3
+    }
+  ],
+  "has_max_group_members": false
+}
