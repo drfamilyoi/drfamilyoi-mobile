@@ -278,7 +278,10 @@ class _LockScreenAlarmRowsState extends State<_LockScreenAlarmRows> with Widgets
 // đồng hồ báo thức: bật/tắt, khoảng cách, số lần. Lưu ở native (AlarmPlayer) để màn chuông
 // đọc được cả khi app đã tắt.
 class S56 extends StatefulWidget {
-  const S56({super.key});
+  const S56({super.key, this.testAlarm});
+
+  /// Chỉ test truyền vào; app gọi [MedicationTasks.scheduleTestAlarm].
+  final Future<void> Function()? testAlarm;
   @override
   State<S56> createState() => _S56State();
 }
@@ -384,6 +387,18 @@ class _S56State extends State<S56> {
               '${last == null || last >= late ? '\n\nVới cài đặt này, chuông còn nhắc sau mốc $late phút đó.' : ''}',
               style: serif(12.5, color: T.n800, height: 1.45),
             ),
+          ),
+          // DFOI-320: chuyển từ S18; hẹn chuông native thật, không phải S25 với thuốc giả.
+          const SectionLabel('THỬ CHUÔNG'),
+          HairlineRow(
+            title: 'Thử chuông báo thức',
+            subtitle: 'Reo sau 5 giây. Khoá máy để xem màn chuông.',
+            chevron: true,
+            divider: false,
+            onTap: () async {
+              await (widget.testAlarm ?? () => MedicationTasks.scheduleTestAlarm('Thuốc mẫu'))();
+              toast('Đã hẹn chuông thử sau 5 giây');
+            },
           ),
         ],
       ),

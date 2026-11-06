@@ -1179,6 +1179,7 @@ class MedicationTasks {
         'duration_days': durationDays,
         'long_term': longTerm,
         'start_date': start,
+        'end_date': end,
         'meal_timing': mealTiming,
         'offline_alarm': r['alarm_enabled'] != false,
         'remind_before': r['remind_before'] == true,

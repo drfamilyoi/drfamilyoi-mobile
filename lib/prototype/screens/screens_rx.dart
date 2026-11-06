@@ -58,14 +58,15 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
   }
 
   bool _failed = false;
-  int _filter = 0; // 0 đang dùng · 1 sắp hết · 2 đã ngừng
+  int _filter = 0; // 0 đang dùng · 1 sắp hết · 2 đã kết thúc
 
+  /// Hết đợt từ ngày sau end_date. Theo end_date chứ không theo duration_days: đợt dài hơn 365 ngày
+  /// fetchMedications để duration_days null. Thuốc INACTIVE (đã ngừng tay) không bao giờ tới đây.
   static bool _ended(Map<String, dynamic> m) {
-    final start = m['start_date'] as DateTime?;
-    final days = m['duration_days'] as int?;
-    if (m['long_term'] == true || start == null || days == null) return false;
+    final end = m['end_date'] as DateTime?;
+    if (m['long_term'] == true || end == null) return false;
     final today = DateTime.now();
-    return !start.add(Duration(days: days)).isAfter(DateTime(today.year, today.month, today.day));
+    return end.isBefore(DateTime(today.year, today.month, today.day));
   }
 
   static bool _low(Map<String, dynamic> m) => !MedicationTasks.isRestocked((m['stock_quantity'] as num?) ?? 0);
@@ -118,6 +119,17 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
 
   static String _fmt(num n) => n == n.roundToDouble() ? n.toInt().toString() : n.toString().replaceAll('.', ',');
 
+  /// "Còn 3 ngày · tới 27/10" (tính cả hôm nay), "Dài hạn", "Kết thúc 20/10"; không rõ ngày thì null.
+  static String? _course(Map<String, dynamic> m) {
+    if (m['long_term'] == true) return 'Dài hạn';
+    final end = m['end_date'] as DateTime?;
+    if (end == null) return null;
+    final now = DateTime.now();
+    final left = DateTime(end.year, end.month, end.day).difference(DateTime(now.year, now.month, now.day)).inDays + 1;
+    final dm = '${end.day.toString().padLeft(2, '0')}/${end.month.toString().padLeft(2, '0')}';
+    return left <= 0 ? 'Kết thúc $dm' : 'Còn $left ngày · tới $dm';
+  }
+
   Widget _rx(Map<String, dynamic> med) {
     final times = (med['alarm_times'] as List?)?.cast<String>() ?? const <String>[];
     final stock = (med['stock_quantity'] as num?) ?? 0;
@@ -146,10 +158,12 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
                   Flexible(child: Text(_times(times), style: serif(14, color: T.n700, height: 20 / 14))),
                 ]),
               ],
+              // DFOI-320: số còn lại và hạn của đợt luôn hiện, không chỉ khi sắp hết.
+              const SizedBox(height: 8),
+              Text(stock <= 0 ? 'Đã hết thuốc' : 'Còn ${_fmt(stock)} ${med['unit'] ?? 'viên'} · đủ $daysLeft ngày',
+                  style: serif(14, weight: FontWeight.w600, color: stock <= 0 ? T.red : T.ink)),
+              if (_course(med) case final course?) Text(course, style: serif(14, color: T.n700, height: 20 / 14)),
               if (_low(med)) ...[
-                const SizedBox(height: 8),
-                Text(stock <= 0 ? 'Đã hết thuốc' : 'Còn ${_fmt(stock)} ${med['unit'] ?? 'viên'} · đủ $daysLeft ngày',
-                    style: serif(14, weight: FontWeight.w600, color: stock <= 0 ? T.red : T.ink)),
                 const SizedBox(height: 6),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(2),
@@ -178,23 +192,12 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
         ]),
       );
 
-  void _testAlarm() {
-    final firstMed = _meds.isNotEmpty ? _meds.first : null;
-    go(context, 's25', {
-      'drug_name': firstMed?['name'] ?? 'Paracetamol 500mg',
-      'dose_info': '${firstMed?['dosage_per_time'] ?? '1 viên'} · ${firstMed?['meal_timing'] ?? 'Sau ăn'}',
-      'plan_id': firstMed?['id'] ?? '',
-      'stock_quantity': firstMed?['stock_quantity'] ?? 10,
-      'test': true,
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final shown = _shown;
     final heading = switch (_filter) {
       1 => '${shown.length} thuốc sắp hết',
-      2 => '${shown.length} thuốc đã ngừng',
+      2 => '${shown.length} thuốc đã kết thúc',
       _ => '${shown.length} thuốc đang dùng',
     };
     Widget tool(IconData icon, String title, VoidCallback onTap, {bool last = false}) => HairlineRow(
@@ -216,7 +219,7 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(children: [
-            for (final (i, label) in const ['Đang dùng', 'Sắp hết', 'Đã ngừng'].indexed) ...[
+            for (final (i, label) in const ['Đang dùng', 'Sắp hết', 'Đã kết thúc'].indexed) ...[
               if (i > 0) const SizedBox(width: 8),
               Expanded(child: _FilterPill(label, selected: _filter == i, onTap: () => setState(() => _filter = i))),
             ],
@@ -246,7 +249,7 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
             _message(
               switch (_filter) {
                 1 => 'Không có thuốc nào sắp hết.',
-                2 => 'Chưa có thuốc nào đã ngừng.',
+                2 => 'Chưa có thuốc nào đã kết thúc.',
                 _ => 'Chưa có thuốc nào. Thêm thuốc hoặc quét đơn để bắt đầu.',
               },
               action: _filter == 0
@@ -276,7 +279,8 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
               ),
             ),
           ],
-          // Công cụ cũ của S18 không có trong mẫu; giữ để không mất lối vào S24/S27/S49/S36/S25.
+          // Công cụ cũ của S18 không có trong mẫu; giữ để không mất lối vào S24/S27/S49/S36.
+          // Thử chuông chuyển sang S56 (DFOI-320).
           const SectionLabel('Công cụ'),
           ShellCard(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -284,8 +288,7 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
               tool(PhosphorIconsRegular.listChecks, 'Kiểm tra tương tác', () => go(context, 's24')),
               tool(PhosphorIconsRegular.sparkle, 'AI giải thích đơn', () => go(context, 's27')),
               tool(PhosphorIconsRegular.clockCounterClockwise, 'Nhật ký uống thuốc', () => go(context, 's49')),
-              tool(PhosphorIconsRegular.magnifyingGlass, 'Tra cứu dược thư', () => go(context, 's36')),
-              tool(PhosphorIconsRegular.bellRinging, 'Thử chuông báo thức', _testAlarm, last: true),
+              tool(PhosphorIconsRegular.magnifyingGlass, 'Tra cứu dược thư', () => go(context, 's36'), last: true),
             ]),
           ),
         ],
