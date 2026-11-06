@@ -293,7 +293,6 @@ class P34ConsultHistory extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => PScreen(
-        bottom: const PharmTabBar(active: 'p17'),
         top: PharmTopBar(
           kicker: 'History · UC 74',
           title: 'Lịch sử tư vấn',
@@ -367,7 +366,6 @@ class _P36SettingsState extends State<P36Settings> with NotificationPrefsState<P
 
   @override
   Widget build(BuildContext context) => PScreen(
-        bottom: const PharmTabBar(active: 'p07'),
         top: PharmTopBar(
           kicker: 'Settings · UC 49',
           title: 'Cài đặt & thông báo',
