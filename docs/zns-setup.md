@@ -1,5 +1,11 @@
 # OTP qua Zalo ZNS — việc ngoài code
 
+> **Bỏ dùng từ 06/11/2026.** ZNS chỉ mở cho OA doanh nghiệp đã xác thực, và tạo
+> template cần ví ZCA có tiền; không có chế độ development cho OA cá nhân.
+> Capstone dùng số thử của Supabase: `scripts/phone/set-test-numbers.sh` và mục
+> "OTP số điện thoại" trong `CLAUDE.md`. Giữ file này làm tham khảo nếu sau này
+> có pháp nhân.
+
 Code đã có: `supabase/functions/send-sms-zns/` (Send SMS Hook của Supabase Auth
 → ZNS) và `migrations/021_zalo_oa_tokens.sql`. Supabase Auth vẫn sinh mã, đếm
 hết hạn, giới hạn gửi lại; hook chỉ thay kênh gửi từ SMS sang Zalo.

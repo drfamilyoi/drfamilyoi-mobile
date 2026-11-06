@@ -242,7 +242,7 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 018 | **Đã chạy 25/09/2026.** Khoá cột `pharmacist_profiles`: trước đó dược sĩ PATCH được mọi cột hàng của mình, kể cả `suspended` và `licence_number`. Chỉ mở 7 cột app ghi. Thêm cột mới mà app cần ghi thì phải thêm vào grant |
 | 019 | **Đã chạy 27/09/2026.** Thông tin nhận tiền lưu dạng thô: thêm `bank_bin` (BIN NAPAS 6 số), bỏ `not null` ở `payment_qr_path`. p44/p32 đọc ảnh VietQR ngay trên máy hoặc cho nhập tay, không tải ảnh QR lên nữa; QR dựng lại bằng `buildVietQr` (`lib/pharmacist/data/vietqr.dart`). **Chưa chạy thì nộp hồ sơ dược sĩ và đề nghị đổi tài khoản đều lỗi**. Số 019 chỉ còn file này; hàm mời thành viên gia đình từng mang số 019 đã chuyển sang 036 |
 | 020 | **Đã chạy 27/09/2026.** Giấu `pharmacist_profiles.suspension_reason` khỏi người khác (grant SELECT theo cột), chủ hồ sơ đọc qua `my_suspension_reason()`. Hệ quả: **`select=*` trên `pharmacist_profiles` bị từ chối** — phải liệt kê cột. Thêm cột mới thì thêm vào grant SELECT. Chạy cùng bản app có nó |
-| 021 | **Chưa chạy.** Bảng token Zalo OA cho OTP qua ZNS — RLS bật, 0 policy **cố ý** (chỉ `service_role`). Xem `docs/zns-setup.md` |
+| 021 | **Đã chạy 06/11/2026, bỏ dùng cùng ngày** (ZNS cần OA doanh nghiệp — xem mục OTP số điện thoại). Bảng token Zalo OA, rỗng cho OTP qua ZNS — RLS bật, 0 policy **cố ý** (chỉ `service_role`). Xem `docs/zns-setup.md` |
 | 023 | **Chưa chạy.** `monthly_active_users()` — số người dùng hoạt động 30 ngày, đếm từ `auth.sessions` + `last_sign_in_at`, chỉ trả một con số. Grant `authenticated`; hiện ở S02 thì phải thêm `anon`. App gọi `supabase.rpc('monthly_active_users')` |
 | 024 | **Đã chạy 29/09/2026.** Bucket riêng tư `temporary-health-reports`, bảng metadata chỉ dành cho database role `service_role`, và RPC thay báo cáo theo user cho DFOI-59. Backend dùng `SUPABASE_SECRET_KEY`; không đưa key này vào Flutter |
 | 025 | **Đã chạy 29/09/2026.** Tra thuốc cho trợ lý AI: mở đọc `commercial_drugs` + `clinical_monographs`, `pg_trgm` + `unaccent`, RPC `find_drugs(names[])` và `monograph_names()` |
@@ -298,10 +298,12 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 085 | **Chưa chạy — chạy trước khi deploy BE có `attachmentIds` và trước khi cài bản app có nó.** `085_consultation_attachments` (DFOI-335, UC-69): bucket riêng tư `consultation-attachments` (50 MB/tệp, ảnh/video/PDF/Office/txt), bảng `consultation_attachments` (own-row, client chỉ chèn dòng của tệp mình vừa tải lên). Ghi chú S31/S55: tệp tải lên ngay khi chọn (trạng thái từng tệp, thử lại tại chỗ, chưa xong thì không cho gửi), rồi gắn qua `link_consultation_note_attachments(payment, ids)` ngay sau checkout, trước khi mở cổng — chuyển được tệp từ thanh toán cũ chưa thành yêu cầu; đọc bằng `consultation_note_attachments(session?, booking?)`. Chat: tin `ATTACHMENT` (chú thích được trống, `chat_messages_text_only` → `chat_messages_content_shape`), `send_message` nhận `attachmentIds` (≤ 5), `message_dto` trả `attachments[]`. Storage SELECT chỉ người tải lên hoặc người của phiên/lịch hẹn đã gắn. Chạy sau 066 + 082 |
 | 086 | **Đã chạy 02/11/2026** (sau khi chạy thử rollback trên live; trước khi APK tới mọi máy — app cũ lỗi ở S31/S55 tới khi cài bản mới). Phần lifecycle của Huy chạy sau phải dựng trên bản 086 của các hàm chung (ghi đầu file). `086_negotiated_consultation_fee` (DFOI-339/340/341): giá theo từng dược sĩ `pharmacist_profiles.consultation_fee_vnd` (≥ `platform_settings.min_consultation_fee_vnd` = 50.000, bước 1.000, trigger `enforce_min_consultation_fee`), `pharmacist_applications.proposed_fee_vnd` chép sang khi duyệt ở **cả hai** đường (trigger + `review_pharmacist_application`), `pharmacist_fee_change_requests` (một đề nghị PENDING mỗi dược sĩ), `request_fee_change` / `resubmit_pharmacist_application` (authenticated), `admin_fee_change_requests` / `admin_review_fee_change` / `admin_update_platform_pricing` (service_role). `consultation_fees()` giữ kiểu trả về, `tier`/`multiplier` luôn NULL. Backfill 50/50/50/50/60/60 nghìn. Kiểm: `scripts/fees/test086.sql` |
 | 087 | **Đã chạy 02/11/2026.** `087_lifestyle_interactions` (DFOI-277): 5 `food_tags` lối sống (`tap_luyen`, `lai_xe`, `giac_ngu`, `nang`, `hut_thuoc`) + ~25 hàng `drug_interactions` (lối sống và thêm thuốc–thực phẩm), chưa duyệt. Agent nêu chủ đề bằng tool `find_lifestyle` (BE). Kiểm tên thuốc khớp chuyên luận: câu Kiểm 1 cuối file ra 0 dòng. Câu hỏi demo + `scripts/ai/demo-eval.mjs` |
-| 088 | **Đã chạy 02/11/2026** (xoá 1 số chưa xác minh). APK cũ ghi phone ở S08 bị 403 tới khi cài bản mới; đăng ký mới cần Phone provider đã bật. `088_phone_verification` (DFOI-353): thu quyền ghi `users.phone` của client, trigger `on_auth_phone_verified` trên `auth.users` chép số đã xác minh sang `public.users.phone` chỉ khi đã có `terms_accepted_at`, `phone_available` (authenticated) / `phone_registered` (anon), xoá số cũ chưa xác minh. Mã OTP: Supabase Auth (SMS OTP Expiry 300 s, length 6) + Send SMS Hook `send-sms-zns`; demo dùng được số thử của dashboard |
+| 088 | **Đã chạy 02/11/2026** (xoá 1 số chưa xác minh). APK cũ ghi phone ở S08 bị 403 tới khi cài bản mới; đăng ký mới cần Phone provider đã bật. `088_phone_verification` (DFOI-353): thu quyền ghi `users.phone` của client, trigger `on_auth_phone_verified` trên `auth.users` chép số đã xác minh sang `public.users.phone` chỉ khi đã có `terms_accepted_at`, `phone_available` (authenticated) / `phone_registered` (anon), xoá số cũ chưa xác minh. Mã OTP: Twilio Verify trial + số thử (mục OTP số điện thoại) |
 | 089 | **Đã chạy 02/11/2026**, trước khi BE có `Inbox` lên. `089_notifications` (DFOI-361): `notifications` (own-row SELECT, chỉ máy chủ ghi), `notification_preferences` (own-row, không có hàng = bật hết), `notification_category(type)`, `record_notification` + `push_allowed` (service_role), trigger `broadcast_to_inbox` trên `broadcast_deliveries` (mọi người được nhắm tới, kể cả không có token), `mark_notifications_read(ids|null)` (authenticated). Kiểm: `scripts/notifications/test089.sql` |
 | 090 | **Đã chạy 02/11/2026**, sau khi BE của DFOI-339 đã lên. `090_drop_price_tiers`: bỏ `consultation_price_tiers`, `platform_settings.base_fee_vnd`, `admin_update_pricing` |
 | 091 | **Chưa chạy — chạy trước khi cài bản app có nó** (app mới gọi `register_push_device`, thiếu 091 thì chỉ log lỗi, gọi vẫn chạy như cũ) **và trước khi deploy BE có DFOI-362** (BE đó gửi `p_device`, thiếu 091 là join/end của app mới lỗi). `091_multi_device_calls` (DFOI-362): `user_devices` (một dòng mỗi tài khoản × máy, RLS bật 0 policy cố ý — client chỉ qua `register_push_device` / `unregister_push_device`), `call_records.callee_device`. `call_start` trả `callee_tokens` (mọi máy + `users.fcm_token`), `call_join(p_device)` chiếm cuộc gọi cho máy nghe trước dưới khoá hàng (máy sau: `conflict: answered on another device`), `call_end(p_device)` của máy thua không đóng cuộc của máy thắng, `end_tokens` báo `CALL_ENDED` mọi máy hai bên. `users.fcm_token` giữ nguyên cho mọi push khác; đăng xuất chỉ gỡ nó khi nó là token của máy đó. Kiểm: `scripts/consultations/test091.mjs` |
+
+| 095 | **Reserved DFOI-342; NOT applied.** `095_single_family_group.sql`: one cross-role membership, six people including host, immediate leave, exact disband and notification revocation. Requires reviewed manual cleanup in the same transaction; see `docs/DFOI-342-VERIFICATION.md`. 092 belongs to 368, 093/094 to 369 (unmerged); preserve their reservations. |
 
 Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
 cho chạy lại được, và ghi câu query kiểm tra ở cuối file.
@@ -330,13 +332,30 @@ Admin CRUD trực tiếp bảng `daily_tips`; ảnh công khai nằm trong bucke
 `daily-tip-images`, còn database chỉ lưu URL. Migration nguồn sự thật là
 `migrations/057_daily_health_tips.sql`.
 
-## OTP qua Zalo ZNS — code xong, chưa bật
+## OTP số điện thoại: Twilio Verify trial + số thử (06/11/2026)
 
-Supabase Auth sinh OTP số điện thoại như thường; Send SMS Hook gọi Edge Function
-`supabase/functions/send-sms-zns` để gửi mã qua một template ZNS thay vì SMS.
-Edge Function chứ không phải BE Render: hook chỉ chờ vài giây, Render free ngủ
-dậy mất ~30s. Toàn bộ việc ngoài code (OA, template, secret, bật hook, token
-đầu tiên) ở `docs/zns-setup.md`. Xác minh số (S46/p51 → S60/p56), khôi phục mật khẩu bằng số (S04 → S60 → S45 `reset`) và đổi số (S08 → S61 → S60) chạy trên hook này từ DFOI-353. Đăng nhập bằng SĐT + mật khẩu vẫn chưa làm.
+Xác minh số (S46/p51 → S60/p56), khôi phục mật khẩu bằng số (S04 → S60 → S45
+`reset`) và đổi số (S08 → S61 → S60) — DFOI-353. Phone provider là **Twilio
+Verify** (tài khoản trial `ACb00f…f217`, service `VA16b5…c365` "DrFamilyOi", mã 6
+số). Dự án là capstone, không phát hành. Đã thử thật 06/11 tới số Việt Nam: gửi,
+nhận, xác minh được.
+
+- **Trial**: chỉ gửi tới số đã xác minh trong Twilio (Verified Caller IDs), **40
+  lượt cho 30 ngày** (tới ~06/12/2026), tin có dòng "trial". Hết lượt/hết hạn thì
+  số thật lỗi gửi mã; số thử vẫn chạy.
+- **Mã sống 10 phút** (mặc định của Twilio Verify), không phải 300 s: ô "SMS OTP
+  Expiry" biến mất khi chọn Twilio Verify. Quá 10 phút, Twilio trả 20404 và app báo
+  mã hết hạn. AC4 "5 phút" chỉ đúng với số thử.
+- **QA hằng ngày dùng số thử** để giữ lượt: `84900000101`–`108` (dải tới `300` sau
+  khi chạy `scripts/phone/set-test-numbers.sh`), gõ trong app `0900000101`…, mã
+  `123456`, không gửi tin. Số thật để dành cho buổi bảo vệ.
+- Mỗi số chỉ thuộc một tài khoản (UNIQUE). Hết số thì giải phóng bằng SQL ở đầu
+  script đó.
+- **Zalo ZNS đã bỏ**: cần OA doanh nghiệp đã xác thực + ví ZCA. Code
+  `supabase/functions/send-sms-zns`, `docs/zns-setup.md`, migration 021 giữ lại
+  làm tham khảo; hàm đã deploy nhưng **Send SMS hook phải tắt** — bật hook là
+  mọi số (trừ số thử) hỏng.
+- Đăng nhập bằng SĐT + mật khẩu chưa làm.
 
 ## Chuông uống thuốc: một màn, một chuông (DFOI-278/312)
 
