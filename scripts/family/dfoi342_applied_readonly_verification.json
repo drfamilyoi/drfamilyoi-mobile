@@ -1,0 +1,60 @@
+{
+  "observed_date": "2026-11-06",
+  "execution": "Agent-run explicit REPEATABLE READ READ ONLY; no mutations",
+  "read_only": "on",
+  "invariants": {
+    "over_six": 0,
+    "frozen_groups": 0,
+    "wrong_capacity": 0,
+    "wrong_host_link": 0,
+    "cross_role_duplicates": 0,
+    "missing_or_extra_occupancy": 0
+  },
+  "permissions": {
+    "anon_create": false,
+    "client_insert": false,
+    "service_update": false,
+    "unsafe_disband": false,
+    "client_alert_target": false
+  },
+  "retained_groups": [
+    {
+      "id": "9034cfb5-2ed3-43e6-bc4e-6f155e559ac1",
+      "people": 1,
+      "host_id": "63b29b65-3748-466b-bf1d-6942bdf721f1"
+    },
+    {
+      "id": "c0adc0eb-b093-4618-b779-63c29a72779f",
+      "people": 1,
+      "host_id": "f8384623-5509-4e08-b06c-1adf351088a3"
+    },
+    {
+      "id": "63ec33c9-7b68-4339-9310-fe770edc284b",
+      "people": 1,
+      "host_id": "1d11badb-a271-4db5-b4d7-4b082364c931"
+    },
+    {
+      "id": "08a11bdd-a44d-44f6-a0db-61ec95bffe01",
+      "people": 3,
+      "host_id": "88284382-de70-4885-b50c-1c2cb0323c4b"
+    },
+    {
+      "id": "10a47b2a-5cdc-46e8-8e07-6576ca7ee496",
+      "people": 3,
+      "host_id": "7f267793-6a2c-4606-917c-e5fc61a9a8e3"
+    },
+    {
+      "id": "052a6dab-91d8-49f2-b8dd-5f768fdcc791",
+      "people": 1,
+      "host_id": "8f391e82-32c6-4eb1-8bed-73f39c373dba"
+    }
+  ],
+  "relationship_ids": [
+    "2d9988f4-b4ea-4d09-8d99-b2d03c1ada87",
+    "57c284a4-47ed-4b69-b3c1-585e9eba37da",
+    "94024b29-4b36-46a4-8fed-5308e389b2b1",
+    "9ee23fda-a5fa-4228-8257-25d9d0834595"
+  ],
+  "removed_group_absent": true,
+  "removed_invite_absent": true
+}

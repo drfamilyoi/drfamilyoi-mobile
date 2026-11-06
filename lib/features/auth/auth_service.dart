@@ -418,7 +418,19 @@ String authErrorText(Object e) {
     }
     return e.message;
   }
-  if (e is PostgrestException) return e.message;
+  if (e is PostgrestException) {
+    switch (e.message) {
+      case 'ALREADY_IN_GROUP':
+        return 'Bạn đang ở trong một nhóm. Hãy rời nhóm hiện tại trước khi tham gia nhóm mới.';
+      case 'GROUP_FULL': return 'Nhóm đã đủ 6 thành viên.';
+      case 'INVITE_INVALID': return 'Mã mời không hợp lệ, đã hết hạn hoặc đã bị thu hồi.';
+      case 'AUTH_REQUIRED': return 'Vui lòng đăng nhập lại.';
+      case 'HOST_TRANSFER_FORBIDDEN': return 'Chủ nhóm chỉ có thể giải tán nhóm, không thể chuyển vai trò.';
+      case 'INVALID_GROUP_NAME': return 'Tên nhóm cần từ 1 đến 60 ký tự.';
+      case 'INVALID_GROUP': return 'Nhóm không còn tồn tại hoặc bạn không có quyền.';
+      default: return e.message;
+    }
+  }
   if (e is Exception) return e.toString().replaceFirst('Exception: ', '');
   return _offlineText;
 }
