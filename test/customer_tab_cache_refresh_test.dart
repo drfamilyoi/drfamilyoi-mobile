@@ -194,7 +194,7 @@ void main() {
   );
 
   testWidgets(
-    'family refresh keeps its cached empty state and loads changed membership',
+    'family refresh hides stale creation and loads the single membership',
     (tester) async {
       Completer<List<dynamic>>? held;
       final members = <(FamilyRelationshipsModel, UsersModel)>[];
@@ -211,25 +211,23 @@ void main() {
           .widget<RefreshIndicator>(find.byType(RefreshIndicator))
           .onRefresh();
       await tester.pump();
-      expect(find.text('Bạn chưa ở nhóm gia đình nào.'), findsOneWidget);
+      expect(find.text('Bạn chưa tham gia nhóm gia đình nào.'), findsNothing);
+      expect(find.text('Tạo nhóm mới'), findsNothing);
       held.complete([
         members, null, null,
-        [const FamilyGroup('one', 'Gia đình của tôi', false, 7, 1),
-         const FamilyGroup('two', 'Nhóm thứ hai', true, 5, 1)],
+        [const FamilyGroup('one', 'Gia đình của tôi', false, 6, 0)],
       ]);
       await refresh;
       await tester.pumpAndSettle();
       expect(find.text('Bạn chưa ở nhóm gia đình nào.'), findsNothing);
       expect(find.text('Gia đình của tôi'), findsWidgets);
-      expect(find.text('Nhóm thứ hai'), findsOneWidget);
-      await tester.tap(find.text('Nhóm thứ hai'));
-      await tester.pumpAndSettle();
-      expect(selectedGroupId, 'two');
+      expect(find.text('+ Nhóm mới'), findsNothing);
+      expect(selectedGroupId, 'one');
       held = Completer<List<dynamic>>();
       final nextRefresh = tester
           .widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
       await tester.pump();
-      expect(find.text('Nhóm thứ hai'), findsWidgets);
+      expect(find.text('Gia đình của tôi'), findsNothing);
       held.complete([members, null, null, <FamilyGroup>[]]);
       await nextRefresh;
       await tester.pumpAndSettle();

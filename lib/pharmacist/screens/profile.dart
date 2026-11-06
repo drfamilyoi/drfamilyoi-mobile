@@ -173,7 +173,10 @@ class _P07ProfileState extends State<P07Profile>
                             '${p.yearsExperience == null ? '' : ' · ${p.yearsExperience} năm'}',
                             style: serif(14, color: T.n700)),
                         const SizedBox(height: 4),
-                        Row(
+                        Semantics(button: true, label: 'Đánh giá của tôi', child: InkWell(
+                          onTap: () async { await go(context, 'p27'); _reload(); },
+                          child: Padding(padding: const EdgeInsets.symmetric(vertical: 10), child:
+                          Row(
                           children: [
                             const Icon(PhosphorIconsFill.star,
                                 size: 16, color: Color(0xFFF2C14E)),
@@ -186,7 +189,7 @@ class _P07ProfileState extends State<P07Profile>
                                   style: serif(14, color: T.n700)),
                             ),
                           ],
-                        ),
+                        )))),
                       ],
                     ),
                   ),
@@ -236,7 +239,7 @@ class _P07ProfileState extends State<P07Profile>
                   NavRow('Chứng chỉ & giấy phép', onTap: () => go(context, 'p09')),
                   NavRow('Khung giờ nhận đặt lịch',
                       onTap: () => go(context, 'p10')),
-                  NavRow('Đánh giá & nhận xét', onTap: () => go(context, 'p27')),
+                  NavRow('Đánh giá của tôi', onTap: () async { await go(context, 'p27'); _reload(); }),
                   NavRow('Lịch sử tư vấn', onTap: () => go(context, 'p34')),
                   NavRow('Tra cứu dược thư', onTap: () => go(context, 'p35')),
                   NavRow('Thông tin nhận thanh toán',

@@ -1,3 +1,4 @@
+import '../../features/family/family_refresh.dart';
 // Groups B & C — Hồ sơ, Sức khỏe, Gia đình (screens 07–13).
 //
 // Route s07/s08/s09 giờ trỏ sang TabShell(5), PersonalProfileEditView và
@@ -742,22 +743,36 @@ class S11 extends StatefulWidget {
   State<S11> createState() => _S11State();
 }
 
-class _S11State extends State<S11> with CustomerTabRefresh<S11> {
+class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S11> {
   final _invitesKey = GlobalKey<_PendingInvitesState>();
   List<dynamic>? _cachedFamily;
   bool get _familyLive => widget.load != null || profileLive;
   int _familyRead = 0;
-  Future<List<dynamic>> _readFamily() => widget.load?.call() ?? Future.wait([
-    loadMyFamily(), loadJoinedGroup(), getActiveInvite(), loadMyGroups(),
-  ]);
+  @override
+  void familyChanged() {
+    if (!_familyLive) return;
+    ++_familyRead;
+    resetFamilyContext();
+    setState(() { _cachedFamily = null; _future = _readFamily(); _today = null; });
+  }
+  Future<List<dynamic>> _readFamily() async {
+    final account = familyAccountId;
+    final data = await (widget.load?.call() ?? loadFamilySnapshot());
+    ensureFamilyAccount(account);
+    return data;
+  }
   @override
   Future<void> refreshTab() async {
     if (!_familyLive) return;
     final read = ++_familyRead;
-    final data = await _readFamily();
-    if (!mounted || read != _familyRead) return;
-    setState(() { _cachedFamily = data; _future = Future.value(data); _today = null; });
-    await _invitesKey.currentState?._load();
+    final pending = _readFamily();
+    setState(() { _cachedFamily = null; _future = pending; _today = null; });
+    try {
+      final data = await pending;
+      if (!mounted || read != _familyRead) return;
+      setState(() { _cachedFamily = data; });
+      await _invitesKey.currentState?._load();
+    } catch (_) { /* FutureBuilder displays the error; never infer an empty group. */ }
   }
   int group = 0;
   
@@ -765,9 +780,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11> {
 
   // (tên nhóm, vai trò chủ nhóm?, hạn mức, số người, trạng thái)
   static const _groups = [
-    ('Gia đình bà Lan', true, 7, 4, 'active'),
-    ('Nhà Quận 3', true, 7, 6, 'frozen'),
-    ('Nhà anh Hùng', false, 5, 5, 'member'),
+    ('Gia đình bà Lan', true, 6, 4, 'active'),
   ];
 
   @override
@@ -779,6 +792,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11> {
   }
 
   Future<void> _createGroup(BuildContext context) async {
+    final account = familyAccountId;
     final name = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
@@ -795,6 +809,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11> {
     if (ok != true) return;
     String? newId;
     try {
+      ensureFamilyAccount(account);
       newId = await createFamilyGroup(groupName);
       toast('Đã tạo nhóm ${groupName.trim()}.');
     } catch (e) {
@@ -878,14 +893,14 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11> {
           final myUser = UsersModel(id: '', email: '', fullName: 'Bạn');
           for (final g in groups) {
             final members = hosted.where((m) => memberGroup[m.$1] == g.id).toList();
-            liveGroups.add((g.name, true, g.capacity, members.length + 1, g.frozen ? 'frozen' : 'active', myUser, members));
+            liveGroups.add((g.name, true, g.capacity, g.memberCount, g.frozen ? 'frozen' : 'active', myUser, members));
             groupIds.add(g.id);
           }
           if (joined != null) {
             final cg = joined['caregiver'] as UsersModel;
             final members = joined['members'] as List<(FamilyRelationshipsModel, UsersModel)>;
-            liveGroups.add((joined['groupName'] as String? ?? 'Nhà ${cg.fullName}', false, 5, members.length + 1, 'member', cg, members));
-            groupIds.add(null);
+            liveGroups.add((joined['groupName'] as String? ?? 'Nhà ${cg.fullName}', false, joined['capacity'] as int, members.length + 1, 'member', cg, members));
+            groupIds.add(joined['groupId'] as String?);
           }
 
           if (liveGroups.isEmpty) {
@@ -899,7 +914,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11> {
                   Text('Tạo nhóm để theo dõi thuốc của bố mẹ, con cái, hoặc nhập mã mời để tham gia nhóm có sẵn.',
                       style: serif(16, color: T.n700, height: 1.5)),
                   const SizedBox(height: 16),
-                  PrimaryButton('Tạo nhóm và mời thành viên', onTap: () => go(context, 's12')),
+                  PrimaryButton('Tạo nhóm mới', onTap: () => _createGroup(context)),
                   const SizedBox(height: 8),
                   SecondaryButton('Nhập mã mời', onTap: () => go(context, 's99')),
                 ]),
@@ -945,11 +960,11 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11> {
     );
   }
 
-  void _invite(BuildContext context, bool host, bool frozen) {
-    if (!host) {
-      toast('Chỉ chủ nhóm mới mời được thành viên.', error: true);
-    } else if (frozen) {
+  void _invite(BuildContext context, bool frozen, bool full) {
+    if (frozen) {
       toast('Nhóm đang đóng băng nên chưa mời thêm được.', error: true);
+    } else if (full) {
+      toast(groupFullText, error: true);
     } else {
       go(context, 's12');
     }
@@ -968,7 +983,6 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11> {
     required List<(FamilyRelationshipsModel, UsersModel)> membersList,
   }) {
     final frozen = state == 'frozen';
-    final anyLocked = membersList.any((m) => memberLocked[m.$1] == true);
     final now = DateTime.now();
     final memberIds = {for (final m in membersList) m.$2.id};
     void open(MemberToday m) {
@@ -986,29 +1000,36 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11> {
         kicker: '',
         title: 'Gia đình',
         actions: [
-          RoundIconButton(PhosphorIconsRegular.userPlus,
-              tooltip: 'Mời thành viên', onTap: () => _invite(context, host, frozen)),
+          if (host)
+            RoundIconButton(PhosphorIconsRegular.userPlus,
+                tooltip: 'Mời thành viên', onTap: () => _invite(context, frozen, count >= cap)),
         ],
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (isLive) _PendingInvites(key: _invitesKey),
-          // Một người có thể làm chủ tới 3 nhóm (073): chip chọn nhóm chỉ hiện khi có lựa chọn.
-          if (liveGroups.length > 1 || host) ...[
+          // Mỗi người chỉ ở một nhóm (095); chip chỉ còn cho dữ liệu cũ chưa dọn.
+          if (liveGroups.length > 1) ...[
             SizedBox(
               height: 44,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
-                itemCount: liveGroups.length + (isLive && host ? 1 : 0),
+                itemCount: liveGroups.length,
                 separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (_, i) => i == liveGroups.length
-                    ? Chip2('+ Nhóm mới', onTap: () => _createGroup(context))
-                    : Chip2(liveGroups[i], selected: i == selectedGroup, onTap: () => setState(() => group = i)),
+                itemBuilder: (_, i) => Chip2(liveGroups[i], selected: i == selectedGroup, onTap: () => setState(() => group = i)),
               ),
             ),
             const SizedBox(height: 16),
           ],
+          Text(name, style: serif(20, weight: FontWeight.w600, height: 26 / 20)),
+          const SizedBox(height: 4),
+          Text('$count/$cap thành viên · kể cả chủ nhóm', style: serif(14, color: T.n700)),
+          if (host && count >= cap) ...[
+            const SizedBox(height: 4),
+            Text(groupFullText, style: serif(14, color: T.n700)),
+          ],
+          const SizedBox(height: 12),
           if (isLive && host)
             FutureBuilder<List<MemberToday>>(
               future: _today,
@@ -1041,10 +1062,6 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11> {
               },
             )
           else ...[
-            Text(name, style: serif(20, weight: FontWeight.w600, height: 26 / 20)),
-            const SizedBox(height: 4),
-            Text('Bạn là thành viên của nhóm này.', style: serif(14, color: T.n700)),
-            const SizedBox(height: 12),
             ShellCard(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               child: Column(children: [
@@ -1067,33 +1084,6 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11> {
               ]),
             ),
           ],
-          if (frozen || anyLocked) ...[
-            const SizedBox(height: 16),
-            Panel(
-              bg: T.shell,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  const Icon(PhosphorIconsRegular.lock, size: 22, color: T.ink),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(frozen ? 'Nhóm đang tạm đóng băng' : 'Một phần nhóm đang tạm đóng băng',
-                        style: serif(17, weight: FontWeight.w600)),
-                  ),
-                ]),
-                const SizedBox(height: 8),
-                Text(
-                  frozen
-                      ? 'Gói hiện tại không đủ số nhóm cho nhóm này. Dữ liệu và thành viên vẫn được giữ; mua gói Gia đình để mở lại.'
-                      : 'Nhóm vượt số người của gói hiện tại ($cap người kể cả chủ nhóm). Hồ sơ của thành viên tạm khoá vẫn được giữ.',
-                  style: serif(16, color: T.n700, height: 1.5),
-                ),
-                if (host) ...[
-                  const SizedBox(height: 8),
-                  GhostButton('Xem gói', onTap: () => go(context, 's38')),
-                ],
-              ]),
-            ),
-          ],
           const SectionLabel('Nhóm'),
           ShellCard(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -1103,22 +1093,14 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11> {
                 title: 'Quản lý nhóm',
                 subtitle: host ? 'Tên nhóm, phút cảnh báo bỏ liều, rời hoặc giải tán' : 'Rời nhóm',
                 chevron: true,
+                divider: false,
                 onTap: () => go(context, 's52'),
               ),
-              HairlineRow(
-                leading: const Icon(PhosphorIconsRegular.ticket, size: 22, color: T.green),
-                title: 'Tham gia bằng mã mời',
-                chevron: true,
-                divider: false,
-                onTap: () {
-                  if (!host && name.isNotEmpty && name != 'Mock Host') {
-                    toast('Muốn tham gia nhóm khác với tư cách thành viên, hãy rời nhóm này trước.', error: true);
-                  } else {
-                    go(context, 's99');
-                  }
-                },
-              ),
             ]),
+          ),
+          const SizedBox(height: 12),
+          Text(host ? 'Bạn đang là chủ nhóm. Hãy giải tán nhóm hiện tại trước khi tham gia nhóm mới.' : alreadyInGroupText,
+              style: serif(14, color: T.n700, height: 1.45)
           ),
         ],
       ),
@@ -1200,7 +1182,13 @@ class S12 extends StatefulWidget {
   State<S12> createState() => _S12State();
 }
 
-class _S12State extends State<S12> {
+class _S12State extends State<S12> with FamilyRefresh<S12> {
+  FamilyContext? _inviteContext;
+  int _inviteRead = 0;
+  @override
+  void familyChanged() {
+    if (profileLive) setState(() { _inviteContext = null; _future = _loadOrCreateInvite(); });
+  }
   Future<FamilyInvitesModel>? _future;
   final _email = TextEditingController();
   bool _sending = false;
@@ -1235,9 +1223,17 @@ class _S12State extends State<S12> {
   }
 
   Future<FamilyInvitesModel> _loadOrCreateInvite() async {
-    final active = await getActiveInvite();
-    if (active != null) return active;
-    return await createInvite();
+    final read = ++_inviteRead;
+    final account = familyAccountId;
+    final group = await loadFamilyContext();
+    if (group == null || !group.isHost) throw Exception('Chỉ chủ nhóm mới có thể mời thành viên.');
+    if (read == _inviteRead) _inviteContext = group;
+    if (group.full) throw const PostgrestException(message: 'GROUP_FULL');
+    final active = await getActiveInvite(groupId: group.id);
+    final invite = active ?? await createInvite();
+    ensureFamilyAccount(account);
+    if (read == _inviteRead) _inviteContext = group;
+    return invite;
   }
 
   @override
@@ -1255,7 +1251,12 @@ class _S12State extends State<S12> {
           if (snap.hasError) {
             return Screen(
               masthead: const Masthead(kicker: '', title: 'Thêm thành viên', back: true),
-              body: Center(child: Text(authErrorText(snap.error!))),
+              body: Column(children: [
+                if (_inviteContext != null)
+                  Text('${_inviteContext!.memberCount}/${_inviteContext!.capacity} thành viên'),
+                Text(authErrorText(snap.error!)),
+                SecondaryButton('Tải lại', onTap: familyChanged),
+              ]),
             );
           }
           final invite = snap.data!;
@@ -1288,7 +1289,7 @@ class _S12State extends State<S12> {
               const SizedBox(height: 10),
               Text('Chăm sóc thuốc cho người thân yêu', style: serif(20, weight: FontWeight.w700, height: 1.3)),
               const SizedBox(height: 6),
-              Text('Lời mời gắn với đúng nhóm này. Người nhận chỉ tham gia được nếu nhóm còn chỗ.',
+              Text('${_inviteContext?.name ?? 'Gia đình của tôi'} · ${_inviteContext?.memberCount ?? 1}/${_inviteContext?.capacity ?? 6} thành viên · kể cả chủ nhóm. Lời mời không giữ chỗ.',
                   style: serif(15, color: T.n700, height: 1.5)),
             ]),
           ),
@@ -1724,7 +1725,7 @@ class _S99State extends State<S99> {
 
   // Regex: mã hợp lệ = DFOI-XXXXXXXXXX hoặc 10 ký tự chữ/số hoặc URL chứa mã.
   // 6 ký tự là mã cũ (trước 042), còn hạn tối đa 24 giờ.
-  static final _tokenPattern = RegExp(r'(?:DFOI-)?(?<![A-Z0-9])([A-Z0-9]{10}|[A-Z0-9]{6})(?![A-Z0-9])', caseSensitive: false);
+  static final _tokenPattern = RegExp(r'(?:DFOI-)?(?<![A-Z0-9])([A-Z0-9]{32}|[A-Z0-9]{10}|[A-Z0-9]{6})(?![A-Z0-9])', caseSensitive: false);
 
   @override
   void initState() {
@@ -1765,10 +1766,14 @@ class _S99State extends State<S99> {
 
   void _checkMembership() async {
     if (!profileLive) return;
-    final joined = await loadJoinedGroup();
-    if (joined != null && mounted) {
-      goRoot(context, 's11');
-    }
+    try {
+      final group = await loadFamilyContext();
+      if (group != null && mounted) {
+        setState(() => _submitErr = group.isHost
+          ? 'Bạn đang là chủ nhóm. Hãy giải tán nhóm hiện tại trước khi tham gia nhóm mới.'
+          : alreadyInGroupText);
+      }
+    } catch (_) {}
   }
 
   void _submit() async {
@@ -1793,12 +1798,9 @@ class _S99State extends State<S99> {
       await acceptInvite(cleanToken, r);
       if (mounted) goRoot(context, 's11');
     } catch (ex) {
-      final msg = authErrorText(ex);
-      if (msg.contains('đã là thành viên của nhóm này') && mounted) {
-        goRoot(context, 's11');
-      } else {
-        setState(() => _submitErr = msg);
-      }
+      if (!mounted) return;
+      setState(() => _submitErr = authErrorText(ex));
+      if (ex is PostgrestException && ex.message == 'ALREADY_IN_GROUP') _checkMembership();
     } finally {
       if (mounted) setState(() => _loading = false);
     }

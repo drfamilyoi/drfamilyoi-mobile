@@ -573,8 +573,9 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
                     step: 1000,
                     (v, ready) => statCell('Tháng ${vnMonth().month}', v,
                         unit: ready ? ' đ' : null)),
-                statCell('Đánh giá',
-                    p.ratingCount == 0 ? '—' : p.ratingAvg.toStringAsFixed(1)),
+                Semantics(button: true, label: 'Đánh giá của tôi', child: InkWell(
+                  onTap: () => go(context, 'p27'), child: statCell('Đánh giá',
+                    p.ratingCount == 0 ? '—' : p.ratingAvg.toStringAsFixed(1)))),
               ]),
             ],
           ),

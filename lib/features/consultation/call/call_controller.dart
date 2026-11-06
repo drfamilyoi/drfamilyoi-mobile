@@ -11,18 +11,18 @@ enum CallPhase { connecting, ringing, connected, ended }
 /// Các màn đang mở (đổ chuông hoặc đang gọi) theo id cuộc gọi: push `CALL_ENDED` đóng đúng màn đó.
 class CallRegistry {
   CallRegistry._();
-  static final _open = <String, void Function()>{};
+  static final _open = <String, void Function(String message)>{};
 
-  static void register(String callId, void Function() close) => _open[callId] = close;
-  static void unregister(String callId, void Function() close) {
+  static void register(String callId, void Function(String message) close) => _open[callId] = close;
+  static void unregister(String callId, void Function(String message) close) {
     if (_open[callId] == close) _open.remove(callId);
   }
 
   static bool isOpen(String callId) => _open.containsKey(callId);
   static bool get busy => _open.isNotEmpty;
 
-  /// Bên kia gác máy / cuộc gọi đã xong ở máy chủ.
-  static void close(String? callId) => _open[callId]?.call();
+  /// Bên kia gác máy / cuộc gọi đã xong ở máy chủ / máy khác của mình đã nghe ([answeredElsewhereMessage]).
+  static void close(String? callId, [String message = callOverMessage]) => _open[callId]?.call(message);
 }
 
 /// Máy trạng thái của một cuộc gọi: đang vào phòng → đổ chuông → đã kết nối → kết thúc.
@@ -147,7 +147,7 @@ class CallController extends ChangeNotifier {
   void hangUp() => _finish(null);
 
   /// Push `CALL_ENDED`: bên kia gác máy hoặc máy chủ đã đóng cuộc gọi.
-  void remoteEnded() => _finish(callOverMessage);
+  void remoteEnded([String message = callOverMessage]) => _finish(message);
 
   /// Mọi đường ra đều qua đây, đúng một lần: `/end` (không chờ, bỏ qua lỗi) rồi rời phòng.
   void _finish(String? message) {

@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 
 import '../../pharmacist/data/backend.dart';
 import '../ai/ai_chat_api.dart' show aiBackendUrl;
+import '../auth/device_id.dart';
 import 'call/call_models.dart';
 
 DateTime? _time(Object? v) => v is String ? DateTime.parse(v).toLocal() : null;
@@ -76,12 +77,12 @@ class Review {
   final int rating;
   final String? feedback;
   final String topic;
-  final DateTime ratedAt;
+  final DateTime? ratedAt;
   final String patientFirstName;
   const Review(this.sessionId, this.rating, this.feedback, this.topic, this.ratedAt, this.patientFirstName);
 
   factory Review.fromJson(Map<String, dynamic> j) => Review('${j['sessionId']}', (j['rating'] as num).toInt(),
-      j['feedback'] as String?, '${j['topic'] ?? ''}', DateTime.parse('${j['ratedAt']}').toLocal(),
+      j['feedback'] as String?, '${j['topic'] ?? ''}', DateTime.tryParse('${j['ratedAt']}')?.toLocal(),
       '${j['patientFirstName'] ?? 'Bệnh nhân'}');
 }
 
@@ -90,7 +91,8 @@ class ReviewPage {
   final int ratingCount;
   final Map<int, int> histogram; // sao → số lượt
   final List<Review> items;
-  const ReviewPage(this.ratingAvg, this.ratingCount, this.histogram, this.items);
+  final bool? hasMore;
+  const ReviewPage(this.ratingAvg, this.ratingCount, this.histogram, this.items, {this.hasMore});
 
   factory ReviewPage.fromJson(Map<String, dynamic> j) {
     final h = (j['histogram'] as Map<String, dynamic>?) ?? const {};
@@ -99,6 +101,7 @@ class ReviewPage {
       (j['ratingCount'] as num? ?? 0).toInt(),
       {for (var s = 1; s <= 5; s++) s: (h['$s'] as num? ?? 0).toInt()},
       [for (final r in (j['items'] as List? ?? const [])) Review.fromJson(r as Map<String, dynamic>)],
+      hasMore: j['hasMore'] as bool?,
     );
   }
 }
@@ -212,8 +215,14 @@ class ConsultationApi implements CallBackend {
     }
   }
 
-  Future<ReviewPage> reviews({int page = 0, int size = 20}) async => ReviewPage.fromJson(
-      await _send('GET', '/api/v1/pharmacist/reviews?page=$page&size=$size', null) as Map<String, dynamic>);
+  Future<ReviewPage> reviews({int page = 0, int size = 20, int? minRating, int? maxRating}) async => ReviewPage.fromJson(
+      await _send('GET', '/api/v1/pharmacist/reviews?page=$page&size=$size'
+          '${minRating == null ? '' : '&minRating=$minRating'}'
+          '${maxRating == null ? '' : '&maxRating=$maxRating'}', null) as Map<String, dynamic>);
+
+  Future<Map<String, dynamic>> reviewHistory(String id, {String after = '0'}) async =>
+      await _send('GET', '/api/v1/pharmacist/reviews/${Uri.encodeComponent(id)}/history?after=$after', null)
+          as Map<String, dynamic>;
 
   Future<Complaint> submitReport({
     required String topic,
@@ -236,11 +245,14 @@ class ConsultationApi implements CallBackend {
           as Map<String, dynamic>);
 
   @override
-  Future<CallInfo> joinCall(String callId) async => CallInfo.fromJson(
-      await _send('POST', '/api/v1/calls/$callId/join', const {}, explainer: _explainJoin) as Map<String, dynamic>);
+  Future<CallInfo> joinCall(String callId) async => CallInfo.fromJson(await _send(
+      'POST', '/api/v1/calls/$callId/join', {'deviceId': await deviceId()},
+      explainer: _explainJoin) as Map<String, dynamic>);
 
+  /// deviceId (DFOI-362): máy chưa nghe gác/đóng màn sau khi máy khác của mình đã nghe thì máy chủ bỏ qua.
   @override
-  Future<void> endCall(String callId) => _send('POST', '/api/v1/calls/$callId/end', const {});
+  Future<void> endCall(String callId) async =>
+      _send('POST', '/api/v1/calls/$callId/end', {'deviceId': await deviceId()});
 
   /// Lời của máy chủ là tiếng Anh ('forbidden: session is not active'…): đổi theo mã HTTP.
   static String _explainStart(int status, String error) => switch (status) {
@@ -253,6 +265,7 @@ class ConsultationApi implements CallBackend {
 
   static String _explainJoin(int status, String error) => switch (status) {
         401 => expired,
+        409 when error.contains('another device') => answeredElsewhereMessage,
         409 => callOverMessage,
         _ => callFailedMessage,
       };

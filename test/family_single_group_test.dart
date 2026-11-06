@@ -1,0 +1,94 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/auth/auth_service.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/family/family_service.dart';
+import 'package:drfamilyoi_mobile_pharmacist/data/models/family_relationships_model.dart';
+import 'package:drfamilyoi_mobile_pharmacist/data/models/users_model.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show SecondaryButton;
+import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_profile.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_extra.dart';
+
+final emptyMembers = <(FamilyRelationshipsModel, UsersModel)>[];
+List<dynamic> hosted(int count) => [emptyMembers, null, null,
+  [FamilyGroup('g', 'Current family', false, 6, count)]];
+Map<String, dynamic> joined() => {'caregiver': UsersModel(id:'h',email:'h@test',fullName:'Host'),
+  'members':emptyMembers,'capacity':6,'groupId':'g','groupName':'Joined family'};
+
+void main() {
+  setUpAll(() { GoogleFonts.config.allowRuntimeFetching = false; });
+
+  test('stable machine errors have the approved copy', () {
+    expect(authErrorText(const PostgrestException(message:'ALREADY_IN_GROUP')),alreadyInGroupText);
+    expect(authErrorText(const PostgrestException(message:'GROUP_FULL')),groupFullText);
+    expect(authErrorText(const PostgrestException(message:'INVITE_INVALID')),contains('thu hồi'));
+    expect(() => ensureFamilyAccount('previous-account'),throwsStateError);
+  });
+
+  testWidgets('host sees six total and full invite is disabled; no second create', (t) async {
+    await t.pumpWidget(MaterialApp(home:S11(load:() async=>hosted(6))));
+    await t.pumpAndSettle();
+    expect(find.textContaining('6/6 thành viên'),findsOneWidget);
+    expect(find.text(groupFullText),findsOneWidget);
+    expect(find.text('+ Nhóm mới'),findsNothing);
+    expect(find.text('Tạo nhóm mới'),findsNothing);
+    expect(find.textContaining('Hãy giải tán nhóm hiện tại'),findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('member has no create action and uses server capacity', (t) async {
+    await t.pumpWidget(MaterialApp(home:S11(load:() async=>[emptyMembers,joined(),null,<FamilyGroup>[]])));
+    await t.pumpAndSettle();
+    expect(find.textContaining('1/6 thành viên'),findsOneWidget);
+    expect(find.text('Tạo nhóm mới'),findsNothing);
+    expect(find.text('Mời thành viên'),findsNothing);
+    expect(find.text(alreadyInGroupText),findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('loading and failed reads never expose create', (t) async {
+    final held=Completer<List<dynamic>>();
+    await t.pumpWidget(MaterialApp(home:S11(load:()=>held.future)));
+    await t.pump();
+    expect(find.text('Tạo nhóm mới'),findsNothing);
+    held.completeError(Exception('offline'));
+    await t.pumpAndSettle();
+    expect(find.text('Tạo nhóm mới'),findsNothing);
+    expect(find.text('Thử lại'),findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a late previous response cannot replace refreshed membership', (t) async {
+    final old=Completer<List<dynamic>>(); var calls=0;
+    await t.pumpWidget(MaterialApp(home:S11(load:()=>calls++==0 ? old.future : Future.value(hosted(2)))));
+    await t.pump();
+    final refresh=t.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+    await t.pumpAndSettle(); await refresh;
+    old.complete([emptyMembers,null,null,<FamilyGroup>[]]);
+    await t.pumpAndSettle();
+    expect(find.text('Current family'),findsWidgets);
+    expect(find.text('Tạo nhóm mới'),findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('host management offers disband with preservation copy and no leave', (t) async {
+    await t.pumpWidget(MaterialApp(home:S52(load:() async=>[...hosted(1),30])));
+    await t.pumpAndSettle();
+    expect(find.text('Giải tán nhóm'),findsOneWidget);
+    expect(find.text('Rời nhóm'),findsNothing);
+    expect(find.textContaining('Tài khoản và dữ liệu sức khỏe'),findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('member management offers immediate confirmed leave', (t) async {
+    await t.pumpWidget(MaterialApp(home:S52(load:() async=>[emptyMembers,joined(),null,<FamilyGroup>[],null])));
+    await t.pumpAndSettle();
+    expect(find.widgetWithText(SecondaryButton,'Rời nhóm'),findsOneWidget);
+    expect(find.textContaining('hiệu lực ngay'),findsOneWidget);
+    expect(find.text('Giải tán nhóm'),findsNothing);
+    expect(find.text('Gửi yêu cầu rời nhóm'),findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+}
