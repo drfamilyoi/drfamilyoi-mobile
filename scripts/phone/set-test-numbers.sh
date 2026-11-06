@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # DFOI-353 · Số thử OTP của Supabase Auth: 84900000101–84900000300, mã 123456.
-# Capstone không gửi SMS thật (ZNS cần OA doanh nghiệp), nên mọi lần xác minh số
-# trên app đều dùng các số này — trong app gõ 0900000101 … 0900000300.
+# SMS thật đi qua Twilio Verify trial (40 lượt, chỉ số đã xác minh), nên QA dùng
+# các số này để giữ lượt — trong app gõ 0900000101 … 0900000300, không gửi tin.
+# Chỉ đổi danh sách số thử, không chạm cấu hình Twilio Verify.
 #
 #   SUPABASE_PAT=sbp_... bash scripts/phone/set-test-numbers.sh
 #   (supabase.com/dashboard/account/tokens)
