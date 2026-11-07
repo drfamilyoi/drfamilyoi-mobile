@@ -28,6 +28,11 @@ String _consult(SubscriptionPackage p) {
   return [calls, 'AI ${p.aiDailyLimit} tin/ngày', if (gold.isNotEmpty) gold.join(', ')].join(' · ');
 }
 
+String _yearlyNote(SubscriptionPackage p) {
+  final saving = p.priceVnd * 12 - (p.yearlyPriceVnd ?? 0);
+  return saving > 0 ? 'Trả một lần cho cả năm, tiết kiệm ${vnd(saving)}' : 'Trả một lần cho cả năm';
+}
+
 /// Cổng thanh toán sandbox: dùng chung cho S38 và màn trả phí tư vấn (DFOI-308).
 const paymentGateways = [
   ('VNPAY', 'VNPay', 'Thẻ ATM, ứng dụng ngân hàng, QR VNPay'),
@@ -320,7 +325,7 @@ class _S39State extends State<S39> {
 }
 
 // ---------------------------------------------------------------------------
-// 38 · Mua / gia hạn gói. Từ 082 chỉ còn gói Gia đình; route arg (nếu có) bị bỏ qua.
+// 38 · Mua / gia hạn gói. Bán Gia đình và Gold (096), theo tháng hoặc năm; route arg (nếu có) bị bỏ qua.
 
 class S38 extends StatefulWidget {
   /// Chỉ test truyền vào.
@@ -500,7 +505,7 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
       const InkRule(bottom: 12),
       for (final p in PlanPeriod.values)
         if (p == PlanPeriod.monthly || pkg.yearlyPriceVnd != null)
-          paymentRadio(p.label, p == PlanPeriod.yearly ? 'Trả 10 tháng, dùng 12 tháng' : 'Trả theo tháng',
+          paymentRadio(p.label, p == PlanPeriod.yearly ? _yearlyNote(pkg) : 'Trả theo tháng',
               price: vnd(pkg.priceFor(p)!), on: period == p, tap: busy ? () {} : () => setState(() => _period = p)),
       const SizedBox(height: 8),
       Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [

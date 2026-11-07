@@ -59,4 +59,21 @@ await check('MONTHLY ghi period, 1 tháng', async () => {
 await check('active_package chọn gói cao nhất', async () =>
   assert.equal((await svc(`select public.active_package($1) as p`, [U])).p, 'GOLD'));
 
+section('lặp, sai tiền, gia hạn sớm');
+await check('xác nhận lần hai trả đúng kỳ cũ, không nối thêm', async () => {
+  const a = await svc(`select public.confirm_payment($1, 3990000, 'txn-y2') as r`, [y.reference]);
+  const n = await pg1(`select count(*)::int as n from subscriptions where payment_id = $1`, [y.id]);
+  assert.equal(n.n, 1);
+  assert.equal(a.r.outcome, 'ALREADY_CONFIRMED');
+});
+const early = await pay('FAMILY', 'YEARLY');
+await check('sai số tiền bị từ chối', () => fails(svc(`select public.confirm_payment($1, 1790001, 'txn-bad') as r`, [early.reference]), 'amount mismatch'));
+await check('gia hạn sớm cùng gói: bắt đầu ở ends_at cũ, YEARLY sau MONTHLY', async () => {
+  const old = await pg1(`select ends_at from subscriptions where payment_id = $1`, [m.id]);
+  await svc(`select public.confirm_payment($1, 1790000, 'txn-e') as r`, [early.reference]);
+  const s = await pg1(`select starts_at = $2::timestamptz as same_start, ends_at = starts_at + interval '1 year' as one_year
+                         from subscriptions where payment_id = $1`, [early.id, old.ends_at]);
+  assert.deepEqual([s.same_start, s.one_year], [true, true]);
+});
+
 done();
