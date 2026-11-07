@@ -3,6 +3,7 @@ import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_chat_controller.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_models.dart';
 import 'package:flutter/material.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/call/call_log_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 CallLogEntry entry(String id, DateTime at, {String outcome = 'COMPLETED', String type = 'VIDEO', int s = 0}) =>
@@ -74,5 +75,23 @@ void main() {
       ),
     ));
     expect(find.textContaining('Cuộc gọi video · 05:32'), findsOneWidget);
+  });
+
+  test('CallLogController polls only while visible', () async {
+    var loads = 0;
+    final c = CallLogController(() async {
+      loads++;
+      return CallLog.empty;
+    }, every: const Duration(milliseconds: 20));
+    await Future<void>.delayed(const Duration(milliseconds: 70));
+    c.setVisible(false);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    final hidden = loads;
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(loads, hidden);
+    c.setVisible(true);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(loads, greaterThan(hidden)); // hỏi ngay khi hiện lại
+    c.dispose();
   });
 }

@@ -13,6 +13,7 @@ import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_models.dart';
 import '../../features/consultation/consultation_routing.dart';
 import '../../features/consultation/consultation_runtime.dart';
+import '../../pharmacist/data/backend.dart';
 import '../../prototype/design.dart';
 import '../../features/consultation/consultation_chat_widgets.dart';
 
@@ -63,7 +64,7 @@ class _ChatState extends State<PatientConsultationChatView>
   // DFOI-367. Test chỉ truyền repository (không api) thì không gọi mạng.
   CallLogController? _calls;
   CallLogController? _makeCalls() {
-    if (widget.repository != null && widget.api == null) return null;
+    if (!Backend.ready || (widget.repository != null && widget.api == null)) return null;
     final id = widget.destination.detail.session.id;
     return CallLogController(() => _api.callLog(id))..addListener(_changed);
   }
@@ -88,8 +89,10 @@ class _ChatState extends State<PatientConsultationChatView>
       _destinationValid &&
       controller.accountValid &&
       controller.current?.session.status == ConsultationStatus.completed;
-  void _visibility() =>
-      controller.setVisible(_destinationValid && _foreground && _visible);
+  void _visibility() {
+    controller.setVisible(_destinationValid && _foreground && _visible);
+    _calls?.setVisible(_destinationValid && _foreground && _visible);
+  }
   void _inputChanged() {
     if (mounted) setState(() {});
   }

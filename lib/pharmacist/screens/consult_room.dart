@@ -113,7 +113,10 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
   }
 
   /// Mở / lộ lại / về foreground: tải ngay và chạy lượt 5 giây; bị che, chạy nền: dừng hết.
-  void _visibility() => _chat?.setVisible(_visible && _foreground);
+  void _visibility() {
+    _chat?.setVisible(_visible && _foreground);
+    _calls?.setVisible(_visible && _foreground);
+  }
 
   void _changed() {
     final chat = _chat;

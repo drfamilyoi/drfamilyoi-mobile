@@ -290,17 +290,26 @@ class _S58State extends State<S58ConsultationReceipt> {
 }
 
 /// DFOI-367: tổng thời gian gọi và số cuộc gọi của phiên, từ máy chủ.
-class _CallTotals extends StatelessWidget {
+class _CallTotals extends StatefulWidget {
   final String sessionId;
   final Widget Function(String k, String v) row;
   const _CallTotals(this.sessionId, {required this.row});
   @override
-  Widget build(BuildContext context) => FutureBuilder<CallLog>(
-        future: ConsultationApi().callLog(sessionId),
+  State<_CallTotals> createState() => _CallTotalsState();
+}
+
+class _CallTotalsState extends State<_CallTotals> {
+  late final Future<CallLog> _future = ConsultationApi().callLog(widget.sessionId);
+  @override
+  Widget build(BuildContext context) {
+    final row = widget.row;
+    return FutureBuilder<CallLog>(
+        future: _future,
         builder: (context, snap) {
           final log = snap.data;
           if (log == null || log.count == 0) return const SizedBox.shrink();
           return row('Thời gian gọi', '${formatCallDuration(log.totalConnectedSeconds)} · ${log.count} cuộc gọi');
         },
       );
+  }
 }
