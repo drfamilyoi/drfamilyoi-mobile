@@ -86,7 +86,7 @@ class Api extends ConsultationApi {
   }
 
   @override
-  Future<void> endCall(String id) async {
+  Future<void> endCall(String id, {String? reason}) async {
     cancelledCalls.add(id);
   }
 }
