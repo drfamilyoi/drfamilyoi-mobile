@@ -155,4 +155,50 @@ await check('AC7: Admin xem sổ của một chủ nhóm', async () => {
   await fails(svc(`select public.admin_call_quota_ledger($1, $2) as r`, [HOST, HOST]), 'admin');
 });
 
+section('sửa theo review');
+await check('1: thành viên tự mua gói thì dùng gói của mình', async () => {
+  const M2 = await seedUser('Thành viên có gói');
+  await pg(`insert into family_relationships (caregiver_id, patient_id, relationship, group_id) values ($1, $2, 'Con', $3)`, [HOST, M2, group]);
+  assert.equal((await source(M2)).ownerId, HOST);
+  await sub(M2, 'GOLD');
+  const s = await source(M2);
+  assert.deepEqual([s.ownerId, s.groupRemaining, s.package], [M2, 6, 'GOLD']);
+});
+await check('2: cuộc gọi đã kết nối từ 60 giây thì không trả lượt', async () => {
+  const U = await seedUser('Gọi đủ 60s'); await sub(U, 'FAMILY');
+  const s = await session(U); await reserve(U, s);
+  await pg(`insert into call_records (session_id, pharmacist_id, patient_id, type, connected_at, ended_at)
+            values ($1, $2, $3, 'VOICE', now() - interval '5 min', now())`, [s, PH, U]);
+  assert.equal((await svc(`select public.quota_return($1) as n`, [s])).n, 0);
+  assert.equal(await balance(U), 3);
+});
+await check('3: túi của gói Vàng đã huỷ vẫn giữ 10 phút', async () => {
+  const U = await seedUser('Vàng rồi huỷ');
+  const id = (await sub(U, 'GOLD')).id;
+  await pg(`update subscriptions set cancelled_at = now() where id = $1`, [id]);
+  assert.equal((await source(U)).maxCallMinutes, 10);
+  const r = await reserve(U, await session(U));
+  assert.equal(r.callMinutes, 10);
+});
+await check('4: phiên đã đóng hoặc đã trả tiền thì không trừ lượt', async () => {
+  const U = await seedUser('Phiên sai'); await sub(U, 'FAMILY');
+  const done_ = await session(U);
+  await pg(`update consultation_sessions set status = 'COMPLETED' where id = $1`, [done_]);
+  await fails(reserve(U, done_), 'not open');
+  const paid = await session(U);
+  await pg(`insert into payments (patient_id, amount, status, session_id) values ($1, 0, 'PAID', $2)`, [U, paid]);
+  await fails(reserve(U, paid), 'already paid');
+  assert.equal(await balance(U), 4);
+});
+await check('5-7: trial_phones khoá, quota_member_allowed không gọi được, fk phiên không set null', async () => {
+  await fails(asUser(HOST, `select * from private.trial_phones`), 'permission denied');
+  await fails(asUser(HOST, `select private.quota_member_allowed($1, $1)`, [HOST]), 'permission denied');
+  const fk = await pg1(`select confdeltype from pg_constraint where conname = 'call_quota_ledger_session_id_fkey'`);
+  assert.equal(fk.confdeltype, 'a');
+});
+await check('8: quota_grant_cycle khoá hàng chủ túi (cùng khoá với quota_reserve)', async () => {
+  const f = await pg1(`select prosrc from pg_proc where proname = 'quota_grant_cycle'`);
+  assert.match(f.prosrc, /from public\.users where id = p_owner for update/); // PGlite một kết nối: không dựng được cuộc đua
+});
+
 done();

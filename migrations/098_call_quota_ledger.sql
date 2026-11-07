@@ -23,7 +23,7 @@ create table if not exists public.call_quota_ledger (
   cycle_start timestamptz,
   cycle_end timestamptz,
   subscription_id uuid references public.subscriptions(id) on delete set null,
-  session_id uuid references public.consultation_sessions(id) on delete set null,
+  session_id uuid references public.consultation_sessions(id),
   member_id uuid references public.users(id) on delete set null,
   unit smallint,
   reason text,
@@ -49,6 +49,11 @@ create unique index if not exists call_quota_one_expire on public.call_quota_led
 create index if not exists call_quota_pots on public.call_quota_ledger (owner_id, source, cycle_end) where entry_type = 'GRANT';
 create index if not exists call_quota_by_pot on public.call_quota_ledger (grant_id);
 
+-- Bản đầu của 098 dùng on delete set null (CHECK đòi session_id khác null cho DEDUCT/RETURN): đổi sang chặn xoá.
+alter table public.call_quota_ledger drop constraint if exists call_quota_ledger_session_id_fkey;
+alter table public.call_quota_ledger add constraint call_quota_ledger_session_id_fkey
+  foreign key (session_id) references public.consultation_sessions(id);
+
 alter table public.call_quota_ledger enable row level security;
 revoke all on public.call_quota_ledger from anon, authenticated;
 grant select on public.call_quota_ledger to authenticated;
@@ -73,6 +78,8 @@ create table if not exists private.trial_phones (
   user_id uuid,
   granted_at timestamptz not null default now()
 );
+alter table private.trial_phones enable row level security;
+revoke all on private.trial_phones from public, anon, authenticated;
 
 -- ---------------------------------------------------------------- túi và chủ túi
 create or replace function private.quota_pots(p_owner uuid, p_source text, p_at timestamptz)
@@ -92,6 +99,11 @@ returns uuid
 language sql stable security definer set search_path = '' as $$
   select case
     when exists (select 1 from public.family_groups g where g.host_id = p_user) then p_user
+    -- Thành viên tự mua gói có lượt gọi thì dùng gói của mình, không dùng của chủ nhóm.
+    when exists (select 1 from public.subscriptions s
+                   join public.subscription_packages k on k.code = s.package
+                  where s.user_id = p_user and s.cancelled_at is null and now() >= s.starts_at and now() < s.ends_at
+                    and k.monthly_call_quota > 0) then p_user
     else coalesce((
       select g.host_id from public.family_relationships fr
         join public.family_groups g on g.id = fr.group_id
@@ -110,6 +122,17 @@ language sql stable set search_path = '' as $$
   select true;
 $$;
 
+revoke execute on function private.quota_member_allowed(uuid, uuid) from public, anon, authenticated;
+
+-- Gói của một túi GROUP (gói đã cấp túi đó, không phải gói đang hiệu lực): túi của gói đã huỷ vẫn giữ số phút.
+create or replace function private.quota_pot_package(p_grant uuid)
+returns text
+language sql stable security definer set search_path = '' as $$
+  select s.package from public.call_quota_ledger g join public.subscriptions s on s.id = g.subscription_id
+   where g.id = p_grant;
+$$;
+revoke all on function private.quota_pot_package(uuid) from public, anon, authenticated;
+
 -- Cấp chu kỳ hiện tại của gói cao nhất đang hiệu lực (có lượt gọi); túi GROUP khác còn hạn bị thay (EXPIRE
 -- REPLACED: nâng gói giữa chu kỳ = hết số cũ, cấp đủ số của gói mới). Ghi EXPIRE cho túi đã hết hạn.
 create or replace function private.quota_grant_cycle(p_owner uuid, p_now timestamptz)
@@ -122,6 +145,7 @@ declare
   v_end   timestamptz;
   v_new   uuid;
 begin
+  perform 1 from public.users where id = p_owner for update; -- cùng khoá với quota_reserve
   -- Vết kiểm cho túi đã hết hạn còn lượt (mọi nguồn).
   insert into public.call_quota_ledger (owner_id, source, entry_type, amount, grant_id, reason)
   select g.owner_id, g.source, 'EXPIRE', -t.remaining, g.id, 'CYCLE_END'
@@ -181,6 +205,7 @@ create trigger call_quota_on_subscription after insert on public.subscriptions
 
 -- Lượt thử: khi số điện thoại đã xác minh lần đầu có trên tài khoản (088 chỉ chép số đã xác minh sang
 -- public.users.phone). Một lần mỗi tài khoản, một lần mỗi số, trọn đời. Hết hạn sau 30 ngày.
+-- Lưu ý: số thử của Supabase (849000001xx–3xx) qua được xác minh nên trên live có thể dùng để lấy thêm lượt thử.
 create or replace function private.quota_grant_trial(p_user uuid, p_phone text)
 returns void
 language plpgsql security definer set search_path = '' as $$
@@ -240,6 +265,7 @@ declare
   v_pkg     public.subscription_packages%rowtype;
   v_free    public.subscription_packages%rowtype;
   v_source  text;
+  v_pot     uuid;
 begin
   if p_user is null then
     raise exception 'forbidden: not signed in';
@@ -253,7 +279,9 @@ begin
   select coalesce(sum(remaining), 0), min(cycle_end) filter (where remaining > 0) into v_group, v_group_end
     from private.quota_pots(v_owner, 'GROUP', now());
   v_allowed := v_owner = p_user or private.quota_member_allowed(v_owner, p_user);
-  select * into v_pkg from public.subscription_packages where code = public.active_package(v_owner);
+  select grant_id into v_pot from private.quota_pots(v_owner, 'GROUP', now()) where remaining > 0 limit 1;
+  select * into v_pkg from public.subscription_packages
+   where code = coalesce(private.quota_pot_package(v_pot), public.active_package(v_owner));
   select * into v_free from public.subscription_packages where code = 'FREE';
   v_source := case when v_trial > 0 then 'TRIAL' when v_group > 0 and v_allowed then 'GROUP_QUOTA' else 'NONE' end;
   return jsonb_build_object(
@@ -325,6 +353,12 @@ begin
          (select source from public.call_quota_ledger where session_id = p_session and unit = p_unit and entry_type = 'DEDUCT'), now())));
   end if;
 
+  if v_s.status not in ('PENDING', 'ACTIVE') then
+    raise exception 'conflict: consultation is not open';
+  end if;
+  if exists (select 1 from public.payments where session_id = p_session) then
+    raise exception 'conflict: consultation is already paid';
+  end if;
   perform private.quota_grant_cycle(v_owner, now());
   if p_unit = 1 then
     select grant_id into v_pot from private.quota_pots(p_user, 'TRIAL', now()) where remaining > 0 limit 1;
@@ -355,7 +389,7 @@ begin
   if p_unit = 1 then
     select case v_source when 'TRIAL' then f.max_call_minutes else k.max_call_minutes end into v_minutes
       from public.subscription_packages f, public.subscription_packages k
-     where f.code = 'FREE' and k.code = public.active_package(v_owner);
+     where f.code = 'FREE' and k.code = coalesce(private.quota_pot_package(v_pot), public.active_package(v_owner));
     update public.consultation_sessions
        set call_source = case v_source when 'TRIAL' then 'TRIAL' else 'GROUP_QUOTA' end, call_minutes = v_minutes
      where id = p_session;
@@ -376,6 +410,10 @@ language plpgsql security definer set search_path = '' as $$
 declare
   v_n integer;
 begin
+  -- Quyết định 10: cuộc gọi đã kết nối từ 60 giây thì lượt đã dùng, không trả.
+  if exists (select 1 from public.call_records where session_id = p_session and connected_seconds >= 60) then
+    return 0;
+  end if;
   insert into public.call_quota_ledger (owner_id, source, entry_type, amount, grant_id, session_id, member_id, unit, reason)
   select d.owner_id, d.source, 'RETURN', 1, d.grant_id, d.session_id, d.member_id, d.unit, left(p_reason, 100)
     from public.call_quota_ledger d
