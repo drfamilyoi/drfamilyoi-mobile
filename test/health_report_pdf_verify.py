@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw
 root = Path(__file__).resolve().parents[1] / 'build'
 def compact(value): return re.sub(r'\s+', '', value)
 
-expected = {'empty': 0, 'mixed': 8, 'volume': 140, 'stress': 1203}
+expected = {'empty': 0, 'mixed': 8, 'volume': 140, 'stress': 1203, 'pagination': 8}
 evidence = {}
 for name, count in expected.items():
     pdf = root / f'dfoi381-{name}.pdf'
@@ -25,6 +25,15 @@ for name, count in expected.items():
         assert f'Trang{n}/{len(texts)}' in compact(page), (name, n, 'footer')
         if re.search(r'#\d+', page):
             assert compact('Ngày hẹn') in compact(page) and compact('Thực uống') in compact(page), (name, n, 'repeated heading')
+    assert compact('lịch sử dùng thuốc được lưu') in compact(texts[0]), (name, 'notice on first page')
+    if len(texts) > 1:
+        assert compact('Báo cáo này phản ánh') not in compact(texts[-1]), (name, 'no notice-only last page')
+    if name == 'pagination':
+        assert len(texts) == 2
+        for index in (1, 2):
+            page = next(p for p in texts if compact(f'Thuốc {index} · Tên') in compact(p))
+            for label in ['Liều dùng', 'Hướng dẫn', 'Điều trị']:
+                assert compact(label) in compact(page), (index, label)
     if name == 'empty':
         assert compact('Không có dữ liệu dùng thuốc trong kỳ đã chọn.') in compact(text)
     if name == 'mixed':
@@ -38,10 +47,11 @@ for name, count in expected.items():
         # All instruction repetitions, even across page breaks and fragment rows.
         assert compact(text).count(compact('không tự ý đổi liều.')) == 120
     (root / f'dfoi381-{name}.txt').write_text(text, encoding='utf-8')
-    prefix = root / f'dfoi381-{name}-page'
+    prefix = root / f'dfoi381-{name}-polished-page'
     subprocess.run(['pdftoppm', '-scale-to', '1100', '-png', str(pdf), str(prefix)], check=True,
                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-    images = sorted(root.glob(f'{prefix.name}-*.png'))
+    images = [root / f'{prefix.name}-{n:0{len(str(len(texts)))}d}.png' for n in range(1, len(texts) + 1)]
+    assert all(path.exists() for path in images)
     assert len(images) == len(texts)
     sheets = []
     for offset in range(0, len(images), 9):
@@ -54,7 +64,7 @@ for name, count in expected.items():
             x, y = (i % 3) * 370 + 5, (i // 3) * 535 + 24
             sheet.paste(im, (x, y))
             draw.text((x, y-18), f'{name} page {offset+i+1}', fill='black')
-        target = root / f'dfoi381-{name}-sheet-{offset//9+1:02}.jpg'
+        target = root / f'dfoi381-{name}-polished-sheet-{offset//9+1:02}.jpg'
         sheet.save(target, quality=90)
         sheets.append(target.name)
     evidence[name] = {'pages': len(texts), 'dose_rows': len(ids), 'bytes': pdf.stat().st_size,

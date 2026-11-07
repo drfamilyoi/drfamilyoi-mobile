@@ -610,11 +610,31 @@ void main() {
           for (var i = 0; i < 1203; i++) log(i, schedule: i == 0 ? 's1' : 's2'),
         ],
       );
+      final pagination = HealthReportMedications(
+        medicines: [
+          ReportMedicine.fromJson(
+            plan(name: 'QA Thuốc mẫu dài hạn — giả lập')
+              ..['instructions'] =
+                  'DỮ LIỆU QA GIẢ — không dùng để điều trị.\nKiểm tra tiếng Việt và xuống dòng.',
+          ),
+          ReportMedicine.fromJson(
+            plan(
+                id: 'p2',
+                name: 'QA Thuốc mẫu ngắn hạn — giả lập',
+                end: '2026-11-07',
+              )
+              ..['instructions'] =
+                  'DỮ LIỆU QA GIẢ — không dùng để điều trị.\nKiểm tra tiếng Việt và xuống dòng.',
+          ),
+        ],
+        doses: mixed.doses,
+      );
       final fixtures = {
         'empty': HealthReportMedications.empty(),
         'mixed': mixed,
         'volume': volume,
         'stress': stress,
+        'pagination': pagination,
       };
       for (final fixture in fixtures.entries) {
         final bytes = await const HealthReportDocumentBuilder().build(

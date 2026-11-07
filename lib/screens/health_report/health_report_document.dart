@@ -139,7 +139,25 @@ class HealthReportDocumentBuilder {
               color: PdfColor.fromInt(0xFF6B6862),
             ),
           ),
-          pw.SizedBox(height: 26),
+          pw.SizedBox(height: 12),
+          pw.Container(
+            padding: const pw.EdgeInsets.all(12),
+            decoration: const pw.BoxDecoration(
+              color: PdfColor.fromInt(0xFFEDF1EB),
+              border: pw.Border(
+                left: pw.BorderSide(
+                  color: PdfColor.fromInt(0xFF1A391A),
+                  width: 3,
+                ),
+              ),
+            ),
+            child: pw.Text(
+              'Báo cáo này phản ánh hồ sơ sức khỏe, lịch sử chỉ số và lịch sử dùng thuốc được lưu trên DrFamilyOi tại thời điểm xuất. '
+              'Thông tin và các khoảng tham chiếu chỉ dùng để hỗ trợ theo dõi, không phải chẩn đoán hoặc chỉ định điều trị.',
+              style: const pw.TextStyle(fontSize: 9.5, lineSpacing: 3),
+            ),
+          ),
+          pw.SizedBox(height: 18),
           _sectionTitle('CHỈ SỐ CƠ BẢN'),
           pw.SizedBox(height: 10),
           pw.Table(
@@ -165,46 +183,28 @@ class HealthReportDocumentBuilder {
               ),
             ],
           ),
-          pw.SizedBox(height: 26),
+          pw.SizedBox(height: 18),
           _entrySection(
             title: 'TIỀN SỬ DỊ ỨNG',
             entries: record.allergies,
             showSeverity: true,
             emptyText: 'Không có ghi nhận dị ứng.',
           ),
-          pw.SizedBox(height: 24),
+          pw.SizedBox(height: 16),
           _entrySection(
             title: 'BỆNH MÃN TÍNH',
             entries: record.chronicConditions,
             showSeverity: false,
             emptyText: 'Không có ghi nhận bệnh mãn tính.',
           ),
-          pw.SizedBox(height: 24),
+          pw.SizedBox(height: 16),
           _vitalsSection(
             readings: vitalReadings,
             periodStart: period.start,
             periodEnd: period.end,
           ),
-          pw.SizedBox(height: 24),
+          pw.SizedBox(height: 16),
           ..._medicationsSection(medicationData, period),
-          pw.SizedBox(height: 30),
-          pw.Container(
-            padding: const pw.EdgeInsets.all(12),
-            decoration: const pw.BoxDecoration(
-              color: PdfColor.fromInt(0xFFEDF1EB),
-              border: pw.Border(
-                left: pw.BorderSide(
-                  color: PdfColor.fromInt(0xFF1A391A),
-                  width: 3,
-                ),
-              ),
-            ),
-            child: pw.Text(
-              'Báo cáo này phản ánh hồ sơ sức khỏe, lịch sử chỉ số và lịch sử dùng thuốc được lưu trên DrFamilyOi tại thời điểm xuất. '
-              'Thông tin và các khoảng tham chiếu chỉ dùng để hỗ trợ theo dõi, không phải chẩn đoán hoặc chỉ định điều trị.',
-              style: const pw.TextStyle(fontSize: 9.5, lineSpacing: 3),
-            ),
-          ),
         ],
       ),
     );
@@ -302,6 +302,33 @@ class HealthReportDocumentBuilder {
     ];
   }
 
+  static List<pw.Widget> _medicineTable(ReportMedicine medicine, int index) {
+    final rows = [
+      ['Thuốc $index · Tên', medicine.name],
+      ['Liều dùng', medicine.dosage],
+      ['Hướng dẫn', medicine.instructions],
+      [
+        'Điều trị',
+        '${DateFormat('dd/MM/yyyy').format(DateTime.parse(medicine.startDate))} – ${medicine.endLabel} · ${medicine.statusLabel}',
+      ],
+    ];
+    final tables = _flowTable(
+      ['Thuốc / Trường', 'Thông tin kê dùng'],
+      rows,
+      [5, 14],
+    );
+    // A normal prescription stays together. Long fields retain the spanning
+    // path so arbitrary names/instructions can never create an oversized box.
+    final lines = rows.fold<int>(
+      0,
+      (n, row) => n + _fragments(row[1], 70).length,
+    );
+    return [
+      if (lines <= 12) pw.Inseparable(child: tables.single) else ...tables,
+      pw.SizedBox(height: 6),
+    ];
+  }
+
   static List<pw.Widget> _medicationsSection(
     HealthReportMedications data,
     HealthReportPeriod period,
@@ -333,21 +360,8 @@ class HealthReportDocumentBuilder {
           style: const pw.TextStyle(fontSize: 9),
         ),
         pw.SizedBox(height: 6),
-        ..._flowTable(
-          ['Thuốc / Trường', 'Thông tin kê dùng'],
-          [
-            for (final medicine in data.medicines) ...[
-              ['Thuốc ${indices[medicine.id]} · Tên', medicine.name],
-              ['Liều dùng', medicine.dosage],
-              ['Hướng dẫn', medicine.instructions],
-              [
-                'Điều trị',
-                '${DateFormat('dd/MM/yyyy').format(DateTime.parse(medicine.startDate))} – ${medicine.endLabel} · ${medicine.statusLabel}',
-              ],
-            ],
-          ],
-          [5, 14],
-        ),
+        for (final medicine in data.medicines)
+          ..._medicineTable(medicine, indices[medicine.id]!),
         pw.SizedBox(height: 12),
         pw.NewPage(freeSpace: 130),
         _sectionTitle('TỔNG HỢP TUÂN THỦ'),
