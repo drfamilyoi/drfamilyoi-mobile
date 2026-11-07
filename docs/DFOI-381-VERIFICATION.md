@@ -1,3 +1,5 @@
+> **Later emulator/live QA,7November2026:** See [actual emulator results](DFOI-381-EMULATOR-QA.md). Mixed/volume/empty content, native preview/share handoff, offline regeneration, range invalidation and outside-Vietnam timezone checks pass. Hosted API byte parity and actual ten-minute expiry pass. **Native QR upload repeatedly times out; AC7 end-to-end remains blocked.** Protected identities and medication-log hashes unchanged. The earlier offline evidence and historical pending-phone checklist below are retained; later covered emulator checks supersede those pending statuses. No physical-phone claim.
+
 # DFOI-381 — implementation and verification
 
 7 November 2026. Local implementation on `feature/dfoi-381-health-report-medications`, based on freshly fetched mobile `origin/dev` `19c8e3c`. Jira was read, not modified. Backend `52d6fe5` and frontend `f71657f` also matched fetched dev. The older branch state in the plan had already been superseded by the requested dev sync.
