@@ -186,7 +186,7 @@ await check('4: phiên đã đóng hoặc đã trả tiền thì không trừ l�
   await pg(`update consultation_sessions set status = 'COMPLETED' where id = $1`, [done_]);
   await fails(reserve(U, done_), 'not open');
   const paid = await session(U);
-  await pg(`insert into payments (patient_id, amount, status, session_id) values ($1, 0, 'PAID', $2)`, [U, paid]);
+  await pg(`insert into payments (patient_id, amount, status, session_id, purpose, pharmacist_id, request, list_price_vnd, tier, multiplier) values ($1, 0, 'PAID', $2, 'CONSULTATION', '${PH}', '{}'::jsonb, 50000, 1, 1)`, [U, paid]);
   await fails(reserve(U, paid), 'already paid');
   assert.equal(await balance(U), 4);
 });
@@ -199,6 +199,33 @@ await check('5-7: trial_phones khoá, quota_member_allowed không gọi được
 await check('8: quota_grant_cycle khoá hàng chủ túi (cùng khoá với quota_reserve)', async () => {
   const f = await pg1(`select prosrc from pg_proc where proname = 'quota_grant_cycle'`);
   assert.match(f.prosrc, /from public\.users where id = p_owner for update/); // PGlite một kết nối: không dựng được cuộc đua
+});
+
+section('quota_return chỉ chặn lượt 1');
+const call = (s, u, secs) => pg(`insert into call_records (session_id, pharmacist_id, patient_id, type, connected_at, ended_at)
+  values ($1, $2, $3, 'VOICE', now() - interval '1 hour', now() - interval '1 hour' + ($4 || ' seconds')::interval)`, [s, PH, u, String(secs)]);
+const ret = (s, unit, why) => svc(`select public.quota_return($1, $2::smallint, $3) as n`, [s, unit, why ?? 'T']).then(r => r.n);
+await check('lượt 1 + 2, gọi 90 s: trả lượt 2 được (1), lượt 1 thì không (0)', async () => {
+  const U = await seedUser('Hai lượt'); await sub(U, 'FAMILY');
+  const s = await session(U); await reserve(U, s, 1); await reserve(U, s, 2);
+  await call(s, U, 90);
+  assert.equal(await ret(s, 2, 'EXTENSION_UNUSED'), 1);
+  assert.equal(await ret(s, 1), 0);
+  assert.equal(await balance(U), 3);
+});
+await check('hai cuộc 40 s cộng lại 80 s: lượt 1 không được trả', async () => {
+  const U = await seedUser('Hai cuộc'); await sub(U, 'FAMILY');
+  const s = await session(U); await reserve(U, s, 1);
+  await call(s, U, 40); await call(s, U, 40);
+  assert.equal(await ret(s, 1), 0);
+});
+await check('p_unit null với cuộc 90 s: chỉ lượt 2 được trả', async () => {
+  const U = await seedUser('Null unit'); await sub(U, 'FAMILY');
+  const s = await session(U); await reserve(U, s, 1); await reserve(U, s, 2);
+  await call(s, U, 90);
+  assert.equal(await ret(s, null), 1);
+  const r = await pg(`select unit from call_quota_ledger where session_id = $1 and entry_type = 'RETURN'`, [s]);
+  assert.deepEqual(r.map(x => x.unit), [2]);
 });
 
 done();
