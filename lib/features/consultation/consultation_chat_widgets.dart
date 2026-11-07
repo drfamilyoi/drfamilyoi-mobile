@@ -93,6 +93,9 @@ class ConsultationMessageList extends StatefulWidget {
   final Widget? top;
   final EdgeInsetsGeometry padding;
   final DateTime Function() now;
+
+  /// DFOI-367: cuộc gọi của phiên, xếp giữa các tin theo giờ bắt đầu.
+  final List<CallLogEntry> calls;
   const ConsultationMessageList({
     super.key,
     required this.items,
@@ -102,6 +105,7 @@ class ConsultationMessageList extends StatefulWidget {
     this.top,
     this.padding = const EdgeInsets.all(12),
     this.now = DateTime.now,
+    this.calls = const [],
   });
   @override
   State<ConsultationMessageList> createState() => _ConsultationMessageListState();
@@ -171,6 +175,8 @@ class _ConsultationMessageListState extends State<ConsultationMessageList> {
     // Tin đang gửi chưa có giờ của máy chủ: nó thuộc về lúc này.
     DateTime at(int i) => items[i].message?.createdAt ?? now;
     final top = widget.top;
+    final placed = placeCalls([for (var i = 0; i < items.length; i++) at(i)], widget.calls);
+    List<Widget> chips(List<CallLogEntry>? list) => [for (final c in list ?? const <CallLogEntry>[]) ConsultationCallEntry(c)];
     return Stack(children: [
       ListView.builder(
         controller: _scroll,
@@ -179,7 +185,12 @@ class _ConsultationMessageListState extends State<ConsultationMessageList> {
         padding: widget.padding,
         itemCount: items.length + (top == null ? 0 : 1),
         itemBuilder: (context, index) {
-          if (index == items.length) return top!;
+          if (index == items.length) {
+            if (items.isEmpty && placed.before.isNotEmpty) {
+              return Column(mainAxisSize: MainAxisSize.min, children: [top!, ...chips(placed.before)]);
+            }
+            return top!;
+          }
           final i = items.length - 1 - index;
           final item = items[i];
           final dayStart = i == 0 || consultationDay(at(i)) != consultationDay(at(i - 1));
@@ -189,10 +200,15 @@ class _ConsultationMessageListState extends State<ConsultationMessageList> {
             canRetry: widget.canRetry,
             onRetry: () => widget.onRetry(item.id),
           );
-          if (!dayStart) return bubble;
+          final before = i == 0 ? chips(placed.before) : const <Widget>[];
+          final after = chips(placed.after[i]);
+          if (!dayStart && before.isEmpty && after.isEmpty) return bubble;
           return Column(mainAxisSize: MainAxisSize.min, children: [
-            ConsultationDayDivider(consultationDateLabel(at(i), now), key: ValueKey('chat-day-${consultationDay(at(i))}')),
+            ...before,
+            if (dayStart)
+              ConsultationDayDivider(consultationDateLabel(at(i), now), key: ValueKey('chat-day-${consultationDay(at(i))}')),
             bubble,
+            ...after,
           ]);
         },
       ),

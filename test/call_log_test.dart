@@ -1,5 +1,8 @@
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/call/call_models.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_chat_widgets.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_chat_controller.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_models.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 CallLogEntry entry(String id, DateTime at, {String outcome = 'COMPLETED', String type = 'VIDEO', int s = 0}) =>
@@ -50,5 +53,26 @@ void main() {
   test('placeCalls with no messages puts everything before', () {
     final p = placeCalls(const [], [entry('a', DateTime(2026))]);
     expect(p.before.single.callId, 'a');
+  });
+
+  testWidgets('the list shows calls between messages', (tester) async {
+    final t0 = DateTime(2026, 11, 7, 10);
+    ConsultationChatItem msg(String id, DateTime at) => ConsultationChatItem(id, 's', 'u', 'tin $id',
+        delivery: ConsultationDelivery.saved,
+        message: ConsultationMessage(id: id, sessionId: 's', senderId: 'u', messageType: 'TEXT',
+            content: 'tin $id', sequence: id, createdAt: at));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ConsultationMessageList(
+          items: [msg('1', t0), msg('2', t0.add(const Duration(minutes: 30)))],
+          accountId: 'u',
+          canRetry: false,
+          onRetry: (_) {},
+          now: () => t0,
+          calls: [entry('c1', t0.add(const Duration(minutes: 10)), s: 332)],
+        ),
+      ),
+    ));
+    expect(find.textContaining('Cuộc gọi video · 05:32'), findsOneWidget);
   });
 }
