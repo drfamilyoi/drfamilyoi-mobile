@@ -6,6 +6,9 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const backendBaseUrl = String.fromEnvironment('BACKEND_BASE_URL');
+const healthReportQrMaxBytes = 5 * 1024 * 1024;
+const healthReportOversizeMessage =
+    'Báo cáo đầy đủ vượt giới hạn QR 5 MiB. Bạn vẫn có thể xem và chia sẻ tệp PDF.';
 
 class TemporaryHealthReport {
   final Uri downloadUrl;
@@ -51,6 +54,9 @@ class HealthReportApiClient {
     Uint8List pdfBytes,
     String filename,
   ) async {
+    if (pdfBytes.length > healthReportQrMaxBytes) {
+      throw const HealthReportApiException(healthReportOversizeMessage);
+    }
     if (_baseUrl.isEmpty) {
       throw const HealthReportApiException(
         'Chưa cấu hình máy chủ chia sẻ báo cáo.',

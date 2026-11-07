@@ -9,10 +9,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../features/auth/auth_service.dart' show supabaseReady;
 import '../health_profile/health_record.dart';
-import '../vitals_tracking/supabase_vital_reading_repository.dart';
 import '../vitals_tracking/vital_reading.dart';
-import '../vitals_tracking/vital_reading_repository.dart';
-import '../vitals_tracking/vitals_tracking_controller.dart';
+import 'health_report_medications.dart';
 import 'health_report_document.dart';
 import 'health_report_api.dart';
 
@@ -45,6 +43,15 @@ class HealthReportExportScreen extends StatefulWidget {
   final HealthReportShare? shareReport;
   final HealthReportUpload? uploadReport;
   final HealthReportVitalsLoad? loadVitals;
+  final Future<HealthReportMedications> Function(
+    String ownerId,
+    HealthReportPeriod period,
+    DateTime generatedAt,
+  )?
+  loadMedications;
+  final Future<HealthRecord> Function(String ownerId)? loadRecord;
+  final String? Function()? currentUserId;
+  final Stream<String?>? accountChanges;
   final HealthReportVitalsRangePicker? pickVitalsRange;
   final DateTime Function()? now;
 
@@ -56,6 +63,10 @@ class HealthReportExportScreen extends StatefulWidget {
     this.shareReport,
     this.uploadReport,
     this.loadVitals,
+    this.loadMedications,
+    this.loadRecord,
+    this.currentUserId,
+    this.accountChanges,
     this.pickVitalsRange,
     this.now,
   });
@@ -67,6 +78,9 @@ class HealthReportExportScreen extends StatefulWidget {
 
 class _HealthReportExportScreenState extends State<HealthReportExportScreen>
     with WidgetsBindingObserver {
+  int _generation = 0;
+  String? _ownerId;
+  StreamSubscription<Object?>? _authSubscription;
   Uint8List? _bytes;
   DateTime? _generatedAt;
   String? _error;
@@ -81,14 +95,59 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
   final ValueNotifier<int> _remainingSeconds = ValueNotifier(0);
 
   DateTime get _now => (widget.now ?? DateTime.now)();
-  DateTime get _selectedVitalsStart =>
-      _vitalsPeriodStart ?? VitalPeriod.quarter.rollingStart(_now);
-  DateTime get _selectedVitalsEnd => _vitalsPeriodEnd ?? _now;
+  HealthReportPeriod get _period => _vitalsPeriodStart == null
+      ? HealthReportPeriod.latest(_now)
+      : HealthReportPeriod(_vitalsPeriodStart!, _vitalsPeriodEnd!);
+  DateTime get _selectedVitalsStart => _period.start;
+  DateTime get _selectedVitalsEnd => _period.end;
+  String? get _currentOwner => widget.currentUserId != null
+      ? widget.currentUserId!()
+      : supabaseReady
+      ? Supabase.instance.client.auth.currentUser?.id
+      : null;
+
+  void _invalidate() {
+    _generation++;
+    _bytes = null;
+    _generatedAt = null;
+    _working = false;
+    _uploadingQr = false;
+    _error = null;
+    _clearQrState();
+  }
+
+  void _accountChanged() {
+    final owner = _currentOwner;
+    if (owner == _ownerId || !mounted) return;
+    setState(() {
+      _ownerId = owner;
+      _invalidate();
+    });
+  }
+
+  bool _isCurrent(int generation, String? owner) =>
+      mounted && generation == _generation && owner == _currentOwner;
+
+  @override
+  void didUpdateWidget(covariant HealthReportExportScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.record != widget.record) _invalidate();
+    _accountChanged();
+  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _ownerId = _currentOwner;
+    if (widget.accountChanges != null) {
+      _authSubscription = widget.accountChanges!.listen(
+        (_) => _accountChanged(),
+      );
+    } else if (supabaseReady) {
+      _authSubscription = Supabase.instance.client.auth.onAuthStateChange
+          .listen((_) => _accountChanged());
+    }
   }
 
   @override
@@ -98,6 +157,8 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
 
   @override
   void dispose() {
+    _generation++;
+    _authSubscription?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _expiryTimer?.cancel();
     _remainingSeconds.dispose();
@@ -105,60 +166,86 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
   }
 
   Future<void> _generate() async {
+    _accountChanged();
     setState(() {
+      _invalidate();
       _working = true;
-      _error = null;
     });
+    final generation = _generation;
+    final owner = _currentOwner;
+    final generatedAt = _now.toUtc();
+    final period = _vitalsPeriodStart == null
+        ? HealthReportPeriod.latest(generatedAt)
+        : _period;
     try {
-      final generatedAt = _now;
       final Uint8List bytes;
       if (widget.buildReport != null) {
         bytes = await widget.buildReport!(widget.record, generatedAt);
       } else {
-        final periodStart = _selectedVitalsStart;
-        final periodEnd = _selectedVitalsEnd;
-        final loader = widget.loadVitals ?? _defaultLoadVitals;
-        final readings = await loader(periodStart, periodEnd);
-        bytes = await _defaultBuild(
-          widget.record,
-          generatedAt,
-          readings,
-          periodStart,
-          periodEnd,
+        if (owner == null) throw StateError('Authentication required');
+        final record =
+            await (widget.loadRecord?.call(owner) ?? _loadOwnedRecord(owner));
+        if (!_isCurrent(generation, owner)) return;
+        final readings = widget.loadVitals != null
+            ? await widget.loadVitals!(
+                period.from,
+                period.until.subtract(const Duration(microseconds: 1)),
+              )
+            : await _defaultLoadVitals(owner, period);
+        if (!_isCurrent(generation, owner)) return;
+        final medications =
+            await (widget.loadMedications?.call(owner, period, generatedAt) ??
+                HealthReportMedicationRepository(Supabase.instance.client).load(
+                  ownerId: owner,
+                  period: period,
+                  generatedAt: generatedAt,
+                ));
+        if (!_isCurrent(generation, owner)) return;
+        bytes = await const HealthReportDocumentBuilder().build(
+          record: record,
+          generatedAt: generatedAt,
+          vitalReadings: readings,
+          vitalsPeriodStart: period.start,
+          vitalsPeriodEnd: period.end,
+          medications: medications,
         );
       }
-      if (!mounted) return;
+      if (!_isCurrent(generation, owner)) return;
       setState(() {
-        _bytes = bytes;
+        _bytes = Uint8List.fromList(bytes).asUnmodifiableView();
         _generatedAt = generatedAt;
-        _clearQrState();
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!_isCurrent(generation, owner)) return;
       setState(() {
-        _error = 'Không thể tạo báo cáo. Vui lòng thử lại.';
+        _error =
+            'Không thể tải đầy đủ dữ liệu hoặc tạo báo cáo. Vui lòng thử lại.';
       });
     } finally {
-      if (mounted) setState(() => _working = false);
+      if (_isCurrent(generation, owner)) setState(() => _working = false);
     }
   }
 
-  Future<Uint8List> _defaultBuild(
-    HealthRecord record,
-    DateTime generatedAt,
-    List<VitalReading> readings,
-    DateTime periodStart,
-    DateTime periodEnd,
-  ) => const HealthReportDocumentBuilder().build(
-    record: record,
-    generatedAt: generatedAt,
-    vitalReadings: readings,
-    vitalsPeriodStart: periodStart,
-    vitalsPeriodEnd: periodEnd,
-  );
+  Future<HealthRecord> _loadOwnedRecord(String owner) async {
+    final row = await Supabase.instance.client
+        .from('users')
+        .select(
+          'full_name, health_profiles(id, date_of_birth, gender, blood_type, height_cm, weight_kg, medical_data)',
+        )
+        .eq('id', owner)
+        .single();
+    final profiles = row['health_profiles'] as List;
+    if (profiles.length != 1) throw StateError('Missing health profile');
+    return HealthRecord.fromDatabaseJson(
+      Map<String, dynamic>.from(profiles.single as Map)
+        ..['patient_name'] = row['full_name'],
+    );
+  }
 
   Future<void> _selectVitalsRange() async {
-    final current = _now;
+    final current = vietnamTime(_now);
+    final request = _generation;
+    final owner = _currentOwner;
     final lastDate = DateUtils.dateOnly(current);
     final selectedEnd = DateUtils.dateOnly(_selectedVitalsEnd);
     final initialRange = DateTimeRange(
@@ -177,24 +264,11 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
             confirmText: 'Áp dụng',
             saveText: 'Áp dụng',
           );
-    if (selected == null || !mounted) return;
-    final end = selected.end;
+    if (selected == null || !_isCurrent(request, owner)) return;
     setState(() {
-      _vitalsPeriodStart = DateUtils.dateOnly(selected.start);
-      _vitalsPeriodEnd = DateTime(
-        end.year,
-        end.month,
-        end.day,
-        23,
-        59,
-        59,
-        999,
-        999,
-      );
-      _bytes = null;
-      _generatedAt = null;
-      _error = null;
-      _clearQrState();
+      _invalidate();
+      _vitalsPeriodStart = selected.start;
+      _vitalsPeriodEnd = selected.end;
     });
   }
 
@@ -207,17 +281,27 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
         '${DateFormat('dd/MM/yyyy').format(_selectedVitalsEnd)}';
   }
 
-  Future<List<VitalReading>> _defaultLoadVitals(DateTime from, DateTime to) {
-    if (!supabaseReady) {
-      return Future.error(StateError('Chưa cấu hình Supabase.'));
-    }
-    final VitalReadingRepository repository = SupabaseVitalReadingRepository(
-      Supabase.instance.client,
+  Future<List<VitalReading>> _defaultLoadVitals(
+    String owner,
+    HealthReportPeriod period,
+  ) async {
+    final rows = await loadReportPages(
+      'vital_readings',
+      (_, offset, size) => Supabase.instance.client
+          .from('vital_readings')
+          .select()
+          .eq('user_id', owner)
+          .gte('measured_at', period.from.toIso8601String())
+          .lt('measured_at', period.until.toIso8601String())
+          .order('measured_at')
+          .order('id')
+          .range(offset, offset + size - 1),
     );
-    return repository.load(from: from, to: to);
+    return rows.map(VitalReading.fromJson).toList();
   }
 
   Future<void> _preview() async {
+    _accountChanged();
     final bytes = _bytes;
     if (bytes == null) return;
     final preview =
@@ -227,6 +311,7 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
   }
 
   Future<void> _share() async {
+    _accountChanged();
     final bytes = _bytes;
     final generatedAt = _generatedAt;
     if (bytes == null || generatedAt == null) return;
@@ -237,11 +322,18 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
   }
 
   Future<void> _openQr() async {
+    _accountChanged();
     if (_uploadingQr) return;
     final bytes = _bytes;
     final generatedAt = _generatedAt;
     if (bytes == null || generatedAt == null) return;
 
+    if (bytes.length > healthReportQrMaxBytes) {
+      setState(() => _qrError = healthReportOversizeMessage);
+      return;
+    }
+    final request = _generation;
+    final owner = _currentOwner;
     if (_hasActiveQr) {
       _updateCountdown();
       await _showQrDialog();
@@ -262,7 +354,7 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
             return client!.upload(data, filename);
           };
       final report = await upload(bytes, _filename(generatedAt));
-      if (!mounted) return;
+      if (!_isCurrent(request, owner)) return;
       setState(() {
         _temporaryReport = report;
         _qrExpired = false;
@@ -273,16 +365,16 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
       client = null;
       await _showQrDialog();
     } on HealthReportApiException catch (error) {
-      if (mounted) setState(() => _qrError = error.message);
+      if (_isCurrent(request, owner)) setState(() => _qrError = error.message);
     } catch (_) {
-      if (mounted) {
+      if (_isCurrent(request, owner)) {
         setState(() {
           _qrError = 'Không thể tạo mã QR. Bạn vẫn có thể chia sẻ tệp PDF.';
         });
       }
     } finally {
       client?.close();
-      if (mounted) setState(() => _uploadingQr = false);
+      if (_isCurrent(request, owner)) setState(() => _uploadingQr = false);
     }
   }
 
@@ -559,11 +651,11 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
               icon: const Icon(Icons.tune),
             ),
           ),
-          const _ReportSectionRow(
+          _ReportSectionRow(
             key: Key('medication-section'),
             title: 'Lịch sử dùng thuốc',
-            subtitle: 'Sắp có',
-            available: false,
+            subtitle: 'Thuốc và liều dùng · ${_period.label}',
+            available: true,
           ),
           if (_error != null) ...[
             const SizedBox(height: 18),
@@ -627,7 +719,7 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
                             ),
                             const SizedBox(height: 3),
                             Text(
-                              'Tạo lúc ${DateFormat('dd/MM/yyyy HH:mm').format(generatedAt)}',
+                              'Tạo lúc ${DateFormat('dd/MM/yyyy HH:mm').format(vietnamTime(generatedAt))}',
                               style: const TextStyle(
                                 color: _muted,
                                 fontSize: 12,
@@ -706,7 +798,7 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
   }
 
   static String _filename(DateTime date) =>
-      'bao-cao-suc-khoe-${DateFormat('yyyyMMdd-HHmm').format(date)}.pdf';
+      'bao-cao-suc-khoe-${DateFormat('yyyyMMdd-HHmm').format(vietnamTime(date))}.pdf';
 }
 
 class _ReportSectionRow extends StatelessWidget {

@@ -1,3 +1,4 @@
+import 'package:drfamilyoi_mobile_pharmacist/screens/health_report/health_report_medications.dart';
 import 'dart:typed_data';
 
 import 'package:drfamilyoi_mobile_pharmacist/screens/health_profile/health_record.dart';
@@ -24,7 +25,7 @@ void main() {
     allergies: [MedicalEntry(name: 'Penicillin', severity: 'Cao')],
     chronicConditions: [MedicalEntry(name: 'Tăng huyết áp')],
   );
-  final generatedAt = DateTime(2026, 9, 17, 10, 30);
+  final generatedAt = DateTime.parse('2026-09-17T10:30:00+07:00');
 
   test('builds a real PDF from the DFOI-37 health record', () async {
     expect(HealthReportDocumentBuilder.patientIdentityLines(record), [
@@ -49,13 +50,13 @@ void main() {
         diastolic: 95,
         heartRate: 88,
         isMedicationTaken: false,
-        measuredAt: DateTime(2026, 9, 17, 8, 15),
+        measuredAt: DateTime.parse('2026-09-17T08:15:00+07:00'),
       );
       final glucose = VitalReading.bloodGlucose(
         value: 8.2,
         context: GlucoseContext.twoHoursAfterMeal,
         insulinUnits: 4.5,
-        measuredAt: DateTime(2026, 9, 16, 20, 5),
+        measuredAt: DateTime.parse('2026-09-16T20:05:00+07:00'),
       );
 
       expect(HealthReportDocumentBuilder.vitalReportRow(bp), [
@@ -175,6 +176,9 @@ void main() {
             expect(lastDate, DateTime(2026, 9, 17));
             return DateTimeRange(start: selectedStart, end: selectedEnd);
           },
+          currentUserId: () => 'owner',
+          loadRecord: (_) async => record,
+          loadMedications: (_, _, _) async => HealthReportMedications.empty(),
           loadVitals: (from, to) async {
             loadedFrom = from;
             loadedTo = to;
@@ -200,8 +204,8 @@ void main() {
     await tester.tap(find.byKey(const Key('generate-health-report')));
     await tester.pumpAndSettle();
 
-    expect(loadedFrom, selectedStart);
-    expect(loadedTo, DateTime(2026, 8, 31, 23, 59, 59, 999, 999));
+    expect(loadedFrom, DateTime.parse('2026-08-01T00:00:00+07:00'));
+    expect(loadedTo, DateTime.parse('2026-08-31T23:59:59.999999+07:00'));
     expect(find.byKey(const Key('generated-report')), findsOneWidget);
   });
 
@@ -252,9 +256,10 @@ void main() {
       await tester.tap(find.byKey(const Key('qr-health-report')));
       await _pumpDialogTransition(tester);
 
-      expect(previewBytes, same(canonical));
-      expect(shareBytes, same(canonical));
-      expect(uploadBytes, same(canonical));
+      expect(previewBytes, orderedEquals(canonical));
+      expect(shareBytes, same(previewBytes));
+      expect(uploadBytes, same(previewBytes));
+      expect(() => previewBytes![0] = 0, throwsUnsupportedError);
     },
   );
 
@@ -273,7 +278,9 @@ void main() {
 
     expect(find.byKey(const Key('report-error')), findsOneWidget);
     expect(
-      find.text('Không thể tạo báo cáo. Vui lòng thử lại.'),
+      find.text(
+        'Không thể tải đầy đủ dữ liệu hoặc tạo báo cáo. Vui lòng thử lại.',
+      ),
       findsOneWidget,
     );
   });
@@ -381,8 +388,8 @@ void main() {
           buildReport: (_, _) async => staged,
           uploadReport: (bytes, filename) async {
             uploads++;
-            expect(bytes, same(staged));
-            expect(filename, 'bao-cao-suc-khoe-20260929-1000.pdf');
+            expect(bytes, orderedEquals(staged));
+            expect(filename, 'bao-cao-suc-khoe-20260929-1700.pdf');
             return TemporaryHealthReport(
               downloadUrl: Uri.parse(
                 'https://reports.example/health-reports/download/temporary-token',
