@@ -56,7 +56,9 @@ as $$
     when c.connected_at is not null and c.ended_at is null then 'ONGOING'
     when c.connected_at is not null then 'COMPLETED'
     when c.ended_at is null and c.started_at > now() - interval '90 seconds' then 'ONGOING'
-    when c.ended_by is not null and c.ended_by = c.caller_id then 'CANCELLED'
+    -- App người gọi tự gác sau 45 s đổ chuông (ringTimeout): đó là nhỡ, không phải huỷ. Huỷ = gác trước 40 s.
+    when c.ended_by is not null and c.ended_by = c.caller_id
+         and c.ended_at < c.started_at + interval '40 seconds' then 'CANCELLED'
     else 'MISSED'
   end;
 $$;

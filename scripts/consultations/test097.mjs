@@ -44,8 +44,9 @@ await q(`update call_records set started_at = ${at(1000)}, caller_joined_at = ${
          connected_at = ${at(990)}, ended_at = ${at(658)} where id = $1`, [c1]);
 // 2. Người gọi huỷ trước khi bên kia nghe.
 const c2 = (await call('call_start', [PH, S1, 'VOICE'])).call_id;
-await q(`update call_records set started_at = ${at(600)} where id = $1`, [c2]);
+await q(`update call_records set started_at = ${at(10)} where id = $1`, [c2]);
 await call('call_end', [PH, c2, null]);
+await q(`update call_records set started_at = started_at - interval '590 seconds', ended_at = ended_at - interval '590 seconds' where id = $1`, [c2]); // giữ thứ tự thời gian
 // 3. Nhỡ: không ai nghe, quá 90 s (đóng bởi call_start kế tiếp).
 const c3 = (await call('call_start', [PAT, S1, 'VOICE'])).call_id;
 await q(`update call_records set started_at = ${at(300)} where id = $1`, [c3]);
@@ -71,6 +72,27 @@ await q(`insert into consultation_sessions (id, patient_id, pharmacist_id, statu
          ('10000000-0000-0000-0000-000000000002', '${PAT}', '${PH}', 'ACTIVE')`);
 const empty = await call('consultation_calls', [PAT, '10000000-0000-0000-0000-000000000002']);
 assert.deepEqual([empty.count, empty.totalConnectedSeconds, empty.calls], [0, 0, []]);
+
+// Người gọi tự gác sau 45 s đổ chuông (ringTimeout của app): nhỡ; gác sớm (10 s): huỷ.
+const S3 = '10000000-0000-0000-0000-000000000003';
+await q(`insert into consultation_sessions (id, patient_id, pharmacist_id, status) values ('${S3}', '${PAT}', '${PH}', 'ACTIVE')`);
+const c5 = (await call('call_start', [PAT, S3, 'VOICE'])).call_id;
+await q(`update call_records set started_at = ${at(50)} where id = $1`, [c5]);
+await call('call_end', [PAT, c5, null]);
+const c6 = (await call('call_start', [PAT, S3, 'VOICE'])).call_id;
+await q(`update call_records set started_at = ${at(10)} where id = $1`, [c6]);
+await call('call_end', [PAT, c6, null]);
+const log3 = await call('consultation_calls', [PH, S3]);
+assert.deepEqual(log3.calls.map(c => c.outcome), ['MISSED', 'CANCELLED']);
+
+// Nhiều máy (091): máy B không đóng được cuộc mà máy A của người nghe đã chiếm.
+const c7 = (await call('call_start', [PAT, S3, 'VOICE'])).call_id;
+await q(`update call_records set callee_device = 'A' where id = $1`, [c7]);
+const r7 = await call('call_end', [PH, c7, 'B']);
+assert.equal(r7.ended, false);
+const row7 = (await q(`select ended_at, ended_by from call_records where id = $1`, [c7]))[0];
+assert.equal(row7.ended_at, null);
+assert.equal(row7.ended_by, null);
 
 // Client không gọi được.
 const grants = await q(`select has_function_privilege('authenticated', 'public.consultation_calls(uuid, uuid)', 'execute') as a`);
