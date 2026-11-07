@@ -304,6 +304,12 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 091 | **Chưa chạy — chạy trước khi cài bản app có nó** (app mới gọi `register_push_device`, thiếu 091 thì chỉ log lỗi, gọi vẫn chạy như cũ) **và trước khi deploy BE có DFOI-362** (BE đó gửi `p_device`, thiếu 091 là join/end của app mới lỗi). `091_multi_device_calls` (DFOI-362): `user_devices` (một dòng mỗi tài khoản × máy, RLS bật 0 policy cố ý — client chỉ qua `register_push_device` / `unregister_push_device`), `call_records.callee_device`. `call_start` trả `callee_tokens` (mọi máy + `users.fcm_token`), `call_join(p_device)` chiếm cuộc gọi cho máy nghe trước dưới khoá hàng (máy sau: `conflict: answered on another device`), `call_end(p_device)` của máy thua không đóng cuộc của máy thắng, `end_tokens` báo `CALL_ENDED` mọi máy hai bên. `users.fcm_token` giữ nguyên cho mọi push khác; đăng xuất chỉ gỡ nó khi nó là token của máy đó. Kiểm: `scripts/consultations/test091.mjs` |
 
 | 095 | **Reserved DFOI-342; NOT applied.** `095_single_family_group.sql`: one cross-role membership, six people including host, immediate leave, exact disband and notification revocation. Requires reviewed manual cleanup in the same transaction; see `docs/DFOI-342-VERIFICATION.md`. 092 belongs to 368, 093/094 to 369 (unmerged); preserve their reservations. |
+| 096 | **Chưa chạy — chạy trước khi deploy BE có `period`.** `096_subscription_plans` (DFOI-373, phần DB): ba gói Miễn phí / "Gia đình là số 1" (179.000₫ tháng, 1.790.000₫ năm, 4 lượt gọi/tháng) / "Sức khỏe là Vàng" (399.000₫, 3.990.000₫, 6 lượt, 10 phút, ưu tiên + chọn dược sĩ), GOLD bán lại. Cột mới: `yearly_price_vnd`, `monthly_call_quota`, `trial_calls`, `max_call_minutes`, `ai_daily_limit`, `priority_matching`, `can_choose_pharmacist`, `session_summary`; `price_vnd` vẫn là giá tháng. `payments.period` / `subscriptions.period` (`MONTHLY`/`YEARLY`), `create_subscription_payment(..., p_period)`, kỳ năm kéo dài 1 năm. Kiểm: `scripts/payments/test096.mjs` |
+| 097 | **Giữ chỗ — DFOI-367.** `097_call_log.sql` |
+| 098 | **Giữ chỗ — DFOI-374/375.** `098_call_quota_ledger.sql` |
+| 099 | **Giữ chỗ — DFOI-377.** `099_plan_call_rules.sql` |
+| 100 | **Giữ chỗ — DFOI-370.** `100_callee_busy.sql` |
+| 101 | **Giữ chỗ — DFOI-379/380.** `101_payroll_kpi.sql` |
 
 Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
 cho chạy lại được, và ghi câu query kiểm tra ở cuối file.
