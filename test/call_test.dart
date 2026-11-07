@@ -285,6 +285,30 @@ void main() {
       expect(CallRegistry.busy, isFalse);
     });
 
+    testWidgets('plan call shows the countdown and Gia hạn in the last minute', (tester) async {
+      final backend = _Backend(), engine = _Engine();
+      await _open(
+          tester,
+          CallScreen(
+            launch: CallLaunch(_info('c1'), 'DS Mai'),
+            backend: backend,
+            engine: engine,
+            planLog: () async => CallLog.fromJson({'calls': [], 'plan': {'source': 'GROUP_QUOTA', 'callMinutes': 5,
+                'units': 1, 'limitSeconds': 300, 'usedSeconds': 250, 'canExtend': true}}),
+            extendPlan: () async => CallLog.fromJson({'calls': [], 'plan': {'source': 'GROUP_QUOTA', 'callMinutes': 5,
+                'units': 2, 'limitSeconds': 600, 'usedSeconds': 251, 'canExtend': false}}),
+          ));
+      engine.events!.remoteJoined();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(const ValueKey('call-plan-warning')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('call-plan-extend')));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('call-plan-warning')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('call-hang-up')));
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('mạng yếu: dải CONS_014, hết khi mạng hồi; tắt micro không rơi cuộc gọi', (tester) async {
       final backend = _Backend(), engine = _Engine();
       await _open(tester, CallScreen(launch: CallLaunch(_info('c1'), 'DS Mai'), backend: backend, engine: engine));

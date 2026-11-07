@@ -258,6 +258,19 @@ class ConsultationApi implements CallBackend {
   Future<CallLog> callLog(String sessionId) async =>
       CallLog.fromJson(await _send('GET', '/api/v1/consultations/$sessionId/calls', null) as Map<String, dynamic>);
 
+  /// DFOI-377: "Gia hạn" — trừ thêm 1 lượt; trả nhật ký mới (có plan).
+  Future<CallLog> extendPlanCall(String sessionId) async => CallLog.fromJson(await _send(
+      'POST', '/api/v1/consultations/$sessionId/extend', const {}, explainer: _explainExtend) as Map<String, dynamic>);
+
+  static String _explainExtend(int status, String error) => switch (status) {
+        401 => expired,
+        409 when error.contains('no quota') => 'Nhóm đã hết lượt gọi, không gia hạn được.',
+        409 when error.contains('already') => 'Cuộc gọi này đã được gia hạn một lần.',
+        409 => 'Cuộc gọi đã hết giờ.',
+        403 => 'Không gia hạn được cuộc gọi này.',
+        _ => 'Chưa gia hạn được. Vui lòng thử lại.',
+      };
+
   /// Lời của máy chủ là tiếng Anh ('forbidden: session is not active'…): đổi theo mã HTTP.
   static String _explainStart(int status, String error) => switch (status) {
         401 => expired,

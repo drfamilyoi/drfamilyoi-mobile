@@ -23,7 +23,13 @@ Widget _failed(VoidCallback retry) => Column(children: [
     ]);
 
 String earningKind(String kind) =>
-    switch (kind) { 'REVERSAL' => 'Hoàn tiền khiếu nại', 'ADJUSTMENT' => 'Điều chỉnh', _ => 'Phiên tư vấn' };
+    switch (kind) {
+      'REVERSAL' => 'Hoàn tiền khiếu nại',
+      'ADJUSTMENT' => 'Điều chỉnh',
+      'PLAN_CALL' => 'Cuộc gọi theo gói',
+      'KPI_BONUS' => 'Thưởng KPI',
+      _ => 'Phiên tư vấn',
+    };
 
 String payoutStatusText(Payout p) => switch (p.status) {
       'PAID' => p.paidAt == null ? 'Đã chuyển' : 'Đã chuyển ${_ddmm(p.paidAt!.toLocal())}',

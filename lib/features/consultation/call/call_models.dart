@@ -126,15 +126,53 @@ class CallLogEntry {
 class CallLog {
   final List<CallLogEntry> calls;
   final int totalConnectedSeconds, count;
-  const CallLog(this.calls, this.totalConnectedSeconds, this.count);
+  final PlanAllowance? plan; // DFOI-377: phiên dùng lượt; phiên trả phí: null
+  const CallLog(this.calls, this.totalConnectedSeconds, this.count, [this.plan]);
   static const empty = CallLog([], 0, 0);
 
   factory CallLog.fromJson(Map<String, dynamic> j) => CallLog(
         [for (final c in (j['calls'] as List? ?? const [])) CallLogEntry.fromJson(c as Map<String, dynamic>)],
         (j['totalConnectedSeconds'] as num?)?.toInt() ?? 0,
         (j['count'] as num?)?.toInt() ?? 0,
+        PlanAllowance.fromJson(j['plan']),
       );
 }
+
+/// DFOI-377: quỹ thời gian của phiên dùng lượt, theo máy chủ (099). Phiên trả phí: null.
+class PlanAllowance {
+  final String source; // TRIAL | GROUP_QUOTA
+  final int callMinutes, units, limitSeconds, usedSeconds;
+  final bool canExtend;
+  const PlanAllowance({
+    required this.source,
+    required this.callMinutes,
+    required this.units,
+    required this.limitSeconds,
+    required this.usedSeconds,
+    required this.canExtend,
+  });
+
+  static PlanAllowance? fromJson(Object? v) {
+    if (v is! Map) return null;
+    int n(String k) => (v[k] as num?)?.toInt() ?? 0;
+    return PlanAllowance(
+      source: '${v['source']}',
+      callMinutes: n('callMinutes'),
+      units: n('units'),
+      limitSeconds: n('limitSeconds'),
+      usedSeconds: n('usedSeconds'),
+      canExtend: v['canExtend'] == true,
+    );
+  }
+}
+
+/// Đồng hồ trên màn chỉ để xem: chạy xuống từ lần đọc máy chủ gần nhất, không bao giờ được lưu.
+int planRemainingSeconds(PlanAllowance p, DateTime readAt, DateTime now) {
+  final left = p.limitSeconds - p.usedSeconds - now.difference(readAt).inSeconds;
+  return left < 0 ? 0 : left;
+}
+
+String? planWarning(int remaining) => remaining <= 60 ? 'Cuộc gọi sẽ kết thúc sau $remaining giây' : null;
 
 /// mm:ss dưới 1 giờ, h:mm:ss từ 1 giờ.
 String formatCallDuration(int seconds) {
