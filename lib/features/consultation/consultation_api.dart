@@ -254,6 +254,10 @@ class ConsultationApi implements CallBackend {
   Future<void> endCall(String callId) async =>
       _send('POST', '/api/v1/calls/$callId/end', {'deviceId': await deviceId()});
 
+  /// DFOI-367: mọi cuộc gọi của phiên, cũ trước. Thân trả về là map phẳng như /calls.
+  Future<CallLog> callLog(String sessionId) async =>
+      CallLog.fromJson(await _send('GET', '/api/v1/consultations/$sessionId/calls', null) as Map<String, dynamic>);
+
   /// Lời của máy chủ là tiếng Anh ('forbidden: session is not active'…): đổi theo mã HTTP.
   static String _explainStart(int status, String error) => switch (status) {
         401 => expired,

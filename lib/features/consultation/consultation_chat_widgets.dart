@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../prototype/design.dart';
+import 'call/call_models.dart';
 import 'consultation_attachments.dart';
 import 'consultation_chat_controller.dart';
 
@@ -434,4 +435,52 @@ class _ClockFacePainter extends CustomPainter {
   @override
   bool shouldRepaint(_ClockFacePainter oldDelegate) =>
       hour != oldDelegate.hour || color != oldDelegate.color;
+}
+
+/// Đặt mỗi cuộc gọi ngay sau tin cuối cùng gửi trước nó (DFOI-367). [messageTimes] theo thứ tự hiển thị.
+({List<CallLogEntry> before, Map<int, List<CallLogEntry>> after}) placeCalls(
+    List<DateTime> messageTimes, List<CallLogEntry> calls) {
+  final before = <CallLogEntry>[];
+  final after = <int, List<CallLogEntry>>{};
+  final sorted = [...calls]..sort((a, b) => a.startedAt.compareTo(b.startedAt));
+  for (final c in sorted) {
+    var i = messageTimes.length - 1;
+    while (i >= 0 && messageTimes[i].isAfter(c.startedAt)) {
+      i--;
+    }
+    if (i < 0) {
+      before.add(c);
+    } else {
+      (after[i] ??= []).add(c);
+    }
+  }
+  return (before: before, after: after);
+}
+
+/// Một dòng cuộc gọi giữa các tin nhắn: chỉ đọc.
+class ConsultationCallEntry extends StatelessWidget {
+  final CallLogEntry entry;
+  const ConsultationCallEntry(this.entry, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final missed = entry.outcome == 'MISSED' || entry.outcome == 'CANCELLED';
+    return Padding(
+      key: ValueKey('chat-call-${entry.callId}'),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(color: T.n200, border: Border.all(color: T.n200), borderRadius: BorderRadius.circular(14)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            PhosphorIcon(
+                entry.video ? PhosphorIconsRegular.videoCamera : PhosphorIconsRegular.phone,
+                size: 15, color: missed ? T.red : T.n700),
+            const SizedBox(width: 6),
+            Text('${callLogLabel(entry)} · ${consultationTime(entry.startedAt)}',
+                style: serif(12.5, color: missed ? T.red : T.n700)),
+          ]),
+        ),
+      ),
+    );
+  }
 }

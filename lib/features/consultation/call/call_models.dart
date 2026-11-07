@@ -88,3 +88,68 @@ abstract interface class CallBackend {
   /// Gác máy và từ chối đều là cái này; gọi lại vô hại.
   Future<void> endCall(String callId);
 }
+
+/// Một cuộc gọi trong phiên (DFOI-367). Thời lượng chỉ lấy từ máy chủ (`connected_seconds`).
+class CallLogEntry {
+  final String callId, type, outcome, initiatedBy; // outcome: COMPLETED | MISSED | CANCELLED | ONGOING
+  final DateTime startedAt;
+  final DateTime? connectedAt, endedAt;
+  final int connectedSeconds;
+  const CallLogEntry({
+    required this.callId,
+    required this.type,
+    required this.startedAt,
+    required this.outcome,
+    required this.connectedSeconds,
+    required this.initiatedBy,
+    this.connectedAt,
+    this.endedAt,
+  });
+
+  bool get video => type == 'VIDEO';
+
+  factory CallLogEntry.fromJson(Map<String, dynamic> j) {
+    DateTime? t(Object? v) => v is String ? DateTime.parse(v).toLocal() : null;
+    return CallLogEntry(
+      callId: '${j['callId']}',
+      type: '${j['type']}',
+      startedAt: t(j['startedAt']) ?? DateTime.now(),
+      connectedAt: t(j['connectedAt']),
+      endedAt: t(j['endedAt']),
+      connectedSeconds: (j['connectedSeconds'] as num?)?.toInt() ?? 0,
+      initiatedBy: '${j['initiatedBy'] ?? ''}',
+      outcome: '${j['outcome'] ?? 'MISSED'}',
+    );
+  }
+}
+
+class CallLog {
+  final List<CallLogEntry> calls;
+  final int totalConnectedSeconds, count;
+  const CallLog(this.calls, this.totalConnectedSeconds, this.count);
+  static const empty = CallLog([], 0, 0);
+
+  factory CallLog.fromJson(Map<String, dynamic> j) => CallLog(
+        [for (final c in (j['calls'] as List? ?? const [])) CallLogEntry.fromJson(c as Map<String, dynamic>)],
+        (j['totalConnectedSeconds'] as num?)?.toInt() ?? 0,
+        (j['count'] as num?)?.toInt() ?? 0,
+      );
+}
+
+/// mm:ss dưới 1 giờ, h:mm:ss từ 1 giờ.
+String formatCallDuration(int seconds) {
+  String two(int v) => v.toString().padLeft(2, '0');
+  return seconds >= 3600
+      ? '${seconds ~/ 3600}:${two(seconds ~/ 60 % 60)}:${two(seconds % 60)}'
+      : '${two(seconds ~/ 60)}:${two(seconds % 60)}';
+}
+
+String callLogLabel(CallLogEntry e) {
+  final kind = e.video ? 'Cuộc gọi video' : 'Cuộc gọi thoại';
+  return switch (e.outcome) {
+    'COMPLETED' => '$kind · ${formatCallDuration(e.connectedSeconds)}',
+    'ONGOING' => '$kind · đang diễn ra',
+    'CANCELLED' => '$kind đã huỷ',
+    _ => '$kind nhỡ',
+  };
+}

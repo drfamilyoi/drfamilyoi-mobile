@@ -1,0 +1,54 @@
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/call/call_models.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_chat_widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+CallLogEntry entry(String id, DateTime at, {String outcome = 'COMPLETED', String type = 'VIDEO', int s = 0}) =>
+    CallLogEntry(callId: id, type: type, startedAt: at, outcome: outcome, connectedSeconds: s, initiatedBy: 'PATIENT');
+
+void main() {
+  test('parses the BE log', () {
+    final log = CallLog.fromJson({
+      'calls': [
+        {'callId': 'c1', 'type': 'VOICE', 'startedAt': '2026-11-07T03:00:00Z', 'connectedAt': '2026-11-07T03:00:05Z',
+         'endedAt': '2026-11-07T03:05:37Z', 'connectedSeconds': 332, 'initiatedBy': 'PHARMACIST', 'outcome': 'COMPLETED'},
+      ],
+      'totalConnectedSeconds': 332,
+      'count': 1,
+    });
+    expect(log.calls.single.connectedSeconds, 332);
+    expect(log.totalConnectedSeconds, 332);
+    expect(log.count, 1);
+    expect(log.calls.single.startedAt.isUtc, isFalse); // giờ máy
+  });
+
+  test('duration format: mm:ss under an hour, h:mm:ss above', () {
+    expect(formatCallDuration(332), '05:32');
+    expect(formatCallDuration(0), '00:00');
+    expect(formatCallDuration(3725), '1:02:05');
+  });
+
+  test('labels', () {
+    final t = DateTime(2026, 11, 7, 10);
+    expect(callLogLabel(entry('a', t, s: 332)), 'Cuộc gọi video · 05:32');
+    expect(callLogLabel(entry('b', t, outcome: 'MISSED', type: 'VOICE')), 'Cuộc gọi thoại nhỡ');
+    expect(callLogLabel(entry('c', t, outcome: 'CANCELLED')), 'Cuộc gọi video đã huỷ');
+    expect(callLogLabel(entry('d', t, outcome: 'ONGOING', type: 'VOICE')), 'Cuộc gọi thoại · đang diễn ra');
+  });
+
+  test('placeCalls puts each call after the last message sent before it', () {
+    final m = [DateTime(2026, 1, 1, 10), DateTime(2026, 1, 1, 11), DateTime(2026, 1, 1, 12)];
+    final early = entry('early', DateTime(2026, 1, 1, 9));
+    final mid = entry('mid', DateTime(2026, 1, 1, 10, 30));
+    final late = entry('late', DateTime(2026, 1, 1, 13));
+    final p = placeCalls(m, [late, early, mid]);
+    expect(p.before.map((e) => e.callId), ['early']);
+    expect(p.after[0]!.map((e) => e.callId), ['mid']);
+    expect(p.after[2]!.map((e) => e.callId), ['late']);
+    expect(p.after[1], isNull);
+  });
+
+  test('placeCalls with no messages puts everything before', () {
+    final p = placeCalls(const [], [entry('a', DateTime(2026))]);
+    expect(p.before.single.callId, 'a');
+  });
+}
