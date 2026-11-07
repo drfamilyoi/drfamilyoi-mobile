@@ -309,6 +309,30 @@ void main() {
       await tester.pumpAndSettle();
     });
 
+    testWidgets('plan call: hết giờ thì đọc lại một lần rồi gác máy', (tester) async {
+      final backend = _Backend(), engine = _Engine();
+      var reads = 0;
+      await _open(
+          tester,
+          CallScreen(
+            launch: CallLaunch(_info('c1'), 'DS Mai'),
+            backend: backend,
+            engine: engine,
+            planLog: () async {
+              reads++;
+              return CallLog.fromJson({'calls': [], 'plan': {'source': 'TRIAL', 'callMinutes': 5,
+                  'units': 1, 'limitSeconds': 300, 'usedSeconds': 300, 'canExtend': false}});
+            },
+          ));
+      engine.events!.remoteJoined();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.byType(CallScreen), findsNothing);
+      expect(backend.ended, ['c1']);
+      expect(reads, 2); // lần vào cuộc + một lần khi hết giờ
+    });
+
     testWidgets('mạng yếu: dải CONS_014, hết khi mạng hồi; tắt micro không rơi cuộc gọi', (tester) async {
       final backend = _Backend(), engine = _Engine();
       await _open(tester, CallScreen(launch: CallLaunch(_info('c1'), 'DS Mai'), backend: backend, engine: engine));

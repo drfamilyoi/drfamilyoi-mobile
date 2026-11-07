@@ -68,6 +68,10 @@ begin
   if not found or s.call_source is null then
     return;
   end if;
+  -- Phiên đã trả phí từng phiên thì không bao giờ tính theo lượt.
+  if exists (select 1 from public.payments where session_id = p_session and purpose = 'CONSULTATION') then
+    return;
+  end if;
   v_units := private.plan_units(p_session);
   if v_units = 0 then
     return;
@@ -208,7 +212,7 @@ begin
       from public.consultation_sessions s
       join public.call_records c on c.session_id = s.id
      where s.status = 'ACTIVE' and s.call_source is not null and c.connected_at is not null and c.ended_at is null
-       for update of c skip locked
+       for update of s, c skip locked
   loop
     v_limit := r.call_minutes * 60 * private.plan_units(r.session_id);
     v_used := private.plan_used_seconds(r.session_id, p_now);
@@ -243,6 +247,32 @@ end;
 $$;
 revoke execute on function public.claim_plan_call_timeouts(timestamptz) from public, anon, authenticated;
 grant  execute on function public.claim_plan_call_timeouts(timestamptz) to service_role;
+
+-- 098 + một lượt đã có dòng PLAN_CALL (đã trả tiền dược sĩ) thì không bao giờ trả lại nữa.
+create or replace function public.quota_return(p_session uuid, p_unit smallint default null, p_reason text default 'NOT_COUNTED')
+returns integer
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_n integer;
+  v_used boolean;
+begin
+  -- Quyết định 10: lượt 1 đã dùng (tổng thời gian kết nối các cuộc gọi của phiên >= 60 giây) thì không trả.
+  -- Lượt 2 (gia hạn) không bị chặn ở đây: 099 quyết định.
+  v_used := coalesce((select sum(connected_seconds) from public.call_records where session_id = p_session), 0) >= 60;
+  insert into public.call_quota_ledger (owner_id, source, entry_type, amount, grant_id, session_id, member_id, unit, reason)
+  select d.owner_id, d.source, 'RETURN', 1, d.grant_id, d.session_id, d.member_id, d.unit, left(p_reason, 100)
+    from public.call_quota_ledger d
+   where d.session_id = p_session and d.entry_type = 'DEDUCT' and (p_unit is null or d.unit = p_unit)
+     and not (v_used and d.unit = 1)
+     and not exists (select 1 from public.pharmacist_earnings e
+                      where e.session_id = d.session_id and e.kind = 'PLAN_CALL' and e.reason = 'PLAN_CALL:' || d.unit)
+  on conflict do nothing;
+  get diagnostics v_n = row_count;
+  return v_n;
+end;
+$$;
+revoke execute on function public.quota_return(uuid, smallint, text) from public, anon, authenticated;
+grant  execute on function public.quota_return(uuid, smallint, text) to service_role;
 
 revoke all on function private.plan_used_seconds(uuid, timestamptz) from public, anon, authenticated;
 revoke all on function private.plan_units(uuid) from public, anon, authenticated;

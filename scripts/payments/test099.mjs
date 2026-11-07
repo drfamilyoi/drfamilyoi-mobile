@@ -172,6 +172,32 @@ await check('cuộc vừa xong < 2 phút: phiên còn mở để gọi lại', a
   assert.equal((await pg1(`select status from consultation_sessions where id = $1`, [s])).status, 'ACTIVE');
 });
 
+section('rà soát');
+await check('phiên đã trả phí từng phiên: không chốt theo lượt', async () => {
+  const s = await planSession(HOST);
+  await call(s, HOST, 120);
+  await pg(`insert into payments (patient_id, session_id, amount, status, purpose, pharmacist_id, request, list_price_vnd, tier, multiplier)
+    values ($1, $2, 50000, 'PAID', 'CONSULTATION', $3, '{}'::jsonb, 50000, 1, 1)`, [HOST, s, PH]);
+  await end(s);
+  assert.deepEqual(await pay(s), []);
+});
+await check('lượt đã có dòng PLAN_CALL thì quota_return không trả lại', async () => {
+  const before = await remaining(HOST);
+  const s = await planSession(HOST);
+  await openCall(s, HOST, 250);
+  await svc(`select public.plan_call_extend($1, $2) as r`, [HOST, s]);
+  await pg(`update call_records set ended_at = now() + interval '100 seconds' where session_id = $1 and ended_at is null`, [s]);
+  await end(s); // 350 s > 300: giữ cả hai lượt, hai dòng PLAN_CALL
+  assert.equal((await pay(s)).length, 2);
+  assert.equal(await remaining(HOST), before - 2);
+  const n = (await svc(`select public.quota_return($1, null, 'TEST') as r`, [s])).r;
+  assert.equal(n, 0);
+  assert.equal(await remaining(HOST), before - 2);
+});
+await check('job: khoá cả dòng phiên khi quét cuộc quá giờ', async () => {
+  assert.match(mig('099_plan_call_rules.sql'), /for update of s, c skip locked/);
+});
+
 section('quyền');
 await check('client không gọi được các hàm mới', async () => {
   for (const f of ['plan_call_extend(uuid, uuid)', 'claim_plan_call_timeouts(timestamptz)']) {

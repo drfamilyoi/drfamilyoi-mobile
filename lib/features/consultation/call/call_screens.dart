@@ -168,6 +168,20 @@ class _CallScreenState extends State<CallScreen> {
   DateTime? _planAt;
   bool _planLoading = false, _extending = false;
 
+  bool _zeroHandled = false;
+
+  /// Hết giờ theo đồng hồ: đọc lại máy chủ một lần (có thể vừa gia hạn); vẫn 0 thì gác máy như nút gác máy.
+  Future<void> _onTimeUp() async {
+    await _readPlan();
+    if (!mounted) return;
+    final plan = _plan, at = _planAt;
+    if (plan != null && at != null && planRemainingSeconds(plan, at, DateTime.now()) == 0) {
+      _call.hangUp();
+    } else {
+      _zeroHandled = false;
+    }
+  }
+
   Future<void> _readPlan() async {
     final load = _planLog;
     if (load == null || _planLoading) return;
@@ -217,6 +231,11 @@ class _CallScreenState extends State<CallScreen> {
       unawaited(_readPlan());
       _clock = Timer.periodic(const Duration(seconds: 1), (_) {
         if (_planAt != null && DateTime.now().difference(_planAt!) >= const Duration(seconds: 15)) unawaited(_readPlan());
+        final plan = _plan, at = _planAt;
+        if (plan != null && at != null && !_zeroHandled && planRemainingSeconds(plan, at, DateTime.now()) == 0) {
+          _zeroHandled = true;
+          unawaited(_onTimeUp());
+        }
         setState(() {});
       });
     }
