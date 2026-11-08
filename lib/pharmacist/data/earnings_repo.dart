@@ -41,7 +41,7 @@ class Earning {
 }
 
 class Payout {
-  final String id, status; // PROCESSING | PAID | FAILED
+  final String id, status; // PENDING_APPROVAL | PROCESSING | PAID | FAILED
   final DateTime period, createdAt;
   final int grossVnd, commissionVnd, netVnd, attempts;
   final double commissionRate;
@@ -101,9 +101,38 @@ NextTransfer nextTransfer(List<Earning> earnings, double rate, DateTime todayVn)
   final gross = earnings
       .where((e) => e.payoutId == null && e.earnedMonth.isBefore(month))
       .fold(0, (a, e) => a + e.amountVnd);
-  final commission = (gross * rate).round();
+  // 101: phí nền tảng chỉ trên tiền phiên; cuộc gọi gói và thưởng KPI là tiền thực nhận.
+  final commissionable = earnings
+      .where((e) => e.payoutId == null && e.earnedMonth.isBefore(month) && e.kind != 'PLAN_CALL' && e.kind != 'KPI_BONUS')
+      .fold(0, (a, e) => a + e.amountVnd);
+  final commission = (commissionable * rate).round();
   final date = todayVn.day >= 5 ? DateTime(todayVn.year, todayVn.month + 1, 5) : DateTime(todayVn.year, todayVn.month, 5);
   return NextTransfer(gross, commission, gross - commission, date);
+}
+
+/// DFOI-380: KPI tháng của chính dược sĩ (101 `pharmacist_kpi_results`, RLS own-row).
+class Kpi {
+  final DateTime month;
+  final int ratingsCount, resolvedChats, bonusVnd;
+  final double? ratingAvg;
+  final double acceptanceRate, score;
+  final bool eligible;
+  const Kpi({required this.month, required this.ratingsCount, required this.resolvedChats, required this.bonusVnd,
+      this.ratingAvg, required this.acceptanceRate, required this.score, required this.eligible});
+
+  factory Kpi.fromRow(Map<String, dynamic> r) {
+    final m = DateTime.parse('${r['month']}');
+    return Kpi(
+      month: DateTime(m.year, m.month),
+      ratingsCount: (r['ratings_count'] as num).toInt(),
+      resolvedChats: (r['resolved_chats'] as num).toInt(),
+      bonusVnd: (r['bonus_vnd'] as num).toInt(),
+      ratingAvg: (r['rating_avg'] as num?)?.toDouble(),
+      acceptanceRate: (r['acceptance_rate'] as num).toDouble(),
+      score: (r['score'] as num).toDouble(),
+      eligible: r['eligible'] == true,
+    );
+  }
 }
 
 /// Số liệu cho màn ca trực P11: các phiên đã chốt gần đây và kỳ chuyển lỗi gần nhất.
@@ -198,6 +227,18 @@ class EarningsRepo {
   static Future<EarningsSnapshot> snapshot() async {
     final (e, p, r, b) = await (earnings(), payouts(), commissionRate(), verifiedLast4()).wait;
     return (earnings: e, payouts: p, rate: r, bankLast4: b);
+  }
+
+  static Future<Kpi?> kpi() async {
+    if (_offline) return null;
+    final row = await Backend.db
+        .from('pharmacist_kpi_results')
+        .select('month, ratings_count, rating_avg, acceptance_rate, resolved_chats, eligible, score, bonus_vnd')
+        .eq('pharmacist_id', Backend.uid!)
+        .order('month', ascending: false)
+        .limit(1)
+        .maybeSingle();
+    return row == null ? null : Kpi.fromRow(row);
   }
 
   /// Một kỳ và đúng các dòng nó đã trả.
