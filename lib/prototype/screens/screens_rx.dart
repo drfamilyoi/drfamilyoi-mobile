@@ -11,6 +11,7 @@ import '../../features/rx/ocr_service.dart';
 import '../../features/ai/ai_chat_api.dart' show AiChatException;
 import '../../features/ai/medication_check.dart';
 import '../../features/auth/auth_service.dart' as auth;
+import '../../features/family/family_service.dart' show MedicationOwner, loadEditableMembers;
 import '../../features/rx/drug_suggest.dart';
 import '../../features/rx/meal_schedule.dart';
 import '../../features/rx/medication_draft.dart';
@@ -438,7 +439,13 @@ class _S19FieldState extends State<_S19Field> {
 
 class S19 extends StatefulWidget {
   static const mealOptions = ['Sau ăn', 'Trước ăn', 'Trong khi ăn', 'Trước khi ngủ', 'Không phụ thuộc bữa ăn'];
-  const S19({super.key, this.searchDrugs, this.loadMealTimes});
+  const S19({super.key, this.searchDrugs, this.loadMealTimes, this.loadOwners, this.check});
+
+  /// Chỉ test truyền vào; app đọc [loadEditableMembers].
+  final Future<List<MedicationOwner>> Function()? loadOwners;
+
+  /// Chỉ test truyền vào; app gọi [checkBeforeSaving]. Trả null = không lưu.
+  final Future<MedicationCheck?> Function(String name, String? patientId)? check;
 
   /// Chỉ test truyền vào; app tra `search_drug_dictionary` (DFOI-50).
   final DrugPageSearch? searchDrugs;
@@ -488,6 +495,11 @@ class _S19State extends State<S19> {
   MealTimes _mealTimes = MealTimes.defaults;
 
   int get _mealOffset => mealOffsetFor(_selectedMeal) ?? 0;
+  int _mealRead = 0; // đổi người giữa chừng: kết quả đọc cũ không đè giờ ăn của người mới
+  /// Null = thuốc của chính mình.
+  String? _ownerId;
+  String? _ownerName;
+  List<MedicationOwner> _owners = const [];
   ({List<String> times, List<Meal> meals}) get _mealSlots => S19Times.mealSlots(_meals, _mealTimes, _mealOffset);
 
   @override
@@ -498,12 +510,43 @@ class _S19State extends State<S19> {
 
   /// Không đọc được (mất mạng) thì dùng giờ mặc định; lần đổi giờ ăn sau ở S57 sẽ dời lại cho đúng.
   Future<void> _reloadMealTimes() async {
-    final load = widget.loadMealTimes ?? (auth.supabaseReady ? loadMealTimes : null);
+    final owner = _ownerId, read = ++_mealRead;
+    final load = widget.loadMealTimes ?? (auth.supabaseReady ? () => loadMealTimes(patientId: owner) : null);
     if (load == null) return;
     try {
       final t = await load();
-      if (mounted) setState(() => _mealTimes = t);
+      if (mounted && read == _mealRead) setState(() => _mealTimes = t);
     } catch (_) {}
+  }
+
+  /// Mở từ S13 thì đã biết thuốc của ai. Thêm mới mà là chủ nhóm thì hỏi "Thuốc của".
+  void _initOwner(Object? arg) {
+    final map = arg is Map ? arg : const {};
+    final owner = map['patient_id']?.toString();
+    if (owner != null && owner != (auth.supabaseReady ? auth.currentUser?.id : null)) {
+      _ownerId = owner;
+      _ownerName = map['patient_name']?.toString();
+      _reloadMealTimes();
+    } else if (map['id'] == null) {
+      _loadOwners();
+    }
+  }
+
+  Future<void> _loadOwners() async {
+    final load = widget.loadOwners ?? (auth.supabaseReady ? loadEditableMembers : null);
+    if (load == null) return;
+    try {
+      final owners = await load();
+      if (mounted) setState(() => _owners = owners);
+    } catch (_) {} // không đọc được thì vẫn thêm thuốc cho chính mình như thường
+  }
+
+  void _setOwner(String? id) {
+    setState(() {
+      _ownerId = id;
+      _ownerName = id == null ? null : _owners.firstWhere((o) => o.id == id).name;
+    });
+    _reloadMealTimes();
   }
 
   void _setMealMode(bool on) {
@@ -575,17 +618,24 @@ class _S19State extends State<S19> {
                     style: serif(17, weight: FontWeight.w600))),
           ]),
         ),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          onPressed: () async {
-            await Navigator.of(context).pushNamed('s57');
-            _reloadMealTimes();
-          },
-          icon: const Icon(PhosphorIconsRegular.forkKnife, size: 18),
-          label: Text('Giờ ăn của bạn: $_mealTimes — Đổi'),
+      // Giờ ăn của thành viên do chính họ đổi: S57 chỉ sửa giờ ăn của người đang đăng nhập.
+      if (_ownerId != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text('Giờ ăn của ${_ownerName ?? 'thành viên'}: $_mealTimes', style: serif(15, color: T.n700)),
+        )
+      else
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () async {
+              await Navigator.of(context).pushNamed('s57');
+              _reloadMealTimes();
+            },
+            icon: const Icon(PhosphorIconsRegular.forkKnife, size: 18),
+            label: Text('Giờ ăn của bạn: $_mealTimes — Đổi'),
+          ),
         ),
-      ),
     ];
   }
 
@@ -758,6 +808,7 @@ class _S19State extends State<S19> {
     if (!_initialized) {
       _initialized = true;
       final arg = ModalRoute.of(context)?.settings.arguments;
+      _initOwner(arg);
       if (arg is Map<String, dynamic>) {
         _nameCtrl.text = arg['name']?.toString() ?? '';
         _drugId = arg['commercial_drug_id']?.toString();
@@ -852,7 +903,9 @@ class _S19State extends State<S19> {
       final id = edit ? arg['id'] : null;
       final dosageText = Dosage(amount!, _unit, _selectedForm).perTime;
       // DFOI-42 / DFOI-60: dị ứng, bệnh nền, tương tác trước khi lưu; có xung đột thì S23 hỏi.
-      final check = await checkBeforeSaving(context, name);
+      final check = widget.check != null
+          ? await widget.check!(name, _ownerId)
+          : await checkBeforeSaving(context, name, patientId: _ownerId);
       if (check == null || !mounted) return;
 
       if (edit) {
@@ -875,6 +928,7 @@ class _S19State extends State<S19> {
           scheduleMode: _mealMode ? 'MEAL' : 'CUSTOM',
           mealOffsetMinutes: _mealMode ? _mealOffset : null,
           slotMeals: mealSlots?.meals,
+          patientId: _ownerId,
         );
       } else {
         await MedicationTasks.saveMedication(
@@ -894,6 +948,7 @@ class _S19State extends State<S19> {
           scheduleMode: _mealMode ? 'MEAL' : 'CUSTOM',
           mealOffsetMinutes: _mealMode ? _mealOffset : null,
           slotMeals: mealSlots?.meals,
+          patientId: _ownerId,
         );
       }
       if (mounted) {
@@ -1018,6 +1073,28 @@ class _S19State extends State<S19> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (_owners.isNotEmpty) ...[
+            _S19Field(
+              'Thuốc của',
+              child: DropdownButton<String?>(
+                key: const Key('s19-owner'),
+                value: _ownerId,
+                isExpanded: true,
+                isDense: true,
+                underline: const SizedBox.shrink(),
+                icon: const Icon(PhosphorIconsRegular.caretDown, size: 18, color: T.n700),
+                items: [
+                  DropdownMenuItem(value: null, child: Text('Tôi', style: serif(16))),
+                  for (final o in _owners) DropdownMenuItem(value: o.id, child: Text(o.name, style: serif(16))),
+                ],
+                onChanged: _setOwner,
+              ),
+            ),
+            const SizedBox(height: 16),
+          ] else if (_ownerId != null) ...[
+            Align(alignment: Alignment.centerLeft, child: Tag('Thuốc của ${_ownerName ?? 'thành viên'}')),
+            const SizedBox(height: 16),
+          ],
           UnderlineField('Tên thuốc', 'Nhập hoặc tìm trong dược thư',
               focused: true,
               controller: _nameCtrl,

@@ -1158,7 +1158,7 @@ class _PendingInvitesState extends State<_PendingInvites> {
                 style: serif(14.5, weight: FontWeight.w600)),
             Text('${inv['caregiver_email'] ?? ''}', style: serif(12, color: T.n600)),
             const SizedBox(height: 6),
-            Text('Chấp nhận thì người này sẽ xem và sửa được lịch thuốc của bạn.',
+            Text('Chấp nhận thì người này sẽ xem, thêm và sửa được thuốc của bạn, và thấy cảnh báo khi thuốc xung đột với dị ứng hay bệnh nền của bạn.',
                 style: serif(12.5, color: T.n800, height: 1.45)),
             const SizedBox(height: 10),
             Row(children: [
@@ -1285,7 +1285,7 @@ class _S12State extends State<S12> with FamilyRefresh<S12> {
         children: [
           ShellCard(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Tag('Cả nhà chung một tủ thuốc'),
+              const Tag('Mỗi người một lịch thuốc'),
               const SizedBox(height: 10),
               Text('Chăm sóc thuốc cho người thân yêu', style: serif(20, weight: FontWeight.w700, height: 1.3)),
               const SizedBox(height: 6),
@@ -1385,10 +1385,14 @@ String _ddmm(String date) => date.length >= 10 ? '${date.substring(8, 10)}/${dat
 // 13 · Tuân thủ của thành viên (UC-27) — tỉ lệ, xu hướng, đúng giờ / trễ / bỏ / bỏ qua.
 // DFOI-311: mở kèm {'id', 'name'} (từ S16/S11) thì đọc get_member_adherence; không kèm thì số mẫu.
 class S13 extends StatefulWidget {
-  const S13({super.key, this.loadAdherence});
+  const S13({super.key, this.loadAdherence, this.loadMeds, this.loadOwners});
 
   /// Chỉ test truyền vào; app đọc [loadMemberAdherence].
   final Future<Map<String, dynamic>> Function(String memberId, int days)? loadAdherence;
+
+  /// Chỉ test truyền vào; app đọc thuốc của thành viên và quyền sửa của người đang xem.
+  final Future<List<Map<String, dynamic>>> Function(String memberId)? loadMeds;
+  final Future<List<MedicationOwner>> Function()? loadOwners;
 
   @override
   State<S13> createState() => _S13State();
@@ -1399,6 +1403,9 @@ class _S13State extends State<S13> {
   Map? _member; // {'id', 'name'}
   Map<String, dynamic>? _live;
   bool _failed = false;
+  List<Map<String, dynamic>>? _meds;
+  bool _medsFailed = false;
+  bool _canEdit = false;
 
   @override
   void didChangeDependencies() {
@@ -1407,8 +1414,78 @@ class _S13State extends State<S13> {
     if (_member == null && args is Map && args['id'] != null) {
       _member = args;
       _load();
+      _loadMeds();
     }
   }
+
+  Future<void> _loadMeds() async {
+    final id = '${_member!['id']}';
+    try {
+      final meds = await (widget.loadMeds ?? (m) => MedicationTasks.fetchMedications(patientId: m))(id);
+      final owners = await (widget.loadOwners ?? loadEditableMembers)();
+      if (!mounted) return;
+      setState(() {
+        _meds = meds;
+        _medsFailed = false;
+        _canEdit = owners.any((o) => o.id == id);
+      });
+    } catch (_) {
+      if (mounted) setState(() => _medsFailed = true);
+    }
+  }
+
+  /// S19 của thành viên: [med] null = thêm thuốc mới, không thì sửa thuốc đó.
+  Future<void> _openMed([Map<String, dynamic>? med]) async {
+    await Navigator.of(context).pushNamed('s19', arguments: <String, dynamic>{
+      ...?med,
+      'patient_id': '${_member!['id']}',
+      'patient_name': '${_member!['name']}',
+    });
+    if (mounted) _loadMeds();
+  }
+
+  /// "1 viên · 07:00, 18:30"
+  static String _medLine(Map<String, dynamic> m) => [
+        '${m['dosage_per_time'] ?? ''}',
+        [for (final t in m['alarm_times'] as List? ?? const []) '$t'.split(':').take(2).join(':')].join(', '),
+      ].where((s) => s.isNotEmpty).join(' · ');
+
+  List<Widget> _medsSection(String name) => [
+        const SectionLabel('Thuốc đang dùng'),
+        if (_medsFailed)
+          Panel(
+            bg: T.redTint,
+            child: Row(children: [
+              Expanded(child: Text('Chưa tải được thuốc của $name.', style: serif(15, color: T.redDeep))),
+              TextButton(onPressed: _loadMeds, child: const Text('Thử lại')),
+            ]),
+          )
+        else if (_meds == null)
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Center(child: CircularProgressIndicator(color: T.green)),
+          )
+        else if (_meds!.isEmpty)
+          Panel(child: Text('$name chưa có thuốc nào.', style: serif(16)))
+        else
+          ShellCard(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Column(children: [
+              for (final (i, m) in _meds!.indexed)
+                HairlineRow(
+                  title: '${m['name']}',
+                  subtitle: _medLine(m),
+                  chevron: _canEdit,
+                  divider: i < _meds!.length - 1,
+                  onTap: _canEdit ? () => _openMed(m) : null,
+                ),
+            ]),
+          ),
+        if (_canEdit) ...[
+          const SizedBox(height: 12),
+          SecondaryButton('Thêm thuốc cho $name', icon: PhosphorIconsRegular.plus, onTap: _openMed),
+        ],
+      ];
 
   Future<void> _load() async {
     final days = const [7, 30, 90][period];
@@ -1596,6 +1673,7 @@ class _S13State extends State<S13> {
                 '${r['drug_name']} · ${'${r['scheduled_time']}'.split(':').take(2).join(':')}',
                 '${_ddmm('${r['scheduled_date']}')} · ${r['status'] == 'SKIPPED' ? 'bỏ qua' : 'bỏ liều'}',
               ),
+          if (_member != null) ..._medsSection(name),
           const SizedBox(height: 12),
           SecondaryButton('Xem cả nhà hôm nay', icon: PhosphorIconsRegular.usersThree, onTap: () => go(context, 's16')),
         ],
@@ -1828,7 +1906,7 @@ class _S99State extends State<S99> {
               style: serif(12.5, color: T.n700, height: 1.45)),
           const SizedBox(height: 8),
           // migrations/043: vào nhóm là đồng ý cho chủ nhóm sửa thuốc — nói trước khi bấm.
-          Text('Khi tham gia, chủ nhóm sẽ xem và sửa được lịch thuốc của bạn.',
+          Text('Khi tham gia, chủ nhóm sẽ xem, thêm và sửa được thuốc của bạn, và thấy cảnh báo khi thuốc xung đột với dị ứng hay bệnh nền của bạn.',
               style: serif(12.5, color: T.n900, weight: FontWeight.w600, height: 1.45)),
           const SizedBox(height: 22),
           // --- Field mã mời với inline validation ---

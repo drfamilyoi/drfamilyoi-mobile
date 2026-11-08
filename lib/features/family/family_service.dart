@@ -169,6 +169,18 @@ Future<List<(FamilyRelationshipsModel, UsersModel)>> loadMyFamily() async {
   }).toList();
 }
 
+/// Người chủ nhóm được thêm và sửa thuốc hộ (S13, S19). Không phải chủ nhóm thì rỗng.
+typedef MedicationOwner = ({String id, String name});
+
+Future<List<MedicationOwner>> loadEditableMembers() async {
+  final group = await loadFamilyContext();
+  if (group == null || !group.isHost) return const [];
+  return [
+    for (final (rel, user) in await loadMyFamily())
+      if (rel.canEdit == true && memberLocked[rel] != true) (id: user.id, name: user.fullName),
+  ];
+}
+
 /// Hôm nay của một thành viên cho S16. [doses] null = bị khoá hoặc không tải được.
 typedef MemberToday = ({String id, String name, String relationship, bool locked, List<TodayDose>? doses});
 

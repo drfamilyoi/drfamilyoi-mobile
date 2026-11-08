@@ -1,0 +1,220 @@
+import 'dart:convert';
+
+import 'package:drfamilyoi_mobile_pharmacist/features/ai/medication_check.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/family/family_service.dart' show MedicationOwner;
+import 'package:drfamilyoi_mobile_pharmacist/features/rx/meal_schedule.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/rx/medication_tasks.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_profile.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_rx.dart';
+import 'package:drfamilyoi_mobile_pharmacist/screens/drug_dictionary/drug_dictionary_repository.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+const _member = (id: '11111111-2222-3333-4444-555555555555', name: 'Bé An');
+
+Finder _hint(String text) => find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == text);
+
+Future<void> _pumpS19(
+  WidgetTester tester, {
+  Map<String, dynamic>? args,
+  List<MedicationOwner> owners = const [],
+  Future<MedicationCheck?> Function(String, String?)? check,
+}) async {
+  tester.view.physicalSize = const Size(1080, 4000);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(MaterialApp(
+    onGenerateRoute: (s) => MaterialPageRoute<void>(
+      settings: RouteSettings(name: 's19', arguments: args),
+      builder: (_) => S19(
+        searchDrugs: (_, _) async => const DrugPage([], 0, 0),
+        loadMealTimes: () async => MealTimes.defaults,
+        loadOwners: () async => owners,
+        check: check,
+      ),
+    ),
+  ));
+  await tester.pumpAndSettle();
+}
+
+/// Điền đủ để qua luật kiểm của S19 rồi bấm lưu; [check] của test trả null nên không tới bước ghi.
+Future<void> _submit(WidgetTester tester, String label) async {
+  await tester.enterText(find.byType(TextField).first, 'Siro ho');
+  await tester.pump(const Duration(milliseconds: 500));
+  await tester.enterText(_hint('VD: 7'), '5');
+  await tester.pump();
+  await tester.ensureVisible(find.text(label));
+  await tester.tap(find.text(label));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
+
+  group('Chuông', () {
+    test('chỉ hẹn trên máy người uống', () {
+      expect(MedicationTasks.armsHere(null, 'host'), isTrue);
+      expect(MedicationTasks.armsHere('host', 'host'), isTrue);
+      expect(MedicationTasks.armsHere('member', 'host'), isFalse);
+    });
+  });
+
+  group('Kiểm an toàn', () {
+    test('gửi patientId khi thêm hộ, không gửi khi của chính mình', () async {
+      final sent = <Object?>[];
+      final api = MedicationCheckApi(
+        accessToken: () => 'token',
+        client: MockClient((req) async {
+          sent.add(jsonDecode(req.body));
+          return http.Response('{"risk":"NONE"}', 200);
+        }),
+      );
+      await api.check('Siro', _member.id);
+      await api.check('Siro');
+      expect(sent, [
+        {'name': 'Siro', 'patientId': _member.id},
+        {'name': 'Siro'},
+      ]);
+    });
+  });
+
+  group('Tủ thuốc riêng từng người', () {
+    late List<Uri> requests;
+
+    setUpAll(() async {
+      SharedPreferences.setMockInitialValues({});
+      requests = [];
+      await Supabase.initialize(
+        url: 'https://example.supabase.co',
+        publishableKey: 'key',
+        httpClient: MockClient((req) async {
+          requests.add(req.url);
+          return http.Response('[]', 200, headers: {'content-type': 'application/json'}, request: req);
+        }),
+        authOptions: const FlutterAuthClientOptions(
+          detectSessionInUri: false,
+          localStorage: EmptyLocalStorage(),
+        ),
+      );
+    });
+
+    // RLS cho chủ nhóm đọc thuốc của thành viên: không lọc ở đây thì thuốc của con lẫn vào tủ của bố mẹ.
+    test('đọc thuốc của thành viên có lọc đúng patient_id', () async {
+      await MedicationTasks.fetchMedications(patientId: _member.id);
+      final plans = requests.where((u) => u.path.endsWith('/medication_plans')).single;
+      expect(plans.queryParameters['patient_id'], 'eq.${_member.id}');
+    });
+
+    test('chưa đăng nhập thì không đọc gì, thay vì đọc mọi thuốc RLS cho thấy', () async {
+      requests.clear();
+      expect(await MedicationTasks.fetchMedications(), isEmpty);
+      expect(await MedicationTasks.fetchRefillStatus(), isEmpty);
+      expect(requests.where((u) => u.path.endsWith('/medication_plans')), isEmpty);
+    });
+  });
+
+  group('S19', () {
+    testWidgets('không phải chủ nhóm: không có ô "Thuốc của", kiểm cho chính mình', (tester) async {
+      final asked = <String?>['chưa gọi'];
+      await _pumpS19(tester, check: (_, patient) async {
+        asked[0] = patient;
+        return null;
+      });
+      expect(find.text('Thuốc của'), findsNothing);
+      await _submit(tester, 'Lưu thuốc');
+      expect(asked.single, isNull);
+    });
+
+    testWidgets('chủ nhóm chọn thành viên: kiểm an toàn theo đúng người đó', (tester) async {
+      final asked = <String?>[];
+      await _pumpS19(tester, owners: const [_member], check: (_, patient) async {
+        asked.add(patient);
+        return null;
+      });
+      expect(find.text('Thuốc của'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('s19-owner')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bé An').last);
+      await tester.pumpAndSettle();
+      await _submit(tester, 'Lưu thuốc');
+      expect(asked, [_member.id]);
+    });
+
+    testWidgets('mở từ S13: khoá theo thành viên, không đổi người được', (tester) async {
+      final asked = <String?>[];
+      await _pumpS19(tester,
+          args: {'patient_id': _member.id, 'patient_name': _member.name},
+          owners: const [_member], check: (_, patient) async {
+        asked.add(patient);
+        return null;
+      });
+      expect(find.text('Thuốc của Bé An'), findsOneWidget);
+      expect(find.byKey(const Key('s19-owner')), findsNothing);
+      await _submit(tester, 'Lưu thuốc');
+      expect(asked, [_member.id]);
+    });
+  });
+
+  group('S13', () {
+    Future<void> pumpS13(WidgetTester tester, {required List<MedicationOwner> owners, List<Object?>? opened}) async {
+      tester.view.physicalSize = const Size(1080, 4000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        onGenerateRoute: (s) {
+          if (s.name == 's19') {
+            opened?.add(s.arguments);
+            return MaterialPageRoute<void>(settings: s, builder: (_) => const Scaffold(body: Text('S19')));
+          }
+          return MaterialPageRoute<void>(
+            settings: RouteSettings(name: 's13', arguments: {'id': _member.id, 'name': _member.name}),
+            builder: (_) => S13(
+              loadAdherence: (_, _) async => const {},
+              loadMeds: (id) async {
+                expect(id, _member.id);
+                return [
+                  {
+                    'id': 'p1',
+                    'patient_id': id,
+                    'name': 'Siro ho',
+                    'dosage_per_time': '5 ml',
+                    'alarm_times': ['07:00:00', '18:30:00'],
+                  },
+                ];
+              },
+              loadOwners: () async => owners,
+            ),
+          );
+        },
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('chủ nhóm thấy thuốc của thành viên, thêm và sửa được', (tester) async {
+      final opened = <Object?>[];
+      await pumpS13(tester, owners: const [_member], opened: opened);
+      expect(find.text('Siro ho'), findsOneWidget);
+      expect(find.text('5 ml · 07:00, 18:30'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Thêm thuốc cho Bé An'));
+      await tester.tap(find.text('Thêm thuốc cho Bé An'));
+      await tester.pumpAndSettle();
+      expect(opened.single, {'patient_id': _member.id, 'patient_name': _member.name});
+    });
+
+    testWidgets('không có quyền sửa: chỉ xem, không có nút thêm', (tester) async {
+      final opened = <Object?>[];
+      await pumpS13(tester, owners: const [], opened: opened);
+      expect(find.text('Siro ho'), findsOneWidget);
+      expect(find.textContaining('Thêm thuốc cho'), findsNothing);
+      await tester.tap(find.text('Siro ho'));
+      await tester.pumpAndSettle();
+      expect(opened, isEmpty);
+    });
+  });
+}
