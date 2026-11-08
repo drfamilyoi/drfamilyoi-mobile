@@ -167,7 +167,6 @@ class _P30PayoutHistoryState extends State<P30PayoutHistory> {
 
   @override
   Widget build(BuildContext context) => PScreen(
-        bottom: const PharmTabBar(active: 'p29'),
         top: PharmTopBar(
             kicker: 'Payout history · UC 89', title: 'Lịch sử chuyển khoản', back: true, onBack: () => back(context)),
         body: FutureBuilder(
@@ -215,7 +214,6 @@ class _P33PayoutPeriodState extends State<P33PayoutPeriod> {
 
   @override
   Widget build(BuildContext context) => PScreen(
-        bottom: const PharmTabBar(active: 'p29'),
         top: PharmTopBar(kicker: 'Payout · UC 90', title: 'Chi tiết kỳ', back: true, onBack: () => back(context)),
         body: _data == null
             ? Text('Không tìm thấy kỳ chuyển khoản.', style: serif(14, color: T.n700))

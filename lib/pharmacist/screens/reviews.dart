@@ -198,7 +198,6 @@ class _P27ReviewsState extends State<P27Reviews> {
         return false;
       },
       child: PScreen(
-        bottom: const PharmTabBar(active: 'p07'),
         top: PharmTopBar(
           kicker: 'Reviews · UC-PHAR-09',
           title: 'Đánh giá của tôi',

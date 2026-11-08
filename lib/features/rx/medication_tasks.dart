@@ -1140,11 +1140,16 @@ class MedicationTasks {
 
   // ── CRUD ─────────────────────────────────────────────────────────────────────
 
-  static Future<List<Map<String, dynamic>>> fetchMedications() async {
+  /// Thuốc của chính người dùng, hoặc của thành viên [patientId] (S13). Lọc theo patient_id: RLS cho
+  /// chủ nhóm đọc cả thuốc của thành viên, trước đây lẫn vào tủ thuốc của chủ nhóm.
+  static Future<List<Map<String, dynamic>>> fetchMedications({String? patientId}) async {
+    final patient = patientId ?? _db.auth.currentUser?.id;
+    if (patient == null) return [];
     syncOfflineData().ignore();
     final rows = await _db
         .from('medication_plans')
         .select('*, medication_schedules(reminder_time, meal)')
+        .eq('patient_id', patient)
         .neq('status', 'INACTIVE')
         .order('created_at', ascending: false);
     return rows.map((r) {
@@ -1169,6 +1174,7 @@ class MedicationTasks {
 
       return {
         'id': r['id'],
+        'patient_id': r['patient_id'],
         'name': r['custom_medicine_name'] ?? 'Thuốc',
         'commercial_drug_id': r['commercial_drug_id'],
         'dosage_per_time': dosage.perTime,
@@ -1269,6 +1275,7 @@ class MedicationTasks {
     DateTime? startDate,
     bool longTerm = false,
     String? commercialDrugId,
+    String? patientId, // chủ nhóm thêm cho thành viên; null = của chính mình
     // 081: MEAL = giờ suy từ giờ ăn, đổi giờ ăn là cữ dời theo; [slotMeals] đi cặp với [alarmTimes].
     String scheduleMode = 'CUSTOM',
     int? mealOffsetMinutes,
@@ -1285,7 +1292,7 @@ class MedicationTasks {
     // Không mạng thì ném lỗi cho S19 báo — trước đây nuốt lỗi, hẹn chuông với id giả
     // và báo "đã lưu" cho một thuốc không có trên server (không S14, không nhật ký).
     final row = await _db.from('medication_plans').insert({
-      'patient_id': user?.id,
+      'patient_id': patientId ?? user?.id,
       'custom_medicine_name': name,
       // Chọn từ dược thư ở S19: gắn biệt dược thật, không chỉ chuỗi tên gõ tay.
       'commercial_drug_id': commercialDrugId,
@@ -1305,7 +1312,7 @@ class MedicationTasks {
     final planId = row['id'] as String;
     final slots = await _insertSlots(planId, alarmTimes, scheduleMode == 'MEAL' ? slotMeals : null);
 
-    if (offlineAlarm) {
+    if (offlineAlarm && armsHere(patientId, user?.id)) {
       await _armPlan(
         planId: planId,
         name: name,
@@ -1321,6 +1328,9 @@ class MedicationTasks {
 
     return {'id': planId, 'name': name, 'dosage_per_time': dosagePerTime};
   }
+
+  /// Chuông chỉ reo trên máy của người uống. Thuốc của thành viên được máy họ hẹn ở [resyncAlarms].
+  static bool armsHere(String? patientId, String? uid) => patientId == null || patientId == uid;
 
   /// Chèn từng giờ hẹn, trả về cả id để chuông biết mình thuộc cữ nào.
   static Future<List<({String id, String time})>> _insertSlots(String planId, List<String> times,
@@ -1360,6 +1370,7 @@ class MedicationTasks {
     String scheduleMode = 'CUSTOM',
     int? mealOffsetMinutes,
     List<Meal?>? slotMeals,
+    String? patientId, // chủ nhóm sửa thuốc của thành viên; null = của chính mình
   }) async {
     final meal = scheduleMode == 'MEAL';
     // Sửa không còn đặt lại tồn kho và ngày kết thúc tính từ hôm nay: S19 gửi lại số còn
@@ -1413,7 +1424,7 @@ class MedicationTasks {
 
     await _cancelPlan(id);
 
-    if (offlineAlarm) {
+    if (offlineAlarm && armsHere(patientId, _db.auth.currentUser?.id)) {
       await _armPlan(
         planId: id,
         name: name,
@@ -1442,10 +1453,13 @@ class MedicationTasks {
   }
 
   static Future<List<Map<String, dynamic>>> fetchRefillStatus() async {
+    final uid = _db.auth.currentUser?.id;
+    if (uid == null) return [];
     syncOfflineData().ignore();
     final rows = await _db
         .from('medication_plans')
         .select('id, custom_medicine_name, stock_quantity, dosage, instructions, medication_schedules(reminder_time)')
+        .eq('patient_id', uid)
         .neq('status', 'INACTIVE')
         .order('stock_quantity');
     return rows.map((r) {

@@ -112,7 +112,6 @@ class _P28State extends State<P28ConsultationHistory> {
     final last = _month == _thisMonth;
     final payDay = DateTime(_month.year, _month.month + 1, 5);
     return PScreen(
-      bottom: const PharmTabBar(active: 'p29'),
       onRefresh: _load,
       top: PharmTopBar(kicker: 'History · UC 78', title: 'Lịch sử từng phiên', back: true, onBack: () => back(context)),
       body: gap(14, [
@@ -220,7 +219,6 @@ class _P52State extends State<P52ConsultationEarning> {
 
   @override
   Widget build(BuildContext context) => PScreen(
-        bottom: const PharmTabBar(active: 'p29'),
         top: PharmTopBar(kicker: 'Earning · UC 78', title: 'Thu nhập phiên', back: true, onBack: () => back(context)),
         body: FutureBuilder<HistoryDetail?>(
           future: _data,

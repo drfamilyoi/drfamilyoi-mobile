@@ -520,7 +520,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
                 const SectionHead('Việc cần làm'),
               if ((_bookings ?? 0) > 0)
                 _Todo(
-                  onTap: () => goRoot(context, 'p46'),
+                  onTap: () => goTab(context, 'p46'),
                   child: RichText(
                     text: TextSpan(
                       style: serif(15),
@@ -864,7 +864,6 @@ class P14Stats extends StatelessWidget {
   const P14Stats({super.key});
   @override
   Widget build(BuildContext context) => PScreen(
-        bottom: const PharmTabBar(active: 'p11'),
         top: PharmTopBar(
           kicker: 'Analytics · UC 79',
           title: 'Thống kê của tôi',

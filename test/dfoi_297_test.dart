@@ -523,7 +523,7 @@ void main() {
         find.descendant(of: find.byType(Chip2), matching: find.text('Tất cả')),
       );
       await tap(tester, find.byKey(const ValueKey('pharmacist-${f.event}')));
-      expect(find.text('Mới tham gia'), findsOneWidget);
+      expect(find.text('Mới'), findsOneWidget);
       expect(find.text('0.0'), findsNothing);
       expect(find.byKey(const ValueKey('message-${f.event}')), findsNothing);
       await tap(tester, find.byKey(const ValueKey('book-${f.event}')));

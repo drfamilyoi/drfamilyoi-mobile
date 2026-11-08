@@ -48,7 +48,7 @@ class _FakeCheck extends MedicationCheckApi {
   final Future<MedicationCheck> Function(String? name) handler;
   final asked = <String?>[];
   @override
-  Future<MedicationCheck> check([String? name]) {
+  Future<MedicationCheck> check([String? name, String? patientId]) {
     asked.add(name);
     return handler(name);
   }
