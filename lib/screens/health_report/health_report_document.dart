@@ -6,6 +6,8 @@ import 'package:pdf/widgets.dart' as pw;
 import '../health_profile/health_record.dart';
 import '../vitals_tracking/vital_reading.dart';
 import '../vitals_tracking/vital_reference_ranges.dart';
+import 'health_report_medications.dart';
+import '../../features/rx/medication_tasks.dart' show DoseOutcome;
 
 class HealthReportDocumentBuilder {
   final AssetBundle? assetBundle;
@@ -18,6 +20,7 @@ class HealthReportDocumentBuilder {
     List<VitalReading> vitalReadings = const [],
     DateTime? vitalsPeriodStart,
     DateTime? vitalsPeriodEnd,
+    HealthReportMedications? medications,
   }) async {
     final bundle = assetBundle ?? rootBundle;
     final regularData = await bundle.load('assets/fonts/Roboto-Regular.ttf');
@@ -29,10 +32,38 @@ class HealthReportDocumentBuilder {
       author: 'DrFamilyOi',
       subject: 'Hồ sơ sức khỏe tại thời điểm xuất báo cáo',
     );
-    final generatedLabel = DateFormat('dd/MM/yyyy HH:mm').format(generatedAt);
+    final generatedLabel = reportTime(generatedAt);
+    final period = HealthReportPeriod(
+      vitalsPeriodStart ?? HealthReportPeriod.latest(generatedAt).start,
+      vitalsPeriodEnd ?? HealthReportPeriod.latest(generatedAt).end,
+    );
+    final medicationData = medications ?? HealthReportMedications.empty();
 
     document.addPage(
       pw.MultiPage(
+        // Full history is intentional. The default debug guard of 20 pages is
+        // unsuitable; this bound grows with the complete input, including text.
+        maxPages:
+            100 +
+            medicationData.doses.fold<int>(
+              0,
+              (n, d) =>
+                  n +
+                  10 +
+                  medicationData.medicines
+                          .firstWhere((m) => m.id == d.planId)
+                          .name
+                          .length ~/
+                      40,
+            ) +
+            medicationData.medicines.fold<int>(
+              0,
+              (n, m) =>
+                  n +
+                  (m.name.length + m.dosage.length + m.instructions.length) ~/
+                      80 +
+                  10,
+            ),
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.fromLTRB(38, 42, 38, 42),
         theme: pw.ThemeData.withFont(base: regular, bold: bold),
@@ -108,7 +139,25 @@ class HealthReportDocumentBuilder {
               color: PdfColor.fromInt(0xFF6B6862),
             ),
           ),
-          pw.SizedBox(height: 26),
+          pw.SizedBox(height: 12),
+          pw.Container(
+            padding: const pw.EdgeInsets.all(12),
+            decoration: const pw.BoxDecoration(
+              color: PdfColor.fromInt(0xFFEDF1EB),
+              border: pw.Border(
+                left: pw.BorderSide(
+                  color: PdfColor.fromInt(0xFF1A391A),
+                  width: 3,
+                ),
+              ),
+            ),
+            child: pw.Text(
+              'Báo cáo này phản ánh hồ sơ sức khỏe, lịch sử chỉ số và lịch sử dùng thuốc được lưu trên DrFamilyOi tại thời điểm xuất. '
+              'Thông tin và các khoảng tham chiếu chỉ dùng để hỗ trợ theo dõi, không phải chẩn đoán hoặc chỉ định điều trị.',
+              style: const pw.TextStyle(fontSize: 9.5, lineSpacing: 3),
+            ),
+          ),
+          pw.SizedBox(height: 18),
           _sectionTitle('CHỈ SỐ CƠ BẢN'),
           pw.SizedBox(height: 10),
           pw.Table(
@@ -134,46 +183,28 @@ class HealthReportDocumentBuilder {
               ),
             ],
           ),
-          pw.SizedBox(height: 26),
+          pw.SizedBox(height: 18),
           _entrySection(
             title: 'TIỀN SỬ DỊ ỨNG',
             entries: record.allergies,
             showSeverity: true,
             emptyText: 'Không có ghi nhận dị ứng.',
           ),
-          pw.SizedBox(height: 24),
+          pw.SizedBox(height: 16),
           _entrySection(
             title: 'BỆNH MÃN TÍNH',
             entries: record.chronicConditions,
             showSeverity: false,
             emptyText: 'Không có ghi nhận bệnh mãn tính.',
           ),
-          pw.SizedBox(height: 24),
+          pw.SizedBox(height: 16),
           _vitalsSection(
             readings: vitalReadings,
-            periodStart:
-                vitalsPeriodStart ??
-                generatedAt.subtract(const Duration(days: 89)),
-            periodEnd: vitalsPeriodEnd ?? generatedAt,
+            periodStart: period.start,
+            periodEnd: period.end,
           ),
-          pw.SizedBox(height: 30),
-          pw.Container(
-            padding: const pw.EdgeInsets.all(12),
-            decoration: const pw.BoxDecoration(
-              color: PdfColor.fromInt(0xFFEDF1EB),
-              border: pw.Border(
-                left: pw.BorderSide(
-                  color: PdfColor.fromInt(0xFF1A391A),
-                  width: 3,
-                ),
-              ),
-            ),
-            child: pw.Text(
-              'Báo cáo này phản ánh hồ sơ sức khỏe và lịch sử chỉ số được lưu trên DrFamilyOi tại thời điểm xuất. '
-              'Các khoảng tham chiếu chỉ dùng để hỗ trợ hiển thị, không phải chẩn đoán. Lịch sử thuốc chưa được bao gồm trong phiên bản này.',
-              style: const pw.TextStyle(fontSize: 9.5, lineSpacing: 3),
-            ),
-          ),
+          pw.SizedBox(height: 16),
+          ..._medicationsSection(medicationData, period),
         ],
       ),
     );
@@ -190,6 +221,187 @@ class HealthReportDocumentBuilder {
       color: const PdfColor.fromInt(0xFF1A391A),
     ),
   );
+
+  // Bounded fragments make even a very long word/instruction flow across pages.
+  // No characters are discarded; a continuation row has blank metadata cells.
+  static List<String> _fragments(String value, int width) {
+    final text = value.isEmpty ? '—' : value;
+    final lines = <String>[];
+    for (final line in text.split('\n')) {
+      if (line.isEmpty) {
+        lines.add('');
+        continue;
+      }
+      final chars = line.runes.toList();
+      var offset = 0;
+      while (offset < chars.length) {
+        var end = (offset + width).clamp(0, chars.length);
+        if (end < chars.length) {
+          for (var split = end - 1; split > offset + width ~/ 2; split--) {
+            if (chars[split] == 32) {
+              end = split + 1;
+              break;
+            }
+          }
+        }
+        lines.add(String.fromCharCodes(chars.sublist(offset, end)));
+        offset = end;
+      }
+    }
+    return lines;
+  }
+
+  static List<pw.Widget> _flowTable(
+    List<String> headings,
+    List<List<String>> rows,
+    List<int> widths,
+  ) {
+    final fragments = <pw.TableRow>[];
+    for (final row in rows) {
+      final cells = [
+        for (var i = 0; i < row.length; i++) _fragments(row[i], widths[i] * 5),
+      ];
+      final length = cells.fold<int>(0, (n, c) => c.length > n ? c.length : n);
+      for (var line = 0; line < length; line += 4) {
+        fragments.add(
+          pw.TableRow(
+            children: [
+              for (final cell in cells)
+                _tableCell(cell.skip(line).take(4).join('\n')),
+            ],
+          ),
+        );
+      }
+    }
+    // Keep layout work bounded per table: the PDF library relays out remaining
+    // rows on every page. This chunks layout work, never report content.
+    return [
+      for (var offset = 0; offset < fragments.length; offset += 80)
+        pw.Table(
+          border: pw.TableBorder.all(
+            color: const PdfColor.fromInt(0xFFD7D3CD),
+            width: 0.6,
+          ),
+          columnWidths: {
+            for (var i = 0; i < widths.length; i++)
+              i: pw.FlexColumnWidth(widths[i].toDouble()),
+          },
+          children: [
+            pw.TableRow(
+              repeat: true,
+              decoration: const pw.BoxDecoration(
+                color: PdfColor.fromInt(0xFFEDF1EB),
+              ),
+              children: [
+                for (final heading in headings) _tableCell(heading, bold: true),
+              ],
+            ),
+            ...fragments.skip(offset).take(80),
+          ],
+        ),
+    ];
+  }
+
+  static List<pw.Widget> _medicineTable(ReportMedicine medicine, int index) {
+    final rows = [
+      ['Thuốc $index · Tên', medicine.name],
+      ['Liều dùng', medicine.dosage],
+      ['Hướng dẫn', medicine.instructions],
+      [
+        'Điều trị',
+        '${DateFormat('dd/MM/yyyy').format(DateTime.parse(medicine.startDate))} – ${medicine.endLabel} · ${medicine.statusLabel}',
+      ],
+    ];
+    final tables = _flowTable(
+      ['Thuốc / Trường', 'Thông tin kê dùng'],
+      rows,
+      [5, 14],
+    );
+    // A normal prescription stays together. Long fields retain the spanning
+    // path so arbitrary names/instructions can never create an oversized box.
+    final lines = rows.fold<int>(
+      0,
+      (n, row) => n + _fragments(row[1], 70).length,
+    );
+    return [
+      if (lines <= 12) pw.Inseparable(child: tables.single) else ...tables,
+      pw.SizedBox(height: 6),
+    ];
+  }
+
+  static List<pw.Widget> _medicationsSection(
+    HealthReportMedications data,
+    HealthReportPeriod period,
+  ) {
+    final indices = {
+      for (var i = 0; i < data.medicines.length; i++)
+        data.medicines[i].id: i + 1,
+    };
+    return [
+      _sectionTitle('LỊCH SỬ DÙNG THUỐC'),
+      pw.SizedBox(height: 6),
+      pw.Text(
+        'Kỳ báo cáo: ${period.label} · Giờ Việt Nam (UTC+7)',
+        style: const pw.TextStyle(fontSize: 9),
+      ),
+      pw.SizedBox(height: 9),
+      if (data.medicines.isEmpty && data.doses.isEmpty)
+        pw.Text(
+          'Không có dữ liệu dùng thuốc trong kỳ đã chọn.',
+          style: const pw.TextStyle(fontSize: 10.5),
+        )
+      else ...[
+        pw.Text(
+          'THUỐC TRONG KỲ',
+          style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
+        ),
+        pw.Text(
+          'Thông tin đơn thuốc hiện tại, không phải bản chụp đơn tại từng lần uống.',
+          style: const pw.TextStyle(fontSize: 9),
+        ),
+        pw.SizedBox(height: 6),
+        for (final medicine in data.medicines)
+          ..._medicineTable(medicine, indices[medicine.id]!),
+        pw.SizedBox(height: 12),
+        pw.NewPage(freeSpace: 130),
+        _sectionTitle('TỔNG HỢP TUÂN THỦ'),
+        pw.SizedBox(height: 6),
+        pw.Text(
+          'Đã uống: ${data.taken} · Đúng giờ: ${data.count(DoseOutcome.onTime)} · Trễ: ${data.count(DoseOutcome.late)}\n'
+          'Bỏ lỡ: ${data.count(DoseOutcome.missed)} · Bỏ qua: ${data.count(DoseOutcome.skipped)} · Chờ / sắp tới: ${data.count(DoseOutcome.upcoming)}\n'
+          'Tuân thủ: ${data.adherence}',
+          style: const pw.TextStyle(fontSize: 10, lineSpacing: 3),
+        ),
+        pw.Text(
+          'Tuân thủ = (đúng giờ + trễ) / (đúng giờ + trễ + bỏ lỡ + bỏ qua). Liều chưa quá hạn không tính vào mẫu số. '
+          'Trễ khi quá 30 phút. PENDING quá hạn được tính bỏ lỡ tại thời điểm tạo báo cáo.',
+          style: const pw.TextStyle(fontSize: 9),
+        ),
+        pw.SizedBox(height: 12),
+        if (data.doses.isEmpty)
+          pw.Text(
+            'Có thuốc được kê nhưng chưa có liều dùng được ghi nhận trong kỳ. Chưa đủ dữ liệu.',
+            style: const pw.TextStyle(fontSize: 10),
+          )
+        else
+          ..._flowTable(
+            ['# / Ngày hẹn', 'Thuốc / Liều', 'Kết quả / Gốc', 'Thực uống'],
+            [
+              for (final (index, dose) in data.doses.indexed)
+                [
+                  '#${index + 1}\n${DateFormat('dd/MM/yyyy').format(DateTime.parse(dose.scheduledDate))}\n${dose.scheduledTime}',
+                  // A numbered medicine reference disambiguates equal names while the
+                  // complete name/dosage remains in the preceding, flowing list.
+                  'Thuốc ${indices[dose.planId]} · ${data.medicines.firstWhere((m) => m.id == dose.planId).name}\n${data.medicines.firstWhere((m) => m.id == dose.planId).dosage}',
+                  '${dose.label}\n${dose.storedStatus}',
+                  dose.takenAt == null ? '—' : reportTime(dose.takenAt!),
+                ],
+            ],
+            [5, 4, 6, 5],
+          ),
+      ],
+    ];
+  }
 
   static List<String> patientIdentityLines(HealthRecord record) => [
     'Họ và tên: ${record.patientName ?? 'Chưa cập nhật'}',
@@ -321,6 +533,7 @@ class HealthReportDocumentBuilder {
             },
             children: [
               pw.TableRow(
+                repeat: true,
                 decoration: const pw.BoxDecoration(
                   color: PdfColor.fromInt(0xFFEDF1EB),
                 ),
@@ -373,7 +586,7 @@ class HealthReportDocumentBuilder {
       : '${reading.glucoseValue!.toStringAsFixed(1)} mmol/L';
 
   static List<String> vitalReportRow(VitalReading reading) => [
-    DateFormat('dd/MM/yyyy HH:mm').format(reading.measuredAt),
+    DateFormat('dd/MM/yyyy HH:mm').format(vietnamTime(reading.measuredAt)),
     vitalValueText(reading),
     reading.metricType == VitalMetricType.bloodPressure
         ? 'Nhịp tim: ${reading.heartRate?.toString() ?? 'Chưa ghi'} nhịp/phút\n'
