@@ -128,6 +128,10 @@ class CallScreen extends StatefulWidget {
   final CallEngine? engine;
   final Duration ringTimeout;
 
+  /// DFOI-377: đọc quỹ thời gian (phiên dùng lượt) và gia hạn. Mặc định: ConsultationApi khi không có backend giả.
+  final Future<CallLog> Function()? planLog;
+  final Future<CallLog> Function()? extendPlan;
+
   /// Nút riêng của từng phía, đứng trước nút gác máy (dược sĩ: ghi chú, hồ sơ bệnh nhân).
   final List<Widget> Function(BuildContext context)? extraControls;
   const CallScreen({
@@ -138,6 +142,8 @@ class CallScreen extends StatefulWidget {
     this.engine,
     this.ringTimeout = const Duration(seconds: 45),
     this.extraControls,
+    this.planLog,
+    this.extendPlan,
   });
 
   @override
@@ -154,6 +160,65 @@ class _CallScreenState extends State<CallScreen> {
   Timer? _clock;
   bool _closing = false;
 
+  late final Future<CallLog> Function()? _planLog = widget.planLog ??
+      (widget.backend == null ? () => ConsultationApi().callLog(widget.launch.info.sessionId) : null);
+  late final Future<CallLog> Function()? _extend = widget.extendPlan ??
+      (widget.backend == null ? () => ConsultationApi().extendPlanCall(widget.launch.info.sessionId) : null);
+  PlanAllowance? _plan;
+  DateTime? _planAt;
+  bool _planLoading = false, _extending = false;
+
+  bool _zeroHandled = false;
+
+  /// Hết giờ theo đồng hồ: đọc lại máy chủ một lần (có thể vừa gia hạn); vẫn 0 thì gác máy như nút gác máy.
+  Future<void> _onTimeUp() async {
+    await _readPlan();
+    if (!mounted) return;
+    final plan = _plan, at = _planAt;
+    if (plan != null && at != null && planRemainingSeconds(plan, at, DateTime.now()) == 0) {
+      _call.hangUp();
+    } else {
+      _zeroHandled = false;
+    }
+  }
+
+  Future<void> _readPlan() async {
+    final load = _planLog;
+    if (load == null || _planLoading) return;
+    _planLoading = true;
+    try {
+      final log = await load();
+      if (!mounted) return;
+      setState(() {
+        _plan = log.plan;
+        _planAt = DateTime.now();
+      });
+    } catch (_) {
+    } finally {
+      _planLoading = false;
+    }
+  }
+
+  Future<void> _extendPlan() async {
+    final extend = _extend;
+    if (extend == null || _extending) return;
+    setState(() => _extending = true);
+    try {
+      final log = await extend();
+      if (!mounted) return;
+      setState(() {
+        _plan = log.plan;
+        _planAt = DateTime.now();
+      });
+    } on ConsultationException catch (e) {
+      _snack(ScaffoldMessenger.maybeOf(context), e.message);
+    } catch (_) {
+      _snack(ScaffoldMessenger.maybeOf(context), 'Chưa gia hạn được. Vui lòng thử lại.');
+    } finally {
+      if (mounted) setState(() => _extending = false);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -163,7 +228,16 @@ class _CallScreenState extends State<CallScreen> {
   void _changed() {
     if (!mounted) return;
     if (_call.phase == CallPhase.connected && _clock == null) {
-      _clock = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+      unawaited(_readPlan());
+      _clock = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (_planAt != null && DateTime.now().difference(_planAt!) >= const Duration(seconds: 15)) unawaited(_readPlan());
+        final plan = _plan, at = _planAt;
+        if (plan != null && at != null && !_zeroHandled && planRemainingSeconds(plan, at, DateTime.now()) == 0) {
+          _zeroHandled = true;
+          unawaited(_onTimeUp());
+        }
+        setState(() {});
+      });
     }
     if (_call.ended && !_closing) {
       _closing = true;
@@ -226,6 +300,12 @@ class _CallScreenState extends State<CallScreen> {
                           key: const ValueKey('call-status'),
                           style: TextStyle(
                               color: st.muted, fontSize: 14, fontFeatures: const [FontFeature.tabularFigures()])),
+                      if (_plan != null && _planAt != null && _call.phase == CallPhase.connected) ...[
+                        const SizedBox(height: 4),
+                        Text('Còn ${formatCallDuration(planRemainingSeconds(_plan!, _planAt!, DateTime.now()))}',
+                            key: const ValueKey('call-plan-remaining'),
+                            style: TextStyle(color: st.text, fontSize: 14, fontFeatures: const [FontFeature.tabularFigures()])),
+                      ],
                     ]),
                   ),
                   if (local != null)
@@ -245,6 +325,26 @@ class _CallScreenState extends State<CallScreen> {
                   color: const Color(0xCC5A3A00),
                   child: Text(weakNetworkMessage, style: TextStyle(color: st.text, fontSize: 13)),
                 ),
+              if (_plan != null && _planAt != null && _call.phase == CallPhase.connected)
+                Builder(builder: (context) {
+                  final warning = planWarning(planRemainingSeconds(_plan!, _planAt!, DateTime.now()));
+                  if (warning == null) return const SizedBox.shrink();
+                  return Container(
+                    key: const ValueKey('call-plan-warning'),
+                    margin: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                    color: const Color(0xCC5A3A00),
+                    child: Row(children: [
+                      Expanded(child: Text(warning, style: TextStyle(color: st.text, fontSize: 13))),
+                      if (_plan!.canExtend)
+                        TextButton(
+                          key: const ValueKey('call-plan-extend'),
+                          onPressed: _extending ? null : _extendPlan,
+                          child: Text(_extending ? 'Đang gia hạn…' : 'Gia hạn', style: TextStyle(color: st.text)),
+                        ),
+                    ]),
+                  );
+                }),
               const Spacer(),
               if (remote == null)
                 Center(child: st.icon(_call.video ? CallIcon.video : CallIcon.phone, st.muted, 56)),

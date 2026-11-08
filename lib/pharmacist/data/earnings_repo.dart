@@ -5,7 +5,7 @@
 import 'backend.dart';
 
 class Earning {
-  final String id, kind; // CONSULTATION | REVERSAL | ADJUSTMENT
+  final String id, kind; // CONSULTATION | REVERSAL | ADJUSTMENT | PLAN_CALL | KPI_BONUS
   final int amountVnd;
   final DateTime earnedMonth; // ngày 1, giờ VN
   final DateTime createdAt;
