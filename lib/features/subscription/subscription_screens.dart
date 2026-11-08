@@ -11,12 +11,27 @@ import '../../prototype/design.dart';
 import 'payment_webview.dart';
 import 'subscription_api.dart';
 
-String _capacity(SubscriptionPackage p) => p.maxGroups == null
-    ? 'Nhóm không giới hạn, ${p.groupCapacity} người mỗi nhóm'
-    : '${p.maxGroups} nhóm, tối đa ${p.groupCapacity} người kể cả chủ nhóm';
+// DFOI-342: một nhóm mỗi tài khoản; DFOI-373: lượt gọi dược sĩ dùng chung cả nhóm.
+String _capacity(SubscriptionPackage p) => '1 nhóm, tối đa ${p.groupCapacity} người kể cả chủ nhóm';
 
-String _consult(SubscriptionPackage p) =>
-    p.includesConsultation ? 'Tư vấn dược sĩ cho chủ nhóm và thành viên' : 'Không có tư vấn dược sĩ';
+String _consult(SubscriptionPackage p) {
+  final calls = p.monthlyCallQuota > 0
+      ? '${p.monthlyCallQuota} lượt gọi dược sĩ/tháng cho cả nhóm, mỗi lượt ${p.maxCallMinutes} phút'
+      : p.trialCalls > 0
+          ? '${p.trialCalls} lượt gọi thử, mỗi lượt ${p.maxCallMinutes} phút'
+          : 'Không có lượt gọi dược sĩ';
+  final gold = [
+    if (p.priorityMatching) 'ưu tiên ghép dược sĩ',
+    if (p.canChoosePharmacist) 'chọn dược sĩ',
+    if (p.sessionSummary) 'tóm tắt sau phiên',
+  ];
+  return [calls, 'AI ${p.aiDailyLimit} tin/ngày', if (gold.isNotEmpty) gold.join(', ')].join(' · ');
+}
+
+String _yearlyNote(SubscriptionPackage p) {
+  final saving = p.priceVnd * 12 - (p.yearlyPriceVnd ?? 0);
+  return saving > 0 ? 'Trả một lần cho cả năm, tiết kiệm ${vnd(saving)}' : 'Trả một lần cho cả năm';
+}
 
 /// Cổng thanh toán sandbox: dùng chung cho S38 và màn trả phí tư vấn (DFOI-308).
 const paymentGateways = [
@@ -289,7 +304,7 @@ class _S39State extends State<S39> {
           child: Row(children: [
             Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${packages.where((p) => p.code == pay.package).firstOrNull?.name ?? pay.package} · 1 tháng',
+              Text(packages.where((p) => p.code == pay.package).firstOrNull?.name ?? pay.package,
                   style: serif(14.5, weight: FontWeight.w600)),
               const SizedBox(height: 2),
               Text('${ddmmyyyy(pay.createdAt)} · ${_gatewayName(pay.gateway)} · #${pay.reference}',
@@ -310,7 +325,7 @@ class _S39State extends State<S39> {
 }
 
 // ---------------------------------------------------------------------------
-// 38 · Mua / gia hạn gói. Từ 082 chỉ còn gói Gia đình; route arg (nếu có) bị bỏ qua.
+// 38 · Mua / gia hạn gói. Bán Gia đình và Gold (096), theo tháng hoặc năm; route arg (nếu có) bị bỏ qua.
 
 class S38 extends StatefulWidget {
   /// Chỉ test truyền vào.
@@ -331,8 +346,9 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
 
   Future<(List<SubscriptionPackage>, List<Subscription>)> _load() async =>
       (await _api.packages(), await _api.subscriptions());
-  String _package = 'FAMILY'; // 082: chỉ còn một gói bán
+  String _package = 'FAMILY';
   String _gateway = 'VNPAY';
+  PlanPeriod _period = PlanPeriod.monthly;
   _Stage _stage = _Stage.choose;
   String? _error;
   CheckoutResult? _checkout;
@@ -365,14 +381,14 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed && _stage == _Stage.waiting) _check();
   }
 
-  Future<void> _pay(String code) async {
+  Future<void> _pay(String code, PlanPeriod period) async {
     setState(() {
       _package = code;
       _stage = _Stage.opening;
       _error = null;
     });
     try {
-      final c = await _api.checkout(code, _gateway);
+      final c = await _api.checkout(code, _gateway, period: period);
       if (!mounted) return;
       setState(() {
         _checkout = c;
@@ -471,7 +487,10 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
     if (buyable.isEmpty) return Text('Chưa có gói nào đang bán.', style: serif(14, color: T.n700));
     final pkg = buyable.where((p) => p.code == _package).firstOrNull ?? buyable.last;
     final now = (widget.now ?? DateTime.now)();
-    final (from, to) = nextPeriod(pkg.code, subs, now);
+    // Gói không bán theo năm thì luôn là tháng.
+    final period = pkg.yearlyPriceVnd == null ? PlanPeriod.monthly : _period;
+    final price = pkg.priceFor(period)!;
+    final (from, to) = nextPeriod(pkg.code, subs, now, period: period);
     final renewing = subs.any((s) => s.package == pkg.code && s.endsAt.isAfter(now));
     final busy = _stage == _Stage.opening;
 
@@ -480,17 +499,23 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
       const InkRule(bottom: 4),
       for (final p in buyable)
         paymentRadio(p.name, '${_capacity(p)} · ${_consult(p)}',
-            price: vnd(p.priceVnd), on: p.code == pkg.code, tap: busy ? () {} : () => setState(() => _package = p.code)),
+            price: '${vnd(p.priceFor(period) ?? p.priceVnd)}/${period == PlanPeriod.yearly && p.yearlyPriceVnd != null ? 'năm' : 'tháng'}',
+            on: p.code == pkg.code, tap: busy ? () {} : () => setState(() => _package = p.code)),
       const SectionLabel('THỜI HẠN'),
       const InkRule(bottom: 12),
+      for (final p in PlanPeriod.values)
+        if (p == PlanPeriod.monthly || pkg.yearlyPriceVnd != null)
+          paymentRadio(p.label, p == PlanPeriod.yearly ? _yearlyNote(pkg) : 'Trả theo tháng',
+              price: vnd(pkg.priceFor(p)!), on: period == p, tap: busy ? () {} : () => setState(() => _period = p)),
+      const SizedBox(height: 8),
       Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Expanded(child: Text('1 tháng · ${ddmmyyyy(from)} → ${ddmmyyyy(to)}', style: serif(14.5, weight: FontWeight.w600))),
+        Expanded(child: Text('${period.label} · ${ddmmyyyy(from)} → ${ddmmyyyy(to)}', style: serif(14.5, weight: FontWeight.w600))),
         const Tag('Không tự gia hạn', bg: T.n200, fg: T.n700),
       ]),
       const SizedBox(height: 8),
       Text(
           renewing
-              ? 'Bạn đang có ${pkg.name}: tháng mới nối tiếp ngày hết hạn hiện tại.'
+              ? 'Bạn đang có ${pkg.name}: kỳ mới nối tiếp ngày hết hạn hiện tại.'
               : 'Gói không tự động gia hạn. Khi hết hạn bạn cần mua lại.',
           style: serif(11.5, color: T.n600, height: 1.45)),
       const SectionLabel('PHƯƠNG THỨC'),
@@ -502,7 +527,7 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
         Text(_error!, style: serif(13, color: T.red, height: 1.4)),
       ],
       const SizedBox(height: 18),
-      PrimaryButton(busy ? 'Đang mở cổng thanh toán…' : 'Thanh toán ${vnd(pkg.priceVnd)}', onTap: busy ? null : () => _pay(pkg.code)),
+      PrimaryButton(busy ? 'Đang mở cổng thanh toán…' : 'Thanh toán ${vnd(price)}', onTap: busy ? null : () => _pay(pkg.code, period)),
       const SizedBox(height: 12),
       Text('Số tiền do máy chủ tính theo bảng giá. Gói chỉ kích hoạt khi cổng thanh toán xác nhận.',
           style: serif(11.5, color: T.n600, height: 1.45)),

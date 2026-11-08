@@ -29,6 +29,7 @@ class _FakeApi extends SubscriptionApi {
   final List<SubscriptionPayment> history;
   final List<PaymentState> statuses;
   final checkouts = <(String, String)>[];
+  final periods = <PlanPeriod>[];
   int polled = 0;
   SubscriptionException? checkoutError;
 
@@ -39,8 +40,9 @@ class _FakeApi extends SubscriptionApi {
   @override
   Future<List<SubscriptionPayment>> payments() async => history;
   @override
-  Future<CheckoutResult> checkout(String package, String gateway) async {
+  Future<CheckoutResult> checkout(String package, String gateway, {PlanPeriod period = PlanPeriod.monthly}) async {
     checkouts.add((package, gateway));
+    periods.add(period);
     if (checkoutError != null) throw checkoutError!;
     return CheckoutResult('pay-1', 'DFOI42', package == 'GOLD' ? 399999 : 199999, 'https://gateway.test/pay',
         gateway == 'PAYOS' ? '00020101021238570010A000000727' : null);
@@ -108,7 +110,7 @@ void main() {
       final c = await api.checkout('GOLD', 'PAYOS');
       expect(sent.url.toString(), 'https://be.test/subscriptions/checkout');
       expect(sent.headers['Authorization'], 'Bearer tok');
-      expect(jsonDecode(sent.body), {'package': 'GOLD', 'gateway': 'PAYOS'});
+      expect(jsonDecode(sent.body), {'package': 'GOLD', 'gateway': 'PAYOS', 'period': 'MONTHLY'});
       expect((c.reference, c.amount, c.qrCode), ('DFOI7', 2000, '0002'));
     });
 
@@ -358,7 +360,7 @@ void main() {
     });
   });
 
-  group('DFOI-308: Gold không còn bán', () {
+  group('gói không bán (sellable) và chọn kỳ', () {
     test('sellable đọc từ cột, thiếu cột thì coi như còn bán', () {
       final row = {'code': 'GOLD', 'name': 'Gold Health', 'price_vnd': 399999, 'group_capacity': 7, 'max_groups': 3,
           'includes_consultation': false, 'sort': 3};
@@ -366,17 +368,69 @@ void main() {
       expect(SubscriptionPackage.fromRow(row).sellable, isTrue);
     });
 
-    testWidgets('S39 không còn thẻ Gold và không nhắc tới Gold', (tester) async {
+    testWidgets('S39 không hiện gói sellable=false', (tester) async {
       await pumpS39(tester, _FakeApi(packages: _packages));
       expect(find.textContaining('Gold'), findsNothing);
       expect(find.text('Gia đình'), findsWidgets);
     });
 
-    testWidgets('S38 mở với "GOLD" thì thành mua gói Gia đình', (tester) async {
+    testWidgets('S38 mở với gói không bán thì rơi về gói Gia đình', (tester) async {
       await pumpS38(tester, _FakeApi(packages: _packages), arg: 'GOLD');
       expect(find.text('Gói Gia đình'), findsOneWidget);
       expect(find.textContaining('Gold'), findsNothing);
       expect(find.text('Thanh toán 199.999₫'), findsOneWidget);
+    });
+
+    testWidgets('chọn Gold và "1 năm": nút hiện giá năm, checkout nhận kỳ yearly', (tester) async {
+      const two = [
+        SubscriptionPackage(code: 'FAMILY', name: 'Gia đình', priceVnd: 179000, yearlyPriceVnd: 1790000, groupCapacity: 6, includesConsultation: false, sort: 2),
+        SubscriptionPackage(code: 'GOLD', name: 'Sức khỏe là Vàng', priceVnd: 399000, yearlyPriceVnd: 3990000, groupCapacity: 6, includesConsultation: false, sort: 3),
+      ];
+      final api = _FakeApi(packages: two);
+      await pumpS38(tester, api);
+      await _tap(tester, 'Sức khỏe là Vàng');
+      await _tap(tester, '1 năm');
+      expect(find.text('Thanh toán 3.990.000₫'), findsOneWidget);
+      expect(find.textContaining('tiết kiệm 798.000₫'), findsOneWidget);
+      await _tap(tester, 'Thanh toán 3.990.000₫');
+      await tester.pump();
+      expect(api.checkouts.single.$1, 'GOLD');
+      expect(api.periods.single, PlanPeriod.yearly);
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
+  group('DFOI-373 plans', () {
+    test('reads the new plan columns', () {
+      final p = SubscriptionPackage.fromRow({
+        'code': 'GOLD', 'name': 'Sức khỏe là Vàng', 'price_vnd': 399000, 'group_capacity': 6,
+        'max_groups': 3, 'includes_consultation': false, 'sort': 3, 'sellable': true,
+        'yearly_price_vnd': 3990000, 'monthly_call_quota': 6, 'trial_calls': 0, 'max_call_minutes': 10,
+        'ai_daily_limit': 30, 'priority_matching': true, 'can_choose_pharmacist': true, 'session_summary': true,
+      });
+      expect(p.yearlyPriceVnd, 3990000);
+      expect(p.monthlyCallQuota, 6);
+      expect(p.maxCallMinutes, 10);
+      expect(p.aiDailyLimit, 30);
+      expect(p.priorityMatching && p.canChoosePharmacist && p.sessionSummary, isTrue);
+      expect(p.priceFor(PlanPeriod.yearly), 3990000);
+      expect(p.priceFor(PlanPeriod.monthly), 399000);
+    });
+
+    test('a row from before 096 still parses', () {
+      final p = SubscriptionPackage.fromRow({
+        'code': 'FAMILY', 'name': 'Gia đình', 'price_vnd': 199999, 'group_capacity': 6,
+        'max_groups': 3, 'includes_consultation': false, 'sort': 2,
+      });
+      expect(p.yearlyPriceVnd, isNull);
+      expect(p.monthlyCallQuota, 0);
+      expect(p.priceFor(PlanPeriod.yearly), isNull);
+    });
+
+    test('a yearly period lasts one year after the current one ends', () {
+      final subs = [Subscription('GOLD', DateTime(2026, 10, 5), DateTime(2026, 11, 5))];
+      expect(nextPeriod('GOLD', subs, DateTime(2026, 10, 20), period: PlanPeriod.yearly),
+          (DateTime(2026, 11, 5), DateTime(2027, 11, 5)));
     });
   });
 }

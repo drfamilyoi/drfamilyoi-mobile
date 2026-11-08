@@ -10,39 +10,70 @@ import 'package:http/http.dart' as http;
 import '../../pharmacist/data/backend.dart';
 import '../ai/ai_chat_api.dart' show aiBackendUrl;
 
+/// Kỳ mua gói (DFOI-373): BE nhận `MONTHLY` | `YEARLY`.
+enum PlanPeriod {
+  monthly('MONTHLY', '1 tháng'),
+  yearly('YEARLY', '1 năm');
+
+  final String code, label;
+  const PlanPeriod(this.code, this.label);
+}
+
 class SubscriptionPackage {
-  final String code; // FREE | FAMILY | GOLD (GOLD chỉ còn trong lịch sử: 082 ngừng bán)
+  final String code; // FREE | FAMILY | GOLD
   final String name;
-  final int priceVnd;
+  final int priceVnd; // giá tháng
+  final int? yearlyPriceVnd; // 096; null = không bán theo năm
   final int groupCapacity;
-  final int? maxGroups; // null = không giới hạn
+  final int? maxGroups; // null = không giới hạn (DFOI-342: không còn dùng)
   final bool includesConsultation;
   final int sort;
-
-  /// 082: false = không còn bán (GOLD). Hàng cũ vẫn giữ để lịch sử thanh toán có tên gói.
   final bool sellable;
+  final int monthlyCallQuota, trialCalls, maxCallMinutes, aiDailyLimit; // 096
+  final bool priorityMatching, canChoosePharmacist, sessionSummary; // 096, Gold
 
   const SubscriptionPackage({
     required this.code,
     required this.name,
     required this.priceVnd,
+    this.yearlyPriceVnd,
     required this.groupCapacity,
     this.maxGroups,
     required this.includesConsultation,
     required this.sort,
     this.sellable = true,
+    this.monthlyCallQuota = 0,
+    this.trialCalls = 0,
+    this.maxCallMinutes = 5,
+    this.aiDailyLimit = 5,
+    this.priorityMatching = false,
+    this.canChoosePharmacist = false,
+    this.sessionSummary = false,
   });
 
-  factory SubscriptionPackage.fromRow(Map<String, dynamic> r) => SubscriptionPackage(
-        code: '${r['code']}',
-        name: '${r['name']}',
-        priceVnd: (r['price_vnd'] as num).toInt(),
-        groupCapacity: (r['group_capacity'] as num).toInt(),
-        maxGroups: (r['max_groups'] as num?)?.toInt(),
-        includesConsultation: r['includes_consultation'] == true,
-        sort: (r['sort'] as num).toInt(),
-        sellable: r['sellable'] != false,
-      );
+  int? priceFor(PlanPeriod period) => period == PlanPeriod.yearly ? yearlyPriceVnd : priceVnd;
+
+  factory SubscriptionPackage.fromRow(Map<String, dynamic> r) {
+    int n(String k, int fallback) => (r[k] as num?)?.toInt() ?? fallback;
+    return SubscriptionPackage(
+      code: '${r['code']}',
+      name: '${r['name']}',
+      priceVnd: (r['price_vnd'] as num).toInt(),
+      yearlyPriceVnd: (r['yearly_price_vnd'] as num?)?.toInt(),
+      groupCapacity: (r['group_capacity'] as num).toInt(),
+      maxGroups: (r['max_groups'] as num?)?.toInt(),
+      includesConsultation: r['includes_consultation'] == true,
+      sort: (r['sort'] as num).toInt(),
+      sellable: r['sellable'] != false,
+      monthlyCallQuota: n('monthly_call_quota', 0),
+      trialCalls: n('trial_calls', 0),
+      maxCallMinutes: n('max_call_minutes', 5),
+      aiDailyLimit: n('ai_daily_limit', 5),
+      priorityMatching: r['priority_matching'] == true,
+      canChoosePharmacist: r['can_choose_pharmacist'] == true,
+      sessionSummary: r['session_summary'] == true,
+    );
+  }
 }
 
 class Subscription {
@@ -172,9 +203,10 @@ class SubscriptionApi {
     return [for (final r in rows) SubscriptionPayment.fromRow(r)];
   }
 
-  /// Chỉ gói và cổng — số tiền do BE lấy từ `subscription_packages`.
-  Future<CheckoutResult> checkout(String package, String gateway) async {
-    final j = await _send('POST', '/subscriptions/checkout', {'package': package, 'gateway': gateway}, expect: 201);
+  /// Chỉ gói, kỳ và cổng — số tiền do BE lấy từ `subscription_packages`.
+  Future<CheckoutResult> checkout(String package, String gateway, {PlanPeriod period = PlanPeriod.monthly}) async {
+    final j = await _send('POST', '/subscriptions/checkout',
+        {'package': package, 'gateway': gateway, 'period': period.code}, expect: 201);
     return CheckoutResult('${j['paymentId']}', '${j['reference']}', (j['amount'] as num).toInt(),
         '${j['checkoutUrl'] ?? ''}', j['qrCode'] is String && (j['qrCode'] as String).isNotEmpty ? j['qrCode'] as String : null);
   }
@@ -229,12 +261,14 @@ Subscription? activeSubscription(List<Subscription> subs, List<SubscriptionPacka
 }
 
 /// Kỳ mới nếu mua [package] bây giờ — như activate_subscription (060): nối tiếp kỳ cùng gói còn hạn.
-(DateTime, DateTime) nextPeriod(String package, List<Subscription> subs, DateTime now) {
+(DateTime, DateTime) nextPeriod(String package, List<Subscription> subs, DateTime now,
+    {PlanPeriod period = PlanPeriod.monthly}) {
   var start = now;
   for (final s in subs) {
     if (s.cancelledAt == null && s.package == package && s.endsAt.isAfter(start)) start = s.endsAt;
   }
-  return (start, DateTime(start.year, start.month + 1, start.day, start.hour, start.minute));
+  final months = period == PlanPeriod.yearly ? 12 : 1;
+  return (start, DateTime(start.year, start.month + months, start.day, start.hour, start.minute));
 }
 
 String vnd(int amount) {
