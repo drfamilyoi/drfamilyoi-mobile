@@ -254,6 +254,32 @@ class ConsultationApi implements CallBackend {
   Future<void> endCall(String callId) async =>
       _send('POST', '/api/v1/calls/$callId/end', {'deviceId': await deviceId()});
 
+  // DFOI-359: kiểm duyệt chuyên môn (BE của DFOI-357/358). JSON phẳng.
+  Future<Map<String, dynamic>> clinicalQueue(String tab, {int page = 1, int size = 20}) async =>
+      await _send('GET', '/api/v1/clinical-reviews?tab=$tab&page=$page&size=$size', null, explainer: _explainReview)
+          as Map<String, dynamic>;
+  Future<Map<String, dynamic>> clinicalCase(String id) async =>
+      await _send('GET', '/api/v1/clinical-reviews/$id', null, explainer: _explainReview) as Map<String, dynamic>;
+  Future<void> clinicalClaim(String id) async =>
+      _send('POST', '/api/v1/clinical-reviews/$id/claim', const {}, explainer: _explainReview);
+  Future<void> clinicalAssess(String id, String finding, String rationale) async => _send(
+      'POST', '/api/v1/clinical-reviews/$id/assessment', {'finding': finding, 'rationale': rationale},
+      expect: 201, explainer: _explainReview);
+  Future<void> clinicalRequestInfo(String id, String notes) async =>
+      _send('POST', '/api/v1/clinical-reviews/$id/request-info', {'notes': notes}, explainer: _explainReview);
+
+  static String _explainReview(int status, String error) => switch (status) {
+        401 => expired,
+        403 when error.contains('Conflict of interest') => 'Bạn không thể kiểm duyệt ca của chính mình.',
+        403 when error.contains('reviewer role') => 'Tài khoản chưa được cấp quyền kiểm duyệt chuyên môn.',
+        403 => 'Ca này đã được dược sĩ khác nhận.',
+        404 => 'Không tìm thấy ca khiếu nại.',
+        409 when error.contains('dược sĩ khác') => 'Ca này đã được dược sĩ khác nhận.',
+        409 => 'Admin đã ra quyết định; đánh giá không sửa được nữa.',
+        400 => error.isEmpty ? 'Nội dung chưa hợp lệ.' : error,
+        _ => busy,
+      };
+
   /// Lời của máy chủ là tiếng Anh ('forbidden: session is not active'…): đổi theo mã HTTP.
   static String _explainStart(int status, String error) => switch (status) {
         401 => expired,

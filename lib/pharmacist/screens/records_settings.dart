@@ -11,6 +11,7 @@ import '../design.dart';
 import '../../features/notifications/inbox_view.dart';
 import '../../features/notifications/preferences.dart';
 import '../../features/auth/push_notification_service.dart' show openPushData;
+import 'clinical_review.dart';
 import 'payout_fields.dart';
 
 /// 32 · Thông tin nhận thanh toán — payout info (UC 19, BR-74).
@@ -413,6 +414,12 @@ class _P36SettingsState extends State<P36Settings> with NotificationPrefsState<P
             NavRow('Đổi mật khẩu', onTap: () => go(context, 'p40')),
             NavRow('Dữ liệu & tài khoản', onTap: () => go(context, 'p42')),
             const SectionHead('Hỗ trợ', top: 16),
+            FutureBuilder<bool>(
+              future: isClinicalReviewer(),
+              builder: (context, snap) => snap.data == true
+                  ? NavRow('Kiểm duyệt chuyên môn', onTap: () => go(context, 'p57'))
+                  : const SizedBox.shrink(),
+            ),
             NavRow('Khiếu nại & hỗ trợ', onTap: () => go(context, 'p43')),
             NavRow('Thông tin nhận thanh toán', onTap: () => go(context, 'p32')),
             NavRow('Cập nhật chứng chỉ hành nghề', onTap: () => go(context, 'p09')),
