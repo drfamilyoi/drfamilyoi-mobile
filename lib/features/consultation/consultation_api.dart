@@ -241,7 +241,7 @@ class ConsultationApi implements CallBackend {
   // Cuộc gọi (DFOI-56/255): thân trả về là map phẳng, không bọc {code,message,data}.
   @override
   Future<CallInfo> startCall(String sessionId, String type) async => CallInfo.fromJson(
-      await _send('POST', '/api/v1/consultations/$sessionId/calls', {'type': type}, expect: 201, explainer: _explainStart)
+      await _send('POST', '/api/v1/consultations/$sessionId/calls', {'type': type}, expect: 201, explainer: explainStart)
           as Map<String, dynamic>);
 
   @override
@@ -250,9 +250,10 @@ class ConsultationApi implements CallBackend {
       explainer: _explainJoin) as Map<String, dynamic>);
 
   /// deviceId (DFOI-362): máy chưa nghe gác/đóng màn sau khi máy khác của mình đã nghe thì máy chủ bỏ qua.
+  /// reason 'BUSY' (DFOI-370): máy này đang bận cuộc khác nên bỏ cuộc gọi đến; bên gọi được báo đúng lý do.
   @override
-  Future<void> endCall(String callId) async =>
-      _send('POST', '/api/v1/calls/$callId/end', {'deviceId': await deviceId()});
+  Future<void> endCall(String callId, {String? reason}) async =>
+      _send('POST', '/api/v1/calls/$callId/end', {'deviceId': await deviceId(), 'reason': ?reason});
 
   /// DFOI-367: mọi cuộc gọi của phiên, cũ trước. Thân trả về là map phẳng như /calls.
   Future<CallLog> callLog(String sessionId) async =>
@@ -272,13 +273,19 @@ class ConsultationApi implements CallBackend {
       };
 
   /// Lời của máy chủ là tiếng Anh ('forbidden: session is not active'…): đổi theo mã HTTP.
-  static String _explainStart(int status, String error) => switch (status) {
-        401 => expired,
-        403 => 'Chỉ gọi được khi phiên tư vấn đang diễn ra.',
-        409 => 'Phiên này đang có một cuộc gọi khác. Thử lại sau ít phút.',
-        503 => 'Máy chủ chưa bật tính năng gọi. Không thể kết nối cuộc gọi. Vui lòng thử lại sau.',
-        _ => 'Không thể kết nối cuộc gọi. Vui lòng thử lại sau.',
-      };
+  /// DFOI-370: `callee busy <ROLE>` (409) và `callee unreachable [ROLE]` (422) cùng một câu theo vai.
+  static String explainStart(int status, String error) {
+    if ((status == 409 && error.startsWith('callee busy')) || status == 422) {
+      return calleeBusyMessage(calleeIsPatient: error.contains('PATIENT'));
+    }
+    return switch (status) {
+      401 => expired,
+      403 => 'Chỉ gọi được khi phiên tư vấn đang diễn ra.',
+      409 => 'Phiên này đang có một cuộc gọi khác. Thử lại sau ít phút.',
+      503 => 'Máy chủ chưa bật tính năng gọi. Không thể kết nối cuộc gọi. Vui lòng thử lại sau.',
+      _ => 'Không thể kết nối cuộc gọi. Vui lòng thử lại sau.',
+    };
+  }
 
   static String _explainJoin(int status, String error) => switch (status) {
         401 => expired,

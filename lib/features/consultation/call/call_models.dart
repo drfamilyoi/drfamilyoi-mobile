@@ -15,6 +15,10 @@ const callOverMessage = 'Cuộc gọi đã kết thúc.';
 /// Máy khác của cùng tài khoản đã nghe trước (DFOI-362): push `CALL_ANSWERED`, hoặc `join` trả 409.
 const answeredElsewhereMessage = 'Cuộc gọi đã được nghe trên thiết bị khác.';
 
+/// DFOI-370: người được gọi đang bận / không có máy nào reo được.
+String calleeBusyMessage({required bool calleeIsPatient}) =>
+    '${calleeIsPatient ? 'Bệnh nhân' : 'Dược sĩ'} đang bận hoặc không khả dụng, vui lòng gọi lại sau.';
+
 const callPermissionMessage = 'Cần quyền micro (và camera với cuộc gọi video) để gọi. Bật trong Cài đặt rồi thử lại.';
 
 /// Thân trả về của `POST …/calls` và `POST /calls/{id}/join`.
