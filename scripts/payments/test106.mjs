@@ -1,6 +1,6 @@
 // Kiểm 106 trên PGlite: harness + 082/083/084/096/098/099/103, rồi 106 HAI lần.
 //   cd scripts/payments && npm install --no-save @electric-sql/pglite@0.5.8 && node test106.mjs
-import { db, mig, svc, pg, pg1, fails, section, check, seedUser, seedPharmacist, done } from './harness.mjs';
+import { db, mig, svc, asUser, pg, pg1, fails, section, check, seedUser, seedPharmacist, done } from './harness.mjs';
 import assert from 'node:assert/strict';
 
 await db.exec(mig('082_consultation_payments.sql'));
@@ -16,6 +16,15 @@ await db.exec(`create or replace function private.user_push_tokens(p_user uuid) 
 await db.exec(mig('098_call_quota_ledger.sql'));
 await db.exec(mig('099_plan_call_rules.sql'));
 await db.exec(mig('103_plan_quick_match.sql'));
+// Harness rút gọn: thêm cột/giá trị của 086 mà 106 và resubmit cần.
+await db.exec(`alter table public.pharmacist_applications
+  add column if not exists proposed_fee_vnd integer,
+  add column if not exists rejection_reason text,
+  add column if not exists reviewed_by uuid,
+  add column if not exists reviewed_at timestamptz;
+  alter table public.pharmacist_applications drop constraint if exists pharmacist_applications_status_check;
+  alter table public.pharmacist_applications add constraint pharmacist_applications_status_check
+    check (status in ('PENDING','APPROVED','REJECTED','CHANGES_REQUESTED'));`);
 for (const run of [1, 2]) {
   try { await db.exec(mig('106_free_calls_fixed_price.sql')); }
   catch (e) { console.log(`106 lần chạy ${run} lỗi: ${e.message}`); process.exit(1); }
@@ -31,6 +40,8 @@ const PH1 = await seedPharmacist({ name: 'DS 1', onDuty: true, token: 'tok-ph1' 
 const PH2 = await seedPharmacist({ name: 'DS 2', onDuty: true, token: 'tok-ph2' });
 const OFF = await seedPharmacist({ name: 'DS ngoài ca', onDuty: false, token: 'tok-off' });
 const FAM = await seedUser('Gói gia đình', 'PATIENT', 'tok-fam');
+const TRI = await seedUser('Lượt thử');
+await pg(`update users set phone = '84900000777' where id = $1`, [TRI]);
 const SOLO = await seedUser('Không lượt');
 await sub(FAM, 'FAMILY');
 
@@ -70,6 +81,9 @@ await check('dược sĩ được chọn từ chối → yêu cầu đóng ngay 
   await reject(PH1, directId);
   const s = await pg1(`select status, close_reason from plan_call_requests where id = $1`, [directId]);
   assert.deepEqual([s.status, s.close_reason], ['CANCELLED', 'REJECTED']);
+  const dto = (await svc(`select public.plan_call_detail($1, $2) as r`, [FAM, directId])).r;
+  assert.equal(dto.closeReason, 'REJECTED');
+  assert.equal(dto.pharmacistId, PH1);
   assert.equal(await balance(FAM), before);
 });
 await check('dược sĩ được chọn nhận → trừ 1 lượt', async () => {
@@ -87,6 +101,8 @@ await check('dược sĩ ngoài ca → conflict: pharmacist not on duty; không 
 await check('yêu cầu không chọn dược sĩ (376) vẫn tới mọi dược sĩ trong ca', async () => {
   const r = await create(FAM);
   assert.deepEqual([...r.pharmacistTokens].sort(), ['tok-ph1', 'tok-ph2']);
+  assert.equal((await pending(PH1)).some(i => i.id === r.id), true);
+  assert.equal((await pending(PH2)).some(i => i.id === r.id), true);
   await cancel(FAM, r.id);
 });
 
@@ -113,6 +129,20 @@ await check('không lượt → 403/4002, không có lịch nào được tạo'
   assert.equal(r.code, 4002);
   assert.equal(Number((await pg1(`select count(*) n from consultation_bookings where patient_id = $1`, [SOLO])).n), 0);
 });
+await check('hold thất bại giữa chừng → 4002 và không còn lịch nào (savepoint)', async () => {
+  const n0 = Number((await pg1(`select count(*) n from consultation_bookings`)).n);
+  await pg(`alter function private.quota_hold_booking(uuid, uuid) rename to qhb_real`);
+  await pg(`create function private.quota_hold_booking(p_user uuid, p_booking uuid) returns jsonb language plpgsql as $$
+    begin raise exception 'conflict: no quota left'; end $$`);
+  try {
+    const r = await book(FAM, PH2, (await slots(PH2))[0]);
+    assert.equal(r.code, 4002, JSON.stringify(r));
+  } finally {
+    await pg(`drop function private.quota_hold_booking(uuid, uuid)`);
+    await pg(`alter function private.qhb_real(uuid, uuid) rename to quota_hold_booking`);
+  }
+  assert.equal(Number((await pg1(`select count(*) n from consultation_bookings`)).n), n0);
+});
 await check('dược sĩ từ chối → trả lượt', async () => {
   const before = await balance(FAM);
   const r = await bookApi('reject', PH1, { id: bookingId, reason: 'Bận' });
@@ -136,10 +166,69 @@ await check('phiên từ lịch hẹn không bị đóng vì rảnh trước gi�
   const r = await pg1(`select public.claim_plan_call_timeouts(now()) as r`);
   assert.equal(r.r.endedSessions.length, 0);
 });
+const freeMin = (await pg1(`select max_call_minutes m from subscription_packages where code = 'FREE'`)).m;
+const triBal = async () => Number((await pg1(`select coalesce(sum(remaining), 0) n from private.quota_pots($1, 'TRIAL', now())`, [TRI])).n);
+await check('vào phiên 4 phút trước giờ hẹn: giữ mở tới ends_at - 2 phút, rồi đóng và trả lượt (<60 giây); lượt thử dùng phút của FREE', async () => {
+  const t0 = await triBal();
+  assert.ok(t0 > 0, 'trial granted ' + t0);
+  const r = await book(TRI, PH1, (await slots(PH1))[1]);
+  assert.equal(r.code, 0, JSON.stringify(r));
+  assert.equal(r.data.quota.source, 'TRIAL');
+  assert.equal(await triBal(), t0 - 1);
+  const id = r.data.booking.id;
+  assert.equal((await bookApi('accept', PH1, { id })).code, 0);
+  await pg(`update consultation_bookings set starts_at = now() + interval '4 minutes', ends_at = now() + interval '34 minutes' where id = $1`, [id]);
+  const j = await bookApi('join', TRI, { id });
+  assert.equal(j.code, 0, JSON.stringify(j));
+  const s = await pg1(`select call_source, call_minutes from consultation_sessions where id = $1`, [j.data.sessionId]);
+  assert.deepEqual([s.call_source, s.call_minutes], ['TRIAL', freeMin]);
+  const c1 = await pg1(`select public.claim_plan_call_timeouts(now() + interval '3 minutes') as r`);
+  assert.equal(c1.r.endedSessions.length, 0);
+  const c2 = await pg1(`select public.claim_plan_call_timeouts(now() + interval '33 minutes') as r`);
+  assert.equal(c2.r.endedSessions.some(x => x.sessionId === j.data.sessionId), false, 'ends_at - 2 phút + 2 phút rảnh = ends_at');
+  const c3 = await pg1(`select public.claim_plan_call_timeouts(now() + interval '35 minutes') as r`);
+  assert.equal(c3.r.endedSessions.some(x => x.sessionId === j.data.sessionId), true);
+  assert.equal(await triBal(), t0, 'dưới 60 giây → trả lượt');
+});
+await check('lịch hết hạn (sweep EXPIRED) → trả lượt', async () => {
+  const before = await balance(FAM);
+  const r = await book(FAM, PH2, (await slots(PH2))[2]);
+  assert.equal(r.code, 0, JSON.stringify(r));
+  assert.equal(await balance(FAM), before - 1);
+  await pg(`update consultation_bookings set expires_at = now() - interval '1 second' where id = $1`, [r.data.booking.id]);
+  const sw = await bookApi('sweep', null);
+  assert.equal(sw.code, 0, JSON.stringify(sw));
+  assert.equal(await balance(FAM), before);
+  const ret = await pg(`select reason from call_quota_ledger where booking_id = $1 and entry_type = 'RETURN'`, [r.data.booking.id]);
+  assert.deepEqual(ret.map(x => x.reason), ['BOOKING_EXPIRED']);
+});
+await check('đã xác nhận nhưng không ai vào: quá ends_at → trả lượt đúng một lần', async () => {
+  const before = await balance(FAM);
+  const r = await book(FAM, PH2, (await slots(PH2))[3]);
+  const id = r.data.booking.id;
+  assert.equal((await bookApi('accept', PH2, { id })).code, 0);
+  assert.equal(await balance(FAM), before - 1);
+  await pg(`update consultation_bookings set starts_at = now() - interval '40 minutes', ends_at = now() - interval '10 minutes' where id = $1`, [id]);
+  const c1 = await pg1(`select public.claim_plan_call_timeouts(now()) as r`);
+  assert.equal(c1.r.noShowReturns, 1);
+  assert.equal(await balance(FAM), before);
+  const c2 = await pg1(`select public.claim_plan_call_timeouts(now()) as r`);
+  assert.equal(c2.r.noShowReturns, 0);
+  assert.equal(await balance(FAM), before);
+});
 await check('pharmacist_applications.proposed_fee_vnd mặc định 50.000', async () => {
   const d = await pg1(`select column_default from information_schema.columns
     where table_name = 'pharmacist_applications' and column_name = 'proposed_fee_vnd'`);
-  if (d) assert.match(d.column_default ?? '', /50000/);
+  assert.match(d?.column_default ?? '', /50000/);
+});
+await check('resubmit_pharmacist_application() không tham số: giá đề xuất lấy mặc định, về PENDING', async () => {
+  const RS = await seedPharmacist({ name: 'DS bổ sung', app: 'CHANGES_REQUESTED' });
+  const a = await pg1(`select proposed_fee_vnd from pharmacist_applications where user_id = $1`, [RS]);
+  assert.equal(a.proposed_fee_vnd, 50000);
+  const r = await asUser(RS, `select public.resubmit_pharmacist_application() as r`);
+  assert.equal(r[0].r, 'PENDING');
+  const b = await pg1(`select status, proposed_fee_vnd from pharmacist_applications where user_id = $1`, [RS]);
+  assert.deepEqual([b.status, b.proposed_fee_vnd], ['PENDING', 50000]);
 });
 
 done();

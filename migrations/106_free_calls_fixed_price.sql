@@ -195,6 +195,17 @@ begin
 end;
 $$;
 
+create or replace function private.plan_request_dto(r public.plan_call_requests, p_now timestamptz)
+returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('id', r.id, 'status', private.plan_request_status(r, p_now),
+    'createdAt', r.created_at, 'expiresAt', r.expires_at, 'sessionId', r.session_id,
+    'remainingSeconds', greatest(0, floor(extract(epoch from (r.expires_at - p_now))))::integer,
+    'closeReason', r.close_reason, 'pharmacistId', r.pharmacist_id,
+    'serverNow', p_now);
+$$;
+revoke all on function private.plan_request_dto(public.plan_call_requests, timestamptz) from public, anon, authenticated;
+
 -- Từ chối: chỉ ẩn với dược sĩ này; yêu cầu gửi thẳng cho chính dược sĩ này thì đóng luôn (không còn ai nhận được).
 create or replace function public.plan_call_reject(p_actor uuid, p_request uuid)
 returns jsonb
@@ -327,8 +338,9 @@ drop trigger if exists consultation_bookings_quota on public.consultation_bookin
 create trigger consultation_bookings_quota after update of status, session_id on public.consultation_bookings
   for each row execute function private.bookings_quota();
 
--- 103 với một chỗ đổi: phiên từ lịch hẹn tính "rảnh 2 phút" từ giờ hẹn, không từ lúc bấm vào phiên (vào được từ
--- 5 phút trước giờ hẹn).
+-- 103 với hai chỗ đổi: (1) phiên từ lịch hẹn chưa có cuộc gọi nào thì giữ mở tới 2 phút trước giờ kết thúc của lịch
+-- (vào được từ 5 phút trước giờ hẹn; sau cuộc gọi cuối vẫn là "rảnh 2 phút"); (2) lịch CONFIRMED quá giờ kết thúc mà
+-- không ai vào phiên thì trả lượt đã giữ (BOOKING_NO_SHOW), báo 'noShowReturns'.
 create or replace function public.claim_plan_call_timeouts(p_now timestamptz default now())
 returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -339,10 +351,20 @@ declare
   v_calls    jsonb := '[]'::jsonb;
   v_sessions jsonb := '[]'::jsonb;
   v_expired  integer;
+  v_noshow   integer;
 begin
   update public.plan_call_requests set status = 'EXPIRED', closed_at = expires_at, close_reason = 'TIMEOUT'
    where status = 'OPEN' and expires_at <= p_now;
   get diagnostics v_expired = row_count;
+
+  insert into public.call_quota_ledger (owner_id, source, entry_type, amount, grant_id, booking_id, member_id, unit, reason)
+  select d.owner_id, d.source, 'RETURN', 1, d.grant_id, d.booking_id, d.member_id, d.unit, 'BOOKING_NO_SHOW'
+    from public.call_quota_ledger d
+    join public.consultation_bookings b on b.id = d.booking_id
+   where d.entry_type = 'DEDUCT' and d.session_id is null
+     and b.status = 'CONFIRMED' and b.session_id is null and b.ends_at <= p_now
+  on conflict do nothing;
+  get diagnostics v_noshow = row_count;
 
   for r in
     select s.id as session_id, s.call_minutes, s.patient_id, s.pharmacist_id, c.id as call_id, c.connected_at
@@ -371,7 +393,7 @@ begin
             or coalesce((select max(coalesce(c.ended_at, c.started_at + interval '90 seconds'))
                            from public.call_records c where c.session_id = s.id),
                         greatest(s.accepted_at,
-                                 (select b.starts_at from public.consultation_bookings b where b.session_id = s.id)),
+                                 (select b.ends_at - interval '2 minutes' from public.consultation_bookings b where b.session_id = s.id)),
                         s.created_at) < p_now - interval '2 minutes')
        for update skip locked
   loop
@@ -380,7 +402,7 @@ begin
       'patientTokens', private.user_push_tokens(r.patient_id),
       'pharmacistTokens', private.user_push_tokens(r.pharmacist_id));
   end loop;
-  return jsonb_build_object('endedCalls', v_calls, 'endedSessions', v_sessions, 'expiredRequests', v_expired);
+  return jsonb_build_object('endedCalls', v_calls, 'endedSessions', v_sessions, 'expiredRequests', v_expired, 'noShowReturns', v_noshow);
 end;
 $$;
 
