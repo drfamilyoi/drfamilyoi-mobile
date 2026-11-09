@@ -68,7 +68,7 @@ Future<void> showAiLimitDialog(BuildContext context, AiQuotaExhausted e) {
             key: const Key('ai-limit-upgrade'),
             onPressed: () {
               Navigator.pop(c);
-              go(context, 's38');
+              go(context, 's38', {'package': e.upgradeTo});
             },
             child: Text(upgrade),
           ),
