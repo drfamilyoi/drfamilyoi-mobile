@@ -23,17 +23,25 @@ Widget _failed(VoidCallback retry) => Column(children: [
     ]);
 
 String earningKind(String kind) =>
-    switch (kind) { 'REVERSAL' => 'Hoàn tiền khiếu nại', 'ADJUSTMENT' => 'Điều chỉnh', _ => 'Phiên tư vấn' };
+    switch (kind) {
+      'REVERSAL' => 'Hoàn tiền khiếu nại',
+      'ADJUSTMENT' => 'Điều chỉnh',
+      'PLAN_CALL' => 'Cuộc gọi theo gói',
+      'KPI_BONUS' => 'Thưởng KPI',
+      _ => 'Phiên tư vấn',
+    };
 
 String payoutStatusText(Payout p) => switch (p.status) {
       'PAID' => p.paidAt == null ? 'Đã chuyển' : 'Đã chuyển ${_ddmm(p.paidAt!.toLocal())}',
       'FAILED' => 'Lỗi — ${p.failureReason ?? 'không rõ'}${p.attempts < 3 ? ' · sẽ thử lại' : ' · Admin đang xử lý'}',
+      'PENDING_APPROVAL' => 'Chờ duyệt',
       _ => 'Đang chuyển',
     };
 
 Widget _statusPill(Payout p) => switch (p.status) {
       'PAID' => const Pill('Đã chuyển', bg: T.greenTint, fg: T.greenDeep),
       'FAILED' => const Pill.alert('Lỗi'),
+      'PENDING_APPROVAL' => const Pill.neutral('Chờ duyệt'),
       _ => const Pill.neutral('Đang chuyển'),
     };
 
@@ -88,8 +96,9 @@ class _P29EarningsState extends State<P29Earnings> with PharmacistTabRefresh<P29
       cellGrid(cols: 2, [
         statCell('Thu nhập tháng này', vnd(earnedIn(d.earnings, month)), valueColor: T.primary),
         statCell('Chuyển ngày ${_ddmm(next.date)}', vnd(next.net),
-            sub: 'Tổng ${vnd(next.gross)} − phí nền tảng ${_pct(d.rate)} ${vnd(next.commission)}'),
+            sub: 'Tổng ${vnd(next.gross)} − phí nền tảng trên tiền phiên ${vnd(next.commission)}'),
       ]),
+      const KpiCard(),
       Text(
           d.bankLast4 == null
               ? 'Chưa có tài khoản đã xác minh — thu nhập được giữ tới khi có.'
@@ -233,5 +242,29 @@ class _P33PayoutPeriodState extends State<P33PayoutPeriod> {
                   ]);
                 },
               ),
+      );
+}
+
+/// DFOI-380: KPI tháng gần nhất và thưởng. Không có dữ liệu thì không hiện gì.
+class KpiCard extends StatelessWidget {
+  const KpiCard({super.key});
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Kpi?>(
+        future: EarningsRepo.kpi(),
+        builder: (context, snap) {
+          final k = snap.data;
+          if (k == null) return const SizedBox.shrink();
+          final pct = (k.acceptanceRate * 100).round();
+          return Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              SectionHead('KPI THÁNG ${k.month.month}/${k.month.year}'),
+              KV('Đánh giá', Text(k.ratingAvg == null ? '${k.ratingsCount} lượt' : '${k.ratingAvg!.toStringAsFixed(1)} · ${k.ratingsCount} lượt')),
+              KV('Tỉ lệ nhận yêu cầu', Text('$pct%')),
+              KV('Phiên chat đã giải quyết', Text('${k.resolvedChats}')),
+              KV('Thưởng KPI', k.eligible ? money(vnd(k.bonusVnd)) : const Text('Chưa đủ điều kiện (cần ≥ 10 đánh giá, trung bình ≥ 4.0)')),
+            ]),
+          );
+        },
       );
 }

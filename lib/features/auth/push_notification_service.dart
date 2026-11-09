@@ -25,6 +25,7 @@ import '../consultation/call/call_notification.dart';
 import 'device_id.dart';
 import '../consultation/call/call_models.dart';
 import '../consultation/call/call_screens.dart';
+import '../consultation/consultation_api.dart';
 import '../consultation/consultation_chat_controller.dart';
 import '../consultation/consultation_routing.dart';
 import '../consultation/consultation_runtime.dart';
@@ -157,10 +158,15 @@ enum CallTarget { pharmacist, patient, notYet }
 CallTarget incomingCallTarget({required bool pharmacistOpen, required bool userOpen}) =>
     pharmacistOpen ? CallTarget.pharmacist : userOpen ? CallTarget.patient : CallTarget.notYet;
 
-/// Mở màn cuộc gọi đến. Đang trong một cuộc gọi khác thì bỏ qua: engine chỉ có một, bên gọi tự
-/// hết giờ (CONS_013).
+/// Mở màn cuộc gọi đến. Đang trong một cuộc gọi khác thì bỏ cuộc gọi đến và báo bên gọi là bận
+/// (DFOI-370): engine chỉ có một.
 void openIncomingCall(IncomingCall call, {int attempt = 0}) {
-  if (CallRegistry.busy) return;
+  if (CallRegistry.isOpen(call.callId)) return; // đúng cuộc này đang hiện rồi
+  if (CallRegistry.busy) {
+    // DFOI-370 AC5: đang trong cuộc khác — báo bên gọi ngay thay vì để họ chờ 45 giây.
+    unawaited(ConsultationApi().endCall(call.callId, reason: 'BUSY').catchError((_) {}));
+    return;
+  }
   final pharmacist = pharmacistNavigator?.currentState;
   switch (incomingCallTarget(pharmacistOpen: pharmacist != null, userOpen: canOpenUserScreen())) {
     case CallTarget.pharmacist:
@@ -450,7 +456,12 @@ Future<void> initNotificationChannel() async {
       }
       if (message.data['type'] == callEndedPush) {
         unawaited(cancelCallNotification(message.data['callId'] as String?));
-        CallRegistry.close(message.data['callId'] as String?);
+        CallRegistry.close(
+            message.data['callId'] as String?,
+            message.data['reason'] == 'BUSY'
+                // Người gọi đang ở chế độ dược sĩ thì người được gọi là bệnh nhân.
+                ? calleeBusyMessage(calleeIsPatient: pharmacistNavigator?.currentState != null)
+                : callOverMessage);
         return;
       }
       if (message.data['type'] == callAnsweredPush) {

@@ -54,7 +54,7 @@ void main() {
         now: () => DateTime.utc(2026, 10, 3, 3),
         load: () async => (earnings: ledger, payouts: <Payout>[], rate: 0.3, bankLast4: '6789')));
     expect(find.textContaining('73.500', findRichText: true), findsWidgets);
-    expect(find.textContaining('phí nền tảng 30%'), findsOneWidget);
+    expect(find.textContaining('phí nền tảng trên tiền phiên'), findsOneWidget);
     expect(find.textContaining('•••• 6789'), findsOneWidget);
     expect(find.textContaining('90.000', findRichText: true), findsWidgets); // tháng 10
   });
@@ -83,5 +83,20 @@ void main() {
     expect(serverPushPayload({'type': 'PAYOUT_PAID', 'payoutId': 'po1'}), 'PAYOUT_PAID:po1');
     expect(isServerPushPayload('PAYOUT_FAILED:po1'), isTrue);
     expect(payoutPushDestination('PAYOUT_PAID:po1'), (pharmacist: true, route: 'p33', bookingId: 'po1'));
+  });
+
+  test('next transfer: commission only on session money', () {
+    final m = DateTime(2026, 11);
+    Earning e(String kind, int amt) => Earning(id: '$kind$amt', kind: kind, amountVnd: amt, earnedMonth: m, createdAt: m);
+    final next = nextTransfer([e('CONSULTATION', 100000), e('PLAN_CALL', 40000), e('KPI_BONUS', 50000)], 0.3, DateTime(2026, 12, 2));
+    expect([next.gross, next.commission, next.net], [190000, 30000, 160000]);
+  });
+
+  test('KPI row parses', () {
+    final k = Kpi.fromRow({'month': '2026-11-01', 'ratings_count': 12, 'rating_avg': 4.6, 'acceptance_rate': 0.9,
+        'resolved_chats': 3, 'eligible': true, 'score': 0.81234, 'bonus_vnd': 50000});
+    expect(k.bonusVnd, 50000);
+    expect(k.eligible, isTrue);
+    expect(k.month, DateTime(2026, 11));
   });
 }
