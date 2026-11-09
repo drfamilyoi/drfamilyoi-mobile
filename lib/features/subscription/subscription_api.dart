@@ -30,7 +30,6 @@ class SubscriptionPackage {
   final int sort;
   final bool sellable;
   final int monthlyCallQuota, trialCalls, maxCallMinutes, aiDailyLimit; // 096
-  final bool priorityMatching, canChoosePharmacist, sessionSummary; // 096, Gold
 
   const SubscriptionPackage({
     required this.code,
@@ -46,9 +45,6 @@ class SubscriptionPackage {
     this.trialCalls = 0,
     this.maxCallMinutes = 5,
     this.aiDailyLimit = 5,
-    this.priorityMatching = false,
-    this.canChoosePharmacist = false,
-    this.sessionSummary = false,
   });
 
   int? priceFor(PlanPeriod period) => period == PlanPeriod.yearly ? yearlyPriceVnd : priceVnd;
@@ -69,9 +65,6 @@ class SubscriptionPackage {
       trialCalls: n('trial_calls', 0),
       maxCallMinutes: n('max_call_minutes', 5),
       aiDailyLimit: n('ai_daily_limit', 5),
-      priorityMatching: r['priority_matching'] == true,
-      canChoosePharmacist: r['can_choose_pharmacist'] == true,
-      sessionSummary: r['session_summary'] == true,
     );
   }
 }

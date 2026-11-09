@@ -26,6 +26,8 @@ import 'booking_views.dart' show BookingPharmacist;
 import 'consultation_payment_view.dart';
 import 'consultation_recovery.dart';
 import 'pharmacist_profile_sheet.dart';
+import 'plan_call_waiting_view.dart';
+import '../../features/consultation/plan_call_api.dart';
 import 'consultation_views.dart'
     show
         ConsultationRequestView,
@@ -99,6 +101,9 @@ class S31ConsultationDirectory extends StatefulWidget {
 
   /// DFOI-375: lượt gọi thử. Test không truyền thì hub không đọc (như [subscriptions]).
   final TrialOfferReader? trialOffers;
+
+  /// DFOI-376: ghép nhanh bằng lượt. Chỉ test truyền vào.
+  final PlanCallApi? planCalls;
   final Stream<ConsultationPush>? pushes;
   final Duration Function()? elapsedNow;
   final bool visible;
@@ -115,6 +120,7 @@ class S31ConsultationDirectory extends StatefulWidget {
     this.subscriptions,
     this.eligibility,
     this.trialOffers,
+    this.planCalls,
     this.pushes,
     this.elapsedNow,
     this.visible = true,
@@ -623,18 +629,20 @@ class _HubState extends State<S31ConsultationDirectory>
     }
   }
 
-  Future<void> _active(ConsultationSession s) async {
+  Future<void> _active(ConsultationSession s) => _openActive(s.id);
+
+  Future<void> _openActive(String id) async {
     if (_opening) return;
     _opening = true;
     final ticket = accountTicket;
     try {
-      final d = await repository.detail(s.id);
+      final d = await repository.detail(id);
       if (!ownsTicket(ticket)) return;
-      if (d.session.id != s.id || d.session.patientId != currentAccountId) {
+      if (d.session.id != id || d.session.patientId != currentAccountId) {
         throw const ConsultationFailure(403, 4012);
       }
       if (d.session.status != ConsultationStatus.active) {
-        await _waiting(s.id);
+        await _waiting(id);
         return;
       }
       final destination = ConsultationDestination(
@@ -1516,9 +1524,85 @@ class _HubState extends State<S31ConsultationDirectory>
               ),
             ),
           _trialRow(),
+          _quickMatchRow(),
         ],
       ),
     );
+  }
+
+  /// DFOI-376: còn lượt (thử, gói của mình, hoặc của chủ nhóm) thì gọi nhanh không cần chọn dược sĩ.
+  /// Hết lượt (AC7): không hiện gì, chỉ còn danh sách dược sĩ trả phí bên dưới.
+  Widget _quickMatchRow() {
+    final quota = _trial?.quota;
+    if (quota == null) return const SizedBox.shrink();
+    if (!quota.canCall) {
+      if (quota.groupRemaining > 0 && !quota.memberAllowed) {
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Text(
+            quota.hubLabel,
+            key: const ValueKey('hub-quota-label'),
+            style: serif(13, color: T.n700),
+          ),
+        );
+      }
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      key: const ValueKey('hub-quick-match-row'),
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Lượt thử đã có dòng riêng ở trên.
+          if (quota.source == CallSource.groupQuota)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                children: [
+                  const PhosphorIcon(
+                    PhosphorIconsDuotone.phoneCall,
+                    size: 16,
+                    color: T.green,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      quota.hubLabel,
+                      key: const ValueKey('hub-quota-label'),
+                      style: serif(14, color: T.n800),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          _action(
+            'Gọi dược sĩ ngay',
+            _quickMatch,
+            key: const ValueKey('hub-quick-match'),
+            icon: PhosphorIconsDuotone.phoneCall,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _quickMatch() async {
+    if (_opening) return;
+    final ticket = accountTicket;
+    final sessionId = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        settings: const RouteSettings(name: planCallWaitingRoute),
+        builder: (_) => PlanCallWaitingView(api: widget.planCalls ?? planCallApi),
+      ),
+    );
+    if (!ownsTicket(ticket) || !mounted) return;
+    if (sessionId != null) {
+      await _openActive(sessionId);
+    } else {
+      _returnedToHub();
+    }
+    if (ownsTicket(ticket)) await _readTrial();
   }
 }
 

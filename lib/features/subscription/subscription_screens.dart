@@ -20,12 +20,8 @@ String _consult(SubscriptionPackage p) {
       : p.trialCalls > 0
           ? '${p.trialCalls} lượt gọi thử, mỗi lượt ${p.maxCallMinutes} phút'
           : 'Không có lượt gọi dược sĩ';
-  final gold = [
-    if (p.priorityMatching) 'ưu tiên ghép dược sĩ',
-    if (p.canChoosePharmacist) 'chọn dược sĩ',
-    if (p.sessionSummary) 'tóm tắt sau phiên',
-  ];
-  return [calls, 'AI ${p.aiDailyLimit} tin/ngày', if (gold.isNotEmpty) gold.join(', ')].join(' · ');
+  // DFOI-376: hai gói trả phí cùng tính năng, chỉ khác hạn mức.
+  return [calls, 'AI ${p.aiDailyLimit} tin/ngày'].join(' · ');
 }
 
 String _yearlyNote(SubscriptionPackage p) {

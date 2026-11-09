@@ -407,6 +407,20 @@ void main() {
       expect(api.periods.single, PlanPeriod.yearly);
       await tester.pumpWidget(const SizedBox());
     });
+
+    testWidgets('DFOI-376 AC6: hai gói trả phí chỉ khác hạn mức, không còn tính năng riêng của Vàng', (tester) async {
+      const two = [
+        SubscriptionPackage(code: 'FAMILY', name: 'Gia đình', priceVnd: 179000, groupCapacity: 6, includesConsultation: false,
+            sort: 2, monthlyCallQuota: 4, maxCallMinutes: 5, aiDailyLimit: 15),
+        SubscriptionPackage(code: 'GOLD', name: 'Sức khỏe là Vàng', priceVnd: 399000, groupCapacity: 6, includesConsultation: false,
+            sort: 3, monthlyCallQuota: 6, maxCallMinutes: 10, aiDailyLimit: 30),
+      ];
+      await pumpS38(tester, _FakeApi(packages: two));
+      expect(find.textContaining('6 lượt gọi dược sĩ/tháng', findRichText: true), findsWidgets);
+      for (final gone in ['ưu tiên ghép dược sĩ', 'chọn dược sĩ', 'tóm tắt sau phiên']) {
+        expect(find.textContaining(gone, findRichText: true), findsNothing, reason: gone);
+      }
+    });
   });
 
   group('DFOI-373 plans', () {
@@ -415,13 +429,12 @@ void main() {
         'code': 'GOLD', 'name': 'Sức khỏe là Vàng', 'price_vnd': 399000, 'group_capacity': 6,
         'max_groups': 3, 'includes_consultation': false, 'sort': 3, 'sellable': true,
         'yearly_price_vnd': 3990000, 'monthly_call_quota': 6, 'trial_calls': 0, 'max_call_minutes': 10,
-        'ai_daily_limit': 30, 'priority_matching': true, 'can_choose_pharmacist': true, 'session_summary': true,
+        'ai_daily_limit': 30,
       });
       expect(p.yearlyPriceVnd, 3990000);
       expect(p.monthlyCallQuota, 6);
       expect(p.maxCallMinutes, 10);
       expect(p.aiDailyLimit, 30);
-      expect(p.priorityMatching && p.canChoosePharmacist && p.sessionSummary, isTrue);
       expect(p.priceFor(PlanPeriod.yearly), 3990000);
       expect(p.priceFor(PlanPeriod.monthly), 399000);
     });
