@@ -3,7 +3,9 @@ import 'dart:convert';
 
 import 'package:drfamilyoi_mobile_pharmacist/features/auth/push_notification_service.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/booking_api.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/call_quota.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_api.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_attachments.dart' show NoteAttachmentPicker;
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_checkout_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_models.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_repository.dart';
@@ -247,6 +249,41 @@ void main() {
             .onTap, isNotNull);
 
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('S55 with a call left books for free without checkout', (tester) async {
+    final repo = FakeBookings()..fee = const ConsultationFee(feeVnd: 45000);
+    await tester.pumpWidget(app('s55', const BookingPharmacist(fixtures.pharmacist, 'DS Hoàng Mai'),
+        S55BookingForm(
+          repository: repo,
+          eligibility: HubEligibility(),
+          quota: () async => CallQuota.fromJson({'source': 'TRIAL', 'trialRemaining': 2}),
+        )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('slot-2026-10-14T11:00:00+07:00')));
+    await tester.enterText(find.byType(TextField).first, 'Insulin');
+    await tester.pump();
+    const label = 'Đặt lịch · Miễn phí (trừ 1 lượt)';
+    expect(find.text(label), findsOneWidget);
+    expect(find.byType(NoteAttachmentPicker), findsNothing);
+    await tester.ensureVisible(find.text(label));
+    await tester.tap(find.text(label));
+    await tester.pumpAndSettle();
+    expect(repo.creates, isNotEmpty);
+    expect(find.byType(ConsultationPaymentView), findsNothing);
+  });
+
+  testWidgets('S55 with no calls shows the price', (tester) async {
+    final repo = FakeBookings()..fee = const ConsultationFee(feeVnd: 45000);
+    await tester.pumpWidget(app('s55', const BookingPharmacist(fixtures.pharmacist, 'DS Hoàng Mai'),
+        S55BookingForm(
+          repository: repo,
+          eligibility: HubEligibility(),
+          quota: () async => CallQuota.fromJson({'source': 'NONE'}),
+        )));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Thanh toán'), findsOneWidget);
+    expect(find.textContaining('Miễn phí'), findsNothing);
   });
 
   testWidgets('S55 without a price disables the button and never opens the pay screen', (tester) async {

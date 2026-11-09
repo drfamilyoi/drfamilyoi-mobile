@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/booking_api.dart';
+import '../../features/consultation/call_quota.dart';
 import '../../features/consultation/consultation_account_scope.dart';
 import '../../features/consultation/consultation_api.dart';
 import '../../features/consultation/consultation_attachments.dart';
@@ -48,12 +49,16 @@ class S55BookingForm extends StatefulWidget {
 
   /// Chỉ test truyền vào.
   final ConsultationCheckoutApi? checkout;
+
+  /// Chỉ test truyền vào. 106: còn lượt thì đặt lịch trừ lượt, không thanh toán.
+  final Future<CallQuota> Function()? quota;
   const S55BookingForm({
     super.key,
     this.repository,
     this.eligibility,
     this.accountId,
     this.checkout,
+    this.quota,
   });
   @override
   State<S55BookingForm> createState() => _S55State();
@@ -112,6 +117,17 @@ class _S55State extends State<S55BookingForm>
   BookingSlot? _slot;
   ConsultationFailure? _failure;
   bool _loading = false, _sending = false, _slotsUnavailable = false;
+  CallQuota? _quota;
+  bool get _free => _quota?.canCall == true;
+
+  Future<void> _readQuota() async {
+    try {
+      final q = await (widget.quota ?? myCallQuota)();
+      if (mounted) setState(() => _quota = q);
+    } catch (_) {
+      // không đọc được thì đi đường trả phí như cũ
+    }
+  }
 
   Future<void> _refresh() async {
     if (_sending) return;
@@ -138,6 +154,7 @@ class _S55State extends State<S55BookingForm>
   }
 
   Future<void> _load() async {
+    _readQuota();
     final ticket = accountTicket, request = ++_slotRequest;
     setState(() {
       _loading = true;
@@ -214,6 +231,30 @@ class _S55State extends State<S55BookingForm>
       _showFileBlocker = _uploads.blocker != null;
     });
     if (invalid != null || _showFileBlocker) return;
+    if (_free) {
+      setState(() => _sending = true);
+      try {
+        await _repo.create(
+          _target!.id,
+          _slot!.startsAt,
+          topic,
+          note.isEmpty ? null : note,
+        );
+        if (!mounted || !ownsTicket(ticket)) return;
+        toast('Đã gửi yêu cầu đặt lịch · trừ 1 lượt');
+        Navigator.of(context).pushReplacementNamed('s51');
+      } on ConsultationFailure catch (e) {
+        if (!mounted || !ownsTicket(ticket)) return;
+        setState(() {
+          if (e.code == 4002) _quota = null; // vừa hết lượt: lần bấm sau là thanh toán
+          _failure = e;
+        });
+        await _readQuota();
+      } finally {
+        if (ownsTicket(ticket)) setState(() => _sending = false);
+      }
+      return;
+    }
     final fee = _slots?.fee;
     if (fee == null) {
       setState(
@@ -291,7 +332,7 @@ class _S55State extends State<S55BookingForm>
                             slots == null
                                 ? 'Đang tải khung giờ…'
                                 : 'Mỗi lịch hẹn ${slots.slotMinutes} phút'
-                                      '${slots.fee == null ? '' : ' · Phí tư vấn: ${vnd(slots.fee!.feeVnd)}'}',
+                                      '${_free ? ' · Miễn phí (trừ 1 lượt)' : slots.fee == null ? '' : ' · Phí tư vấn: ${vnd(slots.fee!.feeVnd)}'}',
                             style: serif(12.5, color: T.n700),
                           ),
                         ],
@@ -321,11 +362,12 @@ class _S55State extends State<S55BookingForm>
                   controller: _note,
                 ),
                 const SizedBox(height: 6),
-                NoteAttachmentPicker(
-                  uploads: _uploads,
-                  enabled: !_sending,
-                  showBlocker: _showFileBlocker,
-                ),
+                if (!_free)
+                  NoteAttachmentPicker(
+                    uploads: _uploads,
+                    enabled: !_sending,
+                    showBlocker: _showFileBlocker,
+                  ),
                 const SizedBox(height: 20),
                 if (_error != null) ...[
                   const SizedBox(height: 12),
@@ -344,13 +386,15 @@ class _S55State extends State<S55BookingForm>
                 PrimaryButton(
                   _sending
                       ? 'Đang xử lý…'
+                      : _free
+                      ? 'Đặt lịch · Miễn phí (trừ 1 lượt)'
                       : slots?.fee == null
                       ? 'Dược sĩ chưa có giá'
                       : 'Thanh toán ${vnd(slots!.fee!.feeVnd)}',
-                  onTap: _sending || slots?.fee == null || !_hasTopic
+                  onTap: _sending || (!_free && slots?.fee == null) || !_hasTopic
                       ? null
                       : _submit,
-                  color: _sending || slots?.fee == null || !_hasTopic
+                  color: _sending || (!_free && slots?.fee == null) || !_hasTopic
                       ? T.n400
                       : T.green,
                 ),
