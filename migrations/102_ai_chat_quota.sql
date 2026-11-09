@@ -12,6 +12,9 @@
 --     Thành viên Miễn phí đi thẳng vào túi GROUP; hết túi nhóm thì 429, không lùi về 5/tuần.
 --   * Còn lại (không nhóm, chủ nhóm Miễn phí, chủ nhóm tắt AI): gói trả phí của mình (OWN), không có thì FREE.
 -- Túi GROUP = hạn mức ngày của gói chủ nhóm, dùng chung cả nhóm, không nhân theo số người.
+-- Túi GROUP lưu CHUNG bộ đếm OWN của chủ nhóm (`store` = 'OWN', chủ túi = chủ nhóm): gói của chủ nhóm chính là gói
+-- nhóm, nên chủ nhóm trước và sau khi lập nhóm, và mọi thành viên dùng túi nhóm, cùng trừ một con số — lập nhóm giữa
+-- ngày không sinh thêm một hạn mức ngày mới. `pool` trong kết quả vẫn là 'GROUP' (S28 hiện "Nhóm còn …").
 -- Đếm Miễn phí (FREE) và trả phí (OWN/GROUP) tách nhau: nâng gói có ngay đủ ngày; hạ gói thì cửa sổ
 -- Miễn phí mới mở ở tin kế tiếp. Đổi giữa hai gói trả phí giữa ngày không đặt lại (OWN không gắn với gói).
 --
@@ -117,7 +120,8 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- Ai được dùng túi nào, theo thứ tự trừ. Không đọc số đã dùng.
--- {plan, upgradeTo, isHost, hostId, hostPlan, aiBlockedByHost, pools: [{pool, owner, package, limit, period}]}
+-- {plan, upgradeTo, isHost, hostId, hostPlan, aiBlockedByHost, pools: [{pool, store, owner, package, limit, period}]}
+-- pool = nhãn hiển thị (OWN/GROUP/FREE); store = bộ đếm thật trong ai_quota_windows (GROUP dùng OWN của chủ nhóm).
 create or replace function private.ai_quota_pools(p_user uuid)
 returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
@@ -132,7 +136,7 @@ declare
 begin
   if v_is_host and v_plan <> 'FREE' then
     v_lim := private.ai_package_limit(v_plan);
-    v_pools := jsonb_build_array(v_lim || jsonb_build_object('pool', 'GROUP', 'owner', p_user, 'package', v_plan));
+    v_pools := jsonb_build_array(v_lim || jsonb_build_object('pool', 'GROUP', 'store', 'OWN', 'owner', p_user, 'package', v_plan));
   else
     if not v_is_host then
       v_host := private.ai_group_host(p_user);
@@ -147,15 +151,15 @@ begin
     end if;
     if v_plan <> 'FREE' then
       v_pools := v_pools || jsonb_build_array(private.ai_package_limit(v_plan)
-        || jsonb_build_object('pool', 'OWN', 'owner', p_user, 'package', v_plan));
+        || jsonb_build_object('pool', 'OWN', 'store', 'OWN', 'owner', p_user, 'package', v_plan));
     end if;
     if v_host is not null and not v_blocked then
       v_pools := v_pools || jsonb_build_array(private.ai_package_limit(v_host_plan)
-        || jsonb_build_object('pool', 'GROUP', 'owner', v_host, 'package', v_host_plan));
+        || jsonb_build_object('pool', 'GROUP', 'store', 'OWN', 'owner', v_host, 'package', v_host_plan));
     end if;
     if jsonb_array_length(v_pools) = 0 then
       v_pools := jsonb_build_array(private.ai_package_limit('FREE')
-        || jsonb_build_object('pool', 'FREE', 'owner', p_user, 'package', 'FREE'));
+        || jsonb_build_object('pool', 'FREE', 'store', 'FREE', 'owner', p_user, 'package', 'FREE'));
     end if;
   end if;
   return jsonb_build_object('plan', v_plan, 'upgradeTo', private.ai_upgrade_target(v_plan),
@@ -188,7 +192,7 @@ declare
   v_used  integer;
   v_reset timestamptz;
 begin
-  v_w := private.ai_quota_window((p_pool->>'owner')::uuid, p_pool->>'pool', p_pool->>'period', p_at);
+  v_w := private.ai_quota_window((p_pool->>'owner')::uuid, p_pool->>'store', p_pool->>'period', p_at);
   v_used := coalesce(v_w.used, 0);
   v_reset := case when p_pool->>'period' = 'DAY' then private.ai_vn_day_start(p_at) + interval '1 day'
                   else v_w.ends_at end;
@@ -219,7 +223,7 @@ begin
 
   -- Khoá mọi túi sẽ xét, luôn theo thứ tự OWN/FREE rồi GROUP: không bao giờ khoá chéo.
   for v_pool in select * from jsonb_array_elements(v_ctx->'pools') loop
-    perform pg_advisory_xact_lock(hashtextextended('ai_quota:' || (v_pool->>'owner') || ':' || (v_pool->>'pool'), 0));
+    perform pg_advisory_xact_lock(hashtextextended('ai_quota:' || (v_pool->>'owner') || ':' || (v_pool->>'store'), 0));
   end loop;
 
   for v_pool in select * from jsonb_array_elements(v_ctx->'pools') loop
@@ -230,7 +234,7 @@ begin
     end if;
     continue when (v_line->>'remaining')::int <= 0;
 
-    v_w := private.ai_quota_window((v_pool->>'owner')::uuid, v_pool->>'pool', v_pool->>'period', p_at);
+    v_w := private.ai_quota_window((v_pool->>'owner')::uuid, v_pool->>'store', v_pool->>'period', p_at);
     if v_w.id is null then
       if v_pool->>'period' = 'DAY' then
         v_start := private.ai_vn_day_start(p_at); v_end := v_start + interval '1 day';
@@ -238,7 +242,7 @@ begin
         v_start := p_at; v_end := p_at + interval '7 days';
       end if;
       insert into public.ai_quota_windows (owner_id, pool, starts_at, ends_at, used)
-      values ((v_pool->>'owner')::uuid, v_pool->>'pool', v_start, v_end, 1)
+      values ((v_pool->>'owner')::uuid, v_pool->>'store', v_start, v_end, 1)
       on conflict (owner_id, pool, starts_at) do update set used = public.ai_quota_windows.used + 1
       returning * into v_w;
     else

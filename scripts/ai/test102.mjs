@@ -155,6 +155,20 @@ await check('nhóm của chủ nhóm Miễn phí không có túi chung', async (
   assert.equal((await viewAt(H)).isHost, false);
 });
 
+await check('lập nhóm giữa ngày không sinh thêm hạn mức: túi nhóm là bộ đếm OWN của chủ nhóm', async () => {
+  const H = await seedUser('Vàng một mình rồi lập nhóm'), M = await seedUser('TV vào sau');
+  await sub(H, 'GOLD');
+  await spend(H, 10);                                   // chưa có nhóm: trừ OWN
+  assert.equal((await viewAt(H)).own.remaining, 20);
+  await group(H, M);                                    // lập nhóm
+  const v = await viewAt(H);
+  assert.deepEqual([v.isHost, v.own, v.group.remaining], [true, null, 20]);   // không phải 30 mới
+  const r = await reserveAt(M);
+  assert.deepEqual([r.pool, r.remaining], ['GROUP', 19]);
+  assert.deepEqual((await pg(`select pool, used from ai_quota_windows where owner_id = $1`, [H])).map(x => [x.pool, x.used]),
+    [['OWN', 11]]);                                     // một bộ đếm duy nhất
+});
+
 section('đồng thời');
 await check('20 tin gửi cùng lúc trên tài khoản Miễn phí: đúng 5 được', async () => {
   const U = await seedUser('Nhiều máy');
