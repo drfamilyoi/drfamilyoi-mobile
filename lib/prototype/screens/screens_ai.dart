@@ -107,7 +107,8 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
   Future<void> refreshTab() async {
     if (_chat.sending) return;
     _refreshing = true;
-    try { await _chat.refreshHistory(); } finally { _refreshing = false; }
+    // Hạn mức (DFOI-318) cũng đọc lại: quay về tab sau khi mua gói / vào nhóm thì dòng hạn mức đúng ngay.
+    try { await Future.wait([_chat.refreshHistory(), _chat.refreshQuota()]); } finally { _refreshing = false; }
   }
   @override
   void tabHidden() {

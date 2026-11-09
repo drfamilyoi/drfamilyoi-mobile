@@ -6,6 +6,7 @@ import 'package:drfamilyoi_mobile_pharmacist/features/ai/ai_chat_controller.dart
 import 'package:drfamilyoi_mobile_pharmacist/features/ai/ai_chat_store.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/ai/ai_quota.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/ai/medication_check.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype/customer_tab_activity.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_ai.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_safety.dart';
 import 'package:flutter/material.dart';
@@ -252,6 +253,28 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: S28(chat: chat)));
       await tester.pump();
       expect(find.text('Còn 3/30 tin nhắn hôm nay · đặt lại lúc 00:00'), findsOneWidget);
+    });
+
+    testWidgets('S28 đọc lại hạn mức khi quay lại tab (vd. vừa vào nhóm / mua gói)', (tester) async {
+      var reads = 0;
+      final chat = AiChatController(
+          api: _FakeApi((_) async => const AiReply(reply: 'ok')),
+          store: _FakeStore(),
+          quota: () async => AiQuota.fromJson(++reads == 1
+              ? _gold
+              : {
+                  'plan': 'GOLD', 'isHost': true, 'own': null,
+                  'group': {'pool': 'GROUP', 'limit': 30, 'used': 30, 'remaining': 0, 'period': 'DAY'},
+                }));
+      Widget tab(bool active) =>
+          MaterialApp(home: CustomerTabActivity(active: active, child: S28(chat: chat)));
+      await tester.pumpWidget(tab(true));
+      await tester.pump();
+      expect(find.text('Còn 3/30 tin nhắn hôm nay · đặt lại lúc 00:00'), findsOneWidget);
+      await tester.pumpWidget(tab(false));
+      await tester.pumpWidget(tab(true));
+      await tester.pumpAndSettle();
+      expect(find.text('Còn 0/30 tin nhắn hôm nay · dùng chung cả nhóm · đặt lại lúc 00:00'), findsOneWidget);
     });
 
     testWidgets('S28: 429 hết lượt → hộp thoại có nút nâng cấp (Miễn phí)', (tester) async {
