@@ -33,8 +33,8 @@ Future<void> explainInteraction(BuildContext context, String a, String b, AiChat
     isScrollControlled: true,
     backgroundColor: T.ground,
     builder: (_) => _ExplainSheet(
-      title: '$a ↔ $b',
-      answer: chat.explain(question),
+      title: '$a – $b',
+      ask: () => chat.explain(question),
       onExhausted: (e) {
         if (context.mounted) showAiLimitDialog(context, e.quota);
       },
@@ -44,19 +44,28 @@ Future<void> explainInteraction(BuildContext context, String a, String b, AiChat
 
 class _ExplainSheet extends StatefulWidget {
   final String title;
-  final Future<AiReply> answer;
+  final Future<AiReply> Function() ask;
   final void Function(AiQuotaExhaustedException) onExhausted;
-  const _ExplainSheet({required this.title, required this.answer, required this.onExhausted});
+  const _ExplainSheet({required this.title, required this.ask, required this.onExhausted});
   @override
   State<_ExplainSheet> createState() => _ExplainSheetState();
 }
 
 class _ExplainSheetState extends State<_ExplainSheet> {
+  late Future<AiReply> _answer;
+
   @override
   void initState() {
     super.initState();
-    widget.answer.then((_) {}, onError: (Object e) {
-      if (e is! AiQuotaExhaustedException || !mounted) return;
+    _start();
+  }
+
+  /// Hỏi (lại). Hết lượt thì đóng sheet và để màn dưới hiện hộp thoại hết lượt (AC15).
+  void _start() {
+    final answer = widget.ask();
+    _answer = answer;
+    answer.then((_) {}, onError: (Object e) {
+      if (e is! AiQuotaExhaustedException || !mounted || !identical(answer, _answer)) return;
       Navigator.of(context).pop();
       widget.onExhausted(e);
     });
@@ -70,23 +79,32 @@ class _ExplainSheetState extends State<_ExplainSheet> {
             key: const Key('explain-sheet'),
             padding: const EdgeInsets.fromLTRB(T.pageH, 20, T.pageH, 20),
             child: FutureBuilder<AiReply>(
-              future: widget.answer,
-              builder: (context, snap) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                microLabel('GIẢI THÍCH THÊM · TRỢ LÝ AI', color: T.green, size: 9.5),
-                const SizedBox(height: 6),
-                Text(widget.title, style: serif(16, weight: FontWeight.w600)),
-                const SizedBox(height: 12),
-                if (snap.connectionState != ConnectionState.done)
-                  Text('Đang hỏi trợ lý…', style: serif(14, color: T.n600, italic: true))
-                else if (snap.hasError)
-                  Text('${snap.error}', style: serif(14, color: T.red, height: 1.5))
-                else
-                  Text.rich(aiRichText(snap.data!.reply), style: serif(14, color: T.n900, height: 1.6)),
-                const InkRule(top: 12, bottom: 8),
-                Text('Nội dung do AI tạo, chỉ để tham khảo — không thay thế tư vấn của dược sĩ hay bác sĩ. '
-                    'Câu trả lời đã được lưu vào lịch sử trò chuyện.',
-                    style: serif(11, color: T.n600, height: 1.45)),
-              ]),
+              future: _answer,
+              builder: (context, snap) {
+                final done = snap.connectionState == ConnectionState.done;
+                final ok = done && !snap.hasError;
+                return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  microLabel('GIẢI THÍCH THÊM · TRỢ LÝ AI', color: T.green, size: 9.5),
+                  const SizedBox(height: 6),
+                  Text(widget.title, style: serif(16, weight: FontWeight.w600)),
+                  const SizedBox(height: 12),
+                  if (!done)
+                    Text('Đang hỏi trợ lý…', style: serif(14, color: T.n600, italic: true))
+                  else if (snap.hasError) ...[
+                    Text('${snap.error}', style: serif(14, color: T.red, height: 1.5)),
+                    const SizedBox(height: 10),
+                    GhostButton('Thử lại', onTap: () => setState(_start)),
+                  ] else
+                    Text.rich(aiRichText(snap.data!.reply), style: serif(14, color: T.n900, height: 1.6)),
+                  const InkRule(top: 12, bottom: 8),
+                  Text(
+                      ok
+                          ? 'Nội dung do AI tạo, chỉ để tham khảo — không thay thế tư vấn của dược sĩ hay bác sĩ. '
+                              'Câu trả lời đã được lưu vào lịch sử trò chuyện.'
+                          : 'Nội dung do AI tạo, chỉ để tham khảo — không thay thế tư vấn của dược sĩ hay bác sĩ.',
+                      style: serif(11, color: T.n600, height: 1.45)),
+                ]);
+              },
             ),
           ),
         ),

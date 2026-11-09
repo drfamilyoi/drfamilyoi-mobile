@@ -279,6 +279,26 @@ void main() {
       expect(api.sent.single.single.text, explainPairQuestion('Warfarin', 'Aspirin'));
     });
 
+    testWidgets('Giải thích thêm lỗi: không báo "đã lưu", Thử lại hỏi lại được', (tester) async {
+      var calls = 0;
+      final api = _FakeApi((_) async {
+        if (++calls == 1) throw const AiChatException(AiChatApi.busy);
+        return const AiReply(reply: 'Lần hai trả lời được.');
+      });
+      final chat = AiChatController(api: api, store: _FakeStore(), quota: () async => null);
+      await tester.pumpWidget(MaterialApp(home: S24(api: _FakeCheck(pair), chat: chat)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Giải thích thêm →'));
+      await tester.pumpAndSettle();
+      expect(find.text(AiChatApi.busy), findsOneWidget);
+      expect(find.textContaining('đã được lưu vào lịch sử'), findsNothing);
+      await tester.tap(find.text('Thử lại'));
+      await tester.pumpAndSettle();
+      expect(find.text('Lần hai trả lời được.'), findsOneWidget);
+      expect(find.textContaining('đã được lưu vào lịch sử'), findsOneWidget);
+      expect(calls, 2);
+    });
+
     testWidgets('AC15: hết lượt → hộp thoại hết lượt, kết quả tương tác vẫn còn', (tester) async {
       final chat = AiChatController(
           api: _FakeApi((_) async => throw _quotaError(_exhausted(plan: 'FAMILY', upgradeTo: 'GOLD', period: 'DAY'))),
