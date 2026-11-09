@@ -325,7 +325,8 @@ class _S39State extends State<S39> {
 }
 
 // ---------------------------------------------------------------------------
-// 38 · Mua / gia hạn gói. Bán Gia đình và Gold (096), theo tháng hoặc năm; route arg (nếu có) bị bỏ qua.
+// 38 · Mua / gia hạn gói. Bán Gia đình và Gold (096), theo tháng hoặc năm. Route arg `{'package': 'GOLD'|'FAMILY'}`
+// (nếu có) chọn sẵn gói đó — hộp thoại hết lượt AI (DFOI-318) mở S38 với gói nên nâng lên.
 
 class S38 extends StatefulWidget {
   /// Chỉ test truyền vào.
@@ -361,6 +362,18 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+  }
+
+  bool _argRead = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_argRead) return;
+    _argRead = true;
+    final arg = ModalRoute.of(context)?.settings.arguments;
+    final pkg = arg is Map ? arg['package'] : arg;
+    if (pkg == 'GOLD' || pkg == 'FAMILY') _package = pkg as String;
   }
 
   void _stopPolling() {

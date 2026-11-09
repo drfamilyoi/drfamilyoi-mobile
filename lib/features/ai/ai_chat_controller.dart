@@ -7,17 +7,54 @@ import 'package:flutter/foundation.dart';
 
 import 'ai_chat_api.dart';
 import 'ai_chat_store.dart';
+import 'ai_quota.dart';
 
 class AiChatController extends ChangeNotifier {
   /// Giới hạn của BE (`ChatMessage.MAX_MESSAGES`).
   static const maxTurns = 20;
 
-  AiChatController({AiChatApi? api, AiChatStore? store})
+  AiChatController({AiChatApi? api, AiChatStore? store, Future<AiQuota?> Function()? quota})
       : _api = api ?? AiChatApi(),
-        _store = store ?? AiChatStore();
+        _store = store ?? AiChatStore(),
+        _loadQuota = quota ?? loadMyAiQuota;
 
   final AiChatApi _api;
   final AiChatStore _store;
+  final Future<AiQuota?> Function() _loadQuota;
+
+  /// Hạn mức tin nhắn AI (DFOI-318) cho dòng dưới header S28; null = chưa đọc được.
+  AiQuota? _quota;
+  AiQuota? get quota => _quota;
+
+  /// 429 hết lượt vừa nhận ở S28, chờ màn hiện hộp thoại. [takeExhausted] lấy đúng một lần.
+  AiQuotaExhausted? _exhausted;
+  AiQuotaExhausted? takeExhausted() {
+    final e = _exhausted;
+    _exhausted = null;
+    return e;
+  }
+
+  /// Đọc lại hạn mức: lúc mở S28 và sau mỗi lần gửi. Lỗi thì giữ số cũ.
+  Future<void> refreshQuota() async {
+    final account = _account;
+    final q = await _loadQuota();
+    if (account != _account || q == null) return;
+    _quota = q;
+    notifyListeners();
+  }
+
+  /// "Giải thích thêm" ở S23/S24 (DFOI-318): một câu hỏi cố định, tính 1 tin như mọi tin khác,
+  /// và vào lịch sử trò chuyện như một phiên mới — không đụng hội thoại đang mở ở S28.
+  /// Ném [AiChatException] (hết lượt là [AiQuotaExhaustedException]) cho màn gọi xử lý.
+  Future<AiReply> explain(String question) async {
+    try {
+      final r = await _api.send([AiTurn.user(question)]);
+      _enqueueSave(_Conv()..title = question, question, AiTurn.assistant(r));
+      return r;
+    } finally {
+      refreshQuota();
+    }
+  }
   final List<AiTurn> _turns = [];
   bool _sending = false;
   _Conv _conv = _Conv();
@@ -200,6 +237,8 @@ class AiChatController extends ChangeNotifier {
 
   /// Đăng xuất gọi — hội thoại không được sống sang tài khoản khác.
   void clear() {
+    _quota = null;
+    _exhausted = null;
     _turns.clear();
     _conv = _Conv();
     _account++;
@@ -283,11 +322,13 @@ class AiChatController extends ChangeNotifier {
     } on AiChatException catch (e) {
       if (gen != _generation) return;
       _turns.last = AiTurn.user(_turns.last.text, error: e.message);
+      if (e is AiQuotaExhaustedException) _exhausted = e.quota;
     } finally {
       if (gen == _generation) {
         _sending = false;
         notifyListeners();
       }
+      refreshQuota();
     }
   }
 
