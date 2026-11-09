@@ -10,6 +10,7 @@ import 'consultation_eligibility.dart';
 import 'consultation_repository.dart';
 import 'consultation_routing.dart';
 import 'consultation_attention.dart';
+import 'plan_call_api.dart';
 
 final HttpConsultationRepository consultationRepository =
     HttpConsultationRepository(
@@ -43,6 +44,12 @@ final bookingRepository = HttpBookingRepository(
   identity: consultationRepository.identity,
 );
 final consultationCheckoutApi = ConsultationCheckoutApi(
+  client: consultationRepository.client,
+  baseUrl: consultationRepository.baseUrl,
+  identity: consultationRepository.identity,
+);
+// DFOI-376: ghép nhanh bằng lượt.
+final PlanCallApi planCallApi = HttpPlanCallApi(
   client: consultationRepository.client,
   baseUrl: consultationRepository.baseUrl,
   identity: consultationRepository.identity,

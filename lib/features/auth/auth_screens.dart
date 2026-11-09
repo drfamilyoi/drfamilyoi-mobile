@@ -748,7 +748,7 @@ class _S04State extends State<S04> with AuthForm {
             border: T.green,
             child: Text(
                 _byPhone
-                    ? 'Mã gồm 6 chữ số và có hiệu lực trong 5 phút. Kiểm tra tin nhắn Zalo của bạn.'
+                    ? 'Mã gồm 6 chữ số và có hiệu lực trong 5 phút. Kiểm tra tin nhắn SMS của bạn.'
                     : 'Mã gồm 6 chữ số và có hiệu lực trong 60 phút. Kiểm tra hộp thư của bạn.',
                 style: serif(13.5, color: T.n800, height: 1.5)),
           ),

@@ -1,4 +1,4 @@
--- 103 · Hoạt chất ghi nhầm cột trong commercial_drugs (bản dump DAV của 041).
+-- 105 · Hoạt chất ghi nhầm cột trong commercial_drugs (bản dump DAV của 041).
 --
 -- VÌ SAO CẦN
 -- Chọn "Warfarin 1" trong dược thư ở S19 rồi thêm Aspirin: /ai/medication-check báo

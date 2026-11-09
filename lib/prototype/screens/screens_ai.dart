@@ -9,6 +9,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/ai/ai_chat_api.dart';
 import '../../features/ai/ai_chat_controller.dart';
+import '../../features/ai/ai_quota.dart';
 import '../../features/ai/voice_input.dart';
 import '../../features/rx/medication_tasks.dart';
 import '../design.dart';
@@ -19,7 +20,12 @@ import '../design.dart';
 /// [reveal] 0–1: chỉ lấy phần đầu của chữ hiển thị (S28 hiện dần câu trả lời),
 /// cắt sau khi đã bỏ `**` nên dấu không lộ ra giữa chừng.
 TextSpan aiRichText(String text, {double reveal = 1}) {
-  final parts = text.replaceAll(RegExp(r'^[ \t]*[-*] ', multiLine: true), '• ').split('**');
+  final parts = text
+      // Tiêu đề `### …` thành chữ đậm (câu "Giải thích thêm" hỏi ba ý nên Gemini hay chia mục).
+      .replaceAllMapped(RegExp(r'^[ \t]*#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$', multiLine: true),
+          (m) => '**${m[1]!.replaceAll('**', '')}**')
+      .replaceAll(RegExp(r'^[ \t]*[-*] ', multiLine: true), '• ')
+      .split('**');
   var left = reveal >= 1 ? -1 : (parts.fold<int>(0, (n, p) => n + p.length) * reveal).round();
   final spans = <TextSpan>[];
   for (var i = 0; i < parts.length && left != 0; i++) {
@@ -45,6 +51,46 @@ TextSpan aiRichText(String text, {double reveal = 1}) {
 
 const _voteError = 'Chưa lưu được đánh giá. Thử lại sau.';
 
+/// Hộp thoại hết lượt hỏi trợ lý (DFOI-318, AC3–AC5/AC15): giờ đặt lại, nút nâng cấp → S38
+/// cho Miễn phí và Gia đình, gói Vàng không có nút nâng cấp.
+Future<void> showAiLimitDialog(BuildContext context, AiQuotaExhausted e) {
+  final upgrade = aiUpgradeLabel(e);
+  return showDialog<void>(
+    context: context,
+    builder: (c) => AlertDialog(
+      key: const Key('ai-limit-dialog'),
+      title: const Text('Đã hết lượt hỏi trợ lý'),
+      content: Text(aiLimitMessage(e)),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c), child: Text(upgrade == null ? 'Đã hiểu' : 'Để sau')),
+        if (upgrade != null)
+          TextButton(
+            key: const Key('ai-limit-upgrade'),
+            onPressed: () {
+              Navigator.pop(c);
+              go(context, 's38', {'package': e.upgradeTo});
+            },
+            child: Text(upgrade),
+          ),
+      ],
+    ),
+  );
+}
+
+/// Dòng hạn mức dưới header S28 (AC2). Chưa đọc được thì không hiện gì.
+Widget aiQuotaInfo(AiQuota? q) {
+  if (q == null) return const SizedBox.shrink();
+  final lines = aiQuotaLines(q);
+  if (lines.isEmpty) return const SizedBox.shrink();
+  return Padding(
+    padding: const EdgeInsets.only(top: 6),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      for (var i = 0; i < lines.length; i++)
+        Text(lines[i], key: Key('s28-quota-$i'), style: serif(11.5, color: T.n600, height: 1.4)),
+    ]),
+  );
+}
+
 // 28 · Trợ lý AI · chat. Tab: Trợ lý. Nối POST /ai/chat (DFOI-45).
 class S28 extends StatefulWidget {
   /// Chỉ test truyền vào; app dùng [aiChat] và [voiceInput].
@@ -61,7 +107,8 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
   Future<void> refreshTab() async {
     if (_chat.sending) return;
     _refreshing = true;
-    try { await _chat.refreshHistory(); } finally { _refreshing = false; }
+    // Hạn mức (DFOI-318) cũng đọc lại: quay về tab sau khi mua gói / vào nhóm thì dòng hạn mức đúng ngay.
+    try { await Future.wait([_chat.refreshHistory(), _chat.refreshQuota()]); } finally { _refreshing = false; }
   }
   @override
   void tabHidden() {
@@ -97,7 +144,9 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
   void initState() {
     super.initState();
     _chat.addListener(_toEnd);
+    _chat.addListener(_limitReached);
     _chat.load();
+    _chat.refreshQuota();
     // Mở từ S50 (hay quay lại tab): vào thẳng tin mới nhất, không bắt đầu từ lời chào.
     WidgetsBinding.instance.addPostFrameCallback((_) => _settleAtEnd());
   }
@@ -109,6 +158,7 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
       _voice.stop();
     }
     _chat.removeListener(_toEnd);
+    _chat.removeListener(_limitReached);
     _input.dispose();
     _scroll.dispose();
     _level.dispose();
@@ -158,6 +208,15 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
   }
 
   bool get _hasText => _input.text.trim().isNotEmpty;
+
+  /// 429 hết lượt (DFOI-318): hiện hộp thoại một lần, sau khung hình đang dựng.
+  void _limitReached() {
+    final e = _chat.takeExhausted();
+    if (e == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) showAiLimitDialog(context, e);
+    });
+  }
 
   void _toEnd() {
     if (_refreshing || !tabVisible) return;
@@ -480,6 +539,8 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
                       ),
                     ),
                   ]),
+                  // DFOI-318 · còn bao nhiêu tin nhắn, khi nào đặt lại.
+                  Align(alignment: Alignment.centerLeft, child: aiQuotaInfo(_chat.quota)),
                   const InkRule(top: 10, bottom: 0, color: T.n300),
                 ]),
               ),

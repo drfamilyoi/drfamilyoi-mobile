@@ -6,7 +6,7 @@ void main() {
     final q = CallQuota.fromJson({
       'source': 'GROUP_QUOTA', 'trialRemaining': 0, 'trialExpiresAt': null, 'groupRemaining': 3,
       'groupCycleEndsAt': '2026-12-07T03:00:00Z', 'memberAllowed': true, 'package': 'FAMILY',
-      'maxCallMinutes': 5, 'priorityMatching': false, 'canChoosePharmacist': false,
+      'maxCallMinutes': 5,
     });
     expect(q.source, CallSource.groupQuota);
     expect(q.groupRemaining, 3);

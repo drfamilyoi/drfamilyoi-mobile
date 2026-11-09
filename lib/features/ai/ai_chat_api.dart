@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../../pharmacist/data/backend.dart';
+import 'ai_quota.dart';
 
 /// Mặc định là Render, để build không có `env.json` vẫn hỏi được trợ lý.
 const aiBackendUrl = String.fromEnvironment('BACKEND_BASE_URL',
@@ -108,6 +109,12 @@ class AiChatException implements Exception {
   String toString() => message;
 }
 
+/// 429 vì đã dùng hết tin nhắn của gói (DFOI-318) — khác 429 của giới hạn theo giờ.
+class AiQuotaExhaustedException extends AiChatException {
+  final AiQuotaExhausted quota;
+  AiQuotaExhaustedException(this.quota) : super(aiLimitMessage(quota));
+}
+
 class AiChatApi {
   static const expired = 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
   static const tooMany = 'Bạn đã hỏi khá nhiều. Vui lòng thử lại sau ít phút.';
@@ -145,6 +152,10 @@ class AiChatApi {
             }),
           )
           .timeout(timeout);
+      if (res.statusCode == 429) {
+        final q = AiQuotaExhausted.fromJson(_json(res));
+        if (q != null) throw AiQuotaExhaustedException(q);
+      }
       if (res.statusCode != 200) throw AiChatException(_messageFor(res.statusCode));
       // bodyBytes chứ không phải body: không có charset thì `http` đọc latin1.
       final decoded = jsonDecode(utf8.decode(res.bodyBytes));
@@ -155,6 +166,14 @@ class AiChatApi {
     } catch (_) {
       // Timeout, mạng, JSON hỏng: người dùng làm được đúng một việc là thử lại.
       throw const AiChatException(busy);
+    }
+  }
+
+  static Object? _json(http.Response res) {
+    try {
+      return jsonDecode(utf8.decode(res.bodyBytes));
+    } catch (_) {
+      return null;
     }
   }
 
