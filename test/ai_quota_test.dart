@@ -135,6 +135,24 @@ void main() {
     });
   });
 
+  group('aiRichText', () {
+    String plain(TextSpan s) => s.toPlainText();
+    List<String> bold(TextSpan s) => [
+          for (final c in s.children!.cast<TextSpan>())
+            if (c.style?.fontWeight == FontWeight.w600) c.text!
+        ];
+
+    test('tiêu đề ### thành chữ đậm, không còn dấu #', () {
+      final s = aiRichText('### 1. Vì sao?\nVì cả hai.\n## **Nguy cơ** ##\n- chảy máu');
+      expect(plain(s), '1. Vì sao?\nVì cả hai.\nNguy cơ\n• chảy máu');
+      expect(bold(s), ['1. Vì sao?', 'Nguy cơ']);
+    });
+
+    test('dấu # giữa câu giữ nguyên', () {
+      expect(plain(aiRichText('Liều #2 uống sau ăn')), 'Liều #2 uống sau ăn');
+    });
+  });
+
   group('hộp thoại hết lượt (AC3–AC5)', () {
     test('Miễn phí: nút "Nâng cấp", giờ đặt lại của cửa sổ 7 ngày', () {
       final e = AiQuotaExhausted.fromJson(_exhausted())!;

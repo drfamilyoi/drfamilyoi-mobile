@@ -20,7 +20,12 @@ import '../design.dart';
 /// [reveal] 0–1: chỉ lấy phần đầu của chữ hiển thị (S28 hiện dần câu trả lời),
 /// cắt sau khi đã bỏ `**` nên dấu không lộ ra giữa chừng.
 TextSpan aiRichText(String text, {double reveal = 1}) {
-  final parts = text.replaceAll(RegExp(r'^[ \t]*[-*] ', multiLine: true), '• ').split('**');
+  final parts = text
+      // Tiêu đề `### …` thành chữ đậm (câu "Giải thích thêm" hỏi ba ý nên Gemini hay chia mục).
+      .replaceAllMapped(RegExp(r'^[ \t]*#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$', multiLine: true),
+          (m) => '**${m[1]!.replaceAll('**', '')}**')
+      .replaceAll(RegExp(r'^[ \t]*[-*] ', multiLine: true), '• ')
+      .split('**');
   var left = reveal >= 1 ? -1 : (parts.fold<int>(0, (n, p) => n + p.length) * reveal).round();
   final spans = <TextSpan>[];
   for (var i = 0; i < parts.length && left != 0; i++) {
