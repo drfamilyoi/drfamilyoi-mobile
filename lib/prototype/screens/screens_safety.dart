@@ -2,10 +2,11 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/ai/ai_chat_api.dart';
+import '../../features/ai/ai_chat_controller.dart';
 import '../../features/ai/medication_check.dart';
 import '../../features/rx/medication_tasks.dart';
 import '../design.dart';
-import 'screens_ai.dart' show aiRichText;
+import 'screens_ai.dart' show aiRichText, showAiLimitDialog;
 
 const _adviceCaution = 'Có thể vẫn dùng được nhưng cần theo dõi — hỏi dược sĩ về liều và giờ uống.';
 
@@ -17,9 +18,85 @@ String _adviceFor(MedicationConflict c) {
       : 'Không tự dùng thuốc này. Hỏi dược sĩ hoặc bác sĩ trước.';
 }
 
+/// Câu hỏi cố định của "Giải thích thêm" cho một cặp tương tác (DFOI-318).
+String explainPairQuestion(String a, String b) =>
+    'Giải thích thêm về tương tác giữa $a và $b: vì sao hai thuốc này tương tác, '
+    'nguy cơ cụ thể là gì và mình nên làm gì?';
+
+/// "Giải thích thêm" (DFOI-318, AC14/AC15): hỏi trợ lý về một cặp, tính 1 tin nhắn, câu trả lời
+/// hiện trong sheet và vào lịch sử trò chuyện. Hết lượt thì đóng sheet, hiện hộp thoại hết lượt;
+/// kết quả kiểm tra bên dưới giữ nguyên.
+Future<void> explainInteraction(BuildContext context, String a, String b, AiChatController chat) {
+  final question = explainPairQuestion(a, b);
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: T.ground,
+    builder: (_) => _ExplainSheet(
+      title: '$a ↔ $b',
+      answer: chat.explain(question),
+      onExhausted: (e) {
+        if (context.mounted) showAiLimitDialog(context, e.quota);
+      },
+    ),
+  );
+}
+
+class _ExplainSheet extends StatefulWidget {
+  final String title;
+  final Future<AiReply> answer;
+  final void Function(AiQuotaExhaustedException) onExhausted;
+  const _ExplainSheet({required this.title, required this.answer, required this.onExhausted});
+  @override
+  State<_ExplainSheet> createState() => _ExplainSheetState();
+}
+
+class _ExplainSheetState extends State<_ExplainSheet> {
+  @override
+  void initState() {
+    super.initState();
+    widget.answer.then((_) {}, onError: (Object e) {
+      if (e is! AiQuotaExhaustedException || !mounted) return;
+      Navigator.of(context).pop();
+      widget.onExhausted(e);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.8),
+          child: SingleChildScrollView(
+            key: const Key('explain-sheet'),
+            padding: const EdgeInsets.fromLTRB(T.pageH, 20, T.pageH, 20),
+            child: FutureBuilder<AiReply>(
+              future: widget.answer,
+              builder: (context, snap) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                microLabel('GIẢI THÍCH THÊM · TRỢ LÝ AI', color: T.green, size: 9.5),
+                const SizedBox(height: 6),
+                Text(widget.title, style: serif(16, weight: FontWeight.w600)),
+                const SizedBox(height: 12),
+                if (snap.connectionState != ConnectionState.done)
+                  Text('Đang hỏi trợ lý…', style: serif(14, color: T.n600, italic: true))
+                else if (snap.hasError)
+                  Text('${snap.error}', style: serif(14, color: T.red, height: 1.5))
+                else
+                  Text.rich(aiRichText(snap.data!.reply), style: serif(14, color: T.n900, height: 1.6)),
+                const InkRule(top: 12, bottom: 8),
+                Text('Nội dung do AI tạo, chỉ để tham khảo — không thay thế tư vấn của dược sĩ hay bác sĩ. '
+                    'Câu trả lời đã được lưu vào lịch sử trò chuyện.',
+                    style: serif(11, color: T.n600, height: 1.45)),
+              ]),
+            ),
+          ),
+        ),
+      );
+}
+
 /// Một mục (đã gộp, DFOI-287): hai vế nối bằng mũi tên, dòng cảnh báo, lời khuyên theo mức độ,
-/// rồi mọi câu chuyên luận đã khớp và mọi nguồn (cặp tuyển chọn 044).
-Widget _conflictGroup(MedicationCheck check, ConflictGroup g) {
+/// rồi mọi câu chuyên luận đã khớp và mọi nguồn (cặp tuyển chọn 044). Cặp tương tác thuốc–thuốc
+/// có thêm "Giải thích thêm" khi có [chat] (DFOI-318).
+Widget _conflictGroup(BuildContext context, MedicationCheck check, ConflictGroup g, AiChatController? chat) {
   final c = g.first;
   final other = switch (c.type) {
     'INTERACTION' => c.drugs.length > 1 ? check.label(c.drugs[1]) : '',
@@ -49,6 +126,15 @@ Widget _conflictGroup(MedicationCheck check, ConflictGroup g) {
       for (final s in g.sources) ...[
         const SizedBox(height: 4),
         Text('Nguồn: $s', style: serif(12, color: T.n700, height: 1.5)),
+      ],
+      if (chat != null && c.type == 'INTERACTION' && c.drugs.length > 1) ...[
+        const SizedBox(height: 8),
+        GestureDetector(
+          key: Key('explain-${c.drugs[0]}-${c.drugs[1]}'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => explainInteraction(context, check.label(c.drugs[0]), check.label(c.drugs[1]), chat),
+          child: Text('Giải thích thêm →', style: serif(13, weight: FontWeight.w600, color: T.green)),
+        ),
       ],
     ]),
   );
@@ -105,7 +191,9 @@ Widget _savedWithNotes(BuildContext context, MedicationCheck check) {
 // (checkBeforeSaving). pop(true) = vẫn lưu, pop(false) = huỷ. Lưu xong mà còn lưu ý thực
 // phẩm (044) thì S19 mở lại màn này với SavedWithNotes, chỉ để đọc.
 class S23 extends StatelessWidget {
-  const S23({super.key});
+  /// Chỉ test truyền vào; app dùng [aiChat].
+  final AiChatController? chat;
+  const S23({super.key, this.chat});
   @override
   Widget build(BuildContext context) {
     final arg = ModalRoute.of(context)?.settings.arguments;
@@ -147,7 +235,7 @@ class S23 extends StatelessWidget {
           if (hasCheck) ...[
             const SectionLabel('VÌ SAO'),
             const InkRule(bottom: 0),
-            for (final g in groupConflicts(check.conflicts)) _conflictGroup(check, g),
+            for (final g in groupConflicts(check.conflicts)) _conflictGroup(context, check, g, chat ?? aiChat),
             if (check.foods.isNotEmpty) ..._foods(check),
           ],
           if (check.unverified.isNotEmpty) ...[
@@ -190,7 +278,8 @@ class S23 extends StatelessWidget {
 class S24 extends StatefulWidget {
   /// Chỉ test truyền vào.
   final MedicationCheckApi? api;
-  const S24({super.key, this.api});
+  final AiChatController? chat;
+  const S24({super.key, this.api, this.chat});
   @override
   State<S24> createState() => _S24State();
 }
@@ -214,7 +303,7 @@ class _S24State extends State<S24> {
         List<Widget> section(String label, Color color, List<ConflictGroup> list) => [
               SectionLabel(label, color: color),
               InkRule(bottom: 0, color: color),
-              for (final g in list) _conflictGroup(check!, g),
+              for (final g in list) _conflictGroup(context, check!, g, widget.chat ?? aiChat),
             ];
 
         return Screen(
@@ -690,7 +779,8 @@ const explainQuestion = 'Giải thích giúp mình từng thuốc mình đang d�
 class S27 extends StatefulWidget {
   /// Chỉ test truyền vào.
   final AiChatApi? api;
-  const S27({super.key, this.api});
+  final AiChatController? chat;
+  const S27({super.key, this.api, this.chat});
   @override
   State<S27> createState() => _S27State();
 }
@@ -699,7 +789,19 @@ class _S27State extends State<S27> {
   late final _api = widget.api ?? AiChatApi();
   late Future<AiReply> _reply = _ask();
 
-  Future<AiReply> _ask() => _api.send(const [AiTurn.user(explainQuestion)]);
+  /// Tính 1 tin nhắn như mọi tin (DFOI-318); hết lượt thì hiện hộp thoại hết lượt.
+  Future<AiReply> _ask() async {
+    try {
+      return await _api.send(const [AiTurn.user(explainQuestion)]);
+    } on AiQuotaExhaustedException catch (e) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) showAiLimitDialog(context, e.quota);
+      });
+      rethrow;
+    } finally {
+      (widget.chat ?? aiChat).refreshQuota();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
