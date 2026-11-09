@@ -23,13 +23,23 @@ import 'dfoi_297_test.dart' as hub;
 import 'dfoi_375_trial_calls_test.dart' show Trials;
 import 'hub_fakes.dart';
 
-PlanCallRequest req(PlanCallStatus s, {int left = 180, String? session}) =>
-    PlanCallRequest(
-      id: 'r1',
-      status: s,
-      remainingSeconds: left,
-      sessionId: session,
-    );
+PlanCallRequest req(
+  PlanCallStatus s, {
+  int left = 180,
+  String? session,
+  String? reason,
+}) => PlanCallRequest(
+  id: 'r1',
+  status: s,
+  remainingSeconds: left,
+  sessionId: session,
+  closeReason: reason,
+);
+
+class _NoTrial implements TrialOfferReader {
+  @override
+  Future<TrialOffer> read() async => throw StateError('quota down');
+}
 
 class FakePlanCalls implements PlanCallApi {
   PlanCallRequest created = req(PlanCallStatus.open);
@@ -133,8 +143,9 @@ TrialOffer quota(
 Future<void> openHub(
   WidgetTester t,
   TrialOffer offer,
-  FakePlanCalls api,
-) async {
+  FakePlanCalls api, {
+  TrialOfferReader? reader,
+}) async {
   await t.pumpWidget(
     MaterialApp(
       home: S31ConsultationDirectory(
@@ -143,7 +154,7 @@ Future<void> openHub(
         bookings: HubBookings(),
         eligibility: HubEligibility()
           ..value = const ConsultationCoverage.uncovered(),
-        trialOffers: Trials(offer),
+        trialOffers: reader ?? Trials(offer),
         planCalls: api,
       ),
     ),
@@ -225,9 +236,38 @@ void main() {
           find.byKey(const ValueKey('free-${f.pharmacist}')),
           findsNothing,
         );
+        await t.ensureVisible(
+          find.byKey(const ValueKey('message-${f.pharmacist}')),
+        );
+        await t.tap(find.byKey(const ValueKey('message-${f.pharmacist}')));
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 350));
+        expect(
+          find.byKey(const ValueKey('request-sheet-drag-handle')),
+          findsOneWidget,
+        );
         await t.pumpWidget(const SizedBox());
       },
     );
+
+    testWidgets('quota read failing shows the price, not "Miễn phí"', (
+      t,
+    ) async {
+      await openHub(
+        t,
+        quota(CallSource.none),
+        FakePlanCalls(),
+        reader: _NoTrial(),
+      );
+      expect(find.text('${vnd(45000)} / phiên'), findsWidgets);
+      expect(
+        find.byKey(const ValueKey('message-${f.pharmacist}')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Miễn phí'), findsNothing);
+      expect(find.byKey(const ValueKey('free-${f.pharmacist}')), findsNothing);
+      await t.pumpWidget(const SizedBox());
+    });
 
     testWidgets('bấm "Gọi dược sĩ ngay" mở màn chờ; huỷ quay về hub', (
       t,
@@ -318,6 +358,60 @@ void main() {
       await tester.pump();
       expect(api.lastPharmacistId, 'ph-1');
       await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a declined targeted request says so and offers no retry', (
+      t,
+    ) async {
+      final api = FakePlanCalls()
+        ..details.add(req(PlanCallStatus.cancelled, reason: 'REJECTED'));
+      await t.pumpWidget(
+        MaterialApp(
+          home: PlanCallWaitingView(api: api, pharmacistId: 'ph-1'),
+        ),
+      );
+      await t.pump();
+      await t.pump(const Duration(seconds: 3));
+      await t.pump();
+      expect(find.text('Dược sĩ đã từ chối'), findsOneWidget);
+      expect(find.byKey(const ValueKey('plan-wait-retry')), findsNothing);
+      expect(find.text('Thử lại'), findsNothing);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a targeted request shows the targeted waiting text', (
+      t,
+    ) async {
+      await t.pumpWidget(
+        MaterialApp(
+          home: PlanCallWaitingView(api: FakePlanCalls(), pharmacistId: 'ph-1'),
+        ),
+      );
+      await t.pump();
+      expect(
+        find.text(
+          'Đã gửi yêu cầu tới dược sĩ bạn chọn. Dược sĩ nhận là bắt đầu tư vấn.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Mọi dược sĩ đang trực'), findsNothing);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('pharmacist not on duty at create: no retry', (t) async {
+      final api = FakePlanCalls()
+        ..createError = const PlanCallFailure(409, 'pharmacist not on duty');
+      await t.pumpWidget(
+        MaterialApp(
+          home: PlanCallWaitingView(api: api, pharmacistId: 'ph-1'),
+        ),
+      );
+      await t.pump();
+      await t.pump();
+      expect(find.text('Chưa gửi được yêu cầu'), findsOneWidget);
+      expect(find.byKey(const ValueKey('plan-wait-retry')), findsNothing);
+      expect(find.byKey(const ValueKey('plan-wait-back')), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
     });
 
     test('pharmacist not on duty has its own message', () {
@@ -462,6 +556,17 @@ void main() {
       );
       expect((await api(c).accept('r1')).sessionId, 's1');
       expect(seen.first, 'POST /api/v1/consultations/plan-calls Bearer tok');
+    });
+
+    test('create sends {} or the chosen pharmacist', () async {
+      final bodies = <String>[];
+      final c = MockClient((r) async {
+        bodies.add(r.body);
+        return json({'id': 'r1', 'status': 'OPEN', 'remainingSeconds': 180});
+      });
+      await api(c).create();
+      await api(c).create(pharmacistId: 'ph-1');
+      expect(bodies, ['{}', '{"pharmacistId":"ph-1"}']);
     });
 
     test('409 already taken → thông báo tiếng Việt', () async {

@@ -34,7 +34,7 @@ class _WaitingState extends State<PlanCallWaitingView> {
   PlanCallRequest? _request;
   int _remaining = 180;
   String? _error;
-  bool _cancelling = false, _polling = false, _done = false;
+  bool _cancelling = false, _polling = false, _done = false, _canRetry = true;
   Timer? _tick, _poll;
 
   @override
@@ -47,6 +47,7 @@ class _WaitingState extends State<PlanCallWaitingView> {
     setState(() {
       _phase = _Phase.sending;
       _error = null;
+      _canRetry = true;
     });
     try {
       final r = await widget.api.create(pharmacistId: widget.pharmacistId);
@@ -58,6 +59,7 @@ class _WaitingState extends State<PlanCallWaitingView> {
         setState(() {
           _phase = _Phase.failed;
           _error = e.message;
+          _canRetry = !(e.status == 409 && e.error == 'pharmacist not on duty');
         });
       }
     }
@@ -199,7 +201,9 @@ class _WaitingState extends State<PlanCallWaitingView> {
       ),
       const SizedBox(height: 8),
       Text(
-        'Mọi dược sĩ đang trực đều thấy yêu cầu của bạn. Người nhận đầu tiên sẽ tư vấn cho bạn.',
+        widget.pharmacistId != null
+            ? 'Đã gửi yêu cầu tới dược sĩ bạn chọn. Dược sĩ nhận là bắt đầu tư vấn.'
+            : 'Mọi dược sĩ đang trực đều thấy yêu cầu của bạn. Người nhận đầu tiên sẽ tư vấn cho bạn.',
         textAlign: TextAlign.center,
         style: serif(14, color: T.n700, height: 1.5),
       ),
@@ -223,21 +227,40 @@ class _WaitingState extends State<PlanCallWaitingView> {
         onTap: _cancelling ? null : _cancel,
       ),
     ],
-    _Phase.noPharmacist => _ended(
-      'Hiện chưa có dược sĩ rảnh',
-      'Bạn chưa bị trừ lượt. Hãy thử lại sau ít phút hoặc chọn dược sĩ trong danh sách.',
-    ),
-    _Phase.closed => _ended(
-      'Yêu cầu đã đóng',
-      'Bạn chưa bị trừ lượt. Số lượt có thể vừa thay đổi — quay lại để xem.',
-    ),
+    _Phase.noPharmacist =>
+      widget.pharmacistId != null
+          ? _ended(
+              'Dược sĩ chưa phản hồi',
+              'Bạn chưa bị trừ lượt. Hãy thử lại sau ít phút hoặc chọn dược sĩ khác trong danh sách.',
+            )
+          : _ended(
+              'Hiện chưa có dược sĩ rảnh',
+              'Bạn chưa bị trừ lượt. Hãy thử lại sau ít phút hoặc chọn dược sĩ trong danh sách.',
+            ),
+    _Phase.closed => switch (_request?.closeReason) {
+      'REJECTED' => _ended(
+        'Dược sĩ đã từ chối',
+        'Bạn chưa bị trừ lượt. Hãy chọn dược sĩ khác hoặc bấm "Gọi dược sĩ ngay".',
+        retry: false,
+      ),
+      'NO_QUOTA' => _ended(
+        'Bạn đã hết lượt gọi',
+        'Hãy chọn dược sĩ trong danh sách để tư vấn trả phí.',
+        retry: false,
+      ),
+      _ => _ended(
+        'Yêu cầu đã đóng',
+        'Bạn chưa bị trừ lượt. Số lượt có thể vừa thay đổi — quay lại để xem.',
+      ),
+    },
     _Phase.failed => _ended(
       'Chưa gửi được yêu cầu',
       _error ?? 'Có lỗi xảy ra. Vui lòng thử lại.',
+      retry: _canRetry,
     ),
   };
 
-  List<Widget> _ended(String title, String body) => [
+  List<Widget> _ended(String title, String body, {bool retry = true}) => [
     const SizedBox(height: 32),
     Text(
       title,
@@ -252,15 +275,17 @@ class _WaitingState extends State<PlanCallWaitingView> {
       style: serif(14, color: T.n700, height: 1.5),
     ),
     const SizedBox(height: 28),
-    PrimaryButton(
-      'Thử lại',
-      key: const ValueKey('plan-wait-retry'),
-      onTap: () {
-        _request = null;
-        _send();
-      },
-    ),
-    const SizedBox(height: 10),
+    if (retry) ...[
+      PrimaryButton(
+        'Thử lại',
+        key: const ValueKey('plan-wait-retry'),
+        onTap: () {
+          _request = null;
+          _send();
+        },
+      ),
+      const SizedBox(height: 10),
+    ],
     SecondaryButton(
       'Quay lại',
       key: const ValueKey('plan-wait-back'),

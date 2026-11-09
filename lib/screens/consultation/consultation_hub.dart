@@ -1076,7 +1076,9 @@ class _HubState extends State<S31ConsultationDirectory>
     if (_hasCalls) {
       final free = _action(
         'Tư vấn miễn phí',
-        () => _quickMatch(pharmacistId: p.id),
+        controller.submitting || controller.uncertainCreate
+            ? null
+            : () => _quickMatch(pharmacistId: p.id),
         key: ValueKey('free-${p.id}'),
         icon: PhosphorIconsDuotone.phoneCall,
       );
@@ -1612,16 +1614,22 @@ class _HubState extends State<S31ConsultationDirectory>
 
   Future<void> _quickMatch({String? pharmacistId}) async {
     if (_opening) return;
+    _opening = true;
     final ticket = accountTicket;
-    final sessionId = await Navigator.of(context).push<String>(
-      MaterialPageRoute(
-        settings: const RouteSettings(name: planCallWaitingRoute),
-        builder: (_) => PlanCallWaitingView(
-          api: widget.planCalls ?? planCallApi,
-          pharmacistId: pharmacistId,
+    final String? sessionId;
+    try {
+      sessionId = await Navigator.of(context).push<String>(
+        MaterialPageRoute(
+          settings: const RouteSettings(name: planCallWaitingRoute),
+          builder: (_) => PlanCallWaitingView(
+            api: widget.planCalls ?? planCallApi,
+            pharmacistId: pharmacistId,
+          ),
         ),
-      ),
-    );
+      );
+    } finally {
+      _opening = false;
+    }
     if (!ownsTicket(ticket) || !mounted) return;
     if (sessionId != null) {
       await _openActive(sessionId);

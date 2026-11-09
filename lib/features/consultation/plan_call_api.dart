@@ -26,12 +26,16 @@ class PlanCallRequest {
   /// Giây còn lại theo đồng hồ máy chủ lúc trả lời (không dùng đồng hồ máy).
   final int remainingSeconds;
   final bool existing;
+
+  /// Lý do đóng: REJECTED (dược sĩ được chọn từ chối), NO_QUOTA, PATIENT, TIMEOUT, ACCEPTED.
+  final String? closeReason;
   const PlanCallRequest({
     required this.id,
     required this.status,
     this.sessionId,
     this.remainingSeconds = 0,
     this.existing = false,
+    this.closeReason,
   });
   factory PlanCallRequest.fromJson(Map<String, dynamic> j) => PlanCallRequest(
     id: '${j['id']}',
@@ -39,6 +43,7 @@ class PlanCallRequest {
     sessionId: j['sessionId'] as String?,
     remainingSeconds: (j['remainingSeconds'] as num?)?.toInt() ?? 0,
     existing: j['existing'] == true,
+    closeReason: j['closeReason'] as String?,
   );
 }
 
