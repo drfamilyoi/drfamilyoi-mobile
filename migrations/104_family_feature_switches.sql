@@ -9,6 +9,13 @@
 --    và ngày, không bao giờ nội dung tư vấn / AI).
 --  * Thành viên thấy trạng thái của mình qua my_call_quota().memberAllowed và my_ai_quota().aiBlockedByHost.
 --
+--  * Phiên đã được cấp lượt thì tắt công tắc KHÔNG giữa chừng: cuộc gọi cứ tiếp tục, nhưng gia hạn (plan_call_extend →
+--    quota_reserve unit 2) sẽ bị `quota_member_allowed` chặn. Chọn cách nhỏ nhất: `consultation_calls` (bản 099) được
+--    thay lại với đúng một điều kiện, `plan.canExtend` = false khi lượt là của nhóm và thành viên đã bị tắt PLAN_CALLS
+--    (người có gói riêng, chủ túi là chính mình, vẫn gia hạn được). Cho phép gia hạn thì phải chép lại cả quota_reserve.
+--  * Lượt giữ cho lịch hẹn (106: DEDUCT có booking_id) tính vào `callsUsed` tới khi được trả lại.
+--  * `callsUsed` / `cycleEndsAt` chỉ tính túi còn sống: túi bị thay khi nâng gói (EXPIRE, REPLACED) bị loại.
+--
 -- Chạy sau 102 và 103. Chạy lại được. Không cần deploy BE. Kiểm: scripts/payments/test104.mjs.
 
 begin;
@@ -74,6 +81,7 @@ begin
   if p_feature is null or p_feature not in ('AI_CHAT', 'PLAN_CALLS') or p_enabled is null then
     raise exception 'invalid: feature' using errcode = '22023';
   end if;
+  perform pg_advisory_xact_lock(342, 1); -- cùng khoá với 095: không chạy song song với rời nhóm / giải tán
   select g.id into v_group from public.family_groups g
     join public.family_relationships fr on fr.group_id = g.id and fr.caregiver_id = g.host_id
    where g.host_id = auth.uid() and fr.patient_id = p_member and p_member <> g.host_id;
@@ -108,9 +116,12 @@ begin
     raise exception 'forbidden: host only' using errcode = '42501';
   end if;
   perform private.quota_grant_cycle(v_host, now());
-  select coalesce(array_agg(grant_id), '{}'), coalesce(sum(remaining), 0)::integer, min(cycle_end)
+  -- Chỉ túi còn sống: túi bị thay khi nâng gói (EXPIRE) vẫn nằm trong chu kỳ nhưng không còn là túi của nhóm.
+  select coalesce(array_agg(p.grant_id), '{}'), coalesce(sum(p.remaining), 0)::integer,
+         coalesce(min(p.cycle_end) filter (where p.remaining > 0), max(p.cycle_end))
     into v_pots, v_calls, v_end
-    from private.quota_pots(v_host, 'GROUP', now());
+    from private.quota_pots(v_host, 'GROUP', now()) p
+   where not exists (select 1 from public.call_quota_ledger e where e.grant_id = p.grant_id and e.entry_type = 'EXPIRE');
   v_pool := private.ai_quota_pools(v_host) -> 'pools' -> 0;
   if v_pool ->> 'pool' = 'GROUP' then
     v_ai := private.ai_quota_line(v_pool, now());
@@ -122,6 +133,7 @@ begin
                'callsUsed', coalesce((select -sum(l.amount) from public.call_quota_ledger l
                                        where l.member_id = u.id and l.grant_id = any (v_pots)
                                          and l.entry_type in ('DEDUCT', 'RETURN')), 0),
+               -- Giả định cửa sổ THEO NGÀY (w.starts_at = v_day): gói trả phí có ai_weekly_limit sẽ đọc 0.
                'aiToday', (select count(*) from public.ai_quota_usage a
                              join public.ai_quota_windows w on w.id = a.window_id
                             where a.user_id = u.id and a.returned_at is null
@@ -137,6 +149,54 @@ end;
 $$;
 revoke all on function public.family_plan_overview() from public, anon;
 grant execute on function public.family_plan_overview() to authenticated;
+
+-- 099 + canExtend false khi lượt nhóm của thành viên đã bị chủ nhóm tắt PLAN_CALLS.
+create or replace function public.consultation_calls(p_actor uuid, p_session uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  s       public.consultation_sessions;
+  v_units integer;
+  v_used  integer;
+  v_plan  jsonb;
+begin
+  select * into s from public.consultation_sessions where id = p_session;
+  if not found then
+    raise exception 'not found: consultation';
+  end if;
+  if p_actor is null or p_actor not in (s.patient_id, s.pharmacist_id) then
+    raise exception 'forbidden: not a participant';
+  end if;
+  if s.call_source is not null then
+    v_units := private.plan_units(p_session);
+    v_used := private.plan_used_seconds(p_session, now());
+    v_plan := jsonb_build_object('source', s.call_source, 'callMinutes', s.call_minutes, 'units', v_units,
+      'limitSeconds', s.call_minutes * 60 * v_units, 'usedSeconds', v_used,
+      'canExtend', p_actor = s.patient_id and s.status = 'ACTIVE' and v_units = 1
+                   and v_used < s.call_minutes * 60 * v_units
+                   and (s.call_source <> 'GROUP_QUOTA' or private.quota_owner(s.patient_id) = s.patient_id
+                        or private.family_feature_allowed(s.patient_id, 'PLAN_CALLS')));
+  end if;
+  return (
+    select jsonb_build_object(
+      'calls', coalesce(jsonb_agg(jsonb_build_object(
+          'callId', c.id, 'type', c.type, 'startedAt', c.started_at, 'connectedAt', c.connected_at,
+          'endedAt', c.ended_at, 'connectedSeconds', c.connected_seconds,
+          'initiatedBy', case c.caller_id when s.patient_id then 'PATIENT' when s.pharmacist_id then 'PHARMACIST' end,
+          'outcome', private.call_outcome(c))
+        order by c.started_at, c.id), '[]'::jsonb),
+      'totalConnectedSeconds', coalesce(sum(c.connected_seconds), 0),
+      'count', count(c.id),
+      'plan', v_plan)
+    from public.call_records c
+    where c.session_id = p_session);
+end $$;
+revoke execute on function public.consultation_calls(uuid, uuid) from public, anon, authenticated;
+grant  execute on function public.consultation_calls(uuid, uuid) to service_role;
 
 notify pgrst, 'reload schema';
 commit;
