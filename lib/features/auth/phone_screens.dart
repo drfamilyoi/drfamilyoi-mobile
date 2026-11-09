@@ -89,7 +89,7 @@ class _PhoneVerifyViewState extends State<PhoneVerifyView>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Mã đã gửi tới ${maskPhone(widget.phone)} qua Zalo, hiệu lực 5 phút.',
+            'Mã đã gửi tới ${maskPhone(widget.phone)} qua SMS, hiệu lực 5 phút.',
             style: serif(14, color: T.n800, height: 1.5),
           ),
           const SizedBox(height: 24),
@@ -158,6 +158,10 @@ class _PhoneVerifyViewState extends State<PhoneVerifyView>
   }
 }
 
+/// Đổi/thêm số xong: bỏ S60 và S61, dừng ở màn đã mở S61.
+bool leavesPhoneChange(Route<dynamic> r) =>
+    !{'s60', 's61'}.contains(r.settings.name) || r.isFirst;
+
 class S60PhoneVerify extends StatelessWidget {
   const S60PhoneVerify({super.key});
   @override
@@ -175,9 +179,8 @@ class S60PhoneVerify extends StatelessWidget {
             goReplace(c, 's45', 'reset'); // AC7: phiên khôi phục → đặt mật khẩu mới
           case PhonePurpose.change:
             toast('Đã đổi số điện thoại.');
-            Navigator.of(c).popUntil(
-              (r) => r.settings.name == 's08' || r.isFirst,
-            ); // AC8: S08 tải lại
+            // AC8: về màn đã mở S61 (S08 tải lại hồ sơ, hub S31 đọc lại lượt gọi thử — DFOI-375).
+            Navigator.of(c).popUntil(leavesPhoneChange);
         }
       },
     );
@@ -185,6 +188,7 @@ class S60PhoneVerify extends StatelessWidget {
 }
 
 /// S61 · Đổi số điện thoại (AC8). Số cũ còn hiệu lực tới khi số mới được xác minh.
+/// Route arg `'add'`: tài khoản chưa có số (S08 "Chưa có", hub S31 mở khoá lượt gọi thử — DFOI-375).
 class S61ChangePhone extends StatefulWidget {
   const S61ChangePhone({super.key});
   @override
@@ -212,22 +216,25 @@ class _S61ChangePhoneState extends State<S61ChangePhone> with AuthForm {
 
   @override
   Widget build(BuildContext context) {
+    final add = routeArg(context) == 'add';
     return Screen(
-      masthead: const Masthead(
+      masthead: Masthead(
         kicker: 'TÀI KHOẢN',
-        title: 'Đổi số điện thoại',
+        title: add ? 'Thêm số điện thoại' : 'Đổi số điện thoại',
         back: true,
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Nhập số điện thoại mới để nhận mã xác minh 6 số qua Zalo. Số hiện tại vẫn giữ nguyên cho tới khi bạn xác minh xong.',
+            add
+                ? 'Nhập số điện thoại để nhận mã xác minh 6 số qua SMS.'
+                : 'Nhập số điện thoại mới để nhận mã xác minh 6 số qua SMS. Số hiện tại vẫn giữ nguyên cho tới khi bạn xác minh xong.',
             style: serif(14, color: T.n800, height: 1.5),
           ),
           const SizedBox(height: 24),
           LiveField(
-            'Số điện thoại mới',
+            add ? 'Số điện thoại' : 'Số điện thoại mới',
             '0912 345 678',
             controller: _phone,
             keyboard: TextInputType.phone,
