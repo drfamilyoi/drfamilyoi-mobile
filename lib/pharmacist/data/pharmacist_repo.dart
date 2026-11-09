@@ -5,6 +5,7 @@
 // prototype vẫn bấm xuyên được và widget test vẫn dựng được cả 49 route.
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:supabase_flutter/supabase_flutter.dart' show FileOptions;
 
 import '../../features/consultation/consultation_api.dart' as api;
@@ -200,7 +201,34 @@ class PharmacistRepo {
 
     final row = await guard(() => Backend.db
         .from('pharmacist_applications')
-        .insert({
+        .insert(applicationRow(
+          draft: draft,
+          uid: uid,
+          certificatePath: certificatePath,
+          idPaths: idPaths,
+          portraitPath: portraitPath,
+          extraPaths: extraPaths,
+          termsVersion: termsVersion,
+        ))
+        .select('id')
+        .single());
+
+    draft.clear();
+    return row['id'] as String;
+  }
+
+  /// Dòng chèn vào pharmacist_applications. Không có `proposed_fee_vnd`: 106 để DB điền 50.000.
+  @visibleForTesting
+  static Map<String, dynamic> applicationRow({
+    required ApplicationDraft draft,
+    required String uid,
+    required String certificatePath,
+    required List<String> idPaths,
+    required String portraitPath,
+    required List<String> extraPaths,
+    String termsVersion = 'v2.1',
+  }) =>
+      {
           'user_id': uid,
           'status': 'PENDING',
           'certificate_name': draft.certificateName.trim(),
@@ -217,13 +245,7 @@ class PharmacistRepo {
           'terms_version': termsVersion,
           'terms_accepted_at': DateTime.now().toUtc().toIso8601String(),
           ..._payoutColumns(draft.payout),
-        })
-        .select('id')
-        .single());
-
-    draft.clear();
-    return row['id'] as String;
-  }
+      };
 
   /// Đường dẫn luôn bắt đầu bằng uid — chính sách Storage dựa vào đó (BR-13).
   static Future<String> _upload(String uid, String slug, PickedDoc doc) async {

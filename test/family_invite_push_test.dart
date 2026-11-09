@@ -40,4 +40,11 @@ void main() {
     expect(openServerPush('MISSED_DOSE'), isTrue);
     expect(openServerPush('dose_12'), isFalse);
   });
+
+  test('push đổi giá cũ (đã bỏ ở 106) chỉ mở app, không rơi vào chuông thuốc', () {
+    for (final t in ['FEE_CHANGE_APPROVED', 'FEE_CHANGE_REJECTED']) {
+      expect(isServerPushPayload(serverPushPayload({'type': t})), isTrue);
+      expect(openServerPush(t), isTrue);
+    }
+  });
 }

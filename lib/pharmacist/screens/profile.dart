@@ -487,9 +487,10 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
                   onTap: () => go(context, 'p10')),
             ],
           ),
+          // ponytail: giá chung nằm ở platform_settings.consultation_price_vnd (106); đọc từ DB nếu giá đổi thường xuyên.
           KV('Phí tư vấn', Flexible(child: Text('50.000₫ / phiên (giá chung)', style: serif(13.5))),
               size: 13.5, kColor: T.ink, pad: 10),
-          const Panel('Bệnh nhân trả giá này cho mỗi phiên. Bạn nhận 70% sau phí nền tảng 30%, chuyển khoản tự động ngày 05 hằng tháng.'),
+          const Panel('Phiên trả tiền: bạn nhận 70% sau phí nền tảng 30%. Phiên dùng lượt gói tính theo đơn giá lượt. Chuyển khoản tự động ngày 05 hằng tháng.'),
         ]),
         footer: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

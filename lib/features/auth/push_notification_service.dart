@@ -80,6 +80,9 @@ const payoutPushes = {'PAYOUT_PAID', 'PAYOUT_FAILED'};
 /// người NHẬN. Bệnh nhân mở S58, dược sĩ mở P52.
 const paymentPushes = {'PAYMENT_REFUNDED', 'INVOICE_ISSUED'};
 
+/// DFOI-339 (bỏ ở 106): push cũ vẫn có thể tới — chỉ mở app, không phải chuông thuốc.
+const feeChangePushes = {'FEE_CHANGE_APPROVED', 'FEE_CHANGE_REJECTED'};
+
 ({bool pharmacist, String route, String? bookingId})? paymentPushDestination(String? payload) {
   final parts = (payload ?? '').split(':');
   if (!paymentPushes.contains(parts.first) || parts.length < 2 || parts[1].isEmpty) return null;
@@ -267,6 +270,7 @@ bool isServerPushPayload(String? payload) {
         ...subscriptionPushes,
         ...payoutPushes,
         ...paymentPushes,
+        ...feeChangePushes,
         consultEndedPush,
         reportPush,
         legacyConsultMessagePush,
@@ -354,6 +358,8 @@ bool openServerPush(String? payload) {
       _openBookingWhenReady(payload!, (pharmacist: true, route: 'p15', bookingId: null));
     case planCallAcceptedPush:
       _openBookingWhenReady(payload!, (pharmacist: false, route: 's31', bookingId: null));
+    case final t when feeChangePushes.contains(t):
+      break;
     default:
       return false;
   }
@@ -493,7 +499,8 @@ Future<void> initNotificationChannel() async {
       if (type == planCallAcceptedPush && rootRouteObserver.top?.settings.name == 'plan-call-waiting') return;
       final invite = type == familyInvitePush;
       final missed = type == missedDosePush;
-      final paid = subscriptionPushes.contains(type) || payoutPushes.contains(type) || paymentPushes.contains(type);
+      final paid = subscriptionPushes.contains(type) || payoutPushes.contains(type) || paymentPushes.contains(type) ||
+          feeChangePushes.contains(type);
       final consult = type == consultEndedPush || type == reportPush;
       final booking = isBookingPush(type);
       final title = message.notification?.title ?? message.data['title'] ?? 'Nhắc uống thuốc';

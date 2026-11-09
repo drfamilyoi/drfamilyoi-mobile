@@ -108,6 +108,13 @@ void main() {
   // lời gọi mạng nào — đúng thứ cần kiểm: mọi ràng buộc phải chặn TRƯỚC khi
   // chạm Supabase Storage.
   group('DFOI-23 · nộp hồ sơ', () {
+    test('dòng chèn không có proposed_fee_vnd (106: DB điền 50.000)', () {
+      final row = PharmacistRepo.applicationRow(
+          draft: _completeDraft(), uid: 'u', certificatePath: 'c', idPaths: const ['i'], portraitPath: 'p', extraPaths: const []);
+      expect(row.containsKey('proposed_fee_vnd'), isFalse);
+      expect(row['status'], 'PENDING');
+    });
+
     tearDown(ApplicationDraft.current.clear);
 
     test('hồ sơ đầy đủ và khớp tên thì qua', () async {
