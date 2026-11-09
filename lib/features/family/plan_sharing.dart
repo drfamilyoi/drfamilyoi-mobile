@@ -26,6 +26,15 @@ class PlanSharingMember {
         planCalls: j['planCalls'] != false,
         locked: j['locked'] == true,
       );
+  PlanSharingMember copyWith({bool? aiChat, bool? planCalls}) => PlanSharingMember(
+        id: id,
+        name: name,
+        callsUsed: callsUsed,
+        aiToday: aiToday,
+        aiChat: aiChat ?? this.aiChat,
+        planCalls: planCalls ?? this.planCalls,
+        locked: locked,
+      );
   String get usageLine => 'Đã dùng $callsUsed lượt gọi tháng này · $aiToday tin nhắn AI hôm nay';
 }
 
@@ -41,6 +50,13 @@ class PlanSharing {
     required this.aiLimit,
     required this.members,
   });
+  PlanSharing withMember(PlanSharingMember m) => PlanSharing(
+        callsRemaining: callsRemaining,
+        cycleEndsAt: cycleEndsAt,
+        aiRemaining: aiRemaining,
+        aiLimit: aiLimit,
+        members: [for (final x in members) x.id == m.id ? m : x],
+      );
   factory PlanSharing.fromJson(Map<String, dynamic> j) {
     final ai = j['aiPool'] as Map<String, dynamic>?;
     return PlanSharing(
