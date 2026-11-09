@@ -6,11 +6,9 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/consultation_runtime.dart' show consultationWorkspaceApi;
 import '../../features/profile/profile_service.dart' show uploadAvatarBytes;
 import '../../mode_switch.dart' show confirmSignOutEverywhere;
-import '../../prototype/design.dart' show Tag;
 import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
 import '../data/picker.dart';
-import '../data/rules.dart';
 import '../data/session.dart';
 import '../design.dart';
 import '../tab_shell.dart';
@@ -264,14 +262,13 @@ class _P07ProfileState extends State<P07Profile>
 }
 
 /// 08 · Hồ sơ công khai — the patient-facing view (UC 17, 18).
-/// DFOI-339: giá do dược sĩ đề xuất, Admin duyệt; đổi qua đề nghị (p53).
+/// Giá tư vấn chung 50.000 ₫/phiên (migration 106), không sửa theo từng dược sĩ.
 /// Tên và số CCHN đến từ giấy tờ đã thẩm định nên khoá cứng — chỉ phần mô tả,
 /// chuyên môn hiển thị và ngôn ngữ là sửa được.
 class P08PublicProfile extends StatefulWidget {
   /// Chỉ test truyền vào.
   final Future<PharmProfile> Function()? load;
-  final Future<int?> Function()? fee;
-  const P08PublicProfile({super.key, this.load, this.fee});
+  const P08PublicProfile({super.key, this.load});
   @override
   State<P08PublicProfile> createState() => _P08PublicProfileState();
 }
@@ -280,11 +277,6 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
   final _bio = TextEditingController();
   final _languages = TextEditingController();
   final _workplace = TextEditingController();
-  late final _fee = (widget.fee ?? PharmacistRepo.myFee)().catchError((_) => null);
-  late Future<bool> _pending = _hasPending();
-
-  Future<bool> _hasPending() async =>
-      (await PharmacistRepo.feeRequests().catchError((_) => <FeeChangeRequest>[])).any((r) => r.pending);
   PharmProfile _profile = PharmProfile.sample;
   List<String> _specialties = [];
   bool _loading = true;
@@ -495,26 +487,9 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
                   onTap: () => go(context, 'p10')),
             ],
           ),
-          FutureBuilder<int?>(
-            future: _fee,
-            builder: (context, snap) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              KV('Giá tư vấn',
-                  Flexible(child: Text(snap.data == null ? '—' : '${vnd(snap.data!)} · bạn nhận ${vnd(takeHomeVnd(snap.data!))}',
-                      style: serif(13.5))),
-                  size: 13.5, kColor: T.ink, pad: 10),
-              FutureBuilder<bool>(
-                future: _pending,
-                builder: (context, p) => p.data == true
-                    ? const Tag('Đang chờ duyệt')
-                    : Btn('Đề nghị đổi giá', onTap: () async {
-                        await go(context, 'p53');
-                        if (mounted) setState(() => _pending = _hasPending());
-                      }),
-              ),
-              NavRow('Lịch sử đề nghị giá', onTap: () => go(context, 'p54')),
-              const Panel('Bệnh nhân trả giá này cho mỗi phiên. Bạn nhận 70% sau phí nền tảng 30%, chuyển khoản tự động ngày 05 hằng tháng.'),
-            ]),
-          ),
+          KV('Phí tư vấn', Flexible(child: Text('50.000₫ / phiên (giá chung)', style: serif(13.5))),
+              size: 13.5, kColor: T.ink, pad: 10),
+          const Panel('Bệnh nhân trả giá này cho mỗi phiên. Bạn nhận 70% sau phí nền tảng 30%, chuyển khoản tự động ngày 05 hằng tháng.'),
         ]),
         footer: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

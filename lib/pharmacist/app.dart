@@ -21,7 +21,6 @@ import 'screens/account.dart';
 import 'screens/signup.dart';
 import '../features/auth/phone_screens.dart' as auth;
 import 'screens/consultation_queue.dart';
-import 'screens/fee.dart';
 import 'screens/history.dart';
 import 'screens/clinical_review.dart';
 import 'data/backend.dart';
@@ -103,8 +102,6 @@ final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
   },
   'p57': (_) => const P57ReviewQueue(),
   'p58': (_) => const P58ReviewCase(),
-  'p53': (_) => const P53FeeChange(),
-  'p54': (_) => const P54FeeHistory(),
 };
 
 /// Screens 13 and 45 are sheets: they sit over the screen below them.

@@ -16,7 +16,6 @@ ApplicationDraft _completeDraft() => ApplicationDraft.current
   ..certificateName = 'Trần Minh Khoa'
   ..licenceNumber = '04-1198/HCM-CCHN'
   ..specialties = ['Dược lâm sàng']
-  ..proposedFeeVnd = 50000
   ..certificate = _doc()
   ..idDocuments = [_doc(), _doc()]
   ..portrait = _doc()
