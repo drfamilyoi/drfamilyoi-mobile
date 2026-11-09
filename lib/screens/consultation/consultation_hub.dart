@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/booking_api.dart';
+import '../../features/consultation/call_quota.dart';
 import '../../features/consultation/consultation_account_scope.dart';
 import '../../features/consultation/consultation_attachments.dart';
 import '../../features/consultation/consultation_attention.dart';
@@ -95,6 +96,9 @@ class S31ConsultationDirectory extends StatefulWidget {
   final BookingRepository? bookings;
   final SubscriptionApi? subscriptions;
   final ConsultationEligibilityReader? eligibility;
+
+  /// DFOI-375: lượt gọi thử. Test không truyền thì hub không đọc (như [subscriptions]).
+  final TrialOfferReader? trialOffers;
   final Stream<ConsultationPush>? pushes;
   final Duration Function()? elapsedNow;
   final bool visible;
@@ -110,6 +114,7 @@ class S31ConsultationDirectory extends StatefulWidget {
     this.bookings,
     this.subscriptions,
     this.eligibility,
+    this.trialOffers,
     this.pushes,
     this.elapsedNow,
     this.visible = true,
@@ -142,6 +147,10 @@ class _HubState extends State<S31ConsultationDirectory>
   int _subscriptionRead = 0;
   bool get _readsSubscription =>
       widget.subscriptions != null || widget.repository == null;
+  TrialOffer? _trial;
+  int _trialRead = 0;
+  bool get _readsTrial =>
+      widget.trialOffers != null || widget.repository == null;
   String? _bookingError, _openError;
   bool _readingBookings = false, _opening = false;
   bool _refreshing = false;
@@ -191,6 +200,8 @@ class _HubState extends State<S31ConsultationDirectory>
     _coverageRead++;
     _bookingRead++;
     _subscriptionRead++;
+    _trialRead++;
+    _trial = null;
     _subscription = null;
     _subscriptionKnown = false;
     _readingSubscription = false;
@@ -207,6 +218,7 @@ class _HubState extends State<S31ConsultationDirectory>
       _readCoverage();
       _readBookings();
       _readSubscription();
+      _readTrial();
     }
     setState(() {});
   }
@@ -251,6 +263,7 @@ class _HubState extends State<S31ConsultationDirectory>
       _readCoverage();
       _readBookings();
       _readSubscription();
+      _readTrial();
       _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
         syncAccount();
         for (final s in controller.requests) {
@@ -348,6 +361,82 @@ class _HubState extends State<S31ConsultationDirectory>
     }
   }
 
+  /// Lỗi gì (mất mạng, chưa chạy 098) cũng chỉ ẩn dòng lượt thử, giữ giá trị cũ nếu đã có.
+  Future<void> _readTrial() async {
+    if (!_readsTrial) return;
+    final ticket = accountTicket, read = ++_trialRead;
+    try {
+      final offer =
+          await (widget.trialOffers ?? const SupabaseTrialOfferReader())
+              .read()
+              .timeout(const Duration(seconds: 12));
+      if (!ownsTicket(ticket) || read != _trialRead) return;
+      setState(() => _trial = offer);
+    } catch (_) {
+      // giữ _trial cũ
+    }
+  }
+
+  Future<void> _verifyPhone() async {
+    // S61 ở chế độ thêm số; S60 xác minh xong quay về đây (DFOI-375), rồi đọc lại lượt thử.
+    await Navigator.of(context).pushNamed('s61', arguments: 'add');
+    if (mounted) await _readTrial();
+  }
+
+  Widget _trialRow() {
+    final offer = _trial;
+    if (offer == null) return const SizedBox.shrink();
+    return switch (offer.view) {
+      TrialView.hidden => const SizedBox.shrink(),
+      TrialView.available => Padding(
+        key: const ValueKey('hub-trial'),
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Row(
+          children: [
+            const PhosphorIcon(
+              PhosphorIconsDuotone.phoneCall,
+              size: 16,
+              color: T.green,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                offer.label,
+                key: const ValueKey('hub-trial-label'),
+                style: serif(14, color: T.n800),
+              ),
+            ),
+          ],
+        ),
+      ),
+      TrialView.locked => Padding(
+        key: const ValueKey('hub-trial-locked'),
+        padding: const EdgeInsets.only(bottom: 2),
+        child: Row(
+          children: [
+            const PhosphorIcon(
+              PhosphorIconsDuotone.lock,
+              size: 16,
+              color: T.n600,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Lượt gọi thử đang khoá',
+                style: serif(13, color: T.n700),
+              ),
+            ),
+            TextButton(
+              key: const ValueKey('hub-trial-verify'),
+              onPressed: _verifyPhone,
+              child: const Text('Xác thực số điện thoại'),
+            ),
+          ],
+        ),
+      ),
+    };
+  }
+
   Future<void> _readBookings() async {
     final ticket = accountTicket, read = ++_bookingRead;
     setState(() {
@@ -408,6 +497,7 @@ class _HubState extends State<S31ConsultationDirectory>
         _readCoverage(),
         _readBookings(),
         _readSubscription(),
+        _readTrial(),
       ]);
     } finally {
       if (mounted) {
@@ -1425,6 +1515,7 @@ class _HubState extends State<S31ConsultationDirectory>
                 ],
               ),
             ),
+          _trialRow(),
         ],
       ),
     );

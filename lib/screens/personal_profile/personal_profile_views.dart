@@ -364,7 +364,12 @@ class _PersonalProfileEditViewState extends State<PersonalProfileEditView> {
           const SizedBox(height: 20),
           // DFOI-353: Đổi số điện thoại qua S61 → S60; quay về thì tải lại hồ sơ.
           GestureDetector(
-            onTap: () => Navigator.of(context).pushNamed('s61').then((_) {
+            onTap: () => Navigator.of(context)
+                .pushNamed(
+                  's61',
+                  arguments: text(snapshot.user.phone) == null ? 'add' : null,
+                )
+                .then((_) {
               if (_live && mounted) _controller.load(quiet: true);
             }),
             behavior: HitTestBehavior.opaque,
