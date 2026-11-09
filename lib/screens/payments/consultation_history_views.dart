@@ -134,7 +134,9 @@ class _S54State extends State<S54ConsultationHistory> {
           Padding(
               padding: const EdgeInsets.only(top: 24),
               child: Text('Chưa có phiên tư vấn nào trong tháng này.', style: serif(14, color: T.n700))),
-        for (final i in _items) _HistoryCard(i, onTap: () => go(context, 's58', i.paymentId)),
+        for (final i in _items) _HistoryCard(i,
+            // Phiên dùng lượt không có biên nhận (không thanh toán).
+            onTap: i.planCall ? null : () => go(context, 's58', i.paymentId)),
         if (_next != null && !_loading) GhostButton('Tải thêm', onTap: () => _reload(more: true)),
       ]),
     );
@@ -143,7 +145,7 @@ class _S54State extends State<S54ConsultationHistory> {
 
 class _HistoryCard extends StatelessWidget {
   final HistoryItem i;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   const _HistoryCard(this.i, {required this.onTap});
 
   @override
@@ -177,9 +179,13 @@ class _HistoryCard extends StatelessWidget {
                 Tag(i.patientChip, bg: i.refunded ? T.greenTint : T.n200, fg: i.refunded ? T.green : T.n800),
               ]),
             ),
-            Text(vnd(i.feeVnd),
-                style: serif(15,
-                    weight: FontWeight.w600, decoration: i.struck ? TextDecoration.lineThrough : null)),
+            if (i.planCall)
+              Text(i.planLabel, key: ValueKey('history-plan-${i.sessionId}'),
+                  style: serif(15, weight: FontWeight.w600, color: T.green))
+            else
+              Text(vnd(i.feeVnd),
+                  style: serif(15,
+                      weight: FontWeight.w600, decoration: i.struck ? TextDecoration.lineThrough : null)),
           ]),
         ),
       );

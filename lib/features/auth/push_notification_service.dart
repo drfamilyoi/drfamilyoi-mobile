@@ -123,6 +123,13 @@ const bookingRequestedPush = 'BOOKING_REQUESTED';
 const bookingDuePush = 'BOOKING_DUE';
 const bookingPatientPushes = {'BOOKING_CONFIRMED', 'BOOKING_REJECTED', 'BOOKING_EXPIRED'};
 
+/// DFOI-376 (BE `PlanCallService`, kênh `consultation_requests`): yêu cầu ghép nhanh tới mọi dược sĩ
+/// đang trực (mở p15) và "đã có dược sĩ nhận" tới bệnh nhân (`sessionId`, mở hub S31 — màn chờ đang mở
+/// thì tự vào phiên, không cần thông báo).
+const planCallRequestPush = 'PLAN_CALL_REQUEST';
+const planCallAcceptedPush = 'PLAN_CALL_ACCEPTED';
+const planCallPushes = {planCallRequestPush, planCallAcceptedPush};
+
 /// Lịch hẹn bị huỷ (073). Gửi cả hai bên: dược sĩ mở p47, bệnh nhân S51.
 const bookingCancelledPush = 'BOOKING_CANCELLED';
 
@@ -248,6 +255,7 @@ String serverPushPayload(Map<String, dynamic> data) {
   if (type == bookingDuePush) return '$type:${data['bookingId'] ?? ''}:${data['role'] ?? ''}:${data['recipientId'] ?? ''}';
   if (type == bookingCancelledPush && data['role'] != null) return '$type:${data['bookingId'] ?? ''}:${data['role']}';
   if (isBookingPush(type)) return '$type:${data['bookingId'] ?? ''}';
+  if (planCallPushes.contains(type)) return '$type:${data['sessionId'] ?? ''}';
   if (type == incomingCallPush) return IncomingCall.fromData(data)?.toPayload(type) ?? type;
   if (payoutPushes.contains(type)) return '$type:${data['payoutId'] ?? ''}';
   if (paymentPushes.contains(type)) return '$type:${data['paymentId'] ?? ''}:${data['role'] ?? ''}';
@@ -268,6 +276,7 @@ bool isServerPushPayload(String? payload) {
         legacyConsultMessagePush,
         callMissedType,
         incomingCallPush,
+        ...planCallPushes,
         'BROADCAST',
       }
           .contains(type) ||
@@ -345,6 +354,10 @@ bool openServerPush(String? payload) {
       openInbox();
     case callMissedType:
       break; // chỉ mở app
+    case planCallRequestPush:
+      _openBookingWhenReady(payload!, (pharmacist: true, route: 'p15', bookingId: null));
+    case planCallAcceptedPush:
+      _openBookingWhenReady(payload!, (pharmacist: false, route: 's31', bookingId: null));
     case final t when feeChangePushes.contains(t):
       _openBookingWhenReady(payload!, (pharmacist: true, route: 'p54', bookingId: null));
     default:
@@ -482,6 +495,8 @@ Future<void> initNotificationChannel() async {
         return;
       }
       final type = message.data['type'];
+      // DFOI-376: bệnh nhân đang ở màn chờ thì màn đó tự vào phiên.
+      if (type == planCallAcceptedPush && rootRouteObserver.top?.settings.name == 'plan-call-waiting') return;
       final invite = type == familyInvitePush;
       final missed = type == missedDosePush;
       final paid = subscriptionPushes.contains(type) || payoutPushes.contains(type) || paymentPushes.contains(type) ||
@@ -494,7 +509,7 @@ Future<void> initNotificationChannel() async {
         message.hashCode,
         title,
         body,
-        foregroundNotificationDetails(consultation
+        foregroundNotificationDetails(consultation || planCallPushes.contains(type)
             ? NotificationDetails(android: AndroidNotificationDetails(
                 message.data['type'] == 'CONSULTATION_MESSAGE' ? 'consultation_messages' : 'consultation_requests',
                 message.data['type'] == 'CONSULTATION_MESSAGE' ? 'Tin nhắn tư vấn' : 'Yêu cầu tư vấn',

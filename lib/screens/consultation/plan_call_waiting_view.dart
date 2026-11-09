@@ -1,0 +1,266 @@
+// DFOI-376 · Màn chờ của ghép nhanh. Gửi yêu cầu, đếm ngược 3 phút theo giây còn lại của máy chủ, hỏi lại
+// trạng thái mỗi 3 giây. Có dược sĩ nhận: đóng màn và trả sessionId (hub mở phiên tư vấn). Hết giờ: "Hiện chưa
+// có dược sĩ rảnh". Huỷ / hết giờ / bị đóng không trừ lượt — lượt chỉ trừ khi có người nhận.
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+
+import '../../features/consultation/plan_call_api.dart';
+import '../../prototype/design.dart';
+
+const planCallWaitingRoute = 'plan-call-waiting';
+
+class PlanCallWaitingView extends StatefulWidget {
+  final PlanCallApi api;
+  final Duration pollEvery;
+  const PlanCallWaitingView({
+    super.key,
+    required this.api,
+    this.pollEvery = const Duration(seconds: 3),
+  });
+  @override
+  State<PlanCallWaitingView> createState() => _WaitingState();
+}
+
+enum _Phase { sending, waiting, noPharmacist, closed, failed }
+
+class _WaitingState extends State<PlanCallWaitingView> {
+  _Phase _phase = _Phase.sending;
+  PlanCallRequest? _request;
+  int _remaining = 180;
+  String? _error;
+  bool _cancelling = false, _polling = false, _done = false;
+  Timer? _tick, _poll;
+
+  @override
+  void initState() {
+    super.initState();
+    _send();
+  }
+
+  Future<void> _send() async {
+    setState(() {
+      _phase = _Phase.sending;
+      _error = null;
+    });
+    try {
+      final r = await widget.api.create();
+      if (!mounted) return;
+      _apply(r);
+      if (_phase == _Phase.waiting) _startTimers();
+    } on PlanCallFailure catch (e) {
+      if (mounted) {
+        setState(() {
+          _phase = _Phase.failed;
+          _error = e.message;
+        });
+      }
+    }
+  }
+
+  void _startTimers() {
+    _tick?.cancel();
+    _poll?.cancel();
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted || _phase != _Phase.waiting) return;
+      setState(() => _remaining = (_remaining - 1).clamp(0, 9999));
+      if (_remaining == 0) _check();
+    });
+    _poll = Timer.periodic(widget.pollEvery, (_) => _check());
+  }
+
+  void _stopTimers() {
+    _tick?.cancel();
+    _poll?.cancel();
+  }
+
+  Future<void> _check() async {
+    final r = _request;
+    if (r == null || _polling || _phase != _Phase.waiting) return;
+    _polling = true;
+    try {
+      final next = await widget.api.detail(r.id);
+      if (mounted) _apply(next);
+    } catch (_) {
+      // Mất mạng một lúc: lần hỏi sau thử lại. Hết giờ trên máy mà chưa hỏi được thì vẫn chờ máy chủ.
+    } finally {
+      _polling = false;
+    }
+  }
+
+  void _apply(PlanCallRequest r) {
+    _request = r;
+    switch (r.status) {
+      case PlanCallStatus.open:
+        setState(() {
+          _phase = _Phase.waiting;
+          _remaining = r.remainingSeconds;
+        });
+      case PlanCallStatus.accepted:
+        _finish(r.sessionId);
+      case PlanCallStatus.expired:
+        _stopTimers();
+        setState(() => _phase = _Phase.noPharmacist);
+      case PlanCallStatus.cancelled:
+        _stopTimers();
+        setState(() => _phase = _Phase.closed);
+    }
+  }
+
+  void _finish(String? sessionId) {
+    if (_done) return;
+    _done = true;
+    _stopTimers();
+    if (mounted) Navigator.of(context).pop(sessionId);
+  }
+
+  Future<void> _cancel() async {
+    final r = _request;
+    if (r == null || _phase != _Phase.waiting) {
+      _finish(null);
+      return;
+    }
+    setState(() => _cancelling = true);
+    try {
+      final after = await widget.api.cancel(r.id);
+      if (!mounted) return;
+      // Có dược sĩ vừa nhận đúng lúc bấm huỷ: vào phiên thay vì bỏ.
+      _finish(after.status == PlanCallStatus.accepted ? after.sessionId : null);
+    } on PlanCallFailure catch (e) {
+      if (mounted) {
+        setState(() {
+          _cancelling = false;
+          _error = e.message;
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _stopTimers();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: _phase != _Phase.waiting,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) _cancel();
+    },
+    child: Screen(
+      masthead: Masthead(
+        kicker: 'Gọi theo gói',
+        title: 'Tìm dược sĩ',
+        back: true,
+        onBack: _cancel,
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ..._body(),
+          if (_error != null && _phase != _Phase.failed) ...[
+            const SizedBox(height: 12),
+            Text(_error!, style: serif(14, color: T.red)),
+          ],
+        ],
+      ),
+    ),
+  );
+
+  List<Widget> _body() => switch (_phase) {
+    _Phase.sending => [
+      const SizedBox(height: 40),
+      const Center(child: CircularProgressIndicator(color: T.green)),
+      const SizedBox(height: 16),
+      Center(
+        child: Text('Đang gửi yêu cầu…', style: serif(16, color: T.n700)),
+      ),
+    ],
+    _Phase.waiting => [
+      const SizedBox(height: 24),
+      const Center(
+        child: PhosphorIcon(
+          PhosphorIconsDuotone.stethoscope,
+          size: 48,
+          color: T.green,
+        ),
+      ),
+      const SizedBox(height: 16),
+      Text(
+        'Đang tìm dược sĩ rảnh',
+        textAlign: TextAlign.center,
+        style: serif(22, weight: FontWeight.w600),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        'Mọi dược sĩ đang trực đều thấy yêu cầu của bạn. Người nhận đầu tiên sẽ tư vấn cho bạn.',
+        textAlign: TextAlign.center,
+        style: serif(14, color: T.n700, height: 1.5),
+      ),
+      const SizedBox(height: 20),
+      Text(
+        'Còn ${_remaining ~/ 60}:${(_remaining % 60).toString().padLeft(2, '0')}',
+        key: const ValueKey('plan-wait-countdown'),
+        textAlign: TextAlign.center,
+        style: serif(28, weight: FontWeight.w600),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        'Chỉ trừ lượt khi có dược sĩ nhận. Huỷ hoặc hết giờ không mất lượt.',
+        textAlign: TextAlign.center,
+        style: serif(13, color: T.n600),
+      ),
+      const SizedBox(height: 28),
+      SecondaryButton(
+        _cancelling ? 'Đang huỷ…' : 'Huỷ yêu cầu',
+        key: const ValueKey('plan-wait-cancel'),
+        onTap: _cancelling ? null : _cancel,
+      ),
+    ],
+    _Phase.noPharmacist => _ended(
+      'Hiện chưa có dược sĩ rảnh',
+      'Bạn chưa bị trừ lượt. Hãy thử lại sau ít phút hoặc chọn dược sĩ trong danh sách.',
+    ),
+    _Phase.closed => _ended(
+      'Yêu cầu đã đóng',
+      'Bạn chưa bị trừ lượt. Số lượt có thể vừa thay đổi — quay lại để xem.',
+    ),
+    _Phase.failed => _ended(
+      'Chưa gửi được yêu cầu',
+      _error ?? 'Có lỗi xảy ra. Vui lòng thử lại.',
+    ),
+  };
+
+  List<Widget> _ended(String title, String body) => [
+    const SizedBox(height: 32),
+    Text(
+      title,
+      key: const ValueKey('plan-wait-ended'),
+      textAlign: TextAlign.center,
+      style: serif(22, weight: FontWeight.w600),
+    ),
+    const SizedBox(height: 8),
+    Text(
+      body,
+      textAlign: TextAlign.center,
+      style: serif(14, color: T.n700, height: 1.5),
+    ),
+    const SizedBox(height: 28),
+    PrimaryButton(
+      'Thử lại',
+      key: const ValueKey('plan-wait-retry'),
+      onTap: () {
+        _request = null;
+        _send();
+      },
+    ),
+    const SizedBox(height: 10),
+    SecondaryButton(
+      'Quay lại',
+      key: const ValueKey('plan-wait-back'),
+      onTap: () => _finish(null),
+    ),
+  ];
+}

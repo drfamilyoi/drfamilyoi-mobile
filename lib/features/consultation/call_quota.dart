@@ -1,5 +1,5 @@
 // DFOI-374/375: số lượt gọi dược sĩ của người đang đăng nhập (098 `my_call_quota`). Đọc thẳng Supabase;
-// chỉ máy chủ trừ/trả lượt. Màn hub của DFOI-376 (Huy) hiện [CallQuota.hubLabel].
+// chỉ máy chủ trừ/trả lượt. Hub S31 hiện [CallQuota.hubLabel] cạnh "Gọi dược sĩ ngay" (DFOI-376).
 import '../../pharmacist/data/backend.dart';
 
 enum CallSource { trial, groupQuota, none }
@@ -8,7 +8,7 @@ class CallQuota {
   final CallSource source;
   final int trialRemaining, groupRemaining, maxCallMinutes;
   final DateTime? trialExpiresAt, groupCycleEndsAt;
-  final bool memberAllowed, priorityMatching, canChoosePharmacist;
+  final bool memberAllowed;
   final String? package;
   const CallQuota({
     required this.source,
@@ -18,8 +18,6 @@ class CallQuota {
     this.trialExpiresAt,
     this.groupCycleEndsAt,
     this.memberAllowed = true,
-    this.priorityMatching = false,
-    this.canChoosePharmacist = false,
     this.package,
   });
 
@@ -48,8 +46,6 @@ class CallQuota {
       trialExpiresAt: t(j['trialExpiresAt']),
       groupCycleEndsAt: t(j['groupCycleEndsAt']),
       memberAllowed: j['memberAllowed'] != false,
-      priorityMatching: j['priorityMatching'] == true,
-      canChoosePharmacist: j['canChoosePharmacist'] == true,
       package: j['package'] as String?,
     );
   }
