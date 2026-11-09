@@ -81,6 +81,8 @@ class PlanCallFailure implements Exception {
       'Yêu cầu không còn khả dụng (đã huỷ hoặc hết thời gian chờ).',
     (409, 'on duty required to accept') =>
       'Bạn cần đang trong ca trực để nhận yêu cầu.',
+    (409, 'pharmacist not on duty') =>
+      'Dược sĩ vừa rời ca. Hãy chọn dược sĩ khác hoặc bấm "Gọi dược sĩ ngay".',
     (403, _) => 'Bạn không có quyền thực hiện thao tác này.',
     (404, _) => 'Không tìm thấy yêu cầu.',
     _ => 'Có lỗi xảy ra. Vui lòng thử lại.',
@@ -90,7 +92,8 @@ class PlanCallFailure implements Exception {
 }
 
 abstract class PlanCallApi {
-  Future<PlanCallRequest> create();
+  /// [pharmacistId] null: mọi dược sĩ trong ca (376); có: chỉ dược sĩ đó (106).
+  Future<PlanCallRequest> create({String? pharmacistId});
   Future<PlanCallRequest> detail(String id);
   Future<PlanCallRequest> cancel(String id);
   Future<List<PlanCallPendingItem>> pending();
@@ -111,8 +114,14 @@ class HttpPlanCallApi implements PlanCallApi {
   static const _base = '/api/v1/consultations/plan-calls';
 
   @override
-  Future<PlanCallRequest> create() async =>
-      PlanCallRequest.fromJson(await _send('POST', _base));
+  Future<PlanCallRequest> create({String? pharmacistId}) async =>
+      PlanCallRequest.fromJson(
+        await _send(
+          'POST',
+          _base,
+          pharmacistId == null ? null : {'pharmacistId': pharmacistId},
+        ),
+      );
   @override
   Future<PlanCallRequest> detail(String id) async =>
       PlanCallRequest.fromJson(await _send('GET', '$_base/$id'));
@@ -141,7 +150,11 @@ class HttpPlanCallApi implements PlanCallApi {
     await _send('POST', '$_base/$id/reject');
   }
 
-  Future<Map<String, dynamic>> _send(String method, String path) async {
+  Future<Map<String, dynamic>> _send(
+    String method,
+    String path, [
+    Map<String, Object?>? body,
+  ]) async {
     final actor = identity();
     if (actor == null) throw const PlanCallFailure(401);
     final http.Response res;
@@ -154,7 +167,11 @@ class HttpPlanCallApi implements PlanCallApi {
       // Render ngủ dậy mất ~30 s.
       res =
           await (method == 'POST'
-                  ? client.post(uri, headers: headers, body: '{}')
+                  ? client.post(
+                      uri,
+                      headers: headers,
+                      body: jsonEncode(body ?? const <String, Object?>{}),
+                    )
                   : client.get(uri, headers: headers))
               .timeout(const Duration(seconds: 45));
     } catch (_) {

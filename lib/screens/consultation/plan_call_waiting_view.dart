@@ -14,10 +14,14 @@ const planCallWaitingRoute = 'plan-call-waiting';
 class PlanCallWaitingView extends StatefulWidget {
   final PlanCallApi api;
   final Duration pollEvery;
+
+  /// 106: gửi thẳng một dược sĩ (thẻ dược sĩ ở S31); null = ghép nhanh.
+  final String? pharmacistId;
   const PlanCallWaitingView({
     super.key,
     required this.api,
     this.pollEvery = const Duration(seconds: 3),
+    this.pharmacistId,
   });
   @override
   State<PlanCallWaitingView> createState() => _WaitingState();
@@ -45,7 +49,7 @@ class _WaitingState extends State<PlanCallWaitingView> {
       _error = null;
     });
     try {
-      final r = await widget.api.create();
+      final r = await widget.api.create(pharmacistId: widget.pharmacistId);
       if (!mounted) return;
       _apply(r);
       if (_phase == _Phase.waiting) _startTimers();

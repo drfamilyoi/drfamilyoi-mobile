@@ -31,10 +31,12 @@ class FakePlanCalls implements PlanCallApi {
   List<PlanCallPendingItem> items = [];
   Object acceptResult = const PlanCallAcceptance(sessionId: 's1');
   final calls = <String>[];
+  String? lastPharmacistId;
 
   @override
-  Future<PlanCallRequest> create() async {
+  Future<PlanCallRequest> create({String? pharmacistId}) async {
     calls.add('create');
+    lastPharmacistId = pharmacistId;
     if (createError != null) throw createError!;
     return created;
   }
@@ -208,6 +210,19 @@ void main() {
       await t.tap(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.pumpAndSettle();
       expect(find.text('result s7'), findsOneWidget);
+    });
+
+    testWidgets('waiting view sends the chosen pharmacist', (tester) async {
+      final api = FakePlanCalls();
+      await tester.pumpWidget(MaterialApp(home: PlanCallWaitingView(api: api, pharmacistId: 'ph-1')));
+      await tester.pump();
+      expect(api.lastPharmacistId, 'ph-1');
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    test('pharmacist not on duty has its own message', () {
+      expect(const PlanCallFailure(409, 'pharmacist not on duty').message,
+          'Dược sĩ vừa rời ca. Hãy chọn dược sĩ khác hoặc bấm "Gọi dược sĩ ngay".');
     });
 
     testWidgets('hết lượt lúc gửi → báo, có nút thử lại', (t) async {
