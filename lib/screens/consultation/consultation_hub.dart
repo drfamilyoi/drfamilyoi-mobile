@@ -717,14 +717,13 @@ class _HubState extends State<S31ConsultationDirectory>
     final specialties =
         controller.pharmacists.expand((p) => p.specialties).toSet().toList()
           ..sort();
-    final pharmacists =
-        controller.pharmacists
-            .where(
-              (p) =>
-                  (!_onDuty || p.onDuty) &&
-                  (_specialty == null || p.specialties.contains(_specialty)),
-            )
-            .toList();
+    final pharmacists = controller.pharmacists
+        .where(
+          (p) =>
+              (!_onDuty || p.onDuty) &&
+              (_specialty == null || p.specialties.contains(_specialty)),
+        )
+        .toList();
     final bookingNow = _bookings?.serverNow.add(_time - _bookingAnchor);
     final upcoming =
         _bookings?.items
@@ -796,7 +795,9 @@ class _HubState extends State<S31ConsultationDirectory>
                                   if (_openError != null)
                                     _notice(_openError!, () {
                                       setState(() => _openError = null);
-                                      controller.refresh(refreshDirectory: false);
+                                      controller.refresh(
+                                        refreshDirectory: false,
+                                      );
                                     }),
                                   for (final s in sessions) ...[
                                     _sessionCard(s),
@@ -983,7 +984,9 @@ class _HubState extends State<S31ConsultationDirectory>
                                                       ),
                                                     ),
                                                     Text(
-                                                      p.fee == null
+                                                      _hasCalls
+                                                          ? 'Miễn phí · trừ 1 lượt'
+                                                          : p.fee == null
                                                           ? 'Chưa có giá tư vấn'
                                                           : '${vnd(p.fee!.feeVnd)} / phiên',
                                                       key: ValueKey(
@@ -1058,6 +1061,9 @@ class _HubState extends State<S31ConsultationDirectory>
     );
   }
 
+  /// 106: còn lượt (thử / gói / túi chủ nhóm) thì gọi dược sĩ nào cũng trừ lượt, không mở thanh toán.
+  bool get _hasCalls => _trial?.quota.canCall == true;
+
   Widget _pharmacistActions(BuildContext context, ConsultationPharmacist p) {
     final book = _action(
       'Đặt lịch',
@@ -1067,6 +1073,25 @@ class _HubState extends State<S31ConsultationDirectory>
       icon: PhosphorIconsDuotone.calendarBlank,
     );
     if (!p.onDuty) return book;
+    if (_hasCalls) {
+      final free = _action(
+        'Tư vấn miễn phí',
+        controller.submitting || controller.uncertainCreate
+            ? null
+            : () => _quickMatch(pharmacistId: p.id),
+        key: ValueKey('free-${p.id}'),
+        icon: PhosphorIconsDuotone.phoneCall,
+      );
+      return MediaQuery.textScalerOf(context).scale(14) <= 16
+          ? Row(
+              children: [
+                Expanded(child: free),
+                const SizedBox(width: 8),
+                Expanded(child: book),
+              ],
+            )
+          : Column(children: [free, const SizedBox(height: 8), book]);
+    }
     final seconds = consultationRequestCooldown.remaining(
       currentAccountId,
       p.id,
@@ -1578,7 +1603,7 @@ class _HubState extends State<S31ConsultationDirectory>
             ),
           _action(
             'Gọi dược sĩ ngay',
-            _quickMatch,
+            () => _quickMatch(),
             key: const ValueKey('hub-quick-match'),
             icon: PhosphorIconsDuotone.phoneCall,
           ),
@@ -1587,15 +1612,24 @@ class _HubState extends State<S31ConsultationDirectory>
     );
   }
 
-  Future<void> _quickMatch() async {
+  Future<void> _quickMatch({String? pharmacistId}) async {
     if (_opening) return;
+    _opening = true;
     final ticket = accountTicket;
-    final sessionId = await Navigator.of(context).push<String>(
-      MaterialPageRoute(
-        settings: const RouteSettings(name: planCallWaitingRoute),
-        builder: (_) => PlanCallWaitingView(api: widget.planCalls ?? planCallApi),
-      ),
-    );
+    final String? sessionId;
+    try {
+      sessionId = await Navigator.of(context).push<String>(
+        MaterialPageRoute(
+          settings: const RouteSettings(name: planCallWaitingRoute),
+          builder: (_) => PlanCallWaitingView(
+            api: widget.planCalls ?? planCallApi,
+            pharmacistId: pharmacistId,
+          ),
+        ),
+      );
+    } finally {
+      _opening = false;
+    }
     if (!ownsTicket(ticket) || !mounted) return;
     if (sessionId != null) {
       await _openActive(sessionId);

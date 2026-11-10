@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/booking_api.dart';
+import '../../features/consultation/call_quota.dart';
 import '../../features/consultation/consultation_account_scope.dart';
 import '../../features/consultation/consultation_api.dart';
 import '../../features/consultation/consultation_attachments.dart';
@@ -48,12 +49,16 @@ class S55BookingForm extends StatefulWidget {
 
   /// Chỉ test truyền vào.
   final ConsultationCheckoutApi? checkout;
+
+  /// Chỉ test truyền vào. 106: còn lượt thì đặt lịch trừ lượt, không thanh toán.
+  final Future<CallQuota> Function()? quota;
   const S55BookingForm({
     super.key,
     this.repository,
     this.eligibility,
     this.accountId,
     this.checkout,
+    this.quota,
   });
   @override
   State<S55BookingForm> createState() => _S55State();
@@ -89,6 +94,9 @@ class _S55State extends State<S55BookingForm>
       _topic.clear();
       _note.clear();
       _uploads.clear();
+      _quota = null;
+      _quotaSettled = false;
+      _paidOnly = false;
     });
     if (_target != null) _load();
   }
@@ -112,6 +120,31 @@ class _S55State extends State<S55BookingForm>
   BookingSlot? _slot;
   ConsultationFailure? _failure;
   bool _loading = false, _sending = false, _slotsUnavailable = false;
+  CallQuota? _quota;
+  // 4002 là lời của máy chủ: đã hết lượt thì cứ trả phí, kể cả khi lần đọc lại còn nói còn lượt.
+  bool _paidOnly = false;
+  // Chưa đọc xong số lượt thì chưa biết hiện giá hay "Miễn phí": nút khoá, chưa hiện chỗ đính kèm.
+  bool _quotaSettled = false;
+  int _quotaRequest = 0;
+  bool get _free => !_paidOnly && _quota?.canCall == true;
+
+  Future<void> _readQuota() async {
+    final ticket = accountTicket, request = ++_quotaRequest;
+    try {
+      final q = await (widget.quota ?? myCallQuota)();
+      if (ownsTicket(ticket) && request == _quotaRequest) {
+        setState(() {
+          _quota = q;
+          _quotaSettled = true;
+        });
+      }
+    } catch (_) {
+      // không đọc được thì đi đường trả phí như cũ (vẫn tính là đã xong để không khoá nút)
+      if (ownsTicket(ticket) && request == _quotaRequest) {
+        setState(() => _quotaSettled = true);
+      }
+    }
+  }
 
   Future<void> _refresh() async {
     if (_sending) return;
@@ -138,6 +171,7 @@ class _S55State extends State<S55BookingForm>
   }
 
   Future<void> _load() async {
+    _readQuota();
     final ticket = accountTicket, request = ++_slotRequest;
     setState(() {
       _loading = true;
@@ -157,7 +191,7 @@ class _S55State extends State<S55BookingForm>
                   .where((s) => s.startsAt == keep)
                   .firstOrNull;
         // Câu "khung vừa có người đặt" phải còn sau khi tải lại khung giờ.
-        if (_failure?.code != 4101) _failure = null;
+        if (_failure?.code != 4101 && _failure?.code != 4002) _failure = null;
         // Giữ ngày đang chọn nếu còn khung, không thì nhảy tới ngày đầu tiên còn trống.
         if (!slots.days.containsKey(_day)) {
           _day = _week(
@@ -211,9 +245,38 @@ class _S55State extends State<S55BookingForm>
     setState(() {
       _error = invalid;
       _failure = null;
-      _showFileBlocker = _uploads.blocker != null;
+      _showFileBlocker = !_free && _uploads.blocker != null;
     });
     if (invalid != null || _showFileBlocker) return;
+    if (_free) {
+      setState(() => _sending = true);
+      try {
+        await _repo.create(
+          _target!.id,
+          _slot!.startsAt,
+          topic,
+          note.isEmpty ? null : note,
+        );
+        if (!mounted || !ownsTicket(ticket)) return;
+        toast('Đã gửi yêu cầu đặt lịch · trừ 1 lượt');
+        Navigator.of(context).pushReplacementNamed('s51');
+      } on ConsultationFailure catch (e) {
+        if (!mounted || !ownsTicket(ticket)) return;
+        setState(() {
+          if (e.code == 4002) _paidOnly = true; // vừa hết lượt: lần bấm sau là thanh toán
+          _failure = e;
+          if (e.status == 0) {
+            _error =
+                'Không rõ yêu cầu đã gửi được chưa. Kiểm tra Lịch hẹn của tôi trước khi đặt lại.';
+            _failure = null;
+          }
+        });
+        if (e.code == 4101) await _load(); // khung vừa bị đặt: làm mới danh sách khung
+      } finally {
+        if (ownsTicket(ticket)) setState(() => _sending = false);
+      }
+      return;
+    }
     final fee = _slots?.fee;
     if (fee == null) {
       setState(
@@ -249,6 +312,12 @@ class _S55State extends State<S55BookingForm>
       if (ownsTicket(ticket)) setState(() => _sending = false);
     }
   }
+
+  bool _submitOff(BookingSlots? slots) =>
+      _sending ||
+      !_quotaSettled ||
+      (!_free && slots?.fee == null) ||
+      !_hasTopic;
 
   @override
   Widget build(BuildContext context) {
@@ -291,7 +360,7 @@ class _S55State extends State<S55BookingForm>
                             slots == null
                                 ? 'Đang tải khung giờ…'
                                 : 'Mỗi lịch hẹn ${slots.slotMinutes} phút'
-                                      '${slots.fee == null ? '' : ' · Phí tư vấn: ${vnd(slots.fee!.feeVnd)}'}',
+                                      '${_free ? ' · Miễn phí (trừ 1 lượt)' : slots.fee == null ? '' : ' · Phí tư vấn: ${vnd(slots.fee!.feeVnd)}'}',
                             style: serif(12.5, color: T.n700),
                           ),
                         ],
@@ -321,11 +390,22 @@ class _S55State extends State<S55BookingForm>
                   controller: _note,
                 ),
                 const SizedBox(height: 6),
-                NoteAttachmentPicker(
-                  uploads: _uploads,
-                  enabled: !_sending,
-                  showBlocker: _showFileBlocker,
-                ),
+                if (_quotaSettled && !_free)
+                  NoteAttachmentPicker(
+                    uploads: _uploads,
+                    enabled: !_sending,
+                    showBlocker: _showFileBlocker,
+                  )
+                else if (_quotaSettled)
+                  ListenableBuilder(
+                    listenable: _uploads,
+                    builder: (_, _) => _uploads.items.isEmpty
+                        ? const SizedBox.shrink()
+                        : Text(
+                            'Đặt lịch bằng lượt không gửi kèm tệp; tệp đã chọn sẽ không được gửi.',
+                            style: serif(12.5, color: T.n700),
+                          ),
+                  ),
                 const SizedBox(height: 20),
                 if (_error != null) ...[
                   const SizedBox(height: 12),
@@ -334,7 +414,7 @@ class _S55State extends State<S55BookingForm>
                 if (slots != null && failure != null) ...[
                   const SizedBox(height: 12),
                   Text(bookingError(failure), style: serif(13, color: T.red)),
-                  if (!const {4101, 4102}.contains(failure.code))
+                  if (!const {4101, 4102, 4002}.contains(failure.code))
                     TextButton(
                       onPressed: _sending || _loading ? null : _load,
                       child: const Text('Thử lại'),
@@ -344,15 +424,15 @@ class _S55State extends State<S55BookingForm>
                 PrimaryButton(
                   _sending
                       ? 'Đang xử lý…'
+                      : !_quotaSettled
+                      ? 'Đang tải…'
+                      : _free
+                      ? 'Đặt lịch · Miễn phí (trừ 1 lượt)'
                       : slots?.fee == null
                       ? 'Dược sĩ chưa có giá'
                       : 'Thanh toán ${vnd(slots!.fee!.feeVnd)}',
-                  onTap: _sending || slots?.fee == null || !_hasTopic
-                      ? null
-                      : _submit,
-                  color: _sending || slots?.fee == null || !_hasTopic
-                      ? T.n400
-                      : T.green,
+                  onTap: _submitOff(slots) ? null : _submit,
+                  color: _submitOff(slots) ? T.n400 : T.green,
                 ),
                 const SizedBox(height: 10),
                 Text(

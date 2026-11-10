@@ -80,7 +80,7 @@ const payoutPushes = {'PAYOUT_PAID', 'PAYOUT_FAILED'};
 /// người NHẬN. Bệnh nhân mở S58, dược sĩ mở P52.
 const paymentPushes = {'PAYMENT_REFUNDED', 'INVOICE_ISSUED'};
 
-/// DFOI-339: Admin duyệt / từ chối đề nghị đổi giá → dược sĩ mở p54.
+/// DFOI-339 (bỏ ở 106): push cũ vẫn có thể tới — chỉ mở app, không phải chuông thuốc.
 const feeChangePushes = {'FEE_CHANGE_APPROVED', 'FEE_CHANGE_REJECTED'};
 
 ({bool pharmacist, String route, String? bookingId})? paymentPushDestination(String? payload) {
@@ -359,7 +359,7 @@ bool openServerPush(String? payload) {
     case planCallAcceptedPush:
       _openBookingWhenReady(payload!, (pharmacist: false, route: 's31', bookingId: null));
     case final t when feeChangePushes.contains(t):
-      _openBookingWhenReady(payload!, (pharmacist: true, route: 'p54', bookingId: null));
+      break;
     default:
       return false;
   }
