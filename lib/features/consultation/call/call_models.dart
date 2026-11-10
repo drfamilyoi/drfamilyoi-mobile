@@ -176,7 +176,9 @@ int planRemainingSeconds(PlanAllowance p, DateTime readAt, DateTime now) {
   return left < 0 ? 0 : left;
 }
 
-String? planWarning(int remaining) => remaining <= 60 ? 'Cuộc gọi sẽ kết thúc sau $remaining giây' : null;
+/// Đếm ngược từ 1:30 trước khi hết quỹ thời gian của phiên (về 0 thì màn gọi tự gác máy).
+String? planWarning(int remaining) =>
+    remaining <= 90 ? 'Cuộc gọi sẽ kết thúc sau ${formatCallDuration(remaining)}' : null;
 
 /// mm:ss dưới 1 giờ, h:mm:ss từ 1 giờ.
 String formatCallDuration(int seconds) {

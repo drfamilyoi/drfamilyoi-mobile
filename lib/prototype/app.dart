@@ -12,6 +12,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'design.dart';
 import '../features/auth/auth_screens.dart';
 import '../features/auth/phone_screens.dart';
+import '../screens/family/s62_plan_sharing.dart';
 import '../mode_switch.dart';
 import '../screens/health_profile/health_profile_view.dart';
 import '../screens/personal_profile/personal_profile_views.dart';
@@ -114,6 +115,7 @@ final Map<String, WidgetBuilder> kRoutes = {
   's59': (_) => const S59Inbox(),
   's60': (_) => const S60PhoneVerify(),
   's61': (_) => const S61ChangePhone(),
+  's62': (_) => const S62PlanSharing(),
   's56': (_) => const S56(),
   's57': (_) => const S57(),
   's99': (_) => const S99(),
