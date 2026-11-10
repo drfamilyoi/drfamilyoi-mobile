@@ -176,6 +176,18 @@ Future<void> signOutEverywhere({String? message}) async {
   if (!Backend.ready) returnToSignIn();
 }
 
+var _revoking = false;
+
+/// DFOI-388: máy chủ báo phiên của máy này đã bị thu hồi (đổi mật khẩu ở máy khác).
+/// Nhiều request cùng về một lúc chỉ đăng xuất một lần.
+void onSessionRevoked() {
+  if (_revoking || Backend.auth.currentSession == null) return;
+  _revoking = true;
+  signOutEverywhere(
+    message: 'Phiên đăng nhập đã hết hạn hoặc mật khẩu đã được đổi. Vui lòng đăng nhập lại.',
+  ).whenComplete(() => _revoking = false);
+}
+
 /// Bọc [child] — chứa Navigator lồng gắn với [navigatorKey] — sao cho nút
 /// back hệ thống (phím vật lý Android / vuốt cạnh) lùi Navigator LỒNG đó
 /// trước, cùng ngữ nghĩa `back()` trong `pharmacist/design.dart` đã có cho

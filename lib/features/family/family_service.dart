@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:http/http.dart' as http;
+import '../auth/session_guard.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../ai/ai_chat_api.dart' show aiBackendUrl;
 import '../rx/medication_tasks.dart';
@@ -335,7 +336,7 @@ Future<void> inviteByEmail(String email) async {
 /// Không bao giờ ném — đây chỉ là lời nhắc thêm.
 Future<void> notifyInvitee(String inviteId, {String? token, http.Client? client, String baseUrl = aiBackendUrl}) async {
   if (token == null || token.isEmpty) return;
-  final c = client ?? http.Client();
+  final c = client ?? SessionGuardClient();
   try {
     await c.post(
       Uri.parse('${baseUrl.trim().replaceAll(RegExp(r'/+$'), '')}/family/invites/$inviteId/notify'),
