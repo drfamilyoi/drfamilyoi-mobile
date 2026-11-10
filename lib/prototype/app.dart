@@ -394,6 +394,7 @@ class _DrFamilyOiAppState extends State<DrFamilyOiApp>
         rootRouteObserver,
         consultationRouteObserver,
         _chatRoutes,
+        MedicationTasks.s25Keeper,
       ],
       scaffoldMessengerKey: scaffoldMessengerKey,
       theme: ThemeData(

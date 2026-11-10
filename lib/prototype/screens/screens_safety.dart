@@ -418,14 +418,16 @@ class _S25State extends State<S25> {
   final _done = <String, String>{}; // payload → DoseStatus.taken | skipped
   final _busy = <String>{};
   SnoozeSettings _snooze = const SnoozeSettings();
+  ModalRoute<dynamic>? _route;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
+    _route = ModalRoute.of(context);
     // didChangeDependencies is the first safe place to read ModalRoute arguments.
-    final arg = ModalRoute.of(context)?.settings.arguments;
+    final arg = _route?.settings.arguments;
     final map = arg is Map ? arg : null;
     final drugName = map?['drug_name']?.toString() ?? map?['name']?.toString() ?? 'Metformin 500mg';
     var payload = map?['payload']?.toString() ?? '';
@@ -441,6 +443,7 @@ class _S25State extends State<S25> {
     // Chuông thật đã reo từ native; nút thử thì S25 tự phát.
     if (_test) MedicationTasks.startAlarmAudio(drugName: drugName, payload: payload);
     MedicationTasks.isS25Open = true;
+    MedicationTasks.s25Instance = this;
     MedicationTasks.setAlarmScreenOpen(true);
     MedicationTasks.incomingAlarm.addListener(_onIncoming);
     _loadSnooze();
@@ -454,11 +457,18 @@ class _S25State extends State<S25> {
   @override
   void dispose() {
     MedicationTasks.incomingAlarm.removeListener(_onIncoming);
-    MedicationTasks.isS25Open = false;
-    MedicationTasks.setAlarmScreenOpen(false);
+    // A newer S25 may already be open (this one was replaced at startup): leave its flags alone.
+    if (MedicationTasks.s25Instance == this) {
+      MedicationTasks.s25Instance = null;
+      MedicationTasks.isS25Open = false;
+      MedicationTasks.setAlarmScreenOpen(false);
+    }
     // Rời màn mà chưa xử lý (back): tắt chuông của các liều trên màn này, như trước đây.
-    // Liều reo đến sau mà màn chưa thấy thì vẫn kêu.
-    if (!_finished) MedicationTasks.resolveAlarm(_doses.map((d) => d.payload));
+    // Liều reo đến sau mà màn chưa thấy thì vẫn kêu. Taken off the stack by a navigation (S01 →
+    // S14 at startup) is not leaving it: the alarm keeps ringing and S25 opens again.
+    if (!_finished && !MedicationTasks.wasS25Removed(_route)) {
+      MedicationTasks.resolveAlarm(_doses.map((d) => d.payload));
+    }
     super.dispose();
   }
 

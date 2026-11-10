@@ -253,6 +253,39 @@ class MedicationTasks {
 
   static bool isS25Open = false;
 
+  /// The S25 state on screen, so an S25 that is being disposed after a newer one opened does not
+  /// clear [isS25Open] under it.
+  static Object? s25Instance;
+  static int _s25Gen = 0;
+
+  /// S25 routes taken off the stack by a navigation that replaced every route (see [S25Keeper]).
+  static final _removedS25 = Expando<bool>('removedS25');
+  static bool wasS25Removed(Route? route) => route != null && _removedS25[route] == true;
+
+  /// Keeps S25 on screen while its alarm rings. Opening the app from the ring screen when the app
+  /// was not running starts it on S01, and S01 then replaces every route with S14 (goHome). That
+  /// took S25 away right after it opened, and S25's dispose silenced the alarm as if the user had
+  /// left it: after unlocking there was nothing to confirm the dose on.
+  static final s25Keeper = S25Keeper._();
+
+  static void _onS25Removed(Route route) {
+    _removedS25[route] = true;
+    isS25Open = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (isS25Open) return;
+      try {
+        // Whatever still rings (the doses of the removed S25 and any that came after it).
+        final ringing = await _audioChannel.invokeMethod<dynamic>('getPendingAlarm');
+        if (ringing is! Map) return;
+        final payload = ringing['payload']?.toString() ?? '';
+        if (payload.isEmpty) return;
+        openS25Screen(ringing['drug_name']?.toString() ?? 'Thuốc uống', payload);
+      } catch (e) {
+        debugPrint('reopen S25: $e');
+      }
+    });
+  }
+
   /// Liều vừa reo trong lúc S25 đang mở: S25 nghe và gộp vào danh sách của nó, không mở
   /// thêm S25 thứ hai (hai màn chồng nhau là "đã uống" ở màn trên còn chuông màn dưới kêu).
   static final incomingAlarm = ValueNotifier<String>('');
@@ -276,11 +309,12 @@ class MedicationTasks {
       return;
     }
     isS25Open = true;
+    final gen = ++_s25Gen;
     rootNavigatorKey.currentState?.pushNamed('s25', arguments: {
       'drug_name': drugName,
       'payload': payload,
     }).then((_) {
-      isS25Open = false;
+      if (gen == _s25Gen) isS25Open = false;
     });
   }
 
@@ -1638,5 +1672,15 @@ class MedicationTasks {
         'unit': dosage.unit,
       };
     }).toList();
+  }
+}
+
+/// Root navigator observer for [MedicationTasks.s25Keeper].
+class S25Keeper extends NavigatorObserver {
+  S25Keeper._();
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route.settings.name == 's25') MedicationTasks._onS25Removed(route);
   }
 }
