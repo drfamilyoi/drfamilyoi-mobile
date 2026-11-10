@@ -18,7 +18,8 @@ void main() {
     expect(planRemainingSeconds(p, at, at), 60);
     expect(planRemainingSeconds(p, at, at.add(const Duration(seconds: 15))), 45);
     expect(planRemainingSeconds(p, at, at.add(const Duration(minutes: 5))), 0); // không âm
-    expect(planWarning(45), 'Cuộc gọi sẽ kết thúc sau 45 giây');
-    expect(planWarning(61), isNull);
+    expect(planWarning(90), 'Cuộc gọi sẽ kết thúc sau 01:30');
+    expect(planWarning(45), 'Cuộc gọi sẽ kết thúc sau 00:45');
+    expect(planWarning(91), isNull);
   });
 }
