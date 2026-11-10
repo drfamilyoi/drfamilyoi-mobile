@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import '../../features/auth/session_guard.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const backendBaseUrl = String.fromEnvironment('BACKEND_BASE_URL');
@@ -43,7 +44,7 @@ class HealthReportApiClient {
     String baseUrl = backendBaseUrl,
     FutureOr<String?> Function()? accessToken,
     this.timeout = const Duration(seconds: 20),
-  }) : _client = client ?? http.Client(),
+  }) : _client = client ?? SessionGuardClient(),
        _ownsClient = client == null,
        _baseUrl = baseUrl.trim().replaceAll(RegExp(r'/+$'), ''),
        _accessToken =

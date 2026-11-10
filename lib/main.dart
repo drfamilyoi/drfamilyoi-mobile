@@ -4,6 +4,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'features/auth/auth_service.dart' as auth;
+import 'features/auth/session_guard.dart';
 import 'features/auth/timeout_client.dart';
 import 'features/auth/onboarding_preferences.dart';
 import 'features/auth/push_notification_service.dart';
@@ -43,7 +44,8 @@ Future<void> main() async {
       url: supabaseUrl,
       publishableKey: supabaseAnonKey,
       // Mất mạng thì báo lỗi sau 10s thay vì treo tới khi TCP bỏ cuộc.
-      httpClient: TimeoutClient(),
+      // DFOI-388: phiên bị thu hồi ở máy khác thì đăng xuất ngay — xem session_guard.dart.
+      httpClient: SessionGuardClient(TimeoutClient()),
     );
     auth.supabaseReady = true;
     // Một client, hai nửa app. Backend.ready là cờ tương đương của phía dược
@@ -53,6 +55,7 @@ Future<void> main() async {
     Auth.listen();
     // Phiên mất ở đâu thì cả app cũng về s02 — xem mode_switch.dart.
     listenForSignOut();
+    SessionGuardClient.onRevoked = onSessionRevoked;
     listenForConsultationReconnect();
     consultationAttention.start(Backend.auth.onAuthStateChange);
     debugPrint('Supabase: $supabaseUrl');

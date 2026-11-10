@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import '../auth/session_guard.dart';
 
 import '../../pharmacist/data/backend.dart';
 import 'ai_quota.dart';
@@ -134,7 +135,7 @@ class AiChatApi {
     String baseUrl = aiBackendUrl,
     FutureOr<String?> Function()? accessToken,
     this.timeout = const Duration(seconds: 60),
-  })  : _client = client ?? http.Client(),
+  })  : _client = client ?? SessionGuardClient(),
         _baseUrl = baseUrl.trim().replaceAll(RegExp(r'/+$'), ''),
         _accessToken = accessToken ??
             (() => Backend.ready ? Backend.auth.currentSession?.accessToken : null);

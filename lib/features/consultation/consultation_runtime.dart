@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import '../auth/session_guard.dart';
 import 'package:internet_connection_checker/internet_connection_checker.dart';
 import '../../pharmacist/data/backend.dart';
 import 'booking_api.dart';
@@ -17,7 +17,7 @@ final HttpConsultationRepository consultationRepository =
       onAttentionChanged: () {
         consultationAttention.refresh();
       },
-      client: http.Client(),
+      client: SessionGuardClient(),
       baseUrl: Uri.parse(
         const String.fromEnvironment(
           'BACKEND_BASE_URL',
