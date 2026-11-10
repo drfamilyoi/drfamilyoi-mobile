@@ -43,7 +43,7 @@ class SubscriptionPackage {
     this.sellable = true,
     this.monthlyCallQuota = 0,
     this.trialCalls = 0,
-    this.maxCallMinutes = 10,
+    this.maxCallMinutes = 5,
     this.aiDailyLimit = 5,
   });
 
@@ -63,7 +63,7 @@ class SubscriptionPackage {
       sellable: r['sellable'] != false,
       monthlyCallQuota: n('monthly_call_quota', 0),
       trialCalls: n('trial_calls', 0),
-      maxCallMinutes: n('max_call_minutes', 10),
+      maxCallMinutes: n('max_call_minutes', 5),
       aiDailyLimit: n('ai_daily_limit', 5),
     );
   }
