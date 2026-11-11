@@ -315,9 +315,39 @@ Future<FamilyInvitesModel> createInvite() async {
   return FamilyInvitesModel.fromJson(row);
 }
 
-/// Thu hồi lời mời
+/// Revokes a pending invite (code/QR or email). RLS lets only the host do it; an update
+/// that matches no pending row (already used, expired or someone else's) returns no row,
+/// so throw instead of reporting success (C1.6).
 Future<void> revokeInvite(String id) async {
-  await _db.from('family_invites').update({'status': 'revoked'}).eq('id', id);
+  final row = await _db
+      .from('family_invites')
+      .update({'status': 'revoked'})
+      .eq('id', id)
+      .eq('status', 'pending')
+      .select('id')
+      .maybeSingle();
+  if (row == null) throw const PostgrestException(message: 'INVITE_INVALID');
+}
+
+/// Invite id → email for invites sent from this app run. RLS hides the invitee's
+/// `users` row from the host until they join, so the address is only known here.
+final Map<String, String> sentInviteEmails = {};
+
+/// Pending email invites the host has sent (043) and can still revoke.
+/// Readable by policy "invites caregiver read" (045).
+Future<List<FamilyInvitesModel>> loadSentEmailInvites({String? groupId}) async {
+  if (_db.auth.currentUser == null) return [];
+  var q = _db
+      .from('family_invites')
+      .select()
+      .eq('caregiver_id', _uid)
+      .not('invitee_id', 'is', null)
+      .eq('status', 'pending')
+      .gt('expires_at', DateTime.now().toUtc().toIso8601String());
+  final gid = groupId ?? selectedGroupId;
+  if (gid != null) q = q.eq('group_id', gid);
+  final rows = await q.order('created_at', ascending: false) as List;
+  return rows.map((r) => FamilyInvitesModel.fromJson(r as Map<String, dynamic>)).toList();
 }
 
 /// Mời một người bằng email (043). Chỉ tạo lời mời chờ: người đó phải mở app và chấp
@@ -327,6 +357,7 @@ Future<void> inviteByEmail(String email) async {
   final group = await requireInviteContext();
   ensureFamilyAccount(account);
   final id = await _db.rpc('invite_family_member_by_email', params: {'p_email': email.trim(), 'p_group': group.id});
+  if (id is String) sentInviteEmails[id] = email.trim();
   // Push cho người được mời. Không chờ, lỗi bỏ qua: lời mời đã nằm ở S11 của họ.
   if (id is String) unawaited(notifyInvitee(id, token: _db.auth.currentSession?.accessToken));
 }
