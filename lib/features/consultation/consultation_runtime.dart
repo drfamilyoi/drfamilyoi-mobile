@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import '../auth/session_guard.dart';
 import 'package:internet_connection_checker/internet_connection_checker.dart';
 import '../../pharmacist/data/backend.dart';
 import 'booking_api.dart';
@@ -10,13 +10,14 @@ import 'consultation_eligibility.dart';
 import 'consultation_repository.dart';
 import 'consultation_routing.dart';
 import 'consultation_attention.dart';
+import 'plan_call_api.dart';
 
 final HttpConsultationRepository consultationRepository =
     HttpConsultationRepository(
       onAttentionChanged: () {
         consultationAttention.refresh();
       },
-      client: http.Client(),
+      client: SessionGuardClient(),
       baseUrl: Uri.parse(
         const String.fromEnvironment(
           'BACKEND_BASE_URL',
@@ -43,6 +44,12 @@ final bookingRepository = HttpBookingRepository(
   identity: consultationRepository.identity,
 );
 final consultationCheckoutApi = ConsultationCheckoutApi(
+  client: consultationRepository.client,
+  baseUrl: consultationRepository.baseUrl,
+  identity: consultationRepository.identity,
+);
+// DFOI-376: ghép nhanh bằng lượt.
+final PlanCallApi planCallApi = HttpPlanCallApi(
   client: consultationRepository.client,
   baseUrl: consultationRepository.baseUrl,
   identity: consultationRepository.identity,

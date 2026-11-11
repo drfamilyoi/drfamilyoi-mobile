@@ -1452,6 +1452,7 @@ class _PulseRingState extends State<_PulseRing> with SingleTickerProviderStateMi
 Widget payoutPill(String status) => switch (status) {
       'Đã trả' => const Pill('Đã trả', bg: T.greenTint, fg: T.ink),
       'Quá hạn' => const Pill.alert('Quá hạn'),
+      'PENDING_APPROVAL' => const Pill.neutral('Chờ duyệt'),
       _ => const Pill.neutral('Chờ trả'),
     };
 

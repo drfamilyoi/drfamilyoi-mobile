@@ -1,4 +1,4 @@
--- 096 · kiểm quyền. Chạy trong SQL editor SAU KHI chạy 096; tự rollback, không để lại gì.
+-- 108 · kiểm quyền. Chạy trong SQL editor SAU KHI chạy 108; tự rollback, không để lại gì.
 -- Cần ít nhất một thành viên đang hoạt động trong một nhóm gia đình. Đổi vai bằng request.jwt.claims vì auth.uid() đọc từ đó.
 begin;
 do $t$
@@ -62,7 +62,7 @@ begin
   assert not has_function_privilege('anon', 'public.member_medical_data(uuid)', 'execute');
   assert not has_function_privilege('anon', 'public.member_meal_times(uuid)', 'execute');
   assert has_function_privilege('authenticated', 'public.member_medical_data(uuid)', 'execute');
-  raise notice 'test096 ok';
+  raise notice 'test108 ok';
 end;
 $t$;
 rollback;

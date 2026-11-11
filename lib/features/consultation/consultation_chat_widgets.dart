@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../prototype/design.dart';
+import 'call/call_models.dart';
 import 'consultation_attachments.dart';
 import 'consultation_chat_controller.dart';
 
@@ -92,6 +93,9 @@ class ConsultationMessageList extends StatefulWidget {
   final Widget? top;
   final EdgeInsetsGeometry padding;
   final DateTime Function() now;
+
+  /// DFOI-367: cuộc gọi của phiên, xếp giữa các tin theo giờ bắt đầu.
+  final List<CallLogEntry> calls;
   const ConsultationMessageList({
     super.key,
     required this.items,
@@ -101,6 +105,7 @@ class ConsultationMessageList extends StatefulWidget {
     this.top,
     this.padding = const EdgeInsets.all(12),
     this.now = DateTime.now,
+    this.calls = const [],
   });
   @override
   State<ConsultationMessageList> createState() => _ConsultationMessageListState();
@@ -170,6 +175,8 @@ class _ConsultationMessageListState extends State<ConsultationMessageList> {
     // Tin đang gửi chưa có giờ của máy chủ: nó thuộc về lúc này.
     DateTime at(int i) => items[i].message?.createdAt ?? now;
     final top = widget.top;
+    final placed = placeCalls([for (var i = 0; i < items.length; i++) at(i)], widget.calls);
+    List<Widget> chips(List<CallLogEntry>? list) => [for (final c in list ?? const <CallLogEntry>[]) ConsultationCallEntry(c)];
     return Stack(children: [
       ListView.builder(
         controller: _scroll,
@@ -178,7 +185,12 @@ class _ConsultationMessageListState extends State<ConsultationMessageList> {
         padding: widget.padding,
         itemCount: items.length + (top == null ? 0 : 1),
         itemBuilder: (context, index) {
-          if (index == items.length) return top!;
+          if (index == items.length) {
+            if (items.isEmpty && placed.before.isNotEmpty) {
+              return Column(mainAxisSize: MainAxisSize.min, children: [top!, ...chips(placed.before)]);
+            }
+            return top!;
+          }
           final i = items.length - 1 - index;
           final item = items[i];
           final dayStart = i == 0 || consultationDay(at(i)) != consultationDay(at(i - 1));
@@ -188,10 +200,15 @@ class _ConsultationMessageListState extends State<ConsultationMessageList> {
             canRetry: widget.canRetry,
             onRetry: () => widget.onRetry(item.id),
           );
-          if (!dayStart) return bubble;
+          final before = i == 0 ? chips(placed.before) : const <Widget>[];
+          final after = chips(placed.after[i]);
+          if (!dayStart && before.isEmpty && after.isEmpty) return bubble;
           return Column(mainAxisSize: MainAxisSize.min, children: [
-            ConsultationDayDivider(consultationDateLabel(at(i), now), key: ValueKey('chat-day-${consultationDay(at(i))}')),
+            ...before,
+            if (dayStart)
+              ConsultationDayDivider(consultationDateLabel(at(i), now), key: ValueKey('chat-day-${consultationDay(at(i))}')),
             bubble,
+            ...after,
           ]);
         },
       ),
@@ -441,4 +458,52 @@ class _ClockFacePainter extends CustomPainter {
   @override
   bool shouldRepaint(_ClockFacePainter oldDelegate) =>
       hour != oldDelegate.hour || color != oldDelegate.color;
+}
+
+/// Đặt mỗi cuộc gọi ngay sau tin cuối cùng gửi trước nó (DFOI-367). [messageTimes] theo thứ tự hiển thị.
+({List<CallLogEntry> before, Map<int, List<CallLogEntry>> after}) placeCalls(
+    List<DateTime> messageTimes, List<CallLogEntry> calls) {
+  final before = <CallLogEntry>[];
+  final after = <int, List<CallLogEntry>>{};
+  final sorted = [...calls]..sort((a, b) => a.startedAt.compareTo(b.startedAt));
+  for (final c in sorted) {
+    var i = messageTimes.length - 1;
+    while (i >= 0 && messageTimes[i].isAfter(c.startedAt)) {
+      i--;
+    }
+    if (i < 0) {
+      before.add(c);
+    } else {
+      (after[i] ??= []).add(c);
+    }
+  }
+  return (before: before, after: after);
+}
+
+/// Một dòng cuộc gọi giữa các tin nhắn: chỉ đọc.
+class ConsultationCallEntry extends StatelessWidget {
+  final CallLogEntry entry;
+  const ConsultationCallEntry(this.entry, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final missed = entry.outcome == 'MISSED' || entry.outcome == 'CANCELLED';
+    return Padding(
+      key: ValueKey('chat-call-${entry.callId}'),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(color: T.n200, border: Border.all(color: T.n200), borderRadius: BorderRadius.circular(14)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            PhosphorIcon(
+                entry.video ? PhosphorIconsRegular.videoCamera : PhosphorIconsRegular.phone,
+                size: 15, color: missed ? T.red : T.n700),
+            const SizedBox(width: 6),
+            Text('${callLogLabel(entry)} · ${consultationTime(entry.startedAt)}',
+                style: serif(12.5, color: missed ? T.red : T.n700)),
+          ]),
+        ),
+      ),
+    );
+  }
 }

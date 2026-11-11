@@ -25,6 +25,7 @@ import '../consultation/call/call_notification.dart';
 import 'device_id.dart';
 import '../consultation/call/call_models.dart';
 import '../consultation/call/call_screens.dart';
+import '../consultation/consultation_api.dart';
 import '../consultation/consultation_chat_controller.dart';
 import '../consultation/consultation_routing.dart';
 import '../consultation/consultation_runtime.dart';
@@ -79,7 +80,7 @@ const payoutPushes = {'PAYOUT_PAID', 'PAYOUT_FAILED'};
 /// người NHẬN. Bệnh nhân mở S58, dược sĩ mở P52.
 const paymentPushes = {'PAYMENT_REFUNDED', 'INVOICE_ISSUED'};
 
-/// DFOI-339: Admin duyệt / từ chối đề nghị đổi giá → dược sĩ mở p54.
+/// DFOI-339 (bỏ ở 106): push cũ vẫn có thể tới — chỉ mở app, không phải chuông thuốc.
 const feeChangePushes = {'FEE_CHANGE_APPROVED', 'FEE_CHANGE_REJECTED'};
 
 ({bool pharmacist, String route, String? bookingId})? paymentPushDestination(String? payload) {
@@ -122,6 +123,13 @@ const bookingRequestedPush = 'BOOKING_REQUESTED';
 const bookingDuePush = 'BOOKING_DUE';
 const bookingPatientPushes = {'BOOKING_CONFIRMED', 'BOOKING_REJECTED', 'BOOKING_EXPIRED'};
 
+/// DFOI-376 (BE `PlanCallService`, kênh `consultation_requests`): yêu cầu ghép nhanh tới mọi dược sĩ
+/// đang trực (mở p15) và "đã có dược sĩ nhận" tới bệnh nhân (`sessionId`, mở hub S31 — màn chờ đang mở
+/// thì tự vào phiên, không cần thông báo).
+const planCallRequestPush = 'PLAN_CALL_REQUEST';
+const planCallAcceptedPush = 'PLAN_CALL_ACCEPTED';
+const planCallPushes = {planCallRequestPush, planCallAcceptedPush};
+
 /// Lịch hẹn bị huỷ (073). Gửi cả hai bên: dược sĩ mở p47, bệnh nhân S51.
 const bookingCancelledPush = 'BOOKING_CANCELLED';
 
@@ -157,10 +165,15 @@ enum CallTarget { pharmacist, patient, notYet }
 CallTarget incomingCallTarget({required bool pharmacistOpen, required bool userOpen}) =>
     pharmacistOpen ? CallTarget.pharmacist : userOpen ? CallTarget.patient : CallTarget.notYet;
 
-/// Mở màn cuộc gọi đến. Đang trong một cuộc gọi khác thì bỏ qua: engine chỉ có một, bên gọi tự
-/// hết giờ (CONS_013).
+/// Mở màn cuộc gọi đến. Đang trong một cuộc gọi khác thì bỏ cuộc gọi đến và báo bên gọi là bận
+/// (DFOI-370): engine chỉ có một.
 void openIncomingCall(IncomingCall call, {int attempt = 0}) {
-  if (CallRegistry.busy) return;
+  if (CallRegistry.isOpen(call.callId)) return; // đúng cuộc này đang hiện rồi
+  if (CallRegistry.busy) {
+    // DFOI-370 AC5: đang trong cuộc khác — báo bên gọi ngay thay vì để họ chờ 45 giây.
+    unawaited(ConsultationApi().endCall(call.callId, reason: 'BUSY').catchError((_) {}));
+    return;
+  }
   final pharmacist = pharmacistNavigator?.currentState;
   switch (incomingCallTarget(pharmacistOpen: pharmacist != null, userOpen: canOpenUserScreen())) {
     case CallTarget.pharmacist:
@@ -242,6 +255,7 @@ String serverPushPayload(Map<String, dynamic> data) {
   if (type == bookingDuePush) return '$type:${data['bookingId'] ?? ''}:${data['role'] ?? ''}:${data['recipientId'] ?? ''}';
   if (type == bookingCancelledPush && data['role'] != null) return '$type:${data['bookingId'] ?? ''}:${data['role']}';
   if (isBookingPush(type)) return '$type:${data['bookingId'] ?? ''}';
+  if (planCallPushes.contains(type)) return '$type:${data['sessionId'] ?? ''}';
   if (type == incomingCallPush) return IncomingCall.fromData(data)?.toPayload(type) ?? type;
   if (payoutPushes.contains(type)) return '$type:${data['payoutId'] ?? ''}';
   if (paymentPushes.contains(type)) return '$type:${data['paymentId'] ?? ''}:${data['role'] ?? ''}';
@@ -262,6 +276,7 @@ bool isServerPushPayload(String? payload) {
         legacyConsultMessagePush,
         callMissedType,
         incomingCallPush,
+        ...planCallPushes,
         'BROADCAST',
       }
           .contains(type) ||
@@ -339,8 +354,12 @@ bool openServerPush(String? payload) {
       openInbox();
     case callMissedType:
       break; // chỉ mở app
+    case planCallRequestPush:
+      _openBookingWhenReady(payload!, (pharmacist: true, route: 'p15', bookingId: null));
+    case planCallAcceptedPush:
+      _openBookingWhenReady(payload!, (pharmacist: false, route: 's31', bookingId: null));
     case final t when feeChangePushes.contains(t):
-      _openBookingWhenReady(payload!, (pharmacist: true, route: 'p54', bookingId: null));
+      break;
     default:
       return false;
   }
@@ -450,7 +469,12 @@ Future<void> initNotificationChannel() async {
       }
       if (message.data['type'] == callEndedPush) {
         unawaited(cancelCallNotification(message.data['callId'] as String?));
-        CallRegistry.close(message.data['callId'] as String?);
+        CallRegistry.close(
+            message.data['callId'] as String?,
+            message.data['reason'] == 'BUSY'
+                // Người gọi đang ở chế độ dược sĩ thì người được gọi là bệnh nhân.
+                ? calleeBusyMessage(calleeIsPatient: pharmacistNavigator?.currentState != null)
+                : callOverMessage);
         return;
       }
       if (message.data['type'] == callAnsweredPush) {
@@ -471,6 +495,8 @@ Future<void> initNotificationChannel() async {
         return;
       }
       final type = message.data['type'];
+      // DFOI-376: bệnh nhân đang ở màn chờ thì màn đó tự vào phiên.
+      if (type == planCallAcceptedPush && rootRouteObserver.top?.settings.name == 'plan-call-waiting') return;
       final invite = type == familyInvitePush;
       final missed = type == missedDosePush;
       final paid = subscriptionPushes.contains(type) || payoutPushes.contains(type) || paymentPushes.contains(type) ||
@@ -483,7 +509,7 @@ Future<void> initNotificationChannel() async {
         message.hashCode,
         title,
         body,
-        foregroundNotificationDetails(consultation
+        foregroundNotificationDetails(consultation || planCallPushes.contains(type)
             ? NotificationDetails(android: AndroidNotificationDetails(
                 message.data['type'] == 'CONSULTATION_MESSAGE' ? 'consultation_messages' : 'consultation_requests',
                 message.data['type'] == 'CONSULTATION_MESSAGE' ? 'Tin nhắn tư vấn' : 'Yêu cầu tư vấn',

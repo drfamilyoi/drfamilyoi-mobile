@@ -255,10 +255,12 @@ class HttpBookingRepository implements BookingRepository {
   }
 }
 
-/// Lỗi riêng của lịch hẹn; mã chung (4002 bản cũ, 4009 dược sĩ, mạng…) dùng câu của tư vấn.
+/// Lỗi riêng của lịch hẹn; mã chung (4009 dược sĩ, mạng…) dùng câu của tư vấn.
+/// 4002 = hết lượt gọi: S55 chuyển sang thanh toán qua checkout.
 String bookingError(ConsultationFailure e) => switch (e.code) {
   4001 =>
     'Khung giờ không còn đặt được, hoặc nội dung quá dài. Kiểm tra lại rồi gửi.',
+  4002 => 'Bạn đã hết lượt gọi. Bấm lại để thanh toán.',
   4101 => 'Khung giờ này vừa có người đặt. Chọn khung khác.',
   4102 => 'Bạn đang có 3 lịch hẹn chờ hoặc đã xác nhận.',
   4103 => 'Yêu cầu này đã hết hạn hoặc đã được xử lý.',

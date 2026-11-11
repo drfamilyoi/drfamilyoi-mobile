@@ -253,6 +253,39 @@ class MedicationTasks {
 
   static bool isS25Open = false;
 
+  /// The S25 state on screen, so an S25 that is being disposed after a newer one opened does not
+  /// clear [isS25Open] under it.
+  static Object? s25Instance;
+  static int _s25Gen = 0;
+
+  /// S25 routes taken off the stack by a navigation that replaced every route (see [S25Keeper]).
+  static final _removedS25 = Expando<bool>('removedS25');
+  static bool wasS25Removed(Route? route) => route != null && _removedS25[route] == true;
+
+  /// Keeps S25 on screen while its alarm rings. Opening the app from the ring screen when the app
+  /// was not running starts it on S01, and S01 then replaces every route with S14 (goHome). That
+  /// took S25 away right after it opened, and S25's dispose silenced the alarm as if the user had
+  /// left it: after unlocking there was nothing to confirm the dose on.
+  static final s25Keeper = S25Keeper._();
+
+  static void _onS25Removed(Route route) {
+    _removedS25[route] = true;
+    isS25Open = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (isS25Open) return;
+      try {
+        // Whatever still rings (the doses of the removed S25 and any that came after it).
+        final ringing = await _audioChannel.invokeMethod<dynamic>('getPendingAlarm');
+        if (ringing is! Map) return;
+        final payload = ringing['payload']?.toString() ?? '';
+        if (payload.isEmpty) return;
+        openS25Screen(ringing['drug_name']?.toString() ?? 'Thuốc uống', payload);
+      } catch (e) {
+        debugPrint('reopen S25: $e');
+      }
+    });
+  }
+
   /// Liều vừa reo trong lúc S25 đang mở: S25 nghe và gộp vào danh sách của nó, không mở
   /// thêm S25 thứ hai (hai màn chồng nhau là "đã uống" ở màn trên còn chuông màn dưới kêu).
   static final incomingAlarm = ValueNotifier<String>('');
@@ -276,11 +309,12 @@ class MedicationTasks {
       return;
     }
     isS25Open = true;
+    final gen = ++_s25Gen;
     rootNavigatorKey.currentState?.pushNamed('s25', arguments: {
       'drug_name': drugName,
       'payload': payload,
     }).then((_) {
-      isS25Open = false;
+      if (gen == _s25Gen) isS25Open = false;
     });
   }
 
@@ -680,6 +714,68 @@ class MedicationTasks {
     try { await _notifications.cancel(id); } catch (_) {}
   }
 
+  static const _dayMs = 24 * 60 * 60 * 1000;
+
+  /// Which armed daily alarms belong to one dose ([scheduleId] at [doseAt]) and where they move.
+  /// [forward]: the dose was handled before it rang (taken / skipped on S14), so its alarm and its
+  /// "5 minutes before" alarm still due today move to tomorrow. Otherwise (undo) an alarm moved
+  /// that way comes back to today, as long as the dose time has not passed yet.
+  /// [armed] is what native `listAlarms` returns: {id, payload, trigger_at, end_at}.
+  @visibleForTesting
+  static List<({int id, String payload, int triggerAt, int endAt})> alarmsToShift(
+    List<Map> armed, {
+    required String scheduleId,
+    required DateTime doseAt,
+    required DateTime now,
+    required bool forward,
+  }) {
+    final out = <({int id, String payload, int triggerAt, int endAt})>[];
+    if (scheduleId.isEmpty) return out;
+    final due = doseAt.millisecondsSinceEpoch;
+    for (final a in armed) {
+      final payload = a['payload']?.toString() ?? '';
+      if (parsePayload(payload).scheduleId != scheduleId) continue;
+      final t = (a['trigger_at'] as num?)?.toInt();
+      final end = (a['end_at'] as num?)?.toInt();
+      if (t == null || end == null) continue;
+      // The occurrence that belongs to this dose: today's ring, or (undo) the one moved off it.
+      final occurrence = forward ? t : t - _dayMs;
+      final belongs = occurrence > due - 12 * 60 * 60 * 1000 && occurrence <= due + 60 * 1000;
+      if (!belongs || occurrence <= now.millisecondsSinceEpoch) continue;
+      out.add((id: (a['id'] as num).toInt(), payload: payload, triggerAt: forward ? t + _dayMs : occurrence, endAt: end));
+    }
+    return out;
+  }
+
+  /// Moves today's native alarm of one dose to tomorrow ([forward]) or back (undo). Works offline:
+  /// it only reads the alarms stored on the phone. Before this, a dose marked taken on S14 ahead
+  /// of time still rang at its time (DFOI-387 BUG-4).
+  static Future<void> _shiftTodaysAlarm(String scheduleId, String date, String time, {required bool forward}) async {
+    if (scheduleId.isEmpty || time.isEmpty) return;
+    final day = DateTime.tryParse(date);
+    if (day == null) return;
+    try {
+      final doseAt = DateTime(day.year, day.month, day.day).add(Duration(minutes: _minutesOf(time)));
+      final armed = await _audioChannel.invokeListMethod<Map>('listAlarms') ?? const [];
+      for (final a in alarmsToShift(armed, scheduleId: scheduleId, doseAt: doseAt, now: DateTime.now(), forward: forward)) {
+        if (a.triggerAt > a.endAt) {
+          await _cancelNative(a.id);
+          continue;
+        }
+        await _audioChannel.invokeMethod('scheduleAlarm', {
+          'id': a.id,
+          'drug_name': parsePayload(a.payload).name,
+          'payload': a.payload,
+          'delay_ms': a.triggerAt - DateTime.now().millisecondsSinceEpoch,
+          'trigger_at': a.triggerAt,
+          'end_at': a.endAt,
+        });
+      }
+    } catch (e) {
+      debugPrint('shiftTodaysAlarm: $e');
+    }
+  }
+
   /// Hẹn chuông hằng ngày cho mọi cữ của một thuốc. [slots] theo thứ tự cố định
   /// (giờ hẹn tăng dần) để id chuông của cữ thứ i lần nào cũng như nhau.
   static Future<void> _armPlan({
@@ -756,19 +852,7 @@ class MedicationTasks {
           for (final s in r['medication_schedules'] as List? ?? const [])
             s['id'].toString(): _minutesOf(s['reminder_time'].toString()),
       };
-      final handled = <String>{};
-      if (timeOf.isNotEmpty) {
-        final logs = await _db
-            .from('medication_logs')
-            .select('schedule_id, scheduled_time')
-            .inFilter('schedule_id', timeOf.keys.toList())
-            .eq('scheduled_date', _date(DateTime.now()))
-            .inFilter('status', [DoseStatus.taken, DoseStatus.skipped]);
-        for (final l in logs) {
-          final id = l['schedule_id'].toString();
-          if (timeOf[id] == _minutesOf(l['scheduled_time'].toString())) handled.add(id);
-        }
-      }
+      final handled = await _handledToday(timeOf);
 
       final keep = <int>{};
       for (final r in rows) {
@@ -808,6 +892,24 @@ class MedicationTasks {
     } catch (e) {
       debugPrint('resyncAlarms: $e');
     }
+  }
+
+  /// Schedules (id → minute of its current time) whose dose today is already taken / skipped
+  /// at that time: their alarm is armed from tomorrow.
+  static Future<Set<String>> _handledToday(Map<String, int> timeOf) async {
+    final handled = <String>{};
+    if (timeOf.isEmpty) return handled;
+    final logs = await _db
+        .from('medication_logs')
+        .select('schedule_id, scheduled_time')
+        .inFilter('schedule_id', timeOf.keys.toList())
+        .eq('scheduled_date', _date(DateTime.now()))
+        .inFilter('status', [DoseStatus.taken, DoseStatus.skipped]);
+    for (final l in logs) {
+      final id = l['schedule_id'].toString();
+      if (timeOf[id] == _minutesOf(l['scheduled_time'].toString())) handled.add(id);
+    }
+    return handled;
   }
 
   static List<({String id, String time})> _slotsOf(List schedules) {
@@ -910,16 +1012,19 @@ class MedicationTasks {
       // Có hậu tố Z: chuỗi không múi giờ bị Postgres (session UTC) đọc là UTC, lệch 7 tiếng.
       'taken_at': now.toUtc().toIso8601String(),
     };
+    var synced = true;
     try {
       await _recordTaken(entry);
-      return true;
     } catch (_) {
       final prefs = await SharedPreferences.getInstance();
       final actions = prefs.getStringList(_offlineKey) ?? [];
       actions.add(jsonEncode(entry));
       await prefs.setStringList(_offlineKey, actions);
-      return false;
+      synced = false;
     }
+    // Taken ahead of time (S14): today's alarm for this dose must not ring any more, online or not.
+    await _shiftTodaysAlarm(scheduleId, entry['scheduledDate'] as String, scheduledTime, forward: true);
+    return synced;
   }
 
   /// Ném lỗi khi mạng/DB lỗi (để xếp hàng thử lại); không gắn được vào cữ nào thì bỏ qua.
@@ -1108,6 +1213,7 @@ class MedicationTasks {
       'taken_at': null,
     }, onConflict: 'schedule_id,scheduled_date,scheduled_time');
     if (wasTaken) await _restoreStock(dose);
+    await _shiftTodaysAlarm(dose.scheduleId, dose.date, dose.time, forward: true);
   }
 
   /// "Đã uống" một thuốc của chuông (S25). Không có mạng thì xếp hàng, vẫn coi là xong.
@@ -1128,14 +1234,17 @@ class MedicationTasks {
   /// như mọi liều chưa uống, trừ liều trễ hơn 2 giờ: 069 không bao giờ báo) và trả lại số viên. Liều còn chờ offline thì chỉ cần bỏ khỏi
   /// hàng đợi. Cần mạng cho trường hợp còn lại (ném lỗi nếu không ghi được).
   static Future<void> undoDoseTaken(TodayDose dose) async {
-    if (await _dropQueued(dose)) return;
-    final existing = await _logOf(dose);
-    if (existing?['status']?.toString().toUpperCase() != DoseStatus.taken) return;
-    await _db
-        .from('medication_logs')
-        .update({'status': DoseStatus.pending, 'taken_at': null})
-        .eq('id', existing!['id']);
-    await _restoreStock(dose);
+    if (!await _dropQueued(dose)) {
+      final existing = await _logOf(dose);
+      if (existing?['status']?.toString().toUpperCase() != DoseStatus.taken) return;
+      await _db
+          .from('medication_logs')
+          .update({'status': DoseStatus.pending, 'taken_at': null})
+          .eq('id', existing!['id']);
+      await _restoreStock(dose);
+    }
+    // Undone before its time: the alarm moved to tomorrow by "taken" rings today again.
+    await _shiftTodaysAlarm(dose.scheduleId, dose.date, dose.time, forward: false);
   }
 
   // ── CRUD ─────────────────────────────────────────────────────────────────────
@@ -1349,6 +1458,40 @@ class MedicationTasks {
     return slots;
   }
 
+  /// How editing a plan's times maps onto its existing schedule rows (DFOI-387 BUG-5).
+  /// A time kept as is keeps its row. A changed time moves an existing row in place (earliest
+  /// old time to earliest new time), so the schedule id and its dose history survive: a
+  /// medication_logs row is ON DELETE CASCADE from its schedule. Only when there are fewer
+  /// times than before is a row removed, and only then is a new time inserted when there are more.
+  @visibleForTesting
+  static ({
+    List<String> keep,
+    List<({String id, int from, int to})> move,
+    List<String> remove,
+    List<int> add,
+  }) planScheduleEdit(List<({String id, int minute})> existing, List<int> wanted) {
+    final want = wanted.toSet();
+    final keep = <String>[];
+    final kept = <int>{};
+    final spare = <({String id, int minute})>[];
+    for (final r in existing) {
+      if (want.contains(r.minute) && kept.add(r.minute)) {
+        keep.add(r.id);
+      } else {
+        spare.add(r);
+      }
+    }
+    spare.sort((a, b) => a.minute.compareTo(b.minute));
+    final open = [for (final m in want) if (!kept.contains(m)) m]..sort();
+    final n = spare.length < open.length ? spare.length : open.length;
+    return (
+      keep: keep,
+      move: [for (var i = 0; i < n; i++) (id: spare[i].id, from: spare[i].minute, to: open[i])],
+      remove: [for (final r in spare.skip(n)) r.id],
+      add: open.sublist(n),
+    );
+  }
+
   static List<({String id, String time})> _sorted(List<({String id, String time})> slots) =>
       [...slots]..sort((a, b) => _minutesOf(a.time).compareTo(_minutesOf(b.time)));
 
@@ -1393,38 +1536,96 @@ class MedicationTasks {
     // Sửa ở S19 cũng có thể là nạp thêm thuốc: gỡ thông báo sắp hết nếu đã vượt ngưỡng.
     await _clearRefillIfRestocked(id, stockQuantity);
 
-    // medication_logs → medication_schedules là ON DELETE CASCADE: xoá hết rồi tạo lại
-    // là mất cả nhật ký uống thuốc và đổi schedule_id dưới chân chuông đang hẹn.
-    // Chỉ xoá giờ bị bỏ, chỉ thêm giờ mới, giờ giữ nguyên thì giữ nguyên dòng.
+    // medication_logs → medication_schedules is ON DELETE CASCADE: deleting a row deletes the
+    // dose history of that time, including today's "taken". Rows are kept or moved in place;
+    // see [planScheduleEdit].
     final existing = await _db
         .from('medication_schedules')
         .select('id, reminder_time, meal')
         .eq('plan_id', id);
-    // Bữa của từng giờ (081); giờ tự chọn thì không bữa nào.
+    // Meal of each time (081); custom times have none.
     final wanted = {
       for (var i = 0; i < alarmTimes.length; i++)
         _minutesOf(alarmTimes[i]): meal && slotMeals != null && i < slotMeals.length ? slotMeals[i] : null,
     };
-    final kept = <({String id, String time})>[];
-    final keptMinutes = <int>{};
-    for (final r in existing) {
-      final m = _minutesOf(r['reminder_time'].toString());
-      if (wanted.containsKey(m) && keptMinutes.add(m)) {
-        kept.add((id: r['id'].toString(), time: r['reminder_time'].toString()));
-        // Cùng giờ mà đổi chế độ / đổi bữa: sửa tại chỗ, giữ nhật ký của cữ.
-        final code = wanted[m]?.code;
-        if (r['meal'] != code) await _db.from('medication_schedules').update({'meal': code}).eq('id', r['id']);
-      } else {
-        await _db.from('medication_schedules').delete().eq('id', r['id']);
+    final rowOf = {for (final r in existing) r['id'].toString(): r};
+    final plan = planScheduleEdit(
+      [for (final r in existing) (id: r['id'].toString(), minute: _minutesOf(r['reminder_time'].toString()))],
+      wanted.keys.toList(),
+    );
+    final today = _date(DateTime.now());
+    final nowMin = DateTime.now().hour * 60 + DateTime.now().minute;
+    final slots = <({String id, String time})>[];
+
+    for (final sid in plan.keep) {
+      final r = rowOf[sid]!;
+      final code = wanted[_minutesOf(r['reminder_time'].toString())]?.code;
+      // Same time, new mode / meal: update in place.
+      if (r['meal'] != code) await _db.from('medication_schedules').update({'meal': code}).eq('id', sid);
+      slots.add((id: sid, time: r['reminder_time'].toString()));
+    }
+
+    for (final mv in plan.move) {
+      final to = _hhmm(mv.to ~/ 60, mv.to % 60);
+      await _db
+          .from('medication_schedules')
+          .update({'reminder_time': to, 'meal': wanted[mv.to]?.code})
+          .eq('id', mv.id);
+      // Today's dose moves with its time (as set_meal_times does in 081): job 008 does not create
+      // a second dose at the new time, and a dose already taken stays taken.
+      try {
+        final log = await _db
+            .from('medication_logs')
+            .select('id, status')
+            .eq('schedule_id', mv.id)
+            .eq('scheduled_date', today)
+            .eq('scheduled_time', _hhmm(mv.from ~/ 60, mv.from % 60))
+            .maybeSingle();
+        if (log != null) {
+          final pendingInPast = log['status']?.toString().toUpperCase() == DoseStatus.pending && mv.to <= nowMin;
+          await _db.from('medication_logs').update({
+            'scheduled_time': to,
+            // Moved into the past: no false "missed dose" alert to the family (same rule as 081).
+            if (pendingInPast) 'alerted_at': DateTime.now().toUtc().toIso8601String(),
+          }).eq('id', log['id']);
+        }
+      } catch (e) {
+        debugPrint('updateMedication: move today\'s log: $e');
+      }
+      slots.add((id: mv.id, time: to));
+    }
+
+    if (plan.remove.isNotEmpty) {
+      // Fewer times than before. Today's open dose of a removed time goes (it would be reported
+      // to the family as missed); the rest of its history moves to a kept row of the same plan
+      // before the row is deleted. Logs keep their own scheduled_time, so history reads the same
+      // and today's timeline (joined on the current time) does not show them.
+      final keeper = slots.first.id;
+      for (final sid in plan.remove) {
+        try {
+          await _db
+              .from('medication_logs')
+              .delete()
+              .eq('schedule_id', sid)
+              .eq('scheduled_date', today)
+              .eq('status', DoseStatus.pending);
+          await _db.from('medication_logs').update({'schedule_id': keeper}).eq('schedule_id', sid);
+        } catch (e) {
+          // Rare: the keeper once had the same time on the same day (unique key).
+          debugPrint('updateMedication: keep history of removed time: $e');
+        }
+        await _db.from('medication_schedules').delete().eq('id', sid);
       }
     }
-    final newTimes = [for (final t in alarmTimes) if (!keptMinutes.contains(_minutesOf(t))) t];
-    final added = await _insertSlots(id, newTimes, [for (final t in newTimes) wanted[_minutesOf(t)]]);
-    final slots = [...kept, ...added];
+
+    final newTimes = [for (final m in plan.add) _hhmm(m ~/ 60, m % 60)];
+    slots.addAll(await _insertSlots(id, newTimes, [for (final m in plan.add) wanted[m]]));
 
     await _cancelPlan(id);
 
     if (offlineAlarm && armsHere(patientId, _db.auth.currentUser?.id)) {
+      // A dose already taken / skipped today at its (possibly moved) time does not ring again.
+      final handled = await _handledToday({for (final s in slots) s.id: _minutesOf(s.time)});
       await _armPlan(
         planId: id,
         name: name,
@@ -1435,6 +1636,7 @@ class MedicationTasks {
         remindBefore: remindBefore,
         dose: dosagePerTime,
         note: mealTiming,
+        handledToday: handled,
       );
     }
   }
@@ -1452,6 +1654,7 @@ class MedicationTasks {
     await _clearRefillIfRestocked(planId, newStock);
   }
 
+  /// Refill list (S26): the caller's own plans only, same reason as [fetchMedications].
   static Future<List<Map<String, dynamic>>> fetchRefillStatus() async {
     final uid = _db.auth.currentUser?.id;
     if (uid == null) return [];
@@ -1475,5 +1678,15 @@ class MedicationTasks {
         'unit': dosage.unit,
       };
     }).toList();
+  }
+}
+
+/// Root navigator observer for [MedicationTasks.s25Keeper].
+class S25Keeper extends NavigatorObserver {
+  S25Keeper._();
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route.settings.name == 's25') MedicationTasks._onS25Removed(route);
   }
 }

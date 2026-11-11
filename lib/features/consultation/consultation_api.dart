@@ -7,6 +7,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import '../auth/session_guard.dart';
 
 import '../../pharmacist/data/backend.dart';
 import '../ai/ai_chat_api.dart' show aiBackendUrl;
@@ -169,7 +170,7 @@ class ConsultationApi implements CallBackend {
     FutureOr<String?> Function()? accessToken,
     this.timeout = const Duration(seconds: 45),
     this.accountId,
-  })  : _client = client ?? http.Client(),
+  })  : _client = client ?? SessionGuardClient(),
         _baseUrl = baseUrl.trim().replaceAll(RegExp(r'/+$'), ''),
         _accessToken = accessToken ?? (() => Backend.ready ? Backend.auth.currentSession?.accessToken : null);
 
@@ -241,7 +242,7 @@ class ConsultationApi implements CallBackend {
   // Cuộc gọi (DFOI-56/255): thân trả về là map phẳng, không bọc {code,message,data}.
   @override
   Future<CallInfo> startCall(String sessionId, String type) async => CallInfo.fromJson(
-      await _send('POST', '/api/v1/consultations/$sessionId/calls', {'type': type}, expect: 201, explainer: _explainStart)
+      await _send('POST', '/api/v1/consultations/$sessionId/calls', {'type': type}, expect: 201, explainer: explainStart)
           as Map<String, dynamic>);
 
   @override
@@ -250,18 +251,68 @@ class ConsultationApi implements CallBackend {
       explainer: _explainJoin) as Map<String, dynamic>);
 
   /// deviceId (DFOI-362): máy chưa nghe gác/đóng màn sau khi máy khác của mình đã nghe thì máy chủ bỏ qua.
+  /// reason 'BUSY' (DFOI-370): máy này đang bận cuộc khác nên bỏ cuộc gọi đến; bên gọi được báo đúng lý do.
   @override
-  Future<void> endCall(String callId) async =>
-      _send('POST', '/api/v1/calls/$callId/end', {'deviceId': await deviceId()});
+  Future<void> endCall(String callId, {String? reason}) async =>
+      _send('POST', '/api/v1/calls/$callId/end', {'deviceId': await deviceId(), 'reason': ?reason});
+
+  /// DFOI-367: mọi cuộc gọi của phiên, cũ trước. Thân trả về là map phẳng như /calls.
+  Future<CallLog> callLog(String sessionId) async =>
+      CallLog.fromJson(await _send('GET', '/api/v1/consultations/$sessionId/calls', null) as Map<String, dynamic>);
+
+  /// DFOI-377: "Gia hạn" — trừ thêm 1 lượt; trả nhật ký mới (có plan).
+  Future<CallLog> extendPlanCall(String sessionId) async => CallLog.fromJson(await _send(
+      'POST', '/api/v1/consultations/$sessionId/extend', const {}, explainer: _explainExtend) as Map<String, dynamic>);
+
+  static String _explainExtend(int status, String error) => switch (status) {
+        401 => expired,
+        409 when error.contains('no quota') => 'Nhóm đã hết lượt gọi, không gia hạn được.',
+        409 when error.contains('already') => 'Cuộc gọi này đã được gia hạn một lần.',
+        409 => 'Cuộc gọi đã hết giờ.',
+        403 => 'Không gia hạn được cuộc gọi này.',
+        _ => 'Chưa gia hạn được. Vui lòng thử lại.',
+      };
+
+  // DFOI-359: kiểm duyệt chuyên môn (BE của DFOI-357/358). JSON phẳng.
+  Future<Map<String, dynamic>> clinicalQueue(String tab, {int page = 1, int size = 20}) async =>
+      await _send('GET', '/api/v1/clinical-reviews?tab=$tab&page=$page&size=$size', null, explainer: _explainReview)
+          as Map<String, dynamic>;
+  Future<Map<String, dynamic>> clinicalCase(String id) async =>
+      await _send('GET', '/api/v1/clinical-reviews/$id', null, explainer: _explainReview) as Map<String, dynamic>;
+  Future<void> clinicalClaim(String id) async =>
+      _send('POST', '/api/v1/clinical-reviews/$id/claim', const {}, explainer: _explainReview);
+  Future<void> clinicalAssess(String id, String finding, String rationale) async => _send(
+      'POST', '/api/v1/clinical-reviews/$id/assessment', {'finding': finding, 'rationale': rationale},
+      expect: 201, explainer: _explainReview);
+  Future<void> clinicalRequestInfo(String id, String notes) async =>
+      _send('POST', '/api/v1/clinical-reviews/$id/request-info', {'notes': notes}, explainer: _explainReview);
+
+  static String _explainReview(int status, String error) => switch (status) {
+        401 => expired,
+        403 when error.contains('Conflict of interest') => 'Bạn không thể kiểm duyệt ca của chính mình.',
+        403 when error.contains('reviewer role') => 'Tài khoản chưa được cấp quyền kiểm duyệt chuyên môn.',
+        403 => 'Ca này đã được dược sĩ khác nhận.',
+        404 => 'Không tìm thấy ca khiếu nại.',
+        409 when error.contains('dược sĩ khác') => 'Ca này đã được dược sĩ khác nhận.',
+        409 => 'Admin đã ra quyết định; đánh giá không sửa được nữa.',
+        400 => error.isEmpty ? 'Nội dung chưa hợp lệ.' : error,
+        _ => busy,
+      };
 
   /// Lời của máy chủ là tiếng Anh ('forbidden: session is not active'…): đổi theo mã HTTP.
-  static String _explainStart(int status, String error) => switch (status) {
-        401 => expired,
-        403 => 'Chỉ gọi được khi phiên tư vấn đang diễn ra.',
-        409 => 'Phiên này đang có một cuộc gọi khác. Thử lại sau ít phút.',
-        503 => 'Máy chủ chưa bật tính năng gọi. Không thể kết nối cuộc gọi. Vui lòng thử lại sau.',
-        _ => 'Không thể kết nối cuộc gọi. Vui lòng thử lại sau.',
-      };
+  /// DFOI-370: `callee busy <ROLE>` (409) và `callee unreachable [ROLE]` (422) cùng một câu theo vai.
+  static String explainStart(int status, String error) {
+    if ((status == 409 && error.startsWith('callee busy')) || status == 422) {
+      return calleeBusyMessage(calleeIsPatient: error.contains('PATIENT'));
+    }
+    return switch (status) {
+      401 => expired,
+      403 => 'Chỉ gọi được khi phiên tư vấn đang diễn ra.',
+      409 => 'Phiên này đang có một cuộc gọi khác. Thử lại sau ít phút.',
+      503 => 'Máy chủ chưa bật tính năng gọi. Không thể kết nối cuộc gọi. Vui lòng thử lại sau.',
+      _ => 'Không thể kết nối cuộc gọi. Vui lòng thử lại sau.',
+    };
+  }
 
   static String _explainJoin(int status, String error) => switch (status) {
         401 => expired,
