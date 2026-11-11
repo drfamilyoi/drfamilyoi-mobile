@@ -1100,7 +1100,7 @@ class _HubState extends State<S31ConsultationDirectory>
             ? null
             : () => _quickMatch(pharmacistId: p.id),
         key: ValueKey('free-${p.id}'),
-        icon: PhosphorIconsDuotone.phoneCall,
+        icon: PhosphorIconsRegular.phoneCall,
       );
       return MediaQuery.textScalerOf(context).scale(14) <= 16
           ? Row(
@@ -1629,7 +1629,7 @@ class _HubState extends State<S31ConsultationDirectory>
             'Gọi dược sĩ ngay',
             () => _quickMatch(),
             key: const ValueKey('hub-quick-match'),
-            icon: PhosphorIconsDuotone.phoneCall,
+            icon: PhosphorIconsRegular.phoneCall,
           ),
         ],
       ),

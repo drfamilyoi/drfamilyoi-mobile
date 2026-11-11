@@ -275,7 +275,7 @@ Widget _batch(BuildContext context, BatchConflicts b) {
           ]),
         ),
         const SizedBox(height: 16),
-        for (final g in groupConflicts(check.conflicts)) _conflictGroup(check, g),
+        for (final g in groupConflicts(check.conflicts)) _conflictGroup(context, check, g, aiChat),
         if (check.foods.isNotEmpty) ..._foods(check),
         if (check.unverified.isNotEmpty)
           _note('Chưa đối chiếu được với dữ liệu thuốc: ${check.unverified.join(', ')}.'),
