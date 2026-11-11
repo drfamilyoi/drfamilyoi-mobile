@@ -11,12 +11,23 @@ import '../../prototype/design.dart';
 import 'payment_webview.dart';
 import 'subscription_api.dart';
 
-String _capacity(SubscriptionPackage p) => p.maxGroups == null
-    ? 'Nhóm không giới hạn, ${p.groupCapacity} người mỗi nhóm'
-    : '${p.maxGroups} nhóm, tối đa ${p.groupCapacity} người kể cả chủ nhóm';
+// DFOI-342: một nhóm mỗi tài khoản; DFOI-373: lượt gọi dược sĩ dùng chung cả nhóm.
+String _capacity(SubscriptionPackage p) => '1 nhóm, tối đa ${p.groupCapacity} người kể cả chủ nhóm';
 
-String _consult(SubscriptionPackage p) =>
-    p.includesConsultation ? 'Tư vấn dược sĩ cho chủ nhóm và thành viên' : 'Không có tư vấn dược sĩ';
+String _consult(SubscriptionPackage p) {
+  final calls = p.monthlyCallQuota > 0
+      ? '${p.monthlyCallQuota} lượt gọi dược sĩ/tháng cho cả nhóm, mỗi lượt ${p.maxCallMinutes} phút'
+      : p.trialCalls > 0
+          ? '${p.trialCalls} lượt gọi thử, mỗi lượt ${p.maxCallMinutes} phút'
+          : 'Không có lượt gọi dược sĩ';
+  // DFOI-376: hai gói trả phí cùng tính năng, chỉ khác hạn mức.
+  return [calls, 'AI ${p.aiDailyLimit} tin/ngày'].join(' · ');
+}
+
+String _yearlyNote(SubscriptionPackage p) {
+  final saving = p.priceVnd * 12 - (p.yearlyPriceVnd ?? 0);
+  return saving > 0 ? 'Trả một lần cho cả năm, tiết kiệm ${vnd(saving)}' : 'Trả một lần cho cả năm';
+}
 
 /// Cổng thanh toán sandbox: dùng chung cho S38 và màn trả phí tư vấn (DFOI-308).
 const paymentGateways = [
@@ -315,7 +326,7 @@ class _S39State extends State<S39> {
               child: Row(children: [
                 Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('${packages.where((p) => p.code == pay.package).firstOrNull?.name ?? pay.package} · 1 tháng',
+                  Text('${packages.where((p) => p.code == pay.package).firstOrNull?.name ?? pay.package}',
                       style: serif(16, weight: FontWeight.w600)),
                   const SizedBox(height: 2),
                   Text('${ddmmyyyy(pay.createdAt)} · ${_gatewayName(pay.gateway)} · #${pay.reference}',
@@ -337,7 +348,8 @@ class _S39State extends State<S39> {
 }
 
 // ---------------------------------------------------------------------------
-// 38 · Mua / gia hạn gói. Từ 082 chỉ còn gói Gia đình; route arg (nếu có) bị bỏ qua.
+// 38 · Mua / gia hạn gói. Bán Gia đình và Gold (096), theo tháng hoặc năm. Route arg `{'package': 'GOLD'|'FAMILY'}`
+// (nếu có) chọn sẵn gói đó — hộp thoại hết lượt AI (DFOI-318) mở S38 với gói nên nâng lên.
 
 class S38 extends StatefulWidget {
   /// Chỉ test truyền vào.
@@ -358,8 +370,9 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
 
   Future<(List<SubscriptionPackage>, List<Subscription>)> _load() async =>
       (await _api.packages(), await _api.subscriptions());
-  String _package = 'FAMILY'; // 082: chỉ còn một gói bán
+  String _package = 'FAMILY';
   String _gateway = 'VNPAY';
+  PlanPeriod _period = PlanPeriod.monthly;
   _Stage _stage = _Stage.choose;
   String? _error;
   CheckoutResult? _checkout;
@@ -372,6 +385,18 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+  }
+
+  bool _argRead = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_argRead) return;
+    _argRead = true;
+    final arg = ModalRoute.of(context)?.settings.arguments;
+    final pkg = arg is Map ? arg['package'] : arg;
+    if (pkg == 'GOLD' || pkg == 'FAMILY') _package = pkg as String;
   }
 
   void _stopPolling() {
@@ -392,14 +417,14 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed && _stage == _Stage.waiting) _check();
   }
 
-  Future<void> _pay(String code) async {
+  Future<void> _pay(String code, PlanPeriod period) async {
     setState(() {
       _package = code;
       _stage = _Stage.opening;
       _error = null;
     });
     try {
-      final c = await _api.checkout(code, _gateway);
+      final c = await _api.checkout(code, _gateway, period: period);
       if (!mounted) return;
       setState(() {
         _checkout = c;
@@ -495,7 +520,10 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
     if (buyable.isEmpty) return Text('Chưa có gói nào đang bán.', style: serif(14, color: T.n700));
     final pkg = buyable.where((p) => p.code == _package).firstOrNull ?? buyable.last;
     final now = (widget.now ?? DateTime.now)();
-    final (from, to) = nextPeriod(pkg.code, subs, now);
+    // Gói không bán theo năm thì luôn là tháng.
+    final period = pkg.yearlyPriceVnd == null ? PlanPeriod.monthly : _period;
+    final price = pkg.priceFor(period)!;
+    final (from, to) = nextPeriod(pkg.code, subs, now, period: period);
     final renewing = subs.any((s) => s.package == pkg.code && s.endsAt.isAfter(now));
     final busy = _stage == _Stage.opening;
 
@@ -503,19 +531,25 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
       const SectionLabel('Gói'),
       for (final p in buyable)
         paymentRadio(p.name, '${_capacity(p)} · ${_consult(p)}',
-            price: vnd(p.priceVnd), on: p.code == pkg.code, tap: busy ? () {} : () => setState(() => _package = p.code)),
+            price: '${vnd(p.priceFor(period) ?? p.priceVnd)}/${period == PlanPeriod.yearly && p.yearlyPriceVnd != null ? 'năm' : 'tháng'}',
+            on: p.code == pkg.code, tap: busy ? () {} : () => setState(() => _package = p.code)),
       const SectionLabel('Thời hạn'),
+      for (final p in PlanPeriod.values)
+        if (p == PlanPeriod.monthly || pkg.yearlyPriceVnd != null)
+          paymentRadio(p.label, p == PlanPeriod.yearly ? _yearlyNote(pkg) : 'Trả theo tháng',
+              price: vnd(pkg.priceFor(p)!), on: period == p, tap: busy ? () {} : () => setState(() => _period = p)),
+      const SizedBox(height: 8),
       ShellCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Expanded(
-                child: Text('1 tháng · ${ddmmyyyy(from)} → ${ddmmyyyy(to)}', style: serif(16, weight: FontWeight.w600))),
+                child: Text('${period.label} · ${ddmmyyyy(from)} → ${ddmmyyyy(to)}', style: serif(16, weight: FontWeight.w600))),
             const Tag('Không tự gia hạn', bg: T.n200, fg: T.n700),
           ]),
           const SizedBox(height: 6),
           Text(
               renewing
-                  ? 'Bạn đang có ${pkg.name}: tháng mới nối tiếp ngày hết hạn hiện tại.'
+                  ? 'Bạn đang có ${pkg.name}: kỳ mới nối tiếp ngày hết hạn hiện tại.'
                   : 'Gói không tự động gia hạn. Khi hết hạn bạn cần mua lại.',
               style: serif(14, color: T.n700, height: 1.45)),
         ]),
@@ -531,12 +565,12 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
       ShellCard(
         child: Row(children: [
           Expanded(child: Text('Tổng thanh toán', style: serif(16, color: T.n700))),
-          Text(vnd(pkg.priceVnd), style: serif(26, weight: FontWeight.w700)),
+          Text(vnd(price), style: serif(26, weight: FontWeight.w700)),
         ]),
       ),
       const SizedBox(height: 16),
-      PrimaryButton(busy ? 'Đang mở cổng thanh toán…' : 'Thanh toán ${vnd(pkg.priceVnd)}',
-          icon: busy ? null : PhosphorIconsRegular.lockSimple, onTap: busy ? null : () => _pay(pkg.code)),
+      PrimaryButton(busy ? 'Đang mở cổng thanh toán…' : 'Thanh toán ${vnd(price)}',
+          icon: busy ? null : PhosphorIconsRegular.lockSimple, onTap: busy ? null : () => _pay(pkg.code, period)),
       const SizedBox(height: 12),
       Text('Số tiền do máy chủ tính theo bảng giá. Gói chỉ kích hoạt khi cổng thanh toán xác nhận.',
           textAlign: TextAlign.center, style: serif(13, color: T.n700, height: 1.45)),

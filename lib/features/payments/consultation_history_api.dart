@@ -47,6 +47,10 @@ class HistoryItem {
   final List<String> channels;
   final MoneyStatus money;
 
+  /// DFOI-376 (103): phiên dùng lượt — không có thanh toán, không giá; [units] lượt đã trừ (2 khi gia hạn).
+  final bool planCall;
+  final int units;
+
   const HistoryItem({
     required this.paymentId,
     required this.counterpartName,
@@ -73,12 +77,14 @@ class HistoryItem {
     this.refundedAt,
     this.payoutPaidAt,
     this.durationSeconds,
+    this.planCall = false,
+    this.units = 0,
   });
 
   factory HistoryItem.fromJson(Map<String, dynamic> j) {
     final c = Map<String, dynamic>.from(j['counterpart'] as Map? ?? const {});
     return HistoryItem(
-      paymentId: '${j['paymentId']}',
+      paymentId: '${j['paymentId'] ?? ''}',
       counterpartId: c['id'] as String?,
       counterpartName: '${c['name'] ?? ''}',
       avatarUrl: c['avatarUrl'] as String?,
@@ -103,6 +109,8 @@ class HistoryItem {
       payoutId: j['payoutId'] as String?,
       payoutStatus: j['payoutStatus'] as String?,
       payoutPaidAt: _dt(j['payoutPaidAt']),
+      planCall: j['planCall'] == true,
+      units: _int(j['units']),
     );
   }
 
@@ -113,7 +121,12 @@ class HistoryItem {
   /// Giá bị gạch: tiền đã về lại bệnh nhân.
   bool get struck => money == MoneyStatus.refunded || money == MoneyStatus.refundedComplaint;
 
-  String get patientChip => switch (money) {
+  /// "Trừ 1 lượt" thay cho giá (DFOI-376 AC9).
+  String get planLabel => 'Trừ $units lượt';
+
+  String get patientChip => planCall
+      ? (sessionStatus == 'ACTIVE' ? 'Đang diễn ra' : 'Hoàn thành')
+      : switch (money) {
         MoneyStatus.settled => 'Hoàn thành',
         MoneyStatus.held => sessionStatus == 'ACTIVE' ? 'Đang diễn ra' : 'Chờ dược sĩ',
         _ => moneyStatusLabel(money),

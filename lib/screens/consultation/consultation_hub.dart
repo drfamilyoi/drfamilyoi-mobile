@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/booking_api.dart';
+import '../../features/consultation/call_quota.dart';
 import '../../features/consultation/consultation_account_scope.dart';
 import '../../features/consultation/consultation_attachments.dart';
 import '../../features/consultation/consultation_attention.dart';
@@ -25,6 +26,8 @@ import 'booking_views.dart' show BookingPharmacist;
 import 'consultation_payment_view.dart';
 import 'consultation_recovery.dart';
 import 'pharmacist_profile_sheet.dart';
+import 'plan_call_waiting_view.dart';
+import '../../features/consultation/plan_call_api.dart';
 import 'consultation_views.dart'
     show
         ConsultationRequestView,
@@ -95,6 +98,12 @@ class S31ConsultationDirectory extends StatefulWidget {
   final BookingRepository? bookings;
   final SubscriptionApi? subscriptions;
   final ConsultationEligibilityReader? eligibility;
+
+  /// DFOI-375: lượt gọi thử. Test không truyền thì hub không đọc (như [subscriptions]).
+  final TrialOfferReader? trialOffers;
+
+  /// DFOI-376: ghép nhanh bằng lượt. Chỉ test truyền vào.
+  final PlanCallApi? planCalls;
   final Stream<ConsultationPush>? pushes;
   final Duration Function()? elapsedNow;
   final bool visible;
@@ -110,6 +119,8 @@ class S31ConsultationDirectory extends StatefulWidget {
     this.bookings,
     this.subscriptions,
     this.eligibility,
+    this.trialOffers,
+    this.planCalls,
     this.pushes,
     this.elapsedNow,
     this.visible = true,
@@ -142,6 +153,10 @@ class _HubState extends State<S31ConsultationDirectory>
   int _subscriptionRead = 0;
   bool get _readsSubscription =>
       widget.subscriptions != null || widget.repository == null;
+  TrialOffer? _trial;
+  int _trialRead = 0;
+  bool get _readsTrial =>
+      widget.trialOffers != null || widget.repository == null;
   String? _bookingError, _openError;
   bool _readingBookings = false, _opening = false;
   bool _refreshing = false;
@@ -191,6 +206,8 @@ class _HubState extends State<S31ConsultationDirectory>
     _coverageRead++;
     _bookingRead++;
     _subscriptionRead++;
+    _trialRead++;
+    _trial = null;
     _subscription = null;
     _subscriptionKnown = false;
     _readingSubscription = false;
@@ -207,6 +224,7 @@ class _HubState extends State<S31ConsultationDirectory>
       _readCoverage();
       _readBookings();
       _readSubscription();
+      _readTrial();
     }
     setState(() {});
   }
@@ -251,6 +269,7 @@ class _HubState extends State<S31ConsultationDirectory>
       _readCoverage();
       _readBookings();
       _readSubscription();
+      _readTrial();
       _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
         syncAccount();
         for (final s in controller.requests) {
@@ -348,6 +367,82 @@ class _HubState extends State<S31ConsultationDirectory>
     }
   }
 
+  /// Lỗi gì (mất mạng, chưa chạy 098) cũng chỉ ẩn dòng lượt thử, giữ giá trị cũ nếu đã có.
+  Future<void> _readTrial() async {
+    if (!_readsTrial) return;
+    final ticket = accountTicket, read = ++_trialRead;
+    try {
+      final offer =
+          await (widget.trialOffers ?? const SupabaseTrialOfferReader())
+              .read()
+              .timeout(const Duration(seconds: 12));
+      if (!ownsTicket(ticket) || read != _trialRead) return;
+      setState(() => _trial = offer);
+    } catch (_) {
+      // giữ _trial cũ
+    }
+  }
+
+  Future<void> _verifyPhone() async {
+    // S61 ở chế độ thêm số; S60 xác minh xong quay về đây (DFOI-375), rồi đọc lại lượt thử.
+    await Navigator.of(context).pushNamed('s61', arguments: 'add');
+    if (mounted) await _readTrial();
+  }
+
+  Widget _trialRow() {
+    final offer = _trial;
+    if (offer == null) return const SizedBox.shrink();
+    return switch (offer.view) {
+      TrialView.hidden => const SizedBox.shrink(),
+      TrialView.available => Padding(
+        key: const ValueKey('hub-trial'),
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Row(
+          children: [
+            const PhosphorIcon(
+              PhosphorIconsDuotone.phoneCall,
+              size: 16,
+              color: T.green,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                offer.label,
+                key: const ValueKey('hub-trial-label'),
+                style: serif(14, color: T.n800),
+              ),
+            ),
+          ],
+        ),
+      ),
+      TrialView.locked => Padding(
+        key: const ValueKey('hub-trial-locked'),
+        padding: const EdgeInsets.only(bottom: 2),
+        child: Row(
+          children: [
+            const PhosphorIcon(
+              PhosphorIconsDuotone.lock,
+              size: 16,
+              color: T.n600,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Lượt gọi thử đang khoá',
+                style: serif(13, color: T.n700),
+              ),
+            ),
+            TextButton(
+              key: const ValueKey('hub-trial-verify'),
+              onPressed: _verifyPhone,
+              child: const Text('Xác thực số điện thoại'),
+            ),
+          ],
+        ),
+      ),
+    };
+  }
+
   Future<void> _readBookings() async {
     final ticket = accountTicket, read = ++_bookingRead;
     setState(() {
@@ -408,6 +503,7 @@ class _HubState extends State<S31ConsultationDirectory>
         _readCoverage(),
         _readBookings(),
         _readSubscription(),
+        _readTrial(),
       ]);
     } finally {
       if (mounted) {
@@ -533,18 +629,20 @@ class _HubState extends State<S31ConsultationDirectory>
     }
   }
 
-  Future<void> _active(ConsultationSession s) async {
+  Future<void> _active(ConsultationSession s) => _openActive(s.id);
+
+  Future<void> _openActive(String id) async {
     if (_opening) return;
     _opening = true;
     final ticket = accountTicket;
     try {
-      final d = await repository.detail(s.id);
+      final d = await repository.detail(id);
       if (!ownsTicket(ticket)) return;
-      if (d.session.id != s.id || d.session.patientId != currentAccountId) {
+      if (d.session.id != id || d.session.patientId != currentAccountId) {
         throw const ConsultationFailure(403, 4012);
       }
       if (d.session.status != ConsultationStatus.active) {
-        await _waiting(s.id);
+        await _waiting(id);
         return;
       }
       final destination = ConsultationDestination(
@@ -619,14 +717,13 @@ class _HubState extends State<S31ConsultationDirectory>
     final specialties =
         controller.pharmacists.expand((p) => p.specialties).toSet().toList()
           ..sort();
-    final pharmacists =
-        controller.pharmacists
-            .where(
-              (p) =>
-                  (!_onDuty || p.onDuty) &&
-                  (_specialty == null || p.specialties.contains(_specialty)),
-            )
-            .toList();
+    final pharmacists = controller.pharmacists
+        .where(
+          (p) =>
+              (!_onDuty || p.onDuty) &&
+              (_specialty == null || p.specialties.contains(_specialty)),
+        )
+        .toList();
     final bookingNow = _bookings?.serverNow.add(_time - _bookingAnchor);
     final upcoming =
         _bookings?.items
@@ -708,7 +805,9 @@ class _HubState extends State<S31ConsultationDirectory>
                                   if (_openError != null)
                                     _notice(_openError!, () {
                                       setState(() => _openError = null);
-                                      controller.refresh(refreshDirectory: false);
+                                      controller.refresh(
+                                        refreshDirectory: false,
+                                      );
                                     }),
                                   for (final s in sessions) ...[
                                     _sessionCard(s),
@@ -882,7 +981,9 @@ class _HubState extends State<S31ConsultationDirectory>
                                                       ),
                                                     ),
                                                     Text(
-                                                      p.fee == null
+                                                      _hasCalls
+                                                          ? 'Miễn phí · trừ 1 lượt'
+                                                          : p.fee == null
                                                           ? 'Chưa có giá tư vấn'
                                                           : '${vnd(p.fee!.feeVnd)} / phiên',
                                                       key: ValueKey(
@@ -980,6 +1081,9 @@ class _HubState extends State<S31ConsultationDirectory>
     );
   }
 
+  /// 106: còn lượt (thử / gói / túi chủ nhóm) thì gọi dược sĩ nào cũng trừ lượt, không mở thanh toán.
+  bool get _hasCalls => _trial?.quota.canCall == true;
+
   Widget _pharmacistActions(BuildContext context, ConsultationPharmacist p) {
     final book = _action(
       'Đặt lịch',
@@ -989,6 +1093,25 @@ class _HubState extends State<S31ConsultationDirectory>
       icon: PhosphorIconsRegular.calendarBlank,
     );
     if (!p.onDuty) return book;
+    if (_hasCalls) {
+      final free = _action(
+        'Tư vấn miễn phí',
+        controller.submitting || controller.uncertainCreate
+            ? null
+            : () => _quickMatch(pharmacistId: p.id),
+        key: ValueKey('free-${p.id}'),
+        icon: PhosphorIconsDuotone.phoneCall,
+      );
+      return MediaQuery.textScalerOf(context).scale(14) <= 16
+          ? Row(
+              children: [
+                Expanded(child: free),
+                const SizedBox(width: 8),
+                Expanded(child: book),
+              ],
+            )
+          : Column(children: [free, const SizedBox(height: 8), book]);
+    }
     final seconds = consultationRequestCooldown.remaining(
       currentAccountId,
       p.id,
@@ -1449,9 +1572,95 @@ class _HubState extends State<S31ConsultationDirectory>
                 ],
               ),
             ),
+          _trialRow(),
+          _quickMatchRow(),
         ],
       ),
     );
+  }
+
+  /// DFOI-376: còn lượt (thử, gói của mình, hoặc của chủ nhóm) thì gọi nhanh không cần chọn dược sĩ.
+  /// Hết lượt (AC7): không hiện gì, chỉ còn danh sách dược sĩ trả phí bên dưới.
+  Widget _quickMatchRow() {
+    final quota = _trial?.quota;
+    if (quota == null) return const SizedBox.shrink();
+    if (!quota.canCall) {
+      if (quota.groupRemaining > 0 && !quota.memberAllowed) {
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Text(
+            quota.hubLabel,
+            key: const ValueKey('hub-quota-label'),
+            style: serif(13, color: T.n700),
+          ),
+        );
+      }
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      key: const ValueKey('hub-quick-match-row'),
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Lượt thử đã có dòng riêng ở trên.
+          if (quota.source == CallSource.groupQuota)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                children: [
+                  const PhosphorIcon(
+                    PhosphorIconsDuotone.phoneCall,
+                    size: 16,
+                    color: T.green,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      quota.hubLabel,
+                      key: const ValueKey('hub-quota-label'),
+                      style: serif(14, color: T.n800),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          _action(
+            'Gọi dược sĩ ngay',
+            () => _quickMatch(),
+            key: const ValueKey('hub-quick-match'),
+            icon: PhosphorIconsDuotone.phoneCall,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _quickMatch({String? pharmacistId}) async {
+    if (_opening) return;
+    _opening = true;
+    final ticket = accountTicket;
+    final String? sessionId;
+    try {
+      sessionId = await Navigator.of(context).push<String>(
+        MaterialPageRoute(
+          settings: const RouteSettings(name: planCallWaitingRoute),
+          builder: (_) => PlanCallWaitingView(
+            api: widget.planCalls ?? planCallApi,
+            pharmacistId: pharmacistId,
+          ),
+        ),
+      );
+    } finally {
+      _opening = false;
+    }
+    if (!ownsTicket(ticket) || !mounted) return;
+    if (sessionId != null) {
+      await _openActive(sessionId);
+    } else {
+      _returnedToHub();
+    }
+    if (ownsTicket(ticket)) await _readTrial();
   }
 }
 

@@ -11,6 +11,8 @@ import '../data/backend.dart';
 import '../design.dart';
 import '../data/session.dart';
 import 'consult_room.dart' show ActiveConsultations;
+import 'plan_call_inbox.dart';
+import '../../features/consultation/plan_call_api.dart';
 
 /// UC64/P15 production TEXT inbox; voice/video P17 remains separate.
 class P15ConsultationQueue extends StatefulWidget {
@@ -20,7 +22,11 @@ class P15ConsultationQueue extends StatefulWidget {
   final Stream<void>? reconnections;
   final Stream<String?>? accounts;
   final Future<bool> Function(ConsultationDestination)? onAccepted;
+
+  /// DFOI-376. Chỉ test truyền vào.
+  final PlanCallApi? planCalls;
   const P15ConsultationQueue({
+    this.planCalls,
     super.key,
     this.repository,
     this.observer,
@@ -143,6 +149,16 @@ class _QueueState extends State<P15ConsultationQueue>
     }
   }
 
+  Future<void> _openPlanSession(String sessionId) async {
+    try {
+      await _open(await controller.repository.detail(sessionId), refetch: false);
+    } catch (_) {
+      _navigationMessages[sessionId] =
+          'Chưa mở được phiên. Kiểm tra kết nối và thử lại.';
+      if (mounted) setState(() {});
+    }
+  }
+
   Future<void> _decide(String id, bool accept) async {
     final detail = await controller.decide(id, accept: accept);
     if (mounted && detail?.session.status == ConsultationStatus.active) {
@@ -197,6 +213,12 @@ class _QueueState extends State<P15ConsultationQueue>
                   const ActiveConsultations(),
                   for (final detail in controller.accepted.values)
                     _accepted(detail),
+                  // DFOI-376: yêu cầu ghép nhanh bằng lượt, phát cho mọi dược sĩ đang trực.
+                  PlanCallInbox(
+                    api: widget.planCalls ?? planCallApi,
+                    active: _visible && _foreground && controller.accountValid,
+                    onAccepted: _openPlanSession,
+                  ),
                   SectionHead(
                     'Đang chờ',
                     trailing: LinkBtn(

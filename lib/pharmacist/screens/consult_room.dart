@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 export 'drug_lookup.dart' show P23InCallDrugLookup;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/call/call_engine.dart';
+import '../../features/consultation/call/call_log_controller.dart';
 import '../../features/consultation/call/call_models.dart';
 import '../../features/consultation/call/call_screens.dart';
 import '../../features/consultation/consultation_actions.dart';
@@ -70,6 +71,7 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
   late final _api = widget.api ?? ConsultationApi();
   final _input = TextEditingController();
   ConsultationChatController? _chat;
+  CallLogController? _calls; // DFOI-367
   ConsultationDetail? _opened; // chi tiết đi kèm route (p15/push): hiện tên trong lúc tải lượt đầu
   String? _id;
   bool _denied = false; // route mang một đích không phải phòng chat của dược sĩ
@@ -105,10 +107,16 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
       accounts: widget.accounts ?? consultationRouter.accounts,
       typing: widget.repository == null ? TypingLink.supabase(id, ConsultationRole.pharmacist) : null,
     )..addListener(_changed);
+    if (widget.repository == null) {
+      _calls = CallLogController(() => _api.callLog(id))..addListener(_changed);
+    }
   }
 
   /// Mở / lộ lại / về foreground: tải ngay và chạy lượt 5 giây; bị che, chạy nền: dừng hết.
-  void _visibility() => _chat?.setVisible(_visible && _foreground);
+  void _visibility() {
+    _chat?.setVisible(_visible && _foreground);
+    _calls?.setVisible(_visible && _foreground);
+  }
 
   void _changed() {
     final chat = _chat;
@@ -169,6 +177,7 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
   void dispose() {
     widget.observer?.unsubscribe(this);
     WidgetsBinding.instance.removeObserver(this);
+    _calls?.dispose();
     _chat?.dispose();
     _input.dispose();
     super.dispose();
@@ -309,6 +318,7 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
         canRetry: chat.canCompose,
         onRetry: chat.retry,
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+        calls: _calls?.log.calls ?? const [],
         top: _request(loaded),
       );
     }

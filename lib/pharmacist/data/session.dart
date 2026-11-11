@@ -25,7 +25,7 @@ enum PharmStage {
   /// Hồ sơ bị từ chối. Giữ nguyên quyền User (AC5).
   rejected,
 
-  /// Admin yêu cầu bổ sung (thường là thương lượng giá). Gửi lại ở p05.
+  /// Admin yêu cầu bổ sung hồ sơ. Gửi lại ở p05.
   changesRequested,
 
   /// Đã được cấp quyền dược sĩ.

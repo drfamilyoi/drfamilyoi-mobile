@@ -801,6 +801,8 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
                 ),
                 const SizedBox(height: 14),
               ],
+              SecondaryButton('Quyền dùng gói của thành viên', onTap: () => go(context, 's62')),
+              const SizedBox(height: 12),
               const SectionLabel('VÙNG NGUY HIỂM · UC-25', color: T.red),
               const InkRule(bottom: 12, color: T.red),
               Panel(

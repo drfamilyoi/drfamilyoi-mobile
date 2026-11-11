@@ -1,9 +1,12 @@
 // DFOI-232 · Lịch hẹn: client /api/v1/bookings, S55, S51, p46, p47 và push lịch hẹn.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drfamilyoi_mobile_pharmacist/features/auth/push_notification_service.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/booking_api.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/call_quota.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_api.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_attachments.dart' show NoteAttachmentPicker;
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_checkout_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_models.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_repository.dart';
@@ -249,6 +252,126 @@ void main() {
             .onTap, isNotNull);
 
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('S55 with a call left books for free without checkout', (tester) async {
+    final repo = FakeBookings()..fee = const ConsultationFee(feeVnd: 45000);
+    await tester.pumpWidget(app('s55', const BookingPharmacist(fixtures.pharmacist, 'DS Hoàng Mai'),
+        S55BookingForm(
+          repository: repo,
+          eligibility: HubEligibility(),
+          quota: () async => CallQuota.fromJson({'source': 'TRIAL', 'trialRemaining': 2}),
+        )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('slot-2026-10-14T11:00:00+07:00')));
+    await tester.enterText(find.byType(TextField).first, 'Insulin');
+    await tester.pump();
+    const label = 'Đặt lịch · Miễn phí (trừ 1 lượt)';
+    expect(find.text(label), findsOneWidget);
+    expect(find.textContaining('Miễn phí (trừ 1 lượt)'), findsNWidgets(2)); // dòng thông tin + nút
+    expect(find.byType(NoteAttachmentPicker), findsNothing);
+    await tester.ensureVisible(find.text(label));
+    await tester.tap(find.text(label));
+    await tester.pumpAndSettle();
+    expect(repo.creates.single, (fixtures.pharmacist, '2026-10-14T11:00:00+07:00', 'Insulin', null));
+    expect(find.text('Đã gửi yêu cầu đặt lịch · trừ 1 lượt'), findsOneWidget);
+    expect(find.text('route s51 null'), findsOneWidget);
+    expect(find.byType(ConsultationPaymentView), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('S55 4002 drops to paid and stays paid even if the re-read still says TRIAL', (tester) async {
+    final repo = FakeBookings()
+      ..fee = const ConsultationFee(feeVnd: 45000)
+      ..createFailure = const ConsultationFailure(403, 4002);
+    await tester.pumpWidget(app('s55', const BookingPharmacist(fixtures.pharmacist, 'DS Hoàng Mai'),
+        S55BookingForm(
+          repository: repo,
+          eligibility: HubEligibility(),
+          checkout: _bookingCheckout(booked: false),
+          quota: () async => CallQuota.fromJson({'source': 'TRIAL', 'trialRemaining': 2}),
+        )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('slot-2026-10-14T11:00:00+07:00')));
+    await tester.enterText(find.byType(TextField).first, 'Insulin');
+    await tester.pump();
+    const free = 'Đặt lịch · Miễn phí (trừ 1 lượt)';
+    await tester.ensureVisible(find.text(free));
+    await tester.tap(find.text(free));
+    await tester.pumpAndSettle();
+    expect(find.text('Bạn đã hết lượt gọi. Bấm lại để thanh toán.'), findsOneWidget);
+    expect(find.text('Thanh toán 45.000₫'), findsOneWidget);
+    expect(find.textContaining('Miễn phí'), findsNothing);
+    expect(find.byType(NoteAttachmentPicker), findsOneWidget);
+    expect(find.text('Thử lại'), findsNothing);
+    await tester.ensureVisible(find.text('Thanh toán 45.000₫'));
+    await tester.tap(find.text('Thanh toán 45.000₫'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ConsultationPaymentView), findsOneWidget);
+    expect(repo.creates, hasLength(1));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('S55 free create timing out says to check the bookings list', (tester) async {
+    final repo = FakeBookings()
+      ..fee = const ConsultationFee(feeVnd: 45000)
+      ..createFailure = const ConsultationFailure(0, 0);
+    await tester.pumpWidget(app('s55', const BookingPharmacist(fixtures.pharmacist, 'DS Hoàng Mai'),
+        S55BookingForm(
+          repository: repo,
+          eligibility: HubEligibility(),
+          quota: () async => CallQuota.fromJson({'source': 'TRIAL', 'trialRemaining': 2}),
+        )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('slot-2026-10-14T11:00:00+07:00')));
+    await tester.enterText(find.byType(TextField).first, 'Insulin');
+    await tester.pump();
+    await tester.ensureVisible(find.text('Đặt lịch · Miễn phí (trừ 1 lượt)'));
+    await tester.tap(find.text('Đặt lịch · Miễn phí (trừ 1 lượt)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Không rõ yêu cầu đã gửi được chưa. Kiểm tra Lịch hẹn của tôi trước khi đặt lại.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('S55 quota read failing shows the paid label and the picker', (tester) async {
+    final repo = FakeBookings()..fee = const ConsultationFee(feeVnd: 45000);
+    await tester.pumpWidget(app('s55', const BookingPharmacist(fixtures.pharmacist, 'DS Hoàng Mai'),
+        S55BookingForm(
+          repository: repo,
+          eligibility: HubEligibility(),
+          quota: () async => throw StateError('down'),
+        )));
+    await tester.pumpAndSettle();
+    expect(find.text('Thanh toán 45.000₫'), findsOneWidget);
+    expect(find.byType(NoteAttachmentPicker), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('S55 before the quota settles the button is disabled and no picker shows', (tester) async {
+    final repo = FakeBookings()..fee = const ConsultationFee(feeVnd: 45000);
+    final never = Completer<CallQuota>();
+    await tester.pumpWidget(app('s55', const BookingPharmacist(fixtures.pharmacist, 'DS Hoàng Mai'),
+        S55BookingForm(repository: repo, eligibility: HubEligibility(), quota: () => never.future)));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Insulin');
+    await tester.pump();
+    expect(find.byType(NoteAttachmentPicker), findsNothing);
+    expect(find.text('Đang tải…'), findsOneWidget);
+    expect(tester.widget<PrimaryButton>(find.ancestor(of: find.text('Đang tải…'), matching: find.byType(PrimaryButton))).onTap, isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('S55 with no calls shows the price', (tester) async {
+    final repo = FakeBookings()..fee = const ConsultationFee(feeVnd: 45000);
+    await tester.pumpWidget(app('s55', const BookingPharmacist(fixtures.pharmacist, 'DS Hoàng Mai'),
+        S55BookingForm(
+          repository: repo,
+          eligibility: HubEligibility(),
+          quota: () async => CallQuota.fromJson({'source': 'NONE'}),
+        )));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Thanh toán'), findsOneWidget);
+    expect(find.textContaining('Miễn phí'), findsNothing);
   });
 
   testWidgets('S55 without a price disables the button and never opens the pay screen', (tester) async {

@@ -1,4 +1,4 @@
--- 096 · Chủ nhóm thêm thuốc cho thành viên.
+-- 108 · Chủ nhóm thêm thuốc cho thành viên.
 --
 -- medication_plans/schedules/logs đã cho chủ nhóm ghi qua private.can_edit_patient (005, 043, 073).
 -- Còn thiếu hai thứ đọc: health_profiles chỉ own-row (001), nên chủ nhóm không có giờ ăn để xếp lịch
@@ -7,7 +7,7 @@
 --
 -- Sai quyền là 42501: PostgREST trả 403, BE trả 403 thay vì coi như lỗi kiểm tra.
 -- Chạy sau 095, trước khi deploy BE có patientId và trước khi cài bản app có nó. Chạy lại được.
--- Kiểm: scripts/family/test096.sql.
+-- Kiểm: scripts/family/test108.sql.
 
 begin;
 

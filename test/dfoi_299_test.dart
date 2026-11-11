@@ -86,7 +86,7 @@ class Api extends ConsultationApi {
   }
 
   @override
-  Future<void> endCall(String id) async {
+  Future<void> endCall(String id, {String? reason}) async {
     cancelledCalls.add(id);
   }
 }
@@ -502,7 +502,7 @@ void main() {
         await t.pumpWidget(app(view(r, api), routing: (s) => route = s));
         await t.pumpAndSettle();
         expect(
-          find.text('Đã kết thúc lúc ${consultationTime(today)} · 27 phút'),
+          find.text('Đã kết thúc lúc ${consultationTime(today)} · Phiên chat 27 phút'),
           findsOneWidget,
         );
         expect(find.textContaining('Đang tư vấn ·'), findsNothing);

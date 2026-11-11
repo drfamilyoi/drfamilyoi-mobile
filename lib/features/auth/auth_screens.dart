@@ -978,10 +978,8 @@ class _S04State extends State<S04> with AuthForm {
               Expanded(
                 child: Text(
                     _byPhone
-                        ? 'Để bảo vệ đơn thuốc và dữ liệu sức khoẻ, đặt lại mật khẩu cần mã 6 số gửi qua Zalo tới số của bạn. '
-                            'Mã có hiệu lực 5 phút.'
-                        : 'Để bảo vệ đơn thuốc và dữ liệu sức khoẻ, đặt lại mật khẩu cần mã 6 số gửi tới email của bạn. '
-                            'Mã có hiệu lực 60 phút.',
+                        ? 'Mã gồm 6 chữ số và có hiệu lực trong 5 phút. Kiểm tra tin nhắn SMS của bạn.'
+                        : 'Mã gồm 6 chữ số và có hiệu lực trong 60 phút. Kiểm tra hộp thư của bạn.',
                     style: serif(15, color: T.amber, height: 1.5)),
               ),
             ]),

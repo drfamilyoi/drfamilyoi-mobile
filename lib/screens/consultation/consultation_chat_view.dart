@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import '../../features/consultation/call/call_log_controller.dart';
+import '../../features/consultation/call/call_models.dart';
 import '../../features/consultation/call/call_screens.dart';
 import '../../features/consultation/consultation_actions.dart';
 import '../../features/consultation/consultation_api.dart';
@@ -11,6 +13,7 @@ import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_models.dart';
 import '../../features/consultation/consultation_routing.dart';
 import '../../features/consultation/consultation_runtime.dart';
+import '../../pharmacist/data/backend.dart';
 import '../../prototype/design.dart';
 import '../../features/consultation/consultation_chat_widgets.dart';
 
@@ -58,6 +61,13 @@ class _ChatState extends State<PatientConsultationChatView>
         : null,
   );
   final _input = TextEditingController();
+  // DFOI-367. Test chỉ truyền repository (không api) thì không gọi mạng.
+  CallLogController? _calls;
+  CallLogController? _makeCalls() {
+    if (!Backend.ready || (widget.repository != null && widget.api == null)) return null;
+    final id = widget.destination.detail.session.id;
+    return CallLogController(() => _api.callLog(id))..addListener(_changed);
+  }
   ConsultationApi get _api => widget.api ?? consultationWorkspaceApi;
   ModalRoute<dynamic>? _route;
   bool _foreground = true,
@@ -79,8 +89,10 @@ class _ChatState extends State<PatientConsultationChatView>
       _destinationValid &&
       controller.accountValid &&
       controller.current?.session.status == ConsultationStatus.completed;
-  void _visibility() =>
-      controller.setVisible(_destinationValid && _foreground && _visible);
+  void _visibility() {
+    controller.setVisible(_destinationValid && _foreground && _visible);
+    _calls?.setVisible(_destinationValid && _foreground && _visible);
+  }
   void _inputChanged() {
     if (mounted) setState(() {});
   }
@@ -136,6 +148,7 @@ class _ChatState extends State<PatientConsultationChatView>
     WidgetsBinding.instance.addObserver(this);
     _input.addListener(_inputChanged);
     controller.addListener(_changed);
+    _calls = _makeCalls();
   }
 
   @override
@@ -157,6 +170,8 @@ class _ChatState extends State<PatientConsultationChatView>
       _ending = false;
       _ratingOpen = false;
       controller.dispose();
+      _calls?.dispose();
+      _calls = _makeCalls();
       _input.clear();
       controller = _createController()..addListener(_changed);
       _visibility();
@@ -212,6 +227,7 @@ class _ChatState extends State<PatientConsultationChatView>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     consultationRouteObserver.unsubscribe(this);
+    _calls?.dispose();
     controller.dispose();
     _input.dispose();
     super.dispose();
@@ -380,10 +396,14 @@ class _ChatState extends State<PatientConsultationChatView>
     final time = end == null
         ? 'Đã kết thúc · Chưa có giờ kết thúc'
         : 'Đã kết thúc lúc ${consultationTime(end)}';
-    final duration = start != null && end != null && !end.isBefore(start)
-        ? '${end.difference(start).inMinutes} phút'
+    final chat = start != null && end != null && !end.isBefore(start)
+        ? 'Phiên chat ${end.difference(start).inMinutes} phút'
         : 'Chưa có thời lượng';
-    return '$time · $duration';
+    final log = _calls?.log ?? CallLog.empty;
+    final calls = log.count == 0
+        ? ''
+        : ' · Gọi ${formatCallDuration(log.totalConnectedSeconds)} (${log.count} cuộc gọi)';
+    return '$time · $chat$calls';
   }
 
   Widget _footer(ConsultationSession session) => Container(
@@ -633,6 +653,7 @@ class _ChatState extends State<PatientConsultationChatView>
                   canRetry: controller.canCompose,
                   onRetry: controller.retry,
                   now: widget.displayNow ?? DateTime.now,
+                  calls: _calls?.log.calls ?? const [],
                   top: session == null
                       ? null
                       : Column(

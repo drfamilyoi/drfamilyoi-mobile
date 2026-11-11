@@ -403,7 +403,9 @@ class _S08State extends State<S08> {
               style: serif(14.5, weight: FontWeight.w600),
             ),
             chevron: true,
-            onTap: () => Navigator.of(context).pushNamed('s61').then((_) {
+            onTap: () => Navigator.of(context)
+                .pushNamed('s61', arguments: _phone.text.isEmpty ? 'add' : null)
+                .then((_) {
               if (profileLive && mounted) {
                 setState(() {
                   _seeded = false;

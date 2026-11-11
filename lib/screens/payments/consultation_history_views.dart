@@ -2,6 +2,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import '../../features/consultation/call/call_models.dart';
+import '../../features/consultation/consultation_api.dart';
 import '../../features/consultation/consultation_checkout_api.dart' show refundReasonText;
 import '../../features/payments/consultation_history_api.dart';
 import '../../features/payments/invoice_pdf.dart';
@@ -132,7 +134,9 @@ class _S54State extends State<S54ConsultationHistory> {
           Padding(
               padding: const EdgeInsets.only(top: 24),
               child: Text('Chưa có phiên tư vấn nào trong tháng này.', style: serif(14, color: T.n700))),
-        for (final i in _items) _HistoryCard(i, onTap: () => go(context, 's58', i.paymentId)),
+        for (final i in _items) _HistoryCard(i,
+            // Phiên dùng lượt không có biên nhận (không thanh toán).
+            onTap: i.planCall ? null : () => go(context, 's58', i.paymentId)),
         if (_next != null && !_loading) GhostButton('Tải thêm', onTap: () => _reload(more: true)),
       ]),
     );
@@ -141,7 +145,7 @@ class _S54State extends State<S54ConsultationHistory> {
 
 class _HistoryCard extends StatelessWidget {
   final HistoryItem i;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   const _HistoryCard(this.i, {required this.onTap});
 
   @override
@@ -175,9 +179,13 @@ class _HistoryCard extends StatelessWidget {
                 Tag(i.patientChip, bg: i.refunded ? T.greenTint : T.n200, fg: i.refunded ? T.green : T.n800),
               ]),
             ),
-            Text(vnd(i.feeVnd),
-                style: serif(15,
-                    weight: FontWeight.w600, decoration: i.struck ? TextDecoration.lineThrough : null)),
+            if (i.planCall)
+              Text(i.planLabel, key: ValueKey('history-plan-${i.sessionId}'),
+                  style: serif(15, weight: FontWeight.w600, color: T.green))
+            else
+              Text(vnd(i.feeVnd),
+                  style: serif(15,
+                      weight: FontWeight.w600, decoration: i.struck ? TextDecoration.lineThrough : null)),
           ]),
         ),
       );
@@ -232,7 +240,8 @@ class _S58State extends State<S58ConsultationReceipt> {
       const SizedBox(height: 10),
       _row('Dược sĩ', i.counterpartName),
       if (i.startedAt != null) _row('Bắt đầu', _at(i.startedAt!)),
-      if (i.durationSeconds != null) _row('Thời lượng', _minutes(i.durationSeconds!)),
+      if (i.durationSeconds != null) _row('Thời lượng phiên', _minutes(i.durationSeconds!)),
+      if (i.sessionId != null) _CallTotals(i.sessionId!, row: _row),
       if (i.channels.isNotEmpty) _row('Hình thức', i.channels.map(channelLabel).join(', ')),
       const InkRule(),
       _row('Phí tư vấn', vnd(i.feeVnd)),
@@ -284,4 +293,29 @@ class _S58State extends State<S58ConsultationReceipt> {
           },
         ),
       );
+}
+
+/// DFOI-367: tổng thời gian gọi và số cuộc gọi của phiên, từ máy chủ.
+class _CallTotals extends StatefulWidget {
+  final String sessionId;
+  final Widget Function(String k, String v) row;
+  const _CallTotals(this.sessionId, {required this.row});
+  @override
+  State<_CallTotals> createState() => _CallTotalsState();
+}
+
+class _CallTotalsState extends State<_CallTotals> {
+  late final Future<CallLog> _future = ConsultationApi().callLog(widget.sessionId);
+  @override
+  Widget build(BuildContext context) {
+    final row = widget.row;
+    return FutureBuilder<CallLog>(
+        future: _future,
+        builder: (context, snap) {
+          final log = snap.data;
+          if (log == null || log.count == 0) return const SizedBox.shrink();
+          return row('Thời gian gọi', '${formatCallDuration(log.totalConnectedSeconds)} · ${log.count} cuộc gọi');
+        },
+      );
+  }
 }
