@@ -332,47 +332,125 @@ class _WaitingState extends State<PlanCallWaitingView> {
 }
 
 /// Vòng xanh của màn chờ (thiết kế màn chờ yêu cầu nhắn tin cũ, DFOI-298): ba vòng nhạt dần, giữa là đồng hồ mm:ss.
-class PlanWaitingRings extends StatelessWidget {
+/// Đập như nhịp tim — hai nhịp "thình thịch" rồi nghỉ, mỗi nhịp một vòng sóng lan ra rồi tan, như chuông đang đổ.
+/// Máy bật "giảm chuyển động" thì đứng yên.
+class PlanWaitingRings extends StatefulWidget {
   final int seconds;
   const PlanWaitingRings({super.key, required this.seconds});
 
   @override
+  State<PlanWaitingRings> createState() => _PlanWaitingRingsState();
+}
+
+class _PlanWaitingRingsState extends State<PlanWaitingRings> with SingleTickerProviderStateMixin {
+  // Một chu kỳ = nhịp 1 (0–0.14), nhịp 2 (0.22–0.36), nghỉ tới hết.
+  late final AnimationController _beat =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 1500));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _beat.stop();
+      _beat.value = 0;
+    } else if (!_beat.isAnimating) {
+      _beat.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _beat.dispose();
+    super.dispose();
+  }
+
+  /// Độ "phồng" của một nhịp bắt đầu ở [start], dài [length]: lên nhanh, xuống chậm.
+  static double _thump(double t, double start, double length) {
+    final x = (t - start) / length;
+    if (x <= 0 || x >= 1) return 0;
+    return x < 0.3 ? Curves.easeOut.transform(x / 0.3) : 1 - Curves.easeIn.transform((x - 0.3) / 0.7);
+  }
+
+  /// Sóng của một nhịp: lan từ vòng giữa ra ngoài trong [length], mờ dần.
+  Widget _wave(double t, double start, double length) {
+    final x = ((t - start) / length);
+    if (x <= 0 || x >= 1) return const SizedBox.shrink();
+    final e = Curves.easeOut.transform(x);
+    final size = 94 + (230 - 94) * e;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: T.green.withValues(alpha: (1 - x) * 0.55), width: 2.5 * (1 - x) + 0.5),
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final seconds = widget.seconds;
     final mm = (seconds ~/ 60).toString().padLeft(2, '0');
     final ss = (seconds % 60).toString().padLeft(2, '0');
     return Semantics(
       label: 'Còn ${seconds ~/ 60} phút ${seconds % 60} giây',
       child: SizedBox(
-        width: 210,
-        height: 210,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            for (final (size, color) in [
-              (210.0, T.greenMid3),
-              (156.0, T.greenMid2),
-              (106.0, T.greenMid),
-            ])
-              Container(
-                width: size,
-                height: size,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: color),
-                ),
-              ),
-            Container(
-              width: 94,
-              height: 94,
+        width: 230,
+        height: 230,
+        child: AnimatedBuilder(
+          animation: _beat,
+          builder: (context, _) {
+            final t = _beat.value;
+            final pulse = _thump(t, 0, 0.14) + 0.75 * _thump(t, 0.22, 0.14);
+            return Stack(
               alignment: Alignment.center,
-              decoration: const BoxDecoration(shape: BoxShape.circle, color: T.green),
-              child: Text(
-                '$mm:$ss',
-                key: const ValueKey('plan-wait-countdown'),
-                style: serif(25, weight: FontWeight.w600, color: T.ground),
-              ),
-            ),
-          ],
+              children: [
+                _wave(t, 0, 0.7),
+                _wave(t, 0.22, 0.7),
+                for (final (i, (size, color)) in [
+                  (210.0, T.greenMid3),
+                  (156.0, T.greenMid2),
+                  (106.0, T.greenMid),
+                ].indexed)
+                  Transform.scale(
+                    // Vòng trong rung mạnh hơn vòng ngoài.
+                    scale: 1 + pulse * (0.05 - i * 0.012),
+                    child: Container(
+                      width: size,
+                      height: size,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: color, width: 1 + pulse * 0.8),
+                      ),
+                    ),
+                  ),
+                Transform.scale(
+                  scale: 1 + pulse * 0.09,
+                  child: Container(
+                    width: 94,
+                    height: 94,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: T.green,
+                      boxShadow: [
+                        BoxShadow(
+                          color: T.green.withValues(alpha: 0.35 * pulse),
+                          blurRadius: 18 * pulse,
+                          spreadRadius: 4 * pulse,
+                        ),
+                      ],
+                    ),
+                    child: Text(
+                      '$mm:$ss',
+                      key: const ValueKey('plan-wait-countdown'),
+                      style: serif(25, weight: FontWeight.w600, color: T.ground),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
