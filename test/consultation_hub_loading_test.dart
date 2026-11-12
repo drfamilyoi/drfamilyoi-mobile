@@ -13,7 +13,7 @@ import 'dfoi_297_test.dart' as hub;
 import 'hub_fakes.dart';
 
 class Plans extends SubscriptionApi {
-  final String code;
+  String code;
   Completer<List<Subscription>>? held;
   bool fail = false;
   Plans(this.code);
@@ -209,6 +209,19 @@ void main() {
       },
     );
   }
+
+  testWidgets('S31 re-reads the plan every 5 s while shown (no 30 s tab refresh)', (t) async {
+    final plans = Plans('FREE');
+    await open(t, hub.HubRepository(), plans);
+    await t.pumpAndSettle();
+    String badge() => t.widget<Tag>(find.byKey(const ValueKey('hub-plan-badge'))).text;
+    expect(badge(), 'Miễn Phí');
+    plans.code = 'GOLD';
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
+    expect(badge(), 'Sức Khỏe Là Vàng');
+    await t.pumpWidget(const SizedBox());
+  });
 
   testWidgets(
     'unknown membership never flashes Free and failed refresh retains the plan',

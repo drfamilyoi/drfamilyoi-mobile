@@ -146,6 +146,13 @@ class _HubState extends State<S31ConsultationDirectory>
     implements RouteAware {
   @override
   Future<void> refreshTab() => _refresh();
+
+  /// Không dùng làm mới 30 giây của tab: [_ticker] làm mới cả màn (danh sách dược sĩ, gói, lượt, lịch hẹn) mỗi
+  /// [_refreshEvery] khi hub đang hiện.
+  @override
+  Duration? get tabRefreshEvery => null;
+  static const _refreshEvery = 5;
+  int _ticks = 0;
   ConsultationRepository get repository =>
       widget.repository ?? consultationRepository;
   @override
@@ -165,7 +172,7 @@ class _HubState extends State<S31ConsultationDirectory>
   bool get _readsTrial =>
       widget.trialOffers != null || widget.repository == null;
   String? _bookingError, _openError;
-  bool _readingBookings = false, _opening = false;
+  bool _opening = false;
   bool _refreshing = false;
   bool _pullRefreshing = false;
   bool _connectionRetry = false;
@@ -239,7 +246,6 @@ class _HubState extends State<S31ConsultationDirectory>
     _bookings = null;
     _bookingError = null;
     _openError = null;
-    _readingBookings = false;
     _drafts.clear();
     _zeroRefreshed.clear();
     controller.setVisible(_visible);
@@ -293,8 +299,10 @@ class _HubState extends State<S31ConsultationDirectory>
       _readBookings();
       _readSubscription();
       _readTrial();
+      _ticks = 0;
       _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
         syncAccount();
+        if (++_ticks % _refreshEvery == 0) _refresh();
         for (final s in controller.requests) {
           final now = controller.serverTimeFor(s.id);
           if (s.status == ConsultationStatus.pending &&
@@ -468,9 +476,6 @@ class _HubState extends State<S31ConsultationDirectory>
 
   Future<void> _readBookings() async {
     final ticket = accountTicket, read = ++_bookingRead;
-    setState(() {
-      _readingBookings = true;
-    });
     try {
       final list = await (widget.bookings ?? bookingRepository).list(
         status: BookingStatus.confirmed,
@@ -486,12 +491,6 @@ class _HubState extends State<S31ConsultationDirectory>
       setState(() {
         _bookingError = 'Chưa tải được lịch hẹn.';
       });
-    } finally {
-      if (ownsTicket(ticket) && read == _bookingRead) {
-        setState(() {
-          _readingBookings = false;
-        });
-      }
     }
   }
 
@@ -839,9 +838,8 @@ class _HubState extends State<S31ConsultationDirectory>
                                     _sessionCard(s),
                                     const SizedBox(height: 12),
                                   ],
+                                  // Không hiện thanh tải: hub làm mới mỗi 5 giây, thanh chạy liên tục chỉ gây nhiễu.
                                   _upcomingRow(upcoming?.firstOrNull),
-                                  if (_readingBookings)
-                                    const LinearProgressIndicator(),
                                   if (_bookingError != null)
                                     _notice(_bookingError!, _readBookings),
                                   const InkRule(),

@@ -17,10 +17,6 @@ class ConsultationController extends ChangeNotifier {
   bool _invalidated = false;
   String? _browseCursor;
   bool _againDirectory = false;
-  // Danh sách dược sĩ (không có sessionId): đọc lại bằng snapshot mới mỗi [directoryEvery] khi màn đang mở,
-  // để dược sĩ vào/ra ca hiện ra mà không cần kéo làm mới (snapshot cũ giữ nguyên danh sách tới 15 phút).
-  final Duration directoryEvery;
-  Duration? _directoryReadAt;
   bool _disposed = false, _visible = false, _busy = false, _again = false;
   bool loading = true, submitting = false, uncertainCreate = false;
   ConsultationFailure? _refreshError, _actionError;
@@ -44,7 +40,6 @@ class ConsultationController extends ChangeNotifier {
     this.repository, {
     this.sessionId,
     this.elapsedNow,
-    this.directoryEvery = const Duration(seconds: 5),
     Stream<ConsultationPush>? pushes,
     Stream<void>? reconnections,
     Stream<String?>? accounts,
@@ -105,13 +100,10 @@ class ConsultationController extends ChangeNotifier {
     _visible = visible;
     _timer?.cancel();
     _timer = null;
-    if (visible) refresh(refreshDirectory: _directoryStale);
+    // Danh sách dược sĩ: mỗi lần hiện lại là snapshot mới (snapshot cũ giữ nguyên danh sách tới 15 phút). Khi đang
+    // hiện, hub S31 làm mới cả màn mỗi 5 giây (`reconcile(refreshDirectory: true)`).
+    if (visible) refresh(refreshDirectory: sessionId == null);
   }
-
-  bool get _directoryStale =>
-      sessionId == null &&
-      (_directoryReadAt == null ||
-          _elapsed - _directoryReadAt! >= directoryEvery);
 
   void _schedule() {
     _timer?.cancel();
@@ -119,16 +111,10 @@ class ConsultationController extends ChangeNotifier {
     final waiting =
         current?.session.status == ConsultationStatus.pending ||
         requests.any((s) => s.status == ConsultationStatus.pending);
-    final browsing = sessionId == null;
-    if (_visible && _valid && (waiting || browsing)) {
-      _timer = Timer.periodic(
-        waiting ? const Duration(seconds: 5) : directoryEvery,
-        (_) {
-          if (!_busy && !submitting) {
-            refresh(refreshDirectory: browsing && (!waiting || _directoryStale));
-          }
-        },
-      );
+    if (_visible && _valid && waiting) {
+      _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+        if (!_busy && !submitting) refresh(refreshDirectory: false);
+      });
     }
   }
 
@@ -181,7 +167,6 @@ class ConsultationController extends ChangeNotifier {
               }
             } while (cursor != null);
             _browseCursor = browse;
-            if (refreshDirectory) _directoryReadAt = _elapsed;
             pharmacists = directory;
             directoryError = null;
           } catch (e) {
