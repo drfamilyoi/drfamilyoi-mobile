@@ -50,7 +50,8 @@ void main() {
       expect(find.text('Draft still here'), findsOneWidget);
       expect(find.byKey(const ValueKey('page-offline-notice')), findsOneWidget);
       expect(find.byKey(const ValueKey('connection-retry')), findsNothing);
-      changes.add(InternetConnectionStatus.connected);
+      expect(find.text('Mất kết nối'), findsOneWidget);
+      await tester.tap(find.text('Thử lại'));
       await tester.pumpAndSettle();
       expect(find.text('Draft still here'), findsOneWidget);
       expect(find.byKey(const ValueKey('page-offline-notice')), findsNothing);

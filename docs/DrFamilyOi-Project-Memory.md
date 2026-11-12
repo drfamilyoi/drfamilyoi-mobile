@@ -2,6 +2,8 @@
 
 ## 12 November 2026 — mobile connection warnings
 
+Huy requested consistent offline controls on each screen. Both the full-page fallback and the compact notice now show **Mất kết nối** and **Thử lại**. The compact button checks connectivity and preserves the open page. The route checks assert both controls for all registered customer and pharmacist routes. The 27 focused tests passed.
+
 Huy checked login on the emulator. Login now has its own in-form connection message and retry. Email and password fields retain input, while email and Google sign-in are disabled during a confirmed disconnect. A test opens the production signed-out route, checks the offline controls, and verifies retry and a later disconnect. All 19 focused startup, route, and connection tests passed.
 
 Huy requested offline states inside each page. PR #155 now covers customer and pharmacist named routes, tabs, and directly opened pages. Pages that need fresh server data open to a retry screen when offline. Previously opened pages keep their content and drafts and explain which actions need a connection. Reviews keep the last loaded results if refresh fails. Missing pharmacist profile, medication history, earnings, and receipt data have retry states.

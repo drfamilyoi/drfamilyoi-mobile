@@ -25,10 +25,16 @@ class PageConnection extends InheritedWidget {
 /// Screen content for an unavailable load. Retry never runs the original action
 /// while the device is known to be offline.
 class ConnectionRetry extends StatefulWidget {
-  const ConnectionRetry({super.key, required this.message, this.onRetry});
+  const ConnectionRetry({
+    super.key,
+    required this.message,
+    this.onRetry,
+    this.compact = false,
+  });
 
   final String message;
   final FutureOr<void> Function()? onRetry;
+  final bool compact;
 
   @override
   State<ConnectionRetry> createState() => _ConnectionRetryState();
@@ -52,6 +58,38 @@ class _ConnectionRetryState extends State<ConnectionRetry> {
   @override
   Widget build(BuildContext context) {
     final offline = PageConnection.of(context)?.offline == true;
+    final retry = OutlinedButton(
+      onPressed: _checking ? null : _retry,
+      child: Text(_checking ? 'Đang kiểm tra…' : 'Thử lại'),
+    );
+    final heading = Text(
+      'Mất kết nối',
+      style: Theme.of(context).textTheme.titleSmall,
+    );
+    if (widget.compact) {
+      return Material(
+        key: const ValueKey('page-offline-notice'),
+        color: Theme.of(context).colorScheme.surfaceContainerHigh,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Row(
+            children: [
+              const Icon(Icons.wifi_off, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [heading, Text(widget.message)],
+                ),
+              ),
+              const SizedBox(width: 8),
+              retry,
+            ],
+          ),
+        ),
+      );
+    }
+
     return Padding(
       key: const ValueKey('connection-retry'),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
@@ -60,6 +98,7 @@ class _ConnectionRetryState extends State<ConnectionRetry> {
         children: [
           Icon(offline ? Icons.wifi_off : Icons.cloud_off_outlined, size: 36),
           const SizedBox(height: 12),
+          if (offline) ...[heading, const SizedBox(height: 8)],
           Text(widget.message, textAlign: TextAlign.center),
           if (offline) ...[
             const SizedBox(height: 8),
@@ -69,10 +108,7 @@ class _ConnectionRetryState extends State<ConnectionRetry> {
             ),
           ],
           const SizedBox(height: 12),
-          OutlinedButton(
-            onPressed: _checking ? null : _retry,
-            child: Text(_checking ? 'Đang kiểm tra…' : 'Thử lại'),
-          ),
+          retry,
         ],
       ),
     );
@@ -133,20 +169,7 @@ class _ConnectedPageState extends State<ConnectedPage> {
     return Column(
       children: [
         if (offline)
-          Material(
-            key: const ValueKey('page-offline-notice'),
-            color: Theme.of(context).colorScheme.surfaceContainerHigh,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              child: Row(
-                children: [
-                  const Icon(Icons.wifi_off, size: 18),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(widget.offlineMessage)),
-                ],
-              ),
-            ),
-          )
+          ConnectionRetry(message: widget.offlineMessage, compact: true)
         else
           const SizedBox.shrink(),
         Expanded(child: widget.child),

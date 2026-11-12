@@ -38,6 +38,8 @@ void main() {
       );
       await tester.pump();
       expect(find.byIcon(Icons.wifi_off), findsWidgets, reason: 'route $name');
+      expect(find.text('Mất kết nối'), findsWidgets, reason: 'offline message for $name');
+      expect(find.widgetWithText(OutlinedButton, 'Thử lại'), findsWidgets, reason: 'retry for $name');
       expect(
         find.byKey(const ValueKey('page-offline-notice')).evaluate().isNotEmpty ||
             find.byKey(const ValueKey('connection-retry')).evaluate().isNotEmpty,
