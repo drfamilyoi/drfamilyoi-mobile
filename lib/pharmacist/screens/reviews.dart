@@ -25,8 +25,6 @@ class P27Reviews extends StatefulWidget {
 
 class _P27ReviewsState extends State<P27Reviews> {
   static const _size = 20;
-  static const _connectionError =
-      'Không thể kết nối để tải đánh giá. Kiểm tra kết nối mạng rồi thử lại.';
   late final _api = widget.api ?? consultationWorkspaceApi;
   int _generation = 0;
   int? _filter;
@@ -98,7 +96,6 @@ class _P27ReviewsState extends State<P27Reviews> {
       if (current()) {
         setState(() {
           _error = switch (e) {
-            ConsultationException(status: 0) => _connectionError,
             ConsultationException(:final message) => message,
             _ => ConsultationApi.busy,
           };

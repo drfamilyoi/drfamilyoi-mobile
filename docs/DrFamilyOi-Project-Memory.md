@@ -2,6 +2,8 @@
 
 ## 12 November 2026 — mobile connection warnings
 
+PR #155 targets dev. Follow-up after Huy checked the screen distinguishes the shared banner from page-level errors. Pharmacist Reviews and Review History explain connection and gateway failures inside the page and offer retry. Ten focused tests and scoped analysis passed after this follow-up. Custom offline states for every screen remain outside the work verified here.
+
 Branch `feature/mobile-connection-warnings` adds a shared connection banner above the customer and nested pharmacist navigators. The existing internet checker detects lost connectivity and removes the notice on reconnect. Transport failures and gateway errors from the shared HTTP client show a temporary server notice. The pharmacist reviews screen explains load failures and supports retry. The payment WebView has its own main-frame error feedback.
 
 All registered customer and pharmacist routes rendered with the offline banner in widget smoke tests. The 18 focused tests, scoped analysis and Android debug build passed. The broader suite recorded 1,237 passes, two skips and two failures that also reproduced on the starting code. The failures concern the booking label in `dfoi_297_test.dart` and the incoming-call icon in `notification_icon_test.dart`. Physical device network testing remains pending. The local `.gitignore` and dependency lockfile edits were kept outside the feature commit.

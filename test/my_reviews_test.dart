@@ -116,4 +116,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('stale'), findsNothing);
   });
+
+  testWidgets('reviews explain a server outage and can retry', (tester) async {
+    var calls = 0;
+    final backend = api((_) async {
+      if (++calls == 1) return http.Response('', 503);
+      return json(page('recovered'));
+    });
+    await tester.pumpWidget(MaterialApp(home: P27Reviews(api: backend)));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('máy chủ không phản hồi'), findsOneWidget);
+    expect(find.text(ConsultationApi.busy), findsNothing);
+    await tester.tap(find.text('THỬ LẠI'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('recovered'), findsOneWidget);
+  });
 }
