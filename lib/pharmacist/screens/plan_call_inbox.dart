@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import '../../features/consultation/consultation_routing.dart';
+import '../../features/consultation/consultation_runtime.dart';
 import '../../features/consultation/plan_call_api.dart';
 import '../design.dart';
 
@@ -13,12 +15,16 @@ class PlanCallInbox extends StatefulWidget {
   /// Đã thắng: mở phiên (p19) của [sessionId].
   final Future<void> Function(String sessionId) onAccepted;
   final Duration pollEvery;
+
+  /// Hiện khi không có yêu cầu nào (tab Hàng đợi); null thì ẩn cả phần (p15, Ca trực).
+  final String? emptyText;
   const PlanCallInbox({
     super.key,
     required this.api,
     required this.active,
     required this.onAccepted,
     this.pollEvery = const Duration(seconds: 5),
+    this.emptyText,
   });
   @override
   State<PlanCallInbox> createState() => PlanCallInboxState();
@@ -107,7 +113,18 @@ class PlanCallInboxState extends State<PlanCallInbox> {
 
   @override
   Widget build(BuildContext context) {
-    if (_items.isEmpty && _message == null) return const SizedBox.shrink();
+    if (_items.isEmpty && _message == null) {
+      if (widget.emptyText == null) return const SizedBox.shrink();
+      return Column(
+        key: const ValueKey('plan-inbox-empty'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionHead('Gọi theo gói', trailing: LinkBtn('Làm mới', onTap: refresh)),
+          const SizedBox(height: 10),
+          Panel.neutral(widget.emptyText!),
+        ],
+      );
+    }
     return Column(
       key: const ValueKey('plan-inbox'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -227,5 +244,19 @@ class PlanCallInboxState extends State<PlanCallInbox> {
         ],
       ),
     );
+  }
+}
+
+/// Mở phiên dùng lượt vừa nhận (p19) từ một tab bất kỳ (Ca trực, Hàng đợi). p15 có đường riêng kèm thông báo lỗi.
+Future<void> openAcceptedPlanSession(String sessionId) async {
+  try {
+    final detail = await consultationRepository.detail(sessionId);
+    const key = (ConsultationRole.pharmacist, ConsultationDestinationKind.chat);
+    final handler = consultationDestinationHandlers[key];
+    if (handler != null) {
+      await handler(ConsultationDestination(key.$1, key.$2, detail));
+    }
+  } catch (_) {
+    // Phiên vẫn nằm ở "Phiên đang mở" (hỏi lại mỗi 5 giây): bấm vào đó để mở lại.
   }
 }

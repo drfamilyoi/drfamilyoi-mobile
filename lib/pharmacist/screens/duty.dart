@@ -17,6 +17,8 @@ import '../../features/consultation/consultation_queue_controller.dart';
 import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_routing.dart';
 import 'consult_room.dart' show ActiveConsultations, ActiveConsultationsState;
+import 'plan_call_inbox.dart';
+import '../../features/consultation/plan_call_api.dart';
 import '../tab_shell.dart';
 
 /// 11 · Trang chủ — duty console. Tab **Ca trực**. Một màn, hai trạng thái
@@ -35,6 +37,7 @@ class P11DutyConsole extends StatefulWidget {
   final Future<List<ConsultSession>> Function()? loadCompleted;
   final Future<int> Function()? loadRequestedBookings;
   final Future<List<Period>> Function()? loadPeriods;
+  final PlanCallApi? planCalls;
   const P11DutyConsole({
     super.key,
     this.load,
@@ -46,6 +49,7 @@ class P11DutyConsole extends StatefulWidget {
     this.loadCompleted,
     this.loadRequestedBookings,
     this.loadPeriods,
+    this.planCalls,
   });
   @override
   State<P11DutyConsole> createState() => _P11DutyConsoleState();
@@ -60,6 +64,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
       _fetch(), _fetchNumbers(), _fetchExtras(),
       if (_requests != null) _requests.reconcile(),
       if (_activeKey.currentState != null) _activeKey.currentState!.refresh(),
+      if (_planKey.currentState != null) _planKey.currentState!.refresh(),
     ]);
   }
   late final _load = widget.load ?? PharmacistRepo.profile;
@@ -71,6 +76,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
   late final _loadPeriods = widget.loadPeriods ?? PharmacistRepo.periods;
   PharmProfile? _profile;
   final _activeKey = GlobalKey<ActiveConsultationsState>();
+  final _planKey = GlobalKey<PlanCallInboxState>();
   late final _requests = widget.loadPending != null
       ? null
       : ConsultationQueueController(
@@ -104,6 +110,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
     _pendingVisibility();
+    if (mounted) setState(() {});
   }
 
   @override
@@ -481,6 +488,18 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
                 ),
               ),
             ),
+          ),
+          // DFOI-376/106: yêu cầu "Gọi dược sĩ ngay" / "Tư vấn miễn phí" hiện ngay trên Ca trực khi đang trong ca
+          // (hỏi lại mỗi 5 giây); không có yêu cầu thì ẩn.
+          PlanCallInbox(
+            key: _planKey,
+            api: widget.planCalls ?? planCallApi,
+            active: _onDuty &&
+                _foreground &&
+                _tabVisible &&
+                _routeVisible &&
+                (widget.planCalls != null || Backend.ready),
+            onAccepted: openAcceptedPlanSession,
           ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
