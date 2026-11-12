@@ -19,6 +19,9 @@ class PlanCallWaitingView extends StatefulWidget {
   /// 106: gửi thẳng một dược sĩ (thẻ dược sĩ ở S31); null = ghép nhanh.
   final String? pharmacistId;
 
+  /// (110) Chủ đề, ghi chú, tệp từ bảng yêu cầu; "Thử lại" gửi lại đúng những thứ này.
+  final PlanRequestNote? note;
+
   /// Chống bấm liên tục (15 giây mỗi yêu cầu mới) theo tài khoản đang đăng nhập.
   final String? account;
   final PlanCallCooldown? cooldown;
@@ -27,6 +30,7 @@ class PlanCallWaitingView extends StatefulWidget {
     required this.api,
     this.pollEvery = const Duration(seconds: 3),
     this.pharmacistId,
+    this.note,
     this.account,
     this.cooldown,
   });
@@ -68,7 +72,7 @@ class _WaitingState extends State<PlanCallWaitingView> {
       _canRetry = true;
     });
     try {
-      final r = await widget.api.create(pharmacistId: widget.pharmacistId);
+      final r = await widget.api.create(pharmacistId: widget.pharmacistId, note: widget.note);
       if (!r.existing) _cooldown.start(widget.account);
       if (!mounted) return;
       _apply(r);

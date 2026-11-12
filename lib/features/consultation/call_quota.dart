@@ -9,6 +9,9 @@ class CallQuota {
   final int trialRemaining, groupRemaining, maxCallMinutes;
   final DateTime? trialExpiresAt, groupCycleEndsAt;
   final bool memberAllowed;
+
+  /// (110) Lượt thử chỉ cho người đang ở gói Miễn phí; false thì app không hiện dòng lượt thử.
+  final bool trialEligible;
   final String? package;
   const CallQuota({
     required this.source,
@@ -18,6 +21,7 @@ class CallQuota {
     this.trialExpiresAt,
     this.groupCycleEndsAt,
     this.memberAllowed = true,
+    this.trialEligible = true,
     this.package,
   });
 
@@ -46,6 +50,7 @@ class CallQuota {
       trialExpiresAt: t(j['trialExpiresAt']),
       groupCycleEndsAt: t(j['groupCycleEndsAt']),
       memberAllowed: j['memberAllowed'] != false,
+      trialEligible: j['trialEligible'] != false, // máy chủ trước 110 không gửi: như cũ
       package: j['package'] as String?,
     );
   }
@@ -66,7 +71,9 @@ class TrialOffer {
 
   /// Còn lượt thì hiện (AC1). Chưa có số thì khoá (AC3). Có số mà 0 lượt — số đã dùng ở tài khoản khác
   /// (AC2), đã dùng hết hoặc hết hạn 30 ngày (AC6) — thì không hiện gì.
-  TrialView get view => quota.trialRemaining > 0
+  TrialView get view => !quota.trialEligible
+      ? TrialView.hidden
+      : quota.trialRemaining > 0
       ? TrialView.available
       : phoneVerified
       ? TrialView.hidden
