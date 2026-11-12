@@ -86,13 +86,14 @@ Future<void> main() async {
     if (data != null) consultationRouter.receive(data, open: true);
     return;
   }
-  // App đã tắt, mở từ thông báo cuộc gọi đến (bấm, hoặc full-screen trên màn khoá — DFOI-362).
-  if ((launchDetails?.didNotificationLaunchApp ?? false) && payload.startsWith('$incomingCallPush:')) {
+  // App killed, opened from a local notification of a server push (incoming call — tapped or full-screen on the
+  // lock screen, DFOI-362 — consultation request, booking, broadcast...): route by type once the splash is done.
+  // Only a medication payload may open the alarm screen S25; an unknown type opens the notification center.
+  if ((launchDetails?.didNotificationLaunchApp ?? false) && !isMedicationTapPayload(payload)) {
     openServerPush(payload);
     return;
   }
-  // Thông báo của máy chủ (lời mời, gói, tư vấn, khiếu nại) không mở màn báo thức; splash vào S14 như thường.
-  if ((launchDetails?.didNotificationLaunchApp ?? false) && !isServerPushPayload(payload)) {
+  if ((launchDetails?.didNotificationLaunchApp ?? false)) {
     var drugName = 'Thuốc đã đặt';
     if (payload.contains('__')) {
       final parts = payload.split('__');
@@ -101,7 +102,8 @@ Future<void> main() async {
       }
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      MedicationTasks.openS25Screen(drugName, payload);
+      // Medication reminders are patient-only: never over the pharmacist mode.
+      if (!pharmacistAccountActive) MedicationTasks.openS25Screen(drugName, payload);
     });
   }
 }

@@ -173,13 +173,34 @@ class _PharmacistAppState extends State<PharmacistApp> {
     consultationDestinationHandlers[_requestsKey] = _requests;
     consultationDestinationHandlers[_chatKey] = _chat;
     pharmacistWorkspaceRoutes = _workspaces;
+    consultationRouter.onUnavailable = _requestUnavailable;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) consultationRouter.retryPending();
     });
   }
 
+  /// A tapped consultation request push whose request is gone: open (or reveal) p15 with a clear message instead
+  /// of leaving the pharmacist wherever the app happened to be.
+  void _onRequestUnavailable(ConsultationPush push) {
+    if (!_ready() || push.role != ConsultationRole.pharmacist) return;
+    final navigator = (widget.navigatorKey ?? _key).currentState;
+    if (navigator == null) return;
+    queueTapTarget.value = const QueueTapTarget.unavailable();
+    final existing = _routes.queue;
+    if (existing != null) {
+      navigator.popUntil((r) => identical(r, existing));
+    } else {
+      navigator.pushNamed('p15');
+    }
+  }
+
+  late final void Function(ConsultationPush) _requestUnavailable = _onRequestUnavailable;
+
   @override
   void dispose() {
+    if (identical(consultationRouter.onUnavailable, _requestUnavailable)) {
+      consultationRouter.onUnavailable = null;
+    }
     // Chỉ gỡ handler của chính mình: một PharmacistApp mới có thể đã đăng ký đè.
     for (final (key, handler) in [(_requestsKey, _requests), (_chatKey, _chat)]) {
       if (identical(consultationDestinationHandlers[key], handler)) {
