@@ -419,6 +419,7 @@ class _S25State extends State<S25> {
   final _busy = <String>{};
   SnoozeSettings _snooze = const SnoozeSettings();
   ModalRoute<dynamic>? _route;
+  bool _snoozing = false;
 
   @override
   void didChangeDependencies() {
@@ -446,6 +447,7 @@ class _S25State extends State<S25> {
     MedicationTasks.s25Instance = this;
     MedicationTasks.setAlarmScreenOpen(true);
     MedicationTasks.incomingAlarm.addListener(_onIncoming);
+    MedicationTasks.hardwareSnooze.addListener(_onHardwareSnooze);
     _loadSnooze();
   }
 
@@ -457,6 +459,7 @@ class _S25State extends State<S25> {
   @override
   void dispose() {
     MedicationTasks.incomingAlarm.removeListener(_onIncoming);
+    MedicationTasks.hardwareSnooze.removeListener(_onHardwareSnooze);
     // A newer S25 may already be open (this one was replaced at startup): leave its flags alone.
     if (MedicationTasks.s25Instance == this) {
       MedicationTasks.s25Instance = null;
@@ -526,6 +529,15 @@ class _S25State extends State<S25> {
     if (!mounted) return;
     setState(() => _busy.clear());
     await _close('Đã ghi nhận uống thuốc', _doses.map((d) => d.payload));
+  }
+
+  /// Volume/power button (DFOI-395): only when the snooze button itself would be usable;
+  /// otherwise the alarm keeps ringing, as on the native ring screen.
+  void _onHardwareSnooze() {
+    if (_finished || !mounted || MedicationTasks.s25Instance != this) return;
+    if (_snoozing || !_snooze.enabled || !_snooze.canSnooze || _pending.isEmpty || _busy.isNotEmpty) return;
+    _snoozing = true;
+    _snoozeNow().whenComplete(() => _snoozing = false);
   }
 
   Future<void> _snoozeNow() async {

@@ -290,6 +290,10 @@ class MedicationTasks {
   /// thêm S25 thứ hai (hai màn chồng nhau là "đã uống" ở màn trên còn chuông màn dưới kêu).
   static final incomingAlarm = ValueNotifier<String>('');
 
+  /// Volume or power button pressed while S25 is ringing (DFOI-395): S25 snoozes, the same
+  /// as its snooze button. Bumped on every press so repeated presses still notify.
+  static final hardwareSnooze = ValueNotifier<int>(0);
+
   static void _setupAlarmChannel() {
     _audioChannel.setMethodCallHandler((call) async {
       if (call.method == 'onAlarmTriggered') {
@@ -297,6 +301,8 @@ class MedicationTasks {
         final drugName = map['drug_name']?.toString() ?? 'Thuốc uống';
         final payload = map['payload']?.toString() ?? '';
         openS25Screen(drugName, payload);
+      } else if (call.method == 'onAlarmHardwareSnooze') {
+        hardwareSnooze.value++;
       }
     });
   }

@@ -2,13 +2,19 @@ package com.drfamilyoi.drfamilyoi_mobile_pharmacist;
 
 import android.app.AppOpsManager;
 import android.app.NotificationManager;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Process;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
+import android.view.KeyEvent;
+import android.view.WindowManager;
 import androidx.annotation.NonNull;
 import io.flutter.embedding.android.FlutterActivity;
 import io.flutter.embedding.engine.FlutterEngine;
@@ -40,6 +46,20 @@ public class MainActivity extends FlutterActivity {
     /** S25 của Flutter đang mở (Dart báo qua setAlarmScreenOpen). */
     static volatile boolean alarmScreenOpen = false;
 
+    private boolean isResumed;
+    private long pausedAt;
+
+    /**
+     * Power key while S25 is in front (DFOI-395): Android only reports the screen turning off.
+     * S25 keeps the screen on, so that is the power button (AlarmPlayer.screenOffWasPowerKey).
+     */
+    private final BroadcastReceiver screenOff = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (AlarmPlayer.screenOffWasPowerKey(isResumed, pausedAt)) hardwareSnooze();
+        }
+    };
+
     /**
      * Chuông vừa reo trong lúc app đang ở trước mặt: đưa thẳng vào S25 (mở mới hoặc gộp vào
      * S25 đang mở) thay vì mở màn chuông đè lên. Trả về false khi app không ở trước mặt.
@@ -58,12 +78,20 @@ public class MainActivity extends FlutterActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         handleAlarmIntent(getIntent());
+        // Not exported: ACTION_SCREEN_OFF is a protected broadcast, only the system sends it.
+        IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(screenOff, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(screenOff, filter);
+        }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         resumed = new WeakReference<>(this);
+        isResumed = true;
         // Chuông reo lúc máy khoá mà màn chuông không mở được (Android 14+ chặn mở activity
         // từ nền khi app chưa có quyền thông báo toàn màn hình): mở khoá vào app là thấy S25,
         // không phải nghe chuông mà không có chỗ tắt. S25 đang mở thì chỉ gộp, không mở thêm.
@@ -74,6 +102,8 @@ public class MainActivity extends FlutterActivity {
     @Override
     protected void onPause() {
         if (resumed.get() == this) resumed.clear();
+        isResumed = false;
+        pausedAt = SystemClock.elapsedRealtime();
         super.onPause();
     }
 
@@ -87,6 +117,10 @@ public class MainActivity extends FlutterActivity {
     @Override
     protected void onDestroy() {
         CallTones.stop();
+        try {
+            unregisterReceiver(screenOff);
+        } catch (IllegalArgumentException ignored) {
+        }
         super.onDestroy();
     }
 
@@ -166,6 +200,13 @@ public class MainActivity extends FlutterActivity {
                 }
                 case "setAlarmScreenOpen": {
                     alarmScreenOpen = Boolean.TRUE.equals(call.argument("open"));
+                    // Like AlarmRingActivity: the alarm screen never times out, which is also
+                    // what lets a screen-off mean "power key" (DFOI-395).
+                    if (alarmScreenOpen) {
+                        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    } else {
+                        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    }
                     result.success(null);
                     break;
                 }
@@ -276,6 +317,32 @@ public class MainActivity extends FlutterActivity {
                         result.error("download", e.getMessage(), null);
                     }
                 });
+    }
+
+    // ── Hardware keys on S25 (DFOI-395) ──────────────────────────────────────────
+
+    /** S25 is open and an alarm is really ringing (not just S25 left open after it stopped). */
+    private boolean alarmRinging() {
+        return alarmScreenOpen && !AlarmPlayer.merged()[1].isEmpty();
+    }
+
+    /** Volume keys on S25 snooze instead of changing the volume. */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (AlarmPlayer.isSnoozeKey(event.getKeyCode()) && alarmRinging()) {
+            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) hardwareSnooze();
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    /**
+     * S25 owns the list of doses (some may already be ticked), so it does the snooze itself,
+     * exactly as its snooze button would.
+     */
+    private void hardwareSnooze() {
+        if (!alarmRinging() || methodChannel == null) return;
+        runOnUiThread(() -> methodChannel.invokeMethod("onAlarmHardwareSnooze", null));
     }
 
     // ── Helpers ────────────────────────────────────────────────────────────────
