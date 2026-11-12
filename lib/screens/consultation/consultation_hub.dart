@@ -1707,6 +1707,12 @@ class _HubState extends State<S31ConsultationDirectory>
 
   Future<void> _quickMatch({String? pharmacistId, String? pharmacistName}) async {
     if (_opening) return;
+    // Đang tìm nhanh (hoặc chờ một dược sĩ khác) ở nền mà bấm "Tư vấn miễn phí" ở một dược sĩ: hỏi có huỷ yêu cầu
+    // đang chờ không. Huỷ thì đồng hồ 1 phút chạy như mọi lần huỷ; hết giờ mới gửi được yêu cầu mới.
+    if (_bgRequest != null && pharmacistId != null && pharmacistId != _bgPharmacistId) {
+      await _confirmCancelBackground(pharmacistName);
+      return;
+    }
     // Đang có yêu cầu chờ ở nền: mở lại đúng yêu cầu đó, không hỏi chủ đề lại.
     final resume = _bgRequest;
     if (resume == null && _planWait > 0) return;
@@ -1768,6 +1774,54 @@ class _HubState extends State<S31ConsultationDirectory>
       _returnedToHub();
     }
     if (ownsTicket(ticket)) await _readTrial();
+  }
+
+  Future<void> _confirmCancelBackground(String? pharmacistName) async {
+    final id = _bgRequest;
+    if (id == null) return;
+    final quick = _bgPharmacistId == null;
+    final who = pharmacistName?.isNotEmpty == true ? pharmacistName! : 'dược sĩ này';
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        key: const ValueKey('plan-cancel-background'),
+        title: Text(quick ? 'Huỷ tìm nhanh?' : 'Huỷ yêu cầu đang chờ?', style: serif(20)),
+        content: Text(
+          '${quick ? 'Bạn đang tìm dược sĩ nhanh.' : 'Bạn đang chờ ${_bgPharmacistName ?? 'một dược sĩ khác'} nhận yêu cầu.'} '
+          'Để tư vấn với $who, hãy huỷ yêu cầu đang chờ. Huỷ không mất lượt, nhưng bạn cần đợi 1 phút '
+          'mới gửi được yêu cầu mới.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Tiếp tục chờ')),
+          TextButton(
+            key: const ValueKey('plan-cancel-background-yes'),
+            onPressed: () => Navigator.pop(dialog, true),
+            child: Text(quick ? 'Huỷ tìm nhanh' : 'Huỷ yêu cầu'),
+          ),
+        ],
+      ),
+    );
+    if (yes != true || !mounted || _bgRequest != id) return;
+    final ticket = accountTicket;
+    try {
+      final after = await (widget.planCalls ?? planCallApi).cancel(id);
+      if (!ownsTicket(ticket)) return;
+      _stopBackground();
+      if (after.status == PlanCallStatus.accepted && after.sessionId != null) {
+        // Có dược sĩ vừa nhận đúng lúc bấm huỷ: vào phiên thay vì bỏ.
+        await _openActive(after.sessionId!);
+        return;
+      }
+      if (after.status == PlanCallStatus.cancelled) {
+        (widget.planCooldown ?? planCallCooldown).start(currentAccountId);
+        _ensureCooldownTicker();
+      }
+      if (mounted) setState(() {});
+    } on PlanCallFailure catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
   }
 
   /// "Bạn đã chờ quá lâu? … đặt ngay": yêu cầu đã huỷ, mở màn đặt lịch (S55). Gửi thẳng một dược sĩ thì đặt với

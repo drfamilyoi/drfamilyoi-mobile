@@ -7,6 +7,8 @@ import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/plan_call_wait
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'consultation_test.dart' as f show pharmacist;
+import 'dfoi_297_test.dart' as hub;
 import 'dfoi_376_plan_quick_match_test.dart' as q;
 
 /// Mở màn chờ từ một nút; kết quả pop và id gửi về nền hiện thành chữ.
@@ -119,6 +121,49 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Đang tìm dược sĩ rảnh'), findsOneWidget);
     expect(api.calls.where((c) => c == 'create').length, 1);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('hub: "Tư vấn miễn phí" during a background quick search asks to cancel it first; yes starts the cooldown', (t) async {
+    final clock = q.ManualClock();
+    final cooldown = PlanCallCooldown(clock.call);
+    final api = q.FakePlanCalls();
+    await q.openHub(t, q.quota(CallSource.groupQuota, group: 3), api, cooldown: cooldown);
+    // Tìm nhanh rồi bấm back: yêu cầu chờ ở nền.
+    await t.ensureVisible(find.byKey(const ValueKey('hub-quick-match')));
+    await t.tap(find.byKey(const ValueKey('hub-quick-match')));
+    await q.fillSheet(t);
+    await t.pump();
+    await t.pump();
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(find.text('Đang chờ dược sĩ nhận · Xem'), findsOneWidget);
+
+    // "Tiếp tục chờ": không huỷ, không mở bảng yêu cầu.
+    final free = find.byKey(ValueKey('free-${f.pharmacist}'));
+    await t.ensureVisible(free);
+    await t.tap(free);
+    await t.pumpAndSettle();
+    expect(find.text('Huỷ tìm nhanh?'), findsOneWidget);
+    await t.tap(find.text('Tiếp tục chờ'));
+    await t.pumpAndSettle();
+    expect(api.calls, isNot(contains('cancel')));
+    expect(find.text('Đang chờ dược sĩ nhận · Xem'), findsOneWidget);
+
+    // "Huỷ tìm nhanh": huỷ yêu cầu, đồng hồ 1 phút bắt đầu, nút dược sĩ khoá.
+    await t.ensureVisible(free);
+    await t.tap(free);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('plan-cancel-background-yes')));
+    await t.pumpAndSettle();
+    expect(api.calls, contains('cancel'));
+    expect(cooldown.remaining(hub.HubRepository().accountId), 60);
+    expect(find.byKey(const ValueKey('plan-request-sheet')), findsNothing);
+    expect(find.text('Gọi lại sau 60s'), findsOneWidget);
+    expect(find.text('Chờ 60s'), findsWidgets);
+    clock.t = const Duration(minutes: 1);
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('Gọi dược sĩ ngay'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 }
