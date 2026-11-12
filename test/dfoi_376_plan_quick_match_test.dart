@@ -192,6 +192,10 @@ class ManualClock {
 
 void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
+  // Nhịp tim của màn chờ và mũi tên "đặt ngay" lặp mãi; "giảm chuyển động" cho chúng đứng yên để pumpAndSettle dừng.
+  setUp(() => TestWidgetsFlutterBinding.instance.platformDispatcher.accessibilityFeaturesTestValue =
+      const FakeAccessibilityFeatures(disableAnimations: true));
+  tearDown(() => TestWidgetsFlutterBinding.instance.platformDispatcher.clearAccessibilityFeaturesTestValue());
 
   group('hub', () {
     testWidgets('AC1: còn lượt nhóm → "Còn 3 lượt" và "Gọi dược sĩ ngay"', (
@@ -319,14 +323,14 @@ void main() {
 
   group('màn chờ', () {
     testWidgets(
-      'AC2: gửi → đếm ngược 3:00; có dược sĩ nhận → đóng màn, trả sessionId',
+      'AC2: gửi → đếm lên từ 00:00; có dược sĩ nhận → đóng màn, trả sessionId',
       (t) async {
         final api = FakePlanCalls()
           ..details.add(req(PlanCallStatus.accepted, session: 's9'));
         await openWaiting(t, api);
-        expect(find.text('03:00'), findsOneWidget);
+        expect(find.text('00:00'), findsOneWidget);
         await t.pump(const Duration(seconds: 1));
-        expect(find.text('02:59'), findsOneWidget);
+        expect(find.text('00:01'), findsOneWidget);
         await t.pump(const Duration(seconds: 3)); // lần hỏi lại → ACCEPTED
         await t.pumpAndSettle();
         expect(find.text('result s9'), findsOneWidget);
@@ -334,7 +338,7 @@ void main() {
     );
 
     testWidgets(
-      'AC4: hết 3 phút → "Hiện chưa có dược sĩ rảnh", không trừ lượt',
+      '112: máy chủ đóng yêu cầu (app ngừng hỏi) → "Hiện chưa có dược sĩ rảnh", không trừ lượt',
       (t) async {
         final api = FakePlanCalls()
           ..created = req(PlanCallStatus.open, left: 2);
@@ -343,8 +347,8 @@ void main() {
           req(PlanCallStatus.expired, left: 0),
         ]);
         await openWaiting(t, api);
-        await t.pump(const Duration(seconds: 2));
-        await t.pump(const Duration(seconds: 3));
+        await t.pump(const Duration(seconds: 3)); // hỏi lần 1 → còn chờ
+        await t.pump(const Duration(seconds: 3)); // hỏi lần 2 → đã đóng
         await t.pump();
         expect(find.text('Hiện chưa có dược sĩ rảnh'), findsOneWidget);
         expect(find.textContaining('chưa bị trừ lượt'), findsOneWidget);

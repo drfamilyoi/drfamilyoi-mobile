@@ -25,6 +25,9 @@ class PlanCallRequest {
 
   /// Giây còn lại theo đồng hồ máy chủ lúc trả lời (không dùng đồng hồ máy).
   final int remainingSeconds;
+
+  /// (112) Số giây đã chờ theo máy chủ — màn chờ đếm lên từ đây. Máy chủ cũ (chưa 112) không gửi: 0.
+  final int waitedSeconds;
   final bool existing;
 
   /// Lý do đóng: REJECTED (dược sĩ được chọn từ chối), NO_QUOTA, PATIENT, TIMEOUT, ACCEPTED.
@@ -34,6 +37,7 @@ class PlanCallRequest {
     required this.status,
     this.sessionId,
     this.remainingSeconds = 0,
+    this.waitedSeconds = 0,
     this.existing = false,
     this.closeReason,
   });
@@ -42,6 +46,7 @@ class PlanCallRequest {
     status: _status(j['status']),
     sessionId: j['sessionId'] as String?,
     remainingSeconds: (j['remainingSeconds'] as num?)?.toInt() ?? 0,
+    waitedSeconds: (j['waitedSeconds'] as num?)?.toInt() ?? 0,
     existing: j['existing'] == true,
     closeReason: j['closeReason'] as String?,
   );
@@ -110,6 +115,13 @@ class PlanCallFailure implements Exception {
       'Bạn cần đang trong ca trực để nhận yêu cầu.',
     (409, 'pharmacist not on duty') =>
       'Dược sĩ vừa rời ca. Hãy chọn dược sĩ khác hoặc bấm "Gọi dược sĩ ngay".',
+    // (112) Mỗi người một phiên tư vấn một lúc.
+    (409, 'you already have an active session') =>
+      'Bạn đang có một phiên tư vấn khác. Hãy kết thúc phiên đó trước.',
+    (409, 'patient already in another session') =>
+      'Người dùng đang trong một phiên tư vấn khác. Yêu cầu vẫn chờ, thử lại sau.',
+    (409, 'pharmacist already in another session') =>
+      'Bạn đang có một phiên tư vấn khác. Kết thúc phiên đó rồi nhận yêu cầu mới.',
     (429, _) => 'Bạn vừa huỷ yêu cầu. Vui lòng đợi 1 phút rồi thử lại.',
     (403, _) => 'Bạn không có quyền thực hiện thao tác này.',
     (404, _) => 'Không tìm thấy yêu cầu.',
