@@ -260,8 +260,9 @@ class _WaitingState extends State<PlanCallWaitingView> {
         ),
         if (_phase == _Phase.waiting)
           Positioned(
+            left: 16,
             right: 16,
-            bottom: 16 + MediaQuery.paddingOf(context).bottom,
+            bottom: 12 + MediaQuery.paddingOf(context).bottom,
             child: _BookInstead(
               hint: _waited >= planWaitHintAfter.inSeconds,
               onTap: _cancelling
@@ -657,25 +658,27 @@ class _BookInsteadState extends State<_BookInstead>
             key: const ValueKey('plan-wait-book'),
             onTap: widget.onTap,
             borderRadius: BorderRadius.circular(2),
-            child: Container(
-              constraints: const BoxConstraints(maxWidth: 210),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(
-                color: widget.hint ? T.greenTint : T.ground,
-                border: Border.all(
-                  color: T.green,
-                  width: widget.hint ? 1.5 : 1,
-                ),
-                borderRadius: BorderRadius.circular(2),
-              ),
-              child: Text(
-                'Bạn đã chờ quá lâu? Hãy bấm vào đây để đặt ngay',
-                textAlign: TextAlign.right,
-                style: serif(
-                  12.5,
-                  color: T.green,
-                  weight: FontWeight.w600,
-                  height: 1.35,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+              // Một dòng, chữ xám, không khung; màn hẹp thì thu nhỏ chữ thay vì xuống dòng.
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const PhosphorIcon(
+                      PhosphorIconsDuotone.calendarBlank,
+                      size: 16,
+                      color: T.n600,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Bạn đã chờ quá lâu? Hãy bấm vào đây để đặt ngay',
+                      maxLines: 1,
+                      style: serif(13, color: T.n600),
+                    ),
+                  ],
                 ),
               ),
             ),
