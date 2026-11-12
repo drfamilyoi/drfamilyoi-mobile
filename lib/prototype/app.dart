@@ -1,8 +1,11 @@
 // DrFamilyOi prototype — route registry + app entry.
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:internet_connection_checker/internet_connection_checker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../core/network/connection_banner.dart';
 import '../features/auth/auth_service.dart' as auth;
+import '../features/auth/session_guard.dart';
 import 'customer_tab_activity.dart';
 import '../widgets/page_refresh_gesture.dart';
 import '../features/ai/ai_chat_controller.dart' show aiChat;
@@ -309,7 +312,12 @@ class _KeptCustomerTabState extends State<_KeptCustomerTab>
 
 class DrFamilyOiApp extends StatefulWidget {
   final bool introductionCompleted;
-  const DrFamilyOiApp({super.key, this.introductionCompleted = false});
+  final InternetConnectionChecker? connectionChecker;
+  const DrFamilyOiApp({
+    super.key,
+    this.introductionCompleted = false,
+    this.connectionChecker,
+  });
 
   @override
   State<DrFamilyOiApp> createState() => _DrFamilyOiAppState();
@@ -386,8 +394,15 @@ class _DrFamilyOiAppState extends State<DrFamilyOiApp>
 
   @override
   Widget build(BuildContext context) {
+    final checker = widget.connectionChecker;
     return MaterialApp(
       title: 'DrFamilyOi',
+      builder: checker == null ? null : (_, child) => ConnectionBanner(
+        statusChanges: checker.onStatusChange,
+        checkStatus: () => checker.connectionStatus,
+        serverFailures: SessionGuardClient.connectionFailures,
+        child: child!,
+      ),
       debugShowCheckedModeBanner: false,
       navigatorKey: rootNavigatorKey,
       navigatorObservers: [

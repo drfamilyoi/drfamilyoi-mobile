@@ -1,5 +1,15 @@
 # DrFamilyOi Project Memory — repository continuation
 
+## 12 November 2026 — mobile connection warnings
+
+Branch `feature/mobile-connection-warnings` adds a shared connection banner above the customer and nested pharmacist navigators. The existing internet checker detects lost connectivity and removes the notice on reconnect. Transport failures and gateway errors from the shared HTTP client show a temporary server notice. The pharmacist reviews screen explains load failures and supports retry. The payment WebView has its own main-frame error feedback.
+
+All registered customer and pharmacist routes rendered with the offline banner in widget smoke tests. The 18 focused tests, scoped analysis and Android debug build passed. The broader suite recorded 1,237 passes, two skips and two failures that also reproduced on the starting code. The failures concern the booking label in `dfoi_297_test.dart` and the incoming-call icon in `notification_icon_test.dart`. Physical device network testing remains pending. The local `.gitignore` and dependency lockfile edits were kept outside the feature commit.
+
+## 12 November 2026 — pharmacist review connection errors
+
+On mobile branch `fix-2`, the pharmacist review screen labels its initial loading state and gives a Vietnamese connection message with retry when a request fails to reach the server or times out. The existing 45-second request timeout accommodates backend startup. Six review tests passed, including timeout and recovery through the retry button. Scoped Flutter analysis passed. Device verification remains pending.
+
 ## 5 November 2026 — sequential DFOI-368 and DFOI-369 implementation
 
 Huy restricted all authored work to the original backend/frontend/mobile folders. All original dev branches were fast-forward pulled to current origin/dev before continuing; unrelated mobile pubspec.lock and backend untracked scripts preserved. Two early isolated worktrees were removed after transferring their task edits. No further outside-folder writes, no reverted lifecycle restoration, no merge/deploy/Jira changes or shared database writes/startup.

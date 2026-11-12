@@ -25,6 +25,8 @@ class P27Reviews extends StatefulWidget {
 
 class _P27ReviewsState extends State<P27Reviews> {
   static const _size = 20;
+  static const _connectionError =
+      'Không thể kết nối để tải đánh giá. Kiểm tra kết nối mạng rồi thử lại.';
   late final _api = widget.api ?? consultationWorkspaceApi;
   int _generation = 0;
   int? _filter;
@@ -93,7 +95,15 @@ class _P27ReviewsState extends State<P27Reviews> {
         _more = p.hasMore ?? p.items.length == _size;
       });
     } catch (e) {
-      if (current()) { setState(() => _error = e is ConsultationException ? e.message : ConsultationApi.busy); }
+      if (current()) {
+        setState(() {
+          _error = switch (e) {
+            ConsultationException(status: 0) => _connectionError,
+            ConsultationException(:final message) => message,
+            _ => ConsultationApi.busy,
+          };
+        });
+      }
     } finally {
       if (current()) setState(() => _busy = false);
     }
@@ -218,6 +228,8 @@ class _P27ReviewsState extends State<P27Reviews> {
                     )
                   : Column(
                       children: [
+                        Text('Đang tải đánh giá…', style: serif(14, color: T.n700)),
+                        const SizedBox(height: 12),
                         for (var i = 0; i < 4; i++)
                           Container(height: 90, margin: const EdgeInsets.only(bottom: 12), color: T.n300),
                       ],
