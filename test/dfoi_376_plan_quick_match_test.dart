@@ -149,10 +149,12 @@ Future<void> openHub(
   FakePlanCalls api, {
   TrialOfferReader? reader,
   PlanCallCooldown? cooldown,
+  bool visible = true,
 }) async {
   await t.pumpWidget(
     MaterialApp(
       home: S31ConsultationDirectory(
+        visible: visible,
         repository: hub.HubRepository(),
         subscriptions: Plans('FAMILY'),
         bookings: HubBookings(),
@@ -705,6 +707,25 @@ void main() {
       await t.pump();
       expect(find.textContaining('đợi 1 phút'), findsOneWidget);
       expect(find.text('Thử lại sau 60s'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('hub: đếm ngược chạy đều từng giây kể cả khi hub tưởng mình bị che', (t) async {
+      final clock = ManualClock();
+      final cooldown = PlanCallCooldown(clock.call);
+      final api = FakePlanCalls(), offer = quota(CallSource.groupQuota, group: 3);
+      await openHub(t, offer, api, cooldown: cooldown);
+      cooldown.start(hub.HubRepository().accountId);
+      // visible: false = không có đồng hồ 1 giây của hub, như lúc vừa quay về từ màn chờ (lỗi số đứng 56 → 24).
+      await openHub(t, offer, api, cooldown: cooldown, visible: false);
+      for (final left in [59, 58, 57, 56, 55, 54]) {
+        clock.t += const Duration(seconds: 1);
+        await t.pump(const Duration(seconds: 1));
+        expect(find.text('Gọi lại sau ${left}s'), findsOneWidget);
+      }
+      clock.t = const Duration(minutes: 1);
+      await t.pump(const Duration(seconds: 1));
+      expect(find.text('Gọi dược sĩ ngay'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
     });
 

@@ -176,6 +176,22 @@ class _HubState extends State<S31ConsultationDirectory>
   int _coverageRead = 0, _bookingRead = 0;
   ModalRoute<dynamic>? _route;
   Timer? _ticker;
+  // Đếm ngược "Gọi lại sau Ns" có đồng hồ riêng: không phụ thuộc cờ hiển thị của hub (cờ đó có lúc tắt khi vừa
+  // quay về từ bảng yêu cầu / màn chờ, làm số đứng yên tới lần làm mới 30 giây của tab).
+  Timer? _cooldownTicker, _routeRecheck;
+  void _ensureCooldownTicker() {
+    if (_cooldownTicker != null || _planWait <= 0) return;
+    _cooldownTicker = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) return t.cancel();
+      final left = _planWait;
+      setState(() {});
+      if (left <= 0) {
+        t.cancel();
+        _cooldownTicker = null;
+      }
+    });
+  }
+
   final _elapsed = Stopwatch()..start();
   Duration get _time => widget.elapsedNow?.call() ?? _elapsed.elapsed;
   Duration _bookingAnchor = Duration.zero;
@@ -634,6 +650,16 @@ class _HubState extends State<S31ConsultationDirectory>
       controller.setVisible(true);
       controller.refresh(refreshDirectory: false);
     }
+    _ensureCooldownTicker();
+    // Lúc vừa pop, route trên có thể chưa rời hẳn (đang chạy hiệu ứng đóng) nên isCurrent còn sai: kiểm lại sau đó.
+    _routeRecheck?.cancel();
+    _routeRecheck = Timer(const Duration(milliseconds: 450), () {
+      if (!mounted) return;
+      final current = _route?.isCurrent ?? false;
+      if (current == _routeVisible) return;
+      _routeVisible = current;
+      _visibility();
+    });
   }
 
   Future<void> _active(ConsultationSession s) => _openActive(s.id);
@@ -711,6 +737,8 @@ class _HubState extends State<S31ConsultationDirectory>
   void dispose() {
     setCustomerPharmacistHubVisible(this, false);
     _ticker?.cancel();
+    _cooldownTicker?.cancel();
+    _routeRecheck?.cancel();
     _elapsed.stop();
     consultationRouteObserver.unsubscribe(this);
     WidgetsBinding.instance.removeObserver(this);
@@ -721,6 +749,7 @@ class _HubState extends State<S31ConsultationDirectory>
 
   @override
   Widget build(BuildContext context) {
+    _ensureCooldownTicker();
     final specialties =
         controller.pharmacists.expand((p) => p.specialties).toSet().toList()
           ..sort();
