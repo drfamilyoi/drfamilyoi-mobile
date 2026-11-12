@@ -379,7 +379,7 @@ class _P17CallQueueState extends State<P17CallQueue>
   Widget build(BuildContext context) => PScreen(
     bottom: const PharmTabBar(active: 'p17'),
         onRefresh: _refreshPage,
-    top: const PharmTopBar(kicker: 'Hàng đợi · UC 66', title: 'Hàng đợi'),
+    top: const PharmTopBar(kicker: 'Hàng đợi', title: 'Hàng đợi'),
     body: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
