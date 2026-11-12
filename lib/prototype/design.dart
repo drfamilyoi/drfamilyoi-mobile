@@ -464,14 +464,20 @@ class Tag extends StatelessWidget {
   final Color fg;
   final bool upper;
   final FontWeight weight;
+  final double size;
   const Tag(this.text,
-      {super.key, this.bg = T.greenTint, this.fg = T.green, this.upper = true, this.weight = FontWeight.w600});
+      {super.key,
+      this.bg = T.greenTint,
+      this.fg = T.green,
+      this.upper = true,
+      this.weight = FontWeight.w600,
+      this.size = 9.5});
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(2)),
         child: Text(upper ? text.toUpperCase() : text,
-            style: serif(9.5, weight: weight, color: fg, spacing: 1.2)),
+            style: serif(size, weight: weight, color: fg, spacing: upper ? 1.2 : 0.2)),
       );
 }
 

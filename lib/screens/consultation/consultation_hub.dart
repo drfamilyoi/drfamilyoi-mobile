@@ -1530,6 +1530,7 @@ class _HubState extends State<S31ConsultationDirectory>
                   fg: badge.fg,
                   upper: false,
                   weight: badge.bold ? FontWeight.w800 : FontWeight.w600,
+                  size: 13,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
