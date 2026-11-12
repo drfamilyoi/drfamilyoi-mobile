@@ -140,16 +140,15 @@ class PharmTopBar extends StatelessWidget {
                       padding: const EdgeInsets.only(top: 2, right: 10),
                       child: GestureDetector(
                         onTap: onBack ?? () => Navigator.of(context).maybePop(),
-                        child: Container(
-                          width: 26,
-                          height: 26,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            border: Border.all(color: T.onInk45),
-                            borderRadius: BorderRadius.circular(2),
+                        // Huy 12/11: chỉ mũi tên, không khung vuông.
+                        behavior: HitTestBehavior.opaque,
+                        child: const SizedBox(
+                          width: 28,
+                          height: 28,
+                          child: Center(
+                            child: PhosphorIcon(PhosphorIconsDuotone.arrowLeft,
+                                size: 20, color: T.onInk),
                           ),
-                          child: const PhosphorIcon(PhosphorIconsDuotone.arrowLeft,
-                              size: 14, color: T.onInk),
                         ),
                       ),
                     ),

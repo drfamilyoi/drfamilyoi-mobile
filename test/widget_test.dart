@@ -66,7 +66,6 @@ void main() {
   testWidgets('S03 mở từ đổi mật khẩu đếm ngược gửi lại 60s', (tester) async {
     await tester.pumpWidget(_app('s03', 'change:lan@drfamilyoi.com'));
     await tester.pump();
-    expect(find.text('BẢO MẬT · UC-08'), findsOneWidget);
     expect(find.text('Gửi lại mã sau 60s'), findsOneWidget);
     await tester.pump(const Duration(seconds: 60));
     expect(find.text('Gửi lại mã'), findsOneWidget);

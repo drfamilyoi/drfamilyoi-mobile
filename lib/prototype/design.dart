@@ -102,7 +102,6 @@ class Masthead extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bar = accent ? T.red : T.ink;
-    final kickerColor = accent ? T.red : T.green;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -120,14 +119,12 @@ class Masthead extends StatelessWidget {
                     child: PhosphorIcon(PhosphorIconsDuotone.arrowLeft, size: 22, color: T.ink),
                   ),
                 ),
-              // kicker rỗng = không có dòng nhỏ phía trên tiêu đề (màn chờ dùng lượt).
-              if (kicker.isNotEmpty || trailing != null) ...[
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: microLabel(kicker, color: kickerColor)),
-                    if (trailing != null) microLabel(trailing!, color: T.n600),
-                  ],
+              // Huy 12/11: không hiện dòng nhỏ phía trên tiêu đề ở mọi màn người dùng ("DƯỢC SĨ", "NHÓM · UC-20"…).
+              // [kicker] giữ lại cho dễ tra màn trong code, không vẽ ra; [trailing] (trạng thái) vẫn hiện.
+              if (trailing != null) ...[
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: microLabel(trailing!, color: T.n600),
                 ),
                 const SizedBox(height: 7),
               ],
