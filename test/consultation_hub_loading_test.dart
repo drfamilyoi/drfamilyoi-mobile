@@ -186,9 +186,9 @@ void main() {
   );
 
   for (final (code, label, background) in [
-    ('GOLD', 'Sức khỏe là Vàng', const Color(0xFFF5E6B3)),
-    ('FAMILY', 'Gia đình là số 1', const Color(0xFFDCE1E7)),
-    ('FREE', 'Miễn phí', T.n200),
+    ('GOLD', 'Sức Khỏe Là Vàng', const Color(0xFFF5E6B3)),
+    ('FAMILY', 'Gia Đình Là Số 1', const Color(0xFFDCE1E7)),
+    ('FREE', 'Miễn Phí', T.n200),
   ]) {
     testWidgets(
       '$code uses correct badge while preserving consultation eligibility',
@@ -227,7 +227,7 @@ void main() {
       await t.pumpAndSettle();
       expect(
         t.widget<Tag>(find.byKey(const ValueKey('hub-plan-badge'))).text,
-        'Gia đình là số 1',
+        'Gia Đình Là Số 1',
       );
       await t.pumpWidget(const SizedBox());
     },
