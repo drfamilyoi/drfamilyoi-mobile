@@ -1503,15 +1503,13 @@ class _HubState extends State<S31ConsultationDirectory>
   Widget _coverageStrip() {
     // DFOI-308: tư vấn trả theo phiên; dải này chỉ còn cho biết gói thành viên (S39).
     final known = _readsSubscription ? _subscriptionKnown : true;
-    final package = _subscription?.package ?? 'FREE';
-    final family = package == 'FAMILY';
+    final badge = hubPlanBadge(_subscription?.package);
     final end = _subscription?.endsAt;
     final now =
         _bookings?.serverNow.add(_time - _bookingAnchor) ?? DateTime.now();
     final days = end == null
         ? null
         : (end.difference(now).inSeconds / 86400).ceil().clamp(0, 9999);
-    final label = family ? 'Gia đình' : 'Miễn phí';
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -1526,10 +1524,11 @@ class _HubState extends State<S31ConsultationDirectory>
             Row(
               children: [
                 Tag(
-                  label,
+                  badge.label,
                   key: const ValueKey('hub-plan-badge'),
-                  bg: family ? const Color(0xFFEEE1D5) : T.n200,
-                  fg: family ? const Color(0xFF724B2C) : T.n700,
+                  bg: badge.bg,
+                  fg: badge.fg,
+                  upper: false,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -2452,3 +2451,10 @@ Widget _field(
     ),
   ],
 );
+
+/// Nhãn gói ở hub S31: tên gói như trong `subscription_packages` (096), màu Vàng (GOLD), bạc (FAMILY), xám (FREE).
+({String label, Color bg, Color fg}) hubPlanBadge(String? package) => switch (package) {
+      'GOLD' => (label: 'Sức khỏe là Vàng', bg: const Color(0xFFF5E6B3), fg: const Color(0xFF7A5A00)),
+      'FAMILY' => (label: 'Gia đình là số 1', bg: const Color(0xFFDCE1E7), fg: const Color(0xFF46505C)),
+      _ => (label: 'Miễn phí', bg: T.n200, fg: T.n700),
+    };

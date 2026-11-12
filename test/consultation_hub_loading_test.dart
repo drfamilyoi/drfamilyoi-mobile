@@ -186,7 +186,8 @@ void main() {
   );
 
   for (final (code, label, background) in [
-    ('FAMILY', 'Gia đình', const Color(0xFFEEE1D5)),
+    ('GOLD', 'Sức khỏe là Vàng', const Color(0xFFF5E6B3)),
+    ('FAMILY', 'Gia đình là số 1', const Color(0xFFDCE1E7)),
     ('FREE', 'Miễn phí', T.n200),
   ]) {
     testWidgets(
@@ -226,7 +227,7 @@ void main() {
       await t.pumpAndSettle();
       expect(
         t.widget<Tag>(find.byKey(const ValueKey('hub-plan-badge'))).text,
-        'Gia đình',
+        'Gia đình là số 1',
       );
       await t.pumpWidget(const SizedBox());
     },
