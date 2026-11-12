@@ -49,6 +49,8 @@ class _QueueState extends State<P15ConsultationQueue>
   );
   ModalRoute<dynamic>? _route;
   bool _visible = true, _foreground = true;
+  final _planKey = GlobalKey<PlanCallInboxState>();
+  int _planCount = 0;
   final _opening = <String>{};
   final _navigationMessages = <String, String>{};
   void _visibility() => controller.setVisible(_visible && _foreground);
@@ -199,7 +201,10 @@ class _QueueState extends State<P15ConsultationQueue>
           Expanded(
             child: RefreshIndicator(
               color: T.primary,
-              onRefresh: controller.refresh,
+              onRefresh: () => Future.wait([
+                controller.refresh(),
+                if (_planKey.currentState != null) _planKey.currentState!.refresh(),
+              ]),
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: EdgeInsets.fromLTRB(
@@ -214,17 +219,15 @@ class _QueueState extends State<P15ConsultationQueue>
                   for (final detail in controller.accepted.values)
                     _accepted(detail),
                   // DFOI-376: yêu cầu ghép nhanh bằng lượt, phát cho mọi dược sĩ đang trực.
-                  PlanCallInbox(
-                    api: widget.planCalls ?? planCallApi,
-                    active: _visible && _foreground && controller.accountValid,
-                    onAccepted: _openPlanSession,
-                  ),
                   SectionHead(
                     'Đang chờ',
                     trailing: LinkBtn(
                       'Làm mới',
                       onTap: controller.accountValid
-                          ? controller.refresh
+                          ? () {
+                              controller.refresh();
+                              _planKey.currentState?.refresh();
+                            }
                           : null,
                     ),
                   ),
@@ -238,8 +241,20 @@ class _QueueState extends State<P15ConsultationQueue>
                     Panel.alert(controller.error!.message),
                     const SizedBox(height: 14),
                   ],
+                  // fix #2: yêu cầu dùng lượt ("Gọi dược sĩ ngay" / "Tư vấn miễn phí") chung một danh sách, cùng
+                  // kiểu thẻ — không còn mục "Gọi theo gói" riêng như màn cũ.
+                  PlanCallInbox(
+                    key: _planKey,
+                    api: widget.planCalls ?? planCallApi,
+                    active: _visible && _foreground && controller.accountValid,
+                    onAccepted: _openPlanSession,
+                    onCount: (n) {
+                      if (mounted && n != _planCount) setState(() => _planCount = n);
+                    },
+                  ),
                   if (!controller.loading &&
                       controller.items.isEmpty &&
+                      _planCount == 0 &&
                       controller.error == null)
                     const Panel.neutral(
                       'Không có yêu cầu đang chờ.',

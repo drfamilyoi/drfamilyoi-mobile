@@ -501,13 +501,13 @@ void main() {
     );
 
     testWidgets(
-      'AC10: giữ đúng thứ tự máy chủ (cũ nhất trước), có nhãn "Gọi theo gói"',
+      'AC10: giữ đúng thứ tự máy chủ (cũ nhất trước), không còn nhãn "Gọi theo gói" (chung danh sách)',
       (t) async {
         await pump(t, FakePlanCalls()..items = [a, b]);
         final ya = t.getTopLeft(find.byKey(const ValueKey('plan-a'))).dy;
         final yb = t.getTopLeft(find.byKey(const ValueKey('plan-b'))).dy;
         expect(ya < yb, isTrue);
-        expect(find.byKey(const ValueKey('plan-label-a')), findsOneWidget);
+        expect(find.text('Gọi theo gói'), findsNothing);
         expect(find.text('Đã chờ 1 phút 10 giây'), findsOneWidget);
         await t.pumpWidget(const SizedBox());
       },

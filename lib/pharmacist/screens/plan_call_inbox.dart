@@ -1,13 +1,14 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/consultation_routing.dart';
 import '../../features/consultation/consultation_runtime.dart';
 import '../../features/consultation/plan_call_api.dart';
 import '../design.dart';
 
-/// DFOI-376 · Phần "Gọi theo gói" của p15: yêu cầu ghép nhanh của mọi gói, cũ nhất trước. Mọi dược sĩ đang trực
-/// thấy cùng lúc; ai bấm Nhận trước thì được phiên. Từ chối chỉ ẩn với mình. Hỏi lại mỗi 5 giây khi màn đang mở.
+/// DFOI-376 · Yêu cầu dùng lượt ("Gọi dược sĩ ngay" / "Tư vấn miễn phí"), cũ nhất trước. Mọi dược sĩ đang trực thấy
+/// cùng lúc; ai bấm Nhận trước thì được phiên. Từ chối chỉ ẩn với mình. Hỏi lại mỗi 5 giây khi màn đang mở.
+/// fix #2: không còn mục "Gọi theo gói" riêng — p15 xếp các thẻ này chung danh sách "Đang chờ" (cùng kiểu thẻ),
+/// Ca trực / Hàng đợi chỉ đếm ([headless] + [onCount]) vào nút "Yêu cầu tư vấn" như màn cũ.
 class PlanCallInbox extends StatefulWidget {
   final PlanCallApi api;
   final bool active;
@@ -16,15 +17,19 @@ class PlanCallInbox extends StatefulWidget {
   final Future<void> Function(String sessionId) onAccepted;
   final Duration pollEvery;
 
-  /// Hiện khi không có yêu cầu nào (tab Hàng đợi); null thì ẩn cả phần (p15, Ca trực).
-  final String? emptyText;
+  /// Chỉ hỏi và đếm, không vẽ gì (Ca trực, Hàng đợi).
+  final bool headless;
+
+  /// Số yêu cầu dùng lượt đang chờ, sau mỗi lần hỏi.
+  final ValueChanged<int>? onCount;
   const PlanCallInbox({
     super.key,
     required this.api,
     required this.active,
     required this.onAccepted,
     this.pollEvery = const Duration(seconds: 5),
-    this.emptyText,
+    this.headless = false,
+    this.onCount,
   });
   @override
   State<PlanCallInbox> createState() => PlanCallInboxState();
@@ -60,7 +65,10 @@ class PlanCallInboxState extends State<PlanCallInbox> {
     _loading = true;
     try {
       final items = await widget.api.pending();
-      if (mounted) setState(() => _items = items);
+      if (mounted) {
+        setState(() => _items = items);
+        widget.onCount?.call(items.length);
+      }
     } catch (_) {
       // Không phải dược sĩ đã duyệt, mất mạng: giữ danh sách cũ, lần sau thử lại.
     } finally {
@@ -113,29 +121,13 @@ class PlanCallInboxState extends State<PlanCallInbox> {
 
   @override
   Widget build(BuildContext context) {
-    if (_items.isEmpty && _message == null) {
-      if (widget.emptyText == null) return const SizedBox.shrink();
-      return Column(
-        key: const ValueKey('plan-inbox-empty'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SectionHead('Gọi theo gói', trailing: LinkBtn('Làm mới', onTap: refresh)),
-          const SizedBox(height: 10),
-          Panel.neutral(widget.emptyText!),
-        ],
-      );
+    if (widget.headless || (_items.isEmpty && _message == null)) {
+      return const SizedBox.shrink();
     }
     return Column(
       key: const ValueKey('plan-inbox'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionHead('Gọi theo gói', trailing: LinkBtn('Làm mới', onTap: refresh)),
-        const SizedBox(height: 10),
-        Text(
-          'Người dùng trả bằng lượt của gói. Mọi dược sĩ đang trực đều thấy; người nhận trước được phiên. Cũ nhất trước.',
-          style: serif(12, height: 1.5, color: T.n700),
-        ),
-        const SizedBox(height: 14),
         if (_message != null) ...[
           Panel.alert(_message!),
           const SizedBox(height: 14),
@@ -158,7 +150,7 @@ class PlanCallInboxState extends State<PlanCallInbox> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(height: 3, color: T.green),
+          Container(height: 3, color: T.primary),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 13, 14, 14),
             child: Column(
@@ -166,8 +158,8 @@ class PlanCallInboxState extends State<PlanCallInbox> {
               children: [
                 Row(
                   children: [
-                    const PhosphorIcon(PhosphorIconsDuotone.phoneCall, size: 20, color: T.green),
-                    const SizedBox(width: 10),
+                    Avatar(_initials(item.patientName), size: 42),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -181,12 +173,6 @@ class PlanCallInboxState extends State<PlanCallInbox> {
                           ),
                         ],
                       ),
-                    ),
-                    Container(
-                      key: ValueKey('plan-label-${item.id}'),
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      color: T.greenTint,
-                      child: Text('Gọi theo gói', style: serif(11.5, color: T.greenDeep, weight: FontWeight.w600)),
                     ),
                   ],
                 ),
@@ -213,7 +199,7 @@ class PlanCallInboxState extends State<PlanCallInbox> {
                       key: ValueKey('plan-files-${item.id}'), style: serif(12.5, color: T.n700)),
                 ],
                 const SizedBox(height: 12),
-                footnote('Hết hạn 3 phút sau khi gửi. Nhận là mở phiên tư vấn, người dùng bị trừ 1 lượt.'),
+                footnote('Người dùng trả bằng lượt của gói. Nhận là mở phiên tư vấn, người dùng bị trừ 1 lượt.'),
                 const SizedBox(height: 12),
                 Row(
                   children: [
@@ -259,4 +245,11 @@ Future<void> openAcceptedPlanSession(String sessionId) async {
   } catch (_) {
     // Phiên vẫn nằm ở "Phiên đang mở" (hỏi lại mỗi 5 giây): bấm vào đó để mở lại.
   }
+}
+
+String _initials(String name) {
+  final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+  if (parts.isEmpty) return '?';
+  final picked = parts.length == 1 ? parts : [parts[parts.length - 2], parts.last];
+  return picked.map((p) => String.fromCharCode(p.runes.first)).join().toUpperCase();
 }

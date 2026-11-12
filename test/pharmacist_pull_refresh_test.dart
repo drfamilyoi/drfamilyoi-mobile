@@ -188,12 +188,12 @@ void main() {
   testWidgets('queue pull fetches current pending count', (tester) async {
     final repo = q.FakeQueue();
     await start(tester, P17CallQueue(repository: repo));
-    expect(find.text('Yêu cầu tư vấn nhắn tin (1)'), findsOneWidget);
+    expect(find.text('Yêu cầu tư vấn (1)'), findsOneWidget);
     repo.records = [];
     await pull(tester);
     await tester.pumpAndSettle();
     expect(repo.reads, 2);
-    expect(find.text('Yêu cầu tư vấn nhắn tin (0)'), findsOneWidget);
+    expect(find.text('Yêu cầu tư vấn (0)'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -224,18 +224,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(reads, 2);
     expect(
-      find.text('XEM YÊU CẦU TƯ VẤN NHẮN TIN · 2 ĐANG CHỜ...'),
+      find.text('XEM YÊU CẦU TƯ VẤN · 2 ĐANG CHỜ...'),
       findsOneWidget,
     );
     pending = 0;
     await pull(tester);
     await tester.pumpAndSettle();
-    expect(find.textContaining('XEM YÊU CẦU TƯ VẤN NHẮN TIN'), findsNothing);
+    expect(find.textContaining('XEM YÊU CẦU TƯ VẤN'), findsNothing);
     pending = 1;
     await pull(tester);
     await tester.pumpAndSettle();
     expect(
-      find.text('XEM YÊU CẦU TƯ VẤN NHẮN TIN · 1 ĐANG CHỜ...'),
+      find.text('XEM YÊU CẦU TƯ VẤN · 1 ĐANG CHỜ...'),
       findsOneWidget,
     );
     await tester.pumpWidget(const SizedBox());

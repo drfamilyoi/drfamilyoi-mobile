@@ -294,6 +294,7 @@ class _P17CallQueueState extends State<P17CallQueue>
     with WidgetsBindingObserver, RouteAware {
   final _activeKey = GlobalKey<ActiveConsultationsState>();
   final _planKey = GlobalKey<PlanCallInboxState>();
+  int _planCount = 0;
   Future<void> _refreshPage() => Future.wait([
     _requests.reconcile(),
     if (_activeKey.currentState != null) _activeKey.currentState!.refresh(),
@@ -386,21 +387,24 @@ class _P17CallQueueState extends State<P17CallQueue>
         AnimatedBuilder(
           animation: _requests,
           builder: (context, _) {
-            final count = _requests.accountValid ? _requests.items.length : 0;
+            // fix #2: một dòng như màn cũ — đếm cả yêu cầu dùng lượt ("Gọi dược sĩ ngay" / "Tư vấn miễn phí").
+            final count = (_requests.accountValid ? _requests.items.length : 0) + _planCount;
             return NavRow(
-              'Yêu cầu tư vấn nhắn tin ($count)',
+              'Yêu cầu tư vấn ($count)',
               onTap: () => go(context, 'p15'),
             );
           },
         ),
-        const SizedBox(height: 18),
-        // DFOI-376/106: "Gọi dược sĩ ngay" và "Tư vấn miễn phí" — hỏi lại mỗi 5 giây khi tab đang mở.
+        // Hỏi yêu cầu dùng lượt mỗi 5 giây chỉ để đếm vào dòng trên (thẻ nằm ở p15).
         PlanCallInbox(
           key: _planKey,
           api: widget.planCalls ?? planCallApi,
           active: _shown && (widget.planCalls != null || Backend.ready),
           onAccepted: openAcceptedPlanSession,
-          emptyText: 'Chưa có yêu cầu gọi nào. Yêu cầu mới hiện ở đây trong vài giây.',
+          headless: true,
+          onCount: (n) {
+            if (mounted && n != _planCount) setState(() => _planCount = n);
+          },
         ),
       ],
     ),

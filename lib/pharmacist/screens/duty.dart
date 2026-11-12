@@ -188,9 +188,16 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
     ]);
   }
 
+  /// Yêu cầu dùng lượt đang chờ (đếm chung vào nút "Yêu cầu tư vấn", thẻ nằm ở p15 — fix #2).
+  int _planPending = 0;
+
+  /// Ngoài ca không hỏi (máy chủ cũng chỉ cho người trong ca thấy): không đếm số cũ.
+  int get _plan => _onDuty ? _planPending : 0;
+
   String _pendingText() {
     final p = _pending;
-    return p == null ? '—' : '${p.$1}${p.$2 ? '+' : ''}';
+    if (p == null) return _plan > 0 ? '$_plan' : '—';
+    return '${p.$1 + _plan}${p.$2 ? '+' : ''}';
   }
 
   /// "Khung giờ hôm nay: 08:00 — 12:00, 14:00 — 18:00" (thứ 1 = T2 … 7 = CN, giờ VN).
@@ -473,7 +480,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
         ),
         body: gap(15, _rise([
           const _DrugSearchEntry(),
-          if ((_pending?.$1 ?? 0) > 0)
+          if ((_pending?.$1 ?? 0) + _plan > 0)
           Semantics(
             button: true,
             child: GestureDetector(
@@ -490,7 +497,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
                 ),
                 child: Text.rich(
                   TextSpan(children: [
-                    const TextSpan(text: 'XEM YÊU CẦU TƯ VẤN NHẮN TIN · '),
+                    const TextSpan(text: 'XEM YÊU CẦU TƯ VẤN · '),
                     TextSpan(text: _pendingText(), style: const TextStyle(color: T.red)),
                     const TextSpan(text: ' ĐANG CHỜ...'),
                   ]),
@@ -500,21 +507,25 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
               ),
             ),
           ),
-          // DFOI-376/106: yêu cầu "Gọi dược sĩ ngay" / "Tư vấn miễn phí" hiện ngay trên Ca trực khi đang trong ca
-          // (hỏi lại mỗi 5 giây); không có yêu cầu thì ẩn.
-          PlanCallInbox(
-            key: _planKey,
-            api: widget.planCalls ?? planCallApi,
-            active: _onDuty &&
-                _foreground &&
-                _tabVisible &&
-                _routeVisible &&
-                (widget.planCalls != null || Backend.ready),
-            onAccepted: openAcceptedPlanSession,
-          ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // fix #2: yêu cầu "Gọi dược sĩ ngay" / "Tư vấn miễn phí" đếm chung vào nút "Yêu cầu tư vấn" ở trên như màn
+              // cũ (hỏi mỗi 5 giây khi trong ca); thẻ nằm ở p15.
+              PlanCallInbox(
+                key: _planKey,
+                api: widget.planCalls ?? planCallApi,
+                active: _onDuty &&
+                    _foreground &&
+                    _tabVisible &&
+                    _routeVisible &&
+                    (widget.planCalls != null || Backend.ready),
+                onAccepted: openAcceptedPlanSession,
+                headless: true,
+                onCount: (n) {
+                  if (mounted && n != _planPending) setState(() => _planPending = n);
+                },
+              ),
               const SectionHead('Phiên đang mở'),
               ActiveConsultations(key: _activeKey, emptyText: 'Chưa có ca đang tư vấn.'),
               Text('Đã kết thúc hôm nay: ${_completed ?? '—'} phiên tư vấn',
