@@ -149,10 +149,12 @@ Future<void> openHub(
   FakePlanCalls api, {
   TrialOfferReader? reader,
   PlanCallCooldown? cooldown,
+  bool visible = true,
 }) async {
   await t.pumpWidget(
     MaterialApp(
       home: S31ConsultationDirectory(
+        visible: visible,
         repository: hub.HubRepository(),
         subscriptions: Plans('FAMILY'),
         bookings: HubBookings(),
@@ -190,6 +192,10 @@ class ManualClock {
 
 void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
+  // Nhịp tim của màn chờ và mũi tên "đặt ngay" lặp mãi; "giảm chuyển động" cho chúng đứng yên để pumpAndSettle dừng.
+  setUp(() => TestWidgetsFlutterBinding.instance.platformDispatcher.accessibilityFeaturesTestValue =
+      const FakeAccessibilityFeatures(disableAnimations: true));
+  tearDown(() => TestWidgetsFlutterBinding.instance.platformDispatcher.clearAccessibilityFeaturesTestValue());
 
   group('hub', () {
     testWidgets('AC1: còn lượt nhóm → "Còn 3 lượt" và "Gọi dược sĩ ngay"', (
@@ -244,6 +250,7 @@ void main() {
       expect(api.lastPharmacistId, f.pharmacist);
       expect([api.lastNote?.topic, api.lastNote?.note], ['Tác dụng phụ', 'Buồn nôn sau khi uống']);
       expect(api.calls, contains('create'));
+      await t.ensureVisible(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.tap(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.pumpAndSettle();
       await t.pumpWidget(const SizedBox());
@@ -305,6 +312,7 @@ void main() {
       await fillSheet(t);
       expect(find.text('Đang tìm dược sĩ rảnh'), findsOneWidget);
       expect([api.lastPharmacistId, api.lastNote?.topic], [null, 'Liều dùng']);
+      await t.ensureVisible(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.tap(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.pumpAndSettle();
       expect(api.calls, containsAll(['create', 'cancel']));
@@ -315,14 +323,14 @@ void main() {
 
   group('màn chờ', () {
     testWidgets(
-      'AC2: gửi → đếm ngược 3:00; có dược sĩ nhận → đóng màn, trả sessionId',
+      'AC2: gửi → đếm lên từ 00:00; có dược sĩ nhận → đóng màn, trả sessionId',
       (t) async {
         final api = FakePlanCalls()
           ..details.add(req(PlanCallStatus.accepted, session: 's9'));
         await openWaiting(t, api);
-        expect(find.text('Còn 3:00'), findsOneWidget);
+        expect(find.text('00:00'), findsOneWidget);
         await t.pump(const Duration(seconds: 1));
-        expect(find.text('Còn 2:59'), findsOneWidget);
+        expect(find.text('00:01'), findsOneWidget);
         await t.pump(const Duration(seconds: 3)); // lần hỏi lại → ACCEPTED
         await t.pumpAndSettle();
         expect(find.text('result s9'), findsOneWidget);
@@ -330,7 +338,7 @@ void main() {
     );
 
     testWidgets(
-      'AC4: hết 3 phút → "Hiện chưa có dược sĩ rảnh", không trừ lượt',
+      '112: máy chủ đóng yêu cầu (app ngừng hỏi) → "Hiện chưa có dược sĩ rảnh", không trừ lượt',
       (t) async {
         final api = FakePlanCalls()
           ..created = req(PlanCallStatus.open, left: 2);
@@ -339,8 +347,8 @@ void main() {
           req(PlanCallStatus.expired, left: 0),
         ]);
         await openWaiting(t, api);
-        await t.pump(const Duration(seconds: 2));
-        await t.pump(const Duration(seconds: 3));
+        await t.pump(const Duration(seconds: 3)); // hỏi lần 1 → còn chờ
+        await t.pump(const Duration(seconds: 3)); // hỏi lần 2 → đã đóng
         await t.pump();
         expect(find.text('Hiện chưa có dược sĩ rảnh'), findsOneWidget);
         expect(find.textContaining('chưa bị trừ lượt'), findsOneWidget);
@@ -359,6 +367,7 @@ void main() {
     ) async {
       final api = FakePlanCalls();
       await openWaiting(t, api);
+      await t.ensureVisible(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.tap(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.pumpAndSettle();
       expect(api.calls, contains('cancel'));
@@ -369,6 +378,7 @@ void main() {
       final api = FakePlanCalls()
         ..cancelled = req(PlanCallStatus.accepted, session: 's7');
       await openWaiting(t, api);
+      await t.ensureVisible(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.tap(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.pumpAndSettle();
       expect(find.text('result s7'), findsOneWidget);
@@ -491,13 +501,13 @@ void main() {
     );
 
     testWidgets(
-      'AC10: giữ đúng thứ tự máy chủ (cũ nhất trước), có nhãn "Gọi theo gói"',
+      'AC10: giữ đúng thứ tự máy chủ (cũ nhất trước), không còn nhãn "Gọi theo gói" (chung danh sách)',
       (t) async {
         await pump(t, FakePlanCalls()..items = [a, b]);
         final ya = t.getTopLeft(find.byKey(const ValueKey('plan-a'))).dy;
         final yb = t.getTopLeft(find.byKey(const ValueKey('plan-b'))).dy;
         expect(ya < yb, isTrue);
-        expect(find.byKey(const ValueKey('plan-label-a')), findsOneWidget);
+        expect(find.text('Gọi theo gói'), findsNothing);
         expect(find.text('Đã chờ 1 phút 10 giây'), findsOneWidget);
         await t.pumpWidget(const SizedBox());
       },
@@ -677,6 +687,7 @@ void main() {
       await t.pumpWidget(MaterialApp(home: PlanCallWaitingView(api: api, account: 'u1', cooldown: cooldown)));
       await t.pump();
       clock.t = const Duration(seconds: 40); // chờ 40 s rồi mới huỷ
+      await t.ensureVisible(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.tap(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.pump();
       expect(cooldown.remaining('u1'), 60);
@@ -692,6 +703,7 @@ void main() {
       final api = FakePlanCalls()..cancelled = req(PlanCallStatus.accepted, session: 's7');
       await t.pumpWidget(MaterialApp(home: PlanCallWaitingView(api: api, account: 'u1', cooldown: cooldown)));
       await t.pump();
+      await t.ensureVisible(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.tap(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.pump();
       expect(cooldown.remaining('u1'), 0);
@@ -705,6 +717,25 @@ void main() {
       await t.pump();
       expect(find.textContaining('đợi 1 phút'), findsOneWidget);
       expect(find.text('Thử lại sau 60s'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('hub: đếm ngược chạy đều từng giây kể cả khi hub tưởng mình bị che', (t) async {
+      final clock = ManualClock();
+      final cooldown = PlanCallCooldown(clock.call);
+      final api = FakePlanCalls(), offer = quota(CallSource.groupQuota, group: 3);
+      await openHub(t, offer, api, cooldown: cooldown);
+      cooldown.start(hub.HubRepository().accountId);
+      // visible: false = không có đồng hồ 1 giây của hub, như lúc vừa quay về từ màn chờ (lỗi số đứng 56 → 24).
+      await openHub(t, offer, api, cooldown: cooldown, visible: false);
+      for (final left in [59, 58, 57, 56, 55, 54]) {
+        clock.t += const Duration(seconds: 1);
+        await t.pump(const Duration(seconds: 1));
+        expect(find.text('Gọi lại sau ${left}s'), findsOneWidget);
+      }
+      clock.t = const Duration(minutes: 1);
+      await t.pump(const Duration(seconds: 1));
+      expect(find.text('Gọi dược sĩ ngay'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
     });
 

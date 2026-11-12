@@ -13,7 +13,7 @@ import 'dfoi_297_test.dart' as hub;
 import 'hub_fakes.dart';
 
 class Plans extends SubscriptionApi {
-  final String code;
+  String code;
   Completer<List<Subscription>>? held;
   bool fail = false;
   Plans(this.code);
@@ -186,8 +186,9 @@ void main() {
   );
 
   for (final (code, label, background) in [
-    ('FAMILY', 'Gia đình', const Color(0xFFEEE1D5)),
-    ('FREE', 'Miễn phí', T.n200),
+    ('GOLD', 'Sức Khỏe Là Vàng', const Color(0xFFF5E6B3)),
+    ('FAMILY', 'Gia Đình Là Số 1', const Color(0xFFDCE1E7)),
+    ('FREE', 'Miễn Phí', T.n200),
   ]) {
     testWidgets(
       '$code uses correct badge while preserving consultation eligibility',
@@ -209,6 +210,19 @@ void main() {
     );
   }
 
+  testWidgets('S31 re-reads the plan every 5 s while shown (no 30 s tab refresh)', (t) async {
+    final plans = Plans('FREE');
+    await open(t, hub.HubRepository(), plans);
+    await t.pumpAndSettle();
+    String badge() => t.widget<Tag>(find.byKey(const ValueKey('hub-plan-badge'))).text;
+    expect(badge(), 'Miễn Phí');
+    plans.code = 'GOLD';
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
+    expect(badge(), 'Sức Khỏe Là Vàng');
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'unknown membership never flashes Free and failed refresh retains the plan',
     (t) async {
@@ -226,7 +240,7 @@ void main() {
       await t.pumpAndSettle();
       expect(
         t.widget<Tag>(find.byKey(const ValueKey('hub-plan-badge'))).text,
-        'Gia đình',
+        'Gia Đình Là Số 1',
       );
       await t.pumpWidget(const SizedBox());
     },

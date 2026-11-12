@@ -1,7 +1,10 @@
-// DFOI-376 · Màn chờ của ghép nhanh. Gửi yêu cầu, đếm ngược 3 phút theo giây còn lại của máy chủ, hỏi lại
-// trạng thái mỗi 3 giây. Có dược sĩ nhận: đóng màn và trả sessionId (hub mở phiên tư vấn). Hết giờ: "Hiện chưa
-// có dược sĩ rảnh". Huỷ / hết giờ / bị đóng không trừ lượt — lượt chỉ trừ khi có người nhận.
+// DFOI-376 · Màn chờ của ghép nhanh. Gửi yêu cầu, chờ không giới hạn (112: yêu cầu sống chừng nào app còn hỏi),
+// đếm lên thời gian đã chờ, hỏi lại trạng thái mỗi 3 giây. Có dược sĩ nhận: đóng màn và trả sessionId (hub mở phiên
+// tư vấn). Bấm back: yêu cầu vẫn chờ, hub hỏi tiếp ở nền ([PlanCallWaitingView.onBackground]); chỉ "Huỷ yêu cầu"
+// mới huỷ. Chờ 1 phút chưa ai nhận: mũi tên chỉ vào nút "đặt ngay" ở góc dưới phải (huỷ rồi mở màn đặt lịch).
+// Huỷ / hết hạn / bị đóng không trừ lượt — lượt chỉ trừ khi có người nhận.
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -11,6 +14,12 @@ import '../../features/consultation/plan_call_cooldown.dart';
 import '../../prototype/design.dart';
 
 const planCallWaitingRoute = 'plan-call-waiting';
+
+/// Kết quả pop khi bấm "đặt ngay": yêu cầu đã huỷ, hub mở màn đặt lịch.
+const planWaitBookInstead = '__plan_wait_book__';
+
+/// Sau bao lâu chưa ai nhận thì hiện mũi tên chỉ vào nút "đặt ngay".
+const planWaitHintAfter = Duration(minutes: 1);
 
 class PlanCallWaitingView extends StatefulWidget {
   final PlanCallApi api;
@@ -22,6 +31,12 @@ class PlanCallWaitingView extends StatefulWidget {
   /// (110) Chủ đề, ghi chú, tệp từ bảng yêu cầu; "Thử lại" gửi lại đúng những thứ này.
   final PlanRequestNote? note;
 
+  /// Mở lại yêu cầu đang chờ ở nền (không gửi yêu cầu mới).
+  final String? resumeRequestId;
+
+  /// Bấm back khi đang chờ: yêu cầu vẫn chờ, hub nhận id để hỏi tiếp ở nền.
+  final void Function(String requestId)? onBackground;
+
   /// Chống bấm liên tục (1 phút sau khi huỷ) theo tài khoản đang đăng nhập.
   final String? account;
   final PlanCallCooldown? cooldown;
@@ -31,6 +46,8 @@ class PlanCallWaitingView extends StatefulWidget {
     this.pollEvery = const Duration(seconds: 3),
     this.pharmacistId,
     this.note,
+    this.resumeRequestId,
+    this.onBackground,
     this.account,
     this.cooldown,
   });
@@ -43,7 +60,7 @@ enum _Phase { sending, waiting, noPharmacist, closed, failed }
 class _WaitingState extends State<PlanCallWaitingView> {
   _Phase _phase = _Phase.sending;
   PlanCallRequest? _request;
-  int _remaining = 180;
+  int _waited = 0;
   String? _error;
   bool _cancelling = false, _polling = false, _done = false, _canRetry = true;
   Timer? _tick, _poll, _cooldownTick;
@@ -53,7 +70,15 @@ class _WaitingState extends State<PlanCallWaitingView> {
   @override
   void initState() {
     super.initState();
-    _send();
+    final resume = widget.resumeRequestId;
+    if (resume != null) {
+      _request = PlanCallRequest(id: resume, status: PlanCallStatus.open);
+      _phase = _Phase.waiting;
+      _startTimers();
+      _check();
+    } else {
+      _send();
+    }
   }
 
   Future<void> _send() async {
@@ -72,7 +97,10 @@ class _WaitingState extends State<PlanCallWaitingView> {
       _canRetry = true;
     });
     try {
-      final r = await widget.api.create(pharmacistId: widget.pharmacistId, note: widget.note);
+      final r = await widget.api.create(
+        pharmacistId: widget.pharmacistId,
+        note: widget.note,
+      );
       if (!mounted) return;
       _apply(r);
       if (_phase == _Phase.waiting) _startTimers();
@@ -82,7 +110,10 @@ class _WaitingState extends State<PlanCallWaitingView> {
         setState(() {
           _phase = _Phase.failed;
           _error = e.message;
-          _canRetry = !(e.status == 409 && e.error == 'pharmacist not on duty');
+          _canRetry =
+              !(e.status == 409 &&
+                  (e.error == 'pharmacist not on duty' ||
+                      e.error == 'you already have an active session'));
         });
         _watchCooldown();
       }
@@ -94,8 +125,7 @@ class _WaitingState extends State<PlanCallWaitingView> {
     _poll?.cancel();
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted || _phase != _Phase.waiting) return;
-      setState(() => _remaining = (_remaining - 1).clamp(0, 9999));
-      if (_remaining == 0) _check();
+      setState(() => _waited++);
     });
     _poll = Timer.periodic(widget.pollEvery, (_) => _check());
   }
@@ -125,7 +155,7 @@ class _WaitingState extends State<PlanCallWaitingView> {
       final next = await widget.api.detail(r.id);
       if (mounted) _apply(next);
     } catch (_) {
-      // Mất mạng một lúc: lần hỏi sau thử lại. Hết giờ trên máy mà chưa hỏi được thì vẫn chờ máy chủ.
+      // Mất mạng một lúc: lần hỏi sau thử lại.
     } finally {
       _polling = false;
     }
@@ -137,7 +167,8 @@ class _WaitingState extends State<PlanCallWaitingView> {
       case PlanCallStatus.open:
         setState(() {
           _phase = _Phase.waiting;
-          _remaining = r.remainingSeconds;
+          // Đồng hồ máy chủ thắng khi nó đi trước (mở lại từ nền, máy ngủ một lúc).
+          if (r.waitedSeconds > _waited) _waited = r.waitedSeconds;
         });
       case PlanCallStatus.accepted:
         _finish(r.sessionId);
@@ -157,20 +188,30 @@ class _WaitingState extends State<PlanCallWaitingView> {
     if (mounted) Navigator.of(context).pop(sessionId);
   }
 
-  Future<void> _cancel() async {
+  /// Back khi đang chờ: không huỷ, hub hỏi tiếp ở nền.
+  void _leave() {
+    final r = _request;
+    if (r != null && _phase == _Phase.waiting) widget.onBackground?.call(r.id);
+    _finish(null);
+  }
+
+  /// Huỷ yêu cầu. [then]: kết quả pop khi đã huỷ (null = về hub, [planWaitBookInstead] = mở đặt lịch).
+  Future<void> _cancel({String? then}) async {
     final r = _request;
     if (r == null || _phase != _Phase.waiting) {
-      _finish(null);
+      _finish(then);
       return;
     }
     setState(() => _cancelling = true);
     try {
       final after = await widget.api.cancel(r.id);
       // Đồng hồ 1 phút bắt đầu khi huỷ thật (Huy, 12/11) — không phải khi gửi.
-      if (after.status == PlanCallStatus.cancelled) _cooldown.start(widget.account);
+      if (after.status == PlanCallStatus.cancelled) {
+        _cooldown.start(widget.account);
+      }
       if (!mounted) return;
       // Có dược sĩ vừa nhận đúng lúc bấm huỷ: vào phiên thay vì bỏ.
-      _finish(after.status == PlanCallStatus.accepted ? after.sessionId : null);
+      _finish(after.status == PlanCallStatus.accepted ? after.sessionId : then);
     } on PlanCallFailure catch (e) {
       if (mounted) {
         setState(() {
@@ -193,25 +234,43 @@ class _WaitingState extends State<PlanCallWaitingView> {
   Widget build(BuildContext context) => PopScope(
     canPop: _phase != _Phase.waiting,
     onPopInvokedWithResult: (didPop, _) {
-      if (!didPop) _cancel();
+      if (!didPop) _leave();
     },
-    child: Screen(
-      masthead: Masthead(
-        kicker: 'Gọi theo gói',
-        title: 'Tìm dược sĩ',
-        back: true,
-        onBack: _cancel,
-      ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ..._body(),
-          if (_error != null && _phase != _Phase.failed) ...[
-            const SizedBox(height: 12),
-            Text(_error!, style: serif(14, color: T.red)),
-          ],
-        ],
-      ),
+    child: Stack(
+      children: [
+        Screen(
+          masthead: Masthead(
+            kicker: '',
+            title: 'Tìm dược sĩ',
+            back: true,
+            onBack: _leave,
+          ),
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ..._body(),
+              if (_error != null && _phase != _Phase.failed) ...[
+                const SizedBox(height: 12),
+                Text(_error!, style: serif(14, color: T.red)),
+              ],
+              // Chừa chỗ cho nút "đặt ngay" ở góc dưới phải.
+              if (_phase == _Phase.waiting) const SizedBox(height: 150),
+            ],
+          ),
+        ),
+        if (_phase == _Phase.waiting)
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 12 + MediaQuery.paddingOf(context).bottom,
+            child: _BookInstead(
+              hint: _waited >= planWaitHintAfter.inSeconds,
+              onTap: _cancelling
+                  ? null
+                  : () => _cancel(then: planWaitBookInstead),
+            ),
+          ),
+      ],
     ),
   );
 
@@ -225,46 +284,41 @@ class _WaitingState extends State<PlanCallWaitingView> {
       ),
     ],
     _Phase.waiting => [
-      const SizedBox(height: 24),
-      const Center(
-        child: PhosphorIcon(
-          PhosphorIconsDuotone.stethoscope,
-          size: 48,
-          color: T.green,
-        ),
-      ),
       const SizedBox(height: 16),
+      Center(child: PlanWaitingRings(seconds: _waited)),
+      const SizedBox(height: 22),
       Text(
         'Đang tìm dược sĩ rảnh',
         textAlign: TextAlign.center,
-        style: serif(22, weight: FontWeight.w600),
+        style: serif(23, weight: FontWeight.w600),
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: 12),
       Text(
         widget.pharmacistId != null
             ? 'Đã gửi yêu cầu tới dược sĩ bạn chọn. Dược sĩ nhận là bắt đầu tư vấn.'
             : 'Mọi dược sĩ đang trực đều thấy yêu cầu của bạn. Người nhận đầu tiên sẽ tư vấn cho bạn.',
         textAlign: TextAlign.center,
-        style: serif(14, color: T.n700, height: 1.5),
+        style: serif(15, color: T.n700, height: 1.5),
       ),
-      const SizedBox(height: 20),
-      Text(
-        'Còn ${_remaining ~/ 60}:${(_remaining % 60).toString().padLeft(2, '0')}',
-        key: const ValueKey('plan-wait-countdown'),
-        textAlign: TextAlign.center,
-        style: serif(28, weight: FontWeight.w600),
+      const Divider(height: 36, color: T.n300),
+      Container(
+        padding: const EdgeInsets.all(14),
+        decoration: const BoxDecoration(
+          color: T.greenTint,
+          border: Border(left: BorderSide(color: T.green, width: 4)),
+        ),
+        child: Text(
+          'Chỉ trừ lượt khi có dược sĩ nhận. Huỷ không mất lượt. Bạn có thể rời màn hình này, yêu cầu vẫn chờ.',
+          style: serif(15),
+        ),
       ),
-      const SizedBox(height: 8),
-      Text(
-        'Chỉ trừ lượt khi có dược sĩ nhận. Huỷ hoặc hết giờ không mất lượt.',
-        textAlign: TextAlign.center,
-        style: serif(13, color: T.n600),
-      ),
-      const SizedBox(height: 28),
+      const SizedBox(height: 24),
       SecondaryButton(
         _cancelling ? 'Đang huỷ…' : 'Huỷ yêu cầu',
         key: const ValueKey('plan-wait-cancel'),
-        onTap: _cancelling ? null : _cancel,
+        onTap: _cancelling ? null : () => _cancel(),
+        border: T.red,
+        text: T.red,
       ),
     ],
     _Phase.noPharmacist =>
@@ -335,4 +389,302 @@ class _WaitingState extends State<PlanCallWaitingView> {
       onTap: () => _finish(null),
     ),
   ];
+}
+
+/// Vòng xanh của màn chờ (thiết kế màn chờ yêu cầu nhắn tin cũ, DFOI-298): ba vòng nhạt dần, giữa là đồng hồ mm:ss.
+/// Đập như nhịp tim — hai nhịp "thình thịch" rồi nghỉ, mỗi nhịp một vòng sóng lan ra rồi tan, như chuông đang đổ.
+/// Máy bật "giảm chuyển động" thì đứng yên.
+class PlanWaitingRings extends StatefulWidget {
+  final int seconds;
+  const PlanWaitingRings({super.key, required this.seconds});
+
+  @override
+  State<PlanWaitingRings> createState() => _PlanWaitingRingsState();
+}
+
+class _PlanWaitingRingsState extends State<PlanWaitingRings>
+    with SingleTickerProviderStateMixin {
+  // Một chu kỳ = nhịp 1 (0–0.14), nhịp 2 (0.22–0.36), nghỉ tới hết.
+  late final AnimationController _beat = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1500),
+  );
+
+  int _cycle = 0;
+  double _lastT = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _beat.stop();
+      _beat.value = 0;
+    } else if (!_beat.isAnimating) {
+      _beat.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _beat.dispose();
+    super.dispose();
+  }
+
+  /// Độ "phồng" của một nhịp bắt đầu ở [start], dài [length]: lên nhanh, xuống chậm.
+  static double _thump(double t, double start, double length) {
+    final x = (t - start) / length;
+    if (x <= 0 || x >= 1) return 0;
+    return x < 0.3
+        ? Curves.easeOut.transform(x / 0.3)
+        : 1 - Curves.easeIn.transform((x - 0.3) / 0.7);
+  }
+
+  /// Sóng của một nhịp: lan từ vòng giữa ra ngoài trong [length], mờ dần.
+  Widget _wave(double t, double start, double length) {
+    final x = ((t - start) / length);
+    if (x <= 0 || x >= 1) return const SizedBox.shrink();
+    final e = Curves.easeOut.transform(x);
+    final size = 94 + (230 - 94) * e;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: T.green.withValues(alpha: (1 - x) * 0.55),
+          width: 2.5 * (1 - x) + 0.5,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final seconds = widget.seconds;
+    final mm = (seconds ~/ 60).toString().padLeft(2, '0');
+    final ss = (seconds % 60).toString().padLeft(2, '0');
+    return Semantics(
+      label: 'Đã chờ ${seconds ~/ 60} phút ${seconds % 60} giây',
+      child: SizedBox(
+        width: 230,
+        height: 230,
+        child: AnimatedBuilder(
+          animation: _beat,
+          builder: (context, _) {
+            final t = _beat.value;
+            // Mỗi vòng lặp một bộ hạt mới (hướng bay khác nhau).
+            if (t < _lastT) _cycle++;
+            _lastT = t;
+            final pulse = _thump(t, 0, 0.14) + 0.75 * _thump(t, 0.22, 0.14);
+            return Stack(
+              alignment: Alignment.center,
+              children: [
+                _wave(t, 0, 0.7),
+                _wave(t, 0.22, 0.7),
+                // Hạt bắn ra từ vòng giữa ở mỗi nhịp.
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: CustomPaint(painter: _BeatParticles(t, _cycle)),
+                  ),
+                ),
+                // Không còn vòng mảnh sát vòng giữa: sóng nhịp tim lan ra trông rõ hơn.
+                for (final (i, (size, color)) in [
+                  (210.0, T.greenMid3),
+                  (156.0, T.greenMid2),
+                ].indexed)
+                  Transform.scale(
+                    // Vòng trong rung mạnh hơn vòng ngoài.
+                    scale: 1 + pulse * (0.05 - i * 0.012),
+                    child: Container(
+                      width: size,
+                      height: size,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: color,
+                          width: 1 + pulse * 0.8,
+                        ),
+                      ),
+                    ),
+                  ),
+                Transform.scale(
+                  scale: 1 + pulse * 0.09,
+                  child: Container(
+                    width: 94,
+                    height: 94,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: T.green,
+                      boxShadow: [
+                        BoxShadow(
+                          color: T.green.withValues(alpha: 0.35 * pulse),
+                          blurRadius: 18 * pulse,
+                          spreadRadius: 4 * pulse,
+                        ),
+                      ],
+                    ),
+                    child: Text(
+                      '$mm:$ss',
+                      key: const ValueKey('plan-wait-countdown'),
+                      style: serif(
+                        25,
+                        weight: FontWeight.w600,
+                        color: T.ground,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// Hạt của mỗi nhịp tim: ~16 chấm xanh bắn ra từ vòng giữa theo các hướng ngẫu nhiên (cố định theo [cycle]),
+/// bay chậm dần và mờ đi. Nhịp 1 lúc t = 0, nhịp 2 lúc t = 0.22 (cùng nhịp với [PlanWaitingRings]).
+class _BeatParticles extends CustomPainter {
+  final double t;
+  final int cycle;
+  const _BeatParticles(this.t, this.cycle);
+
+  static const _beats = [(0.0, 16, 1.0), (0.22, 12, 0.75)];
+  static const _life = 0.72;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final paint = Paint();
+    for (final (b, (start, count, strength)) in _beats.indexed) {
+      final x = (t - start) / _life;
+      if (x <= 0 || x >= 1) continue;
+      final rng = math.Random(cycle * 7 + b);
+      final travel = Curves.easeOutCubic.transform(x);
+      for (var i = 0; i < count; i++) {
+        final angle = i * 2 * math.pi / count + rng.nextDouble() * 0.6;
+        final speed = 0.55 + rng.nextDouble() * 0.6;
+        final dist = 50 + 72 * speed * strength * travel;
+        final radius = (1.4 + rng.nextDouble() * 2.2) * (1 - 0.5 * x);
+        final color = rng.nextBool() ? T.green : T.greenMid2;
+        paint.color = color.withValues(alpha: (1 - x) * 0.85);
+        canvas.drawCircle(
+          center + Offset(math.cos(angle), math.sin(angle)) * dist,
+          radius,
+          paint,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BeatParticles old) => old.t != t || old.cycle != cycle;
+}
+
+/// Nút nhỏ góc dưới phải: "Bạn đã chờ quá lâu? Hãy bấm vào đây để đặt ngay". [hint]: mũi tên nhún lên xuống chỉ
+/// vào nút (sau [planWaitHintAfter] chưa ai nhận) — không âm thanh, không thông báo.
+class _BookInstead extends StatefulWidget {
+  final bool hint;
+  final VoidCallback? onTap;
+  const _BookInstead({required this.hint, required this.onTap});
+  @override
+  State<_BookInstead> createState() => _BookInsteadState();
+}
+
+class _BookInsteadState extends State<_BookInstead>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _bounce = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 650),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_BookInstead oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sync();
+  }
+
+  void _sync() {
+    if (widget.hint && !MediaQuery.disableAnimationsOf(context)) {
+      if (!_bounce.isAnimating) _bounce.repeat(reverse: true);
+    } else {
+      _bounce.stop();
+      _bounce.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _bounce.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.end,
+    children: [
+      if (widget.hint)
+        AnimatedBuilder(
+          animation: _bounce,
+          builder: (context, child) => Transform.translate(
+            offset: Offset(0, -10 * Curves.easeInOut.transform(_bounce.value)),
+            child: child,
+          ),
+          child: const Padding(
+            key: ValueKey('plan-wait-hint'),
+            padding: EdgeInsets.only(right: 36, bottom: 4),
+            child: PhosphorIcon(
+              PhosphorIconsDuotone.arrowDown,
+              size: 30,
+              color: T.green,
+            ),
+          ),
+        ),
+      // Nút nằm trên Screen (trong Stack), ngoài Material của Scaffold: cần Material riêng cho hiệu ứng chạm.
+      Material(
+        type: MaterialType.transparency,
+        child: Semantics(
+          button: true,
+          child: InkWell(
+            key: const ValueKey('plan-wait-book'),
+            onTap: widget.onTap,
+            borderRadius: BorderRadius.circular(2),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+              // Một dòng, chữ xám, không khung; màn hẹp thì thu nhỏ chữ thay vì xuống dòng.
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const PhosphorIcon(
+                      PhosphorIconsDuotone.calendarBlank,
+                      size: 16,
+                      color: T.n600,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Bạn đã chờ quá lâu? Hãy bấm vào đây để đặt ngay',
+                      maxLines: 1,
+                      style: serif(13, color: T.n600),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
 }

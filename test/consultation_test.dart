@@ -147,6 +147,33 @@ Future<void> flush() async {
   }
 }
 
+/// Dược sĩ vào ca giữa chừng; ghi lại cursor của mỗi lần đọc danh sách.
+class DutyChanging extends FakeConsultations {
+  bool onDuty = false;
+  final cursors = <String?>[];
+  @override
+  Future<ConsultationPage<ConsultationPharmacist>> directory({
+    String? afterId,
+  }) async {
+    cursors.add(afterId);
+    return ConsultationPage(
+      [
+        ConsultationPharmacist(
+          id: pharmacist,
+          name: 'DS Test',
+          specialties: const [],
+          rating: 0,
+          ratingCount: 0,
+          onDuty: onDuty,
+        ),
+      ],
+      null,
+      now,
+      snapshotCursor: 'snap-${cursors.length}',
+    );
+  }
+}
+
 void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
   test(
@@ -767,5 +794,23 @@ void main() {
     expect(opened!.role, ConsultationRole.patient);
     expect(find.text('Dược sĩ đã chấp nhận'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('showing the directory again reads a fresh snapshot, so a pharmacist going on duty appears', (tester) async {
+    final repo = DutyChanging()..value = detailFixture(ConsultationStatus.completed); // không có yêu cầu đang chờ
+    final c = ConsultationController(repo);
+    c.setVisible(true);
+    await tester.pump();
+    expect(c.pharmacists.single.onDuty, isFalse);
+    repo.onDuty = true;
+    c.setVisible(false);
+    c.setVisible(true);
+    await tester.pump();
+    expect(c.pharmacists.single.onDuty, isTrue);
+    expect(repo.cursors, everyElement(isNull)); // luôn là snapshot mới, không đọc lại snapshot cũ
+    await c.reconcile(refreshDirectory: true);
+    expect(repo.cursors.last, isNull);
+    c.setVisible(false);
+    c.dispose();
   });
 }

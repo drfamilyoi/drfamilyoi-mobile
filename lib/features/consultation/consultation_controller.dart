@@ -100,7 +100,9 @@ class ConsultationController extends ChangeNotifier {
     _visible = visible;
     _timer?.cancel();
     _timer = null;
-    if (visible) refresh(refreshDirectory: false);
+    // Danh sách dược sĩ: mỗi lần hiện lại là snapshot mới (snapshot cũ giữ nguyên danh sách tới 15 phút). Khi đang
+    // hiện, hub S31 làm mới cả màn mỗi 5 giây (`reconcile(refreshDirectory: true)`).
+    if (visible) refresh(refreshDirectory: sessionId == null);
   }
 
   void _schedule() {

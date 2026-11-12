@@ -31,6 +31,9 @@ mixin CustomerTabRefresh<T extends StatefulWidget> on State<T> {
   bool? _active;
   Future<void>? _reading;
   bool get tabVisible => _active ?? true;
+
+  /// Làm mới nền khi tab đang mở. null = tab tự lo (S31 làm mới mọi thứ mỗi 5 giây khi đang hiện).
+  Duration? get tabRefreshEvery => const Duration(seconds: 30);
   Future<void> refreshTab();
   void tabHidden() {}
   Future<void> refreshPage() {
@@ -62,10 +65,8 @@ mixin CustomerTabRefresh<T extends StatefulWidget> on State<T> {
     _active = active;
     _timer?.cancel();
     if (active) {
-      _timer = Timer.periodic(
-        const Duration(seconds: 30),
-        (_) => refreshPage(),
-      );
+      final every = tabRefreshEvery;
+      if (every != null) _timer = Timer.periodic(every, (_) => refreshPage());
       if (cached) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && tabVisible) refreshPage();

@@ -5,12 +5,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import '../data/backend.dart';
 import '../design.dart';
 import '../../features/consultation/consultation_queue_controller.dart';
 import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_runtime.dart';
 import '../tab_shell.dart';
 import 'consult_room.dart' show ActiveConsultations, ActiveConsultationsState;
+import 'plan_call_inbox.dart';
+import '../../features/consultation/plan_call_api.dart';
 
 /// 15 · Yêu cầu tư vấn tức thì · 18 giây — accept or reject (UC 64).
 /// The countdown is real: it decrements once a second, pulses at 5s, and on
@@ -280,7 +283,8 @@ class P16RejectReasons extends StatelessWidget {
 class P17CallQueue extends StatefulWidget {
   final ConsultationQueueRepository? repository;
   final RouteObserver<ModalRoute<dynamic>>? observer;
-  const P17CallQueue({super.key, this.repository, this.observer});
+  final PlanCallApi? planCalls;
+  const P17CallQueue({super.key, this.repository, this.observer, this.planCalls});
 
   @override
   State<P17CallQueue> createState() => _P17CallQueueState();
@@ -289,9 +293,12 @@ class P17CallQueue extends StatefulWidget {
 class _P17CallQueueState extends State<P17CallQueue>
     with WidgetsBindingObserver, RouteAware {
   final _activeKey = GlobalKey<ActiveConsultationsState>();
+  final _planKey = GlobalKey<PlanCallInboxState>();
+  int _planCount = 0;
   Future<void> _refreshPage() => Future.wait([
     _requests.reconcile(),
     if (_activeKey.currentState != null) _activeKey.currentState!.refresh(),
+    if (_planKey.currentState != null) _planKey.currentState!.refresh(),
   ]);
   late final _requests = ConsultationQueueController(
     widget.repository ?? consultationRepository,
@@ -301,7 +308,11 @@ class _P17CallQueueState extends State<P17CallQueue>
   );
   ModalRoute<dynamic>? _route;
   bool _foreground = true, _visible = true, _tabVisible = true;
-  void _visibility() => _requests.setVisible(_foreground && _visible && _tabVisible);
+  bool get _shown => _foreground && _visible && _tabVisible;
+  void _visibility() {
+    _requests.setVisible(_shown);
+    if (mounted) setState(() {});
+  }
 
   @override
   void initState() {
@@ -368,7 +379,7 @@ class _P17CallQueueState extends State<P17CallQueue>
   Widget build(BuildContext context) => PScreen(
     bottom: const PharmTabBar(active: 'p17'),
         onRefresh: _refreshPage,
-    top: const PharmTopBar(kicker: 'Hàng đợi · UC 66', title: 'Hàng đợi'),
+    top: const PharmTopBar(kicker: 'Hàng đợi', title: 'Hàng đợi'),
     body: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -376,17 +387,24 @@ class _P17CallQueueState extends State<P17CallQueue>
         AnimatedBuilder(
           animation: _requests,
           builder: (context, _) {
-            final count = _requests.accountValid ? _requests.items.length : 0;
+            // fix #2: một dòng như màn cũ — đếm cả yêu cầu dùng lượt ("Gọi dược sĩ ngay" / "Tư vấn miễn phí").
+            final count = (_requests.accountValid ? _requests.items.length : 0) + _planCount;
             return NavRow(
-              'Yêu cầu tư vấn nhắn tin ($count)',
+              'Yêu cầu tư vấn ($count)',
               onTap: () => go(context, 'p15'),
             );
           },
         ),
-        const SectionHead('Hàng đợi gọi', top: 18),
-        // ponytail: chưa có tính năng gọi nên chưa có hàng đợi gọi thật — dựng khi làm DFOI-56.
-        const Panel.neutral(
-          'Chưa có cuộc gọi chờ. Hàng đợi gọi thoại/video sẽ có khi tính năng gọi hoàn tất.',
+        // Hỏi yêu cầu dùng lượt mỗi 5 giây chỉ để đếm vào dòng trên (thẻ nằm ở p15).
+        PlanCallInbox(
+          key: _planKey,
+          api: widget.planCalls ?? planCallApi,
+          active: _shown && (widget.planCalls != null || Backend.ready),
+          onAccepted: openAcceptedPlanSession,
+          headless: true,
+          onCount: (n) {
+            if (mounted && n != _planCount) setState(() => _planCount = n);
+          },
         ),
       ],
     ),

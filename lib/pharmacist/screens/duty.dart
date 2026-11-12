@@ -17,6 +17,8 @@ import '../../features/consultation/consultation_queue_controller.dart';
 import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_routing.dart';
 import 'consult_room.dart' show ActiveConsultations, ActiveConsultationsState;
+import 'plan_call_inbox.dart';
+import '../../features/consultation/plan_call_api.dart';
 import '../tab_shell.dart';
 
 /// 11 · Trang chủ — duty console. Tab **Ca trực**. Một màn, hai trạng thái
@@ -35,6 +37,7 @@ class P11DutyConsole extends StatefulWidget {
   final Future<List<ConsultSession>> Function()? loadCompleted;
   final Future<int> Function()? loadRequestedBookings;
   final Future<List<Period>> Function()? loadPeriods;
+  final PlanCallApi? planCalls;
   const P11DutyConsole({
     super.key,
     this.load,
@@ -46,6 +49,7 @@ class P11DutyConsole extends StatefulWidget {
     this.loadCompleted,
     this.loadRequestedBookings,
     this.loadPeriods,
+    this.planCalls,
   });
   @override
   State<P11DutyConsole> createState() => _P11DutyConsoleState();
@@ -53,6 +57,17 @@ class P11DutyConsole extends StatefulWidget {
 
 class _P11DutyConsoleState extends State<P11DutyConsole>
     with WidgetsBindingObserver, PharmacistTabRefresh<P11DutyConsole> {
+  /// Ca trực làm mới mọi thứ mỗi 5 giây khi đang hiện (trạng thái ca, số liệu đầu màn, phiên đã xong, lịch hẹn,
+  /// khung giờ). Yêu cầu chờ, "Phiên đang mở" và "Gọi theo gói" đã tự hỏi mỗi 5 giây nên không hỏi lại ở đây.
+  @override
+  Duration get tabRefreshEvery => const Duration(seconds: 5);
+
+  @override
+  Future<void> refreshTick() async {
+    if (_saving) return;
+    await Future.wait([_fetch(), _fetchNumbers(), _fetchExtras()]);
+  }
+
   @override
   Future<void> refreshTab() async {
     if (_saving) return;
@@ -60,6 +75,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
       _fetch(), _fetchNumbers(), _fetchExtras(),
       if (_requests != null) _requests.reconcile(),
       if (_activeKey.currentState != null) _activeKey.currentState!.refresh(),
+      if (_planKey.currentState != null) _planKey.currentState!.refresh(),
     ]);
   }
   late final _load = widget.load ?? PharmacistRepo.profile;
@@ -71,6 +87,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
   late final _loadPeriods = widget.loadPeriods ?? PharmacistRepo.periods;
   PharmProfile? _profile;
   final _activeKey = GlobalKey<ActiveConsultationsState>();
+  final _planKey = GlobalKey<PlanCallInboxState>();
   late final _requests = widget.loadPending != null
       ? null
       : ConsultationQueueController(
@@ -104,6 +121,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
     _pendingVisibility();
+    if (mounted) setState(() {});
   }
 
   @override
@@ -170,9 +188,16 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
     ]);
   }
 
+  /// Yêu cầu dùng lượt đang chờ (đếm chung vào nút "Yêu cầu tư vấn", thẻ nằm ở p15 — fix #2).
+  int _planPending = 0;
+
+  /// Ngoài ca không hỏi (máy chủ cũng chỉ cho người trong ca thấy): không đếm số cũ.
+  int get _plan => _onDuty ? _planPending : 0;
+
   String _pendingText() {
     final p = _pending;
-    return p == null ? '—' : '${p.$1}${p.$2 ? '+' : ''}';
+    if (p == null) return _plan > 0 ? '$_plan' : '—';
+    return '${p.$1 + _plan}${p.$2 ? '+' : ''}';
   }
 
   /// "Khung giờ hôm nay: 08:00 — 12:00, 14:00 — 18:00" (thứ 1 = T2 … 7 = CN, giờ VN).
@@ -455,7 +480,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
         ),
         body: gap(15, _rise([
           const _DrugSearchEntry(),
-          if ((_pending?.$1 ?? 0) > 0)
+          if ((_pending?.$1 ?? 0) + _plan > 0)
           Semantics(
             button: true,
             child: GestureDetector(
@@ -472,7 +497,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
                 ),
                 child: Text.rich(
                   TextSpan(children: [
-                    const TextSpan(text: 'XEM YÊU CẦU TƯ VẤN NHẮN TIN · '),
+                    const TextSpan(text: 'XEM YÊU CẦU TƯ VẤN · '),
                     TextSpan(text: _pendingText(), style: const TextStyle(color: T.red)),
                     const TextSpan(text: ' ĐANG CHỜ...'),
                   ]),
@@ -485,6 +510,22 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // fix #2: yêu cầu "Gọi dược sĩ ngay" / "Tư vấn miễn phí" đếm chung vào nút "Yêu cầu tư vấn" ở trên như màn
+              // cũ (hỏi mỗi 5 giây khi trong ca); thẻ nằm ở p15.
+              PlanCallInbox(
+                key: _planKey,
+                api: widget.planCalls ?? planCallApi,
+                active: _onDuty &&
+                    _foreground &&
+                    _tabVisible &&
+                    _routeVisible &&
+                    (widget.planCalls != null || Backend.ready),
+                onAccepted: openAcceptedPlanSession,
+                headless: true,
+                onCount: (n) {
+                  if (mounted && n != _planPending) setState(() => _planPending = n);
+                },
+              ),
               const SectionHead('Phiên đang mở'),
               ActiveConsultations(key: _activeKey, emptyText: 'Chưa có ca đang tư vấn.'),
               Text('Đã kết thúc hôm nay: ${_completed ?? '—'} phiên tư vấn',

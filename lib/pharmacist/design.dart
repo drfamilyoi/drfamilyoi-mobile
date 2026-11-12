@@ -108,7 +108,7 @@ class StatusBar extends StatelessWidget {
       );
 }
 
-/// The ink top bar: status row → kicker + 23px title → 3px cyan rule.
+/// The ink top bar: status row → 23px title → 3px cyan rule. [kicker] is kept for code lookup only (not drawn).
 class PharmTopBar extends StatelessWidget {
   final String kicker;
   final String title;
@@ -140,16 +140,15 @@ class PharmTopBar extends StatelessWidget {
                       padding: const EdgeInsets.only(top: 2, right: 10),
                       child: GestureDetector(
                         onTap: onBack ?? () => Navigator.of(context).maybePop(),
-                        child: Container(
-                          width: 26,
-                          height: 26,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            border: Border.all(color: T.onInk45),
-                            borderRadius: BorderRadius.circular(2),
+                        // Huy 12/11: chỉ mũi tên, không khung vuông.
+                        behavior: HitTestBehavior.opaque,
+                        child: const SizedBox(
+                          width: 28,
+                          height: 28,
+                          child: Center(
+                            child: PhosphorIcon(PhosphorIconsDuotone.arrowLeft,
+                                size: 20, color: T.onInk),
                           ),
-                          child: const PhosphorIcon(PhosphorIconsDuotone.arrowLeft,
-                              size: 14, color: T.onInk),
                         ),
                       ),
                     ),
@@ -158,9 +157,8 @@ class PharmTopBar extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        microLabel(kicker,
-                            color: T.accent, size: 10, track: 0.19),
-                        const SizedBox(height: 3),
+                        // Huy 12/11: không hiện dòng nhỏ màu xanh trên tiêu đề (mã UC, "EMR", "Consultation note"…) ở
+                        // mọi màn dược sĩ. [kicker] giữ lại cho dễ tra màn trong code, không vẽ ra.
                         Text(title,
                             style: serif(23,
                                 weight: FontWeight.w600,

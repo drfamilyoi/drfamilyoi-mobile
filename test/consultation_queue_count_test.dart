@@ -49,7 +49,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final button = find.textContaining('XEM YÊU CẦU TƯ VẤN NHẮN TIN');
+      final button = find.textContaining('XEM YÊU CẦU TƯ VẤN');
       expect(button, findsNothing);
       void push(String type) => pushes.add(
         ConsultationPush(type, f.id, f.other, ConsultationRole.pharmacist),
@@ -58,7 +58,7 @@ void main() {
       push('CONSULTATION_REQUEST');
       await tester.pumpAndSettle();
       expect(
-        find.text('XEM YÊU CẦU TƯ VẤN NHẮN TIN · 1 ĐANG CHỜ...'),
+        find.text('XEM YÊU CẦU TƯ VẤN · 1 ĐANG CHỜ...'),
         findsOneWidget,
       );
       repo.records = [];
@@ -69,7 +69,7 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
       expect(
-        find.text('XEM YÊU CẦU TƯ VẤN NHẮN TIN · 2 ĐANG CHỜ...'),
+        find.text('XEM YÊU CẦU TƯ VẤN · 2 ĐANG CHỜ...'),
         findsOneWidget,
       );
       navigator.currentState!.push(
@@ -94,7 +94,7 @@ void main() {
       active.value = true;
       await tester.pumpAndSettle();
       expect(
-        find.text('XEM YÊU CẦU TƯ VẤN NHẮN TIN · 1 ĐANG CHỜ...'),
+        find.text('XEM YÊU CẦU TƯ VẤN · 1 ĐANG CHỜ...'),
         findsOneWidget,
       );
       await tester.pumpWidget(const SizedBox());
@@ -118,7 +118,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Yêu cầu tư vấn nhắn tin (2)'), findsOneWidget);
+      expect(find.text('Yêu cầu tư vấn (2)'), findsOneWidget);
       navigator.currentState!.push(
         MaterialPageRoute<void>(builder: (_) => const Scaffold()),
       );
@@ -130,11 +130,11 @@ void main() {
       expect(repo.reads, reads);
       navigator.currentState!.pop();
       await tester.pumpAndSettle();
-      expect(find.text('Yêu cầu tư vấn nhắn tin (0)'), findsOneWidget);
+      expect(find.text('Yêu cầu tư vấn (0)'), findsOneWidget);
       repo.records = [f.request(f.id)];
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
-      expect(find.text('Yêu cầu tư vấn nhắn tin (1)'), findsOneWidget);
+      expect(find.text('Yêu cầu tư vấn (1)'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -145,8 +145,8 @@ void main() {
     final repo = f.FakeQueue()..failure = const ConsultationFailure(503, 0);
     await tester.pumpWidget(MaterialApp(home: P17CallQueue(repository: repo)));
     await tester.pumpAndSettle();
-    expect(find.text('Yêu cầu tư vấn nhắn tin (—)'), findsNothing);
-    expect(find.text('Yêu cầu tư vấn nhắn tin (0)'), findsOneWidget);
+    expect(find.text('Yêu cầu tư vấn (—)'), findsNothing);
+    expect(find.text('Yêu cầu tư vấn (0)'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

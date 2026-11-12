@@ -256,7 +256,7 @@ void main() {
             loadRequestedBookings: () async => 2));
     expect(find.textContaining('Nguyễn Thị Lan'), findsNothing);
     expect(find.textContaining('CME'), findsNothing);
-    expect(find.text('XEM YÊU CẦU TƯ VẤN NHẮN TIN · 3+ ĐANG CHỜ...'), findsOneWidget);
+    expect(find.text('XEM YÊU CẦU TƯ VẤN · 3+ ĐANG CHỜ...'), findsOneWidget);
     expect(find.text('Đã kết thúc hôm nay: 2 phiên tư vấn'), findsOneWidget);
     expect(find.text('2 lịch hẹn chờ duyệt', findRichText: true), findsOneWidget);
     expect(find.text('VIỆC CẦN LÀM'), findsOneWidget);
@@ -272,7 +272,7 @@ void main() {
             loadPending: () async => throw Exception('x'),
             loadCompleted: () async => throw Exception('x'),
             loadRequestedBookings: () async => throw Exception('x')));
-    expect(find.textContaining('XEM YÊU CẦU TƯ VẤN NHẮN TIN'), findsNothing);
+    expect(find.textContaining('XEM YÊU CẦU TƯ VẤN'), findsNothing);
     expect(find.text('Đã kết thúc hôm nay: — phiên tư vấn'), findsOneWidget);
     expect(find.textContaining('chờ duyệt', findRichText: true), findsNothing);
   });
@@ -321,7 +321,7 @@ void main() {
                   _done(startUtc.subtract(const Duration(hours: 31))),
                 ]));
     expect(find.text('Đã kết thúc hôm nay: 1 phiên tư vấn'), findsOneWidget);
-    expect(find.text('XEM YÊU CẦU TƯ VẤN NHẮN TIN · 2 ĐANG CHỜ...'), findsOneWidget);
+    expect(find.text('XEM YÊU CẦU TƯ VẤN · 2 ĐANG CHỜ...'), findsOneWidget);
   });
 
   testWidgets('không có việc cần làm thì ẩn tiêu đề "Việc cần làm"', (tester) async {

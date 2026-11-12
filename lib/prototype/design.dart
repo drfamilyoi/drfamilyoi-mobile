@@ -102,7 +102,6 @@ class Masthead extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bar = accent ? T.red : T.ink;
-    final kickerColor = accent ? T.red : T.green;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -120,14 +119,15 @@ class Masthead extends StatelessWidget {
                     child: PhosphorIcon(PhosphorIconsDuotone.arrowLeft, size: 22, color: T.ink),
                   ),
                 ),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: microLabel(kicker, color: kickerColor)),
-                  if (trailing != null) microLabel(trailing!, color: T.n600),
-                ],
-              ),
-              const SizedBox(height: 7),
+              // Huy 12/11: không hiện dòng nhỏ phía trên tiêu đề ở mọi màn người dùng ("DƯỢC SĨ", "NHÓM · UC-20"…).
+              // [kicker] giữ lại cho dễ tra màn trong code, không vẽ ra; [trailing] (trạng thái) vẫn hiện.
+              if (trailing != null) ...[
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: microLabel(trailing!, color: T.n600),
+                ),
+                const SizedBox(height: 7),
+              ],
               if (actions.isEmpty)
                 Text(title, style: titleStyle)
               else
@@ -462,13 +462,22 @@ class Tag extends StatelessWidget {
   final String text;
   final Color bg;
   final Color fg;
-  const Tag(this.text, {super.key, this.bg = T.greenTint, this.fg = T.green});
+  final bool upper;
+  final FontWeight weight;
+  final double size;
+  const Tag(this.text,
+      {super.key,
+      this.bg = T.greenTint,
+      this.fg = T.green,
+      this.upper = true,
+      this.weight = FontWeight.w600,
+      this.size = 9.5});
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(2)),
-        child: Text(text.toUpperCase(),
-            style: serif(9.5, weight: FontWeight.w600, color: fg, spacing: 1.2)),
+        child: Text(upper ? text.toUpperCase() : text,
+            style: serif(size, weight: weight, color: fg, spacing: upper ? 1.2 : 0.2)),
       );
 }
 

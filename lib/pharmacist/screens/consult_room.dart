@@ -1083,7 +1083,7 @@ class ActiveConsultationsState extends State<ActiveConsultations> {
     _timer?.cancel();
     if (active && Backend.ready) {
       _load();
-      _timer = Timer.periodic(const Duration(seconds: 15), (_) => _load());
+      _timer = Timer.periodic(const Duration(seconds: 5), (_) => _load());
     }
   }
 
@@ -1093,7 +1093,7 @@ class ActiveConsultationsState extends State<ActiveConsultations> {
     if (!Backend.ready) return;
     _load();
     // Ca vừa nhận ở p15 hoặc vừa kết thúc ở phía bệnh nhân hiện ra mà không cần mở lại tab.
-    _timer = Timer.periodic(const Duration(seconds: 15), (_) => _load());
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _load());
   }
 
   @override
