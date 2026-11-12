@@ -4,6 +4,8 @@ import 'package:drfamilyoi_mobile_pharmacist/features/consultation/plan_call_api
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/pharmacist_repo.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/consult_requests.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/duty.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/earnings_repo.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/tab_shell.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -78,6 +80,39 @@ void main() {
     await t.pump(const Duration(seconds: 5));
     await t.pump();
     expect(find.text('Tương tác thuốc'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('p11: duty status and header numbers reload every 5 s (no 30 s wait)', (t) async {
+    t.view.physicalSize = const Size(390, 1600);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.reset);
+    var profiles = 0, numbers = 0;
+    await t.pumpWidget(MaterialApp(
+      builder: (c, child) => MediaQuery(data: MediaQuery.of(c).copyWith(disableAnimations: true), child: child!),
+      home: PharmacistTabActivity(
+        active: true,
+        child: P11DutyConsole(
+          load: () async {
+            profiles++;
+            return PharmProfile(fullName: 'DS Test', licenceNumber: '01', onDuty: true);
+          },
+          save: (_) async {},
+          loadNumbers: () async {
+            numbers++;
+            return const DutyNumbers([], null);
+          },
+          loadPending: () async => (0, false),
+          planCalls: _Inbox(),
+        ),
+      ),
+    ));
+    await t.pump();
+    final p0 = profiles, n0 = numbers;
+    await t.pump(const Duration(seconds: 5));
+    await t.pump();
+    expect(profiles, greaterThan(p0));
+    expect(numbers, greaterThan(n0));
     await t.pumpWidget(const SizedBox());
   });
 }
