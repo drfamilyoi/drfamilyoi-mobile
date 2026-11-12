@@ -333,6 +333,7 @@ public class AlarmPlayer {
         } catch (Exception ignored) {}
 
         AlarmRingActivity.finishIfShowing();
+        MainActivity.releaseKeepScreenOn();
         Log.i(TAG, "AlarmPlayer: stopped");
     }
 

@@ -48,6 +48,14 @@ public class MainActivity extends FlutterActivity {
 
     private boolean isResumed;
     private long pausedAt;
+    private static WeakReference<MainActivity> created = new WeakReference<>(null);
+
+    /** Alarm fully stopped: S25 may stay open, but the screen may time out again. */
+    static void releaseKeepScreenOn() {
+        MainActivity a = created.get();
+        if (a != null) a.runOnUiThread(() ->
+                a.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON));
+    }
 
     /**
      * Power key while S25 is in front (DFOI-395): Android only reports the screen turning off.
@@ -77,6 +85,7 @@ public class MainActivity extends FlutterActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        created = new WeakReference<>(this);
         handleAlarmIntent(getIntent());
         // Not exported: ACTION_SCREEN_OFF is a protected broadcast, only the system sends it.
         IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
@@ -202,7 +211,7 @@ public class MainActivity extends FlutterActivity {
                     alarmScreenOpen = Boolean.TRUE.equals(call.argument("open"));
                     // Like AlarmRingActivity: the alarm screen never times out, which is also
                     // what lets a screen-off mean "power key" (DFOI-395).
-                    if (alarmScreenOpen) {
+                    if (alarmScreenOpen && !AlarmPlayer.merged()[1].isEmpty()) {
                         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     } else {
                         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
