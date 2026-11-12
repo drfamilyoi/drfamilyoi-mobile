@@ -1785,6 +1785,8 @@ class _HubState extends State<S31ConsultationDirectory>
       context: context,
       builder: (dialog) => AlertDialog(
         key: const ValueKey('plan-cancel-background'),
+        // "Tiếp tục chờ" sát trái, "Huỷ tìm nhanh" sát phải.
+        actionsAlignment: MainAxisAlignment.spaceBetween,
         title: Text(quick ? 'Huỷ tìm nhanh?' : 'Huỷ yêu cầu đang chờ?', style: serif(20)),
         content: Text(
           '${quick ? 'Bạn đang tìm dược sĩ nhanh.' : 'Bạn đang chờ ${_bgPharmacistName ?? 'một dược sĩ khác'} nhận yêu cầu.'} '
