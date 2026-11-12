@@ -158,9 +158,12 @@ class PharmTopBar extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        microLabel(kicker,
-                            color: T.accent, size: 10, track: 0.19),
-                        const SizedBox(height: 3),
+                        // kicker rỗng = không có dòng nhỏ trên tiêu đề (p15).
+                        if (kicker.isNotEmpty) ...[
+                          microLabel(kicker,
+                              color: T.accent, size: 10, track: 0.19),
+                          const SizedBox(height: 3),
+                        ],
                         Text(title,
                             style: serif(23,
                                 weight: FontWeight.w600,

@@ -10,7 +10,6 @@ import '../../features/consultation/consultation_runtime.dart';
 import '../data/backend.dart';
 import '../design.dart';
 import '../data/session.dart';
-import 'consult_room.dart' show ActiveConsultations;
 import 'plan_call_inbox.dart';
 import '../../features/consultation/plan_call_api.dart';
 
@@ -184,7 +183,7 @@ class _QueueState extends State<P15ConsultationQueue>
       body: Column(
         children: [
           PharmTopBar(
-            kicker: 'Tư vấn nhắn tin · UC 64',
+            kicker: '',
             title: 'Yêu cầu tư vấn',
             back: true,
             onBack: () => back(context),
@@ -209,8 +208,7 @@ class _QueueState extends State<P15ConsultationQueue>
                   16 + MediaQuery.paddingOf(context).bottom,
                 ),
                 children: [
-                  // Ca đã nhận vẫn vào lại được sau khi rời p19 hoặc rời màn này.
-                  const ActiveConsultations(),
+                  // p15 chỉ là danh sách yêu cầu. Ca đang tư vấn nằm ở Hàng đợi / Ca trực ("Phiên đang mở").
                   for (final detail in controller.accepted.values)
                     _accepted(detail),
                   // DFOI-376: yêu cầu ghép nhanh bằng lượt, phát cho mọi dược sĩ đang trực.
