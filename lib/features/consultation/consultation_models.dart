@@ -11,6 +11,15 @@ enum ConsultationStatus {
 }
 
 /// DFOI-339: giá một phiên với dược sĩ này, do dược sĩ đề xuất và Admin duyệt (086).
+
+/// DFOI-394: phiên ghép nhanh (103 `plan_call_accept`) không có chủ đề — bệnh nhân không điền form — nên máy chủ
+/// trả `"topic": null`. Đọc `as String` là TypeError và cả màn / cả danh sách báo lỗi tải.
+const planTopicFallback = 'Tư vấn theo gói';
+String consultationTopic(Object? value) {
+  final topic = value is String ? value.trim() : '';
+  return topic.isEmpty ? planTopicFallback : topic;
+}
+
 class ConsultationFee {
   final int feeVnd;
   const ConsultationFee({required this.feeVnd});
@@ -78,7 +87,7 @@ class ConsultationSession {
         pharmacistId: j['pharmacistId'] as String,
         patientName: j['patientName'] as String,
         pharmacistName: j['pharmacistName'] as String,
-        topic: j['topic'] as String,
+        topic: consultationTopic(j['topic']),
         requestNote: j['requestNote'] as String?,
         status: ConsultationStatus.values.byName(
           (j['status'] as String).toLowerCase(),
@@ -181,7 +190,7 @@ class ConsultationPendingRequest {
         id: j['id'] as String,
         patientId: j['patientId'] as String,
         patientName: j['patientName'] as String,
-        topic: j['topic'] as String,
+        topic: consultationTopic(j['topic']),
         requestNote: j['requestNote'] as String?,
         createdAt: DateTime.parse(j['createdAt'] as String),
         expiresAt: DateTime.parse(j['expiresAt'] as String),

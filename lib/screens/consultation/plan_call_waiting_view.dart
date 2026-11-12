@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../features/consultation/plan_call_api.dart';
+import '../../features/consultation/plan_call_cooldown.dart';
 import '../../prototype/design.dart';
 
 const planCallWaitingRoute = 'plan-call-waiting';
@@ -17,11 +18,17 @@ class PlanCallWaitingView extends StatefulWidget {
 
   /// 106: gửi thẳng một dược sĩ (thẻ dược sĩ ở S31); null = ghép nhanh.
   final String? pharmacistId;
+
+  /// Chống bấm liên tục (15 giây mỗi yêu cầu mới) theo tài khoản đang đăng nhập.
+  final String? account;
+  final PlanCallCooldown? cooldown;
   const PlanCallWaitingView({
     super.key,
     required this.api,
     this.pollEvery = const Duration(seconds: 3),
     this.pharmacistId,
+    this.account,
+    this.cooldown,
   });
   @override
   State<PlanCallWaitingView> createState() => _WaitingState();
@@ -35,7 +42,9 @@ class _WaitingState extends State<PlanCallWaitingView> {
   int _remaining = 180;
   String? _error;
   bool _cancelling = false, _polling = false, _done = false, _canRetry = true;
-  Timer? _tick, _poll;
+  Timer? _tick, _poll, _cooldownTick;
+  PlanCallCooldown get _cooldown => widget.cooldown ?? planCallCooldown;
+  int get _wait => _cooldown.remaining(widget.account);
 
   @override
   void initState() {
@@ -44,6 +53,15 @@ class _WaitingState extends State<PlanCallWaitingView> {
   }
 
   Future<void> _send() async {
+    if (_wait > 0) {
+      // Hub đã khoá nút; phòng trường hợp mở màn đúng lúc đồng hồ còn chạy.
+      setState(() {
+        _phase = _Phase.failed;
+        _error = const PlanCallFailure(429).message;
+      });
+      _watchCooldown();
+      return;
+    }
     setState(() {
       _phase = _Phase.sending;
       _error = null;
@@ -51,16 +69,19 @@ class _WaitingState extends State<PlanCallWaitingView> {
     });
     try {
       final r = await widget.api.create(pharmacistId: widget.pharmacistId);
+      if (!r.existing) _cooldown.start(widget.account);
       if (!mounted) return;
       _apply(r);
       if (_phase == _Phase.waiting) _startTimers();
     } on PlanCallFailure catch (e) {
+      if (e.status == 429) _cooldown.start(widget.account);
       if (mounted) {
         setState(() {
           _phase = _Phase.failed;
           _error = e.message;
           _canRetry = !(e.status == 409 && e.error == 'pharmacist not on duty');
         });
+        _watchCooldown();
       }
     }
   }
@@ -79,6 +100,18 @@ class _WaitingState extends State<PlanCallWaitingView> {
   void _stopTimers() {
     _tick?.cancel();
     _poll?.cancel();
+    _watchCooldown();
+  }
+
+  /// Màn kết thúc: vẽ lại mỗi giây cho tới khi "Thử lại" mở.
+  void _watchCooldown() {
+    _cooldownTick?.cancel();
+    if (_wait == 0) return;
+    _cooldownTick = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) return t.cancel();
+      setState(() {});
+      if (_wait == 0) t.cancel();
+    });
   }
 
   Future<void> _check() async {
@@ -145,7 +178,9 @@ class _WaitingState extends State<PlanCallWaitingView> {
 
   @override
   void dispose() {
-    _stopTimers();
+    _tick?.cancel();
+    _poll?.cancel();
+    _cooldownTick?.cancel();
     super.dispose();
   }
 
@@ -277,12 +312,15 @@ class _WaitingState extends State<PlanCallWaitingView> {
     const SizedBox(height: 28),
     if (retry) ...[
       PrimaryButton(
-        'Thử lại',
+        _wait > 0 ? 'Thử lại sau ${_wait}s' : 'Thử lại',
         key: const ValueKey('plan-wait-retry'),
-        onTap: () {
-          _request = null;
-          _send();
-        },
+        color: _wait > 0 ? T.n300 : T.green,
+        onTap: _wait > 0
+            ? null
+            : () {
+                _request = null;
+                _send();
+              },
       ),
       const SizedBox(height: 10),
     ],

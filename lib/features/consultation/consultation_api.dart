@@ -13,6 +13,7 @@ import '../../pharmacist/data/backend.dart';
 import '../ai/ai_chat_api.dart' show aiBackendUrl;
 import '../auth/device_id.dart';
 import 'call/call_models.dart';
+import 'consultation_models.dart' show consultationTopic;
 
 DateTime? _time(Object? v) => v is String ? DateTime.parse(v).toLocal() : null;
 
@@ -131,7 +132,7 @@ class Complaint {
   factory Complaint.fromJson(Map<String, dynamic> j) => Complaint(
         '${j['id']}',
         '${j['reference']}',
-        '${j['topic']}',
+        consultationTopic(j['topic']),
         '${j['reason']}',
         '${j['status']}',
         j['adminNotes'] as String?,

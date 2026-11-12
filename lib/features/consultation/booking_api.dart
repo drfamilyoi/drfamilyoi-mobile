@@ -52,7 +52,7 @@ class Booking {
     patientName: j['patientName'] as String? ?? '',
     pharmacistId: j['pharmacistId'] as String,
     pharmacistName: j['pharmacistName'] as String? ?? '',
-    topic: j['topic'] as String,
+    topic: consultationTopic(j['topic']),
     requestNote: j['requestNote'] as String?,
     rejectReason: j['rejectReason'] as String?,
     sessionId: j['sessionId'] as String?,
