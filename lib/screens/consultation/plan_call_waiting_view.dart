@@ -4,7 +4,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../features/consultation/plan_call_api.dart';
 import '../../features/consultation/plan_call_cooldown.dart';
@@ -225,46 +224,41 @@ class _WaitingState extends State<PlanCallWaitingView> {
       ),
     ],
     _Phase.waiting => [
-      const SizedBox(height: 24),
-      const Center(
-        child: PhosphorIcon(
-          PhosphorIconsDuotone.stethoscope,
-          size: 48,
-          color: T.green,
-        ),
-      ),
       const SizedBox(height: 16),
+      Center(child: PlanWaitingRings(seconds: _remaining)),
+      const SizedBox(height: 22),
       Text(
         'Đang tìm dược sĩ rảnh',
         textAlign: TextAlign.center,
-        style: serif(22, weight: FontWeight.w600),
+        style: serif(23, weight: FontWeight.w600),
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: 12),
       Text(
         widget.pharmacistId != null
             ? 'Đã gửi yêu cầu tới dược sĩ bạn chọn. Dược sĩ nhận là bắt đầu tư vấn.'
             : 'Mọi dược sĩ đang trực đều thấy yêu cầu của bạn. Người nhận đầu tiên sẽ tư vấn cho bạn.',
         textAlign: TextAlign.center,
-        style: serif(14, color: T.n700, height: 1.5),
+        style: serif(15, color: T.n700, height: 1.5),
       ),
-      const SizedBox(height: 20),
-      Text(
-        'Còn ${_remaining ~/ 60}:${(_remaining % 60).toString().padLeft(2, '0')}',
-        key: const ValueKey('plan-wait-countdown'),
-        textAlign: TextAlign.center,
-        style: serif(28, weight: FontWeight.w600),
+      const Divider(height: 36, color: T.n300),
+      Container(
+        padding: const EdgeInsets.all(14),
+        decoration: const BoxDecoration(
+          color: T.greenTint,
+          border: Border(left: BorderSide(color: T.green, width: 4)),
+        ),
+        child: Text(
+          'Chỉ trừ lượt khi có dược sĩ nhận. Huỷ hoặc hết giờ không mất lượt.',
+          style: serif(15),
+        ),
       ),
-      const SizedBox(height: 8),
-      Text(
-        'Chỉ trừ lượt khi có dược sĩ nhận. Huỷ hoặc hết giờ không mất lượt.',
-        textAlign: TextAlign.center,
-        style: serif(13, color: T.n600),
-      ),
-      const SizedBox(height: 28),
+      const SizedBox(height: 24),
       SecondaryButton(
         _cancelling ? 'Đang huỷ…' : 'Huỷ yêu cầu',
         key: const ValueKey('plan-wait-cancel'),
         onTap: _cancelling ? null : _cancel,
+        border: T.red,
+        text: T.red,
       ),
     ],
     _Phase.noPharmacist =>
@@ -335,4 +329,52 @@ class _WaitingState extends State<PlanCallWaitingView> {
       onTap: () => _finish(null),
     ),
   ];
+}
+
+/// Vòng xanh của màn chờ (thiết kế màn chờ yêu cầu nhắn tin cũ, DFOI-298): ba vòng nhạt dần, giữa là đồng hồ mm:ss.
+class PlanWaitingRings extends StatelessWidget {
+  final int seconds;
+  const PlanWaitingRings({super.key, required this.seconds});
+
+  @override
+  Widget build(BuildContext context) {
+    final mm = (seconds ~/ 60).toString().padLeft(2, '0');
+    final ss = (seconds % 60).toString().padLeft(2, '0');
+    return Semantics(
+      label: 'Còn ${seconds ~/ 60} phút ${seconds % 60} giây',
+      child: SizedBox(
+        width: 210,
+        height: 210,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            for (final (size, color) in [
+              (210.0, T.greenMid3),
+              (156.0, T.greenMid2),
+              (106.0, T.greenMid),
+            ])
+              Container(
+                width: size,
+                height: size,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: color),
+                ),
+              ),
+            Container(
+              width: 94,
+              height: 94,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(shape: BoxShape.circle, color: T.green),
+              child: Text(
+                '$mm:$ss',
+                key: const ValueKey('plan-wait-countdown'),
+                style: serif(25, weight: FontWeight.w600, color: T.ground),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

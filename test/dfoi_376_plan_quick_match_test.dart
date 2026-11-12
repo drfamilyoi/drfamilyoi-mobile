@@ -246,6 +246,7 @@ void main() {
       expect(api.lastPharmacistId, f.pharmacist);
       expect([api.lastNote?.topic, api.lastNote?.note], ['Tác dụng phụ', 'Buồn nôn sau khi uống']);
       expect(api.calls, contains('create'));
+      await t.ensureVisible(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.tap(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.pumpAndSettle();
       await t.pumpWidget(const SizedBox());
@@ -307,6 +308,7 @@ void main() {
       await fillSheet(t);
       expect(find.text('Đang tìm dược sĩ rảnh'), findsOneWidget);
       expect([api.lastPharmacistId, api.lastNote?.topic], [null, 'Liều dùng']);
+      await t.ensureVisible(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.tap(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.pumpAndSettle();
       expect(api.calls, containsAll(['create', 'cancel']));
@@ -322,9 +324,9 @@ void main() {
         final api = FakePlanCalls()
           ..details.add(req(PlanCallStatus.accepted, session: 's9'));
         await openWaiting(t, api);
-        expect(find.text('Còn 3:00'), findsOneWidget);
+        expect(find.text('03:00'), findsOneWidget);
         await t.pump(const Duration(seconds: 1));
-        expect(find.text('Còn 2:59'), findsOneWidget);
+        expect(find.text('02:59'), findsOneWidget);
         await t.pump(const Duration(seconds: 3)); // lần hỏi lại → ACCEPTED
         await t.pumpAndSettle();
         expect(find.text('result s9'), findsOneWidget);
@@ -361,6 +363,7 @@ void main() {
     ) async {
       final api = FakePlanCalls();
       await openWaiting(t, api);
+      await t.ensureVisible(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.tap(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.pumpAndSettle();
       expect(api.calls, contains('cancel'));
@@ -371,6 +374,7 @@ void main() {
       final api = FakePlanCalls()
         ..cancelled = req(PlanCallStatus.accepted, session: 's7');
       await openWaiting(t, api);
+      await t.ensureVisible(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.tap(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.pumpAndSettle();
       expect(find.text('result s7'), findsOneWidget);
@@ -679,6 +683,7 @@ void main() {
       await t.pumpWidget(MaterialApp(home: PlanCallWaitingView(api: api, account: 'u1', cooldown: cooldown)));
       await t.pump();
       clock.t = const Duration(seconds: 40); // chờ 40 s rồi mới huỷ
+      await t.ensureVisible(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.tap(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.pump();
       expect(cooldown.remaining('u1'), 60);
@@ -694,6 +699,7 @@ void main() {
       final api = FakePlanCalls()..cancelled = req(PlanCallStatus.accepted, session: 's7');
       await t.pumpWidget(MaterialApp(home: PlanCallWaitingView(api: api, account: 'u1', cooldown: cooldown)));
       await t.pump();
+      await t.ensureVisible(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.tap(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.pump();
       expect(cooldown.remaining('u1'), 0);
