@@ -115,13 +115,11 @@ class PlanCallFailure implements Exception {
       'Bạn cần đang trong ca trực để nhận yêu cầu.',
     (409, 'pharmacist not on duty') =>
       'Dược sĩ vừa rời ca. Hãy chọn dược sĩ khác hoặc bấm "Gọi dược sĩ ngay".',
-    // (112) Mỗi người một phiên tư vấn một lúc.
+    // (112/113) Bệnh nhân chỉ một phiên tư vấn một lúc; dược sĩ được nhiều phiên.
     (409, 'you already have an active session') =>
       'Bạn đang có một phiên tư vấn khác. Hãy kết thúc phiên đó trước.',
     (409, 'patient already in another session') =>
       'Người dùng đang trong một phiên tư vấn khác. Yêu cầu vẫn chờ, thử lại sau.',
-    (409, 'pharmacist already in another session') =>
-      'Bạn đang có một phiên tư vấn khác. Kết thúc phiên đó rồi nhận yêu cầu mới.',
     (429, _) => 'Bạn vừa huỷ yêu cầu. Vui lòng đợi 1 phút rồi thử lại.',
     (403, _) => 'Bạn không có quyền thực hiện thao tác này.',
     (404, _) => 'Không tìm thấy yêu cầu.',
