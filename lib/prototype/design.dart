@@ -120,14 +120,17 @@ class Masthead extends StatelessWidget {
                     child: PhosphorIcon(PhosphorIconsDuotone.arrowLeft, size: 22, color: T.ink),
                   ),
                 ),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: microLabel(kicker, color: kickerColor)),
-                  if (trailing != null) microLabel(trailing!, color: T.n600),
-                ],
-              ),
-              const SizedBox(height: 7),
+              // kicker rỗng = không có dòng nhỏ phía trên tiêu đề (màn chờ dùng lượt).
+              if (kicker.isNotEmpty || trailing != null) ...[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: microLabel(kicker, color: kickerColor)),
+                    if (trailing != null) microLabel(trailing!, color: T.n600),
+                  ],
+                ),
+                const SizedBox(height: 7),
+              ],
               if (actions.isEmpty)
                 Text(title, style: titleStyle)
               else

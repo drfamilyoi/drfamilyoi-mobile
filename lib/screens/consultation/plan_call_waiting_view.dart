@@ -4,6 +4,7 @@
 // mới huỷ. Chờ 1 phút chưa ai nhận: mũi tên chỉ vào nút "đặt ngay" ở góc dưới phải (huỷ rồi mở màn đặt lịch).
 // Huỷ / hết hạn / bị đóng không trừ lượt — lượt chỉ trừ khi có người nhận.
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -239,7 +240,7 @@ class _WaitingState extends State<PlanCallWaitingView> {
       children: [
         Screen(
           masthead: Masthead(
-            kicker: 'Gọi theo gói',
+            kicker: '',
             title: 'Tìm dược sĩ',
             back: true,
             onBack: _leave,
@@ -408,6 +409,9 @@ class _PlanWaitingRingsState extends State<PlanWaitingRings>
     duration: const Duration(milliseconds: 1500),
   );
 
+  int _cycle = 0;
+  double _lastT = 0;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -467,16 +471,25 @@ class _PlanWaitingRingsState extends State<PlanWaitingRings>
           animation: _beat,
           builder: (context, _) {
             final t = _beat.value;
+            // Mỗi vòng lặp một bộ hạt mới (hướng bay khác nhau).
+            if (t < _lastT) _cycle++;
+            _lastT = t;
             final pulse = _thump(t, 0, 0.14) + 0.75 * _thump(t, 0.22, 0.14);
             return Stack(
               alignment: Alignment.center,
               children: [
                 _wave(t, 0, 0.7),
                 _wave(t, 0.22, 0.7),
+                // Hạt bắn ra từ vòng giữa ở mỗi nhịp.
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: CustomPaint(painter: _BeatParticles(t, _cycle)),
+                  ),
+                ),
+                // Không còn vòng mảnh sát vòng giữa: sóng nhịp tim lan ra trông rõ hơn.
                 for (final (i, (size, color)) in [
                   (210.0, T.greenMid3),
                   (156.0, T.greenMid2),
-                  (106.0, T.greenMid),
                 ].indexed)
                   Transform.scale(
                     // Vòng trong rung mạnh hơn vòng ngoài.
@@ -528,6 +541,45 @@ class _PlanWaitingRingsState extends State<PlanWaitingRings>
       ),
     );
   }
+}
+
+/// Hạt của mỗi nhịp tim: ~16 chấm xanh bắn ra từ vòng giữa theo các hướng ngẫu nhiên (cố định theo [cycle]),
+/// bay chậm dần và mờ đi. Nhịp 1 lúc t = 0, nhịp 2 lúc t = 0.22 (cùng nhịp với [PlanWaitingRings]).
+class _BeatParticles extends CustomPainter {
+  final double t;
+  final int cycle;
+  const _BeatParticles(this.t, this.cycle);
+
+  static const _beats = [(0.0, 16, 1.0), (0.22, 12, 0.75)];
+  static const _life = 0.72;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final paint = Paint();
+    for (final (b, (start, count, strength)) in _beats.indexed) {
+      final x = (t - start) / _life;
+      if (x <= 0 || x >= 1) continue;
+      final rng = math.Random(cycle * 7 + b);
+      final travel = Curves.easeOutCubic.transform(x);
+      for (var i = 0; i < count; i++) {
+        final angle = i * 2 * math.pi / count + rng.nextDouble() * 0.6;
+        final speed = 0.55 + rng.nextDouble() * 0.6;
+        final dist = 50 + 72 * speed * strength * travel;
+        final radius = (1.4 + rng.nextDouble() * 2.2) * (1 - 0.5 * x);
+        final color = rng.nextBool() ? T.green : T.greenMid2;
+        paint.color = color.withValues(alpha: (1 - x) * 0.85);
+        canvas.drawCircle(
+          center + Offset(math.cos(angle), math.sin(angle)) * dist,
+          radius,
+          paint,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BeatParticles old) => old.t != t || old.cycle != cycle;
 }
 
 /// Nút nhỏ góc dưới phải: "Bạn đã chờ quá lâu? Hãy bấm vào đây để đặt ngay". [hint]: mũi tên nhún lên xuống chỉ
