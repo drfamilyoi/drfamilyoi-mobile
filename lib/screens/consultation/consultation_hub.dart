@@ -1789,9 +1789,8 @@ class _HubState extends State<S31ConsultationDirectory>
         actionsAlignment: MainAxisAlignment.spaceBetween,
         title: Text(quick ? 'Huỷ tìm nhanh?' : 'Huỷ yêu cầu đang chờ?', style: serif(20)),
         content: Text(
-          '${quick ? 'Bạn đang tìm dược sĩ nhanh.' : 'Bạn đang chờ ${_bgPharmacistName ?? 'một dược sĩ khác'} nhận yêu cầu.'} '
-          'Để tư vấn với $who, hãy huỷ yêu cầu đang chờ. Huỷ không mất lượt, nhưng bạn cần đợi 1 phút '
-          'mới gửi được yêu cầu mới.',
+          '${quick ? 'Huỷ tìm nhanh' : 'Huỷ yêu cầu đang chờ'} để tư vấn với $who. '
+          'Không mất lượt, nhưng phải đợi 1 phút.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Tiếp tục chờ')),
