@@ -65,6 +65,8 @@ const _pharmacistReads = <String, (String, String)>{
 };
 
 Widget customerConnectionPage(String? route, Widget child) {
+  // Login shows the connection state inside its form, next to the controls.
+  if (route == 's02') return child;
   final read = _customerReads[route];
   return ConnectedPage(
     requiresConnection: read != null,
@@ -85,7 +87,6 @@ Widget customerConnectionPage(String? route, Widget child) {
           's31' ||
           's32' ||
           's55' => 'Kết nối Internet để cập nhật dược sĩ hoặc đặt lịch tư vấn.',
-          's02' ||
           's03' ||
           's04' ||
           's05' ||

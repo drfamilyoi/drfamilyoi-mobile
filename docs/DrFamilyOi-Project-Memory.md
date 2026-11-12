@@ -2,6 +2,8 @@
 
 ## 12 November 2026 — mobile connection warnings
 
+Huy checked login on the emulator. Login now has its own in-form connection message and retry. Email and password fields retain input, while email and Google sign-in are disabled during a confirmed disconnect. A test opens the production signed-out route, checks the offline controls, and verifies retry and a later disconnect. All 19 focused startup, route, and connection tests passed.
+
 Huy requested offline states inside each page. PR #155 now covers customer and pharmacist named routes, tabs, and directly opened pages. Pages that need fresh server data open to a retry screen when offline. Previously opened pages keep their content and drafts and explain which actions need a connection. Reviews keep the last loaded results if refresh fails. Missing pharmacist profile, medication history, earnings, and receipt data have retry states.
 
 All registered routes showed their page-level offline state in widget tests. The 44 focused tests passed. The full suite recorded 1,240 passes, two skips, and the same two baseline failures for a booking label and notification icon. Scoped analysis reported one existing deprecated form field. Phone Wi-Fi and mobile-data testing remains pending.
