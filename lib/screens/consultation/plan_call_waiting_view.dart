@@ -73,7 +73,6 @@ class _WaitingState extends State<PlanCallWaitingView> {
     });
     try {
       final r = await widget.api.create(pharmacistId: widget.pharmacistId, note: widget.note);
-      if (!r.existing) _cooldown.start(widget.account);
       if (!mounted) return;
       _apply(r);
       if (_phase == _Phase.waiting) _startTimers();
@@ -167,6 +166,8 @@ class _WaitingState extends State<PlanCallWaitingView> {
     setState(() => _cancelling = true);
     try {
       final after = await widget.api.cancel(r.id);
+      // Đồng hồ 15 giây bắt đầu khi huỷ thật (Huy, 12/11) — không phải khi gửi.
+      if (after.status == PlanCallStatus.cancelled) _cooldown.start(widget.account);
       if (!mounted) return;
       // Có dược sĩ vừa nhận đúng lúc bấm huỷ: vào phiên thay vì bỏ.
       _finish(after.status == PlanCallStatus.accepted ? after.sessionId : null);

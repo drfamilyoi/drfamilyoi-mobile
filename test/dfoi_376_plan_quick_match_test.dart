@@ -653,24 +653,16 @@ void main() {
       expect(c.remaining(null), 0);
     });
 
-    testWidgets('màn chờ: gửi xong rồi huỷ / hết giờ thì "Thử lại" khoá 15 giây', (t) async {
-      final clock = ManualClock();
-      final cooldown = PlanCallCooldown(clock.call);
+    testWidgets('gửi yêu cầu không khởi động đồng hồ; hết giờ thì "Thử lại" mở ngay', (t) async {
+      final cooldown = PlanCallCooldown(() => Duration.zero);
       final api = FakePlanCalls()..created = req(PlanCallStatus.open, left: 1);
       api.details.add(req(PlanCallStatus.expired, left: 0));
       await t.pumpWidget(MaterialApp(home: PlanCallWaitingView(api: api, account: 'u1', cooldown: cooldown)));
       await t.pump();
-      expect(cooldown.remaining('u1'), 15);
-      clock.t = const Duration(seconds: 3);
+      expect(cooldown.remaining('u1'), 0, reason: 'đồng hồ bắt đầu khi huỷ, không phải khi gửi');
       await t.pump(const Duration(seconds: 3)); // hỏi lại → EXPIRED
       await t.pump();
       expect(find.text('Hiện chưa có dược sĩ rảnh'), findsOneWidget);
-      expect(find.text('Thử lại sau 12s'), findsOneWidget);
-      await t.tap(find.byKey(const ValueKey('plan-wait-retry')));
-      await t.pump();
-      expect(api.calls.where((c) => c == 'create').length, 1, reason: 'khoá thì không gửi');
-      clock.t = const Duration(seconds: 15);
-      await t.pump(const Duration(seconds: 1));
       expect(find.text('Thử lại'), findsOneWidget);
       await t.tap(find.byKey(const ValueKey('plan-wait-retry')));
       await t.pump();
@@ -678,11 +670,27 @@ void main() {
       await t.pumpWidget(const SizedBox());
     });
 
-    testWidgets('yêu cầu đang chờ được trả lại (existing) không khởi động đồng hồ', (t) async {
-      final cooldown = PlanCallCooldown(() => Duration.zero);
-      final api = FakePlanCalls()
-        ..created = const PlanCallRequest(id: 'r1', status: PlanCallStatus.open, remainingSeconds: 100, existing: true);
+    testWidgets('huỷ khi đang chờ → khoá 15 giây từ lúc huỷ', (t) async {
+      final clock = ManualClock();
+      final cooldown = PlanCallCooldown(clock.call);
+      final api = FakePlanCalls();
       await t.pumpWidget(MaterialApp(home: PlanCallWaitingView(api: api, account: 'u1', cooldown: cooldown)));
+      await t.pump();
+      clock.t = const Duration(seconds: 40); // chờ 40 s rồi mới huỷ
+      await t.tap(find.byKey(const ValueKey('plan-wait-cancel')));
+      await t.pump();
+      expect(cooldown.remaining('u1'), 15);
+      clock.t = const Duration(seconds: 55);
+      expect(cooldown.remaining('u1'), 0);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('huỷ đúng lúc có dược sĩ nhận → không khoá', (t) async {
+      final cooldown = PlanCallCooldown(() => Duration.zero);
+      final api = FakePlanCalls()..cancelled = req(PlanCallStatus.accepted, session: 's7');
+      await t.pumpWidget(MaterialApp(home: PlanCallWaitingView(api: api, account: 'u1', cooldown: cooldown)));
+      await t.pump();
+      await t.tap(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.pump();
       expect(cooldown.remaining('u1'), 0);
       await t.pumpWidget(const SizedBox());
