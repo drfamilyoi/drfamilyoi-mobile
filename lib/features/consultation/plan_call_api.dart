@@ -110,7 +110,7 @@ class PlanCallFailure implements Exception {
       'Bạn cần đang trong ca trực để nhận yêu cầu.',
     (409, 'pharmacist not on duty') =>
       'Dược sĩ vừa rời ca. Hãy chọn dược sĩ khác hoặc bấm "Gọi dược sĩ ngay".',
-    (429, _) => 'Bạn vừa gửi yêu cầu. Vui lòng đợi 15 giây rồi thử lại.',
+    (429, _) => 'Bạn vừa huỷ yêu cầu. Vui lòng đợi 1 phút rồi thử lại.',
     (403, _) => 'Bạn không có quyền thực hiện thao tác này.',
     (404, _) => 'Không tìm thấy yêu cầu.',
     _ => 'Có lỗi xảy ra. Vui lòng thử lại.',
