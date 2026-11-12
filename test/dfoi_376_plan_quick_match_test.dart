@@ -5,6 +5,7 @@ import 'package:drfamilyoi_mobile_pharmacist/features/consultation/call_quota.da
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_eligibility.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_repository.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/plan_call_api.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/plan_call_cooldown.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/payments/consultation_history_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/subscription/subscription_api.dart'
     show vnd;
@@ -145,6 +146,7 @@ Future<void> openHub(
   TrialOffer offer,
   FakePlanCalls api, {
   TrialOfferReader? reader,
+  PlanCallCooldown? cooldown,
 }) async {
   await t.pumpWidget(
     MaterialApp(
@@ -156,10 +158,18 @@ Future<void> openHub(
           ..value = const ConsultationCoverage.uncovered(),
         trialOffers: reader ?? Trials(offer),
         planCalls: api,
+        // Mỗi test một đồng hồ riêng: đồng hồ chung chạy thật sẽ khoá nút của test sau.
+        planCooldown: cooldown ?? PlanCallCooldown(() => Duration.zero),
       ),
     ),
   );
   await t.pumpAndSettle();
+}
+
+/// Đồng hồ tay cho chống bấm liên tục.
+class ManualClock {
+  Duration t = Duration.zero;
+  Duration call() => t;
 }
 
 void main() {
@@ -609,6 +619,87 @@ void main() {
       expect(i.planLabel, 'Trừ 1 lượt');
       expect(i.patientChip, 'Hoàn thành');
       expect(i.paymentId, '');
+    });
+  });
+
+  group('chống bấm liên tục 15 giây', () {
+    test('PlanCallCooldown: khoá 15 giây theo tài khoản, rồi mở', () {
+      final clock = ManualClock();
+      final c = PlanCallCooldown(clock.call);
+      c.start('u1');
+      expect(c.remaining('u1'), 15);
+      expect(c.remaining('u2'), 0);
+      clock.t = const Duration(seconds: 14, milliseconds: 100);
+      expect(c.remaining('u1'), 1);
+      clock.t = const Duration(seconds: 15);
+      expect(c.remaining('u1'), 0);
+      c.start(null); // chưa đăng nhập: không làm gì
+      expect(c.remaining(null), 0);
+    });
+
+    testWidgets('màn chờ: gửi xong rồi huỷ / hết giờ thì "Thử lại" khoá 15 giây', (t) async {
+      final clock = ManualClock();
+      final cooldown = PlanCallCooldown(clock.call);
+      final api = FakePlanCalls()..created = req(PlanCallStatus.open, left: 1);
+      api.details.add(req(PlanCallStatus.expired, left: 0));
+      await t.pumpWidget(MaterialApp(home: PlanCallWaitingView(api: api, account: 'u1', cooldown: cooldown)));
+      await t.pump();
+      expect(cooldown.remaining('u1'), 15);
+      clock.t = const Duration(seconds: 3);
+      await t.pump(const Duration(seconds: 3)); // hỏi lại → EXPIRED
+      await t.pump();
+      expect(find.text('Hiện chưa có dược sĩ rảnh'), findsOneWidget);
+      expect(find.text('Thử lại sau 12s'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('plan-wait-retry')));
+      await t.pump();
+      expect(api.calls.where((c) => c == 'create').length, 1, reason: 'khoá thì không gửi');
+      clock.t = const Duration(seconds: 15);
+      await t.pump(const Duration(seconds: 1));
+      expect(find.text('Thử lại'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('plan-wait-retry')));
+      await t.pump();
+      expect(api.calls.where((c) => c == 'create').length, 2);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('yêu cầu đang chờ được trả lại (existing) không khởi động đồng hồ', (t) async {
+      final cooldown = PlanCallCooldown(() => Duration.zero);
+      final api = FakePlanCalls()
+        ..created = const PlanCallRequest(id: 'r1', status: PlanCallStatus.open, remainingSeconds: 100, existing: true);
+      await t.pumpWidget(MaterialApp(home: PlanCallWaitingView(api: api, account: 'u1', cooldown: cooldown)));
+      await t.pump();
+      expect(cooldown.remaining('u1'), 0);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('máy chủ trả 429 → báo đợi 15 giây và khoá "Thử lại"', (t) async {
+      final cooldown = PlanCallCooldown(() => Duration.zero);
+      final api = FakePlanCalls()..createError = const PlanCallFailure(429, 'too many requests');
+      await t.pumpWidget(MaterialApp(home: PlanCallWaitingView(api: api, account: 'u1', cooldown: cooldown)));
+      await t.pump();
+      expect(find.textContaining('đợi 15 giây'), findsOneWidget);
+      expect(find.text('Thử lại sau 15s'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('hub: đang khoá thì nút ghi "Gọi lại sau Ns" và không mở màn chờ', (t) async {
+      final clock = ManualClock();
+      final cooldown = PlanCallCooldown(clock.call);
+      final api = FakePlanCalls();
+      await openHub(t, quota(CallSource.groupQuota, group: 3), api, cooldown: cooldown);
+      final account = hub.HubRepository().accountId;
+      cooldown.start(account);
+      clock.t = const Duration(seconds: 5);
+      await t.pump(const Duration(seconds: 1));
+      expect(find.text('Gọi lại sau 10s'), findsOneWidget);
+      await t.ensureVisible(find.byKey(const ValueKey('hub-quick-match')));
+      await t.tap(find.byKey(const ValueKey('hub-quick-match')));
+      await t.pump();
+      expect(api.calls, isNot(contains('create')));
+      clock.t = const Duration(seconds: 15);
+      await t.pump(const Duration(seconds: 1));
+      expect(find.text('Gọi dược sĩ ngay'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
     });
   });
 }

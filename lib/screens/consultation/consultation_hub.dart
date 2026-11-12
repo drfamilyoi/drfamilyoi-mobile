@@ -28,6 +28,7 @@ import 'consultation_recovery.dart';
 import 'pharmacist_profile_sheet.dart';
 import 'plan_call_waiting_view.dart';
 import '../../features/consultation/plan_call_api.dart';
+import '../../features/consultation/plan_call_cooldown.dart';
 import 'consultation_views.dart'
     show
         ConsultationRequestView,
@@ -104,6 +105,7 @@ class S31ConsultationDirectory extends StatefulWidget {
 
   /// DFOI-376: ghép nhanh bằng lượt. Chỉ test truyền vào.
   final PlanCallApi? planCalls;
+  final PlanCallCooldown? planCooldown;
   final Stream<ConsultationPush>? pushes;
   final Duration Function()? elapsedNow;
   final bool visible;
@@ -121,6 +123,7 @@ class S31ConsultationDirectory extends StatefulWidget {
     this.eligibility,
     this.trialOffers,
     this.planCalls,
+    this.planCooldown,
     this.pushes,
     this.elapsedNow,
     this.visible = true,
@@ -1064,6 +1067,9 @@ class _HubState extends State<S31ConsultationDirectory>
   /// 106: còn lượt (thử / gói / túi chủ nhóm) thì gọi dược sĩ nào cũng trừ lượt, không mở thanh toán.
   bool get _hasCalls => _trial?.quota.canCall == true;
 
+  /// Chống bấm liên tục: còn bao nhiêu giây mới gửi được yêu cầu dùng lượt mới (ticker 1 s của hub vẽ lại).
+  int get _planWait => (widget.planCooldown ?? planCallCooldown).remaining(currentAccountId);
+
   Widget _pharmacistActions(BuildContext context, ConsultationPharmacist p) {
     final book = _action(
       'Đặt lịch',
@@ -1075,8 +1081,8 @@ class _HubState extends State<S31ConsultationDirectory>
     if (!p.onDuty) return book;
     if (_hasCalls) {
       final free = _action(
-        'Tư vấn miễn phí',
-        controller.submitting || controller.uncertainCreate
+        _planWait > 0 ? 'Chờ ${_planWait}s' : 'Tư vấn miễn phí',
+        controller.submitting || controller.uncertainCreate || _planWait > 0
             ? null
             : () => _quickMatch(pharmacistId: p.id),
         key: ValueKey('free-${p.id}'),
@@ -1602,8 +1608,8 @@ class _HubState extends State<S31ConsultationDirectory>
               ),
             ),
           _action(
-            'Gọi dược sĩ ngay',
-            () => _quickMatch(),
+            _planWait > 0 ? 'Gọi lại sau ${_planWait}s' : 'Gọi dược sĩ ngay',
+            _planWait > 0 ? null : () => _quickMatch(),
             key: const ValueKey('hub-quick-match'),
             icon: PhosphorIconsDuotone.phoneCall,
           ),
@@ -1613,7 +1619,7 @@ class _HubState extends State<S31ConsultationDirectory>
   }
 
   Future<void> _quickMatch({String? pharmacistId}) async {
-    if (_opening) return;
+    if (_opening || _planWait > 0) return;
     _opening = true;
     final ticket = accountTicket;
     final String? sessionId;
@@ -1624,6 +1630,8 @@ class _HubState extends State<S31ConsultationDirectory>
           builder: (_) => PlanCallWaitingView(
             api: widget.planCalls ?? planCallApi,
             pharmacistId: pharmacistId,
+            account: currentAccountId,
+            cooldown: widget.planCooldown ?? planCallCooldown,
           ),
         ),
       );
