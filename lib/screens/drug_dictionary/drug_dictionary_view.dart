@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/network/page_connection.dart';
 import 'package:flutter/services.dart';
 import '../../prototype/design.dart' show T, Masthead, serif;
 import 'drug_dictionary_controller.dart';
@@ -68,7 +69,8 @@ class _DrugDictionaryViewState extends State<DrugDictionaryView> {
       ).pushNamed(widget.detailRoute!, arguments: selection);
     } else {
       Navigator.of(context).push(
-        MaterialPageRoute<void>(
+        ConnectedMaterialPageRoute<void>(
+          offlineMessage: 'Bạn vẫn có thể xem thông tin thuốc đã lưu trên máy.',
           builder: (_) => DrugDetailView(selection: selection),
         ),
       );

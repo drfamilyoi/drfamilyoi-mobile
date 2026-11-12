@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:internet_connection_checker/internet_connection_checker.dart';
 
 import 'package:drfamilyoi_mobile_pharmacist/core/network/connection_banner.dart';
+import 'package:drfamilyoi_mobile_pharmacist/core/network/mobile_offline_pages.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/app.dart';
 
 void main() {
@@ -29,12 +30,20 @@ void main() {
             child: child!,
           ),
           initialRoute: name,
-          onGenerateRoute: (s) =>
-              MaterialPageRoute(builder: kRoutes[s.name]!, settings: s),
+          onGenerateRoute: (s) => MaterialPageRoute(
+            builder: (context) => pharmacistConnectionPage(s.name, kRoutes[s.name]!(context)),
+            settings: s,
+          ),
         ),
       );
       await tester.pump();
       expect(find.byIcon(Icons.wifi_off), findsWidgets, reason: 'route $name');
+      expect(
+        find.byKey(const ValueKey('page-offline-notice')).evaluate().isNotEmpty ||
+            find.byKey(const ValueKey('connection-retry')).evaluate().isNotEmpty,
+        isTrue,
+        reason: 'offline content for $name',
+      );
       expect(tester.takeException(), isNull, reason: 'route $name');
     }
   });

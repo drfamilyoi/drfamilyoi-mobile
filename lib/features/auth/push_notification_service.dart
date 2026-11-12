@@ -12,6 +12,7 @@ import 'dart:io';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+import '../../core/network/page_connection.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -179,11 +180,15 @@ void openIncomingCall(IncomingCall call, {int attempt = 0}) {
     case CallTarget.pharmacist:
       pharmacist!.pushNamed('p22', arguments: call);
     case CallTarget.patient:
-      rootNavigatorKey.currentState?.push(MaterialPageRoute<void>(
+      rootNavigatorKey.currentState?.push(ConnectedMaterialPageRoute<void>(
+        offlineMessage: 'Kết nối Internet để trả lời cuộc gọi.',
         builder: (_) => IncomingCallScreen(
           call: call,
           openCall: (context, launch) => Navigator.of(context)
-              .pushReplacement(MaterialPageRoute<void>(builder: (_) => CallScreen(launch: launch))),
+              .pushReplacement(ConnectedMaterialPageRoute<void>(
+                offlineMessage: 'Kết nối Internet để tiếp tục cuộc gọi.',
+                builder: (_) => CallScreen(launch: launch),
+              )),
         ),
       ));
     case CallTarget.notYet:

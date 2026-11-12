@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../core/network/page_connection.dart';
 import '../../features/consultation/consultation_attachments.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/consultation_account_scope.dart';
@@ -378,7 +379,8 @@ class _RequestState extends State<ConsultationRequestView>
     final ticket = accountTicket;
     try {
       final result = await Navigator.of(context).push<ConsultationDetail>(
-        MaterialPageRoute(
+        ConnectedMaterialPageRoute(
+          offlineMessage: 'Kết nối Internet để chọn dược sĩ thay thế.',
           builder: (_) => ConsultationRecoverySelection(
             owner: recovery,
             source: controller.current!.session,
@@ -395,7 +397,8 @@ class _RequestState extends State<ConsultationRequestView>
         return;
       }
       await Navigator.of(context).push<void>(
-        MaterialPageRoute(
+        ConnectedMaterialPageRoute(
+          offlineMessage: 'Kết nối Internet để cập nhật trạng thái yêu cầu tư vấn.',
           settings: RouteSettings(
             name: consultationRequestRoute,
             arguments: result.session.id,

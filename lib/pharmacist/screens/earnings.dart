@@ -3,6 +3,7 @@
 // thống tự chuyển khoản mọi dòng chưa trả của các tháng trước, sau phí nền tảng (083). Không ví, không rút
 // tiền, Admin không bấm tay. Mọi tổng là tổng các dòng.
 import 'package:flutter/material.dart';
+import '../../core/network/page_connection.dart';
 import '../data/earnings_repo.dart';
 import '../design.dart';
 import '../tab_shell.dart';
@@ -16,11 +17,9 @@ String _signed(int v) => v < 0 ? '−${vnd(-v)}' : vnd(v);
 Widget _loading() => const Padding(
     padding: EdgeInsets.only(top: 40), child: Center(child: CircularProgressIndicator(color: T.primary)));
 
-Widget _failed(VoidCallback retry) => Column(children: [
-      Text('Chưa tải được dữ liệu thu nhập.', style: serif(14, color: T.n700)),
-      const SizedBox(height: 12),
-      Btn.outline('Thử lại', onTap: retry),
-    ]);
+Widget _failed(VoidCallback retry) => ConnectionRetry(
+  message: 'Chưa tải được dữ liệu thu nhập.', onRetry: retry,
+);
 
 String earningKind(String kind) =>
     switch (kind) {
@@ -80,7 +79,8 @@ class _P29EarningsState extends State<P29Earnings> with PharmacistTabRefresh<P29
           builder: (context, snap) {
             final d = _fresh ?? snap.data;
             if (d != null) return _body(d);
-            return snap.hasError ? _failed(() => setState(() => _data = _load())) : _loading();
+            return snap.hasError || PageConnection.of(context)?.offline == true
+                ? _failed(() => setState(() => _data = _load())) : _loading();
           },
         ),
         footer: footnote('Bệnh nhân trả phí từng phiên; bạn nhận phần còn lại sau phí nền tảng. Hệ thống tự chuyển khoản '
@@ -170,7 +170,9 @@ class _P30PayoutHistoryState extends State<P30PayoutHistory> {
         body: FutureBuilder(
           future: _data,
           builder: (context, snap) {
-            if (snap.hasError) return _failed(() => setState(() => _data = _fetch()));
+            if (snap.hasError || (!snap.hasData && PageConnection.of(context)?.offline == true)) {
+              return _failed(() => setState(() => _data = _fetch()));
+            }
             if (!snap.hasData) return _loading();
             if (snap.data!.isEmpty) {
               return Padding(
@@ -219,7 +221,9 @@ class _P33PayoutPeriodState extends State<P33PayoutPeriod> {
             : FutureBuilder(
                 future: _data,
                 builder: (context, snap) {
-                  if (snap.hasError) return _failed(() => setState(() => _data = (widget.load ?? EarningsRepo.payoutDetail)(_id!)));
+                  if (snap.hasError || (!snap.hasData && PageConnection.of(context)?.offline == true)) {
+                    return _failed(() => setState(() => _data = (widget.load ?? EarningsRepo.payoutDetail)(_id!)));
+                  }
                   if (!snap.hasData) return _loading();
                   final (p, rows) = snap.data!;
                   final sum = rows.fold(0, (a, e) => a + e.amountVnd);

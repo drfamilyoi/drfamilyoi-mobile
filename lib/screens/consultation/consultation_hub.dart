@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../core/network/page_connection.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/booking_api.dart';
 import '../../features/consultation/call_quota.dart';
@@ -673,7 +674,8 @@ class _HubState extends State<S31ConsultationDirectory>
   Future<void> _waiting(String id) async {
     final ticket = accountTicket;
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      ConnectedMaterialPageRoute(
+        offlineMessage: 'Kết nối Internet để cập nhật trạng thái yêu cầu tư vấn.',
         settings: RouteSettings(name: consultationRequestRoute, arguments: id),
         builder: (_) => ConsultationRequestView(
           sessionId: id,
@@ -1746,7 +1748,8 @@ class _HubState extends State<S31ConsultationDirectory>
       }
       final id = pharmacistId, name = pharmacistName;
       result = await Navigator.of(context).push<String>(
-        MaterialPageRoute(
+        ConnectedMaterialPageRoute(
+          offlineMessage: 'Kết nối Internet để cập nhật tình trạng tìm dược sĩ.',
           settings: const RouteSettings(name: planCallWaitingRoute),
           builder: (_) => PlanCallWaitingView(
             api: widget.planCalls ?? planCallApi,
@@ -2149,7 +2152,8 @@ class _RequestSheetState extends State<_RequestSheet>
     final fee = widget.pharmacist.fee;
     if (fee == null) return;
     final paid = await Navigator.of(context).push<ConsultationPaid>(
-      MaterialPageRoute(
+      ConnectedMaterialPageRoute(
+        offlineMessage: 'Kết nối Internet để thanh toán hoặc kiểm tra giao dịch.',
         builder: (_) => ConsultationPaymentView(
           api: widget.checkout,
           pharmacistId: widget.pharmacist.id,

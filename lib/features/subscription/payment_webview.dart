@@ -2,6 +2,7 @@
 // Dùng chung cho S38 và màn trả trước tư vấn (DFOI-308). Cổng quay về `<BE>/payments/return` thì
 // đóng màn — đó vẫn chưa phải bằng chứng đã trả, màn gọi tự hỏi `GET /payments/{id}`.
 import 'package:flutter/material.dart';
+import '../../core/network/page_connection.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -11,7 +12,10 @@ import '../ai/ai_chat_api.dart' show aiBackendUrl;
 /// Đẩy trang thanh toán lên và chờ người dùng đóng (hoặc cổng quay về). Luôn true: trang mở được
 /// mà không cần trình duyệt nào.
 Future<bool> showPaymentPage(BuildContext context, Uri url) async {
-  await Navigator.of(context).push(MaterialPageRoute<void>(
+  await Navigator.of(context).push(ConnectedMaterialPageRoute<void>(
+    requiresConnection: true,
+    title: 'Thanh toán',
+    offlineMessage: 'Kết nối Internet để mở trang thanh toán.',
       settings: const RouteSettings(name: PaymentWebView.routeName), builder: (_) => PaymentWebView(url: url)));
   return true;
 }

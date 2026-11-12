@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:internet_connection_checker/internet_connection_checker.dart';
+import 'page_connection.dart';
 
 /// Wraps the root navigator, including the nested pharmacist navigator.
 class ConnectionBanner extends StatefulWidget {
@@ -26,24 +27,21 @@ class _ConnectionBannerState extends State<ConnectionBanner> {
   late final StreamSubscription<InternetConnectionStatus> _statusSubscription;
   late final StreamSubscription<void> _failureSubscription;
   bool _offline = false;
+  bool _connectionKnown = false;
   bool _serverFailed = false;
   Timer? _noticeTimer;
+  int _statusVersion = 0;
 
   @override
   void initState() {
     super.initState();
-    var receivedStatus = false;
     _statusSubscription = widget.statusChanges.listen((status) {
-      receivedStatus = true;
+      _statusVersion++;
       _updateStatus(status);
     });
     // The checker is shared with consultation reconnects. Its broadcast stream
     // may have emitted before this widget mounted.
-    unawaited(
-      widget.checkStatus().then((status) {
-        if (mounted && !receivedStatus) _updateStatus(status);
-      }),
-    );
+    unawaited(_checkConnection());
     _failureSubscription = widget.serverFailures.listen((_) {
       if (_offline) return;
       setState(() => _serverFailed = true);
@@ -56,12 +54,27 @@ class _ConnectionBannerState extends State<ConnectionBanner> {
 
   void _updateStatus(InternetConnectionStatus status) {
     final offline = status == InternetConnectionStatus.disconnected;
-    if (_offline == offline) return;
+    if (_connectionKnown && _offline == offline) return;
     _noticeTimer?.cancel();
     setState(() {
+      _connectionKnown = true;
       _offline = offline;
       _serverFailed = false;
     });
+  }
+
+  Future<bool> _checkConnection() async {
+    final version = ++_statusVersion;
+    try {
+      final status = await widget.checkStatus();
+      if (mounted && version == _statusVersion) _updateStatus(status);
+    } catch (_) {
+      if (mounted && version == _statusVersion && !_connectionKnown) {
+        _updateStatus(InternetConnectionStatus.disconnected);
+      }
+      return false;
+    }
+    return mounted && _connectionKnown && !_offline;
   }
 
   @override
@@ -126,7 +139,11 @@ class _ConnectionBannerState extends State<ConnectionBanner> {
                           .removePadding(removeTop: true)
                           .copyWith(size: constraints.biggest)
                     : media,
-                child: widget.child,
+                child: PageConnection(
+                  offline: _connectionKnown ? _offline : null,
+                  check: _checkConnection,
+                  child: widget.child,
+                ),
               );
             },
           ),

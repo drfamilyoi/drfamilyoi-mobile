@@ -108,7 +108,7 @@ void main() {
     expect(find.textContaining('Kiểm tra kết nối mạng'), findsOneWidget);
     expect(find.text('Đang tải đánh giá…'), findsNothing);
 
-    await tester.tap(find.text('THỬ LẠI'));
+    await tester.tap(find.text('Thử lại'));
     await tester.pumpAndSettle();
     expect(find.textContaining('recovered'), findsOneWidget);
     expect(find.textContaining('Kiểm tra kết nối mạng'), findsNothing);
@@ -128,8 +128,30 @@ void main() {
 
     expect(find.textContaining('máy chủ không phản hồi'), findsOneWidget);
     expect(find.text(ConsultationApi.busy), findsNothing);
-    await tester.tap(find.text('THỬ LẠI'));
+    await tester.tap(find.text('Thử lại'));
     await tester.pumpAndSettle();
     expect(find.textContaining('recovered'), findsOneWidget);
+  });
+
+  testWidgets('a failed refresh keeps loaded reviews until a successful retry', (tester) async {
+    var calls = 0;
+    final backend = api((_) async => switch (++calls) {
+      1 => json(page('old-review')),
+      2 => http.Response('', 503),
+      _ => json(page('new-review')),
+    });
+    await tester.pumpWidget(MaterialApp(home: P27Reviews(api: backend)));
+    await tester.pumpAndSettle();
+    await tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('old-review'), findsOneWidget);
+    expect(find.textContaining('máy chủ không phản hồi'), findsOneWidget);
+
+    final retry = find.text('THỬ LẠI');
+    await tester.ensureVisible(retry);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('new-review'), findsOneWidget);
+    expect(find.textContaining('old-review'), findsNothing);
   });
 }

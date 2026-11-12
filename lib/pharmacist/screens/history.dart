@@ -1,6 +1,7 @@
 // DFOI-310 · Lịch sử từng phiên của dược sĩ (P28) và thu nhập một phiên (P52), đọc qua RPC của 084.
 // Phí nền tảng / thực nhận của một phiên lấy nguyên từ hoá đơn (BR-new-18).
 import 'package:flutter/material.dart';
+import '../../core/network/page_connection.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/payments/consultation_history_api.dart';
 import '../../features/payments/invoice_pdf.dart';
@@ -174,13 +175,15 @@ class P52ConsultationEarning extends StatefulWidget {
 class _P52State extends State<P52ConsultationEarning> {
   late final HistoryApi _api = widget.api ?? HistoryApi();
   Future<HistoryDetail?>? _data;
+  String? _paymentId;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_data != null) return;
     final arg = widget.paymentId ?? ModalRoute.of(context)?.settings.arguments;
-    _data = arg is String ? _api.item(arg) : Future.value(null);
+    _paymentId = arg is String ? arg : null;
+    _data = _paymentId == null ? Future.value(null) : _api.item(_paymentId!);
   }
 
   Future<void> _invoice(Map<String, dynamic> invoice) async {
@@ -225,6 +228,13 @@ class _P52State extends State<P52ConsultationEarning> {
         body: FutureBuilder<HistoryDetail?>(
           future: _data,
           builder: (context, snap) {
+            if (_paymentId != null && !snap.hasData &&
+                (snap.hasError || PageConnection.of(context)?.offline == true)) {
+              return ConnectionRetry(
+                message: 'Chưa tải được thu nhập của phiên tư vấn.',
+                onRetry: () => setState(() => _data = _api.item(_paymentId!)),
+              );
+            }
             if (snap.connectionState != ConnectionState.done) {
               return const Center(child: CircularProgressIndicator(color: T.primary));
             }

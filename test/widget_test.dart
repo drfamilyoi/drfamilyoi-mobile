@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:internet_connection_checker/internet_connection_checker.dart';
 
 import 'package:drfamilyoi_mobile_pharmacist/core/network/connection_banner.dart';
+import 'package:drfamilyoi_mobile_pharmacist/core/network/mobile_offline_pages.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/auth/resend_cooldown.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/app.dart';
 
@@ -13,7 +14,10 @@ Widget _app(String route, [Object? arg, TransitionBuilder? builder]) => Material
   builder: builder,
   onGenerateInitialRoutes: (_) => [
     MaterialPageRoute(
-      builder: kRoutes[route]!,
+      builder: builder == null ? kRoutes[route]! : (context) {
+        final page = kRoutes[route]!(context);
+        return page is TabShell ? page : customerConnectionPage(route, page);
+      },
       settings: RouteSettings(name: route, arguments: arg),
     ),
   ],
@@ -34,6 +38,12 @@ void main() {
       )));
       await tester.pump();
       expect(find.byIcon(Icons.wifi_off), findsWidgets, reason: 'route $name');
+      expect(
+        find.byKey(const ValueKey('page-offline-notice')).evaluate().isNotEmpty ||
+            find.byKey(const ValueKey('connection-retry')).evaluate().isNotEmpty,
+        isTrue,
+        reason: 'offline content for $name',
+      );
       expect(tester.takeException(), isNull, reason: 'route $name');
     }
   });

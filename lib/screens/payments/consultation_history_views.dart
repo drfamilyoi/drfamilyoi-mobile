@@ -1,5 +1,6 @@
 // DFOI-310 · S54 lịch sử tư vấn & thanh toán, S58 biên nhận một phiên (bệnh nhân). Dữ liệu: 084.
 import 'package:flutter/material.dart';
+import '../../core/network/page_connection.dart';
 import 'package:intl/intl.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/call/call_models.dart';
@@ -275,13 +276,14 @@ class _S58State extends State<S58ConsultationReceipt> {
         body: FutureBuilder<HistoryDetail?>(
           future: _data,
           builder: (context, snap) {
-            if (snap.connectionState != ConnectionState.done) return const LinearProgressIndicator();
-            if (snap.hasError) {
-              return Column(children: [
-                Text('Chưa tải được biên nhận.', style: serif(14, color: T.n700)),
-                GhostButton('Thử lại', onTap: () => setState(() => _data = _api.item(_id!))),
-              ]);
+            if (_id != null && !snap.hasData &&
+                (snap.hasError || PageConnection.of(context)?.offline == true)) {
+              return ConnectionRetry(
+                message: 'Chưa tải được biên nhận.',
+                onRetry: () => setState(() => _data = _api.item(_id!)),
+              );
             }
+            if (snap.connectionState != ConnectionState.done) return const LinearProgressIndicator();
             final d = snap.data;
             if (d == null) {
               return Column(children: [

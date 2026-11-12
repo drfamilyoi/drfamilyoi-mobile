@@ -29,6 +29,7 @@ import '../features/consultation/consultation_runtime.dart';
 import '../features/consultation/consultation_routing.dart';
 import '../features/consultation/consultation_queue_navigation.dart';
 import '../features/consultation/consultation_workspace_navigation.dart';
+import '../core/network/mobile_offline_pages.dart';
 
 final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
   // A — Registration & vetting (UC 02, 04, 05, 16)
@@ -241,12 +242,18 @@ class _PharmacistAppState extends State<PharmacistApp> {
                   initialRoute: settings.name!,
                   observer: _observer,
                     bottomNavigationBuilder: (_, route) => PharmTabBar(active: route),
-                  builderFor: (route) => route == 'p17'
-                      ? (_) => P17CallQueue(observer: _observer)
-                      : kRoutes[route]!,
+                  builderFor: (route) => (context) => pharmacistConnectionPage(
+                    route,
+                    route == 'p17' ? P17CallQueue(observer: _observer) : kRoutes[route]!(context),
+                  ),
                 ),
               )
-            : screenBuilder;
+            : (context) => pharmacistConnectionPage(
+                settings.name == pharmacistConsultationRequestsRoute ? 'p15'
+                  : settings.name == pharmacistConsultationChatRoute || settings.name == pharmacistWorkspaceRoute ? 'p19'
+                  : settings.name,
+                screenBuilder(context),
+              );
         if (settings.arguments == kTabSwitch) {
           return PageRouteBuilder(
             transitionDuration: Duration.zero,

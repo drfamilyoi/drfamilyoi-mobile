@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../core/network/page_connection.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:photo_view/photo_view.dart';
 import 'package:photo_view/photo_view_gallery.dart';
@@ -18,12 +19,20 @@ Future<void> openPhotoViewer(BuildContext context, List<ConsultationAttachment> 
       barrierColor: Colors.black,
       transitionDuration: const Duration(milliseconds: 220),
       reverseTransitionDuration: const Duration(milliseconds: 180),
-      pageBuilder: (_, _, _) => AttachmentPhotoViewer(images: images, initialIndex: index),
+      pageBuilder: (_, _, _) => ConnectedPage(
+        offlineMessage: 'Kết nối Internet để tải ảnh đính kèm chưa có trên máy.',
+        child: AttachmentPhotoViewer(images: images, initialIndex: index),
+      ),
       transitionsBuilder: (_, animation, _, child) => FadeTransition(opacity: animation, child: child),
     ));
 
 Future<void> openVideoPlayer(BuildContext context, ConsultationAttachment video) =>
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AttachmentVideoPlayer(video: video)));
+    Navigator.of(context).push(ConnectedMaterialPageRoute<void>(
+      requiresConnection: true,
+      title: 'Video đính kèm',
+      offlineMessage: 'Kết nối Internet để tải video đính kèm.',
+      builder: (_) => AttachmentVideoPlayer(video: video),
+    ));
 
 /// Vuốt ngang qua các ảnh của cùng một tin; chụm hai ngón hoặc chạm đúp để phóng; chạm một lần để
 /// ẩn/hiện thanh trên.

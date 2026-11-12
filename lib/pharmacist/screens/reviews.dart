@@ -3,6 +3,7 @@
 // reply screen is gone — read-only is the whole use case.
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../core/network/page_connection.dart';
 import '../../features/consultation/consultation_runtime.dart' show consultationWorkspaceApi;
 import 'review_history.dart';
 import '../../features/consultation/consultation_api.dart';
@@ -36,6 +37,7 @@ class _P27ReviewsState extends State<P27Reviews> {
   String? _error;
   bool _more = false;
   bool _busy = false;
+  bool _retryReset = false;
   int _next = 0;
 
   @override
@@ -47,6 +49,7 @@ class _P27ReviewsState extends State<P27Reviews> {
         _auth = Backend.auth.onAuthStateChange.listen((_) {
           if (_displayActor != _actor) {
             _page = null;
+            _items.clear();
             _displayActor = _actor;
             _load(reset: true);
           }
@@ -70,13 +73,10 @@ class _P27ReviewsState extends State<P27Reviews> {
     if (!reset && (_busy || (!_more && _error == null))) return;
     if (reset) {
       _generation++;
-      _next = 0;
-      _items.clear();
-      _more = false;
     }
     final generation = _generation;
     final actor = _actor;
-    final index = _next;
+    final index = reset ? 0 : _next;
     setState(() {
       _busy = true;
       _error = null;
@@ -88,6 +88,7 @@ class _P27ReviewsState extends State<P27Reviews> {
       setState(() {
         _page = p;
         _next = index + 1;
+        if (reset) _items.clear();
         final seen = {for (final r in _items) r.sessionId};
         _items.addAll(p.items.where((r) => seen.add(r.sessionId)));
         _more = p.hasMore ?? p.items.length == _size;
@@ -95,6 +96,7 @@ class _P27ReviewsState extends State<P27Reviews> {
     } catch (e) {
       if (current()) {
         setState(() {
+          _retryReset = reset;
           _error = switch (e) {
             ConsultationException(:final message) => message,
             _ => ConsultationApi.busy,
@@ -109,12 +111,16 @@ class _P27ReviewsState extends State<P27Reviews> {
   void _select(int? filter) {
     if (_filter == filter) return;
     _filter = filter;
+    _items.clear();
     _load(reset: true);
   }
 
   void _open(Review review) {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      ConnectedMaterialPageRoute<void>(
+        requiresConnection: true,
+        title: 'Chi tiết đánh giá',
+        offlineMessage: 'Kết nối Internet để tải nội dung phiên tư vấn đã được đánh giá.',
         builder: (_) => ReviewHistory(sessionId: review.sessionId, api: _api, accountId: widget.accountId),
       ),
     );
@@ -215,13 +221,10 @@ class _P27ReviewsState extends State<P27Reviews> {
         ),
         onRefresh: () => _load(reset: true),
         body: page == null
-            ? (_error != null
-                  ? Column(
-                      children: [
-                        Text(_error!, style: serif(14, color: T.n700)),
-                        const SizedBox(height: 12),
-                        Btn.outline('Thử lại', onTap: () => _load(reset: true)),
-                      ],
+            ? (PageConnection.of(context)?.offline == true || _error != null
+                  ? ConnectionRetry(
+                      message: _error ?? 'Bạn đang ngoại tuyến. Chưa tải được đánh giá.',
+                      onRetry: () => _load(reset: true),
                     )
                   : Column(
                       children: [
@@ -287,7 +290,7 @@ class _P27ReviewsState extends State<P27Reviews> {
                 else
                   Column(children: [for (var i = 0; i < _items.length; i++) _review(_items[i], first: i == 0)]),
                 if (_busy) const LinearProgressIndicator(),
-                if (_error != null) Btn.outline('Thử lại', onTap: () => _load()),
+                if (_error != null) Btn.outline('Thử lại', onTap: () => _load(reset: _retryReset)),
                 if (!_more && _items.isNotEmpty) Text('Đã xem tất cả đánh giá', style: serif(12, color: T.n700)),
               ]),
         footer: footnote(

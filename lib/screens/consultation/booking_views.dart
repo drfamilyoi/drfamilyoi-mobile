@@ -1,6 +1,7 @@
 // DFOI-232 · Đặt lịch tư vấn phía bệnh nhân: S55 đặt lịch, S51 lịch hẹn của tôi.
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../core/network/page_connection.dart';
 import 'package:intl/intl.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/booking_api.dart';
@@ -287,7 +288,8 @@ class _S55State extends State<S55BookingForm>
     setState(() => _sending = true);
     try {
       final paid = await Navigator.of(context).push<ConsultationPaid>(
-        MaterialPageRoute(
+        ConnectedMaterialPageRoute(
+          offlineMessage: 'Kết nối Internet để thanh toán hoặc kiểm tra giao dịch.',
           builder: (_) => ConsultationPaymentView(
             api: widget.checkout,
             pharmacistId: _target!.id,

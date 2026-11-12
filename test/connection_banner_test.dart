@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:drfamilyoi_mobile_pharmacist/core/network/connection_banner.dart';
+import 'package:drfamilyoi_mobile_pharmacist/core/network/page_connection.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/auth/session_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +10,54 @@ import 'package:http/testing.dart';
 import 'package:internet_connection_checker/internet_connection_checker.dart';
 
 void main() {
+  testWidgets(
+    'a page that needs the server waits for retry and keeps the opened content on later disconnects',
+    (tester) async {
+      final changes = StreamController<InternetConnectionStatus>.broadcast();
+      addTearDown(changes.close);
+      var status = InternetConnectionStatus.disconnected;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (_, child) => ConnectionBanner(
+            statusChanges: changes.stream,
+            checkStatus: () async => status,
+            serverFailures: const Stream.empty(),
+            child: child!,
+          ),
+          home: const ConnectedPage(
+            requiresConnection: true,
+            title: 'Lịch hẹn',
+            offlineMessage: 'Kết nối Internet để tải lịch hẹn.',
+            child: Scaffold(body: TextField()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Kết nối Internet để tải lịch hẹn.'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      await tester.tap(find.text('Thử lại'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNothing);
+
+      status = InternetConnectionStatus.connected;
+      await tester.tap(find.text('Thử lại'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Draft still here');
+
+      changes.add(InternetConnectionStatus.disconnected);
+      await tester.pumpAndSettle();
+      expect(find.text('Draft still here'), findsOneWidget);
+      expect(find.byKey(const ValueKey('page-offline-notice')), findsOneWidget);
+      expect(find.byKey(const ValueKey('connection-retry')), findsNothing);
+      changes.add(InternetConnectionStatus.connected);
+      await tester.pumpAndSettle();
+      expect(find.text('Draft still here'), findsOneWidget);
+      expect(find.byKey(const ValueKey('page-offline-notice')), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets('offline startup and reconnect keep the nested route open', (
     tester,
   ) async {
