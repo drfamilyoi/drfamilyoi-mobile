@@ -1529,6 +1529,7 @@ class _HubState extends State<S31ConsultationDirectory>
                   bg: badge.bg,
                   fg: badge.fg,
                   upper: false,
+                  weight: badge.bold ? FontWeight.w800 : FontWeight.w600,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -2453,8 +2454,8 @@ Widget _field(
 );
 
 /// Nhãn gói ở hub S31: tên gói như trong `subscription_packages` (096), màu Vàng (GOLD), bạc (FAMILY), xám (FREE).
-({String label, Color bg, Color fg}) hubPlanBadge(String? package) => switch (package) {
-      'GOLD' => (label: 'Sức khỏe là Vàng', bg: const Color(0xFFF5E6B3), fg: const Color(0xFF7A5A00)),
-      'FAMILY' => (label: 'Gia đình là số 1', bg: const Color(0xFFDCE1E7), fg: const Color(0xFF46505C)),
-      _ => (label: 'Miễn phí', bg: T.n200, fg: T.n700),
+({String label, Color bg, Color fg, bool bold}) hubPlanBadge(String? package) => switch (package) {
+      'GOLD' => (label: 'Sức khỏe là Vàng', bg: const Color(0xFFF5E6B3), fg: const Color(0xFF7A5A00), bold: true),
+      'FAMILY' => (label: 'Gia đình là số 1', bg: const Color(0xFFDCE1E7), fg: const Color(0xFF46505C), bold: true),
+      _ => (label: 'Miễn phí', bg: T.n200, fg: T.n700, bold: false),
     };
