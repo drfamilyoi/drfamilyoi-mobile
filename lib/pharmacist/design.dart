@@ -108,7 +108,7 @@ class StatusBar extends StatelessWidget {
       );
 }
 
-/// The ink top bar: status row → kicker + 23px title → 3px cyan rule.
+/// The ink top bar: status row → 23px title → 3px cyan rule. [kicker] is kept for code lookup only (not drawn).
 class PharmTopBar extends StatelessWidget {
   final String kicker;
   final String title;
@@ -158,12 +158,8 @@ class PharmTopBar extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // kicker rỗng = không có dòng nhỏ trên tiêu đề (p15).
-                        if (kicker.isNotEmpty) ...[
-                          microLabel(kicker,
-                              color: T.accent, size: 10, track: 0.19),
-                          const SizedBox(height: 3),
-                        ],
+                        // Huy 12/11: không hiện dòng nhỏ màu xanh trên tiêu đề (mã UC, "EMR", "Consultation note"…) ở
+                        // mọi màn dược sĩ. [kicker] giữ lại cho dễ tra màn trong code, không vẽ ra.
                         Text(title,
                             style: serif(23,
                                 weight: FontWeight.w600,
