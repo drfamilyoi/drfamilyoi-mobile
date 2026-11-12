@@ -173,6 +173,28 @@ class PlanCallInboxState extends State<PlanCallInbox> {
                     ),
                   ],
                 ),
+                // (110) Chủ đề + ghi chú như thẻ yêu cầu trả phí; tệp chỉ mở được sau khi nhận.
+                if (item.topic != null) ...[
+                  const SizedBox(height: 13),
+                  microLabel('Lý do cần tư vấn'),
+                  const SizedBox(height: 4),
+                  Text(item.topic!, key: ValueKey('plan-topic-${item.id}'),
+                      style: serif(15, weight: FontWeight.w600, height: 1.35)),
+                ],
+                if (item.requestNote != null) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(11, 2, 0, 2),
+                    decoration: const BoxDecoration(border: Border(left: BorderSide(color: T.tint2, width: 2))),
+                    child: Text(item.requestNote!, style: serif(13.5, height: 1.5, color: T.n800, italic: true)),
+                  ),
+                ],
+                if (item.attachmentCount > 0) ...[
+                  const SizedBox(height: 8),
+                  Text('📎 ${item.attachmentCount} tệp đính kèm · xem được sau khi nhận',
+                      key: ValueKey('plan-files-${item.id}'), style: serif(12.5, color: T.n700)),
+                ],
                 const SizedBox(height: 12),
                 footnote('Hết hạn 3 phút sau khi gửi. Nhận là mở phiên tư vấn, người dùng bị trừ 1 lượt.'),
                 const SizedBox(height: 12),

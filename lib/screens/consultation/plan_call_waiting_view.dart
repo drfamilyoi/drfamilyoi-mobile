@@ -19,7 +19,10 @@ class PlanCallWaitingView extends StatefulWidget {
   /// 106: gửi thẳng một dược sĩ (thẻ dược sĩ ở S31); null = ghép nhanh.
   final String? pharmacistId;
 
-  /// Chống bấm liên tục (15 giây mỗi yêu cầu mới) theo tài khoản đang đăng nhập.
+  /// (110) Chủ đề, ghi chú, tệp từ bảng yêu cầu; "Thử lại" gửi lại đúng những thứ này.
+  final PlanRequestNote? note;
+
+  /// Chống bấm liên tục (1 phút sau khi huỷ) theo tài khoản đang đăng nhập.
   final String? account;
   final PlanCallCooldown? cooldown;
   const PlanCallWaitingView({
@@ -27,6 +30,7 @@ class PlanCallWaitingView extends StatefulWidget {
     required this.api,
     this.pollEvery = const Duration(seconds: 3),
     this.pharmacistId,
+    this.note,
     this.account,
     this.cooldown,
   });
@@ -68,8 +72,7 @@ class _WaitingState extends State<PlanCallWaitingView> {
       _canRetry = true;
     });
     try {
-      final r = await widget.api.create(pharmacistId: widget.pharmacistId);
-      if (!r.existing) _cooldown.start(widget.account);
+      final r = await widget.api.create(pharmacistId: widget.pharmacistId, note: widget.note);
       if (!mounted) return;
       _apply(r);
       if (_phase == _Phase.waiting) _startTimers();
@@ -163,6 +166,8 @@ class _WaitingState extends State<PlanCallWaitingView> {
     setState(() => _cancelling = true);
     try {
       final after = await widget.api.cancel(r.id);
+      // Đồng hồ 1 phút bắt đầu khi huỷ thật (Huy, 12/11) — không phải khi gửi.
+      if (after.status == PlanCallStatus.cancelled) _cooldown.start(widget.account);
       if (!mounted) return;
       // Có dược sĩ vừa nhận đúng lúc bấm huỷ: vào phiên thay vì bỏ.
       _finish(after.status == PlanCallStatus.accepted ? after.sessionId : null);

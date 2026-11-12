@@ -1,13 +1,13 @@
-/// DFOI-376 · Chống bấm liên tục: mỗi tài khoản chỉ gửi một yêu cầu ghép nhanh mới mỗi 15 giây (đồng hồ bắt đầu
-/// khi yêu cầu được tạo, kể cả gửi thẳng một dược sĩ). Máy chủ cũng chặn (429 "too many requests") — đây là phần
-/// hiển thị đếm ngược, không phải lớp bảo vệ.
+/// DFOI-376 · Chống bấm liên tục: huỷ một yêu cầu dùng lượt thì 1 phút sau mới gửi được yêu cầu mới (Huy, 12/11:
+/// đồng hồ bắt đầu khi HUỶ, không phải khi gửi; ghép nhanh lẫn gửi thẳng một dược sĩ). Máy chủ cũng chặn (429
+/// "too many requests") — đây là phần hiển thị đếm ngược, không phải lớp bảo vệ.
 class PlanCallCooldown {
-  static const length = Duration(seconds: 15);
+  static const length = Duration(minutes: 1);
   final Duration Function() now;
   final _until = <String, Duration>{};
   PlanCallCooldown(this.now);
 
-  /// Một yêu cầu MỚI vừa được tạo (không tính yêu cầu đang chờ được trả lại), hoặc máy chủ trả 429.
+  /// Vừa huỷ được một yêu cầu đang chờ, hoặc máy chủ trả 429.
   void start(String? account) {
     if (account == null) return;
     _until[account] = now() + length;

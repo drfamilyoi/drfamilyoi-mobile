@@ -47,14 +47,33 @@ class PlanCallRequest {
   );
 }
 
+/// (110) Bảng yêu cầu trước "Gọi dược sĩ ngay" / "Tư vấn miễn phí": chủ đề (1–200), ghi chú (≤ 2000), tệp đã tải lên (≤ 5).
+class PlanRequestNote {
+  final String topic;
+  final String? note;
+  final List<String> attachmentIds;
+  const PlanRequestNote({required this.topic, this.note, this.attachmentIds = const []});
+  Map<String, dynamic> toJson() => {
+    'topic': topic.trim(),
+    if (note != null && note!.trim().isNotEmpty) 'note': note!.trim(),
+    if (attachmentIds.isNotEmpty) 'attachmentIds': attachmentIds,
+  };
+}
+
 class PlanCallPendingItem {
   final String id, patientName;
-  final int waitingSeconds, remainingSeconds;
+  final int waitingSeconds, remainingSeconds, attachmentCount;
+
+  /// (110) Chủ đề và ghi chú bệnh nhân điền; tệp chỉ mở được sau khi nhận.
+  final String? topic, requestNote;
   const PlanCallPendingItem({
     required this.id,
     required this.patientName,
     this.waitingSeconds = 0,
     this.remainingSeconds = 0,
+    this.attachmentCount = 0,
+    this.topic,
+    this.requestNote,
   });
   factory PlanCallPendingItem.fromJson(Map<String, dynamic> j) =>
       PlanCallPendingItem(
@@ -62,6 +81,9 @@ class PlanCallPendingItem {
         patientName: '${j['patientName'] ?? 'Người dùng'}',
         waitingSeconds: (j['waitingSeconds'] as num?)?.toInt() ?? 0,
         remainingSeconds: (j['remainingSeconds'] as num?)?.toInt() ?? 0,
+        attachmentCount: (j['attachmentCount'] as num?)?.toInt() ?? 0,
+        topic: j['topic'] as String?,
+        requestNote: j['requestNote'] as String?,
       );
 }
 
@@ -88,7 +110,7 @@ class PlanCallFailure implements Exception {
       'Bạn cần đang trong ca trực để nhận yêu cầu.',
     (409, 'pharmacist not on duty') =>
       'Dược sĩ vừa rời ca. Hãy chọn dược sĩ khác hoặc bấm "Gọi dược sĩ ngay".',
-    (429, _) => 'Bạn vừa gửi yêu cầu. Vui lòng đợi 15 giây rồi thử lại.',
+    (429, _) => 'Bạn vừa huỷ yêu cầu. Vui lòng đợi 1 phút rồi thử lại.',
     (403, _) => 'Bạn không có quyền thực hiện thao tác này.',
     (404, _) => 'Không tìm thấy yêu cầu.',
     _ => 'Có lỗi xảy ra. Vui lòng thử lại.',
@@ -99,7 +121,7 @@ class PlanCallFailure implements Exception {
 
 abstract class PlanCallApi {
   /// [pharmacistId] null: mọi dược sĩ trong ca (376); có: chỉ dược sĩ đó (106).
-  Future<PlanCallRequest> create({String? pharmacistId});
+  Future<PlanCallRequest> create({String? pharmacistId, PlanRequestNote? note});
   Future<PlanCallRequest> detail(String id);
   Future<PlanCallRequest> cancel(String id);
   Future<List<PlanCallPendingItem>> pending();
@@ -120,14 +142,13 @@ class HttpPlanCallApi implements PlanCallApi {
   static const _base = '/api/v1/consultations/plan-calls';
 
   @override
-  Future<PlanCallRequest> create({String? pharmacistId}) async =>
-      PlanCallRequest.fromJson(
-        await _send(
-          'POST',
-          _base,
-          pharmacistId == null ? null : {'pharmacistId': pharmacistId},
-        ),
-      );
+  Future<PlanCallRequest> create({String? pharmacistId, PlanRequestNote? note}) async {
+    final body = <String, dynamic>{
+      'pharmacistId': ?pharmacistId,
+      ...?note?.toJson(),
+    };
+    return PlanCallRequest.fromJson(await _send('POST', _base, body.isEmpty ? null : body));
+  }
   @override
   Future<PlanCallRequest> detail(String id) async =>
       PlanCallRequest.fromJson(await _send('GET', '$_base/$id'));
