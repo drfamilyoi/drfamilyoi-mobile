@@ -192,12 +192,7 @@ class _QueueState extends State<P15ConsultationQueue>
                 ? null
                 : '${controller.items.length} đang chờ',
           ),
-          if (controller.loading || controller.busy)
-            const LinearProgressIndicator(
-              minHeight: 2,
-              color: T.primary,
-              backgroundColor: T.tint,
-            ),
+          // Không hiện thanh tải: màn tự hỏi lại mỗi 5 giây, thanh chạy liên tục chỉ gây nhiễu.
           Expanded(
             child: RefreshIndicator(
               color: T.primary,
