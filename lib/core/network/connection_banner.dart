@@ -79,7 +79,7 @@ class _ConnectionBannerState extends State<ConnectionBanner> {
       children: [
         if (visible)
           Material(
-            color: const Color(0xFFFFE8BC),
+            color: const Color(0xFFA61B1B),
             child: SafeArea(
               bottom: false,
               child: Semantics(
@@ -93,7 +93,7 @@ class _ConnectionBannerState extends State<ConnectionBanner> {
                     children: [
                       Icon(
                         _offline ? Icons.wifi_off : Icons.cloud_off,
-                        color: const Color(0xFF573900),
+                        color: Colors.white,
                         size: 20,
                       ),
                       const SizedBox(width: 8),
@@ -103,7 +103,7 @@ class _ConnectionBannerState extends State<ConnectionBanner> {
                               ? 'Mất kết nối Internet. Kiểm tra Wi-Fi hoặc dữ liệu di động.'
                               : 'Không thể kết nối đến máy chủ. Vui lòng thử lại.',
                           style: const TextStyle(
-                            color: Color(0xFF573900),
+                            color: Colors.white,
                             fontSize: 13,
                           ),
                         ),

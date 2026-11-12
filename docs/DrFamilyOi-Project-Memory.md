@@ -2,6 +2,8 @@
 
 ## 12 November 2026 — mobile connection warnings
 
+Huy requested a red connection warning strip. The shared banner now uses a dark red background with white text and icons. Both banner tests passed before pushing the color change to PR #155.
+
 PR #155 targets dev. Follow-up after Huy checked the screen distinguishes the shared banner from page-level errors. Pharmacist Reviews and Review History explain connection and gateway failures inside the page and offer retry. Ten focused tests and scoped analysis passed after this follow-up. Custom offline states for every screen remain outside the work verified here.
 
 Branch `feature/mobile-connection-warnings` adds a shared connection banner above the customer and nested pharmacist navigators. The existing internet checker detects lost connectivity and removes the notice on reconnect. Transport failures and gateway errors from the shared HTTP client show a temporary server notice. The pharmacist reviews screen explains load failures and supports retry. The payment WebView has its own main-frame error feedback.
