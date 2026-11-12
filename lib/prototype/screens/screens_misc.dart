@@ -388,7 +388,7 @@ class S59Inbox extends StatelessWidget {
         body: SafeArea(child: Column(children: [
           Masthead(kicker: 'THÔNG BÁO · DFOI-361', title: 'Thông báo', back: true,
               onBack: () => Navigator.of(context).maybePop()),
-          Expanded(child: NotificationInboxBody.live(open: (i) => openPushData(i.data))),
+          Expanded(child: NotificationInboxBody.live(open: (i) => openPushData(i.data, fromInbox: true))),
         ])),
       );
 }

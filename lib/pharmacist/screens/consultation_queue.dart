@@ -4,6 +4,7 @@ import '../../features/consultation/consultation_attachments.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/consultation_models.dart';
 import '../../features/consultation/consultation_queue_controller.dart';
+import '../../features/consultation/consultation_queue_navigation.dart';
 import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_routing.dart';
 import '../../features/consultation/consultation_runtime.dart';
@@ -52,10 +53,34 @@ class _QueueState extends State<P15ConsultationQueue>
   int _planCount = 0;
   final _opening = <String>{};
   final _navigationMessages = <String, String>{};
+
+  /// Set when the consultation request push the pharmacist tapped points at a request that is gone.
+  String? _tapNotice;
   void _visibility() => controller.setVisible(_visible && _foreground);
+
+  /// Consumes [queueTapTarget] (set by a push tap). A plan-call request id is checked against the pending list;
+  /// a network failure shows nothing rather than a wrong "gone".
+  Future<void> _consumeTapTarget() async {
+    final target = queueTapTarget.value;
+    if (target == null || !mounted) return;
+    queueTapTarget.value = null;
+    if (target.unavailable) {
+      setState(() => _tapNotice = consultationRequestUnavailableMessage);
+      return;
+    }
+    try {
+      final pending = await (widget.planCalls ?? planCallApi).pending();
+      if (!mounted) return;
+      final open = pending.any((i) => i.id == target.planRequestId);
+      setState(() => _tapNotice = open ? null : consultationRequestUnavailableMessage);
+    } catch (_) {}
+  }
+
   @override
   void initState() {
     super.initState();
+    queueTapTarget.addListener(_consumeTapTarget);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _consumeTapTarget());
     _foreground =
         WidgetsBinding.instance.lifecycleState == null ||
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
@@ -169,6 +194,7 @@ class _QueueState extends State<P15ConsultationQueue>
 
   @override
   void dispose() {
+    queueTapTarget.removeListener(_consumeTapTarget);
     widget.observer?.unsubscribe(this);
     WidgetsBinding.instance.removeObserver(this);
     controller.dispose();
@@ -208,6 +234,10 @@ class _QueueState extends State<P15ConsultationQueue>
                   16 + MediaQuery.paddingOf(context).bottom,
                 ),
                 children: [
+                  if (_tapNotice != null) ...[
+                    Panel.alert(_tapNotice!),
+                    const SizedBox(height: 14),
+                  ],
                   // p15 chỉ là danh sách yêu cầu. Ca đang tư vấn nằm ở Hàng đợi / Ca trực ("Phiên đang mở").
                   for (final detail in controller.accepted.values)
                     _accepted(detail),

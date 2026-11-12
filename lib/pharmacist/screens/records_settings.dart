@@ -457,7 +457,7 @@ class P55Inbox extends StatelessWidget {
         backgroundColor: T.ground,
         body: SafeArea(child: Column(children: [
           PharmTopBar(kicker: 'Inbox · DFOI-361', title: 'Thông báo', back: true, onBack: () => back(context)),
-          Expanded(child: NotificationInboxBody.live(open: (i) => openPushData(i.data))),
+          Expanded(child: NotificationInboxBody.live(open: (i) => openPushData(i.data, fromInbox: true))),
         ])),
       );
 }
