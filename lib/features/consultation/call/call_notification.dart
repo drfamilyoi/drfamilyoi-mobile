@@ -15,6 +15,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/constant/strings.dart' show notificationIcon, notificationAccent;
 import '../../auth/device_id.dart';
 import 'call_models.dart';
 
@@ -81,7 +82,9 @@ Future<void> showIncomingCallNotification(IncomingCall call) async {
         timeoutAfter: 50000,
         additionalFlags: Int32List.fromList([4]), // FLAG_INSISTENT: reo lặp tới khi gỡ
         tag: _tag(call.callId),
-        icon: '@mipmap/ic_launcher',
+        // DFOI-315: icon trắng của app, không phải logo Flutter (ảnh màu thành ô vuông xám trên thanh trạng thái).
+        icon: notificationIcon,
+        color: notificationAccent,
       ),
     ),
     payload: call.toPayload(incomingCallType),
@@ -113,7 +116,7 @@ Future<void> _missed(String callId) async {
     ringing.title ?? '',
     NotificationDetails(
       android: AndroidNotificationDetails(_missedChannel.id, _missedChannel.name,
-          tag: _tag(callId), icon: '@mipmap/ic_launcher'),
+          tag: _tag(callId), icon: notificationIcon, color: notificationAccent),
     ),
     payload: callMissedType, // bấm vào chỉ mở app, không rơi vào màn báo thức S25
   );
