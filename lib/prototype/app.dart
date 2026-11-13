@@ -100,7 +100,6 @@ final Map<String, WidgetBuilder> kRoutes = {
   's38': (_) => const S38(),
   's39': (_) => const S39(),
   's42': (_) => const S42(),
-  's43': (_) => const S43(),
   's40': (_) => const VitalsTrackingView(),
   's44': (_) => const S44(),
   's45': (_) => const S45(),

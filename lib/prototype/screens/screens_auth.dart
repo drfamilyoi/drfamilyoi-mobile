@@ -5,17 +5,47 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
 import '../../mode_switch.dart' show goHome;
 import '../../features/auth/onboarding_preferences.dart';
+import '../../features/rx/medication_tasks.dart' show MedicationTasks;
 
-// 06 · Cấp quyền (Permissions).
-class S06 extends StatelessWidget {
-  const S06({super.key});
+// 06 · Cấp quyền (Permissions). Ngay sau đăng ký (S47) và ở Cài đặt → "Quyền ứng dụng".
+// Chỉ nói đúng những gì app xin: thông báo + báo thức đúng giờ (xin khi bấm nút), máy ảnh (Android hỏi
+// lúc chụp đơn lần đầu). Không có "đồng bộ nền": dữ liệu nằm trên Supabase, liều bấm lúc mất mạng
+// tự đẩy lên khi có mạng lại (MedicationTasks.syncOfflineData) — không cần người dùng cho phép gì.
+class S06 extends StatefulWidget {
+  const S06({super.key, this.requestPermissions, this.onDone});
+
+  /// Chỉ test truyền vào; app xin quyền thông báo + báo thức chính xác.
+  final Future<void> Function()? requestPermissions;
+
+  /// Chỉ test truyền vào; app về màn chính (goHome).
+  final void Function(BuildContext)? onDone;
+
+  @override
+  State<S06> createState() => _S06State();
+}
+
+class _S06State extends State<S06> {
+  bool _asking = false;
+
+  void _done() => (widget.onDone ?? goHome)(context);
+
+  Future<void> _allow() async {
+    if (_asking) return;
+    setState(() => _asking = true);
+    try {
+      await (widget.requestPermissions ?? MedicationTasks.requestPermissions)();
+    } catch (_) {
+      // Từ chối hay lỗi plugin đều không chặn vào app; S44 vẫn chỉ cách bật lại.
+    }
+    if (mounted) _done();
+  }
+
   @override
   Widget build(BuildContext context) {
-    Widget row(String n, String title, String rationale, bool on) => ToggleRow(
-          leadingNum: Text(n, style: serif(26, weight: FontWeight.w600, color: on ? T.green : T.n400)),
+    Widget row(String n, String title, String rationale) => HairlineRow(
+          leading: Text(n, style: serif(26, weight: FontWeight.w600, color: T.green)),
           title: title,
-          rationale: rationale,
-          value: on,
+          subtitle: rationale,
         );
     return Screen(
       masthead: const Masthead(kicker: 'PERMISSIONS', title: 'Cấp quyền cho DrFamilyOi'),
@@ -25,13 +55,12 @@ class S06 extends StatelessWidget {
           Text('DrFamilyOi cần vài quyền để nhắc thuốc đúng giờ, kể cả khi không có mạng.',
               style: serif(14, color: T.n800, height: 1.5)),
           const SizedBox(height: 12),
-          row('01', 'Thông báo', 'Báo thức uống thuốc và cảnh báo an toàn.', true),
-          row('02', 'Máy ảnh', 'Quét đơn thuốc bằng OCR.', true),
-          row('03', 'Đồng bộ nền', 'Cập nhật lịch nhắc trên nhiều thiết bị.', false),
+          row('01', 'Thông báo & báo thức', 'Báo thức uống thuốc đúng giờ và cảnh báo an toàn.'),
+          row('02', 'Máy ảnh', 'Quét đơn thuốc bằng OCR. Android sẽ hỏi khi bạn chụp đơn lần đầu.'),
           const SizedBox(height: 24),
-          PrimaryButton('Bắt đầu dùng DrFamilyOi', onTap: () => goHome(context)),
+          PrimaryButton(_asking ? 'Đang xin quyền…' : 'Cho phép thông báo', onTap: _allow),
           const SizedBox(height: 6),
-          GhostButton('Để sau', onTap: () => goHome(context)),
+          GhostButton('Để sau', onTap: _done),
         ],
       ),
     );
