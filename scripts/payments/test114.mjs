@@ -48,4 +48,11 @@ await check('hai kỳ nối nhau, không đè', async () => {
   assert.deepEqual([Number(s.n), Number(s.d)], [2, 2]);
 });
 
+section('vẫn giữ luật DFOI-385 (116)')
+const G = await seedUser('Đang Vàng');
+const g = await pay(G, 'GOLD');
+await svc(`select public.confirm_payment($1, 399000, 'txn-g') as r`, [g.reference]);
+await check('đang GOLD thì không mua FAMILY', () => fails(pay(G, 'FAMILY'), 'lower plan than active'));
+await check('đang GOLD vẫn gia hạn GOLD được', async () => assert.ok((await pay(G, 'GOLD')).id));
+
 done();

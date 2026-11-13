@@ -20,6 +20,9 @@
 --
 -- Chỉ `create or replace` hàm, giữ nguyên chữ ký của 096: chạy lại được. Chạy trước hay sau BE/app đều được —
 -- BE cũ gặp lỗi này thì trả 502 (app báo "Không mở được cổng thanh toán"), nên chạy cùng lúc deploy BE.
+--
+-- Dựng trên bản live 13/11 = 096 + kiểm tra DFOI-385 của 116 (Huy, `conflict: lower plan than active`). Giữ nguyên
+-- kiểm tra đó; chạy lại 116 sau file này thì mất khoá một-thanh-toán-mở — lỡ chạy thì chạy lại 114.
 
 create or replace function public.create_subscription_payment(
   p_user uuid, p_package text, p_gateway text, p_charge_vnd integer default null, p_period text default 'MONTHLY'
@@ -52,6 +55,11 @@ begin
   if not found then
     raise exception 'user not found';
   end if;
+  -- DFOI-385 (116): không xuống gói khi gói cao hơn còn hiệu lực.
+  if exists (select 1 from public.subscription_packages cur, public.subscription_packages req
+              where cur.code = public.active_package(p_user) and req.code = p_package and req.sort < cur.sort) then
+    raise exception 'conflict: lower plan than active';
+  end if;
 
   select p.id into v_open
     from public.payments p
@@ -75,6 +83,7 @@ grant  execute on function public.create_subscription_payment(uuid, text, text, 
 -- Kiểm (SQL editor, sau khi chạy):
 --   select p.oid::regprocedure from pg_proc p where proname = 'create_subscription_payment';  → đúng 1 dòng, 5 tham số.
 --   select position('checkout in progress' in pg_get_functiondef('public.create_subscription_payment(uuid,text,text,integer,text)'::regprocedure)) > 0;  → true
+--   … và position('lower plan than active' in …) > 0 → true (kiểm tra 385 còn nguyên)
 --   Hành vi: scripts/payments/test114.mjs (PGlite, tuần tự: lần mở thứ hai trong 15 phút → `conflict:`).
 --   Song song thật (live, sau khi chạy): hai máy cùng tài khoản bấm "Thanh toán" cùng lúc → một máy mở cổng, máy kia
 --   hiện "Đang có giao dịch chưa xong"; `select count(*) from payments where patient_id = '<uid>' and status = 'PENDING'
