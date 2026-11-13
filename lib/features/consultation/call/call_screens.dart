@@ -121,6 +121,10 @@ Future<void> placeCall(
 }
 
 /// Màn đang gọi. Rời màn vì bất kỳ lý do gì (gác máy, hết giờ, lỗi, bị gỡ) đều gọi `/end`.
+/// Dòng báo ghi âm trên màn cuộc gọi (fix #3).
+const callRecordingNotice =
+    'Cuộc gọi được ghi âm để đảm bảo chất lượng tư vấn và giải quyết khiếu nại. Bản ghi lưu tối đa 30 ngày.';
+
 class CallScreen extends StatefulWidget {
   final CallLaunch launch;
   final CallStyle style;
@@ -315,6 +319,18 @@ class _CallScreenState extends State<CallScreen> {
                       decoration: BoxDecoration(border: Border.all(color: st.muted)),
                       child: local,
                     ),
+                ]),
+              ),
+              // fix #3: cuộc gọi được ghi âm để Admin nghe lại khi xử lý khiếu nại (điều khoản S47 / P41).
+              Padding(
+                key: const ValueKey('call-recording-notice'),
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                child: Row(children: [
+                  Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFE5484D), shape: BoxShape.circle)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(callRecordingNotice, style: TextStyle(color: st.muted, fontSize: 12.5, height: 1.35)),
+                  ),
                 ]),
               ),
               if (_call.weakNetwork)
