@@ -198,6 +198,13 @@ class _VitalsTrackingViewState extends State<VitalsTrackingView> {
       );
     }
     if (controller.error != null && controller.readings.isEmpty) {
+      if (controller.error == vitalConnectionErrorMessage) {
+        return ConnectionRetry(
+          key: const Key('vitals-error'),
+          message: vitalConnectionErrorMessage,
+          onRetry: controller.load,
+        );
+      }
       return SizedBox(
         height: 220,
         child: Column(

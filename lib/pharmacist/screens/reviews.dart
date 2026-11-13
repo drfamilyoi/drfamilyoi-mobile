@@ -235,7 +235,6 @@ class _P27ReviewsState extends State<P27Reviews> {
                       ],
                     ))
             : gap(15, [
-                if (_error != null) Text(_error!, style: serif(13, color: T.red)),
                 Container(
                   padding: const EdgeInsets.only(bottom: 14),
                   decoration: const BoxDecoration(
@@ -290,7 +289,11 @@ class _P27ReviewsState extends State<P27Reviews> {
                 else
                   Column(children: [for (var i = 0; i < _items.length; i++) _review(_items[i], first: i == 0)]),
                 if (_busy) const LinearProgressIndicator(),
-                if (_error != null) Btn.outline('Thử lại', onTap: () => _load(reset: _retryReset)),
+                if (_error != null)
+                  ConnectionRetry(
+                    message: _error!,
+                    onRetry: () => _load(reset: _retryReset),
+                  ),
                 if (!_more && _items.isNotEmpty) Text('Đã xem tất cả đánh giá', style: serif(12, color: T.n700)),
               ]),
         footer: footnote(

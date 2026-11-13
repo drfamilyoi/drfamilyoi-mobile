@@ -7,6 +7,7 @@ import 'package:internet_connection_checker/internet_connection_checker.dart';
 
 import 'package:drfamilyoi_mobile_pharmacist/core/network/connection_banner.dart';
 import 'package:drfamilyoi_mobile_pharmacist/core/network/mobile_offline_pages.dart';
+import 'package:drfamilyoi_mobile_pharmacist/core/network/page_connection.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/app.dart';
 
 void main() {
@@ -39,12 +40,12 @@ void main() {
       await tester.pump();
       expect(find.byIcon(Icons.wifi_off), findsWidgets, reason: 'route $name');
       expect(find.text('Mất kết nối'), findsWidgets, reason: 'offline message for $name');
-      expect(find.widgetWithText(OutlinedButton, 'Thử lại'), findsWidgets, reason: 'retry for $name');
+      final offlineCards = find.byType(ConnectionRetry);
+      expect(offlineCards, findsWidgets, reason: 'offline content for $name');
       expect(
-        find.byKey(const ValueKey('page-offline-notice')).evaluate().isNotEmpty ||
-            find.byKey(const ValueKey('connection-retry')).evaluate().isNotEmpty,
-        isTrue,
-        reason: 'offline content for $name',
+        find.descendant(of: offlineCards, matching: find.text('Thử lại')),
+        findsWidgets,
+        reason: 'retry inside the shared offline card for $name',
       );
       expect(tester.takeException(), isNull, reason: 'route $name');
     }

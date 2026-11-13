@@ -237,9 +237,11 @@ class _DrugDetailViewState extends State<DrugDetailView> {
         ? const Center(child: CircularProgressIndicator())
         : error != null
         ? Center(
-            child: _Retry(
-              message: error!,
-              onRetry: widget.selection == null ? null : _load,
+            child: SingleChildScrollView(
+              child: _Retry(
+                message: error!,
+                onRetry: widget.selection == null ? null : _load,
+              ),
             ),
           )
         : ListView(
@@ -364,18 +366,27 @@ class _Retry extends StatelessWidget {
   final VoidCallback? onRetry;
   const _Retry({required this.message, this.onRetry});
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(16),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Semantics(
-          liveRegion: true,
-          child: Text(message, textAlign: TextAlign.center),
-        ),
-        if (onRetry != null)
-          TextButton(onPressed: onRetry, child: const Text('Thử lại')),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final retry = onRetry;
+    if (retry != null &&
+        (message == drugConnectionMessage ||
+            message == drugServerMessage ||
+            message == drugTimeoutMessage)) {
+      return ConnectionRetry(message: message, onRetry: retry);
+    }
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Semantics(
+            liveRegion: true,
+            child: Text(message, textAlign: TextAlign.center),
+          ),
+          if (onRetry != null)
+            TextButton(onPressed: onRetry, child: const Text('Thử lại')),
+        ],
+      ),
+    );
+  }
 }
