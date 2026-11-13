@@ -6,7 +6,7 @@ import '../../core/network/page_connection.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/consultation_runtime.dart' show consultationWorkspaceApi;
 import '../../features/profile/profile_service.dart' show uploadAvatarBytes;
-import '../../mode_switch.dart' show confirmSignOutEverywhere;
+import '../../mode_switch.dart' show confirmSignOutEverywhere, switchToUserMode;
 import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
 import '../data/picker.dart';
@@ -105,12 +105,20 @@ class _P07ProfileState extends State<P07Profile>
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
                 child: Text(
-                    'Tài khoản dược sĩ vẫn giữ nguyên. Huỷ ở bước đăng nhập là quay lại đây.',
+                    'Tài khoản dược sĩ vẫn giữ nguyên. Quay lại chế độ dược sĩ bất cứ lúc nào trong Hồ sơ.',
                     style: serif(13.5, color: T.n700, height: 1.4)),
+              ),
+              // fix #3 (Option A): chính tài khoản này ở chế độ người dùng.
+              ListTile(
+                key: const ValueKey('p07-user-mode'),
+                leading: PhosphorIcon(PhosphorIconsDuotone.arrowsLeftRight, color: T.primary),
+                title: Text('Chuyển sang chế độ người dùng', style: serif(15, weight: FontWeight.w600)),
+                subtitle: Text('Dùng chính tài khoản này', style: serif(12.5, color: T.n700)),
+                onTap: () => Navigator.pop(sheet, 'self'),
               ),
               ListTile(
                 leading: PhosphorIcon(PhosphorIconsDuotone.signIn, color: T.primary),
-                title: Text('Đăng nhập tài khoản người dùng', style: serif(15)),
+                title: Text('Đăng nhập tài khoản người dùng khác', style: serif(15)),
                 onTap: () => Navigator.pop(sheet, 's02'),
               ),
               ListTile(
@@ -123,6 +131,10 @@ class _P07ProfileState extends State<P07Profile>
         ),
       );
       if (route == null || !mounted) return;
+      if (route == 'self') {
+        await switchToUserMode(context, fullName: _cached?.fullName);
+        return;
+      }
       // Navigator gốc: S02/S05 thuộc app người dùng, mở đè lên chế độ dược sĩ.
       Navigator.of(context, rootNavigator: true)
           .pushNamed(route, arguments: route == 's02' ? 'switch' : null);

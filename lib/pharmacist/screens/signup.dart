@@ -7,6 +7,7 @@
 //
 // Toàn bộ logic gọi features/auth/auth_service.dart của app người dùng. Đây
 // chỉ là vỏ giao diện theo phong cách dược sĩ: một luật OTP, một bản cài đặt.
+import '../../core/widgets/date_wheel.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
@@ -151,15 +152,11 @@ class _P51SignupProfileState extends State<P51SignupProfile> {
 
   Future<void> _pickBirthday() async {
     final now = DateTime.now();
-    // ponytail: showDatePicker là của chính nền tảng — đã bản địa hoá, đã
-    // accessible, đã xử lý năm nhuận. Không thêm package lịch.
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _birthday ?? DateTime(now.year - 30),
-      firstDate: DateTime(now.year - 120),
-      lastDate: now,
-      helpText: 'Chọn ngày sinh',
-    );
+    final picked = await pickDateWheel(context,
+        title: 'Chọn ngày sinh',
+        initial: _birthday ?? DateTime(now.year - 30),
+        first: DateTime(now.year - 120),
+        last: now);
     if (picked == null) return;
     setState(() {
       _birthday = picked;

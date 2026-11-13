@@ -266,7 +266,16 @@ class KpiCard extends StatelessWidget {
               KV('Đánh giá', Text(k.ratingAvg == null ? '${k.ratingsCount} lượt' : '${k.ratingAvg!.toStringAsFixed(1)} · ${k.ratingsCount} lượt')),
               KV('Tỉ lệ nhận yêu cầu', Text('$pct%')),
               KV('Phiên chat đã giải quyết', Text('${k.resolvedChats}')),
-              KV('Thưởng KPI', k.eligible ? money(vnd(k.bonusVnd)) : const Text('Chưa đủ điều kiện (cần ≥ 10 đánh giá, trung bình ≥ 4.0)')),
+              // Huy 13/11: giá trị dài trong KV tràn và đẩy nhãn thành một chữ mỗi dòng — điều kiện tách xuống dòng riêng.
+              KV('Thưởng KPI', k.eligible ? money(vnd(k.bonusVnd)) : const Text('Chưa đủ điều kiện'),
+                  bottom: k.eligible ? const BorderSide(color: T.n300) : BorderSide.none),
+              if (!k.eligible)
+                Container(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
+                  child: Text('Cần ≥ 10 đánh giá và điểm trung bình ≥ 4.0.',
+                      style: serif(12.5, color: T.n700, height: 1.45)),
+                ),
             ]),
           );
         },

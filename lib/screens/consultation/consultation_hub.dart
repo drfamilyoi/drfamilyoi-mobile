@@ -737,9 +737,12 @@ class _HubState extends State<S31ConsultationDirectory>
       final handler =
           widget.onChat ??
           consultationDestinationHandlers[(destination.role, destination.kind)];
-      if (handler != null) {
-        await handler(destination);
-      } else if (mounted) {
+      // fix #3 (Gọi ngay): handler chung trả false khi nó cho là chưa sẵn sàng (route gốc chưa đặt tên, tài khoản
+      // của repository chưa khớp…) và trước đây hub im lặng đứng yên — dược sĩ đã nhận mà bệnh nhân không vào chat.
+      // Phiên đã kiểm là của chính người này và đang ACTIVE, nên tự mở chat trên navigator của hub.
+      final opened = handler != null && await handler(destination);
+      if (!opened && mounted && ownsTicket(ticket)) {
+        if (handler != null) debugPrint('S31: handler chat từ chối mở phiên $id, mở trực tiếp');
         await Navigator.of(
           context,
         ).pushNamed(consultationChatRoute, arguments: destination);

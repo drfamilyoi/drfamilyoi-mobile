@@ -1,6 +1,8 @@
 // Group I — Payout information & records (UC 19 · 90 · 74 · 47) + settings (UC 49).
 import 'package:flutter/material.dart';
 export 'drug_lookup.dart' show P35DrugLookup;
+import '../../features/consultation/consultation_api.dart';
+import '../../features/consultation/consultation_workspace_navigation.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../mode_switch.dart' show confirmSignOutEverywhere;
 import '../data/backend.dart';
@@ -240,118 +242,103 @@ class _P32PayoutInfoState extends State<P32PayoutInfo> {
   }
 }
 
-/// 34 · Lịch sử tư vấn — completed sessions (UC 74, BR-70).
-class P34ConsultHistory extends StatelessWidget {
-  const P34ConsultHistory({super.key});
+/// 34 · Lịch sử tư vấn — phiên đã kết thúc của chính dược sĩ (UC 74). fix #3 (Huy 13/11): trước đây là màn mẫu;
+/// giờ đọc 50 phiên COMPLETED gần nhất (`/api/v1/consultations/mine`), chạm một phiên mở lại chat của phiên đó ở chế
+/// độ chỉ đọc (p19 — phiên COMPLETED không gửi được tin).
+class P34ConsultHistory extends StatefulWidget {
+  final Future<List<ConsultSession>> Function()? load;
+  const P34ConsultHistory({super.key, this.load});
+  @override
+  State<P34ConsultHistory> createState() => _P34State();
+}
 
-  Widget _session(BuildContext context,
-          {required String initials,
-          required String name,
-          required String id,
-          required String meta,
-          required List<Widget> tags,
-          Color fill = T.n200,
-          Color text = T.n800}) =>
-      GestureDetector(
-        onTap: () => go(context, 'p25'),
+class _P34State extends State<P34ConsultHistory> {
+  late Future<List<ConsultSession>> _future = _read();
+
+  Future<List<ConsultSession>> _read() async {
+    final list = await (widget.load?.call() ?? ConsultationApi().mine('COMPLETED'));
+    final sorted = [...list]..sort((a, b) =>
+        (b.endedAt ?? b.acceptedAt ?? DateTime(0)).compareTo(a.endedAt ?? a.acceptedAt ?? DateTime(0)));
+    return sorted;
+  }
+
+  Future<void> _refresh() async {
+    final next = _read();
+    setState(() => _future = next);
+    await next.catchError((_) => const <ConsultSession>[]);
+  }
+
+  static String _when(DateTime? at) {
+    if (at == null) return '';
+    final d = at.toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(d.day)}/${two(d.month)}/${d.year} · ${two(d.hour)}:${two(d.minute)}';
+  }
+
+  static String _initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return '?';
+    return parts.length == 1 ? parts.first[0].toUpperCase() : (parts[parts.length - 2][0] + parts.last[0]).toUpperCase();
+  }
+
+  Widget _row(ConsultSession s) => GestureDetector(
+        key: ValueKey('p34-${s.id}'),
+        onTap: () => openPharmacistWorkspace(Navigator.of(context), s.id, routes: pharmacistWorkspaceRoutes),
         behavior: HitTestBehavior.opaque,
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration:
-              const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Avatar(initials, size: 38, fill: fill, border: null, text: text),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(children: [
-                      Flexible(
-                          child: Text(name,
-                              overflow: TextOverflow.ellipsis,
-                              style: serif(14.5, weight: FontWeight.w600))),
-                      const SizedBox(width: 7),
-                      Text(id, style: serif(11, color: T.n700)),
-                    ]),
-                    const SizedBox(height: 2),
-                    Text(meta, style: serif(11.5, color: T.n700)),
-                    const SizedBox(height: 6),
-                    Wrap(spacing: 6, runSpacing: 6, children: tags),
-                  ],
-                ),
-              ),
-              const Padding(
-                padding: EdgeInsets.only(top: 10, left: 8),
-                child: PhosphorIcon(PhosphorIconsDuotone.arrowRight, size: 16, color: T.primary),
-              ),
-            ],
-          ),
+          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Avatar(_initials(s.patientName), size: 38, fill: T.n200, border: null, text: T.n800),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(s.patientName, overflow: TextOverflow.ellipsis, style: serif(14.5, weight: FontWeight.w600)),
+                const SizedBox(height: 2),
+                Text(s.topic, maxLines: 2, overflow: TextOverflow.ellipsis, style: serif(12.5, color: T.n800)),
+                const SizedBox(height: 2),
+                Text([_when(s.endedAt ?? s.acceptedAt), if (s.rating != null) '${s.rating}★'].join(' · '),
+                    style: serif(11.5, color: T.n700)),
+              ]),
+            ),
+            const Padding(
+              padding: EdgeInsets.only(top: 10, left: 8),
+              child: PhosphorIcon(PhosphorIconsDuotone.chatCircleText, size: 18, color: T.primary),
+            ),
+          ]),
         ),
       );
 
   @override
   Widget build(BuildContext context) => PScreen(
         bottom: const PharmTabBar(active: 'p17'),
-        top: PharmTopBar(
-          kicker: 'History · UC 74',
-          title: 'Lịch sử tư vấn',
-          back: true,
-          onBack: () => back(context),
-          trailing: '412 phiên',
+        onRefresh: _refresh,
+        top: PharmTopBar(kicker: 'Lịch sử', title: 'Lịch sử tư vấn', back: true, onBack: () => back(context)),
+        body: FutureBuilder<List<ConsultSession>>(
+          future: _future,
+          builder: (context, snap) {
+            if (snap.connectionState != ConnectionState.done) {
+              return const Padding(
+                  padding: EdgeInsets.only(top: 24), child: LinearProgressIndicator(color: T.primary));
+            }
+            if (snap.hasError) {
+              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text('Chưa tải được lịch sử tư vấn.', style: serif(14, color: T.n700)),
+                const SizedBox(height: 10),
+                Btn.outline('Thử lại', onTap: _refresh),
+              ]);
+            }
+            final items = snap.data!;
+            if (items.isEmpty) {
+              return Text('Chưa có phiên tư vấn nào đã kết thúc.', style: serif(14, color: T.n700));
+            }
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              microLabel('${items.length} phiên gần nhất', color: T.n700, size: 10, track: 0.14),
+              const SizedBox(height: 6),
+              for (final s in items) _row(s),
+            ]);
+          },
         ),
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            chips(const [
-              Chip2('Tất cả', bg: T.primary, fg: T.ground, size: 11.5),
-              Chip2('Đặt lịch', size: 11.5),
-              Chip2('Tức thì', size: 11.5),
-              Chip2('Video', size: 11.5),
-              Chip2('Thoại', size: 11.5),
-              Chip2('Tin nhắn', size: 11.5),
-            ]),
-            const SizedBox(height: 14),
-            const SectionHead('Tháng 07.2026'),
-            _session(context,
-                initials: 'NL',
-                name: 'Nguyễn Thị Lan',
-                id: '#2846',
-                meta: '12.07 · 09:41 · video đặt lịch · 31 phút',
-                tags: [
-                  const Pill('30.000 đ'),
-                  Pill.neutral(stars(5)),
-                  const Pill.neutral('Có ghi chú'),
-                ],
-                fill: T.tint2,
-                text: T.deep),
-            _session(context,
-                initials: 'PH',
-                name: 'Phạm Đức Huy',
-                id: '#2839',
-                meta: '11.07 · 20:12 · thoại tức thì · 18 phút',
-                tags: [const Pill('9.000 đ'), Pill.neutral(stars(4))]),
-            _session(context,
-                initials: 'LT',
-                name: 'Lê Thị Thu',
-                id: '#2833',
-                meta: '10.07 · 14:05 · tin nhắn · 22 tin',
-                tags: const [
-                  Pill.neutral('0 đ · tin nhắn'),
-                  Pill.neutral('Chưa đánh giá'),
-                ]),
-            _session(context,
-                initials: 'TB',
-                name: 'Trần Văn Bình',
-                id: '#2822',
-                meta: '09.07 · 08:50 · thoại đặt lịch · 47 giây',
-                tags: const [Pill.alert('0 đ · dưới 1 phút')]),
-          ],
-        ),
-        footer: footnote(
-            'Tin nhắn và tệp đã chia sẻ trong mỗi phiên được lưu và tải lại đầy đủ khi bạn mở lại phiên đó.'),
       );
 }
 
