@@ -1657,7 +1657,7 @@ class _HubState extends State<S31ConsultationDirectory>
   Future<void> _quickMatch({String? pharmacistId, String? pharmacistName}) async {
     if (_opening) return;
     // Đang tìm nhanh (hoặc chờ một dược sĩ khác) ở nền mà bấm "Tư vấn miễn phí" ở một dược sĩ: hỏi có huỷ yêu cầu
-    // đang chờ không. Huỷ thì đồng hồ 1 phút chạy như mọi lần huỷ; hết giờ mới gửi được yêu cầu mới.
+    // đang chờ không. Huỷ thì đồng hồ 30 giây chạy như mọi lần huỷ; hết giờ mới gửi được yêu cầu mới.
     if (_bgRequest != null && pharmacistId != null && pharmacistId != _bgPharmacistId) {
       await _confirmCancelBackground(pharmacistName);
       return;
@@ -1740,7 +1740,7 @@ class _HubState extends State<S31ConsultationDirectory>
         title: Text(quick ? 'Huỷ tìm nhanh?' : 'Huỷ yêu cầu đang chờ?', style: serif(20)),
         content: Text(
           '${quick ? 'Huỷ tìm nhanh' : 'Huỷ yêu cầu đang chờ'} để tư vấn với $who. '
-          'Không mất lượt, nhưng phải đợi 1 phút.',
+          'Không mất lượt, nhưng phải đợi 30 giây.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Tiếp tục chờ')),

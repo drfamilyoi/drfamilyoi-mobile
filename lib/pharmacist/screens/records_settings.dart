@@ -242,6 +242,8 @@ class _P32PayoutInfoState extends State<P32PayoutInfo> {
   }
 }
 
+enum ConsultHistoryOrigin { profile, queue }
+
 /// 34 · Lịch sử tư vấn — phiên đã kết thúc của chính dược sĩ (UC 74). fix #3 (Huy 13/11): trước đây là màn mẫu;
 /// giờ đọc 50 phiên COMPLETED gần nhất (`/api/v1/consultations/mine`), chạm một phiên mở lại chat của phiên đó ở chế
 /// độ chỉ đọc (p19 — phiên COMPLETED không gửi được tin).
@@ -311,7 +313,9 @@ class _P34State extends State<P34ConsultHistory> {
 
   @override
   Widget build(BuildContext context) => PScreen(
-        bottom: const PharmTabBar(active: 'p17'),
+        bottom: ModalRoute.of(context)?.settings.arguments == ConsultHistoryOrigin.profile
+            ? null
+            : const PharmTabBar(active: 'p17'),
         onRefresh: _refresh,
         top: PharmTopBar(kicker: 'Lịch sử', title: 'Lịch sử tư vấn', back: true, onBack: () => back(context)),
         body: FutureBuilder<List<ConsultSession>>(
@@ -442,7 +446,7 @@ class P55Inbox extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: T.ground,
-        body: SafeArea(child: Column(children: [
+        body: SafeArea(top: false, child: Column(children: [
           PharmTopBar(kicker: 'Inbox · DFOI-361', title: 'Thông báo', back: true, onBack: () => back(context)),
           Expanded(child: NotificationInboxBody.live(open: (i) => openPushData(i.data, fromInbox: true))),
         ])),

@@ -17,6 +17,7 @@ class ConnectionBanner extends StatefulWidget {
 
   final Stream<InternetConnectionStatus> statusChanges;
   final Future<InternetConnectionStatus> Function() checkStatus;
+
   /// Mỗi sự kiện mang khoá của máy chủ (host); null = không rõ.
   final Stream<Object?> serverFailures;
 
@@ -27,9 +28,11 @@ class ConnectionBanner extends StatefulWidget {
   /// Banner xanh "đã kết nối lại" hiện bao lâu.
   static const restoredFor = Duration(seconds: 3);
 
-  /// Máy chủ vừa lỗi phải trả lời liền [settleFor] không lỗi lần nào mới hiện banner xanh — lúc máy chủ mới bật,
-  /// request lúc được lúc không, không để banner nhảy đỏ ↔ xanh liên tục.
-  static const settleFor = Duration(seconds: 3);
+  /// A short interruption should not make the global banner flash.
+  static const showLossAfter = Duration(seconds: 2);
+
+  /// Keep the warning steady until the reported recovery has had time to settle.
+  static const settleFor = Duration(seconds: 4);
 
   @override
   State<ConnectionBanner> createState() => _ConnectionBannerState();
@@ -41,13 +44,15 @@ class _ConnectionBannerState extends State<ConnectionBanner> {
   late final StreamSubscription<Object?> _successSubscription;
   bool _offline = false;
   bool _connectionKnown = false;
+  bool _showInternetWarning = false;
   bool _serverFailed = false;
   // Máy chủ (theo host) đang lỗi, kể cả khi banner đỏ 8 giây đã ẩn; mỗi host chờ [settleFor] không lỗi mới hết.
   final _down = <Object?>{};
+  final _pendingFailures = <Object?, Timer>{};
   final _settling = <Object?, Timer>{};
   // Banner xanh: null = không hiện; true = Internet trở lại; false = máy chủ trả lời lại.
   bool? _restored;
-  Timer? _noticeTimer, _restoredTimer;
+  Timer? _internetTimer, _noticeTimer, _restoredTimer;
   int _statusVersion = 0;
 
   @override
@@ -61,47 +66,80 @@ class _ConnectionBannerState extends State<ConnectionBanner> {
     // may have emitted before this widget mounted.
     unawaited(_checkConnection());
     _successSubscription = widget.serverSuccesses.listen((host) {
-      if (_offline || !_down.contains(host) || _settling.containsKey(host)) return;
+      _pendingFailures.remove(host)?.cancel();
+      if (_offline || !_down.contains(host) || _settling.containsKey(host)) {
+        return;
+      }
       _settling[host] = Timer(ConnectionBanner.settleFor, () {
         _settling.remove(host);
-        if (!mounted || _offline || !_down.remove(host) || _down.isNotEmpty) return;
+        if (!mounted || _offline || !_down.remove(host) || _down.isNotEmpty) {
+          return;
+        }
         _noticeTimer?.cancel();
         setState(() => _serverFailed = false);
-        _showRestored(false);
+        if (!_showInternetWarning) _showRestored(false);
       });
     });
     _failureSubscription = widget.serverFailures.listen((host) {
       if (_offline) return;
-      _down.add(host);
       _settling.remove(host)?.cancel();
-      _hideRestored();
-      setState(() => _serverFailed = true);
-      _noticeTimer?.cancel();
-      _noticeTimer = Timer(const Duration(seconds: 8), () {
-        setState(() => _serverFailed = false);
+      if (_down.contains(host)) {
+        _showServerWarning();
+        return;
+      }
+      _pendingFailures.putIfAbsent(host, () {
+        return Timer(ConnectionBanner.showLossAfter, () {
+          _pendingFailures.remove(host);
+          if (!mounted || _offline) return;
+          _down.add(host);
+          _showServerWarning();
+        });
       });
+    });
+  }
+
+  void _showServerWarning() {
+    _hideRestored();
+    setState(() => _serverFailed = true);
+    _noticeTimer?.cancel();
+    _noticeTimer = Timer(const Duration(seconds: 8), () {
+      setState(() => _serverFailed = false);
     });
   }
 
   void _updateStatus(InternetConnectionStatus status) {
     final offline = status == InternetConnectionStatus.disconnected;
     if (_connectionKnown && _offline == offline) return;
-    final reconnected = _connectionKnown && _offline && !offline;
-    _noticeTimer?.cancel();
+    _internetTimer?.cancel();
     setState(() {
       _connectionKnown = true;
       _offline = offline;
-      _serverFailed = false;
     });
-    if (offline) {
-      _hideRestored();
-    } else if (reconnected) {
-      _clearDown();
-      _showRestored(true);
+    if (offline && !_showInternetWarning) {
+      _internetTimer = Timer(ConnectionBanner.showLossAfter, () {
+        if (!mounted || !_offline) return;
+        _noticeTimer?.cancel();
+        _clearDown();
+        _hideRestored();
+        setState(() {
+          _showInternetWarning = true;
+          _serverFailed = false;
+        });
+      });
+    } else if (!offline && _showInternetWarning) {
+      _internetTimer = Timer(ConnectionBanner.settleFor, () {
+        if (!mounted || _offline) return;
+        setState(() => _showInternetWarning = false);
+        if (_down.isEmpty && _pendingFailures.isEmpty) _showRestored(true);
+      });
     }
   }
 
   void _clearDown() {
+    for (final timer in _pendingFailures.values) {
+      timer.cancel();
+    }
+    _pendingFailures.clear();
     for (final t in _settling.values) {
       t.cancel();
     }
@@ -141,6 +179,7 @@ class _ConnectionBannerState extends State<ConnectionBanner> {
     _statusSubscription.cancel();
     _failureSubscription.cancel();
     _successSubscription.cancel();
+    _internetTimer?.cancel();
     _noticeTimer?.cancel();
     _restoredTimer?.cancel();
     _clearDown();
@@ -149,7 +188,7 @@ class _ConnectionBannerState extends State<ConnectionBanner> {
 
   @override
   Widget build(BuildContext context) {
-    final problem = _offline || _serverFailed;
+    final problem = _showInternetWarning || _serverFailed;
     final restored = !problem ? _restored : null;
     final visible = problem || restored != null;
     return Column(
@@ -163,15 +202,27 @@ class _ConnectionBannerState extends State<ConnectionBanner> {
               child: Semantics(
                 liveRegion: true,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
                   child: Row(
                     children: [
-                      Icon(restored ? Icons.wifi : Icons.cloud_done, color: Colors.white, size: 20),
+                      Icon(
+                        restored ? Icons.wifi : Icons.cloud_done,
+                        color: Colors.white,
+                        size: 20,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          restored ? 'Đã kết nối lại Internet.' : 'Đã kết nối lại máy chủ.',
-                          style: const TextStyle(color: Colors.white, fontSize: 13),
+                          restored
+                              ? 'Đã kết nối lại Internet.'
+                              : 'Đã kết nối lại máy chủ.',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                          ),
                         ),
                       ),
                     ],
@@ -195,14 +246,14 @@ class _ConnectionBannerState extends State<ConnectionBanner> {
                   child: Row(
                     children: [
                       Icon(
-                        _offline ? Icons.wifi_off : Icons.cloud_off,
+                        _showInternetWarning ? Icons.wifi_off : Icons.cloud_off,
                         color: Colors.white,
                         size: 20,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          _offline
+                          _showInternetWarning
                               ? 'Mất kết nối Internet. Kiểm tra Wi-Fi hoặc dữ liệu di động.'
                               : 'Không thể kết nối đến máy chủ. Vui lòng thử lại.',
                           style: const TextStyle(

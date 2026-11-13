@@ -186,8 +186,12 @@ class _ConsultationMessageListState extends State<ConsultationMessageList> {
         itemCount: items.length + (top == null ? 0 : 1),
         itemBuilder: (context, index) {
           if (index == items.length) {
-            if (items.isEmpty && placed.before.isNotEmpty) {
-              return Column(mainAxisSize: MainAxisSize.min, children: [top!, ...chips(placed.before)]);
+            if (items.isEmpty) {
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [top!, ...chips(placed.before)],
+              );
             }
             return top!;
           }
@@ -200,14 +204,30 @@ class _ConsultationMessageListState extends State<ConsultationMessageList> {
             canRetry: widget.canRetry,
             onRetry: () => widget.onRetry(item.id),
           );
+          final incoming = item.senderId != widget.accountId;
+          final startsRun = dayStart || items[i - 1].senderId != item.senderId || placed.after.containsKey(i - 1);
+          final message = incoming
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 5, right: 8),
+                      child: startsRun
+                          ? const Avatar('', size: 26)
+                          : const SizedBox(width: 26),
+                    ),
+                    Expanded(child: bubble),
+                  ],
+                )
+              : bubble;
           final before = i == 0 ? chips(placed.before) : const <Widget>[];
           final after = chips(placed.after[i]);
-          if (!dayStart && before.isEmpty && after.isEmpty) return bubble;
+          if (!dayStart && before.isEmpty && after.isEmpty) return message;
           return Column(mainAxisSize: MainAxisSize.min, children: [
             ...before,
             if (dayStart)
               ConsultationDayDivider(consultationDateLabel(at(i), now), key: ValueKey('chat-day-${consultationDay(at(i))}')),
-            bubble,
+            message,
             ...after,
           ]);
         },

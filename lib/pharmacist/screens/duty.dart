@@ -377,6 +377,18 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
   /// Số tiền không kèm " đ" — đơn vị vẽ nhỏ riêng.
   static String _money(int v) => vnd(v).replaceAll(' đ', '');
 
+  Widget _profileAvatar() => ValueListenableBuilder<PharmSession>(
+        valueListenable: currentSession,
+        builder: (_, session, _) => Avatar(
+          session.initials,
+          size: 40,
+          fill: T.primary,
+          border: T.accent,
+          text: T.onInk,
+          url: session.avatarUrl,
+        ),
+      );
+
   Widget _payoutTodo(Payout po) => _Todo(
         onTap: () => go(context, 'p33', po.id),
         arrow: T.red,
@@ -420,6 +432,8 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    _profileAvatar(),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -572,6 +586,8 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    _profileAvatar(),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,

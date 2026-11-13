@@ -173,9 +173,9 @@ class _P27ReviewsState extends State<P27Reviews> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
             children: [
+              const Avatar('', size: 32, border: null),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(r.patientFirstName, style: serif(14.5, weight: FontWeight.w600)),
               ),
@@ -211,7 +211,6 @@ class _P27ReviewsState extends State<P27Reviews> {
         return false;
       },
       child: PScreen(
-        bottom: const PharmTabBar(active: 'p07'),
         top: PharmTopBar(
           kicker: 'Reviews · UC-PHAR-09',
           title: 'Đánh giá của tôi',

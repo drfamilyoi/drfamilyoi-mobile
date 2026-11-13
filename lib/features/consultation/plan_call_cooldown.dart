@@ -1,8 +1,8 @@
-/// DFOI-376 · Chống bấm liên tục: huỷ một yêu cầu dùng lượt thì 1 phút sau mới gửi được yêu cầu mới (Huy, 12/11:
+/// DFOI-376 · Chống bấm liên tục: huỷ một yêu cầu dùng lượt thì 30 giây sau mới gửi được yêu cầu mới (Huy, 12/11:
 /// đồng hồ bắt đầu khi HUỶ, không phải khi gửi; ghép nhanh lẫn gửi thẳng một dược sĩ). Máy chủ cũng chặn (429
 /// "too many requests") — đây là phần hiển thị đếm ngược, không phải lớp bảo vệ.
 class PlanCallCooldown {
-  static const length = Duration(minutes: 1);
+  static const length = Duration(seconds: 30);
   final Duration Function() now;
   final _until = <String, Duration>{};
   PlanCallCooldown(this.now);

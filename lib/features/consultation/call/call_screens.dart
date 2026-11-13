@@ -289,6 +289,12 @@ class _CallScreenState extends State<CallScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  ExcludeSemantics(child: CircleAvatar(
+                    radius: 19,
+                    backgroundColor: st.panel,
+                    child: Icon(Icons.person_outline, color: st.text, size: 22),
+                  )),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(widget.launch.peerName,

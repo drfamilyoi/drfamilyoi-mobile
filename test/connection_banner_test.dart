@@ -99,6 +99,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.pump(ConnectionBanner.showLossAfter);
     expect(find.textContaining('Mất kết nối Internet'), findsOneWidget);
     await tester.tap(find.text('Mở đánh giá'));
     await tester.pumpAndSettle();
@@ -107,11 +108,13 @@ void main() {
 
     changes.add(InternetConnectionStatus.connected);
     await tester.pumpAndSettle();
+    await tester.pump(ConnectionBanner.settleFor);
     expect(find.textContaining('Mất kết nối Internet'), findsNothing);
     expect(find.text('Đánh giá của tôi'), findsOneWidget);
 
     changes.add(InternetConnectionStatus.disconnected);
     await tester.pumpAndSettle();
+    await tester.pump(ConnectionBanner.showLossAfter);
     expect(find.textContaining('Mất kết nối Internet'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -149,6 +152,8 @@ void main() {
 
       expect((await client.get(uri.resolve('/gateway'))).statusCode, 503);
       await tester.pump();
+      expect(warning, findsNothing);
+      await tester.pump(ConnectionBanner.showLossAfter);
       expect(warning, findsOneWidget);
       await tester.pump(const Duration(seconds: 8));
       expect(warning, findsNothing);
@@ -158,6 +163,7 @@ void main() {
         throwsA(isA<http.ClientException>()),
       );
       await tester.pumpAndSettle();
+      await tester.pump(ConnectionBanner.showLossAfter);
       expect(warning, findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     },
@@ -194,13 +200,51 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
+    testWidgets('brief internet and server interruptions do not show banners', (tester) async {
+      final (changes, failures, successes) = await open(tester, InternetConnectionStatus.connected);
+      final red = find.textContaining('Mất kết nối Internet');
+      final serverRed = find.textContaining('Không thể kết nối đến máy chủ');
+      final green = find.byKey(const ValueKey('connection-restored'));
+
+      changes.add(InternetConnectionStatus.disconnected);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(red, findsNothing);
+      changes.add(InternetConnectionStatus.connected);
+      await tester.pump();
+      await tester.pump(ConnectionBanner.settleFor);
+      expect(green, findsNothing);
+
+      failures.add('be');
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(serverRed, findsNothing);
+      successes.add('be');
+      await tester.pump();
+      await tester.pump(ConnectionBanner.settleFor);
+      expect(serverRed, findsNothing);
+      expect(green, findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
     testWidgets('Internet back after offline: red, then green for 3 s, then nothing', (tester) async {
       final (changes, _, _) = await open(tester, InternetConnectionStatus.connected);
       changes.add(InternetConnectionStatus.disconnected);
       await tester.pumpAndSettle();
+      await tester.pump(ConnectionBanner.showLossAfter);
       expect(find.textContaining('Mất kết nối Internet'), findsOneWidget);
       changes.add(InternetConnectionStatus.connected);
       await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.textContaining('Mất kết nối Internet'), findsOneWidget);
+      changes.add(InternetConnectionStatus.disconnected);
+      await tester.pumpAndSettle();
+      await tester.pump(ConnectionBanner.settleFor);
+      expect(find.textContaining('Mất kết nối Internet'), findsOneWidget);
+      expect(find.byKey(const ValueKey('connection-restored')), findsNothing);
+      changes.add(InternetConnectionStatus.connected);
+      await tester.pumpAndSettle();
+      await tester.pump(ConnectionBanner.settleFor);
       expect(find.textContaining('Mất kết nối Internet'), findsNothing);
       expect(find.text('Đã kết nối lại Internet.'), findsOneWidget);
       await tester.pump(ConnectionBanner.restoredFor);
@@ -212,6 +256,7 @@ void main() {
       final (_, failures, successes) = await open(tester, InternetConnectionStatus.connected);
       failures.add('be');
       await tester.pumpAndSettle();
+      await tester.pump(ConnectionBanner.showLossAfter);
       expect(find.text('Không thể kết nối đến máy chủ. Vui lòng thử lại.'), findsOneWidget);
       successes.add('be');
       await tester.pumpAndSettle();
@@ -224,7 +269,9 @@ void main() {
 
       // Red banner already gone (8 s) when the server finally answers: still say it is back.
       failures.add('be');
-      await tester.pump(const Duration(seconds: 9));
+      await tester.pump();
+      await tester.pump(ConnectionBanner.showLossAfter);
+      await tester.pump(const Duration(seconds: 8));
       expect(find.text('Không thể kết nối đến máy chủ. Vui lòng thử lại.'), findsNothing);
       successes.add('be');
       await tester.pump(ConnectionBanner.settleFor);
@@ -238,6 +285,9 @@ void main() {
 
     testWidgets('server starting up (answers and failures mixed) never flips to green', (tester) async {
       final (_, failures, successes) = await open(tester, InternetConnectionStatus.connected);
+      failures.add('be');
+      await tester.pump();
+      await tester.pump(ConnectionBanner.showLossAfter);
       for (var i = 0; i < 6; i++) {
         failures.add('be');
         await tester.pump(const Duration(milliseconds: 600));
@@ -255,6 +305,7 @@ void main() {
       final (_, failures, successes) = await open(tester, InternetConnectionStatus.connected);
       failures.add('be');
       await tester.pumpAndSettle();
+      await tester.pump(ConnectionBanner.showLossAfter);
       successes.add('supabase');
       await tester.pump(ConnectionBanner.settleFor);
       expect(find.byKey(const ValueKey('connection-restored')), findsNothing);
