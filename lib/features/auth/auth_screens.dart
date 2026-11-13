@@ -1185,10 +1185,6 @@ const userTermsSections = <TermsSection>[
       'thuốc và phục vụ tư vấn dược sĩ. Dữ liệu được mã hoá khi lưu trữ và chỉ hiển thị cho: chính bạn, người nhà bạn '
       'cấp quyền, và dược sĩ trong thời gian phiên tư vấn đang diễn ra. Khi phiên kết thúc, quyền xem của dược sĩ tự '
       'động chấm dứt.'),
-  ('Ghi âm cuộc gọi tư vấn',
-      'Cuộc gọi thoại/video giữa bạn và dược sĩ được ghi âm (chỉ âm thanh) để đảm bảo chất lượng tư vấn và giải quyết '
-      'khiếu nại. Bản ghi được lưu tối đa 30 ngày; nếu có khiếu nại đang được xử lý thì giữ tới khi khiếu nại kết thúc. '
-      'Chỉ Admin của DrFamilyOi được nghe bản ghi, và chỉ khi xử lý khiếu nại.'),
   ('Quyền với dữ liệu cá nhân',
       'Bạn có quyền yêu cầu xoá tài khoản bất kỳ lúc nào trong mục Tài khoản & bảo mật. Yêu cầu xoá có thời gian chờ '
       '30 ngày trước khi dữ liệu bị xoá vĩnh viễn; trong thời gian đó bạn có thể huỷ yêu cầu bằng cách đăng nhập lại.'),

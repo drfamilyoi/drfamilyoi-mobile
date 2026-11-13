@@ -649,10 +649,6 @@ const pharmacistTermsSections = <TermsSection>[
       'thúc và mọi lần mở hồ sơ đều được ghi nhật ký.'),
   ('Lưu trữ nội dung tư vấn',
       'Tin nhắn, ghi chú và lời khuyên được lưu tối thiểu 5 năm theo quy định hồ sơ hành nghề.'),
-  ('Ghi âm cuộc gọi tư vấn',
-      'Cuộc gọi thoại/video giữa bạn và bệnh nhân được ghi âm (chỉ âm thanh) để đảm bảo chất lượng tư vấn và giải '
-      'quyết khiếu nại. Cả hai bên đều thấy thông báo ghi âm trên màn cuộc gọi. Bản ghi được lưu tối đa 30 ngày, hoặc '
-      'tới khi khiếu nại liên quan được xử lý xong; chỉ Admin được nghe, và chỉ khi xử lý khiếu nại.'),
   ('Trách nhiệm chuyên môn',
       'Bạn tư vấn trong phạm vi hành nghề dược. Trường hợp cần chẩn đoán phải chuyển sang bác sĩ.'),
   ('Thù lao & hợp đồng cộng tác',
