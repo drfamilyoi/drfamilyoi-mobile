@@ -154,6 +154,8 @@ class SubscriptionApi {
   static const gatewayOff = 'Cổng thanh toán này tạm chưa dùng được. Hãy chọn cổng khác.';
   static const gatewayDown = 'Không mở được cổng thanh toán. Thử lại sau ít phút.';
   static const nothingToCancel = 'Không có gói nào đang hoạt động để huỷ.';
+  /// DFOI-385: máy chủ từ chối mua gói thấp hơn gói đang dùng (409).
+  static const lowerPlan = 'Bạn đang dùng gói cao hơn. Chỉ gia hạn hoặc nâng cấp được; gói thấp hơn dùng được khi gói hiện tại hết hạn.';
   static const reasonTooLong = 'Lý do tối đa 500 ký tự.';
 
   final http.Client _client;
@@ -200,7 +202,7 @@ class SubscriptionApi {
   /// Chỉ gói, kỳ và cổng — số tiền do BE lấy từ `subscription_packages`.
   Future<CheckoutResult> checkout(String package, String gateway, {PlanPeriod period = PlanPeriod.monthly}) async {
     final j = await _send('POST', '/subscriptions/checkout',
-        {'package': package, 'gateway': gateway, 'period': period.code}, expect: 201);
+        {'package': package, 'gateway': gateway, 'period': period.code}, expect: 201, conflict: lowerPlan);
     return CheckoutResult('${j['paymentId']}', '${j['reference']}', (j['amount'] as num).toInt(),
         '${j['checkoutUrl'] ?? ''}', j['qrCode'] is String && (j['qrCode'] as String).isNotEmpty ? j['qrCode'] as String : null);
   }
