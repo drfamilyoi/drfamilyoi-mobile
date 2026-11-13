@@ -47,6 +47,7 @@ class HubRepository extends f.FakeConsultations {
   final payloads = <(String, String, String?)>[];
   int sessionReads = 0;
   bool longNames = false;
+  bool includeQaSpecialty = false;
   String? avatarUrl;
   ConsultationStatus? failedStatus;
   @override
@@ -63,7 +64,10 @@ class HubRepository extends f.FakeConsultations {
               id: p.id,
               name: longNames ? 'DS. Nguyễn Hoàng Minh Phương' : p.name,
               avatarUrl: avatarUrl,
-              specialties: p.specialties,
+              specialties: [
+                ...p.specialties,
+                if (includeQaSpecialty) ' QA ONLY ',
+              ],
               rating: p.rating,
               ratingCount: p.ratingCount,
               onDuty: p.onDuty,
@@ -536,9 +540,22 @@ void main() {
   testWidgets('specialty is a real toggle and empty filters are honest', (
     tester,
   ) async {
-    final repo = HubRepository();
+    final repo = HubRepository()..includeQaSpecialty = true;
     await start(tester, repo);
-    await tap(tester, find.text('Dược lâm sàng').first);
+    final chips = find.byType(Chip2);
+    final duty = find.descendant(of: chips, matching: find.text('Đang trực'));
+    final all = find.descendant(of: chips, matching: find.text('Tất cả'));
+    final clinical = find.descendant(of: chips, matching: find.text('Dược lâm sàng'));
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is Chip2 && widget.text.trim().toUpperCase() == 'QA ONLY',
+      ),
+      findsNothing,
+    );
+    expect(tester.getTopLeft(duty).dy, tester.getTopLeft(all).dy);
+    expect(tester.getTopLeft(all).dx, lessThan(tester.getTopLeft(duty).dx));
+    expect(tester.getTopLeft(clinical).dy, greaterThan(tester.getBottomLeft(duty).dy));
+    await tap(tester, clinical);
     expect(
       find.byKey(const ValueKey('pharmacist-${f.pharmacist}')),
       findsOneWidget,

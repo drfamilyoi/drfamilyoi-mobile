@@ -806,7 +806,11 @@ class _HubState extends State<S31ConsultationDirectory>
   Widget build(BuildContext context) {
     _ensureCooldownTicker();
     final specialties =
-        controller.pharmacists.expand((p) => p.specialties).toSet().toList()
+        controller.pharmacists
+            .expand((p) => p.specialties)
+            .where((specialty) => specialty.trim().toLowerCase() != 'qa only')
+            .toSet()
+            .toList()
           ..sort();
     final pharmacists = controller.pharmacists
         .where(
@@ -922,31 +926,41 @@ class _HubState extends State<S31ConsultationDirectory>
                                     spacing: 8,
                                     runSpacing: 8,
                                     children: [
-                                      Chip2(
-                                        'Đang trực',
-                                        selected: _onDuty,
-                                        onTap: () =>
-                                            setState(() => _onDuty = true),
-                                      ),
+                                      // Huy 13/11: "Tất cả" bên trái, "Đang trực" bên phải, hàng riêng.
                                       Chip2(
                                         'Tất cả',
                                         selected: !_onDuty,
                                         onTap: () =>
                                             setState(() => _onDuty = false),
                                       ),
-                                      for (final specialty in specialties)
-                                        Chip2(
-                                          specialty,
-                                          selected: _specialty == specialty,
-                                          onTap: () => setState(
-                                            () => _specialty =
-                                                _specialty == specialty
-                                                ? null
-                                                : specialty,
-                                          ),
-                                        ),
+                                      Chip2(
+                                        'Đang trực',
+                                        selected: _onDuty,
+                                        onTap: () =>
+                                            setState(() => _onDuty = true),
+                                      ),
                                     ],
                                   ),
+                                  if (specialties.isNotEmpty) ...[
+                                    const SizedBox(height: 8),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      children: [
+                                        for (final specialty in specialties)
+                                          Chip2(
+                                            specialty,
+                                            selected: _specialty == specialty,
+                                            onTap: () => setState(
+                                              () => _specialty =
+                                                  _specialty == specialty
+                                                  ? null
+                                                  : specialty,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
                                   const SizedBox(height: 16),
                                   if (!controller.loading &&
                                       pharmacists.isEmpty &&
