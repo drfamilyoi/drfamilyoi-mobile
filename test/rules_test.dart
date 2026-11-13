@@ -29,6 +29,25 @@ ApplicationDraft _completeDraft() => ApplicationDraft.current
       bin: '970436', account: '0071 000 412', holder: 'TRAN MINH KHOA');
 
 void main() {
+  group('fix #6 · CCCD phải đủ hai mặt', () {
+    test('thiếu mặt sau thì bước 2 chưa xong', () {
+      final d = _completeDraft()..idBack = null;
+      expect(d.step2Complete, isFalse);
+    });
+    test('thiếu mặt trước thì bước 2 chưa xong', () {
+      final d = _completeDraft()..idFront = null;
+      expect(d.step2Complete, isFalse);
+    });
+    test('đủ hai mặt, gửi theo thứ tự trước → sau', () {
+      final front = _doc(10), back = _doc(20);
+      final d = _completeDraft()
+        ..idFront = front
+        ..idBack = back;
+      expect(d.step2Complete, isTrue);
+      expect(d.idDocuments, [front, back]);
+    });
+  });
+
   group('BR-14 · tên chủ tài khoản phải trùng CCHN', () {
     test('khớp khi ngân hàng in không dấu', () {
       expect(

@@ -157,10 +157,10 @@ void main() {
     await t.tap(find.byKey(const ValueKey('plan-cancel-background-yes')));
     await t.pumpAndSettle();
     expect(api.calls, contains('cancel'));
-    expect(cooldown.remaining(hub.HubRepository().accountId), 60);
+    expect(cooldown.remaining(hub.HubRepository().accountId), 30);
     expect(find.byKey(const ValueKey('plan-request-sheet')), findsNothing);
-    expect(find.text('Gọi lại sau 60s'), findsOneWidget);
-    expect(find.text('Chờ 60s'), findsWidgets);
+    expect(find.text('Gọi lại sau 30s'), findsOneWidget);
+    expect(find.text('Chờ 30s'), findsWidgets);
     clock.t = const Duration(minutes: 1);
     await t.pump(const Duration(seconds: 1));
     expect(find.text('Gọi dược sĩ ngay'), findsOneWidget);
