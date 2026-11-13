@@ -67,6 +67,10 @@ const _familyChannel = AndroidNotificationChannel(
 /// FCM `data.type` của cảnh báo liều thuốc người thân chưa uống (BE `/jobs/missed-doses`, DFOI-44).
 const missedDosePush = 'MISSED_DOSE';
 
+/// FCM `data.type` của "Đã uống ___" (BE `/jobs/dose-taken`, DFOI-361): người thân vừa uống một liều. Kênh `general`,
+/// bấm vào mở S16 như [missedDosePush].
+const doseTakenPush = 'DOSE_TAKEN';
+
 /// Kênh của BE: tách khỏi kênh nhắc thuốc để không reo như báo thức.
 const _missedDoseChannel = AndroidNotificationChannel(
   'missed_doses',
@@ -294,6 +298,7 @@ bool isServerPushPayload(String? payload) {
   return const {
         familyInvitePush,
         missedDosePush,
+        doseTakenPush,
         ...subscriptionPushes,
         ...payoutPushes,
         ...paymentPushes,
@@ -386,7 +391,7 @@ bool openServerPush(String? payload, {bool fallbackToInbox = true}) {
   switch (parts.first) {
     case familyInvitePush:
       openFamilyInvites();
-    case missedDosePush:
+    case missedDosePush || doseTakenPush:
       // DFOI-311: S16 tổng quan liều hôm nay của cả nhóm. App vừa mở từ push thì chờ S01 khôi
       // phục phiên như push đặt lịch; S16 đang mở sẵn thì không chồng thêm.
       if (rootRouteObserver.top?.settings.name != 's16') {

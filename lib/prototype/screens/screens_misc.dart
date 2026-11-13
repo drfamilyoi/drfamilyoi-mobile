@@ -155,7 +155,7 @@ class _S44State extends State<S44> with NotificationPrefsState<S44> {
           const _LockScreenAlarmRows(),
           HairlineRow(title: 'Nhắc lại khi báo thức reo', subtitle: 'Khoảng cách và số lần nhắc lại', chevron: true, onTap: () => go(context, 's56')),
           const ToggleRow(title: 'Cảnh báo bỏ liều cho chủ nhóm', rationale: 'Báo nếu thành viên bỏ liều sau 30 phút.', value: true),
-          ToggleRow(title: 'Nhắc uống thuốc từ máy chủ', rationale: 'Báo thức trên máy vẫn reo khi tắt mục này.',
+          ToggleRow(title: 'Nhắc uống thuốc từ máy chủ', rationale: 'Gồm cả "Đã uống" của người thân. Báo thức trên máy vẫn reo khi tắt mục này.',
               value: prefs.medicationReminders, onChanged: (v) => setPrefs(prefs.copyWith(medicationReminders: v))),
           ToggleRow(title: 'Tin nhắn tư vấn không bắt buộc', rationale: 'Nhắc đọc tin nhắn dược sĩ chưa xem.',
               value: prefs.consultationMessages, onChanged: (v) => setPrefs(prefs.copyWith(consultationMessages: v))),
