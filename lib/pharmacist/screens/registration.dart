@@ -30,7 +30,7 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
   late final _workplace = TextEditingController(text: _draft.workplace);
   late final _years = TextEditingController(
       text: _draft.yearsExperience == null ? '' : '${_draft.yearsExperience}');
-  // Huy 13/11: số CCHN không trùng người khác — kiểm khi bấm Tiếp tục (migration 118).
+  // Huy 13/11: số CCHN không trùng người khác — kiểm khi bấm Tiếp tục (migration 124).
   bool _checking = false;
   String? _licenceTaken;
 

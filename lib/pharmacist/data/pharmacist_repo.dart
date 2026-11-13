@@ -345,7 +345,7 @@ class PharmacistRepo {
         }).eq('user_id', Backend.uid!));
   }
 
-  /// P03 · số CCHN chưa thuộc người khác (migration 118; số TEST… luôn được nhận). Không kiểm được (thiếu hàm,
+  /// P03 · số CCHN chưa thuộc người khác (migration 124; số TEST… luôn được nhận). Không kiểm được (thiếu hàm,
   /// mất mạng) thì coi như được — BE kiểm lại lúc nộp.
   static Future<bool> licenceNumberAvailable(String number) async {
     if (!Backend.ready || isTestLicenceNumber(number)) return true;

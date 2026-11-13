@@ -1,4 +1,5 @@
--- 118_licence_number_unique.sql — fix #3 (Huy, 13/11/2026). CHƯA CHẠY.
+-- 124_licence_number_unique.sql — fix #3 (Huy, 13/11/2026). ĐÃ CHẠY trên live 13/11/2026 dưới tên 118
+-- (đổi sang 124 vì 118 trùng với 118_application_precheck của DFOI-336). Chạy lại được (create or replace).
 --
 -- Một số CCHN chỉ thuộc một người. `licence_number_available(p_number)` (authenticated) trả false khi số đó (bỏ khoảng
 -- trắng, chữ hoa — dạng BE lưu) đã nằm ở hồ sơ dược sĩ chưa bị từ chối hoặc hồ sơ hành nghề đã duyệt của **người
