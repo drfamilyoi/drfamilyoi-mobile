@@ -76,61 +76,6 @@ class S41 extends StatelessWidget {
   }
 }
 
-// 43 · Đồng bộ offline (Sync queue).
-class S43 extends StatelessWidget {
-  const S43({super.key});
-  @override
-  Widget build(BuildContext context) {
-    Widget item(String action, String entity, {bool synced = false}) => Opacity(
-          opacity: synced ? 0.6 : 1,
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
-            child: Row(children: [
-              PhosphorIcon(synced ? PhosphorIconsDuotone.checkCircle : PhosphorIconsDuotone.clockCountdown, size: 20, color: synced ? T.green : T.red),
-              const SizedBox(width: 12),
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(action, style: serif(14.5, weight: FontWeight.w600)),
-                Text(entity, style: serif(11.5, color: T.n600)),
-              ])),
-            ]),
-          ),
-        );
-    return Screen(
-      masthead: Masthead(kicker: 'ĐỒNG BỘ · UC-31', title: 'Đồng bộ offline', back: true, onBack: () => go(context, 's44')),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Panel(
-            bg: T.redTint,
-            border: T.red,
-            child: Row(children: [
-              PhosphorIcon(PhosphorIconsDuotone.cloudSlash, size: 22, color: T.red),
-              const SizedBox(width: 12),
-              Expanded(child: Text('Đang ngoại tuyến — 3 thay đổi đang chờ đẩy lên máy chủ.', style: serif(13, color: T.redDeep, height: 1.45))),
-            ]),
-          ),
-          const SectionLabel('HÀNG ĐỢI GHI'),
-          item('Ghi nhận đã uống Insulin', 'dose_log · tạo offline'),
-          item('Cập nhật hồ sơ dị ứng', 'health_profile · tạo offline'),
-          item('Đổi giờ nhắc', 'reminder · 19:00 → 19:30'),
-          item('Ghi nhận đã uống Metformin', 'dose_log · đã đồng bộ', synced: true),
-          const SectionLabel('THIẾT BỊ CỦA BẠN'),
-          const InkRule(bottom: 4),
-          HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.house, size: 20, color: T.n700), title: 'Android này', subtitle: 'Samsung A54', trailing: const Tag('Chờ sync', bg: T.redTint, fg: T.red)),
-          HairlineRow(leading: PhosphorIcon(PhosphorIconsDuotone.house, size: 20, color: T.n700), title: 'Phiên web', subtitle: 'Chrome · máy tính', trailing: const Tag('Mới nhất 12:58')),
-          const SizedBox(height: 12),
-          Text('Báo thức đã tắt trên thiết bị khác qua FCM im lặng (UC-38).', style: serif(11.5, color: T.n600, height: 1.45)),
-          const SizedBox(height: 20),
-          PrimaryButton('Thử đồng bộ ngay', onTap: () => go(context, 's14')),
-          const SizedBox(height: 12),
-          Text('Xung đột giải quyết theo nguyên tắc ghi sau thắng (last-write-wins).', style: serif(11, color: T.n600, height: 1.45)),
-        ],
-      ),
-    );
-  }
-}
-
 // 44 · Cài đặt (Settings). Tab: Tôi. (No vitals entry per requirement.)
 class S44 extends StatefulWidget {
   const S44({super.key});
@@ -175,7 +120,6 @@ class _S44State extends State<S44> with NotificationPrefsState<S44> {
           const SectionLabel('ỨNG DỤNG'),
           HairlineRow(title: 'Ngôn ngữ', trailing: Text('Tiếng Việt · EN', style: serif(13, color: T.n600)), chevron: true),
           HairlineRow(title: 'Cỡ chữ', trailing: Text('Lớn', style: serif(13, color: T.n600)), chevron: true),
-          HairlineRow(title: 'Đồng bộ & dữ liệu offline', trailing: const Tag('3 chờ', bg: T.redTint, fg: T.red), chevron: true, onTap: () => go(context, 's43')),
           HairlineRow(title: 'Khiếu nại', chevron: true, onTap: () => go(context, 's42')),
           HairlineRow(title: 'Quyền ứng dụng', chevron: true, onTap: () => go(context, 's06')),
           const SectionLabel('TÀI KHOẢN'),
