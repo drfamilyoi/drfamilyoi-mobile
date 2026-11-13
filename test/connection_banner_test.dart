@@ -154,4 +154,90 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  group('green "connection restored" banner', () {
+    Future<(StreamController<InternetConnectionStatus>, StreamController<void>, StreamController<void>)> open(
+        WidgetTester tester, InternetConnectionStatus start) async {
+      final changes = StreamController<InternetConnectionStatus>.broadcast();
+      final failures = StreamController<void>.broadcast();
+      final successes = StreamController<void>.broadcast();
+      addTearDown(changes.close);
+      addTearDown(failures.close);
+      addTearDown(successes.close);
+      await tester.pumpWidget(MaterialApp(
+        builder: (_, child) => ConnectionBanner(
+          statusChanges: changes.stream,
+          checkStatus: () async => start,
+          serverFailures: failures.stream,
+          serverSuccesses: successes.stream,
+          child: child!,
+        ),
+        home: const Scaffold(body: Text('page')),
+      ));
+      await tester.pumpAndSettle();
+      return (changes, failures, successes);
+    }
+
+    testWidgets('no green banner at startup, even with server answers', (tester) async {
+      final (_, _, successes) = await open(tester, InternetConnectionStatus.connected);
+      successes.add(null);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('connection-restored')), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('Internet back after offline: red, then green for 3 s, then nothing', (tester) async {
+      final (changes, _, _) = await open(tester, InternetConnectionStatus.connected);
+      changes.add(InternetConnectionStatus.disconnected);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Mất kết nối Internet'), findsOneWidget);
+      changes.add(InternetConnectionStatus.connected);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Mất kết nối Internet'), findsNothing);
+      expect(find.text('Đã kết nối lại Internet.'), findsOneWidget);
+      await tester.pump(ConnectionBanner.restoredFor);
+      expect(find.byKey(const ValueKey('connection-restored')), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('server answers again after a failure: red replaced by green, even after the red timed out', (tester) async {
+      final (_, failures, successes) = await open(tester, InternetConnectionStatus.connected);
+      failures.add(null);
+      await tester.pumpAndSettle();
+      expect(find.text('Không thể kết nối đến máy chủ. Vui lòng thử lại.'), findsOneWidget);
+      successes.add(null);
+      await tester.pumpAndSettle();
+      expect(find.text('Không thể kết nối đến máy chủ. Vui lòng thử lại.'), findsNothing);
+      expect(find.text('Đã kết nối lại máy chủ.'), findsOneWidget);
+      await tester.pump(ConnectionBanner.restoredFor);
+      expect(find.byKey(const ValueKey('connection-restored')), findsNothing);
+
+      // Red banner already gone (8 s) when the server finally answers: still say it is back.
+      failures.add(null);
+      await tester.pump(const Duration(seconds: 9));
+      expect(find.text('Không thể kết nối đến máy chủ. Vui lòng thử lại.'), findsNothing);
+      successes.add(null);
+      await tester.pumpAndSettle();
+      expect(find.text('Đã kết nối lại máy chủ.'), findsOneWidget);
+      // A second answer right after does not restart anything.
+      await tester.pump(ConnectionBanner.restoredFor);
+      successes.add(null);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('connection-restored')), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    test('SessionGuardClient reports a server answer as a success, 503 as a failure', () async {
+      var ok = 0, bad = 0;
+      final a = SessionGuardClient.connectionSuccesses.listen((_) => ok++);
+      final b = SessionGuardClient.connectionFailures.listen((_) => bad++);
+      final client = SessionGuardClient(MockClient((r) async => http.Response('', r.url.path == '/down' ? 503 : 404)));
+      await client.get(Uri.parse('https://be.test/x'));
+      await client.get(Uri.parse('https://be.test/down'));
+      await Future<void>.delayed(Duration.zero);
+      expect([ok, bad], [1, 1]);
+      await a.cancel();
+      await b.cancel();
+    });
+  });
 }

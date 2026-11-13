@@ -16,6 +16,10 @@ class SessionGuardClient extends http.BaseClient {
   static final _connectionFailures = StreamController<void>.broadcast();
   static Stream<void> get connectionFailures => _connectionFailures.stream;
 
+  /// Máy chủ trả lời được (mọi mã trừ 502/503/504): banner xanh "Đã kết nối lại máy chủ" sau một lần lỗi.
+  static final _connectionSuccesses = StreamController<void>.broadcast();
+  static Stream<void> get connectionSuccesses => _connectionSuccesses.stream;
+
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     final http.StreamedResponse response;
@@ -33,6 +37,8 @@ class SessionGuardClient extends http.BaseClient {
     }
     if (const {502, 503, 504}.contains(response.statusCode)) {
       _connectionFailures.add(null);
+    } else {
+      _connectionSuccesses.add(null);
     }
     if (response.headers.containsKey('x-session-revoked')) onRevoked?.call();
     return response;

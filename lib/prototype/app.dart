@@ -404,6 +404,7 @@ class _DrFamilyOiAppState extends State<DrFamilyOiApp>
         statusChanges: checker.onStatusChange,
         checkStatus: () => checker.connectionStatus,
         serverFailures: SessionGuardClient.connectionFailures,
+        serverSuccesses: SessionGuardClient.connectionSuccesses,
         child: child!,
       ),
       debugShowCheckedModeBanner: false,
