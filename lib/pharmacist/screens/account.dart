@@ -6,6 +6,7 @@
 //
 // Mật khẩu và danh tính do Supabase Auth giữ — app không bao giờ tự băm mật
 // khẩu hay tự sinh JWT.
+import '../../core/widgets/terms_reader.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show UserIdentity;
@@ -536,7 +537,7 @@ class _P40ChangePasswordState extends State<P40ChangePassword> {
 class P41Terms extends StatefulWidget {
   const P41Terms({super.key});
 
-  static const version = 'v2.1';
+  static const version = 'v2.2';
 
   @override
   State<P41Terms> createState() => _P41TermsState();
@@ -604,87 +605,77 @@ class _P41TermsState extends State<P41Terms> {
     goRoot(context, 'p03');
   }
 
+  // Huy 13/11: đọc toàn bộ điều khoản trên một trang, cuộn tới cuối, tích "đã đọc" rồi đồng ý một lần.
+  Future<void> _read() async {
+    final ok = await showTermsReader(context,
+        title: 'Điều khoản & quyền riêng tư dành cho dược sĩ',
+        version: P41Terms.version,
+        sections: pharmacistTermsSections,
+        agreeLabel: pharmSignupFlow ? 'Đồng ý & tạo tài khoản' : 'Đồng ý');
+    if (ok && mounted) await _accept();
+  }
+
   @override
   Widget build(BuildContext context) => PScreen(
         top: PharmTopBar(
-          kicker: pharmSignupFlow ? 'Đăng ký · bước 5/5' : 'Privacy · UC-05',
+          kicker: pharmSignupFlow ? 'Đăng ký · bước 5/5' : 'Điều khoản',
           title: 'Điều khoản & quyền riêng tư',
           back: true,
           onBack: () => back(context),
           trailing: P41Terms.version,
         ),
         body: gap(15, [
-          body(
-              'Bản ${P41Terms.version} là bản đang có hiệu lực. Bản mới có hiệu lực sau 30 ngày kể từ khi thông báo.'),
-          Column(
-            children: [
-              const SectionHead('Bạn đồng ý những gì'),
-              _Clause('Xử lý dữ liệu y tế của bệnh nhân',
-                  'Chỉ trong phạm vi phiên tư vấn đang diễn ra. Quyền xem EMR bị thu hồi ngay khi phiên kết thúc và mọi lần mở đều ghi nhật ký.'),
-              _Clause('Lưu trữ nội dung tư vấn',
-                  'Tin nhắn, ghi chú SOAP và lời khuyên được lưu tối thiểu 5 năm theo quy định hồ sơ hành nghề.'),
-              _Clause('Ghi hình cuộc gọi video',
-                  'Cuộc gọi được ghi và cả hai bên đều thấy chỉ báo "Đang ghi hình" trong suốt cuộc gọi.'),
-              _Clause('Trách nhiệm chuyên môn',
-                  'Bạn tư vấn trong phạm vi hành nghề dược. Ca cần chẩn đoán phải chuyển sang bác sĩ.'),
-              _Clause('Thù lao & hợp đồng cộng tác',
-                  'Thù lao tính 30.000 đ cho mỗi phiên tư vấn có cuộc gọi thoại/video kết nối từ 1 phút. Admin chuyển khoản thủ công trước ngày 05 hằng tháng cho tháng liền trước.'),
-              _Clause('Giấy tờ hành nghề',
-                  'CCHN, CCCD và ảnh mã QR nhận tiền lưu ở bucket riêng tư, chỉ Admin thẩm định xem được (BR-13).'),
-            ],
-          ),
-          const Panel.neutral(
-              'Rút lại chấp thuận đồng nghĩa với việc ngừng nhận tư vấn. Lịch sử phiên và các kỳ thanh toán vẫn xem được.',
-              icon: PhosphorIconsDuotone.info),
+          body('Đọc toàn bộ điều khoản, cuộn tới cuối và tích "đã đọc" để tiếp tục. '
+              'Bản ${P41Terms.version} là bản đang có hiệu lực.'),
+          Column(children: [
+            const SectionHead('Nội dung chính'),
+            for (final (title, _) in pharmacistTermsSections) _Clause(title),
+          ]),
         ]),
         footer: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ErrorNote(_error),
-            Btn(pharmSignupFlow ? 'Đồng ý & tạo tài khoản' : 'Tôi đã đọc và đồng ý',
-                busy: _busy, onTap: _accept),
-            const SizedBox(height: 9),
-            Btn('Tải bản PDF',
-                bg: Colors.transparent,
-                fg: T.ink,
-                border: T.ink,
-                pad: 12,
-                size: 13,
-                caps: true,
-                icon: PhosphorIconsDuotone.arrowSquareOut,
-                onTap: () => notify(
-                    context, 'Bản PDF sẽ được gửi tới email hành nghề của bạn.')),
+            Btn('Đọc điều khoản', key: const ValueKey('p41-read-terms'), busy: _busy, onTap: _read),
           ],
         ),
       );
 }
 
+/// Điều khoản dược sĩ (P41), đọc trong [showTermsReader].
+const pharmacistTermsSections = <TermsSection>[
+  ('Xử lý dữ liệu y tế của bệnh nhân',
+      'Bạn chỉ xem hồ sơ bệnh nhân trong phạm vi phiên tư vấn đang diễn ra. Quyền xem bị thu hồi ngay khi phiên kết '
+      'thúc và mọi lần mở hồ sơ đều được ghi nhật ký.'),
+  ('Lưu trữ nội dung tư vấn',
+      'Tin nhắn, ghi chú và lời khuyên được lưu tối thiểu 5 năm theo quy định hồ sơ hành nghề.'),
+  ('Ghi âm cuộc gọi tư vấn',
+      'Cuộc gọi thoại/video giữa bạn và bệnh nhân được ghi âm (chỉ âm thanh) để đảm bảo chất lượng tư vấn và giải '
+      'quyết khiếu nại. Cả hai bên đều thấy thông báo ghi âm trên màn cuộc gọi. Bản ghi được lưu tối đa 30 ngày, hoặc '
+      'tới khi khiếu nại liên quan được xử lý xong; chỉ Admin được nghe, và chỉ khi xử lý khiếu nại.'),
+  ('Trách nhiệm chuyên môn',
+      'Bạn tư vấn trong phạm vi hành nghề dược. Trường hợp cần chẩn đoán phải chuyển sang bác sĩ.'),
+  ('Thù lao & hợp đồng cộng tác',
+      'Bạn nhận phần phí của từng phiên tư vấn trả phí sau phí nền tảng, và khoản cố định cho mỗi cuộc gọi theo gói. '
+      'Hệ thống tự chuyển khoản từ ngày 05 hằng tháng cho các phiên của tháng trước.'),
+  ('Giấy tờ hành nghề',
+      'CCHN, CCCD và thông tin nhận tiền được lưu riêng tư, chỉ Admin thẩm định xem được.'),
+  ('Rút lại chấp thuận',
+      'Rút lại chấp thuận đồng nghĩa với việc ngừng nhận tư vấn. Lịch sử phiên và các kỳ thanh toán vẫn xem được.'),
+];
+
 class _Clause extends StatelessWidget {
   final String title;
-  final String text;
-  const _Clause(this.title, this.text);
+  const _Clause(this.title);
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration:
-            const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const PhosphorIcon(PhosphorIconsDuotone.checkCircle, size: 18, color: T.primary),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: serif(14.5, weight: FontWeight.w600)),
-                  const SizedBox(height: 3),
-                  Text(text, style: serif(12, height: 1.5, color: T.n700)),
-                ],
-              ),
-            ),
-          ],
-        ),
+        padding: const EdgeInsets.symmetric(vertical: 11),
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
+        child: Row(children: [
+          const PhosphorIcon(PhosphorIconsDuotone.dotOutline, size: 18, color: T.primary),
+          const SizedBox(width: 10),
+          Expanded(child: Text(title, style: serif(14, weight: FontWeight.w600))),
+        ]),
       );
 }
 

@@ -12,6 +12,7 @@ import 'package:pinput/pinput.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 
 import '../../core/network/page_connection.dart';
+import '../../core/widgets/terms_reader.dart';
 import '../../mode_switch.dart';
 import '../../prototype/design.dart';
 import '../../widgets/double_back_to_exit.dart';
@@ -1166,6 +1167,38 @@ class _S46State extends State<S46> with AuthForm {
 // ---------------------------------------------------------------------------
 // 47 · Điều khoản (UC-02 bước 5/5, UC-03) — the account is finished here.
 
+/// Điều khoản người dùng (S47), từng mục — đọc trong [showTermsReader], đồng ý một lần ở cuối (Huy 13/11).
+const userTermsVersion = 'v1.1';
+const userTermsSections = <TermsSection>[
+  ('Phạm vi dịch vụ',
+      'DrFamilyOi là công cụ hỗ trợ tuân thủ điều trị, không thay thế chẩn đoán hay chỉ định của bác sĩ. Ứng dụng '
+      'không đưa ra chẩn đoán y khoa và không thay thế việc thăm khám trực tiếp trong trường hợp khẩn cấp.'),
+  ('Dữ liệu sức khoẻ',
+      'Bạn đồng ý cho DrFamilyOi xử lý dữ liệu sức khoẻ (dị ứng, bệnh nền, chỉ số, đơn thuốc) để cảnh báo tương tác '
+      'thuốc và phục vụ tư vấn dược sĩ. Dữ liệu được mã hoá khi lưu trữ và chỉ hiển thị cho: chính bạn, người nhà bạn '
+      'cấp quyền, và dược sĩ trong thời gian phiên tư vấn đang diễn ra. Khi phiên kết thúc, quyền xem của dược sĩ tự '
+      'động chấm dứt.'),
+  ('Ghi âm cuộc gọi tư vấn',
+      'Cuộc gọi thoại/video giữa bạn và dược sĩ được ghi âm (chỉ âm thanh) để đảm bảo chất lượng tư vấn và giải quyết '
+      'khiếu nại. Bản ghi được lưu tối đa 30 ngày; nếu có khiếu nại đang được xử lý thì giữ tới khi khiếu nại kết thúc. '
+      'Chỉ Admin của DrFamilyOi được nghe bản ghi, và chỉ khi xử lý khiếu nại.'),
+  ('Quyền với dữ liệu cá nhân',
+      'Bạn có quyền yêu cầu xoá tài khoản bất kỳ lúc nào trong mục Tài khoản & bảo mật. Yêu cầu xoá có thời gian chờ '
+      '30 ngày trước khi dữ liệu bị xoá vĩnh viễn; trong thời gian đó bạn có thể huỷ yêu cầu bằng cách đăng nhập lại.'),
+  ('Gói dịch vụ và thanh toán',
+      'Giá gói và phí tư vấn được hiển thị trước khi bạn xác nhận thanh toán và do máy chủ quyết định, không do ứng '
+      'dụng trên máy bạn tính. Giao dịch thực hiện qua cổng thanh toán của bên thứ ba theo điều khoản riêng của họ.'),
+  ('Trợ lý AI',
+      'Cuộc trò chuyện với trợ lý AI được lưu để cải thiện chất lượng và có thể được ẩn danh hoá phục vụ huấn luyện mô '
+      'hình. Trợ lý AI có thể trả lời sai; mọi quyết định dùng thuốc cần được dược sĩ hoặc bác sĩ xác nhận.'),
+  ('Bảo mật tài khoản',
+      'Bạn chịu trách nhiệm giữ bí mật mật khẩu và mã OTP của mình. DrFamilyOi không bao giờ hỏi mã OTP qua điện '
+      'thoại, tin nhắn hay email.'),
+  ('Cập nhật điều khoản',
+      'Chúng tôi có thể cập nhật điều khoản này; bản cập nhật sẽ được thông báo trong ứng dụng và bạn cần đồng ý lại '
+      'trước khi tiếp tục sử dụng.'),
+];
+
 const _termsBody =
     'DrFamilyOi là công cụ hỗ trợ tuân thủ điều trị, không thay thế chẩn đoán '
     'hay chỉ định của bác sĩ. Ứng dụng không đưa ra chẩn đoán y khoa và không '
@@ -1257,19 +1290,20 @@ class S47 extends StatefulWidget {
 }
 
 class _S47State extends State<S47> with AuthForm {
-  bool terms = false;
-  bool health = false;
+  // Huy 13/11: đọc toàn bộ điều khoản (gồm xử lý dữ liệu sức khoẻ) rồi đồng ý một lần ở cuối trang đọc.
+  bool agreed = false;
   bool marketing = false;
 
   Future<void> _readTerms() async {
-    final agreed = await showTermsDialog(context);
-    if (agreed && mounted) setState(() => terms = true);
+    final ok = await showTermsReader(context,
+        title: 'Điều khoản sử dụng & quyền riêng tư', version: userTermsVersion, sections: userTermsSections);
+    if (ok && mounted) setState(() => agreed = true);
   }
 
   void _create() {
     signUpDraft
-      ..acceptedTerms = terms
-      ..acceptedHealthData = health
+      ..acceptedTerms = agreed
+      ..acceptedHealthData = agreed
       ..acceptedMarketing = marketing;
     if (!supabaseReady) return go(context, 's06');
     run(() async {
@@ -1311,7 +1345,7 @@ class _S47State extends State<S47> with AuthForm {
             ]),
           ),
         );
-    final ready = terms && health && !busy;
+    final ready = agreed && !busy;
     return Screen(
       masthead: Masthead(
           kicker: 'ĐĂNG KÝ · BƯỚC 5/5',
@@ -1321,35 +1355,34 @@ class _S47State extends State<S47> with AuthForm {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Đọc toàn văn rồi bấm đồng ý ở cuối. Hai mục bắt buộc phải được tích.',
+          Text('Đọc toàn bộ điều khoản, cuộn tới cuối và tích "đã đọc" để tiếp tục.',
               style: serif(14, color: T.n800, height: 1.5)),
           const SizedBox(height: 20),
           GestureDetector(
+            key: const ValueKey('s47-read-terms'),
             onTap: _readTerms,
             behavior: HitTestBehavior.opaque,
             child: Panel(
               bg: T.greenTint,
               border: T.green,
               child: Row(children: [
-                PhosphorIcon(PhosphorIconsDuotone.fileText, size: 20, color: T.green),
+                PhosphorIcon(agreed ? PhosphorIconsDuotone.checkCircle : PhosphorIconsDuotone.fileText,
+                    size: 20, color: T.green),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text('Điều khoản & Chính sách quyền riêng tư · v1.0',
-                      style: serif(13.5, weight: FontWeight.w600, color: T.n800, height: 1.4)),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Điều khoản sử dụng & quyền riêng tư · $userTermsVersion',
+                        style: serif(13.5, weight: FontWeight.w600, color: T.n800, height: 1.4)),
+                    const SizedBox(height: 2),
+                    Text(agreed ? 'Đã đọc và đồng ý' : 'Chạm để đọc điều khoản',
+                        style: serif(12.5, color: agreed ? T.green : T.n700)),
+                  ]),
                 ),
                 PhosphorIcon(PhosphorIconsDuotone.arrowUpRight, size: 18, color: T.green),
               ]),
             ),
           ),
           const SizedBox(height: 16),
-          // Ticking this one is the modal's job — you cannot agree to text you
-          // were never shown, so the box only opens the reader.
-          check('Tôi đồng ý với Điều khoản sử dụng',
-              'Bao gồm giới hạn trách nhiệm và quy tắc cộng đồng.', terms,
-              () => terms ? setState(() => terms = false) : _readTerms()),
-          check('Tôi đồng ý cho xử lý dữ liệu sức khoẻ',
-              'Cần thiết cho cảnh báo tương tác thuốc và tư vấn dược sĩ.', health,
-              () => setState(() => health = !health)),
           check('Nhận tin khuyến mãi', 'Có thể tắt bất cứ lúc nào trong Cài đặt.', marketing,
               () => setState(() => marketing = !marketing), required: false),
           const SizedBox(height: 24),
