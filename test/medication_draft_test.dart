@@ -47,4 +47,22 @@ void main() {
     expect(medicationError(name: 'A', amount: 1, unit: 'viên', longTerm: true, days: null, stock: 30, times: [], count: 0),
         'Vui lòng chọn ít nhất 1 giờ nhắc');
   });
+
+  test('missing day count is filled on S22, not a blocker; dose and schedule still are', () {
+    final d = _draft('1 viên', 'Ngày 2 lần, sau ăn', null);
+    expect(d.blocker, isNull);
+    expect(d.hasDuration, isFalse);
+    final seven = d.withDays(7);
+    expect(seven.missing, isNull);
+    expect(seven.summary, endsWith('7 ngày'));
+    expect(seven.error(MealTimes.defaults), isNull);
+    final longTerm = d.asLongTerm();
+    expect(longTerm.longTerm, isTrue);
+    expect(longTerm.days, isNull);
+    expect(longTerm.missing, isNull);
+    expect(longTerm.summary, endsWith('Dài hạn'));
+    expect(longTerm.error(MealTimes.defaults), isNull);
+    expect(_draft('Xem ảnh', 'Ngày 2 lần', null).blocker, 'liều');
+    expect(_draft('1 viên', 'Uống khi sốt', null).blocker, 'lịch uống');
+  });
 }
