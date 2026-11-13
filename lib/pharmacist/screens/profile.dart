@@ -10,6 +10,7 @@ import '../../mode_switch.dart' show confirmSignOutEverywhere;
 import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
 import '../data/picker.dart';
+import '../data/rules.dart' show licenceIssuedFirst;
 import '../data/session.dart';
 import '../design.dart';
 import '../tab_shell.dart';
@@ -559,11 +560,20 @@ class _P09CredentialsState extends State<P09Credentials> {
     );
     if (kind == null || !mounted) return;
 
-    // CME và CCHN có hạn — thiếu hạn thì cảnh báo "sắp hết hiệu lực" không bao
-    // giờ bật. Bỏ qua bộ chọn ngày (bấm Huỷ) thì lưu không hạn.
-    DateTime? expiresOn;
-    if (kind != 'OTHER') {
-      final now = DateTime.now();
+    // DFOI-384: CCHN không có hạn, chỉ có ngày cấp (không ở tương lai). CME có hạn — thiếu hạn thì cảnh báo
+    // "sắp hết hiệu lực" không bao giờ bật. Bỏ qua bộ chọn ngày (bấm Huỷ) thì lưu không ngày.
+    DateTime? issuedOn, expiresOn;
+    final now = DateTime.now();
+    if (kind == 'CCHN') {
+      issuedOn = await showDatePicker(
+        context: context,
+        helpText: 'Ngày cấp',
+        initialDate: now,
+        firstDate: licenceIssuedFirst,
+        lastDate: now,
+      );
+      if (!mounted) return;
+    } else if (kind == 'CME') {
       expiresOn = await showDatePicker(
         context: context,
         helpText: 'Hiệu lực đến',
@@ -579,7 +589,7 @@ class _P09CredentialsState extends State<P09Credentials> {
     setState(() => _busy = true);
     try {
       await PharmacistRepo.addCredential(
-          kind: kind, title: _kinds[kind]!, file: doc, expiresOn: expiresOn);
+          kind: kind, title: _kinds[kind]!, file: doc, issuedOn: issuedOn, expiresOn: expiresOn);
       if (!mounted) return;
       notify(context, 'Đã tải lên. Admin sẽ xác minh trước khi hiển thị.');
       setState(() => _credentials = PharmacistRepo.credentials());
@@ -605,7 +615,9 @@ class _P09CredentialsState extends State<P09Credentials> {
         'Đã hết hiệu lực'
       else if (c.daysLeft != null && c.expiringSoon)
         'Hết hiệu lực sau ${c.daysLeft} ngày'
-      else if (c.expiresOn != null)
+      else if (c.kind == 'CCHN' && c.issuedOn != null)
+        'Cấp ngày ${c.issuedOn!.day.toString().padLeft(2, '0')}/${c.issuedOn!.month.toString().padLeft(2, '0')}/${c.issuedOn!.year}'
+      else if (c.daysLeft != null)
         'Hiệu lực đến ${c.expiresOn!.month.toString().padLeft(2, '0')} · ${c.expiresOn!.year}',
     ].where((s) => s.isNotEmpty).toList();
 
