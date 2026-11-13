@@ -348,37 +348,7 @@ class PharmacistRepo {
     }
   }
 
-  /// fix #4 · Admin yêu cầu bổ sung: điền sẵn bản nháp từ hồ sơ đang CHANGES_REQUESTED để người dùng sửa và chọn lại
-  /// giấy tờ (p03 → p04 → p44). Nộp ở p44 cập nhật đúng hồ sơ đó về PENDING (BE). Tệp không điền sẵn được — chọn lại.
-  static Future<void> loadDraftForResubmit() async {
-    final d = ApplicationDraft.current..clear();
-    d.termsAccepted = true; // đã đồng ý ở lần nộp trước
-    if (!Backend.ready || Backend.uid == null) return;
-    final row = await guard(() => Backend.db
-        .from('pharmacist_applications')
-        .select('certificate_name, licence_number, licence_issuer, licence_issued_on, specialties, workplace, '
-            'years_experience, bank_bin, account_number, account_holder_name')
-        .eq('user_id', Backend.uid!)
-        .eq('status', 'CHANGES_REQUESTED')
-        .order('created_at', ascending: false)
-        .limit(1)
-        .maybeSingle());
-    if (row == null) return;
-    d
-      ..certificateName = row['certificate_name'] as String? ?? ''
-      ..licenceNumber = row['licence_number'] as String? ?? ''
-      ..licenceIssuer = row['licence_issuer'] as String? ?? ''
-      ..licenceIssuedOn = DateTime.tryParse(row['licence_issued_on'] as String? ?? '')
-      ..specialties = [for (final s in (row['specialties'] as List? ?? const [])) '$s']
-      ..workplace = row['workplace'] as String? ?? ''
-      ..yearsExperience = (row['years_experience'] as num?)?.toInt()
-      ..payout = PayoutInput(
-          bin: row['bank_bin'] as String? ?? '',
-          account: row['account_number'] as String? ?? '',
-          holder: row['account_holder_name'] as String? ?? '');
-  }
-
-  /// p05 · gửi lại hồ sơ đang CHANGES_REQUESTED (chỉ đổi trạng thái, không đổi giấy tờ — không còn dùng ở p05).
+  /// p05 · gửi lại hồ sơ đang CHANGES_REQUESTED.
   static Future<void> resubmitApplication() async {
     if (!Backend.ready) return;
     await guard(() => Backend.db.rpc('resubmit_pharmacist_application'));

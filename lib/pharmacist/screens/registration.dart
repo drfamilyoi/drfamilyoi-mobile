@@ -380,17 +380,14 @@ class _P05PendingReviewState extends State<P05PendingReview> {
     _refresh();
   }
 
-  // fix #4: "Gửi lại hồ sơ" mở lại form (điền sẵn) để bổ sung / thay giấy tờ theo ghi chú của Admin. Trước đây nút
-  // này chỉ đổi trạng thái về PENDING với nguyên tệp cũ — Admin nhận lại đúng hồ sơ thiếu.
   Future<void> _resubmit() async {
     setState(() => _sending = true);
     try {
-      await PharmacistRepo.loadDraftForResubmit();
-    } on PharmError {
-      // Không đọc được hồ sơ cũ: vẫn mở form trống để nhập lại.
-    }
-    try {
-      if (mounted) go(context, 'p03');
+      await PharmacistRepo.resubmitApplication();
+      await Auth.resolve();
+      await _refresh();
+    } on PharmError catch (e) {
+      if (mounted) notify(context, e.message, bad: true);
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -457,8 +454,7 @@ class _P05PendingReviewState extends State<P05PendingReview> {
         ]),
         footer: Column(
           children: [
-            Btn('Bổ sung & gửi lại hồ sơ',
-                key: const ValueKey('p05-resubmit'),
+            Btn('Gửi lại hồ sơ',
                 busy: _sending,
                 onTap: _resubmit),
           ],
