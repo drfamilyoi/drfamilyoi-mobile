@@ -12,6 +12,7 @@ import 'package:pinput/pinput.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 
 import '../../core/network/page_connection.dart';
+import '../../core/widgets/date_wheel.dart';
 import '../../core/widgets/terms_reader.dart';
 import '../../mode_switch.dart';
 import '../../prototype/design.dart';
@@ -1059,6 +1060,8 @@ class _S46State extends State<S46> with AuthForm {
   final _name = TextEditingController(text: signUpDraft.fullName);
   final _phone = TextEditingController(
       text: signUpDraft.phone.isEmpty ? '' : signUpDraft.phone);
+  // fix #3: dược sĩ chuyển sang chế độ người dùng lần đầu (không phải đăng ký mới).
+  final _mode = userModeOnboarding;
   final _dob = TextEditingController();
   DateTime? _birthday;
   int _gender = 1;
@@ -1080,13 +1083,11 @@ class _S46State extends State<S46> with AuthForm {
     final now = DateTime.now();
     // ponytail: showDatePicker is the platform's own — already localised, already
     // accessible, already handles leap years. No calendar package.
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _birthday ?? DateTime(now.year - 30),
-      firstDate: DateTime(now.year - 120),
-      lastDate: now,
-      helpText: 'Chọn ngày sinh',
-    );
+    final picked = await pickDateWheel(context,
+        title: 'Chọn ngày sinh',
+        initial: _birthday ?? DateTime(now.year - 30),
+        first: DateTime(now.year - 120),
+        last: now);
     if (picked == null) return;
     setState(() {
       _birthday = picked;
@@ -1126,11 +1127,17 @@ class _S46State extends State<S46> with AuthForm {
   Widget build(BuildContext context) {
     return Screen(
       masthead: Masthead(
-          kicker: 'ĐĂNG KÝ · BƯỚC 4/5',
+          kicker: _mode ? 'CHẾ ĐỘ NGƯỜI DÙNG · BƯỚC 1/2' : 'ĐĂNG KÝ · BƯỚC 4/5',
           title: 'Thông tin cá nhân',
           back: true,
+          // Dược sĩ chuyển chế độ: back là bỏ, về lại chế độ dược sĩ bên dưới.
           // No password in the draft means the Google path, which never saw S45.
-          onBack: () => go(context, signUpDraft.password.isEmpty ? 's02' : 's45')),
+          onBack: _mode
+              ? () {
+                  userModeOnboarding = false;
+                  Navigator.of(context).pop();
+                }
+              : () => go(context, signUpDraft.password.isEmpty ? 's02' : 's45')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1157,7 +1164,7 @@ class _S46State extends State<S46> with AuthForm {
           ErrorNote(error),
           submitButton('Tiếp tục', _next),
           const SizedBox(height: 24),
-          const StepDots(4, 5),
+          _mode ? const StepDots(1, 2) : const StepDots(4, 5),
         ],
       ),
     );
@@ -1305,6 +1312,14 @@ class _S47State extends State<S47> with AuthForm {
       ..acceptedTerms = agreed
       ..acceptedHealthData = agreed
       ..acceptedMarketing = marketing;
+    if (userModeOnboarding && supabaseReady) {
+      run(() async {
+        await completeUserMode();
+        toast('Đã chuyển sang chế độ người dùng.');
+        if (mounted) openUserMode();
+      });
+      return;
+    }
     if (!supabaseReady) return go(context, 's06');
     run(() async {
       await createAccount();
@@ -1348,7 +1363,7 @@ class _S47State extends State<S47> with AuthForm {
     final ready = agreed && !busy;
     return Screen(
       masthead: Masthead(
-          kicker: 'ĐĂNG KÝ · BƯỚC 5/5',
+          kicker: userModeOnboarding ? 'CHẾ ĐỘ NGƯỜI DÙNG · BƯỚC 2/2' : 'ĐĂNG KÝ · BƯỚC 5/5',
           title: 'Điều khoản sử dụng',
           back: true,
           onBack: () => go(context, 's46')),
@@ -1390,7 +1405,7 @@ class _S47State extends State<S47> with AuthForm {
           PrimaryButton(busy ? 'Đang tạo tài khoản…' : 'Tạo tài khoản',
               color: ready ? T.green : T.n400, onTap: ready ? _create : null),
           const SizedBox(height: 24),
-          const StepDots(5, 5),
+          userModeOnboarding ? const StepDots(2, 2) : const StepDots(5, 5),
         ],
       ),
     );

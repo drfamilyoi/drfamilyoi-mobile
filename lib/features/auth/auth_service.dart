@@ -434,3 +434,68 @@ String authErrorText(Object e) {
   if (e is Exception) return e.toString().replaceFirst('Exception: ', '');
   return _offlineText;
 }
+
+// ---------------------------------------------------------------------------
+// fix #3 (Huy 13/11, Option A): tài khoản dược sĩ cũng là người dùng. Lần đầu chuyển sang chế độ người dùng đi qua
+// S46 → S47 (hồ sơ + điều khoản người dùng); xong thì `user_mode_ready_at` có trong metadata auth. Chế độ dùng lần
+// cuối (`last_mode`: `pharmacist` | `user`) cũng nằm trong metadata auth, nên đăng nhập lại — kể cả ở máy khác — vào
+// đúng chế độ đó.
+
+const lastModePharmacist = 'pharmacist';
+const lastModeUser = 'user';
+
+/// S46/S47 đang chạy cho dược sĩ chuyển sang chế độ người dùng (không phải đăng ký mới).
+bool userModeOnboarding = false;
+
+bool userModeReady([Map<String, dynamic>? meta]) =>
+    ((meta ?? currentUser?.userMetadata)?['user_mode_ready_at'] as String?)?.trim().isNotEmpty ?? false;
+
+String? lastMode([Map<String, dynamic>? meta]) => (meta ?? currentUser?.userMetadata)?['last_mode'] as String?;
+
+/// Dược sĩ mở app ở chế độ người dùng khi đã xong S46/S47 và lần cuối dùng chế độ người dùng.
+bool prefersUserMode([Map<String, dynamic>? meta]) => userModeReady(meta) && lastMode(meta) == lastModeUser;
+
+/// Ghi chế độ vừa vào. Lỗi (mất mạng) chỉ log: lần sau mở app vào chế độ cũ, không chặn việc chuyển.
+Future<void> setLastMode(String mode) async {
+  if (currentUser == null || lastMode() == mode) return;
+  try {
+    await _db.auth.updateUser(UserAttributes(data: {'last_mode': mode}));
+  } catch (e) {
+    debugPrint('Không ghi được chế độ dùng cuối ($e)');
+  }
+}
+
+/// Điền sẵn S46 cho dược sĩ: email, tên, số đã xác minh (khỏi gửi lại mã khi giữ nguyên số).
+void draftForUserMode({String? fullName}) {
+  final user = currentUser;
+  final meta = user?.userMetadata ?? const {};
+  final phone = (user?.phone ?? '').trim();
+  signUpDraft
+    ..clear()
+    ..email = user?.email ?? ''
+    ..fullName = (fullName ?? (meta['full_name'] as String?) ?? '').trim()
+    ..phone = phone.isEmpty ? '' : (phone.startsWith('+') ? phone : '+$phone');
+  userModeOnboarding = true;
+}
+
+/// Bước cuối S47 khi [userModeOnboarding]: lưu hồ sơ người dùng, đánh dấu đã sẵn sàng và chế độ dùng cuối. Không
+/// đụng mật khẩu, không ghi lại `terms_accepted_at` (tài khoản đã đăng ký xong ở wizard dược sĩ).
+Future<void> completeUserMode() async {
+  final d = signUpDraft;
+  final id = currentUser?.id;
+  if (id == null) throw const AuthException('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+  await _db.from('users').update({'full_name': d.fullName.trim()}).eq('id', id);
+  await _db.from('health_profiles').upsert({
+    'user_id': id,
+    if (d.dateOfBirth != null) 'date_of_birth': d.dateOfBirth,
+    if (d.gender != null) 'gender': d.gender,
+  }, onConflict: 'user_id');
+  await _db.auth.updateUser(UserAttributes(data: {
+    'full_name': d.fullName.trim(),
+    'user_mode_ready_at': DateTime.now().toUtc().toIso8601String(),
+    'user_terms_version': 'v1.1',
+    'last_mode': lastModeUser,
+  }));
+  d.clear();
+  userModeOnboarding = false;
+}
