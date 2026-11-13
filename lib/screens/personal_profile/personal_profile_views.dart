@@ -149,7 +149,7 @@ class _PersonalProfileViewState extends State<PersonalProfileView>
               title: entry.title,
               subtitle: entry.subtitle,
               chevron: true,
-              onTap: () => enterPharmacistMode(context, route: entry.route),
+              onTap: () => openPharmacistModeFromUser(context, entry.route),
             );
           },
         ),
