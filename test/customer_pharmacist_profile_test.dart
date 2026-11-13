@@ -143,7 +143,7 @@ void main() {
       await t.pumpWidget(
         MaterialApp(
           home: S31ConsultationDirectory(
-            repository: hub.HubRepository(),
+            repository: hub.HubRepository()..avatarUrl = 'https://example.invalid/avatar.png',
             profileRepository: repo,
             bookings: HubBookings(),
             eligibility: HubEligibility(),
@@ -153,6 +153,9 @@ void main() {
       await t.pumpAndSettle();
       final link = find.byKey(ValueKey('profile-$target-${f.pharmacist}'));
       await reveal(t, link);
+      if (target == 'avatar') {
+        expect(find.descendant(of: link, matching: find.byType(Image)), findsOneWidget);
+      }
       await t.tap(link);
       await t.pumpAndSettle();
       expect(find.byKey(const ValueKey('profile-loading')), findsOneWidget);

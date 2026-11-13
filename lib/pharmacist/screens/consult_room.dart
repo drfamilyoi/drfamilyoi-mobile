@@ -203,7 +203,7 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
   }
 
   /// Gọi thoại / video (DFOI-56): chỉ khi phiên còn ACTIVE. Lỗi của máy chủ là snackbar, không mở p22.
-  Widget _callButton(PhosphorDuotoneIconData icon, bool active, {required bool video, String? name}) =>
+  Widget _callButton(PhosphorDuotoneIconData icon, bool active, {required bool video, String? name, String? avatarUrl}) =>
       GestureDetector(
         key: ValueKey(video ? 'p19-video-call' : 'p19-voice-call'),
         onTap: !active || _id == null
@@ -213,6 +213,7 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
                 sessionId: _id!,
                 video: video,
                 peerName: name ?? 'Bệnh nhân',
+                peerAvatarUrl: avatarUrl,
                 permissions: widget.callPermissions,
                 open: (launch) => go(context, 'p22', launch)),
         child: Container(
@@ -312,6 +313,7 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
       // Tin mới nhất luôn ở đáy, bàn phím mở lên không che nó; vạch ngày và nút về tin mới nhất.
       body = ConsultationMessageList(
         items: items,
+        peerAvatarUrl: loaded.patientAvatarUrl,
         accountId: chat.repository.accountId,
         canRetry: chat.canCompose,
         onRetry: chat.retry,
@@ -346,7 +348,7 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
                         ),
                       ),
                       const SizedBox(width: 11),
-                      Avatar(_initials(s?.patientName ?? ''), size: 34, fill: T.primary, border: T.accent, text: T.onInk),
+                      Avatar(_initials(s?.patientName ?? ''), url: s?.patientAvatarUrl, size: 34, fill: T.primary, border: T.accent, text: T.onInk),
                       const SizedBox(width: 11),
                       Expanded(
                         child: Column(
@@ -362,9 +364,9 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
                         ),
                       ),
                       const SizedBox(width: 8),
-                      _callButton(PhosphorIconsDuotone.phone, active, video: false, name: s?.patientName),
+                      _callButton(PhosphorIconsDuotone.phone, active, video: false, name: s?.patientName, avatarUrl: s?.patientAvatarUrl),
                       const SizedBox(width: 6),
-                      _callButton(PhosphorIconsDuotone.videoCamera, active, video: true, name: s?.patientName),
+                      _callButton(PhosphorIconsDuotone.videoCamera, active, video: true, name: s?.patientName, avatarUrl: s?.patientAvatarUrl),
                       if (active) ...[
                         const SizedBox(width: 6),
                         IconButton(
@@ -684,7 +686,7 @@ class P20PatientRecord extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: 14),
         decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.ink))),
         child: Row(children: [
-          Avatar(_initials(name), size: 52, border: null),
+          Avatar(_initials(name), size: 52, border: null, url: text(pt['avatar_url'])),
           const SizedBox(width: 13),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1165,7 +1167,7 @@ class ActiveConsultationsState extends State<ActiveConsultations> {
                 padding: const EdgeInsets.symmetric(vertical: 11),
                 decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
                 child: Row(children: [
-                  Avatar(_initials(s.patientName), size: 34, fill: T.primary, border: null, text: T.onInk),
+                  Avatar(_initials(s.patientName), url: s.patientAvatarUrl, size: 34, fill: T.primary, border: null, text: T.onInk),
                   const SizedBox(width: 11),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

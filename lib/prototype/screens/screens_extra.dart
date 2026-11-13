@@ -693,7 +693,7 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
                 const InkRule(bottom: 4),
                 for (final m in group)
                   HairlineRow(
-                    leading: Avatar(initials(m.$2.fullName)),
+                    leading: Avatar(initials(m.$2.fullName), url: m.$2.avatarUrl),
                     title: m.$2.fullName,
                     subtitle: '${m.$1.relationship ?? 'Thành viên'}${memberLocked[m.$1] == true ? ' · Tạm khoá' : ''}',
                     trailing: IconButton(

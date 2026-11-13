@@ -47,6 +47,7 @@ class HubRepository extends f.FakeConsultations {
   final payloads = <(String, String, String?)>[];
   int sessionReads = 0;
   bool longNames = false;
+  String? avatarUrl;
   ConsultationStatus? failedStatus;
   @override
   Future<ConsultationPage<ConsultationPharmacist>> directory({
@@ -61,6 +62,7 @@ class HubRepository extends f.FakeConsultations {
             (p) => ConsultationPharmacist(
               id: p.id,
               name: longNames ? 'DS. Nguyễn Hoàng Minh Phương' : p.name,
+              avatarUrl: avatarUrl,
               specialties: p.specialties,
               rating: p.rating,
               ratingCount: p.ratingCount,

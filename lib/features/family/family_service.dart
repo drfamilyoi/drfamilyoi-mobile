@@ -87,9 +87,11 @@ Future<List<dynamic>> loadFamilySnapshot() async {
     before?.isHost == true ? loadMyFamily() : Future.value(<(FamilyRelationshipsModel, UsersModel)>[]),
     before != null && !before.isHost ? loadJoinedGroup() : Future.value(null),
     Future<FamilyInvitesModel?>.value(null),
+    before?.isHost == true && account != null ? _loadOwnAvatar(account) : Future<String?>.value(null),
   ]);
   ensureFamilyAccount(account);
   final after = await loadFamilyContext();
+  ensureFamilyAccount(account);
   if (before?.id != after?.id || before?.role != after?.role) {
     throw StateError('Nhóm đã thay đổi. Vui lòng tải lại.');
   }
@@ -99,9 +101,19 @@ Future<List<dynamic>> loadFamilySnapshot() async {
   if (after != null && (rows == null || rows.length + 1 != after.memberCount)) {
     throw StateError('Thành viên đã thay đổi. Vui lòng tải lại.');
   }
-  return [data[0], data[1], data[2], <FamilyGroup>[
+  final groups = <FamilyGroup>[
     if (after?.isHost == true) FamilyGroup(after!.id, after.name, false, after.capacity, after.memberCount),
-  ]];
+  ];
+  return [data[0], data[1], data[2], groups, data[3]];
+}
+
+Future<String?> _loadOwnAvatar(String account) async {
+  try {
+    final row = await _db.from('users').select('avatar_url').eq('id', account).maybeSingle();
+    return row?['avatar_url'] as String?;
+  } catch (_) {
+    return null;
+  }
 }
 
 /// 080: sau bao nhiêu phút một thành viên chưa uống thì chủ nhóm được báo bỏ liều.
@@ -171,7 +183,7 @@ Future<List<(FamilyRelationshipsModel, UsersModel)>> loadMyFamily() async {
 }
 
 /// Hôm nay của một thành viên cho S16. [doses] null = bị khoá hoặc không tải được.
-typedef MemberToday = ({String id, String name, String relationship, bool locked, List<TodayDose>? doses});
+typedef MemberToday = ({String id, String name, String relationship, bool locked, List<TodayDose>? doses, String? avatarUrl});
 
 /// S16 (DFOI-311): liều hôm nay của mọi thành viên trong các nhóm mình làm chủ. Thành viên
 /// bị khoá vẫn có dòng (không gọi RPC: can_access_patient từ chối họ).
@@ -185,7 +197,7 @@ Future<List<MemberToday>> loadFamilyToday() async {
         doses = await MedicationTasks.fetchToday(patientId: m.$2.id);
       } catch (_) {} // một người lỗi không làm hỏng cả màn
     }
-    return (id: m.$2.id, name: m.$2.fullName, relationship: m.$1.relationship ?? 'Thành viên', locked: locked, doses: doses);
+    return (id: m.$2.id, name: m.$2.fullName, relationship: m.$1.relationship ?? 'Thành viên', locked: locked, doses: doses, avatarUrl: m.$2.avatarUrl);
   }));
 }
 

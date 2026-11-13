@@ -434,7 +434,7 @@ class _RequestState extends State<ConsultationRequestView>
           mounted) {
         await Navigator.of(context).pushNamed(
           's55',
-          arguments: BookingPharmacist(s.pharmacistId, s.pharmacistName),
+          arguments: BookingPharmacist(s.pharmacistId, s.pharmacistName, avatarUrl: s.pharmacistAvatarUrl),
         );
       }
     } finally {

@@ -541,7 +541,7 @@ class _S16State extends State<S16> {
     return Opacity(
       opacity: m.locked ? 0.5 : 1,
       child: HairlineRow(
-        leading: Avatar(initials(m.name)),
+        leading: Avatar(initials(m.name), url: m.avatarUrl),
         title: m.name,
         subtitle: memberDaySummary(m, now),
         trailing: doses == null || doses.isEmpty
@@ -549,7 +549,13 @@ class _S16State extends State<S16> {
             : Text('${doses.where((d) => d.isTaken).length}/${doses.length}',
                 style: serif(15.5, weight: FontWeight.w700, color: missed ? T.red : T.green)),
         chevron: !m.locked,
-        onTap: m.locked ? null : () => go(context, 's13', {'id': m.id, 'name': m.name}),
+        onTap: m.locked
+            ? null
+            : () => go(context, 's13', {
+                'id': m.id,
+                'name': m.name,
+                if (m.avatarUrl != null) 'avatarUrl': m.avatarUrl!,
+              }),
       ),
     );
   }

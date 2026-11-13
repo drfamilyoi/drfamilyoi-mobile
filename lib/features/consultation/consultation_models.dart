@@ -29,6 +29,7 @@ class ConsultationFee {
 
 class ConsultationPharmacist {
   final String id, name;
+  final String? avatarUrl;
   final List<String> specialties;
   final double rating;
   final int ratingCount;
@@ -38,6 +39,7 @@ class ConsultationPharmacist {
   const ConsultationPharmacist({
     required this.id,
     required this.name,
+    this.avatarUrl,
     required this.specialties,
     required this.rating,
     required this.ratingCount,
@@ -49,6 +51,7 @@ class ConsultationPharmacist {
       ConsultationPharmacist(
         id: j['id'] as String,
         name: j['name'] as String,
+        avatarUrl: j['avatarUrl'] as String?,
         specialties: List<String>.from(j['specialties'] as List),
         rating: (j['rating'] as num).toDouble(),
         ratingCount: j['ratingCount'] as int,
@@ -60,6 +63,7 @@ class ConsultationPharmacist {
 
 class ConsultationSession {
   final String id, patientId, pharmacistId, patientName, pharmacistName, topic;
+  final String? pharmacistAvatarUrl, patientAvatarUrl;
   final String? requestNote, endedBy, cancelledBy;
   final ConsultationStatus status;
   final DateTime createdAt, expiresAt;
@@ -70,6 +74,8 @@ class ConsultationSession {
     required this.pharmacistId,
     required this.patientName,
     required this.pharmacistName,
+    this.pharmacistAvatarUrl,
+    this.patientAvatarUrl,
     required this.topic,
     this.requestNote,
     required this.status,
@@ -87,6 +93,8 @@ class ConsultationSession {
         pharmacistId: j['pharmacistId'] as String,
         patientName: j['patientName'] as String,
         pharmacistName: j['pharmacistName'] as String,
+        pharmacistAvatarUrl: j['pharmacistAvatarUrl'] as String?,
+        patientAvatarUrl: j['patientAvatarUrl'] as String?,
         topic: consultationTopic(j['topic']),
         requestNote: j['requestNote'] as String?,
         status: ConsultationStatus.values.byName(
@@ -171,11 +179,13 @@ class ConsultationPendingCursor {
 }
 
 class ConsultationPendingRequest {
+  final String? patientAvatarUrl;
   final String id, patientId, patientName, topic;
   final String? requestNote;
   final DateTime createdAt, expiresAt;
   final int waitingSeconds;
   const ConsultationPendingRequest({
+    this.patientAvatarUrl,
     required this.id,
     required this.patientId,
     required this.patientName,
@@ -187,7 +197,7 @@ class ConsultationPendingRequest {
   });
   factory ConsultationPendingRequest.fromJson(Map<String, dynamic> j) =>
       ConsultationPendingRequest(
-        id: j['id'] as String,
+        patientAvatarUrl: j['patientAvatarUrl'] as String?,        id: j['id'] as String,
         patientId: j['patientId'] as String,
         patientName: j['patientName'] as String,
         topic: consultationTopic(j['topic']),

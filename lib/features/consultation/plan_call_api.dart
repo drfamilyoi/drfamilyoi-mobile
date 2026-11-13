@@ -66,12 +66,14 @@ class PlanRequestNote {
 }
 
 class PlanCallPendingItem {
+  final String? patientAvatarUrl;
   final String id, patientName;
   final int waitingSeconds, remainingSeconds, attachmentCount;
 
   /// (110) Chủ đề và ghi chú bệnh nhân điền; tệp chỉ mở được sau khi nhận.
   final String? topic, requestNote;
   const PlanCallPendingItem({
+    this.patientAvatarUrl,
     required this.id,
     required this.patientName,
     this.waitingSeconds = 0,
@@ -82,7 +84,7 @@ class PlanCallPendingItem {
   });
   factory PlanCallPendingItem.fromJson(Map<String, dynamic> j) =>
       PlanCallPendingItem(
-        id: '${j['id']}',
+        patientAvatarUrl: j['patientAvatarUrl'] as String?,        id: '${j['id']}',
         patientName: '${j['patientName'] ?? 'Người dùng'}',
         waitingSeconds: (j['waitingSeconds'] as num?)?.toInt() ?? 0,
         remainingSeconds: (j['remainingSeconds'] as num?)?.toInt() ?? 0,

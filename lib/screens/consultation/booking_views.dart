@@ -23,9 +23,10 @@ import 'consultation_views.dart' show consultationChatRoute;
 /// Route arg của S55: dược sĩ được chọn ở S31.
 class BookingPharmacist {
   final String id, name;
+  final String? avatarUrl;
   // ponytail: unused since 082; kept so the existing call sites compile.
   final bool requireCoverage;
-  const BookingPharmacist(this.id, this.name, {this.requireCoverage = false});
+  const BookingPharmacist(this.id, this.name, {this.requireCoverage = false, this.avatarUrl});
 }
 
 String _initials(String name) {
@@ -346,7 +347,7 @@ class _S55State extends State<S55BookingForm>
               children: [
                 Row(
                   children: [
-                    Avatar(_initials(target.name), size: 46),
+                    Avatar(_initials(target.name), size: 46, url: target.avatarUrl),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(
@@ -1035,6 +1036,7 @@ class _S51State extends State<S51Bookings>
     required String date,
     required String topic,
     required String label,
+    String? avatarUrl,
     bool confirmed = false,
     bool bad = false,
     String? reason,
@@ -1052,7 +1054,7 @@ class _S51State extends State<S51Bookings>
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Avatar(_initials(name), size: 40),
+            Avatar(_initials(name), size: 40, url: avatarUrl),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -1121,6 +1123,7 @@ class _S51State extends State<S51Bookings>
     return _card(
       key: ValueKey('booking-${b.id}'),
       name: b.pharmacistName,
+      avatarUrl: b.pharmacistAvatarUrl,
       date: '${bookingTime(b.startsAt)} – ${bookingHour(b.endsAt)}',
       topic: b.topic,
       label: bookingStatusLabel(b.status),
@@ -1146,6 +1149,7 @@ class _S51State extends State<S51Bookings>
     return _card(
       key: ValueKey('history-${entry.id}'),
       name: session?.pharmacistName ?? booking!.pharmacistName,
+      avatarUrl: session?.pharmacistAvatarUrl ?? booking?.pharmacistAvatarUrl,
       date: entry.date == null
           ? 'Chưa có thời điểm kết thúc'
           : '${session != null ? 'Kết thúc · ' : ''}${bookingTime(entry.date!)}',
