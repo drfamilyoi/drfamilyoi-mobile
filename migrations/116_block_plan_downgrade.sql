@@ -1,5 +1,8 @@
 -- 116_block_plan_downgrade.sql — DFOI-385 (Huy, 13/11/2026).
 --
+-- ĐÃ CHẠY trên live 13/11/2026. 114 (DFOI-398) chạy SAU và dựng trên hàm này (giữ kiểm tra gói thấp hơn, thêm khoá
+-- một thanh toán mở). **Đừng chạy lại 116 sau 114** — sẽ mất khoá của 114; lỡ chạy thì chạy lại 114.
+--
 -- Không mua được gói THẤP hơn gói đang hiệu lực của chính mình (đang "Sức khỏe là Vàng" thì không mua "Gia đình là
 -- số 1"). Chỉ được gia hạn cùng gói (mọi kỳ hạn, nối tiếp ngày hết hạn — như cũ) hoặc nâng lên gói cao hơn (bắt đầu
 -- ngay — như cũ). Xuống gói chỉ qua huỷ/hết hạn (DFOI-233/295). "Gói đang hiệu lực" = gói của chính người mua
