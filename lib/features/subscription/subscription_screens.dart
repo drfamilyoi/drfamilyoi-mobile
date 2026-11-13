@@ -91,8 +91,8 @@ class _S39State extends State<S39> {
     return (await _api.packages(), await _api.subscriptions(), payments);
   }
 
-  Future<void> _buy() async {
-    await Navigator.of(context).pushNamed('s38');
+  Future<void> _buy([String? package]) async {
+    await Navigator.of(context).pushNamed('s38', arguments: package == null ? null : {'package': package});
     if (mounted) {
       setState(() {
         _data = _load();
@@ -196,8 +196,11 @@ class _S39State extends State<S39> {
     final until = active == null ? null : paidThrough(active, subs);
     final daysLeft = until == null ? 0 : (until.difference(now).inHours / 24).ceil();
 
+    // DFOI-385, như ChatGPT/Claude: gói đang dùng ghi "Gói hiện tại" + Gia hạn; gói cao hơn là Nâng cấp (bắt đầu
+    // ngay); gói thấp hơn không mua được tới khi gói hiện tại hết hạn (không tự gia hạn nên không hẹn hạ gói được).
     Widget plan(SubscriptionPackage p) {
       final on = p.code == current?.code;
+      final lower = active != null && current != null && p.sort < current.sort;
       return Container(
         width: double.infinity,
         margin: const EdgeInsets.only(bottom: 10),
@@ -215,11 +218,21 @@ class _S39State extends State<S39> {
           const SizedBox(height: 8),
           Text('· ${_capacity(p)}', style: serif(12.5, color: T.n700, height: 1.5)),
           Text('· ${_consult(p)}', style: serif(12.5, color: T.n700, height: 1.5)),
-          if (on) ...[const SizedBox(height: 8), const Tag('Đang dùng')],
-          if (p.priceVnd > 0) ...[
+          if (on) ...[const SizedBox(height: 8), const Tag('Gói hiện tại', key: ValueKey('plan-current'))],
+          if (p.priceVnd > 0 && lower) ...[
             const SizedBox(height: 10),
-            SecondaryButton(on ? 'Gia hạn ${p.name} · ${vnd(p.priceVnd)}' : 'Mua ${p.name} · ${vnd(p.priceVnd)}',
-                onTap: _buy),
+            SecondaryButton('Dùng được khi gói hiện tại hết hạn (${ddmmyyyy(active.endsAt)})',
+                key: ValueKey('plan-lower-${p.code}'), border: T.n300, text: T.n500, onTap: null),
+          ] else if (p.priceVnd > 0) ...[
+            const SizedBox(height: 10),
+            SecondaryButton(
+                on
+                    ? 'Gia hạn ${p.name} · ${vnd(p.priceVnd)}'
+                    : active != null
+                        ? 'Nâng cấp lên ${p.name} · ${vnd(p.priceVnd)}'
+                        : 'Mua ${p.name} · ${vnd(p.priceVnd)}',
+                key: ValueKey('plan-buy-${p.code}'),
+                onTap: () => _buy(p.code)),
           ],
         ]),
       );
@@ -556,8 +569,16 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
   Widget _choose(List<SubscriptionPackage> packages, List<Subscription> subs) {
     final buyable = packages.where((p) => p.priceVnd > 0 && p.sellable).toList();
     if (buyable.isEmpty) return Text('Chưa có gói nào đang bán.', style: serif(14, color: T.n700));
-    final pkg = buyable.where((p) => p.code == _package).firstOrNull ?? buyable.last;
     final now = (widget.now ?? DateTime.now)();
+    // DFOI-385: gói thấp hơn gói đang dùng không chọn được (chỉ gia hạn hoặc nâng cấp).
+    final active = activeSubscription(subs, packages, now);
+    final activeRank = packages.where((p) => p.code == active?.package).map((p) => p.sort).firstOrNull ?? 0;
+    bool isLower(SubscriptionPackage p) => p.sort < activeRank;
+    final allowed = buyable.where((p) => !isLower(p)).toList();
+    if (allowed.isEmpty) return Text('Chưa có gói nào đang bán.', style: serif(14, color: T.n700));
+    final pkg = allowed.where((p) => p.code == _package).firstOrNull ??
+        allowed.where((p) => p.code == active?.package).firstOrNull ??
+        allowed.last;
     // Gói không bán theo năm thì luôn là tháng.
     final period = pkg.yearlyPriceVnd == null ? PlanPeriod.monthly : _period;
     final price = pkg.priceFor(period)!;
@@ -569,9 +590,17 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
       const SectionLabel('CHỌN GÓI'),
       const InkRule(bottom: 4),
       for (final p in buyable)
-        paymentRadio(p.name, '${_capacity(p)} · ${_consult(p)}',
-            price: '${vnd(p.priceFor(period) ?? p.priceVnd)}/${period == PlanPeriod.yearly && p.yearlyPriceVnd != null ? 'năm' : 'tháng'}',
-            on: p.code == pkg.code, tap: busy ? () {} : () => setState(() => _package = p.code)),
+        if (isLower(p))
+          Opacity(
+            key: ValueKey('s38-lower-${p.code}'),
+            opacity: 0.45,
+            child: paymentRadio(p.name, 'Dùng được khi gói hiện tại hết hạn (${ddmmyyyy(active!.endsAt)})',
+                on: false, tap: () {}),
+          )
+        else
+          paymentRadio(p.name, '${p.code == active?.package ? 'Gói hiện tại · ' : ''}${_capacity(p)} · ${_consult(p)}',
+              price: '${vnd(p.priceFor(period) ?? p.priceVnd)}/${period == PlanPeriod.yearly && p.yearlyPriceVnd != null ? 'năm' : 'tháng'}',
+              on: p.code == pkg.code, tap: busy ? () {} : () => setState(() => _package = p.code)),
       const SectionLabel('THỜI HẠN'),
       const InkRule(bottom: 12),
       for (final p in PlanPeriod.values)

@@ -154,6 +154,8 @@ class SubscriptionApi {
   static const gatewayOff = 'Cổng thanh toán này tạm chưa dùng được. Hãy chọn cổng khác.';
   static const gatewayDown = 'Không mở được cổng thanh toán. Thử lại sau ít phút.';
   static const nothingToCancel = 'Không có gói nào đang hoạt động để huỷ.';
+  /// DFOI-385: máy chủ từ chối mua gói thấp hơn gói đang dùng (409).
+  static const lowerPlan = 'Bạn đang dùng gói cao hơn. Chỉ gia hạn hoặc nâng cấp được; gói thấp hơn dùng được khi gói hiện tại hết hạn.';
   static const reasonTooLong = 'Lý do tối đa 500 ký tự.';
   // DFOI-398: máy chủ chỉ cho một thanh toán gói đang mở mỗi tài khoản (migration 114).
   static const checkoutOpen = 'Đang có một giao dịch mua gói chưa hoàn tất.';
@@ -243,6 +245,10 @@ class SubscriptionApi {
       throw const SubscriptionException(busy);
     }
     if (res.statusCode == 401) throw const SubscriptionException(expired);
+    // DFOI-385: checkout có hai 409 — "lower plan than active" (gói thấp hơn) khác "checkout in progress" (DFOI-398).
+    if (res.statusCode == 409 && utf8.decode(res.bodyBytes).contains('lower plan than active')) {
+      throw const SubscriptionException(lowerPlan);
+    }
     if (res.statusCode == 409 && conflict != null) throw SubscriptionException(conflict);
     if (res.statusCode == 400 && badRequest != null) throw SubscriptionException(badRequest);
     if (res.statusCode == 503) throw const SubscriptionException(gatewayOff);
