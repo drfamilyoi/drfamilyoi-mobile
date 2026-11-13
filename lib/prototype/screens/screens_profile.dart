@@ -5,7 +5,10 @@ import '../../features/family/family_refresh.dart';
 // HealthProfileView (prototype/app.dart). Các class S07/S08/S09 bên dưới không
 // còn route nào dùng — xoá được khi chắc không ai cần. S10 ghi được dị ứng/bệnh
 // mãn tính; S11–S13 vẫn là mockup.
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 import '../../core/network/page_connection.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -761,6 +764,34 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
     ensureFamilyAccount(account);
     return data;
   }
+  // Huy 13/11: tab Gia đình đọc lại máy chủ mỗi 5 giây khi đang mở, như S31. Làm mới êm (giữ nội dung đang có tới
+  // khi bản mới về); kéo để làm mới vẫn ẩn nội dung cũ như trước.
+  @override
+  Duration? get tabRefreshEvery => null;
+  Timer? _quietPoll;
+  bool _quietReading = false;
+
+  Future<void> _quietRefresh() async {
+    if (!_familyLive || !mounted || !tabVisible || _quietReading || ModalRoute.of(context)?.isCurrent == false) return;
+    _quietReading = true;
+    final read = ++_familyRead;
+    try {
+      final data = await _readFamily();
+      if (!mounted || read != _familyRead) return;
+      setState(() { _cachedFamily = data; _future = Future.value(data); });
+      await _invitesKey.currentState?._load();
+    } catch (_) {
+      // Giữ nội dung đang có.
+    } finally {
+      _quietReading = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _quietPoll?.cancel();
+    super.dispose();
+  }
   @override
   Future<void> refreshTab() async {
     if (!_familyLive) return;
@@ -788,6 +819,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
     super.initState();
     if (_familyLive) {
       _future = _readFamily();
+      _quietPoll = Timer.periodic(const Duration(seconds: 5), (_) => _quietRefresh());
     }
   }
 
@@ -976,17 +1008,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (isLive) _PendingInvites(key: _invitesKey),
-          SizedBox(
-            height: 36,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: liveGroups.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 10),
-              itemBuilder: (_, i) => Chip2(liveGroups[i],
-                      selected: i == selectedGroup, onTap: () => setState(() => group = i)),
-            ),
-          ),
-          const SizedBox(height: 16),
+          // Huy 13/11: bỏ hàng chip chọn nhóm — mỗi tài khoản chỉ một nhóm (095), chip luôn là tên nhóm lặp lại.
           Row(children: [
             Expanded(child: Text(name, style: serif(20, weight: FontWeight.w600))),
             Tag(host ? 'Chủ nhóm' : 'Thành viên',
@@ -1172,6 +1194,7 @@ class _S12State extends State<S12> with FamilyRefresh<S12> {
   }
   Future<FamilyInvitesModel>? _future;
   final _email = TextEditingController();
+  Timer? _poll;
   bool _sending = false;
   bool _revoking = false;
   List<FamilyInvitesModel> _emailInvites = const [];
@@ -1207,9 +1230,36 @@ class _S12State extends State<S12> with FamilyRefresh<S12> {
 
   @override
   void dispose() {
+    _poll?.cancel();
     _email.dispose();
     super.dispose();
   }
+
+  // Huy 13/11: đọc lại máy chủ mỗi 5 giây khi màn đang mở — số thành viên và lời mời email cập nhật êm, không
+  // dựng lại mã QR / liên kết.
+  Future<void> _quietRefresh() async {
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    try {
+      resetFamilyContext();
+      final group = await loadFamilyContext();
+      if (mounted && group != null) setState(() => _inviteContext = group);
+      await _loadEmailInvites();
+    } catch (_) {
+      // Giữ nội dung đang có.
+    }
+  }
+
+  Future<void> _copyLink(String link) async {
+    await Clipboard.setData(ClipboardData(text: link));
+    toast('Đã sao chép liên kết mời.');
+  }
+
+  Future<void> _share(String token, String link) => SharePlus.instance.share(ShareParams(
+        subject: 'Lời mời vào nhóm gia đình DrFamilyOi',
+        text: 'Mời bạn vào nhóm gia đình "${_inviteContext?.name ?? 'của tôi'}" trên DrFamilyOi.\n'
+            'Mở DrFamilyOi → Gia đình → "Tham gia bằng mã mời" và nhập mã: $token\n'
+            '$link',
+      ));
 
   Future<void> _inviteByEmail() async {
     final email = _email.text.trim();
@@ -1233,6 +1283,7 @@ class _S12State extends State<S12> with FamilyRefresh<S12> {
     if (profileLive) {
       _future = _loadOrCreateInvite();
       _future!.then((_) => _loadEmailInvites(), onError: (_) {});
+      _poll = Timer.periodic(const Duration(seconds: 5), (_) => _quietRefresh());
     }
   }
 
@@ -1323,18 +1374,25 @@ class _S12State extends State<S12> with FamilyRefresh<S12> {
           const SizedBox(height: 22),
           microLabel('LIÊN KẾT MỜI', color: T.n600, size: 10),
           const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(border: Border.all(color: T.n400, width: 1)),
-            child: Row(children: [
-              Expanded(child: Text(linkText, style: serif(13.5))),
-              const PhosphorIcon(PhosphorIconsDuotone.copy, size: 20, color: T.green),
-            ]),
+          GestureDetector(
+            key: const ValueKey('s12-copy-link'),
+            onTap: () => _copyLink(linkText),
+            behavior: HitTestBehavior.opaque,
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(border: Border.all(color: T.n400, width: 1)),
+              child: Row(children: [
+                Expanded(child: SelectableText(linkText, style: serif(13.5))),
+                const SizedBox(width: 8),
+                const PhosphorIcon(PhosphorIconsDuotone.copy, size: 20, color: T.green),
+              ]),
+            ),
           ),
           const SizedBox(height: 8),
           Text(expiryText, style: serif(11.5, color: T.n600)),
           const SizedBox(height: 24),
-          PrimaryButton('Chia sẻ liên kết mời', onTap: () => go(context, 's11')),
+          PrimaryButton('Chia sẻ liên kết mời',
+              key: const ValueKey('s12-share'), onTap: () => _share(tokenText, linkText)),
           if (profileLive) ...[
             const SizedBox(height: 22),
             const LabeledDivider('hoặc'),

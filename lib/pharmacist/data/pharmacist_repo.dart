@@ -7,7 +7,7 @@ import 'dart:typed_data';
 
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart' show FileOptions;
 
@@ -127,6 +127,7 @@ class ApplicationDraft {
       isValidLicenceNumber(licenceNumber) &&
       licenceIssuer.trim().isNotEmpty &&
       isValidLicenceIssuedOn(licenceIssuedOn, DateTime.now()) &&
+      yearsExperienceError(yearsExperience, licenceIssuedOn, DateTime.now()) == null &&
       specialties.isNotEmpty;
 
   /// Ảnh chân dung và CCHN là bắt buộc; chứng chỉ chuyên môn thì không.
@@ -167,7 +168,7 @@ class PharmacistRepo {
   /// DFOI-23 · Nộp hồ sơ. Thứ tự cố ý: kiểm BR-14 trước, rồi mới tải tệp, rồi
   /// mới tạo bản ghi — hồ sơ sai tên không bao giờ để lại rác trong Storage.
   static Future<String> submitApplication(ApplicationDraft draft,
-      {String termsVersion = 'v2.1', http.Client? client}) async {
+      {String termsVersion = 'v2.2', http.Client? client}) async {
     if (!draft.step1Complete || !draft.step2Complete || !draft.step3Complete) {
       throw const PharmError('Hồ sơ còn thiếu thông tin bắt buộc.');
     }
@@ -218,7 +219,7 @@ class PharmacistRepo {
   /// Form multipart đúng `PharmacistApplicationForm` của BE. Chuyên môn là nhiều phần cùng tên `specialties` không
   /// có tên tệp (Spring coi là tham số lặp, ra `List<String>`): `fields` của `http` không lặp được khoá.
   @visibleForTesting
-  static http.MultipartRequest applicationRequest(ApplicationDraft draft, Uri uri, {String termsVersion = 'v2.1'}) {
+  static http.MultipartRequest applicationRequest(ApplicationDraft draft, Uri uri, {String termsVersion = 'v2.2'}) {
     final issued = draft.licenceIssuedOn!;
     String two(int n) => n.toString().padLeft(2, '0');
     final p = draft.payout;
@@ -332,6 +333,19 @@ class PharmacistRepo {
           'languages': ?languages,
           if (workplace != null) 'workplace': workplace.trim(),
         }).eq('user_id', Backend.uid!));
+  }
+
+  /// P03 · số CCHN chưa thuộc người khác (migration 118; số TEST… luôn được nhận). Không kiểm được (thiếu hàm,
+  /// mất mạng) thì coi như được — BE kiểm lại lúc nộp.
+  static Future<bool> licenceNumberAvailable(String number) async {
+    if (!Backend.ready || isTestLicenceNumber(number)) return true;
+    try {
+      final r = await Backend.db.rpc('licence_number_available', params: {'p_number': normalizeLicenceNumber(number)});
+      return r != false;
+    } catch (e) {
+      debugPrint('licence_number_available lỗi, bỏ qua ($e)');
+      return true;
+    }
   }
 
   /// p05 · gửi lại hồ sơ đang CHANGES_REQUESTED.

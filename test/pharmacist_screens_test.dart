@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 // ponytail: một file cho các màn dược sĩ có logic hiển thị riêng — dựng màn
 // trong khung 390×844 như pharmacist_routes_test, rồi hỏi đúng một điều.
 import 'package:flutter/material.dart';
@@ -60,8 +61,8 @@ void main() {
 
       await tester.tap(find.byKey(const Key('licence-issued-on')));
       await tester.pumpAndSettle();
-      expect(find.byType(DatePickerDialog), findsOneWidget);
-      await tester.tap(find.text('OK'));
+      expect(find.byType(CupertinoDatePicker), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('date-wheel-done')));
       await tester.pumpAndSettle();
       expect(ApplicationDraft.current.licenceIssuedOn, isNotNull);
       expect(ApplicationDraft.current.licenceIssuedOn!.isAfter(DateTime.now()), isFalse);
