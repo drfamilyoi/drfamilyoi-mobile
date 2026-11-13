@@ -85,6 +85,7 @@ class ConsultationDayDivider extends StatelessWidget {
 /// đến trong lúc đó. Tự gửi tin thì cuộn về đáy.
 class ConsultationMessageList extends StatefulWidget {
   final List<ConsultationChatItem> items;
+  final String? peerAvatarUrl;
   final String? accountId;
   final bool canRetry;
   final void Function(String id) onRetry;
@@ -99,6 +100,7 @@ class ConsultationMessageList extends StatefulWidget {
   const ConsultationMessageList({
     super.key,
     required this.items,
+    this.peerAvatarUrl,
     required this.accountId,
     required this.canRetry,
     required this.onRetry,
@@ -213,7 +215,7 @@ class _ConsultationMessageListState extends State<ConsultationMessageList> {
                     Padding(
                       padding: const EdgeInsets.only(top: 5, right: 8),
                       child: startsRun
-                          ? const Avatar('', size: 26)
+                          ? Avatar('', size: 26, url: widget.peerAvatarUrl)
                           : const SizedBox(width: 26),
                     ),
                     Expanded(child: bubble),

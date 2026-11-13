@@ -22,6 +22,7 @@ ConsultationDetail detail({
   DateTime? start,
   DateTime? end,
   String id = f.session,
+  String? pharmacistAvatarUrl,
 }) => ConsultationDetail(
   ConsultationSession(
     id: id,
@@ -29,6 +30,7 @@ ConsultationDetail detail({
     pharmacistId: f.pharmacist,
     patientName: 'Người thử',
     pharmacistName: 'DS. Nguyễn Hoàng Minh Phương',
+    pharmacistAvatarUrl: pharmacistAvatarUrl,
     topic: topic,
     requestNote: note,
     status: status,
@@ -220,6 +222,25 @@ void main() {
     expect(tester.getTopRight(reply).dx, greaterThan(tester.getTopRight(first).dx));
   });
 
+  testWidgets('incoming pharmacist messages use the session photo', (tester) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    const photo = 'https://example.invalid/pharmacist.png';
+    final incoming = message('peer-photo', 1, today);
+    await tester.pumpWidget(app(Scaffold(
+      body: ConsultationMessageList(
+        items: [ConsultationChatItem(incoming.id, incoming.sessionId, incoming.senderId,
+          incoming.content, delivery: ConsultationDelivery.saved, message: incoming)],
+        accountId: f.patient,
+        peerAvatarUrl: photo,
+        canRetry: false,
+        onRetry: (_) {},
+        now: () => today,
+      ),
+    )));
+    expect(tester.widget<Avatar>(find.byType(Avatar)).url, photo);
+    expect(find.byType(Image), findsOneWidget);
+  });
+
   testWidgets('request stays left and full width when call history arrives', (tester) async {
     GoogleFonts.config.allowRuntimeFetching = false;
     const request = ValueKey('request-card');
@@ -334,12 +355,14 @@ void main() {
   testWidgets(
     'header menu information uses actual details, empty opening card and no diagnostic IDs',
     (t) async {
-      final r = ChatRepo()..value = detail();
+      const photo = 'https://example.invalid/pharmacist.png';
+      final r = ChatRepo()..value = detail(pharmacistAvatarUrl: photo);
       final api = Api();
       await t.pumpWidget(app(view(r, api)));
       await t.pumpAndSettle();
       expect(find.byType(AppBar), findsNothing);
       expect(find.byType(Avatar), findsOneWidget);
+      expect(t.widget<Avatar>(find.byType(Avatar)).url, photo);
       expect(find.text('DS. Nguyễn Hoàng Minh Phương'), findsOneWidget);
       expect(find.textContaining('Đang tư vấn ·'), findsOneWidget);
       expect(key('opening'), findsOneWidget);

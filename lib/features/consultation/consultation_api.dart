@@ -26,6 +26,7 @@ class ConsultSession {
   final String pharmacistId;
   final String patientName;
   final String pharmacistName;
+  final String? pharmacistAvatarUrl, patientAvatarUrl;
   final DateTime? acceptedAt;
   final DateTime? endedAt;
   final String? endedBy;
@@ -40,6 +41,8 @@ class ConsultSession {
     required this.pharmacistId,
     required this.patientName,
     required this.pharmacistName,
+    this.pharmacistAvatarUrl,
+    this.patientAvatarUrl,
     this.acceptedAt,
     this.endedAt,
     this.endedBy,
@@ -57,6 +60,8 @@ class ConsultSession {
         pharmacistId: '${j['pharmacistId'] ?? ''}',
         patientName: '${j['patientName'] ?? ''}',
         pharmacistName: '${j['pharmacistName'] ?? ''}',
+        pharmacistAvatarUrl: j['pharmacistAvatarUrl'] as String?,
+        patientAvatarUrl: j['patientAvatarUrl'] as String?,
         acceptedAt: _time(j['acceptedAt']),
         endedAt: _time(j['endedAt']),
         endedBy: j['endedBy'] as String?,

@@ -917,7 +917,12 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
 
           final liveGroups = <(String, bool, int, int, String, UsersModel, List<(FamilyRelationshipsModel, UsersModel)>)>[];
           final groupIds = <String?>[];
-          final myUser = UsersModel(id: '', email: '', fullName: 'Bạn');
+          final myUser = UsersModel(
+            id: '',
+            email: '',
+            fullName: 'Bạn',
+            avatarUrl: data.length > 4 ? data[4] as String? : null,
+          );
           for (final g in groups) {
             final members = hosted.where((m) => memberGroup[m.$1] == g.id).toList();
             liveGroups.add((g.name, true, g.capacity, g.memberCount, g.frozen ? 'frozen' : 'active', myUser, members));
@@ -1021,7 +1026,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
           if (isLive) ...[
             _member(context, initials((hostUser as UsersModel).fullName.isNotEmpty ? hostUser.fullName : 'Host'), 
               hostUser.fullName.isNotEmpty ? hostUser.fullName : 'Chủ nhóm',
-              'Chủ nhóm', '—', T.green, frozen),
+              'Chủ nhóm', '—', T.green, frozen, avatarUrl: hostUser.avatarUrl),
             for (final m in membersList) 
               _member(context, 
                 initials(m.$2.id == Supabase.instance.client.auth.currentUser?.id ? 'Bạn' : m.$2.fullName), 
@@ -1032,9 +1037,10 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
                 frozen, 
                 relId: m.$1.id,
                 isHost: host,
+                avatarUrl: m.$2.avatarUrl,
                 leaveRequested: m.$1.leaveRequested ?? false,
                 locked: frozen || memberLocked[m.$1] == true,
-                member: host && !frozen && memberLocked[m.$1] != true ? {'id': m.$2.id, 'name': m.$2.fullName} : null,
+                member: host && !frozen && memberLocked[m.$1] != true ? {'id': m.$2.id, 'name': m.$2.fullName, if (m.$2.avatarUrl != null) 'avatarUrl': m.$2.avatarUrl!} : null,
               )
           ] else ...[
             _member(context, 'NL', 'Nguyễn Thị Lan', 'Chủ nhóm · 68 tuổi', '94%', T.green, frozen),
@@ -1072,11 +1078,11 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
 
   Widget _member(BuildContext context, String initials, String name, String rel, String pct, Color color,
           bool frozen, {bool locked = false, String? relId, bool isHost = false, bool leaveRequested = false,
-          Map<String, String>? member}) =>
+          String? avatarUrl, Map<String, String>? member}) =>
       Opacity(
         opacity: locked ? 0.5 : 1,
         child: HairlineRow(
-          leading: Avatar(initials),
+          leading: Avatar(initials, url: avatarUrl),
           title: name,
           subtitle: locked
               ? '$rel · bị khoá do vượt hạn mức gói'
@@ -1472,7 +1478,7 @@ class S13 extends StatefulWidget {
 
 class _S13State extends State<S13> {
   int period = 1; // 0 = 7 ngày, 1 = 30 ngày, 2 = 90 ngày
-  Map? _member; // {'id', 'name'}
+  Map? _member; // {'id', 'name', 'avatarUrl' (optional)}
   Map<String, dynamic>? _live;
   bool _failed = false;
 
@@ -1538,7 +1544,11 @@ class _S13State extends State<S13> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            Avatar(_member == null ? 'TH' : initials('${_member!['name']}'), size: 46),
+            Avatar(
+              _member == null ? 'TH' : initials('${_member!['name']}'),
+              size: 46,
+              url: _member?['avatarUrl'] as String?,
+            ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

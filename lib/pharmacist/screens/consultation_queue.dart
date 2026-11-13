@@ -360,7 +360,7 @@ class _QueueState extends State<P15ConsultationQueue>
               children: [
                 Row(
                   children: [
-                    Avatar(_initials(item.patientName), size: 42),
+                    Avatar(_initials(item.patientName), size: 42, url: item.patientAvatarUrl),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(

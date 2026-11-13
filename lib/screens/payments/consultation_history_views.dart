@@ -157,13 +157,10 @@ class _HistoryCard extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 14),
           decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            CircleAvatar(
-              radius: 20,
-              backgroundColor: T.greenTint2,
-              backgroundImage: i.avatarUrl == null ? null : NetworkImage(i.avatarUrl!),
-              child: i.avatarUrl == null
-                  ? Text(i.counterpartName.isEmpty ? '?' : i.counterpartName.characters.last, style: serif(14))
-                  : null,
+            Avatar(
+              i.counterpartName.isEmpty ? '?' : i.counterpartName.characters.last,
+              size: 40,
+              url: i.avatarUrl,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -266,7 +263,7 @@ class _S58State extends State<S58ConsultationReceipt> {
       if (i.sessionStatus == 'COMPLETED' && i.money == MoneyStatus.settled)
         GhostButton('Báo cáo sự cố', onTap: () => go(context, 's42', i.sessionId)),
       if (i.counterpartId != null)
-        GhostButton('Đặt lại', onTap: () => go(context, 's55', BookingPharmacist(i.counterpartId!, i.counterpartName))),
+        GhostButton('Đặt lại', onTap: () => go(context, 's55', BookingPharmacist(i.counterpartId!, i.counterpartName, avatarUrl: i.avatarUrl))),
     ]);
   }
 

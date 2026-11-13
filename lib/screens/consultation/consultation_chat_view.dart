@@ -274,6 +274,7 @@ class _ChatState extends State<PatientConsultationChatView>
       sessionId: owner.sessionId,
       video: video,
       peerName: name,
+      peerAvatarUrl: owner.current?.session.pharmacistAvatarUrl,
       permissions: (video) async {
         final allowed =
             await (widget.callPermissions ?? requestCallPermissions)(video);
@@ -507,7 +508,7 @@ class _ChatState extends State<PatientConsultationChatView>
             onPressed: () => Navigator.maybePop(context),
             icon: const PhosphorIcon(PhosphorIconsDuotone.arrowLeft),
           ),
-          Avatar(initials, size: 36),
+          Avatar(initials, size: 36, url: session?.pharmacistAvatarUrl),
           const SizedBox(width: 8),
           Expanded(
             child: Column(
@@ -636,6 +637,7 @@ class _ChatState extends State<PatientConsultationChatView>
               Expanded(
                 child: ConsultationMessageList(
                   items: items,
+                  peerAvatarUrl: session?.pharmacistAvatarUrl,
                   accountId: controller.repository.accountId,
                   canRetry: controller.canCompose,
                   onRetry: controller.retry,

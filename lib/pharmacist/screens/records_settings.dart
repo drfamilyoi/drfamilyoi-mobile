@@ -291,7 +291,7 @@ class _P34State extends State<P34ConsultHistory> {
           padding: const EdgeInsets.symmetric(vertical: 12),
           decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Avatar(_initials(s.patientName), size: 38, fill: T.n200, border: null, text: T.n800),
+            Avatar(_initials(s.patientName), url: s.patientAvatarUrl, size: 38, fill: T.n200, border: null, text: T.n800),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

@@ -21,7 +21,7 @@ DateTime? _tn(Object? v) => v == null ? null : DateTime.parse(v as String);
 class Booking {
   final String id, role, patientId, patientName, pharmacistId, pharmacistName;
   final String topic;
-  final String? requestNote, rejectReason, sessionId;
+  final String? requestNote, rejectReason, sessionId, pharmacistAvatarUrl, patientAvatarUrl;
   final BookingStatus status;
   final DateTime startsAt, endsAt, createdAt, expiresAt;
   final DateTime? decidedAt;
@@ -33,6 +33,8 @@ class Booking {
     required this.patientName,
     required this.pharmacistId,
     required this.pharmacistName,
+    this.pharmacistAvatarUrl,
+    this.patientAvatarUrl,
     required this.topic,
     this.requestNote,
     this.rejectReason,
@@ -52,6 +54,8 @@ class Booking {
     patientName: j['patientName'] as String? ?? '',
     pharmacistId: j['pharmacistId'] as String,
     pharmacistName: j['pharmacistName'] as String? ?? '',
+    pharmacistAvatarUrl: j['pharmacistAvatarUrl'] as String?,
+    patientAvatarUrl: j['patientAvatarUrl'] as String?,
     topic: consultationTopic(j['topic']),
     requestNote: j['requestNote'] as String?,
     rejectReason: j['rejectReason'] as String?,

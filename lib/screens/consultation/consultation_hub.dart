@@ -649,7 +649,7 @@ class _HubState extends State<S31ConsultationDirectory>
     try {
       await Navigator.of(context).pushNamed(
         's55',
-        arguments: BookingPharmacist(p.id, p.name, requireCoverage: true),
+        arguments: BookingPharmacist(p.id, p.name, requireCoverage: true, avatarUrl: p.avatarUrl),
       );
     } finally {
       _opening = false;
@@ -806,7 +806,11 @@ class _HubState extends State<S31ConsultationDirectory>
   Widget build(BuildContext context) {
     _ensureCooldownTicker();
     final specialties =
-        controller.pharmacists.expand((p) => p.specialties).toSet().toList()
+        controller.pharmacists
+            .expand((p) => p.specialties)
+            .where((specialty) => specialty.trim().toLowerCase() != 'qa only')
+            .toSet()
+            .toList()
           ..sort();
     final pharmacists = controller.pharmacists
         .where(
@@ -922,31 +926,41 @@ class _HubState extends State<S31ConsultationDirectory>
                                     spacing: 8,
                                     runSpacing: 8,
                                     children: [
-                                      Chip2(
-                                        'Đang trực',
-                                        selected: _onDuty,
-                                        onTap: () =>
-                                            setState(() => _onDuty = true),
-                                      ),
+                                      // Huy 13/11: "Tất cả" bên trái, "Đang trực" bên phải, hàng riêng.
                                       Chip2(
                                         'Tất cả',
                                         selected: !_onDuty,
                                         onTap: () =>
                                             setState(() => _onDuty = false),
                                       ),
-                                      for (final specialty in specialties)
-                                        Chip2(
-                                          specialty,
-                                          selected: _specialty == specialty,
-                                          onTap: () => setState(
-                                            () => _specialty =
-                                                _specialty == specialty
-                                                ? null
-                                                : specialty,
-                                          ),
-                                        ),
+                                      Chip2(
+                                        'Đang trực',
+                                        selected: _onDuty,
+                                        onTap: () =>
+                                            setState(() => _onDuty = true),
+                                      ),
                                     ],
                                   ),
+                                  if (specialties.isNotEmpty) ...[
+                                    const SizedBox(height: 8),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      children: [
+                                        for (final specialty in specialties)
+                                          Chip2(
+                                            specialty,
+                                            selected: _specialty == specialty,
+                                            onTap: () => setState(
+                                              () => _specialty =
+                                                  _specialty == specialty
+                                                  ? null
+                                                  : specialty,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
                                   const SizedBox(height: 16),
                                   if (!controller.loading &&
                                       pharmacists.isEmpty &&
@@ -1023,6 +1037,7 @@ class _HubState extends State<S31ConsultationDirectory>
                                                   child: _directoryAvatar(
                                                     p.name,
                                                     p.onDuty,
+                                                    url: p.avatarUrl,
                                                   ),
                                                 ),
                                               ),
@@ -1233,9 +1248,9 @@ class _HubState extends State<S31ConsultationDirectory>
         : 'Còn ${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
   }
 
-  Widget _directoryAvatar(String name, bool onDuty) => Stack(
+  Widget _directoryAvatar(String name, bool onDuty, {String? url}) => Stack(
     children: [
-      Avatar(_initials(name), size: 46),
+      Avatar(_initials(name), size: 46, url: url),
       if (onDuty)
         Positioned(
           right: 0,
@@ -1302,7 +1317,7 @@ class _HubState extends State<S31ConsultationDirectory>
                 Expanded(
                   child: Row(
                     children: [
-                      _directoryAvatar(s.pharmacistName, active),
+                      _directoryAvatar(s.pharmacistName, active, url: s.pharmacistAvatarUrl),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(
@@ -1326,7 +1341,7 @@ class _HubState extends State<S31ConsultationDirectory>
           else ...[
             Row(
               children: [
-                _directoryAvatar(s.pharmacistName, active),
+                _directoryAvatar(s.pharmacistName, active, url: s.pharmacistAvatarUrl),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -1681,6 +1696,7 @@ class _HubState extends State<S31ConsultationDirectory>
           context,
           account: currentAccountId,
           pharmacistName: pharmacistName,
+          pharmacistAvatarUrl: controller.pharmacists.where((p) => p.id == pharmacistId).firstOrNull?.avatarUrl,
           quotaLabel: _trial?.quota.hubLabel,
           draft: _drafts[draftKey] ?? const ConsultationRequestDraft(),
           onDraftChanged: (d) => _drafts[draftKey] = d,
@@ -1779,16 +1795,20 @@ class _HubState extends State<S31ConsultationDirectory>
   /// đúng dược sĩ đó; ghép nhanh (chưa có dược sĩ) thì chọn dược sĩ trước — S55 cần một dược sĩ.
   Future<void> _bookInstead(String? pharmacistId, String? pharmacistName) async {
     var id = pharmacistId, name = pharmacistName;
+    String? avatarUrl;
     if (id == null) {
       final picked = await _pickPharmacist();
       if (picked == null || !mounted) return;
       id = picked.id;
       name = picked.name;
+      avatarUrl = picked.avatarUrl;
     }
-    name ??= controller.pharmacists.where((p) => p.id == id).firstOrNull?.name ?? '';
+    final listed = controller.pharmacists.where((p) => p.id == id).firstOrNull;
+    name ??= listed?.name ?? '';
+    avatarUrl ??= listed?.avatarUrl;
     await Navigator.of(context).pushNamed(
       's55',
-      arguments: BookingPharmacist(id, name, requireCoverage: true),
+      arguments: BookingPharmacist(id, name, requireCoverage: true, avatarUrl: avatarUrl),
     );
   }
 
@@ -1862,10 +1882,10 @@ String _initials(String name) {
       .toUpperCase();
 }
 
-Widget _person(String name, String subtitle) => Row(
+Widget _person(String name, String subtitle, {String? avatarUrl}) => Row(
   crossAxisAlignment: CrossAxisAlignment.start,
   children: [
-    Avatar(_initials(name), size: 44),
+    Avatar(_initials(name), size: 44, url: avatarUrl),
     const SizedBox(width: 10),
     Expanded(
       child: Column(
@@ -2187,6 +2207,7 @@ class _RequestSheetState extends State<_RequestSheet>
                                 c.error?.code == 4004
                                     ? 'Ngoài ca'
                                     : 'Đang trực',
+                                avatarUrl: widget.pharmacist.avatarUrl,
                               ),
                               const SectionLabel('CHỦ ĐỀ'),
                               Wrap(
@@ -2429,6 +2450,7 @@ Future<PlanRequestNote?> showPlanRequestSheet(
   BuildContext context, {
   required String? account,
   String? pharmacistName,
+  String? pharmacistAvatarUrl,
   String? quotaLabel,
   ConsultationRequestDraft draft = const ConsultationRequestDraft(),
   ValueChanged<ConsultationRequestDraft>? onDraftChanged,
@@ -2443,6 +2465,7 @@ Future<PlanRequestNote?> showPlanRequestSheet(
   builder: (_) => _PlanRequestSheet(
     account: account,
     pharmacistName: pharmacistName,
+    pharmacistAvatarUrl: pharmacistAvatarUrl,
     quotaLabel: quotaLabel,
     draft: draft,
     onDraftChanged: onDraftChanged,
@@ -2451,13 +2474,14 @@ Future<PlanRequestNote?> showPlanRequestSheet(
 );
 
 class _PlanRequestSheet extends StatefulWidget {
-  final String? account, pharmacistName, quotaLabel;
+  final String? account, pharmacistName, pharmacistAvatarUrl, quotaLabel;
   final ConsultationRequestDraft draft;
   final ValueChanged<ConsultationRequestDraft>? onDraftChanged;
   final NoteAttachmentUploads? uploads;
   const _PlanRequestSheet({
     required this.account,
     this.pharmacistName,
+    this.pharmacistAvatarUrl,
     this.quotaLabel,
     required this.draft,
     this.onDraftChanged,
@@ -2540,6 +2564,7 @@ class _PlanRequestSheetState extends State<_PlanRequestSheet>
             _person(
               widget.pharmacistName ?? 'Mọi dược sĩ đang trực',
               widget.pharmacistName == null ? 'Người nhận đầu tiên sẽ tư vấn cho bạn' : 'Đang trực',
+              avatarUrl: widget.pharmacistAvatarUrl,
             ),
             if (widget.quotaLabel != null)
               Padding(
