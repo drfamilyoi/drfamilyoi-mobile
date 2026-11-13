@@ -38,4 +38,28 @@ void main() {
       expect(parseDurationDays('13 tháng'), isNull);
     });
   });
+
+  group('ocrScheduleArgs', () {
+    test('số lần/ngày, có dấu và mất dấu; "1 viên/lần" không phải số lần', () {
+      expect(ocrScheduleArgs('Ngày uống 2 lần, mỗi lần 1 viên, sau ăn'),
+          {'doses_per_day': 2, 'meal_timing': 'Sau ăn'});
+      expect(ocrScheduleArgs('Uong 1 vien/lan, ngay 3 lan, truoc an'),
+          {'doses_per_day': 3, 'meal_timing': 'Trước ăn'});
+      expect(ocrScheduleArgs('1 viên x 2 lần/ngày x 7 ngày')['doses_per_day'], 2);
+    });
+
+    test('bữa ghi trên đơn thành lịch theo bữa khi khớp số lần', () {
+      expect(ocrScheduleArgs('Uống 1 viên/lần, ngày 1 lần, buổi tối'),
+          {'doses_per_day': 1, 'schedule_mode': 'MEAL', 'alarm_meals': ['DINNER']});
+      expect(ocrScheduleArgs('Sáng 1 viên, tối 1 viên, sau ăn')['alarm_meals'], ['BREAKFAST', 'DINNER']);
+      // Mâu thuẫn: giữ số lần, bỏ bữa.
+      expect(ocrScheduleArgs('Ngày 2 lần, buổi sáng'), {'doses_per_day': 2});
+    });
+
+    test('"tối đa", trước khi ngủ, chữ lạ', () {
+      expect(ocrScheduleArgs('Uống khi sốt, tối đa 4 viên/ngày'), isEmpty);
+      expect(ocrScheduleArgs('Uống trước khi đi ngủ'), {'meal_timing': 'Trước khi ngủ'});
+      expect(ocrScheduleArgs('tăng liều gấp đôi'), isEmpty);
+    });
+  });
 }
