@@ -155,6 +155,8 @@ class SubscriptionApi {
   static const gatewayDown = 'Không mở được cổng thanh toán. Thử lại sau ít phút.';
   static const nothingToCancel = 'Không có gói nào đang hoạt động để huỷ.';
   static const reasonTooLong = 'Lý do tối đa 500 ký tự.';
+  // DFOI-398: máy chủ chỉ cho một thanh toán gói đang mở mỗi tài khoản (migration 114).
+  static const checkoutOpen = 'Đang có một giao dịch mua gói chưa hoàn tất.';
 
   final http.Client _client;
   final String _baseUrl;
@@ -200,13 +202,22 @@ class SubscriptionApi {
   /// Chỉ gói, kỳ và cổng — số tiền do BE lấy từ `subscription_packages`.
   Future<CheckoutResult> checkout(String package, String gateway, {PlanPeriod period = PlanPeriod.monthly}) async {
     final j = await _send('POST', '/subscriptions/checkout',
-        {'package': package, 'gateway': gateway, 'period': period.code}, expect: 201);
+        {'package': package, 'gateway': gateway, 'period': period.code}, expect: 201, conflict: checkoutOpen);
     return CheckoutResult('${j['paymentId']}', '${j['reference']}', (j['amount'] as num).toInt(),
         '${j['checkoutUrl'] ?? ''}', j['qrCode'] is String && (j['qrCode'] as String).isNotEmpty ? j['qrCode'] as String : null);
   }
 
-  Future<PaymentState> status(String paymentId) async {
-    final j = await _send('GET', '/payments/$paymentId', null);
+  Future<PaymentState> status(String paymentId) async => _state(await _send('GET', '/payments/$paymentId', null));
+
+  /// DFOI-398: thanh toán gói đang mở của mình (máy này hoặc máy khác), mới nhất trước.
+  Future<SubscriptionPayment?> openCheckout() async =>
+      (await payments()).where((p) => p.status == 'PENDING').firstOrNull;
+
+  /// Đóng một thanh toán chưa trả. BE hỏi cổng trước: vừa trả xong thì trả về PAID, không huỷ.
+  Future<PaymentState> cancelPayment(String paymentId) async =>
+      _state(await _send('POST', '/payments/$paymentId/cancel', null));
+
+  static PaymentState _state(Map<String, dynamic> j) {
     final ends = j['endsAt'];
     return PaymentState('${j['status']}', ends is String ? DateTime.parse(ends).toLocal() : null);
   }
