@@ -30,7 +30,7 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
   late final _workplace = TextEditingController(text: _draft.workplace);
   late final _years = TextEditingController(
       text: _draft.yearsExperience == null ? '' : '${_draft.yearsExperience}');
-  // Huy 13/11: số CCHN không trùng người khác — kiểm khi bấm Tiếp tục (migration 118).
+  // Huy 13/11: số CCHN không trùng người khác — kiểm khi bấm Tiếp tục (migration 124).
   bool _checking = false;
   String? _licenceTaken;
 
@@ -205,16 +205,6 @@ class _P04DocumentUploadState extends State<P04DocumentUpload> {
     setState(() => assign(doc));
   }
 
-  Future<void> _pickIdDocuments() async {
-    final docs = await pickDocs();
-    if (!mounted || docs.isEmpty) return;
-    final oversize = docs.where((d) => d.tooLarge).toList();
-    if (oversize.isNotEmpty) {
-      notify(context, '${oversize.first.name} vượt quá 5 MB.', bad: true);
-      return;
-    }
-    setState(() => _draft.idDocuments = docs);
-  }
 
   Widget _doc(dynamic icon, String title, String sub,
           {required bool uploaded,
@@ -268,7 +258,6 @@ class _P04DocumentUploadState extends State<P04DocumentUpload> {
   @override
   Widget build(BuildContext context) {
     final cert = _draft.certificate;
-    final ids = _draft.idDocuments;
     final portrait = _draft.portrait;
     final extras = _draft.extraCertificates;
 
@@ -298,17 +287,17 @@ class _P04DocumentUploadState extends State<P04DocumentUpload> {
                   : const Pill('Đã chọn'),
               first: true,
               onTap: () => _pickOne((d) => _draft.certificate = d, 'Chứng chỉ hành nghề')),
-          _doc(
-              PhosphorIconsDuotone.identificationCard,
-              'CCCD · hai mặt',
-              ids.isEmpty
-                  ? 'Chạm để chọn cả mặt trước và mặt sau'
-                  : ids.map((d) => d.name).join(', '),
-              uploaded: ids.isNotEmpty,
-              status: ids.isEmpty
-                  ? const Pill.alert('Còn thiếu')
-                  : Pill('${ids.length} ảnh'),
-              onTap: _pickIdDocuments),
+          for (final (side, label, doc) in [
+            (0, 'CCCD · mặt trước', _draft.idFront),
+            (1, 'CCCD · mặt sau', _draft.idBack),
+          ])
+            _doc(
+                PhosphorIconsDuotone.identificationCard,
+                label,
+                doc == null ? 'Chạm để chụp hoặc chọn ảnh' : '${doc.name} · ${doc.sizeLabel}',
+                uploaded: doc != null,
+                status: doc == null ? const Pill.alert('Còn thiếu') : const Pill('Đã chọn'),
+                onTap: () => _pickOne((d) => side == 0 ? _draft.idFront = d : _draft.idBack = d, label)),
           _doc(
               PhosphorIconsDuotone.camera,
               'Ảnh chân dung',

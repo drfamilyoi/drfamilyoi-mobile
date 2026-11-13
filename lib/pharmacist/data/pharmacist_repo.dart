@@ -114,7 +114,15 @@ class ApplicationDraft {
 
   // Bước 2 · giấy tờ
   PickedDoc? certificate;
-  List<PickedDoc> idDocuments = [];
+  /// fix #6: CCCD hai mặt, hai ô riêng. Gửi lên theo thứ tự [mặt trước, mặt sau] — Admin và kiểm trước (DFOI-336)
+  /// đọc theo đúng thứ tự này.
+  PickedDoc? idFront;
+  PickedDoc? idBack;
+  List<PickedDoc> get idDocuments => [?idFront, ?idBack];
+  set idDocuments(List<PickedDoc> docs) {
+    idFront = docs.isNotEmpty ? docs[0] : null;
+    idBack = docs.length > 1 ? docs[1] : null;
+  }
   PickedDoc? portrait;
   List<PickedDoc> extraCertificates = [];
   bool termsAccepted = false;
@@ -133,7 +141,8 @@ class ApplicationDraft {
   /// Ảnh chân dung và CCHN là bắt buộc; chứng chỉ chuyên môn thì không.
   bool get step2Complete =>
       certificate != null &&
-      idDocuments.isNotEmpty &&
+      idFront != null &&
+      idBack != null &&
       portrait != null &&
       termsAccepted;
 
@@ -152,7 +161,8 @@ class ApplicationDraft {
     workplace = '';
     yearsExperience = null;
     certificate = null;
-    idDocuments = [];
+    idFront = null;
+    idBack = null;
     portrait = null;
     extraCertificates = [];
     termsAccepted = false;
@@ -335,7 +345,7 @@ class PharmacistRepo {
         }).eq('user_id', Backend.uid!));
   }
 
-  /// P03 · số CCHN chưa thuộc người khác (migration 118; số TEST… luôn được nhận). Không kiểm được (thiếu hàm,
+  /// P03 · số CCHN chưa thuộc người khác (migration 124; số TEST… luôn được nhận). Không kiểm được (thiếu hàm,
   /// mất mạng) thì coi như được — BE kiểm lại lúc nộp.
   static Future<bool> licenceNumberAvailable(String number) async {
     if (!Backend.ready || isTestLicenceNumber(number)) return true;
