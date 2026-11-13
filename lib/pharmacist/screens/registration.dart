@@ -170,7 +170,7 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
           onTap: () async {
             setState(() => _checking = true);
             final free = await PharmacistRepo.licenceNumberAvailable(_licence.text);
-            if (!mounted) return;
+            if (!mounted || !context.mounted) return;
             setState(() {
               _checking = false;
               _licenceTaken = free ? null : 'Số CCHN này đã được đăng ký bởi tài khoản khác.';

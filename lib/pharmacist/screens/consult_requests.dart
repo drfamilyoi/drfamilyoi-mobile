@@ -395,6 +395,8 @@ class _P17CallQueueState extends State<P17CallQueue>
             );
           },
         ),
+        // fix #3: phiên đã kết thúc, mở lại chat chỉ đọc.
+        NavRow('Lịch sử tư vấn', key: const ValueKey('p17-history'), onTap: () => go(context, 'p34')),
         // Hỏi yêu cầu dùng lượt mỗi 5 giây chỉ để đếm vào dòng trên (thẻ nằm ở p15).
         PlanCallInbox(
           key: _planKey,
