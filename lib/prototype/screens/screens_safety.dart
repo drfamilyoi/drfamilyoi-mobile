@@ -119,6 +119,7 @@ Widget _conflictGroup(BuildContext context, MedicationCheck check, ConflictGroup
   final other = switch (c.type) {
     'INTERACTION' => c.drugs.length > 1 ? check.label(c.drugs[1]) : '',
     'ALLERGY' => c.about == null ? 'Dị ứng' : 'Dị ứng ${c.about}',
+    'DUPLICATE' => 'Cùng hoạt chất: ${c.evidence}',
     _ => c.about ?? '',
   };
   final tone = g.risk == 'HIGH' ? T.red : T.amber;
@@ -178,8 +179,8 @@ List<Widget> _foods(MedicationCheck check) => [
 
 /// S23 sau khi S19 đã lưu ([SavedWithNotes]): không xung đột, chỉ còn lưu ý thực phẩm. Lịch đã
 /// lưu nên chỉ có "Xong".
-Widget _savedWithNotes(BuildContext context, MedicationCheck check) {
-  final name = check.checked.isEmpty ? 'thuốc' : check.checked.first;
+Widget _savedWithNotes(BuildContext context, MedicationCheck check, [String? what]) {
+  final name = what ?? (check.checked.isEmpty ? 'thuốc' : check.checked.first);
   return Screen(
     masthead: Masthead(kicker: 'LƯU Ý · UC-46', title: 'Lưu ý khi dùng thuốc', back: true, onBack: () => back(context)),
     body: Column(
@@ -204,10 +205,81 @@ Widget _savedWithNotes(BuildContext context, MedicationCheck check) {
   );
 }
 
+/// The whole S22 prescription has conflicts (DFOI-343): nothing is saved yet. A HIGH conflict
+/// (allergy, severe interaction) must be unticked or fixed; "Vẫn lưu cả lô" only shows when every
+/// conflict is CAUTION.
+Widget _batch(BuildContext context, BatchConflicts b, AiChatController? chat) {
+  final check = b.check;
+  final high = check.risk == 'HIGH';
+  final tone = high ? T.red : T.amber;
+  final involved = b.involved;
+  void pop(BatchDecision d) => Navigator.of(context).pop(d);
+  return Screen(
+    masthead: Masthead(
+      kicker: 'CẢNH BÁO · UC-46',
+      title: 'Xung đột trong đơn thuốc',
+      back: true,
+      onBack: () => pop(BatchDecision.edit),
+      accent: true,
+    ),
+    body: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Panel(
+          bg: high ? T.redTint : T.surface,
+          border: tone,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Tag(high ? 'Mức độ cao' : 'Cần lưu ý', bg: tone, fg: T.ground),
+              const SizedBox(width: 10),
+              Flexible(child: Text('Chưa lưu thuốc nào', style: serif(13, weight: FontWeight.w600, color: high ? T.redDeep : tone))),
+            ]),
+            const SizedBox(height: 12),
+            Text(
+                involved.isEmpty
+                    ? 'Đơn này có xung đột với hồ sơ hoặc các thuốc đang dùng.'
+                    : 'Thuốc dính xung đột: ${involved.join(', ')}.',
+                style: serif(15, weight: FontWeight.w600, color: high ? T.redDeeper : T.ink, height: 1.4)),
+          ]),
+        ),
+        const SectionLabel('VÌ SAO'),
+        const InkRule(bottom: 0),
+        for (final g in groupConflicts(check.conflicts)) _conflictGroup(context, check, g, chat),
+        if (check.foods.isNotEmpty) ..._foods(check),
+        if (check.unverified.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text('Chưa đối chiếu được với dữ liệu thuốc: ${check.unverified.join(', ')}.',
+              style: serif(12.5, color: T.n700, height: 1.5)),
+        ],
+        if (check.uncheckedProfile.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(uncheckedNote(check.uncheckedProfile), style: serif(12.5, color: T.n700, height: 1.5)),
+        ],
+        const InkRule(top: 10, bottom: 16),
+        if (involved.isNotEmpty) ...[
+          PrimaryButton('Bỏ chọn thuốc xung đột', onTap: () => pop(BatchDecision.untick)),
+          const SizedBox(height: 12),
+        ],
+        SecondaryButton('Quay lại chỉnh sửa', onTap: () => pop(BatchDecision.edit)),
+        const SizedBox(height: 12),
+        SecondaryButton('Hỏi dược sĩ ngay', onTap: () => go(context, 's31')),
+        if (!high) ...[
+          const SizedBox(height: 12),
+          SecondaryButton('Vẫn lưu cả lô', border: T.red, text: T.red, onTap: () => pop(BatchDecision.saveAnyway)),
+        ],
+        const SizedBox(height: 16),
+        Text('Cảnh báo dựa trên chuyên luận và tờ hướng dẫn sử dụng thuốc trong dữ liệu của DrFamilyOi, chỉ để tham khảo — quyết định cuối cùng thuộc về bác sĩ/dược sĩ.',
+            style: serif(11, color: T.n600, height: 1.45)),
+      ],
+    ),
+  );
+}
+
 // 23 · Cảnh báo xung đột (Conflict alert) — red masthead. Nối POST /ai/medication-check
 // (DFOI-42, DFOI-60): S19 mở màn này kèm MedicationCheck khi thuốc sắp lưu có xung đột
 // (checkBeforeSaving). pop(true) = vẫn lưu, pop(false) = huỷ. Lưu xong mà còn lưu ý thực
 // phẩm (044) thì S19 mở lại màn này với SavedWithNotes, chỉ để đọc.
+// S22 (DFOI-343) mở với BatchConflicts cho cả đơn, trả BatchDecision.
 class S23 extends StatelessWidget {
   /// Chỉ test truyền vào; app dùng [aiChat].
   final AiChatController? chat;
@@ -215,7 +287,8 @@ class S23 extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final arg = ModalRoute.of(context)?.settings.arguments;
-    if (arg is SavedWithNotes) return _savedWithNotes(context, arg.check);
+    if (arg is SavedWithNotes) return _savedWithNotes(context, arg.check, arg.what);
+    if (arg is BatchConflicts) return _batch(context, arg, chat ?? aiChat);
     final hasCheck = arg is MedicationCheck;
     final check = arg is MedicationCheck ? arg : const MedicationCheck();
     final high = check.risk == 'HIGH';

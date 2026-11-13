@@ -9,6 +9,8 @@ import '../auth/session_guard.dart';
 
 import '../../pharmacist/data/backend.dart';
 import '../ai/ai_chat_api.dart' show aiBackendUrl;
+import 'drug_suggest.dart' show foldVietnamese;
+import 'meal_schedule.dart' show Meal;
 
 class OcrDrug {
   final String name;
@@ -59,6 +61,37 @@ int? parseDurationDays(String text) {
 }
 
 int? _inRange(int days) => days >= 1 && days <= 365 ? days : null;
+
+/// Lịch uống trong dòng hướng dẫn của đơn, dạng tham số của S19: "ngày 2 lần" / "2 lần/ngày" →
+/// `doses_per_day`, "buổi tối" → bữa tối, "sau ăn" → `meal_timing`. Không đọc ra thì bỏ khoá đó
+/// cho S19 dùng mặc định. Bữa chỉ dùng khi khớp số lần ("ngày 2 lần, buổi tối" là đơn tự mâu thuẫn).
+Map<String, dynamic> ocrScheduleArgs(String instructions) {
+  final t = foldVietnamese(instructions);
+  final m = RegExp(r'ngay\D{0,10}?(\d)\s*lan|(\d)\s*lan\s*(?:/|mot|moi|trong)?\s*ngay').firstMatch(t);
+  final n = m == null ? null : int.parse(m.group(1) ?? m.group(2)!);
+  final meals = [
+    if (RegExp(r'\bsang\b').hasMatch(t)) Meal.breakfast,
+    if (RegExp(r'\btrua\b').hasMatch(t)) Meal.lunch,
+    if (RegExp(r'\btoi\b(?!\s*da)').hasMatch(t)) Meal.dinner, // "tối đa 4 viên" không phải bữa tối
+  ];
+  final timing = RegExp(r'truoc (khi )?(an|bua)').hasMatch(t)
+      ? 'Trước ăn'
+      : RegExp(r'sau (khi )?(an|bua)').hasMatch(t)
+          ? 'Sau ăn'
+          : RegExp(r'trong (khi )?(an|bua)').hasMatch(t)
+              ? 'Trong khi ăn'
+              : RegExp(r'di ngu').hasMatch(t)
+                  ? 'Trước khi ngủ'
+                  : null;
+  return {
+    if (n != null && n >= 1) 'doses_per_day': n,
+    if (meals.isNotEmpty && (n == null || n == meals.length)) ...{
+      'schedule_mode': 'MEAL',
+      'alarm_meals': [for (final meal in meals) meal.code],
+    },
+    'meal_timing': ?timing,
+  };
+}
 
 class OcrResult {
   final List<OcrDrug> drugs;

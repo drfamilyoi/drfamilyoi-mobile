@@ -193,7 +193,8 @@ class _S39State extends State<S39> {
     final now = (widget.now ?? DateTime.now)();
     final active = activeSubscription(subs, packages, now);
     final current = packages.where((p) => p.code == (active?.package ?? 'FREE')).firstOrNull;
-    final daysLeft = active == null ? 0 : (active.endsAt.difference(now).inHours / 24).ceil();
+    final until = active == null ? null : paidThrough(active, subs);
+    final daysLeft = until == null ? 0 : (until.difference(now).inHours / 24).ceil();
 
     Widget plan(SubscriptionPackage p) {
       final on = p.code == current?.code;
@@ -239,7 +240,8 @@ class _S39State extends State<S39> {
           Text(
               active == null
                   ? 'Mua gói Gia đình để mở thêm nhóm gia đình.'
-                  : 'Kích hoạt ${ddmmyyyy(active.startsAt)} · hết hạn ${ddmmyyyy(active.endsAt)} · không tự động gia hạn',
+                  : 'Kích hoạt ${ddmmyyyy(active.startsAt)} · hết hạn ${ddmmyyyy(until!)} · không tự động gia hạn'
+                      '${until == active.endsAt ? '' : ' · đã gia hạn trước, kỳ hiện tại tới ${ddmmyyyy(active.endsAt)}'}',
               style: serif(12.5, color: T.n700, height: 1.45)),
         ]),
       ),
@@ -390,7 +392,7 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed && _stage == _Stage.waiting) _check();
   }
 
-  Future<void> _pay(String code, PlanPeriod period) async {
+  Future<void> _pay(String code, PlanPeriod period, {bool retried = false}) async {
     setState(() {
       _package = code;
       _stage = _Stage.opening;
@@ -406,6 +408,66 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
       });
       _timer = Timer.periodic(widget.poll, (_) => _check());
       await _open(c.checkoutUrl);
+    } on SubscriptionException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _stage = _Stage.choose;
+        _error = e.message;
+      });
+      if (e.message == SubscriptionApi.checkoutOpen && !retried) await _checkoutAlreadyOpen(code, period);
+    }
+  }
+
+  /// DFOI-398: máy chủ chỉ cho một thanh toán gói đang mở. Cho chờ (đang trả ở máy kia) hoặc huỷ nó rồi trả lại.
+  Future<void> _checkoutAlreadyOpen(String code, PlanPeriod period) async {
+    final SubscriptionPayment? open;
+    try {
+      open = await _api.openCheckout();
+    } on Object {
+      return; // _error đã hiện "Đang có một giao dịch…"
+    }
+    // Vừa xong giữa hai lần đọc: thử lại một lần.
+    if (open == null) return _pay(code, period, retried: true);
+    if (!mounted) return;
+    final (packages, _) = await _data;
+    final name = packages.where((p) => p.code == open!.package).map((p) => p.name).firstOrNull ?? open.package;
+    final at = '${open.createdAt.hour.toString().padLeft(2, '0')}:${open.createdAt.minute.toString().padLeft(2, '0')}';
+    if (!mounted) return;
+    final cancel = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Đang có giao dịch chưa xong', style: serif(18, weight: FontWeight.w700)),
+        content: Text(
+            'Thanh toán $name ${vnd(open!.amount)} qua ${_gatewayName(open.gateway)}, mở lúc $at, chưa hoàn tất — trên '
+            'máy này hoặc một máy khác cùng tài khoản. Nếu đang trả ở máy kia, hãy hoàn tất ở đó.\n\n'
+            'Huỷ giao dịch đó để thanh toán lại? Nếu nó vừa được trả xong, gói vẫn được kích hoạt và không có gì bị huỷ.',
+            style: serif(13.5, height: 1.45)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text('Để sau', style: serif(15, color: T.n600))),
+          TextButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: Text('Huỷ và thanh toán lại', style: serif(15, color: T.green, weight: FontWeight.w700))),
+        ],
+      ),
+    );
+    if (cancel != true || !mounted) return;
+    setState(() {
+      _stage = _Stage.opening;
+      _error = null;
+    });
+    try {
+      final s = await _api.cancelPayment(open.id);
+      if (!mounted) return;
+      if (s.status == 'PAID') {
+        // Máy kia vừa trả xong: không mở thanh toán thứ hai.
+        setState(() {
+          _stage = _Stage.choose;
+          _data = _load();
+        });
+        toast('Giao dịch trước đã thanh toán xong — gói đã được kích hoạt.');
+        return;
+      }
+      await _pay(code, period, retried: true);
     } on SubscriptionException catch (e) {
       if (mounted) {
         setState(() {
