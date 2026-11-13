@@ -47,14 +47,22 @@ void main() {
 
       changes.add(InternetConnectionStatus.disconnected);
       await tester.pumpAndSettle();
-      expect(find.text('Draft still here'), findsOneWidget);
-      expect(find.byKey(const ValueKey('page-offline-notice')), findsOneWidget);
-      expect(find.byKey(const ValueKey('connection-retry')), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.byType(ConnectionRetry), findsOneWidget);
       expect(find.text('Mất kết nối'), findsOneWidget);
+      await tester.tap(find.text('Tiếp tục ngoại tuyến'));
+      await tester.pumpAndSettle();
+      expect(find.text('Draft still here'), findsOneWidget);
+      expect(find.byType(ConnectionRetry), findsNothing);
+
+      changes.add(InternetConnectionStatus.connected);
+      await tester.pumpAndSettle();
+      changes.add(InternetConnectionStatus.disconnected);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Thử lại'));
       await tester.pumpAndSettle();
       expect(find.text('Draft still here'), findsOneWidget);
-      expect(find.byKey(const ValueKey('page-offline-notice')), findsNothing);
+      expect(find.byType(ConnectionRetry), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );

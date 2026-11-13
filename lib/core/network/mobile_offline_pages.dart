@@ -65,7 +65,7 @@ const _pharmacistReads = <String, (String, String)>{
 };
 
 Widget customerConnectionPage(String? route, Widget child) {
-  // Login shows the connection state inside its form, next to the controls.
+  // Login switches its body to the shared fallback and keeps its draft fields.
   if (route == 's02') return child;
   final read = _customerReads[route];
   return ConnectedPage(

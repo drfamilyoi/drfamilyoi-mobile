@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/network/page_connection.dart';
 import 'package:intl/intl.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/booking_api.dart';
 import '../../features/consultation/call_quota.dart';
 import '../../features/consultation/consultation_account_scope.dart';
@@ -446,61 +445,12 @@ class _S55State extends State<S55BookingForm>
     );
   }
 
-  Widget _connectionError() => Semantics(
+  Widget _connectionError() => ConnectionRetry(
     key: const ValueKey('booking-connection-error'),
-    liveRegion: true,
-    child: ConstrainedBox(
-      constraints: BoxConstraints(
-        minHeight: MediaQuery.sizeOf(context).height * .65,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                padding: const EdgeInsets.all(22),
-                decoration: const BoxDecoration(
-                  color: T.greenTint,
-                  shape: BoxShape.circle,
-                ),
-                child: const PhosphorIcon(
-                  PhosphorIconsDuotone.cloudSlash,
-                  size: 48,
-                  color: T.green,
-                ),
-              ),
-            ),
-            const SizedBox(height: 22),
-            Text(
-              'Không thể kết nối máy chủ',
-              textAlign: TextAlign.center,
-              style: serif(22, weight: FontWeight.w600),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'Chưa thể tải lịch tư vấn. Hãy kiểm tra kết nối Internet và thử lại.',
-              textAlign: TextAlign.center,
-              style: serif(15, color: T.n700, height: 1.5),
-            ),
-            const SizedBox(height: 24),
-            PrimaryButton(
-              'Thử lại',
-              key: const ValueKey('booking-connection-retry'),
-              onTap: _refresh,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Bạn cũng có thể kéo xuống để thử lại.',
-              textAlign: TextAlign.center,
-              style: serif(13, color: T.n700),
-            ),
-          ],
-        ),
-      ),
-    ),
+    retryKey: const ValueKey('booking-connection-retry'),
+    failureTitle: 'Không thể kết nối máy chủ',
+    message: 'Chưa thể tải lịch tư vấn. Hãy kiểm tra kết nối Internet và thử lại.',
+    onRetry: _refresh,
   );
 
   Widget _skeleton() {

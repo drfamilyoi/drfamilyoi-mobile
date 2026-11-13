@@ -28,13 +28,17 @@ class ConnectionRetry extends StatefulWidget {
   const ConnectionRetry({
     super.key,
     required this.message,
+    this.failureTitle = 'Không tải được nội dung',
     this.onRetry,
-    this.compact = false,
+    this.retryKey,
+    this.retrying = false,
   });
 
   final String message;
+  final String failureTitle;
   final FutureOr<void> Function()? onRetry;
-  final bool compact;
+  final Key? retryKey;
+  final bool retrying;
 
   @override
   State<ConnectionRetry> createState() => _ConnectionRetryState();
@@ -44,7 +48,7 @@ class _ConnectionRetryState extends State<ConnectionRetry> {
   bool _checking = false;
 
   Future<void> _retry() async {
-    if (_checking) return;
+    if (_checking || widget.retrying) return;
     final connection = PageConnection.of(context);
     setState(() => _checking = true);
     try {
@@ -58,58 +62,71 @@ class _ConnectionRetryState extends State<ConnectionRetry> {
   @override
   Widget build(BuildContext context) {
     final offline = PageConnection.of(context)?.offline == true;
-    final retry = OutlinedButton(
-      onPressed: _checking ? null : _retry,
-      child: Text(_checking ? 'Đang kiểm tra…' : 'Thử lại'),
-    );
-    final heading = Text(
-      'Mất kết nối',
-      style: Theme.of(context).textTheme.titleSmall,
-    );
-    if (widget.compact) {
-      return Material(
-        key: const ValueKey('page-offline-notice'),
-        color: Theme.of(context).colorScheme.surfaceContainerHigh,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Row(
-            children: [
-              const Icon(Icons.wifi_off, size: 18),
-              const SizedBox(width: 8),
-              Expanded(
+    final busy = _checking || widget.retrying;
+    final theme = Theme.of(context);
+
+    return Semantics(
+      key: const ValueKey('connection-retry'),
+      liveRegion: true,
+      child: Align(
+        alignment: Alignment.center,
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            child: Material(
+              color: theme.colorScheme.surfaceContainerLow,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(color: theme.colorScheme.outlineVariant),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [heading, Text(widget.message)],
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ExcludeSemantics(
+                      child: Icon(
+                        offline ? Icons.wifi_off : Icons.cloud_off_outlined,
+                        color: theme.colorScheme.primary,
+                        size: 32,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        offline ? 'Mất kết nối' : widget.failureTitle,
+                        style: theme.textTheme.titleMedium,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(widget.message, textAlign: TextAlign.center),
+                    const SizedBox(height: 12),
+                    Center(
+                      child: OutlinedButton.icon(
+                        key: widget.retryKey,
+                        onPressed: busy ? null : _retry,
+                        icon: busy
+                            ? const SizedBox.square(
+                                dimension: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.refresh, size: 18),
+                        label: Text(busy ? 'Đang kết nối…' : 'Thử lại'),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 8),
-              retry,
-            ],
+            ),
           ),
         ),
-      );
-    }
-
-    return Padding(
-      key: const ValueKey('connection-retry'),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(offline ? Icons.wifi_off : Icons.cloud_off_outlined, size: 36),
-          const SizedBox(height: 12),
-          if (offline) ...[heading, const SizedBox(height: 8)],
-          Text(widget.message, textAlign: TextAlign.center),
-          if (offline) ...[
-            const SizedBox(height: 8),
-            const Text(
-              'Kiểm tra Wi-Fi hoặc dữ liệu di động.',
-              textAlign: TextAlign.center,
-            ),
-          ],
-          const SizedBox(height: 12),
-          retry,
-        ],
       ),
     );
   }
@@ -139,6 +156,7 @@ class ConnectedPage extends StatefulWidget {
 
 class _ConnectedPageState extends State<ConnectedPage> {
   bool _opened = false;
+  bool _viewingContentOffline = false;
 
   @override
   Widget build(BuildContext context) {
@@ -146,33 +164,52 @@ class _ConnectedPageState extends State<ConnectedPage> {
     final offline = connection?.offline == true;
     final checking = connection != null && connection.offline == null;
     if ((!offline && !checking) || !widget.requiresConnection) _opened = true;
-    if (!_opened) {
-      return Scaffold(
-        appBar: AppBar(
-          title: widget.title == null ? null : Text(widget.title!),
-        ),
-        body: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              child: checking
-                  ? const Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Text('Đang kiểm tra kết nối…'),
-                    )
-                  : ConnectionRetry(message: widget.offlineMessage),
+    if (!offline) _viewingContentOffline = false;
+    final showFallback = !_opened || (offline && !_viewingContentOffline);
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (_opened)
+          Visibility(
+            visible: !showFallback,
+            maintainState: true,
+            child: widget.child,
+          ),
+        if (showFallback)
+          Scaffold(
+            appBar:
+                widget.title != null ||
+                    (ModalRoute.of(context)?.impliesAppBarDismissal ?? false)
+                ? AppBar(
+                    title: widget.title == null ? null : Text(widget.title!),
+                  )
+                : null,
+            body: SafeArea(
+              child: Center(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (checking)
+                        const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Text('Đang kiểm tra kết nối…'),
+                        )
+                      else
+                        ConnectionRetry(message: widget.offlineMessage),
+                      if (_opened && offline)
+                        TextButton(
+                          onPressed: () =>
+                              setState(() => _viewingContentOffline = true),
+                          child: const Text('Tiếp tục ngoại tuyến'),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
-      );
-    }
-
-    return Column(
-      children: [
-        if (offline)
-          ConnectionRetry(message: widget.offlineMessage, compact: true)
-        else
-          const SizedBox.shrink(),
-        Expanded(child: widget.child),
       ],
     );
   }

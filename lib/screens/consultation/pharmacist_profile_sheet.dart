@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+
+import '../../core/network/page_connection.dart';
 import '../../features/consultation/consultation_account_scope.dart';
 import '../../features/consultation/consultation_models.dart';
 import '../../features/consultation/consultation_profile_models.dart';
@@ -194,29 +196,10 @@ class _ProfileState extends State<CustomerPharmacistProfile>
               if (_loading)
                 _skeleton()
               else if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 60),
-                  child: Column(
-                    children: [
-                      const PhosphorIcon(
-                        PhosphorIconsDuotone.cloudSlash,
-                        size: 48,
-                        color: T.green,
-                      ),
-                      const SizedBox(height: 20),
-                      Text(
-                        _error!,
-                        style: serif(17),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 22),
-                      PrimaryButton(
-                        'Thử lại',
-                        key: const ValueKey('profile-retry'),
-                        onTap: () => _load(),
-                      ),
-                    ],
-                  ),
+                ConnectionRetry(
+                  message: _error!,
+                  retryKey: const ValueKey('profile-retry'),
+                  onRetry: _load,
                 )
               else if (_profile != null)
                 ..._content(_profile!),

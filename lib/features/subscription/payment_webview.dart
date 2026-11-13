@@ -128,16 +128,14 @@ class _PaymentWebViewState extends State<PaymentWebView> {
               LinearProgressIndicator(value: _progress / 100, minHeight: 2, color: T.green, backgroundColor: T.n200),
             Expanded(
               child: _failed
-                  ? Padding(
-                      padding: const EdgeInsets.all(T.pageH),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('Không tải được trang thanh toán', style: serif(17, weight: FontWeight.w600)),
-                        const SizedBox(height: 8),
-                        Text('Kiểm tra kết nối mạng rồi thử lại. Nếu đã trả xong, đóng trang này để kiểm tra.',
-                            style: serif(13, color: T.n700, height: 1.5)),
-                        const SizedBox(height: 18),
-                        PrimaryButton('Thử lại', onTap: _retry),
-                      ]),
+                  ? Center(
+                      child: SingleChildScrollView(
+                        child: ConnectionRetry(
+                          message: 'Chưa tải được trang thanh toán. Nếu đã trả xong, '
+                              'đóng trang này để kiểm tra.',
+                          onRetry: _retry,
+                        ),
+                      ),
                     )
                   : WebViewWidget(controller: _web),
             ),
