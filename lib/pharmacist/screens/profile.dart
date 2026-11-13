@@ -2,6 +2,7 @@
 // Đọc/ghi thật qua `pharmacist_profiles`, `pharmacist_credentials` và
 // `availability_periods`; không có Supabase thì rơi về dữ liệu mẫu.
 import 'package:flutter/material.dart';
+import '../../core/network/page_connection.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/consultation_runtime.dart' show consultationWorkspaceApi;
 import '../../features/profile/profile_service.dart' show uploadAvatarBytes;
@@ -152,7 +153,19 @@ class _P07ProfileState extends State<P07Profile>
             if (snap.connectionState == ConnectionState.done && snap.hasData) {
               _cached = snap.data;
             }
-            final p = _cached ?? snap.data ?? PharmProfile.sample;
+            final p = _cached ?? snap.data;
+            if (p == null) {
+              if (snap.hasError || PageConnection.of(context)?.offline == true) {
+                return ConnectionRetry(
+                  message: 'Chưa tải được hồ sơ dược sĩ.',
+                  onRetry: () async {
+                    setState(() => _profile = _load());
+                    try { await _profile; } catch (_) { /* FutureBuilder shows the error. */ }
+                  },
+                );
+              }
+              return const Center(child: CircularProgressIndicator());
+            }
             return gap(14, [
               Row(
                 children: [
@@ -661,6 +674,12 @@ class _P09CredentialsState extends State<P09Credentials> {
         body: FutureBuilder<List<Credential>>(
           future: _credentials,
           builder: (context, snap) {
+            if (!snap.hasData && (snap.hasError || PageConnection.of(context)?.offline == true)) {
+              return ConnectionRetry(
+                message: 'Chưa tải được chứng chỉ và giấy phép.',
+                onRetry: () => setState(() => _credentials = PharmacistRepo.credentials()),
+              );
+            }
             final items = snap.data ?? const <Credential>[];
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

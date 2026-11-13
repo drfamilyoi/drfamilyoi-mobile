@@ -2,6 +2,7 @@ import '../../features/family/family_refresh.dart';
 // Group M — màn hình bổ sung theo danh sách use case (40, 49–53).
 // ponytail: một file cho các UC còn thiếu; tách theo nhóm khi file này quá 600 dòng.
 import 'package:flutter/material.dart';
+import '../../core/network/page_connection.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/rx/medication_tasks.dart';
 import '../design.dart';
@@ -142,6 +143,9 @@ class _S49State extends State<S49> {
   int range = 0;
   List<Map<String, dynamic>> _log = [];
   bool _loading = true;
+  bool _hasLog = false;
+  bool _logFailed = false;
+  int _logRequest = 0;
 
   @override
   void initState() {
@@ -150,12 +154,25 @@ class _S49State extends State<S49> {
   }
 
   Future<void> _load() async {
-    if (!_loading) setState(() => _loading = true);
+    final request = ++_logRequest;
+    setState(() {
+      _loading = true;
+      _logFailed = false;
+    });
     try {
       final data = await MedicationTasks.fetchDoseLog(days: const [7, 30, null][range]);
-      if (mounted) setState(() { _log = data; _loading = false; });
+      if (!mounted || request != _logRequest) return;
+      setState(() {
+        _log = data;
+        _hasLog = true;
+        _loading = false;
+      });
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (!mounted || request != _logRequest) return;
+      setState(() {
+        _loading = false;
+        _logFailed = true;
+      });
     }
   }
 
@@ -212,13 +229,22 @@ class _S49State extends State<S49> {
           title: 'Nhật ký uống thuốc',
           back: true,
           onBack: () => go(context, 's18'),
-          trailing: '$adherence% TUÂN THỦ'),
-      body: Column(
+          trailing: _hasLog ? '$adherence% TUÂN THỦ' : null),
+      onRefresh: _load,
+      body: !_hasLog && (_logFailed || PageConnection.of(context)?.offline == true)
+          ? ConnectionRetry(message: 'Chưa tải được nhật ký uống thuốc.', onRetry: _load)
+          : !_hasLog
+              ? const Center(child: CircularProgressIndicator())
+              : Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Segmented(const ['7 ngày', '30 ngày', 'Tất cả'], selected: range, onTap: (i) {
             if (i == range) return;
-            setState(() => range = i);
+            setState(() {
+              range = i;
+              _hasLog = false;
+              _log = [];
+            });
             _load();
           }),
           const SectionLabel('TỔNG QUAN'),
@@ -235,6 +261,8 @@ class _S49State extends State<S49> {
           ]),
           const SectionLabel('LỊCH SỬ LIỀU'),
           const InkRule(bottom: 4),
+          if (_logFailed)
+            ConnectionRetry(message: 'Chưa cập nhật được nhật ký uống thuốc.', onRetry: _load),
           if (_loading)
             const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator()))
           else if (_log.isEmpty)

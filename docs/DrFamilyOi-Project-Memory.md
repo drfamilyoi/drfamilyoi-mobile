@@ -1,5 +1,27 @@
 # DrFamilyOi Project Memory — repository continuation
 
+## 12 November 2026 — mobile connection warnings
+
+Huy requested consistent offline controls on each screen. Both the full-page fallback and the compact notice now show **Mất kết nối** and **Thử lại**. The compact button checks connectivity and preserves the open page. The route checks assert both controls for all registered customer and pharmacist routes. The 27 focused tests passed.
+
+Huy checked login on the emulator. Login now has its own in-form connection message and retry. Email and password fields retain input, while email and Google sign-in are disabled during a confirmed disconnect. A test opens the production signed-out route, checks the offline controls, and verifies retry and a later disconnect. All 19 focused startup, route, and connection tests passed.
+
+Huy requested offline states inside each page. PR #155 now covers customer and pharmacist named routes, tabs, and directly opened pages. Pages that need fresh server data open to a retry screen when offline. Previously opened pages keep their content and drafts and explain which actions need a connection. Reviews keep the last loaded results if refresh fails. Missing pharmacist profile, medication history, earnings, and receipt data have retry states.
+
+All registered routes showed their page-level offline state in widget tests. The 44 focused tests passed. The full suite recorded 1,240 passes, two skips, and the same two baseline failures for a booking label and notification icon. Scoped analysis reported one existing deprecated form field. Phone Wi-Fi and mobile-data testing remains pending.
+
+Huy requested a red connection warning strip. The shared banner now uses a dark red background with white text and icons. Both banner tests passed before pushing the color change to PR #155.
+
+PR #155 targets dev. Follow-up after Huy checked the screen distinguishes the shared banner from page-level errors. Pharmacist Reviews and Review History explain connection and gateway failures inside the page and offer retry. Ten focused tests and scoped analysis passed after this follow-up. Custom offline states for every screen remain outside the work verified here.
+
+Branch `feature/mobile-connection-warnings` adds a shared connection banner above the customer and nested pharmacist navigators. The existing internet checker detects lost connectivity and removes the notice on reconnect. Transport failures and gateway errors from the shared HTTP client show a temporary server notice. The pharmacist reviews screen explains load failures and supports retry. The payment WebView has its own main-frame error feedback.
+
+All registered customer and pharmacist routes rendered with the offline banner in widget smoke tests. The 18 focused tests, scoped analysis and Android debug build passed. The broader suite recorded 1,237 passes, two skips and two failures that also reproduced on the starting code. The failures concern the booking label in `dfoi_297_test.dart` and the incoming-call icon in `notification_icon_test.dart`. Physical device network testing remains pending. The local `.gitignore` and dependency lockfile edits were kept outside the feature commit.
+
+## 12 November 2026 — pharmacist review connection errors
+
+On mobile branch `fix-2`, the pharmacist review screen labels its initial loading state and gives a Vietnamese connection message with retry when a request fails to reach the server or times out. The existing 45-second request timeout accommodates backend startup. Six review tests passed, including timeout and recovery through the retry button. Scoped Flutter analysis passed. Device verification remains pending.
+
 ## 5 November 2026 — sequential DFOI-368 and DFOI-369 implementation
 
 Huy restricted all authored work to the original backend/frontend/mobile folders. All original dev branches were fast-forward pulled to current origin/dev before continuing; unrelated mobile pubspec.lock and backend untracked scripts preserved. Two early isolated worktrees were removed after transferring their task edits. No further outside-folder writes, no reverted lifecycle restoration, no merge/deploy/Jira changes or shared database writes/startup.

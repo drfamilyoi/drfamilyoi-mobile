@@ -1,6 +1,8 @@
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:internet_connection_checker/internet_connection_checker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'features/auth/auth_service.dart' as auth;
@@ -77,7 +79,10 @@ Future<void> main() async {
   // mode_switch.dart.
   // Resolve the device flag before the first Flutter frame, not after a route transition.
   final introductionCompleted = await OnboardingPreferences.completed();
-  runApp(DrFamilyOiApp(introductionCompleted: introductionCompleted));
+  runApp(DrFamilyOiApp(
+    introductionCompleted: introductionCompleted,
+    connectionChecker: kIsWeb ? null : InternetConnectionChecker(),
+  ));
 
   final launchDetails = await FlutterLocalNotificationsPlugin().getNotificationAppLaunchDetails();
   final payload = launchDetails?.notificationResponse?.payload ?? '';

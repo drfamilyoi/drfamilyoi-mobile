@@ -11,6 +11,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:pinput/pinput.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 
+import '../../core/network/page_connection.dart';
 import '../../mode_switch.dart';
 import '../../prototype/design.dart';
 import '../../widgets/double_back_to_exit.dart';
@@ -199,9 +200,9 @@ mixin AuthForm<W extends StatefulWidget> on State<W> {
     });
   }
 
-  Widget submitButton(String label, VoidCallback onTap) => PrimaryButton(
+  Widget submitButton(String label, VoidCallback? onTap) => PrimaryButton(
         busy ? 'Đang xử lý…' : label,
-        color: busy ? T.n400 : T.green,
+        color: busy || onTap == null ? T.n400 : T.green,
         onTap: busy ? null : onTap,
       );
 }
@@ -373,6 +374,7 @@ class _S02State extends State<S02> with AuthForm {
     // DFOI-324: mở đè lên chế độ dược sĩ để vào một tài khoản người dùng khác. Back phải về
     // chế độ dược sĩ (phiên vẫn còn), không phải "bấm lần nữa để thoát".
     final switching = routeArg(context) == 'switch';
+    final offline = PageConnection.of(context)?.offline == true;
     final screen = Screen(
       masthead: Masthead(
           kicker: 'AUTHENTICATION', title: 'Đăng nhập', back: switching),
@@ -380,6 +382,10 @@ class _S02State extends State<S02> with AuthForm {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('Đăng nhập bằng email đã đăng ký.', style: serif(14, color: T.n800, height: 1.5)),
+          if (offline)
+            const ConnectionRetry(
+              message: 'Bạn đang ngoại tuyến. Kết nối Internet để đăng nhập.',
+            ),
           const SizedBox(height: 24),
           LiveField('Email', 'ban@email.com',
               controller: _email,
@@ -401,11 +407,11 @@ class _S02State extends State<S02> with AuthForm {
           ),
           const SizedBox(height: 24),
           ErrorNote(error),
-          submitButton('Đăng nhập', _signIn),
+          submitButton('Đăng nhập', offline ? null : _signIn),
           const SizedBox(height: 22),
           const LabeledDivider('hoặc'),
           const SizedBox(height: 20),
-          SecondaryButton('Tiếp tục với Google', onTap: busy ? null : google),
+          SecondaryButton('Tiếp tục với Google', onTap: busy || offline ? null : google),
           const SizedBox(height: 28),
           Center(
             child: GestureDetector(

@@ -220,11 +220,19 @@ class ConsultationApi implements CallBackend {
   Future<ReviewPage> reviews({int page = 0, int size = 20, int? minRating, int? maxRating}) async => ReviewPage.fromJson(
       await _send('GET', '/api/v1/pharmacist/reviews?page=$page&size=$size'
           '${minRating == null ? '' : '&minRating=$minRating'}'
-          '${maxRating == null ? '' : '&maxRating=$maxRating'}', null) as Map<String, dynamic>);
+          '${maxRating == null ? '' : '&maxRating=$maxRating'}', null,
+          explainer: _explainReviewLoad) as Map<String, dynamic>);
 
   Future<Map<String, dynamic>> reviewHistory(String id, {String after = '0'}) async =>
-      await _send('GET', '/api/v1/pharmacist/reviews/${Uri.encodeComponent(id)}/history?after=$after', null)
+      await _send('GET', '/api/v1/pharmacist/reviews/${Uri.encodeComponent(id)}/history?after=$after', null,
+          explainer: _explainReviewLoad)
           as Map<String, dynamic>;
+
+  static String _explainReviewLoad(int status, String error) => switch (status) {
+    0 => 'Không thể kết nối để tải đánh giá. Kiểm tra kết nối mạng rồi thử lại.',
+    502 || 503 || 504 => 'Không thể tải đánh giá do máy chủ không phản hồi. Vui lòng thử lại.',
+    _ => explain(status, error),
+  };
 
   Future<Complaint> submitReport({
     required String topic,
@@ -351,7 +359,7 @@ class ConsultationApi implements CallBackend {
       }
           .timeout(timeout);
     } catch (_) {
-      throw const ConsultationException(0, busy);
+      throw ConsultationException(0, explainer(0, ''));
     }
     if (actor != accountId?.call()) throw const ConsultationException(401, expired);
     // bodyBytes chứ không phải body: không có charset thì `http` đọc latin1.

@@ -6,6 +6,7 @@ import '../../features/family/family_refresh.dart';
 // còn route nào dùng — xoá được khi chắc không ai cần. S10 ghi được dị ứng/bệnh
 // mãn tính; S11–S13 vẫn là mockup.
 import 'package:flutter/material.dart';
+import '../../core/network/page_connection.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -836,6 +837,13 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
         future: _future,
         builder: (context, snap) {
           if (snap.connectionState == ConnectionState.done && snap.hasData) _cachedFamily = snap.data;
+          if (_cachedFamily == null && PageConnection.of(context)?.offline == true) {
+            return Screen(
+              tab: 's11',
+              masthead: const Masthead(kicker: 'NHÓM · UC-20', title: 'Gia đình'),
+              body: ConnectionRetry(message: 'Chưa tải được nhóm gia đình.', onRetry: refreshPage),
+            );
+          }
           if (snap.connectionState != ConnectionState.done && _cachedFamily == null) {
             return Screen(
               tab: 's11',
@@ -1759,7 +1767,10 @@ class _S99State extends State<S99> {
 
   Future<void> _scanQR() async {
     final result = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (context) => const QRScannerScreen()),
+      ConnectedMaterialPageRoute(
+        offlineMessage: 'Bạn vẫn có thể quét mã. Cần Internet để xác nhận lời mời.',
+        builder: (context) => const QRScannerScreen(),
+      ),
     );
     if (result != null && result.isNotEmpty) {
       setState(() {

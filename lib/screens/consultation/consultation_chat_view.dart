@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../core/network/page_connection.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/call/call_log_controller.dart';
 import '../../features/consultation/call/call_models.dart';
@@ -284,7 +285,10 @@ class _ChatState extends State<PatientConsultationChatView>
           return;
         }
         Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => CallScreen(launch: launch)),
+          ConnectedMaterialPageRoute<void>(
+            offlineMessage: 'Kết nối Internet để tiếp tục cuộc gọi.',
+            builder: (_) => CallScreen(launch: launch),
+          ),
         );
       },
     );
