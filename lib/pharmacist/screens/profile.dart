@@ -14,6 +14,7 @@ import '../data/rules.dart' show licenceIssuedFirst;
 import '../data/session.dart';
 import '../design.dart';
 import '../tab_shell.dart';
+import 'records_settings.dart' show ConsultHistoryOrigin;
 
 /// 07 · Hồ sơ dược sĩ — professional profile (UC 17, 18). Tab **Tôi**.
 /// DFOI-324 AC5: không chuyển sang tài khoản người dùng khi đang trong ca hoặc còn phiên tư vấn
@@ -268,7 +269,7 @@ class _P07ProfileState extends State<P07Profile>
                   NavRow('Khung giờ nhận đặt lịch',
                       onTap: () => go(context, 'p10')),
                   NavRow('Đánh giá của tôi', onTap: () async { await go(context, 'p27'); _reload(); }),
-                  NavRow('Lịch sử tư vấn', onTap: () => go(context, 'p34')),
+                  NavRow('Lịch sử tư vấn', onTap: () => go(context, 'p34', ConsultHistoryOrigin.profile)),
                   NavRow('Tra cứu dược thư', onTap: () => go(context, 'p35')),
                   NavRow('Thông tin nhận thanh toán',
                       onTap: () => go(context, 'p32')),

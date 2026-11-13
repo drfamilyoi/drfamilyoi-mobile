@@ -120,7 +120,7 @@ class PlanCallFailure implements Exception {
       'Bạn đang có một phiên tư vấn khác. Hãy kết thúc phiên đó trước.',
     (409, 'patient already in another session') =>
       'Người dùng đang trong một phiên tư vấn khác. Yêu cầu vẫn chờ, thử lại sau.',
-    (429, _) => 'Bạn vừa huỷ yêu cầu. Vui lòng đợi 1 phút rồi thử lại.',
+    (429, _) => 'Bạn vừa huỷ yêu cầu. Vui lòng đợi 30 giây rồi thử lại.',
     (403, _) => 'Bạn không có quyền thực hiện thao tác này.',
     (404, _) => 'Không tìm thấy yêu cầu.',
     _ => 'Có lỗi xảy ra. Vui lòng thử lại.',

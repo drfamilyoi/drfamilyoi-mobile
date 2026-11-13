@@ -125,9 +125,16 @@ class _ReviewHistoryState extends State<ReviewHistory> {
               label: '${m['mine'] == true ? 'Tôi' : 'Bệnh nhân'} · ${reviewHistoryDate(m['createdAt'])}',
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
-                child: SelectableText(
-                  '${m['mine'] == true ? 'Tôi' : 'Bệnh nhân'}: '
-                  '${m['type'] == 'TEXT' ? m['content'] ?? '' : 'Tệp đính kèm'}',
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Avatar('', size: 26, border: null),
+                    const SizedBox(width: 8),
+                    Expanded(child: SelectableText(
+                      '${m['mine'] == true ? 'Tôi' : 'Bệnh nhân'}: '
+                      '${m['type'] == 'TEXT' ? m['content'] ?? '' : 'Tệp đính kèm'}',
+                    )),
+                  ],
                 ),
               ),
             ),

@@ -13,6 +13,7 @@ import '../../features/consultation/consultation_runtime.dart';
 import '../tab_shell.dart';
 import 'consult_room.dart' show ActiveConsultations, ActiveConsultationsState;
 import 'plan_call_inbox.dart';
+import 'records_settings.dart' show ConsultHistoryOrigin;
 import '../../features/consultation/plan_call_api.dart';
 
 /// 15 · Yêu cầu tư vấn tức thì · 18 giây — accept or reject (UC 64).
@@ -396,7 +397,7 @@ class _P17CallQueueState extends State<P17CallQueue>
           },
         ),
         // fix #3: phiên đã kết thúc, mở lại chat chỉ đọc.
-        NavRow('Lịch sử tư vấn', key: const ValueKey('p17-history'), onTap: () => go(context, 'p34')),
+        NavRow('Lịch sử tư vấn', key: const ValueKey('p17-history'), onTap: () => go(context, 'p34', ConsultHistoryOrigin.queue)),
         // Hỏi yêu cầu dùng lượt mỗi 5 giây chỉ để đếm vào dòng trên (thẻ nằm ở p15).
         PlanCallInbox(
           key: _planKey,

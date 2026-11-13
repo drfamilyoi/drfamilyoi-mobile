@@ -37,7 +37,7 @@ class PlanCallWaitingView extends StatefulWidget {
   /// Bấm back khi đang chờ: yêu cầu vẫn chờ, hub nhận id để hỏi tiếp ở nền.
   final void Function(String requestId)? onBackground;
 
-  /// Chống bấm liên tục (1 phút sau khi huỷ) theo tài khoản đang đăng nhập.
+  /// Chống bấm liên tục (30 giây sau khi huỷ) theo tài khoản đang đăng nhập.
   final String? account;
   final PlanCallCooldown? cooldown;
   const PlanCallWaitingView({
@@ -205,7 +205,7 @@ class _WaitingState extends State<PlanCallWaitingView> {
     setState(() => _cancelling = true);
     try {
       final after = await widget.api.cancel(r.id);
-      // Đồng hồ 1 phút bắt đầu khi huỷ thật (Huy, 12/11) — không phải khi gửi.
+      // Đồng hồ 30 giây bắt đầu khi huỷ thật (Huy, 12/11) — không phải khi gửi.
       if (after.status == PlanCallStatus.cancelled) {
         _cooldown.start(widget.account);
       }

@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_api.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/design.dart' show PharmTabBar;
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/reviews.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/review_history.dart';
 
@@ -126,6 +127,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: P27Reviews(api: backend)));
     await tester.pumpAndSettle();
 
+    expect(find.byType(PharmTabBar), findsNothing);
     expect(find.textContaining('máy chủ không phản hồi'), findsOneWidget);
     expect(find.text(ConsultationApi.busy), findsNothing);
     await tester.tap(find.text('Thử lại'));
@@ -145,6 +147,7 @@ void main() {
     await tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
     await tester.pumpAndSettle();
     expect(find.textContaining('old-review'), findsOneWidget);
+    expect(find.byIcon(Icons.person_outline), findsOneWidget);
     expect(find.textContaining('máy chủ không phản hồi'), findsOneWidget);
 
     final retry = find.text('Thử lại');

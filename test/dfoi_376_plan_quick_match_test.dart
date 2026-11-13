@@ -648,16 +648,16 @@ void main() {
     });
   });
 
-  group('chống bấm liên tục 1 phút sau khi huỷ', () {
-    test('PlanCallCooldown: khoá 1 phút theo tài khoản, rồi mở', () {
+  group('chống bấm liên tục 30 giây sau khi huỷ', () {
+    test('PlanCallCooldown: khoá 30 giây theo tài khoản, rồi mở', () {
       final clock = ManualClock();
       final c = PlanCallCooldown(clock.call);
       c.start('u1');
-      expect(c.remaining('u1'), 60);
+      expect(c.remaining('u1'), 30);
       expect(c.remaining('u2'), 0);
-      clock.t = const Duration(seconds: 59, milliseconds: 100);
+      clock.t = const Duration(seconds: 29, milliseconds: 100);
       expect(c.remaining('u1'), 1);
-      clock.t = const Duration(minutes: 1);
+      clock.t = const Duration(seconds: 30);
       expect(c.remaining('u1'), 0);
       c.start(null); // chưa đăng nhập: không làm gì
       expect(c.remaining(null), 0);
@@ -680,7 +680,7 @@ void main() {
       await t.pumpWidget(const SizedBox());
     });
 
-    testWidgets('huỷ khi đang chờ → khoá 1 phút từ lúc huỷ', (t) async {
+    testWidgets('huỷ khi đang chờ → khoá 30 giây từ lúc huỷ', (t) async {
       final clock = ManualClock();
       final cooldown = PlanCallCooldown(clock.call);
       final api = FakePlanCalls();
@@ -690,10 +690,10 @@ void main() {
       await t.ensureVisible(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.tap(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.pump();
-      expect(cooldown.remaining('u1'), 60);
-      clock.t = const Duration(seconds: 99);
+      expect(cooldown.remaining('u1'), 30);
+      clock.t = const Duration(seconds: 69);
       expect(cooldown.remaining('u1'), 1);
-      clock.t = const Duration(seconds: 100);
+      clock.t = const Duration(seconds: 70);
       expect(cooldown.remaining('u1'), 0);
       await t.pumpWidget(const SizedBox());
     });
@@ -710,13 +710,13 @@ void main() {
       await t.pumpWidget(const SizedBox());
     });
 
-    testWidgets('máy chủ trả 429 → báo đợi 1 phút và khoá "Thử lại"', (t) async {
+    testWidgets('máy chủ trả 429 → báo đợi 30 giây và khoá "Thử lại"', (t) async {
       final cooldown = PlanCallCooldown(() => Duration.zero);
       final api = FakePlanCalls()..createError = const PlanCallFailure(429, 'too many requests');
       await t.pumpWidget(MaterialApp(home: PlanCallWaitingView(api: api, account: 'u1', cooldown: cooldown)));
       await t.pump();
-      expect(find.textContaining('đợi 1 phút'), findsOneWidget);
-      expect(find.text('Thử lại sau 60s'), findsOneWidget);
+      expect(find.textContaining('đợi 30 giây'), findsOneWidget);
+      expect(find.text('Thử lại sau 30s'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
     });
 
@@ -728,12 +728,12 @@ void main() {
       cooldown.start(hub.HubRepository().accountId);
       // visible: false = không có đồng hồ 1 giây của hub, như lúc vừa quay về từ màn chờ (lỗi số đứng 56 → 24).
       await openHub(t, offer, api, cooldown: cooldown, visible: false);
-      for (final left in [59, 58, 57, 56, 55, 54]) {
+      for (final left in [29, 28, 27, 26, 25, 24]) {
         clock.t += const Duration(seconds: 1);
         await t.pump(const Duration(seconds: 1));
         expect(find.text('Gọi lại sau ${left}s'), findsOneWidget);
       }
-      clock.t = const Duration(minutes: 1);
+      clock.t = const Duration(seconds: 30);
       await t.pump(const Duration(seconds: 1));
       expect(find.text('Gọi dược sĩ ngay'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
@@ -748,12 +748,12 @@ void main() {
       cooldown.start(account);
       clock.t = const Duration(seconds: 5);
       await t.pump(const Duration(seconds: 1));
-      expect(find.text('Gọi lại sau 55s'), findsOneWidget);
+      expect(find.text('Gọi lại sau 25s'), findsOneWidget);
       await t.ensureVisible(find.byKey(const ValueKey('hub-quick-match')));
       await t.tap(find.byKey(const ValueKey('hub-quick-match')));
       await t.pump();
       expect(api.calls, isNot(contains('create')));
-      clock.t = const Duration(minutes: 1);
+      clock.t = const Duration(seconds: 30);
       await t.pump(const Duration(seconds: 1));
       expect(find.text('Gọi dược sĩ ngay'), findsOneWidget);
       await t.pumpWidget(const SizedBox());

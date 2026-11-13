@@ -611,7 +611,7 @@ class P06Approved extends StatelessWidget {
               Row(
                 children: [
                   Avatar(session.initials,
-                      size: 62, fill: T.primary, border: T.accent, text: T.onInk),
+                      size: 62, fill: T.primary, border: T.accent, text: T.onInk, url: session.avatarUrl),
                   const SizedBox(width: 12),
                   Expanded(
                     child: FutureBuilder(

@@ -217,22 +217,8 @@ class _ProfileState extends State<CustomerPharmacistProfile>
         .take(2)
         .map((x) => x.characters.first)
         .join();
-    final avatar = Avatar(initials.isEmpty ? 'DS' : initials, size: 72);
-    final url = Uri.tryParse(p.avatarUrl ?? '');
     return [
-      Center(
-        child: url?.scheme == 'https'
-            ? ClipOval(
-                child: Image.network(
-                  url.toString(),
-                  width: 72,
-                  height: 72,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => avatar,
-                ),
-              )
-            : avatar,
-      ),
+      Center(child: Avatar(initials, size: 72, url: p.avatarUrl)),
       const SizedBox(height: 14),
       Text(
         p.name,
@@ -371,9 +357,15 @@ class _ProfileState extends State<CustomerPharmacistProfile>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Khách hàng ẩn danh',
-                  style: serif(14, weight: FontWeight.w600),
+                Row(
+                  children: [
+                    const Avatar('', size: 32),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(
+                      'Khách hàng ẩn danh',
+                      style: serif(14, weight: FontWeight.w600),
+                    )),
+                  ],
                 ),
                 const SizedBox(height: 6),
                 _stars(r.rating.clamp(1, 5)),

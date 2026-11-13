@@ -266,6 +266,8 @@ class _P46AppointmentsState extends State<P46Appointments>
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              const Avatar('', size: 36, border: null),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -638,7 +640,11 @@ class _P47BookingRequestState extends State<P47BookingRequest>
                   ],
                 ),
               ),
-              Text(b.patientName, style: serif(17, weight: FontWeight.w600)),
+              Row(children: [
+                const Avatar('', size: 36, border: null),
+                const SizedBox(width: 10),
+                Expanded(child: Text(b.patientName, style: serif(17, weight: FontWeight.w600))),
+              ]),
               Column(
                 children: [
                   const SectionHead('Yêu cầu'),

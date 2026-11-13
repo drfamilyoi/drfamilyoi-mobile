@@ -441,20 +441,32 @@ class Avatar extends StatelessWidget {
   final Color fill;
   final Color border;
   final Color text;
+  final String? url;
   const Avatar(this.initials,
-      {super.key, this.size = 42, this.fill = T.greenTint2, this.border = T.greenMid3, this.text = T.green});
+      {super.key, this.size = 42, this.fill = T.greenTint2, this.border = T.greenMid3, this.text = T.green, this.url});
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) {
+    final fallback = initials.trim().isEmpty || initials == '?'
+        ? Icon(Icons.person_outline, size: size * .58, color: text)
+        : Text(initials, style: serif(size * .34, weight: FontWeight.w600, color: text));
+    final image = Uri.tryParse(url?.trim() ?? '');
+    return Container(
         width: size,
         height: size,
         alignment: Alignment.center,
+        clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: fill,
           shape: BoxShape.circle,
           border: Border.all(color: border, width: 1),
         ),
-        child: Text(initials, style: serif(size * 0.34, weight: FontWeight.w600, color: text)),
+        child: image != null && image.scheme == 'https' && image.host.isNotEmpty
+            ? Image.network(image.toString(), width: size, height: size, fit: BoxFit.cover,
+                frameBuilder: (_, child, frame, sync) => sync || frame != null ? child : fallback,
+                errorBuilder: (_, _, _) => fallback)
+            : fallback,
       );
+  }
 }
 
 /// A small tag / pill.
