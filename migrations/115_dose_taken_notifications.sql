@@ -25,24 +25,37 @@ update public.medication_logs set taken_notified_at = coalesce(taken_at, now())
 create index if not exists medication_logs_dose_taken_unsent
   on public.medication_logs (taken_at) where status = 'TAKEN' and taken_notified_at is null;
 
+-- taken_by và taken_notified_at là của máy chủ. App ghi thẳng bảng này, nên nếu không khoá thì client có thể đặt lại
+-- taken_notified_at = null trên liều của mình (job gửi lại mỗi phút: spam người chăm sóc) hoặc ghi taken_by là id
+-- một người chăm sóc (người đó không nhận). Với client (current_user authenticated/anon — hàm là security invoker
+-- nên current_user là vai của người gọi): taken_by chỉ đổi lúc chuyển sang TAKEN và luôn là auth.uid(),
+-- taken_notified_at không đổi được (dòng mới luôn null). claim_dose_taken_alerts chạy với quyền chủ hàm nên ghi được.
 create or replace function private.medication_logs_taken_by()
 returns trigger
 language plpgsql
-security definer
 set search_path = ''
 as $fn$
+declare
+  v_client boolean := current_user in ('authenticated', 'anon');
+  v_taken  boolean := new.status = 'TAKEN' and (tg_op = 'INSERT' or old.status is distinct from 'TAKEN');
 begin
-  if new.status = 'TAKEN' and (tg_op = 'INSERT' or old.status is distinct from 'TAKEN') then
-    new.taken_by := auth.uid();
+  if tg_op = 'INSERT' then
+    if v_client then new.taken_notified_at := null; end if;
+    new.taken_by := case when v_taken then auth.uid() else null end;
+  else
+    if v_client then new.taken_notified_at := old.taken_notified_at; end if;
+    new.taken_by := case when v_taken then auth.uid() else old.taken_by end;
   end if;
   return new;
 end;
 $fn$;
-revoke execute on function private.medication_logs_taken_by() from public, anon, authenticated;
+revoke execute on function private.medication_logs_taken_by() from public, anon;
+grant execute on function private.medication_logs_taken_by() to authenticated;
 
--- "zz": sau medication_logs_upper_status (058), nên đã thấy 'TAKEN' chữ hoa.
+-- "zz": sau medication_logs_upper_status (058), nên đã thấy 'TAKEN' chữ hoa. Mọi cột, không chỉ status: chặn cả
+-- update chỉ đụng taken_notified_at / taken_by.
 drop trigger if exists zz_dose_taken_by on public.medication_logs;
-create trigger zz_dose_taken_by before insert or update of status on public.medication_logs
+create trigger zz_dose_taken_by before insert or update on public.medication_logs
   for each row execute function private.medication_logs_taken_by();
 
 create or replace function public.claim_dose_taken_alerts()

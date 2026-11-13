@@ -93,6 +93,31 @@ await check('liều offline đồng bộ muộn (taken_at hôm qua) vẫn gửi;
   assert.deepEqual((await claim()).map(r => r.log_id), [late]);
 });
 
+section('cột của máy chủ: client không ghi được (rà soát bảo mật)');
+await check('client đặt lại taken_notified_at = null thì không gửi lại', async () => {
+  const d = await dose('05:00');
+  await take(member, d);
+  await claim();
+  await asUser(member, `update medication_logs set taken_notified_at = null where id = $1`, [d]);
+  assert.ok((await pg1(`select taken_notified_at from medication_logs where id = $1`, [d])).taken_notified_at);
+  assert.deepEqual(await claim(), []);
+});
+await check('client ghi taken_by là id người chăm sóc: bị bỏ qua', async () => {
+  const d = await dose('05:30');
+  await asUser(member, `update medication_logs set status = 'TAKEN', taken_at = now(), taken_by = $2 where id = $1`, [d, host]);
+  assert.equal((await pg1(`select taken_by from medication_logs where id = $1`, [d])).taken_by, member);
+  await asUser(member, `update medication_logs set taken_by = $2 where id = $1`, [d, host]);
+  assert.equal((await pg1(`select taken_by from medication_logs where id = $1`, [d])).taken_by, member);
+  assert.deepEqual((await claim()).map(r => r.caregiver_id), [host]);
+});
+await check('client chèn dòng TAKEN kèm taken_notified_at để chặn thông báo: bị bỏ qua', async () => {
+  const r = await asUser(member, `insert into medication_logs (schedule_id, status, scheduled_date, scheduled_time, taken_at,
+    taken_notified_at, taken_by) values ($1, 'TAKEN', current_date, '04:00', now(), now(), $2) returning taken_by, taken_notified_at`,
+    [sched.id, host]);
+  assert.deepEqual([r[0].taken_by, r[0].taken_notified_at], [member, null]);
+  assert.deepEqual((await claim()).map(x => x.caregiver_id), [host]);
+});
+
 section('quyền');
 await check('authenticated không gọi được claim', async () =>
   assert.rejects(asUser(member, `select * from public.claim_dose_taken_alerts()`), /permission denied/));
