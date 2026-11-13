@@ -1,5 +1,5 @@
-// Kiểm 115 trên PGlite: nền chung (harness.mjs, đã có 073: member_active/can_access_patient) + 115 HAI lần.
-//   cd scripts/payments && npm install --no-save @electric-sql/pglite@0.5.8 && node test115.mjs
+// Kiểm 117 trên PGlite: nền chung (harness.mjs, đã có 073: member_active/can_access_patient) + 117 HAI lần.
+//   cd scripts/payments && npm install --no-save @electric-sql/pglite@0.5.8 && node test117.mjs
 import { db, mig, svc, asUser, pg, pg1, section, check, seedUser, done } from './harness.mjs';
 import assert from 'node:assert/strict';
 
@@ -16,7 +16,7 @@ await db.exec(`
                        from public.notification_preferences p where p.user_id = p_user), true) $$;
 `);
 
-// Một liều TAKEN có sẵn trước 115: không được báo lần đầu chạy.
+// Một liều TAKEN có sẵn trước 117: không được báo lần đầu chạy.
 const host = await seedUser('Chủ nhóm', 'PATIENT', 'tok-host');
 const member = await seedUser('Mẹ');
 const cg2 = await seedUser('Anh hai');
@@ -29,8 +29,8 @@ const sched = await pg1(`insert into medication_schedules (plan_id) values ($1) 
 const oldLog = await pg1(`insert into medication_logs (schedule_id, status, scheduled_date, scheduled_time, taken_at)
   values ($1, 'TAKEN', current_date, '07:00', now() - interval '1 hour') returning id`, [sched.id]);
 
-for (const run of [1, 2]) await db.exec(mig('115_dose_taken_notifications.sql'));
-console.log('115 chạy hai lần: ok');
+for (const run of [1, 2]) await db.exec(mig('117_dose_taken_notifications.sql'));
+console.log('117 chạy hai lần: ok');
 
 const claim = () => svc(`select coalesce(json_agg(c order by c.caregiver_id), '[]') as r from public.claim_dose_taken_alerts() c`)
   .then(x => x.r);

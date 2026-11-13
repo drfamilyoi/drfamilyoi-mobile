@@ -1,4 +1,4 @@
--- 115_dose_taken_notifications (DFOI-361, phần "Đã uống ___" Thịnh thêm 11/11)
+-- 117_dose_taken_notifications (DFOI-361, phần "Đã uống ___" Thịnh thêm 11/11)
 --
 -- Thành viên bấm "Đã uống" thì chủ nhóm / người chăm sóc của thành viên đó nhận "Đã uống {thuốc}" — mặt tích cực
 -- của cảnh báo quên thuốc (039/069/080). App ghi thẳng medication_logs từ nhiều chỗ (S14, S25, màn chuông, hàng đợi
@@ -13,7 +13,7 @@
 --   * Rời nhóm thì dòng DOSE_TAKEN cũ biến mất khỏi hộp thư như MISSED_DOSE (095 family_notification_visible).
 --
 -- Mọi dòng TAKEN có sẵn được đánh dấu đã báo, nên lần chạy đầu không gửi lịch sử.
--- Chạy trước khi deploy BE có /jobs/dose-taken (thiếu 115 thì job lỗi 404 mỗi phút, không hại gì khác). App cũ vẫn
+-- Chạy trước khi deploy BE có /jobs/dose-taken (thiếu 117 thì job lỗi 404 mỗi phút, không hại gì khác). App cũ vẫn
 -- nhận được: push đi kênh `general` (có từ BE #86), bấm vào thì app cũ chỉ mở app.
 
 alter table public.medication_logs add column if not exists taken_by uuid references public.users (id) on delete set null;
@@ -148,4 +148,4 @@ end $$;
 --   select tgname from pg_trigger where tgname = 'zz_dose_taken_by';                              → 1 dòng
 --   select jobname, schedule from cron.job where jobname = 'dose-taken';                          → '* * * * *'
 --   has_function_privilege('authenticated', 'public.claim_dose_taken_alerts()', 'EXECUTE')        → false
---   Hành vi: scripts/payments/test115.mjs
+--   Hành vi: scripts/payments/test117.mjs
