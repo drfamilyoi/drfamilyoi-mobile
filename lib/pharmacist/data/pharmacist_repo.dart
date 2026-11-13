@@ -5,9 +5,14 @@
 // prototype vẫn bấm xuyên được và widget test vẫn dựng được cả 49 route.
 import 'dart:typed_data';
 
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart' show FileOptions;
 
+import '../../features/ai/ai_chat_api.dart' show aiBackendUrl;
+import '../../features/auth/session_guard.dart';
 import '../../features/consultation/consultation_api.dart' as api;
 import 'backend.dart';
 import 'rules.dart';
@@ -101,7 +106,8 @@ class ApplicationDraft {
   String certificateName = '';
   String licenceNumber = '';
   String licenceIssuer = '';
-  int? licenceYear;
+  /// Ngày ghi ở dòng "có hiệu lực từ ngày" trên CCHN (DFOI-384). CCHN không có hạn.
+  DateTime? licenceIssuedOn;
   List<String> specialties = [];
   String workplace = '';
   int? yearsExperience;
@@ -119,6 +125,8 @@ class ApplicationDraft {
   bool get step1Complete =>
       certificateName.trim().isNotEmpty &&
       isValidLicenceNumber(licenceNumber) &&
+      licenceIssuer.trim().isNotEmpty &&
+      isValidLicenceIssuedOn(licenceIssuedOn, DateTime.now()) &&
       specialties.isNotEmpty;
 
   /// Ảnh chân dung và CCHN là bắt buộc; chứng chỉ chuyên môn thì không.
@@ -138,7 +146,7 @@ class ApplicationDraft {
     certificateName = '';
     licenceNumber = '';
     licenceIssuer = '';
-    licenceYear = null;
+    licenceIssuedOn = null;
     specialties = [];
     workplace = '';
     yearsExperience = null;
@@ -159,7 +167,7 @@ class PharmacistRepo {
   /// DFOI-23 · Nộp hồ sơ. Thứ tự cố ý: kiểm BR-14 trước, rồi mới tải tệp, rồi
   /// mới tạo bản ghi — hồ sơ sai tên không bao giờ để lại rác trong Storage.
   static Future<String> submitApplication(ApplicationDraft draft,
-      {String termsVersion = 'v2.1'}) async {
+      {String termsVersion = 'v2.1', http.Client? client}) async {
     if (!draft.step1Complete || !draft.step2Complete || !draft.step3Complete) {
       throw const PharmError('Hồ sơ còn thiếu thông tin bắt buộc.');
     }
@@ -185,67 +193,85 @@ class PharmacistRepo {
     }
 
     if (!Backend.ready) return 'sample-application';
-    final uid = Backend.uid;
-    if (uid == null) throw const PharmError('Phiên đăng nhập đã hết hạn.');
+    final token = Backend.auth.currentSession?.accessToken;
+    if (token == null) throw const PharmError('Phiên đăng nhập đã hết hạn.');
 
-    final certificatePath = await _upload(uid, 'cchn', draft.certificate!);
-    final idPaths = <String>[];
-    for (final (i, doc) in draft.idDocuments.indexed) {
-      idPaths.add(await _upload(uid, 'cccd-$i', doc));
+    // DFOI-384: qua BE (POST /api/v1/pharmacist-applications) để luật số CCHN, ngày cấp, giá và BR-14 chỉ ở một
+    // chỗ. BE tải tệp lên pharmacist-docs/<uid>/ rồi mới tạo hồ sơ, lỗi thì tự xoá tệp đã tải.
+    final request = applicationRequest(draft, Uri.parse('$aiBackendUrl/api/v1/pharmacist-applications'),
+        termsVersion: termsVersion)
+      ..headers['Authorization'] = 'Bearer $token';
+    final http.Response res;
+    try {
+      res = await (client ?? SessionGuardClient())
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(const Duration(seconds: 60)); // Render ngủ dậy ~30 s, cộng thời gian tải ảnh
+    } catch (_) {
+      throw const PharmError('Không gửi được hồ sơ. Kiểm tra kết nối rồi thử lại.');
     }
-    final portraitPath = await _upload(uid, 'chan-dung', draft.portrait!);
-    final extraPaths = <String>[];
-    for (final (i, doc) in draft.extraCertificates.indexed) {
-      extraPaths.add(await _upload(uid, 'chung-chi-$i', doc));
-    }
-
-    final row = await guard(() => Backend.db
-        .from('pharmacist_applications')
-        .insert(applicationRow(
-          draft: draft,
-          uid: uid,
-          certificatePath: certificatePath,
-          idPaths: idPaths,
-          portraitPath: portraitPath,
-          extraPaths: extraPaths,
-          termsVersion: termsVersion,
-        ))
-        .select('id')
-        .single());
-
+    final id = applicationResult(res);
     draft.clear();
-    return row['id'] as String;
+    return id;
   }
 
-  /// Dòng chèn vào pharmacist_applications. Không có `proposed_fee_vnd`: 106 để DB điền 50.000.
+  /// Form multipart đúng `PharmacistApplicationForm` của BE. Chuyên môn là nhiều phần cùng tên `specialties` không
+  /// có tên tệp (Spring coi là tham số lặp, ra `List<String>`): `fields` của `http` không lặp được khoá.
   @visibleForTesting
-  static Map<String, dynamic> applicationRow({
-    required ApplicationDraft draft,
-    required String uid,
-    required String certificatePath,
-    required List<String> idPaths,
-    required String portraitPath,
-    required List<String> extraPaths,
-    String termsVersion = 'v2.1',
-  }) =>
-      {
-          'user_id': uid,
-          'status': 'PENDING',
-          'certificate_name': draft.certificateName.trim(),
-          'licence_number': draft.licenceNumber.trim(),
-          'licence_issuer': draft.licenceIssuer.trim(),
-          'licence_year': draft.licenceYear,
-          'specialties': draft.specialties,
-          'workplace': draft.workplace.trim(),
-          'years_experience': draft.yearsExperience,
-          'certificate_path': certificatePath,
-          'id_document_paths': idPaths,
-          'portrait_path': portraitPath,
-          'extra_certificate_paths': extraPaths,
-          'terms_version': termsVersion,
-          'terms_accepted_at': DateTime.now().toUtc().toIso8601String(),
-          ..._payoutColumns(draft.payout),
-      };
+  static http.MultipartRequest applicationRequest(ApplicationDraft draft, Uri uri, {String termsVersion = 'v2.1'}) {
+    final issued = draft.licenceIssuedOn!;
+    String two(int n) => n.toString().padLeft(2, '0');
+    final p = draft.payout;
+    // Không gửi Content-Type: BE nhận diện loại tệp theo nội dung (magic bytes), không theo lời client.
+    http.MultipartFile file(String field, PickedDoc d) =>
+        http.MultipartFile.fromBytes(field, d.bytes, filename: '$field.${d.extension}');
+    return http.MultipartRequest('POST', uri)
+      ..fields.addAll({
+        'certificateName': draft.certificateName.trim(),
+        'licenceNumber': normalizeLicenceNumber(draft.licenceNumber),
+        'licenceIssuer': draft.licenceIssuer.trim(),
+        'licenceIssuedOn': '${issued.year}-${two(issued.month)}-${two(issued.day)}',
+        'workplace': draft.workplace.trim(),
+        if (draft.yearsExperience != null) 'yearsExperience': '${draft.yearsExperience}',
+        // 106: một giá cho mọi dược sĩ; BE vẫn đòi trường này (≥ 50.000, bội 1.000).
+        'proposedFeeVnd': '50000',
+        'termsVersion': termsVersion,
+        'bankBin': p.bin,
+        'bankName': p.bank!.shortName,
+        'accountNumber': p.accountNumber,
+        'accountHolderName': p.holder.trim(),
+      })
+      ..files.addAll([
+        for (final s in draft.specialties) http.MultipartFile.fromString('specialties', s),
+        file('certificateFile', draft.certificate!),
+        for (final d in draft.idDocuments) file('idDocumentFiles', d),
+        file('portraitPhoto', draft.portrait!),
+        for (final d in draft.extraCertificates) file('extraCertificateFiles', d),
+      ]);
+  }
+
+  /// 201 → id hồ sơ. Lỗi của BE (`{error}`) hiện trên form; vài câu tiếng Anh hay gặp được dịch.
+  @visibleForTesting
+  static String applicationResult(http.Response res) {
+    Map<String, dynamic>? body;
+    try {
+      final j = jsonDecode(utf8.decode(res.bodyBytes));
+      if (j is Map<String, dynamic>) body = j;
+    } catch (_) {}
+    if (res.statusCode == 201 && body?['applicationId'] is String) return body!['applicationId'] as String;
+    final error = '${body?['error'] ?? ''}';
+    throw PharmError(switch (res.statusCode) {
+      401 => 'Phiên đăng nhập đã hết hạn.',
+      409 => 'Tài khoản này đã có hồ sơ dược sĩ đang xử lý.',
+      413 => 'Tệp vượt quá dung lượng cho phép. Chụp lại ở độ phân giải thấp hơn.',
+      400 when error.startsWith('licenceNumber') => 'Định dạng số CCHN chưa đúng, ví dụ 257/CCHN-D-SYT-ĐNA.',
+      400 when error.startsWith('licenceIssuedOn') => 'Ngày cấp CCHN phải là một ngày từ 01/01/1990 tới hôm nay.',
+      400 when error.startsWith('Account holder name') =>
+        'Tên chủ tài khoản không trùng tên trên chứng chỉ hành nghề. Sửa lại trước khi gửi hồ sơ.',
+      400 when error.isNotEmpty => 'Hồ sơ chưa hợp lệ: $error',
+      _ => 'Máy chủ đang bận. Thử lại sau ít phút.',
+    });
+  }
 
   /// Đường dẫn luôn bắt đầu bằng uid — chính sách Storage dựa vào đó (BR-13).
   static Future<String> _upload(String uid, String slug, PickedDoc doc) async {
@@ -337,7 +363,7 @@ class PharmacistRepo {
 
   static Future<void> addCredential(
       {required String kind, required String title, required PickedDoc file,
-      String? reference, String? issuer, DateTime? expiresOn}) async {
+      String? reference, String? issuer, DateTime? issuedOn, DateTime? expiresOn}) async {
     if (file.tooLarge) throw PharmError('${file.name} vượt quá 5 MB.');
     if (file.unsupported) {
       throw PharmError('${file.name} có định dạng không được hỗ trợ. '
@@ -351,7 +377,9 @@ class PharmacistRepo {
           'title': title,
           'reference': reference,
           'issuer': issuer,
-          'expires_on': expiresOn?.toIso8601String().split('T').first,
+          'issued_on': issuedOn?.toIso8601String().split('T').first,
+          // DFOI-384: CCHN không có hạn — sau ràng buộc của DFOI-337, một CCHN kèm expires_on bị từ chối.
+          'expires_on': kind == 'CCHN' ? null : expiresOn?.toIso8601String().split('T').first,
           'file_path': path,
           'verified': false,
         }));
@@ -592,7 +620,7 @@ class PharmProfile {
   static const sample = PharmProfile(
     fullName: 'DS. Trần Minh Khoa',
     certificateName: 'Trần Minh Khoa',
-    licenceNumber: '04-1198/HCM',
+    licenceNumber: '257/CCHN-D-SYT-HCM',
     licenceIssuer: 'Sở Y tế TP.HCM',
     workplace: 'Long Châu · Q.3',
     bio: '6 năm dược lâm sàng, tập trung vào bệnh nhân mãn tính dùng nhiều '
@@ -634,6 +662,7 @@ class Credential {
   final String title;
   final String? reference;
   final String? issuer;
+  final DateTime? issuedOn;
   final DateTime? expiresOn;
   final bool verified;
 
@@ -643,6 +672,7 @@ class Credential {
       required this.title,
       this.reference,
       this.issuer,
+      this.issuedOn,
       this.expiresOn,
       this.verified = false});
 
@@ -652,6 +682,7 @@ class Credential {
         title: row['title'] as String,
         reference: row['reference'] as String?,
         issuer: row['issuer'] as String?,
+        issuedOn: DateTime.tryParse(row['issued_on'] as String? ?? ''),
         expiresOn: DateTime.tryParse(row['expires_on'] as String? ?? ''),
         verified: row['verified'] == true,
       );
@@ -669,8 +700,9 @@ class Credential {
     return [for (final (_, c) in indexed) c];
   }
 
-  /// Số ngày còn hiệu lực; âm là đã hết hạn.
-  int? get daysLeft => expiresOn?.difference(DateTime.now()).inDays;
+  /// Số ngày còn hiệu lực; âm là đã hết hạn. CCHN không có hạn (DFOI-337/384): luôn null, kể cả khi dữ liệu cũ
+  /// còn ghi expires_on.
+  int? get daysLeft => kind == 'CCHN' ? null : expiresOn?.difference(DateTime.now()).inDays;
 
   /// BR: CME hết hiệu lực thì tài khoản chuyển sang chỉ đọc.
   bool get expiringSoon {
@@ -685,7 +717,7 @@ class Credential {
         id: '1',
         kind: 'CCHN',
         title: 'Chứng chỉ hành nghề',
-        reference: '04-1198/HCM-CCHN',
+        reference: '257/CCHN-D-SYT-HCM',
         issuer: 'Sở Y tế TP.HCM',
         expiresOn: DateTime(2029, 8, 31),
         verified: true),

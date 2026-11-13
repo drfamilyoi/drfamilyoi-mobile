@@ -112,9 +112,16 @@ int? firstBadPeriod(List<({int weekday, String startsAt, String endsAt})> period
 /// message instead of letting Storage answer with a bare 400.
 const supportedDocExtensions = {'jpg', 'jpeg', 'png', 'webp', 'pdf'};
 
-/// Số CCHN, e.g. `04-1198/HCM-CCHN`. Kept loose on purpose: the authoritative
-/// check is Admin reading the scanned certificate, this only catches typos.
+/// Số CCHN không khoảng trắng, chữ hoa — dạng BE lưu (`LicenceRules.normalizeLicenceNumber`, DFOI-337).
+String normalizeLicenceNumber(String raw) => raw.replaceAll(RegExp(r'\s+'), '').toUpperCase();
+
+/// Số CCHN thật (DFOI-384, cùng luật với BE `LicenceRules`): `257/CCHN-D-SYT-TV`, `0897/CCHN-D-BYT-HB` (mẫu mới)
+/// hoặc `16/HNA-CCHND` (mẫu cũ); khoảng trắng thừa như `12/CCHN- D- SYT- BG` vẫn nhận. Không liệt kê tỉnh: kiểm thật
+/// là Admin đọc ảnh chứng chỉ, ở đây chỉ bắt gõ nhầm.
 bool isValidLicenceNumber(String raw) =>
-    RegExp(r'^[0-9]{2,5}\s*-\s*[0-9]{3,6}\s*/\s*[A-Za-zÀ-ỹ]{2,10}(-CCHN)?$',
-            caseSensitive: false)
-        .hasMatch(raw.trim());
+    RegExp(r'^\d{1,6}/(CCHN-D-(SYT|BYT)-[A-ZĐ]{1,4}|[A-ZĐ]{2,4}-CCHND)$').hasMatch(normalizeLicenceNumber(raw));
+
+/// Ngày cấp CCHN hợp lệ: từ 01/01/1990 tới hôm nay (BE `LicenceRules.MIN_ISSUED_ON`, CHECK của DFOI-337).
+final licenceIssuedFirst = DateTime(1990);
+bool isValidLicenceIssuedOn(DateTime? d, DateTime today) =>
+    d != null && !d.isBefore(licenceIssuedFirst) && !DateTime(d.year, d.month, d.day).isAfter(today);

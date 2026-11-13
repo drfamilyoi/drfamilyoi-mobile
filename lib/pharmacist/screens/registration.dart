@@ -25,6 +25,7 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
   late final _name = TextEditingController(text: _draft.certificateName);
   late final _licence = TextEditingController(text: _draft.licenceNumber);
   late final _issuer = TextEditingController(text: _draft.licenceIssuer);
+  late final _issuedOn = TextEditingController(text: _ddmmyyyy(_draft.licenceIssuedOn));
   late final _workplace = TextEditingController(text: _draft.workplace);
   late final _years = TextEditingController(
       text: _draft.yearsExperience == null ? '' : '${_draft.yearsExperience}');
@@ -39,10 +40,31 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
 
   @override
   void dispose() {
-    for (final c in [_name, _licence, _issuer, _workplace, _years]) {
+    for (final c in [_name, _licence, _issuer, _issuedOn, _workplace, _years]) {
       c.dispose();
     }
     super.dispose();
+  }
+
+  static String _ddmmyyyy(DateTime? d) => d == null
+      ? ''
+      : '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
+  /// DFOI-384: ngày cấp CCHN, không bao giờ là ngày trong tương lai.
+  Future<void> _pickIssuedOn() async {
+    final today = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      helpText: 'Ngày cấp CCHN',
+      initialDate: _draft.licenceIssuedOn ?? DateTime(today.year - 1, today.month, today.day),
+      firstDate: licenceIssuedFirst,
+      lastDate: today,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _draft.licenceIssuedOn = picked;
+      _issuedOn.text = _ddmmyyyy(picked);
+    });
   }
 
   void _commit() {
@@ -75,17 +97,30 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
             onChanged: (_) => setState(() {})),
         Field.input('Số CCHN',
             controller: _licence,
-            hint: '04-1198/HCM-CCHN',
+            hint: '257/CCHN-D-SYT-ĐNA',
             onChanged: (_) => setState(() {}),
             error: licenceTyped && !licenceOk
-                ? 'Định dạng chưa đúng, ví dụ 04-1198/HCM-CCHN.'
+                ? 'Định dạng chưa đúng, ví dụ 257/CCHN-D-SYT-ĐNA'
                 : null,
             suffix: licenceOk
                 ? const PhosphorIcon(PhosphorIconsDuotone.sealCheck,
                     size: 17, color: T.primary)
                 : null),
-        Field.input('Nơi cấp · Năm cấp',
-            controller: _issuer, hint: 'Sở Y tế TP.HCM · 2019'),
+        Field.input('Nơi cấp',
+            controller: _issuer, hint: 'Sở Y tế Đà Nẵng', onChanged: (_) => setState(() {})),
+        GestureDetector(
+          key: const Key('licence-issued-on'),
+          behavior: HitTestBehavior.opaque,
+          onTap: _pickIssuedOn,
+          child: AbsorbPointer(
+            child: Field.input('Ngày cấp CCHN',
+                controller: _issuedOn,
+                hint: 'dd/mm/yyyy',
+                readOnly: true,
+                helper: 'Ngày ghi ở dòng "có hiệu lực từ ngày" trên chứng chỉ',
+                suffix: const PhosphorIcon(PhosphorIconsDuotone.calendarBlank, size: 17, color: T.primary)),
+          ),
+        ),
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -119,6 +154,8 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
       footer: Btn('Tiếp tục · Tải giấy tờ',
           enabled: _name.text.trim().isNotEmpty &&
               licenceOk &&
+              _issuer.text.trim().isNotEmpty &&
+              isValidLicenceIssuedOn(_draft.licenceIssuedOn, DateTime.now()) &&
               _draft.specialties.isNotEmpty,
           onTap: () {
             _commit();
