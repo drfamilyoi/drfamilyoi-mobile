@@ -17,14 +17,19 @@ class ConnectionBanner extends StatefulWidget {
 
   final Stream<InternetConnectionStatus> statusChanges;
   final Future<InternetConnectionStatus> Function() checkStatus;
-  final Stream<void> serverFailures;
+  /// Mỗi sự kiện mang khoá của máy chủ (host); null = không rõ.
+  final Stream<Object?> serverFailures;
 
-  /// Máy chủ trả lời được: sau một lần lỗi thì hiện banner xanh "Đã kết nối lại máy chủ".
-  final Stream<void> serverSuccesses;
+  /// Máy chủ trả lời được, cùng khoá như [serverFailures]. Chỉ đúng máy chủ vừa lỗi mới tính là "kết nối lại".
+  final Stream<Object?> serverSuccesses;
   final Widget child;
 
   /// Banner xanh "đã kết nối lại" hiện bao lâu.
   static const restoredFor = Duration(seconds: 3);
+
+  /// Máy chủ vừa lỗi phải trả lời liền [settleFor] không lỗi lần nào mới hiện banner xanh — lúc máy chủ mới bật,
+  /// request lúc được lúc không, không để banner nhảy đỏ ↔ xanh liên tục.
+  static const settleFor = Duration(seconds: 3);
 
   @override
   State<ConnectionBanner> createState() => _ConnectionBannerState();
@@ -32,13 +37,14 @@ class ConnectionBanner extends StatefulWidget {
 
 class _ConnectionBannerState extends State<ConnectionBanner> {
   late final StreamSubscription<InternetConnectionStatus> _statusSubscription;
-  late final StreamSubscription<void> _failureSubscription;
-  late final StreamSubscription<void> _successSubscription;
+  late final StreamSubscription<Object?> _failureSubscription;
+  late final StreamSubscription<Object?> _successSubscription;
   bool _offline = false;
   bool _connectionKnown = false;
   bool _serverFailed = false;
-  // Máy chủ lỗi mà chưa có lần trả lời nào sau đó (kể cả khi banner đỏ 8 giây đã ẩn).
-  bool _serverDown = false;
+  // Máy chủ (theo host) đang lỗi, kể cả khi banner đỏ 8 giây đã ẩn; mỗi host chờ [settleFor] không lỗi mới hết.
+  final _down = <Object?>{};
+  final _settling = <Object?, Timer>{};
   // Banner xanh: null = không hiện; true = Internet trở lại; false = máy chủ trả lời lại.
   bool? _restored;
   Timer? _noticeTimer, _restoredTimer;
@@ -54,16 +60,20 @@ class _ConnectionBannerState extends State<ConnectionBanner> {
     // The checker is shared with consultation reconnects. Its broadcast stream
     // may have emitted before this widget mounted.
     unawaited(_checkConnection());
-    _successSubscription = widget.serverSuccesses.listen((_) {
-      if (!_serverDown || _offline) return;
-      _serverDown = false;
-      _noticeTimer?.cancel();
-      setState(() => _serverFailed = false);
-      _showRestored(false);
+    _successSubscription = widget.serverSuccesses.listen((host) {
+      if (_offline || !_down.contains(host) || _settling.containsKey(host)) return;
+      _settling[host] = Timer(ConnectionBanner.settleFor, () {
+        _settling.remove(host);
+        if (!mounted || _offline || !_down.remove(host) || _down.isNotEmpty) return;
+        _noticeTimer?.cancel();
+        setState(() => _serverFailed = false);
+        _showRestored(false);
+      });
     });
-    _failureSubscription = widget.serverFailures.listen((_) {
+    _failureSubscription = widget.serverFailures.listen((host) {
       if (_offline) return;
-      _serverDown = true;
+      _down.add(host);
+      _settling.remove(host)?.cancel();
       _hideRestored();
       setState(() => _serverFailed = true);
       _noticeTimer?.cancel();
@@ -86,9 +96,17 @@ class _ConnectionBannerState extends State<ConnectionBanner> {
     if (offline) {
       _hideRestored();
     } else if (reconnected) {
-      _serverDown = false;
+      _clearDown();
       _showRestored(true);
     }
+  }
+
+  void _clearDown() {
+    for (final t in _settling.values) {
+      t.cancel();
+    }
+    _settling.clear();
+    _down.clear();
   }
 
   void _showRestored(bool internet) {
@@ -125,6 +143,7 @@ class _ConnectionBannerState extends State<ConnectionBanner> {
     _successSubscription.cancel();
     _noticeTimer?.cancel();
     _restoredTimer?.cancel();
+    _clearDown();
     super.dispose();
   }
 

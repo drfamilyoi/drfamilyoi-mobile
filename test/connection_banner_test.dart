@@ -156,11 +156,11 @@ void main() {
   );
 
   group('green "connection restored" banner', () {
-    Future<(StreamController<InternetConnectionStatus>, StreamController<void>, StreamController<void>)> open(
+    Future<(StreamController<InternetConnectionStatus>, StreamController<Object?>, StreamController<Object?>)> open(
         WidgetTester tester, InternetConnectionStatus start) async {
       final changes = StreamController<InternetConnectionStatus>.broadcast();
-      final failures = StreamController<void>.broadcast();
-      final successes = StreamController<void>.broadcast();
+      final failures = StreamController<Object?>.broadcast();
+      final successes = StreamController<Object?>.broadcast();
       addTearDown(changes.close);
       addTearDown(failures.close);
       addTearDown(successes.close);
@@ -200,30 +200,57 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
-    testWidgets('server answers again after a failure: red replaced by green, even after the red timed out', (tester) async {
+    testWidgets('server answers again after a failure: green only after it stays up for settleFor', (tester) async {
       final (_, failures, successes) = await open(tester, InternetConnectionStatus.connected);
-      failures.add(null);
+      failures.add('be');
       await tester.pumpAndSettle();
       expect(find.text('Không thể kết nối đến máy chủ. Vui lòng thử lại.'), findsOneWidget);
-      successes.add(null);
+      successes.add('be');
       await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('connection-restored')), findsNothing, reason: 'still settling');
+      await tester.pump(ConnectionBanner.settleFor);
       expect(find.text('Không thể kết nối đến máy chủ. Vui lòng thử lại.'), findsNothing);
       expect(find.text('Đã kết nối lại máy chủ.'), findsOneWidget);
       await tester.pump(ConnectionBanner.restoredFor);
       expect(find.byKey(const ValueKey('connection-restored')), findsNothing);
 
       // Red banner already gone (8 s) when the server finally answers: still say it is back.
-      failures.add(null);
+      failures.add('be');
       await tester.pump(const Duration(seconds: 9));
       expect(find.text('Không thể kết nối đến máy chủ. Vui lòng thử lại.'), findsNothing);
-      successes.add(null);
-      await tester.pumpAndSettle();
+      successes.add('be');
+      await tester.pump(ConnectionBanner.settleFor);
       expect(find.text('Đã kết nối lại máy chủ.'), findsOneWidget);
-      // A second answer right after does not restart anything.
       await tester.pump(ConnectionBanner.restoredFor);
-      successes.add(null);
+      successes.add('be');
+      await tester.pump(ConnectionBanner.settleFor);
+      expect(find.byKey(const ValueKey('connection-restored')), findsNothing, reason: 'no repeat once healthy');
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('server starting up (answers and failures mixed) never flips to green', (tester) async {
+      final (_, failures, successes) = await open(tester, InternetConnectionStatus.connected);
+      for (var i = 0; i < 6; i++) {
+        failures.add('be');
+        await tester.pump(const Duration(milliseconds: 600));
+        successes.add('be');
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(find.byKey(const ValueKey('connection-restored')), findsNothing, reason: 'round $i');
+        expect(find.text('Không thể kết nối đến máy chủ. Vui lòng thử lại.'), findsOneWidget);
+      }
+      await tester.pump(ConnectionBanner.settleFor);
+      expect(find.text('Đã kết nối lại máy chủ.'), findsOneWidget, reason: 'once it stays up');
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('another server answering does not count as the failed one coming back', (tester) async {
+      final (_, failures, successes) = await open(tester, InternetConnectionStatus.connected);
+      failures.add('be');
       await tester.pumpAndSettle();
+      successes.add('supabase');
+      await tester.pump(ConnectionBanner.settleFor);
       expect(find.byKey(const ValueKey('connection-restored')), findsNothing);
+      expect(find.text('Không thể kết nối đến máy chủ. Vui lòng thử lại.'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
