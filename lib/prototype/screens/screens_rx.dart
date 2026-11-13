@@ -657,7 +657,12 @@ class _S19State extends State<S19> {
         _mealMode = mealOffsetFor(_selectedMeal) != null && doses <= Meal.values.length;
         _meals = defaultMeals(doses).toSet();
       }
-      if (_mealMode) doses = _meals.length;
+      if (_mealMode) {
+        doses = _meals.length;
+      } else if (_alarmTimes.length != doses) {
+        // Số lần/ngày đến mà không kèm giờ (đơn mới đè lên thuốc cũ ở S22): đủ giờ cho đúng số cữ.
+        _alarmTimes = S19Times.resize(_alarmTimes, doses);
+      }
       // Sau khi điền form từ arguments: mở thuốc đã lưu không tự tra tên của chính nó.
       _nameCtrl.addListener(_onNameChanged);
     }
@@ -1566,10 +1571,12 @@ class _S22State extends State<S22> {
     final d = _drugs[i];
     final dosage = d.dosage.trim();
     final existing = _existing[i];
-    // Thuốc đã có: mở chính thuốc đó để gia hạn, đổi liều theo đơn mới — không tạo thuốc thứ hai.
+    // Thuốc đã có: mở chính thuốc đó (giữ id, tồn kho) để gia hạn, đổi liều theo đơn mới — không tạo
+    // thuốc thứ hai. Đơn mới thắng ở những gì OCR đọc được; chưa đọc được thì giữ của thuốc cũ.
     final saved = await Navigator.of(context).pushNamed('s19',
-        arguments: existing ??
-            <String, dynamic>{
+        arguments: existing != null
+            ? _renewal(existing, i)
+            : <String, dynamic>{
               'name': d.name,
               if (dosage.isNotEmpty && dosage != 'Xem ảnh') 'dosage_per_time': dosage,
               ...ocrScheduleArgs(d.instructions),
@@ -1585,6 +1592,26 @@ class _S22State extends State<S22> {
         _errors.remove(i);
       });
     }
+  }
+
+  /// The cabinet's plan with what the new prescription says laid over it: dose, schedule (the old
+  /// times go, or S19 would keep them), and a course counted from today when the prescription gives one.
+  Map<String, dynamic> _renewal(Map<String, dynamic> existing, int i) {
+    final d = _drugs[i], draft = _drafts[i];
+    final dosage = d.dosage.trim();
+    final schedule = ocrScheduleArgs(d.instructions);
+    final newSchedule = schedule.containsKey('doses_per_day') || schedule.containsKey('alarm_meals');
+    return {
+      ...existing,
+      if (newSchedule) ...{'alarm_times': null, 'alarm_meals': null, 'schedule_mode': null},
+      if (dosage.isNotEmpty && dosage != 'Xem ảnh') 'dosage_per_time': dosage,
+      ...schedule,
+      if (draft.days != null || draft.longTerm) ...{
+        'start_date': DateUtils.dateOnly(DateTime.now()),
+        'duration_days': draft.days,
+        'long_term': draft.longTerm,
+      },
+    };
   }
 
   Future<void> _toggle(int i, bool on) async {
@@ -1767,7 +1794,7 @@ class _S22State extends State<S22> {
     final status = saved
         ? ('Đã lưu', T.green)
         : existing
-            ? ('Đã có trong tủ thuốc – chạm để cập nhật', T.n700)
+            ? ('Đã có trong tủ thuốc – chạm để cập nhật theo đơn mới', T.n700)
             : missing != null
                 ? ('Thiếu $missing – chạm để bổ sung', T.redDeep)
                 : _failed.contains(i)

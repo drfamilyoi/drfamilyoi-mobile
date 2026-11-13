@@ -345,9 +345,95 @@ void main() {
         // Đợt đã uống xong: không tính là đang dùng.
         {'id': 'p2', 'name': 'Hapacol', 'long_term': false, 'start_date': DateTime(2026, 1, 1), 'duration_days': 5},
       ]);
-      expect(find.text('Đã có trong tủ thuốc – chạm để cập nhật'), findsOneWidget);
+      expect(find.text('Đã có trong tủ thuốc – chạm để cập nhật theo đơn mới'), findsOneWidget);
       expect(_box(tester, 'Augmentin').onChanged, isNull);
       expect(find.text('Đã chọn 1/4'), findsOneWidget);
+    });
+
+    testWidgets('chạm thuốc đang dùng: mở chính thuốc đó (có id) với liều, lịch, số ngày của đơn mới', (tester) async {
+      final opened = <Object?>[];
+      tester.view.physicalSize = const Size(1080, 4000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final old = <String, dynamic>{
+        'id': 'p1', 'name': 'Augmentin', 'dosage_per_time': '2 viên', 'long_term': false,
+        'start_date': DateTime.now(), 'duration_days': 30, 'stock_quantity': 9,
+        'schedule_mode': 'CUSTOM', 'alarm_times': ['07:00', '19:00'], 'alarm_meals': [null, null],
+      };
+      await tester.pumpWidget(MaterialApp(
+        scaffoldMessengerKey: scaffoldMessengerKey,
+        onGenerateRoute: (settings) {
+          if (settings.name == 's19') {
+            opened.add(settings.arguments);
+            return MaterialPageRoute<Object?>(
+              settings: settings,
+              builder: (ctx) => Scaffold(body: TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('đóng S19'))),
+            );
+          }
+          return MaterialPageRoute<void>(
+            settings: RouteSettings(
+                name: 's22',
+                arguments: OcrResult(
+                    drugs: [_drug('Augmentin', instructions: 'Ngày 3 lần sáng trưa tối, sau ăn', days: 7)],
+                    sourceInfo: '',
+                    rawText: '')),
+            builder: (_) => S22(
+              checkAll: (names) async => MedicationCheck(checked: names),
+              save: (_, _) async {},
+              loadMeds: () async => [old],
+              loadMealTimes: () async => MealTimes.defaults,
+            ),
+          );
+        },
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Augmentin'));
+      await tester.pumpAndSettle();
+      final args = opened.single as Map<String, dynamic>;
+      expect(args['id'], 'p1'); // cập nhật thuốc cũ, không tạo thuốc thứ hai
+      expect(args['stock_quantity'], 9); // tồn kho giữ nguyên
+      expect(args['dosage_per_time'], '1 viên');
+      expect(args['duration_days'], 7);
+      expect(args['start_date'], DateUtils.dateOnly(DateTime.now())); // đơn mới tính từ hôm nay
+      expect(args['doses_per_day'], 3);
+      expect(args['schedule_mode'], 'MEAL');
+      expect(args['alarm_times'], isNull); // giờ cũ (2 cữ) không đè lịch mới
+      await tester.tap(find.text('đóng S19'));
+      await tester.pumpAndSettle();
+      expect(find.text('Đã lưu'), findsOneWidget);
+    });
+
+    testWidgets('đơn mới không ghi số ngày, không đọc được lịch: giữ ngày bắt đầu, số ngày và giờ cũ', (tester) async {
+      final opened = <Object?>[];
+      final start = DateTime(2026, 11, 1);
+      final old = <String, dynamic>{
+        'id': 'p1', 'name': 'Amlodipin', 'dosage_per_time': '1 viên', 'long_term': true,
+        'start_date': start, 'schedule_mode': 'CUSTOM', 'alarm_times': ['08:00'], 'alarm_meals': [null],
+      };
+      await tester.pumpWidget(MaterialApp(
+        onGenerateRoute: (settings) {
+          if (settings.name == 's19') {
+            opened.add(settings.arguments);
+            return MaterialPageRoute<Object?>(settings: settings, builder: (_) => const Scaffold());
+          }
+          return MaterialPageRoute<void>(
+            settings: RouteSettings(
+                name: 's22',
+                arguments: OcrResult(drugs: [_drug('Amlodipin', dosage: 'Xem ảnh', instructions: '')], sourceInfo: '', rawText: '')),
+            builder: (_) => S22(loadMeds: () async => [old], loadMealTimes: () async => MealTimes.defaults),
+          );
+        },
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Amlodipin'));
+      await tester.pumpAndSettle();
+      final args = opened.single as Map<String, dynamic>;
+      expect(args['id'], 'p1');
+      expect(args['start_date'], start);
+      expect(args['long_term'], isTrue);
+      expect(args['dosage_per_time'], '1 viên');
+      expect(args['alarm_times'], ['08:00']);
     });
 
     testWidgets('S19 single-drug review receives the day count / long-term chosen on S22', (tester) async {
