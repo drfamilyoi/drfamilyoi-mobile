@@ -50,6 +50,18 @@ await result(a1, 'FAILED');
 await check('FAILED thì không duyệt được', async () => fails(approve(a1), 'precheck not passed'));
 await result(a1, 'NEEDS_REVIEW');
 await check('NEEDS_REVIEW chưa xác nhận thì không duyệt được', async () => fails(approve(a1), 'precheck not passed'));
+await check('chạy lại thì xác nhận cũ hết hiệu lực', async () => {
+  const u = await seedUser('DS Chạy lại');
+  const id = (await pg1(`insert into pharmacist_applications (user_id) values ($1) returning id`, [u])).id;
+  await claim();
+  await result(id, 'NEEDS_REVIEW');
+  await svc(`update pharmacist_applications set precheck_acknowledged_by = $2 where id = $1 returning id`, [id, admin]);
+  assert.equal((await app(id)).precheck_acknowledged_by, admin);
+  await svc(`update pharmacist_applications set precheck_status = 'RUNNING' where id = $1 returning id`, [id]);
+  await result(id, 'NEEDS_REVIEW');
+  assert.equal((await app(id)).precheck_acknowledged_by, null);
+  await fails(approve(id), 'precheck not passed');
+});
 await check('NEEDS_REVIEW đã xác nhận thì duyệt được', async () => {
   await svc(`update pharmacist_applications set precheck_acknowledged_by = $2 where id = $1 returning id`, [a1, admin]);
   await approve(a1);

@@ -6,6 +6,8 @@
 -- Admin chạy lại bằng `POST /admin/pharmacist-applications/{id}/precheck`.
 --
 --   * Nộp (INSERT) và nộp lại (→ PENDING) luôn xếp hàng kiểm lại: kết quả + xác nhận cũ bị xoá.
+--   * Đổi precheck_status (chạy lại, kết quả mới) thì xác nhận cũ bị xoá; Admin xác nhận không đổi
+--     precheck_status nên PATCH xác nhận của BE vẫn chạy.
 --   * Client (anon/authenticated) không ghi được cột precheck_* — chỉ service_role / SQL editor.
 --   * Cổng duyệt: chuyển sang APPROVED chỉ khi PASSED, hoặc NEEDS_REVIEW đã có Admin xác nhận
 --     (precheck_acknowledged_by, BE ghi khi Admin tích ô). Áp cho MỌI đường duyệt, kể cả
@@ -42,6 +44,10 @@ begin
       new.precheck_at := old.precheck_at; new.precheck_claimed_at := old.precheck_claimed_at;
       new.precheck_acknowledged_by := old.precheck_acknowledged_by;
     end if;
+  end if;
+  -- Kết quả mới (chạy lại, hoặc job ghi kết quả) thì xác nhận cũ hết hiệu lực.
+  if tg_op = 'UPDATE' and new.precheck_status is distinct from old.precheck_status then
+    new.precheck_acknowledged_by := null;
   end if;
   if tg_op = 'UPDATE' and new.status = 'PENDING' and old.status is distinct from 'PENDING' then
     new.precheck_status := null; new.precheck_detail := null; new.precheck_at := null;
