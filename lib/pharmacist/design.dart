@@ -554,8 +554,7 @@ class KV extends StatelessWidget {
         children: [
           Expanded(child: Text(k, style: serif(size, weight: weight, color: kColor))),
           const SizedBox(width: 12),
-          // Giá trị dài thì xuống dòng thay vì ép nhãn còn một chữ mỗi dòng.
-          Flexible(child: Align(alignment: Alignment.centerRight, widthFactor: 1, child: v)),
+          v,
         ],
       ),
     );

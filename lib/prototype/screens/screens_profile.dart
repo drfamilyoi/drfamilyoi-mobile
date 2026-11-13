@@ -764,16 +764,40 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
     ensureFamilyAccount(account);
     return data;
   }
-  // Huy 13/11: tab Gia đình đọc lại máy chủ mỗi 5 giây khi đang mở, như S31.
+  // Huy 13/11: tab Gia đình đọc lại máy chủ mỗi 5 giây khi đang mở, như S31. Làm mới êm (giữ nội dung đang có tới
+  // khi bản mới về); kéo để làm mới vẫn ẩn nội dung cũ như trước.
   @override
-  Duration? get tabRefreshEvery => const Duration(seconds: 5);
+  Duration? get tabRefreshEvery => null;
+  Timer? _quietPoll;
+  bool _quietReading = false;
+
+  Future<void> _quietRefresh() async {
+    if (!_familyLive || !mounted || !tabVisible || _quietReading || ModalRoute.of(context)?.isCurrent == false) return;
+    _quietReading = true;
+    final read = ++_familyRead;
+    try {
+      final data = await _readFamily();
+      if (!mounted || read != _familyRead) return;
+      setState(() { _cachedFamily = data; _future = Future.value(data); });
+      await _invitesKey.currentState?._load();
+    } catch (_) {
+      // Giữ nội dung đang có.
+    } finally {
+      _quietReading = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _quietPoll?.cancel();
+    super.dispose();
+  }
   @override
   Future<void> refreshTab() async {
     if (!_familyLive) return;
     final read = ++_familyRead;
     final pending = _readFamily();
-    // Làm mới êm: giữ nội dung cũ trên màn tới khi bản mới về (không nháy vòng xoay mỗi 5 giây).
-    setState(() { _future = pending; });
+    setState(() { _cachedFamily = null; _future = pending; });
     try {
       final data = await pending;
       if (!mounted || read != _familyRead) return;
@@ -795,6 +819,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
     super.initState();
     if (_familyLive) {
       _future = _readFamily();
+      _quietPoll = Timer.periodic(const Duration(seconds: 5), (_) => _quietRefresh());
     }
   }
 
