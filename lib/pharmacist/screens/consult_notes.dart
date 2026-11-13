@@ -256,7 +256,7 @@ class P25PatientAdvice extends StatelessWidget {
                             Text('DS. Trần Minh Khoa',
                                 style: serif(13.5, weight: FontWeight.w600)),
                             const SizedBox(height: 2),
-                            microLabel('CCHN 04-1198/HCM', size: 10.5, track: 0.09),
+                            microLabel('CCHN 257/CCHN-D-SYT-HCM', size: 10.5, track: 0.09),
                           ],
                         ),
                       ),

@@ -338,17 +338,21 @@ class _ViewerError extends StatelessWidget {
   final VoidCallback? onRetry;
   const _ViewerError(this.text, {this.onRetry});
   @override
-  Widget build(BuildContext context) => Center(
+  Widget build(BuildContext context) {
+    final retry = onRetry;
+    if (retry != null) {
+      return Center(
+        child: SingleChildScrollView(
+          child: ConnectionRetry(message: text, onRetry: retry),
+        ),
+      );
+    }
+    return Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const PhosphorIcon(PhosphorIconsDuotone.warningCircle, size: 40, color: Colors.white70),
           const SizedBox(height: 10),
           Text(text, style: serif(15, color: Colors.white)),
-          if (onRetry != null)
-            TextButton(
-              onPressed: onRetry,
-              style: TextButton.styleFrom(foregroundColor: Colors.white),
-              child: const Text('Thử lại'),
-            ),
         ]),
       );
+  }
 }

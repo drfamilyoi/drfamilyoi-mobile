@@ -103,7 +103,8 @@ class _ReviewHistoryState extends State<ReviewHistory> {
               onRetry: () => _load(retry: true),
             )
           : gap(14, [
-        if (_error != null) ...[Text(_error!), Btn.outline('Thử lại', onTap: _load)],
+        if (_error != null)
+          ConnectionRetry(message: _error!, onRetry: _load),
         if (_busy) const LinearProgressIndicator(),
         if (h != null) ...[
           Text('${h['topic'] ?? ''}', style: serif(20)),

@@ -378,14 +378,12 @@ class _S02State extends State<S02> with AuthForm {
     final screen = Screen(
       masthead: Masthead(
           kicker: 'AUTHENTICATION', title: 'Đăng nhập', back: switching),
-      body: Column(
+      body: offline ? const ConnectionRetry(
+        message: 'Kết nối Internet để đăng nhập.',
+      ) : Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('Đăng nhập bằng email đã đăng ký.', style: serif(14, color: T.n800, height: 1.5)),
-          if (offline)
-            const ConnectionRetry(
-              message: 'Bạn đang ngoại tuyến. Kết nối Internet để đăng nhập.',
-            ),
           const SizedBox(height: 24),
           LiveField('Email', 'ban@email.com',
               controller: _email,

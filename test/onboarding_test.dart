@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:internet_connection_checker/internet_connection_checker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:drfamilyoi_mobile_pharmacist/core/network/page_connection.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/auth/auth_screens.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/auth/onboarding_preferences.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_auth.dart';
@@ -43,6 +44,9 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   testWidgets('production login shows offline retry and preserves input on reconnect', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     final checker = _LoginConnectionChecker();
     addTearDown(checker.changes.close);
     await tester.pumpWidget(DrFamilyOiApp(
@@ -55,10 +59,10 @@ void main() {
     final warning = find.descendant(of: form, matching: find.textContaining('Kết nối Internet để đăng nhập'));
     final submit = find.descendant(of: form, matching: find.byType(PrimaryButton));
     final google = find.descendant(of: form, matching: find.byType(SecondaryButton));
+    expect(find.byType(ConnectionRetry), findsOneWidget);
     expect(warning, findsOneWidget);
-    expect(tester.widget<PrimaryButton>(submit).onTap, isNull);
-    expect(tester.widget<SecondaryButton>(google).onTap, isNull);
-    await tester.enterText(find.byType(TextField).first, 'qa@example.com');
+    expect(submit, findsNothing);
+    expect(google, findsNothing);
 
     checker.status = InternetConnectionStatus.connected;
     await tester.tap(find.text('Thử lại'));
@@ -66,11 +70,15 @@ void main() {
     expect(warning, findsNothing);
     expect(tester.widget<PrimaryButton>(submit).onTap, isNotNull);
     expect(tester.widget<SecondaryButton>(google).onTap, isNotNull);
-    expect(find.text('qa@example.com'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'qa@example.com');
 
     checker.changes.add(InternetConnectionStatus.disconnected);
     await tester.pumpAndSettle();
     expect(warning, findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Thử lại'));
+    await tester.pumpAndSettle();
     expect(find.text('qa@example.com'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });

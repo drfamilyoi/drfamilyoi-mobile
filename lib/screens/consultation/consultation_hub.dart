@@ -1394,69 +1394,13 @@ class _HubState extends State<S31ConsultationDirectory>
     return '$weekday ${local.day}/${local.month} · ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
   }
 
-  Widget _connectionError() => Semantics(
+  Widget _connectionError() => ConnectionRetry(
     key: const ValueKey('hub-connection-error'),
-    liveRegion: true,
-    child: ConstrainedBox(
-      constraints: BoxConstraints(
-        minHeight: MediaQuery.sizeOf(context).height * .65,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(22),
-              decoration: const BoxDecoration(
-                color: T.greenTint,
-                shape: BoxShape.circle,
-              ),
-              child: const PhosphorIcon(
-                PhosphorIconsDuotone.cloudSlash,
-                size: 48,
-                color: T.green,
-              ),
-            ),
-            const SizedBox(height: 22),
-            Text(
-              'Không thể kết nối máy chủ',
-              textAlign: TextAlign.center,
-              style: serif(22, weight: FontWeight.w600),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'Kiểm tra kết nối Internet và thử lại sau ít phút.',
-              textAlign: TextAlign.center,
-              style: serif(15, color: T.n700),
-            ),
-            const SizedBox(height: 24),
-            if (_refreshing) ...[
-              const SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: T.green,
-                ),
-              ),
-              const SizedBox(height: 14),
-            ],
-            _action(
-              _refreshing ? 'Đang kết nối…' : 'Thử lại',
-              _refreshing ? null : _refresh,
-              key: const ValueKey('hub-connection-retry'),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Bạn cũng có thể kéo xuống để thử lại.',
-              textAlign: TextAlign.center,
-              style: serif(13, color: T.n700),
-            ),
-          ],
-        ),
-      ),
-    ),
+    retryKey: const ValueKey('hub-connection-retry'),
+    failureTitle: 'Không thể kết nối máy chủ',
+    message: 'Kiểm tra kết nối Internet và thử lại sau ít phút.',
+    onRetry: _refresh,
+    retrying: _refreshing,
   );
 
   Widget _hubSkeleton() => Semantics(

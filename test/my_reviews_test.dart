@@ -147,7 +147,7 @@ void main() {
     expect(find.textContaining('old-review'), findsOneWidget);
     expect(find.textContaining('máy chủ không phản hồi'), findsOneWidget);
 
-    final retry = find.text('THỬ LẠI');
+    final retry = find.text('Thử lại');
     await tester.ensureVisible(retry);
     await tester.tap(retry);
     await tester.pumpAndSettle();
