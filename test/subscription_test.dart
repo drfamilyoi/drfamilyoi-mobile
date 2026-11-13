@@ -283,6 +283,39 @@ void main() {
   });
 
   group('S39', () {
+    // DFOI-398: Thịnh trả hai lần từ hai máy; DB có hai kỳ nối nhau, đầu màn chỉ hiện kỳ đầu.
+    testWidgets('gia hạn trước: đầu màn hiện hạn của cả chuỗi kỳ, không chỉ kỳ hiện tại', (tester) async {
+      final api = _FakeApi(packages: [_packages[0], _packages[1]], subs: [
+        Subscription('FAMILY', DateTime(2026, 11, 10), DateTime(2027, 1, 10)), // .order(ends_at desc)
+        Subscription('FAMILY', DateTime(2026, 10, 10), DateTime(2026, 11, 10)),
+      ]);
+      await _pump(tester, S39(api: api, now: () => _now));
+      expect(find.textContaining('hết hạn 10/01/2027'), findsOneWidget);
+      expect(find.textContaining('kỳ hiện tại tới 10/11/2026'), findsOneWidget);
+      expect(find.text('còn 92 ngày'), findsOneWidget);
+    });
+
+    test('paidThrough chỉ nối kỳ cùng gói, chưa huỷ, liền nhau', () {
+      final cur = Subscription('FAMILY', DateTime(2026, 10, 10), DateTime(2026, 11, 10));
+      expect(paidThrough(cur, [cur]), DateTime(2026, 11, 10));
+      expect(
+          paidThrough(cur, [
+            Subscription('FAMILY', DateTime(2026, 12, 10), DateTime(2027, 1, 10)), // thứ tự bất kỳ
+            Subscription('FAMILY', DateTime(2026, 11, 10), DateTime(2026, 12, 10)),
+            cur,
+          ]),
+          DateTime(2027, 1, 10));
+      expect(
+          paidThrough(cur, [
+            cur,
+            Subscription('GOLD', DateTime(2026, 11, 10), DateTime(2026, 12, 10)),
+            Subscription('FAMILY', DateTime(2026, 11, 10), DateTime(2026, 12, 10), DateTime(2026, 10, 12)),
+            Subscription('FAMILY', DateTime(2026, 11, 11), DateTime(2026, 12, 11)),
+          ]),
+          DateTime(2026, 11, 10),
+          reason: 'khác gói, đã huỷ, hay có khoảng hở thì không nối');
+    });
+
     testWidgets('người dùng Gold cũ: giữ Gold tới hết hạn, chỉ mời mua Gia đình, lịch sử vẫn tên Gold', (tester) async {
       final api = _FakeApi(
         subs: [Subscription('GOLD', DateTime(2026, 10, 1), DateTime(2026, 11, 1))],

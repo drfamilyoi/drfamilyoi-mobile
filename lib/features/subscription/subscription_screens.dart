@@ -193,7 +193,8 @@ class _S39State extends State<S39> {
     final now = (widget.now ?? DateTime.now)();
     final active = activeSubscription(subs, packages, now);
     final current = packages.where((p) => p.code == (active?.package ?? 'FREE')).firstOrNull;
-    final daysLeft = active == null ? 0 : (active.endsAt.difference(now).inHours / 24).ceil();
+    final until = active == null ? null : paidThrough(active, subs);
+    final daysLeft = until == null ? 0 : (until.difference(now).inHours / 24).ceil();
 
     Widget plan(SubscriptionPackage p) {
       final on = p.code == current?.code;
@@ -239,7 +240,8 @@ class _S39State extends State<S39> {
           Text(
               active == null
                   ? 'Mua gói Gia đình để mở thêm nhóm gia đình.'
-                  : 'Kích hoạt ${ddmmyyyy(active.startsAt)} · hết hạn ${ddmmyyyy(active.endsAt)} · không tự động gia hạn',
+                  : 'Kích hoạt ${ddmmyyyy(active.startsAt)} · hết hạn ${ddmmyyyy(until!)} · không tự động gia hạn'
+                      '${until == active.endsAt ? '' : ' · đã gia hạn trước, kỳ hiện tại tới ${ddmmyyyy(active.endsAt)}'}',
               style: serif(12.5, color: T.n700, height: 1.45)),
         ]),
       ),

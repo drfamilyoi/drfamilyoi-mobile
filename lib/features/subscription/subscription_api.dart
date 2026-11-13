@@ -265,6 +265,22 @@ Subscription? activeSubscription(List<Subscription> subs, List<SubscriptionPacka
   return best;
 }
 
+/// DFOI-398: hạn thật của gói đang dùng. Gia hạn sớm (kể cả hai máy cùng trả) là một kỳ mới xếp sau kỳ hiện tại
+/// (activate_subscription, 096), nên hạn của riêng [active] chưa tính phần đã mua trước.
+DateTime paidThrough(Subscription active, List<Subscription> subs) {
+  var end = active.endsAt;
+  for (var grew = true; grew;) {
+    grew = false;
+    for (final s in subs) {
+      if (s.cancelledAt == null && s.package == active.package && !s.startsAt.isAfter(end) && s.endsAt.isAfter(end)) {
+        end = s.endsAt;
+        grew = true;
+      }
+    }
+  }
+  return end;
+}
+
 /// Kỳ mới nếu mua [package] bây giờ — như activate_subscription (060): nối tiếp kỳ cùng gói còn hạn.
 (DateTime, DateTime) nextPeriod(String package, List<Subscription> subs, DateTime now,
     {PlanPeriod period = PlanPeriod.monthly}) {
