@@ -87,9 +87,11 @@ Future<List<dynamic>> loadFamilySnapshot() async {
     before?.isHost == true ? loadMyFamily() : Future.value(<(FamilyRelationshipsModel, UsersModel)>[]),
     before != null && !before.isHost ? loadJoinedGroup() : Future.value(null),
     Future<FamilyInvitesModel?>.value(null),
+    before?.isHost == true && account != null ? _loadOwnAvatar(account) : Future<String?>.value(null),
   ]);
   ensureFamilyAccount(account);
   final after = await loadFamilyContext();
+  ensureFamilyAccount(account);
   if (before?.id != after?.id || before?.role != after?.role) {
     throw StateError('Nhóm đã thay đổi. Vui lòng tải lại.');
   }
@@ -99,9 +101,19 @@ Future<List<dynamic>> loadFamilySnapshot() async {
   if (after != null && (rows == null || rows.length + 1 != after.memberCount)) {
     throw StateError('Thành viên đã thay đổi. Vui lòng tải lại.');
   }
-  return [data[0], data[1], data[2], <FamilyGroup>[
+  final groups = <FamilyGroup>[
     if (after?.isHost == true) FamilyGroup(after!.id, after.name, false, after.capacity, after.memberCount),
-  ]];
+  ];
+  return [data[0], data[1], data[2], groups, data[3]];
+}
+
+Future<String?> _loadOwnAvatar(String account) async {
+  try {
+    final row = await _db.from('users').select('avatar_url').eq('id', account).maybeSingle();
+    return row?['avatar_url'] as String?;
+  } catch (_) {
+    return null;
+  }
 }
 
 /// 080: sau bao nhiêu phút một thành viên chưa uống thì chủ nhóm được báo bỏ liều.
@@ -183,7 +195,7 @@ Future<List<MedicationOwner>> loadEditableMembers() async {
 }
 
 /// Hôm nay của một thành viên cho S16. [doses] null = bị khoá hoặc không tải được.
-typedef MemberToday = ({String id, String name, String relationship, bool locked, List<TodayDose>? doses});
+typedef MemberToday = ({String id, String name, String relationship, bool locked, List<TodayDose>? doses, String? avatarUrl});
 
 /// S16 (DFOI-311): liều hôm nay của mọi thành viên trong các nhóm mình làm chủ. Thành viên
 /// bị khoá vẫn có dòng (không gọi RPC: can_access_patient từ chối họ).
@@ -197,7 +209,7 @@ Future<List<MemberToday>> loadFamilyToday() async {
         doses = await MedicationTasks.fetchToday(patientId: m.$2.id);
       } catch (_) {} // một người lỗi không làm hỏng cả màn
     }
-    return (id: m.$2.id, name: m.$2.fullName, relationship: m.$1.relationship ?? 'Thành viên', locked: locked, doses: doses);
+    return (id: m.$2.id, name: m.$2.fullName, relationship: m.$1.relationship ?? 'Thành viên', locked: locked, doses: doses, avatarUrl: m.$2.avatarUrl);
   }));
 }
 
@@ -327,9 +339,39 @@ Future<FamilyInvitesModel> createInvite() async {
   return FamilyInvitesModel.fromJson(row);
 }
 
-/// Thu hồi lời mời
+/// Revokes a pending invite (code/QR or email). RLS lets only the host do it; an update
+/// that matches no pending row (already used, expired or someone else's) returns no row,
+/// so throw instead of reporting success (C1.6).
 Future<void> revokeInvite(String id) async {
-  await _db.from('family_invites').update({'status': 'revoked'}).eq('id', id);
+  final row = await _db
+      .from('family_invites')
+      .update({'status': 'revoked'})
+      .eq('id', id)
+      .eq('status', 'pending')
+      .select('id')
+      .maybeSingle();
+  if (row == null) throw const PostgrestException(message: 'INVITE_INVALID');
+}
+
+/// Invite id → email for invites sent from this app run. RLS hides the invitee's
+/// `users` row from the host until they join, so the address is only known here.
+final Map<String, String> sentInviteEmails = {};
+
+/// Pending email invites the host has sent (043) and can still revoke.
+/// Readable by policy "invites caregiver read" (045).
+Future<List<FamilyInvitesModel>> loadSentEmailInvites({String? groupId}) async {
+  if (_db.auth.currentUser == null) return [];
+  var q = _db
+      .from('family_invites')
+      .select()
+      .eq('caregiver_id', _uid)
+      .not('invitee_id', 'is', null)
+      .eq('status', 'pending')
+      .gt('expires_at', DateTime.now().toUtc().toIso8601String());
+  final gid = groupId ?? selectedGroupId;
+  if (gid != null) q = q.eq('group_id', gid);
+  final rows = await q.order('created_at', ascending: false) as List;
+  return rows.map((r) => FamilyInvitesModel.fromJson(r as Map<String, dynamic>)).toList();
 }
 
 /// Mời một người bằng email (043). Chỉ tạo lời mời chờ: người đó phải mở app và chấp
@@ -339,6 +381,7 @@ Future<void> inviteByEmail(String email) async {
   final group = await requireInviteContext();
   ensureFamilyAccount(account);
   final id = await _db.rpc('invite_family_member_by_email', params: {'p_email': email.trim(), 'p_group': group.id});
+  if (id is String) sentInviteEmails[id] = email.trim();
   // Push cho người được mời. Không chờ, lỗi bỏ qua: lời mời đã nằm ở S11 của họ.
   if (id is String) unawaited(notifyInvitee(id, token: _db.auth.currentSession?.accessToken));
 }

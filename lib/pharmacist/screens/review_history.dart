@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../core/network/page_connection.dart';
 import '../../features/consultation/consultation_api.dart';
 import '../data/backend.dart';
 import '../design.dart';
@@ -44,6 +45,7 @@ class _ReviewHistoryState extends State<ReviewHistory> {
         setState(() {
           _history = null;
           _messages.clear();
+          _next = null;
           _error = ConsultationApi.expired;
           _busy = false;
         });
@@ -52,9 +54,9 @@ class _ReviewHistoryState extends State<ReviewHistory> {
     _load();
   }
 
-  Future<void> _load() async {
-    if (_busy) return;
-    final generation = _generation;
+  Future<void> _load({bool retry = false}) async {
+    if (_busy && !retry) return;
+    final generation = ++_generation;
     final actor = _actor;
     setState(() {
       _busy = true;
@@ -95,8 +97,14 @@ class _ReviewHistoryState extends State<ReviewHistory> {
         back: true,
         onBack: () => back(context),
       ),
-      body: gap(14, [
-        if (_error != null) ...[Text(_error!), Btn.outline('Thử lại', onTap: _load)],
+      body: h == null && (PageConnection.of(context)?.offline == true || _error != null)
+          ? ConnectionRetry(
+              message: _error ?? 'Bạn đang ngoại tuyến. Chưa tải được chi tiết phiên.',
+              onRetry: () => _load(retry: true),
+            )
+          : gap(14, [
+        if (_error != null)
+          ConnectionRetry(message: _error!, onRetry: _load),
         if (_busy) const LinearProgressIndicator(),
         if (h != null) ...[
           Text('${h['topic'] ?? ''}', style: serif(20)),
@@ -117,9 +125,16 @@ class _ReviewHistoryState extends State<ReviewHistory> {
               label: '${m['mine'] == true ? 'Tôi' : 'Bệnh nhân'} · ${reviewHistoryDate(m['createdAt'])}',
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
-                child: SelectableText(
-                  '${m['mine'] == true ? 'Tôi' : 'Bệnh nhân'}: '
-                  '${m['type'] == 'TEXT' ? m['content'] ?? '' : 'Tệp đính kèm'}',
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Avatar('', size: 26, border: null),
+                    const SizedBox(width: 8),
+                    Expanded(child: SelectableText(
+                      '${m['mine'] == true ? 'Tôi' : 'Bệnh nhân'}: '
+                      '${m['type'] == 'TEXT' ? m['content'] ?? '' : 'Tệp đính kèm'}',
+                    )),
+                  ],
                 ),
               ),
             ),

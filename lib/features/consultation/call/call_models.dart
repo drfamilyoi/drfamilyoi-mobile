@@ -52,11 +52,12 @@ class CallInfo {
 class CallLaunch {
   final CallInfo info;
   final String peerName;
+  final String? peerAvatarUrl;
 
   /// Người bấm gọi: hiện "Đang gọi…" tới khi bên kia vào. Người nghe vào sau người gọi nên thấy
   /// luồng của người gọi gần như ngay.
   final bool outgoing;
-  const CallLaunch(this.info, this.peerName, {this.outgoing = true});
+  const CallLaunch(this.info, this.peerName, {this.outgoing = true, this.peerAvatarUrl});
 }
 
 /// Push `INCOMING_CALL` của máy chủ (BE `CallService.start`).

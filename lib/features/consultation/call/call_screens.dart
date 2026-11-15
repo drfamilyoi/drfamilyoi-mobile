@@ -10,6 +10,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../../prototype/design.dart' show Avatar;
 import '../consultation_api.dart';
 import 'call_controller.dart';
 import 'call_engine.dart';
@@ -93,6 +94,7 @@ Future<void> placeCall(
   required String sessionId,
   required bool video,
   required String peerName,
+  String? peerAvatarUrl,
   required void Function(CallLaunch launch) open,
   Future<bool> Function(bool video)? permissions,
 }) async {
@@ -110,7 +112,7 @@ Future<void> placeCall(
       unawaited(backend.endCall(info.callId).catchError((_) {}));
       return;
     }
-    open(CallLaunch(info, peerName));
+    open(CallLaunch(info, peerName, peerAvatarUrl: peerAvatarUrl));
   } on ConsultationException catch (e) {
     _snack(messenger, e.message);
   } catch (_) {
@@ -289,6 +291,17 @@ class _CallScreenState extends State<CallScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  ExcludeSemantics(
+                    child: Avatar(
+                      '',
+                      size: 38,
+                      fill: st.panel,
+                      text: st.text,
+                      border: st.panel,
+                      url: widget.launch.peerAvatarUrl,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(widget.launch.peerName,

@@ -90,10 +90,11 @@ class AiQuotaExhausted {
 DateTime _vn(DateTime t) => t.toUtc().add(const Duration(hours: 7));
 String _pad2(int n) => n.toString().padLeft(2, '0');
 
-/// "lúc 00:00" cho gói ngày; "14:32, 16/11" cho cửa sổ 7 ngày; cửa sổ chưa mở thì nói rõ.
+/// (110) Cả gói ngày lẫn tuần đều cuộn từ tin đầu tiên: "đặt lại 14:32, 16/11"; cửa sổ chưa mở thì nói rõ.
 String aiResetText(String period, DateTime? resetsAt) {
-  if (period == 'DAY') return 'đặt lại lúc 00:00';
-  if (resetsAt == null) return 'đặt lại 7 ngày sau tin nhắn đầu tiên';
+  if (resetsAt == null) {
+    return period == 'DAY' ? 'đặt lại 24 giờ sau tin nhắn đầu tiên' : 'đặt lại 7 ngày sau tin nhắn đầu tiên';
+  }
   return 'đặt lại ${_stamp(resetsAt)}';
 }
 
@@ -103,13 +104,14 @@ String _stamp(DateTime at) {
   return '${_pad2(t.hour)}:${_pad2(t.minute)}, ${_pad2(t.day)}/${_pad2(t.month)}';
 }
 
-String _span(String period) => period == 'WEEK' ? 'tuần này' : 'hôm nay';
+String _span(String period) => period == 'WEEK' ? 'trong 7 ngày' : 'trong 24 giờ';
 
 /// Các dòng dưới header S28 (AC2):
-///   gói riêng / Miễn phí: "Còn 3/15 tin nhắn hôm nay · đặt lại lúc 00:00"
-///   chủ nhóm:             "Còn 22/30 tin nhắn hôm nay · dùng chung cả nhóm · đặt lại lúc 00:00"
-///   thành viên có cả hai: "Gói của bạn: còn 3/15 tin nhắn hôm nay · đặt lại lúc 00:00" + "Nhóm còn 22/30 tin nhắn hôm nay"
-///   thành viên chỉ có túi nhóm: "Nhóm còn 22/30 tin nhắn hôm nay · đặt lại lúc 00:00"
+///   gói riêng:            "Còn 3/15 tin nhắn trong 24 giờ · đặt lại 09:15, 13/11"
+///   Miễn phí:             "Còn 2/5 tin nhắn trong 7 ngày · đặt lại 14:32, 16/11"
+///   chủ nhóm:             "Còn 22/30 tin nhắn trong 24 giờ · dùng chung cả nhóm · đặt lại 09:15, 13/11"
+///   thành viên có cả hai: "Gói của bạn: còn 3/15 …" + "Nhóm còn 22/30 tin nhắn trong 24 giờ"
+///   chưa ai nhắn:         "… · đặt lại 24 giờ sau tin nhắn đầu tiên"
 List<String> aiQuotaLines(AiQuota q) {
   final own = q.own, group = q.group;
   String count(AiQuotaLine l) => '${l.remaining}/${l.limit} tin nhắn ${_span(l.period)}';
@@ -132,10 +134,9 @@ List<String> aiQuotaLines(AiQuota q) {
 String aiLimitMessage(AiQuotaExhausted e) {
   final group = e.pool == 'GROUP' ? ' của nhóm' : '';
   final used = e.limit == null ? 'hết tin nhắn' : 'hết ${e.limit} tin nhắn';
-  final span = e.period == 'WEEK' ? 'trong 7 ngày này' : 'hôm nay';
-  final reset = e.period == 'WEEK'
-      ? (e.resetsAt == null ? '' : ' Lượt mới có lúc ${_stamp(e.resetsAt!)}.')
-      : ' Lượt mới có lúc 00:00.';
+  final span = e.period == 'WEEK' ? 'trong 7 ngày này' : 'trong 24 giờ này';
+  // (110) Cả hai cuộn từ tin đầu tiên: lượt mới có đúng lúc cửa sổ hết.
+  final reset = e.resetsAt == null ? '' : ' Lượt mới có lúc ${_stamp(e.resetsAt!)}.';
   return 'Bạn đã dùng $used$group $span với trợ lý AI.$reset '
       'Kiểm tra tương tác thuốc vẫn dùng bình thường.';
 }

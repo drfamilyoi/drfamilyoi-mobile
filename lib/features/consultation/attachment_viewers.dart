@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../core/network/page_connection.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:photo_view/photo_view.dart';
 import 'package:photo_view/photo_view_gallery.dart';
@@ -18,12 +19,20 @@ Future<void> openPhotoViewer(BuildContext context, List<ConsultationAttachment> 
       barrierColor: Colors.black,
       transitionDuration: const Duration(milliseconds: 220),
       reverseTransitionDuration: const Duration(milliseconds: 180),
-      pageBuilder: (_, _, _) => AttachmentPhotoViewer(images: images, initialIndex: index),
+      pageBuilder: (_, _, _) => ConnectedPage(
+        offlineMessage: 'Kết nối Internet để tải ảnh đính kèm chưa có trên máy.',
+        child: AttachmentPhotoViewer(images: images, initialIndex: index),
+      ),
       transitionsBuilder: (_, animation, _, child) => FadeTransition(opacity: animation, child: child),
     ));
 
 Future<void> openVideoPlayer(BuildContext context, ConsultationAttachment video) =>
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AttachmentVideoPlayer(video: video)));
+    Navigator.of(context).push(ConnectedMaterialPageRoute<void>(
+      requiresConnection: true,
+      title: 'Video đính kèm',
+      offlineMessage: 'Kết nối Internet để tải video đính kèm.',
+      builder: (_) => AttachmentVideoPlayer(video: video),
+    ));
 
 /// Vuốt ngang qua các ảnh của cùng một tin; chụm hai ngón hoặc chạm đúp để phóng; chạm một lần để
 /// ẩn/hiện thanh trên.
@@ -329,17 +338,21 @@ class _ViewerError extends StatelessWidget {
   final VoidCallback? onRetry;
   const _ViewerError(this.text, {this.onRetry});
   @override
-  Widget build(BuildContext context) => Center(
+  Widget build(BuildContext context) {
+    final retry = onRetry;
+    if (retry != null) {
+      return Center(
+        child: SingleChildScrollView(
+          child: ConnectionRetry(message: text, onRetry: retry),
+        ),
+      );
+    }
+    return Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const PhosphorIcon(PhosphorIconsDuotone.warningCircle, size: 40, color: Colors.white70),
           const SizedBox(height: 10),
           Text(text, style: serif(15, color: Colors.white)),
-          if (onRetry != null)
-            TextButton(
-              onPressed: onRetry,
-              style: TextButton.styleFrom(foregroundColor: Colors.white),
-              child: const Text('Thử lại'),
-            ),
         ]),
       );
+  }
 }

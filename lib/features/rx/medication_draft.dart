@@ -44,8 +44,9 @@ class OcrDraft {
   final int? days;
   final String mealTiming;
   final List<Meal> meals; // rỗng = chưa có lịch theo bữa
+  final bool longTerm; // user picked "Dài hạn" (long-term) on S22: no day count
 
-  const OcrDraft._(this.name, this.dose, this.days, this.mealTiming, this.meals);
+  const OcrDraft._(this.name, this.dose, this.days, this.mealTiming, this.meals, {this.longTerm = false});
 
   factory OcrDraft.of(OcrDrug d) {
     final m = RegExp(r'^(\d+(?:[.,]\d+)?)\s*([^\s/(,]*)').firstMatch(d.dosage.trim());
@@ -69,9 +70,22 @@ class OcrDraft {
         timing, meals);
   }
 
+  bool get hasDuration => longTerm || days != null;
+
+  /// Duration entered on S22 when the prescription does not state one (DFOI-343 on prototype/v2).
+  OcrDraft withDays(int value) => OcrDraft._(name, dose, value, mealTiming, meals);
+  OcrDraft asLongTerm() => OcrDraft._(name, dose, null, mealTiming, meals, longTerm: true);
+
+  /// What can only be filled in on S19 (dose, schedule). A missing day count is asked on S22 itself.
+  String? get blocker => dose == null
+      ? 'liều'
+      : meals.isEmpty
+          ? 'lịch uống'
+          : null;
+
   String? get missing => dose == null
       ? 'liều'
-      : days == null
+      : !hasDuration
           ? 'số ngày'
           : meals.isEmpty
               ? 'lịch uống'
@@ -80,7 +94,7 @@ class OcrDraft {
   /// "Sáng – Tối, sau ăn · 7 ngày"
   String get summary => [
         if (meals.isNotEmpty) '${meals.map((m) => m.label).join(' – ')}, ${mealTiming.toLowerCase()}',
-        if (days != null) '$days ngày',
+        if (longTerm) 'Dài hạn' else if (days != null) '$days ngày',
       ].join(' · ');
 
   ({List<String> times, List<Meal> meals}) slots(MealTimes t) => slotsForMeals(meals.toSet(), t, mealOffsetFor(mealTiming) ?? 0);
@@ -92,9 +106,10 @@ class OcrDraft {
       name: name,
       amount: amount,
       unit: dose?.unit ?? 'viên',
-      longTerm: false,
+      longTerm: longTerm,
       days: days,
-      stock: amount == null || days == null ? null : amount * s.times.length * days!,
+      // Long-term stock covers 30 days, same as saveMedication.
+      stock: amount == null || !hasDuration ? null : amount * s.times.length * (longTerm ? 30 : days!),
       times: s.times,
       count: s.times.length,
     );
@@ -109,7 +124,8 @@ class OcrDraft {
       dosagePerTime: dose!.perTime,
       dosesPerDay: s.times.length,
       alarmTimes: s.times,
-      durationDays: days!,
+      durationDays: days ?? 0, // ignored when long-term, same as S19
+      longTerm: longTerm,
       mealTiming: mealTiming,
       remindBefore: false,
       offlineAlarm: true,

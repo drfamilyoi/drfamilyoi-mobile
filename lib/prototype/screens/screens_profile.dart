@@ -5,7 +5,11 @@ import '../../features/family/family_refresh.dart';
 // HealthProfileView (prototype/app.dart). Các class S07/S08/S09 bên dưới không
 // còn route nào dùng — xoá được khi chắc không ai cần. S10 ghi được dị ứng/bệnh
 // mãn tính; S11–S13 vẫn là mockup.
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
+import '../../core/network/page_connection.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -763,6 +767,34 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
     ensureFamilyAccount(account);
     return data;
   }
+  // Huy 13/11: tab Gia đình đọc lại máy chủ mỗi 5 giây khi đang mở, như S31. Làm mới êm (giữ nội dung đang có tới
+  // khi bản mới về); kéo để làm mới vẫn ẩn nội dung cũ như trước.
+  @override
+  Duration? get tabRefreshEvery => null;
+  Timer? _quietPoll;
+  bool _quietReading = false;
+
+  Future<void> _quietRefresh() async {
+    if (!_familyLive || !mounted || !tabVisible || _quietReading || ModalRoute.of(context)?.isCurrent == false) return;
+    _quietReading = true;
+    final read = ++_familyRead;
+    try {
+      final data = await _readFamily();
+      if (!mounted || read != _familyRead) return;
+      setState(() { _cachedFamily = data; _future = Future.value(data); });
+      await _invitesKey.currentState?._load();
+    } catch (_) {
+      // Giữ nội dung đang có.
+    } finally {
+      _quietReading = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _quietPoll?.cancel();
+    super.dispose();
+  }
   @override
   Future<void> refreshTab() async {
     if (!_familyLive) return;
@@ -790,6 +822,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
     super.initState();
     if (_familyLive) {
       _future = _readFamily();
+      _quietPoll = Timer.periodic(const Duration(seconds: 5), (_) => _quietRefresh());
     }
   }
 
@@ -844,7 +877,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
     ]);
     final mine = results[0] as List<TodayDose>?;
     return [
-      (id: user?.id ?? '', name: name.isEmpty ? 'Bạn' : name, relationship: 'Bạn', locked: false, doses: mine),
+      (id: user?.id ?? '', name: name.isEmpty ? 'Bạn' : name, relationship: 'Bạn', locked: false, doses: mine, avatarUrl: null),
       ...results[1] as List<MemberToday>,
     ];
   }
@@ -863,6 +896,13 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
         future: _future,
         builder: (context, snap) {
           if (snap.connectionState == ConnectionState.done && snap.hasData) _cachedFamily = snap.data;
+          if (_cachedFamily == null && PageConnection.of(context)?.offline == true) {
+            return Screen(
+              tab: 's11',
+              masthead: const Masthead(kicker: 'NHÓM · UC-20', title: 'Gia đình'),
+              body: ConnectionRetry(message: 'Chưa tải được nhóm gia đình.', onRetry: refreshPage),
+            );
+          }
           if (snap.connectionState != ConnectionState.done && _cachedFamily == null) {
             return _status(const Center(
               child: Padding(
@@ -892,7 +932,12 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
 
           final liveGroups = <(String, bool, int, int, String, UsersModel, List<(FamilyRelationshipsModel, UsersModel)>)>[];
           final groupIds = <String?>[];
-          final myUser = UsersModel(id: '', email: '', fullName: 'Bạn');
+          final myUser = UsersModel(
+            id: '',
+            email: '',
+            fullName: 'Bạn',
+            avatarUrl: data.length > 4 ? data[4] as String? : null,
+          );
           for (final g in groups) {
             final members = hosted.where((m) => memberGroup[m.$1] == g.id).toList();
             liveGroups.add((g.name, true, g.capacity, g.memberCount, g.frozen ? 'frozen' : 'active', myUser, members));
@@ -991,7 +1036,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
       if (m.relationship == 'Bạn') {
         goRoot(context, 's14');
       } else {
-        go(context, 's13', {'id': m.id, 'name': m.name});
+        go(context, 's13', {'id': m.id, 'name': m.name, if (m.avatarUrl != null) 'avatarUrl': m.avatarUrl!});
       }
     }
 
@@ -1069,14 +1114,16 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
               child: Column(children: [
                 if (isLive)
                   HairlineRow(
-                    leading: Avatar(initials((hostUser as UsersModel).fullName.isNotEmpty ? hostUser.fullName : 'Chủ nhóm')),
+                    leading: Avatar(initials((hostUser as UsersModel).fullName.isNotEmpty ? hostUser.fullName : 'Chủ nhóm'),
+                        url: hostUser.avatarUrl),
                     title: hostUser.fullName.isNotEmpty ? hostUser.fullName : 'Chủ nhóm',
                     subtitle: 'Chủ nhóm',
                     divider: membersList.isNotEmpty,
                   ),
                 for (final (i, m) in membersList.indexed)
                   HairlineRow(
-                    leading: Avatar(initials(m.$2.id == Supabase.instance.client.auth.currentUser?.id ? 'Bạn' : m.$2.fullName)),
+                    leading: Avatar(initials(m.$2.id == Supabase.instance.client.auth.currentUser?.id ? 'Bạn' : m.$2.fullName),
+                        url: m.$2.avatarUrl),
                     title: m.$2.id == Supabase.instance.client.auth.currentUser?.id ? 'Bạn' : m.$2.fullName,
                     subtitle: (m.$1.leaveRequested ?? false)
                         ? '${m.$1.relationship ?? 'Thành viên'} · đang xin rời nhóm'
@@ -1189,17 +1236,79 @@ class _S12State extends State<S12> with FamilyRefresh<S12> {
   int _inviteRead = 0;
   @override
   void familyChanged() {
-    if (profileLive) setState(() { _inviteContext = null; _future = _loadOrCreateInvite(); });
+    if (profileLive) {
+      setState(() { _inviteContext = null; _future = _loadOrCreateInvite(); });
+      _future!.then((_) => _loadEmailInvites(), onError: (_) {});
+    }
   }
   Future<FamilyInvitesModel>? _future;
   final _email = TextEditingController();
+  Timer? _poll;
   bool _sending = false;
+  bool _revoking = false;
+  List<FamilyInvitesModel> _emailInvites = const [];
+
+  /// Pending email invites of this group, each with its own "Thu hồi" (C1.6).
+  Future<void> _loadEmailInvites() async {
+    try {
+      final rows = await loadSentEmailInvites(groupId: _inviteContext?.id);
+      if (mounted) setState(() => _emailInvites = rows);
+    } catch (_) {
+      // ponytail: hide the block on a load error; S12 still works and reopening reloads.
+    }
+  }
+
+  Future<void> _revoke(FamilyInvitesModel invite, {bool leave = false}) async {
+    if (_revoking) return;
+    setState(() => _revoking = true);
+    try {
+      await revokeInvite(invite.id);
+      toast('Đã thu hồi lời mời.');
+      if (leave) {
+        if (mounted) go(context, 's11');
+      } else {
+        await _loadEmailInvites();
+      }
+    } catch (e) {
+      toast(authErrorText(e), error: true);
+      _loadEmailInvites();
+    } finally {
+      if (mounted) setState(() => _revoking = false);
+    }
+  }
 
   @override
   void dispose() {
+    _poll?.cancel();
     _email.dispose();
     super.dispose();
   }
+
+  // Huy 13/11: đọc lại máy chủ mỗi 5 giây khi màn đang mở — số thành viên và lời mời email cập nhật êm, không
+  // dựng lại mã QR / liên kết.
+  Future<void> _quietRefresh() async {
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    try {
+      resetFamilyContext();
+      final group = await loadFamilyContext();
+      if (mounted && group != null) setState(() => _inviteContext = group);
+      await _loadEmailInvites();
+    } catch (_) {
+      // Giữ nội dung đang có.
+    }
+  }
+
+  Future<void> _copyLink(String link) async {
+    await Clipboard.setData(ClipboardData(text: link));
+    toast('Đã sao chép liên kết mời.');
+  }
+
+  Future<void> _share(String token, String link) => SharePlus.instance.share(ShareParams(
+        subject: 'Lời mời vào nhóm gia đình DrFamilyOi',
+        text: 'Mời bạn vào nhóm gia đình "${_inviteContext?.name ?? 'của tôi'}" trên DrFamilyOi.\n'
+            'Mở DrFamilyOi → Gia đình → "Tham gia bằng mã mời" và nhập mã: $token\n'
+            '$link',
+      ));
 
   Future<void> _inviteByEmail() async {
     final email = _email.text.trim();
@@ -1209,6 +1318,7 @@ class _S12State extends State<S12> with FamilyRefresh<S12> {
       await inviteByEmail(email);
       _email.clear();
       toast('Đã gửi lời mời tới $email. Họ sẽ nhận thông báo và chấp nhận trong tab Gia đình.');
+      _loadEmailInvites();
     } catch (e) {
       toast(authErrorText(e), error: true);
     } finally {
@@ -1221,6 +1331,8 @@ class _S12State extends State<S12> with FamilyRefresh<S12> {
     super.initState();
     if (profileLive) {
       _future = _loadOrCreateInvite();
+      _future!.then((_) => _loadEmailInvites(), onError: (_) {});
+      _poll = Timer.periodic(const Duration(seconds: 5), (_) => _quietRefresh());
     }
   }
 
@@ -1325,18 +1437,27 @@ class _S12State extends State<S12> with FamilyRefresh<S12> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               cardTitle(PhosphorIconsRegular.link, 'Gửi liên kết mời'),
               const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-                decoration: BoxDecoration(color: T.ground, borderRadius: BorderRadius.circular(14)),
-                child: Row(children: [
-                  Expanded(child: Text(linkText, style: serif(15))),
-                  const Icon(PhosphorIconsRegular.copy, size: 22, color: T.green),
-                ]),
+              GestureDetector(
+                key: const ValueKey('s12-copy-link'),
+                onTap: () => _copyLink(linkText),
+                behavior: HitTestBehavior.opaque,
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+                  decoration: BoxDecoration(color: T.ground, borderRadius: BorderRadius.circular(14)),
+                  child: Row(children: [
+                    Expanded(child: SelectableText(linkText, style: serif(15))),
+                    const SizedBox(width: 8),
+                    const Icon(PhosphorIconsRegular.copy, size: 22, color: T.green),
+                  ]),
+                ),
               ),
               const SizedBox(height: 6),
               Text(expiryText, style: serif(13, color: T.n700)),
               const SizedBox(height: 12),
-              PrimaryButton('Chia sẻ liên kết mời', icon: PhosphorIconsRegular.shareNetwork, onTap: () => go(context, 's11')),
+              PrimaryButton('Chia sẻ liên kết mời',
+                  key: const ValueKey('s12-share'),
+                  icon: PhosphorIconsRegular.shareNetwork,
+                  onTap: () => _share(tokenText, linkText)),
             ]),
           ),
           if (profileLive) ...[
@@ -1363,22 +1484,52 @@ class _S12State extends State<S12> with FamilyRefresh<S12> {
                     : SecondaryButton('Gửi lời mời', icon: PhosphorIconsRegular.paperPlaneRight, onTap: _inviteByEmail),
               ]),
             ),
+            if (_emailInvites.isNotEmpty) ...[
+              const SectionLabel('Lời mời email đang chờ'),
+              ShellCard(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                child: Column(children: [
+                  for (final (i, inv) in _emailInvites.indexed)
+                    HairlineRow(
+                      leading: const Icon(PhosphorIconsRegular.envelopeSimple, size: 22, color: T.green),
+                      title: sentInviteEmails[inv.id] ?? 'Lời mời qua email',
+                      subtitle: 'Gửi ${_hhmmDdmm(inv.createdAt)} · hết hạn ${_hhmmDdmm(inv.expiresAt)}',
+                      divider: i < _emailInvites.length - 1,
+                      trailing: GestureDetector(
+                        onTap: _revoking ? null : () => _revoke(inv),
+                        child: Text('Thu hồi', style: serif(14, weight: FontWeight.w600, color: T.red)),
+                      ),
+                    ),
+                ]),
+              ),
+            ],
           ],
           const SizedBox(height: 16),
-          SecondaryButton('Thu hồi lời mời này', border: T.red, onTap: () async {
-            if (profileLive) {
-               final invite = await _future;
-               if (invite != null) await revokeInvite(invite.id);
+          SecondaryButton('Thu hồi mã QR / liên kết', border: T.red, text: T.red, onTap: _revoking ? null : () async {
+            if (!profileLive) return go(context, 's11');
+            FamilyInvitesModel? invite;
+            try {
+              invite = await _future;
+            } catch (e) {
+              return toast(authErrorText(e), error: true);
             }
-            if (context.mounted) go(context, 's11');
+            if (invite != null) await _revoke(invite, leave: true);
           }),
           const SizedBox(height: 10),
-          Text('Thu hồi trước khi có người chấp nhận sẽ vô hiệu hoá cả mã QR lẫn liên kết.',
+          Text('Thu hồi mã sẽ vô hiệu hoá cả mã QR lẫn liên kết. Lời mời email thu hồi riêng ở danh sách trên.',
               textAlign: TextAlign.center, style: serif(14, color: T.n700, height: 1.45)),
         ],
       ),
     );
   }
+}
+
+/// Local "HH:mm dd/MM"; empty when unknown.
+String _hhmmDdmm(DateTime? t) {
+  if (t == null) return '';
+  final l = t.toLocal();
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(l.hour)}:${two(l.minute)} ${two(l.day)}/${two(l.month)}';
 }
 
 /// "2026-10-21" → "21/10".
@@ -1402,7 +1553,7 @@ class S13 extends StatefulWidget {
 
 class _S13State extends State<S13> {
   int period = 1; // 0 = 7 ngày, 1 = 30 ngày, 2 = 90 ngày
-  Map? _member; // {'id', 'name'}
+  Map? _member; // {'id', 'name', 'avatarUrl' (optional)}
   Map<String, dynamic>? _live;
   bool _failed = false;
   List<Map<String, dynamic>>? _meds;
@@ -1888,7 +2039,10 @@ class _S99State extends State<S99> {
 
   Future<void> _scanQR() async {
     final result = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (context) => const QRScannerScreen()),
+      ConnectedMaterialPageRoute(
+        offlineMessage: 'Bạn vẫn có thể quét mã. Cần Internet để xác nhận lời mời.',
+        builder: (context) => const QRScannerScreen(),
+      ),
     );
     if (result != null && result.isNotEmpty) {
       setState(() {
@@ -1979,18 +2133,37 @@ class _S99State extends State<S99> {
 }
 
 class QRScannerScreen extends StatefulWidget {
-  const QRScannerScreen({super.key});
+  const QRScannerScreen({super.key, this.scannerForTest});
+
+  /// Tests only: replaces the camera view; call `onCode` to simulate a detection.
+  final Widget Function(void Function(String code) onCode)? scannerForTest;
+
   @override
   State<QRScannerScreen> createState() => _QRScannerScreenState();
 }
 
 class _QRScannerScreenState extends State<QRScannerScreen> {
-  final MobileScannerController _controller = MobileScannerController();
+  // noDuplicates: the camera reports the same code once, not every ~250 ms.
+  late final MobileScannerController? _camera = widget.scannerForTest == null
+      ? MobileScannerController(detectionSpeed: DetectionSpeed.noDuplicates)
+      : null;
+  MobileScannerController get _controller => _camera!;
+  bool _done = false;
 
   @override
   void dispose() {
-    _controller.dispose();
+    _camera?.dispose();
     super.dispose();
+  }
+
+  /// Pops exactly once. `mounted` stays true during the exit transition and
+  /// Navigator.pop always removes the top route, so a second detection used to
+  /// pop S99 as well and drop the invitee on S11 (C1.3).
+  void _finish(String value) {
+    if (_done || !mounted) return;
+    _done = true;
+    _camera?.stop().ignore();
+    Navigator.of(context).pop(value);
   }
 
   Future<void> _scanFromGallery() async {
@@ -2001,9 +2174,7 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
     final barcodeCapture = await _controller.analyzeImage(file.path);
     if (barcodeCapture != null && barcodeCapture.barcodes.isNotEmpty) {
       final barcode = barcodeCapture.barcodes.first;
-      if (barcode.rawValue != null && mounted) {
-        Navigator.of(context).pop(barcode.rawValue);
-      }
+      if (barcode.rawValue != null) _finish(barcode.rawValue!);
     } else {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -2029,16 +2200,13 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
           ),
         ],
       ),
-      body: MobileScanner(
+      body: widget.scannerForTest?.call(_finish) ?? MobileScanner(
         controller: _controller,
         onDetect: (capture) {
           final List<Barcode> barcodes = capture.barcodes;
           for (final barcode in barcodes) {
             if (barcode.rawValue != null) {
-              // Ensure we only pop once
-              if (mounted) {
-                Navigator.of(context).pop(barcode.rawValue);
-              }
+              _finish(barcode.rawValue!);
               break;
             }
           }

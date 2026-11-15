@@ -62,7 +62,7 @@ class FamilyRings extends StatelessWidget {
                             missed: c.total == 0 ? 0 : c.missed / c.total,
                           ),
                           child: Center(
-                            child: Avatar(_initial(m.name), size: 50, fill: T.shell),
+                            child: Avatar(_initial(m.name), size: 50, fill: T.shell, url: m.avatarUrl),
                           ),
                         ),
                       ),

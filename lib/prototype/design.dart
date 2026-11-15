@@ -535,16 +535,28 @@ class Avatar extends StatelessWidget {
   final Color fill;
   final Color border;
   final Color text;
+  final String? url;
   const Avatar(this.initials,
-      {super.key, this.size = 44, this.fill = T.greenTint2, this.border = Colors.transparent, this.text = T.green});
+      {super.key, this.size = 44, this.fill = T.greenTint2, this.border = Colors.transparent, this.text = T.green, this.url});
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) {
+    final fallback = initials.trim().isEmpty || initials == '?'
+        ? Icon(Icons.person_outline, size: size * .58, color: text)
+        : Text(initials, style: serif(size * 0.4, weight: FontWeight.w700, color: text));
+    final image = Uri.tryParse(url?.trim() ?? '');
+    return Container(
         width: size,
         height: size,
         alignment: Alignment.center,
+        clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(color: fill, shape: BoxShape.circle, border: Border.all(color: border, width: 1)),
-        child: Text(initials, style: serif(size * 0.4, weight: FontWeight.w700, color: text)),
+        child: image != null && image.scheme == 'https' && image.host.isNotEmpty
+            ? Image.network(image.toString(), width: size, height: size, fit: BoxFit.cover,
+                frameBuilder: (_, child, frame, sync) => sync || frame != null ? child : fallback,
+                errorBuilder: (_, _, _) => fallback)
+            : fallback,
       );
+  }
 }
 
 /// Nhãn nhỏ bo tròn.
@@ -552,12 +564,13 @@ class Tag extends StatelessWidget {
   final String text;
   final Color bg;
   final Color fg;
-  const Tag(this.text, {super.key, this.bg = T.greenTint, this.fg = T.green});
+  final FontWeight weight;
+  const Tag(this.text, {super.key, this.bg = T.greenTint, this.fg = T.green, this.weight = FontWeight.w600});
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
-        child: Text(sentenceCase(text), style: serif(13, weight: FontWeight.w600, color: fg, height: 16 / 13)),
+        child: Text(sentenceCase(text), style: serif(13, weight: weight, color: fg, height: 16 / 13)),
       );
 }
 
@@ -785,9 +798,12 @@ class LabeledDivider extends StatelessWidget {
   Widget build(BuildContext context) => Row(
         children: [
           const Expanded(child: Divider(color: T.n300, height: 1)),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Text(label, style: serif(14, color: T.n700)),
+          Flexible(
+            flex: 3,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Text(label, textAlign: TextAlign.center, style: serif(14, color: T.n700)),
+            ),
           ),
           const Expanded(child: Divider(color: T.n300, height: 1)),
         ],

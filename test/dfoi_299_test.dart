@@ -22,6 +22,7 @@ ConsultationDetail detail({
   DateTime? start,
   DateTime? end,
   String id = f.session,
+  String? pharmacistAvatarUrl,
 }) => ConsultationDetail(
   ConsultationSession(
     id: id,
@@ -29,6 +30,7 @@ ConsultationDetail detail({
     pharmacistId: f.pharmacist,
     patientName: 'Người thử',
     pharmacistName: 'DS. Nguyễn Hoàng Minh Phương',
+    pharmacistAvatarUrl: pharmacistAvatarUrl,
     topic: topic,
     requestNote: note,
     status: status,
@@ -190,6 +192,80 @@ Future<void> finish(WidgetTester t) async {
 }
 
 void main() {
+  testWidgets('incoming message groups show one profile icon', (tester) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    final messages = [
+      message('first', 1, today),
+      message('second', 2, today),
+      message('reply', 3, today, own: true),
+      message('third', 4, today),
+    ];
+    await tester.pumpWidget(app(Scaffold(
+      body: ConsultationMessageList(
+        items: [
+          for (final m in messages)
+            ConsultationChatItem(m.id, m.sessionId, m.senderId, m.content,
+                delivery: ConsultationDelivery.saved, message: m),
+        ],
+        accountId: f.patient,
+        canRetry: false,
+        onRetry: (_) {},
+        now: () => today,
+      ),
+    )));
+
+    expect(find.byIcon(Icons.person_outline), findsNWidgets(2));
+    final first = find.byKey(const ValueKey('message-first'));
+    final second = find.byKey(const ValueKey('message-second'));
+    final reply = find.byKey(const ValueKey('message-reply'));
+    expect(tester.getTopLeft(first).dx, tester.getTopLeft(second).dx);
+    expect(tester.getTopRight(reply).dx, greaterThan(tester.getTopRight(first).dx));
+  });
+
+  testWidgets('incoming pharmacist messages use the session photo', (tester) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    const photo = 'https://example.invalid/pharmacist.png';
+    final incoming = message('peer-photo', 1, today);
+    await tester.pumpWidget(app(Scaffold(
+      body: ConsultationMessageList(
+        items: [ConsultationChatItem(incoming.id, incoming.sessionId, incoming.senderId,
+          incoming.content, delivery: ConsultationDelivery.saved, message: incoming)],
+        accountId: f.patient,
+        peerAvatarUrl: photo,
+        canRetry: false,
+        onRetry: (_) {},
+        now: () => today,
+      ),
+    )));
+    expect(tester.widget<Avatar>(find.byType(Avatar)).url, photo);
+    expect(find.byType(Image), findsOneWidget);
+  });
+
+  testWidgets('request stays left and full width when call history arrives', (tester) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    const request = ValueKey('request-card');
+    Future<void> show(List<CallLogEntry> calls) => tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: ConsultationMessageList(
+        items: const [],
+        accountId: f.patient,
+        canRetry: false,
+        onRetry: (_) {},
+        top: const ColoredBox(key: request, color: Colors.white, child: Text('Yêu cầu tư vấn')),
+        calls: calls,
+      )),
+    ));
+
+    await show(const []);
+    final original = tester.getRect(find.byKey(request));
+    expect(original.left, 12);
+    await show([
+      CallLogEntry(callId: 'call', type: 'VOICE', startedAt: today,
+        outcome: 'COMPLETED', connectedSeconds: 3, initiatedBy: 'PATIENT'),
+    ]);
+    expect(tester.getRect(find.byKey(request)), original);
+    expect(find.byKey(const ValueKey('chat-call-call')), findsOneWidget);
+  });
+
   GoogleFonts.config.allowRuntimeFetching = false;
   testWidgets(
     'sending clock ticks 3 6 9 12, respects reduced motion and stops on save or failure',
@@ -279,12 +355,14 @@ void main() {
   testWidgets(
     'header menu information uses actual details, empty opening card and no diagnostic IDs',
     (t) async {
-      final r = ChatRepo()..value = detail();
+      const photo = 'https://example.invalid/pharmacist.png';
+      final r = ChatRepo()..value = detail(pharmacistAvatarUrl: photo);
       final api = Api();
       await t.pumpWidget(app(view(r, api)));
       await t.pumpAndSettle();
       expect(find.byType(AppBar), findsNothing);
       expect(find.byType(Avatar), findsOneWidget);
+      expect(t.widget<Avatar>(find.byType(Avatar)).url, photo);
       expect(find.text('DS. Nguyễn Hoàng Minh Phương'), findsOneWidget);
       expect(find.textContaining('Đang tư vấn ·'), findsOneWidget);
       expect(key('opening'), findsOneWidget);

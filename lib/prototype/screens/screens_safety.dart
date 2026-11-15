@@ -249,7 +249,7 @@ Widget _savedWithNotes(BuildContext context, MedicationCheck check, [String? wha
 
 /// Cả đơn S22 có xung đột: chưa thuốc nào được lưu. HIGH (dị ứng, tương tác nặng) thì phải bỏ chọn
 /// hoặc sửa thuốc đó; chỉ khi mọi xung đột là CAUTION mới có "Vẫn lưu cả lô".
-Widget _batch(BuildContext context, BatchConflicts b) {
+Widget _batch(BuildContext context, BatchConflicts b, AiChatController? chat) {
   final check = b.check;
   final high = check.risk == 'HIGH';
   final involved = b.involved;
@@ -275,7 +275,7 @@ Widget _batch(BuildContext context, BatchConflicts b) {
           ]),
         ),
         const SizedBox(height: 16),
-        for (final g in groupConflicts(check.conflicts)) _conflictGroup(context, check, g, aiChat),
+        for (final g in groupConflicts(check.conflicts)) _conflictGroup(context, check, g, chat),
         if (check.foods.isNotEmpty) ..._foods(check),
         if (check.unverified.isNotEmpty)
           _note('Chưa đối chiếu được với dữ liệu thuốc: ${check.unverified.join(', ')}.'),
@@ -309,7 +309,7 @@ class S23 extends StatelessWidget {
   Widget build(BuildContext context) {
     final arg = ModalRoute.of(context)?.settings.arguments;
     if (arg is SavedWithNotes) return _savedWithNotes(context, arg.check, arg.what);
-    if (arg is BatchConflicts) return _batch(context, arg);
+    if (arg is BatchConflicts) return _batch(context, arg, chat ?? aiChat);
     final hasCheck = arg is MedicationCheck;
     final check = arg is MedicationCheck ? arg : const MedicationCheck();
     final high = check.risk == 'HIGH';
@@ -493,6 +493,7 @@ class _S25State extends State<S25> {
   final _busy = <String>{};
   SnoozeSettings _snooze = const SnoozeSettings();
   ModalRoute<dynamic>? _route;
+  bool _snoozing = false;
 
   @override
   void didChangeDependencies() {
@@ -520,6 +521,7 @@ class _S25State extends State<S25> {
     MedicationTasks.s25Instance = this;
     MedicationTasks.setAlarmScreenOpen(true);
     MedicationTasks.incomingAlarm.addListener(_onIncoming);
+    MedicationTasks.hardwareSnooze.addListener(_onHardwareSnooze);
     _loadSnooze();
   }
 
@@ -531,6 +533,7 @@ class _S25State extends State<S25> {
   @override
   void dispose() {
     MedicationTasks.incomingAlarm.removeListener(_onIncoming);
+    MedicationTasks.hardwareSnooze.removeListener(_onHardwareSnooze);
     // A newer S25 may already be open (this one was replaced at startup): leave its flags alone.
     if (MedicationTasks.s25Instance == this) {
       MedicationTasks.s25Instance = null;
@@ -600,6 +603,15 @@ class _S25State extends State<S25> {
     if (!mounted) return;
     setState(() => _busy.clear());
     await _close('Đã ghi nhận uống thuốc', _doses.map((d) => d.payload));
+  }
+
+  /// Volume/power button (DFOI-395): only when the snooze button itself would be usable;
+  /// otherwise the alarm keeps ringing, as on the native ring screen.
+  void _onHardwareSnooze() {
+    if (_finished || !mounted || MedicationTasks.s25Instance != this) return;
+    if (_snoozing || !_snooze.enabled || !_snooze.canSnooze || _pending.isEmpty || _busy.isNotEmpty) return;
+    _snoozing = true;
+    _snoozeNow().whenComplete(() => _snoozing = false);
   }
 
   Future<void> _snoozeNow() async {

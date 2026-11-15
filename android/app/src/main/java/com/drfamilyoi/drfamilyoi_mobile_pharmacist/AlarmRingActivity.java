@@ -2,14 +2,18 @@ package com.drfamilyoi.drfamilyoi_mobile_pharmacist;
 
 import android.app.Activity;
 import android.app.KeyguardManager;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
@@ -39,6 +43,10 @@ import java.util.Locale;
  * Màn này không ghi "đã uống" (extra của intent tới MainActivity thì app nào cũng gửi
  * được): nút xác nhận đòi mở khoá trước (requestDismissKeyguard), mở khoá xong mới vào S25,
  * nơi từng thuốc có nút đã uống / bỏ qua.
+ *
+ * Volume and power buttons snooze the alarm while this screen is up (DFOI-395), like the
+ * system clock app. They do nothing once snooze is off or used up, the same as the hidden
+ * snooze button: the alarm keeps ringing until the doses are handled in the app.
  */
 public class AlarmRingActivity extends Activity {
     static final String EXTRA_DRUG_NAME = "drug_name";
@@ -85,6 +93,16 @@ public class AlarmRingActivity extends Activity {
 
     private String drugName;
     private String payload;
+    private boolean resumed;
+    private long pausedAt;
+
+    /** The power key turns the screen off; see AlarmPlayer.screenOffWasPowerKey. */
+    private final BroadcastReceiver screenOff = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (AlarmPlayer.screenOffWasPowerKey(resumed, pausedAt)) snoozeFromHardwareKey();
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -92,6 +110,13 @@ public class AlarmRingActivity extends Activity {
         showing = new WeakReference<>(this);
         showOverLockScreen();
         render(getIntent());
+        // Not exported: ACTION_SCREEN_OFF is a protected broadcast, only the system sends it.
+        IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(screenOff, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(screenOff, filter);
+        }
     }
 
     @Override
@@ -104,13 +129,25 @@ public class AlarmRingActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
         // Bấm thông báo khi máy đã mở khoá và S25 đang mở: về S25, không chồng hai màn chuông.
         KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
         if (MainActivity.alarmScreenOpen && km != null && !km.isKeyguardLocked()) launchMain();
     }
 
     @Override
+    protected void onPause() {
+        resumed = false;
+        pausedAt = SystemClock.elapsedRealtime();
+        super.onPause();
+    }
+
+    @Override
     protected void onDestroy() {
+        try {
+            unregisterReceiver(screenOff);
+        } catch (IllegalArgumentException ignored) {
+        }
         if (showing.get() == this) showing.clear();
         super.onDestroy();
     }
@@ -304,6 +341,21 @@ public class AlarmRingActivity extends Activity {
         if (payload != null) main.putExtra("payload", payload);
         startActivity(main);
         finish();
+    }
+
+    /** Volume keys: snooze on release, swallow the press and its auto-repeats. */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (AlarmPlayer.isSnoozeKey(event.getKeyCode())) {
+            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) snoozeFromHardwareKey();
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    private void snoozeFromHardwareKey() {
+        if (isFinishing() || !AlarmPlayer.canSnooze(this, payload)) return;
+        snooze();
     }
 
     private void snooze() {

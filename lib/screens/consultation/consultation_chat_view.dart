@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../core/network/page_connection.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/call/call_log_controller.dart';
 import '../../features/consultation/call/call_models.dart';
@@ -273,6 +274,7 @@ class _ChatState extends State<PatientConsultationChatView>
       sessionId: owner.sessionId,
       video: video,
       peerName: name,
+      peerAvatarUrl: owner.current?.session.pharmacistAvatarUrl,
       permissions: (video) async {
         final allowed =
             await (widget.callPermissions ?? requestCallPermissions)(video);
@@ -284,7 +286,10 @@ class _ChatState extends State<PatientConsultationChatView>
           return;
         }
         Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => CallScreen(launch: launch)),
+          ConnectedMaterialPageRoute<void>(
+            offlineMessage: 'Kết nối Internet để tiếp tục cuộc gọi.',
+            builder: (_) => CallScreen(launch: launch),
+          ),
         );
       },
     );
@@ -502,7 +507,7 @@ class _ChatState extends State<PatientConsultationChatView>
             onTap: () => Navigator.maybePop(context),
           ),
           const SizedBox(width: 10),
-          Avatar(initials, size: 40),
+          Avatar(initials, size: 40, url: session?.pharmacistAvatarUrl),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -649,6 +654,7 @@ class _ChatState extends State<PatientConsultationChatView>
               Expanded(
                 child: ConsultationMessageList(
                   items: items,
+                  peerAvatarUrl: session?.pharmacistAvatarUrl,
                   accountId: controller.repository.accountId,
                   canRetry: controller.canCompose,
                   onRetry: controller.retry,

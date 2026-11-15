@@ -29,6 +29,7 @@ import '../features/consultation/consultation_runtime.dart';
 import '../features/consultation/consultation_routing.dart';
 import '../features/consultation/consultation_queue_navigation.dart';
 import '../features/consultation/consultation_workspace_navigation.dart';
+import '../core/network/mobile_offline_pages.dart';
 
 final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
   // A — Registration & vetting (UC 02, 04, 05, 16)
@@ -173,13 +174,34 @@ class _PharmacistAppState extends State<PharmacistApp> {
     consultationDestinationHandlers[_requestsKey] = _requests;
     consultationDestinationHandlers[_chatKey] = _chat;
     pharmacistWorkspaceRoutes = _workspaces;
+    consultationRouter.onUnavailable = _requestUnavailable;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) consultationRouter.retryPending();
     });
   }
 
+  /// A tapped consultation request push whose request is gone: open (or reveal) p15 with a clear message instead
+  /// of leaving the pharmacist wherever the app happened to be.
+  void _onRequestUnavailable(ConsultationPush push) {
+    if (!_ready() || push.role != ConsultationRole.pharmacist) return;
+    final navigator = (widget.navigatorKey ?? _key).currentState;
+    if (navigator == null) return;
+    queueTapTarget.value = const QueueTapTarget.unavailable();
+    final existing = _routes.queue;
+    if (existing != null) {
+      navigator.popUntil((r) => identical(r, existing));
+    } else {
+      navigator.pushNamed('p15');
+    }
+  }
+
+  late final void Function(ConsultationPush) _requestUnavailable = _onRequestUnavailable;
+
   @override
   void dispose() {
+    if (identical(consultationRouter.onUnavailable, _requestUnavailable)) {
+      consultationRouter.onUnavailable = null;
+    }
     // Chỉ gỡ handler của chính mình: một PharmacistApp mới có thể đã đăng ký đè.
     for (final (key, handler) in [(_requestsKey, _requests), (_chatKey, _chat)]) {
       if (identical(consultationDestinationHandlers[key], handler)) {
@@ -233,12 +255,18 @@ class _PharmacistAppState extends State<PharmacistApp> {
                   initialRoute: settings.name!,
                   observer: _observer,
                     bottomNavigationBuilder: (_, route) => PharmTabBar(active: route),
-                  builderFor: (route) => route == 'p17'
-                      ? (_) => P17CallQueue(observer: _observer)
-                      : kRoutes[route]!,
+                  builderFor: (route) => (context) => pharmacistConnectionPage(
+                    route,
+                    route == 'p17' ? P17CallQueue(observer: _observer) : kRoutes[route]!(context),
+                  ),
                 ),
               )
-            : screenBuilder;
+            : (context) => pharmacistConnectionPage(
+                settings.name == pharmacistConsultationRequestsRoute ? 'p15'
+                  : settings.name == pharmacistConsultationChatRoute || settings.name == pharmacistWorkspaceRoute ? 'p19'
+                  : settings.name,
+                screenBuilder(context),
+              );
         if (settings.arguments == kTabSwitch) {
           return PageRouteBuilder(
             transitionDuration: Duration.zero,

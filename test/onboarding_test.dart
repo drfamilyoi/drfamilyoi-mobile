@@ -1,11 +1,27 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:internet_connection_checker/internet_connection_checker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:drfamilyoi_mobile_pharmacist/core/network/page_connection.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/auth/auth_screens.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/auth/onboarding_preferences.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_auth.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/app.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show PrimaryButton, SecondaryButton;
+
+class _LoginConnectionChecker extends Fake implements InternetConnectionChecker {
+  final changes = StreamController<InternetConnectionStatus>.broadcast();
+  var status = InternetConnectionStatus.disconnected;
+
+  @override
+  Stream<InternetConnectionStatus> get onStatusChange => changes.stream;
+
+  @override
+  Future<InternetConnectionStatus> get connectionStatus async => status;
+}
 
 Widget app(GlobalKey<NavigatorState> navigator) => MaterialApp(
   navigatorKey: navigator,
@@ -26,6 +42,48 @@ Future<void> start(WidgetTester t, GlobalKey<NavigatorState> navigator) async {
 void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('production login shows offline retry and preserves input on reconnect', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final checker = _LoginConnectionChecker();
+    addTearDown(checker.changes.close);
+    await tester.pumpWidget(DrFamilyOiApp(
+      introductionCompleted: true,
+      connectionChecker: checker,
+    ));
+    await tester.pumpAndSettle();
+
+    final form = find.byType(S02);
+    final warning = find.descendant(of: form, matching: find.textContaining('Kết nối Internet để đăng nhập'));
+    final submit = find.descendant(of: form, matching: find.byType(PrimaryButton));
+    // v2: Google is the "Đăng nhập nhanh" card (an InkWell), not a SecondaryButton.
+    final google = find.ancestor(
+        of: find.descendant(of: form, matching: find.text('Tiếp tục với Google')), matching: find.byType(InkWell));
+    expect(find.byType(ConnectionRetry), findsOneWidget);
+    expect(warning, findsOneWidget);
+    expect(submit, findsNothing);
+    expect(google, findsNothing);
+
+    checker.status = InternetConnectionStatus.connected;
+    await tester.tap(find.text('Thử lại'));
+    await tester.pumpAndSettle();
+    expect(warning, findsNothing);
+    expect(tester.widget<PrimaryButton>(submit).onTap, isNotNull);
+    expect(tester.widget<InkWell>(google.first).onTap, isNotNull);
+    await tester.enterText(find.byType(TextField).first, 'qa@example.com');
+
+    checker.changes.add(InternetConnectionStatus.disconnected);
+    await tester.pumpAndSettle();
+    expect(warning, findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Thử lại'));
+    await tester.pumpAndSettle();
+    expect(find.text('qa@example.com'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('returning signed-out startup paints login on its first frame', (
     t,

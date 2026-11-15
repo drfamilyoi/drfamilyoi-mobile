@@ -12,11 +12,13 @@ import 'dart:io';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+import '../../core/network/page_connection.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/constant/strings.dart';
 import '../../pharmacist/data/backend.dart' show Backend;
+import '../../pharmacist/data/session.dart' show currentSession, PharmStageX;
 import '../../pharmacist/tab_shell.dart' show pharmacistMessageListVisible;
 import '../../prototype/customer_tab_activity.dart' show customerPharmacistHubVisible;
 import '../../mode_switch.dart' show canOpenUserScreen, pharmacistNavigator, rootNavigatorKey, rootRouteObserver;
@@ -27,6 +29,7 @@ import '../consultation/call/call_models.dart';
 import '../consultation/call/call_screens.dart';
 import '../consultation/consultation_api.dart';
 import '../consultation/consultation_chat_controller.dart';
+import '../consultation/consultation_queue_navigation.dart' show QueueTapTarget, queueTapTarget;
 import '../consultation/consultation_routing.dart';
 import '../consultation/consultation_runtime.dart';
 import '../consultation/consultation_workspace_navigation.dart';
@@ -35,6 +38,19 @@ import '../notifications/inbox.dart';
 SupabaseClient get _db => Supabase.instance.client;
 
 final _localNotifications = FlutterLocalNotificationsPlugin();
+
+/// FCM `data.type` of the server's medication reminder (BE `ReminderJob`, data `log_id`). The only server push
+/// whose tap may open the medication alarm screen S25.
+const medicationReminderPush = 'MEDICATION_REMINDER';
+
+/// Channel for typed server pushes that have no channel of their own (admin broadcast, unknown types). Without it
+/// they fell onto the medication alarm channel and rang like a dose alarm.
+const _generalChannel = AndroidNotificationChannel(
+  'general',
+  'Thông báo chung',
+  description: 'Thông báo hệ thống và các thông báo khác',
+  importance: Importance.high,
+);
 
 /// FCM `data.type` của lời mời vào nhóm gia đình (BE `FamilyInviteService.TYPE`) — cũng là
 /// payload của thông báo cục bộ hiện nó khi app đang mở.
@@ -50,6 +66,10 @@ const _familyChannel = AndroidNotificationChannel(
 
 /// FCM `data.type` của cảnh báo liều thuốc người thân chưa uống (BE `/jobs/missed-doses`, DFOI-44).
 const missedDosePush = 'MISSED_DOSE';
+
+/// FCM `data.type` của "Đã uống ___" (BE `/jobs/dose-taken`, DFOI-361): người thân vừa uống một liều. Kênh `general`,
+/// bấm vào mở S16 như [missedDosePush].
+const doseTakenPush = 'DOSE_TAKEN';
 
 /// Kênh của BE: tách khỏi kênh nhắc thuốc để không reo như báo thức.
 const _missedDoseChannel = AndroidNotificationChannel(
@@ -130,6 +150,10 @@ const planCallRequestPush = 'PLAN_CALL_REQUEST';
 const planCallAcceptedPush = 'PLAN_CALL_ACCEPTED';
 const planCallPushes = {planCallRequestPush, planCallAcceptedPush};
 
+/// Admin cancelled a consultation because the patient's account was suspended (BE `UserManagementService`), data
+/// `sessionId` + `role`. The pharmacist opens the read-only workspace of that session.
+const consultationCancelledPush = 'CONSULTATION_CANCELLED';
+
 /// Lịch hẹn bị huỷ (073). Gửi cả hai bên: dược sĩ mở p47, bệnh nhân S51.
 const bookingCancelledPush = 'BOOKING_CANCELLED';
 
@@ -179,11 +203,15 @@ void openIncomingCall(IncomingCall call, {int attempt = 0}) {
     case CallTarget.pharmacist:
       pharmacist!.pushNamed('p22', arguments: call);
     case CallTarget.patient:
-      rootNavigatorKey.currentState?.push(MaterialPageRoute<void>(
+      rootNavigatorKey.currentState?.push(ConnectedMaterialPageRoute<void>(
+        offlineMessage: 'Kết nối Internet để trả lời cuộc gọi.',
         builder: (_) => IncomingCallScreen(
           call: call,
           openCall: (context, launch) => Navigator.of(context)
-              .pushReplacement(MaterialPageRoute<void>(builder: (_) => CallScreen(launch: launch))),
+              .pushReplacement(ConnectedMaterialPageRoute<void>(
+                offlineMessage: 'Kết nối Internet để tiếp tục cuộc gọi.',
+                builder: (_) => CallScreen(launch: launch),
+              )),
         ),
       ));
     case CallTarget.notYet:
@@ -255,7 +283,10 @@ String serverPushPayload(Map<String, dynamic> data) {
   if (type == bookingDuePush) return '$type:${data['bookingId'] ?? ''}:${data['role'] ?? ''}:${data['recipientId'] ?? ''}';
   if (type == bookingCancelledPush && data['role'] != null) return '$type:${data['bookingId'] ?? ''}:${data['role']}';
   if (isBookingPush(type)) return '$type:${data['bookingId'] ?? ''}';
+  // PLAN_CALL_REQUEST carries `requestId` (p15 checks it is still open); PLAN_CALL_ACCEPTED carries `sessionId`.
+  if (type == planCallRequestPush) return '$type:${data['requestId'] ?? ''}';
   if (planCallPushes.contains(type)) return '$type:${data['sessionId'] ?? ''}';
+  if (type == consultationCancelledPush) return '$type:${data['sessionId'] ?? ''}:${data['role'] ?? ''}';
   if (type == incomingCallPush) return IncomingCall.fromData(data)?.toPayload(type) ?? type;
   if (payoutPushes.contains(type)) return '$type:${data['payoutId'] ?? ''}';
   if (paymentPushes.contains(type)) return '$type:${data['paymentId'] ?? ''}:${data['role'] ?? ''}';
@@ -267,6 +298,7 @@ bool isServerPushPayload(String? payload) {
   return const {
         familyInvitePush,
         missedDosePush,
+        doseTakenPush,
         ...subscriptionPushes,
         ...payoutPushes,
         ...paymentPushes,
@@ -274,6 +306,7 @@ bool isServerPushPayload(String? payload) {
         consultEndedPush,
         reportPush,
         legacyConsultMessagePush,
+        consultationCancelledPush,
         callMissedType,
         incomingCallPush,
         ...planCallPushes,
@@ -284,30 +317,61 @@ bool isServerPushPayload(String? payload) {
 }
 
 /// Một chỗ quyết định bấm vào dữ liệu push mở màn nào: dùng cho cả push lẫn mục trong hộp thư.
-void openPushData(Map<String, dynamic> data) {
+///
+/// [fromInbox]: the tap came from the notification center itself, so an unknown type stays there instead of
+/// opening a second inbox on top of it.
+void openPushData(Map<String, dynamic> data, {bool fromInbox = false}) {
   if (ConsultationPush.isConsultation(data)) {
     consultationRouter.receive(data, open: true);
     return;
   }
   if (data['type'] == 'BROADCAST') {
-    openInbox();
+    if (!fromInbox) openInbox();
     return;
   }
-  openServerPush(serverPushPayload(data));
+  openServerPush(serverPushPayload(data), fallbackToInbox: !fromInbox);
 }
 
-/// Bấm thông báo hệ thống: mở hộp thư ở đúng chế độ.
-void openInbox() {
+/// The local-notification payload for a server push shown while the app is in the foreground.
+///
+/// Every typed server push gets a non-empty payload, so a tap is routed by its type. Only the medication reminder
+/// keeps the empty payload, which is what opens S25 ([isMedicationTapPayload]). Before this, any type missing from a
+/// hand-written list (PLAN_CALL_REQUEST, CONSULTATION_CANCELLED, ...) got a null payload and its tap opened the
+/// medication alarm screen, even for a pharmacist.
+String? foregroundTapPayload(Map<String, dynamic> data) {
+  if (ConsultationPush.isConsultation(data)) return consultationLocalPayload(data);
+  final type = '${data['type'] ?? ''}';
+  if (type.isEmpty || type == medicationReminderPush) return null;
+  return serverPushPayload(data);
+}
+
+/// A notification-tap payload that belongs to the medication alarm (S25): a dose payload from the alarm
+/// (`dose_...`), or the empty payload of a medication reminder push. Everything else is routed by type.
+bool isMedicationTapPayload(String? payload) =>
+    payload == null || payload.isEmpty || payload.startsWith('dose_');
+
+/// Medication reminders are patient-only. A pharmacist account (approved or suspended, always locked in pharmacist
+/// mode) never gets S25 from a notification tap. An applicant still waiting for review is a user and keeps S25.
+bool get pharmacistAccountActive => currentSession.value.stage.isPharmacist;
+
+/// Bấm thông báo hệ thống: mở hộp thư ở đúng chế độ. Mở app từ thông báo (splash chưa xong) thì chờ.
+void openInbox({int attempt = 0}) {
   final pn = pharmacistNavigator?.currentState;
   if (pn != null) {
     pn.pushNamed('p55');
   } else if (canOpenUserScreen()) {
     rootNavigatorKey.currentState?.pushNamed('s59');
+  } else if (attempt < 120) {
+    Timer(const Duration(milliseconds: 500), () => openInbox(attempt: attempt + 1));
   }
 }
 
-/// Bấm một thông báo của máy chủ. Trả về false khi payload không phải của máy chủ (chuông thuốc).
-bool openServerPush(String? payload) {
+/// Bấm một thông báo của máy chủ. Trả về false chỉ khi payload là của chuông thuốc ([isMedicationTapPayload]).
+///
+/// A typed payload this build does not know opens the notification center (safe default), never S25. With
+/// [fallbackToInbox] false (tap inside the notification center) it does nothing.
+bool openServerPush(String? payload, {bool fallbackToInbox = true}) {
+  if (isMedicationTapPayload(payload)) return false;
   final booking = bookingPushDestination(payload, pharmacistMode: pharmacistNavigator?.currentState != null);
   if (booking != null) {
     _openBookingWhenReady(payload!, booking);
@@ -327,7 +391,7 @@ bool openServerPush(String? payload) {
   switch (parts.first) {
     case familyInvitePush:
       openFamilyInvites();
-    case missedDosePush:
+    case missedDosePush || doseTakenPush:
       // DFOI-311: S16 tổng quan liều hôm nay của cả nhóm. App vừa mở từ push thì chờ S01 khôi
       // phục phiên như push đặt lịch; S16 đang mở sẵn thì không chồng thêm.
       if (rootRouteObserver.top?.settings.name != 's16') {
@@ -355,15 +419,36 @@ bool openServerPush(String? payload) {
     case callMissedType:
       break; // chỉ mở app
     case planCallRequestPush:
+      // p15 checks the request id and says so when the request is gone (taken by another pharmacist, cancelled,
+      // expired) instead of showing an empty list without explanation.
+      if (parts.length > 1 && parts[1].isNotEmpty) queueTapTarget.value = QueueTapTarget.planRequest(parts[1]);
       _openBookingWhenReady(payload!, (pharmacist: true, route: 'p15', bookingId: null));
+    case consultationCancelledPush:
+      if (parts.length == 3 && parts[1].isNotEmpty && parts[2] == 'PHARMACIST') {
+        openConsultationEnded(parts[1], parts[2]);
+      } else if (fallbackToInbox) {
+        openInbox();
+      }
+    case medicationReminderPush:
+      break; // a reminder tapped from the tray or the inbox only opens the app, as before
     case planCallAcceptedPush:
       _openBookingWhenReady(payload!, (pharmacist: false, route: 's31', bookingId: null));
     case final t when feeChangePushes.contains(t):
       break;
     default:
-      return false;
+      if (fallbackToInbox) openInbox();
   }
   return true;
+}
+
+/// The app was started by tapping a tray notification FCM drew while it was killed. Family invites and
+/// subscription pushes keep opening the app normally (their screens need the user app, which the splash opens
+/// anyway); everything a pharmacist can receive is routed like a background tap.
+@visibleForTesting
+void openKilledAppPush(Map<String, dynamic> data) {
+  final type = data['type'];
+  if (type == familyInvitePush || subscriptionPushes.contains(type)) return;
+  openPushData(data);
 }
 
 /// Cold launches restore auth/navigation after FCM delivers the tap.
@@ -444,6 +529,7 @@ Future<void> initNotificationChannel() async {
   await android?.createNotificationChannel(_consultChannel);
   await android?.createNotificationChannel(_bookingsChannel);
   await android?.createNotificationChannel(_callsChannel);
+  await android?.createNotificationChannel(_generalChannel);
   await android?.createNotificationChannel(callRingChannel);
 
   try {
@@ -503,6 +589,9 @@ Future<void> initNotificationChannel() async {
           feeChangePushes.contains(type);
       final consult = type == consultEndedPush || type == reportPush;
       final booking = isBookingPush(type);
+      // A typed push with no channel of its own (broadcast, CONSULTATION_CANCELLED, a type this build does not
+      // know) must not ring on the medication alarm channel. Only an untyped push or the reminder itself does.
+      final reminder = type == null || '$type'.isEmpty || type == medicationReminderPush;
       final title = message.notification?.title ?? message.data['title'] ?? 'Nhắc uống thuốc';
       final body = message.notification?.body ?? message.data['body'] ?? '';
       _localNotifications.show(
@@ -569,6 +658,17 @@ Future<void> initNotificationChannel() async {
                   icon: notificationIcon, color: notificationAccent,
                 ),
               )
+            : !reminder
+            ? const NotificationDetails(
+                android: AndroidNotificationDetails(
+                  'general',
+                  'Thông báo chung',
+                  channelDescription: 'Thông báo hệ thống và các thông báo khác',
+                  importance: Importance.high,
+                  priority: Priority.high,
+                  icon: notificationIcon, color: notificationAccent,
+                ),
+              )
             : const NotificationDetails(
                 android: AndroidNotificationDetails(
                   notificationChannelId,
@@ -585,28 +685,19 @@ Future<void> initNotificationChannel() async {
                   presentSound: true,
                 ),
               )),
-        // Không có payload này thì bấm vào là mở màn báo thức S25 (MedicationTasks._onNotificationTap).
-        payload: consultation
-            ? consultationLocalPayload(message.data)
-            : invite || missed || paid || consult || booking || message.data['type'] == 'BROADCAST'
-            ? serverPushPayload(message.data)
-            : null,
+        // Only the medication reminder keeps an empty payload (tap opens S25 in MedicationTasks._onNotificationTap);
+        // every other push is routed by its type.
+        payload: foregroundTapPayload(message.data),
       );
     });
-    // App đang chạy nền, người dùng bấm thông báo lời mời. App đã tắt hẳn thì mở như thường:
-    // ponytail: không đọc getInitialMessage — splash tự đưa vào S14, lời mời chờ ở S11.
+    // App in the background: the tray notification FCM drew is tapped.
     FirebaseMessaging.onMessageOpenedApp.listen((message) {
       openPushData(message.data);
     });
+    // App killed: same routing. Every destination waits for the splash to restore the session and the mode
+    // (pharmacist navigator or user app) before it opens.
     final initial = await FirebaseMessaging.instance.getInitialMessage();
-    if (initial != null && ConsultationPush.isConsultation(initial.data)) {
-      consultationRouter.receive(initial.data, open: true);
-    } else if (initial?.data['type'] == incomingCallPush) {
-      // App đã tắt hẳn, người dùng bấm thông báo cuộc gọi: chờ splash đăng nhập lại rồi mở.
-      openServerPush(serverPushPayload(initial!.data));
-    } else if (initial != null && isBookingPush(initial.data['type'])) {
-      openServerPush(serverPushPayload(initial.data));
-    }
+    if (initial != null) openKilledAppPush(initial.data);
   } catch (_) {}
 }
 

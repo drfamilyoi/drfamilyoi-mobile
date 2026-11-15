@@ -11,6 +11,9 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:pinput/pinput.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 
+import '../../core/network/page_connection.dart';
+import '../../core/widgets/date_wheel.dart';
+import '../../core/widgets/terms_reader.dart';
 import '../../mode_switch.dart';
 import '../../prototype/design.dart';
 import '../../widgets/double_back_to_exit.dart';
@@ -265,7 +268,7 @@ class SoftBadge extends StatelessWidget {
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(icon, size: 16, color: T.green),
           const SizedBox(width: 6),
-          Text(text, style: serif(13, weight: FontWeight.w600)),
+          Flexible(child: Text(text, style: serif(13, weight: FontWeight.w600))),
         ]),
       );
 }
@@ -329,9 +332,9 @@ mixin AuthForm<W extends StatefulWidget> on State<W> {
     });
   }
 
-  Widget submitButton(String label, VoidCallback onTap) => PrimaryButton(
+  Widget submitButton(String label, VoidCallback? onTap) => PrimaryButton(
         busy ? 'Đang xử lý…' : label,
-        color: busy ? T.n400 : T.green,
+        color: busy || onTap == null ? T.n400 : T.green,
         onTap: busy ? null : onTap,
       );
 }
@@ -534,9 +537,12 @@ class _S02State extends State<S02> with AuthForm {
     // DFOI-324: mở đè lên chế độ dược sĩ để vào một tài khoản người dùng khác. Back phải về
     // chế độ dược sĩ (phiên vẫn còn), không phải "bấm lần nữa để thoát".
     final switching = routeArg(context) == 'switch';
+    final offline = PageConnection.of(context)?.offline == true;
     final screen = AuthScaffold(
       back: switching,
-      body: Column(
+      body: offline ? const ConnectionRetry(
+        message: 'Kết nối Internet để đăng nhập.',
+      ) : Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Align(alignment: Alignment.centerLeft, child: SoftBadge(PhosphorIconsRegular.lockSimple, 'Cổng thành viên an toàn')),
@@ -556,7 +562,10 @@ class _S02State extends State<S02> with AuthForm {
                     decoration: const BoxDecoration(color: T.slotMorning, shape: BoxShape.circle)),
                 const SizedBox(width: 8),
                 Expanded(child: Text('Đăng nhập nhanh', style: serif(14, weight: FontWeight.w600, color: T.n700))),
-                Text('Không cần nhớ mật khẩu', style: serif(13, weight: FontWeight.w600, color: T.green)),
+                Flexible(
+                  child: Text('Không cần nhớ mật khẩu',
+                      textAlign: TextAlign.end, style: serif(13, weight: FontWeight.w600, color: T.green)),
+                ),
               ]),
               const SizedBox(height: 12),
               Material(
@@ -564,7 +573,7 @@ class _S02State extends State<S02> with AuthForm {
                 shape: const StadiumBorder(side: BorderSide(color: T.green)),
                 child: InkWell(
                   customBorder: const StadiumBorder(),
-                  onTap: busy ? null : google,
+                  onTap: busy || offline ? null : google,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
                     child: Row(children: [
@@ -614,8 +623,8 @@ class _S02State extends State<S02> with AuthForm {
           ErrorNote(error),
           PrimaryButton(busy ? 'Đang xử lý…' : 'Đăng nhập',
               icon: busy ? null : PhosphorIconsRegular.arrowRight,
-              color: busy ? T.n400 : T.green,
-              onTap: busy ? null : _signIn),
+              color: busy || offline ? T.n400 : T.green,
+              onTap: busy || offline ? null : _signIn),
           const SizedBox(height: 20),
           Center(
             child: GestureDetector(
@@ -1322,6 +1331,8 @@ class _S46State extends State<S46> with AuthForm {
   final _name = TextEditingController(text: signUpDraft.fullName);
   final _phone = TextEditingController(
       text: signUpDraft.phone.isEmpty ? '' : signUpDraft.phone);
+  // fix #3: dược sĩ chuyển sang chế độ người dùng lần đầu (không phải đăng ký mới).
+  final _mode = userModeOnboarding;
   final _dob = TextEditingController();
   DateTime? _birthday;
   int _gender = 1;
@@ -1349,13 +1360,11 @@ class _S46State extends State<S46> with AuthForm {
     final now = DateTime.now();
     // ponytail: showDatePicker is the platform's own — already localised, already
     // accessible, already handles leap years. No calendar package.
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _birthday ?? DateTime(now.year - 30),
-      firstDate: DateTime(now.year - 120),
-      lastDate: now,
-      helpText: 'Chọn ngày sinh',
-    );
+    final picked = await pickDateWheel(context,
+        title: 'Chọn ngày sinh',
+        initial: _birthday ?? DateTime(now.year - 30),
+        first: DateTime(now.year - 120),
+        last: now);
     if (picked == null) return;
     setState(() {
       _birthday = picked;
@@ -1400,9 +1409,17 @@ class _S46State extends State<S46> with AuthForm {
     const icons = [PhosphorIconsRegular.genderMale, PhosphorIconsRegular.genderFemale, null];
     return AuthScaffold(
       title: 'Thông tin cá nhân',
+      // Pharmacist switching to user mode: back cancels and returns to pharmacist mode underneath.
       // No password in the draft means the Google path, which never saw S45.
-      onBack: () => go(context, signUpDraft.password.isEmpty ? 's02' : 's45'),
-      progress: const StepDots(4, 5, label: 'Hồ sơ đại diện'),
+      onBack: _mode
+          ? () {
+              userModeOnboarding = false;
+              Navigator.of(context).pop();
+            }
+          : () => go(context, signUpDraft.password.isEmpty ? 's02' : 's45'),
+      progress: _mode
+          ? const StepDots(1, 2, label: 'Hồ sơ đại diện')
+          : const StepDots(4, 5, label: 'Hồ sơ đại diện'),
       bottom: Column(mainAxisSize: MainAxisSize.min, children: [
         ErrorNote(error),
         PrimaryButton('Tiếp tục (Bước cuối)', icon: PhosphorIconsRegular.arrowRight, onTap: busy ? null : _next),
@@ -1513,6 +1530,34 @@ class _S46State extends State<S46> with AuthForm {
 // ---------------------------------------------------------------------------
 // 47 · Điều khoản (UC-02 bước 5/5, UC-03) — the account is finished here.
 
+/// Điều khoản người dùng (S47), từng mục — đọc trong [showTermsReader], đồng ý một lần ở cuối (Huy 13/11).
+const userTermsVersion = 'v1.1';
+const userTermsSections = <TermsSection>[
+  ('Phạm vi dịch vụ',
+      'DrFamilyOi là công cụ hỗ trợ tuân thủ điều trị, không thay thế chẩn đoán hay chỉ định của bác sĩ. Ứng dụng '
+      'không đưa ra chẩn đoán y khoa và không thay thế việc thăm khám trực tiếp trong trường hợp khẩn cấp.'),
+  ('Dữ liệu sức khoẻ',
+      'Bạn đồng ý cho DrFamilyOi xử lý dữ liệu sức khoẻ (dị ứng, bệnh nền, chỉ số, đơn thuốc) để cảnh báo tương tác '
+      'thuốc và phục vụ tư vấn dược sĩ. Dữ liệu được mã hoá khi lưu trữ và chỉ hiển thị cho: chính bạn, người nhà bạn '
+      'cấp quyền, và dược sĩ trong thời gian phiên tư vấn đang diễn ra. Khi phiên kết thúc, quyền xem của dược sĩ tự '
+      'động chấm dứt.'),
+  ('Quyền với dữ liệu cá nhân',
+      'Bạn có quyền yêu cầu xoá tài khoản bất kỳ lúc nào trong mục Tài khoản & bảo mật. Yêu cầu xoá có thời gian chờ '
+      '30 ngày trước khi dữ liệu bị xoá vĩnh viễn; trong thời gian đó bạn có thể huỷ yêu cầu bằng cách đăng nhập lại.'),
+  ('Gói dịch vụ và thanh toán',
+      'Giá gói và phí tư vấn được hiển thị trước khi bạn xác nhận thanh toán và do máy chủ quyết định, không do ứng '
+      'dụng trên máy bạn tính. Giao dịch thực hiện qua cổng thanh toán của bên thứ ba theo điều khoản riêng của họ.'),
+  ('Trợ lý AI',
+      'Cuộc trò chuyện với trợ lý AI được lưu để cải thiện chất lượng và có thể được ẩn danh hoá phục vụ huấn luyện mô '
+      'hình. Trợ lý AI có thể trả lời sai; mọi quyết định dùng thuốc cần được dược sĩ hoặc bác sĩ xác nhận.'),
+  ('Bảo mật tài khoản',
+      'Bạn chịu trách nhiệm giữ bí mật mật khẩu và mã OTP của mình. DrFamilyOi không bao giờ hỏi mã OTP qua điện '
+      'thoại, tin nhắn hay email.'),
+  ('Cập nhật điều khoản',
+      'Chúng tôi có thể cập nhật điều khoản này; bản cập nhật sẽ được thông báo trong ứng dụng và bạn cần đồng ý lại '
+      'trước khi tiếp tục sử dụng.'),
+];
+
 const _termsBody =
     'DrFamilyOi là công cụ hỗ trợ tuân thủ điều trị, không thay thế chẩn đoán '
     'hay chỉ định của bác sĩ. Ứng dụng không đưa ra chẩn đoán y khoa và không '
@@ -1591,20 +1636,29 @@ class S47 extends StatefulWidget {
 }
 
 class _S47State extends State<S47> with AuthForm {
-  bool terms = false;
-  bool health = false;
+  // Huy 13/11: đọc toàn bộ điều khoản (gồm xử lý dữ liệu sức khoẻ) rồi đồng ý một lần ở cuối trang đọc.
+  bool agreed = false;
   bool marketing = false;
 
   Future<void> _readTerms() async {
-    final agreed = await showTermsDialog(context);
-    if (agreed && mounted) setState(() => terms = true);
+    final ok = await showTermsReader(context,
+        title: 'Điều khoản sử dụng & quyền riêng tư', version: userTermsVersion, sections: userTermsSections);
+    if (ok && mounted) setState(() => agreed = true);
   }
 
   void _create() {
     signUpDraft
-      ..acceptedTerms = terms
-      ..acceptedHealthData = health
+      ..acceptedTerms = agreed
+      ..acceptedHealthData = agreed
       ..acceptedMarketing = marketing;
+    if (userModeOnboarding && supabaseReady) {
+      run(() async {
+        await completeUserMode();
+        toast('Đã chuyển sang chế độ người dùng.');
+        if (mounted) openUserMode();
+      });
+      return;
+    }
     if (!supabaseReady) return go(context, 's06');
     run(() async {
       await createAccount();
@@ -1647,12 +1701,14 @@ class _S47State extends State<S47> with AuthForm {
             ]),
           ),
         );
-    final ready = terms && health && !busy;
+    final ready = agreed && !busy;
     final name = signUpDraft.fullName.trim();
     return AuthScaffold(
       title: 'Hoàn tất đăng ký',
       onBack: () => go(context, 's46'),
-      progress: const StepDots(5, 5, label: 'Cam kết an toàn'),
+      progress: userModeOnboarding
+          ? const StepDots(2, 2, label: 'Cam kết an toàn')
+          : const StepDots(5, 5, label: 'Cam kết an toàn'),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1691,13 +1747,17 @@ class _S47State extends State<S47> with AuthForm {
                 Expanded(child: Text('Cam kết & quyền riêng tư', style: serif(17, weight: FontWeight.w600))),
               ]),
               const SizedBox(height: 6),
-              // Ticking this one is the modal's job — you cannot agree to text you
-              // were never shown, so the box only opens the reader.
-              check('Tôi đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư của DrFamilyOi.', terms,
-                  () => terms ? setState(() => terms = false) : _readTerms()),
-              check('Tôi đồng ý cho xử lý dữ liệu sức khoẻ để nhắc lịch và cảnh báo tương tác thuốc. '
-                  'Ứng dụng không thay thế chẩn đoán của bác sĩ.', health,
-                  () => setState(() => health = !health)),
+              // Huy 13/11: one agreement, given at the end of the full terms (health data processing included).
+              // Ticking it is the reader's job: you cannot agree to text you were never shown.
+              KeyedSubtree(
+                key: const ValueKey('s47-read-terms'),
+                child: check(
+                    'Tôi đã đọc và đồng ý với Điều khoản sử dụng & quyền riêng tư ($userTermsVersion), '
+                    'gồm việc xử lý dữ liệu sức khoẻ để nhắc lịch và cảnh báo tương tác thuốc.',
+                    agreed,
+                    () => agreed ? setState(() => agreed = false) : _readTerms(),
+                    note: agreed ? 'Đã đọc và đồng ý' : 'Chạm để đọc điều khoản'),
+              ),
               check('Nhận tin khuyến mãi và mẹo sức khoẻ', marketing,
                   () => setState(() => marketing = !marketing),
                   note: 'Tuỳ chọn · tắt được bất cứ lúc nào trong Cài đặt'),
@@ -1719,7 +1779,7 @@ class _S47State extends State<S47> with AuthForm {
           ),
           const SizedBox(height: 24),
           ErrorNote(error),
-          PrimaryButton(busy ? 'Đang tạo tài khoản…' : 'Vào tủ thuốc gia đình ngay',
+          PrimaryButton(busy ? 'Đang tạo tài khoản…' : 'Tạo tài khoản',
               icon: busy ? null : PhosphorIconsRegular.arrowRight,
               color: ready ? T.green : T.n400,
               onTap: ready ? _create : null),

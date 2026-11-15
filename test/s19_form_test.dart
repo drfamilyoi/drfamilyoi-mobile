@@ -32,6 +32,17 @@ void main() {
     });
   });
 
+  testWidgets('sửa thuốc cũ với số lần/ngày mới mà không kèm giờ: đủ giờ cho mọi cữ', (tester) async {
+    tester.view.physicalSize = const Size(1080, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_s19({'id': 'p1', 'name': 'Augmentin', 'doses_per_day': 3, 'duration_days': 7}));
+    await tester.pump();
+    for (final t in ['08:00', '14:00', '20:00']) {
+      expect(find.text(t), findsWidgets, reason: t);
+    }
+  });
+
   group('số ngày uống (DFOI-280)', () {
     String dmy(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
     // Ô số ngày là ô duy nhất có hậu tố "ngày"; ô "Hiện có" gợi ý cùng con số (liều × lần × ngày).

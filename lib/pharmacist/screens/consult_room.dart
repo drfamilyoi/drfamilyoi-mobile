@@ -203,7 +203,7 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
   }
 
   /// Gọi thoại / video (DFOI-56): chỉ khi phiên còn ACTIVE. Lỗi của máy chủ là snackbar, không mở p22.
-  Widget _callButton(PhosphorDuotoneIconData icon, bool active, {required bool video, String? name}) =>
+  Widget _callButton(PhosphorDuotoneIconData icon, bool active, {required bool video, String? name, String? avatarUrl}) =>
       GestureDetector(
         key: ValueKey(video ? 'p19-video-call' : 'p19-voice-call'),
         onTap: !active || _id == null
@@ -213,6 +213,7 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
                 sessionId: _id!,
                 video: video,
                 peerName: name ?? 'Bệnh nhân',
+                peerAvatarUrl: avatarUrl,
                 permissions: widget.callPermissions,
                 open: (launch) => go(context, 'p22', launch)),
         child: Container(
@@ -314,6 +315,7 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
       // Tin mới nhất luôn ở đáy, bàn phím mở lên không che nó; vạch ngày và nút về tin mới nhất.
       body = ConsultationMessageList(
         items: items,
+        peerAvatarUrl: loaded.patientAvatarUrl,
         accountId: chat.repository.accountId,
         canRetry: chat.canCompose,
         onRetry: chat.retry,
@@ -338,6 +340,8 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
                     children: [
                       RoundIconButton(PhosphorIconsRegular.arrowLeft,
                           tooltip: 'Quay lại', onTap: () => back(context)),
+                      const SizedBox(width: 10),
+                      Avatar(_initials(s?.patientName ?? ''), url: s?.patientAvatarUrl, size: 40),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(
@@ -368,9 +372,9 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
                         ),
                       ),
                       const SizedBox(width: 8),
-                      _callButton(PhosphorIconsDuotone.phone, active, video: false, name: s?.patientName),
+                      _callButton(PhosphorIconsDuotone.phone, active, video: false, name: s?.patientName, avatarUrl: s?.patientAvatarUrl),
                       const SizedBox(width: 6),
-                      _callButton(PhosphorIconsDuotone.videoCamera, active, video: true, name: s?.patientName),
+                      _callButton(PhosphorIconsDuotone.videoCamera, active, video: true, name: s?.patientName, avatarUrl: s?.patientAvatarUrl),
                       if (active) ...[
                         const SizedBox(width: 6),
                         IconButton(
@@ -587,11 +591,11 @@ Widget _accessNote() => Row(crossAxisAlignment: CrossAxisAlignment.start, childr
     ]);
 
 /// Thẻ đầu hồ sơ: chữ tắt, tên, giới · tuổi · nhóm máu.
-Widget _patientCard(String initials, String name, String body) => ShellCard(
+Widget _patientCard(String initials, String name, String body, {String? avatarUrl}) => ShellCard(
       radius: 28,
       padding: const EdgeInsets.all(20),
       child: Row(children: [
-        Avatar(initials, size: 56),
+        Avatar(initials, size: 56, url: avatarUrl),
         const SizedBox(width: 14),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -710,7 +714,7 @@ class P20PatientRecord extends StatelessWidget {
     ];
     return gap(14, [
       _accessNote(),
-      _patientCard(_initials(name), name, body.isEmpty ? _noData : body),
+      _patientCard(_initials(name), name, body.isEmpty ? _noData : body, avatarUrl: text(pt['avatar_url'])),
       _block('Dị ứng · phải kiểm tra trước khi khuyên', titleColor: T.redDeep, [
         allergies.isEmpty
             ? _empty()
@@ -1087,7 +1091,7 @@ class ActiveConsultationsState extends State<ActiveConsultations> {
     _timer?.cancel();
     if (active && Backend.ready) {
       _load();
-      _timer = Timer.periodic(const Duration(seconds: 15), (_) => _load());
+      _timer = Timer.periodic(const Duration(seconds: 5), (_) => _load());
     }
   }
 
@@ -1097,7 +1101,7 @@ class ActiveConsultationsState extends State<ActiveConsultations> {
     if (!Backend.ready) return;
     _load();
     // Ca vừa nhận ở p15 hoặc vừa kết thúc ở phía bệnh nhân hiện ra mà không cần mở lại tab.
-    _timer = Timer.periodic(const Duration(seconds: 15), (_) => _load());
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _load());
   }
 
   @override
@@ -1170,7 +1174,7 @@ class ActiveConsultationsState extends State<ActiveConsultations> {
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(20)),
                 child: Row(children: [
-                  Avatar(_initials(s.patientName), size: 44),
+                  Avatar(_initials(s.patientName), url: s.patientAvatarUrl, size: 44),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

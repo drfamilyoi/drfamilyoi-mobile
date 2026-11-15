@@ -3,9 +3,10 @@
 // trạng thái Chờ/Duyệt/Từ chối được phân giải ở tầng ứng dụng
 // (`data/session.dart`). Không có p01/p02: đăng nhập chỉ có một cổng là S02
 // của app người dùng — xem `mode_switch.dart`.
+import '../../core/widgets/date_wheel.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
-import '../../mode_switch.dart' show lockPharmacistMode, confirmSignOutEverywhere;
+import '../../mode_switch.dart' show lockPharmacistMode, signOutEverywhere;
 import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
 import '../data/picker.dart';
@@ -25,9 +26,15 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
   late final _name = TextEditingController(text: _draft.certificateName);
   late final _licence = TextEditingController(text: _draft.licenceNumber);
   late final _issuer = TextEditingController(text: _draft.licenceIssuer);
+  late final _issuedOn = TextEditingController(text: _ddmmyyyy(_draft.licenceIssuedOn));
   late final _workplace = TextEditingController(text: _draft.workplace);
   late final _years = TextEditingController(
       text: _draft.yearsExperience == null ? '' : '${_draft.yearsExperience}');
+  // Huy 13/11: số CCHN không trùng người khác — kiểm khi bấm Tiếp tục (migration 124).
+  bool _checking = false;
+  String? _licenceTaken;
+
+  int? get _yearsValue => int.tryParse(_years.text.replaceAll(RegExp(r'\D'), ''));
 
   static const _allSpecialties = [
     'Dược lâm sàng',
@@ -39,10 +46,29 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
 
   @override
   void dispose() {
-    for (final c in [_name, _licence, _issuer, _workplace, _years]) {
+    for (final c in [_name, _licence, _issuer, _issuedOn, _workplace, _years]) {
       c.dispose();
     }
     super.dispose();
+  }
+
+  static String _ddmmyyyy(DateTime? d) => d == null
+      ? ''
+      : '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
+  /// DFOI-384: ngày cấp CCHN, không bao giờ là ngày trong tương lai.
+  Future<void> _pickIssuedOn() async {
+    final today = DateTime.now();
+    final picked = await pickDateWheel(context,
+        title: 'Ngày cấp CCHN',
+        initial: _draft.licenceIssuedOn ?? DateTime(today.year - 1, today.month, today.day),
+        first: licenceIssuedFirst,
+        last: today);
+    if (picked == null || !mounted) return;
+    setState(() {
+      _draft.licenceIssuedOn = picked;
+      _issuedOn.text = _ddmmyyyy(picked);
+    });
   }
 
   void _commit() {
@@ -58,6 +84,7 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
   Widget build(BuildContext context) {
     final licenceTyped = _licence.text.trim().isNotEmpty;
     final licenceOk = isValidLicenceNumber(_licence.text);
+    final yearsError = yearsExperienceError(_yearsValue, _draft.licenceIssuedOn, DateTime.now());
     return PScreen(
       top: PharmTopBar(
         kicker: 'Registration · UC-PHAR-01',
@@ -75,17 +102,30 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
             onChanged: (_) => setState(() {})),
         Field.input('Số CCHN',
             controller: _licence,
-            hint: '04-1198/HCM-CCHN',
-            onChanged: (_) => setState(() {}),
+            hint: '257/CCHN-D-SYT-ĐNA',
+            onChanged: (_) => setState(() => _licenceTaken = null),
             error: licenceTyped && !licenceOk
-                ? 'Định dạng chưa đúng, ví dụ 04-1198/HCM-CCHN.'
-                : null,
-            suffix: licenceOk
+                ? 'Định dạng chưa đúng, ví dụ 257/CCHN-D-SYT-ĐNA'
+                : _licenceTaken,
+            suffix: licenceOk && _licenceTaken == null
                 ? const PhosphorIcon(PhosphorIconsDuotone.sealCheck,
                     size: 17, color: T.primary)
                 : null),
-        Field.input('Nơi cấp · Năm cấp',
-            controller: _issuer, hint: 'Sở Y tế TP.HCM · 2019'),
+        Field.input('Nơi cấp',
+            controller: _issuer, hint: 'Sở Y tế Đà Nẵng', onChanged: (_) => setState(() {})),
+        GestureDetector(
+          key: const Key('licence-issued-on'),
+          behavior: HitTestBehavior.opaque,
+          onTap: _pickIssuedOn,
+          child: AbsorbPointer(
+            child: Field.input('Ngày cấp CCHN',
+                controller: _issuedOn,
+                hint: 'dd/mm/yyyy',
+                readOnly: true,
+                helper: 'Ngày ghi ở dòng "có hiệu lực từ ngày" trên chứng chỉ',
+                suffix: const PhosphorIcon(PhosphorIconsDuotone.calendarBlank, size: 17, color: T.primary)),
+          ),
+        ),
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -114,13 +154,28 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
         Field.input('Số năm hành nghề',
             controller: _years,
             hint: '6',
-            keyboardType: TextInputType.number),
+            keyboardType: TextInputType.number,
+            onChanged: (_) => setState(() {}),
+            error: yearsError),
       ]),
       footer: Btn('Tiếp tục · Tải giấy tờ',
           enabled: _name.text.trim().isNotEmpty &&
               licenceOk &&
+              _issuer.text.trim().isNotEmpty &&
+              isValidLicenceIssuedOn(_draft.licenceIssuedOn, DateTime.now()) &&
+              yearsError == null &&
+              _licenceTaken == null &&
               _draft.specialties.isNotEmpty,
-          onTap: () {
+          busy: _checking,
+          onTap: () async {
+            setState(() => _checking = true);
+            final free = await PharmacistRepo.licenceNumberAvailable(_licence.text);
+            if (!mounted || !context.mounted) return;
+            setState(() {
+              _checking = false;
+              _licenceTaken = free ? null : 'Số CCHN này đã được đăng ký bởi tài khoản khác.';
+            });
+            if (!free) return;
             _commit();
             go(context, 'p04');
           }),
@@ -150,16 +205,6 @@ class _P04DocumentUploadState extends State<P04DocumentUpload> {
     setState(() => assign(doc));
   }
 
-  Future<void> _pickIdDocuments() async {
-    final docs = await pickDocs();
-    if (!mounted || docs.isEmpty) return;
-    final oversize = docs.where((d) => d.tooLarge).toList();
-    if (oversize.isNotEmpty) {
-      notify(context, '${oversize.first.name} vượt quá 5 MB.', bad: true);
-      return;
-    }
-    setState(() => _draft.idDocuments = docs);
-  }
 
   Widget _doc(dynamic icon, String title, String sub,
           {required bool uploaded,
@@ -213,7 +258,6 @@ class _P04DocumentUploadState extends State<P04DocumentUpload> {
   @override
   Widget build(BuildContext context) {
     final cert = _draft.certificate;
-    final ids = _draft.idDocuments;
     final portrait = _draft.portrait;
     final extras = _draft.extraCertificates;
 
@@ -243,17 +287,17 @@ class _P04DocumentUploadState extends State<P04DocumentUpload> {
                   : const Pill('Đã chọn'),
               first: true,
               onTap: () => _pickOne((d) => _draft.certificate = d, 'Chứng chỉ hành nghề')),
-          _doc(
-              PhosphorIconsDuotone.identificationCard,
-              'CCCD · hai mặt',
-              ids.isEmpty
-                  ? 'Chạm để chọn cả mặt trước và mặt sau'
-                  : ids.map((d) => d.name).join(', '),
-              uploaded: ids.isNotEmpty,
-              status: ids.isEmpty
-                  ? const Pill.alert('Còn thiếu')
-                  : Pill('${ids.length} ảnh'),
-              onTap: _pickIdDocuments),
+          for (final (side, label, doc) in [
+            (0, 'CCCD · mặt trước', _draft.idFront),
+            (1, 'CCCD · mặt sau', _draft.idBack),
+          ])
+            _doc(
+                PhosphorIconsDuotone.identificationCard,
+                label,
+                doc == null ? 'Chạm để chụp hoặc chọn ảnh' : '${doc.name} · ${doc.sizeLabel}',
+                uploaded: doc != null,
+                status: doc == null ? const Pill.alert('Còn thiếu') : const Pill('Đã chọn'),
+                onTap: () => _pickOne((d) => side == 0 ? _draft.idFront = d : _draft.idBack = d, label)),
           _doc(
               PhosphorIconsDuotone.camera,
               'Ảnh chân dung',
@@ -288,22 +332,16 @@ class _P04DocumentUploadState extends State<P04DocumentUpload> {
                   (d) => _draft.extraCertificates = [..._draft.extraCertificates, d],
                   'Chứng chỉ chuyên môn')),
         ]),
-        Btn.outline(portrait == null ? 'Chụp ảnh chân dung' : 'Chụp lại ảnh chân dung',
-            icon: PhosphorIconsDuotone.uploadSimple,
-            onTap: () => _pickOne((d) => _draft.portrait = d, 'Ảnh chân dung')),
-        // UC-05: consent is recorded at the point medical data starts flowing.
-        checkRow(
-          'Tôi đồng ý với Điều khoản cộng tác & Quyền riêng tư dữ liệu y tế (v2.1).',
-          topRule: true,
-          size: 12.5,
-          value: _draft.termsAccepted,
-          onChanged: (v) => setState(() => _draft.termsAccepted = v),
-        ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: LinkBtn('Đọc toàn văn điều khoản',
-              size: 12, onTap: () => go(context, 'p41')),
-        ),
+        // Huy 13/11: bỏ nút chụp lại (thẻ ảnh chân dung đã mở bộ chọn) và ô đồng ý (đã đồng ý ở P41 khi đăng ký).
+        // Chỉ còn đường đọc điều khoản cho tài khoản chưa đồng ý (vào thẳng p03, không qua wizard p50).
+        if (!_draft.termsAccepted)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: LinkBtn('Đọc và đồng ý điều khoản', size: 12, onTap: () async {
+              await go(context, 'p41');
+              if (mounted) setState(() {});
+            }),
+          ),
       ]),
       footer: Btn('Tiếp tục · Thông tin nhận tiền',
           enabled: _draft.step2Complete, onTap: () => go(context, 'p44')),
@@ -331,14 +369,17 @@ class _P05PendingReviewState extends State<P05PendingReview> {
     _refresh();
   }
 
+  // fix #4: "Gửi lại hồ sơ" mở lại form (điền sẵn) để bổ sung / thay giấy tờ theo ghi chú của Admin. Trước đây nút
+  // này chỉ đổi trạng thái về PENDING với nguyên tệp cũ — Admin nhận lại đúng hồ sơ thiếu.
   Future<void> _resubmit() async {
     setState(() => _sending = true);
     try {
-      await PharmacistRepo.resubmitApplication();
-      await Auth.resolve();
-      await _refresh();
-    } on PharmError catch (e) {
-      if (mounted) notify(context, e.message, bad: true);
+      await PharmacistRepo.loadDraftForResubmit();
+    } on PharmError {
+      // Không đọc được hồ sơ cũ: vẫn mở form trống để nhập lại.
+    }
+    try {
+      if (mounted) go(context, 'p03');
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -363,16 +404,30 @@ class _P05PendingReviewState extends State<P05PendingReview> {
     }
   }
 
+  // Huy 13/11: hồ sơ chưa được duyệt thì không có đường vào app người dùng. Back (nút trên màn hoặc back hệ
+  // thống) là thoát về màn đăng nhập; listenForSignOut đưa về S02.
+  bool get _locked => !_status.isRejected;
+
+  Future<void> _leave() => signOutEverywhere();
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(
+        canPop: !_locked,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && _locked) _leave();
+        },
+        child: _page(context),
+      );
+
+  Widget _page(BuildContext context) {
     if (_status.isChangesRequested) {
       return PScreen(
         top: PharmTopBar(
-          kicker: 'Changes requested · UC 16',
+          kicker: 'Cần bổ sung',
           title: 'Admin cần bạn bổ sung',
           trailing: 'Bước 4/4',
           back: true,
-          onBack: () => back(context),
+          onBack: _leave,
         ),
         padding: const EdgeInsets.all(T.pageH),
         body: gap(18, [
@@ -391,20 +446,10 @@ class _P05PendingReviewState extends State<P05PendingReview> {
         ]),
         footer: Column(
           children: [
-            Btn('Gửi lại hồ sơ',
+            Btn('Bổ sung & gửi lại hồ sơ',
+                key: const ValueKey('p05-resubmit'),
                 busy: _sending,
                 onTap: _resubmit),
-            const SizedBox(height: 9),
-            Btn('Dùng DrFamilyOi trong lúc chờ',
-                bg: Colors.transparent,
-                fg: T.ink,
-                border: T.ink,
-                pad: 12,
-                size: 13.5,
-                onTap: () =>
-                    Navigator.of(context, rootNavigator: true).maybePop()),
-            const SizedBox(height: 8),
-            LinkBtn('Đăng xuất', color: T.n700, onTap: () => confirmSignOutEverywhere(context)),
           ],
         ),
       );
@@ -412,11 +457,11 @@ class _P05PendingReviewState extends State<P05PendingReview> {
     final rejected = _status.isRejected;
     return PScreen(
       top: PharmTopBar(
-        kicker: rejected ? 'Rejected · UC 16' : 'Pending review · UC 16',
+        kicker: rejected ? 'Bị từ chối' : 'Chờ thẩm định',
         title: rejected ? 'Hồ sơ chưa được duyệt' : 'Hồ sơ đang được thẩm định',
         trailing: 'Bước 4/4',
         back: true,
-        onBack: () => back(context),
+        onBack: rejected ? () => back(context) : _leave,
       ),
       padding: const EdgeInsets.all(T.pageH),
       body: gap(18, [
@@ -451,7 +496,7 @@ class _P05PendingReviewState extends State<P05PendingReview> {
               const SizedBox(height: 8),
               Text(
                   _status.reason ??
-                      'Admin đối chiếu số CCHN với cơ sở dữ liệu Sở Y tế. Cho tới khi có kết quả, mỗi lần mở app bạn sẽ thấy màn này; được duyệt thì app tự chuyển vào chế độ dược sĩ.',
+                      'Admin đối chiếu số CCHN với cơ sở dữ liệu Sở Y tế. Cho tới khi có kết quả, mỗi lần đăng nhập bạn sẽ thấy màn này; được duyệt thì app tự chuyển vào chế độ dược sĩ.',
                   textAlign: TextAlign.center,
                   style: serif(13.5, color: T.n700, height: 1.55)),
             ],
@@ -499,17 +544,7 @@ class _P05PendingReviewState extends State<P05PendingReview> {
             ? const Panel.alert(
                 'Hồ sơ bị từ chối không làm mất tài khoản của bạn — bạn vẫn là User và nộp lại được sau khi sửa phần Admin đã nêu.')
             : const Panel.neutral(
-                'Trong lúc chờ, bạn vẫn là User và dùng DrFamilyOi như bình thường. Tính năng dược sĩ (trực, nhận tư vấn, thu nhập) mở khi hồ sơ được duyệt. '
-                'Muốn xem lại màn này: Hồ sơ → "Hồ sơ dược sĩ đang chờ duyệt". Hồ sơ bị từ chối thì bạn vẫn giữ nguyên tài khoản User.'),
-        // ponytail: DFOI-14 (màn Admin duyệt hồ sơ) chưa có, nên trigger
-        // on_application_auto_approve trong database/pharmacist.sql duyệt ngay
-        // lúc nhận hồ sơ. Màn này vì thế gần như không kịp hiện — nó nhảy
-        // thẳng sang p06. Xoá panel này cùng lúc với trigger.
-        if (!rejected)
-          const Panel.alert(
-              'Bản dựng thử: hồ sơ được duyệt tự động ngay khi gửi, không có Admin thẩm định. '
-              'Các bước ở trên là luồng thật sẽ chạy khi màn duyệt hồ sơ của Admin hoàn thành.',
-              icon: PhosphorIconsDuotone.flask),
+                'Bạn sẽ nhận thông báo khi Admin duyệt xong. Tính năng dược sĩ (trực, nhận tư vấn, thu nhập) mở khi hồ sơ được duyệt.'),
       ]),
       footer: Column(
         children: [
@@ -517,18 +552,17 @@ class _P05PendingReviewState extends State<P05PendingReview> {
             Btn('Nộp lại hồ sơ', onTap: () => goRoot(context, 'p03'))
           else
             Btn('Kiểm tra lại trạng thái', busy: _busy, onTap: _refresh),
-          const SizedBox(height: 9),
-          // Chế độ dược sĩ đè lên app người dùng; pop gốc là về app đó.
-          Btn(rejected ? 'Về DrFamilyOi' : 'Dùng DrFamilyOi trong lúc chờ',
-              bg: Colors.transparent,
-              fg: T.ink,
-              border: T.ink,
-              pad: 12,
-              size: 13.5,
-              onTap: () =>
-                  Navigator.of(context, rootNavigator: true).maybePop()),
-          const SizedBox(height: 8),
-          LinkBtn('Đăng xuất', color: T.n700, onTap: () => confirmSignOutEverywhere(context)),
+          if (rejected) ...[
+            const SizedBox(height: 9),
+            // Chế độ dược sĩ đè lên app người dùng; pop gốc là về app đó.
+            Btn('Về DrFamilyOi',
+                bg: Colors.transparent,
+                fg: T.ink,
+                border: T.ink,
+                pad: 12,
+                size: 13.5,
+                onTap: () => Navigator.of(context, rootNavigator: true).maybePop()),
+          ],
         ],
       ),
     );
@@ -570,7 +604,7 @@ class P06Approved extends StatelessWidget {
               Row(
                 children: [
                   Avatar(session.initials,
-                      size: 62, fill: T.primary, border: T.accent, text: T.onInk),
+                      size: 62, fill: T.primary, border: T.accent, text: T.onInk, url: session.avatarUrl),
                   const SizedBox(width: 12),
                   Expanded(
                     child: FutureBuilder(

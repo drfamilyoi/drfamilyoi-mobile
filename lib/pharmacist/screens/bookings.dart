@@ -223,7 +223,7 @@ class _P46AppointmentsState extends State<P46Appointments>
       final nextItems = tab == 2
           ? list.items.where((b) => bookingClosed.contains(b.status)).toList()
           : list.items;
-      Object signature(Booking b) => (b.id, b.patientName, b.pharmacistName,
+      Object signature(Booking b) => (b.id, b.patientName, b.pharmacistName, b.patientAvatarUrl,
           b.topic, b.requestNote, b.status, b.startsAt, b.endsAt,
           b.createdAt, b.expiresAt, b.decidedAt, b.canJoin, b.sessionId, b.rejectReason);
       if (_error == null && _pending == pending.items.length &&
@@ -263,6 +263,8 @@ class _P46AppointmentsState extends State<P46Appointments>
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Avatar('', size: 36, border: null, url: b.patientAvatarUrl),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -645,7 +647,11 @@ class _P47BookingRequestState extends State<P47BookingRequest>
                   ],
                 ),
               ),
-              Text(b.patientName, style: serif(17, weight: FontWeight.w600)),
+              Row(children: [
+                Avatar('', size: 36, border: null, url: b.patientAvatarUrl),
+                const SizedBox(width: 10),
+                Expanded(child: Text(b.patientName, style: serif(17, weight: FontWeight.w600))),
+              ]),
               Column(
                 children: [
                   const SectionHead('Yêu cầu'),

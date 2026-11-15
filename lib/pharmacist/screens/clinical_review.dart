@@ -8,13 +8,12 @@ import '../design.dart';
 
 String _dmy(DateTime? d) => d == null ? '' : '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
 
-/// Cờ kiểm duyệt của chính mình (`pharmacist_profiles.is_clinical_reviewer`). Lỗi = không hiện mục.
+/// Cờ kiểm duyệt của chính mình, qua `am_i_clinical_reviewer()` (migration 111): cột
+/// `pharmacist_profiles.is_clinical_reviewer` không cấp SELECT cho client (020). Lỗi = không hiện mục.
 Future<bool> isClinicalReviewer() async {
   if (!Backend.ready || Backend.uid == null) return false;
   try {
-    final r = await Backend.db.from('pharmacist_profiles').select('is_clinical_reviewer')
-        .eq('user_id', Backend.uid!).maybeSingle();
-    return r?['is_clinical_reviewer'] == true;
+    return await Backend.db.rpc('am_i_clinical_reviewer') == true;
   } catch (_) {
     return false;
   }

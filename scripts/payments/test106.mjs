@@ -185,7 +185,7 @@ await check('vào phiên 4 phút trước giờ hẹn: giữ mở tới ends_at 
   const c1 = await pg1(`select public.claim_plan_call_timeouts(now() + interval '3 minutes') as r`);
   assert.equal(c1.r.endedSessions.length, 0);
   const c2 = await pg1(`select public.claim_plan_call_timeouts(now() + interval '33 minutes') as r`);
-  assert.equal(c2.r.endedSessions.some(x => x.sessionId === j.data.sessionId), false, 'ends_at - 2 phút + 2 phút rảnh = ends_at');
+  assert.equal(c2.r.endedSessions.some(x => x.sessionId === j.data.sessionId), false, 'ends_at - 5 phút + 5 phút rảnh = ends_at (115; trước đó 2 + 2)');
   const c3 = await pg1(`select public.claim_plan_call_timeouts(now() + interval '35 minutes') as r`);
   assert.equal(c3.r.endedSessions.some(x => x.sessionId === j.data.sessionId), true);
   assert.equal(await triBal(), t0, 'dưới 60 giây → trả lượt');

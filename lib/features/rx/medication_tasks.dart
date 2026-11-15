@@ -8,7 +8,7 @@ import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import '../../core/constant/strings.dart' show notificationAccent, notificationIcon;
 import '../../mode_switch.dart' show rootNavigatorKey;
-import '../auth/push_notification_service.dart' show openServerPush;
+import '../auth/push_notification_service.dart' show openInbox, openServerPush, pharmacistAccountActive;
 import '../consultation/consultation_routing.dart';
 import '../consultation/consultation_runtime.dart';
 import 'meal_schedule.dart';
@@ -290,6 +290,10 @@ class MedicationTasks {
   /// thêm S25 thứ hai (hai màn chồng nhau là "đã uống" ở màn trên còn chuông màn dưới kêu).
   static final incomingAlarm = ValueNotifier<String>('');
 
+  /// Volume or power button pressed while S25 is ringing (DFOI-395): S25 snoozes, the same
+  /// as its snooze button. Bumped on every press so repeated presses still notify.
+  static final hardwareSnooze = ValueNotifier<int>(0);
+
   static void _setupAlarmChannel() {
     _audioChannel.setMethodCallHandler((call) async {
       if (call.method == 'onAlarmTriggered') {
@@ -297,6 +301,8 @@ class MedicationTasks {
         final drugName = map['drug_name']?.toString() ?? 'Thuốc uống';
         final payload = map['payload']?.toString() ?? '';
         openS25Screen(drugName, payload);
+      } else if (call.method == 'onAlarmHardwareSnooze') {
+        hardwareSnooze.value++;
       }
     });
   }
@@ -592,8 +598,15 @@ class MedicationTasks {
       if (data != null) consultationRouter.receive(data, open: true);
       return;
     }
-    // Cùng một plugin cho mọi thông báo cục bộ: lời mời gia đình không phải chuông thuốc.
+    // Cùng một plugin cho mọi thông báo cục bộ: lời mời gia đình không phải chuông thuốc. Any non-medication
+    // payload is routed by type (unknown types open the notification center), never S25.
     if (openServerPush(response.payload)) return;
+    // Medication reminders are patient-only: a pharmacist account tapping one (stale tray item, shared phone)
+    // lands on its notification center, not on the patient alarm screen.
+    if (pharmacistAccountActive) {
+      openInbox();
+      return;
+    }
     final payload = response.payload ?? '';
     var drugName = 'Thuốc uống';
     if (payload.contains('__')) {

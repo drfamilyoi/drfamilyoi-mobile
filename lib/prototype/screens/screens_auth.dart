@@ -1,38 +1,48 @@
 // Group A — S06 (cấp quyền) and S48 (giới thiệu).
 // S01-S05 and S45-S47 are live now and live in features/auth/auth_screens.dart.
 import 'package:flutter/material.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
 import '../../mode_switch.dart' show goHome;
 import '../../features/auth/onboarding_preferences.dart';
+import '../../features/rx/medication_tasks.dart' show MedicationTasks;
 
-// 06 · Cấp quyền (Permissions). Nút chính xin đúng ba quyền được liệt kê.
+// 06 · Cấp quyền (Permissions). Ngay sau đăng ký (S47) và ở Cài đặt → "Quyền ứng dụng".
+// Chỉ nói đúng những gì app xin: thông báo + báo thức đúng giờ (xin khi bấm nút), máy ảnh (Android hỏi
+// lúc chụp đơn lần đầu). Không có "đồng bộ nền": dữ liệu nằm trên Supabase, liều bấm lúc mất mạng
+// tự đẩy lên khi có mạng lại (MedicationTasks.syncOfflineData) — không cần người dùng cho phép gì.
 class S06 extends StatefulWidget {
-  const S06({super.key});
+  const S06({super.key, this.requestPermissions, this.onDone});
+
+  /// Chỉ test truyền vào; app xin quyền thông báo + báo thức chính xác.
+  final Future<void> Function()? requestPermissions;
+
+  /// Chỉ test truyền vào; app về màn chính (goHome).
+  final void Function(BuildContext)? onDone;
+
   @override
   State<S06> createState() => _S06State();
 }
 
 class _S06State extends State<S06> {
-  final _on = {Permission.notification: true, Permission.camera: true, Permission.microphone: false};
   bool _asking = false;
+
+  void _done() => (widget.onDone ?? goHome)(context);
 
   Future<void> _allow() async {
     if (_asking) return;
     setState(() => _asking = true);
     try {
-      await [for (final e in _on.entries) if (e.value) e.key].request();
+      await (widget.requestPermissions ?? MedicationTasks.requestPermissions)();
     } catch (_) {
-      // Không xin được (máy không hỗ trợ, test): vẫn vào app, bật lại trong Cài đặt.
+      // Từ chối hay lỗi plugin đều không chặn vào app; S44 vẫn chỉ cách bật lại.
     }
-    if (mounted) await goHome(context);
+    if (mounted) _done();
   }
 
   @override
   Widget build(BuildContext context) {
-    Widget card(Permission p, IconData icon, String title, String tag, Color tagBg, Color tagFg, String body,
-            {Widget? extra}) =>
+    Widget card(IconData icon, String title, String tag, Color tagBg, Color tagFg, String body, {Widget? extra}) =>
         ShellCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -50,7 +60,6 @@ class _S06State extends State<S06> {
                   Tag(tag, bg: tagBg, fg: tagFg),
                 ]),
               ),
-              Switch(value: _on[p]!, onChanged: (v) => setState(() => _on[p] = v)),
             ]),
             const SizedBox(height: 10),
             Text(body, style: serif(15, color: T.n700, height: 1.5)),
@@ -92,18 +101,16 @@ class _S06State extends State<S06> {
                       child: const Icon(PhosphorIconsRegular.shieldPlus, size: 28, color: T.shell),
                     ),
                     const SizedBox(height: 12),
-                    Text('Để DrFamilyOi chăm sóc bạn chu đáo nhất',
-                        style: serif(24, weight: FontWeight.w700, height: 1.25)),
+                    Text('Cấp quyền cho DrFamilyOi', style: serif(24, weight: FontWeight.w700, height: 1.25)),
                     const SizedBox(height: 8),
-                    Text('Các quyền này giúp nhắc cữ thuốc đúng giờ, quét đơn thuốc và hỏi trợ lý bằng giọng nói. '
+                    Text('DrFamilyOi cần vài quyền để nhắc thuốc đúng giờ, kể cả khi không có mạng. '
                         'Bạn đổi lại được bất cứ lúc nào trong Cài đặt.',
                         style: serif(15, color: T.n700, height: 1.5)),
                   ]),
                 ),
                 const SizedBox(height: 16),
-                card(Permission.notification, PhosphorIconsRegular.bellRinging, 'Thông báo & báo thức nhắc cữ',
-                    'Cần thiết', T.redTint, T.red,
-                    'Để chuông đúng giờ từng cữ Sáng, Trưa, Chiều, Tối, kể cả khi khoá màn hình hoặc mất mạng.',
+                card(PhosphorIconsRegular.bellRinging, 'Thông báo & báo thức', 'Cần thiết', T.redTint, T.red,
+                    'Báo thức uống thuốc đúng giờ và cảnh báo an toàn, kể cả khi khoá màn hình hoặc mất mạng.',
                     extra: Row(children: [
                       slot(T.slotMorning, 'Sáng'),
                       const SizedBox(width: 6),
@@ -114,31 +121,17 @@ class _S06State extends State<S06> {
                       slot(T.slotEvening, 'Tối'),
                     ])),
                 const SizedBox(height: 12),
-                card(Permission.camera, PhosphorIconsRegular.camera, 'Camera quét đơn thuốc', 'Khuyến nghị',
-                    T.greenTint, T.green, 'Chụp đơn thuốc hoặc hộp thuốc để trợ lý tự đọc tên thuốc, liều dùng và tạo lịch uống.'),
-                const SizedBox(height: 12),
-                card(Permission.microphone, PhosphorIconsRegular.microphone, 'Micro hỏi bằng giọng nói', 'Tuỳ chọn',
-                    T.amberTint, T.amber, 'Hỏi trợ lý về cách uống thuốc, tác dụng phụ mà không cần gõ phím.'),
-                const SizedBox(height: 16),
-                Panel(
-                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Icon(PhosphorIconsRegular.shieldCheck, size: 22, color: T.green),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text('DrFamilyOi chỉ dùng ảnh và giọng nói cho việc quản lý thuốc của bạn.',
-                          style: serif(15, height: 1.5)),
-                    ),
-                  ]),
-                ),
+                card(PhosphorIconsRegular.camera, 'Máy ảnh', 'Khi chụp đơn', T.greenTint, T.green,
+                    'Quét đơn thuốc bằng OCR. Android sẽ hỏi khi bạn chụp đơn lần đầu.'),
               ],
             ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(T.pageH, 8, T.pageH, 8),
             child: Column(children: [
-              PrimaryButton(_asking ? 'Đang xin quyền…' : 'Cho phép & tiếp tục',
+              PrimaryButton(_asking ? 'Đang xin quyền…' : 'Cho phép thông báo',
                   icon: _asking ? null : PhosphorIconsRegular.arrowRight, onTap: _asking ? null : _allow),
-              GhostButton('Để sau', onTap: () => goHome(context)),
+              GhostButton('Để sau', onTap: _done),
             ]),
           ),
         ]),

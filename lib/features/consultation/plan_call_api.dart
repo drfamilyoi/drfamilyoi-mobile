@@ -25,6 +25,9 @@ class PlanCallRequest {
 
   /// Giây còn lại theo đồng hồ máy chủ lúc trả lời (không dùng đồng hồ máy).
   final int remainingSeconds;
+
+  /// (112) Số giây đã chờ theo máy chủ — màn chờ đếm lên từ đây. Máy chủ cũ (chưa 112) không gửi: 0.
+  final int waitedSeconds;
   final bool existing;
 
   /// Lý do đóng: REJECTED (dược sĩ được chọn từ chối), NO_QUOTA, PATIENT, TIMEOUT, ACCEPTED.
@@ -34,6 +37,7 @@ class PlanCallRequest {
     required this.status,
     this.sessionId,
     this.remainingSeconds = 0,
+    this.waitedSeconds = 0,
     this.existing = false,
     this.closeReason,
   });
@@ -42,26 +46,51 @@ class PlanCallRequest {
     status: _status(j['status']),
     sessionId: j['sessionId'] as String?,
     remainingSeconds: (j['remainingSeconds'] as num?)?.toInt() ?? 0,
+    waitedSeconds: (j['waitedSeconds'] as num?)?.toInt() ?? 0,
     existing: j['existing'] == true,
     closeReason: j['closeReason'] as String?,
   );
 }
 
+/// (110) Bảng yêu cầu trước "Gọi dược sĩ ngay" / "Tư vấn miễn phí": chủ đề (1–200), ghi chú (≤ 2000), tệp đã tải lên (≤ 5).
+class PlanRequestNote {
+  final String topic;
+  final String? note;
+  final List<String> attachmentIds;
+  const PlanRequestNote({required this.topic, this.note, this.attachmentIds = const []});
+  Map<String, dynamic> toJson() => {
+    'topic': topic.trim(),
+    if (note != null && note!.trim().isNotEmpty) 'note': note!.trim(),
+    if (attachmentIds.isNotEmpty) 'attachmentIds': attachmentIds,
+  };
+}
+
 class PlanCallPendingItem {
+  final String? patientAvatarUrl;
   final String id, patientName;
-  final int waitingSeconds, remainingSeconds;
+  final int waitingSeconds, remainingSeconds, attachmentCount;
+
+  /// (110) Chủ đề và ghi chú bệnh nhân điền; tệp chỉ mở được sau khi nhận.
+  final String? topic, requestNote;
   const PlanCallPendingItem({
+    this.patientAvatarUrl,
     required this.id,
     required this.patientName,
     this.waitingSeconds = 0,
     this.remainingSeconds = 0,
+    this.attachmentCount = 0,
+    this.topic,
+    this.requestNote,
   });
   factory PlanCallPendingItem.fromJson(Map<String, dynamic> j) =>
       PlanCallPendingItem(
-        id: '${j['id']}',
+        patientAvatarUrl: j['patientAvatarUrl'] as String?,        id: '${j['id']}',
         patientName: '${j['patientName'] ?? 'Người dùng'}',
         waitingSeconds: (j['waitingSeconds'] as num?)?.toInt() ?? 0,
         remainingSeconds: (j['remainingSeconds'] as num?)?.toInt() ?? 0,
+        attachmentCount: (j['attachmentCount'] as num?)?.toInt() ?? 0,
+        topic: j['topic'] as String?,
+        requestNote: j['requestNote'] as String?,
       );
 }
 
@@ -88,6 +117,12 @@ class PlanCallFailure implements Exception {
       'Bạn cần đang trong ca trực để nhận yêu cầu.',
     (409, 'pharmacist not on duty') =>
       'Dược sĩ vừa rời ca. Hãy chọn dược sĩ khác hoặc bấm "Gọi dược sĩ ngay".',
+    // (112/113) Bệnh nhân chỉ một phiên tư vấn một lúc; dược sĩ được nhiều phiên.
+    (409, 'you already have an active session') =>
+      'Bạn đang có một phiên tư vấn khác. Hãy kết thúc phiên đó trước.',
+    (409, 'patient already in another session') =>
+      'Người dùng đang trong một phiên tư vấn khác. Yêu cầu vẫn chờ, thử lại sau.',
+    (429, _) => 'Bạn vừa huỷ yêu cầu. Vui lòng đợi 30 giây rồi thử lại.',
     (403, _) => 'Bạn không có quyền thực hiện thao tác này.',
     (404, _) => 'Không tìm thấy yêu cầu.',
     _ => 'Có lỗi xảy ra. Vui lòng thử lại.',
@@ -98,7 +133,7 @@ class PlanCallFailure implements Exception {
 
 abstract class PlanCallApi {
   /// [pharmacistId] null: mọi dược sĩ trong ca (376); có: chỉ dược sĩ đó (106).
-  Future<PlanCallRequest> create({String? pharmacistId});
+  Future<PlanCallRequest> create({String? pharmacistId, PlanRequestNote? note});
   Future<PlanCallRequest> detail(String id);
   Future<PlanCallRequest> cancel(String id);
   Future<List<PlanCallPendingItem>> pending();
@@ -119,14 +154,13 @@ class HttpPlanCallApi implements PlanCallApi {
   static const _base = '/api/v1/consultations/plan-calls';
 
   @override
-  Future<PlanCallRequest> create({String? pharmacistId}) async =>
-      PlanCallRequest.fromJson(
-        await _send(
-          'POST',
-          _base,
-          pharmacistId == null ? null : {'pharmacistId': pharmacistId},
-        ),
-      );
+  Future<PlanCallRequest> create({String? pharmacistId, PlanRequestNote? note}) async {
+    final body = <String, dynamic>{
+      'pharmacistId': ?pharmacistId,
+      ...?note?.toJson(),
+    };
+    return PlanCallRequest.fromJson(await _send('POST', _base, body.isEmpty ? null : body));
+  }
   @override
   Future<PlanCallRequest> detail(String id) async =>
       PlanCallRequest.fromJson(await _send('GET', '$_base/$id'));

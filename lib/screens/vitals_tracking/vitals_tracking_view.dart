@@ -1,6 +1,7 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../core/network/page_connection.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -172,7 +173,8 @@ class _VitalsTrackingViewState extends State<VitalsTrackingView> {
         return;
       }
       await Navigator.of(context).push(
-        MaterialPageRoute<void>(
+        ConnectedMaterialPageRoute<void>(
+          offlineMessage: 'Kết nối Internet để tải dữ liệu mới cho báo cáo hoặc tạo mã QR.',
           builder: (_) => HealthReportExportScreen(record: record),
         ),
       );
@@ -196,6 +198,13 @@ class _VitalsTrackingViewState extends State<VitalsTrackingView> {
       );
     }
     if (controller.error != null && controller.readings.isEmpty) {
+      if (controller.error == vitalConnectionErrorMessage) {
+        return ConnectionRetry(
+          key: const Key('vitals-error'),
+          message: vitalConnectionErrorMessage,
+          onRetry: controller.load,
+        );
+      }
       return SizedBox(
         height: 220,
         child: Column(

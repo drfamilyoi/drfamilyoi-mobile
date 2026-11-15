@@ -1,6 +1,8 @@
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/earnings_repo.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/design.dart' show PharmTabBar;
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/earnings.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/history.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/records_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -14,6 +16,30 @@ Future<void> _pump(WidgetTester tester, Widget w) async {
 }
 
 void main() {
+  testWidgets('P34 hides navigation from profile and keeps it from the queue', (tester) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    for (final origin in ConsultHistoryOrigin.values) {
+      await tester.pumpWidget(MaterialApp(
+        key: ValueKey(origin),
+        initialRoute: 'p34',
+        onGenerateRoute: (_) => null,
+        onGenerateInitialRoutes: (_) => [
+          MaterialPageRoute<void>(
+            settings: RouteSettings(name: 'p34', arguments: origin),
+            builder: (_) => P34ConsultHistory(load: () async => []),
+          ),
+        ],
+      ));
+      await tester.pumpAndSettle();
+      final bottomBar = find.byType(PharmTabBar);
+      if (origin == ConsultHistoryOrigin.profile) {
+        expect(bottomBar, findsNothing);
+      } else {
+        expect(tester.widget<PharmTabBar>(bottomBar).active, 'p17');
+      }
+    }
+  });
+
   const totals = {'earnedVnd': 120000, 'commissionRate': 0.3, 'commissionVnd': 36000, 'netVnd': 84000};
 
   testWidgets('P28: số tháng từ totals, phiên bị đảo hiện âm', (tester) async {

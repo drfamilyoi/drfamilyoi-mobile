@@ -2,6 +2,7 @@ import '../../features/family/family_refresh.dart';
 // Group M — màn hình bổ sung theo danh sách use case (40, 49–53).
 // ponytail: một file cho các UC còn thiếu; tách theo nhóm khi file này quá 600 dòng.
 import 'package:flutter/material.dart';
+import '../../core/network/page_connection.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/rx/medication_tasks.dart';
 import '../design.dart';
@@ -142,6 +143,9 @@ class _S49State extends State<S49> {
   int range = 0;
   List<Map<String, dynamic>> _log = [];
   bool _loading = true;
+  bool _hasLog = false;
+  bool _logFailed = false;
+  int _logRequest = 0;
 
   @override
   void initState() {
@@ -150,12 +154,25 @@ class _S49State extends State<S49> {
   }
 
   Future<void> _load() async {
-    if (!_loading) setState(() => _loading = true);
+    final request = ++_logRequest;
+    setState(() {
+      _loading = true;
+      _logFailed = false;
+    });
     try {
       final data = await MedicationTasks.fetchDoseLog(days: const [7, 30, null][range]);
-      if (mounted) setState(() { _log = data; _loading = false; });
+      if (!mounted || request != _logRequest) return;
+      setState(() {
+        _log = data;
+        _hasLog = true;
+        _loading = false;
+      });
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (!mounted || request != _logRequest) return;
+      setState(() {
+        _loading = false;
+        _logFailed = true;
+      });
     }
   }
 
@@ -229,12 +246,21 @@ class _S49State extends State<S49> {
 
     return Screen(
       masthead: Masthead(kicker: '', title: 'Lịch sử tuân thủ', back: true, onBack: () => back(context)),
-      body: Column(
+      onRefresh: _load,
+      body: !_hasLog && (_logFailed || PageConnection.of(context)?.offline == true)
+          ? ConnectionRetry(message: 'Chưa tải được nhật ký uống thuốc.', onRetry: _load)
+          : !_hasLog
+              ? const Center(child: CircularProgressIndicator())
+              : Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Segmented(const ['7 ngày', '30 ngày', 'Tất cả'], selected: range, onTap: (i) {
             if (i == range) return;
-            setState(() => range = i);
+            setState(() {
+              range = i;
+              _hasLog = false;
+              _log = [];
+            });
             _load();
           }),
           const SizedBox(height: 16),
@@ -287,6 +313,8 @@ class _S49State extends State<S49> {
             ]),
           ),
           const SectionLabel('Lịch sử liều'),
+          if (_logFailed)
+            ConnectionRetry(message: 'Chưa cập nhật được nhật ký uống thuốc.', onRetry: _load),
           if (_loading)
             const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator()))
           else if (_log.isEmpty)
@@ -627,48 +655,9 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
 
   /// 080: mốc báo bỏ liều của nhóm — 15/30/60/90 hoặc tự nhập 10–119 phút.
   Future<void> _pickAlertMinutes(String groupId, int current) async {
-    final custom = TextEditingController(text: alertMinutePresets.contains(current) ? '' : '$current');
-    var pick = alertMinutePresets.indexOf(current);
-    if (pick < 0) pick = alertMinutePresets.length; // "Khác"
-    var bad = false;
-    final minutes = await showDialog<int>(
-      context: context,
-      builder: (c) => StatefulBuilder(builder: (c, setDialog) {
-        final other = pick == alertMinutePresets.length;
-        return AlertDialog(
-          title: Text('Báo khi uống trễ', style: serif(18, weight: FontWeight.w700)),
-          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Thành viên chưa uống thuốc sau bao nhiêu phút thì báo bạn?', style: serif(14, height: 1.4)),
-            const SizedBox(height: 14),
-            Segmented([for (final m in alertMinutePresets) '$m', 'Khác'],
-                selected: pick, onTap: (i) => setDialog(() { pick = i; bad = false; })),
-            if (other) ...[
-              const SizedBox(height: 14),
-              UnderlineField('Số phút (10–119)', '45', controller: custom, keyboardType: TextInputType.number),
-            ],
-            if (bad) ...[
-              const SizedBox(height: 8),
-              Text('Nhập một số từ 10 tới 119.', style: serif(12.5, color: T.red)),
-            ],
-          ]),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(c), child: Text('Hủy', style: serif(15, color: T.n600))),
-            TextButton(
-              onPressed: () {
-                final v = other ? parseAlertMinutes(custom.text) : alertMinutePresets[pick];
-                if (v == null) {
-                  setDialog(() => bad = true);
-                } else {
-                  Navigator.pop(c, v);
-                }
-              },
-              child: Text('Lưu', style: serif(15, color: T.green, weight: FontWeight.w700)),
-            ),
-          ],
-        );
-      }),
-    );
-    custom.dispose();
+    // Huy 13/11: ô "Khác" từng dispose controller ngay khi showDialog trả về, lúc dialog còn đang đóng → màn đỏ.
+    // Dialog giờ tự giữ và tự dispose controller của nó.
+    final minutes = await showDialog<int>(context: context, builder: (_) => _AlertMinutesDialog(current));
     if (minutes == null || minutes == current) return;
     try {
       await setAlertMinutes(groupId, minutes);
@@ -756,7 +745,7 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
                 const InkRule(bottom: 4),
                 for (final m in group)
                   HairlineRow(
-                    leading: Avatar(initials(m.$2.fullName)),
+                    leading: Avatar(initials(m.$2.fullName), url: m.$2.avatarUrl),
                     title: m.$2.fullName,
                     subtitle: '${m.$1.relationship ?? 'Thành viên'}${memberLocked[m.$1] == true ? ' · Tạm khoá' : ''}',
                     trailing: IconButton(
@@ -826,6 +815,23 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
                   border: confirmDanger ? T.red : T.n400,
                   text: confirmDanger ? T.red : T.n500,
                   onTap: confirmDanger && canAct ? () async {
+                    final sure = await showDialog<bool>(
+                      context: context,
+                      builder: (c) => AlertDialog(
+                        title: Text('Giải tán nhóm?', style: serif(18, weight: FontWeight.w700)),
+                        content: Text('Mọi thành viên bị gỡ khỏi nhóm ngay và không hoàn tác được.',
+                            style: serif(14, height: 1.45)),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(c, false),
+                              child: Text('Hủy', style: serif(15, color: T.n600))),
+                          TextButton(
+                              key: const ValueKey('disband-confirm'),
+                              onPressed: () => Navigator.pop(c, true),
+                              child: Text('Giải tán', style: serif(15, color: T.red, weight: FontWeight.w700))),
+                        ],
+                      ),
+                    );
+                    if (sure != true) return;
                     try {
                       await disbandFamilyGroup(tg.id);
                       if (context.mounted) goRoot(context, 's11');
@@ -986,19 +992,6 @@ class _S53State extends State<S53> {
               child: Text('Đăng xuất', style: serif(13, color: T.red, decoration: TextDecoration.underline)),
             ),
           ),
-          const SectionLabel('DỮ LIỆU CÁ NHÂN · UC-11'),
-          const InkRule(bottom: 4),
-          HairlineRow(
-              leading: PhosphorIcon(PhosphorIconsDuotone.downloadSimple, size: 22, color: T.green),
-              title: 'Yêu cầu xuất dữ liệu',
-              subtitle: 'Hồ sơ, đơn thuốc, nhật ký, hội thoại — gửi qua email trong 48 giờ.',
-              chevron: true,
-              onTap: () => go(context, 's41')),
-          HairlineRow(
-              leading: PhosphorIcon(PhosphorIconsDuotone.fileArrowDown, size: 22, color: T.n700),
-              title: 'Yêu cầu gần nhất',
-              subtitle: '20/07/2026 · đã gửi · hết hạn tải sau 7 ngày',
-              trailing: const Tag('Đã xong', bg: T.n200, fg: T.n700)),
           const SectionLabel('XOÁ TÀI KHOẢN · UC-10', color: T.red),
           const InkRule(bottom: 12, color: T.red),
           Panel(
@@ -1037,6 +1030,66 @@ class _S53State extends State<S53> {
           Center(child: Text('Cần trợ giúp? Gửi khiếu nại trước khi xoá.', style: serif(11.5, color: T.n600))),
         ],
       ),
+    );
+  }
+}
+
+
+/// 080: chọn mốc báo uống trễ — 15/30/60/90 hoặc "Khác" 10–119 phút. Trả số phút, null khi huỷ.
+class _AlertMinutesDialog extends StatefulWidget {
+  final int current;
+  const _AlertMinutesDialog(this.current);
+  @override
+  State<_AlertMinutesDialog> createState() => _AlertMinutesDialogState();
+}
+
+class _AlertMinutesDialogState extends State<_AlertMinutesDialog> {
+  late final TextEditingController _custom = TextEditingController(
+      text: alertMinutePresets.contains(widget.current) ? '' : '${widget.current}');
+  late int _pick = alertMinutePresets.contains(widget.current)
+      ? alertMinutePresets.indexOf(widget.current)
+      : alertMinutePresets.length; // "Khác"
+  bool _bad = false;
+
+  @override
+  void dispose() {
+    _custom.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final other = _pick == alertMinutePresets.length;
+    return AlertDialog(
+      title: Text('Báo khi uống trễ', style: serif(18, weight: FontWeight.w700)),
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Thành viên chưa uống thuốc sau bao nhiêu phút thì báo bạn?', style: serif(14, height: 1.4)),
+        const SizedBox(height: 14),
+        Segmented([for (final m in alertMinutePresets) '$m', 'Khác'],
+            selected: _pick, onTap: (i) => setState(() { _pick = i; _bad = false; })),
+        if (other) ...[
+          const SizedBox(height: 14),
+          UnderlineField('Số phút (10–119)', '45', controller: _custom, keyboardType: TextInputType.number),
+        ],
+        if (_bad) ...[
+          const SizedBox(height: 8),
+          Text('Nhập một số từ 10 tới 119.', style: serif(12.5, color: T.red)),
+        ],
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text('Hủy', style: serif(15, color: T.n600))),
+        TextButton(
+          onPressed: () {
+            final v = other ? parseAlertMinutes(_custom.text) : alertMinutePresets[_pick];
+            if (v == null) {
+              setState(() => _bad = true);
+            } else {
+              Navigator.pop(context, v);
+            }
+          },
+          child: Text('Lưu', style: serif(15, color: T.green, weight: FontWeight.w700)),
+        ),
+      ],
     );
   }
 }

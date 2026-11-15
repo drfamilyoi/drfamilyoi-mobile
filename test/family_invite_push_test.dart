@@ -41,6 +41,14 @@ void main() {
     expect(openServerPush('dose_12'), isFalse);
   });
 
+  test('DFOI-361 "Đã uống ___": push của máy chủ, mở như quên thuốc, không rơi sang màn báo thức', () {
+    final data = {'type': doseTakenPush, 'patientId': 'p', 'scheduleId': 's', 'logId': 'l', 'recipientId': 'c'};
+    expect(serverPushPayload(data), 'DOSE_TAKEN');
+    expect(isServerPushPayload(serverPushPayload(data)), isTrue);
+    expect(isBookingPush(doseTakenPush), isFalse);
+    expect(openServerPush('DOSE_TAKEN'), isTrue);
+  });
+
   test('push đổi giá cũ (đã bỏ ở 106) chỉ mở app, không rơi vào chuông thuốc', () {
     for (final t in ['FEE_CHANGE_APPROVED', 'FEE_CHANGE_REJECTED']) {
       expect(isServerPushPayload(serverPushPayload({'type': t})), isTrue);

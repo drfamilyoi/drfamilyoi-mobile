@@ -7,7 +7,6 @@ import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_rx.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_safety.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 OcrDrug _drug(String name, {String dosage = '1 viên', String instructions = 'Sau ăn', double conf = 0.95, int? days}) =>
     OcrDrug(name: name, dosage: dosage, instructions: instructions, confidence: conf, isLowConfidence: conf < 0.8, durationDays: days);
@@ -141,26 +140,88 @@ void main() {
     final vitC = _drug('Vitamin C', instructions: 'Ngày 1 lần'); // đơn không ghi số ngày
     final four = [aug, hap, low, vitC];
 
-    testWidgets('tick sẵn dòng đủ và chắc; dòng thấp không tick; dòng thiếu khoá ô', (tester) async {
+    testWidgets('tick sẵn dòng đủ và chắc; dòng thấp và dòng thiếu số ngày không tick sẵn', (tester) async {
       await _batch(tester, four);
       expect(find.text('Đã chọn 2/4'), findsOneWidget);
       expect(find.text('Xác nhận & lưu (2)'), findsOneWidget);
       expect(_box(tester, 'Augmentin').value, isTrue);
       expect(_box(tester, 'Xyzamol').value, isFalse);
-      expect(_box(tester, 'Vitamin C').onChanged, isNull);
+      expect(_box(tester, 'Vitamin C').value, isFalse);
+      expect(_box(tester, 'Vitamin C').onChanged, isNotNull);
       expect(find.text('Thiếu số ngày – chạm để bổ sung'), findsOneWidget);
       expect(find.textContaining('Kiểm tra lại tên thuốc'), findsOneWidget);
       expect(find.text('1 viên · Sáng – Tối, sau ăn · 7 ngày'), findsOneWidget);
     });
 
     testWidgets('Chọn tất cả bỏ/chọn mọi dòng đủ, không chọn hộ dòng độ tin cậy thấp', (tester) async {
-      await _batch(tester, four);
+      await _batch(tester, [aug, hap, low]);
       await tester.tap(find.byType(Checkbox).first);
       await tester.pumpAndSettle();
-      expect(find.text('Đã chọn 0/4'), findsOneWidget);
+      expect(find.text('Đã chọn 0/3'), findsOneWidget);
       await tester.tap(find.byType(Checkbox).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Đã chọn 2/3'), findsOneWidget);
+    });
+
+    testWidgets('đơn không ghi số ngày: Chọn tất cả hỏi một lần rồi chọn hết', (tester) async {
+      final saved = <OcrDraft>[];
+      await _batch(tester, [vitC, _drug('Zinc', instructions: 'Ngày 2 lần, sau ăn')], save: (d, _) async => saved.add(d));
+      expect(find.text('Đã chọn 0/2'), findsOneWidget);
+
+      await tester.tap(find.byType(Checkbox).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Uống mấy ngày?'), findsOneWidget);
+      await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), '0');
+      await tester.tap(find.widgetWithText(TextButton, 'Xong'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Nhập số ngày từ 1'), findsOneWidget);
+
+      await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), '5');
+      await tester.tap(find.widgetWithText(TextButton, 'Xong'));
+      await tester.pumpAndSettle();
+      expect(find.text('Đã chọn 2/2'), findsOneWidget);
+
+      await tester.tap(find.text('Xác nhận & lưu (2)'));
+      await tester.pumpAndSettle();
+      expect(saved.map((d) => d.days), [5, 5]);
+    });
+
+    testWidgets('chọn Dài hạn thay số ngày: lưu là thuốc dài hạn, không cần nhập số', (tester) async {
+      final saved = <OcrDraft>[];
+      await _batch(tester, [vitC], save: (d, _) async => saved.add(d));
+      await tester.tap(_boxFinder('Vitamin C'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dài hạn'));
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), findsNothing);
+      await tester.tap(find.widgetWithText(TextButton, 'Xong'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Dài hạn'), findsOneWidget);
+
+      await tester.tap(find.text('Xác nhận & lưu (1)'));
+      await tester.pumpAndSettle();
+      expect(saved.single.longTerm, isTrue);
+      expect(saved.single.error(MealTimes.defaults), isNull);
+      // Lưu hết thì nút lưu biến mất, không để lại một nút (0) bấm không được.
+      expect(find.textContaining('Xác nhận & lưu'), findsNothing);
+      expect(find.text('Xong'), findsOneWidget);
+    });
+
+    testWidgets('tick một dòng thiếu số ngày: huỷ thì không chọn, nhập thì chọn đúng dòng đó', (tester) async {
+      await _batch(tester, four);
+      await tester.tap(_boxFinder('Vitamin C'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Huỷ'));
       await tester.pumpAndSettle();
       expect(find.text('Đã chọn 2/4'), findsOneWidget);
+
+      await tester.tap(_boxFinder('Vitamin C'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), '10');
+      await tester.tap(find.widgetWithText(TextButton, 'Xong'));
+      await tester.pumpAndSettle();
+      expect(find.text('Đã chọn 3/4'), findsOneWidget);
+      expect(find.textContaining('10 ngày'), findsOneWidget);
     });
 
     testWidgets('tick dòng độ tin cậy thấp phải xác nhận một lần', (tester) async {
@@ -284,9 +345,166 @@ void main() {
         // Đợt đã uống xong: không tính là đang dùng.
         {'id': 'p2', 'name': 'Hapacol', 'long_term': false, 'start_date': DateTime(2026, 1, 1), 'duration_days': 5},
       ]);
-      expect(find.text('Đã có trong tủ thuốc – chạm để cập nhật'), findsOneWidget);
+      expect(find.text('Đã có trong tủ thuốc – chạm để cập nhật theo đơn mới'), findsOneWidget);
       expect(_box(tester, 'Augmentin').onChanged, isNull);
       expect(find.text('Đã chọn 1/4'), findsOneWidget);
+    });
+
+    testWidgets('chạm thuốc đang dùng: mở chính thuốc đó (có id) với liều, lịch, số ngày của đơn mới', (tester) async {
+      final opened = <Object?>[];
+      tester.view.physicalSize = const Size(1080, 4000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final old = <String, dynamic>{
+        'id': 'p1', 'name': 'Augmentin', 'dosage_per_time': '2 viên', 'long_term': false,
+        'start_date': DateTime.now(), 'duration_days': 30, 'stock_quantity': 9,
+        'schedule_mode': 'CUSTOM', 'alarm_times': ['07:00', '19:00'], 'alarm_meals': [null, null],
+      };
+      await tester.pumpWidget(MaterialApp(
+        scaffoldMessengerKey: scaffoldMessengerKey,
+        onGenerateRoute: (settings) {
+          if (settings.name == 's19') {
+            opened.add(settings.arguments);
+            return MaterialPageRoute<Object?>(
+              settings: settings,
+              builder: (ctx) => Scaffold(body: TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('đóng S19'))),
+            );
+          }
+          return MaterialPageRoute<void>(
+            settings: RouteSettings(
+                name: 's22',
+                arguments: OcrResult(
+                    drugs: [_drug('Augmentin', instructions: 'Ngày 3 lần sáng trưa tối, sau ăn', days: 7)],
+                    sourceInfo: '',
+                    rawText: '')),
+            builder: (_) => S22(
+              checkAll: (names) async => MedicationCheck(checked: names),
+              save: (_, _) async {},
+              loadMeds: () async => [old],
+              loadMealTimes: () async => MealTimes.defaults,
+            ),
+          );
+        },
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Augmentin'));
+      await tester.pumpAndSettle();
+      final args = opened.single as Map<String, dynamic>;
+      expect(args['id'], 'p1'); // cập nhật thuốc cũ, không tạo thuốc thứ hai
+      expect(args['stock_quantity'], 9); // tồn kho giữ nguyên
+      expect(args['dosage_per_time'], '1 viên');
+      expect(args['duration_days'], 7);
+      expect(args['start_date'], DateUtils.dateOnly(DateTime.now())); // đơn mới tính từ hôm nay
+      expect(args['doses_per_day'], 3);
+      expect(args['schedule_mode'], 'MEAL');
+      expect(args['alarm_times'], isNull); // giờ cũ (2 cữ) không đè lịch mới
+      await tester.tap(find.text('đóng S19'));
+      await tester.pumpAndSettle();
+      expect(find.text('Đã lưu'), findsOneWidget);
+    });
+
+    testWidgets('đơn mới không ghi số ngày, không đọc được lịch: giữ ngày bắt đầu, số ngày và giờ cũ', (tester) async {
+      final opened = <Object?>[];
+      final start = DateTime(2026, 11, 1);
+      final old = <String, dynamic>{
+        'id': 'p1', 'name': 'Amlodipin', 'dosage_per_time': '1 viên', 'long_term': true,
+        'start_date': start, 'schedule_mode': 'CUSTOM', 'alarm_times': ['08:00'], 'alarm_meals': [null],
+      };
+      await tester.pumpWidget(MaterialApp(
+        onGenerateRoute: (settings) {
+          if (settings.name == 's19') {
+            opened.add(settings.arguments);
+            return MaterialPageRoute<Object?>(settings: settings, builder: (_) => const Scaffold());
+          }
+          return MaterialPageRoute<void>(
+            settings: RouteSettings(
+                name: 's22',
+                arguments: OcrResult(drugs: [_drug('Amlodipin', dosage: 'Xem ảnh', instructions: '')], sourceInfo: '', rawText: '')),
+            builder: (_) => S22(loadMeds: () async => [old], loadMealTimes: () async => MealTimes.defaults),
+          );
+        },
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Amlodipin'));
+      await tester.pumpAndSettle();
+      final args = opened.single as Map<String, dynamic>;
+      expect(args['id'], 'p1');
+      expect(args['start_date'], start);
+      expect(args['long_term'], isTrue);
+      expect(args['dosage_per_time'], '1 viên');
+      expect(args['alarm_times'], ['08:00']);
+    });
+
+    testWidgets('S19 single-drug review receives the day count / long-term chosen on S22', (tester) async {
+      final opened = <Object?>[];
+      tester.view.physicalSize = const Size(1080, 4000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        scaffoldMessengerKey: scaffoldMessengerKey,
+        onGenerateRoute: (settings) {
+          if (settings.name == 's19') {
+            opened.add(settings.arguments);
+            return MaterialPageRoute<Object?>(
+              settings: settings,
+              builder: (ctx) => Scaffold(body: TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('đóng S19'))),
+            );
+          }
+          return MaterialPageRoute<void>(
+            settings: RouteSettings(
+                name: 's22',
+                arguments: OcrResult(drugs: [vitC, _drug('Zinc', instructions: 'Ngày 2 lần, sau ăn')], sourceInfo: '', rawText: '')),
+            builder: (_) => S22(
+              checkAll: (names) async => MedicationCheck(checked: names),
+              save: (_, _) async {},
+              loadMeds: () async => const [],
+              loadMealTimes: () async => MealTimes.defaults,
+            ),
+          );
+        },
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(_boxFinder('Vitamin C'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), '14');
+      await tester.tap(find.widgetWithText(TextButton, 'Xong'));
+      await tester.pumpAndSettle();
+      await tester.tap(_boxFinder('Zinc'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dài hạn'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Xong'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Vitamin C'));
+      await tester.pumpAndSettle();
+      expect((opened.last as Map<String, dynamic>)['duration_days'], 14);
+      await tester.tap(find.text('đóng S19'));
+      await tester.pumpAndSettle();
+      // Saved on S19: the row leaves the batch and only Zinc is still pending.
+      expect(find.text('Đã lưu'), findsOneWidget);
+      expect(find.text('Xác nhận & lưu (1)'), findsOneWidget);
+
+      await tester.tap(find.text('Zinc'));
+      await tester.pumpAndSettle();
+      final zinc = opened.last as Map<String, dynamic>;
+      expect(zinc['long_term'], isTrue);
+      expect(zinc.containsKey('duration_days'), isFalse);
+    });
+
+    testWidgets('bấm ô đang khoá chỉ báo lý do, không mở S19; chạm thẻ vẫn mở', (tester) async {
+      await _batch(tester, [aug, _drug('Siro ho', dosage: 'Xem ảnh', days: 3)]);
+      final routes = find.byType(S22, skipOffstage: false);
+      await tester.tap(_boxFinder('Siro ho'));
+      await tester.pumpAndSettle();
+      expect(routes, findsOneWidget);
+      expect(find.textContaining('Thuốc này thiếu liều'), findsOneWidget);
+
+      await tester.tap(find.text('Siro ho'));
+      await tester.pumpAndSettle();
+      expect(routes, findsNWidgets(2));
     });
   });
 }
@@ -324,5 +542,5 @@ Finder _boxFinder(String name) => find.descendant(
 
 Checkbox _box(WidgetTester tester, String name) => tester.widget<Checkbox>(_boxFinder(name));
 
-int _ticks(WidgetTester tester) =>
-    tester.widgetList<Icon>(find.byType(Icon)).where((w) => w.icon == PhosphorIconsBold.check).length;
+/// Rows saved through S19 or the batch: they show the "Đã lưu" status.
+int _ticks(WidgetTester tester) => find.text('Đã lưu').evaluate().length;

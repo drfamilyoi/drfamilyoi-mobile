@@ -1,5 +1,6 @@
 // Group D — Hôm nay & Theo dõi (screens 14–17).
 import 'package:flutter/material.dart';
+import '../../core/network/page_connection.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -157,7 +158,8 @@ class _S14State extends State<S14> with WidgetsBindingObserver, CustomerTabRefre
     final tip = _dailyTipController.tip;
     if (tip == null) return;
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      ConnectedMaterialPageRoute<void>(
+        offlineMessage: 'Bạn vẫn có thể đọc mẹo sức khỏe đã tải.',
         builder: (_) => DailyTipDetailScreen(
           tip: tip,
           displayDate: _dailyTipController.displayDate,
@@ -194,7 +196,10 @@ Future<void> showS15(BuildContext context, List<TodayDose> doses) => Navigator.o
       PageRouteBuilder<void>(
         opaque: false,
         barrierColor: T.scrim,
-        pageBuilder: (_, _, _) => S15(doses: doses),
+        pageBuilder: (_, _, _) => ConnectedPage(
+          offlineMessage: 'Bạn vẫn có thể ghi nhận liều thuốc trên máy.',
+          child: S15(doses: doses),
+        ),
       ),
     );
 
@@ -463,7 +468,11 @@ class _S16State extends State<S16> {
   Future<List<MemberToday>> _load() =>
       (widget.loadMembers ?? (profileLive ? loadFamilyToday : () async => <MemberToday>[]))();
 
-  void _open(MemberToday m) => go(context, 's13', {'id': m.id, 'name': m.name});
+  void _open(MemberToday m) => go(context, 's13', {
+        'id': m.id,
+        'name': m.name,
+        if (m.avatarUrl != null) 'avatarUrl': m.avatarUrl!,
+      });
 
   @override
   Widget build(BuildContext context) {

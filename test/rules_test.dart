@@ -1,7 +1,10 @@
 // ponytail: một file test cho toàn bộ logic thuần — BR-14 và BR-06.
 import 'dart:typed_data';
 
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/backend.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/pharmacist_repo.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/rules.dart';
@@ -14,7 +17,9 @@ PickedDoc _doc([int bytes = 1024]) =>
 ApplicationDraft _completeDraft() => ApplicationDraft.current
   ..clear()
   ..certificateName = 'Trần Minh Khoa'
-  ..licenceNumber = '04-1198/HCM-CCHN'
+  ..licenceNumber = '257/CCHN- D-SYT-TV'
+  ..licenceIssuer = 'Sở Y tế Trà Vinh'
+  ..licenceIssuedOn = DateTime(2019, 8, 21)
   ..specialties = ['Dược lâm sàng']
   ..certificate = _doc()
   ..idDocuments = [_doc(), _doc()]
@@ -24,6 +29,25 @@ ApplicationDraft _completeDraft() => ApplicationDraft.current
       bin: '970436', account: '0071 000 412', holder: 'TRAN MINH KHOA');
 
 void main() {
+  group('fix #6 · CCCD phải đủ hai mặt', () {
+    test('thiếu mặt sau thì bước 2 chưa xong', () {
+      final d = _completeDraft()..idBack = null;
+      expect(d.step2Complete, isFalse);
+    });
+    test('thiếu mặt trước thì bước 2 chưa xong', () {
+      final d = _completeDraft()..idFront = null;
+      expect(d.step2Complete, isFalse);
+    });
+    test('đủ hai mặt, gửi theo thứ tự trước → sau', () {
+      final front = _doc(10), back = _doc(20);
+      final d = _completeDraft()
+        ..idFront = front
+        ..idBack = back;
+      expect(d.step2Complete, isTrue);
+      expect(d.idDocuments, [front, back]);
+    });
+  });
+
   group('BR-14 · tên chủ tài khoản phải trùng CCHN', () {
     test('khớp khi ngân hàng in không dấu', () {
       expect(
@@ -97,10 +121,25 @@ void main() {
       expect(normalizePhone('0001234567'), isNull);
     });
 
-    test('số CCHN', () {
-      expect(isValidLicenceNumber('04-1198/HCM-CCHN'), isTrue);
-      expect(isValidLicenceNumber('04-1198/HCM'), isTrue);
-      expect(isValidLicenceNumber('linh tinh'), isFalse);
+    test('số CCHN thật (DFOI-384, cùng mẫu với BE LicenceRules)', () {
+      for (final ok in ['257/CCHN-D-SYT-TV', '12/CCHN- D- SYT- BG', '599/CCHN-D-SYT-ĐB', '0897/cchn-d-byt-hb',
+        '16/HNA-CCHND', '257/CCHN-D-SYT-ĐNA']) {
+        expect(isValidLicenceNumber(ok), isTrue, reason: ok);
+      }
+      for (final bad in ['abc/CCHN-D-SYT-TV', '04-1198/HCM-CCHN', '257/CCHN-D-SYT-', '1234567/CCHN-D-SYT-TV', 'linh tinh', '']) {
+        expect(isValidLicenceNumber(bad), isFalse, reason: bad);
+      }
+      expect(normalizeLicenceNumber(' 12/cchn- d- syt- bg '), '12/CCHN-D-SYT-BG');
+    });
+
+    test('ngày cấp CCHN: 01/01/1990 tới hôm nay', () {
+      final today = DateTime(2026, 11, 13);
+      expect(isValidLicenceIssuedOn(DateTime(2019, 8, 21), today), isTrue);
+      expect(isValidLicenceIssuedOn(DateTime(1990), today), isTrue);
+      expect(isValidLicenceIssuedOn(DateTime(2026, 11, 13, 23, 59), today), isTrue);
+      expect(isValidLicenceIssuedOn(DateTime(2026, 11, 14), today), isFalse);
+      expect(isValidLicenceIssuedOn(DateTime(1989, 12, 31), today), isFalse);
+      expect(isValidLicenceIssuedOn(null, today), isFalse);
     });
   });
 
@@ -108,11 +147,49 @@ void main() {
   // lời gọi mạng nào — đúng thứ cần kiểm: mọi ràng buộc phải chặn TRƯỚC khi
   // chạm Supabase Storage.
   group('DFOI-23 · nộp hồ sơ', () {
-    test('dòng chèn không có proposed_fee_vnd (106: DB điền 50.000)', () {
-      final row = PharmacistRepo.applicationRow(
-          draft: _completeDraft(), uid: 'u', certificatePath: 'c', idPaths: const ['i'], portraitPath: 'p', extraPaths: const []);
-      expect(row.containsKey('proposed_fee_vnd'), isFalse);
-      expect(row['status'], 'PENDING');
+    test('DFOI-384: form multipart đúng PharmacistApplicationForm của BE', () {
+      final draft = _completeDraft()
+        ..specialties = ['Dược lâm sàng', 'Nhi khoa']
+        ..extraCertificates = [_doc()];
+      final r = PharmacistRepo.applicationRequest(draft, Uri.parse('https://be.test/api/v1/pharmacist-applications'));
+      expect(r.method, 'POST');
+      expect(r.fields['licenceNumber'], '257/CCHN-D-SYT-TV', reason: 'bỏ khoảng trắng như BE lưu');
+      expect(r.fields['licenceIssuedOn'], '2019-08-21');
+      expect(r.fields['licenceIssuer'], 'Sở Y tế Trà Vinh');
+      expect(r.fields['proposedFeeVnd'], '50000');
+      expect(r.fields['bankBin'], '970436');
+      expect(r.fields['accountNumber'], '0071000412');
+      expect(r.fields.containsKey('licenceYear'), isFalse);
+      expect([for (final f in r.files) f.field], [
+        'specialties', 'specialties', 'certificateFile', 'idDocumentFiles', 'idDocumentFiles', 'portraitPhoto',
+        'extraCertificateFiles',
+      ]);
+      // Chuyên môn là tham số lặp (không tên tệp), giấy tờ là tệp.
+      expect(r.files.where((f) => f.field == 'specialties').every((f) => f.filename == null), isTrue);
+      expect(r.files.firstWhere((f) => f.field == 'certificateFile').filename, 'certificateFile.jpg');
+    });
+
+    test('DFOI-384: phản hồi của BE thành id hoặc lỗi trên form', () {
+      http.Response res(int code, Object body) =>
+          http.Response.bytes(utf8.encode(jsonEncode(body)), code, headers: {'content-type': 'application/json'});
+      expect(PharmacistRepo.applicationResult(res(201, {'applicationId': 'a1', 'status': 'PENDING'})), 'a1');
+      Matcher msg(String m) => throwsA(isA<PharmError>().having((e) => e.message, 'message', m));
+      expect(() => PharmacistRepo.applicationResult(res(400, {'error': 'licenceNumber is not a valid licence number'})),
+          msg('Định dạng số CCHN chưa đúng, ví dụ 257/CCHN-D-SYT-ĐNA.'));
+      expect(() => PharmacistRepo.applicationResult(res(400, {'error': 'licenceIssuedOn must be a date'})),
+          msg('Ngày cấp CCHN phải là một ngày từ 01/01/1990 tới hôm nay.'));
+      expect(() => PharmacistRepo.applicationResult(res(400, {'error': 'bankBin must be a 6-digit NAPAS BIN'})),
+          msg('Hồ sơ chưa hợp lệ: bankBin must be a 6-digit NAPAS BIN'));
+      expect(() => PharmacistRepo.applicationResult(res(409, {'error': 'An application already exists'})),
+          msg('Tài khoản này đã có hồ sơ dược sĩ đang xử lý.'));
+      expect(() => PharmacistRepo.applicationResult(http.Response('bad gateway', 502)),
+          msg('Máy chủ đang bận. Thử lại sau ít phút.'));
+    });
+
+    test('thiếu nơi cấp hoặc ngày cấp thì bước 1 chưa xong', () {
+      expect((_completeDraft()..licenceIssuer = ' ').step1Complete, isFalse);
+      expect((_completeDraft()..licenceIssuedOn = null).step1Complete, isFalse);
+      expect((_completeDraft()..licenceIssuedOn = DateTime.now().add(const Duration(days: 2))).step1Complete, isFalse);
     });
 
     tearDown(ApplicationDraft.current.clear);
@@ -264,6 +341,16 @@ void main() {
   group('DFOI-194 AC1 · liệt kê theo loại', () {
     Credential c(String id, String kind) =>
         Credential(id: id, kind: kind, title: kind);
+
+    test('DFOI-384: CCHN không bao giờ hết hạn, kể cả dữ liệu cũ còn expires_on; CME vẫn có hạn', () {
+      final past = DateTime.now().subtract(const Duration(days: 3));
+      final cchn = Credential(id: 'a', kind: 'CCHN', title: 'CCHN', expiresOn: past, issuedOn: DateTime(2019, 8, 21));
+      expect((cchn.expired, cchn.expiringSoon, cchn.daysLeft), (false, false, null));
+      final cme = Credential(id: 'b', kind: 'CME', title: 'CME', expiresOn: past);
+      expect(cme.expired, isTrue);
+      final row = Credential.fromRow({'id': 'c', 'kind': 'CCHN', 'title': 't', 'issued_on': '2019-08-21'});
+      expect(row.issuedOn, DateTime(2019, 8, 21));
+    });
 
     test('CCHN → CME → CCCD → OTHER, giữ thứ tự tải lên trong cùng loại', () {
       final sorted = Credential.byKind([

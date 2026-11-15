@@ -64,6 +64,16 @@ class _FakeApi extends SubscriptionApi {
     subs = [for (final s in subs) s.activeAt(_now) ? Subscription(s.package, s.startsAt, s.endsAt, _now) : s];
   }
 
+  final cancelledPayments = <String>[];
+  PaymentState cancelResult = const PaymentState('CANCELLED');
+
+  @override
+  Future<PaymentState> cancelPayment(String paymentId) async {
+    cancelledPayments.add(paymentId);
+    if (cancelResult.status == 'CANCELLED') checkoutError = null; // thanh toán cũ đã đóng: máy chủ cho mở cái mới
+    return cancelResult;
+  }
+
   @override
   Future<PaymentState> status(String paymentId) async {
     final s = statuses[polled < statuses.length ? polled : statuses.length - 1];
@@ -126,6 +136,25 @@ void main() {
         await expectLater(api.checkout('GOLD', 'VNPAY'),
             throwsA(isA<SubscriptionException>().having((e) => e.message, 'message', message)));
       }
+    });
+
+    test('DFOI-398: 409 ở checkout là đang có giao dịch mở; huỷ gửi POST /payments/{id}/cancel', () async {
+      final sent = <http.Request>[];
+      final api = SubscriptionApi(
+        client: MockClient((req) async {
+          sent.add(req);
+          return req.url.path == '/subscriptions/checkout'
+              ? _json({'error': 'checkout in progress'}, 409)
+              : _json({'paymentId': 'old-1', 'status': 'PAID', 'endsAt': '2026-11-10T02:00:00+00:00'});
+        }),
+        baseUrl: 'https://be.test',
+        accessToken: () => 'tok',
+      );
+      await expectLater(api.checkout('FAMILY', 'VNPAY'),
+          throwsA(isA<SubscriptionException>().having((e) => e.message, 'message', SubscriptionApi.checkoutOpen)));
+      final s = await api.cancelPayment('old-1');
+      expect((sent.last.method, sent.last.url.path), ('POST', '/payments/old-1/cancel'));
+      expect(s.status, 'PAID');
     });
 
     test('status đọc hạn mới khi đã trả', () async {
@@ -202,7 +231,10 @@ void main() {
       await expectLater(api(409).cancel(null), msg(SubscriptionApi.nothingToCancel));
       await expectLater(api(409).cancelPreview(), msg(SubscriptionApi.nothingToCancel));
       await expectLater(api(400).cancel('x'), msg(SubscriptionApi.reasonTooLong));
-      await expectLater(api(409).checkout('GOLD', 'VNPAY'), msg(SubscriptionApi.busy));
+      // DFOI-398: 409 của checkout là nghĩa riêng của nó, không phải "không có gói để huỷ".
+      await expectLater(api(409).checkout('GOLD', 'VNPAY'), msg(SubscriptionApi.checkoutOpen));
+      // DFOI-385: 409 "gói thấp hơn gói đang dùng" có câu riêng.
+      await expectLater(api(409, {'error': 'lower plan than active'}).checkout('FAMILY', 'VNPAY'), msg(SubscriptionApi.lowerPlan));
     });
 
     testWidgets('S39: gói Miễn phí không có nút huỷ', (tester) async {
@@ -253,7 +285,40 @@ void main() {
   });
 
   group('S39', () {
-    testWidgets('người dùng Gold cũ: giữ Gold tới hết hạn, chỉ mời mua Gia đình, lịch sử vẫn tên Gold', (tester) async {
+    // DFOI-398: Thịnh trả hai lần từ hai máy; DB có hai kỳ nối nhau, đầu màn chỉ hiện kỳ đầu.
+    testWidgets('gia hạn trước: đầu màn hiện hạn của cả chuỗi kỳ, không chỉ kỳ hiện tại', (tester) async {
+      final api = _FakeApi(packages: [_packages[0], _packages[1]], subs: [
+        Subscription('FAMILY', DateTime(2026, 11, 10), DateTime(2027, 1, 10)), // .order(ends_at desc)
+        Subscription('FAMILY', DateTime(2026, 10, 10), DateTime(2026, 11, 10)),
+      ]);
+      await _pump(tester, S39(api: api, now: () => _now));
+      expect(find.textContaining('hết hạn 10/01/2027'), findsOneWidget);
+      expect(find.textContaining('kỳ hiện tại tới 10/11/2026'), findsOneWidget);
+      expect(find.text('còn 92 ngày'), findsOneWidget);
+    });
+
+    test('paidThrough chỉ nối kỳ cùng gói, chưa huỷ, liền nhau', () {
+      final cur = Subscription('FAMILY', DateTime(2026, 10, 10), DateTime(2026, 11, 10));
+      expect(paidThrough(cur, [cur]), DateTime(2026, 11, 10));
+      expect(
+          paidThrough(cur, [
+            Subscription('FAMILY', DateTime(2026, 12, 10), DateTime(2027, 1, 10)), // thứ tự bất kỳ
+            Subscription('FAMILY', DateTime(2026, 11, 10), DateTime(2026, 12, 10)),
+            cur,
+          ]),
+          DateTime(2027, 1, 10));
+      expect(
+          paidThrough(cur, [
+            cur,
+            Subscription('GOLD', DateTime(2026, 11, 10), DateTime(2026, 12, 10)),
+            Subscription('FAMILY', DateTime(2026, 11, 10), DateTime(2026, 12, 10), DateTime(2026, 10, 12)),
+            Subscription('FAMILY', DateTime(2026, 11, 11), DateTime(2026, 12, 11)),
+          ]),
+          DateTime(2026, 11, 10),
+          reason: 'khác gói, đã huỷ, hay có khoảng hở thì không nối');
+    });
+
+    testWidgets('người dùng Gold cũ: giữ Gold tới hết hạn, Gia đình (thấp hơn) chỉ mua được khi Gold hết hạn, lịch sử vẫn tên Gold', (tester) async {
       final api = _FakeApi(
         subs: [Subscription('GOLD', DateTime(2026, 10, 1), DateTime(2026, 11, 1))],
         history: [SubscriptionPayment('p41', 'GOLD', 'MOMO', 399999, 'PAID', 'DFOI41', DateTime(2026, 10, 1))],
@@ -264,7 +329,9 @@ void main() {
       expect(find.text('Miễn phí'), findsWidgets);
       expect(find.text('199.999₫ / tháng'), findsOneWidget);
       expect(find.textContaining('Gia hạn Gold'), findsNothing);
-      expect(find.text('Mua Gia đình · 199.999₫'), findsOneWidget);
+      // DFOI-385: không mua gói thấp hơn khi gói cao hơn còn hiệu lực.
+      expect(find.text('Mua Gia đình · 199.999₫'), findsNothing);
+      expect(find.text('Dùng được khi gói hiện tại hết hạn (01/11/2026)'), findsOneWidget);
       expect(find.text('Huỷ gói Gold Health'), findsOneWidget);
       expect(find.textContaining('không còn bán; dùng tới hết hạn'), findsOneWidget);
       expect(find.textContaining('#DFOI41'), findsOneWidget);
@@ -350,6 +417,53 @@ void main() {
       await _tap(tester, 'Thanh toán 199.999₫');
       expect(find.text(SubscriptionApi.gatewayOff), findsOneWidget);
       expect(find.text('Thanh toán 199.999₫'), findsOneWidget);
+    });
+
+    group('DFOI-398: một thanh toán gói đang mở mỗi tài khoản', () {
+      final open = SubscriptionPayment('old-1', 'FAMILY', 'MOMO', 199999, 'PENDING', 'DFOI41', DateTime(2026, 10, 10, 8, 55));
+      _FakeApi busy() => _FakeApi(history: [open], statuses: [const PaymentState('PENDING')])
+        ..checkoutError = const SubscriptionException(SubscriptionApi.checkoutOpen);
+
+      testWidgets('hỏi lại kèm giao dịch đang mở; huỷ thì đóng nó rồi mở thanh toán mới', (tester) async {
+        final api = busy();
+        await pumpS38(tester, api, arg: 'FAMILY');
+        await _tap(tester, 'Thanh toán 199.999₫');
+        await tester.pumpAndSettle();
+        expect(find.text('Đang có giao dịch chưa xong'), findsOneWidget);
+        expect(find.textContaining('Gia đình 199.999₫ qua MoMo, mở lúc 08:55'), findsOneWidget);
+        await tester.tap(find.text('Huỷ và thanh toán lại'));
+        await tester.pump();
+        await tester.pump();
+        expect(api.cancelledPayments, ['old-1']);
+        expect(api.checkouts.length, 2);
+        expect(find.text('Đang chờ xác nhận thanh toán…'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox()); // dispose: dừng hỏi
+      });
+
+      testWidgets('"Để sau" không huỷ gì, ở lại màn chọn và nói rõ', (tester) async {
+        final api = busy();
+        await pumpS38(tester, api, arg: 'FAMILY');
+        await _tap(tester, 'Thanh toán 199.999₫');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Để sau'));
+        await tester.pumpAndSettle();
+        expect(api.cancelledPayments, isEmpty);
+        expect(api.checkouts.length, 1);
+        expect(find.text(SubscriptionApi.checkoutOpen), findsOneWidget);
+      });
+
+      testWidgets('giao dịch kia vừa trả xong thì không mở thanh toán thứ hai', (tester) async {
+        final api = busy()..cancelResult = const PaymentState('PAID');
+        await pumpS38(tester, api, arg: 'FAMILY');
+        await _tap(tester, 'Thanh toán 199.999₫');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Huỷ và thanh toán lại'));
+        await tester.pumpAndSettle();
+        expect(api.cancelledPayments, ['old-1']);
+        expect(api.checkouts.length, 1);
+        expect(find.text('Đang chờ xác nhận thanh toán…'), findsNothing);
+        await tester.pump(const Duration(seconds: 5)); // toast tự tắt
+      });
     });
 
     testWidgets('gia hạn sớm hiển thị kỳ nối tiếp', (tester) async {
@@ -453,6 +567,44 @@ void main() {
       final subs = [Subscription('GOLD', DateTime(2026, 10, 5), DateTime(2026, 11, 5))];
       expect(nextPeriod('GOLD', subs, DateTime(2026, 10, 20), period: PlanPeriod.yearly),
           (DateTime(2026, 11, 5), DateTime(2027, 11, 5)));
+    });
+  });
+
+  group('DFOI-385 · không xuống gói khi gói cao hơn còn hiệu lực', () {
+    const both = [
+      SubscriptionPackage(code: 'FREE', name: 'Miễn phí', priceVnd: 0, groupCapacity: 6, includesConsultation: false, sort: 1),
+      SubscriptionPackage(code: 'FAMILY', name: 'Gia đình là số 1', priceVnd: 179000, yearlyPriceVnd: 1790000, groupCapacity: 6, includesConsultation: false, sort: 2),
+      SubscriptionPackage(code: 'GOLD', name: 'Sức khỏe là Vàng', priceVnd: 399000, yearlyPriceVnd: 3990000, groupCapacity: 6, includesConsultation: false, sort: 3),
+    ];
+    final goldSub = [Subscription('GOLD', DateTime(2026, 10, 1), DateTime(2026, 11, 1))];
+    final familySub = [Subscription('FAMILY', DateTime(2026, 10, 1), DateTime(2026, 11, 1))];
+
+    testWidgets('S39 đang Vàng: "Gói hiện tại" + Gia hạn; Gia đình là số 1 không mua được tới khi hết hạn', (tester) async {
+      await _pump(tester, S39(api: _FakeApi(packages: both, subs: goldSub), now: () => _now));
+      expect(find.byKey(const ValueKey('plan-current')), findsOneWidget);
+      expect(find.text('Gia hạn Sức khỏe là Vàng · 399.000₫'), findsOneWidget);
+      expect(find.byKey(const ValueKey('plan-lower-FAMILY')), findsOneWidget);
+      expect(find.text('Dùng được khi gói hiện tại hết hạn (01/11/2026)'), findsOneWidget);
+      expect(find.textContaining('Mua Gia đình là số 1'), findsNothing);
+      expect(find.textContaining('Nâng cấp lên Gia đình'), findsNothing);
+    });
+
+    testWidgets('S39 đang Gia đình là số 1: Vàng là "Nâng cấp lên …", không bị chặn', (tester) async {
+      await _pump(tester, S39(api: _FakeApi(packages: both, subs: familySub), now: () => _now));
+      expect(find.text('Gia hạn Gia đình là số 1 · 179.000₫'), findsOneWidget);
+      expect(find.text('Nâng cấp lên Sức khỏe là Vàng · 399.000₫'), findsOneWidget);
+      expect(find.byKey(const ValueKey('plan-lower-GOLD')), findsNothing);
+    });
+
+    testWidgets('S38 đang Vàng: Gia đình là số 1 mờ, không chọn được; mở với gói Gia đình vẫn chọn Vàng', (tester) async {
+      final api = _FakeApi(packages: both, subs: goldSub);
+      await pumpS38(tester, api, arg: {'package': 'FAMILY'});
+      expect(find.byKey(const ValueKey('s38-lower-FAMILY')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('s38-lower-FAMILY')));
+      await tester.pumpAndSettle();
+      expect(find.text('Thanh toán 399.000₫'), findsOneWidget, reason: 'vẫn là gói Vàng (gia hạn)');
+      await _tap(tester, 'Thanh toán 399.000₫');
+      expect(api.checkouts.single.$1, 'GOLD');
     });
   });
 }

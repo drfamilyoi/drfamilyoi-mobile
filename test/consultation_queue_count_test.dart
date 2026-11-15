@@ -118,7 +118,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Yêu cầu tư vấn nhắn tin (2)'), findsOneWidget);
+      expect(find.text('Yêu cầu tư vấn (2)'), findsOneWidget);
       navigator.currentState!.push(
         MaterialPageRoute<void>(builder: (_) => const Scaffold()),
       );
@@ -130,11 +130,11 @@ void main() {
       expect(repo.reads, reads);
       navigator.currentState!.pop();
       await tester.pumpAndSettle();
-      expect(find.text('Yêu cầu tư vấn nhắn tin (0)'), findsOneWidget);
+      expect(find.text('Yêu cầu tư vấn (0)'), findsOneWidget);
       repo.records = [f.request(f.id)];
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
-      expect(find.text('Yêu cầu tư vấn nhắn tin (1)'), findsOneWidget);
+      expect(find.text('Yêu cầu tư vấn (1)'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -145,8 +145,8 @@ void main() {
     final repo = f.FakeQueue()..failure = const ConsultationFailure(503, 0);
     await tester.pumpWidget(MaterialApp(home: P17CallQueue(repository: repo)));
     await tester.pumpAndSettle();
-    expect(find.text('Yêu cầu tư vấn nhắn tin (—)'), findsNothing);
-    expect(find.text('Yêu cầu tư vấn nhắn tin (0)'), findsOneWidget);
+    expect(find.text('Yêu cầu tư vấn (—)'), findsNothing);
+    expect(find.text('Yêu cầu tư vấn (0)'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

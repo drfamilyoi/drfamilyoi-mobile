@@ -15,8 +15,10 @@ import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.Log;
+import android.view.KeyEvent;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 import java.net.URLDecoder;
@@ -209,6 +211,28 @@ public class AlarmPlayer {
         return true;
     }
 
+    // ── Hardware keys (DFOI-395) ─────────────────────────────────────────────────
+
+    /**
+     * Volume keys snooze a ringing alarm, like the system clock app. They are consumed while
+     * an alarm screen is in front, so they never just change the alarm volume.
+     */
+    static boolean isSnoozeKey(int keyCode) {
+        return keyCode == KeyEvent.KEYCODE_VOLUME_UP
+                || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
+                || keyCode == KeyEvent.KEYCODE_VOLUME_MUTE;
+    }
+
+    /**
+     * An Activity never sees the power key; it only sees the screen turning off. Both alarm
+     * screens keep the screen on (FLAG_KEEP_SCREEN_ON), so a screen-off while one of them is
+     * in front, or was paused a moment ago (the broadcast can arrive after onPause), is the
+     * power button, not the screen timeout.
+     */
+    static boolean screenOffWasPowerKey(boolean resumed, long pausedAtElapsed) {
+        return resumed || SystemClock.elapsedRealtime() - pausedAtElapsed < 2000;
+    }
+
     /** Trường thứ [i] của payload một liều, đã giải mã (xem MedicationTasks._payload). */
     static String field(String payload, int i) {
         if (payload == null || !payload.startsWith("dose_")) return null;
@@ -309,6 +333,7 @@ public class AlarmPlayer {
         } catch (Exception ignored) {}
 
         AlarmRingActivity.finishIfShowing();
+        MainActivity.releaseKeepScreenOn();
         Log.i(TAG, "AlarmPlayer: stopped");
     }
 

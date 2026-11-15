@@ -75,6 +75,17 @@ class ConsultationRouter {
   bool _draining = false;
   bool _again = false;
   Future<bool> Function(ConsultationDestination)? onNavigate;
+
+  /// A tapped `CONSULTATION_REQUEST` whose request this account can no longer see (taken by another pharmacist,
+  /// re-assigned, gone): the pharmacist mode opens p15 with a message instead of doing nothing.
+  void Function(ConsultationPush)? onUnavailable;
+  void _unavailable(ConsultationPush push) {
+    if (push.type != 'CONSULTATION_REQUEST') return;
+    try {
+      onUnavailable?.call(push);
+    } catch (_) {}
+  }
+
   ConsultationRouter(this.repository);
 
   void accountChanged(String? account) {
@@ -136,7 +147,10 @@ class ConsultationRouter {
         try {
           detail = await repository.detail(item.push.sessionId);
         } on ConsultationFailure catch (e) {
-          if (e.status == 403 || e.status == 404) _pending.remove(item);
+          if (e.status == 403 || e.status == 404) {
+            _pending.remove(item);
+            _unavailable(item.push);
+          }
           continue; // Network/auth failure: retry on resume/readiness, never trust payload.
         } catch (_) {
           continue;
@@ -152,6 +166,7 @@ class ConsultationRouter {
             : session.pharmacistId;
         if (owner != account) {
           _pending.remove(item);
+          _unavailable(item.push);
           continue;
         }
         final chat =

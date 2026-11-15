@@ -818,8 +818,10 @@ class Avatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final letters = Text(initials,
-        style: serif(size * 0.4, weight: FontWeight.w700, color: text));
+    final fallback = initials.trim().isEmpty || initials == '?'
+        ? Icon(Icons.person_outline, size: size * .58, color: text)
+        : Text(initials, style: serif(size * 0.4, weight: FontWeight.w700, color: text));
+    final image = Uri.tryParse(url?.trim() ?? '');
     return Container(
       width: size,
       height: size,
@@ -830,13 +832,14 @@ class Avatar extends StatelessWidget {
         shape: BoxShape.circle,
         border: border == null ? null : Border.all(color: border!),
       ),
-      child: url == null
-          ? letters
-          : Image.network(url!,
+      child: image == null || image.scheme != 'https' || image.host.isEmpty
+          ? fallback
+          : Image.network(image.toString(),
               width: size,
               height: size,
               fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => letters),
+              frameBuilder: (_, child, frame, sync) => sync || frame != null ? child : fallback,
+              errorBuilder: (_, _, _) => fallback),
     );
   }
 }

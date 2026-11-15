@@ -112,9 +112,40 @@ int? firstBadPeriod(List<({int weekday, String startsAt, String endsAt})> period
 /// message instead of letting Storage answer with a bare 400.
 const supportedDocExtensions = {'jpg', 'jpeg', 'png', 'webp', 'pdf'};
 
-/// Số CCHN, e.g. `04-1198/HCM-CCHN`. Kept loose on purpose: the authoritative
-/// check is Admin reading the scanned certificate, this only catches typos.
+/// Số CCHN không khoảng trắng, chữ hoa — dạng BE lưu (`LicenceRules.normalizeLicenceNumber`, DFOI-337).
+String normalizeLicenceNumber(String raw) => raw.replaceAll(RegExp(r'\s+'), '').toUpperCase();
+
+/// Số CCHN thật (DFOI-384, cùng luật với BE `LicenceRules`): `257/CCHN-D-SYT-TV`, `0897/CCHN-D-BYT-HB` (mẫu mới)
+/// hoặc `16/HNA-CCHND` (mẫu cũ); khoảng trắng thừa như `12/CCHN- D- SYT- BG` vẫn nhận. Không liệt kê tỉnh: kiểm thật
+/// là Admin đọc ảnh chứng chỉ, ở đây chỉ bắt gõ nhầm.
+/// Số bắt đầu bằng `TEST` (vd. TEST-0001) luôn được nhận và không bị kiểm trùng — để QA nộp hồ sơ thử (Huy 13/11).
 bool isValidLicenceNumber(String raw) =>
-    RegExp(r'^[0-9]{2,5}\s*-\s*[0-9]{3,6}\s*/\s*[A-Za-zÀ-ỹ]{2,10}(-CCHN)?$',
-            caseSensitive: false)
-        .hasMatch(raw.trim());
+    isTestLicenceNumber(raw) ||
+    RegExp(r'^\d{1,6}/(CCHN-D-(SYT|BYT)-[A-ZĐ]{1,4}|[A-ZĐ]{2,4}-CCHND)$').hasMatch(normalizeLicenceNumber(raw));
+
+bool isTestLicenceNumber(String raw) {
+  final n = normalizeLicenceNumber(raw);
+  return n.startsWith('TEST') && n.length > 4;
+}
+
+/// Số năm hành nghề tối đa: số năm tròn kể từ ngày cấp CCHN tới hôm nay (cấp 2020 thì năm 2026 tối đa 6 năm,
+/// khai 10 năm là sai). Chưa có ngày cấp thì null.
+int? maxYearsSinceIssued(DateTime? issuedOn, DateTime today) {
+  if (issuedOn == null) return null;
+  var years = today.year - issuedOn.year;
+  if (today.month < issuedOn.month || (today.month == issuedOn.month && today.day < issuedOn.day)) years--;
+  return years < 0 ? 0 : years;
+}
+
+/// null = hợp lệ (bỏ trống cũng hợp lệ — ô không bắt buộc); ngược lại là câu báo lỗi.
+String? yearsExperienceError(int? years, DateTime? issuedOn, DateTime today) {
+  if (years == null) return null;
+  final max = maxYearsSinceIssued(issuedOn, today);
+  if (max == null || years <= max) return null;
+  return 'Không thể vượt quá số năm kể từ ngày cấp CCHN (tối đa $max năm).';
+}
+
+/// Ngày cấp CCHN hợp lệ: từ 01/01/1990 tới hôm nay (BE `LicenceRules.MIN_ISSUED_ON`, CHECK của DFOI-337).
+final licenceIssuedFirst = DateTime(1990);
+bool isValidLicenceIssuedOn(DateTime? d, DateTime today) =>
+    d != null && !d.isBefore(licenceIssuedFirst) && !DateTime(d.year, d.month, d.day).isAfter(today);

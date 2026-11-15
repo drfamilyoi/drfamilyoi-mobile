@@ -11,6 +11,9 @@ InboxItem item(String id, String cat, DateTime at, {bool read = false}) => Inbox
 void main() {
   final now = DateTime.now();
   testWidgets('groups, filters and marks all read', (t) async {
+    t.view.physicalSize = const Size(360, 640);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
     var markedAll = false;
     final items = [item('1', 'GENERAL', now), item('2', 'TRANSACTION', now.subtract(const Duration(days: 1)))];
     await t.pumpWidget(MaterialApp(home: Scaffold(body: NotificationInboxBody(
@@ -24,6 +27,8 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Hôm nay'), findsOneWidget);
     expect(find.text('Hôm qua'), findsOneWidget);
+    expect(find.text('Giao dịch').hitTestable(), findsOneWidget);
+    expect(t.takeException(), isNull);
     await t.tap(find.text('Giao dịch'));
     await t.pumpAndSettle();
     expect(find.text('T1'), findsNothing);

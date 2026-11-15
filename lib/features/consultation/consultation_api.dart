@@ -13,6 +13,7 @@ import '../../pharmacist/data/backend.dart';
 import '../ai/ai_chat_api.dart' show aiBackendUrl;
 import '../auth/device_id.dart';
 import 'call/call_models.dart';
+import 'consultation_models.dart' show consultationTopic;
 
 DateTime? _time(Object? v) => v is String ? DateTime.parse(v).toLocal() : null;
 
@@ -25,6 +26,7 @@ class ConsultSession {
   final String pharmacistId;
   final String patientName;
   final String pharmacistName;
+  final String? pharmacistAvatarUrl, patientAvatarUrl;
   final DateTime? acceptedAt;
   final DateTime? endedAt;
   final String? endedBy;
@@ -39,6 +41,8 @@ class ConsultSession {
     required this.pharmacistId,
     required this.patientName,
     required this.pharmacistName,
+    this.pharmacistAvatarUrl,
+    this.patientAvatarUrl,
     this.acceptedAt,
     this.endedAt,
     this.endedBy,
@@ -56,6 +60,8 @@ class ConsultSession {
         pharmacistId: '${j['pharmacistId'] ?? ''}',
         patientName: '${j['patientName'] ?? ''}',
         pharmacistName: '${j['pharmacistName'] ?? ''}',
+        pharmacistAvatarUrl: j['pharmacistAvatarUrl'] as String?,
+        patientAvatarUrl: j['patientAvatarUrl'] as String?,
         acceptedAt: _time(j['acceptedAt']),
         endedAt: _time(j['endedAt']),
         endedBy: j['endedBy'] as String?,
@@ -131,7 +137,7 @@ class Complaint {
   factory Complaint.fromJson(Map<String, dynamic> j) => Complaint(
         '${j['id']}',
         '${j['reference']}',
-        '${j['topic']}',
+        consultationTopic(j['topic']),
         '${j['reason']}',
         '${j['status']}',
         j['adminNotes'] as String?,
@@ -219,11 +225,19 @@ class ConsultationApi implements CallBackend {
   Future<ReviewPage> reviews({int page = 0, int size = 20, int? minRating, int? maxRating}) async => ReviewPage.fromJson(
       await _send('GET', '/api/v1/pharmacist/reviews?page=$page&size=$size'
           '${minRating == null ? '' : '&minRating=$minRating'}'
-          '${maxRating == null ? '' : '&maxRating=$maxRating'}', null) as Map<String, dynamic>);
+          '${maxRating == null ? '' : '&maxRating=$maxRating'}', null,
+          explainer: _explainReviewLoad) as Map<String, dynamic>);
 
   Future<Map<String, dynamic>> reviewHistory(String id, {String after = '0'}) async =>
-      await _send('GET', '/api/v1/pharmacist/reviews/${Uri.encodeComponent(id)}/history?after=$after', null)
+      await _send('GET', '/api/v1/pharmacist/reviews/${Uri.encodeComponent(id)}/history?after=$after', null,
+          explainer: _explainReviewLoad)
           as Map<String, dynamic>;
+
+  static String _explainReviewLoad(int status, String error) => switch (status) {
+    0 => 'Không thể kết nối để tải đánh giá. Kiểm tra kết nối mạng rồi thử lại.',
+    502 || 503 || 504 => 'Không thể tải đánh giá do máy chủ không phản hồi. Vui lòng thử lại.',
+    _ => explain(status, error),
+  };
 
   Future<Complaint> submitReport({
     required String topic,
@@ -350,7 +364,7 @@ class ConsultationApi implements CallBackend {
       }
           .timeout(timeout);
     } catch (_) {
-      throw const ConsultationException(0, busy);
+      throw ConsultationException(0, explainer(0, ''));
     }
     if (actor != accountId?.call()) throw const ConsultationException(401, expired);
     // bodyBytes chứ không phải body: không có charset thì `http` đọc latin1.

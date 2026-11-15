@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/network/page_connection.dart';
 import 'package:flutter/services.dart';
 import '../../prototype/design.dart' show T, Masthead, serif;
 import 'drug_dictionary_controller.dart';
@@ -68,7 +69,8 @@ class _DrugDictionaryViewState extends State<DrugDictionaryView> {
       ).pushNamed(widget.detailRoute!, arguments: selection);
     } else {
       Navigator.of(context).push(
-        MaterialPageRoute<void>(
+        ConnectedMaterialPageRoute<void>(
+          offlineMessage: 'Bạn vẫn có thể xem thông tin thuốc đã lưu trên máy.',
           builder: (_) => DrugDetailView(selection: selection),
         ),
       );
@@ -235,9 +237,11 @@ class _DrugDetailViewState extends State<DrugDetailView> {
         ? const Center(child: CircularProgressIndicator())
         : error != null
         ? Center(
-            child: _Retry(
-              message: error!,
-              onRetry: widget.selection == null ? null : _load,
+            child: SingleChildScrollView(
+              child: _Retry(
+                message: error!,
+                onRetry: widget.selection == null ? null : _load,
+              ),
             ),
           )
         : ListView(
@@ -362,18 +366,27 @@ class _Retry extends StatelessWidget {
   final VoidCallback? onRetry;
   const _Retry({required this.message, this.onRetry});
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(16),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Semantics(
-          liveRegion: true,
-          child: Text(message, textAlign: TextAlign.center),
-        ),
-        if (onRetry != null)
-          TextButton(onPressed: onRetry, child: const Text('Thử lại')),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final retry = onRetry;
+    if (retry != null &&
+        (message == drugConnectionMessage ||
+            message == drugServerMessage ||
+            message == drugTimeoutMessage)) {
+      return ConnectionRetry(message: message, onRetry: retry);
+    }
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Semantics(
+            liveRegion: true,
+            child: Text(message, textAlign: TextAlign.center),
+          ),
+          if (onRetry != null)
+            TextButton(onPressed: onRetry, child: const Text('Thử lại')),
+        ],
+      ),
+    );
+  }
 }

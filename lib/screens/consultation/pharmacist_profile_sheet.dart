@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+
+import '../../core/network/page_connection.dart';
 import '../../features/consultation/consultation_account_scope.dart';
 import '../../features/consultation/consultation_models.dart';
 import '../../features/consultation/consultation_profile_models.dart';
@@ -194,29 +196,10 @@ class _ProfileState extends State<CustomerPharmacistProfile>
               if (_loading)
                 _skeleton()
               else if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 60),
-                  child: Column(
-                    children: [
-                      const PhosphorIcon(
-                        PhosphorIconsDuotone.cloudSlash,
-                        size: 48,
-                        color: T.green,
-                      ),
-                      const SizedBox(height: 20),
-                      Text(
-                        _error!,
-                        style: serif(17),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 22),
-                      PrimaryButton(
-                        'Thử lại',
-                        key: const ValueKey('profile-retry'),
-                        onTap: () => _load(),
-                      ),
-                    ],
-                  ),
+                ConnectionRetry(
+                  message: _error!,
+                  retryKey: const ValueKey('profile-retry'),
+                  onRetry: _load,
                 )
               else if (_profile != null)
                 ..._content(_profile!),
@@ -234,22 +217,8 @@ class _ProfileState extends State<CustomerPharmacistProfile>
         .take(2)
         .map((x) => x.characters.first)
         .join();
-    final avatar = Avatar(initials.isEmpty ? 'DS' : initials, size: 72);
-    final url = Uri.tryParse(p.avatarUrl ?? '');
     return [
-      Center(
-        child: url?.scheme == 'https'
-            ? ClipOval(
-                child: Image.network(
-                  url.toString(),
-                  width: 72,
-                  height: 72,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => avatar,
-                ),
-              )
-            : avatar,
-      ),
+      Center(child: Avatar(initials, size: 72, url: p.avatarUrl)),
       const SizedBox(height: 14),
       Text(
         p.name,
@@ -388,9 +357,15 @@ class _ProfileState extends State<CustomerPharmacistProfile>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Khách hàng ẩn danh',
-                  style: serif(14, weight: FontWeight.w600),
+                Row(
+                  children: [
+                    const Avatar('', size: 32),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(
+                      'Khách hàng ẩn danh',
+                      style: serif(14, weight: FontWeight.w600),
+                    )),
+                  ],
                 ),
                 const SizedBox(height: 6),
                 _stars(r.rating.clamp(1, 5)),

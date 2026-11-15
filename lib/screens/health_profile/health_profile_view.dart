@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/network/page_connection.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -72,6 +73,11 @@ class _HealthProfileViewState extends State<HealthProfileView> {
   }
 
   Widget _body() {
+    if (controller.record.id == null && PageConnection.of(context)?.offline == true) {
+      return Center(child: SingleChildScrollView(
+        child: ConnectionRetry(message: 'Chưa tải được hồ sơ sức khỏe.', onRetry: controller.load),
+      ));
+    }
     if (controller.loading) {
       return const Center(child: CircularProgressIndicator(color: _green));
     }
@@ -148,7 +154,8 @@ class _HealthProfileViewState extends State<HealthProfileView> {
                 onPressed: controller.saving
                     ? null
                     : () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
+                        ConnectedMaterialPageRoute<void>(
+                          offlineMessage: 'Kết nối Internet để tải dữ liệu mới cho báo cáo hoặc tạo mã QR.',
                           builder: (_) => HealthReportExportScreen(
                             record: controller.record,
                           ),

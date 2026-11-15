@@ -228,7 +228,8 @@ void main() {
       expect(find.text(drugConnectionMessage), findsOneWidget);
       fail = false;
       await tester.ensureVisible(find.text('Thử lại'));
-      await tester.tap(find.text('Thử lại'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Thử lại').hitTestable());
       await tester.pumpAndSettle();
       expect(offsets, [0, 1, 1]);
       expect(find.text('Panadol 1'), findsOneWidget);

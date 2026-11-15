@@ -2,6 +2,9 @@
 // khẩu ở máy khác (signOut others), hoặc đã đăng xuất. PostgREST gắn qua migration 107, BE qua
 // RevokedSessionFilter. Bọc mọi http client của app (Supabase + BE) để máy này đăng xuất ngay
 // thay vì chờ token hết hạn (tới 1 giờ).
+import 'dart:async';
+import 'dart:io' show SocketException;
+
 import 'package:http/http.dart' as http;
 
 class SessionGuardClient extends http.BaseClient {
@@ -10,10 +13,35 @@ class SessionGuardClient extends http.BaseClient {
 
   /// `main()` gắn hàm đăng xuất. Null trong test và chế độ prototype.
   static void Function()? onRevoked;
+  /// Máy chủ không trả lời được. Giá trị là host của request (BE và Supabase tách riêng).
+  static final _connectionFailures = StreamController<String>.broadcast();
+  static Stream<String> get connectionFailures => _connectionFailures.stream;
+
+  /// Máy chủ trả lời được (mọi mã trừ 502/503/504), theo host: banner xanh "Đã kết nối lại máy chủ" chỉ khi
+  /// đúng host vừa lỗi trả lời lại.
+  static final _connectionSuccesses = StreamController<String>.broadcast();
+  static Stream<String> get connectionSuccesses => _connectionSuccesses.stream;
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    final response = await _inner.send(request);
+    final http.StreamedResponse response;
+    try {
+      response = await _inner.send(request);
+    } on TimeoutException {
+      _connectionFailures.add(request.url.host);
+      rethrow;
+    } on SocketException {
+      _connectionFailures.add(request.url.host);
+      rethrow;
+    } on http.ClientException {
+      _connectionFailures.add(request.url.host);
+      rethrow;
+    }
+    if (const {502, 503, 504}.contains(response.statusCode)) {
+      _connectionFailures.add(request.url.host);
+    } else {
+      _connectionSuccesses.add(request.url.host);
+    }
     if (response.headers.containsKey('x-session-revoked')) onRevoked?.call();
     return response;
   }

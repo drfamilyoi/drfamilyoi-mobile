@@ -3,6 +3,7 @@
 // thống tự chuyển khoản mọi dòng chưa trả của các tháng trước, sau phí nền tảng (083). Không ví, không rút
 // tiền, Admin không bấm tay. Mọi tổng là tổng các dòng.
 import 'package:flutter/material.dart';
+import '../../core/network/page_connection.dart';
 import '../data/earnings_repo.dart';
 import '../design.dart';
 import '../tab_shell.dart';
@@ -16,11 +17,9 @@ String _signed(int v) => v < 0 ? '−${vnd(-v)}' : vnd(v);
 Widget _loading() => const Padding(
     padding: EdgeInsets.only(top: 40), child: Center(child: CircularProgressIndicator(color: T.primary)));
 
-Widget _failed(VoidCallback retry) => Column(children: [
-      Text('Chưa tải được dữ liệu thu nhập.', style: serif(14, color: T.n700)),
-      const SizedBox(height: 12),
-      Btn.outline('Thử lại', onTap: retry),
-    ]);
+Widget _failed(VoidCallback retry) => ConnectionRetry(
+  message: 'Chưa tải được dữ liệu thu nhập.', onRetry: retry,
+);
 
 String earningKind(String kind) =>
     switch (kind) {
@@ -80,7 +79,8 @@ class _P29EarningsState extends State<P29Earnings> with PharmacistTabRefresh<P29
           builder: (context, snap) {
             final d = _fresh ?? snap.data;
             if (d != null) return _body(d);
-            return snap.hasError ? _failed(() => setState(() => _data = _load())) : _loading();
+            return snap.hasError || PageConnection.of(context)?.offline == true
+                ? _failed(() => setState(() => _data = _load())) : _loading();
           },
         ),
         footer: footnote('Bệnh nhân trả phí từng phiên; bạn nhận phần còn lại sau phí nền tảng. Hệ thống tự chuyển khoản '
@@ -181,7 +181,9 @@ class _P30PayoutHistoryState extends State<P30PayoutHistory> {
         body: FutureBuilder(
           future: _data,
           builder: (context, snap) {
-            if (snap.hasError) return _failed(() => setState(() => _data = _fetch()));
+            if (snap.hasError || (!snap.hasData && PageConnection.of(context)?.offline == true)) {
+              return _failed(() => setState(() => _data = _fetch()));
+            }
             if (!snap.hasData) return _loading();
             if (snap.data!.isEmpty) {
               return Padding(
@@ -229,7 +231,9 @@ class _P33PayoutPeriodState extends State<P33PayoutPeriod> {
             : FutureBuilder(
                 future: _data,
                 builder: (context, snap) {
-                  if (snap.hasError) return _failed(() => setState(() => _data = (widget.load ?? EarningsRepo.payoutDetail)(_id!)));
+                  if (snap.hasError || (!snap.hasData && PageConnection.of(context)?.offline == true)) {
+                    return _failed(() => setState(() => _data = (widget.load ?? EarningsRepo.payoutDetail)(_id!)));
+                  }
                   if (!snap.hasData) return _loading();
                   final (p, rows) = snap.data!;
                   final sum = rows.fold(0, (a, e) => a + e.amountVnd);
@@ -272,7 +276,16 @@ class KpiCard extends StatelessWidget {
               KV('Đánh giá', Text(k.ratingAvg == null ? '${k.ratingsCount} lượt' : '${k.ratingAvg!.toStringAsFixed(1)} · ${k.ratingsCount} lượt')),
               KV('Tỉ lệ nhận yêu cầu', Text('$pct%')),
               KV('Phiên chat đã giải quyết', Text('${k.resolvedChats}')),
-              KV('Thưởng KPI', k.eligible ? money(vnd(k.bonusVnd)) : const Text('Chưa đủ điều kiện (cần ≥ 10 đánh giá, trung bình ≥ 4.0)')),
+              // Huy 13/11: giá trị dài trong KV tràn và đẩy nhãn thành một chữ mỗi dòng — điều kiện tách xuống dòng riêng.
+              KV('Thưởng KPI', k.eligible ? money(vnd(k.bonusVnd)) : const Text('Chưa đủ điều kiện'),
+                  bottom: k.eligible ? const BorderSide(color: T.n300) : BorderSide.none),
+              if (!k.eligible)
+                Container(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
+                  child: Text('Cần ≥ 10 đánh giá và điểm trung bình ≥ 4.0.',
+                      style: serif(12.5, color: T.n700, height: 1.45)),
+                ),
             ]),
           );
         },

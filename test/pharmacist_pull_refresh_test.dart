@@ -188,12 +188,12 @@ void main() {
   testWidgets('queue pull fetches current pending count', (tester) async {
     final repo = q.FakeQueue();
     await start(tester, P17CallQueue(repository: repo));
-    expect(find.text('Yêu cầu tư vấn nhắn tin (1)'), findsOneWidget);
+    expect(find.text('Yêu cầu tư vấn (1)'), findsOneWidget);
     repo.records = [];
     await pull(tester);
     await tester.pumpAndSettle();
     expect(repo.reads, 2);
-    expect(find.text('Yêu cầu tư vấn nhắn tin (0)'), findsOneWidget);
+    expect(find.text('Yêu cầu tư vấn (0)'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

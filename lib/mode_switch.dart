@@ -7,7 +7,9 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'features/ai/ai_chat_controller.dart' show aiChat;
-import 'features/auth/auth_service.dart' show hasCompletedSignUp;
+import 'features/auth/auth_service.dart'
+    show hasCompletedSignUp, prefersUserMode, userModeReady, setLastMode, draftForUserMode, lastModeUser,
+        lastModePharmacist;
 import 'pharmacist/app.dart' as pharm;
 import 'pharmacist/data/backend.dart';
 import 'pharmacist/data/session.dart'
@@ -378,7 +380,8 @@ Future<void> goHome(BuildContext context) async {
   if (!context.mounted) return;
   final pending = pharmacistModePending;
   pharmacistModePending = false;
-  if (Backend.ready && stage.isPharmacist) {
+  // fix #3 (Option A): dược sĩ lần cuối dùng chế độ người dùng thì mở lại ở chế độ người dùng.
+  if (Backend.ready && stage.isPharmacist && !prefersUserMode()) {
     enterPharmacistMode(context, route: stage.landingRoute);
     return;
   }
@@ -410,4 +413,38 @@ Future<PharmStage> _resolveStage() async {
     debugPrint('Không phân giải được phiên dược sĩ ($e)');
     return currentSession.value.stage;
   }
+}
+
+/// fix #3 (Huy 13/11, Option A): tài khoản dược sĩ dùng app ở chế độ người dùng bằng **chính tài khoản đó**. Lần
+/// đầu đi qua S46 → S47 (mở đè lên chế độ dược sĩ, back là quay lại); những lần sau vào thẳng S14. Chế độ vừa vào được
+/// ghi vào metadata auth để lần đăng nhập / mở app sau vào đúng chế độ đó. Quay lại chế độ dược sĩ: dòng "Chế độ dược
+/// sĩ" trong Hồ sơ.
+Future<void> switchToUserMode(BuildContext context, {String? fullName}) async {
+  if (!Backend.ready || userModeReady()) {
+    await setLastMode(lastModeUser);
+    openUserMode();
+    return;
+  }
+  draftForUserMode(fullName: fullName);
+  if (!context.mounted) return;
+  Navigator.of(context, rootNavigator: true).pushNamed('s46');
+}
+
+/// Gỡ chế độ dược sĩ và mọi thứ bên dưới, mở S14 của app người dùng.
+void openUserMode() {
+  final nav = rootNavigatorKey.currentState;
+  if (nav == null) return;
+  pharmacistRoute = null;
+  pharmacistNavigator = null;
+  nav.pushNamedAndRemoveUntil('s14', (_) => false);
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (canOpenUserScreen()) consultationRouter.ready(ConsultationRole.patient);
+  });
+}
+
+/// Dòng "Chế độ dược sĩ" trong Hồ sơ của app người dùng: dược sĩ thì ghi lại chế độ trước khi vào.
+Future<void> openPharmacistModeFromUser(BuildContext context, String route) async {
+  if (currentSession.value.stage.isPharmacist) await setLastMode(lastModePharmacist);
+  if (!context.mounted) return;
+  await enterPharmacistMode(context, route: route);
 }

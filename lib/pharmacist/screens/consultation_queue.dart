@@ -4,13 +4,13 @@ import '../../features/consultation/consultation_attachments.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/consultation_models.dart';
 import '../../features/consultation/consultation_queue_controller.dart';
+import '../../features/consultation/consultation_queue_navigation.dart';
 import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_routing.dart';
 import '../../features/consultation/consultation_runtime.dart';
 import '../data/backend.dart';
 import '../design.dart';
 import '../data/session.dart';
-import 'consult_room.dart' show ActiveConsultations;
 import 'plan_call_inbox.dart';
 import '../../features/consultation/plan_call_api.dart';
 
@@ -49,12 +49,38 @@ class _QueueState extends State<P15ConsultationQueue>
   );
   ModalRoute<dynamic>? _route;
   bool _visible = true, _foreground = true;
+  final _planKey = GlobalKey<PlanCallInboxState>();
+  int _planCount = 0;
   final _opening = <String>{};
   final _navigationMessages = <String, String>{};
+
+  /// Set when the consultation request push the pharmacist tapped points at a request that is gone.
+  String? _tapNotice;
   void _visibility() => controller.setVisible(_visible && _foreground);
+
+  /// Consumes [queueTapTarget] (set by a push tap). A plan-call request id is checked against the pending list;
+  /// a network failure shows nothing rather than a wrong "gone".
+  Future<void> _consumeTapTarget() async {
+    final target = queueTapTarget.value;
+    if (target == null || !mounted) return;
+    queueTapTarget.value = null;
+    if (target.unavailable) {
+      setState(() => _tapNotice = consultationRequestUnavailableMessage);
+      return;
+    }
+    try {
+      final pending = await (widget.planCalls ?? planCallApi).pending();
+      if (!mounted) return;
+      final open = pending.any((i) => i.id == target.planRequestId);
+      setState(() => _tapNotice = open ? null : consultationRequestUnavailableMessage);
+    } catch (_) {}
+  }
+
   @override
   void initState() {
     super.initState();
+    queueTapTarget.addListener(_consumeTapTarget);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _consumeTapTarget());
     _foreground =
         WidgetsBinding.instance.lifecycleState == null ||
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
@@ -168,6 +194,7 @@ class _QueueState extends State<P15ConsultationQueue>
 
   @override
   void dispose() {
+    queueTapTarget.removeListener(_consumeTapTarget);
     widget.observer?.unsubscribe(this);
     WidgetsBinding.instance.removeObserver(this);
     controller.dispose();
@@ -182,7 +209,7 @@ class _QueueState extends State<P15ConsultationQueue>
       body: Column(
         children: [
           PharmTopBar(
-            kicker: 'Tư vấn nhắn tin · UC 64',
+            kicker: '',
             title: 'Yêu cầu tư vấn',
             back: true,
             onBack: () => back(context),
@@ -190,16 +217,14 @@ class _QueueState extends State<P15ConsultationQueue>
                 ? null
                 : '${controller.items.length} đang chờ',
           ),
-          if (controller.loading || controller.busy)
-            const LinearProgressIndicator(
-              minHeight: 2,
-              color: T.primary,
-              backgroundColor: T.tint,
-            ),
+          // Không hiện thanh tải: màn tự hỏi lại mỗi 5 giây, thanh chạy liên tục chỉ gây nhiễu.
           Expanded(
             child: RefreshIndicator(
               color: T.primary,
-              onRefresh: controller.refresh,
+              onRefresh: () => Future.wait([
+                controller.refresh(),
+                if (_planKey.currentState != null) _planKey.currentState!.refresh(),
+              ]),
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: EdgeInsets.fromLTRB(
@@ -209,22 +234,23 @@ class _QueueState extends State<P15ConsultationQueue>
                   16 + MediaQuery.paddingOf(context).bottom,
                 ),
                 children: [
-                  // Ca đã nhận vẫn vào lại được sau khi rời p19 hoặc rời màn này.
-                  const ActiveConsultations(),
+                  if (_tapNotice != null) ...[
+                    Panel.alert(_tapNotice!),
+                    const SizedBox(height: 14),
+                  ],
+                  // p15 chỉ là danh sách yêu cầu. Ca đang tư vấn nằm ở Hàng đợi / Ca trực ("Phiên đang mở").
                   for (final detail in controller.accepted.values)
                     _accepted(detail),
                   // DFOI-376: yêu cầu ghép nhanh bằng lượt, phát cho mọi dược sĩ đang trực.
-                  PlanCallInbox(
-                    api: widget.planCalls ?? planCallApi,
-                    active: _visible && _foreground && controller.accountValid,
-                    onAccepted: _openPlanSession,
-                  ),
                   SectionHead(
                     'Đang chờ',
                     trailing: LinkBtn(
                       'Làm mới',
                       onTap: controller.accountValid
-                          ? controller.refresh
+                          ? () {
+                              controller.refresh();
+                              _planKey.currentState?.refresh();
+                            }
                           : null,
                     ),
                   ),
@@ -237,8 +263,20 @@ class _QueueState extends State<P15ConsultationQueue>
                     Panel.alert(controller.error!.message),
                     const SizedBox(height: 14),
                   ],
+                  // fix #2: yêu cầu dùng lượt ("Gọi dược sĩ ngay" / "Tư vấn miễn phí") chung một danh sách, cùng
+                  // kiểu thẻ — không còn mục "Gọi theo gói" riêng như màn cũ.
+                  PlanCallInbox(
+                    key: _planKey,
+                    api: widget.planCalls ?? planCallApi,
+                    active: _visible && _foreground && controller.accountValid,
+                    onAccepted: _openPlanSession,
+                    onCount: (n) {
+                      if (mounted && n != _planCount) setState(() => _planCount = n);
+                    },
+                  ),
                   if (!controller.loading &&
                       controller.items.isEmpty &&
+                      _planCount == 0 &&
                       controller.error == null)
                     const Panel.neutral(
                       'Không có yêu cầu đang chờ.',
@@ -311,7 +349,7 @@ class _QueueState extends State<P15ConsultationQueue>
               children: [
                 Row(
                   children: [
-                    Avatar(_initials(item.patientName), size: 44),
+                    Avatar(_initials(item.patientName), size: 44, url: item.patientAvatarUrl),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(

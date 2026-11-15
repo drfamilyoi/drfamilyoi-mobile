@@ -613,6 +613,7 @@ void main() {
                 ...w.session('COMPLETED'),
                 'id': f.session,
                 'patientId': f.patient,
+                'pharmacistAvatarUrl': 'https://example.invalid/pharmacist.png',
               },
             ]),
           ),
@@ -622,6 +623,11 @@ void main() {
       await tester.tap(find.text('Lịch sử'));
       await tester.pumpAndSettle();
       expect(find.text('Đã kết thúc'), findsOneWidget);
+      final avatar = find.descendant(
+        of: find.byKey(ValueKey('history-${f.session}')),
+        matching: find.byType(Avatar),
+      );
+      expect(tester.widget<Avatar>(avatar).url, 'https://example.invalid/pharmacist.png');
       await tester.ensureVisible(find.text('Xem phiên tư vấn'));
       await tester.tap(find.text('Xem phiên tư vấn'));
       await tester.pumpAndSettle();

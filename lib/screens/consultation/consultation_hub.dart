@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../core/network/page_connection.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/booking_api.dart';
 import '../../features/consultation/call_quota.dart';
@@ -28,6 +29,7 @@ import 'consultation_recovery.dart';
 import 'pharmacist_profile_sheet.dart';
 import 'plan_call_waiting_view.dart';
 import '../../features/consultation/plan_call_api.dart';
+import '../../features/consultation/plan_call_cooldown.dart';
 import 'consultation_views.dart'
     show
         ConsultationRequestView,
@@ -104,6 +106,10 @@ class S31ConsultationDirectory extends StatefulWidget {
 
   /// DFOI-376: ghép nhanh bằng lượt. Chỉ test truyền vào.
   final PlanCallApi? planCalls;
+  final PlanCallCooldown? planCooldown;
+
+  /// Chỉ test: bảng tệp giả cho bảng yêu cầu dùng lượt.
+  final NoteAttachmentUploads Function()? planUploads;
   final Stream<ConsultationPush>? pushes;
   final Duration Function()? elapsedNow;
   final bool visible;
@@ -121,6 +127,8 @@ class S31ConsultationDirectory extends StatefulWidget {
     this.eligibility,
     this.trialOffers,
     this.planCalls,
+    this.planCooldown,
+    this.planUploads,
     this.pushes,
     this.elapsedNow,
     this.visible = true,
@@ -139,6 +147,13 @@ class _HubState extends State<S31ConsultationDirectory>
     implements RouteAware {
   @override
   Future<void> refreshTab() => _refresh();
+
+  /// Không dùng làm mới 30 giây của tab: [_ticker] làm mới cả màn (danh sách dược sĩ, gói, lượt, lịch hẹn) mỗi
+  /// [_refreshEvery] khi hub đang hiện.
+  @override
+  Duration? get tabRefreshEvery => null;
+  static const _refreshEvery = 5;
+  int _ticks = 0;
   ConsultationRepository get repository =>
       widget.repository ?? consultationRepository;
   @override
@@ -158,7 +173,7 @@ class _HubState extends State<S31ConsultationDirectory>
   bool get _readsTrial =>
       widget.trialOffers != null || widget.repository == null;
   String? _bookingError, _openError;
-  bool _readingBookings = false, _opening = false;
+  bool _opening = false;
   bool _refreshing = false;
   bool _pullRefreshing = false;
   bool _connectionRetry = false;
@@ -169,6 +184,69 @@ class _HubState extends State<S31ConsultationDirectory>
   int _coverageRead = 0, _bookingRead = 0;
   ModalRoute<dynamic>? _route;
   Timer? _ticker;
+  // Đếm ngược "Gọi lại sau Ns" có đồng hồ riêng: không phụ thuộc cờ hiển thị của hub (cờ đó có lúc tắt khi vừa
+  // quay về từ bảng yêu cầu / màn chờ, làm số đứng yên tới lần làm mới 30 giây của tab).
+  Timer? _cooldownTicker, _routeRecheck;
+
+  // Yêu cầu dùng lượt đang chờ ở nền (bấm back ở màn chờ): hỏi mỗi 5 giây — giữ yêu cầu còn sống (112: máy chủ
+  // đóng yêu cầu 60 giây sau lần hỏi cuối) và mở phiên ngay khi có dược sĩ nhận, dù đang ở tab nào.
+  String? _bgRequest, _bgPharmacistId, _bgPharmacistName;
+  Timer? _bgPoll;
+  bool _bgPolling = false;
+
+  void _startBackground(String id, String? pharmacistId, String? pharmacistName) {
+    _bgPoll?.cancel();
+    _bgRequest = id;
+    _bgPharmacistId = pharmacistId;
+    _bgPharmacistName = pharmacistName;
+    _bgPoll = Timer.periodic(const Duration(seconds: 5), (_) => _pollBackground());
+    if (mounted) setState(() {});
+  }
+
+  void _stopBackground() {
+    _bgPoll?.cancel();
+    _bgPoll = null;
+    _bgRequest = null;
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _pollBackground() async {
+    final id = _bgRequest;
+    if (id == null || _bgPolling || !mounted) return;
+    _bgPolling = true;
+    final ticket = accountTicket;
+    try {
+      final r = await (widget.planCalls ?? planCallApi).detail(id);
+      if (!ownsTicket(ticket) || _bgRequest != id) return;
+      switch (r.status) {
+        case PlanCallStatus.open:
+          break;
+        case PlanCallStatus.accepted:
+          _stopBackground();
+          if (r.sessionId != null) await _openActive(r.sessionId!);
+          await _readTrial();
+        case PlanCallStatus.expired || PlanCallStatus.cancelled:
+          _stopBackground();
+      }
+    } catch (_) {
+      // Mất mạng một lúc: lần sau hỏi lại (máy chủ giữ yêu cầu thêm 60 giây).
+    } finally {
+      _bgPolling = false;
+    }
+  }
+  void _ensureCooldownTicker() {
+    if (_cooldownTicker != null || _planWait <= 0) return;
+    _cooldownTicker = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) return t.cancel();
+      final left = _planWait;
+      setState(() {});
+      if (left <= 0) {
+        t.cancel();
+        _cooldownTicker = null;
+      }
+    });
+  }
+
   final _elapsed = Stopwatch()..start();
   Duration get _time => widget.elapsedNow?.call() ?? _elapsed.elapsed;
   Duration _bookingAnchor = Duration.zero;
@@ -200,6 +278,9 @@ class _HubState extends State<S31ConsultationDirectory>
 
   @override
   void accountChanged() {
+    _bgPoll?.cancel();
+    _bgPoll = null;
+    _bgRequest = null;
     controller.removeListener(_changed);
     controller.dispose();
     _createController();
@@ -216,7 +297,6 @@ class _HubState extends State<S31ConsultationDirectory>
     _bookings = null;
     _bookingError = null;
     _openError = null;
-    _readingBookings = false;
     _drafts.clear();
     _zeroRefreshed.clear();
     controller.setVisible(_visible);
@@ -270,8 +350,10 @@ class _HubState extends State<S31ConsultationDirectory>
       _readBookings();
       _readSubscription();
       _readTrial();
+      _ticks = 0;
       _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
         syncAccount();
+        if (++_ticks % _refreshEvery == 0) _refresh();
         for (final s in controller.requests) {
           final now = controller.serverTimeFor(s.id);
           if (s.status == ConsultationStatus.pending &&
@@ -445,9 +527,6 @@ class _HubState extends State<S31ConsultationDirectory>
 
   Future<void> _readBookings() async {
     final ticket = accountTicket, read = ++_bookingRead;
-    setState(() {
-      _readingBookings = true;
-    });
     try {
       final list = await (widget.bookings ?? bookingRepository).list(
         status: BookingStatus.confirmed,
@@ -463,12 +542,6 @@ class _HubState extends State<S31ConsultationDirectory>
       setState(() {
         _bookingError = 'Chưa tải được lịch hẹn.';
       });
-    } finally {
-      if (ownsTicket(ticket) && read == _bookingRead) {
-        setState(() {
-          _readingBookings = false;
-        });
-      }
     }
   }
 
@@ -576,7 +649,7 @@ class _HubState extends State<S31ConsultationDirectory>
     try {
       await Navigator.of(context).pushNamed(
         's55',
-        arguments: BookingPharmacist(p.id, p.name, requireCoverage: true),
+        arguments: BookingPharmacist(p.id, p.name, requireCoverage: true, avatarUrl: p.avatarUrl),
       );
     } finally {
       _opening = false;
@@ -601,7 +674,8 @@ class _HubState extends State<S31ConsultationDirectory>
   Future<void> _waiting(String id) async {
     final ticket = accountTicket;
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      ConnectedMaterialPageRoute(
+        offlineMessage: 'Kết nối Internet để cập nhật trạng thái yêu cầu tư vấn.',
         settings: RouteSettings(name: consultationRequestRoute, arguments: id),
         builder: (_) => ConsultationRequestView(
           sessionId: id,
@@ -627,6 +701,16 @@ class _HubState extends State<S31ConsultationDirectory>
       controller.setVisible(true);
       controller.refresh(refreshDirectory: false);
     }
+    _ensureCooldownTicker();
+    // Lúc vừa pop, route trên có thể chưa rời hẳn (đang chạy hiệu ứng đóng) nên isCurrent còn sai: kiểm lại sau đó.
+    _routeRecheck?.cancel();
+    _routeRecheck = Timer(const Duration(milliseconds: 450), () {
+      if (!mounted) return;
+      final current = _route?.isCurrent ?? false;
+      if (current == _routeVisible) return;
+      _routeVisible = current;
+      _visibility();
+    });
   }
 
   Future<void> _active(ConsultationSession s) => _openActive(s.id);
@@ -653,9 +737,12 @@ class _HubState extends State<S31ConsultationDirectory>
       final handler =
           widget.onChat ??
           consultationDestinationHandlers[(destination.role, destination.kind)];
-      if (handler != null) {
-        await handler(destination);
-      } else if (mounted) {
+      // fix #3 (Gọi ngay): handler chung trả false khi nó cho là chưa sẵn sàng (route gốc chưa đặt tên, tài khoản
+      // của repository chưa khớp…) và trước đây hub im lặng đứng yên — dược sĩ đã nhận mà bệnh nhân không vào chat.
+      // Phiên đã kiểm là của chính người này và đang ACTIVE, nên tự mở chat trên navigator của hub.
+      final opened = handler != null && await handler(destination);
+      if (!opened && mounted && ownsTicket(ticket)) {
+        if (handler != null) debugPrint('S31: handler chat từ chối mở phiên $id, mở trực tiếp');
         await Navigator.of(
           context,
         ).pushNamed(consultationChatRoute, arguments: destination);
@@ -704,6 +791,9 @@ class _HubState extends State<S31ConsultationDirectory>
   void dispose() {
     setCustomerPharmacistHubVisible(this, false);
     _ticker?.cancel();
+    _cooldownTicker?.cancel();
+    _routeRecheck?.cancel();
+    _bgPoll?.cancel();
     _elapsed.stop();
     consultationRouteObserver.unsubscribe(this);
     WidgetsBinding.instance.removeObserver(this);
@@ -714,8 +804,13 @@ class _HubState extends State<S31ConsultationDirectory>
 
   @override
   Widget build(BuildContext context) {
+    _ensureCooldownTicker();
     final specialties =
-        controller.pharmacists.expand((p) => p.specialties).toSet().toList()
+        controller.pharmacists
+            .expand((p) => p.specialties)
+            .where((specialty) => specialty.trim().toLowerCase() != 'qa only')
+            .toSet()
+            .toList()
           ..sort();
     final pharmacists = controller.pharmacists
         .where(
@@ -813,9 +908,8 @@ class _HubState extends State<S31ConsultationDirectory>
                                     _sessionCard(s),
                                     const SizedBox(height: 12),
                                   ],
+                                  // Không hiện thanh tải: hub làm mới mỗi 5 giây, thanh chạy liên tục chỉ gây nhiễu.
                                   _upcomingRow(upcoming?.firstOrNull),
-                                  if (_readingBookings)
-                                    const LinearProgressIndicator(),
                                   if (_bookingError != null)
                                     _notice(_bookingError!, _readBookings),
                                   SectionLabel(
@@ -836,31 +930,41 @@ class _HubState extends State<S31ConsultationDirectory>
                                     spacing: 8,
                                     runSpacing: 8,
                                     children: [
-                                      Chip2(
-                                        'Đang trực',
-                                        selected: _onDuty,
-                                        onTap: () =>
-                                            setState(() => _onDuty = true),
-                                      ),
+                                      // Huy 13/11: "Tất cả" bên trái, "Đang trực" bên phải, hàng riêng.
                                       Chip2(
                                         'Tất cả',
                                         selected: !_onDuty,
                                         onTap: () =>
                                             setState(() => _onDuty = false),
                                       ),
-                                      for (final specialty in specialties)
-                                        Chip2(
-                                          specialty,
-                                          selected: _specialty == specialty,
-                                          onTap: () => setState(
-                                            () => _specialty =
-                                                _specialty == specialty
-                                                ? null
-                                                : specialty,
-                                          ),
-                                        ),
+                                      Chip2(
+                                        'Đang trực',
+                                        selected: _onDuty,
+                                        onTap: () =>
+                                            setState(() => _onDuty = true),
+                                      ),
                                     ],
                                   ),
+                                  if (specialties.isNotEmpty) ...[
+                                    const SizedBox(height: 8),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      children: [
+                                        for (final specialty in specialties)
+                                          Chip2(
+                                            specialty,
+                                            selected: _specialty == specialty,
+                                            onTap: () => setState(
+                                              () => _specialty =
+                                                  _specialty == specialty
+                                                  ? null
+                                                  : specialty,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
                                   const SizedBox(height: 16),
                                   if (!controller.loading &&
                                       pharmacists.isEmpty &&
@@ -929,6 +1033,7 @@ class _HubState extends State<S31ConsultationDirectory>
                                                   child: _directoryAvatar(
                                                     p.name,
                                                     p.onDuty,
+                                                    url: p.avatarUrl,
                                                   ),
                                                 ),
                                               ),
@@ -1084,6 +1189,9 @@ class _HubState extends State<S31ConsultationDirectory>
   /// 106: còn lượt (thử / gói / túi chủ nhóm) thì gọi dược sĩ nào cũng trừ lượt, không mở thanh toán.
   bool get _hasCalls => _trial?.quota.canCall == true;
 
+  /// Chống bấm liên tục: còn bao nhiêu giây mới gửi được yêu cầu dùng lượt mới (ticker 1 s của hub vẽ lại).
+  int get _planWait => (widget.planCooldown ?? planCallCooldown).remaining(currentAccountId);
+
   Widget _pharmacistActions(BuildContext context, ConsultationPharmacist p) {
     final book = _action(
       'Đặt lịch',
@@ -1095,10 +1203,10 @@ class _HubState extends State<S31ConsultationDirectory>
     if (!p.onDuty) return book;
     if (_hasCalls) {
       final free = _action(
-        'Tư vấn miễn phí',
-        controller.submitting || controller.uncertainCreate
+        _planWait > 0 ? 'Chờ ${_planWait}s' : 'Tư vấn miễn phí',
+        controller.submitting || controller.uncertainCreate || _planWait > 0
             ? null
-            : () => _quickMatch(pharmacistId: p.id),
+            : () => _quickMatch(pharmacistId: p.id, pharmacistName: p.name),
         key: ValueKey('free-${p.id}'),
         icon: PhosphorIconsRegular.phoneCall,
       );
@@ -1160,9 +1268,9 @@ class _HubState extends State<S31ConsultationDirectory>
         : 'Còn ${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
   }
 
-  Widget _directoryAvatar(String name, bool onDuty) => Stack(
+  Widget _directoryAvatar(String name, bool onDuty, {String? url}) => Stack(
     children: [
-      Avatar(_initials(name), size: 46),
+      Avatar(_initials(name), size: 46, url: url),
       if (onDuty)
         Positioned(
           right: 0,
@@ -1229,7 +1337,7 @@ class _HubState extends State<S31ConsultationDirectory>
                 Expanded(
                   child: Row(
                     children: [
-                      _directoryAvatar(s.pharmacistName, active),
+                      _directoryAvatar(s.pharmacistName, active, url: s.pharmacistAvatarUrl),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(
@@ -1253,7 +1361,7 @@ class _HubState extends State<S31ConsultationDirectory>
           else ...[
             Row(
               children: [
-                _directoryAvatar(s.pharmacistName, active),
+                _directoryAvatar(s.pharmacistName, active, url: s.pharmacistAvatarUrl),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -1325,69 +1433,13 @@ class _HubState extends State<S31ConsultationDirectory>
     return '$weekday ${local.day}/${local.month} · ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
   }
 
-  Widget _connectionError() => Semantics(
+  Widget _connectionError() => ConnectionRetry(
     key: const ValueKey('hub-connection-error'),
-    liveRegion: true,
-    child: ConstrainedBox(
-      constraints: BoxConstraints(
-        minHeight: MediaQuery.sizeOf(context).height * .65,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(22),
-              decoration: const BoxDecoration(
-                color: T.greenTint,
-                shape: BoxShape.circle,
-              ),
-              child: const PhosphorIcon(
-                PhosphorIconsDuotone.cloudSlash,
-                size: 48,
-                color: T.green,
-              ),
-            ),
-            const SizedBox(height: 22),
-            Text(
-              'Không thể kết nối máy chủ',
-              textAlign: TextAlign.center,
-              style: serif(22, weight: FontWeight.w600),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'Kiểm tra kết nối Internet và thử lại sau ít phút.',
-              textAlign: TextAlign.center,
-              style: serif(15, color: T.n700),
-            ),
-            const SizedBox(height: 24),
-            if (_refreshing) ...[
-              const SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: T.green,
-                ),
-              ),
-              const SizedBox(height: 14),
-            ],
-            _action(
-              _refreshing ? 'Đang kết nối…' : 'Thử lại',
-              _refreshing ? null : _refresh,
-              key: const ValueKey('hub-connection-retry'),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Bạn cũng có thể kéo xuống để thử lại.',
-              textAlign: TextAlign.center,
-              style: serif(13, color: T.n700),
-            ),
-          ],
-        ),
-      ),
-    ),
+    retryKey: const ValueKey('hub-connection-retry'),
+    failureTitle: 'Không thể kết nối máy chủ',
+    message: 'Kiểm tra kết nối Internet và thử lại sau ít phút.',
+    onRetry: _refresh,
+    retrying: _refreshing,
   );
 
   Widget _hubSkeleton() => Semantics(
@@ -1514,15 +1566,13 @@ class _HubState extends State<S31ConsultationDirectory>
   Widget _coverageStrip() {
     // DFOI-308: tư vấn trả theo phiên; dải này chỉ còn cho biết gói thành viên (S39).
     final known = _readsSubscription ? _subscriptionKnown : true;
-    final package = _subscription?.package ?? 'FREE';
-    final family = package == 'FAMILY';
+    final badge = hubPlanBadge(_subscription?.package);
     final end = _subscription?.endsAt;
     final now =
         _bookings?.serverNow.add(_time - _bookingAnchor) ?? DateTime.now();
     final days = end == null
         ? null
         : (end.difference(now).inSeconds / 86400).ceil().clamp(0, 9999);
-    final label = family ? 'Gia đình' : 'Miễn phí';
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
@@ -1539,10 +1589,11 @@ class _HubState extends State<S31ConsultationDirectory>
                 Flexible(
                   flex: 2,
                   child: Tag(
-                  label,
+                  badge.label,
                   key: const ValueKey('hub-plan-badge'),
-                  bg: family ? T.greenTint : T.n200,
-                  fg: family ? T.green : T.n700,
+                  bg: badge.bg,
+                  fg: badge.fg,
+                  weight: badge.bold ? FontWeight.w800 : FontWeight.w600,
                 ),
                 ),
                 const SizedBox(width: 10),
@@ -1626,8 +1677,12 @@ class _HubState extends State<S31ConsultationDirectory>
               ),
             ),
           _action(
-            'Gọi dược sĩ ngay',
-            () => _quickMatch(),
+            _bgRequest != null
+                ? 'Đang chờ dược sĩ nhận · Xem'
+                : _planWait > 0
+                ? 'Gọi lại sau ${_planWait}s'
+                : 'Gọi dược sĩ ngay',
+            _bgRequest == null && _planWait > 0 ? null : () => _quickMatch(),
             key: const ValueKey('hub-quick-match'),
             icon: PhosphorIconsRegular.phoneCall,
           ),
@@ -1636,18 +1691,59 @@ class _HubState extends State<S31ConsultationDirectory>
     );
   }
 
-  Future<void> _quickMatch({String? pharmacistId}) async {
+  Future<void> _quickMatch({String? pharmacistId, String? pharmacistName}) async {
     if (_opening) return;
+    // Đang tìm nhanh (hoặc chờ một dược sĩ khác) ở nền mà bấm "Tư vấn miễn phí" ở một dược sĩ: hỏi có huỷ yêu cầu
+    // đang chờ không. Huỷ thì đồng hồ 30 giây chạy như mọi lần huỷ; hết giờ mới gửi được yêu cầu mới.
+    if (_bgRequest != null && pharmacistId != null && pharmacistId != _bgPharmacistId) {
+      await _confirmCancelBackground(pharmacistName);
+      return;
+    }
+    // Đang có yêu cầu chờ ở nền: mở lại đúng yêu cầu đó, không hỏi chủ đề lại.
+    final resume = _bgRequest;
+    if (resume == null && _planWait > 0) return;
+    if (resume != null) {
+      pharmacistId = _bgPharmacistId;
+      pharmacistName = _bgPharmacistName;
+    }
     _opening = true;
     final ticket = accountTicket;
-    final String? sessionId;
+    final draftKey = 'plan:${pharmacistId ?? '*'}';
+    String? result;
     try {
-      sessionId = await Navigator.of(context).push<String>(
-        MaterialPageRoute(
+      PlanRequestNote? note;
+      if (resume == null) {
+        // (110) Chủ đề, ghi chú, tệp trước khi gửi — như bảng "Nhắn ngay", không qua thanh toán.
+        note = await showPlanRequestSheet(
+          context,
+          account: currentAccountId,
+          pharmacistName: pharmacistName,
+          pharmacistAvatarUrl: controller.pharmacists.where((p) => p.id == pharmacistId).firstOrNull?.avatarUrl,
+          quotaLabel: _trial?.quota.hubLabel,
+          draft: _drafts[draftKey] ?? const ConsultationRequestDraft(),
+          onDraftChanged: (d) => _drafts[draftKey] = d,
+          uploads: widget.planUploads?.call(),
+        );
+        if (note == null || !mounted || !ownsTicket(ticket)) return;
+      } else {
+        // Màn chờ tự hỏi trạng thái; hub thôi hỏi ở nền cho tới khi người dùng lại bấm back.
+        _bgPoll?.cancel();
+        _bgPoll = null;
+        _bgRequest = null;
+      }
+      final id = pharmacistId, name = pharmacistName;
+      result = await Navigator.of(context).push<String>(
+        ConnectedMaterialPageRoute(
+          offlineMessage: 'Kết nối Internet để cập nhật tình trạng tìm dược sĩ.',
           settings: const RouteSettings(name: planCallWaitingRoute),
           builder: (_) => PlanCallWaitingView(
             api: widget.planCalls ?? planCallApi,
-            pharmacistId: pharmacistId,
+            pharmacistId: id,
+            note: note,
+            resumeRequestId: resume,
+            onBackground: (requestId) => _startBackground(requestId, id, name),
+            account: currentAccountId,
+            cooldown: widget.planCooldown ?? planCallCooldown,
           ),
         ),
       );
@@ -1655,12 +1751,139 @@ class _HubState extends State<S31ConsultationDirectory>
       _opening = false;
     }
     if (!ownsTicket(ticket) || !mounted) return;
-    if (sessionId != null) {
-      await _openActive(sessionId);
+    if (result == planWaitBookInstead) {
+      _drafts.remove(draftKey);
+      _returnedToHub();
+      await _bookInstead(pharmacistId, pharmacistName);
+    } else if (result != null) {
+      _drafts.remove(draftKey);
+      await _openActive(result);
     } else {
       _returnedToHub();
     }
     if (ownsTicket(ticket)) await _readTrial();
+  }
+
+  Future<void> _confirmCancelBackground(String? pharmacistName) async {
+    final id = _bgRequest;
+    if (id == null) return;
+    final quick = _bgPharmacistId == null;
+    final who = pharmacistName?.isNotEmpty == true ? pharmacistName! : 'dược sĩ này';
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        key: const ValueKey('plan-cancel-background'),
+        // "Tiếp tục chờ" sát trái, "Huỷ tìm nhanh" sát phải.
+        actionsAlignment: MainAxisAlignment.spaceBetween,
+        title: Text(quick ? 'Huỷ tìm nhanh?' : 'Huỷ yêu cầu đang chờ?', style: serif(20)),
+        content: Text(
+          '${quick ? 'Huỷ tìm nhanh' : 'Huỷ yêu cầu đang chờ'} để tư vấn với $who. '
+          'Không mất lượt, nhưng phải đợi 30 giây.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Tiếp tục chờ')),
+          TextButton(
+            key: const ValueKey('plan-cancel-background-yes'),
+            onPressed: () => Navigator.pop(dialog, true),
+            child: Text(quick ? 'Huỷ tìm nhanh' : 'Huỷ yêu cầu'),
+          ),
+        ],
+      ),
+    );
+    if (yes != true || !mounted || _bgRequest != id) return;
+    final ticket = accountTicket;
+    try {
+      final after = await (widget.planCalls ?? planCallApi).cancel(id);
+      if (!ownsTicket(ticket)) return;
+      _stopBackground();
+      if (after.status == PlanCallStatus.accepted && after.sessionId != null) {
+        // Có dược sĩ vừa nhận đúng lúc bấm huỷ: vào phiên thay vì bỏ.
+        await _openActive(after.sessionId!);
+        return;
+      }
+      if (after.status == PlanCallStatus.cancelled) {
+        (widget.planCooldown ?? planCallCooldown).start(currentAccountId);
+        _ensureCooldownTicker();
+      }
+      if (mounted) setState(() {});
+    } on PlanCallFailure catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
+  }
+
+  /// "Bạn đã chờ quá lâu? … đặt ngay": yêu cầu đã huỷ, mở màn đặt lịch (S55). Gửi thẳng một dược sĩ thì đặt với
+  /// đúng dược sĩ đó; ghép nhanh (chưa có dược sĩ) thì chọn dược sĩ trước — S55 cần một dược sĩ.
+  Future<void> _bookInstead(String? pharmacistId, String? pharmacistName) async {
+    var id = pharmacistId, name = pharmacistName;
+    String? avatarUrl;
+    if (id == null) {
+      final picked = await _pickPharmacist();
+      if (picked == null || !mounted) return;
+      id = picked.id;
+      name = picked.name;
+      avatarUrl = picked.avatarUrl;
+    }
+    final listed = controller.pharmacists.where((p) => p.id == id).firstOrNull;
+    name ??= listed?.name ?? '';
+    avatarUrl ??= listed?.avatarUrl;
+    await Navigator.of(context).pushNamed(
+      's55',
+      arguments: BookingPharmacist(id, name, requireCoverage: true, avatarUrl: avatarUrl),
+    );
+  }
+
+  Future<ConsultationPharmacist?> _pickPharmacist() {
+    final list = [...controller.pharmacists]..sort((a, b) => (b.onDuty ? 1 : 0).compareTo(a.onDuty ? 1 : 0));
+    return showModalBottomSheet<ConsultationPharmacist>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: T.ground,
+      builder: (sheet) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * 0.7),
+          child: Column(
+            key: const ValueKey('plan-book-picker'),
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 4),
+                child: Text('Chọn dược sĩ để đặt lịch', style: serif(19, weight: FontWeight.w600)),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                child: Text('Yêu cầu chờ đã huỷ, bạn chưa bị trừ lượt.', style: serif(13, color: T.n700)),
+              ),
+              if (list.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Text('Chưa tải được danh sách dược sĩ.', style: serif(14, color: T.n700)),
+                ),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final p in list)
+                      ListTile(
+                        key: ValueKey('plan-book-${p.id}'),
+                        title: Text(p.name, style: serif(15.5, weight: FontWeight.w600)),
+                        subtitle: Text(
+                          [if (p.onDuty) 'Đang trực', ...p.specialties.take(2)].join(' · '),
+                          style: serif(13, color: T.n700),
+                        ),
+                        trailing: const PhosphorIcon(PhosphorIconsDuotone.caretRight, size: 16, color: T.n600),
+                        onTap: () => Navigator.of(sheet).pop(p),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -1681,10 +1904,10 @@ String _initials(String name) {
       .toUpperCase();
 }
 
-Widget _person(String name, String subtitle) => Row(
+Widget _person(String name, String subtitle, {String? avatarUrl}) => Row(
   crossAxisAlignment: CrossAxisAlignment.start,
   children: [
-    Avatar(_initials(name), size: 44),
+    Avatar(_initials(name), size: 44, url: avatarUrl),
     const SizedBox(width: 10),
     Expanded(
       child: Column(
@@ -1870,7 +2093,8 @@ class _RequestSheetState extends State<_RequestSheet>
     final fee = widget.pharmacist.fee;
     if (fee == null) return;
     final paid = await Navigator.of(context).push<ConsultationPaid>(
-      MaterialPageRoute(
+      ConnectedMaterialPageRoute(
+        offlineMessage: 'Kết nối Internet để thanh toán hoặc kiểm tra giao dịch.',
         builder: (_) => ConsultationPaymentView(
           api: widget.checkout,
           pharmacistId: widget.pharmacist.id,
@@ -1957,6 +2181,7 @@ class _RequestSheetState extends State<_RequestSheet>
                                 c.error?.code == 4004
                                     ? 'Ngoài ca'
                                     : 'Đang trực',
+                                avatarUrl: widget.pharmacist.avatarUrl,
                               ),
                               const SectionLabel('CHỦ ĐỀ'),
                               Wrap(
@@ -2190,40 +2415,226 @@ class _RequestSheetState extends State<_RequestSheet>
       ),
     ],
   );
-  Widget _field(
-    String label,
-    TextEditingController edit,
-    String key,
-    int max,
-    String? error,
-    bool disabled,
-  ) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      microLabel(label, color: T.n600, size: 10),
-      TextField(
-        key: ValueKey(key),
-        controller: edit,
-        enabled: !disabled,
-        minLines: 1,
-        maxLines: 4,
-        style: serif(16),
-        decoration: InputDecoration(
-          hintText: max == 200
-              ? 'Bạn muốn hỏi điều gì?'
-              : 'Thuốc đang dùng, triệu chứng…',
-          border: const UnderlineInputBorder(),
-          errorText: error,
-          errorMaxLines: 3,
+}
+
+/// (110) Bảng yêu cầu trước "Gọi dược sĩ ngay" (mọi dược sĩ đang trực) và "Tư vấn miễn phí" (một dược sĩ): cùng chủ đề,
+/// ghi chú, tệp và lời nhắc quyền riêng tư như bảng "Nhắn ngay", nhưng không qua thanh toán — trả về [PlanRequestNote]
+/// để màn chờ gửi yêu cầu dùng lượt.
+Future<PlanRequestNote?> showPlanRequestSheet(
+  BuildContext context, {
+  required String? account,
+  String? pharmacistName,
+  String? pharmacistAvatarUrl,
+  String? quotaLabel,
+  ConsultationRequestDraft draft = const ConsultationRequestDraft(),
+  ValueChanged<ConsultationRequestDraft>? onDraftChanged,
+  NoteAttachmentUploads? uploads,
+}) => showModalBottomSheet<PlanRequestNote>(
+  context: context,
+  isScrollControlled: true,
+  enableDrag: false,
+  isDismissible: false,
+  useSafeArea: true,
+  backgroundColor: T.ground,
+  builder: (_) => _PlanRequestSheet(
+    account: account,
+    pharmacistName: pharmacistName,
+    pharmacistAvatarUrl: pharmacistAvatarUrl,
+    quotaLabel: quotaLabel,
+    draft: draft,
+    onDraftChanged: onDraftChanged,
+    uploads: uploads,
+  ),
+);
+
+class _PlanRequestSheet extends StatefulWidget {
+  final String? account, pharmacistName, pharmacistAvatarUrl, quotaLabel;
+  final ConsultationRequestDraft draft;
+  final ValueChanged<ConsultationRequestDraft>? onDraftChanged;
+  final NoteAttachmentUploads? uploads;
+  const _PlanRequestSheet({
+    required this.account,
+    this.pharmacistName,
+    this.pharmacistAvatarUrl,
+    this.quotaLabel,
+    required this.draft,
+    this.onDraftChanged,
+    this.uploads,
+  });
+  @override
+  State<_PlanRequestSheet> createState() => _PlanRequestSheetState();
+}
+
+class _PlanRequestSheetState extends State<_PlanRequestSheet>
+    with ConsultationAccountScope<_PlanRequestSheet> {
+  @override
+  String? get currentAccountId => widget.account;
+  @override
+  void accountChanged() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.of(context).pop();
+    });
+  }
+
+  late final _topic = TextEditingController(text: widget.draft.topic);
+  late final _note = TextEditingController(text: widget.draft.note);
+  late final _uploads = widget.uploads ?? NoteAttachmentUploads();
+  String? _topicError, _noteError;
+  bool _showFileBlocker = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _topic.addListener(_edit);
+    _note.addListener(_edit);
+  }
+
+  void _edit() {
+    widget.onDraftChanged?.call(ConsultationRequestDraft(topic: _topic.text, note: _note.text));
+    setState(() {
+      if (_topicError != null && _topic.text.trim().isNotEmpty && _topic.text.trim().runes.length <= 200) {
+        _topicError = null;
+      }
+      if (_noteError != null && _note.text.trim().runes.length <= 2000) _noteError = null;
+    });
+  }
+
+  void _submit() {
+    setState(() {
+      _topicError = _topic.text.trim().isEmpty || _topic.text.trim().runes.length > 200
+          ? 'Nhập chủ đề từ 1–200 ký tự.'
+          : null;
+      _noteError = _note.text.trim().runes.length > 2000 ? 'Ghi chú tối đa 2000 ký tự.' : null;
+      _showFileBlocker = _uploads.blocker != null;
+    });
+    if (_topicError != null || _noteError != null || _showFileBlocker) return;
+    Navigator.of(context).pop(PlanRequestNote(
+      topic: _topic.text.trim(),
+      note: _note.text.trim().isEmpty ? null : _note.text.trim(),
+      attachmentIds: _uploads.ids,
+    ));
+  }
+
+  @override
+  void dispose() {
+    _topic.dispose();
+    _note.dispose();
+    if (widget.uploads == null) _uploads.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    key: const ValueKey('plan-request-sheet'),
+    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .88),
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(20, 12, 20, 24 + MediaQuery.paddingOf(context).bottom),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ModalSheetDragHandle(color: T.n400, onDismiss: () => Navigator.of(context).maybePop()),
+            _person(
+              widget.pharmacistName ?? 'Mọi dược sĩ đang trực',
+              widget.pharmacistName == null ? 'Người nhận đầu tiên sẽ tư vấn cho bạn' : 'Đang trực',
+              avatarUrl: widget.pharmacistAvatarUrl,
+            ),
+            if (widget.quotaLabel != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(widget.quotaLabel!, key: const ValueKey('plan-sheet-quota'),
+                    style: serif(14, color: T.green)),
+              ),
+            const SectionLabel('CHỦ ĐỀ'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final topic in ['Tương tác thuốc', 'Liều dùng', 'Tác dụng phụ', 'Đơn thuốc', 'Khác'])
+                  Chip2(topic, selected: _topic.text == topic, onTap: () => _topic.text = topic),
+              ],
+            ),
+            const SizedBox(height: 18),
+            _field('BẠN MUỐN HỎI GÌ?', _topic, 'consultation-topic', 200, _topicError, false),
+            const SizedBox(height: 18),
+            _field('GHI CHÚ · KHÔNG BẮT BUỘC', _note, 'consultation-note', 2000, _noteError, false),
+            const SizedBox(height: 6),
+            NoteAttachmentPicker(uploads: _uploads, enabled: true, showBlocker: _showFileBlocker),
+            const SizedBox(height: 16),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                PhosphorIcon(PhosphorIconsDuotone.shieldCheck, size: 22, color: T.green),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Trong phiên tư vấn, dược sĩ được xem hồ sơ sức khỏe và thuốc mà bạn đã cấp quyền truy cập. Mỗi lần xem đều được ghi lại.',
+                    style: serif(14, color: T.n700),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            _action(
+              'Gửi yêu cầu',
+              // Chưa gõ chủ đề thì nút mờ, không báo lỗi (như bảng "Nhắn ngay").
+              _topic.text.trim().isNotEmpty ? _submit : null,
+              key: const ValueKey('plan-sheet-submit'),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Miễn phí: chỉ trừ 1 lượt khi có dược sĩ nhận. Chờ tối đa 3 phút; huỷ hoặc hết giờ không mất lượt.',
+              style: serif(13, color: T.n700),
+            ),
+          ],
         ),
       ),
-      Align(
-        alignment: Alignment.centerRight,
-        child: Text(
-          '${edit.text.trim().runes.length}/$max',
-          style: serif(12, color: T.n600),
-        ),
-      ),
-    ],
+    ),
   );
 }
+
+/// Ô nhập của hai bảng yêu cầu (trả phí và dùng lượt).
+Widget _field(
+  String label,
+  TextEditingController edit,
+  String key,
+  int max,
+  String? error,
+  bool disabled,
+) => Column(
+  crossAxisAlignment: CrossAxisAlignment.start,
+  children: [
+    microLabel(label, color: T.n600, size: 10),
+    TextField(
+      key: ValueKey(key),
+      controller: edit,
+      enabled: !disabled,
+      minLines: 1,
+      maxLines: 4,
+      style: serif(16),
+      decoration: InputDecoration(
+        hintText: max == 200
+            ? 'Bạn muốn hỏi điều gì?'
+            : 'Thuốc đang dùng, triệu chứng…',
+        border: const UnderlineInputBorder(),
+        errorText: error,
+        errorMaxLines: 3,
+      ),
+    ),
+    Align(
+      alignment: Alignment.centerRight,
+      child: Text(
+        '${edit.text.trim().runes.length}/$max',
+        style: serif(12, color: T.n600),
+      ),
+    ),
+  ],
+);
+
+/// Nhãn gói ở hub S31: tên gói như trong `subscription_packages` (096), màu Vàng (GOLD), bạc (FAMILY), xám (FREE).
+({String label, Color bg, Color fg, bool bold}) hubPlanBadge(String? package) => switch (package) {
+      'GOLD' => (label: 'Sức Khỏe Là Vàng', bg: const Color(0xFFF5E6B3), fg: const Color(0xFF7A5A00), bold: true),
+      'FAMILY' => (label: 'Gia Đình Là Số 1', bg: const Color(0xFFDCE1E7), fg: const Color(0xFF46505C), bold: true),
+      _ => (label: 'Miễn Phí', bg: T.n200, fg: T.n700, bold: false),
+    };

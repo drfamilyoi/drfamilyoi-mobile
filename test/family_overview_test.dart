@@ -1,6 +1,7 @@
 // DFOI-311: S16 tổng quan thuốc hôm nay của cả nhóm, S13 tuân thủ thật của một thành viên.
 import 'package:drfamilyoi_mobile_pharmacist/features/family/family_service.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/rx/medication_tasks.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show Avatar;
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_profile.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_today.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype_v2/family.dart';
@@ -10,8 +11,10 @@ import 'package:flutter_test/flutter_test.dart';
 TodayDose _dose(String time, String name, {String? status, String? takenAt}) => TodayDose(
     scheduleId: 's$time', date: '2026-10-22', time: time, name: name, status: status, takenAt: takenAt);
 
-MemberToday _member(String name, List<TodayDose>? doses, {bool locked = false}) =>
-    (id: 'id-$name', name: name, relationship: 'Mẹ', locked: locked, doses: doses);
+const _photo = 'https://example.invalid/member.png';
+
+MemberToday _member(String name, List<TodayDose>? doses, {bool locked = false, String? avatarUrl}) =>
+    (id: 'id-$name', name: name, relationship: 'Mẹ', locked: locked, doses: doses, avatarUrl: avatarUrl);
 
 // 13:00 giờ Việt Nam.
 final _now = DateTime.utc(2026, 10, 22, 6);
@@ -54,7 +57,7 @@ void main() {
       (tester) async {
     final opened = <Object?>[];
     await tester.pumpWidget(MaterialApp(
-      home: S16(loadMembers: () async => [_member('Lan', _mixed), _member('Hùng', null, locked: true)]),
+      home: S16(loadMembers: () async => [_member('Lan', _mixed, avatarUrl: _photo), _member('Hùng', null, locked: true)]),
       onGenerateRoute: (s) {
         opened.add(s.arguments);
         return MaterialPageRoute<void>(settings: s, builder: (_) => const SizedBox());
@@ -63,6 +66,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Lan · Mẹ'), findsOneWidget);
+    expect(find.widgetWithText(Avatar, 'H'), findsOneWidget);
+    expect(find.byWidgetPredicate((widget) => widget is Avatar && widget.url == _photo), findsOneWidget);
     expect(find.text('1 / 3 đã uống'), findsOneWidget);
     expect(find.text('Hùng · Mẹ'), findsOneWidget);
     expect(find.text('Đang tạm khoá'), findsOneWidget);
@@ -74,7 +79,7 @@ void main() {
     await tester.tap(find.text('Lan'));
     await tester.pumpAndSettle();
     expect(opened, [
-      {'id': 'id-Lan', 'name': 'Lan'}
+      {'id': 'id-Lan', 'name': 'Lan', 'avatarUrl': _photo}
     ]);
   });
 
@@ -82,7 +87,7 @@ void main() {
     final calls = <(String, int)>[];
     await tester.pumpWidget(MaterialApp(
       onGenerateRoute: (s) => MaterialPageRoute<void>(
-        settings: const RouteSettings(arguments: {'id': 'id-Lan', 'name': 'Lan'}),
+        settings: const RouteSettings(arguments: {'id': 'id-Lan', 'name': 'Lan', 'avatarUrl': _photo}),
         builder: (_) => S13(loadAdherence: (id, days) async {
           calls.add((id, days));
           return {

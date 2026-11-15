@@ -2,16 +2,19 @@
 // Đọc/ghi thật qua `pharmacist_profiles`, `pharmacist_credentials` và
 // `availability_periods`; không có Supabase thì rơi về dữ liệu mẫu.
 import 'package:flutter/material.dart';
+import '../../core/network/page_connection.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/consultation_runtime.dart' show consultationWorkspaceApi;
 import '../../features/profile/profile_service.dart' show uploadAvatarBytes;
-import '../../mode_switch.dart' show confirmSignOutEverywhere;
+import '../../mode_switch.dart' show confirmSignOutEverywhere, switchToUserMode;
 import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
 import '../data/picker.dart';
+import '../data/rules.dart' show licenceIssuedFirst;
 import '../data/session.dart';
 import '../design.dart';
 import '../tab_shell.dart';
+import 'records_settings.dart' show ConsultHistoryOrigin;
 
 /// 07 · Hồ sơ dược sĩ — professional profile (UC 17, 18). Tab **Tôi**.
 /// DFOI-324 AC5: không chuyển sang tài khoản người dùng khi đang trong ca hoặc còn phiên tư vấn
@@ -103,12 +106,20 @@ class _P07ProfileState extends State<P07Profile>
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
                 child: Text(
-                    'Tài khoản dược sĩ vẫn giữ nguyên. Huỷ ở bước đăng nhập là quay lại đây.',
+                    'Tài khoản dược sĩ vẫn giữ nguyên. Quay lại chế độ dược sĩ bất cứ lúc nào trong Hồ sơ.',
                     style: serif(13.5, color: T.n700, height: 1.4)),
+              ),
+              // fix #3 (Option A): chính tài khoản này ở chế độ người dùng.
+              ListTile(
+                key: const ValueKey('p07-user-mode'),
+                leading: PhosphorIcon(PhosphorIconsDuotone.arrowsLeftRight, color: T.primary),
+                title: Text('Chuyển sang chế độ người dùng', style: serif(15, weight: FontWeight.w600)),
+                subtitle: Text('Dùng chính tài khoản này', style: serif(12.5, color: T.n700)),
+                onTap: () => Navigator.pop(sheet, 'self'),
               ),
               ListTile(
                 leading: PhosphorIcon(PhosphorIconsDuotone.signIn, color: T.primary),
-                title: Text('Đăng nhập tài khoản người dùng', style: serif(15)),
+                title: Text('Đăng nhập tài khoản người dùng khác', style: serif(15)),
                 onTap: () => Navigator.pop(sheet, 's02'),
               ),
               ListTile(
@@ -121,6 +132,10 @@ class _P07ProfileState extends State<P07Profile>
         ),
       );
       if (route == null || !mounted) return;
+      if (route == 'self') {
+        await switchToUserMode(context, fullName: _cached?.fullName);
+        return;
+      }
       // Navigator gốc: S02/S05 thuộc app người dùng, mở đè lên chế độ dược sĩ.
       Navigator.of(context, rootNavigator: true)
           .pushNamed(route, arguments: route == 's02' ? 'switch' : null);
@@ -151,7 +166,19 @@ class _P07ProfileState extends State<P07Profile>
             if (snap.connectionState == ConnectionState.done && snap.hasData) {
               _cached = snap.data;
             }
-            final p = _cached ?? snap.data ?? PharmProfile.sample;
+            final p = _cached ?? snap.data;
+            if (p == null) {
+              if (snap.hasError || PageConnection.of(context)?.offline == true) {
+                return ConnectionRetry(
+                  message: 'Chưa tải được hồ sơ dược sĩ.',
+                  onRetry: () async {
+                    setState(() => _profile = _load());
+                    try { await _profile; } catch (_) { /* FutureBuilder shows the error. */ }
+                  },
+                );
+              }
+              return const Center(child: CircularProgressIndicator());
+            }
             return gap(14, [
               Row(
                 children: [
@@ -238,7 +265,7 @@ class _P07ProfileState extends State<P07Profile>
                   NavRow('Khung giờ nhận đặt lịch',
                       onTap: () => go(context, 'p10')),
                   NavRow('Đánh giá của tôi', onTap: () async { await go(context, 'p27'); _reload(); }),
-                  NavRow('Lịch sử tư vấn', onTap: () => go(context, 'p34')),
+                  NavRow('Lịch sử tư vấn', onTap: () => go(context, 'p34', ConsultHistoryOrigin.profile)),
                   NavRow('Tra cứu dược thư', onTap: () => go(context, 'p35')),
                   NavRow('Thông tin nhận thanh toán',
                       onTap: () => go(context, 'p32')),
@@ -543,11 +570,20 @@ class _P09CredentialsState extends State<P09Credentials> {
     );
     if (kind == null || !mounted) return;
 
-    // CME và CCHN có hạn — thiếu hạn thì cảnh báo "sắp hết hiệu lực" không bao
-    // giờ bật. Bỏ qua bộ chọn ngày (bấm Huỷ) thì lưu không hạn.
-    DateTime? expiresOn;
-    if (kind != 'OTHER') {
-      final now = DateTime.now();
+    // DFOI-384: CCHN không có hạn, chỉ có ngày cấp (không ở tương lai). CME có hạn — thiếu hạn thì cảnh báo
+    // "sắp hết hiệu lực" không bao giờ bật. Bỏ qua bộ chọn ngày (bấm Huỷ) thì lưu không ngày.
+    DateTime? issuedOn, expiresOn;
+    final now = DateTime.now();
+    if (kind == 'CCHN') {
+      issuedOn = await showDatePicker(
+        context: context,
+        helpText: 'Ngày cấp',
+        initialDate: now,
+        firstDate: licenceIssuedFirst,
+        lastDate: now,
+      );
+      if (!mounted) return;
+    } else if (kind == 'CME') {
       expiresOn = await showDatePicker(
         context: context,
         helpText: 'Hiệu lực đến',
@@ -563,7 +599,7 @@ class _P09CredentialsState extends State<P09Credentials> {
     setState(() => _busy = true);
     try {
       await PharmacistRepo.addCredential(
-          kind: kind, title: _kinds[kind]!, file: doc, expiresOn: expiresOn);
+          kind: kind, title: _kinds[kind]!, file: doc, issuedOn: issuedOn, expiresOn: expiresOn);
       if (!mounted) return;
       notify(context, 'Đã tải lên. Admin sẽ xác minh trước khi hiển thị.');
       setState(() => _credentials = PharmacistRepo.credentials());
@@ -589,7 +625,9 @@ class _P09CredentialsState extends State<P09Credentials> {
         'Đã hết hiệu lực'
       else if (c.daysLeft != null && c.expiringSoon)
         'Hết hiệu lực sau ${c.daysLeft} ngày'
-      else if (c.expiresOn != null)
+      else if (c.kind == 'CCHN' && c.issuedOn != null)
+        'Cấp ngày ${c.issuedOn!.day.toString().padLeft(2, '0')}/${c.issuedOn!.month.toString().padLeft(2, '0')}/${c.issuedOn!.year}'
+      else if (c.daysLeft != null)
         'Hiệu lực đến ${c.expiresOn!.month.toString().padLeft(2, '0')} · ${c.expiresOn!.year}',
     ].where((s) => s.isNotEmpty).toList();
 
@@ -658,6 +696,12 @@ class _P09CredentialsState extends State<P09Credentials> {
         body: FutureBuilder<List<Credential>>(
           future: _credentials,
           builder: (context, snap) {
+            if (!snap.hasData && (snap.hasError || PageConnection.of(context)?.offline == true)) {
+              return ConnectionRetry(
+                message: 'Chưa tải được chứng chỉ và giấy phép.',
+                onRetry: () => setState(() => _credentials = PharmacistRepo.credentials()),
+              );
+            }
             final items = snap.data ?? const <Credential>[];
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

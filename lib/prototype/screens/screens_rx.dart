@@ -861,7 +861,12 @@ class _S19State extends State<S19> {
         _mealMode = mealOffsetFor(_selectedMeal) != null && doses <= Meal.values.length;
         _meals = defaultMeals(doses).toSet();
       }
-      if (_mealMode) doses = _meals.length;
+      if (_mealMode) {
+        doses = _meals.length;
+      } else if (_alarmTimes.length != doses) {
+        // Số lần/ngày đến mà không kèm giờ (đơn mới đè lên thuốc cũ ở S22): đủ giờ cho đúng số cữ.
+        _alarmTimes = S19Times.resize(_alarmTimes, doses);
+      }
       // Sau khi điền form từ arguments: mở thuốc đã lưu không tự tra tên của chính nó.
       _nameCtrl.addListener(_onNameChanged);
     }
@@ -1769,6 +1774,67 @@ class S22 extends StatefulWidget {
   State<S22> createState() => _S22State();
 }
 
+/// Asks how long to take a drug when the prescription does not say; pops a function that applies the
+/// choice (a day count or long-term) to a draft.
+class _OcrDaysDialog extends StatefulWidget {
+  final String message;
+  const _OcrDaysDialog({required this.message});
+  @override
+  State<_OcrDaysDialog> createState() => _OcrDaysDialogState();
+}
+
+class _OcrDaysDialogState extends State<_OcrDaysDialog> {
+  final _days = TextEditingController();
+  bool _longTerm = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _days.dispose();
+    super.dispose();
+  }
+
+  void _done() {
+    if (_longTerm) return Navigator.pop(context, (OcrDraft d) => d.asLongTerm());
+    final n = int.tryParse(_days.text.trim());
+    if (n == null || n < 1 || n > MedicationTasks.maxDurationDays) {
+      return setState(() => _error = 'Nhập số ngày từ 1 đến ${MedicationTasks.maxDurationDays}.');
+    }
+    Navigator.pop(context, (OcrDraft d) => d.withDays(n));
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Uống mấy ngày?'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(widget.message, style: serif(15, height: 1.4)),
+          const SizedBox(height: 12),
+          if (_longTerm)
+            Text('Không có ngày kết thúc: nhắc tới khi bạn ngừng thuốc.', style: serif(15, color: T.n700, height: 1.4))
+          else
+            TextField(
+              controller: _days,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              style: serif(16),
+              decoration: InputDecoration(labelText: 'Số ngày uống', hintText: 'Ví dụ: 7', errorText: _error),
+            ),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Chip2('Dài hạn', selected: _longTerm, onTap: () => setState(() {
+                  _longTerm = !_longTerm;
+                  _error = null;
+                })),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Huỷ')),
+          TextButton(onPressed: _done, child: const Text('Xong')),
+        ],
+      );
+}
+
 class _S22State extends State<S22> {
   List<OcrDrug> _drugs = const [];
   List<OcrDraft> _drafts = const [];
@@ -1789,8 +1855,9 @@ class _S22State extends State<S22> {
 
   bool _low(int i) => _drugs[i].isLowConfidence || _drugs[i].confidence < 0.8;
 
-  /// Tick được: chưa lưu, không trùng thuốc đang dùng, đủ liều/số ngày/lịch.
-  bool _eligible(int i) => !_saved.contains(i) && !_existing.containsKey(i) && _drafts[i].missing == null;
+  /// Tickable: not saved yet, not already in the cabinet, has a dose and a schedule. A missing day count
+  /// does not lock the row: ticking it asks for one.
+  bool _eligible(int i) => !_saved.contains(i) && !_existing.containsKey(i) && _drafts[i].blocker == null;
 
   @override
   void didChangeDependencies() {
@@ -1803,7 +1870,7 @@ class _S22State extends State<S22> {
     _drugs = [for (final d in result?.drugs ?? const <OcrDrug>[]) if (seen.add(_key(d.name))) d];
     _drafts = [for (final d in _drugs) OcrDraft.of(d)];
     for (var i = 0; i < _drugs.length; i++) {
-      if (_eligible(i) && !_low(i)) _ticked.add(i);
+      if (_eligible(i) && _drafts[i].hasDuration && !_low(i)) _ticked.add(i);
     }
     _loadContext();
   }
@@ -1852,14 +1919,17 @@ class _S22State extends State<S22> {
     final d = _drugs[i];
     final dosage = d.dosage.trim();
     final existing = _existing[i];
-    // Thuốc đã có: mở chính thuốc đó để gia hạn, đổi liều theo đơn mới — không tạo thuốc thứ hai.
+    // Thuốc đã có: mở chính thuốc đó (giữ id, tồn kho) để gia hạn, đổi liều theo đơn mới — không tạo
+    // thuốc thứ hai. Đơn mới thắng ở những gì OCR đọc được; chưa đọc được thì giữ của thuốc cũ.
     final saved = await Navigator.of(context).pushNamed('s19',
-        arguments: existing ??
-            <String, dynamic>{
+        arguments: existing != null
+            ? _renewal(existing, i)
+            : <String, dynamic>{
               'name': d.name,
               if (dosage.isNotEmpty && dosage != 'Xem ảnh') 'dosage_per_time': dosage,
               ...ocrScheduleArgs(d.instructions),
-              if (d.durationDays != null) 'duration_days': d.durationDays,
+              if (_drafts[i].days != null) 'duration_days': _drafts[i].days,
+              if (_drafts[i].longTerm) 'long_term': true,
             });
     _opening = false;
     if (saved == true && mounted) {
@@ -1870,6 +1940,26 @@ class _S22State extends State<S22> {
         _errors.remove(i);
       });
     }
+  }
+
+  /// The cabinet's plan with what the new prescription says laid over it: dose, schedule (the old
+  /// times go, or S19 would keep them), and a course counted from today when the prescription gives one.
+  Map<String, dynamic> _renewal(Map<String, dynamic> existing, int i) {
+    final d = _drugs[i], draft = _drafts[i];
+    final dosage = d.dosage.trim();
+    final schedule = ocrScheduleArgs(d.instructions);
+    final newSchedule = schedule.containsKey('doses_per_day') || schedule.containsKey('alarm_meals');
+    return {
+      ...existing,
+      if (newSchedule) ...{'alarm_times': null, 'alarm_meals': null, 'schedule_mode': null},
+      if (dosage.isNotEmpty && dosage != 'Xem ảnh') 'dosage_per_time': dosage,
+      ...schedule,
+      if (draft.days != null || draft.longTerm) ...{
+        'start_date': DateUtils.dateOnly(DateTime.now()),
+        'duration_days': draft.days,
+        'long_term': draft.longTerm,
+      },
+    };
   }
 
   Future<void> _toggle(int i, bool on) async {
@@ -1889,10 +1979,45 @@ class _S22State extends State<S22> {
       if (ok != true || !mounted) return;
       _confirmedLow.add(i);
     }
+    if (!_drafts[i].hasDuration) {
+      final apply = await _askDays('${_drafts[i].name}: đơn không ghi số ngày.');
+      if (apply == null || !mounted) return;
+      _drafts[i] = apply(_drafts[i]);
+    }
     setState(() {
       _ticked.add(i);
       _flagged.remove(i);
     });
+  }
+
+  Future<OcrDraft Function(OcrDraft)?> _askDays(String message) => showDialog<OcrDraft Function(OcrDraft)>(
+        context: context,
+        builder: (_) => _OcrDaysDialog(message: message),
+      );
+
+  /// Select all asks once for every row without a day count; a drug that differs is edited by tapping it.
+  Future<void> _toggleAll(bool on) async {
+    final rows = _selectable;
+    if (!on) return setState(() => _ticked.removeAll(rows));
+    final noDays = [for (final i in rows) if (!_drafts[i].hasDuration) i];
+    if (noDays.isNotEmpty) {
+      final apply = await _askDays(
+          '${noDays.length} thuốc chưa có số ngày. Lựa chọn này dùng cho cả ${noDays.length}; thuốc nào khác thì chạm vào thuốc đó để sửa.');
+      if (apply == null || !mounted) return;
+      for (final i in noDays) {
+        _drafts[i] = apply(_drafts[i]);
+      }
+    }
+    setState(() => _ticked.addAll(rows));
+  }
+
+  void _explainLocked(int i) {
+    if (_saved.contains(i) || _saving) return;
+    toast(
+        _existing.containsKey(i)
+            ? 'Thuốc này đã có trong tủ thuốc. Chạm vào thẻ để cập nhật.'
+            : 'Thuốc này thiếu ${_drafts[i].blocker}. Chạm vào thẻ để bổ sung.',
+        error: true);
   }
 
   /// "Chọn tất cả" không chọn hộ dòng độ tin cậy thấp chưa xác nhận: dòng đó cần người dùng đọc lại.
@@ -2011,11 +2136,12 @@ class _S22State extends State<S22> {
     final existing = _existing.containsKey(i);
     final missing = draft.missing;
     final ticked = _ticked.contains(i);
+    final canTick = _eligible(i) && !_saving;
     final red = _flagged.contains(i) || _failed.contains(i) || (low && !saved && !existing);
     final status = saved
         ? ('Đã lưu', T.green)
         : existing
-            ? ('Đã có trong tủ thuốc – chạm để cập nhật', T.n700)
+            ? ('Đã có trong tủ thuốc – chạm để cập nhật theo đơn mới', T.n700)
             : missing != null
                 ? ('Thiếu $missing – chạm để bổ sung', T.redDeep)
                 : _failed.contains(i)
@@ -2030,15 +2156,21 @@ class _S22State extends State<S22> {
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
-        onTap: saved ? null : () => _review(i), // đã lưu rồi thì không lưu lần hai
+        onTap: saved ? null : () => _review(i), // already saved: never saved twice
         child: Padding(
           padding: const EdgeInsets.fromLTRB(8, 12, 16, 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Checkbox(
-                value: saved || ticked,
-                onChanged: saved || !_eligible(i) || _saving ? null : (v) => _toggle(i, v == true),
-                activeColor: T.green,
+              // A disabled Checkbox ignores taps, so the tap would fall through to the card and open S19.
+              // Catch it here and explain why the row is locked instead.
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: canTick ? null : () => _explainLocked(i),
+                child: Checkbox(
+                  value: saved || ticked,
+                  onChanged: canTick ? (v) => _toggle(i, v == true) : null,
+                  activeColor: T.green,
+                ),
               ),
               Expanded(
                 child: Padding(
@@ -2163,9 +2295,7 @@ class _S22State extends State<S22> {
                   Row(children: [
                     Checkbox(
                       value: allTicked,
-                      onChanged: selectable.isEmpty || _saving
-                          ? null
-                          : (v) => setState(() => v == true ? _ticked.addAll(selectable) : _ticked.removeAll(selectable)),
+                      onChanged: selectable.isEmpty || _saving ? null : (v) => _toggleAll(v == true),
                       activeColor: T.green,
                     ),
                     Text('Chọn tất cả', style: serif(16, weight: FontWeight.w600)),
@@ -2191,9 +2321,12 @@ class _S22State extends State<S22> {
           Container(
             padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 12),
             child: Column(children: [
-              PrimaryButton(_saving ? 'Đang kiểm tra…' : 'Xác nhận & lưu ($pending)',
-                  icon: PhosphorIconsRegular.checkCircle, onTap: pending == 0 || _saving ? null : _saveSelected),
-              const SizedBox(height: 8),
+              // Everything saved: nothing left to confirm, only "Xong".
+              if (_saved.length < drugs.length) ...[
+                PrimaryButton(_saving ? 'Đang kiểm tra…' : 'Xác nhận & lưu ($pending)',
+                    icon: PhosphorIconsRegular.checkCircle, onTap: pending == 0 || _saving ? null : _saveSelected),
+                const SizedBox(height: 8),
+              ],
               SecondaryButton('Xong', onTap: _saving ? null : () => back(context)),
               GhostButton('Chụp lại đơn khác', onTap: () async {
                 if (_saving) return;

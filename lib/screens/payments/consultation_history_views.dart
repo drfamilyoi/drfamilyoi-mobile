@@ -1,5 +1,6 @@
 // DFOI-310 · S54 lịch sử tư vấn & thanh toán, S58 biên nhận một phiên (bệnh nhân). Dữ liệu: 084.
 import 'package:flutter/material.dart';
+import '../../core/network/page_connection.dart';
 import 'package:intl/intl.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/call/call_models.dart';
@@ -156,13 +157,10 @@ class _HistoryCard extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 14),
           decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            CircleAvatar(
-              radius: 20,
-              backgroundColor: T.greenTint2,
-              backgroundImage: i.avatarUrl == null ? null : NetworkImage(i.avatarUrl!),
-              child: i.avatarUrl == null
-                  ? Text(i.counterpartName.isEmpty ? '?' : i.counterpartName.characters.last, style: serif(14))
-                  : null,
+            Avatar(
+              i.counterpartName.isEmpty ? '?' : i.counterpartName.characters.last,
+              size: 40,
+              url: i.avatarUrl,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -265,7 +263,7 @@ class _S58State extends State<S58ConsultationReceipt> {
       if (i.sessionStatus == 'COMPLETED' && i.money == MoneyStatus.settled)
         GhostButton('Báo cáo sự cố', onTap: () => go(context, 's42', i.sessionId)),
       if (i.counterpartId != null)
-        GhostButton('Đặt lại', onTap: () => go(context, 's55', BookingPharmacist(i.counterpartId!, i.counterpartName))),
+        GhostButton('Đặt lại', onTap: () => go(context, 's55', BookingPharmacist(i.counterpartId!, i.counterpartName, avatarUrl: i.avatarUrl))),
     ]);
   }
 
@@ -275,13 +273,14 @@ class _S58State extends State<S58ConsultationReceipt> {
         body: FutureBuilder<HistoryDetail?>(
           future: _data,
           builder: (context, snap) {
-            if (snap.connectionState != ConnectionState.done) return const LinearProgressIndicator();
-            if (snap.hasError) {
-              return Column(children: [
-                Text('Chưa tải được biên nhận.', style: serif(14, color: T.n700)),
-                GhostButton('Thử lại', onTap: () => setState(() => _data = _api.item(_id!))),
-              ]);
+            if (_id != null && !snap.hasData &&
+                (snap.hasError || PageConnection.of(context)?.offline == true)) {
+              return ConnectionRetry(
+                message: 'Chưa tải được biên nhận.',
+                onRetry: () => setState(() => _data = _api.item(_id!)),
+              );
             }
+            if (snap.connectionState != ConnectionState.done) return const LinearProgressIndicator();
             final d = snap.data;
             if (d == null) {
               return Column(children: [

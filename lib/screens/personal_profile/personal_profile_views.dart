@@ -184,7 +184,7 @@ class _PersonalProfileViewState extends State<PersonalProfileView>
                 builder: (context, session, _) {
                   final entry = pharmacistEntryFor(session.stage);
                   return _row(PhosphorIconsRegular.firstAidKit, entry.title,
-                      () => enterPharmacistMode(context, route: entry.route),
+                      () => openPharmacistModeFromUser(context, entry.route),
                       subtitle: entry.subtitle);
                 },
               ),

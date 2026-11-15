@@ -236,25 +236,34 @@ class _KeptPharmacistTabState extends State<_KeptPharmacistTab>
   }
 }
 
-/// Quiet checks on tab reveal/resume and every 30 seconds while visible.
+/// Quiet checks on tab reveal/resume and every [tabRefreshEvery] (30 s; Ca trực: 5 s) while visible.
 /// Initial loads remain owned by the screen. Hidden pages do not poll.
 mixin PharmacistTabRefresh<T extends StatefulWidget> on State<T> {
   Timer? _tabTimer;
   bool? _tabActive;
   Future<void>? _tabRead;
   Future<void> refreshTab();
-  Future<void> refreshPage() {
+
+  /// Khoảng làm mới nền khi tab đang hiện.
+  Duration get tabRefreshEvery => const Duration(seconds: 30);
+
+  /// Việc của mỗi lần làm mới nền; mặc định như kéo làm mới. Màn có phần tự hỏi riêng (Ca trực) bỏ phần đó ra.
+  Future<void> refreshTick() => refreshTab();
+
+  Future<void> refreshPage() => _run(refreshTab);
+
+  Future<void> _run(Future<void> Function() read) {
     if (!mounted) return Future.value();
     if (_tabRead != null) return _tabRead!;
     final done = Completer<void>();
     _tabRead = done.future;
-    _readTab(done);
+    _readTab(done, read);
     return done.future;
   }
 
-  void _readTab(Completer<void> done) async {
+  void _readTab(Completer<void> done, Future<void> Function() read) async {
     try {
-      await refreshTab();
+      await read();
     } catch (_) {
       // A background check must not replace the cached page with a loader.
     } finally {
@@ -264,7 +273,7 @@ mixin PharmacistTabRefresh<T extends StatefulWidget> on State<T> {
   }
 
   void _check() {
-    if (mounted && _tabActive == true) refreshPage();
+    if (mounted && _tabActive == true) _run(refreshTick);
   }
 
   @override
@@ -276,7 +285,7 @@ mixin PharmacistTabRefresh<T extends StatefulWidget> on State<T> {
     _tabActive = active;
     _tabTimer?.cancel();
     if (active) {
-      _tabTimer = Timer.periodic(const Duration(seconds: 30), (_) => _check());
+      _tabTimer = Timer.periodic(tabRefreshEvery, (_) => _check());
       if (previouslyMounted) {
         WidgetsBinding.instance.addPostFrameCallback((_) => _check());
       }

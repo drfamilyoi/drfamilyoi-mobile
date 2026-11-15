@@ -83,29 +83,29 @@ void main() {
   group('chữ hiển thị (AC2)', () {
     List<String> lines(Map<String, dynamic> j) => aiQuotaLines(AiQuota.fromJson(j)!);
 
-    test('gói trả phí: còn x/30 hôm nay, đặt lại lúc 00:00', () {
-      expect(lines(_gold), ['Còn 3/30 tin nhắn hôm nay · đặt lại lúc 00:00']);
+    test('gói trả phí: còn x/30 trong 24 giờ, đặt lại đúng mốc cửa sổ', () {
+      expect(lines(_gold), ['Còn 3/30 tin nhắn trong 24 giờ · đặt lại 00:00, 10/11']);
     });
 
     test('Miễn phí: tuần này, giờ đặt lại theo giờ VN', () {
       expect(lines({
         'plan': 'FREE', 'upgradeTo': 'FAMILY',
         'own': {'pool': 'FREE', 'limit': 5, 'used': 3, 'remaining': 2, 'period': 'WEEK', 'resetsAt': '2026-11-16T07:32:00Z'},
-      }), ['Còn 2/5 tin nhắn tuần này · đặt lại 14:32, 16/11']);
+      }), ['Còn 2/5 tin nhắn trong 7 ngày · đặt lại 14:32, 16/11']);
     });
 
     test('Miễn phí chưa gửi tin nào: 5/5, đặt lại 7 ngày sau tin đầu', () {
       expect(lines({
         'plan': 'FREE',
         'own': {'pool': 'FREE', 'limit': 5, 'used': 0, 'remaining': 5, 'period': 'WEEK', 'resetsAt': null},
-      }), ['Còn 5/5 tin nhắn tuần này · đặt lại 7 ngày sau tin nhắn đầu tiên']);
+      }), ['Còn 5/5 tin nhắn trong 7 ngày · đặt lại 7 ngày sau tin nhắn đầu tiên']);
     });
 
     test('chủ nhóm: một dòng, dùng chung cả nhóm', () {
       expect(lines({
         'plan': 'GOLD', 'isHost': true, 'own': null,
         'group': {'pool': 'GROUP', 'limit': 30, 'used': 8, 'remaining': 22, 'period': 'DAY', 'hostPlan': 'GOLD'},
-      }), ['Còn 22/30 tin nhắn hôm nay · dùng chung cả nhóm · đặt lại lúc 00:00']);
+      }), ['Còn 22/30 tin nhắn trong 24 giờ · dùng chung cả nhóm · đặt lại 24 giờ sau tin nhắn đầu tiên']);
     });
 
     test('AC17: thành viên có gói riêng và túi nhóm: hai dòng', () {
@@ -113,14 +113,14 @@ void main() {
         'plan': 'FAMILY', 'upgradeTo': 'GOLD',
         'own': {'pool': 'OWN', 'limit': 15, 'used': 15, 'remaining': 0, 'period': 'DAY'},
         'group': {'pool': 'GROUP', 'limit': 30, 'used': 8, 'remaining': 22, 'period': 'DAY'},
-      }), ['Gói của bạn: còn 0/15 tin nhắn hôm nay · đặt lại lúc 00:00', 'Nhóm còn 22/30 tin nhắn hôm nay']);
+      }), ['Gói của bạn: còn 0/15 tin nhắn trong 24 giờ · đặt lại 24 giờ sau tin nhắn đầu tiên', 'Nhóm còn 22/30 tin nhắn trong 24 giờ']);
     });
 
     test('AC18: thành viên Miễn phí chỉ thấy túi nhóm', () {
       expect(lines({
         'plan': 'FREE', 'own': null,
         'group': {'pool': 'GROUP', 'limit': 15, 'used': 1, 'remaining': 14, 'period': 'DAY'},
-      }), ['Nhóm còn 14/15 tin nhắn hôm nay · đặt lại lúc 00:00']);
+      }), ['Nhóm còn 14/15 tin nhắn trong 24 giờ · đặt lại 24 giờ sau tin nhắn đầu tiên']);
     });
 
     test('AC20: chủ nhóm tắt AI thì nói rõ', () {
@@ -162,12 +162,12 @@ void main() {
       expect(aiLimitMessage(e), contains('Kiểm tra tương tác thuốc vẫn dùng bình thường'));
     });
 
-    test('Gia đình: "Nâng cấp lên Sức khỏe là Vàng", đặt lại 00:00', () {
+    test('Gia đình: "Nâng cấp lên Sức khỏe là Vàng", lượt mới đúng mốc 24 giờ', () {
       final e = AiQuotaExhausted.fromJson(
           _exhausted(plan: 'FAMILY', upgradeTo: 'GOLD', period: 'DAY', pool: 'GROUP', limit: 30))!;
       expect(aiUpgradeLabel(e), 'Nâng cấp lên Sức khỏe là Vàng');
-      expect(aiLimitMessage(e), contains('hết 30 tin nhắn của nhóm hôm nay'));
-      expect(aiLimitMessage(e), contains('00:00'));
+      expect(aiLimitMessage(e), contains('hết 30 tin nhắn của nhóm trong 24 giờ này'));
+      expect(aiLimitMessage(e), contains('Lượt mới có lúc 14:32, 16/11'));
     });
 
     test('Vàng: không có nút nâng cấp', () {
@@ -252,7 +252,7 @@ void main() {
           quota: () async => AiQuota.fromJson(_gold));
       await tester.pumpWidget(MaterialApp(home: S28(chat: chat)));
       await tester.pump();
-      expect(find.text('Còn 3/30 tin nhắn hôm nay · đặt lại lúc 00:00'), findsOneWidget);
+      expect(find.text('Còn 3/30 tin nhắn trong 24 giờ · đặt lại 00:00, 10/11'), findsOneWidget);
     });
 
     testWidgets('S28 đọc lại hạn mức khi quay lại tab (vd. vừa vào nhóm / mua gói)', (tester) async {
@@ -270,11 +270,11 @@ void main() {
           MaterialApp(home: CustomerTabActivity(active: active, child: S28(chat: chat)));
       await tester.pumpWidget(tab(true));
       await tester.pump();
-      expect(find.text('Còn 3/30 tin nhắn hôm nay · đặt lại lúc 00:00'), findsOneWidget);
+      expect(find.text('Còn 3/30 tin nhắn trong 24 giờ · đặt lại 00:00, 10/11'), findsOneWidget);
       await tester.pumpWidget(tab(false));
       await tester.pumpWidget(tab(true));
       await tester.pumpAndSettle();
-      expect(find.text('Còn 0/30 tin nhắn hôm nay · dùng chung cả nhóm · đặt lại lúc 00:00'), findsOneWidget);
+      expect(find.text('Còn 0/30 tin nhắn trong 24 giờ · dùng chung cả nhóm · đặt lại 24 giờ sau tin nhắn đầu tiên'), findsOneWidget);
     });
 
     testWidgets('S28: 429 hết lượt → hộp thoại có nút nâng cấp (Miễn phí)', (tester) async {
