@@ -217,45 +217,47 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
                 permissions: widget.callPermissions,
                 open: (launch) => go(context, 'p22', launch)),
         child: Container(
-          width: 34,
-          height: 34,
+          width: 44,
+          height: 44,
           alignment: Alignment.center,
-          decoration: BoxDecoration(color: active ? T.primary : T.n600, borderRadius: BorderRadius.circular(2)),
-          child: PhosphorIcon(icon, size: 16, color: T.ground),
+          decoration: const BoxDecoration(color: T.shell, shape: BoxShape.circle),
+          child: PhosphorIcon(icon, size: 20, color: active ? T.ink : T.n400),
         ),
       );
 
-  Widget _tab(String label, String to, {bool sides = false, int flex = 1}) => Expanded(
-        flex: flex,
-        child: GestureDetector(
-          onTap: () => go(context, to, _id),
-          behavior: HitTestBehavior.opaque,
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 9),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              border: sides
-                  ? const Border(left: BorderSide(color: T.onInk22), right: BorderSide(color: T.onInk22))
-                  : null,
+  /// Nút nhanh dạng viên thuốc dưới đầu màn; [primary] là nút xanh đậm đầu hàng.
+  Widget _tab(String label, String to, {bool primary = false}) => Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: Material(
+          color: primary ? T.primary : T.shell,
+          shape: const StadiumBorder(),
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: () => go(context, to, _id),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 40),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              alignment: Alignment.center,
+              child: Text(label,
+                  style: serif(14, weight: FontWeight.w600, color: primary ? T.shell : T.ink)),
             ),
-            child: microLabel(label, color: T.accent, size: 10.5, track: 0.11),
           ),
         ),
       );
 
   Widget _request(ConsultationSession s) => Container(
         margin: const EdgeInsets.only(bottom: 14),
-        padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
-        decoration: const BoxDecoration(color: T.tint, border: Border(left: BorderSide(color: T.primary, width: 3))),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: T.surface, borderRadius: BorderRadius.circular(14)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            microLabel('Yêu cầu tư vấn', color: T.primary, size: 9.5, track: 0.14),
-            const SizedBox(height: 4),
-            Text(s.topic, style: serif(13.5, weight: FontWeight.w600, color: T.deep)),
+            Text('Yêu cầu tư vấn', style: serif(13, color: T.n700)),
+            const SizedBox(height: 2),
+            Text(s.topic, style: serif(15, weight: FontWeight.w600, height: 1.4)),
             if ((s.requestNote ?? '').isNotEmpty) ...[
-              const SizedBox(height: 3),
-              Text(s.requestNote!, style: serif(12.5, height: 1.45, color: T.deep)),
+              const SizedBox(height: 4),
+              Text(s.requestNote!, style: serif(14, height: 1.45, color: T.n800)),
             ],
             NoteAttachments(sessionId: s.id),
           ],
@@ -266,10 +268,10 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(text, textAlign: TextAlign.center, style: serif(13, color: T.n700)),
+            Text(text, textAlign: TextAlign.center, style: serif(15, color: T.n700, height: 1.45)),
             if (retry != null) ...[
               const SizedBox(height: 10),
-              GestureDetector(onTap: retry, child: const Chip2('Thử lại', size: 12)),
+              GestureDetector(onTap: retry, child: const Chip2('Thử lại')),
             ],
           ]),
         ),
@@ -327,29 +329,20 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
       body: Column(
         children: [
           Container(
-            color: T.ink,
+            color: T.ground,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const StatusBar(),
+                const StatusBar(dark: false),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 11),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
                   child: Row(
                     children: [
-                      GestureDetector(
-                        onTap: () => back(context),
-                        child: Container(
-                          width: 26,
-                          height: 26,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                              border: Border.all(color: T.onInk45), borderRadius: BorderRadius.circular(2)),
-                          child: const PhosphorIcon(PhosphorIconsDuotone.arrowLeft, size: 14, color: T.onInk),
-                        ),
-                      ),
-                      const SizedBox(width: 11),
-                      Avatar(_initials(s?.patientName ?? ''), url: s?.patientAvatarUrl, size: 34, fill: T.primary, border: T.accent, text: T.onInk),
-                      const SizedBox(width: 11),
+                      RoundIconButton(PhosphorIconsRegular.arrowLeft,
+                          tooltip: 'Quay lại', onTap: () => back(context)),
+                      const SizedBox(width: 10),
+                      Avatar(_initials(s?.patientName ?? ''), url: s?.patientAvatarUrl, size: 40),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -357,9 +350,24 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
                             Text(s?.patientName ?? '',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: serif(15, weight: FontWeight.w600, height: 1.1, color: T.onInk)),
-                            const SizedBox(height: 2),
-                            microLabel(status, color: active ? T.accent : T.onInk60, size: 10.5, track: 0.1),
+                                style: serif(17, weight: FontWeight.w700, height: 1.3)),
+                            Row(children: [
+                              if (status.isNotEmpty) ...[
+                                Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: BoxDecoration(
+                                      color: active ? T.green : T.n500, shape: BoxShape.circle),
+                                ),
+                                const SizedBox(width: 6),
+                              ],
+                              Flexible(
+                                child: Text(status,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: serif(13, color: T.n700)),
+                              ),
+                            ]),
                           ],
                         ),
                       ),
@@ -373,30 +381,30 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
                           key: const ValueKey('p19-end-consultation'),
                           tooltip: 'Kết thúc ca',
                           onPressed: _end,
-                          constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                          constraints: const BoxConstraints.tightFor(width: 44, height: 44),
                           padding: EdgeInsets.zero,
                           style: IconButton.styleFrom(
-                            fixedSize: const Size.square(34),
+                            fixedSize: const Size.square(44),
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            backgroundColor: T.primary,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(2)),
+                            backgroundColor: T.redTint,
+                            shape: const CircleBorder(),
                           ),
-                          icon: const ConsultationExitIcon(color: T.onInk),
+                          icon: const ConsultationExitIcon(color: T.red),
                         ),
                       ],
                     ],
                   ),
                 ),
-                Container(
-                  decoration: const BoxDecoration(border: Border(top: BorderSide(color: T.onInk22))),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(16, 0, 8, 10),
                   child: Row(children: [
-                    _tab('EMR', 'p20'),
-                    _tab('Thuốc đang dùng', 'p21', sides: true, flex: 2),
-                    _tab('Tra dược thư', 'p23', flex: 2),
-                    _tab('Ghi chú', 'p24', sides: true),
+                    _tab('Hồ sơ bệnh nhân', 'p20', primary: true),
+                    _tab('Thuốc đang dùng', 'p21'),
+                    _tab('Tra dược thư', 'p23'),
+                    _tab('Ghi chú', 'p24'),
                   ]),
                 ),
-                Container(height: 3, color: T.primary),
               ],
             ),
           ),
@@ -406,22 +414,23 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
               width: double.infinity,
               color: T.redTint,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Text(chat!.error!.message, style: serif(12, color: T.redDeepest)),
+              child: Text(chat!.error!.message, style: serif(14, color: T.redDeep)),
             ),
           Expanded(child: body),
           if (chat?.validation != null)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(chat!.validation!, style: serif(12, color: T.red)),
+              child: Text(chat!.validation!, style: serif(14, color: T.red)),
             ),
           if (chat?.peerTyping == true)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-              child: Text('Bệnh nhân đang nhập…', style: serif(12, color: T.n700)),
+              child: Text('Bệnh nhân đang nhập…', style: serif(14, color: T.n700)),
             ),
           Container(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            decoration: const BoxDecoration(color: T.ground, border: Border(top: BorderSide(color: T.ink))),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+            decoration: const BoxDecoration(
+                color: T.shell, borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
             child: SafeArea(
               top: false,
               child: active
@@ -447,9 +456,22 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
                           textInputAction: TextInputAction.send,
                           onEditingComplete: () {}, // giữ bàn phím mở sau khi gửi
                           onSubmitted: (_) => _send(),
-                          style: serif(14),
+                          style: serif(16),
                           decoration: InputDecoration(
-                              hintText: 'Nhập câu trả lời…', counterText: '', hintStyle: serif(14, color: T.n600)),
+                              hintText: 'Nhập câu trả lời…',
+                              counterText: '',
+                              hintStyle: serif(16, color: T.n600),
+                              filled: true,
+                              fillColor: T.ground,
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                              border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+                              enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+                              focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(24),
+                                  borderSide: const BorderSide(color: T.ink, width: 1.5))),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -466,14 +488,13 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
                               key: const ValueKey('consultation-message-send'),
                               onTap: canSend ? _send : null,
                               child: Container(
-                                width: 38,
-                                height: 38,
+                                width: 48,
+                                height: 48,
                                 alignment: Alignment.center,
                                 decoration: BoxDecoration(
-                                    color: canSend ? T.primary : T.n300,
-                                    borderRadius: BorderRadius.circular(2)),
+                                    color: canSend ? T.primary : T.n200, shape: BoxShape.circle),
                                 child: PhosphorIcon(PhosphorIconsDuotone.paperPlaneRight,
-                                    size: 17, color: canSend ? T.ground : T.n600),
+                                    size: 20, color: canSend ? T.shell : T.n500),
                               ),
                             ),
                           );
@@ -483,7 +504,7 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
                   ])
                   : Padding(
                       padding: const EdgeInsets.symmetric(vertical: 10),
-                      child: Text(_footer(chat), style: serif(13, color: T.n700)),
+                      child: Text(_footer(chat), style: serif(15, color: T.n700)),
                     ),
             ),
           ),
@@ -557,7 +578,43 @@ String _gender(String? g) => switch (g?.toLowerCase()) {
 String _num(Object? n) => n is num ? (n == n.roundToDouble() ? n.toInt().toString() : n.toString()) : '$n';
 
 const _noData = 'Chưa có dữ liệu';
-Widget _empty() => Text(_noData, style: serif(13, color: T.n700));
+Widget _empty() => Text(_noData, style: serif(15, color: T.n700));
+
+/// Dòng nhắc quyền xem (DFOI-28 AC3) trên đầu hồ sơ.
+Widget _accessNote() => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Icon(PhosphorIconsRegular.lockSimple, size: 18, color: T.n700),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Text('Chỉ xem được khi phiên đang mở. Mỗi lần mở đều được ghi nhật ký.',
+            style: serif(13, color: T.n700, height: 1.4)),
+      ),
+    ]);
+
+/// Thẻ đầu hồ sơ: chữ tắt, tên, giới · tuổi · nhóm máu.
+Widget _patientCard(String initials, String name, String body, {String? avatarUrl}) => ShellCard(
+      radius: 28,
+      padding: const EdgeInsets.all(20),
+      child: Row(children: [
+        Avatar(initials, size: 56, url: avatarUrl),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(name, style: serif(20, weight: FontWeight.w700, height: 1.3)),
+            const SizedBox(height: 2),
+            Text(body, style: serif(14, color: T.n700, height: 1.4)),
+          ]),
+        ),
+      ]),
+    );
+
+/// Một khối trắng có tiêu đề 17/600.
+Widget _block(String title, List<Widget> children, {Color titleColor = T.ink}) => ShellCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: serif(17, weight: FontWeight.w600, color: titleColor, height: 1.4)),
+        const SizedBox(height: 8),
+        ...children,
+      ]),
+    );
 
 /// 20 · EMR · hồ sơ bệnh nhân — read-only, scoped to the active session only
 /// (UC 71, BR-34: access is revoked when the session ends).
@@ -566,48 +623,22 @@ class P20PatientRecord extends StatelessWidget {
   final EmrLoader loadEmr;
   const P20PatientRecord({super.key, this.loadEmr = _defaultEmr});
 
-  Widget _sample() => gap(15, [
-          Container(
-            padding: const EdgeInsets.only(bottom: 14),
-            decoration:
-                const BoxDecoration(border: Border(bottom: BorderSide(color: T.ink))),
-            child: Row(
-              children: [
-                const Avatar('NL', size: 52, border: null),
-                const SizedBox(width: 13),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Nguyễn Thị Lan',
-                          style: serif(18, weight: FontWeight.w600)),
-                      const SizedBox(height: 3),
-                      microLabel('Nữ · 68 tuổi · O+ · #AD-10482',
-                          size: 11.5, track: 0.09),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
+  Widget _sample() => gap(14, [
+          _accessNote(),
+          _patientCard('NL', 'Nguyễn Thị Lan', 'Nữ · 68 tuổi · O+ · #AD-10482'),
           cellGrid([
             statCell('Huyết áp', '148/92',
                 sub: '3 ngày trước', subColor: T.redDeep, valueSize: 19),
             statCell('HbA1c', '7.4', unit: '%', sub: 'Tháng 6', valueSize: 19),
             statCell('eGFR', '62', sub: 'Giảm nhẹ', valueSize: 19),
           ]),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              microLabel('Dị ứng · phải kiểm tra trước khi khuyên', color: T.red),
-              const SizedBox(height: 8),
-              chips(const [
-                Chip2('Penicillin · Cao', bg: T.redTint, fg: T.redDeepest),
-                Chip2('Aspirin · Trung bình', bg: T.redTint, fg: T.redDeep),
-                Chip2('Tôm cua · Cao', bg: T.redTint, fg: T.redDeepest),
-              ]),
-            ],
-          ),
+          _block('Dị ứng · phải kiểm tra trước khi khuyên', titleColor: T.redDeep, [
+            chips(const [
+              Chip2('Penicillin · Cao', bg: T.redTint, fg: T.redDeep),
+              Chip2('Aspirin · Trung bình', bg: T.redTint, fg: T.redDeep),
+              Chip2('Tôm cua · Cao', bg: T.redTint, fg: T.redDeep),
+            ]),
+          ]),
           Column(
             children: [
               const SectionHead('Bệnh lý nền'),
@@ -681,42 +712,19 @@ class P20PatientRecord extends StatelessWidget {
       for (final v in (emr['vitals'] is List ? emr['vitals'] as List : const []))
         if (v is Map) v.cast<String, dynamic>(),
     ];
-    return gap(15, [
-      Container(
-        padding: const EdgeInsets.only(bottom: 14),
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.ink))),
-        child: Row(children: [
-          Avatar(_initials(name), size: 52, border: null, url: text(pt['avatar_url'])),
-          const SizedBox(width: 13),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(name, style: serif(18, weight: FontWeight.w600)),
-              const SizedBox(height: 3),
-              microLabel(body.isEmpty ? _noData : body, size: 11.5, track: 0.09),
-            ]),
-          ),
-        ]),
-      ),
-      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        microLabel('Dị ứng · phải kiểm tra trước khi khuyên', color: T.red),
-        const SizedBox(height: 8),
+    return gap(14, [
+      _accessNote(),
+      _patientCard(_initials(name), name, body.isEmpty ? _noData : body, avatarUrl: text(pt['avatar_url'])),
+      _block('Dị ứng · phải kiểm tra trước khi khuyên', titleColor: T.redDeep, [
         allergies.isEmpty
             ? _empty()
-            : chips([for (final a in allergies) Chip2(a, bg: T.redTint, fg: T.redDeepest)]),
+            : chips([for (final a in allergies) Chip2(a, bg: T.redTint, fg: T.redDeep)]),
       ]),
-      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const SectionHead('Bệnh lý nền'),
-        if (chronic.isEmpty)
-          Padding(padding: const EdgeInsets.only(top: 9), child: _empty())
-        else
-          for (final c in chronic) KV(c, const SizedBox.shrink(), kColor: T.ink),
+      _block('Bệnh lý nền', [
+        chronic.isEmpty ? _empty() : chips([for (final c in chronic) Chip2(c, bg: T.tint)]),
       ]),
-      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const SectionHead('Chỉ số mới nhất'),
-        if (vitals.isEmpty)
-          Padding(padding: const EdgeInsets.only(top: 9), child: _empty())
-        else
-          for (final v in vitals) _vital(v),
+      _block('Chỉ số mới nhất', [
+        if (vitals.isEmpty) _empty() else for (final v in vitals) _vital(v),
       ]),
     ]);
   }
@@ -740,13 +748,13 @@ class P20PatientRecord extends StatelessWidget {
     ].where((e) => e.isNotEmpty).join(' · ');
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
+      decoration: const BoxDecoration(border: Border(top: BorderSide(color: T.n200))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        microLabel(bp ? 'Huyết áp' : (v['metric_type'] == 'blood_glucose' ? 'Đường huyết' : '${v['metric_type']}'),
-            size: 10, track: 0.13),
+        Text(bp ? 'Huyết áp' : (v['metric_type'] == 'blood_glucose' ? 'Đường huyết' : '${v['metric_type']}'),
+            style: serif(13, color: T.n700)),
         const SizedBox(height: 2),
-        Text(value, style: serif(15, weight: FontWeight.w600)),
-        if (extra.isNotEmpty) Text(extra, style: serif(11.5, color: T.n700, height: 1.4)),
+        Text(value, style: serif(20, weight: FontWeight.w700)),
+        if (extra.isNotEmpty) Text(extra, style: serif(13, color: T.n700, height: 1.4)),
       ]),
     );
   }
@@ -771,17 +779,15 @@ class P20PatientRecord extends StatelessWidget {
               children: [
                 Expanded(
                   child: Btn(sid == null ? 'Xem 4 thuốc đang dùng' : 'Xem thuốc đang dùng',
-                      pad: 13, size: 13, onTap: () => go(context, 'p21', sid)),
+                      onTap: () => go(context, 'p21', sid)),
                 ),
                 const SizedBox(width: 9),
                 GestureDetector(
                   onTap: () => back(context),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
-                    decoration: BoxDecoration(
-                        border: Border.all(color: T.ink),
-                        borderRadius: BorderRadius.circular(2)),
-                    child: Text('Về chat', style: serif(13)),
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+                    decoration: BoxDecoration(color: T.tint, borderRadius: BorderRadius.circular(999)),
+                    child: Text('Về chat', style: serif(16, weight: FontWeight.w600)),
                   ),
                 ),
               ],
@@ -1149,7 +1155,7 @@ class ActiveConsultationsState extends State<ActiveConsultations> {
           ? const SizedBox.shrink()
           : Padding(
               padding: const EdgeInsets.only(bottom: 14),
-              child: Text(empty, style: serif(12.5, color: T.n700)),
+              child: Text(empty, style: serif(15, color: T.n700)),
             );
     }
     return Padding(
@@ -1164,21 +1170,22 @@ class ActiveConsultationsState extends State<ActiveConsultations> {
               onTap: () => _open(s),
               behavior: HitTestBehavior.opaque,
               child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 11),
-                decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(20)),
                 child: Row(children: [
-                  Avatar(_initials(s.patientName), url: s.patientAvatarUrl, size: 34, fill: T.primary, border: null, text: T.onInk),
-                  const SizedBox(width: 11),
+                  Avatar(_initials(s.patientName), url: s.patientAvatarUrl, size: 44),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(s.patientName, style: serif(14.5, weight: FontWeight.w600)),
-                      Text(s.topic, style: serif(12, color: T.n700)),
+                      Text(s.patientName, style: serif(17, weight: FontWeight.w600, height: 1.35)),
+                      Text(s.topic, style: serif(14, color: T.n700, height: 1.4)),
                     ]),
                   ),
                   ConsultationUnreadIcon(
                     controller: consultationAttention,
                     sessionId: s.id,
-                    child: const PhosphorIcon(PhosphorIconsDuotone.chatCircleText, size: 18, color: T.primary),
+                    child: const PhosphorIcon(PhosphorIconsDuotone.chatCircleText, size: 22, color: T.primary),
                   ),
                 ]),
               ),

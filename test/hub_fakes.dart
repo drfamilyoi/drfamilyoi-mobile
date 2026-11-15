@@ -69,6 +69,8 @@ ConsultationCheckoutApi paidCheckout(String sessionId) => ConsultationCheckoutAp
 
 /// Từ màn thanh toán: bấm trả, chờ nhịp hỏi đầu tiên (3 s), rồi màn tự đóng với phiên đã tạo.
 Future<void> payThrough(WidgetTester tester) async {
+  await tester.ensureVisible(find.text('Thanh toán 45.000₫'));
+  await tester.pump();
   await tester.tap(find.text('Thanh toán 45.000₫'));
   await tester.pump();
   await tester.pump();

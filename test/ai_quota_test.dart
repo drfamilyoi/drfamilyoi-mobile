@@ -66,7 +66,7 @@ class _FakeCheck extends MedicationCheckApi {
   _FakeCheck(this.result) : super(accessToken: () => 'tok');
   final MedicationCheck result;
   @override
-  Future<MedicationCheck> check([String? name]) async => result;
+  Future<MedicationCheck> check([String? name, String? patientId]) async => result;
 }
 
 AiQuotaExhaustedException _quotaError(Map<String, dynamic> body) =>

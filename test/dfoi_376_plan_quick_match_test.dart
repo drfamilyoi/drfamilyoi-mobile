@@ -151,6 +151,10 @@ Future<void> openHub(
   PlanCallCooldown? cooldown,
   bool visible = true,
 }) async {
+  // The v2 pharmacist card is taller; give the hub room so the action row is on screen.
+  t.view.physicalSize = const Size(800, 1600);
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
   await t.pumpWidget(
     MaterialApp(
       home: S31ConsultationDirectory(

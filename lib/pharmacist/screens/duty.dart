@@ -301,8 +301,8 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
       return PScreen(
         onRefresh: refreshPage,
         bottom: const PharmTabBar(active: 'p11'),
-        // Header đen giữ chỗ lúc tải: đổi tab sang đây không làm thanh trên nháy.
-        top: const InkHeader(child: SizedBox(height: 120)),
+        // Đầu màn giữ chỗ lúc tải: đổi tab sang đây không làm thanh trên nháy.
+        top: const InkHeader(child: SizedBox(height: 76)),
         body: _failed
             ? Column(children: [
                 Text('Chưa tải được trạng thái trực.', style: serif(14, color: T.n700)),
@@ -336,7 +336,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            microLabel(label, color: T.onInk60, size: 9, track: 0.14),
+            Text(label, style: serif(13, color: T.n700)),
             const SizedBox(height: 2),
             // Số tiền bảy chữ số không vừa một phần ba hàng ở 390 px.
             FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: value),
@@ -346,19 +346,14 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
 
   /// Nút trực ở chân màn. [toggle] null khi đang tạm ngưng hoặc đang lưu.
   Widget _dutyButton(bool onDuty, VoidCallback? toggle) => onDuty
-      ? Btn('Ra ca',
-          bg: Colors.transparent,
-          fg: T.redDeep,
-          border: T.red,
-          pad: 15,
-          icon: PhosphorIconsDuotone.power,
+      ? Btn.outline('Ra ca',
+          color: T.redDeep,
+          icon: PhosphorIconsRegular.power,
           busy: _saving,
           enabled: toggle != null,
           onTap: toggle)
       : Btn('Vào ca',
-          bg: T.green,
-          pad: 15,
-          icon: PhosphorIconsDuotone.broadcast,
+          icon: PhosphorIconsRegular.broadcast,
           busy: _saving,
           enabled: toggle != null,
           onTap: toggle == null ? null : () => _setDuty(true));
@@ -379,14 +374,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
 
   Widget _profileAvatar() => ValueListenableBuilder<PharmSession>(
         valueListenable: currentSession,
-        builder: (_, session, _) => Avatar(
-          session.initials,
-          size: 40,
-          fill: T.primary,
-          border: T.accent,
-          text: T.onInk,
-          url: session.avatarUrl,
-        ),
+        builder: (_, session, _) => Avatar(session.initials, size: 48, url: session.avatarUrl),
       );
 
   Widget _payoutTodo(Payout po) => _Todo(
@@ -394,135 +382,158 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
         arrow: T.red,
         child: RichText(
           text: TextSpan(
-            style: serif(14, color: T.redDeep),
+            style: serif(15, color: T.redDeep),
             children: [
               TextSpan(text: 'Kỳ T${_two(po.period.month)} · '),
-              TextSpan(text: vnd(po.netVnd), style: serif(14, weight: FontWeight.w600, color: T.redDeep)),
+              TextSpan(text: vnd(po.netVnd), style: serif(15, weight: FontWeight.w700, color: T.redDeep)),
               TextSpan(text: po.attempts < 3 ? ' · chuyển lỗi, hệ thống thử lại' : ' · chuyển lỗi, Admin đang xử lý'),
             ],
           ),
         ),
       );
 
-  Widget _big(String v, {String? unit, Color color = T.onInk, String? unit2, String? v2}) =>
+  Widget _big(String v, {String? unit, Color color = T.ink, String? unit2, String? v2}) =>
       RichText(
         text: TextSpan(
           text: v,
-          style: serif(20, weight: FontWeight.w600, color: color, tabular: true),
+          style: serif(22, weight: FontWeight.w700, color: color, tabular: true),
           children: [
-            if (unit != null) TextSpan(text: unit, style: serif(11, color: T.onInk60)),
+            if (unit != null) TextSpan(text: unit, style: serif(13, color: T.n700)),
             if (v2 != null)
               TextSpan(
                   text: v2,
-                  style: serif(20, weight: FontWeight.w600, color: color, tabular: true)),
-            if (unit2 != null) TextSpan(text: unit2, style: serif(11, color: T.onInk60)),
+                  style: serif(22, weight: FontWeight.w700, color: color, tabular: true)),
+            if (unit2 != null) TextSpan(text: unit2, style: serif(13, color: T.n700)),
           ],
+        ),
+      );
+
+  static const _weekdays = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật'];
+
+  /// Ngày, tên dược sĩ và chữ tắt — đầu màn sáng như "Hôm nay" của app người dùng.
+  Widget _header(String name) {
+    final d = vnDay();
+    return InkHeader(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 8),
+        child: Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${_weekdays[d.weekday - 1]}, ${d.day} tháng ${d.month}',
+                  style: serif(14, color: T.n700)),
+              const SizedBox(height: 2),
+              Text(name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: serif(28, weight: FontWeight.w700, height: 1.2)),
+            ]),
+          ),
+          NotificationBell(onTap: () => go(context, 'p55')),
+          const SizedBox(width: 4),
+          _profileAvatar(),
+        ]),
+      ),
+    );
+  }
+
+  /// Thẻ lớn đầu màn: trạng thái trực, một câu nói rõ hệ quả, rồi [extra].
+  Widget _dutyCard(bool on, Widget extra) => ShellCard(
+        radius: 28,
+        padding: const EdgeInsets.all(20),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+                color: on ? T.greenTint : T.redTint, borderRadius: BorderRadius.circular(999)),
+            child: DutyStatus(on),
+          ),
+          const SizedBox(height: 12),
+          Text(on ? 'Bạn đang nhận yêu cầu tư vấn' : 'Bạn đang ngoài ca',
+              style: serif(22, weight: FontWeight.w700, height: 1.3)),
+          const SizedBox(height: 4),
+          Text(
+              on
+                  ? 'Bệnh nhân có gói tư vấn thấy bạn trong danh sách dược sĩ đang trực.'
+                  : 'Không nhận tư vấn tức thì. Lịch hẹn vẫn diễn ra.',
+              style: serif(15, color: T.n700, height: 1.45)),
+          const SizedBox(height: 16),
+          extra,
+        ]),
+      );
+
+  /// Yêu cầu tư vấn đang chờ: thẻ dẫn sang p15.
+  Widget _pendingCard() => Semantics(
+        button: true,
+        child: GestureDetector(
+          onTap: () async {
+            await go(context, 'p15');
+            if (mounted) _fetchExtras();
+          },
+          child: ShellCard(
+            child: Row(children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: const BoxDecoration(color: T.redTint, shape: BoxShape.circle),
+                child: const Icon(PhosphorIconsRegular.queue, size: 24, color: T.red),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${_pendingText()} yêu cầu đang chờ',
+                      style: serif(17, weight: FontWeight.w600, height: 1.4)),
+                  Text('Xem yêu cầu tư vấn nhắn tin', style: serif(14, color: T.n700)),
+                ]),
+              ),
+              const Icon(PhosphorIconsRegular.caretRight, size: 20, color: T.n700),
+            ]),
+          ),
         ),
       );
 
   Widget _onDutyView(String name, VoidCallback? toggle) => PScreen(
         onRefresh: refreshPage,
         bottom: const PharmTabBar(active: 'p11'),
-        top: InkHeader(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(T.pageH, 9, T.pageH, 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _profileAvatar(),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const DutyStatus(true),
-                          const SizedBox(height: 3),
-                          Text(name,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: serif(23,
-                                  weight: FontWeight.w600,
-                                  height: 1.06,
-                                  color: T.onInk)),
-                        ],
-                      ),
-                    ),
-                    NotificationBell(color: T.onInk, onTap: () => go(context, 'p55')),
-                  ],
-                ),
-                const SizedBox(height: 13),
-                Container(height: 1, color: T.onInk22),
-                const SizedBox(height: 11),
-                GestureDetector(
-                  onTap: () => go(context, 'p14'),
-                  behavior: HitTestBehavior.opaque,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _inlineStat(
-                          'Hôm nay',
-                          _CountUp(_sessions((n) => n.payableOn(vnDay())),
-                              (v, ready) => _big(v, unit: ready ? ' phiên' : null))),
-                      const SizedBox(width: 18),
-                      _inlineStat(
-                          'Thu nhập',
-                          _CountUp(_earned((n) => n.earnedOn(vnDay())),
-                              format: _money,
-                              step: 1000,
-                              (v, ready) => _big(v, unit: ready ? ' đ' : null, color: T.accent))),
-                      const SizedBox(width: 18),
-                      _inlineStat(
-                          'Tháng ${vnMonth().month}',
-                          _CountUp(_earned((n) => n.earnedIn(vnMonth())),
-                              format: _money,
-                              step: 1000,
-                              (v, ready) => _big(v, unit: ready ? ' đ' : null))),
-                      const Padding(
-                        padding: EdgeInsets.only(top: 14),
-                        child: PhosphorIcon(PhosphorIconsDuotone.caretRight,
-                            size: 14, color: T.onInk60),
-                      ),
-                    ],
+        top: _header(name),
+        body: gap(16, _rise([
+          _dutyCard(
+            true,
+            GestureDetector(
+              onTap: () => go(context, 'p14'),
+              behavior: HitTestBehavior.opaque,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _inlineStat(
+                      'Hôm nay',
+                      _CountUp(_sessions((n) => n.payableOn(vnDay())),
+                          (v, ready) => _big(v, unit: ready ? ' phiên' : null))),
+                  const SizedBox(width: 14),
+                  _inlineStat(
+                      'Thu nhập',
+                      _CountUp(_earned((n) => n.earnedOn(vnDay())),
+                          format: _money,
+                          step: 1000,
+                          (v, ready) => _big(v, unit: ready ? ' đ' : null))),
+                  const SizedBox(width: 14),
+                  _inlineStat(
+                      'Tháng ${vnMonth().month}',
+                      _CountUp(_earned((n) => n.earnedIn(vnMonth())),
+                          format: _money,
+                          step: 1000,
+                          (v, ready) => _big(v, unit: ready ? ' đ' : null))),
+                  const Padding(
+                    padding: EdgeInsets.only(top: 14),
+                    child: Icon(PhosphorIconsRegular.caretRight, size: 18, color: T.n700),
                   ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        body: gap(15, _rise([
-          const _DrugSearchEntry(),
-          if ((_pending?.$1 ?? 0) + _plan > 0)
-          Semantics(
-            button: true,
-            child: GestureDetector(
-              onTap: () async {
-                await go(context, 'p15');
-                if (mounted) _fetchExtras();
-              },
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                decoration: BoxDecoration(
-                  border: Border.all(color: T.ink),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-                child: Text.rich(
-                  TextSpan(children: [
-                    const TextSpan(text: 'XEM YÊU CẦU TƯ VẤN · '),
-                    TextSpan(text: _pendingText(), style: const TextStyle(color: T.red)),
-                    const TextSpan(text: ' ĐANG CHỜ...'),
-                  ]),
-                  textAlign: TextAlign.center,
-                  style: serif(13, weight: FontWeight.w600, color: T.ink, spacing: 0.65),
-                ),
+                ],
               ),
             ),
           ),
+          if ((_pending?.$1 ?? 0) + _plan > 0) _pendingCard(),
+          const _DrugSearchEntry(),
           Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // fix #2: yêu cầu "Gọi dược sĩ ngay" / "Tư vấn miễn phí" đếm chung vào nút "Yêu cầu tư vấn" ở trên như màn
               // cũ (hỏi mỗi 5 giây khi trong ca); thẻ nằm ở p15.
@@ -542,24 +553,26 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
               ),
               const SectionHead('Phiên đang mở'),
               ActiveConsultations(key: _activeKey, emptyText: 'Chưa có ca đang tư vấn.'),
+              const SizedBox(height: 6),
               Text('Đã kết thúc hôm nay: ${_completed ?? '—'} phiên tư vấn',
-                  style: serif(12.5, color: T.n700)),
+                  style: serif(14, color: T.n700)),
             ],
           ),
           Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if ((_bookings ?? 0) > 0 || _numbers?.failedPayout != null)
                 const SectionHead('Việc cần làm'),
               if ((_bookings ?? 0) > 0)
                 _Todo(
-                  onTap: () => goRoot(context, 'p46'),
+                  onTap: () => goTab(context, 'p46'),
                   child: RichText(
                     text: TextSpan(
-                      style: serif(14),
+                      style: serif(15),
                       children: [
                         TextSpan(
                             text: '$_bookings lịch hẹn',
-                            style: serif(14, weight: FontWeight.w600)),
+                            style: serif(15, weight: FontWeight.w700)),
                         const TextSpan(text: ' chờ duyệt'),
                       ],
                     ),
@@ -576,90 +589,38 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
   Widget _offDutyView(PharmProfile p, String name, VoidCallback? toggle) => PScreen(
         onRefresh: refreshPage,
         bottom: const PharmTabBar(active: 'p11'),
-        top: InkHeader(
-          rule: T.onInk22,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(T.pageH, 9, T.pageH, 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _profileAvatar(),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const DutyStatus(false),
-                          const SizedBox(height: 3),
-                          Text(name,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: serif(23,
-                                  weight: FontWeight.w600,
-                                  height: 1.06,
-                                  color: const Color(0xD9F3F2F2))),
-                        ],
-                      ),
-                    ),
-                    NotificationBell(color: T.onInk, onTap: () => go(context, 'p55')),
-                  ],
-                ),
-                const SizedBox(height: 13),
-                Container(height: 1, color: T.onInk22),
-                const SizedBox(height: 11),
-                Text(
-                    'Không nhận tư vấn tức thì. Lịch hẹn vẫn diễn ra.',
-                    style: serif(13, height: 1.5, color: T.onInk70)),
-              ],
-            ),
-          ),
-        ),
+        top: _header(name),
         body: gap(16, _rise([
+          _dutyCard(false, Text(_windowsText(), style: serif(14, color: T.n700, height: 1.45))),
           const _DrugSearchEntry(),
-          Text(
-              _windowsText(),
-              style: serif(11.5, color: T.n700, height: 1.5)),
           // Lối vào p45 (lời nhắc đầu khung giờ) cho tới khi push gọi nó. Chỉ bản debug.
           if (kDebugMode)
             Btn.outline('Mô phỏng lời nhắc vào ca', onTap: () => go(context, 'p45')),
           Column(
             children: [
               SectionHead('Tổng kết',
-                  trailing: LinkBtn('Chi tiết', size: 12, onTap: () => go(context, 'p14'))),
-              const SizedBox(height: 12),
+                  trailing: LinkBtn('Chi tiết', size: 14, onTap: () => go(context, 'p14'))),
+              const SizedBox(height: 4),
               cellGrid(cols: 2, [
                 _CountUp(
                     _sessions((n) => n.payableOn(_yesterday())),
                     (v, ready) => statCell('Hôm qua', v,
-                        unit: ready ? ' phiên' : null,
-                        valueSize: 25,
-                        valueColor: T.primary,
-                        pad: const EdgeInsets.symmetric(horizontal: 13, vertical: 12))),
+                        unit: ready ? ' phiên' : null)),
                 _CountUp(
                     _earned((n) => n.earnedOn(_yesterday())),
                     format: _money,
                     step: 1000,
                     (v, ready) => statCell('Thu nhập', v,
-                        unit: ready ? ' đ' : null,
-                        valueSize: 25,
-                        valueColor: T.primary,
-                        pad: const EdgeInsets.symmetric(horizontal: 13, vertical: 12))),
+                        unit: ready ? ' đ' : null)),
                 _CountUp(
                     _earned((n) => n.earnedIn(vnMonth())),
                     format: _money,
                     step: 1000,
                     (v, ready) => statCell('Tháng ${vnMonth().month}', v,
-                        unit: ready ? ' đ' : null,
-                        valueSize: 25,
-                        pad: const EdgeInsets.symmetric(horizontal: 13, vertical: 12))),
+                        unit: ready ? ' đ' : null)),
                 Semantics(button: true, label: 'Đánh giá của tôi', child: InkWell(
                   onTap: () => go(context, 'p27'), child: statCell('Đánh giá',
-                    p.ratingCount == 0 ? '—' : p.ratingAvg.toStringAsFixed(1),
-                    valueSize: 25,
-                    pad: const EdgeInsets.symmetric(horizontal: 13, vertical: 12)))),
+                    p.ratingCount == 0 ? '—' : p.ratingAvg.toStringAsFixed(1)))),
               ]),
             ],
           ),
@@ -687,23 +648,21 @@ class _DrugSearchEntry extends StatelessWidget {
           onTap: () => go(context, 'p35'),
           behavior: HitTestBehavior.opaque,
           child: Container(
-            height: 46,
-            padding: const EdgeInsets.symmetric(horizontal: 13),
+            height: 52,
+            padding: const EdgeInsets.symmetric(horizontal: 18),
             decoration: BoxDecoration(
-              color: T.n200,
-              border: Border.all(color: T.n300),
-              borderRadius: BorderRadius.circular(2),
+              color: T.shell,
+              borderRadius: BorderRadius.circular(999),
             ),
             child: Row(
               children: [
-                const PhosphorIcon(PhosphorIconsDuotone.magnifyingGlass,
-                    size: 18, color: T.n700),
+                const Icon(PhosphorIconsRegular.magnifyingGlass, size: 20, color: T.n700),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text('Tra thuốc, hoạt chất, số đăng ký',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: serif(14, color: T.n700)),
+                      style: serif(16, color: T.n700)),
                 ),
               ],
             ),
@@ -770,20 +729,20 @@ class _Todo extends StatelessWidget {
   final Widget child;
   final VoidCallback? onTap;
   final Color arrow;
-  const _Todo({required this.child, this.onTap, this.arrow = T.primary});
+  const _Todo({required this.child, this.onTap, this.arrow = T.n700});
   @override
   Widget build(BuildContext context) => GestureDetector(
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration:
-              const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(20)),
           child: Row(
             children: [
               Expanded(child: child),
               const SizedBox(width: 10),
-              PhosphorIcon(PhosphorIconsDuotone.arrowRight, size: 17, color: arrow),
+              Icon(PhosphorIconsRegular.caretRight, size: 20, color: arrow),
             ],
           ),
         ),
@@ -807,11 +766,11 @@ class P13DutyToggle extends StatelessWidget {
         onTap: () => Navigator.of(context).pop(value),
         behavior: HitTestBehavior.opaque,
         child: Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: selected ? color.withValues(alpha: 0.08) : null,
-            border: Border.all(color: selected ? color : T.n300),
-            borderRadius: BorderRadius.circular(2),
+            color: selected ? color.withValues(alpha: 0.08) : T.shell,
+            border: Border.all(color: selected ? color : T.shell, width: 1.5),
+            borderRadius: BorderRadius.circular(20),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -828,7 +787,7 @@ class P13DutyToggle extends StatelessWidget {
                             color: selected ? color : T.ink)),
                     const SizedBox(height: 2),
                     Text(desc,
-                        style: serif(12.5, height: 1.45, color: T.n700)),
+                        style: serif(14, height: 1.45, color: T.n700)),
                   ],
                 ),
               ),
@@ -856,8 +815,9 @@ class P13DutyToggle extends StatelessWidget {
             Align(
               alignment: Alignment.bottomCenter,
               child: Container(
-                color: T.ground,
-                padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 22),
+                decoration: const BoxDecoration(
+                    color: T.ground, borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+                padding: const EdgeInsets.fromLTRB(T.pageH, 10, T.pageH, 22),
                 child: SafeArea(
                   top: false,
                   child: Column(
@@ -873,11 +833,8 @@ class P13DutyToggle extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 14),
-                      microLabel('Duty status · UC 55',
-                          color: T.primary, size: 10, track: 0.19),
-                      const SizedBox(height: 5),
                       Text('Trạng thái trực',
-                          style: serif(24, weight: FontWeight.w600, height: 1.1)),
+                          style: serif(24, weight: FontWeight.w700, height: 1.2)),
                       const SizedBox(height: 16),
                       _option(context,
                           icon: PhosphorIconsDuotone.broadcast,
@@ -901,11 +858,11 @@ class P13DutyToggle extends StatelessWidget {
                           icon: PhosphorIconsDuotone.calendarCheck,
                           child: RichText(
                             text: TextSpan(
-                              style: serif(12, height: 1.5, color: T.n800),
+                              style: serif(14, height: 1.5, color: T.n800),
                               children: [
                                 TextSpan(
                                     text: 'Lịch hẹn đã xác nhận',
-                                    style: serif(12,
+                                    style: serif(14,
                                         weight: FontWeight.w600,
                                         height: 1.5,
                                         color: T.n800)),
@@ -921,13 +878,7 @@ class P13DutyToggle extends StatelessWidget {
                             'Phiên đang mở vẫn cần bạn trả lời.'),
                       ],
                       const SizedBox(height: 14),
-                      Btn('Huỷ',
-                          bg: Colors.transparent,
-                          fg: T.ink,
-                          border: T.ink,
-                          pad: 12,
-                          size: 13.5,
-                          onTap: () => back(context)),
+                      Btn.outline('Huỷ', onTap: () => back(context)),
                       // ponytail: prototype-only entry so the suspended state
                       // (BR-12) is reachable without an Admin backend. Chỉ bản
                       // debug: ở bản phát hành nó cho dược sĩ đang hoạt động
@@ -958,7 +909,6 @@ class P14Stats extends StatelessWidget {
   const P14Stats({super.key});
   @override
   Widget build(BuildContext context) => PScreen(
-        bottom: const PharmTabBar(active: 'p11'),
         top: PharmTopBar(
           kicker: 'Analytics · UC 79',
           title: 'Thống kê của tôi',

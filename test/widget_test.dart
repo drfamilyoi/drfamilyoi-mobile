@@ -58,12 +58,11 @@ void main() {
     await tester.pumpWidget(_app('s45', 'reset'));
     await tester.pump();
     expect(find.text('Đặt lại mật khẩu'), findsOneWidget);
-    // microLabel viết hoa nhãn của LiveField.
-    expect(find.text('MẬT KHẨU MỚI'), findsOneWidget);
-    expect(find.text('XÁC NHẬN MẬT KHẨU MỚI'), findsOneWidget);
+    expect(find.text('Mật khẩu mới'), findsOneWidget);
+    expect(find.text('Xác nhận lại mật khẩu'), findsOneWidget);
     expect(find.text('Đặt lại & đăng nhập'), findsOneWidget);
     // Ô "mật khẩu hiện tại" là của chế độ đổi mật khẩu (UC-08), không phải reset.
-    expect(find.text('MẬT KHẨU HIỆN TẠI'), findsNothing);
+    expect(find.text('Mật khẩu hiện tại'), findsNothing);
   });
 
   const byEmail = 'Không nhớ mật khẩu hiện tại? Xác minh bằng mã qua email';
@@ -71,7 +70,7 @@ void main() {
   testWidgets('S45 đổi mật khẩu có lối xác minh bằng mã email', (tester) async {
     await tester.pumpWidget(_app('s45', 'change'));
     await tester.pump();
-    expect(find.text('MẬT KHẨU HIỆN TẠI'), findsOneWidget);
+    expect(find.text('Mật khẩu hiện tại'), findsOneWidget);
     expect(find.text(byEmail), findsOneWidget);
   });
 
@@ -80,15 +79,16 @@ void main() {
     await tester.pumpWidget(_app('s45', 'change-otp'));
     await tester.pump();
     expect(find.text('Đổi mật khẩu'), findsWidgets);
-    expect(find.text('MẬT KHẨU MỚI'), findsOneWidget);
-    expect(find.text('MẬT KHẨU HIỆN TẠI'), findsNothing);
+    expect(find.text('Mật khẩu mới'), findsOneWidget);
+    expect(find.text('Mật khẩu hiện tại'), findsNothing);
     expect(find.text(byEmail), findsNothing);
   });
 
   testWidgets('S03 mở từ đổi mật khẩu đếm ngược gửi lại 60s', (tester) async {
     await tester.pumpWidget(_app('s03', 'change:lan@drfamilyoi.com'));
     await tester.pump();
-    expect(find.text('Gửi lại mã sau 60s'), findsOneWidget);
+    expect(find.text('Đổi mật khẩu'), findsOneWidget);
+    expect(find.text('Gửi lại mã sau 60 giây'), findsOneWidget);
     await tester.pump(const Duration(seconds: 60));
     expect(find.text('Gửi lại mã'), findsOneWidget);
   });
@@ -99,12 +99,12 @@ void main() {
     ResendCooldown.startNextAt(42);
     await tester.pumpWidget(_app('s03', 'change:lan@drfamilyoi.com'));
     await tester.pump();
-    expect(find.text('Gửi lại mã sau 42s'), findsOneWidget);
+    expect(find.text('Gửi lại mã sau 42 giây'), findsOneWidget);
 
     // Chỉ dùng một lần: lần mở kế tiếp lại đếm đủ 60s.
     await tester.pumpWidget(_app('s03', 'recovery:lan@drfamilyoi.com'));
     await tester.pump();
-    expect(find.text('Gửi lại mã sau 60s'), findsOneWidget);
+    expect(find.text('Gửi lại mã sau 60 giây'), findsOneWidget);
   });
 
   testWidgets('S03 đổi mật khẩu: nhập mã xong S45 thay chỗ S03', (tester) async {
@@ -114,17 +114,17 @@ void main() {
     await tester.enterText(find.byType(EditableText), '123456');
     await tester.pumpAndSettle();
 
-    expect(find.text('MẬT KHẨU MỚI'), findsOneWidget);
-    expect(find.text('MẬT KHẨU HIỆN TẠI'), findsNothing);
+    expect(find.text('Mật khẩu mới'), findsOneWidget);
+    expect(find.text('Mật khẩu hiện tại'), findsNothing);
     expect(tester.state<NavigatorState>(find.byType(Navigator)).canPop(),
         isFalse);
   });
 
   testWidgets('nhánh thứ hai của Segmented dựng được', (tester) async {
     for (final (route, label) in const [
-      ('s51', 'LỊCH SỬ'),
-      ('s52', 'NHÓM TÔI THAM GIA'),
-      ('s13', '90 NGÀY'),
+      ('s51', 'Lịch sử'),
+      ('s52', 'Nhóm tôi tham gia'),
+      ('s13', '90 ngày'),
     ]) {
       await tester.pumpWidget(_app(route));
       await tester.pump();

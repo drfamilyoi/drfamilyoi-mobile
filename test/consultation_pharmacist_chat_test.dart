@@ -231,11 +231,10 @@ void main() {
       expect(find.text('Chào dược sĩ'), findsOneWidget);
       expect(find.text('Chào chị, tôi nghe đây'), findsOneWidget);
       expect(find.text('Patient'), findsOneWidget);
-      expect(find.text('ĐANG TƯ VẤN'), findsOneWidget); // microLabel viết hoa
-      expect(find.text('Tra dược thư'), findsNothing);
+      expect(find.text('Đang tư vấn'), findsOneWidget);
       expect(find.text('Kết thúc ca'), findsNothing);
-      final notes = tester.getCenter(find.text('GHI CHÚ'));
-      final lookup = tester.getCenter(find.text('TRA DƯỢC THƯ'));
+      final notes = tester.getCenter(find.text('Ghi chú'));
+      final lookup = tester.getCenter(find.text('Tra dược thư'));
       expect(notes.dx, greaterThan(lookup.dx));
       expect(lookup.dy, closeTo(notes.dy, 1));
       expect(tester.getCenter(find.byKey(const ValueKey('p19-end-consultation'))).dx,
@@ -243,8 +242,11 @@ void main() {
       final voice = tester.getRect(find.byKey(const ValueKey('p19-voice-call')));
       final video = tester.getRect(find.byKey(const ValueKey('p19-video-call')));
       final exit = tester.getRect(find.byKey(const ValueKey('p19-end-consultation')));
-      expect(exit.size, voice.size);
-      expect(video.size, voice.size);
+      // Ba nút tròn cùng cỡ (so có sai số: phép tính bố cục lệch vài phần triệu pixel).
+      for (final r in [exit, video]) {
+        expect(r.width, closeTo(voice.width, .01));
+        expect(r.height, closeTo(voice.height, .01));
+      }
       expect(video.left - voice.right, closeTo(6, .1));
       expect(exit.left - video.right, closeTo(6, .1));
 
@@ -269,7 +271,7 @@ void main() {
           (tester.widget<Container>(find.descendant(of: send, matching: find.byType(Container))).decoration as BoxDecoration).color;
       void disabled() {
         expect(tester.widget<GestureDetector>(send).onTap, isNull);
-        expect(background(), pharm.T.n300);
+        expect(background(), pharm.T.n200);
       }
 
       disabled();

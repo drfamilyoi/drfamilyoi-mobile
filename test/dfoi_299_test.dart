@@ -450,11 +450,11 @@ void main() {
       expect(send().onPressed, isNull);
       expect(
         send().style!.backgroundColor!.resolve({WidgetState.disabled}),
-        T.n300,
+        T.n200,
       );
       expect(
         send().style!.foregroundColor!.resolve({WidgetState.disabled}),
-        T.n700,
+        T.n500,
       );
       await t.enterText(key('message-input'), ' \n ');
       await t.pump();
@@ -923,7 +923,7 @@ void main() {
                     .decoration
                 as BoxDecoration)
             .color,
-        T.surface,
+        T.shell, // tin của bên kia: bong bóng trắng ở cả hai app
       );
       expect(find.text('Chạm để gửi lại'), findsNothing);
       expect(retries, 0);

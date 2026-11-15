@@ -1,8 +1,9 @@
 import '../features/consultation/consultation_attention.dart';
 import '../features/consultation/consultation_runtime.dart' show consultationAttention;
-// An Dược Dược sĩ — Broadsheet design system, pharmacist edition.
-// Same tokens/type as the patient app; the load-bearing difference is the ink
-// chrome (#201e1d bars, inverted text) and the deep-cyan primary #0e4c5c.
+// DrFamilyOi Dược sĩ — hệ "Vỉ thuốc" v2, cùng token với app người dùng
+// (lib/prototype/design.dart): nền giấy bạc, thẻ trắng bo tròn, chữ xanh logo,
+// đỏ chỉ cho cảnh báo, Be Vietnam Pro. Tên cũ (serif, microLabel, InkHeader…)
+// giữ nguyên để các màn không phải đổi lời gọi.
 // ponytail: one file for the whole DS; split when a second app needs it.
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -10,45 +11,50 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'tab_shell.dart';
+import '../prototype/design.dart' show sentenceCase;
 import '../widgets/page_refresh_gesture.dart';
 
-/// Design tokens from the handoff's Broadsheet system (pharmacist palette).
+/// Token v2, lấy từ logo (giống `T` của app người dùng).
 class T {
   T._();
-  // Chrome & page
-  static const ink = Color(0xFF201E1D); // top bar, tab bar, --color-text
-  static const ground = Color(0xFFF3F2F2); // --color-bg
-  static const surface = Color(0xFFEAE9E9);
-  static const videoInk = Color(0xFF141312); // call screen
-  // Brand
-  static const primary = Color(0xFF0E4C5C);
-  static const primaryHover = Color(0xFF166B80);
-  static const deep = Color(0xFF0A3844); // offer bg, text on tint
-  static const accent = Color(0xFF7FC4D8); // on dark
-  static const accentHover = Color(0xFFA9D9E6);
-  static const tint = Color(0xFFE6EEF0);
-  static const tint2 = Color(0xFFCFE0E5);
-  // Alert
+  // Chữ, nền
+  static const ink = Color(0xFF1A391A); // chữ chính = xanh logo
+  static const ground = Color(0xFFEEF1EE); // nền giấy bạc
+  static const shell = Color(0xFFFFFFFF); // thẻ, ô nhập, sheet
+  static const line = Color(0xFFC9D1CB); // viền ô nhập
+  static const surface = Color(0xFFE7ECE8);
+  static const videoInk = Color(0xFF141312); // màn gọi video vẫn tối
+  // Thương hiệu
+  static const primary = Color(0xFF1A391A);
+  static const primaryHover = Color(0xFF2B5527);
+  static const deep = Color(0xFF1A391A); // chữ trên nền nhạt
+  static const accent = Color(0xFFADC0A7); // chữ nhấn trên nền tối
+  static const accentHover = Color(0xFFDDE8DA);
+  static const tint = Color(0xFFEDF1EB);
+  static const tint2 = Color(0xFFDDE8DA);
+  // Cảnh báo
   static const red = Color(0xFFC01813);
   static const redDeep = Color(0xFF9C110D);
   static const redDeepest = Color(0xFF740D0A);
   static const redTint = Color(0xFFFDEEED);
-  static const reminder = Color(0xFFE2756F); // warning icon on dark video
-  // Duty status (BR-59): On Duty green, Off Duty red.
-  static const green = Color(0xFF1E7A4B);
-  static const greenDeep = Color(0xFF145733);
-  static const greenTint = Color(0xFFE7F2EB);
-  // Neutral ramp
-  static const n100 = Color(0xFFF8F4F4);
-  static const n200 = Color(0xFFEAE7E7);
-  static const n300 = Color(0xFFD7D3D3); // hairline, grid gutter
-  static const n400 = Color(0xFFBAB6B6); // resting field underline
-  static const n500 = Color(0xFF9B9797);
-  static const n600 = Color(0xFF7D7979);
-  static const n700 = Color(0xFF605D5D); // labels, secondary copy
-  static const n800 = Color(0xFF444141);
-  static const n900 = Color(0xFF2D2B2B);
-  // Inverted text steps on ink (rgba(243,242,242,x))
+  static const reminder = Color(0xFFE2756F); // icon cảnh báo trên video tối
+  static const amber = Color(0xFF8A5A12);
+  static const amberTint = Color(0xFFFBF1DF);
+  // Trạng thái trực (BR-59): trong ca xanh, ngoài ca đỏ.
+  static const green = Color(0xFF2F7D3B);
+  static const greenDeep = Color(0xFF1F5A28);
+  static const greenTint = Color(0xFFEDF1EB);
+  // Xám ngả xanh
+  static const n100 = Color(0xFFF4F6F4);
+  static const n200 = Color(0xFFE6EBE7);
+  static const n300 = Color(0xFFC9D1CB); // đường chia
+  static const n400 = Color(0xFFAEB8B1);
+  static const n500 = Color(0xFF8C978F);
+  static const n600 = Color(0xFF6B776F);
+  static const n700 = Color(0xFF56635A); // chữ phụ
+  static const n800 = Color(0xFF3E4A41);
+  static const n900 = Color(0xFF27332B);
+  // Chữ trên nền tối (màn gọi, thanh tab nổi)
   static const onInk = Color(0xFFF3F2F2);
   static const onInk82 = Color(0xD1F3F2F2);
   static const onInk78 = Color(0xC7F3F2F2);
@@ -58,12 +64,20 @@ class T {
   static const onInk30 = Color(0x4DF3F2F2);
   static const onInk22 = Color(0x38F3F2F2);
   static const onInk14 = Color(0x24F3F2F2);
-  static const scrim = Color(0x8C201E1D); // rgba(32,30,29,.55)
+  static const scrim = Color(0x801A391A);
 
-  static const pageH = 20.0; // page horizontal padding
+  static const pageH = 16.0; // lề ngang của trang
+
+  /// Thanh tab nổi: cao 64, cách đáy 12.
+  static const navHeight = 64.0;
+  static const navGap = 12.0;
+
+  /// Khoảng chừa dưới thân trang để thanh tab nổi không che nội dung.
+  static double navClearance(BuildContext context) =>
+      navHeight + navGap + MediaQuery.paddingOf(context).bottom + 16;
 }
 
-/// Source Serif 4 — the app uses this serif everywhere, no sans.
+/// Be Vietnam Pro, số thẳng cột. Tên `serif` giữ lại cho các màn cũ.
 TextStyle serif(
   double size, {
   FontWeight weight = FontWeight.w400,
@@ -74,7 +88,7 @@ TextStyle serif(
   TextDecoration? decoration,
   bool tabular = false,
 }) =>
-    GoogleFonts.sourceSerif4(
+    GoogleFonts.beVietnamPro(
       fontSize: size,
       fontWeight: weight,
       height: height,
@@ -83,15 +97,52 @@ TextStyle serif(
       fontStyle: italic ? FontStyle.italic : FontStyle.normal,
       decoration: decoration,
       decorationColor: color,
-      fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
+      fontFeatures: const [FontFeature.tabularFigures()],
     );
 
-/// Uppercase letterspaced micro-label (kickers, section headers, pills).
+/// Nhãn nhỏ đầu khối: chữ thường đầu câu, không giãn cách (tên cũ: micro-label in hoa).
 Widget microLabel(String text,
-        {Color color = T.n700, double size = 9.5, double track = 0.18}) =>
-    Text(text.toUpperCase(),
-        style: serif(size,
-            weight: FontWeight.w600, color: color, spacing: size * track));
+        {Color color = T.n700, double size = 13, double track = 0}) =>
+    Text(sentenceCase(text),
+        style: serif(size < 13 ? 13 : size, weight: FontWeight.w600, color: color, height: 1.25));
+
+/// Nút tròn trắng 44px ở đầu màn (quay lại, đóng).
+class RoundIconButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+  final Color fill;
+  const RoundIconButton(this.icon, {super.key, required this.tooltip, this.onTap, this.fill = T.shell});
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: tooltip,
+        child: Material(
+          color: fill,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox(width: 44, height: 44, child: Icon(icon, size: 22, color: T.ink)),
+          ),
+        ),
+      );
+}
+
+/// Thẻ trắng bo tròn — khối nội dung chính của v2.
+class ShellCard extends StatelessWidget {
+  final Widget child;
+  final EdgeInsets padding;
+  final double radius;
+  final Color color;
+  const ShellCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.radius = 20, this.color = T.shell});
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        padding: padding,
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(radius)),
+        child: child,
+      );
+}
 
 // ---------------------------------------------------------------------------
 // Chrome.
@@ -108,7 +159,8 @@ class StatusBar extends StatelessWidget {
       );
 }
 
-/// The ink top bar: status row → 23px title → 3px cyan rule. [kicker] is kept for code lookup only (not drawn).
+/// Đầu màn v2: nút quay lại tròn trắng + tiêu đề 28/700 trên nền giấy bạc.
+/// `kicker` (mã màn, UC) không còn vẽ ra.
 class PharmTopBar extends StatelessWidget {
   final String kicker;
   final String title;
@@ -125,156 +177,145 @@ class PharmTopBar extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) => Container(
-        color: T.ink,
+        color: T.ground,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const StatusBar(),
+            const StatusBar(dark: false),
             Padding(
-              padding: const EdgeInsets.fromLTRB(T.pageH, 9, T.pageH, 13),
+              padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 8),
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (back) ...[
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2, right: 10),
-                      child: GestureDetector(
-                        onTap: onBack ?? () => Navigator.of(context).maybePop(),
-                        // Huy 12/11: chỉ mũi tên, không khung vuông.
-                        behavior: HitTestBehavior.opaque,
-                        child: const SizedBox(
-                          width: 28,
-                          height: 28,
-                          child: Center(
-                            child: PhosphorIcon(PhosphorIconsDuotone.arrowLeft,
-                                size: 20, color: T.onInk),
-                          ),
-                        ),
-                      ),
-                    ),
+                    RoundIconButton(PhosphorIconsRegular.arrowLeft,
+                        tooltip: 'Quay lại', onTap: onBack ?? () => Navigator.of(context).maybePop()),
+                    const SizedBox(width: 12),
                   ],
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Huy 12/11: không hiện dòng nhỏ màu xanh trên tiêu đề (mã UC, "EMR", "Consultation note"…) ở
-                        // mọi màn dược sĩ. [kicker] giữ lại cho dễ tra màn trong code, không vẽ ra.
-                        Text(title,
-                            style: serif(23,
-                                weight: FontWeight.w600,
-                                height: 1.06,
-                                spacing: -0.28,
-                                color: T.onInk)),
-                      ],
-                    ),
+                    child: Text(title, style: serif(back ? 24 : 28, weight: FontWeight.w700, height: 1.2)),
                   ),
                   if (trailing != null)
                     Padding(
-                      padding: const EdgeInsets.only(top: 3, left: 10),
-                      child: microLabel(trailing!,
-                          color: T.onInk60, size: 10.5, track: 0.1),
+                      padding: const EdgeInsets.only(left: 10),
+                      child: Text(sentenceCase(trailing!),
+                          style: serif(14, weight: FontWeight.w600, color: T.n700)),
                     ),
                 ],
               ),
             ),
-            Container(height: 3, color: T.primary),
           ],
         ),
       );
 }
 
-/// Header of a screen that draws its own ink chrome (11, 12, 19, 29).
-/// `rule` is the 3px underline colour.
+/// Khối đầu màn tự vẽ (11, 29, 47): nền giấy bạc, không còn thanh mực và vạch dưới.
 class InkHeader extends StatelessWidget {
   final Widget child;
   final Color rule;
   const InkHeader({super.key, required this.child, this.rule = T.primary});
   @override
   Widget build(BuildContext context) => Container(
-        color: T.ink,
+        color: T.ground,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const StatusBar(),
+            const StatusBar(dark: false),
             child,
-            Container(height: 3, color: rule),
           ],
         ),
       );
 }
 
 /// The five destinations, in tab order.
-const kTabs = <(dynamic, String, String)>[
-  (PhosphorIconsDuotone.broadcast, 'Ca trực', 'p11'),
-  (PhosphorIconsDuotone.queue, 'Hàng đợi', 'p17'),
-  (PhosphorIconsDuotone.calendarCheck, 'Lịch hẹn', 'p46'),
-  (PhosphorIconsDuotone.coins, 'Thu nhập', 'p29'),
-  (PhosphorIconsDuotone.userCircle, 'Tôi', 'p07'),
+const kTabs = <(IconData, IconData, String, String)>[
+  (PhosphorIconsRegular.broadcast, PhosphorIconsFill.broadcast, 'Ca trực', 'p11'),
+  (PhosphorIconsRegular.queue, PhosphorIconsFill.queue, 'Hàng đợi', 'p17'),
+  (PhosphorIconsRegular.calendarCheck, PhosphorIconsFill.calendarCheck, 'Lịch hẹn', 'p46'),
+  (PhosphorIconsRegular.coins, PhosphorIconsFill.coins, 'Thu nhập', 'p29'),
+  (PhosphorIconsRegular.userCircle, PhosphorIconsFill.userCircle, 'Tôi', 'p07'),
 ];
 
-/// Ink bottom tab bar + home indicator. `active` is a route id from [kTabs].
+/// Thanh tab nổi v2 (giống thanh của app người dùng): viên thuốc xanh logo cách đáy
+/// 12px, tab đang chọn là viên nang sáng có chữ, tab khác chỉ có icon. `active` là
+/// route trong [kTabs]. Ca trực, Hàng đợi, Lịch hẹn mang chấm đỏ khi có việc chờ.
 class PharmTabBar extends StatelessWidget {
   final ConsultationAttentionController? attention;
   final String active;
   const PharmTabBar({super.key, required this.active, this.attention});
   @override
-  Widget build(BuildContext context) => Container(
-        color: T.ink,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(height: 1, color: T.onInk22),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Row(
-                children: [
-                  for (final (icon, label, route) in kTabs)
-                    Expanded(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: route == active ? null : () => goTab(context, route),
-                        child: Container(
-                          padding: const EdgeInsets.fromLTRB(0, 9, 0, 6),
-                          decoration: BoxDecoration(
-                            border: Border(
-                              top: BorderSide(
-                                  width: 2,
-                                  color: route == active
-                                      ? T.accent
-                                      : Colors.transparent),
-                            ),
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (route == 'p11' || route == 'p17' || route == 'p46')
-                                ConsultationAttentionIcon(controller: attention ?? consultationAttention, pharmacist: true, appointmentOnly: route == 'p46',
-                                  child: PhosphorIcon(icon, size: 19, color: route == active ? T.accent : const Color(0x94F3F2F2)))
-                              else PhosphorIcon(icon,
-                                  size: 19,
-                                  color: route == active
-                                      ? T.accent
-                                      : const Color(0x94F3F2F2)),
-                              const SizedBox(height: 4),
-                              Text(label.toUpperCase(),
-                                  style: serif(10.5,
-                                      weight: FontWeight.w600,
-                                      spacing: 1.16,
-                                      color: route == active
-                                          ? T.accent
-                                          : const Color(0x94F3F2F2))),
-                            ],
+  Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, T.navGap + MediaQuery.paddingOf(context).bottom),
+      child: Container(
+        height: T.navHeight,
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          color: T.primary,
+          borderRadius: BorderRadius.circular(T.navHeight / 2),
+          boxShadow: [BoxShadow(color: T.primary.withValues(alpha: .25), blurRadius: 24, offset: const Offset(0, 8))],
+        ),
+        child: LayoutBuilder(builder: (context, box) {
+          final wide = (box.maxWidth - 4 * 48).clamp(0.0, 136.0);
+          final narrow = (box.maxWidth - wide) / 4;
+          // Đổi tab giữa chừng hoạt ảnh thì tổng bề rộng lệch vài phần pixel: cắt thay vì báo tràn.
+          return ClipRect(
+            child: OverflowBox(
+              maxWidth: double.infinity,
+              alignment: Alignment.centerLeft,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                for (final (icon, filled, label, route) in kTabs)
+                  Semantics(
+                    button: true,
+                    selected: route == active,
+                    label: label,
+                    excludeSemantics: true,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: route == active ? null : () => goTab(context, route),
+                      child: AnimatedContainer(
+                        duration: still ? Duration.zero : const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                        width: route == active ? wide : narrow,
+                        height: double.infinity,
+                        decoration: BoxDecoration(
+                          color: route == active ? T.ground : T.ground.withValues(alpha: 0),
+                          borderRadius: BorderRadius.circular(26),
+                        ),
+                        child: ClipRect(
+                          child: OverflowBox(
+                            minWidth: 0,
+                            maxWidth: double.infinity,
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              _icon(route, route == active ? filled : icon),
+                              if (route == active) ...[
+                                const SizedBox(width: 6),
+                                Text(label, style: serif(13, weight: FontWeight.w600)),
+                              ],
+                            ]),
                           ),
                         ),
                       ),
                     ),
-                ],
-              ),
+                  ),
+              ]),
             ),
-            SizedBox(height: MediaQuery.paddingOf(context).bottom),
-          ],
-        ),
-      );
+          );
+        }),
+      ),
+    );
+  }
+
+  Widget _icon(String route, IconData icon) {
+    final glyph = Icon(icon, size: 24, color: route == active ? T.primary : T.shell.withValues(alpha: .60));
+    return route == 'p11' || route == 'p17' || route == 'p46'
+        ? ConsultationAttentionIcon(
+            controller: attention ?? consultationAttention,
+            pharmacist: true,
+            appointmentOnly: route == 'p46',
+            child: glyph)
+        : glyph;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -294,7 +335,7 @@ class PScreen extends StatelessWidget {
     required this.body,
     this.footer,
     this.bottom,
-    this.padding = const EdgeInsets.fromLTRB(T.pageH, 16, T.pageH, 16),
+    this.padding = const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 20),
     this.bg = T.ground,
   });
   @override
@@ -309,6 +350,12 @@ class PScreen extends StatelessWidget {
     GlobalKey<RefreshIndicatorState>? refreshKey,
     ScrollController? scrollController,
   }) {
+    final tabs = bottom is PharmTabBar;
+    final shellBar = tabs && PharmacistTabScope.maybeOf(context)?.fixedNavigation == true;
+    // Thanh tab nổi đè lên thân trang: chừa chỗ dưới để cuộn hết nội dung.
+    final padding = tabs && footer == null
+        ? this.padding.copyWith(bottom: this.padding.bottom + T.navClearance(context))
+        : this.padding;
     final screen = Scaffold(
         backgroundColor: bg,
         // `top` vẽ thanh trạng thái của chính nó (StatusBar) để nền tràn lên
@@ -316,7 +363,8 @@ class PScreen extends StatelessWidget {
         body: SafeArea(
           top: top == null,
           bottom: bottom == null,
-          child: Column(
+          child: Stack(children: [
+            Column(
             children: [
               ?top,
               Expanded(
@@ -342,15 +390,14 @@ class PScreen extends StatelessWidget {
               if (footer != null)
                 Padding(
                   padding: EdgeInsets.fromLTRB(
-                      padding.left, 0, padding.right, padding.bottom),
+                      padding.left, 0, padding.right, tabs ? padding.bottom + T.navClearance(context) : padding.bottom),
                   child: footer!,
                 ),
-                if (bottom != null &&
-                    !(bottom is PharmTabBar &&
-                        PharmacistTabScope.maybeOf(context)?.fixedNavigation == true))
-                  bottom!,
+              if (bottom != null && !tabs) bottom!,
             ],
           ),
+            if (tabs && !shellBar) Positioned(left: 0, right: 0, bottom: 0, child: bottom!),
+          ]),
         ),
       );
     // Không có `top` thì cũng không có StatusBar: nền sáng tràn lên, icon phải
@@ -363,7 +410,7 @@ class PScreen extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
-// Buttons. Radius 2px everywhere.
+// Nút: viên thuốc (stadium) cao ~52px, chữ 16/600, không in hoa.
 
 class Btn extends StatelessWidget {
   final String label;
@@ -389,31 +436,31 @@ class Btn extends StatelessWidget {
     this.bg = T.primary,
     this.fg = T.ground,
     this.border,
-    this.pad = 14,
-    this.size = 14.5,
+    this.pad = 15,
+    this.size = 16,
     this.caps = false,
     this.icon,
     this.busy = false,
     this.enabled = true,
   });
 
-  /// Outlined ghost: transparent, 1px ink, uppercase 13px.
+  /// Nút phụ: nền xanh nhạt (đỏ nhạt khi [color] là đỏ), không viền.
   const Btn.outline(String label,
       {Key? key,
       VoidCallback? onTap,
       Color color = T.ink,
-      double pad = 12,
-      double size = 13,
-      bool caps = true,
+      double pad = 15,
+      double size = 16,
+      bool caps = false,
       dynamic icon,
       bool busy = false,
       bool enabled = true})
       : this(label,
             key: key,
             onTap: onTap,
-            bg: Colors.transparent,
+            bg: color == T.red || color == T.redDeep || color == T.redDeepest ? T.redTint : T.tint,
             fg: color,
-            border: color,
+            border: null,
             pad: pad,
             size: size,
             caps: caps,
@@ -436,7 +483,7 @@ class Btn extends StatelessWidget {
           decoration: BoxDecoration(
             color: bg,
             border: border == null ? null : Border.all(color: border!),
-            borderRadius: BorderRadius.circular(2),
+            borderRadius: BorderRadius.circular(999),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -450,18 +497,15 @@ class Btn extends StatelessWidget {
                 ),
                 const SizedBox(width: 9),
               ] else if (icon != null) ...[
-                PhosphorIcon(icon, size: 18, color: fg),
+                icon is IconData ? Icon(icon as IconData, size: 20, color: fg) : PhosphorIcon(icon, size: 20, color: fg),
                 const SizedBox(width: 8),
               ],
               // ponytail: Flexible so a long Vietnamese label wraps like the
               // CSS button does instead of overflowing the row.
               Flexible(
-                child: Text(caps ? label.toUpperCase() : label,
+                child: Text(label,
                     textAlign: TextAlign.center,
-                    style: serif(size,
-                        weight: FontWeight.w600,
-                        color: fg,
-                        spacing: caps ? size * 0.05 : size * 0.04)),
+                    style: serif(size, weight: FontWeight.w600, color: fg, height: 1.25)),
               ),
             ],
           ),
@@ -478,37 +522,36 @@ class LinkBtn extends StatelessWidget {
   final Color color;
   final double size;
   const LinkBtn(this.label,
-      {super.key, this.onTap, this.color = T.primary, this.size = 13});
+      {super.key, this.onTap, this.color = T.primary, this.size = 15});
   @override
   Widget build(BuildContext context) => GestureDetector(
         onTap: onTap,
         child: Text(label,
-            style: serif(size, color: color, decoration: TextDecoration.underline)),
+            style: serif(size, weight: FontWeight.w600, color: color, decoration: TextDecoration.underline)),
       );
 }
 
 // ---------------------------------------------------------------------------
 // Rows & sections.
 
-/// Section label over a 1px ink rule (the newspaper section head).
+/// Tiêu đề khối 20/600 (tên cũ: nhãn trên vạch mực).
 class SectionHead extends StatelessWidget {
   final String label;
   final Widget? trailing;
   final Color color;
   final double top;
   const SectionHead(this.label,
-      {super.key, this.trailing, this.color = T.n700, this.top = 0});
+      {super.key, this.trailing, this.color = T.ink, this.top = 0});
   @override
-  Widget build(BuildContext context) => Container(
-        margin: EdgeInsets.only(top: top),
-        padding: const EdgeInsets.only(bottom: 7),
-        decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: T.ink)),
-        ),
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.only(top: top + 4, bottom: 6),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Expanded(child: microLabel(label, color: color)),
+            Expanded(
+              child: Text(sentenceCase(label),
+                  style: serif(20, weight: FontWeight.w600, height: 1.3, color: color == T.n700 ? T.ink : color)),
+            ),
             ?trailing,
           ],
         ),
@@ -529,11 +572,11 @@ class KV extends StatelessWidget {
     this.k,
     this.v, {
     super.key,
-    this.size = 14,
+    this.size = 15,
     this.weight = FontWeight.w400,
     this.kColor = T.n700,
-    this.pad = 10,
-    this.bottom = const BorderSide(color: T.n300),
+    this.pad = 12,
+    this.bottom = const BorderSide(color: T.n200),
     this.onTap,
   });
 
@@ -543,7 +586,7 @@ class KV extends StatelessWidget {
       weight: FontWeight.w600,
       kColor: T.ink,
       pad: 11,
-      bottom: const BorderSide(color: T.ink, width: 2));
+      bottom: const BorderSide(color: T.ink, width: 1.5));
 
   @override
   Widget build(BuildContext context) {
@@ -590,21 +633,22 @@ class NavRow extends StatelessWidget {
       {super.key,
       this.onTap,
       this.color = T.ink,
-      this.arrow = T.primary,
-      this.icon = PhosphorIconsDuotone.arrowRight});
+      this.arrow = T.n700,
+      this.icon = PhosphorIconsRegular.caretRight});
   @override
   Widget build(BuildContext context) => GestureDetector(
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.symmetric(vertical: 14),
           decoration: const BoxDecoration(
-            border: Border(bottom: BorderSide(color: T.n300)),
+            border: Border(bottom: BorderSide(color: T.n200)),
           ),
           child: Row(
             children: [
-              Expanded(child: Text(label, style: serif(14.5, color: color))),
-              PhosphorIcon(icon, size: 17, color: arrow),
+              Expanded(child: Text(label, style: serif(16, weight: FontWeight.w600, color: color))),
+              icon is IconData ? Icon(icon as IconData, size: 20, color: arrow) : PhosphorIcon(icon, size: 20, color: arrow),
             ],
           ),
         ),
@@ -635,7 +679,7 @@ class StepRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 11),
         decoration: BoxDecoration(
           border: Border(
-              bottom: last ? BorderSide.none : const BorderSide(color: T.n300)),
+              bottom: last ? BorderSide.none : const BorderSide(color: T.n200)),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -647,11 +691,11 @@ class StepRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(title,
-                      style: serif(14, weight: FontWeight.w600, color: titleColor)),
+                      style: serif(16, weight: FontWeight.w600, color: titleColor)),
                   if (subtitle != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 2),
-                      child: Text(subtitle!, style: serif(11.5, color: subColor)),
+                      child: Text(subtitle!, style: serif(14, color: subColor, height: 1.4)),
                     ),
                 ],
               ),
@@ -686,8 +730,8 @@ class ToggleRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 12),
         decoration: BoxDecoration(
           border: Border(
-            top: topRule ? const BorderSide(color: T.n300) : BorderSide.none,
-            bottom: topRule ? BorderSide.none : const BorderSide(color: T.n300),
+            top: topRule ? const BorderSide(color: T.n200) : BorderSide.none,
+            bottom: topRule ? BorderSide.none : const BorderSide(color: T.n200),
           ),
         ),
         child: Row(
@@ -696,11 +740,11 @@ class ToggleRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: serif(14.5, weight: FontWeight.w600)),
+                  Text(title, style: serif(16, weight: FontWeight.w600)),
                   if (rationale != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 2),
-                      child: Text(rationale!, style: serif(11.5, color: T.n700)),
+                      child: Text(rationale!, style: serif(14, color: T.n700, height: 1.4)),
                     ),
                 ],
               ),
@@ -708,7 +752,7 @@ class ToggleRow extends StatelessWidget {
             const SizedBox(width: 14),
             if (locked)
               Row(mainAxisSize: MainAxisSize.min, children: [
-                microLabel('Bắt buộc', color: T.n600, size: 9.5, track: 0.12),
+                microLabel('Bắt buộc', color: T.n600),
                 const SizedBox(width: 6),
                 const PhosphorIcon(PhosphorIconsDuotone.lockSimple, size: 17, color: T.n500),
               ])
@@ -730,20 +774,20 @@ class Toggle extends StatelessWidget {
       );
 
   Widget _track() => Container(
-        width: 44,
-        height: 24,
-        padding: const EdgeInsets.all(2),
+        width: 52,
+        height: 32,
+        padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(
           color: value ? T.primary : T.n300,
-          borderRadius: BorderRadius.circular(13),
+          borderRadius: BorderRadius.circular(16),
         ),
         child: Align(
           alignment: value ? Alignment.centerRight : Alignment.centerLeft,
           child: Container(
-            width: 20,
-            height: 20,
+            width: 26,
+            height: 26,
             decoration: const BoxDecoration(
-              color: T.ground,
+              color: T.shell,
               shape: BoxShape.circle,
             ),
           ),
@@ -768,15 +812,15 @@ class Avatar extends StatelessWidget {
       {super.key,
       this.size = 40,
       this.fill = T.tint2,
-      this.border = T.primary,
-      this.text = T.deep,
+      this.border,
+      this.text = T.ink,
       this.url});
 
   @override
   Widget build(BuildContext context) {
     final fallback = initials.trim().isEmpty || initials == '?'
         ? Icon(Icons.person_outline, size: size * .58, color: text)
-        : Text(initials, style: serif(size * .32, weight: FontWeight.w600, color: text));
+        : Text(initials, style: serif(size * 0.4, weight: FontWeight.w700, color: text));
     final image = Uri.tryParse(url?.trim() ?? '');
     return Container(
       width: size,
@@ -807,16 +851,17 @@ class Pill extends StatelessWidget {
   final Color fg;
   final double size;
   const Pill(this.text,
-      {super.key, this.bg = T.tint, this.fg = T.deep, this.size = 10});
+      {super.key, this.bg = T.tint, this.fg = T.ink, this.size = 13});
   const Pill.alert(String text, {Key? key})
       : this(text, key: key, bg: T.redTint, fg: T.redDeep);
   const Pill.neutral(String text, {Key? key})
       : this(text, key: key, bg: T.n200, fg: T.n800);
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-        color: bg,
-        child: microLabel(text, color: fg, size: size, track: 0.1),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
+        child: Text(sentenceCase(text),
+            style: serif(size < 13 ? 13 : size, weight: FontWeight.w600, color: fg, height: 16 / 13)),
       );
 }
 
@@ -834,29 +879,26 @@ class Chip2 extends StatelessWidget {
       this.dashed = false,
       this.bg,
       this.fg,
-      this.size = 12.5,
+      this.size = 15,
       this.onTap});
   final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) {
-    final border = dashed
-        ? T.n400
-        : selected
-            ? T.primary
-            : (bg != null ? Colors.transparent : T.n300);
+    final border = dashed ? T.n400 : (selected || bg != null ? Colors.transparent : T.line);
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        constraints: const BoxConstraints(minHeight: 40),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
-          color: bg ?? (selected ? T.tint : Colors.transparent),
+          color: bg ?? (selected ? T.primary : T.shell),
           border: Border.all(color: border),
-          borderRadius: BorderRadius.circular(2),
+          borderRadius: BorderRadius.circular(999),
         ),
         child: Text(text,
             style: serif(size,
-                weight: selected ? FontWeight.w600 : FontWeight.w400,
-                color: fg ?? (selected ? T.deep : T.n700))),
+                weight: FontWeight.w600,
+                color: fg ?? (selected ? T.shell : T.ink))),
       ),
     );
   }
@@ -864,7 +906,7 @@ class Chip2 extends StatelessWidget {
 
 /// Wrapping chip set, 7px gap.
 Widget chips(List<Widget> items) =>
-    Wrap(spacing: 7, runSpacing: 7, children: items);
+    Wrap(spacing: 8, runSpacing: 8, children: items);
 
 /// Info / warning panel: tinted block with a leading icon.
 class Panel extends StatelessWidget {
@@ -878,38 +920,38 @@ class Panel extends StatelessWidget {
   const Panel(
     this.text, {
     super.key,
-    this.icon = PhosphorIconsDuotone.info,
+    this.icon = PhosphorIconsRegular.info,
     this.bg = T.tint,
-    this.fg = T.deep,
+    this.fg = T.ink,
     Color? iconColor,
     this.child,
     this.border,
   }) : iconColor = iconColor ?? fg;
   const Panel.alert(String text,
-      {Key? key, dynamic icon = PhosphorIconsDuotone.warning, Widget? child})
+      {Key? key, dynamic icon = PhosphorIconsRegular.warning, Widget? child})
       : this(text,
             key: key,
             icon: icon,
             bg: T.redTint,
-            fg: T.redDeepest,
+            fg: T.redDeep,
             iconColor: T.red,
             child: child);
   const Panel.neutral(String text,
-      {Key? key, dynamic icon = PhosphorIconsDuotone.info, Widget? child})
-      : this(text, key: key, bg: T.n200, fg: T.n800, child: child);
+      {Key? key, dynamic icon = PhosphorIconsRegular.info, Widget? child})
+      : this(text, key: key, bg: T.shell, fg: T.n800, child: child);
   @override
   Widget build(BuildContext context) => Container(
         width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
-        decoration: BoxDecoration(color: bg, border: border),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        decoration: BoxDecoration(color: bg, border: border, borderRadius: BorderRadius.circular(14)),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            PhosphorIcon(icon, size: 18, color: iconColor),
+            icon is IconData ? Icon(icon as IconData, size: 20, color: iconColor) : PhosphorIcon(icon, size: 20, color: iconColor),
             const SizedBox(width: 10),
             Expanded(
               child: child ??
-                  Text(text, style: serif(12, height: 1.5, color: fg)),
+                  Text(text, style: serif(14, height: 1.5, color: fg)),
             ),
           ],
         ),
@@ -918,14 +960,13 @@ class Panel extends StatelessWidget {
 
 /// Body copy.
 Widget body(String text,
-        {double size = 13.5, Color color = T.n800, double height = 1.55}) =>
+        {double size = 15, Color color = T.n800, double height = 1.5}) =>
     Text(text, style: serif(size, color: color, height: height));
 
 /// Footer note above a 1px hairline.
 Widget footnote(String text) => Container(
-      padding: const EdgeInsets.only(top: 11),
-      decoration: const BoxDecoration(border: Border(top: BorderSide(color: T.n300))),
-      child: Text(text, style: serif(11.5, color: T.n700, height: 1.55)),
+      padding: const EdgeInsets.only(top: 12),
+      child: Text(text, style: serif(13, color: T.n700, height: 1.5)),
     );
 
 /// Underlined field: micro-label over a value on a rule.
@@ -961,8 +1002,8 @@ class Field extends StatefulWidget {
     this.focused = false,
     this.suffix,
     this.valueColor = T.ink,
-    this.size = 16.5,
-    this.rule = T.n400,
+    this.size = 16,
+    this.rule = T.line,
     this.height,
     this.controller,
     this.hint,
@@ -989,7 +1030,7 @@ class Field extends StatefulWidget {
     String? error,
     String? helper,
     Widget? suffix,
-    double size = 16.5,
+    double size = 16,
     double? height,
   }) : this(
           label,
@@ -1040,18 +1081,19 @@ class _FieldState extends State<Field> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        microLabel(widget.label,
-            size: 9.5, track: 0.16, color: hasError ? T.redDeep : T.n700),
-        const SizedBox(height: 6),
+        Text(sentenceCase(widget.label),
+            style: serif(15, weight: FontWeight.w600, color: hasError ? T.redDeep : T.ink)),
+        const SizedBox(height: 8),
         Container(
-          padding: const EdgeInsets.only(bottom: 7),
+          constraints: const BoxConstraints(minHeight: 52),
+          padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
           decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(color: ruleColor, width: lit || hasError ? 1.5 : 1),
-            ),
+            color: T.shell,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: ruleColor, width: lit || hasError ? 1.5 : 1),
           ),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(child: _content()),
               if (widget.obscure && widget.controller != null)
@@ -1061,7 +1103,7 @@ class _FieldState extends State<Field> {
                       _hidden
                           ? PhosphorIconsDuotone.eye
                           : PhosphorIconsDuotone.eyeSlash,
-                      size: 17,
+                      size: 20,
                       color: T.n700),
                 )
               else
@@ -1073,13 +1115,13 @@ class _FieldState extends State<Field> {
           Padding(
             padding: const EdgeInsets.only(top: 5),
             child: Text(widget.error!,
-                style: serif(11.5, color: T.redDeep, height: 1.35)),
+                style: serif(13, color: T.redDeep, height: 1.4)),
           )
         else if (widget.helper != null)
           Padding(
             padding: const EdgeInsets.only(top: 5),
             child: Text(widget.helper!,
-                style: serif(11.5, color: T.n700, height: 1.35)),
+                style: serif(13, color: T.n700, height: 1.4)),
           ),
       ],
     );
@@ -1113,26 +1155,27 @@ class _FieldState extends State<Field> {
   }
 }
 
-/// Grid of cells with 1px n300 gutters showing through (stat strips).
+/// Lưới ô số liệu: mỗi ô là thẻ trắng bo 20, cách nhau 10px.
 Widget cellGrid(List<Widget> cells, {int cols = 3}) {
   final rows = <Widget>[];
   for (var i = 0; i < cells.length; i += cols) {
     final slice = cells.sublist(i, math.min(i + cols, cells.length));
     final children = <Widget>[];
-    for (var j = 0; j < slice.length; j++) {
-      if (j > 0) children.add(Container(width: 1, color: T.n300));
-      children.add(Expanded(child: Container(color: T.ground, child: slice[j])));
+    for (var j = 0; j < cols; j++) {
+      if (j > 0) children.add(const SizedBox(width: 10));
+      children.add(Expanded(
+        child: j < slice.length
+            ? Container(
+                decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(20)),
+                child: slice[j])
+            : const SizedBox.shrink(),
+      ));
     }
-    // pad a short last row so cells keep their width
-    for (var j = slice.length; j < cols; j++) {
-      children.add(Container(width: 1, color: T.n300));
-      children.add(Expanded(child: Container(color: T.ground)));
-    }
-    if (rows.isNotEmpty) rows.add(Container(height: 1, color: T.n300));
+    if (rows.isNotEmpty) rows.add(const SizedBox(height: 10));
     rows.add(IntrinsicHeight(
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: children)));
   }
-  return Container(color: T.n300, child: Column(children: rows));
+  return Column(children: rows);
 }
 
 /// One cell of [cellGrid]: micro-label over a big value, optional delta line.
@@ -1141,24 +1184,24 @@ Widget statCell(String label, String value,
         String? sub,
         Color valueColor = T.ink,
         Color subColor = T.n700,
-        double valueSize = 21,
-        EdgeInsets pad = const EdgeInsets.symmetric(horizontal: 12, vertical: 11)}) =>
+        double valueSize = 24,
+        EdgeInsets pad = const EdgeInsets.symmetric(horizontal: 14, vertical: 14)}) =>
     Padding(
       padding: pad,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          microLabel(label, size: 9, track: 0.13),
-          const SizedBox(height: 2),
+          Text(sentenceCase(label), style: serif(13, color: T.n700, height: 1.3)),
+          const SizedBox(height: 4),
           unit == null
               ? Text(value,
                   style: serif(valueSize,
-                      weight: FontWeight.w600, height: 1.2, color: valueColor, tabular: true))
+                      weight: FontWeight.w700, height: 1.2, color: valueColor, tabular: true))
               : RichText(
                   text: TextSpan(
                     text: value,
                     style: serif(valueSize,
-                        weight: FontWeight.w600, height: 1.2, color: valueColor, tabular: true),
+                        weight: FontWeight.w700, height: 1.2, color: valueColor, tabular: true),
                     children: [
                       TextSpan(text: unit, style: serif(valueSize * 0.5, color: T.n700)),
                     ],
@@ -1167,7 +1210,7 @@ Widget statCell(String label, String value,
           if (sub != null)
             Padding(
               padding: const EdgeInsets.only(top: 2),
-              child: Text(sub, style: serif(11, color: subColor)),
+              child: Text(sub, style: serif(13, color: subColor)),
             ),
         ],
       ),
@@ -1186,10 +1229,12 @@ Widget barChart(List<(String, double, Color)> bars,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(height: h, color: color),
+                  Container(
+                      height: h,
+                      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(6))),
                   const SizedBox(height: 6),
                   Text(label,
-                      style: serif(10.5,
+                      style: serif(13,
                           color: color == T.primary && activeLabel != null
                               ? activeLabel
                               : T.n700,
@@ -1210,7 +1255,11 @@ Widget steps(int done, {int of = 3}) => Row(
       children: [
         for (var i = 0; i < of; i++) ...[
           if (i > 0) const SizedBox(width: 5),
-          Expanded(child: Container(height: 3, color: i < done ? T.primary : T.n300)),
+          Expanded(
+              child: Container(
+                  height: 6,
+                  decoration: BoxDecoration(
+                      color: i < done ? T.primary : T.n300, borderRadius: BorderRadius.circular(3)))),
         ],
       ],
     );
@@ -1228,15 +1277,15 @@ Widget checkRow(String text,
         padding: const EdgeInsets.symmetric(vertical: 11),
         decoration: BoxDecoration(
           border:
-              Border(top: topRule ? const BorderSide(color: T.n300) : BorderSide.none),
+              Border(top: topRule ? const BorderSide(color: T.n200) : BorderSide.none),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             PhosphorIcon(value ? PhosphorIconsDuotone.checkSquare : PhosphorIconsDuotone.square,
-                size: 18, color: value ? T.primary : T.n500),
-            const SizedBox(width: 9),
-            Expanded(child: Text(text, style: serif(size, height: 1.45, color: T.n800))),
+                size: 22, color: value ? T.primary : T.n500),
+            const SizedBox(width: 10),
+            Expanded(child: Text(text, style: serif(size < 15 ? 15 : size, height: 1.45, color: T.n800))),
           ],
         ),
       ),
@@ -1249,18 +1298,18 @@ Widget otpRow(List<String> digits, {int active = 0}) => Row(
           if (i > 0) const SizedBox(width: 8),
           Expanded(
             child: Container(
-              height: 54,
+              height: 56,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: i == active ? T.tint : null,
+                color: T.shell,
                 border: Border.all(
-                  color: i == active ? T.primary : (d.isEmpty ? T.n300 : T.ink),
+                  color: i == active ? T.primary : (d.isEmpty ? T.line : T.ink),
                   width: d.isEmpty && i != active ? 1 : 1.5,
                 ),
-                borderRadius: BorderRadius.circular(2),
+                borderRadius: BorderRadius.circular(14),
               ),
               child: Text(d,
-                  style: serif(23, weight: FontWeight.w600, tabular: true)),
+                  style: serif(24, weight: FontWeight.w700, tabular: true)),
             ),
           ),
         ],
@@ -1288,26 +1337,25 @@ class DutyBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dot = Container(
-      width: 18,
-      height: 18,
-      decoration: BoxDecoration(
-          color: onDuty ? T.greenDeep : T.redDeepest, shape: BoxShape.circle),
+      width: 8,
+      height: 8,
+      decoration: BoxDecoration(color: onDuty ? T.green : T.red, shape: BoxShape.circle),
     );
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(10, 5, 5, 5),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: onDuty ? T.green : T.red,
-          borderRadius: BorderRadius.circular(13),
+          color: onDuty ? T.greenTint : T.redTint,
+          borderRadius: BorderRadius.circular(999),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            microLabel(onDuty ? 'Trong ca' : 'Ngoài ca',
-                color: T.onInk, size: 10, track: 0.1),
-            const SizedBox(width: 7),
             dot,
+            const SizedBox(width: 6),
+            Text(onDuty ? 'Trong ca' : 'Ngoài ca',
+                style: serif(14, weight: FontWeight.w600, color: onDuty ? T.ink : T.redDeep)),
           ],
         ),
       ),
@@ -1337,8 +1385,8 @@ class DutyStatus extends StatelessWidget {
         children: [
           if (onDuty) _PulseRing(size: 9, color: T.green, child: dot) else dot,
           const SizedBox(width: 8),
-          microLabel(onDuty ? 'Đang trong ca' : 'Ngoài ca',
-              color: T.onInk, size: 10, track: 0.19),
+          Text(onDuty ? 'Đang trong ca' : 'Ngoài ca',
+              style: serif(14, weight: FontWeight.w600, color: onDuty ? T.ink : T.redDeep)),
         ],
       ),
     );
@@ -1405,7 +1453,7 @@ class _PulseRingState extends State<_PulseRing> with SingleTickerProviderStateMi
 
 /// Payout status pill (BR-79): Overdue is always red.
 Widget payoutPill(String status) => switch (status) {
-      'Đã trả' => const Pill('Đã trả', bg: T.greenTint, fg: T.greenDeep),
+      'Đã trả' => const Pill('Đã trả', bg: T.greenTint, fg: T.ink),
       'Quá hạn' => const Pill.alert('Quá hạn'),
       'PENDING_APPROVAL' => const Pill.neutral('Chờ duyệt'),
       _ => const Pill.neutral('Chờ trả'),
@@ -1471,16 +1519,16 @@ class ErrorNote extends StatelessWidget {
     if (message == null) return const SizedBox.shrink();
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: T.redTint, border: Border.all(color: T.red)),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: T.redTint, borderRadius: BorderRadius.circular(14)),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const PhosphorIcon(PhosphorIconsDuotone.warningCircle, size: 18, color: T.red),
-          const SizedBox(width: 9),
+          const Icon(PhosphorIconsRegular.warningCircle, size: 20, color: T.red),
+          const SizedBox(width: 10),
           Expanded(
             child: Text(message!,
-                style: serif(12.5, height: 1.45, color: T.redDeepest)),
+                style: serif(14, height: 1.45, color: T.redDeep)),
           ),
         ],
       ),
@@ -1495,9 +1543,9 @@ void notify(BuildContext context, String message, {bool bad = false}) {
     ..showSnackBar(SnackBar(
       backgroundColor: bad ? T.redDeep : T.ink,
       behavior: SnackBarBehavior.floating,
-      shape: const RoundedRectangleBorder(),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       duration: const Duration(seconds: 3),
-      content: Text(message, style: serif(13, color: T.onInk)),
+      content: Text(message, style: serif(15, color: T.onInk)),
     ));
 }
 

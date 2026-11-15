@@ -131,6 +131,8 @@ flutter:
   assets:
     - assets/fonts/Roboto-Regular.ttf
     - assets/fonts/Roboto-Bold.ttf
+    - assets/images/logo.png
+    - assets/images/assistant_logo.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:

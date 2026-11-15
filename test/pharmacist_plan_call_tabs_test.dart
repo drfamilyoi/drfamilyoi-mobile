@@ -77,11 +77,11 @@ void main() {
     await open(true);
     await t.pump();
     await t.pump(const Duration(milliseconds: 100));
-    expect(find.textContaining('XEM YÊU CẦU TƯ VẤN'), findsNothing);
+    expect(find.textContaining('yêu cầu đang chờ'), findsNothing);
     api.items = [_lan];
     await t.pump(const Duration(seconds: 5));
     await t.pump();
-    expect(find.text('XEM YÊU CẦU TƯ VẤN · 1 ĐANG CHỜ...'), findsOneWidget);
+    expect(find.text('1 yêu cầu đang chờ'), findsOneWidget);
     expect(find.textContaining(RegExp('gọi theo gói', caseSensitive: false)), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
@@ -124,7 +124,7 @@ void main() {
     await t.pumpWidget(MaterialApp(home: P15ConsultationQueue(repository: f.FakeQueue()..records = [], planCalls: api)));
     await t.pump();
     await t.pump();
-    expect(find.text('ĐANG CHỜ'), findsOneWidget);
+    expect(find.text('Đang chờ'), findsOneWidget);
     expect(find.textContaining(RegExp('gọi theo gói', caseSensitive: false)), findsNothing);
     expect(find.text('Tương tác thuốc'), findsOneWidget);
     expect(find.text('Không có yêu cầu đang chờ.'), findsNothing);

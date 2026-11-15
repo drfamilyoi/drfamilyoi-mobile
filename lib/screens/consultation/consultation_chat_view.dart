@@ -358,18 +358,18 @@ class _ChatState extends State<PatientConsultationChatView>
     margin: const EdgeInsets.only(bottom: 12),
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: Colors.white,
-      border: Border.all(color: T.n300),
+      color: T.surface,
+      borderRadius: BorderRadius.circular(14),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        microLabel('Yêu cầu của bạn'),
-        const SizedBox(height: 8),
-        Text(session.topic, style: serif(17, weight: FontWeight.w600)),
+        Text('Yêu cầu tư vấn của bạn', style: serif(13, color: T.n700)),
+        const SizedBox(height: 2),
+        Text(session.topic, style: serif(15, weight: FontWeight.w600, height: 1.4)),
         if (session.requestNote?.trim().isNotEmpty == true) ...[
-          const SizedBox(height: 8),
-          Text(session.requestNote!, style: serif(14)),
+          const SizedBox(height: 4),
+          Text(session.requestNote!, style: serif(14, color: T.n800, height: 1.45)),
         ],
         NoteAttachments(sessionId: session.id),
         const SizedBox(height: 10),
@@ -378,7 +378,7 @@ class _ChatState extends State<PatientConsultationChatView>
           children: [
             const PhosphorIcon(
               PhosphorIconsDuotone.shieldCheck,
-              size: 19,
+              size: 18,
               color: T.green,
             ),
             const SizedBox(width: 8),
@@ -412,9 +412,10 @@ class _ChatState extends State<PatientConsultationChatView>
   }
 
   Widget _footer(ConsultationSession session) => Container(
-    padding: const EdgeInsets.all(12),
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
     decoration: const BoxDecoration(
-      border: Border(top: BorderSide(color: T.n300)),
+      color: T.shell,
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -424,7 +425,7 @@ class _ChatState extends State<PatientConsultationChatView>
           _completionText(session),
           style: serif(14, weight: FontWeight.w600),
         ),
-        Text('Chỉ đọc', style: serif(12, color: T.n700)),
+        Text('Chỉ đọc', style: serif(13, color: T.n700)),
         if (_ratingBusy) Text('Đang kiểm tra đánh giá…', style: serif(13)),
         if (!_ratingBusy && _rated == null)
           Wrap(
@@ -448,9 +449,8 @@ class _ChatState extends State<PatientConsultationChatView>
                   style: FilledButton.styleFrom(
                     backgroundColor: T.green,
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(4),
-                    ),
+                    minimumSize: const Size.fromHeight(48),
+                    shape: const StadiumBorder(),
                   ),
                   onPressed: _rate,
                   child: const Text('Đánh giá'),
@@ -463,9 +463,10 @@ class _ChatState extends State<PatientConsultationChatView>
                 key: const ValueKey('consultation-complaint'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: T.green,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(4),
-                  ),
+                  backgroundColor: T.greenTint,
+                  side: BorderSide.none,
+                  minimumSize: const Size.fromHeight(48),
+                  shape: const StadiumBorder(),
                 ),
                 onPressed: () {
                   if (!_completed || controller.sessionId != session.id) return;
@@ -496,20 +497,18 @@ class _ChatState extends State<PatientConsultationChatView>
               .skip(words.length > 1 ? words.length - 2 : 0)
               .map((s) => s.characters.first)
               .join();
-    return Container(
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: T.n300)),
-      ),
-      padding: const EdgeInsets.symmetric(vertical: 8),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
       child: Row(
         children: [
-          IconButton(
+          RoundIconButton(
+            PhosphorIconsRegular.arrowLeft,
             tooltip: 'Quay lại',
-            onPressed: () => Navigator.maybePop(context),
-            icon: const PhosphorIcon(PhosphorIconsDuotone.arrowLeft),
+            onTap: () => Navigator.maybePop(context),
           ),
-          Avatar(initials, size: 36, url: session?.pharmacistAvatarUrl),
-          const SizedBox(width: 8),
+          const SizedBox(width: 10),
+          Avatar(initials, size: 40, url: session?.pharmacistAvatarUrl),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -518,9 +517,21 @@ class _ChatState extends State<PatientConsultationChatView>
                   name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: serif(17, weight: FontWeight.w600),
+                  style: serif(17, weight: FontWeight.w700, height: 1.3),
                 ),
-                Text(
+                Row(children: [
+                  if (session != null) ...[
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: active ? T.green : T.n500,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  Flexible(child: Text(
                   session == null
                       ? controller.error != null || !_destinationValid
                             ? 'Không thể mở phiên tư vấn'
@@ -532,40 +543,45 @@ class _ChatState extends State<PatientConsultationChatView>
                             : active
                             ? 'Đang tư vấn'
                             : 'Không nhận tin nhắn mới'} · ${session.topic}',
-                  maxLines: 2,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: serif(12, color: active ? T.green : T.n700),
-                ),
+                  style: serif(13, color: T.n700),
+                )),
+                ]),
               ],
             ),
           ),
           if (active) ...[
-            IconButton(
+            const SizedBox(width: 6),
+            RoundIconButton(
+              PhosphorIconsRegular.phone,
               key: const ValueKey('consultation-voice-call'),
               tooltip: 'Gọi thoại',
-              onPressed: () => _call(false, name),
-              icon: const PhosphorIcon(PhosphorIconsDuotone.phone, size: 20),
+              onTap: () => _call(false, name),
             ),
-            IconButton(
+            const SizedBox(width: 6),
+            RoundIconButton(
+              PhosphorIconsRegular.videoCamera,
               key: const ValueKey('consultation-video-call'),
               tooltip: 'Gọi video',
-              onPressed: () => _call(true, name),
-              icon: const PhosphorIcon(
-                PhosphorIconsDuotone.videoCamera,
-                size: 20,
-              ),
+              onTap: () => _call(true, name),
             ),
           ],
-          if (session != null && _destinationValid && controller.accountValid)
+          if (session != null && _destinationValid && controller.accountValid) ...[
+            const SizedBox(width: 6),
             PopupMenuButton<String>(
               key: const ValueKey('consultation-menu'),
               tooltip: 'Tùy chọn phiên',
-              color: T.ground,
+              color: T.shell,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(4),
-                side: const BorderSide(color: T.n300),
+                borderRadius: BorderRadius.circular(14),
               ),
-              icon: const ConsultationExitIcon(),
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: const BoxDecoration(color: T.shell, shape: BoxShape.circle),
+                child: const Icon(PhosphorIconsBold.dotsThreeVertical, size: 22, color: T.ink),
+              ),
               onSelected: (value) {
                 if (!_current(owner)) return;
                 if (value == 'info') {
@@ -592,6 +608,7 @@ class _ChatState extends State<PatientConsultationChatView>
                   ),
               ],
             ),
+          ],
         ],
       ),
     );
@@ -661,10 +678,10 @@ class _ChatState extends State<PatientConsultationChatView>
                 ),
               if (controller.peerTyping && controller.canCompose)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
                   child: Text(
                     'Dược sĩ đang nhập…',
-                    style: serif(12, color: T.n700),
+                    style: serif(14, color: T.n700),
                   ),
                 ),
               if (session?.status == ConsultationStatus.completed)
@@ -672,7 +689,7 @@ class _ChatState extends State<PatientConsultationChatView>
               else ...[
                 if (controller.draftFiles.isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                     child: Align(
                       alignment: Alignment.centerLeft,
                       child: ComposerAttachmentTiles(
@@ -681,8 +698,12 @@ class _ChatState extends State<PatientConsultationChatView>
                       ),
                     ),
                   ),
-                Padding(
-                  padding: const EdgeInsets.all(12),
+                Container(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                  decoration: const BoxDecoration(
+                    color: T.shell,
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                  ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
@@ -699,22 +720,35 @@ class _ChatState extends State<PatientConsultationChatView>
                           minLines: 1,
                           maxLines: 5,
                           style: serif(16),
-                          decoration: const InputDecoration(
+                          decoration: InputDecoration(
                             hintText: 'Nhập tin nhắn…',
-                            border: OutlineInputBorder(),
+                            filled: true,
+                            fillColor: T.ground,
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                            border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+                            enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+                            disabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+                            focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(24),
+                                borderSide: const BorderSide(color: T.ink, width: 1.5)),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 10),
                       IconButton(
                         key: const ValueKey('consultation-message-send'),
                         tooltip: 'Gửi tin nhắn',
                         style: IconButton.styleFrom(
                           backgroundColor: T.green,
                           foregroundColor: Colors.white,
+                          fixedSize: const Size.square(48),
                           shape: const CircleBorder(),
-                          disabledBackgroundColor: T.n300,
-                          disabledForegroundColor: T.n700,
+                          disabledBackgroundColor: T.n200,
+                          disabledForegroundColor: T.n500,
                         ),
                         onPressed:
                             _destinationValid &&

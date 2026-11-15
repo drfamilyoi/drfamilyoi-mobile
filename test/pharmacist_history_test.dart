@@ -49,7 +49,7 @@ void main() {
     expect(find.text('120.000 đ'), findsOneWidget);
     expect(find.text('36.000 đ'), findsOneWidget);
     expect(find.text('84.000 đ'), findsOneWidget);
-    expect(find.text('ĐÃ ĐẢO THEO KHIẾU NẠI'), findsOneWidget); // Pill viết hoa
+    expect(find.text('Đã đảo theo khiếu nại'), findsOneWidget);
     expect(find.text('−60.000 đ'), findsOneWidget);
   });
 

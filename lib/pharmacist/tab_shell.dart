@@ -77,11 +77,20 @@ class _PharmacistTabShellState extends State<PharmacistTabShell>
     }
   }
 
+  /// Như `_go` của TabShell bên người dùng: viên nang trên thanh tab đổi ngay khi
+  /// chạm, trang bên cạnh trượt sang; xa hơn một tab thì nhảy thẳng, không cho các tab
+  /// ở giữa lần lượt bật lên (tải dữ liệu, thanh nhảy từng nấc).
   void _select(String route) {
     if (!pharmacistTabRoutes.contains(route) || route == _selected) return;
     FocusScope.of(context).unfocus();
+    final routes = pharmacistTabRoutes.toList();
+    final i = routes.indexOf(route);
+    final far = (i - (_controller.page ?? routes.indexOf(_selected))).abs() > 1;
+    setState(() => _selected = route);
+    _publishMessageVisibility();
+    if (far) return _controller.jumpToPage(i);
     _controller.animateToPage(
-      pharmacistTabRoutes.toList().indexOf(route),
+      i,
       duration: const Duration(milliseconds: 260),
       curve: Curves.easeOutCubic,
     );
@@ -144,9 +153,10 @@ class _PharmacistTabShellState extends State<PharmacistTabShell>
     return PharmacistTabScope(
       select: _select,
       fixedNavigation: widget.bottomNavigationBuilder != null,
-      child: Column(
+      // Thanh tab nổi đè lên trang; mỗi trang tự chừa chỗ dưới (PScreen).
+      child: Stack(
         children: [
-          Expanded(
+          Positioned.fill(
             child: PageView(
               controller: _controller,
               onPageChanged: (index) {
@@ -179,21 +189,26 @@ class _PharmacistTabShellState extends State<PharmacistTabShell>
             ),
           ),
           if (widget.bottomNavigationBuilder != null)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onVerticalDragStart: (details) =>
-                  _refreshSlots[_selected]!.current?.start(details),
-              onVerticalDragUpdate: (details) =>
-                  _refreshSlots[_selected]!.current?.update(details),
-              onVerticalDragEnd: (details) =>
-                  _refreshSlots[_selected]!.current?.end(details),
-              onVerticalDragCancel: () =>
-                  _refreshSlots[_selected]!.current?.cancel(),
-              child: Material(
-                type: MaterialType.transparency,
-                child: Builder(
-                  builder: (context) =>
-                      widget.bottomNavigationBuilder!(context, _selected),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onVerticalDragStart: (details) =>
+                    _refreshSlots[_selected]!.current?.start(details),
+                onVerticalDragUpdate: (details) =>
+                    _refreshSlots[_selected]!.current?.update(details),
+                onVerticalDragEnd: (details) =>
+                    _refreshSlots[_selected]!.current?.end(details),
+                onVerticalDragCancel: () =>
+                    _refreshSlots[_selected]!.current?.cancel(),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Builder(
+                    builder: (context) =>
+                        widget.bottomNavigationBuilder!(context, _selected),
+                  ),
                 ),
               ),
             ),

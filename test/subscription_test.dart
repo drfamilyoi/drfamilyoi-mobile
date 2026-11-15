@@ -326,8 +326,8 @@ void main() {
       await _pump(tester, S39(api: api, now: () => _now));
       expect(find.text('Gold Health'), findsWidgets);
       expect(find.text('còn 22 ngày'), findsOneWidget);
-      expect(find.text('0₫'), findsOneWidget);
-      expect(find.text('199.999₫/tháng'), findsOneWidget);
+      expect(find.text('Miễn phí'), findsWidgets);
+      expect(find.text('199.999₫ / tháng'), findsOneWidget);
       expect(find.textContaining('Gia hạn Gold'), findsNothing);
       // DFOI-385: không mua gói thấp hơn khi gói cao hơn còn hiệu lực.
       expect(find.text('Mua Gia đình · 199.999₫'), findsNothing);
@@ -490,7 +490,7 @@ void main() {
 
     testWidgets('S38 mở với gói không bán thì rơi về gói Gia đình', (tester) async {
       await pumpS38(tester, _FakeApi(packages: _packages), arg: 'GOLD');
-      expect(find.text('Gói Gia đình'), findsOneWidget);
+      expect(find.text('Gia đình'), findsOneWidget);
       expect(find.textContaining('Gold'), findsNothing);
       expect(find.text('Thanh toán 199.999₫'), findsOneWidget);
     });

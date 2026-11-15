@@ -104,20 +104,31 @@ class _P29EarningsState extends State<P29Earnings> with PharmacistTabRefresh<P29
               ? 'Chưa có tài khoản đã xác minh — thu nhập được giữ tới khi có.'
               : 'Chuyển tự động vào tài khoản •••• ${d.bankLast4}.',
           key: const ValueKey('p29-bank'),
-          style: serif(12.5, color: d.bankLast4 == null ? T.redDeep : T.n700)),
-      Column(children: [
+          style: serif(14, color: d.bankLast4 == null ? T.redDeep : T.n700, height: 1.45)),
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         SectionHead('Tháng ${_period(month)}'),
-        if (mine.isEmpty) Text('Chưa có phiên nào được ghi nhận tháng này.', style: serif(13, color: T.n600)),
-        for (final e in mine)
-          KV('${earningKind(e.kind)} · ${_ddmm(e.createdAt.toLocal())}',
-              money(_signed(e.amountVnd), color: e.amountVnd < 0 ? T.red : T.ink)),
+        ShellCard(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: Column(children: [
+            if (mine.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Text('Chưa có phiên nào được ghi nhận tháng này.', style: serif(15, color: T.n600)),
+              ),
+            for (final e in mine)
+              KV('${earningKind(e.kind)} · ${_ddmm(e.createdAt.toLocal())}',
+                  money(_signed(e.amountVnd), color: e.amountVnd < 0 ? T.red : T.ink, size: 15)),
+          ]),
+        ),
       ]),
-      Column(children: [
-        const SectionHead('Đi tới'),
-        NavRow('Lịch sử từng phiên', onTap: () => go(context, 'p28')),
-        NavRow('Lịch sử chuyển khoản', onTap: () => go(context, 'p30')),
-        NavRow('Thông tin nhận thanh toán', onTap: () => go(context, 'p32')),
-      ]),
+      ShellCard(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Column(children: [
+          NavRow('Lịch sử từng phiên', onTap: () => go(context, 'p28')),
+          NavRow('Lịch sử chuyển khoản', onTap: () => go(context, 'p30')),
+          NavRow('Thông tin nhận thanh toán', onTap: () => go(context, 'p32')),
+        ]),
+      ),
     ]);
   }
 }
@@ -139,32 +150,32 @@ class _P30PayoutHistoryState extends State<P30PayoutHistory> {
         onTap: () => go(context, 'p33', p.id),
         behavior: HitTestBehavior.opaque,
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(20)),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
-                  Text('Tháng ${_period(p.period)}', style: serif(14.5, weight: FontWeight.w600)),
+                  Text('Tháng ${_period(p.period)}', style: serif(16, weight: FontWeight.w600)),
                   const SizedBox(width: 8),
                   _statusPill(p),
                 ]),
                 const SizedBox(height: 3),
-                Text('${vnd(p.grossVnd)} − ${_pct(p.commissionRate)} ${vnd(p.commissionVnd)}', style: serif(11.5, color: T.n700)),
+                Text('${vnd(p.grossVnd)} − ${_pct(p.commissionRate)} ${vnd(p.commissionVnd)}', style: serif(14, color: T.n700)),
                 Text(payoutStatusText(p),
-                    style: serif(11.5, color: p.status == 'FAILED' ? T.redDeep : T.n700)),
-                if (p.gatewayRef != null) Text('Mã ${p.gatewayRef}', style: serif(11, color: T.n600)),
+                    style: serif(14, color: p.status == 'FAILED' ? T.redDeep : T.n700)),
+                if (p.gatewayRef != null) Text('Mã ${p.gatewayRef}', style: serif(13, color: T.n600)),
               ]),
             ),
             const SizedBox(width: 10),
-            money(vnd(p.netVnd), size: 15, w: FontWeight.w600, color: p.status == 'FAILED' ? T.red : T.ink),
+            money(vnd(p.netVnd), size: 16, w: FontWeight.w700, color: p.status == 'FAILED' ? T.red : T.ink),
           ]),
         ),
       );
 
   @override
   Widget build(BuildContext context) => PScreen(
-        bottom: const PharmTabBar(active: 'p29'),
         top: PharmTopBar(
             kicker: 'Payout history · UC 89', title: 'Lịch sử chuyển khoản', back: true, onBack: () => back(context)),
         body: FutureBuilder(
@@ -214,7 +225,6 @@ class _P33PayoutPeriodState extends State<P33PayoutPeriod> {
 
   @override
   Widget build(BuildContext context) => PScreen(
-        bottom: const PharmTabBar(active: 'p29'),
         top: PharmTopBar(kicker: 'Payout · UC 90', title: 'Chi tiết kỳ', back: true, onBack: () => back(context)),
         body: _data == null
             ? Text('Không tìm thấy kỳ chuyển khoản.', style: serif(14, color: T.n700))

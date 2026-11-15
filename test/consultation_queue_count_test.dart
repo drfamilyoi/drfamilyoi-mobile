@@ -49,7 +49,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final button = find.textContaining('XEM YÊU CẦU TƯ VẤN');
+      final button = find.textContaining('yêu cầu đang chờ');
       expect(button, findsNothing);
       void push(String type) => pushes.add(
         ConsultationPush(type, f.id, f.other, ConsultationRole.pharmacist),
@@ -58,7 +58,7 @@ void main() {
       push('CONSULTATION_REQUEST');
       await tester.pumpAndSettle();
       expect(
-        find.text('XEM YÊU CẦU TƯ VẤN · 1 ĐANG CHỜ...'),
+        find.text('1 yêu cầu đang chờ'),
         findsOneWidget,
       );
       repo.records = [];
@@ -69,7 +69,7 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
       expect(
-        find.text('XEM YÊU CẦU TƯ VẤN · 2 ĐANG CHỜ...'),
+        find.text('2 yêu cầu đang chờ'),
         findsOneWidget,
       );
       navigator.currentState!.push(
@@ -94,7 +94,7 @@ void main() {
       active.value = true;
       await tester.pumpAndSettle();
       expect(
-        find.text('XEM YÊU CẦU TƯ VẤN · 1 ĐANG CHỜ...'),
+        find.text('1 yêu cầu đang chờ'),
         findsOneWidget,
       );
       await tester.pumpWidget(const SizedBox());

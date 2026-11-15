@@ -69,7 +69,7 @@ void main() {
     pending.complete(json(page('stale'))); await tester.pumpAndSettle();
     expect(find.textContaining('latest'), findsOneWidget);
     expect(find.textContaining('stale'), findsNothing);
-    expect(find.text('25 ĐÁNH GIÁ'), findsOneWidget);
+    expect(find.text('25 đánh giá'), findsOneWidget);
   });
 
   testWidgets('exact history renders note calls and paged chat with no editing actions', (tester) async {

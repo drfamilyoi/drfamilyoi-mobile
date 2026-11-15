@@ -9,7 +9,6 @@ import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_ai.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -284,7 +283,7 @@ void main() {
 
     Finder thumb(String k, [int id = 101]) => find.byKey(Key('s28-$k-$id'));
     Color? colorOf(WidgetTester t, String k, [int id = 101]) => t
-        .widget<PhosphorIcon>(find.descendant(of: thumb(k, id), matching: find.byType(PhosphorIcon)))
+        .widget<Icon>(find.descendant(of: thumb(k, id), matching: find.byType(Icon)))
         .color;
 
     testWidgets('up toggles green and back', (t) async {
@@ -358,7 +357,7 @@ void main() {
       await settle(t);
       expect(c.turns.last.id, isNull);
       // Không key: tìm theo màu T.n300 (mờ), cái đầu tiên là 👍.
-      final dim = find.byWidgetPredicate((w) => w is PhosphorIcon && w.color == T.n300);
+      final dim = find.byWidgetPredicate((w) => w is Icon && w.color == T.n300);
       expect(dim, findsNWidgets(2));
       await t.tap(dim.first, warnIfMissed: false);
       await t.tap(dim.last, warnIfMissed: false);

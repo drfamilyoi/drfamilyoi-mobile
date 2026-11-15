@@ -81,7 +81,7 @@ void main() {
     expect(find.text('180.000₫'), findsOneWidget);
     final struck = tester.widgetList<Text>(find.text('60.000₫')).where((t) => t.style?.decoration == TextDecoration.lineThrough);
     expect(struck.length, 1);
-    expect(find.text('ĐÃ HOÀN TIỀN'), findsOneWidget); // Tag viết hoa
+    expect(find.text('Đã hoàn tiền'), findsOneWidget);
     await tester.tap(find.text('Tải thêm'));
     await tester.pumpAndSettle();
     expect(api.calls, contains('PATIENT:ALL:cursor'));

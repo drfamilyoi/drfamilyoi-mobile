@@ -53,6 +53,10 @@ Map<String, dynamic> _checkoutData({String? hold}) => {
 /// Opens [view] above a launcher; returns what the route popped with.
 Future<List<Object?>> _open(WidgetTester tester, Widget view) async {
   GoogleFonts.config.allowRuntimeFetching = false;
+  // Màn cao như điện thoại thật: thẻ chọn cổng v2 cao hơn, nút thanh toán vẫn nằm trong khung.
+  tester.view.physicalSize = const Size(390, 1400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   final popped = <Object?>[];
   await tester.pumpWidget(MaterialApp(
       home: Builder(

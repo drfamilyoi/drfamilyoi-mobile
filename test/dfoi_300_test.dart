@@ -22,7 +22,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import 'booking_test.dart' as b;
 import 'consultation_test.dart' as f;
@@ -455,7 +454,7 @@ void main() {
         screenApp(S51Bookings(repository: repo, workspace: workspace())),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('LỊCH SỬ'));
+      await tester.tap(find.text('Lịch sử'));
       await tester.pumpAndSettle();
       for (final id in ['cancelled', 'rejected', 'expired']) {
         final row = find.byKey(ValueKey('history-$id'));
@@ -593,10 +592,10 @@ void main() {
         screenApp(S51Bookings(repository: repo, workspace: failed)),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('LỊCH SỬ'));
+      await tester.tap(find.text('Lịch sử'));
       await tester.pumpAndSettle();
       expect(find.text('Chưa tải được các phiên đã kết thúc.'), findsOneWidget);
-      expect(find.text('ĐÃ HUỶ'), findsOneWidget);
+      expect(find.text('Đã huỷ'), findsOneWidget);
       expect(find.text('Xem phiên tư vấn'), findsNothing);
       expect(find.text('Chưa có lịch sử tư vấn.'), findsNothing);
       await tester.pumpWidget(const SizedBox());
@@ -621,9 +620,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('LỊCH SỬ'));
+      await tester.tap(find.text('Lịch sử'));
       await tester.pumpAndSettle();
-      expect(find.text('ĐÃ KẾT THÚC'), findsOneWidget);
+      expect(find.text('Đã kết thúc'), findsOneWidget);
       final avatar = find.descendant(
         of: find.byKey(ValueKey('history-${f.session}')),
         matching: find.byType(Avatar),
@@ -689,10 +688,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('LỊCH SỬ'));
+      await tester.tap(find.text('Lịch sử'));
       await tester.pumpAndSettle();
-      expect(find.text('ĐÃ KẾT THÚC'), findsOneWidget);
-      expect(find.text('HẾT HẠN'), findsNothing);
+      expect(find.text('Đã kết thúc'), findsOneWidget);
+      expect(find.text('Hết hạn'), findsNothing);
       await tester.ensureVisible(find.text('Xem phiên tư vấn'));
       await tester.tap(find.text('Xem phiên tư vấn'));
       await tester.pumpAndSettle();
@@ -718,7 +717,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('LỊCH SỬ'));
+    await tester.tap(find.text('Lịch sử'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Xem phiên tư vấn'));
     await tester.pumpAndSettle();
@@ -809,14 +808,14 @@ void main() {
       await tester.tap(find.text('origin'));
       await tester.pumpAndSettle();
       if (action == 'back') {
-        await tester.tap(find.byType(PhosphorIcon).first);
+        await tester.tap(find.byTooltip('Quay lại'));
       } else if (action == 'system') {
         await tester.binding.handlePopRoute();
       } else if (action == 'skip') {
         await tester.ensureVisible(find.text('Bỏ qua'));
         await tester.tap(find.text('Bỏ qua'));
       } else {
-        await tester.tap(find.byType(PhosphorIcon).at(5));
+        await tester.tap(find.bySemanticsLabel('5 sao'));
         await tester.pump();
         await tester.ensureVisible(find.text('Gửi đánh giá'));
         await tester.tap(find.text('Gửi đánh giá'));
@@ -891,7 +890,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('BẠN ĐÃ ĐÁNH GIÁ'), findsOneWidget);
+      expect(find.text('Bạn đã đánh giá phiên này'), findsOneWidget);
       expect(find.text('Gửi đánh giá'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
@@ -944,7 +943,7 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.drag(find.byType(ListView).first, const Offset(0, 1000));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('LỊCH SỬ'));
+      await tester.tap(find.text('Lịch sử'));
       await tester.pumpAndSettle();
       await snapshot(tester, key, 's51-history-empty-360x640-1.3');
       await tester.pumpWidget(const SizedBox());
@@ -1035,7 +1034,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('LỊCH SỬ'));
+      await tester.tap(find.text('Lịch sử'));
       await tester.pumpAndSettle();
       await snapshot(tester, key, 's51-history-partial-360x640-1.3');
       expect(tester.takeException(), isNull);

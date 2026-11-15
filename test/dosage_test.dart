@@ -78,12 +78,12 @@ void main() {
     testWidgets('đổi dạng thuốc sang Siro thì đơn vị là ml', (tester) async {
       await tester.pumpWidget(_s19(null));
       await tester.pump();
-      expect(find.text('HIỆN CÓ (viên)'), findsOneWidget);
+      expect(find.text('Hiện có (viên)'), findsOneWidget);
       await tester.tap(find.text('Viên nén'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Siro / Dung dịch').last);
       await tester.pumpAndSettle();
-      expect(find.text('HIỆN CÓ (ml)'), findsOneWidget);
+      expect(find.text('Hiện có (ml)'), findsOneWidget);
       expect(find.text('ml'), findsWidgets);
     });
 

@@ -101,7 +101,12 @@ String? validateMealTimes(MealTimes t) {
 
 SupabaseClient get _db => Supabase.instance.client;
 
-Future<MealTimes> loadMealTimes() async {
+/// [patientId]: giờ ăn của thành viên khi chủ nhóm xếp lịch hộ (096); hồ sơ chỉ own-row nên qua hàm riêng.
+Future<MealTimes> loadMealTimes({String? patientId}) async {
+  if (patientId != null) {
+    final row = await _db.rpc('member_meal_times', params: {'p_member': patientId});
+    return MealTimes.fromRow(row == null ? null : Map<String, dynamic>.from(row as Map));
+  }
   final uid = _db.auth.currentUser?.id;
   if (uid == null) return MealTimes.defaults;
   final row = await _db

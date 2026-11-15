@@ -10,6 +10,7 @@ export '../../screens/drug_dictionary/user_drug_screens.dart';
 export '../../features/subscription/subscription_screens.dart' show S38, S39;
 export '../../features/consultation/complaint_screen.dart' show S42;
 import '../../mode_switch.dart' show confirmSignOutEverywhere;
+import '../../features/ai/assistive_touch.dart' show assistiveTouch, setAssistiveTouch;
 import '../../features/rx/medication_tasks.dart' show MedicationTasks, SnoozeSettings, doseLateAfter;
 
 // 44 · Cài đặt (Settings). Tab: Tôi. (No vitals entry per requirement.)
@@ -54,6 +55,17 @@ class _S44State extends State<S44> with NotificationPrefsState<S44> {
                 style: serif(12.5, color: T.n800, height: 1.45)),
           ),
           const SectionLabel('ỨNG DỤNG'),
+          ValueListenableBuilder<bool>(
+            valueListenable: assistiveTouch,
+            builder: (context, on, _) => GestureDetector(
+              onTap: () => setAssistiveTouch(!on),
+              child: ToggleRow(
+                title: 'Nút trợ lý nổi',
+                rationale: 'Nút kéo thả được như AssistiveTouch, chạm để mở cuộc trò chuyện mới với trợ lý AI.',
+                value: on,
+              ),
+            ),
+          ),
           HairlineRow(title: 'Ngôn ngữ', trailing: Text('Tiếng Việt · EN', style: serif(13, color: T.n600)), chevron: true),
           HairlineRow(title: 'Cỡ chữ', trailing: Text('Lớn', style: serif(13, color: T.n600)), chevron: true),
           HairlineRow(title: 'Khiếu nại', chevron: true, onTap: () => go(context, 's42')),
@@ -146,7 +158,10 @@ class _LockScreenAlarmRowsState extends State<_LockScreenAlarmRows> with Widgets
 // đồng hồ báo thức: bật/tắt, khoảng cách, số lần. Lưu ở native (AlarmPlayer) để màn chuông
 // đọc được cả khi app đã tắt.
 class S56 extends StatefulWidget {
-  const S56({super.key});
+  const S56({super.key, this.testAlarm});
+
+  /// Chỉ test truyền vào; app gọi [MedicationTasks.scheduleTestAlarm].
+  final Future<void> Function()? testAlarm;
   @override
   State<S56> createState() => _S56State();
 }
@@ -252,6 +267,18 @@ class _S56State extends State<S56> {
               '${last == null || last >= late ? '\n\nVới cài đặt này, chuông còn nhắc sau mốc $late phút đó.' : ''}',
               style: serif(12.5, color: T.n800, height: 1.45),
             ),
+          ),
+          // DFOI-320: chuyển từ S18; hẹn chuông native thật, không phải S25 với thuốc giả.
+          const SectionLabel('THỬ CHUÔNG'),
+          HairlineRow(
+            title: 'Thử chuông báo thức',
+            subtitle: 'Reo sau 5 giây. Khoá máy để xem màn chuông.',
+            chevron: true,
+            divider: false,
+            onTap: () async {
+              await (widget.testAlarm ?? () => MedicationTasks.scheduleTestAlarm('Thuốc mẫu'))();
+              toast('Đã hẹn chuông thử sau 5 giây');
+            },
           ),
         ],
       ),

@@ -244,9 +244,11 @@ class ConsultationAttentionIcon extends StatelessWidget {
                 key: const ValueKey('consultation-attention-badge'),
                 width: 15,
                 height: 15,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFC62828),
+                // Viền trắng: trên thanh nổi xanh của v2, đỏ không viền chỉ 2.1:1.
+                decoration: BoxDecoration(
+                  color: const Color(0xFFC62828),
                   shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 1.5),
                 ),
                 alignment: Alignment.center,
                 child: const Text(

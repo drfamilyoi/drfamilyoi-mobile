@@ -97,6 +97,7 @@ void main() {
       expect(find.textContaining('Không có ngày kết thúc'), findsOneWidget);
       expect(durationShows('14'), findsNothing);
 
+      await tester.ensureVisible(find.text('Dài hạn'));
       await tester.tap(find.text('Dài hạn'));
       await tester.pump();
       expect(find.text('Không giới hạn'), findsNothing);
@@ -112,8 +113,8 @@ void main() {
         ),
       ));
       await tester.pump();
-      await tester.scrollUntilVisible(find.text('Lưu lịch nhắc'), 200, scrollable: find.byType(Scrollable).first);
-      await tester.tap(find.text('Lưu lịch nhắc'));
+      await tester.scrollUntilVisible(find.text('Lưu thuốc'), 200, scrollable: find.byType(Scrollable).first);
+      await tester.tap(find.text('Lưu thuốc'));
       await tester.pump();
       expect(find.text('Nhập số ngày uống từ 1 đến 365, hoặc chọn Dài hạn'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);
@@ -121,6 +122,8 @@ void main() {
   });
 
   group('lịch theo bữa ăn (081)', () {
+    // Câu chỉ có ở "Giờ tự chọn".
+    const customHint = 'Chọn buổi, rồi chỉnh giờ theo đơn thuốc của bạn.';
     Widget s19(Map<String, dynamic> args, {MealTimes meals = MealTimes.defaults}) => MaterialApp(
           scaffoldMessengerKey: scaffoldMessengerKey,
           onGenerateRoute: (_) => MaterialPageRoute<void>(
@@ -140,7 +143,7 @@ void main() {
       await tester.pump();
       expect(find.text('07:30 · sau bữa sáng'), findsOneWidget);
       expect(find.text('19:00 · sau bữa tối'), findsOneWidget);
-      expect(find.text('SỐ LẦN MỖI NGÀY'), findsNothing);
+      expect(find.text(customHint), findsNothing);
       expect(find.text('Giờ ăn của bạn: 07:00 · 11:30 · 18:30 — Đổi'), findsOneWidget);
     });
 
@@ -154,6 +157,7 @@ void main() {
     testWidgets('chọn thêm bữa trưa; bữa cuối cùng không bỏ được', (tester) async {
       await tester.pumpWidget(s19({'name': 'Metformin'}));
       await tester.pump();
+      await tester.ensureVisible(find.text('Trưa'));
       await tester.tap(find.text('Trưa'));
       await tester.pump();
       expect(find.text('12:00 · sau bữa trưa'), findsOneWidget);
@@ -173,23 +177,24 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Trước khi ngủ').last);
       await tester.pumpAndSettle();
-      expect(find.text('SỐ LẦN MỖI NGÀY'), findsOneWidget);
+      expect(find.text(customHint), findsOneWidget);
       expect(find.textContaining('· sau bữa'), findsNothing);
     });
 
     testWidgets('bấm "Giờ tự chọn" hiện lại số lần và giờ uống', (tester) async {
       await tester.pumpWidget(s19({'name': 'Metformin'}));
       await tester.pump();
-      await tester.tap(find.text('GIỜ TỰ CHỌN'));
+      await tester.ensureVisible(find.text('Giờ tự chọn'));
+      await tester.tap(find.text('Giờ tự chọn'));
       await tester.pump();
-      expect(find.text('SỐ LẦN MỖI NGÀY'), findsOneWidget);
+      expect(find.text(customHint), findsOneWidget);
     });
 
     testWidgets('trợ lý AI gửi giờ sẵn: mở ở giờ tự chọn, giữ nguyên giờ', (tester) async {
       await tester.pumpWidget(s19({'name': 'Metformin', 'alarm_times': ['06:00', '22:00'], 'meal_timing': 'Sau ăn'}));
       await tester.pump();
-      expect(find.text('06:00'), findsOneWidget);
-      expect(find.text('22:00'), findsOneWidget);
+      expect(find.byTooltip('Bỏ lần uống 06:00'), findsOneWidget);
+      expect(find.byTooltip('Bỏ lần uống 22:00'), findsOneWidget);
       expect(find.textContaining('· sau bữa'), findsNothing);
     });
 

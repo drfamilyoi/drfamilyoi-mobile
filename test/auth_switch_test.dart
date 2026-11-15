@@ -1,4 +1,5 @@
 import 'package:drfamilyoi_mobile_pharmacist/features/auth/auth_screens.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show RoundIconButton;
 import 'package:drfamilyoi_mobile_pharmacist/widgets/double_back_to_exit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,7 +18,7 @@ void main() {
   }
 
   final backArrow = find.byWidgetPredicate(
-      (w) => w is PhosphorIcon && w.icon == PhosphorIconsDuotone.arrowLeft);
+      (w) => w is RoundIconButton && w.icon == PhosphorIconsRegular.arrowLeft);
 
   testWidgets('S02 mở để chuyển tài khoản: có nút back, back về màn dưới', (tester) async {
     await open(tester, 'switch');

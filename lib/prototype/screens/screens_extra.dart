@@ -190,53 +190,69 @@ class _S49State extends State<S49> {
     final total = onTime + late + missed;
     // Tuân thủ = đã uống (đúng giờ hoặc trễ) / số liều đã tới hạn.
     final adherence = total > 0 ? (((onTime + late) / total) * 100).round() : 0;
+    String share(int v) => total == 0 ? '—' : '${(v * 100 / total).round()}% tổng liều';
 
-    Widget entry(Map<String, dynamic> d) {
+    Widget entry(Map<String, dynamic> d, bool last) {
       final outcome = _outcomeOf(d);
       final (label, bg, fg) = switch (outcome) {
         DoseOutcome.onTime => ('Đúng giờ', T.greenTint, T.green),
-        DoseOutcome.late => ('Trễ', T.n200, T.n700),
+        DoseOutcome.late => ('Trễ', T.amberTint, T.amber),
         DoseOutcome.missed => ('Bỏ liều', T.redTint, T.red),
         DoseOutcome.skipped => ('Bỏ qua', T.redTint, T.red),
-        DoseOutcome.upcoming => ('Chưa tới giờ', T.n200, T.n600),
+        DoseOutcome.upcoming => ('Chưa tới giờ', T.n200, T.n700),
       };
       final drugName = (d['medications'] as Map?)?['name'] ?? '';
       final scheduledAt = d['scheduled_at'] as String? ?? '';
       // 🐴 ponytail: parse just the date/time portions we need
-      final day = scheduledAt.length >= 10 ? scheduledAt.substring(5, 10).replaceAll('-', '/') : '';
+      final day = scheduledAt.length >= 10 ? scheduledAt.substring(5, 10).split('-').reversed.join('/') : '';
+      final time = scheduledAt.length >= 16 ? scheduledAt.substring(11, 16) : '';
       return Container(
         padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(width: 44, child: Text(day, style: serif(13, weight: FontWeight.w600, color: T.n700))),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(drugName, style: serif(15, weight: FontWeight.w600)),
-              const SizedBox(height: 2),
-              Text(scheduledAt, style: serif(12, color: T.n700)),
+        decoration: BoxDecoration(border: last ? null : const Border(bottom: BorderSide(color: T.n200))),
+        child: Row(children: [
+          Container(
+            width: 52,
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            decoration: BoxDecoration(color: T.ground, borderRadius: BorderRadius.circular(12)),
+            child: Column(children: [
+              Text(day, style: serif(14, weight: FontWeight.w700)),
+              if (time.isNotEmpty) Text(time, style: serif(12, color: T.n700)),
             ]),
           ),
+          const SizedBox(width: 12),
+          Expanded(child: Text('$drugName', style: serif(16, weight: FontWeight.w600))),
           const SizedBox(width: 8),
           Tag(label, bg: bg, fg: fg),
         ]),
       );
     }
 
+    Widget tile(String label, int value, Color fg, Color bg) => Expanded(
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(14)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Container(width: 8, height: 8, decoration: BoxDecoration(color: fg, shape: BoxShape.circle)),
+                const SizedBox(width: 6),
+                Text(label, style: serif(13, weight: FontWeight.w600, color: fg)),
+              ]),
+              const SizedBox(height: 4),
+              Text('$value', style: serif(24, weight: FontWeight.w700, color: fg, height: 1.1)),
+              Text(share(value), style: serif(12, color: fg)),
+            ]),
+          ),
+        );
+
     return Screen(
-      masthead: Masthead(
-          kicker: 'NHẬT KÝ · UC-36',
-          title: 'Nhật ký uống thuốc',
-          back: true,
-          onBack: () => go(context, 's18'),
-          trailing: _hasLog ? '$adherence% TUÂN THỦ' : null),
+      masthead: Masthead(kicker: '', title: 'Lịch sử tuân thủ', back: true, onBack: () => back(context)),
       onRefresh: _load,
       body: !_hasLog && (_logFailed || PageConnection.of(context)?.offline == true)
           ? ConnectionRetry(message: 'Chưa tải được nhật ký uống thuốc.', onRetry: _load)
           : !_hasLog
               ? const Center(child: CircularProgressIndicator())
               : Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Segmented(const ['7 ngày', '30 ngày', 'Tất cả'], selected: range, onTap: (i) {
             if (i == range) return;
@@ -247,41 +263,75 @@ class _S49State extends State<S49> {
             });
             _load();
           }),
-          const SectionLabel('TỔNG QUAN'),
-          const InkRule(bottom: 12),
-          Row(children: [
-            _stat('$onTime', 'ĐÚNG GIỜ', T.green),
-            _stat('$late', 'TRỄ', T.n700),
-            _stat('$missed', 'BỎ LIỀU', T.red),
-          ]),
-          const SizedBox(height: 14),
-          Stack(children: [
-            Container(height: 4, color: T.n300),
-            FractionallySizedBox(widthFactor: total > 0 ? (onTime + late) / total : 0, child: Container(height: 4, color: T.green)),
-          ]),
-          const SectionLabel('LỊCH SỬ LIỀU'),
-          const InkRule(bottom: 4),
+          const SizedBox(height: 16),
+          ShellCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                SizedBox(
+                  width: 96,
+                  height: 96,
+                  child: Stack(alignment: Alignment.center, children: [
+                    SizedBox.expand(
+                      child: CircularProgressIndicator(
+                        value: total == 0 ? 0 : adherence / 100,
+                        strokeWidth: 8,
+                        color: adherence < 80 ? T.red : T.green,
+                        backgroundColor: T.n200,
+                      ),
+                    ),
+                    Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text(total == 0 ? '—' : '$adherence%', style: serif(24, weight: FontWeight.w700)),
+                      Text('đã uống', style: serif(12, color: T.n700)),
+                    ]),
+                  ]),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(
+                        total == 0
+                            ? 'Chưa có liều nào tới hạn'
+                            : adherence >= 90
+                                ? 'Uống thuốc rất đều'
+                                : adherence >= 80
+                                    ? 'Khá đều, cố thêm chút nữa'
+                                    : 'Hay quên liều, cần nhắc thêm',
+                        style: serif(17, weight: FontWeight.w600, height: 1.3)),
+                    const SizedBox(height: 4),
+                    Text('$total liều đã tới hạn trong kỳ này', style: serif(14, color: T.n700)),
+                  ]),
+                ),
+              ]),
+              const SizedBox(height: 16),
+              Row(children: [
+                tile('Đúng giờ', onTime, T.green, T.greenTint),
+                const SizedBox(width: 8),
+                tile('Trễ', late, T.amber, T.amberTint),
+                const SizedBox(width: 8),
+                tile('Bỏ liều', missed, T.red, T.redTint),
+              ]),
+            ]),
+          ),
+          const SectionLabel('Lịch sử liều'),
           if (_logFailed)
             ConnectionRetry(message: 'Chưa cập nhật được nhật ký uống thuốc.', onRetry: _load),
           if (_loading)
             const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator()))
           else if (_log.isEmpty)
-            Padding(padding: const EdgeInsets.symmetric(vertical: 20), child: Text('Chưa có lịch sử uống thuốc.', style: serif(14, color: T.n600)))
+            Panel(bg: T.shell, child: Text('Chưa có lịch sử uống thuốc.', style: serif(16, color: T.n700)))
           else
-            for (final d in _log) entry(d),
+            ShellCard(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Column(children: [
+                for (final (i, d) in _log.indexed) entry(d, i == _log.length - 1),
+              ]),
+            ),
           const SizedBox(height: 20),
+          PrimaryButton('Xuất báo cáo PDF', icon: PhosphorIconsRegular.filePdf, onTap: () => go(context, 's09')),
         ],
       ),
     );
   }
-
-  Widget _stat(String n, String label, Color color) => Expanded(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(n, style: serif(30, weight: FontWeight.w600, color: color, height: 1)),
-          const SizedBox(height: 5),
-          microLabel(label, color: T.n600, size: 9.5),
-        ]),
-      );
 }
 
 // 50 · Lịch sử trò chuyện AI (View AI Chat History · UC-44).
@@ -449,7 +499,9 @@ class _S50State extends State<S50> {
   Widget build(BuildContext context) {
     return Screen(
       masthead: Masthead(
-          kicker: 'TRỢ LÝ · UC-44', title: 'Lịch sử trò chuyện', back: true, onBack: () => goRoot(context, 's28')),
+          kicker: 'TRỢ LÝ · UC-44', title: 'Lịch sử trò chuyện', back: true,
+          // Mở từ "Tôi" hay nút nổi thì lùi về đó; chỉ khi là màn gốc mới mở sheet Trợ lý.
+          onBack: () => Navigator.of(context).canPop() ? back(context) : goRoot(context, 's28')),
       body: Builder(
         builder: (context) {
           if (_failed) {

@@ -40,8 +40,8 @@ void main() {
 
     await tester.enterText(find.byType(TextField).at(0), 'Nguyễn Thị Lan');
     await tester.enterText(find.byType(TextField).at(1), '0123');
-    await tester.ensureVisible(find.text('Tiếp tục'));
-    await tester.tap(find.text('Tiếp tục'));
+    await tester.ensureVisible(find.text('Tiếp tục (Bước cuối)'));
+    await tester.tap(find.text('Tiếp tục (Bước cuối)'));
     await tester.pump();
 
     expect(find.text('Số điện thoại không hợp lệ.'), findsOneWidget);

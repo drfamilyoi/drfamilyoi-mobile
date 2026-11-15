@@ -159,7 +159,6 @@ class _P07ProfileState extends State<P07Profile>
         onRefresh: refreshPage,
         top: const PharmTopBar(
             kicker: 'Profile · UC-PHAR-03', title: 'Hồ sơ dược sĩ'),
-        padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
         bottom: const PharmTabBar(active: 'p07'),
         body: FutureBuilder<PharmProfile>(
           future: _profile,
@@ -184,38 +183,35 @@ class _P07ProfileState extends State<P07Profile>
               Row(
                 children: [
                   Avatar(currentSession.value.initials,
-                      size: 74, url: currentSession.value.avatarUrl),
-                  const SizedBox(width: 15),
+                      size: 80, url: currentSession.value.avatarUrl),
+                  const SizedBox(width: 16),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(p.fullName,
                             style:
-                                serif(20, weight: FontWeight.w600, height: 1.1)),
-                        const SizedBox(height: 4),
-                        microLabel(
+                                serif(20, weight: FontWeight.w700, height: 1.3)),
+                        const SizedBox(height: 2),
+                        Text(
                             '${p.specialties.isEmpty ? 'Dược sĩ' : p.specialties.first}'
                             '${p.yearsExperience == null ? '' : ' · ${p.yearsExperience} năm'}',
-                            color: T.primary,
-                            size: 11.5,
-                            track: 0.1),
-                        const SizedBox(height: 5),
+                            style: serif(14, color: T.n700)),
+                        const SizedBox(height: 4),
                         Semantics(button: true, label: 'Đánh giá của tôi', child: InkWell(
                           onTap: () async { await go(context, 'p27'); _reload(); },
                           child: Padding(padding: const EdgeInsets.symmetric(vertical: 10), child:
                           Row(
                           children: [
-                            const PhosphorIcon(PhosphorIconsDuotone.star,
-                                size: 14, color: T.primary),
-                            const SizedBox(width: 6),
+                            const Icon(PhosphorIconsFill.star,
+                                size: 16, color: Color(0xFFF2C14E)),
+                            const SizedBox(width: 4),
                             Text(p.ratingAvg.toStringAsFixed(1),
-                                style: serif(12.5,
-                                    weight: FontWeight.w600, color: T.n800)),
+                                style: serif(14, weight: FontWeight.w700)),
                             Flexible(
                               child: Text(' · ${p.ratingCount} đánh giá',
                                   overflow: TextOverflow.ellipsis,
-                                  style: serif(12.5, color: T.n800)),
+                                  style: serif(14, color: T.n700)),
                             ),
                           ],
                         )))),
@@ -229,41 +225,41 @@ class _P07ProfileState extends State<P07Profile>
                 statCell('Phiên tính tiền', '312', valueColor: T.primary),
                 statCell('Đánh giá TB', p.ratingAvg.toStringAsFixed(1)),
               ]),
-              Btn.outline('Chỉnh sửa hồ sơ công khai', pad: 11, onTap: () async {
+              Btn.outline('Chỉnh sửa hồ sơ công khai', onTap: () async {
                 await go(context, 'p08');
                 _reload();
               }),
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: microLabel('Hành nghề'),
+              const SectionHead('Hành nghề'),
+              ShellCard(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                child: Column(
+                  children: [
+                    KV('Số CCHN', Text(p.licenceNumber, style: serif(15))),
+                    KV('Nơi làm việc',
+                        Text(p.workplace.isEmpty ? '—' : p.workplace,
+                            style: serif(15))),
+                    KV('Trạng thái', DutyBadge(p.onDuty)),
+                    if (p.suspended)
+                      KV('Tạm ngưng', const Pill.alert('Khoá tư vấn')),
+                    // BR-59 · toggle nhị phân, chỉ ảnh hưởng tư vấn tức thì.
+                    // BR-12 · đang tạm ngưng thì khoá, nhưng phần còn lại vẫn dùng được.
+                    ToggleRow(
+                      p.onDuty ? 'Trong ca' : 'Ngoài ca',
+                      rationale: p.suspended
+                          ? 'Tài khoản đang tạm ngưng — không nhận được ca mới.'
+                          : 'Bệnh nhân chỉ gọi tức thì được khi bạn Trong ca.',
+                      value: p.onDuty,
+                      locked: p.suspended,
+                      onChanged: _setDuty,
+                      topRule: true,
+                    ),
+                  ],
+                ),
               ),
-              Column(
-                children: [
-                  KV('Số CCHN', Text(p.licenceNumber, style: serif(14))),
-                  KV('Nơi làm việc',
-                      Text(p.workplace.isEmpty ? '—' : p.workplace,
-                          style: serif(14))),
-                  KV('Trạng thái', DutyBadge(p.onDuty)),
-                  if (p.suspended)
-                    KV('Tạm ngưng', const Pill.alert('Khoá tư vấn')),
-                ],
-              ),
-              // BR-59 · toggle nhị phân, chỉ ảnh hưởng tư vấn tức thì.
-              // BR-12 · đang tạm ngưng thì khoá, nhưng phần còn lại vẫn dùng được.
-              ToggleRow(
-                p.onDuty ? 'Trong ca' : 'Ngoài ca',
-                rationale: p.suspended
-                    ? 'Tài khoản đang tạm ngưng — không nhận được ca mới.'
-                    : 'Bệnh nhân chỉ gọi tức thì được khi bạn Trong ca.',
-                value: p.onDuty,
-                locked: p.suspended,
-                onChanged: _setDuty,
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: microLabel('Khác'),
-              ),
-              Column(
+              const SectionHead('Khác'),
+              ShellCard(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
                 children: [
                   NavRow('Chứng chỉ & giấy phép', onTap: () => go(context, 'p09')),
                   NavRow('Khung giờ nhận đặt lịch',
@@ -279,6 +275,7 @@ class _P07ProfileState extends State<P07Profile>
                   NavRow(_switching ? 'Đang kiểm tra…' : 'Dùng tài khoản người dùng',
                       onTap: _useUserAccount),
                 ],
+              ),
               ),
               const SizedBox(height: 4),
               Btn.outline('Đăng xuất', color: T.red, onTap: () => confirmSignOutEverywhere(context)),

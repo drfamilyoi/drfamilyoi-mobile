@@ -7,6 +7,7 @@ import 'package:drfamilyoi_mobile_pharmacist/features/auth/auth_service.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/family/family_service.dart';
 import 'package:drfamilyoi_mobile_pharmacist/data/models/family_relationships_model.dart';
 import 'package:drfamilyoi_mobile_pharmacist/data/models/users_model.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show SecondaryButton;
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_profile.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_extra.dart';
 
@@ -84,7 +85,7 @@ void main() {
   testWidgets('member management offers immediate confirmed leave', (t) async {
     await t.pumpWidget(MaterialApp(home:S52(load:() async=>[emptyMembers,joined(),null,<FamilyGroup>[],null])));
     await t.pumpAndSettle();
-    expect(find.text('Rời nhóm'),findsOneWidget);
+    expect(find.widgetWithText(SecondaryButton,'Rời nhóm'),findsOneWidget);
     expect(find.textContaining('hiệu lực ngay'),findsOneWidget);
     expect(find.text('Giải tán nhóm'),findsNothing);
     expect(find.text('Gửi yêu cầu rời nhóm'),findsNothing);

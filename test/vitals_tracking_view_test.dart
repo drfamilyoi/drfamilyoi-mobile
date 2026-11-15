@@ -109,7 +109,7 @@ void main() {
     await tester.tap(export);
     await tester.pumpAndSettle();
 
-    expect(find.text('Xuất báo cáo sức khỏe'), findsOneWidget);
+    expect(find.text('Xuất báo cáo PDF'), findsOneWidget);
     expect(healthRepository.loads, 1);
   });
 

@@ -58,7 +58,9 @@ void main() {
     final form = find.byType(S02);
     final warning = find.descendant(of: form, matching: find.textContaining('Kết nối Internet để đăng nhập'));
     final submit = find.descendant(of: form, matching: find.byType(PrimaryButton));
-    final google = find.descendant(of: form, matching: find.byType(SecondaryButton));
+    // v2: Google is the "Đăng nhập nhanh" card (an InkWell), not a SecondaryButton.
+    final google = find.ancestor(
+        of: find.descendant(of: form, matching: find.text('Tiếp tục với Google')), matching: find.byType(InkWell));
     expect(find.byType(ConnectionRetry), findsOneWidget);
     expect(warning, findsOneWidget);
     expect(submit, findsNothing);
@@ -69,7 +71,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(warning, findsNothing);
     expect(tester.widget<PrimaryButton>(submit).onTap, isNotNull);
-    expect(tester.widget<SecondaryButton>(google).onTap, isNotNull);
+    expect(tester.widget<InkWell>(google.first).onTap, isNotNull);
     await tester.enterText(find.byType(TextField).first, 'qa@example.com');
 
     checker.changes.add(InternetConnectionStatus.disconnected);
@@ -130,7 +132,7 @@ void main() {
     },
   );
 
-  for (final exit in ['Bỏ qua', 'Bắt đầu', 'Đã có tài khoản? Đăng nhập']) {
+  for (final exit in ['Bỏ qua', 'Bắt đầu', 'Đã có tài khoản? Đăng nhập ngay']) {
     testWidgets(
       '$exit persists completion and removes slides from Back history',
       (t) async {
@@ -139,7 +141,7 @@ void main() {
         expect(find.byType(S48), findsOneWidget);
         if (exit == 'Bắt đầu') {
           for (var i = 0; i < 2; i++) {
-            await t.tap(find.text('Tiếp'));
+            await t.tap(find.text('Tiếp tục'));
             await t.pumpAndSettle();
           }
         }
@@ -173,7 +175,7 @@ void main() {
       });
       final navigator = GlobalKey<NavigatorState>();
       await t.pumpWidget(app(navigator));
-      await t.tap(find.text('Dr\nFamilyOi'));
+      await t.tap(find.text('DrFamilyOi'));
       await t.pumpAndSettle();
       expect(find.text('Login screen'), findsOneWidget);
       await t.pump(const Duration(seconds: 2));

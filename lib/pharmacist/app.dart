@@ -4,7 +4,7 @@
 // The widget test pumps every entry, so a route is dead the moment it stops
 // building.
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import '../prototype/design.dart' show appTheme;
 import 'design.dart';
 import 'tab_shell.dart';
 import 'screens/registration.dart';
@@ -232,16 +232,8 @@ class _PharmacistAppState extends State<PharmacistApp> {
       onNavigationNotification: (_) => false,
       title: 'An Dược Dược sĩ',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        scaffoldBackgroundColor: T.ground,
-        textTheme: GoogleFonts.sourceSerif4TextTheme(),
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: T.primary,
-          primary: T.primary,
-          surface: T.ground,
-        ),
-        useMaterial3: true,
-      ),
+      // Cùng theme với app người dùng: chữ, hộp thoại, nút và hiệu ứng chuyển màn giống nhau.
+      theme: appTheme(),
       initialRoute: widget.initialRoute,
       onGenerateRoute: (settings) {
         // p15 và p19 nghe RouteObserver của chính navigator dược sĩ (không dùng

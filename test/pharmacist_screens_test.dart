@@ -47,8 +47,8 @@ void main() {
         ..clear()
         ..specialties = ['Dược lâm sàng'];
       await _pump(tester, const P03ApplicationInfo());
-      expect(find.text('NƠI CẤP'), findsOneWidget);
-      expect(find.text('NGÀY CẤP CCHN'), findsOneWidget);
+      expect(find.text('Nơi cấp'), findsOneWidget);
+      expect(find.text('Ngày cấp CCHN'), findsOneWidget);
       expect(find.textContaining('NĂM CẤP'), findsNothing);
 
       final fields = find.byType(TextField);

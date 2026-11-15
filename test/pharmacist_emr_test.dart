@@ -52,8 +52,8 @@ void main() {
     await _pump(tester, P20PatientRecord(loadEmr: (id) async { asked = id; return _emr(); }), sessionId: 's1');
     expect(asked, 's1');
     expect(find.text('Nguyễn Văn An'), findsOneWidget);
-    expect(find.textContaining('NỮ'), findsOneWidget);
-    expect(find.textContaining('160 CM'), findsOneWidget);
+    expect(find.textContaining('Nữ'), findsOneWidget);
+    expect(find.textContaining('160 cm'), findsOneWidget);
     expect(find.text('Penicillin'), findsOneWidget);
     expect(find.text('Aspirin · Nặng'), findsOneWidget);
     expect(find.text('Tăng huyết áp'), findsOneWidget);
@@ -73,7 +73,7 @@ void main() {
             loadEmr: (_) async => {'patient': {'full_name': 'Bare'}, 'allergies': null, 'chronic_conditions': [], 'vitals': []}),
         sessionId: 's1');
     expect(find.text('Bare'), findsOneWidget);
-    expect(find.text('Chưa có dữ liệu'), findsNWidgets(3));
+    expect(find.text('Chưa có dữ liệu'), findsNWidgets(4)); // thông tin cá nhân, dị ứng, bệnh nền, chỉ số
   });
 
   testWidgets('p20 403: hết quyền xem, không có dữ liệu', (tester) async {
@@ -97,7 +97,7 @@ void main() {
     (e['patient'] as Map)['gender'] = 'OTHER';
     e['chronic_conditions'] = ['Tăng huyết áp', 'Gan', 'Gan'];
     await _pump(tester, P20PatientRecord(loadEmr: (_) async => e), sessionId: 's1');
-    expect(find.textContaining('KHÁC'), findsOneWidget);
+    expect(find.textContaining('Khác'), findsOneWidget);
     expect(find.text('Tăng huyết áp'), findsOneWidget);
     expect(find.text('Gan'), findsOneWidget);
   });

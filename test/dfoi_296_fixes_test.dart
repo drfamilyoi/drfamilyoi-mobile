@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_models.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_runtime.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype_v2/design.dart' show FloatingTabBar;
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_views.dart';
 import 'consultation_test.dart' as f;
 import 'dfoi_297_test.dart' as hub;
@@ -69,8 +70,8 @@ void main() {
         await tester.pumpAndSettle();
         nav.currentState!.pop();
         await tester.pumpAndSettle();
-        expect(find.text('ĐANG TƯ VẤN'), findsOneWidget);
-        expect(find.text('ĐANG CHỜ DƯỢC SĨ'), findsNothing);
+        expect(find.text('Đang tư vấn'), findsOneWidget);
+        expect(find.text('Đang chờ dược sĩ'), findsNothing);
         await tester.pumpWidget(const SizedBox());
       },
     );
@@ -146,27 +147,20 @@ void main() {
               body: Column(
                 children: [
                   const Expanded(child: SizedBox()),
-                  BottomTabBar(active: 2, onTap: (i) => tapped = i),
+                  FloatingTabBar(active: 3, onTap: (i) => tapped = i),
                 ],
               ),
             ),
           ),
         ),
       );
-      for (final label in [
-        'HÔM NAY',
-        'THUỐC',
-        'DƯỢC SĨ',
-        'TRỢ LÝ',
-        'GIA ĐÌNH',
-        'TÔI',
-      ]) {
-        final finder = find.text(label);
+      for (final label in ['Hôm nay', 'Thuốc', 'Gia đình', 'Dược sĩ', 'Tôi']) {
+        final finder = find.bySemanticsLabel(label);
         expect(tester.getBottomRight(finder).dy, lessThanOrEqualTo(616));
         expect(tester.getTopLeft(finder).dx, greaterThanOrEqualTo(0));
         expect(tester.getBottomRight(finder).dx, lessThanOrEqualTo(360));
       }
-      await tester.tap(find.text('DƯỢC SĨ'));
+      await tester.tap(find.bySemanticsLabel('Gia đình'));
       expect(tapped, 2);
       expect(tester.takeException(), isNull);
     });

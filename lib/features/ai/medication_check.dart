@@ -168,8 +168,10 @@ class MedicationCheckApi {
         _accessToken = accessToken ??
             (() => Backend.ready ? Backend.auth.currentSession?.accessToken : null);
 
-  /// [name] null = chỉ các thuốc đang dùng (S24).
-  Future<MedicationCheck> check([String? name]) => _post({'name': ?name});
+  /// [name] null = chỉ các thuốc đang dùng (S24). [patientId]: đối chiếu với hồ sơ và thuốc của
+  /// thành viên khi chủ nhóm thêm thuốc hộ, không phải của người gọi.
+  Future<MedicationCheck> check([String? name, String? patientId]) =>
+      _post({'name': ?name, 'patientId': ?patientId});
 
   /// Cả đơn thuốc S22 sắp lưu (DFOI-343): các thuốc này với nhau và với các thuốc đang dùng.
   Future<MedicationCheck> checkAll(List<String> names) => _post({'names': names});
@@ -222,10 +224,11 @@ const notCheckedNote =
 ///
 /// Người gọi (S19) phải hiện tiến trình và khoá nút Lưu trong lúc hàm chạy: Render
 /// ngủ dậy có thể mất ~30–45 s.
-Future<MedicationCheck?> checkBeforeSaving(BuildContext context, String name, {MedicationCheckApi? api}) async {
+Future<MedicationCheck?> checkBeforeSaving(BuildContext context, String name,
+    {MedicationCheckApi? api, String? patientId}) async {
   final MedicationCheck check;
   try {
-    check = await (api ?? MedicationCheckApi()).check(name);
+    check = await (api ?? MedicationCheckApi()).check(name, patientId);
   } on AiChatException {
     return const MedicationCheck();
   }

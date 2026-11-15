@@ -421,6 +421,8 @@ void main() {
     Future<void> pay(WidgetTester tester, ConsultationPaymentView view) async {
       GoogleFonts.config.allowRuntimeFetching = false;
       await tester.pumpWidget(MaterialApp(home: view));
+      await tester.ensureVisible(find.text('Thanh toán 30.000₫'));
+      await tester.pump();
       await tester.tap(find.text('Thanh toán 30.000₫'));
       for (var i = 0; i < 6; i++) {
         await tester.pump(const Duration(milliseconds: 20));

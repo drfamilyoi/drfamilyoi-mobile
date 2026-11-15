@@ -71,7 +71,7 @@ void main() {
       await tester.pump();
       expect(find.textContaining('Trong dược thư'), findsOneWidget);
       expect(find.text('Siro / Dung dịch'), findsOneWidget);
-      expect(find.text('HIỆN CÓ (ml)'), findsOneWidget);
+      expect(find.text('Hiện có (ml)'), findsOneWidget);
       expect(find.text('Amlodipin Stada 5 mg'), findsNothing);
     });
 
@@ -113,38 +113,36 @@ void main() {
   });
 
   group('S19 số lần / giờ uống', () {
-    // Thêm mới mặc định theo bữa ăn (081): số lần và giờ tự chọn nằm ở "Giờ tự chọn".
+    // Thêm mới mặc định theo bữa ăn (081): giờ tự chọn nằm ở "Giờ tự chọn".
     Future<void> custom(WidgetTester tester) async {
-      await tester.tap(find.text('GIỜ TỰ CHỌN'));
+      await tester.ensureVisible(find.text('Giờ tự chọn'));
+      await tester.tap(find.text('Giờ tự chọn'));
       await tester.pump();
     }
 
-    testWidgets('chọn 3 lần → 3 dòng giờ có buổi; × bớt một lần', (tester) async {
+    testWidgets('chọn buổi Trưa → thêm 11:30 vào giờ đã chọn; × bớt một lần', (tester) async {
       await tester.pumpWidget(_s19());
       await tester.pump();
       await custom(tester);
-      await tester.tap(find.text('3'));
+      // Sang giờ tự chọn giữ giờ theo bữa đang thấy (07:30, 19:00).
+      final noon = find.bySemanticsLabel('Buổi Trưa, 11:30');
+      await tester.ensureVisible(noon);
+      await tester.tap(noon);
       await tester.pump();
-      // Sang giờ tự chọn giữ giờ theo bữa đang thấy (07:30, 19:00); cữ thêm là giờ tròn xa hai giờ đó nhất.
-      expect(find.text('07:30'), findsOneWidget);
-      expect(find.text('13:00'), findsOneWidget);
-      expect(find.text('19:00'), findsOneWidget);
-      expect(find.text('Sáng'), findsOneWidget);
-      expect(find.text('Chiều'), findsOneWidget);
-      expect(find.text('Tối'), findsOneWidget);
-      await tester.tap(find.bySemanticsLabel('Bỏ lần uống 13:00'));
+      expect(find.byWidgetPredicate((w) => w is Tooltip && (w.message ?? '').startsWith('Bỏ lần uống')), findsNWidgets(3));
+      final drop = find.byTooltip('Bỏ lần uống 11:30');
+      await tester.ensureVisible(drop);
+      await tester.tap(drop);
       await tester.pump();
-      expect(find.text('13:00'), findsNothing);
-      expect(find.text('+ Thêm giờ'), findsNothing);
+      expect(find.byTooltip('Bỏ lần uống 11:30'), findsNothing);
+      expect(find.byTooltip('Bỏ lần uống 07:30'), findsOneWidget);
     });
 
     testWidgets('một lần/ngày thì không có nút ×', (tester) async {
-      await tester.pumpWidget(_s19());
+      await tester.pumpWidget(_s19(args: {'name': 'X', 'alarm_times': ['08:00']}));
       await tester.pump();
       await custom(tester);
-      await tester.tap(find.text('1').last); // ô liều cũng là "1"
-      await tester.pump();
-      expect(find.bySemanticsLabel(RegExp('Bỏ lần uống')), findsNothing);
+      expect(find.byWidgetPredicate((w) => w is Tooltip && (w.message ?? '').startsWith('Bỏ lần uống')), findsNothing);
     });
 
     testWidgets('"Trước khi ngủ" mà có cữ sáng → nhắc kiểm tra lại', (tester) async {

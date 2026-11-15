@@ -24,8 +24,8 @@ import 'onboarding_preferences.dart';
 // ---------------------------------------------------------------------------
 // Shared bits.
 
-/// UnderlineField's twin that can actually be typed into. Same ink, same rules:
-/// 1.5px ink underline when focused, 1px n400 when idle, red when errored.
+/// Ô nhập v2 gõ được: nhãn phía trên, hộp trắng bo 14; đang nhập viền xanh đậm,
+/// lỗi viền đỏ kèm câu hướng dẫn bên dưới.
 class LiveField extends StatefulWidget {
   final String label;
   final String hint;
@@ -38,6 +38,8 @@ class LiveField extends StatefulWidget {
   final VoidCallback? onTap;
   final bool readOnly;
   final List<TextInputFormatter>? formatters;
+  final Widget? labelTrailing; // "Quên mật khẩu?" cạnh nhãn
+  final String? helper;
   const LiveField(
     this.label,
     this.hint, {
@@ -51,6 +53,8 @@ class LiveField extends StatefulWidget {
     this.onTap,
     this.readOnly = false,
     this.formatters,
+    this.labelTrailing,
+    this.helper,
   });
 
   @override
@@ -77,19 +81,26 @@ class _LiveFieldState extends State<LiveField> {
   Widget build(BuildContext context) {
     final bad = widget.error != null;
     final active = _focus.hasFocus;
-    final line = bad ? T.red : (active ? T.ink : T.n400);
+    final line = bad ? T.red : (active ? T.ink : T.line);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        microLabel(widget.label, color: bad ? T.red : T.n600, size: 10),
+        Row(children: [
+          Expanded(child: Text(widget.label, style: serif(16, weight: FontWeight.w600, color: bad ? T.red : T.ink))),
+          ?widget.labelTrailing,
+        ]),
         const SizedBox(height: 8),
         Container(
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: line, width: active || bad ? 1.5 : 1)),
+            color: T.shell,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: line, width: active || bad ? 1.5 : 1),
           ),
           child: Row(
             children: [
-              if (widget.prefix != null) ...[widget.prefix!, const SizedBox(width: 8)],
+              if (widget.prefix != null) ...[widget.prefix!, const SizedBox(width: 12)],
               Expanded(
                 child: TextField(
                   controller: widget.controller,
@@ -102,31 +113,34 @@ class _LiveFieldState extends State<LiveField> {
                   inputFormatters: widget.formatters,
                   style: serif(16, color: T.ink),
                   cursorColor: T.green,
-                  cursorWidth: 1.5,
                   decoration: InputDecoration(
                     isDense: true,
+                    filled: false,
                     border: InputBorder.none,
-                    contentPadding: const EdgeInsets.only(bottom: 8),
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 16),
                     hintText: widget.hint,
-                    hintStyle: serif(16, color: T.n400),
+                    hintStyle: serif(16, color: T.n500),
                   ),
                 ),
               ),
               if (widget.obscure)
-                GestureDetector(
-                  onTap: () => setState(() => _hidden = !_hidden),
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 8, bottom: 8),
-                    child: PhosphorIcon(_hidden ? PhosphorIconsDuotone.eye : PhosphorIconsDuotone.eyeSlash,
-                        size: 20, color: T.n500),
-                  ),
+                IconButton(
+                  tooltip: _hidden ? 'Hiện mật khẩu' : 'Ẩn mật khẩu',
+                  onPressed: () => setState(() => _hidden = !_hidden),
+                  icon: Icon(_hidden ? PhosphorIconsRegular.eyeSlash : PhosphorIconsRegular.eye,
+                      size: 22, color: T.n700),
                 ),
             ],
           ),
         ),
         if (bad) ...[
-          const SizedBox(height: 7),
-          Text(widget.error!, style: serif(12, color: T.red, height: 1.35)),
+          const SizedBox(height: 6),
+          Text(widget.error!, style: serif(14, color: T.red, height: 1.4)),
+        ] else if (widget.helper != null) ...[
+          const SizedBox(height: 6),
+          Text(widget.helper!, style: serif(14, color: T.n700, height: 1.4)),
         ],
       ],
     );
@@ -145,16 +159,132 @@ class ErrorNote extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 16),
       child: Panel(
         bg: T.redTint,
-        border: T.red,
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          PhosphorIcon(PhosphorIconsDuotone.warningCircle, size: 18, color: T.red),
-          const SizedBox(width: 9),
-          Expanded(child: Text(message!, style: serif(13, color: T.n800, height: 1.45))),
+          const Icon(PhosphorIconsRegular.warningCircle, size: 22, color: T.red),
+          const SizedBox(width: 10),
+          Expanded(child: Text(message!, style: serif(15, color: T.ink, height: 1.45))),
         ]),
       ),
     );
   }
 }
+
+/// Logo DrFamilyOi trong vòng tròn trắng.
+class BrandLogo extends StatelessWidget {
+  final double size;
+  const BrandLogo({super.key, this.size = 32});
+  @override
+  Widget build(BuildContext context) => Image.asset('assets/images/logo.png',
+      width: size, height: size, semanticLabel: 'Logo DrFamilyOi',
+      errorBuilder: (_, _, _) => Icon(PhosphorIconsFill.heart, size: size * .7, color: T.green));
+}
+
+/// Đầu màn của luồng đăng nhập/đăng ký: nút quay lại + viên thương hiệu ở giữa.
+class AuthTopBar extends StatelessWidget {
+  final bool back;
+  final VoidCallback? onBack;
+  final String? title; // có tiêu đề thì thay cho viên thương hiệu
+  final Widget? trailing;
+  const AuthTopBar({super.key, this.back = true, this.onBack, this.title, this.trailing});
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: 56,
+        child: Stack(alignment: Alignment.center, children: [
+          if (back)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: RoundIconButton(PhosphorIconsRegular.arrowLeft,
+                  tooltip: 'Quay lại', onTap: onBack ?? () => Navigator.of(context).maybePop()),
+            ),
+          if (title != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 56),
+              child: Text(title!, maxLines: 1, overflow: TextOverflow.ellipsis, style: serif(18, weight: FontWeight.w600)),
+            )
+          else
+          Container(
+            padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
+            decoration: BoxDecoration(
+              color: T.shell,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: T.n200),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              const BrandLogo(size: 26),
+              const SizedBox(width: 8),
+              Text('DrFamilyOi', style: serif(15, weight: FontWeight.w700)),
+            ]),
+          ),
+          if (trailing != null) Align(alignment: Alignment.centerRight, child: trailing),
+        ]),
+      );
+}
+
+/// Khung chung của các màn đăng nhập/đăng ký: đầu màn thương hiệu, thân cuộn,
+/// không có thanh điều hướng.
+class AuthScaffold extends StatelessWidget {
+  final Widget body;
+  final bool back;
+  final VoidCallback? onBack;
+  final String? title;
+  final Widget? trailing;
+  final Widget? bottom; // nút cố định ở đáy
+  final Widget? progress; // tiến độ đăng ký, ngay dưới đầu màn
+  const AuthScaffold(
+      {super.key, required this.body, this.back = true, this.onBack, this.title, this.trailing, this.bottom, this.progress});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: T.ground,
+        body: SafeArea(
+          child: Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(T.pageH, 8, T.pageH, 0),
+              child: AuthTopBar(back: back, onBack: onBack, title: title, trailing: trailing),
+            ),
+            if (progress != null)
+              Padding(padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 0), child: progress),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(T.pageH, 16, T.pageH, 24),
+                child: body,
+              ),
+            ),
+            if (bottom != null)
+              Padding(padding: const EdgeInsets.fromLTRB(T.pageH, 8, T.pageH, 16), child: bottom),
+          ]),
+        ),
+      );
+}
+
+/// Nhãn nhỏ nền xanh nhạt có icon (vd. "Cổng thành viên an toàn").
+class SoftBadge extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  const SoftBadge(this.icon, this.text, {super.key});
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(color: T.greenTint2, borderRadius: BorderRadius.circular(999)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 16, color: T.green),
+          const SizedBox(width: 6),
+          Flexible(child: Text(text, style: serif(13, weight: FontWeight.w600))),
+        ]),
+      );
+}
+
+/// Dòng chân trang: bảo mật dữ liệu + phiên bản.
+Widget authFooter() => Column(children: [
+      const SizedBox(height: 24),
+      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        const Icon(PhosphorIconsRegular.shieldCheck, size: 18, color: T.n700),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text('Dữ liệu sức khoẻ và đơn thuốc được mã hoá.',
+              textAlign: TextAlign.center, style: serif(13, color: T.n700)),
+        ),
+      ]),
+    ]);
 
 /// Busy/error plumbing shared by the six live forms.
 // W, not T: T is the design system's colour palette and a type parameter
@@ -269,6 +399,11 @@ class _S01State extends State<S01> {
 
   @override
   Widget build(BuildContext context) {
+    Widget dot(Color c, String label) => Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 8, height: 8, decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
+          const SizedBox(width: 4),
+          Text(label, style: serif(13, color: T.n700)),
+        ]);
     return Scaffold(
       backgroundColor: T.ground,
       body: GestureDetector(
@@ -276,52 +411,78 @@ class _S01State extends State<S01> {
         onTap: _decide,
         child: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 34),
+            padding: const EdgeInsets.symmetric(horizontal: T.pageH),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                    height: 5,
-                    width: 64,
-                    color: T.ink,
-                    margin: const EdgeInsets.only(top: 24, bottom: 40)),
-                const Spacer(flex: 2),
-                microLabel('MEDICATION ADHERENCE · TELEHEALTH', color: T.green),
-                const SizedBox(height: 20),
-                Text('Dr\nFamilyOi',
-                    style: serif(52, weight: FontWeight.w600, height: 0.96, spacing: -1.6)),
-                const SizedBox(height: 20),
-                Container(height: 1, width: 60, color: T.ink),
-                const SizedBox(height: 16),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 250),
-                  child: Text(
-                      'Nhắc thuốc đúng giờ, cảnh báo an toàn và tư vấn dược sĩ — cho cả gia đình.',
-                      style: serif(15, color: T.n800, height: 1.5)),
-                ),
-                const Spacer(flex: 3),
-                Row(
-                  children: [
-                    PhosphorIcon(PhosphorIconsDuotone.circleNotch, size: 17, color: T.green),
-                    const SizedBox(width: 10),
-                    Expanded(
-                        child: Text(
-                            supabaseReady
-                                ? 'Đang khôi phục phiên đăng nhập…'
-                                : 'Chế độ prototype · chưa kết nối Supabase',
-                            style: serif(12.5, color: T.n700))),
-                  ],
-                ),
                 const SizedBox(height: 12),
-                Stack(children: [
-                  Container(height: 2, color: T.n300),
-                  FractionallySizedBox(
-                      widthFactor: 0.64, child: Container(height: 2, color: T.green)),
+                Row(children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: T.shell,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: T.n200),
+                    ),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Container(
+                          width: 8, height: 8, decoration: const BoxDecoration(color: T.green, shape: BoxShape.circle)),
+                      const SizedBox(width: 6),
+                      Text('Chăm sóc thuốc cho cả nhà', style: serif(13, weight: FontWeight.w600)),
+                    ]),
+                  ),
                 ]),
-                const SizedBox(height: 12),
-                Text('v1.0 · Chạm để tiếp tục', style: serif(11.5, color: T.n600)),
+                const Spacer(flex: 3),
+                Container(
+                  width: 168,
+                  height: 168,
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: T.shell,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: T.n200, width: 6),
+                  ),
+                  child: const BrandLogo(size: 128),
+                ),
+                const SizedBox(height: 28),
+                Text('DrFamilyOi', style: serif(40, weight: FontWeight.w700, height: 1.1, spacing: -1)),
+                const SizedBox(height: 8),
+                Text('Chăm sóc từ những điều nhỏ', style: serif(18, color: T.green)),
                 const SizedBox(height: 20),
-
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: T.shell,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: T.n200),
+                  ),
+                  child: Wrap(spacing: 12, children: [
+                    dot(T.slotMorning, 'Sáng'),
+                    dot(T.slotNoon, 'Trưa'),
+                    dot(T.slotAfternoon, 'Chiều'),
+                    dot(T.slotEvening, 'Tối'),
+                  ]),
+                ),
+                const Spacer(flex: 4),
+                Text(
+                    supabaseReady
+                        ? 'Đồng hành sức khoẻ cùng gia đình bạn'
+                        : 'Chế độ prototype · chưa kết nối Supabase',
+                    style: serif(16, color: T.ink)),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: 192,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(3),
+                    child: const LinearProgressIndicator(minHeight: 4, color: T.green, backgroundColor: T.n200),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  const Icon(PhosphorIconsRegular.lockSimple, size: 16, color: T.n700),
+                  const SizedBox(width: 6),
+                  Text('Chạm để tiếp tục', style: serif(13, color: T.n700)),
+                ]),
+                const SizedBox(height: 24),
               ],
             ),
           ),
@@ -377,42 +538,94 @@ class _S02State extends State<S02> with AuthForm {
     // chế độ dược sĩ (phiên vẫn còn), không phải "bấm lần nữa để thoát".
     final switching = routeArg(context) == 'switch';
     final offline = PageConnection.of(context)?.offline == true;
-    final screen = Screen(
-      masthead: Masthead(
-          kicker: 'AUTHENTICATION', title: 'Đăng nhập', back: switching),
+    final screen = AuthScaffold(
+      back: switching,
       body: offline ? const ConnectionRetry(
         message: 'Kết nối Internet để đăng nhập.',
       ) : Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Đăng nhập bằng email đã đăng ký.', style: serif(14, color: T.n800, height: 1.5)),
-          const SizedBox(height: 24),
+          const Align(alignment: Alignment.centerLeft, child: SoftBadge(PhosphorIconsRegular.lockSimple, 'Cổng thành viên an toàn')),
+          const SizedBox(height: 12),
+          Text('Đăng nhập', style: serif(32, weight: FontWeight.w700, height: 38 / 32)),
+          const SizedBox(height: 8),
+          Text('Chào mừng bạn quay lại với DrFamilyOi. Quản lý vỉ thuốc gia đình chu đáo mỗi ngày.',
+              style: serif(16, color: T.n700, height: 1.5)),
+          const SizedBox(height: 20),
+          // UC-06: Google là lối nhanh, giữ vị trí khối "tiện ích nhanh" của mẫu.
+          ShellCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Container(
+                    width: 8,
+                    height: 8,
+                    decoration: const BoxDecoration(color: T.slotMorning, shape: BoxShape.circle)),
+                const SizedBox(width: 8),
+                Expanded(child: Text('Đăng nhập nhanh', style: serif(14, weight: FontWeight.w600, color: T.n700))),
+                Flexible(
+                  child: Text('Không cần nhớ mật khẩu',
+                      textAlign: TextAlign.end, style: serif(13, weight: FontWeight.w600, color: T.green)),
+                ),
+              ]),
+              const SizedBox(height: 12),
+              Material(
+                color: T.greenTint,
+                shape: const StadiumBorder(side: BorderSide(color: T.green)),
+                child: InkWell(
+                  customBorder: const StadiumBorder(),
+                  onTap: busy || offline ? null : google,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
+                    child: Row(children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        alignment: Alignment.center,
+                        decoration: const BoxDecoration(color: T.shell, shape: BoxShape.circle),
+                        child: const Icon(PhosphorIconsRegular.googleLogo, size: 22, color: T.green),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('Tiếp tục với Google', style: serif(17, weight: FontWeight.w600)),
+                          Text('Dùng tài khoản Google của bạn', style: serif(13, color: T.n700)),
+                        ]),
+                      ),
+                      const Icon(PhosphorIconsRegular.caretRight, size: 20, color: T.green),
+                    ]),
+                  ),
+                ),
+              ),
+            ]),
+          ),
+          const SizedBox(height: 20),
+          const LabeledDivider('Hoặc đăng nhập bằng email'),
+          const SizedBox(height: 20),
           LiveField('Email', 'ban@email.com',
               controller: _email,
               keyboard: TextInputType.emailAddress,
+              prefix: const Icon(PhosphorIconsRegular.envelopeSimple, size: 22, color: T.n700),
               error: _emailError),
           const SizedBox(height: 20),
-          LiveField('Mật khẩu', '••••••••', controller: _password, obscure: true),
-          const SizedBox(height: 16),
           // ponytail: no "ghi nhớ đăng nhập" toggle — supabase_flutter persists the
           // session either way. Honouring an unchecked box means swapping the auth
           // local storage; add it when someone actually asks for shared devices.
-          Align(
-            alignment: Alignment.centerRight,
-            child: GestureDetector(
-              onTap: () => go(context, 's04'),
-              child: Text('Quên mật khẩu?',
-                  style: serif(13, color: T.ink, decoration: TextDecoration.underline)),
-            ),
-          ),
+          LiveField('Mật khẩu', '••••••••',
+              controller: _password,
+              obscure: true,
+              prefix: const Icon(PhosphorIconsRegular.lockSimple, size: 22, color: T.n700),
+              labelTrailing: GestureDetector(
+                onTap: () => go(context, 's04'),
+                child: Text('Quên mật khẩu?',
+                    style: serif(14, weight: FontWeight.w600, color: T.green, decoration: TextDecoration.underline)),
+              )),
           const SizedBox(height: 24),
           ErrorNote(error),
-          submitButton('Đăng nhập', offline ? null : _signIn),
-          const SizedBox(height: 22),
-          const LabeledDivider('hoặc'),
+          PrimaryButton(busy ? 'Đang xử lý…' : 'Đăng nhập',
+              icon: busy ? null : PhosphorIconsRegular.arrowRight,
+              color: busy || offline ? T.n400 : T.green,
+              onTap: busy || offline ? null : _signIn),
           const SizedBox(height: 20),
-          SecondaryButton('Tiếp tục với Google', onTap: busy || offline ? null : google),
-          const SizedBox(height: 28),
           Center(
             child: GestureDetector(
               onTap: () {
@@ -420,10 +633,10 @@ class _S02State extends State<S02> with AuthForm {
                 go(context, 's05');
               },
               child: RichText(
-                text: TextSpan(style: serif(13, color: T.n700), children: [
+                text: TextSpan(style: serif(15, color: T.n700), children: [
                   const TextSpan(text: 'Chưa có tài khoản? '),
                   TextSpan(text: 'Đăng ký ngay',
-                      style: serif(13, weight: FontWeight.w600, color: T.green)),
+                      style: serif(15, weight: FontWeight.w700, color: T.green, decoration: TextDecoration.underline)),
                 ]),
               ),
             ),
@@ -436,14 +649,15 @@ class _S02State extends State<S02> with AuthForm {
               // quay về đây, không có màn đăng nhập riêng nào cho dược sĩ.
               onTap: () => enterPharmacistMode(context, route: 'p50'),
               child: RichText(
-                text: TextSpan(style: serif(13, color: T.n700), children: [
-                  const TextSpan(text: 'Hoặc '),
-                  TextSpan(text: 'đăng ký làm dược sĩ?',
-                      style: serif(13, weight: FontWeight.w600, color: T.green)),
+                text: TextSpan(style: serif(15, color: T.n700), children: [
+                  const TextSpan(text: 'Bạn là dược sĩ? '),
+                  TextSpan(text: 'Đăng ký làm dược sĩ',
+                      style: serif(15, weight: FontWeight.w700, color: T.green)),
                 ]),
               ),
             ),
           ),
+          authFooter(),
         ],
       ),
     );
@@ -558,92 +772,109 @@ class _S03State extends State<S03> with AuthForm, ResendCooldown {
     final (:purpose, :email) = parseOtpArg(routeArg(context));
     final signup = purpose == OtpPurpose.signup;
     final theme = PinTheme(
-      width: 48,
-      height: 56,
-      textStyle: serif(24, weight: FontWeight.w600),
+      width: 50,
+      height: 58,
+      textStyle: serif(26, weight: FontWeight.w700),
       decoration: BoxDecoration(
-        border: Border.all(color: T.n300, width: 1),
-        borderRadius: BorderRadius.circular(2),
+        color: T.shell,
+        border: Border.all(color: T.line),
+        borderRadius: BorderRadius.circular(14),
       ),
     );
-    return Screen(
-      masthead: Masthead(
-          kicker: switch (purpose) {
-            OtpPurpose.signup => 'ĐĂNG KÝ · BƯỚC 2/5',
-            OtpPurpose.recovery => 'OTP · UC-07',
-            OtpPurpose.change => 'BẢO MẬT · UC-08',
+    return AuthScaffold(
+      title: switch (purpose) {
+        OtpPurpose.signup => 'Xác thực tài khoản',
+        OtpPurpose.recovery => 'Khôi phục tài khoản',
+        OtpPurpose.change => 'Đổi mật khẩu',
+      },
+      // 'change' came from S45 'change', which sits right below.
+      onBack: () => switch (purpose) {
+            // S05 đẩy S03 lên: lùi về đúng S05 đó (S05 giờ pop về S02 hoặc chế độ dược sĩ,
+            // DFOI-324), không đẩy thêm một S05 mới.
+            OtpPurpose.signup => Navigator.of(context).canPop() ? Navigator.of(context).pop() : go(context, 's05'),
+            OtpPurpose.recovery => go(context, 's04'),
+            OtpPurpose.change => back(context),
           },
-          title: 'Xác thực OTP',
-          back: true,
-          // 'change' came from S45 'change', which sits right below.
-          onBack: () => switch (purpose) {
-                // S05 đẩy S03 lên: lùi về đúng S05 đó (S05 giờ pop về S02 hoặc chế độ dược sĩ,
-                // DFOI-324), không đẩy thêm một S05 mới.
-                OtpPurpose.signup => Navigator.of(context).canPop()
-                    ? Navigator.of(context).pop()
-                    : go(context, 's05'),
-                OtpPurpose.recovery => go(context, 's04'),
-                OtpPurpose.change => back(context),
-              }),
+      progress: signup ? const StepDots(2, 5, label: 'Nhập mã xác thực') : null,
       body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Nhập mã 6 số vừa gửi tới $email', style: serif(14, color: T.n800, height: 1.5)),
-          const SizedBox(height: 24),
-          // Column này là crossAxisAlignment.start và Pinput tự co theo nội
-          // dung, nên không bọc thì 6 ô dính lề trái. Center giống hệt link
-          // "Gửi lại mã" ngay dưới.
-          Center(
-            child: Pinput(
-              length: 6,
-              controller: _otp,
-              keyboardType: TextInputType.number,
-              defaultPinTheme: theme,
-              focusedPinTheme: theme.copyWith(
-                decoration: BoxDecoration(
-                  color: T.greenTint,
-                  border: Border.all(color: T.green, width: 1.5),
-                  borderRadius: BorderRadius.circular(2),
-                ),
+          Text('Nhập mã xác thực', style: serif(32, weight: FontWeight.w700, height: 38 / 32)),
+          const SizedBox(height: 8),
+          RichText(
+            text: TextSpan(style: serif(16, color: T.n700, height: 1.5), children: [
+              const TextSpan(text: 'Mã 6 chữ số vừa được gửi tới '),
+              TextSpan(text: email, style: serif(16, weight: FontWeight.w700, height: 1.5)),
+              const TextSpan(text: '.'),
+            ]),
+          ),
+          if (purpose != OtpPurpose.change) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: GestureDetector(
+                onTap: () => go(context, signup ? 's05' : 's04'),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Text('Đổi email',
+                      style: serif(15, weight: FontWeight.w600, decoration: TextDecoration.underline)),
+                  const SizedBox(width: 6),
+                  const Icon(PhosphorIconsRegular.pencilSimple, size: 16, color: T.green),
+                ]),
               ),
-              submittedPinTheme: theme.copyWith(
-                decoration: BoxDecoration(
-                  border: Border.all(color: T.ink, width: 1.5),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              onCompleted: (_) => _verify(purpose, email),
             ),
+          ],
+          const SizedBox(height: 24),
+          Pinput(
+            length: 6,
+            controller: _otp,
+            keyboardType: TextInputType.number,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            defaultPinTheme: theme,
+            focusedPinTheme: theme.copyWith(
+              decoration: BoxDecoration(
+                color: T.shell,
+                border: Border.all(color: T.green, width: 2),
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            submittedPinTheme: theme,
+            onCompleted: (_) => _verify(purpose, email),
           ),
           const SizedBox(height: 20),
           Center(
-            child: GestureDetector(
-              onTap: busy || !canResend ? null : () => _resend(purpose, email),
-              child: Text(
-                  canResend ? 'Gửi lại mã' : 'Gửi lại mã sau ${cooldown}s',
-                  style: serif(13,
-                      color: canResend ? T.ink : T.n600,
-                      decoration: canResend
-                          ? TextDecoration.underline
-                          : TextDecoration.none)),
+            child: Material(
+              color: T.shell,
+              shape: const StadiumBorder(side: BorderSide(color: T.n200)),
+              child: InkWell(
+                customBorder: const StadiumBorder(),
+                onTap: busy || !canResend ? null : () => _resend(purpose, email),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(canResend ? PhosphorIconsRegular.arrowClockwise : PhosphorIconsRegular.clock,
+                        size: 18, color: T.green),
+                    const SizedBox(width: 8),
+                    Text(canResend ? 'Gửi lại mã' : 'Gửi lại mã sau $cooldown giây',
+                        style: serif(15, weight: FontWeight.w600)),
+                  ]),
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 28),
           ErrorNote(error),
-          submitButton('Xác thực', () => _verify(purpose, email)),
+          PrimaryButton(busy ? 'Đang xử lý…' : 'Xác nhận mã',
+              icon: busy ? null : PhosphorIconsRegular.arrowRight,
+              color: busy ? T.n400 : T.green,
+              onTap: busy ? null : () => _verify(purpose, email)),
           const SizedBox(height: 20),
-          const InkRule(bottom: 12, color: T.n300),
-          Row(children: [
-            PhosphorIcon(PhosphorIconsDuotone.shieldCheck, size: 18, color: T.green),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Icon(PhosphorIconsRegular.shieldCheck, size: 20, color: T.n700),
             const SizedBox(width: 8),
             Expanded(
-                child: Text('Mã bảo mật hết hạn sau 60 phút. Không chia sẻ với bất kỳ ai.',
-                    style: serif(11.5, color: T.n600, height: 1.45))),
+                child: Text('Mã hết hạn sau 60 phút. Không chia sẻ mã với bất kỳ ai.',
+                    style: serif(14, color: T.n700, height: 1.45))),
           ]),
-          if (signup) ...[
-            const SizedBox(height: 24),
-            const StepDots(2, 5),
-          ],
         ],
       ),
     );
@@ -706,30 +937,35 @@ class _S04State extends State<S04> with AuthForm {
 
   @override
   Widget build(BuildContext context) {
-    return Screen(
-      masthead: Masthead(
-          kicker: 'RESET · UC-07',
-          title: 'Quên mật khẩu',
-          back: true,
-          onBack: () => go(context, 's02')),
+    return AuthScaffold(
+      title: 'Khôi phục tài khoản',
+      onBack: () => go(context, 's02'),
       body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const Align(
+              alignment: Alignment.centerLeft,
+              child: SoftBadge(PhosphorIconsRegular.shieldCheck, 'Xác thực an toàn')),
+          const SizedBox(height: 12),
+          Text('Quên mật khẩu?', style: serif(32, weight: FontWeight.w700, height: 38 / 32)),
+          const SizedBox(height: 8),
           Text(
               _byPhone
-                  ? 'Nhập số điện thoại đã đăng ký để nhận mã đặt lại mật khẩu.'
-                  : 'Nhập email đã đăng ký để nhận mã đặt lại mật khẩu.',
-              style: serif(14, color: T.n800, height: 1.5)),
+                  ? 'Đừng lo, nhập số điện thoại đã đăng ký để nhận mã đặt lại mật khẩu và truy cập lại tủ thuốc gia đình.'
+                  : 'Đừng lo, nhập email đã đăng ký để nhận mã đặt lại mật khẩu và truy cập lại tủ thuốc gia đình.',
+              style: serif(16, color: T.n700, height: 1.5)),
           const SizedBox(height: 24),
           if (_byPhone)
-            LiveField('Số điện thoại', '0912 345 678',
-                controller: _phone, keyboard: TextInputType.phone)
+            LiveField('Số điện thoại đã đăng ký', '0912 345 678',
+                controller: _phone,
+                keyboard: TextInputType.phone,
+                prefix: const Icon(PhosphorIconsRegular.phone, size: 22, color: T.n700))
           else
-            LiveField('Email', 'ban@email.com',
+            LiveField('Email đã đăng ký', 'ban@email.com',
                 controller: _email,
                 keyboard: TextInputType.emailAddress,
+                prefix: const Icon(PhosphorIconsRegular.envelopeSimple, size: 22, color: T.n700),
                 error: _emailError),
-          const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerRight,
             child: TextButton(
@@ -738,27 +974,32 @@ class _S04State extends State<S04> with AuthForm {
                 error = null;
                 _emailError = null;
               }),
-              child: Text(
-                _byPhone ? 'Dùng email' : 'Dùng số điện thoại',
-                style: serif(13,
-                    color: T.ink, decoration: TextDecoration.underline),
-              ),
+              child: Text(_byPhone ? 'Dùng email' : 'Dùng số điện thoại',
+                  style: serif(15, weight: FontWeight.w600, decoration: TextDecoration.underline)),
             ),
           ),
-          const SizedBox(height: 16),
-          ErrorNote(error),
-          submitButton('Gửi mã', _send),
-          const SizedBox(height: 20),
+          const SizedBox(height: 12),
           Panel(
-            bg: T.greenTint,
-            border: T.green,
-            child: Text(
-                _byPhone
-                    ? 'Mã gồm 6 chữ số và có hiệu lực trong 5 phút. Kiểm tra tin nhắn SMS của bạn.'
-                    : 'Mã gồm 6 chữ số và có hiệu lực trong 60 phút. Kiểm tra hộp thư của bạn.',
-                style: serif(13.5, color: T.n800, height: 1.5)),
+            bg: T.amberTint,
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Icon(PhosphorIconsRegular.shieldWarning, size: 22, color: T.amber),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                    _byPhone
+                        ? 'Mã gồm 6 chữ số và có hiệu lực trong 5 phút. Kiểm tra tin nhắn SMS của bạn.'
+                        : 'Mã gồm 6 chữ số và có hiệu lực trong 60 phút. Kiểm tra hộp thư của bạn.',
+                    style: serif(15, color: T.amber, height: 1.5)),
+              ),
+            ]),
           ),
-          const SizedBox(height: 40),
+          const SizedBox(height: 24),
+          ErrorNote(error),
+          PrimaryButton(busy ? 'Đang xử lý…' : 'Gửi mã khôi phục',
+              icon: busy ? null : PhosphorIconsRegular.arrowRight,
+              color: busy ? T.n400 : T.green,
+              onTap: busy ? null : _send),
+          const SizedBox(height: 12),
           SecondaryButton('Quay lại đăng nhập', onTap: () => go(context, 's02')),
         ],
       ),
@@ -812,42 +1053,48 @@ class _S05State extends State<S05> with AuthForm {
 
   @override
   Widget build(BuildContext context) {
-    return Screen(
-      masthead: Masthead(
-          kicker: 'ĐĂNG KÝ · BƯỚC 1/5',
-          title: 'Email',
-          back: true,
-          // Mở từ S02 (hoặc đè lên chế độ dược sĩ, DFOI-324) thì lùi về đúng chỗ đó.
-          onBack: () => Navigator.of(context).canPop()
-              ? Navigator.of(context).pop()
-              : go(context, 's02')),
+    return AuthScaffold(
+      // Mở từ S02 (hoặc đè lên chế độ dược sĩ, DFOI-324) thì lùi về đúng chỗ đó.
+      onBack: () => Navigator.of(context).canPop() ? Navigator.of(context).pop() : go(context, 's02'),
+      progress: const StepDots(1, 5, label: 'Thông tin đăng ký'),
       body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Email là tên đăng nhập của bạn. Chúng tôi gửi một mã 6 số tới địa chỉ này '
-              'để xác thực trước khi bạn đặt mật khẩu.',
-              style: serif(14, color: T.n800, height: 1.5)),
+          Text('Tạo tài khoản mới', style: serif(32, weight: FontWeight.w700, height: 38 / 32)),
+          const SizedBox(height: 8),
+          Text('Bắt đầu quản lý vỉ thuốc và chăm sóc sức khoẻ cho bạn cùng người thân ngay hôm nay.',
+              style: serif(16, color: T.n700, height: 1.5)),
           const SizedBox(height: 24),
-          LiveField('Email', 'ban@email.com',
+          LiveField('Email của bạn', 'ban@email.com',
               controller: _email,
               keyboard: TextInputType.emailAddress,
+              prefix: const Icon(PhosphorIconsRegular.envelopeSimple, size: 22, color: T.n700),
+              helper: 'Email là tên đăng nhập. Mã 6 số sẽ được gửi tới đây để xác thực.',
               error: _emailError),
           const SizedBox(height: 28),
           ErrorNote(error),
-          submitButton('Gửi mã xác thực', _next),
-          const SizedBox(height: 22),
+          PrimaryButton(busy ? 'Đang xử lý…' : 'Nhận mã xác thực',
+              icon: busy ? null : PhosphorIconsRegular.arrowRight,
+              color: busy ? T.n400 : T.green,
+              onTap: busy ? null : _next),
+          const SizedBox(height: 20),
           const LabeledDivider('hoặc'),
           const SizedBox(height: 20),
-          SecondaryButton('Đăng ký với Google', onTap: busy ? null : google),
+          SecondaryButton('Đăng ký với Google', icon: PhosphorIconsRegular.googleLogo, onTap: busy ? null : google),
           const SizedBox(height: 24),
-          const StepDots(1, 5),
-          const SizedBox(height: 16),
           Center(
             child: GestureDetector(
               onTap: () => go(context, 's02'),
-              child: Text('Đã có tài khoản? Đăng nhập', style: serif(13, color: T.n700)),
+              child: RichText(
+                text: TextSpan(style: serif(15, color: T.n700), children: [
+                  const TextSpan(text: 'Đã có tài khoản? '),
+                  TextSpan(text: 'Đăng nhập',
+                      style: serif(15, weight: FontWeight.w700, color: T.green, decoration: TextDecoration.underline)),
+                ]),
+              ),
             ),
           ),
+          authFooter(),
         ],
       ),
     );
@@ -984,65 +1231,89 @@ class _S45State extends State<S45> with AuthForm {
     // 'change-otp': cùng màn đổi mật khẩu, nhưng mã email đã thay mật khẩu cũ.
     final askCurrent = mode == 'change';
     final change = askCurrent || mode == 'change-otp';
-    final kicker = change ? 'BẢO MẬT · UC-08' : (reset ? 'RESET · UC-07' : 'ĐĂNG KÝ · BƯỚC 3/5');
-    final title = change ? 'Đổi mật khẩu' : (reset ? 'Đặt lại mật khẩu' : 'Tạo mật khẩu');
+    final signup = !change && !reset;
     final p = _next.text;
     final ready = _ready(mode) && !busy;
-    return Screen(
-      masthead: Masthead(
-          kicker: kicker,
-          title: title,
-          back: true,
-          onBack: () => change ? _backToSettings() : go(context, reset ? 's04' : 's05')),
+    return AuthScaffold(
+      title: change ? 'Đổi mật khẩu' : (reset ? 'Đặt lại mật khẩu' : 'Thiết lập mật khẩu'),
+      onBack: () => change ? _backToSettings() : go(context, reset ? 's04' : 's05'),
+      progress: signup ? const StepDots(3, 5, label: 'Mật khẩu bảo vệ') : null,
+      bottom: Column(mainAxisSize: MainAxisSize.min, children: [
+        ErrorNote(error),
+        PrimaryButton(
+          busy
+              ? 'Đang xử lý…'
+              : (change ? 'Đổi mật khẩu' : (reset ? 'Đặt lại & đăng nhập' : 'Tiếp tục (Bước 4/5)')),
+          icon: busy ? null : PhosphorIconsRegular.arrowRight,
+          color: ready ? T.green : T.n400,
+          onTap: ready ? () => _submit(mode) : null,
+        ),
+      ]),
       body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (askCurrent) ...[
-            LiveField('Mật khẩu hiện tại', '••••••••', controller: _current, obscure: true),
-            const SizedBox(height: 12),
-            GestureDetector(
-              onTap: busy ? null : _verifyByEmail,
-              child: Text('Không nhớ mật khẩu hiện tại? Xác minh bằng mã qua email',
-                  style: serif(13, color: T.ink, height: 1.45,
-                      decoration: TextDecoration.underline)),
-            ),
-            const SizedBox(height: 22),
-          ],
-          LiveField('Mật khẩu mới', '••••••••••', controller: _next, obscure: true),
-          const SizedBox(height: 22),
-          LiveField('Xác nhận mật khẩu mới', '••••••••••', controller: _confirm, obscure: true),
-          const SectionLabel('YÊU CẦU'),
-          _rule('Tối thiểu 8 ký tự', hasMinLength(p)),
-          _rule('Có chữ hoa và chữ thường', hasBothCases(p)),
-          _rule('Có ít nhất một chữ số', hasDigit(p)),
-          _rule('Hai ô mật khẩu phải trùng khớp', _matches),
-          const SizedBox(height: 24),
-          ErrorNote(error),
-          PrimaryButton(
-            busy
-                ? 'Đang xử lý…'
-                : (change ? 'Đổi mật khẩu' : (reset ? 'Đặt lại & đăng nhập' : 'Tiếp tục')),
-            color: ready ? T.green : T.n400,
-            onTap: ready ? () => _submit(mode) : null,
+          Text(change ? 'Đổi mật khẩu' : 'Tạo mật khẩu an toàn', style: serif(20, weight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          Text('Mật khẩu bảo vệ tủ thuốc và thông tin y tế của gia đình bạn trên DrFamilyOi.',
+              style: serif(16, color: T.n700, height: 1.5)),
+          const SizedBox(height: 16),
+          ShellCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (askCurrent) ...[
+                LiveField('Mật khẩu hiện tại', '••••••••', controller: _current, obscure: true),
+                const SizedBox(height: 8),
+                GestureDetector(
+                  onTap: busy ? null : _verifyByEmail,
+                  child: Text('Không nhớ mật khẩu hiện tại? Xác minh bằng mã qua email',
+                      style: serif(14, weight: FontWeight.w600, height: 1.45, decoration: TextDecoration.underline)),
+                ),
+                const SizedBox(height: 20),
+              ],
+              LiveField('Mật khẩu mới', '••••••••••',
+                  controller: _next,
+                  obscure: true,
+                  labelTrailing: Text('Bắt buộc', style: serif(13, color: T.n700))),
+              const SizedBox(height: 20),
+              LiveField('Xác nhận lại mật khẩu', '••••••••••',
+                  controller: _confirm,
+                  obscure: true,
+                  labelTrailing: _matches
+                      ? Row(mainAxisSize: MainAxisSize.min, children: [
+                          const Icon(PhosphorIconsRegular.checkCircle, size: 16, color: T.green),
+                          const SizedBox(width: 4),
+                          Text('Khớp', style: serif(13, weight: FontWeight.w600)),
+                        ])
+                      : null),
+              const SizedBox(height: 16),
+              const Divider(),
+              const SizedBox(height: 12),
+              Text('Tiêu chuẩn an toàn', style: serif(15, weight: FontWeight.w600)),
+              const SizedBox(height: 10),
+              _rule('Tối thiểu 8 ký tự', hasMinLength(p)),
+              _rule('Có chữ hoa và chữ thường', hasBothCases(p)),
+              _rule('Có ít nhất một chữ số', hasDigit(p)),
+              _rule('Hai ô mật khẩu trùng khớp', _matches),
+            ]),
           ),
-          if (!change && !reset) ...[
-            const SizedBox(height: 24),
-            const StepDots(3, 5),
-          ],
+          authFooter(),
         ],
       ),
     );
   }
 
   Widget _rule(String text, bool ok) => Container(
-        padding: const EdgeInsets.symmetric(vertical: 9),
-        decoration:
-            const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: ok ? T.greenTint : T.shell,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: ok ? T.greenMid3 : T.line),
+        ),
         child: Row(children: [
-          PhosphorIcon(ok ? PhosphorIconsDuotone.checkCircle : PhosphorIconsDuotone.circle,
-              size: 17, color: ok ? T.green : T.n400),
-          const SizedBox(width: 9),
-          Text(text, style: serif(13, color: ok ? T.n800 : T.n600)),
+          Icon(ok ? PhosphorIconsFill.checkCircle : PhosphorIconsRegular.circle,
+              size: 22, color: ok ? T.green : T.n500),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text, style: serif(15, color: ok ? T.ink : T.n700))),
         ]),
       );
 }
@@ -1070,6 +1341,12 @@ class _S46State extends State<S46> with AuthForm {
 
   static const _genders = ['Nam', 'Nữ', 'Khác'];
   static const _genderCodes = ['MALE', 'FEMALE', 'OTHER'];
+
+  @override
+  void initState() {
+    super.initState();
+    _name.addListener(() => setState(() {})); // chữ cái trên ảnh đại diện theo tên đang gõ
+  }
 
   @override
   void dispose() {
@@ -1125,46 +1402,125 @@ class _S46State extends State<S46> with AuthForm {
 
   @override
   Widget build(BuildContext context) {
-    return Screen(
-      masthead: Masthead(
-          kicker: _mode ? 'CHẾ ĐỘ NGƯỜI DÙNG · BƯỚC 1/2' : 'ĐĂNG KÝ · BƯỚC 4/5',
-          title: 'Thông tin cá nhân',
-          back: true,
-          // Dược sĩ chuyển chế độ: back là bỏ, về lại chế độ dược sĩ bên dưới.
-          // No password in the draft means the Google path, which never saw S45.
-          onBack: _mode
-              ? () {
-                  userModeOnboarding = false;
-                  Navigator.of(context).pop();
-                }
-              : () => go(context, signUpDraft.password.isEmpty ? 's02' : 's45')),
+    final initial = _name.text.trim().isEmpty
+        ? '?'
+        : _name.text.trim().split(RegExp(r'\s+')).last.characters.first.toUpperCase();
+    final age = _birthday == null ? null : (DateTime.now().difference(_birthday!).inDays / 365.25).floor();
+    const icons = [PhosphorIconsRegular.genderMale, PhosphorIconsRegular.genderFemale, null];
+    return AuthScaffold(
+      title: 'Thông tin cá nhân',
+      // Pharmacist switching to user mode: back cancels and returns to pharmacist mode underneath.
+      // No password in the draft means the Google path, which never saw S45.
+      onBack: _mode
+          ? () {
+              userModeOnboarding = false;
+              Navigator.of(context).pop();
+            }
+          : () => go(context, signUpDraft.password.isEmpty ? 's02' : 's45'),
+      progress: _mode
+          ? const StepDots(1, 2, label: 'Hồ sơ đại diện')
+          : const StepDots(4, 5, label: 'Hồ sơ đại diện'),
+      bottom: Column(mainAxisSize: MainAxisSize.min, children: [
+        ErrorNote(error),
+        PrimaryButton('Tiếp tục (Bước cuối)', icon: PhosphorIconsRegular.arrowRight, onTap: busy ? null : _next),
+      ]),
       body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-              'Tên và ngày sinh giúp dược sĩ tư vấn đúng liều. Bạn có thể sửa lại sau trong Hồ sơ.',
-              style: serif(14, color: T.n800, height: 1.5)),
-          const SizedBox(height: 24),
-          LiveField('Họ và tên', 'Nguyễn Thị Lan',
-              controller: _name, error: _nameError),
-          const SizedBox(height: 22),
-          LiveField('Số điện thoại', '0912 345 678',
-              controller: _phone,
-              keyboard: TextInputType.phone,
-              error: _phoneError),
-          const SizedBox(height: 22),
-          LiveField('Ngày sinh', 'dd/mm/yyyy',
-              controller: _dob, readOnly: true, onTap: _pickBirthday),
-          const SectionLabel('GIỚI TÍNH'),
-          Wrap(spacing: 10, runSpacing: 10, children: [
-            for (final (i, g) in _genders.indexed)
-              Chip2(g, selected: _gender == i, onTap: () => setState(() => _gender = i)),
-          ]),
-          const SizedBox(height: 28),
-          ErrorNote(error),
-          submitButton('Tiếp tục', _next),
-          const SizedBox(height: 24),
-          _mode ? const StepDots(1, 2) : const StepDots(4, 5),
+          Text('Bạn tên là gì?', style: serif(32, weight: FontWeight.w700, height: 38 / 32)),
+          const SizedBox(height: 8),
+          Text('Tên giúp DrFamilyOi xưng hô khi nhắc cữ thuốc; ngày sinh giúp dược sĩ tư vấn đúng liều. '
+              'Bạn có thể sửa lại sau trong Hồ sơ.',
+              style: serif(16, color: T.n700, height: 1.5)),
+          const SizedBox(height: 16),
+          ShellCard(
+            child: Row(children: [
+              Container(
+                width: 72,
+                height: 72,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: T.shell,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: T.green, width: 2),
+                ),
+                child: Text(initial, style: serif(28, weight: FontWeight.w700)),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Ảnh đại diện', style: serif(16, weight: FontWeight.w600)),
+                  Text('Giúp người thân nhận ra bạn ngay. Thêm ảnh sau trong Hồ sơ.',
+                      style: serif(14, color: T.n700, height: 1.4)),
+                ]),
+              ),
+            ]),
+          ),
+          const SizedBox(height: 16),
+          ShellCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              LiveField('Họ và tên *', 'Nguyễn Thị Lan', controller: _name, error: _nameError),
+              const SizedBox(height: 20),
+              LiveField('Số điện thoại *', '0912 345 678',
+                  controller: _phone,
+                  keyboard: TextInputType.phone,
+                  prefix: const Icon(PhosphorIconsRegular.phone, size: 22, color: T.n700),
+                  error: _phoneError),
+              const SizedBox(height: 20),
+              LiveField('Ngày tháng năm sinh', 'dd/mm/yyyy',
+                  controller: _dob,
+                  readOnly: true,
+                  onTap: _pickBirthday,
+                  prefix: const Icon(PhosphorIconsRegular.calendarBlank, size: 22, color: T.n700),
+                  labelTrailing: age == null ? null : Text('$age tuổi', style: serif(13, weight: FontWeight.w600)),
+                  helper: 'Dùng để đối chiếu liều an toàn theo tuổi.'),
+              const SizedBox(height: 20),
+              Text('Giới tính sinh học', style: serif(16, weight: FontWeight.w600)),
+              const SizedBox(height: 10),
+              Row(children: [
+                for (final (i, g) in _genders.indexed) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      selected: _gender == i,
+                      child: Material(
+                        color: _gender == i ? T.green : T.n200,
+                        shape: const StadiumBorder(),
+                        child: InkWell(
+                          customBorder: const StadiumBorder(),
+                          onTap: () => setState(() => _gender = i),
+                          child: SizedBox(
+                            height: 48,
+                            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                              if (icons[i] != null) ...[
+                                Icon(icons[i], size: 18, color: _gender == i ? T.shell : T.ink),
+                                const SizedBox(width: 6),
+                              ],
+                              Text(g,
+                                  style: serif(16,
+                                      weight: FontWeight.w600, color: _gender == i ? T.shell : T.ink)),
+                            ]),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ]),
+            ]),
+          ),
+          const SizedBox(height: 16),
+          Panel(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Icon(PhosphorIconsRegular.shieldCheck, size: 22, color: T.green),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text('Dữ liệu sức khoẻ được mã hoá. Bạn xem và sửa được bất cứ lúc nào trong Hồ sơ sức khoẻ.',
+                    style: serif(15, height: 1.5)),
+              ),
+            ]),
+          ),
         ],
       ),
     );
@@ -1236,46 +1592,33 @@ Future<bool> showTermsDialog(BuildContext context) async {
   final agreed = await showDialog<bool>(
     context: context,
     builder: (ctx) => Dialog(
-      backgroundColor: T.ground,
+      backgroundColor: T.shell,
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 48),
-      shape: const RoundedRectangleBorder(
-        side: BorderSide(color: T.ink, width: 1),
-        borderRadius: BorderRadius.zero,
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(height: 4, color: T.ink),
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 14, 14, 12),
+            padding: const EdgeInsets.fromLTRB(20, 16, 8, 8),
             child: Row(children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  microLabel('ĐIỀU KHOẢN & CHÍNH SÁCH QUYỀN RIÊNG TƯ · v1.0',
-                      color: T.green, size: 9.5),
-                  const SizedBox(height: 6),
-                  Text('Điều khoản sử dụng', style: serif(19, weight: FontWeight.w600)),
-                ]),
-              ),
-              GestureDetector(
-                onTap: () => Navigator.of(ctx).pop(false),
-                behavior: HitTestBehavior.opaque,
-                child: const Padding(
-                  padding: EdgeInsets.all(6),
-                  child: PhosphorIcon(PhosphorIconsDuotone.x, size: 20, color: T.n700),
-                ),
+              Expanded(child: Text('Điều khoản sử dụng', style: serif(20, weight: FontWeight.w600))),
+              IconButton(
+                tooltip: 'Đóng',
+                onPressed: () => Navigator.of(ctx).pop(false),
+                icon: const Icon(PhosphorIconsRegular.x, size: 22, color: T.ink),
               ),
             ]),
           ),
-          Container(height: 1, color: T.n300),
+          const Divider(),
           Flexible(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(_termsBody, style: serif(13, color: T.n800, height: 1.65)),
-                const SizedBox(height: 26),
-                PrimaryButton('Tôi đã đọc và đồng ý',
-                    onTap: () => Navigator.of(ctx).pop(true)),
+                Text('Điều khoản & Chính sách quyền riêng tư · bản 1.0', style: serif(14, weight: FontWeight.w600, color: T.n700)),
+                const SizedBox(height: 12),
+                Text(_termsBody, style: serif(15, color: T.ink, height: 1.6)),
+                const SizedBox(height: 24),
+                PrimaryButton('Tôi đã đọc và đồng ý', onTap: () => Navigator.of(ctx).pop(true)),
               ]),
             ),
           ),
@@ -1326,82 +1669,122 @@ class _S47State extends State<S47> with AuthForm {
 
   @override
   Widget build(BuildContext context) {
-    Widget check(String title, String sub, bool value, VoidCallback onTap,
-            {bool required = true}) =>
-        GestureDetector(
-          onTap: onTap,
-          behavior: HitTestBehavior.opaque,
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 13),
-            decoration:
-                const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              PhosphorIcon(value ? PhosphorIconsDuotone.checkSquare : PhosphorIconsDuotone.square,
-                  size: 22, color: value ? T.green : T.n400),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
-                    Flexible(
-                        child:
-                            Text(title, style: serif(15, weight: FontWeight.w600, height: 1.25))),
-                    const SizedBox(width: 8),
-                    Tag(required ? 'Bắt buộc' : 'Tuỳ chọn',
-                        bg: required ? T.redTint : T.n200, fg: required ? T.red : T.n700),
+    Widget check(String title, bool value, VoidCallback onTap, {String? note}) => Semantics(
+          checked: value,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(12),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Icon(value ? PhosphorIconsFill.checkSquare : PhosphorIconsRegular.square,
+                    size: 26, color: value ? T.green : T.n500),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(title, style: serif(15, height: 1.45)),
+                    if (note != null) Text(note, style: serif(13, color: T.n700, height: 1.4)),
                   ]),
-                  const SizedBox(height: 3),
-                  Text(sub, style: serif(12.5, color: T.n700, height: 1.45)),
-                ]),
-              ),
+                ),
+              ]),
+            ),
+          ),
+        );
+    Widget tile(String label, String value) => Expanded(
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: T.ground, borderRadius: BorderRadius.circular(12)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(label, style: serif(13, color: T.n700)),
+              const SizedBox(height: 4),
+              Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: serif(15, weight: FontWeight.w600)),
             ]),
           ),
         );
     final ready = agreed && !busy;
-    return Screen(
-      masthead: Masthead(
-          kicker: userModeOnboarding ? 'CHẾ ĐỘ NGƯỜI DÙNG · BƯỚC 2/2' : 'ĐĂNG KÝ · BƯỚC 5/5',
-          title: 'Điều khoản sử dụng',
-          back: true,
-          onBack: () => go(context, 's46')),
+    final name = signUpDraft.fullName.trim();
+    return AuthScaffold(
+      title: 'Hoàn tất đăng ký',
+      onBack: () => go(context, 's46'),
+      progress: userModeOnboarding
+          ? const StepDots(2, 2, label: 'Cam kết an toàn')
+          : const StepDots(5, 5, label: 'Cam kết an toàn'),
       body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Đọc toàn bộ điều khoản, cuộn tới cuối và tích "đã đọc" để tiếp tục.',
-              style: serif(14, color: T.n800, height: 1.5)),
-          const SizedBox(height: 20),
-          GestureDetector(
-            key: const ValueKey('s47-read-terms'),
-            onTap: _readTerms,
-            behavior: HitTestBehavior.opaque,
-            child: Panel(
-              bg: T.greenTint,
-              border: T.green,
-              child: Row(children: [
-                PhosphorIcon(agreed ? PhosphorIconsDuotone.checkCircle : PhosphorIconsDuotone.fileText,
-                    size: 20, color: T.green),
-                const SizedBox(width: 10),
+          Text('Sẵn sàng khởi tạo tủ thuốc!', style: serif(20, weight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          Text('Chỉ một bước cuối để dùng DrFamilyOi an toàn và kết nối gia đình bạn.',
+              style: serif(16, color: T.n700, height: 1.5)),
+          const SizedBox(height: 16),
+          ShellCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                const Icon(PhosphorIconsRegular.userCircle, size: 40, color: T.green),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Điều khoản sử dụng & quyền riêng tư · $userTermsVersion',
-                        style: serif(13.5, weight: FontWeight.w600, color: T.n800, height: 1.4)),
-                    const SizedBox(height: 2),
-                    Text(agreed ? 'Đã đọc và đồng ý' : 'Chạm để đọc điều khoản',
-                        style: serif(12.5, color: agreed ? T.green : T.n700)),
+                    Text(name.isEmpty ? 'Tài khoản mới' : name, style: serif(18, weight: FontWeight.w600)),
+                    Text('Chủ tài khoản', style: serif(14, color: T.n700)),
                   ]),
                 ),
-                PhosphorIcon(PhosphorIconsDuotone.arrowUpRight, size: 18, color: T.green),
+                const Tag('Chính'),
               ]),
-            ),
+              const SizedBox(height: 12),
+              Row(children: [
+                tile('Email', signUpDraft.email.isEmpty ? '—' : signUpDraft.email),
+                const SizedBox(width: 8),
+                tile('Gói dịch vụ', 'Miễn phí'),
+              ]),
+            ]),
           ),
           const SizedBox(height: 16),
-          check('Nhận tin khuyến mãi', 'Có thể tắt bất cứ lúc nào trong Cài đặt.', marketing,
-              () => setState(() => marketing = !marketing), required: false),
+          ShellCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                const Icon(PhosphorIconsRegular.handshake, size: 24, color: T.green),
+                const SizedBox(width: 10),
+                Expanded(child: Text('Cam kết & quyền riêng tư', style: serif(17, weight: FontWeight.w600))),
+              ]),
+              const SizedBox(height: 6),
+              // Huy 13/11: one agreement, given at the end of the full terms (health data processing included).
+              // Ticking it is the reader's job: you cannot agree to text you were never shown.
+              KeyedSubtree(
+                key: const ValueKey('s47-read-terms'),
+                child: check(
+                    'Tôi đã đọc và đồng ý với Điều khoản sử dụng & quyền riêng tư ($userTermsVersion), '
+                    'gồm việc xử lý dữ liệu sức khoẻ để nhắc lịch và cảnh báo tương tác thuốc.',
+                    agreed,
+                    () => agreed ? setState(() => agreed = false) : _readTerms(),
+                    note: agreed ? 'Đã đọc và đồng ý' : 'Chạm để đọc điều khoản'),
+              ),
+              check('Nhận tin khuyến mãi và mẹo sức khoẻ', marketing,
+                  () => setState(() => marketing = !marketing),
+                  note: 'Tuỳ chọn · tắt được bất cứ lúc nào trong Cài đặt'),
+            ]),
+          ),
+          const SizedBox(height: 16),
+          Panel(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Icon(PhosphorIconsRegular.shieldCheck, size: 24, color: T.green),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Bảo mật dữ liệu sức khoẻ', style: serif(15, weight: FontWeight.w600)),
+                  Text('Đơn thuốc và hồ sơ của gia đình bạn được mã hoá; chỉ người bạn cho phép mới xem được.',
+                      style: serif(14, color: T.n700, height: 1.45)),
+                ]),
+              ),
+            ]),
+          ),
           const SizedBox(height: 24),
           ErrorNote(error),
           PrimaryButton(busy ? 'Đang tạo tài khoản…' : 'Tạo tài khoản',
-              color: ready ? T.green : T.n400, onTap: ready ? _create : null),
-          const SizedBox(height: 24),
-          userModeOnboarding ? const StepDots(2, 2) : const StepDots(5, 5),
+              icon: busy ? null : PhosphorIconsRegular.arrowRight,
+              color: ready ? T.green : T.n400,
+              onTap: ready ? _create : null),
+          const SizedBox(height: 12),
+          SecondaryButton('Đọc toàn văn điều khoản', icon: PhosphorIconsRegular.bookOpen, onTap: _readTerms),
         ],
       ),
     );

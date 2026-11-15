@@ -7,7 +7,9 @@ import 'package:printing/printing.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/auth/auth_service.dart' show supabaseReady;
+import '../../prototype/design.dart' show T, Masthead, serif;
 import '../health_profile/health_record.dart';
 import '../vitals_tracking/vital_reading.dart';
 import 'health_report_medications.dart';
@@ -29,12 +31,13 @@ typedef HealthReportVitalsRangePicker =
       DateTime lastDate,
     );
 
-const _paper = Color(0xFFFFFFFF);
-const _ink = Color(0xFF22211F);
-const _green = Color(0xFF1A391A);
-const _line = Color(0xFFD7D3CD);
-const _muted = Color(0xFF6B6862);
-const _red = Color(0xFF9C110D);
+// Màu lấy từ token v2 (prototype/design.dart).
+const _paper = T.shell;
+const _ink = T.ink;
+const _green = T.green;
+const _line = T.n200;
+const _muted = T.n700;
+const _red = T.red;
 
 class HealthReportExportScreen extends StatefulWidget {
   final HealthRecord record;
@@ -601,30 +604,23 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
   Widget build(BuildContext context) {
     final generatedAt = _generatedAt;
     return Scaffold(
-      backgroundColor: _paper,
-      appBar: AppBar(
-        backgroundColor: _paper,
-        foregroundColor: _ink,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        title: const Text(
-          'Xuất báo cáo sức khỏe',
-          style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
-        ),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 36),
+      backgroundColor: T.ground,
+      body: SafeArea(
+        child: Column(children: [
+          const Masthead(kicker: '', title: 'Xuất báo cáo PDF', back: true),
+          Expanded(
+            child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 36),
         children: [
-          const Text(
-            'NỘI DUNG BÁO CÁO',
-            style: TextStyle(
-              color: _green,
-              fontSize: 10,
-              letterSpacing: 1.35,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 18),
+          Text('Báo cáo gửi bác sĩ', style: serif(20, weight: FontWeight.w600)),
+          const SizedBox(height: 4),
+          Text('Chọn dữ liệu đưa vào báo cáo, rồi xem trước, chia sẻ hoặc tạo mã QR cho bác sĩ quét.',
+              style: serif(15, color: T.n700, height: 1.45)),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(20)),
+            child: Column(children: [
           const _ReportSectionRow(
             key: Key('health-record-section'),
             title: 'Hồ sơ sức khỏe',
@@ -648,7 +644,7 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
                   borderRadius: BorderRadius.all(Radius.circular(8)),
                 ),
               ),
-              icon: const Icon(Icons.tune),
+              icon: const Icon(PhosphorIconsRegular.slidersHorizontal),
             ),
           ),
           _ReportSectionRow(
@@ -656,6 +652,9 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
             title: 'Lịch sử dùng thuốc',
             subtitle: 'Thuốc và liều dùng · ${_period.label}',
             available: true,
+            last: true,
+          ),
+            ]),
           ),
           if (_error != null) ...[
             const SizedBox(height: 18),
@@ -685,27 +684,27 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
                       color: _paper,
                     ),
                   )
-                : const Icon(Icons.picture_as_pdf_outlined),
+                : const Icon(PhosphorIconsRegular.filePdf),
             label: Text(_working ? 'Đang tạo báo cáo...' : 'Tạo báo cáo PDF'),
             style: FilledButton.styleFrom(
               backgroundColor: _green,
               foregroundColor: _paper,
               minimumSize: const Size.fromHeight(52),
-              shape: const RoundedRectangleBorder(),
+              shape: const StadiumBorder(),
             ),
           ),
           if (_bytes != null && generatedAt != null) ...[
             const SizedBox(height: 16),
             Container(
               key: const Key('generated-report'),
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(border: Border.all(color: _line)),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(20)),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.picture_as_pdf, color: _red, size: 28),
+                      const Icon(PhosphorIconsFill.filePdf, color: _red, size: 32),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
@@ -736,12 +735,12 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
                     child: OutlinedButton.icon(
                       key: const Key('preview-health-report'),
                       onPressed: _preview,
-                      icon: const Icon(Icons.visibility_outlined),
+                      icon: const Icon(PhosphorIconsRegular.eye),
                       label: const Text('Xem trước'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: _green,
                         side: const BorderSide(color: _green),
-                        shape: const RoundedRectangleBorder(),
+                        shape: const StadiumBorder(),
                       ),
                     ),
                   ),
@@ -761,14 +760,14 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
                                 )
                               : Icon(
                                   _qrExpired
-                                      ? Icons.refresh
-                                      : Icons.qr_code_2_outlined,
+                                      ? PhosphorIconsRegular.arrowClockwise
+                                      : PhosphorIconsRegular.qrCode,
                                 ),
                           label: Text(_qrExpired ? 'Tạo mã mới' : 'Mã QR'),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: _green,
                             side: const BorderSide(color: _green),
-                            shape: const RoundedRectangleBorder(),
+                            shape: const StadiumBorder(),
                           ),
                         ),
                       ),
@@ -777,12 +776,12 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
                         child: FilledButton.icon(
                           key: const Key('share-health-report'),
                           onPressed: _share,
-                          icon: const Icon(Icons.share_outlined),
+                          icon: const Icon(PhosphorIconsRegular.shareNetwork),
                           label: const Text('Chia sẻ'),
                           style: FilledButton.styleFrom(
                             backgroundColor: _green,
                             foregroundColor: _paper,
-                            shape: const RoundedRectangleBorder(),
+                            shape: const StadiumBorder(),
                           ),
                         ),
                       ),
@@ -793,6 +792,9 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
             ),
           ],
         ],
+            ),
+          ),
+        ]),
       ),
     );
   }
@@ -806,6 +808,7 @@ class _ReportSectionRow extends StatelessWidget {
   final String subtitle;
   final bool available;
   final Widget? trailing;
+  final bool last;
 
   const _ReportSectionRow({
     super.key,
@@ -813,44 +816,32 @@ class _ReportSectionRow extends StatelessWidget {
     required this.subtitle,
     required this.available,
     this.trailing,
+    this.last = false,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 14),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: _line)),
+      decoration: BoxDecoration(
+        border: last ? null : const Border(bottom: BorderSide(color: _line)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            available ? Icons.check_box_outlined : Icons.lock_clock_outlined,
+            available ? PhosphorIconsFill.checkSquare : PhosphorIconsRegular.lockSimple,
             color: available ? _green : _muted,
-            size: 21,
+            size: 24,
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: available ? _ink : _muted,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                    color: _muted,
-                    fontSize: 12,
-                    height: 1.4,
-                  ),
-                ),
+                Text(title, style: serif(16, weight: FontWeight.w600, color: available ? _ink : _muted)),
+                const SizedBox(height: 2),
+                Text(subtitle, style: serif(14, color: _muted, height: 1.4)),
               ],
             ),
           ),
