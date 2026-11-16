@@ -377,6 +377,27 @@ Admin CRUD trực tiếp bảng `daily_tips`; ảnh công khai nằm trong bucke
 `daily-tip-images`, còn database chỉ lưu URL. Migration nguồn sự thật là
 `migrations/057_daily_health_tips.sql`.
 
+## Link mời gia đình (DFOI-421)
+
+QR ở S12 chứa `https://drfamilyoi-frontend.onrender.com/invite/<token>` (`inviteUrl`,
+`lib/features/family/invite_link.dart`), không còn chỉ mã trần. Camera hệ thống mở link →
+Android App Links → `handleInviteLink` (`invite_deep_link.dart`) → S99 điền sẵn mã và hiện
+tên nhóm / chủ nhóm (`family_invite_preview`, 126). Vào nhóm vẫn phải chọn quan hệ và bấm
+"Tham gia" (`accept_family_invite`). Chưa đăng nhập, đang ở wizard hoặc chế độ dược sĩ thì
+mã nằm ở `pendingInviteToken` tới khi `goHome()` hoặc `openUserMode()` mở S14.
+
+- Host nằm ở **hai chỗ phải trùng nhau**: `inviteHost` và intent filter trong
+  `AndroidManifest.xml`. Web (`drfamilyoi-frontend`) phục vụ `/invite/:token` (trang tải app)
+  và `/.well-known/assetlinks.json` (package + SHA-256 của `android/keystore/debug.keystore`,
+  bản release hiện cũng ký bằng nó). Đổi keystore thì đổi `assetlinks.json`.
+- Web chưa deploy thì Android không xác minh được domain, link mở trình duyệt. Thử trên máy:
+  `adb shell pm set-app-links-user-selection --user cur --package com.drfamilyoi.drfamilyoi_mobile_pharmacist true drfamilyoi-frontend.onrender.com`
+  rồi `adb shell am start -a android.intent.action.VIEW -d "https://drfamilyoi-frontend.onrender.com/invite/DFOI-XXXXXXXXXX"`.
+  Sau khi deploy: `adb shell pm verify-app-links --re-verify com.drfamilyoi.drfamilyoi_mobile_pharmacist`
+  và `adb shell pm get-app-links com.drfamilyoi.drfamilyoi_mobile_pharmacist` phải ra `verified`.
+- Deep link sẵn của Flutter đã tắt (`flutter_deeplinking_enabled = false`), `app_links` lo hết.
+- Chưa có iOS (repo không có `ios/`), nên chưa có `apple-app-site-association`.
+
 ## OTP số điện thoại: Twilio Verify trial + số thử (06/11/2026)
 
 Xác minh số (S46/p51 → S60/p56), khôi phục mật khẩu bằng số (S04 → S60 → S45
