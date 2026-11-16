@@ -1952,8 +1952,9 @@ class _S99State extends State<S99> {
   String? _tokenErr;   // Lỗi inline dưới field mã mời
   String? _submitErr;  // Lỗi từ server (mã không tồn tại / hết hạn)
   String? _selectedRel;
-  InvitePreview? _preview;
-  String? _previewFor; // token đang/đã hỏi, để không hỏi lại mỗi lần gõ
+  InvitePreview? _preview; // kết quả đã có, của mã [_previewToken]
+  String? _previewToken;
+  String? _previewFor; // mã đang hỏi; câu trả lời của mã khác tới muộn thì bỏ
 
   // Danh sách mối quan hệ có sẵn để chọn
   static const _relationships = [
@@ -2005,8 +2006,7 @@ class _S99State extends State<S99> {
     setState(() {
       _tokenErr = valid ? null : 'Mã mời không hợp lệ.';
       _submitErr = null; // Xoá lỗi server khi người dùng sửa input
-      if (parsed != _previewFor) _preview = null;
-      if (parsed != null && parsed == _previewFor && _preview != null && !_preview!.ok) {
+      if (parsed != null && parsed == _previewToken && !_preview!.ok) {
         _submitErr = authErrorText(PostgrestException(message: _preview!.status));
       }
     });
@@ -2016,16 +2016,22 @@ class _S99State extends State<S99> {
   /// DFOI-421: tên nhóm + chủ nhóm cho mã đang nhập (link mời mở S99 với mã sẵn). Lỗi mạng
   /// hay chưa chạy 126 thì im lặng — "Tham gia" vẫn kiểm lại ở máy chủ.
   Future<void> _loadPreview(String token) async {
-    if (!profileLive || token == _previewFor) return;
+    if (!profileLive || token == _previewFor || token == _previewToken) return;
     _previewFor = token;
     try {
       final p = await previewInvite(token);
       if (!mounted || _previewFor != token) return;
       setState(() {
         _preview = p;
-        if (!p.ok) _submitErr = authErrorText(PostgrestException(message: p.status));
+        _previewToken = token;
+        // ??=: giữ câu cụ thể hơn của _checkMembership (đang là chủ nhóm).
+        if (!p.ok) _submitErr ??= authErrorText(PostgrestException(message: p.status));
       });
-    } catch (_) {}
+    } catch (_) {
+      // Lỗi thì lần gõ lại cùng mã hỏi lại.
+    } finally {
+      if (_previewFor == token) _previewFor = null;
+    }
   }
 
   bool get _canSubmit =>
@@ -2103,7 +2109,7 @@ class _S99State extends State<S99> {
           Text('Khi tham gia, chủ nhóm sẽ xem, thêm và sửa được thuốc của bạn, và thấy cảnh báo khi thuốc xung đột với dị ứng hay bệnh nền của bạn.',
               style: serif(12.5, color: T.n900, weight: FontWeight.w600, height: 1.45)),
           const SizedBox(height: 22),
-          if (_preview?.ok == true) ...[
+          if (_preview?.ok == true && _previewToken == inviteTokenFrom(_token.text)) ...[
             ShellCard(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('Lời mời vào nhóm "${_preview!.groupName}"', style: serif(17, weight: FontWeight.w600)),
