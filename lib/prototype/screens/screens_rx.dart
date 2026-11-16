@@ -1139,7 +1139,7 @@ class _S19State extends State<S19> {
             Expanded(
               // Đơn vị nằm trong cùng ô với số.
               child: _S19Field(
-                'Liều dùng mỗi cữ',
+                'Liều dùng mỗi buổi',
                 child: Row(children: [
                   Expanded(
                     child: TextFormField(
@@ -1360,7 +1360,7 @@ class _S19State extends State<S19> {
                   onTap: () => setState(() => remindBefore = !remindBefore),
                   child: ToggleRow(
                       title: 'Báo thức sớm 5 phút',
-                      rationale: 'Thêm một lần chuông 5 phút trước mỗi cữ.',
+                      rationale: 'Thêm một lần chuông 5 phút trước mỗi buổi.',
                       value: remindBefore),
                 ),
             ]),

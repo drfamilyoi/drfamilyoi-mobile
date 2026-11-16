@@ -372,8 +372,8 @@ public class AlarmPlayer {
 
         final String title = "⏰ ĐẾN GIỜ UỐNG THUỐC";
         final String body  = drugName != null
-                ? "Đã đến giờ uống " + drugName
-                : "Đã đến giờ uống thuốc của bạn";
+                ? "Đã đến giờ sử dụng " + drugName
+                : "Đã đến giờ sử dụng thuốc của bạn";
 
         // Màn chuông riêng (không exported), không phải MainActivity: xem AlarmRingActivity.
         Intent tapIntent = ringIntent(context, drugName, payload);
