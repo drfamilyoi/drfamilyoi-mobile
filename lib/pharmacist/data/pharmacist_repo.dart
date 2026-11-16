@@ -16,6 +16,7 @@ import '../../features/auth/session_guard.dart';
 import '../../features/consultation/consultation_api.dart' as api;
 import 'backend.dart';
 import 'rules.dart';
+import 'session.dart' show currentSession;
 import 'vietqr.dart';
 
 // ---------------------------------------------------------------------------
@@ -327,8 +328,15 @@ class PharmacistRepo {
             'pharmacist_applications(certificate_name)')
         .eq('user_id', Backend.uid!)
         .maybeSingle());
-    if (row == null) return PharmProfile.sample;
+    // DFOI-420: tài khoản thật không có hàng thì báo lỗi, không trả hồ sơ mẫu.
+    if (row == null) throw const PharmError('Không tìm thấy hồ sơ dược sĩ.');
     return PharmProfile.fromRow(row);
+  }
+
+  /// p49 · lý do tạm ngưng, đọc lại mỗi lần mở màn (020: chỉ qua hàm này).
+  static Future<String?> suspensionReason() async {
+    if (!Backend.ready || Backend.uid == null) return currentSession.value.reason;
+    return guard(() => Backend.db.rpc<String?>('my_suspension_reason'));
   }
 
   static Future<void> saveProfile(

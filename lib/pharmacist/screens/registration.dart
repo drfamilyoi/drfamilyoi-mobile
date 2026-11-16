@@ -353,13 +353,18 @@ class _P04DocumentUploadState extends State<P04DocumentUpload> {
 /// Admin verifies credentials AND payout information before granting the
 /// Pharmacist actor; until then the account stays a plain User.
 class P05PendingReview extends StatefulWidget {
-  const P05PendingReview({super.key});
+  const P05PendingReview({super.key, this.load});
+
+  /// Thay nguồn trạng thái trong test.
+  final Future<ApplicationStatus> Function()? load;
   @override
   State<P05PendingReview> createState() => _P05PendingReviewState();
 }
 
 class _P05PendingReviewState extends State<P05PendingReview> {
-  ApplicationStatus _status = ApplicationStatus.sample;
+  // DFOI-420: null = chưa tải được lần nào. Không có giá trị mẫu: lỗi thì báo lỗi + Thử lại.
+  ApplicationStatus? _status;
+  String? _error;
   bool _busy = false;
   bool _sending = false;
 
@@ -386,9 +391,12 @@ class _P05PendingReviewState extends State<P05PendingReview> {
   }
 
   Future<void> _refresh() async {
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
-      final status = await PharmacistRepo.applicationStatus();
+      final status = await (widget.load ?? PharmacistRepo.applicationStatus)();
       if (!mounted) return;
       setState(() => _status = status);
       if (status.isApproved) {
@@ -398,7 +406,13 @@ class _P05PendingReviewState extends State<P05PendingReview> {
         if (mounted) goRoot(context, 'p06');
       }
     } on PharmError catch (e) {
-      if (mounted) notify(context, e.message, bad: true);
+      if (!mounted) return;
+      // Đã có trạng thái thật thì giữ nó và chỉ báo; chưa có thì cả màn là lỗi.
+      if (_status == null) {
+        setState(() => _error = e.message);
+      } else {
+        notify(context, e.message, bad: true);
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -406,7 +420,7 @@ class _P05PendingReviewState extends State<P05PendingReview> {
 
   // Huy 13/11: hồ sơ chưa được duyệt thì không có đường vào app người dùng. Back (nút trên màn hoặc back hệ
   // thống) là thoát về màn đăng nhập; listenForSignOut đưa về S02.
-  bool get _locked => !_status.isRejected;
+  bool get _locked => !(_status?.isRejected ?? false);
 
   Future<void> _leave() => signOutEverywhere();
 
@@ -420,7 +434,34 @@ class _P05PendingReviewState extends State<P05PendingReview> {
       );
 
   Widget _page(BuildContext context) {
-    if (_status.isChangesRequested) {
+    final status = _status;
+    if (status == null) {
+      return PScreen(
+        top: PharmTopBar(
+          kicker: 'Chờ thẩm định',
+          title: 'Trạng thái hồ sơ',
+          trailing: 'Bước 4/4',
+          back: true,
+          onBack: _leave,
+        ),
+        padding: const EdgeInsets.all(T.pageH),
+        body: _error == null
+            ? const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()))
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ErrorNote(_error),
+                  Btn.outline('Thử lại',
+                      key: const ValueKey('p05-retry'),
+                      busy: _busy,
+                      onTap: _refresh),
+                ],
+              ),
+      );
+    }
+    if (status.isChangesRequested) {
       return PScreen(
         top: PharmTopBar(
           kicker: 'Cần bổ sung',
@@ -438,7 +479,7 @@ class _P05PendingReviewState extends State<P05PendingReview> {
               microLabel('Ghi chú của Admin'),
               const SizedBox(height: 6),
               Text(
-                _status.reason ?? '',
+                status.reason ?? '',
                 style: serif(13.5, color: T.n700, height: 1.55),
               ),
             ],
@@ -454,7 +495,7 @@ class _P05PendingReviewState extends State<P05PendingReview> {
         ),
       );
     }
-    final rejected = _status.isRejected;
+    final rejected = status.isRejected;
     return PScreen(
       top: PharmTopBar(
         kicker: rejected ? 'Bị từ chối' : 'Chờ thẩm định',
@@ -495,7 +536,7 @@ class _P05PendingReviewState extends State<P05PendingReview> {
                   style: serif(26, weight: FontWeight.w600, height: 1.15)),
               const SizedBox(height: 8),
               Text(
-                  _status.reason ??
+                  status.reason ??
                       'Admin đối chiếu số CCHN với cơ sở dữ liệu Sở Y tế. Cho tới khi có kết quả, mỗi lần đăng nhập bạn sẽ thấy màn này; được duyệt thì app tự chuyển vào chế độ dược sĩ.',
                   textAlign: TextAlign.center,
                   style: serif(13.5, color: T.n700, height: 1.55)),
@@ -511,7 +552,7 @@ class _P05PendingReviewState extends State<P05PendingReview> {
               StepRow(
                   icon: PhosphorIconsDuotone.checkCircle,
                   title: 'Nhận hồ sơ',
-                  subtitle: _when(_status.submittedAt) ?? 'Hôm nay · 09:12'),
+                  subtitle: _when(status.submittedAt) ?? '—'),
               const StepRow(
                   icon: PhosphorIconsDuotone.checkCircle,
                   title: 'Kiểm tra giấy tờ hợp lệ',
@@ -577,8 +618,16 @@ class _P05PendingReviewState extends State<P05PendingReview> {
 }
 
 /// 06 · Đã xác thực hành nghề — approved.
-class P06Approved extends StatelessWidget {
+class P06Approved extends StatefulWidget {
   const P06Approved({super.key});
+  @override
+  State<P06Approved> createState() => _P06ApprovedState();
+}
+
+class _P06ApprovedState extends State<P06Approved> {
+  // Giữ future ở state: tạo trong build() là gọi lại mỗi lần currentSession đổi.
+  late Future<PharmProfile> _profile = PharmacistRepo.profile();
+
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
         valueListenable: currentSession,
@@ -607,26 +656,46 @@ class P06Approved extends StatelessWidget {
                       size: 62, fill: T.primary, border: T.accent, text: T.onInk, url: session.avatarUrl),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: FutureBuilder(
-                      future: PharmacistRepo.profile(),
+                    child: FutureBuilder<PharmProfile>(
+                      future: _profile,
                       builder: (context, snap) {
-                        final profile = snap.data ?? PharmProfile.sample;
+                        // DFOI-420: không bao giờ hiện hồ sơ mẫu — đang tải / lỗi + Thử lại.
+                        final profile = snap.data;
+                        final name = session.fullName.isNotEmpty
+                            ? session.fullName
+                            : profile?.fullName ?? '';
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                                session.fullName.isEmpty
-                                    ? profile.fullName
-                                    : session.fullName,
+                            Text(name,
                                 style: serif(19,
                                     weight: FontWeight.w600, color: T.onInk)),
                             const SizedBox(height: 3),
-                            microLabel(
-                                'CCHN ${profile.licenceNumber} · '
-                                '${profile.specialties.isEmpty ? 'Dược lâm sàng' : profile.specialties.first}',
-                                color: T.accent,
-                                size: 11.5,
-                                track: 0.1),
+                            if (profile != null)
+                              microLabel(
+                                  'CCHN ${profile.licenceNumber} · '
+                                  '${profile.specialties.isEmpty ? 'Dược lâm sàng' : profile.specialties.first}',
+                                  color: T.accent,
+                                  size: 11.5,
+                                  track: 0.1)
+                            else if (snap.hasError)
+                              GestureDetector(
+                                key: const ValueKey('p06-retry'),
+                                onTap: () => setState(() {
+                                  _profile = PharmacistRepo.profile();
+                                }),
+                                child: Text(
+                                    'Không tải được hồ sơ · Thử lại',
+                                    style: serif(12.5,
+                                        color: T.accent,
+                                        weight: FontWeight.w600)),
+                              )
+                            else
+                              const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2, color: T.accent)),
                           ],
                         );
                       },
@@ -635,21 +704,16 @@ class P06Approved extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 24),
-              Container(
-                color: T.onInk22,
-                child: IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                          child: _darkStat('Đơn giá', '30.000', ' đ/phiên')),
-                      Container(width: 1),
-                      Expanded(
-                          child: _darkStat('Ngày trả tiền', '05', ' hằng tháng',
-                              left: 13)),
-                    ],
-                  ),
-                ),
+              // DFOI-420: không IntrinsicHeight — nó đo RichText thấp hơn thật 2 px, ô bị cắt đáy.
+              Row(
+                children: [
+                  // ponytail: giá chung platform_settings.consultation_price_vnd (106), cùng câu với P08; đọc từ DB nếu giá đổi thường xuyên.
+                  Expanded(
+                      child: _darkStat('Phí tư vấn', '50.000', ' đ/phiên')),
+                  Expanded(
+                      child: _darkStat('Ngày trả tiền', '05', ' hằng tháng',
+                          left: 13, divider: true)),
+                ],
               ),
               const SizedBox(height: 22),
               RichText(
@@ -692,9 +756,13 @@ class P06Approved extends StatelessWidget {
       );
 
   static Widget _darkStat(String label, String value, String unit,
-          {double left = 2}) =>
+          {double left = 2, bool divider = false}) =>
       Container(
-        color: T.ink,
+        decoration: BoxDecoration(
+            color: T.ink,
+            border: divider
+                ? const Border(left: BorderSide(color: T.onInk22))
+                : null),
         padding: EdgeInsets.fromLTRB(left, 13, 2, 13),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
