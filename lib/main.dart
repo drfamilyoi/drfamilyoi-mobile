@@ -58,7 +58,9 @@ Future<void> main() async {
     Auth.listen();
     // Phiên mất ở đâu thì cả app cũng về s02 — xem mode_switch.dart.
     listenForSignOut();
-    listenForInviteLinks(); // DFOI-421
+    // DFOI-421. Giữ trước mọi `await`: supabase_flutter nghe cùng uriLinkStream từ
+    // Supabase.initialize, link mở app lúc cold start phát một lần và không phát lại.
+    listenForInviteLinks();
     SessionGuardClient.onRevoked = onSessionRevoked;
     listenForConsultationReconnect();
     consultationAttention.start(Backend.auth.onAuthStateChange);

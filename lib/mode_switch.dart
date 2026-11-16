@@ -8,7 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'features/ai/ai_chat_controller.dart' show aiChat;
 import 'features/auth/auth_service.dart'
-    show hasCompletedSignUp, prefersUserMode, userModeReady, setLastMode, draftForUserMode, lastModeUser,
+    show hasCompletedSignUp, signUpCompleted, prefersUserMode, userModeReady, setLastMode, draftForUserMode, lastModeUser,
         lastModePharmacist;
 import 'pharmacist/app.dart' as pharm;
 import 'pharmacist/data/backend.dart';
@@ -109,9 +109,12 @@ bool canOpenUserScreen() {
 }
 
 /// DFOI-421: mở S99 từ link mời ngay được không. Khác [canOpenUserScreen]: route trên cùng
-/// không cần có tên (đang ở một màn chi tiết vẫn mở được), nhưng không đè lên chế độ dược sĩ.
+/// không cần có tên (đang ở một màn chi tiết vẫn mở được), nhưng không đè lên chế độ dược sĩ,
+/// và không giữa wizard đăng ký (hộp chọn ngày ở S46 là route không tên — không có cờ
+/// điều khoản thì chưa được vào nhóm).
 bool canOpenInvite() =>
     Backend.ready && Backend.user != null && pharmacistRoute == null &&
+    signUpCompleted(Backend.user?.userMetadata) &&
     rootRouteObserver.top != null && !_atSignInDoor(rootRouteObserver.top);
 
 /// Xoá sạch Navigator gốc, kể cả chế độ dược sĩ đang đè lên, và mở s02.
@@ -314,6 +317,7 @@ Future<void> enterPharmacistMode(BuildContext context,
   if (Backend.uid != null) consultationRouter.ready(ConsultationRole.patient);
   // Về được tới đây nghĩa là đã pop khỏi chế độ dược sĩ.
   await _settleUserAppAfterSignUp();
+  openPendingInvite(); // DFOI-421: link mời tới lúc p05/p03 đang đè lên S14
 }
 
 /// Khoá chế độ dược sĩ đang mở: gỡ app người dùng bên dưới. Dùng khi hồ sơ

@@ -2098,7 +2098,7 @@ class _S99State extends State<S99> {
   @override
   Widget build(BuildContext context) {
     return Screen(
-      masthead: Masthead(kicker: 'THAM GIA · UC-22', title: 'Nhập mã mời', back: true, onBack: () => go(context, 's11')),
+      masthead: Masthead(kicker: 'THAM GIA · UC-22', title: 'Nhập mã mời', back: true, onBack: () => goRoot(context, 's11')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
