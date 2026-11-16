@@ -1583,19 +1583,7 @@ class _S47State extends State<S47> with AuthForm {
             ),
           ),
         );
-    Widget tile(String label, String value) => Expanded(
-          child: Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: T.ground, borderRadius: BorderRadius.circular(12)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(label, style: serif(13, color: T.n700)),
-              const SizedBox(height: 4),
-              Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: serif(15, weight: FontWeight.w600)),
-            ]),
-          ),
-        );
     final ready = agreed && !busy;
-    final name = signUpDraft.fullName.trim();
     return AuthScaffold(
       title: 'Hoàn tất đăng ký',
       // Default pop: back to the same S46, birthday and gender still filled (a new S46 lost them).
@@ -1609,28 +1597,6 @@ class _S47State extends State<S47> with AuthForm {
           const SizedBox(height: 6),
           Text('Chỉ một bước cuối để dùng DrFamilyOi an toàn và kết nối gia đình bạn.',
               style: serif(16, color: T.n700, height: 1.5)),
-          const SizedBox(height: 16),
-          ShellCard(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Row(children: [
-                const Icon(PhosphorIconsRegular.userCircle, size: 40, color: T.green),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(name.isEmpty ? 'Tài khoản mới' : name, style: serif(18, weight: FontWeight.w600)),
-                    Text('Chủ tài khoản', style: serif(14, color: T.n700)),
-                  ]),
-                ),
-                const Tag('Chính'),
-              ]),
-              const SizedBox(height: 12),
-              Row(children: [
-                tile('Email', signUpDraft.email.isEmpty ? '—' : signUpDraft.email),
-                const SizedBox(width: 8),
-                tile('Gói dịch vụ', 'Miễn phí'),
-              ]),
-            ]),
-          ),
           const SizedBox(height: 16),
           ShellCard(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
