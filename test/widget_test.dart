@@ -123,7 +123,6 @@ void main() {
   testWidgets('nhánh thứ hai của Segmented dựng được', (tester) async {
     for (final (route, label) in const [
       ('s51', 'Lịch sử'),
-      ('s52', 'Nhóm tôi tham gia'),
       ('s13', '90 ngày'),
     ]) {
       await tester.pumpWidget(_app(route));

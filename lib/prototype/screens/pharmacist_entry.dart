@@ -31,19 +31,19 @@ PharmacistEntry pharmacistEntryFor(PharmStage stage) => switch (stage) {
         ),
       PharmStage.suspended => const PharmacistEntry(
           title: 'Tài khoản dược sĩ đang tạm ngưng',
-          subtitle: 'Đăng nhập được, phần tư vấn bị khoá · BR-12',
+          subtitle: 'Đăng nhập được, phần tư vấn bị khoá',
           route: 'p49',
           isSwitch: true,
         ),
       PharmStage.pending || PharmStage.changesRequested => const PharmacistEntry(
           title: 'Hồ sơ dược sĩ đang chờ duyệt',
-          subtitle: 'Admin thẩm định chứng chỉ và thông tin nhận tiền · BR-14',
+          subtitle: 'Admin thẩm định chứng chỉ và thông tin nhận tiền',
           route: 'p05',
           isSwitch: false,
         ),
       PharmStage.rejected => const PharmacistEntry(
           title: 'Hồ sơ bị từ chối · nộp lại',
-          subtitle: 'Xem lý do và nộp lại hồ sơ · UC-15',
+          subtitle: 'Xem lý do và nộp lại hồ sơ',
           route: 'p05',
           isSwitch: false,
         ),
@@ -51,7 +51,7 @@ PharmacistEntry pharmacistEntryFor(PharmStage stage) => switch (stage) {
       // cả hai đều chưa có hồ sơ nào, và cả hai đều bắt đầu từ cùng một chỗ.
       PharmStage.guest || PharmStage.user => const PharmacistEntry(
           title: 'Đăng ký làm dược sĩ',
-          subtitle: 'Nộp chứng chỉ hành nghề & thông tin nhận tiền · UC-15',
+          subtitle: 'Nộp chứng chỉ hành nghề & thông tin nhận tiền',
           route: 'p03',
           isSwitch: false,
         ),

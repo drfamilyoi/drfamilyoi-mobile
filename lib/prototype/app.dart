@@ -11,6 +11,7 @@ import 'customer_tab_activity.dart';
 import '../widgets/page_refresh_gesture.dart';
 import '../features/ai/ai_chat_controller.dart' show aiChat;
 import '../features/ai/assistive_touch.dart' show AssistiveTouchLayer;
+import '../features/settings/text_size.dart' show TextSizeLayer;
 import '../screens/personal_profile/personal_profile_controller.dart'
     show personalProfileController;
 import 'design.dart';
@@ -39,6 +40,7 @@ import '../features/consultation/consultation_runtime.dart';
 import '../features/consultation/consultation_chat_navigation.dart';
 import '../screens/consultation/consultation_chat_view.dart';
 import '../screens/payments/consultation_history_views.dart';
+import '../core/widgets/route_not_found.dart';
 
 final Map<String, WidgetBuilder> kRoutes = {
   's01': (_) => const S01(),
@@ -200,11 +202,13 @@ class _TabShellState extends State<TabShell>
       consultationRouteObserver.unsubscribe(this);
       _route = route;
       _revealed = route.isCurrent;
+      setTabBarShowing(this, _revealed);
       consultationRouteObserver.subscribe(this, route);
     }
   }
 
   void _reveal(bool value) {
+    setTabBarShowing(this, value);
     if (mounted) setState(() => _revealed = value);
   }
 
@@ -225,6 +229,7 @@ class _TabShellState extends State<TabShell>
 
   @override
   void dispose() {
+    setTabBarShowing(this, false);
     _auth?.cancel();
     consultationRouteObserver.unsubscribe(this);
     WidgetsBinding.instance.removeObserver(this);
@@ -414,16 +419,18 @@ class _DrFamilyOiAppState extends State<DrFamilyOiApp>
     return MaterialApp(
       title: 'DrFamilyOi',
       // The connection banner (when a checker is given) sits under the floating assistant button.
-      builder: (context, child) => AssistiveTouchLayer(
-        child: checker == null
-            ? child!
-            : ConnectionBanner(
-                statusChanges: checker.onStatusChange,
-                checkStatus: () => checker.connectionStatus,
-                serverFailures: SessionGuardClient.connectionFailures,
-                serverSuccesses: SessionGuardClient.connectionSuccesses,
-                child: child!,
-              ),
+      builder: (context, child) => TextSizeLayer(
+        child: AssistiveTouchLayer(
+          child: checker == null
+              ? child!
+              : ConnectionBanner(
+                  statusChanges: checker.onStatusChange,
+                  checkStatus: () => checker.connectionStatus,
+                  serverFailures: SessionGuardClient.connectionFailures,
+                  serverSuccesses: SessionGuardClient.connectionSuccesses,
+                  child: child!,
+                ),
+        ),
       ),
       debugShowCheckedModeBanner: false,
       navigatorKey: rootNavigatorKey,
@@ -436,6 +443,7 @@ class _DrFamilyOiAppState extends State<DrFamilyOiApp>
       scaffoldMessengerKey: scaffoldMessengerKey,
       theme: appTheme(),
       initialRoute: widget.introductionCompleted && !auth.isSignedIn ? 's02' : 's01',
+      onUnknownRoute: routeNotFound,
       onGenerateRoute: (settings) {
         if (settings.name != null && settings.name!.startsWith('/join/')) {
           final token = settings.name!.split('/').last;

@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../mode_switch.dart' show lockPharmacistMode, signOutEverywhere;
 import '../data/backend.dart';
+import '../data/earnings_repo.dart';
 import '../data/pharmacist_repo.dart';
 import '../data/picker.dart';
 import '../data/rules.dart';
@@ -704,15 +705,24 @@ class _P06ApprovedState extends State<P06Approved> {
                 ],
               ),
               const SizedBox(height: 24),
-              // DFOI-420: không IntrinsicHeight — nó đo RichText thấp hơn thật 2 px, ô bị cắt đáy.
+              // Hàng thống kê: không dùng IntrinsicHeight — số serif 22 + đơn vị 12 cao hơn
+              // chiều cao nó tính ra ~2 px (tràn đáy). Mỗi ô tự co theo nội dung, có minHeight chung.
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // ponytail: giá chung platform_settings.consultation_price_vnd (106), cùng câu với P08; đọc từ DB nếu giá đổi thường xuyên.
                   Expanded(
-                      child: _darkStat('Phí tư vấn', '50.000', ' đ/phiên')),
+                    child: FutureBuilder<int>(
+                      future: EarningsRepo.consultationPriceVnd(),
+                      builder: (context, snap) => _darkStat(
+                          'Phí tư vấn',
+                          snap.hasData ? vnd(snap.data!).replaceAll(' đ', '') : '—',
+                          ' đ/phiên'),
+                    ),
+                  ),
+                  Container(width: 1, height: _statHeight, color: T.onInk22),
                   Expanded(
                       child: _darkStat('Ngày trả tiền', '05', ' hằng tháng',
-                          left: 13, divider: true)),
+                          left: 13)),
                 ],
               ),
               const SizedBox(height: 22),
@@ -755,15 +765,14 @@ class _P06ApprovedState extends State<P06Approved> {
         ),
       );
 
+  static const double _statHeight = 72;
+
   static Widget _darkStat(String label, String value, String unit,
-          {double left = 2, bool divider = false}) =>
+          {double left = 2}) =>
       Container(
-        decoration: BoxDecoration(
-            color: T.ink,
-            border: divider
-                ? const Border(left: BorderSide(color: T.onInk22))
-                : null),
-        padding: EdgeInsets.fromLTRB(left, 13, 2, 13),
+        color: T.ink,
+        constraints: const BoxConstraints(minHeight: _statHeight),
+        padding: EdgeInsets.fromLTRB(left, 12, 2, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

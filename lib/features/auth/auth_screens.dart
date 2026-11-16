@@ -273,18 +273,61 @@ class SoftBadge extends StatelessWidget {
       );
 }
 
-/// Dòng chân trang: bảo mật dữ liệu + phiên bản.
-Widget authFooter() => Column(children: [
-      const SizedBox(height: 24),
-      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        const Icon(PhosphorIconsRegular.shieldCheck, size: 18, color: T.n700),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text('Dữ liệu sức khoẻ và đơn thuốc được mã hoá.',
-              textAlign: TextAlign.center, style: serif(13, color: T.n700)),
+/// Outlined Google button shared by S02 and S05: white fill and a hairline
+/// border so it reads as a real button next to the filled primary action,
+/// without competing with it.
+class GoogleButton extends StatelessWidget {
+  final String label;
+  final VoidCallback? onTap;
+  const GoogleButton(this.label, {super.key, this.onTap});
+  @override
+  Widget build(BuildContext context) {
+    final color = onTap == null ? T.n400 : T.ink;
+    return Material(
+      color: T.shell,
+      shape: const StadiumBorder(side: BorderSide(color: T.n300)),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Container(
+          width: double.infinity,
+          constraints: const BoxConstraints(minHeight: 52),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          alignment: Alignment.center,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(PhosphorIconsRegular.googleLogo, size: 20, color: color),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(label,
+                  textAlign: TextAlign.center, style: serif(16, weight: FontWeight.w600, color: color, height: 1.3)),
+            ),
+          ]),
         ),
-      ]),
-    ]);
+      ),
+    );
+  }
+}
+
+/// Text link with a 48dp-tall tap area (elderly-friendly touch target) without
+/// changing how the text itself looks.
+class _TapText extends StatelessWidget {
+  final Widget child;
+  final VoidCallback onTap;
+  final EdgeInsets padding;
+  const _TapText({required this.child, required this.onTap, this.padding = const EdgeInsets.symmetric(horizontal: 8)});
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: padding,
+            child: Align(widthFactor: 1, heightFactor: 1, child: child),
+          ),
+        ),
+      );
+}
 
 /// Busy/error plumbing shared by the six live forms.
 // W, not T: T is the design system's colour palette and a type parameter
@@ -292,6 +335,11 @@ Widget authFooter() => Column(children: [
 mixin AuthForm<W extends StatefulWidget> on State<W> {
   bool busy = false;
   String? error;
+
+  /// Screens whose bottom area must stay small while the keyboard is open
+  /// (S46) report failures as a floating snackbar instead of [ErrorNote]: the
+  /// snackbar rides above the keyboard and never pushes the form or a sheet.
+  bool get errorsAsSnackbar => false;
 
   /// Runs [action], parking the screen in a busy state and turning whatever it
   /// throws into Vietnamese under the button.
@@ -309,7 +357,12 @@ mixin AuthForm<W extends StatefulWidget> on State<W> {
       // catch-all. Không log bản gốc ở đây thì lúc đi tìm nguyên nhân chỉ còn
       // đúng câu tiếng Việt đó, không biết thật sự hỏng ở đâu.
       debugPrint('auth: ${e.runtimeType} — $e');
-      if (mounted) setState(() => error = authErrorText(e));
+      if (!mounted) return;
+      if (errorsAsSnackbar) {
+        toast(authErrorText(e), error: true, duration: const Duration(seconds: 5));
+      } else {
+        setState(() => error = authErrorText(e));
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -545,68 +598,17 @@ class _S02State extends State<S02> with AuthForm {
       ) : Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Align(alignment: Alignment.centerLeft, child: SoftBadge(PhosphorIconsRegular.lockSimple, 'Cổng thành viên an toàn')),
-          const SizedBox(height: 12),
-          Text('Đăng nhập', style: serif(32, weight: FontWeight.w700, height: 38 / 32)),
+          // PM review + Fu 16/11: no badge, no big title, no intro text — the
+          // form starts right under the brand bar so the screen never scrolls.
+          // Email/password is the primary action; Google ("đăng nhập nhanh")
+          // sits below the divider at the same size as the primary button.
           const SizedBox(height: 8),
-          Text('Chào mừng bạn quay lại với DrFamilyOi. Quản lý vỉ thuốc gia đình chu đáo mỗi ngày.',
-              style: serif(16, color: T.n700, height: 1.5)),
-          const SizedBox(height: 20),
-          // UC-06: Google là lối nhanh, giữ vị trí khối "tiện ích nhanh" của mẫu.
-          ShellCard(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Row(children: [
-                Container(
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(color: T.slotMorning, shape: BoxShape.circle)),
-                const SizedBox(width: 8),
-                Expanded(child: Text('Đăng nhập nhanh', style: serif(14, weight: FontWeight.w600, color: T.n700))),
-                Flexible(
-                  child: Text('Không cần nhớ mật khẩu',
-                      textAlign: TextAlign.end, style: serif(13, weight: FontWeight.w600, color: T.green)),
-                ),
-              ]),
-              const SizedBox(height: 12),
-              Material(
-                color: T.greenTint,
-                shape: const StadiumBorder(side: BorderSide(color: T.green)),
-                child: InkWell(
-                  customBorder: const StadiumBorder(),
-                  onTap: busy || offline ? null : google,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
-                    child: Row(children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        alignment: Alignment.center,
-                        decoration: const BoxDecoration(color: T.shell, shape: BoxShape.circle),
-                        child: const Icon(PhosphorIconsRegular.googleLogo, size: 22, color: T.green),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('Tiếp tục với Google', style: serif(17, weight: FontWeight.w600)),
-                          Text('Dùng tài khoản Google của bạn', style: serif(13, color: T.n700)),
-                        ]),
-                      ),
-                      const Icon(PhosphorIconsRegular.caretRight, size: 20, color: T.green),
-                    ]),
-                  ),
-                ),
-              ),
-            ]),
-          ),
-          const SizedBox(height: 20),
-          const LabeledDivider('Hoặc đăng nhập bằng email'),
-          const SizedBox(height: 20),
           LiveField('Email', 'ban@email.com',
               controller: _email,
               keyboard: TextInputType.emailAddress,
               prefix: const Icon(PhosphorIconsRegular.envelopeSimple, size: 22, color: T.n700),
               error: _emailError),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
           // ponytail: no "ghi nhớ đăng nhập" toggle — supabase_flutter persists the
           // session either way. Honouring an unchecked box means swapping the auth
           // local storage; add it when someone actually asks for shared devices.
@@ -614,10 +616,10 @@ class _S02State extends State<S02> with AuthForm {
               controller: _password,
               obscure: true,
               prefix: const Icon(PhosphorIconsRegular.lockSimple, size: 22, color: T.n700),
-              labelTrailing: GestureDetector(
+              labelTrailing: _TapText(
                 onTap: () => go(context, 's04'),
-                child: Text('Quên mật khẩu?',
-                    style: serif(14, weight: FontWeight.w600, color: T.green, decoration: TextDecoration.underline)),
+                padding: const EdgeInsets.only(left: 12),
+                child: Text('Quên mật khẩu?', style: serif(14, weight: FontWeight.w600, color: T.green)),
               )),
           const SizedBox(height: 24),
           ErrorNote(error),
@@ -626,8 +628,13 @@ class _S02State extends State<S02> with AuthForm {
               color: busy || offline ? T.n400 : T.green,
               onTap: busy || offline ? null : _signIn),
           const SizedBox(height: 20),
+          const LabeledDivider('hoặc đăng nhập nhanh'),
+          const SizedBox(height: 20),
+          // UC-06: same Google entry as S05, so both auth screens read alike.
+          GoogleButton('Tiếp tục với Google', onTap: busy || offline ? null : google),
+          const SizedBox(height: 28),
           Center(
-            child: GestureDetector(
+            child: _TapText(
               onTap: () {
                 pharmacistModePending = false;
                 go(context, 's05');
@@ -635,29 +642,27 @@ class _S02State extends State<S02> with AuthForm {
               child: RichText(
                 text: TextSpan(style: serif(15, color: T.n700), children: [
                   const TextSpan(text: 'Chưa có tài khoản? '),
-                  TextSpan(text: 'Đăng ký ngay',
-                      style: serif(15, weight: FontWeight.w700, color: T.green, decoration: TextDecoration.underline)),
+                  TextSpan(text: 'Đăng ký ngay', style: serif(15, weight: FontWeight.w700, color: T.green)),
                 ]),
               ),
             ),
           ),
-          const SizedBox(height: 12),
           Center(
-            child: GestureDetector(
-              // Wizard đăng ký dược sĩ (p50 → p41) là màn dược sĩ duy nhất mở
-              // được khi chưa đăng nhập. "Đã có tài khoản? Đăng nhập" ở p50
-              // quay về đây, không có màn đăng nhập riêng nào cho dược sĩ.
+            // Wizard đăng ký dược sĩ (p50 → p41) là màn dược sĩ duy nhất mở
+            // được khi chưa đăng nhập. "Đã có tài khoản? Đăng nhập" ở p50
+            // quay về đây, không có màn đăng nhập riêng nào cho dược sĩ.
+            child: _TapText(
               onTap: () => enterPharmacistMode(context, route: 'p50'),
-              child: RichText(
-                text: TextSpan(style: serif(15, color: T.n700), children: [
-                  const TextSpan(text: 'Bạn là dược sĩ? '),
-                  TextSpan(text: 'Đăng ký làm dược sĩ',
-                      style: serif(15, weight: FontWeight.w700, color: T.green)),
-                ]),
-              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(PhosphorIconsRegular.firstAidKit, size: 18, color: T.n700),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text('Bạn là dược sĩ? Đăng ký tại đây',
+                      style: serif(14, weight: FontWeight.w600, color: T.n700)),
+                ),
+              ]),
             ),
           ),
-          authFooter(),
         ],
       ),
     );
@@ -867,14 +872,6 @@ class _S03State extends State<S03> with AuthForm, ResendCooldown {
               icon: busy ? null : PhosphorIconsRegular.arrowRight,
               color: busy ? T.n400 : T.green,
               onTap: busy ? null : () => _verify(purpose, email)),
-          const SizedBox(height: 20),
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Icon(PhosphorIconsRegular.shieldCheck, size: 20, color: T.n700),
-            const SizedBox(width: 8),
-            Expanded(
-                child: Text('Mã hết hạn sau 60 phút. Không chia sẻ mã với bất kỳ ai.',
-                    style: serif(14, color: T.n700, height: 1.45))),
-          ]),
         ],
       ),
     );
@@ -943,18 +940,9 @@ class _S04State extends State<S04> with AuthForm {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Align(
-              alignment: Alignment.centerLeft,
-              child: SoftBadge(PhosphorIconsRegular.shieldCheck, 'Xác thực an toàn')),
-          const SizedBox(height: 12),
-          Text('Quên mật khẩu?', style: serif(32, weight: FontWeight.w700, height: 38 / 32)),
+          // Same treatment as S02 (Fu 16/11): the top bar already says
+          // "Khôi phục tài khoản", so no badge, big title or long intro.
           const SizedBox(height: 8),
-          Text(
-              _byPhone
-                  ? 'Đừng lo, nhập số điện thoại đã đăng ký để nhận mã đặt lại mật khẩu và truy cập lại tủ thuốc gia đình.'
-                  : 'Đừng lo, nhập email đã đăng ký để nhận mã đặt lại mật khẩu và truy cập lại tủ thuốc gia đình.',
-              style: serif(16, color: T.n700, height: 1.5)),
-          const SizedBox(height: 24),
           if (_byPhone)
             LiveField('Số điện thoại đã đăng ký', '0912 345 678',
                 controller: _phone,
@@ -978,21 +966,18 @@ class _S04State extends State<S04> with AuthForm {
                   style: serif(15, weight: FontWeight.w600, decoration: TextDecoration.underline)),
             ),
           ),
-          const SizedBox(height: 12),
-          Panel(
-            bg: T.amberTint,
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Icon(PhosphorIconsRegular.shieldWarning, size: 22, color: T.amber),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                    _byPhone
-                        ? 'Mã gồm 6 chữ số và có hiệu lực trong 5 phút. Kiểm tra tin nhắn SMS của bạn.'
-                        : 'Mã gồm 6 chữ số và có hiệu lực trong 60 phút. Kiểm tra hộp thư của bạn.',
-                    style: serif(15, color: T.amber, height: 1.5)),
-              ),
-            ]),
-          ),
+          // One quiet line instead of the amber panel: what arrives and where.
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Icon(PhosphorIconsRegular.info, size: 18, color: T.n700),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                  _byPhone
+                      ? 'Mã 6 số sẽ được gửi qua SMS, có hiệu lực 5 phút.'
+                      : 'Mã 6 số sẽ được gửi tới hộp thư, có hiệu lực 60 phút.',
+                  style: serif(14, color: T.n700, height: 1.5)),
+            ),
+          ]),
           const SizedBox(height: 24),
           ErrorNote(error),
           PrimaryButton(busy ? 'Đang xử lý…' : 'Gửi mã khôi phục',
@@ -1080,7 +1065,7 @@ class _S05State extends State<S05> with AuthForm {
           const SizedBox(height: 20),
           const LabeledDivider('hoặc'),
           const SizedBox(height: 20),
-          SecondaryButton('Đăng ký với Google', icon: PhosphorIconsRegular.googleLogo, onTap: busy ? null : google),
+          GoogleButton('Đăng ký với Google', onTap: busy ? null : google),
           const SizedBox(height: 24),
           Center(
             child: GestureDetector(
@@ -1094,7 +1079,6 @@ class _S05State extends State<S05> with AuthForm {
               ),
             ),
           ),
-          authFooter(),
         ],
       ),
     );
@@ -1295,7 +1279,6 @@ class _S45State extends State<S45> with AuthForm {
               _rule('Hai ô mật khẩu trùng khớp', _matches),
             ]),
           ),
-          authFooter(),
         ],
       ),
     );
@@ -1342,11 +1325,10 @@ class _S46State extends State<S46> with AuthForm {
   static const _genders = ['Nam', 'Nữ', 'Khác'];
   static const _genderCodes = ['MALE', 'FEMALE', 'OTHER'];
 
+  // An inline banner here grows the pinned bottom area and, with the keyboard
+  // open, squeezes the form under the date sheet (Fu, 16/11). Snackbar instead.
   @override
-  void initState() {
-    super.initState();
-    _name.addListener(() => setState(() {})); // chữ cái trên ảnh đại diện theo tên đang gõ
-  }
+  bool get errorsAsSnackbar => true;
 
   @override
   void dispose() {
@@ -1402,9 +1384,6 @@ class _S46State extends State<S46> with AuthForm {
 
   @override
   Widget build(BuildContext context) {
-    final initial = _name.text.trim().isEmpty
-        ? '?'
-        : _name.text.trim().split(RegExp(r'\s+')).last.characters.first.toUpperCase();
     final age = _birthday == null ? null : (DateTime.now().difference(_birthday!).inDays / 365.25).floor();
     const icons = [PhosphorIconsRegular.genderMale, PhosphorIconsRegular.genderFemale, null];
     return AuthScaffold(
@@ -1420,10 +1399,10 @@ class _S46State extends State<S46> with AuthForm {
       progress: _mode
           ? const StepDots(1, 2, label: 'Hồ sơ đại diện')
           : const StepDots(4, 5, label: 'Hồ sơ đại diện'),
-      bottom: Column(mainAxisSize: MainAxisSize.min, children: [
-        ErrorNote(error),
-        PrimaryButton('Tiếp tục (Bước cuối)', icon: PhosphorIconsRegular.arrowRight, onTap: busy ? null : _next),
-      ]),
+      bottom: PrimaryButton(busy ? 'Đang gửi mã…' : 'Tiếp tục (Bước cuối)',
+          icon: busy ? null : PhosphorIconsRegular.arrowRight,
+          color: busy ? T.n400 : T.green,
+          onTap: busy ? null : _next),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1432,30 +1411,6 @@ class _S46State extends State<S46> with AuthForm {
           Text('Tên giúp DrFamilyOi xưng hô khi nhắc buổi thuốc; ngày sinh giúp dược sĩ tư vấn đúng liều. '
               'Bạn có thể sửa lại sau trong Hồ sơ.',
               style: serif(16, color: T.n700, height: 1.5)),
-          const SizedBox(height: 16),
-          ShellCard(
-            child: Row(children: [
-              Container(
-                width: 72,
-                height: 72,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: T.shell,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: T.green, width: 2),
-                ),
-                child: Text(initial, style: serif(28, weight: FontWeight.w700)),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Ảnh đại diện', style: serif(16, weight: FontWeight.w600)),
-                  Text('Giúp người thân nhận ra bạn ngay. Thêm ảnh sau trong Hồ sơ.',
-                      style: serif(14, color: T.n700, height: 1.4)),
-                ]),
-              ),
-            ]),
-          ),
           const SizedBox(height: 16),
           ShellCard(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1475,7 +1430,7 @@ class _S46State extends State<S46> with AuthForm {
                   labelTrailing: age == null ? null : Text('$age tuổi', style: serif(13, weight: FontWeight.w600)),
                   helper: 'Dùng để đối chiếu liều an toàn theo tuổi.'),
               const SizedBox(height: 20),
-              Text('Giới tính sinh học', style: serif(16, weight: FontWeight.w600)),
+              Text('Giới tính', style: serif(16, weight: FontWeight.w600)),
               const SizedBox(height: 10),
               Row(children: [
                 for (final (i, g) in _genders.indexed) ...[
@@ -1508,17 +1463,6 @@ class _S46State extends State<S46> with AuthForm {
                   ),
                 ],
               ]),
-            ]),
-          ),
-          const SizedBox(height: 16),
-          Panel(
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Icon(PhosphorIconsRegular.shieldCheck, size: 22, color: T.green),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text('Dữ liệu sức khoẻ được mã hoá. Bạn xem và sửa được bất cứ lúc nào trong Hồ sơ sức khoẻ.',
-                    style: serif(15, height: 1.5)),
-              ),
             ]),
           ),
         ],
@@ -1558,77 +1502,6 @@ const userTermsSections = <TermsSection>[
       'trước khi tiếp tục sử dụng.'),
 ];
 
-const _termsBody =
-    'DrFamilyOi là công cụ hỗ trợ tuân thủ điều trị, không thay thế chẩn đoán '
-    'hay chỉ định của bác sĩ. Ứng dụng không đưa ra chẩn đoán y khoa và không '
-    'thay thế việc thăm khám trực tiếp trong trường hợp khẩn cấp.\n\n'
-    'Dữ liệu sức khoẻ của bạn (dị ứng, bệnh nền, chỉ số, đơn thuốc) được mã hoá '
-    'khi lưu trữ và chỉ hiển thị cho: chính bạn, người nhà bạn cấp quyền, và '
-    'dược sĩ trong thời gian phiên tư vấn đang diễn ra. Khi phiên tư vấn kết '
-    'thúc, quyền xem của dược sĩ tự động chấm dứt.\n\n'
-    'Bạn có quyền yêu cầu xuất toàn bộ dữ liệu cá nhân hoặc xoá tài khoản bất '
-    'kỳ lúc nào trong mục Tài khoản & bảo mật. Yêu cầu xoá có thời gian chờ 30 '
-    'ngày trước khi dữ liệu bị xoá vĩnh viễn; trong thời gian đó bạn có thể huỷ '
-    'yêu cầu bằng cách đăng nhập lại.\n\n'
-    'Phí tư vấn dược sĩ được hiển thị trước khi bạn xác nhận thanh toán và do '
-    'máy chủ quyết định, không do ứng dụng trên máy bạn tính. Giao dịch thực '
-    'hiện qua cổng thanh toán của bên thứ ba theo điều khoản riêng của họ.\n\n'
-    'Cuộc trò chuyện với trợ lý AI được lưu để cải thiện chất lượng và có thể '
-    'được ẩn danh hoá phục vụ huấn luyện mô hình. Trợ lý AI có thể trả lời sai; '
-    'mọi quyết định dùng thuốc cần được dược sĩ hoặc bác sĩ xác nhận.\n\n'
-    'Bạn chịu trách nhiệm giữ bí mật mật khẩu và mã OTP của mình. DrFamilyOi '
-    'không bao giờ hỏi mã OTP qua điện thoại, tin nhắn hay email.\n\n'
-    'Chúng tôi có thể cập nhật điều khoản này; bản cập nhật sẽ được thông báo '
-    'trong ứng dụng và bạn cần đồng ý lại trước khi tiếp tục sử dụng.';
-
-/// UC-03. Full text in a modal, with the agree button as the *last* widget
-/// inside the scroll view.
-///
-/// ponytail: the layout is the gate — there is no scroll controller and no
-/// "has reached the end" listener, because a button below the text simply
-/// cannot be tapped before you scroll to it. Add the listener only if the
-/// button ever has to live outside the scroll view.
-Future<bool> showTermsDialog(BuildContext context) async {
-  final agreed = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => Dialog(
-      backgroundColor: T.shell,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 48),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 8, 8),
-            child: Row(children: [
-              Expanded(child: Text('Điều khoản sử dụng', style: serif(20, weight: FontWeight.w600))),
-              IconButton(
-                tooltip: 'Đóng',
-                onPressed: () => Navigator.of(ctx).pop(false),
-                icon: const Icon(PhosphorIconsRegular.x, size: 22, color: T.ink),
-              ),
-            ]),
-          ),
-          const Divider(),
-          Flexible(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Điều khoản & Chính sách quyền riêng tư · bản 1.0', style: serif(14, weight: FontWeight.w600, color: T.n700)),
-                const SizedBox(height: 12),
-                Text(_termsBody, style: serif(15, color: T.ink, height: 1.6)),
-                const SizedBox(height: 24),
-                PrimaryButton('Tôi đã đọc và đồng ý', onTap: () => Navigator.of(ctx).pop(true)),
-              ]),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-  return agreed ?? false;
-}
-
 class S47 extends StatefulWidget {
   const S47({super.key});
   @override
@@ -1636,14 +1509,29 @@ class S47 extends StatefulWidget {
 }
 
 class _S47State extends State<S47> with AuthForm {
-  // Huy 13/11: đọc toàn bộ điều khoản (gồm xử lý dữ liệu sức khoẻ) rồi đồng ý một lần ở cuối trang đọc.
+  // Fu 16/11: the agreement box stays locked until the full terms were opened and scrolled to the very end
+  // (the reader only returns true from its end-of-page button). Huy 13/11: one agreement covers all clauses,
+  // health data processing included.
+  bool termsRead = false;
   bool agreed = false;
   bool marketing = false;
 
   Future<void> _readTerms() async {
-    final ok = await showTermsReader(context,
-        title: 'Điều khoản sử dụng & quyền riêng tư', version: userTermsVersion, sections: userTermsSections);
-    if (ok && mounted) setState(() => agreed = true);
+    final finished = await showTermsReader(context,
+        title: 'Điều khoản sử dụng & quyền riêng tư',
+        version: userTermsVersion,
+        sections: userTermsSections,
+        agreeLabel: 'Tôi đã đọc xong',
+        requireCheckbox: false);
+    if (finished && mounted) setState(() => termsRead = true);
+  }
+
+  void _toggleAgreed() {
+    if (!termsRead) {
+      toast('Vui lòng bấm "Đọc điều khoản sử dụng" và cuộn xuống cuối trước khi đồng ý.', error: true);
+      return;
+    }
+    setState(() => agreed = !agreed);
   }
 
   void _create() {
@@ -1669,21 +1557,27 @@ class _S47State extends State<S47> with AuthForm {
 
   @override
   Widget build(BuildContext context) {
-    Widget check(String title, bool value, VoidCallback onTap, {String? note}) => Semantics(
+    Widget check(String title, bool value, VoidCallback onTap, {String? note, bool enabled = true, Key? key}) =>
+        Semantics(
           checked: value,
+          enabled: enabled,
           child: InkWell(
+            key: key,
             onTap: onTap,
             borderRadius: BorderRadius.circular(12),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 10),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Icon(value ? PhosphorIconsFill.checkSquare : PhosphorIconsRegular.square,
-                    size: 26, color: value ? T.green : T.n500),
+                    size: 26, color: !enabled ? T.n300 : (value ? T.green : T.n500)),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(title, style: serif(15, height: 1.45)),
-                    if (note != null) Text(note, style: serif(13, color: T.n700, height: 1.4)),
+                    Text(title, style: serif(15, height: 1.45, color: enabled ? T.ink : T.n500)),
+                    if (note != null) ...[
+                      const SizedBox(height: 2),
+                      Text(note, style: serif(13, color: T.n700, height: 1.4)),
+                    ],
                   ]),
                 ),
               ]),
@@ -1746,35 +1640,20 @@ class _S47State extends State<S47> with AuthForm {
                 const SizedBox(width: 10),
                 Expanded(child: Text('Cam kết & quyền riêng tư', style: serif(17, weight: FontWeight.w600))),
               ]),
-              const SizedBox(height: 6),
-              // Huy 13/11: one agreement, given at the end of the full terms (health data processing included).
-              // Ticking it is the reader's job: you cannot agree to text you were never shown.
-              KeyedSubtree(
-                key: const ValueKey('s47-read-terms'),
-                child: check(
-                    'Tôi đã đọc và đồng ý với Điều khoản sử dụng & quyền riêng tư ($userTermsVersion), '
-                    'gồm việc xử lý dữ liệu sức khoẻ để nhắc lịch và cảnh báo tương tác thuốc.',
-                    agreed,
-                    () => agreed ? setState(() => agreed = false) : _readTerms(),
-                    note: agreed ? 'Đã đọc và đồng ý' : 'Chạm để đọc điều khoản'),
-              ),
+              const SizedBox(height: 12),
+              _TermsReadTile(read: termsRead, onTap: busy ? null : _readTerms),
+              const SizedBox(height: 4),
+              check(
+                  'Tôi đã đọc và đồng ý với Điều khoản sử dụng & quyền riêng tư ($userTermsVersion), '
+                  'gồm việc xử lý dữ liệu sức khoẻ để nhắc lịch và cảnh báo tương tác thuốc.',
+                  agreed,
+                  _toggleAgreed,
+                  enabled: termsRead,
+                  key: const ValueKey('s47-agree'),
+                  note: termsRead ? null : 'Mở điều khoản ở trên và cuộn xuống cuối để bật ô này.'),
               check('Nhận tin khuyến mãi và mẹo sức khoẻ', marketing,
                   () => setState(() => marketing = !marketing),
                   note: 'Tuỳ chọn · tắt được bất cứ lúc nào trong Cài đặt'),
-            ]),
-          ),
-          const SizedBox(height: 16),
-          Panel(
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Icon(PhosphorIconsRegular.shieldCheck, size: 24, color: T.green),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Bảo mật dữ liệu sức khoẻ', style: serif(15, weight: FontWeight.w600)),
-                  Text('Đơn thuốc và hồ sơ của gia đình bạn được mã hoá; chỉ người bạn cho phép mới xem được.',
-                      style: serif(14, color: T.n700, height: 1.45)),
-                ]),
-              ),
             ]),
           ),
           const SizedBox(height: 24),
@@ -1783,10 +1662,50 @@ class _S47State extends State<S47> with AuthForm {
               icon: busy ? null : PhosphorIconsRegular.arrowRight,
               color: ready ? T.green : T.n400,
               onTap: ready ? _create : null),
-          const SizedBox(height: 12),
-          SecondaryButton('Đọc toàn văn điều khoản', icon: PhosphorIconsRegular.bookOpen, onTap: _readTerms),
         ],
       ),
     );
   }
+}
+
+/// S47 · the mandatory "open the terms" step. Not read: an outlined call to action. Read (scrolled to the end):
+/// a green confirmation, still tappable to re-read.
+class _TermsReadTile extends StatelessWidget {
+  final bool read;
+  final VoidCallback? onTap;
+  const _TermsReadTile({required this.read, this.onTap});
+  @override
+  Widget build(BuildContext context) => Material(
+        key: const ValueKey('s47-read-terms'),
+        color: read ? T.greenTint : T.shell,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: read ? T.greenMid3 : T.green, width: read ? 1 : 1.5),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          customBorder: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 64),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(children: [
+                Icon(read ? PhosphorIconsFill.checkCircle : PhosphorIconsRegular.bookOpenText,
+                    size: 26, color: T.green),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(read ? 'Đã đọc hết điều khoản' : 'Đọc điều khoản sử dụng',
+                        style: serif(16, weight: FontWeight.w600)),
+                    const SizedBox(height: 2),
+                    Text(read ? 'Chạm để đọc lại' : 'Bắt buộc · mở và cuộn xuống cuối trang',
+                        style: serif(13, color: T.n700, height: 1.35)),
+                  ]),
+                ),
+                const Icon(PhosphorIconsRegular.caretRight, size: 20, color: T.n700),
+              ]),
+            ),
+          ),
+        ),
+      );
 }

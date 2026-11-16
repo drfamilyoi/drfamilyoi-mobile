@@ -574,7 +574,6 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
   void familyMembershipChanged() {
     if (_live) setState(() => _load(force: true));
   }
-  int role = 0; // 0 = chủ nhóm, 1 = thành viên
   bool confirmDanger = false;
   List<dynamic>? _data;
   Object? _loadError;
@@ -667,6 +666,44 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
     }
   }
 
+  Future<void> _setSection(FamilyRelationshipsModel rel, List<(FamilyRelationshipsModel, UsersModel)> group) async {
+    final account = _currentAccount;
+    final picked = await pickMemberSection(context,
+        current: memberSection[rel],
+        used: {for (final m in group) ?memberSection[m.$1]});
+    if (picked == null || account != _currentAccount) return;
+    final value = picked.isEmpty ? null : picked;
+    if (value == memberSection[rel]) return;
+    try {
+      await setMemberSection(rel.id, value);
+      if (mounted) setState(() => _load(force: true));
+    } catch (e) {
+      if (mounted) toast(authErrorText(e), error: true);
+    }
+  }
+
+  Future<void> _removeMember((FamilyRelationshipsModel, UsersModel) m) async {
+    final account = _currentAccount;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Xác nhận xóa', style: serif(18, weight: FontWeight.w700)),
+        content: Text('Bạn có chắc chắn muốn xóa ${m.$2.fullName} khỏi nhóm gia đình?', style: serif(15)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text('Hủy', style: serif(15, color: T.n600))),
+          TextButton(onPressed: () => Navigator.pop(c, true), child: Text('Xóa', style: serif(15, color: T.red, weight: FontWeight.w700))),
+        ],
+      ),
+    );
+    if (confirm != true || account != _currentAccount) return;
+    try {
+      await removeFamilyMember(m.$1.id);
+      if (mounted) setState(() => _load());
+    } catch (e) {
+      if (mounted) toast(authErrorText(e), error: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!_live) return _renderMock(context);
@@ -710,15 +747,16 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
             SecondaryButton('Thử lại', onTap: familyChanged),
             const SizedBox(height: 14),
           ],
+          // One family group per person (095): the same heading whether you host it or joined it.
+          const SectionLabel('NHÓM GIA ĐÌNH CỦA BẠN'),
+          const InkRule(bottom: 4),
           if (host) ...[
-            const SectionLabel('NHÓM BẠN LÀM CHỦ · UC-19'),
-            const InkRule(bottom: 4),
             if (!hasGroup) ...[
               Text('Hiện tại bạn chưa phải là chủ nhóm của gia đình nào.', style: serif(14, color: T.n700)),
               const SizedBox(height: 16),
               SecondaryButton('Về Gia đình', onTap: () => goRoot(context, 's11')),
             ] else ...[
-              _group(tg!.name, '${tg.memberCount}/${tg.capacity} thành viên', tg.frozen ? 'Đóng băng' : 'Đang hoạt động',
+              _group(tg!.name, '${tg.memberCount}/${tg.capacity} thành viên', tg.frozen ? 'Đóng băng' : 'Chủ nhóm',
                   tg.frozen ? T.red : T.green, tg.frozen ? T.redTint : T.greenTint),
               const SizedBox(height: 14),
               Text('${tg.memberCount}/${tg.capacity} thành viên · kể cả chủ nhóm', style: serif(13)),
@@ -739,43 +777,37 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
                   ),
                 ),
               ],
-              // --- Quản lý thành viên: xóa với dialog xác nhận ---
+              // Members, optionally grouped by section (migration 125). Tap a row to set its section.
               if (group.isNotEmpty) ...[
                 const SectionLabel('THÀNH VIÊN'),
                 const InkRule(bottom: 4),
-                for (final m in group)
-                  HairlineRow(
-                    leading: Avatar(initials(m.$2.fullName), url: m.$2.avatarUrl),
-                    title: m.$2.fullName,
-                    subtitle: '${m.$1.relationship ?? 'Thành viên'}${memberLocked[m.$1] == true ? ' · Tạm khoá' : ''}',
-                    trailing: IconButton(
-                      icon: const PhosphorIcon(PhosphorIconsDuotone.trash, color: T.red, size: 20),
-                      tooltip: 'Xóa thành viên',
-                      onPressed: !canAct ? null : () async {
-                        final account = _currentAccount;
-                        final confirm = await showDialog<bool>(
-                          context: context,
-                          builder: (c) => AlertDialog(
-                            title: Text('Xác nhận xóa', style: serif(18, weight: FontWeight.w700)),
-                            content: Text('Bạn có chắc chắn muốn xóa ${m.$2.fullName} khỏi nhóm gia đình?', style: serif(15)),
-                            actions: [
-                              TextButton(onPressed: () => Navigator.pop(c, false), child: Text('Hủy', style: serif(15, color: T.n600))),
-                              TextButton(onPressed: () => Navigator.pop(c, true), child: Text('Xóa', style: serif(15, color: T.red, weight: FontWeight.w700))),
-                            ],
-                          ),
-                        );
-                        if (confirm != true || account != _currentAccount) return;
-                        try {
-                          await removeFamilyMember(m.$1.id);
-                          if (context.mounted) setState(() => _load());
-                        } catch (e) {
-                          if (context.mounted) {
-                            toast(authErrorText(e), error: true);
-                          }
-                        }
-                      },
+                Text('Chạm vào một người để xếp vào nhóm nhỏ như Nhà nội, Nhà ngoại, Người lớn, Trẻ em. '
+                    'Không xếp thì mọi người nằm chung một danh sách.',
+                    style: serif(13, color: T.n700, height: 1.45)),
+                const SizedBox(height: 6),
+                for (final (section, people) in groupBySection(group, (m) => memberSection[m.$1])) ...[
+                  if (group.any((m) => memberSection[m.$1] != null))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10, bottom: 2),
+                      child: Text(section.toUpperCase(),
+                          style: serif(12, weight: FontWeight.w700, color: T.n600, spacing: 0.6)),
                     ),
-                  ),
+                  for (final m in people)
+                    HairlineRow(
+                      key: ValueKey('member-${m.$1.id}'),
+                      leading: Avatar(initials(m.$2.fullName), url: m.$2.avatarUrl),
+                      title: m.$2.fullName,
+                      subtitle: '${m.$1.relationship ?? 'Thành viên'}'
+                          '${memberSection[m.$1] != null ? ' · ${memberSection[m.$1]}' : ''}'
+                          '${memberLocked[m.$1] == true ? ' · Tạm khoá' : ''}',
+                      onTap: !canAct ? null : () => _setSection(m.$1, group),
+                      trailing: IconButton(
+                        icon: const PhosphorIcon(PhosphorIconsDuotone.trash, color: T.red, size: 20),
+                        tooltip: 'Xóa thành viên',
+                        onPressed: !canAct ? null : () => _removeMember(m),
+                      ),
+                    ),
+                ],
                 const SizedBox(height: 14),
               ],
               if (alertMinutes != null) ...[
@@ -841,8 +873,6 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
                   } : null),
             ],
           ] else ...[
-            const SectionLabel('NHÓM BẠN ĐANG THAM GIA'),
-            const InkRule(bottom: 4),
             if (joined != null) ...[
               _group(joined['groupName'] as String? ?? 'Nhà ${(joined['caregiver'] as UsersModel).fullName}', 'Chủ nhóm: ${(joined['caregiver'] as UsersModel).fullName}', 'Thành viên', T.green, T.greenTint),
               const SizedBox(height: 14),
@@ -890,25 +920,16 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
 
   Widget _renderMock(BuildContext context) {
     // ponytail: keeping the static mock here for isolated prototype mode
-    final host = role == 0;
     return Screen(
       masthead: Masthead(kicker: 'NHÓM · UC-19…25', title: 'Nhóm gia đình', back: true, onBack: () => goRoot(context, 's11')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Segmented(const ['Nhóm tôi làm chủ', 'Nhóm tôi tham gia'],
-              selected: role, onTap: (i) => setState(() { role = i; confirmDanger = false; })),
-          if (host) ...[
-            const SectionLabel('NHÓM BẠN LÀM CHỦ · UC-19'),
-            const InkRule(bottom: 4),
-            _group('Gia đình bà Lan', 'Tạo 12/05/2026 · 4/6 thành viên', 'Đang hoạt động', T.green, T.greenTint),
-            const SizedBox(height: 14),
-            SecondaryButton('Giải tán nhóm', border: confirmDanger ? T.red : T.n400, text: confirmDanger ? T.red : T.n500, onTap: null),
-          ] else ...[
-            const SectionLabel('NHÓM BẠN ĐANG THAM GIA'),
-            const InkRule(bottom: 4),
-            _group('Nhà anh Hùng', 'Chủ nhóm: Trần Văn Hùng', 'Thành viên', T.green, T.greenTint),
-          ],
+          const SectionLabel('NHÓM GIA ĐÌNH CỦA BẠN'),
+          const InkRule(bottom: 4),
+          _group('Gia đình bà Lan', '4/6 thành viên', 'Chủ nhóm', T.green, T.greenTint),
+          const SizedBox(height: 14),
+          SecondaryButton('Giải tán nhóm', border: T.n400, text: T.n500, onTap: null),
         ]
       )
     );
@@ -1090,6 +1111,79 @@ class _AlertMinutesDialogState extends State<_AlertMinutesDialog> {
           child: Text('Lưu', style: serif(15, color: T.green, weight: FontWeight.w700)),
         ),
       ],
+    );
+  }
+}
+
+/// Section picker for one family member (migration 125). Returns the chosen section, '' for
+/// "Chung" (no section), or null when cancelled. [used] lists custom sections already in the group.
+Future<String?> pickMemberSection(BuildContext context, {String? current, Set<String> used = const {}}) {
+  return showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: T.shell,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+    builder: (_) => _MemberSectionSheet(current: current, used: used),
+  );
+}
+
+class _MemberSectionSheet extends StatefulWidget {
+  final String? current;
+  final Set<String> used;
+  const _MemberSectionSheet({this.current, required this.used});
+  @override
+  State<_MemberSectionSheet> createState() => _MemberSectionSheetState();
+}
+
+class _MemberSectionSheetState extends State<_MemberSectionSheet> {
+  final _custom = TextEditingController();
+
+  @override
+  void dispose() {
+    _custom.dispose();
+    super.dispose();
+  }
+
+  void _pickCustom() {
+    final v = _custom.text.trim();
+    if (v.isNotEmpty) Navigator.pop(context, v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final options = [
+      ...memberSectionPresets,
+      for (final s in widget.used) if (!memberSectionPresets.contains(s)) s,
+    ];
+    return Padding(
+      padding: EdgeInsets.fromLTRB(T.pageH, 20, T.pageH, 20 + MediaQuery.viewInsetsOf(context).bottom),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Xếp vào nhóm nhỏ', style: serif(18, weight: FontWeight.w700)),
+        const SizedBox(height: 4),
+        Text('Chỉ để danh sách dễ nhìn hơn, không đổi quyền của ai.', style: serif(13, color: T.n700, height: 1.45)),
+        const SizedBox(height: 14),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          Chip2(memberSectionDefault, selected: widget.current == null, onTap: () => Navigator.pop(context, '')),
+          for (final s in options)
+            Chip2(s, selected: widget.current == s, onTap: () => Navigator.pop(context, s)),
+        ]),
+        const SizedBox(height: 14),
+        TextField(
+          controller: _custom,
+          maxLength: memberSectionMaxLength,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _pickCustom(),
+          decoration: InputDecoration(
+            labelText: 'Tên khác',
+            hintText: 'Ví dụ: Nhà chú Tư',
+            suffixIcon: IconButton(
+              tooltip: 'Lưu',
+              icon: const PhosphorIcon(PhosphorIconsDuotone.check, color: T.green),
+              onPressed: _pickCustom,
+            ),
+          ),
+        ),
+      ]),
     );
   }
 }

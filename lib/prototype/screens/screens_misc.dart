@@ -12,6 +12,7 @@ export '../../features/consultation/complaint_screen.dart' show S42;
 import '../../mode_switch.dart' show confirmSignOutEverywhere;
 import '../../features/ai/assistive_touch.dart' show assistiveTouch, setAssistiveTouch;
 import '../../features/rx/medication_tasks.dart' show MedicationTasks, SnoozeSettings, doseLateAfter;
+import '../../features/settings/text_size.dart';
 
 // 44 · Cài đặt (Settings). Tab: Tôi. (No vitals entry per requirement.)
 class S44 extends StatefulWidget {
@@ -28,11 +29,11 @@ class _S44State extends State<S44> with NotificationPrefsState<S44> {
   Widget build(BuildContext context) {
     return Screen(
       tab: 's07',
-      masthead: Masthead(kicker: 'CÀI ĐẶT · UC-49', title: 'Cài đặt', back: true, onBack: () => go(context, 's07')),
+      masthead: Masthead(kicker: '', title: 'Cài đặt', back: true, onBack: () => go(context, 's07')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SectionLabel('THÔNG BÁO TUỲ CHỌN · UC-49'),
+          const SectionLabel('Thông báo tuỳ chọn'),
           const ToggleRow(title: 'Báo thức uống thuốc', rationale: 'Chạy cả khi không có mạng.', value: true),
           const _LockScreenAlarmRows(),
           HairlineRow(title: 'Nhắc lại khi báo thức reo', subtitle: 'Khoảng cách và số lần nhắc lại', chevron: true, onTap: () => go(context, 's56')),
@@ -43,7 +44,7 @@ class _S44State extends State<S44> with NotificationPrefsState<S44> {
               value: prefs.consultationMessages, onChanged: (v) => setPrefs(prefs.copyWith(consultationMessages: v))),
           ToggleRow(title: 'Khuyến mãi', value: prefs.promotions,
               onChanged: (v) => setPrefs(prefs.copyWith(promotions: v))),
-          const SectionLabel('THÔNG BÁO BẮT BUỘC'),
+          const SectionLabel('Thông báo bắt buộc'),
           const ToggleRow(title: 'Thông báo hệ thống', rationale: 'Thông báo quan trọng từ DrFamilyOi, không thể tắt.',
               value: true, locked: true),
           const InkRule(bottom: 12),
@@ -54,7 +55,7 @@ class _S44State extends State<S44> with NotificationPrefsState<S44> {
                 'và không thể tắt.',
                 style: serif(12.5, color: T.n800, height: 1.45)),
           ),
-          const SectionLabel('ỨNG DỤNG'),
+          const SectionLabel('Ứng dụng'),
           ValueListenableBuilder<bool>(
             valueListenable: assistiveTouch,
             builder: (context, on, _) => GestureDetector(
@@ -66,12 +67,20 @@ class _S44State extends State<S44> with NotificationPrefsState<S44> {
               ),
             ),
           ),
-          HairlineRow(title: 'Ngôn ngữ', trailing: Text('Tiếng Việt · EN', style: serif(13, color: T.n600)), chevron: true),
-          HairlineRow(title: 'Cỡ chữ', trailing: Text('Lớn', style: serif(13, color: T.n600)), chevron: true),
+          ValueListenableBuilder<TextSize>(
+            valueListenable: textSize,
+            builder: (context, size, _) => HairlineRow(
+              key: const ValueKey('s44-text-size'),
+              title: 'Cỡ chữ',
+              trailing: Text(size.label, style: serif(13, color: T.n600)),
+              chevron: true,
+              onTap: () => _pickTextSize(context),
+            ),
+          ),
           HairlineRow(title: 'Khiếu nại', chevron: true, onTap: () => go(context, 's42')),
           HairlineRow(title: 'Quyền ứng dụng', chevron: true, onTap: () => go(context, 's06')),
-          const SectionLabel('TÀI KHOẢN'),
-          HairlineRow(title: 'Gói dịch vụ', subtitle: 'Gold Health · còn 18 ngày · UC-51/53', chevron: true, onTap: () => go(context, 's39')),
+          const SectionLabel('Tài khoản'),
+          HairlineRow(title: 'Gói dịch vụ', chevron: true, onTap: () => go(context, 's39')),
           HairlineRow(title: 'Tài khoản & bảo mật', subtitle: 'Mật khẩu, Google, xuất/xoá dữ liệu', chevron: true, onTap: () => go(context, 's53')),
           HairlineRow(title: 'Điều khoản & quyền riêng tư', chevron: true, onTap: () => go(context, 's47')),
           const SizedBox(height: 24),
@@ -79,13 +88,67 @@ class _S44State extends State<S44> with NotificationPrefsState<S44> {
           // với nút đăng xuất bên chế độ dược sĩ — xem mode_switch.dart.
           SecondaryButton('Đăng xuất', border: T.red, text: T.red,
               onTap: () => confirmSignOutEverywhere(context, message: 'Đã đăng xuất.')),
-          const SizedBox(height: 16),
-          Center(child: Text('v1.0 · Prototype · Khoá/mở khoá tài khoản, duyệt dược sĩ và thống kê là chức năng admin web.', textAlign: TextAlign.center, style: serif(11, color: T.n600, height: 1.45))),
         ],
       ),
     );
   }
 }
+
+/// Cỡ chữ: three steps on top of the phone's own font size, with a live preview.
+void _pickTextSize(BuildContext context) => showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: T.shell,
+      builder: (sheet) => SafeArea(
+        child: ValueListenableBuilder<TextSize>(
+          valueListenable: textSize,
+          builder: (sheet, current, _) => Padding(
+            padding: const EdgeInsets.fromLTRB(T.pageH, 0, T.pageH, 16),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('Cỡ chữ', style: serif(20, weight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              Text('Áp dụng cho toàn bộ ứng dụng, cộng thêm cỡ chữ của điện thoại.',
+                  style: serif(14, color: T.n700, height: 1.4)),
+              const SizedBox(height: 12),
+              Row(children: [
+                for (final (i, s) in TextSize.values.indexed) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      selected: s == current,
+                      child: Material(
+                        key: ValueKey('text-size-${s.name}'),
+                        color: s == current ? T.green : T.n200,
+                        shape: const StadiumBorder(),
+                        child: InkWell(
+                          customBorder: const StadiumBorder(),
+                          onTap: () => setTextSize(s),
+                          child: SizedBox(
+                            height: 48,
+                            child: Center(
+                              child: Text(s.label,
+                                  style: serif(15 * s.factor,
+                                      weight: FontWeight.w600, color: s == current ? T.shell : T.ink)),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ]),
+              const SizedBox(height: 16),
+              Panel(
+                bg: T.greenTint,
+                child: Text('08:00 · Amlodipin 5 mg — uống 1 viên sau ăn sáng.',
+                    style: serif(15, color: T.n800, height: 1.45)),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
 
 // Thiếu thì chuông vẫn kêu nhưng màn chuông không hiện trên màn hình khoá (DFOI-314). Android 14+
 // cần quyền hiện toàn màn hình; ColorOS (OPPO/OnePlus/realme) cần thêm quyền bật lên khi ở dưới nền
