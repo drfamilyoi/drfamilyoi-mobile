@@ -234,10 +234,10 @@ class _P07ProfileState extends State<P07Profile>
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 child: Column(
                   children: [
-                    KV('Số CCHN', Text(p.licenceNumber, style: serif(15))),
+                    KV('Số CCHN', Text(p.licenceNumber, style: serif(15), textAlign: TextAlign.right)),
                     KV('Nơi làm việc',
                         Text(p.workplace.isEmpty ? '—' : p.workplace,
-                            style: serif(15))),
+                            style: serif(15), textAlign: TextAlign.right)),
                     KV('Trạng thái', DutyBadge(p.onDuty)),
                     if (p.suspended)
                       KV('Tạm ngưng', const Pill.alert('Khoá tư vấn')),
@@ -512,7 +512,7 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
             ],
           ),
           // ponytail: giá chung nằm ở platform_settings.consultation_price_vnd (106); đọc từ DB nếu giá đổi thường xuyên.
-          KV('Phí tư vấn', Flexible(child: Text('50.000₫ / phiên (giá chung)', style: serif(13.5))),
+          KV('Phí tư vấn', Text('50.000₫ / phiên (giá chung)', style: serif(13.5), textAlign: TextAlign.right),
               size: 13.5, kColor: T.ink, pad: 10),
           const Panel('Phiên trả tiền: bạn nhận 70% sau phí nền tảng 30%. Phiên dùng lượt gói tính theo đơn giá lượt. Chuyển khoản tự động ngày 05 hằng tháng.'),
         ]),
