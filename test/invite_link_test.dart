@@ -38,5 +38,6 @@ void main() {
     expect(inviteTokenFrom(''), isNull);
     expect(inviteTokenFrom('hello'), isNull);
     expect(inviteTokenFrom('DFOI-ABCDE1234'), isNull); // 9 chars
+    expect(inviteTokenFrom('DFOI-ABCDE12345XYZ'), isNull); // 13 chars
   });
 }
