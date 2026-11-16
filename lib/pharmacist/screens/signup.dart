@@ -83,41 +83,44 @@ class _P50SignupEmailState extends State<P50SignupEmail> {
           },
         ),
         padding: const EdgeInsets.all(T.pageH),
+        // The send button sits right under the field (Fu 16/11) instead of
+        // being pinned to the bottom with a screen-high gap above it.
         body: gap(17, [
-          body('Chúng tôi gửi mã 6 số tới địa chỉ này. Xác thực email trước, '
-              'đặt mật khẩu sau — tài khoản chỉ ra đời khi email đã được chứng minh.'),
+          body('Chúng tôi sẽ gửi mã 6 số tới email này để xác thực.'),
           Field.input('Email hành nghề',
               controller: _email,
               hint: 'khoa.tran@anduoc.vn',
               keyboardType: TextInputType.emailAddress,
               onChanged: (_) => setState(() {}),
               size: 17),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ErrorNote(_error),
+              Btn('Gửi mã xác thực',
+                  busy: _busy, enabled: isValidEmail(_email.text), onTap: _next),
+              const SizedBox(height: 9),
+              // Không có màn đăng nhập riêng cho dược sĩ: S02 là cổng chung,
+              // đăng nhập xong goHome() mở lại chế độ dược sĩ ở đúng bước theo
+              // trạng thái hồ sơ (p03 nếu chưa nộp).
+              Center(
+                child: LinkBtn('Đã có tài khoản? Đăng nhập',
+                    size: 15,
+                    onTap: () {
+                      pharmSignupFlow = false;
+                      pharmacistModePending = true;
+                      returnToSignIn();
+                    }),
+              ),
+            ],
+          ),
           const Panel(
-            'Sau khi có tài khoản, bạn còn ba bước hồ sơ hành nghề: thông tin '
-            'CCHN, giấy tờ, và thông tin nhận tiền. Admin thẩm định cả ba (BR-14).',
+            'Sau khi có tài khoản, bạn hoàn tất hồ sơ hành nghề: thông tin '
+            'CCHN, giấy tờ và thông tin nhận tiền. Admin sẽ thẩm định trước khi duyệt.',
             icon: PhosphorIconsDuotone.identificationCard,
             iconColor: T.primary,
           ),
         ]),
-        footer: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ErrorNote(_error),
-            Btn('Gửi mã xác thực',
-                busy: _busy, enabled: isValidEmail(_email.text), onTap: _next),
-            const SizedBox(height: 9),
-            // Không có màn đăng nhập riêng cho dược sĩ: S02 là cổng chung,
-            // đăng nhập xong goHome() mở lại chế độ dược sĩ ở đúng bước theo
-            // trạng thái hồ sơ (p03 nếu chưa nộp).
-            LinkBtn('Đã có tài khoản? Đăng nhập',
-                size: 13,
-                onTap: () {
-                  pharmSignupFlow = false;
-                  pharmacistModePending = true;
-                  returnToSignIn();
-                }),
-          ],
-        ),
       );
 }
 
@@ -211,7 +214,7 @@ class _P51SignupProfileState extends State<P51SignupProfile> {
         padding: const EdgeInsets.all(T.pageH),
         body: gap(17, [
           body('Ghi đúng họ tên như trên Chứng chỉ hành nghề. Tên chủ tài khoản '
-              'nhận tiền phải trùng tên này (BR-14).'),
+              'nhận tiền phải trùng tên này.'),
           Field.input('Họ và tên',
               controller: _name,
               hint: 'Trần Minh Khoa',

@@ -820,13 +820,9 @@ class StepDots extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(children: [
-            Expanded(
-              child: Text(label == null ? 'Bước $step/$total' : 'Bước $step/$total · $label',
-                  style: serif(13, weight: FontWeight.w600, color: T.green)),
-            ),
-            Text('${(step * 100 / total).round()}%', style: serif(13, weight: FontWeight.w600, color: T.n700)),
-          ]),
+          // No percentage: "Bước 2/5" plus the bar already says it (Fu, 16/11).
+          Text(label == null ? 'Bước $step/$total' : 'Bước $step/$total · $label',
+              style: serif(13, weight: FontWeight.w600, color: T.green)),
           const SizedBox(height: 8),
           ClipRRect(
             borderRadius: BorderRadius.circular(3),

@@ -601,13 +601,11 @@ class _S02State extends State<S02> with AuthForm {
       ) : Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // PM review: one clear path. Email/password is the primary action;
-          // Google sits below the divider like on S05, and the two sign-up
-          // entries share one footer block with a clear primary/secondary order.
-          Text('Đăng nhập', style: serif(32, weight: FontWeight.w700, height: 38 / 32)),
-          const SizedBox(height: 6),
-          Text('Chào mừng bạn quay lại DrFamilyOi.', style: serif(16, color: T.n700, height: 1.5)),
-          const SizedBox(height: 24),
+          // PM review + Fu 16/11: no badge, no big title, no intro text — the
+          // form starts right under the brand bar so the screen never scrolls.
+          // Email/password is the primary action; Google ("đăng nhập nhanh")
+          // sits below the divider at the same size as the primary button.
+          const SizedBox(height: 8),
           LiveField('Email', 'ban@email.com',
               controller: _email,
               keyboard: TextInputType.emailAddress,
@@ -633,7 +631,7 @@ class _S02State extends State<S02> with AuthForm {
               color: busy || offline ? T.n400 : T.green,
               onTap: busy || offline ? null : _signIn),
           const SizedBox(height: 20),
-          const LabeledDivider('hoặc'),
+          const LabeledDivider('hoặc đăng nhập nhanh'),
           const SizedBox(height: 20),
           // UC-06: same Google entry as S05, so both auth screens read alike.
           GoogleButton('Tiếp tục với Google', onTap: busy || offline ? null : google),
@@ -954,18 +952,9 @@ class _S04State extends State<S04> with AuthForm {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Align(
-              alignment: Alignment.centerLeft,
-              child: SoftBadge(PhosphorIconsRegular.shieldCheck, 'Xác thực an toàn')),
-          const SizedBox(height: 12),
-          Text('Quên mật khẩu?', style: serif(32, weight: FontWeight.w700, height: 38 / 32)),
+          // Same treatment as S02 (Fu 16/11): the top bar already says
+          // "Khôi phục tài khoản", so no badge, big title or long intro.
           const SizedBox(height: 8),
-          Text(
-              _byPhone
-                  ? 'Đừng lo, nhập số điện thoại đã đăng ký để nhận mã đặt lại mật khẩu và truy cập lại tủ thuốc gia đình.'
-                  : 'Đừng lo, nhập email đã đăng ký để nhận mã đặt lại mật khẩu và truy cập lại tủ thuốc gia đình.',
-              style: serif(16, color: T.n700, height: 1.5)),
-          const SizedBox(height: 24),
           if (_byPhone)
             LiveField('Số điện thoại đã đăng ký', '0912 345 678',
                 controller: _phone,
@@ -989,21 +978,18 @@ class _S04State extends State<S04> with AuthForm {
                   style: serif(15, weight: FontWeight.w600, decoration: TextDecoration.underline)),
             ),
           ),
-          const SizedBox(height: 12),
-          Panel(
-            bg: T.amberTint,
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Icon(PhosphorIconsRegular.shieldWarning, size: 22, color: T.amber),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                    _byPhone
-                        ? 'Mã gồm 6 chữ số và có hiệu lực trong 5 phút. Kiểm tra tin nhắn SMS của bạn.'
-                        : 'Mã gồm 6 chữ số và có hiệu lực trong 60 phút. Kiểm tra hộp thư của bạn.',
-                    style: serif(15, color: T.amber, height: 1.5)),
-              ),
-            ]),
-          ),
+          // One quiet line instead of the amber panel: what arrives and where.
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Icon(PhosphorIconsRegular.info, size: 18, color: T.n700),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                  _byPhone
+                      ? 'Mã 6 số sẽ được gửi qua SMS, có hiệu lực 5 phút.'
+                      : 'Mã 6 số sẽ được gửi tới hộp thư, có hiệu lực 60 phút.',
+                  style: serif(14, color: T.n700, height: 1.5)),
+            ),
+          ]),
           const SizedBox(height: 24),
           ErrorNote(error),
           PrimaryButton(busy ? 'Đang xử lý…' : 'Gửi mã khôi phục',

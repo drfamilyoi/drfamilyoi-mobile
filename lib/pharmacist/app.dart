@@ -30,6 +30,7 @@ import '../features/consultation/consultation_routing.dart';
 import '../features/consultation/consultation_queue_navigation.dart';
 import '../features/consultation/consultation_workspace_navigation.dart';
 import '../core/network/mobile_offline_pages.dart';
+import '../core/widgets/route_not_found.dart';
 
 final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
   // A — Registration & vetting (UC 02, 04, 05, 16)
@@ -235,6 +236,7 @@ class _PharmacistAppState extends State<PharmacistApp> {
       // Cùng theme với app người dùng: chữ, hộp thoại, nút và hiệu ứng chuyển màn giống nhau.
       theme: appTheme(),
       initialRoute: widget.initialRoute,
+      onUnknownRoute: routeNotFound,
       onGenerateRoute: (settings) {
         // p15 và p19 nghe RouteObserver của chính navigator dược sĩ (không dùng
         // consultationRouteObserver của app người dùng) để biết lúc bị che / lộ lại.
