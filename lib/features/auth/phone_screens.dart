@@ -1,6 +1,5 @@
 // DFOI-353 · Xác minh số điện thoại (S60, và p56 bên dược sĩ) và đổi số (S61).
 import 'package:flutter/material.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:pinput/pinput.dart';
 
 import '../../prototype/design.dart';
@@ -89,7 +88,7 @@ class _PhoneVerifyViewState extends State<PhoneVerifyView>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Mã đã gửi tới ${maskPhone(widget.phone)} qua SMS, hiệu lực 5 phút.',
+            'Mã đã gửi tới ${maskPhone(widget.phone)} qua SMS.',
             style: serif(14, color: T.n800, height: 1.5),
           ),
           const SizedBox(height: 24),
@@ -134,24 +133,6 @@ class _PhoneVerifyViewState extends State<PhoneVerifyView>
           const SizedBox(height: 28),
           ErrorNote(error),
           submitButton('Xác minh', _verify),
-          const SizedBox(height: 20),
-          const InkRule(bottom: 12, color: T.n300),
-          Row(
-            children: [
-              PhosphorIcon(
-                PhosphorIconsDuotone.shieldCheck,
-                size: 18,
-                color: T.green,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Mã bảo mật hết hạn sau 5 phút. Không chia sẻ với bất kỳ ai.',
-                  style: serif(11.5, color: T.n600, height: 1.45),
-                ),
-              ),
-            ],
-          ),
         ],
       ),
     );

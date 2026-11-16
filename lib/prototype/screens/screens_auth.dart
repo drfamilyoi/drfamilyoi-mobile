@@ -83,10 +83,10 @@ class _S06State extends State<S06> {
         child: Column(children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(T.pageH, 8, T.pageH, 0),
-            child: Row(children: [
-              Expanded(child: Text('Cấp quyền thiết bị', style: serif(20, weight: FontWeight.w600))),
-              const Tag('Bảo mật'),
-            ]),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text('Cấp quyền thiết bị', style: serif(20, weight: FontWeight.w600)),
+            ),
           ),
           Expanded(
             child: ListView(
