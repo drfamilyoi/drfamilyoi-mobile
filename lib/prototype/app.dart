@@ -201,11 +201,13 @@ class _TabShellState extends State<TabShell>
       consultationRouteObserver.unsubscribe(this);
       _route = route;
       _revealed = route.isCurrent;
+      setTabBarShowing(this, _revealed);
       consultationRouteObserver.subscribe(this, route);
     }
   }
 
   void _reveal(bool value) {
+    setTabBarShowing(this, value);
     if (mounted) setState(() => _revealed = value);
   }
 
@@ -226,6 +228,7 @@ class _TabShellState extends State<TabShell>
 
   @override
   void dispose() {
+    setTabBarShowing(this, false);
     _auth?.cancel();
     consultationRouteObserver.unsubscribe(this);
     WidgetsBinding.instance.removeObserver(this);

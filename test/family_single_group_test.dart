@@ -44,6 +44,7 @@ void main() {
     expect(find.textContaining('1/6 thành viên'),findsOneWidget);
     expect(find.text('Tạo nhóm mới'),findsNothing);
     expect(find.text('Mời thành viên'),findsNothing);
+    expect(find.byTooltip('Mời thành viên'),findsNothing);
     expect(find.text(alreadyInGroupText),findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
@@ -89,6 +90,52 @@ void main() {
     expect(find.textContaining('hiệu lực ngay'),findsOneWidget);
     expect(find.text('Giải tán nhóm'),findsNothing);
     expect(find.text('Gửi yêu cầu rời nhóm'),findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('only the host gets the invite button', (t) async {
+    await t.pumpWidget(MaterialApp(home:S11(load:() async=>hosted(2), loadToday:() async=>const [])));
+    await t.pumpAndSettle();
+    expect(find.byTooltip('Mời thành viên'),findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  test('members group by section: presets first, custom next, unsectioned last', () {
+    final grouped = groupBySection(['a','b','c','d','e'],
+        (m) => const {'a':'Trẻ em','b':null,'c':'Nhà nội','d':'Nhà chú Tư','e':'Nhà nội'}[m]);
+    expect(grouped.map((g) => g.$1).toList(), ['Nhà nội','Trẻ em','Nhà chú Tư',memberSectionDefault]);
+    expect(grouped.first.$2, ['c','e']);
+    expect(groupBySection(['a','b'], (_) => null).single.$1, memberSectionDefault);
+  });
+
+  (FamilyRelationshipsModel, UsersModel) member(String id, String name, String? section) {
+    final rel = FamilyRelationshipsModel(id:'r$id', patientId:id, relationship:'Con');
+    memberSection[rel] = section;
+    return (rel, UsersModel(id:id, email:'$id@test', fullName:name));
+  }
+
+  testWidgets('member sees one family list grouped by the host sections', (t) async {
+    final members = [member('1','An','Nhà nội'), member('2','Bình',null)];
+    await t.pumpWidget(MaterialApp(home:S11(load:() async=>[emptyMembers,
+        {...joined(),'members':members},null,<FamilyGroup>[]])));
+    await t.pumpAndSettle();
+    expect(find.text('NHÀ NỘI'),findsOneWidget);
+    expect(find.text('CHUNG'),findsOneWidget);
+    expect(find.text('An'),findsOneWidget);
+    expect(find.byTooltip('Mời thành viên'),findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('host management shows one family group with sectioned members', (t) async {
+    final members = [member('1','An','Trẻ em'), member('2','Bình',null)];
+    for (final m in members) { memberGroup[m.$1] = 'g'; }
+    await t.pumpWidget(MaterialApp(home:S52(load:() async=>[members,null,null,
+        [FamilyGroup('g','Current family',false,6,3)],30])));
+    await t.pumpAndSettle();
+    expect(find.text('Nhóm tôi làm chủ'),findsNothing);
+    expect(find.text('Nhóm gia đình của bạn'),findsOneWidget);
+    expect(find.text('TRẺ EM'),findsOneWidget);
+    expect(find.textContaining('Con · Trẻ em'),findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 }

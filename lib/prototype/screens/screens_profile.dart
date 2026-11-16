@@ -740,7 +740,8 @@ class _S10State extends State<S10> {
 }
 
 // 11 · Nhóm gia đình (UC-20 xem thành viên & tình trạng tuân thủ). Tab: Gia đình.
-// Một người có thể làm chủ nhiều nhóm (BR-16) nhưng chỉ là thành viên của đúng một nhóm (BR-17).
+// Each person is in exactly one family group, as host or member (095), at most 6 people including the host.
+// Only the host sees the invite button; the host may sort members into optional sections (125).
 class S11 extends StatefulWidget {
   final Future<List<dynamic>> Function()? load;
   final Future<List<MemberToday>> Function()? loadToday; // chỉ test truyền vào
@@ -1017,6 +1018,49 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
     }
   }
 
+  /// Host row (when given) then members, grouped under section headers once anyone has a section
+  /// (migration 125). Without sections this is the same flat list as before.
+  Widget _sectionedMembers(List<(FamilyRelationshipsModel, UsersModel)> members,
+      {UsersModel? hostUser, void Function((FamilyRelationshipsModel, UsersModel))? onOpen}) {
+    final me = familyAccountId;
+    final sectioned = members.any((m) => memberSection[m.$1] != null);
+    final rows = <Widget>[
+      if (hostUser != null)
+        HairlineRow(
+          leading: Avatar(initials(hostUser.fullName.isNotEmpty ? hostUser.fullName : 'Chủ nhóm'), url: hostUser.avatarUrl),
+          title: hostUser.fullName.isNotEmpty ? hostUser.fullName : 'Chủ nhóm',
+          subtitle: 'Chủ nhóm',
+          divider: members.isNotEmpty,
+        ),
+    ];
+    final groups = groupBySection(members, (m) => memberSection[m.$1]);
+    for (final (gi, (section, people)) in groups.indexed) {
+      if (sectioned) {
+        rows.add(Padding(
+          padding: const EdgeInsets.only(top: 12, bottom: 2),
+          child: Text(section.toUpperCase(), style: serif(12, weight: FontWeight.w700, color: T.n600, spacing: 0.6)),
+        ));
+      }
+      for (final (i, m) in people.indexed) {
+        final mine = m.$2.id == me;
+        rows.add(HairlineRow(
+          leading: Avatar(initials(mine ? 'Bạn' : m.$2.fullName), url: m.$2.avatarUrl),
+          title: mine ? 'Bạn' : m.$2.fullName,
+          subtitle: (m.$1.leaveRequested ?? false)
+              ? '${m.$1.relationship ?? 'Thành viên'} · đang xin rời nhóm'
+              : m.$1.relationship ?? 'Thành viên',
+          chevron: onOpen != null && memberLocked[m.$1] != true,
+          onTap: onOpen == null || memberLocked[m.$1] == true ? null : () => onOpen(m),
+          divider: i < people.length - 1 || (!sectioned && gi < groups.length - 1),
+        ));
+      }
+    }
+    return ShellCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
+    );
+  }
+
   Widget _body(BuildContext context, {
     required String name,
     required bool host,
@@ -1056,19 +1100,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (isLive) _PendingInvites(key: _invitesKey),
-          // Mỗi người chỉ ở một nhóm (095); chip chỉ còn cho dữ liệu cũ chưa dọn.
-          if (liveGroups.length > 1) ...[
-            SizedBox(
-              height: 44,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: liveGroups.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (_, i) => Chip2(liveGroups[i], selected: i == selectedGroup, onTap: () => setState(() => group = i)),
-              ),
-            ),
-            const SizedBox(height: 16),
-          ],
+          // One family group per person (095): no host/member split, no group switcher.
           Text(name, style: serif(20, weight: FontWeight.w600, height: 26 / 20)),
           const SizedBox(height: 4),
           Text('$count/$cap thành viên · kể cả chủ nhóm', style: serif(14, color: T.n700)),
@@ -1105,33 +1137,17 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
                   FamilyRings(members: people, now: now, onOpen: open),
                   const SizedBox(height: 16),
                   FamilyTodayCard(members: people, now: now, onOpen: open),
+                  if (membersList.any((m) => memberSection[m.$1] != null)) ...[
+                    const SectionLabel('Thành viên theo nhóm nhỏ'),
+                    _sectionedMembers(membersList, hostUser: null,
+                        onOpen: (m) => go(context, 's13', {'id': m.$2.id, 'name': m.$2.fullName,
+                            if (m.$2.avatarUrl != null) 'avatarUrl': m.$2.avatarUrl!})),
+                  ],
                 ]);
               },
             )
           else ...[
-            ShellCard(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Column(children: [
-                if (isLive)
-                  HairlineRow(
-                    leading: Avatar(initials((hostUser as UsersModel).fullName.isNotEmpty ? hostUser.fullName : 'Chủ nhóm'),
-                        url: hostUser.avatarUrl),
-                    title: hostUser.fullName.isNotEmpty ? hostUser.fullName : 'Chủ nhóm',
-                    subtitle: 'Chủ nhóm',
-                    divider: membersList.isNotEmpty,
-                  ),
-                for (final (i, m) in membersList.indexed)
-                  HairlineRow(
-                    leading: Avatar(initials(m.$2.id == Supabase.instance.client.auth.currentUser?.id ? 'Bạn' : m.$2.fullName),
-                        url: m.$2.avatarUrl),
-                    title: m.$2.id == Supabase.instance.client.auth.currentUser?.id ? 'Bạn' : m.$2.fullName,
-                    subtitle: (m.$1.leaveRequested ?? false)
-                        ? '${m.$1.relationship ?? 'Thành viên'} · đang xin rời nhóm'
-                        : m.$1.relationship ?? 'Thành viên',
-                    divider: i < membersList.length - 1,
-                  ),
-              ]),
-            ),
+            _sectionedMembers(membersList, hostUser: isLive ? hostUser as UsersModel : null),
           ],
           const SectionLabel('Nhóm'),
           ShellCard(
