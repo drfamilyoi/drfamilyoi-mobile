@@ -426,7 +426,7 @@ class _PersonalProfileEditViewState extends State<PersonalProfileEditView> {
                 ),
               ),
               const SizedBox(height: 16),
-              Text('Giới tính sinh học', style: serif(14, weight: FontWeight.w600)),
+              Text('Giới tính', style: serif(14, weight: FontWeight.w600)),
               const SizedBox(height: 8),
               Row(
                 children: [

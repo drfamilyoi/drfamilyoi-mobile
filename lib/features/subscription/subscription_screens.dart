@@ -179,7 +179,8 @@ class _S39State extends State<S39> {
 
   @override
   Widget build(BuildContext context) => Screen(
-        masthead: const Masthead(kicker: '', title: 'Gói dịch vụ', back: true),
+        // Fu 16/11: no 'Gói dịch vụ' heading; the current-plan card already names the plan.
+        masthead: const Masthead(kicker: '', title: '', back: true),
         body: FutureBuilder(
           future: _data,
           builder: (context, snap) {
@@ -226,20 +227,18 @@ class _S39State extends State<S39> {
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Expanded(child: Text(p.name, style: serif(18, weight: FontWeight.w700))),
+            Expanded(child: Text(p.name, style: serif(16, weight: FontWeight.w700, color: on ? T.green : T.ink))),
             if (on) const Tag('Gói hiện tại', key: ValueKey('plan-current')),
           ]),
-          const SizedBox(height: 4),
-          Text(p.priceVnd == 0 ? 'Miễn phí' : '${vnd(p.priceVnd)} / tháng',
-              style: serif(22, weight: FontWeight.w700, color: on ? T.green : T.ink)),
-          const SizedBox(height: 10),
+          // No monthly price here (Fu 16/11): S38 asks monthly or yearly and shows both prices.
+          const SizedBox(height: 8),
           for (final line in [_capacity(p), _consult(p)])
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 const Icon(PhosphorIconsRegular.checkCircle, size: 18, color: T.green),
                 const SizedBox(width: 8),
-                Expanded(child: Text(line, style: serif(15, color: T.n700, height: 1.4))),
+                Expanded(child: Text(line, style: serif(14, color: T.n700, height: 1.4))),
               ]),
             ),
           if (_sold(p) && lower) ...[
@@ -250,10 +249,10 @@ class _S39State extends State<S39> {
             const SizedBox(height: 10),
             PrimaryButton(
                 on
-                    ? 'Gia hạn ${p.name} · ${vnd(p.priceVnd)}'
+                    ? 'Gia hạn ${p.name}'
                     : active != null
-                        ? 'Nâng cấp lên ${p.name} · ${vnd(p.priceVnd)}'
-                        : 'Mua ${p.name} · ${vnd(p.priceVnd)}',
+                        ? 'Nâng cấp lên ${p.name}'
+                        : 'Mua ${p.name}',
                 key: ValueKey('plan-buy-${p.code}'),
                 onTap: () => _buy(p.code)),
           ],
@@ -272,8 +271,8 @@ class _S39State extends State<S39> {
           Tag(active == null ? 'Đang dùng gói miễn phí' : 'Đang hoạt động'),
           const SizedBox(height: 10),
           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Expanded(child: Text(current?.name ?? 'Miễn phí', style: serif(28, weight: FontWeight.w700, height: 1.15))),
-            if (active != null) Text('còn $daysLeft ngày', style: serif(15, weight: FontWeight.w600, color: T.green)),
+            Expanded(child: Text(current?.name ?? 'Miễn phí', style: serif(22, weight: FontWeight.w700, height: 1.2))),
+            if (active != null) Text('còn $daysLeft ngày', style: serif(14, weight: FontWeight.w600, color: T.green)),
           ]),
           const SizedBox(height: 8),
           Text(
@@ -281,7 +280,7 @@ class _S39State extends State<S39> {
                   ? 'Mua gói Gia đình để mở thêm nhóm gia đình.'
                   : 'Kích hoạt ${ddmmyyyy(active.startsAt)} · hết hạn ${ddmmyyyy(until!)} · không tự động gia hạn'
                       '${until == active.endsAt ? '' : ' · đã gia hạn trước, kỳ hiện tại tới ${ddmmyyyy(active.endsAt)}'}',
-              style: serif(15, color: T.n700, height: 1.45)),
+              style: serif(14, color: T.n700, height: 1.45)),
         ]),
       ),
       if (active != null) ...[
@@ -295,7 +294,7 @@ class _S39State extends State<S39> {
           current != null && !current.sellable
               ? '${current.name} không còn bán; dùng tới hết hạn.'
               : 'Gói không tự động gia hạn. Khi hết hạn bạn cần mua lại.',
-          style: serif(14, color: T.n700, height: 1.45)),
+          style: serif(13, color: T.n700, height: 1.45)),
       if (subs.isNotEmpty) ...[
         const SectionLabel('Các kỳ gói'),
         rows([
@@ -309,7 +308,7 @@ class _S39State extends State<S39> {
                   child: Text(
                       '${packages.where((p) => p.code == s.package).firstOrNull?.name ?? s.package} · '
                       '${ddmmyyyy(s.startsAt)} → ${ddmmyyyy(s.endsAt)}',
-                      style: serif(15))),
+                      style: serif(14))),
               Text(
                   s.cancelledAt != null
                       ? 'Đã huỷ ${ddmmyyyy(s.cancelledAt!)}'
@@ -330,7 +329,7 @@ class _S39State extends State<S39> {
       ],
       const SectionLabel('Lịch sử thanh toán'),
       if (payments.isEmpty)
-        Panel(bg: T.shell, child: Text('Chưa có giao dịch nào.', style: serif(16, color: T.n700)))
+        Panel(bg: T.shell, child: Text('Chưa có giao dịch nào.', style: serif(14, color: T.n700)))
       else
         rows([
           for (final (i, pay) in payments.indexed)
@@ -341,14 +340,14 @@ class _S39State extends State<S39> {
               child: Row(children: [
                 Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('${packages.where((p) => p.code == pay.package).firstOrNull?.name ?? pay.package}',
-                      style: serif(16, weight: FontWeight.w600)),
+                  Text(packages.where((p) => p.code == pay.package).firstOrNull?.name ?? pay.package,
+                      style: serif(15, weight: FontWeight.w600)),
                   const SizedBox(height: 2),
                   Text('${ddmmyyyy(pay.createdAt)} · ${_gatewayName(pay.gateway)} · #${pay.reference}',
                       style: serif(13, color: T.n700)),
                 ])),
                 Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  Text(vnd(pay.amount), style: serif(16, weight: FontWeight.w700)),
+                  Text(vnd(pay.amount), style: serif(15, weight: FontWeight.w700)),
                   Text(_statusText[pay.status] ?? pay.status,
                       style: serif(13, weight: FontWeight.w600, color: pay.status == 'PAID' ? T.green : T.n700)),
                 ]),

@@ -327,10 +327,10 @@ void main() {
       expect(find.text('Gold Health'), findsWidgets);
       expect(find.text('còn 22 ngày'), findsOneWidget);
       expect(find.text('Miễn phí'), findsWidgets);
-      expect(find.text('199.999₫ / tháng'), findsOneWidget);
+      expect(find.textContaining('/ tháng'), findsNothing, reason: 'S39 không ghi giá tháng, S38 mới chọn tháng/năm');
       expect(find.textContaining('Gia hạn Gold'), findsNothing);
       // DFOI-385: không mua gói thấp hơn khi gói cao hơn còn hiệu lực.
-      expect(find.text('Mua Gia đình · 199.999₫'), findsNothing);
+      expect(find.text('Mua Gia đình'), findsNothing);
       expect(find.text('Dùng được khi gói hiện tại hết hạn (01/11/2026)'), findsOneWidget);
       expect(find.text('Huỷ gói Gold Health'), findsOneWidget);
       expect(find.textContaining('không còn bán; dùng tới hết hạn'), findsOneWidget);
@@ -582,7 +582,7 @@ void main() {
     testWidgets('S39 đang Vàng: "Gói hiện tại" + Gia hạn; Gia đình là số 1 không mua được tới khi hết hạn', (tester) async {
       await _pump(tester, S39(api: _FakeApi(packages: both, subs: goldSub), now: () => _now));
       expect(find.byKey(const ValueKey('plan-current')), findsOneWidget);
-      expect(find.text('Gia hạn Sức khỏe là Vàng · 399.000₫'), findsOneWidget);
+      expect(find.text('Gia hạn Sức khỏe là Vàng'), findsOneWidget);
       expect(find.byKey(const ValueKey('plan-lower-FAMILY')), findsOneWidget);
       expect(find.text('Dùng được khi gói hiện tại hết hạn (01/11/2026)'), findsOneWidget);
       expect(find.textContaining('Mua Gia đình là số 1'), findsNothing);
@@ -591,8 +591,8 @@ void main() {
 
     testWidgets('S39 đang Gia đình là số 1: Vàng là "Nâng cấp lên …", không bị chặn', (tester) async {
       await _pump(tester, S39(api: _FakeApi(packages: both, subs: familySub), now: () => _now));
-      expect(find.text('Gia hạn Gia đình là số 1 · 179.000₫'), findsOneWidget);
-      expect(find.text('Nâng cấp lên Sức khỏe là Vàng · 399.000₫'), findsOneWidget);
+      expect(find.text('Gia hạn Gia đình là số 1'), findsOneWidget);
+      expect(find.text('Nâng cấp lên Sức khỏe là Vàng'), findsOneWidget);
       expect(find.byKey(const ValueKey('plan-lower-GOLD')), findsNothing);
     });
 
