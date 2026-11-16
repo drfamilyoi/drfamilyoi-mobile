@@ -285,6 +285,20 @@ Widget bleed(BuildContext context, Widget child) => Transform.translate(
 /// 64 (thanh) + 12 (cách đáy) + 16 + vùng an toàn.
 double navClearance(BuildContext context) => 92 + MediaQuery.paddingOf(context).bottom;
 
+/// Bottom gap of [toast] while the floating tab bar is on screen: the bar is 64 tall and 12 above the
+/// safe area, so 88 keeps a 12 gap above it. Scaffold already lifts floating snackbars over the system
+/// inset, so no safe-area term. Screens without the bar keep the low position so the toast does not
+/// cover their bottom action buttons.
+const double snackBarBottomGap = 88;
+const double _snackBarBottomGapNoTabBar = 24;
+
+final _tabBarOwners = <Object>{};
+
+/// Called by the tab shell whenever its route is (or stops being) the visible one.
+void setTabBarShowing(Object owner, bool showing) =>
+    showing ? _tabBarOwners.add(owner) : _tabBarOwners.remove(owner);
+bool get tabBarShowing => _tabBarOwners.isNotEmpty;
+
 // ---------------------------------------------------------------------------
 // Khung trang: đầu màn cố định + thân cuộn. Màn gốc của tab truyền `tab` để chừa
 // chỗ cho thanh nổi; màn con không có thanh điều hướng.
@@ -868,7 +882,8 @@ void toast(String message, {bool error = false, Duration duration = const Durati
       backgroundColor: error ? T.redDeep : T.green,
       duration: duration,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(14))),
-      margin: const EdgeInsets.fromLTRB(T.pageH, 0, T.pageH, 24),
+      margin: EdgeInsets.fromLTRB(
+          T.pageH, 0, T.pageH, tabBarShowing ? snackBarBottomGap : _snackBarBottomGapNoTabBar),
       content: Row(children: [
         Icon(error ? PhosphorIconsFill.warningCircle : PhosphorIconsFill.checkCircle, size: 20, color: T.shell),
         const SizedBox(width: 10),

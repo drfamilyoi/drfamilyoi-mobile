@@ -71,6 +71,63 @@ Future<FamilyContext> requireInviteContext() async {
 /// Gắn vào từng FamilyRelationshipsModel do loadMyFamily/loadJoinedGroup trả về (model sinh từ schema).
 final memberLocked = Expando<bool>('memberLocked');
 final memberGroup = Expando<String>('memberGroup');
+final memberSection = Expando<String>('memberSection');
+
+/// Suggested sections for grouping members (migration 125). Free text; null = "Chung".
+const memberSectionPresets = ['Nhà nội', 'Nhà ngoại', 'Người lớn', 'Trẻ em'];
+const memberSectionDefault = 'Chung';
+const memberSectionMaxLength = 40;
+
+/// Section of every member in the caller's group. Before migration 125 (or on any error) this is
+/// empty and the app shows one flat list, so sections never block reading the family.
+Future<Map<String, String>> loadMemberSections() async {
+  try {
+    final rows = await _db.rpc('family_member_sections') as List;
+    return {
+      for (final r in rows)
+        if ((r['section'] as String?)?.trim().isNotEmpty == true) '${r['rel_id']}': (r['section'] as String).trim(),
+    };
+  } catch (_) {
+    return const {};
+  }
+}
+
+Future<List<(FamilyRelationshipsModel, UsersModel)>> _withSections(
+    List<(FamilyRelationshipsModel, UsersModel)> members) async {
+  if (members.isEmpty) return members;
+  final sections = await loadMemberSections();
+  for (final m in members) {
+    memberSection[m.$1] = sections[m.$1.id];
+  }
+  return members;
+}
+
+/// Host only (server checks, 403 otherwise). Blank clears the section.
+Future<void> setMemberSection(String relationshipId, String? section) async {
+  final account = familyAccountId;
+  await _db.rpc('set_family_member_section', params: {'p_rel': relationshipId, 'p_section': section?.trim() ?? ''});
+  ensureFamilyAccount(account);
+  _familyChanges.add(null);
+}
+
+/// Members grouped by section, in first-seen order of [memberSectionPresets] then custom names, with
+/// unsectioned members last under [memberSectionDefault]. One entry when nobody has a section.
+List<(String, List<T>)> groupBySection<T>(List<T> members, String? Function(T) sectionOf) {
+  final buckets = <String, List<T>>{};
+  for (final m in members) {
+    buckets.putIfAbsent(sectionOf(m) ?? memberSectionDefault, () => []).add(m);
+  }
+  int rank(String s) {
+    if (s == memberSectionDefault) return 1 << 20;
+    final i = memberSectionPresets.indexOf(s);
+    return i >= 0 ? i : memberSectionPresets.length;
+  }
+  final keys = buckets.keys.toList()..sort((a, b) {
+    final r = rank(a).compareTo(rank(b));
+    return r != 0 ? r : a.compareTo(b);
+  });
+  return [for (final k in keys) (k, buckets[k]!)];
+}
 
 Future<List<FamilyGroup>> loadMyGroups() async {
   final group = await loadFamilyContext();
@@ -160,7 +217,7 @@ Future<List<(FamilyRelationshipsModel, UsersModel)>> loadMyFamily() async {
   final membersData = await _db.rpc('get_family_group_members', params: {'cg_id': _uid}) as List;
   ensureFamilyAccount(account);
   
-  return membersData.map((m) {
+  return _withSections(membersData.map((m) {
     final rel = FamilyRelationshipsModel.fromJson({
       'id': m['rel_id'],
       'caregiver_id': m['caregiver_id'],
@@ -179,7 +236,7 @@ Future<List<(FamilyRelationshipsModel, UsersModel)>> loadMyFamily() async {
       'avatar_url': m['patient_avatar_url'],
     });
     return (rel, user);
-  }).toList();
+  }).toList());
 }
 
 /// Người chủ nhóm được thêm và sửa thuốc hộ (S13, S19). Không phải chủ nhóm thì rỗng.
@@ -260,6 +317,7 @@ Future<Map<String, dynamic>?> loadJoinedGroup() async {
     });
     return (rel, user);
   }).toList();
+  await _withSections(members);
 
   return {
     'caregiver': caregiver,
