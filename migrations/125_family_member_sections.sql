@@ -1,5 +1,5 @@
 -- 125_family_member_sections.sql — optional member sections in the single family group (Fu, 16/11/2026).
--- NOT APPLIED. Safe to run before or after the app that uses it: without this file the app shows one flat
+-- APPLIED on live 16/11/2026 (approved by Fu). Safe to run before or after the app that uses it: without this file the app shows one flat
 -- member list, exactly as before. Re-runnable (`if not exists` / `create or replace`).
 --
 -- The host may tag each member with a free-text section ("Nhà nội", "Nhà ngoại", "Người lớn", "Trẻ em", ...)
