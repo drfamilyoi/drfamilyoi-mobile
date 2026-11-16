@@ -31,13 +31,13 @@ PharmacistEntry pharmacistEntryFor(PharmStage stage) => switch (stage) {
         ),
       PharmStage.suspended => const PharmacistEntry(
           title: 'Tài khoản dược sĩ đang tạm ngưng',
-          subtitle: 'Đăng nhập được, phần tư vấn bị khoá · BR-12',
+          subtitle: 'Đăng nhập được, phần tư vấn bị khoá',
           route: 'p49',
           isSwitch: true,
         ),
       PharmStage.pending || PharmStage.changesRequested => const PharmacistEntry(
           title: 'Hồ sơ dược sĩ đang chờ duyệt',
-          subtitle: 'Admin thẩm định chứng chỉ và thông tin nhận tiền · BR-14',
+          subtitle: 'Admin thẩm định chứng chỉ và thông tin nhận tiền',
           route: 'p05',
           isSwitch: false,
         ),

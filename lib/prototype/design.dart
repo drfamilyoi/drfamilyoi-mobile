@@ -798,12 +798,11 @@ class LabeledDivider extends StatelessWidget {
   Widget build(BuildContext context) => Row(
         children: [
           const Expanded(child: Divider(color: T.n300, height: 1)),
-          Flexible(
-            flex: 3,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Text(label, textAlign: TextAlign.center, style: serif(14, color: T.n700)),
-            ),
+          // Not flexible: a loose Flexible leaves its unused share at the end of
+          // the row, which pushed short labels like "hoặc" off-centre.
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Text(label, textAlign: TextAlign.center, style: serif(14, color: T.n700)),
           ),
           const Expanded(child: Divider(color: T.n300, height: 1)),
         ],
@@ -821,13 +820,9 @@ class StepDots extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(children: [
-            Expanded(
-              child: Text(label == null ? 'Bước $step/$total' : 'Bước $step/$total · $label',
-                  style: serif(13, weight: FontWeight.w600, color: T.green)),
-            ),
-            Text('${(step * 100 / total).round()}%', style: serif(13, weight: FontWeight.w600, color: T.n700)),
-          ]),
+          // No percentage: "Bước 2/5" plus the bar already says it (Fu, 16/11).
+          Text(label == null ? 'Bước $step/$total' : 'Bước $step/$total · $label',
+              style: serif(13, weight: FontWeight.w600, color: T.green)),
           const SizedBox(height: 8),
           ClipRRect(
             borderRadius: BorderRadius.circular(3),

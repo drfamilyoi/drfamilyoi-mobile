@@ -39,6 +39,7 @@ import '../features/consultation/consultation_runtime.dart';
 import '../features/consultation/consultation_chat_navigation.dart';
 import '../screens/consultation/consultation_chat_view.dart';
 import '../screens/payments/consultation_history_views.dart';
+import '../core/widgets/route_not_found.dart';
 
 final Map<String, WidgetBuilder> kRoutes = {
   's01': (_) => const S01(),
@@ -436,6 +437,7 @@ class _DrFamilyOiAppState extends State<DrFamilyOiApp>
       scaffoldMessengerKey: scaffoldMessengerKey,
       theme: appTheme(),
       initialRoute: widget.introductionCompleted && !auth.isSignedIn ? 's02' : 's01',
+      onUnknownRoute: routeNotFound,
       onGenerateRoute: (settings) {
         if (settings.name != null && settings.name!.startsWith('/join/')) {
           final token = settings.name!.split('/').last;
