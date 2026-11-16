@@ -155,7 +155,7 @@ class S60PhoneVerify extends StatelessWidget {
         switch (purpose) {
           case PhonePurpose.register:
             toast('Xác minh số điện thoại thành công.');
-            go(c, 's47'); // AC3
+            goReplace(c, 's47'); // AC3 — mã đã tiêu: back ở S47 về S46, không về ô mã
           case PhonePurpose.recovery:
             goReplace(c, 's45', 'reset'); // AC7: phiên khôi phục → đặt mật khẩu mới
           case PhonePurpose.change:

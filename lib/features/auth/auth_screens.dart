@@ -744,12 +744,10 @@ class _S03State extends State<S03> with AuthForm, ResendCooldown {
       OtpPurpose.recovery => 'reset',
       OtpPurpose.change => 'change-otp',
     };
-    // Mã recovery dùng một lần: S45 thay chỗ S03, để back ở S45 'reset' /
-    // 'change-otp' không lùi về một ô mã đã tiêu.
+    // Mã dùng một lần: S45 thay chỗ S03 (mọi mục đích, kể cả đăng ký), để back ở
+    // S45 không lùi về một ô mã đã tiêu.
     if (!supabaseReady) {
-      return purpose == OtpPurpose.signup
-          ? go(context, 's45', next)
-          : goReplace(context, 's45', next);
+      return goReplace(context, 's45', next);
     }
     run(() async {
       if (purpose != OtpPurpose.signup) {
@@ -768,7 +766,7 @@ class _S03State extends State<S03> with AuthForm, ResendCooldown {
         return;
       }
       toast('Xác thực email thành công.');
-      if (mounted) go(context, 's45');
+      if (mounted) goReplace(context, 's45');
     });
   }
 
@@ -776,6 +774,10 @@ class _S03State extends State<S03> with AuthForm, ResendCooldown {
   Widget build(BuildContext context) {
     final (:purpose, :email) = parseOtpArg(routeArg(context));
     final signup = purpose == OtpPurpose.signup;
+    // Back và "Đổi email": về đúng màn đã gõ email (S05 giờ pop về S02 hoặc chế độ dược sĩ, DFOI-324).
+    void backToEmail() => Navigator.of(context).canPop()
+        ? Navigator.of(context).pop()
+        : go(context, signup ? 's05' : (purpose == OtpPurpose.change ? 's53' : 's04'));
     final theme = PinTheme(
       width: 50,
       height: 58,
@@ -792,14 +794,8 @@ class _S03State extends State<S03> with AuthForm, ResendCooldown {
         OtpPurpose.recovery => 'Khôi phục tài khoản',
         OtpPurpose.change => 'Đổi mật khẩu',
       },
-      // 'change' came from S45 'change', which sits right below.
-      onBack: () => switch (purpose) {
-            // S05 đẩy S03 lên: lùi về đúng S05 đó (S05 giờ pop về S02 hoặc chế độ dược sĩ,
-            // DFOI-324), không đẩy thêm một S05 mới.
-            OtpPurpose.signup => Navigator.of(context).canPop() ? Navigator.of(context).pop() : go(context, 's05'),
-            OtpPurpose.recovery => go(context, 's04'),
-            OtpPurpose.change => back(context),
-          },
+      // S05/S04 (hoặc S45 'change') đẩy S03 lên: lùi về đúng màn đó, không đẩy thêm một bản mới.
+      onBack: backToEmail,
       progress: signup ? const StepDots(2, 5, label: 'Nhập mã xác thực') : null,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -818,7 +814,7 @@ class _S03State extends State<S03> with AuthForm, ResendCooldown {
             Align(
               alignment: Alignment.centerLeft,
               child: GestureDetector(
-                onTap: () => go(context, signup ? 's05' : 's04'),
+                onTap: backToEmail,
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   Text('Đổi email',
                       style: serif(15, weight: FontWeight.w600, decoration: TextDecoration.underline)),
@@ -936,7 +932,8 @@ class _S04State extends State<S04> with AuthForm {
   Widget build(BuildContext context) {
     return AuthScaffold(
       title: 'Khôi phục tài khoản',
-      onBack: () => go(context, 's02'),
+      // S02 đẩy S04 lên (kể cả S02 'switch' của DFOI-324): lùi về đúng màn đó.
+      onBack: () => Navigator.of(context).canPop() ? Navigator.of(context).pop() : go(context, 's02'),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1220,7 +1217,8 @@ class _S45State extends State<S45> with AuthForm {
     final ready = _ready(mode) && !busy;
     return AuthScaffold(
       title: change ? 'Đổi mật khẩu' : (reset ? 'Đặt lại mật khẩu' : 'Thiết lập mật khẩu'),
-      onBack: () => change ? _backToSettings() : go(context, reset ? 's04' : 's05'),
+      // S03/S60 replaced themselves with this screen, so pop lands on S05 (sign-up) or S04 (reset).
+      onBack: () => change ? _backToSettings() : back(context),
       progress: signup ? const StepDots(3, 5, label: 'Mật khẩu bảo vệ') : null,
       bottom: Column(mainAxisSize: MainAxisSize.min, children: [
         ErrorNote(error),
@@ -1389,13 +1387,14 @@ class _S46State extends State<S46> with AuthForm {
     return AuthScaffold(
       title: 'Thông tin cá nhân',
       // Pharmacist switching to user mode: back cancels and returns to pharmacist mode underneath.
-      // No password in the draft means the Google path, which never saw S45.
+      // Otherwise plain pop: S45 (email) or S02/S05 (Google) is right below. Pushing a fresh copy of
+      // that screen grew the stack and the system back gesture then walked through every duplicate.
       onBack: _mode
           ? () {
               userModeOnboarding = false;
               Navigator.of(context).pop();
             }
-          : () => go(context, signUpDraft.password.isEmpty ? 's02' : 's45'),
+          : null,
       progress: _mode
           ? const StepDots(1, 2, label: 'Hồ sơ đại diện')
           : const StepDots(4, 5, label: 'Hồ sơ đại diện'),
@@ -1599,7 +1598,7 @@ class _S47State extends State<S47> with AuthForm {
     final name = signUpDraft.fullName.trim();
     return AuthScaffold(
       title: 'Hoàn tất đăng ký',
-      onBack: () => go(context, 's46'),
+      // Default pop: back to the same S46, birthday and gender still filled (a new S46 lost them).
       progress: userModeOnboarding
           ? const StepDots(2, 2, label: 'Cam kết an toàn')
           : const StepDots(5, 5, label: 'Cam kết an toàn'),
