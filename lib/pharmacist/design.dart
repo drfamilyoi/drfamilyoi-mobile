@@ -593,12 +593,21 @@ class KV extends StatelessWidget {
     final row = Container(
       padding: EdgeInsets.symmetric(vertical: pad),
       decoration: BoxDecoration(border: Border(bottom: bottom)),
-      child: Row(
-        children: [
-          Expanded(child: Text(k, style: serif(size, weight: weight, color: kColor))),
-          const SizedBox(width: 12),
-          v,
-        ],
+      // The label keeps its natural width (capped at 60% so a long label wraps
+      // instead of overflowing); the value takes the rest and wraps on the
+      // right. A long value such as a licence number no longer squeezes the
+      // label to one character per line.
+      child: LayoutBuilder(
+        builder: (context, c) => Row(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: c.maxWidth * 0.6),
+              child: Text(k, style: serif(size, weight: weight, color: kColor)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(child: Align(alignment: Alignment.centerRight, child: v)),
+          ],
+        ),
       ),
     );
     return onTap == null
