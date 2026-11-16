@@ -1062,7 +1062,7 @@ class S30 extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Text('Cữ ${slot.label}', style: serif(16, weight: FontWeight.w600)),
+                Text('Buổi ${slot.label}', style: serif(16, weight: FontWeight.w600)),
                 const SizedBox(width: 8),
                 Tag(time.length >= 5 ? time.substring(0, 5) : time),
               ]),

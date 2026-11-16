@@ -179,8 +179,8 @@ class _S48State extends State<S48> {
   static const _slides = [
     (
       PhosphorIconsRegular.alarm,
-      'Uống đúng cữ, không lo quên liều',
-      'Vỉ thuốc theo từng cữ Sáng, Trưa, Chiều, Tối. Báo thức chạy cả khi mất mạng, xác nhận một chạm.',
+      'Uống đúng buổi, không lo quên liều',
+      'Vỉ thuốc theo từng buổi Sáng, Trưa, Chiều, Tối. Báo thức chạy cả khi mất mạng, xác nhận một chạm.',
       [(PhosphorIconsRegular.bellRinging, 'Chuông báo đúng giờ'), (PhosphorIconsRegular.usersThree, 'Người nhà thấy ngay')],
     ),
     (

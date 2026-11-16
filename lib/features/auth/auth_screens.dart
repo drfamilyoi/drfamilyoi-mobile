@@ -1429,7 +1429,7 @@ class _S46State extends State<S46> with AuthForm {
         children: [
           Text('Bạn tên là gì?', style: serif(32, weight: FontWeight.w700, height: 38 / 32)),
           const SizedBox(height: 8),
-          Text('Tên giúp DrFamilyOi xưng hô khi nhắc cữ thuốc; ngày sinh giúp dược sĩ tư vấn đúng liều. '
+          Text('Tên giúp DrFamilyOi xưng hô khi nhắc buổi thuốc; ngày sinh giúp dược sĩ tư vấn đúng liều. '
               'Bạn có thể sửa lại sau trong Hồ sơ.',
               style: serif(16, color: T.n700, height: 1.5)),
           const SizedBox(height: 16),

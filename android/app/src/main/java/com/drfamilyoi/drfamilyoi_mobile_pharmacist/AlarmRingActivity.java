@@ -226,7 +226,7 @@ public class AlarmRingActivity extends Activity {
         pill.setBackground(round(GREEN_TINT, 999));
         pill.addView(dot(slotColor(time), 8));
         pill.addView(hspace(dp(6)));
-        pill.addView(text("Cữ " + slotLabel(time) + " · " + time, 14, INK, true));
+        pill.addView(text("Buổi " + slotLabel(time) + " · " + time, 14, INK, true));
         hero.addView(pill);
         hero.addView(space(dp(10)));
         TextView clock = text(time, 64, INK, true);

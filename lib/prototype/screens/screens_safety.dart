@@ -763,7 +763,7 @@ class _S25State extends State<S25> {
                           Container(
                               width: 8, height: 8, decoration: BoxDecoration(color: slot.color, shape: BoxShape.circle)),
                           const SizedBox(width: 6),
-                          Text('Cữ ${slot.label} · $_time', style: serif(14, weight: FontWeight.w600)),
+                          Text('Buổi ${slot.label} · $_time', style: serif(14, weight: FontWeight.w600)),
                         ]),
                       ),
                       const SizedBox(height: 10),

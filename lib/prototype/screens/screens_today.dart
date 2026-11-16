@@ -359,7 +359,7 @@ class _S15State extends State<S15> {
                             textAlign: TextAlign.center, style: serif(26, weight: FontWeight.w700, height: 1.2)),
                         const SizedBox(height: 6),
                         Text(
-                            'Bạn đã uống cữ ${slot.label.toLowerCase()} (${first.time}) '
+                            'Bạn đã uống buổi ${slot.label.toLowerCase()} (${first.time}) '
                             '${late ? 'trễ hơn lịch, lần sau cố gắng đúng giờ nhé.' : 'đúng giờ.'}',
                             textAlign: TextAlign.center,
                             style: serif(15, color: T.n700, height: 1.45)),
