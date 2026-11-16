@@ -246,10 +246,12 @@ class Masthead extends StatelessWidget {
         children: [
           if (back)
             Padding(
-              padding: const EdgeInsets.only(bottom: 12),
+              padding: EdgeInsets.only(bottom: title.isEmpty ? 0 : 12),
               child: RoundIconButton(PhosphorIconsRegular.arrowLeft,
                   tooltip: 'Quay lại', onTap: onBack ?? () => Navigator.of(context).maybePop()),
             ),
+          // An empty title (S39) keeps only the back button.
+          if (title.isNotEmpty || trailing != null || actions.isNotEmpty)
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [

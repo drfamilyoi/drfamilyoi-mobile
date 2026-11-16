@@ -1331,12 +1331,6 @@ class _S46State extends State<S46> with AuthForm {
   bool get errorsAsSnackbar => true;
 
   @override
-  void initState() {
-    super.initState();
-    _name.addListener(() => setState(() {})); // chữ cái trên ảnh đại diện theo tên đang gõ
-  }
-
-  @override
   void dispose() {
     _name.dispose();
     _phone.dispose();
@@ -1390,9 +1384,6 @@ class _S46State extends State<S46> with AuthForm {
 
   @override
   Widget build(BuildContext context) {
-    final initial = _name.text.trim().isEmpty
-        ? '?'
-        : _name.text.trim().split(RegExp(r'\s+')).last.characters.first.toUpperCase();
     final age = _birthday == null ? null : (DateTime.now().difference(_birthday!).inDays / 365.25).floor();
     const icons = [PhosphorIconsRegular.genderMale, PhosphorIconsRegular.genderFemale, null];
     return AuthScaffold(
@@ -1422,30 +1413,6 @@ class _S46State extends State<S46> with AuthForm {
               style: serif(16, color: T.n700, height: 1.5)),
           const SizedBox(height: 16),
           ShellCard(
-            child: Row(children: [
-              Container(
-                width: 72,
-                height: 72,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: T.shell,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: T.green, width: 2),
-                ),
-                child: Text(initial, style: serif(28, weight: FontWeight.w700)),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Ảnh đại diện', style: serif(16, weight: FontWeight.w600)),
-                  Text('Giúp người thân nhận ra bạn ngay. Thêm ảnh sau trong Hồ sơ.',
-                      style: serif(14, color: T.n700, height: 1.4)),
-                ]),
-              ),
-            ]),
-          ),
-          const SizedBox(height: 16),
-          ShellCard(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               LiveField('Họ và tên *', 'Nguyễn Thị Lan', controller: _name, error: _nameError),
               const SizedBox(height: 20),
@@ -1463,7 +1430,7 @@ class _S46State extends State<S46> with AuthForm {
                   labelTrailing: age == null ? null : Text('$age tuổi', style: serif(13, weight: FontWeight.w600)),
                   helper: 'Dùng để đối chiếu liều an toàn theo tuổi.'),
               const SizedBox(height: 20),
-              Text('Giới tính sinh học', style: serif(16, weight: FontWeight.w600)),
+              Text('Giới tính', style: serif(16, weight: FontWeight.w600)),
               const SizedBox(height: 10),
               Row(children: [
                 for (final (i, g) in _genders.indexed) ...[

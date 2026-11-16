@@ -11,6 +11,7 @@ import 'customer_tab_activity.dart';
 import '../widgets/page_refresh_gesture.dart';
 import '../features/ai/ai_chat_controller.dart' show aiChat;
 import '../features/ai/assistive_touch.dart' show AssistiveTouchLayer;
+import '../features/settings/text_size.dart' show TextSizeLayer;
 import '../screens/personal_profile/personal_profile_controller.dart'
     show personalProfileController;
 import 'design.dart';
@@ -418,16 +419,18 @@ class _DrFamilyOiAppState extends State<DrFamilyOiApp>
     return MaterialApp(
       title: 'DrFamilyOi',
       // The connection banner (when a checker is given) sits under the floating assistant button.
-      builder: (context, child) => AssistiveTouchLayer(
-        child: checker == null
-            ? child!
-            : ConnectionBanner(
-                statusChanges: checker.onStatusChange,
-                checkStatus: () => checker.connectionStatus,
-                serverFailures: SessionGuardClient.connectionFailures,
-                serverSuccesses: SessionGuardClient.connectionSuccesses,
-                child: child!,
-              ),
+      builder: (context, child) => TextSizeLayer(
+        child: AssistiveTouchLayer(
+          child: checker == null
+              ? child!
+              : ConnectionBanner(
+                  statusChanges: checker.onStatusChange,
+                  checkStatus: () => checker.connectionStatus,
+                  serverFailures: SessionGuardClient.connectionFailures,
+                  serverSuccesses: SessionGuardClient.connectionSuccesses,
+                  child: child!,
+                ),
+        ),
       ),
       debugShowCheckedModeBanner: false,
       navigatorKey: rootNavigatorKey,
