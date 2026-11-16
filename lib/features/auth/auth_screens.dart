@@ -273,6 +273,62 @@ class SoftBadge extends StatelessWidget {
       );
 }
 
+/// Outlined Google button shared by S02 and S05: white fill and a hairline
+/// border so it reads as a real button next to the filled primary action,
+/// without competing with it.
+class GoogleButton extends StatelessWidget {
+  final String label;
+  final VoidCallback? onTap;
+  const GoogleButton(this.label, {super.key, this.onTap});
+  @override
+  Widget build(BuildContext context) {
+    final color = onTap == null ? T.n400 : T.ink;
+    return Material(
+      color: T.shell,
+      shape: const StadiumBorder(side: BorderSide(color: T.n300)),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Container(
+          width: double.infinity,
+          constraints: const BoxConstraints(minHeight: 52),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          alignment: Alignment.center,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(PhosphorIconsRegular.googleLogo, size: 20, color: color),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(label,
+                  textAlign: TextAlign.center, style: serif(16, weight: FontWeight.w600, color: color, height: 1.3)),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Text link with a 48dp-tall tap area (elderly-friendly touch target) without
+/// changing how the text itself looks.
+class _TapText extends StatelessWidget {
+  final Widget child;
+  final VoidCallback onTap;
+  final EdgeInsets padding;
+  const _TapText({required this.child, required this.onTap, this.padding = const EdgeInsets.symmetric(horizontal: 8)});
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: padding,
+            child: Align(widthFactor: 1, heightFactor: 1, child: child),
+          ),
+        ),
+      );
+}
+
 /// Dòng chân trang: bảo mật dữ liệu + phiên bản.
 Widget authFooter() => Column(children: [
       const SizedBox(height: 24),
@@ -545,68 +601,19 @@ class _S02State extends State<S02> with AuthForm {
       ) : Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Align(alignment: Alignment.centerLeft, child: SoftBadge(PhosphorIconsRegular.lockSimple, 'Cổng thành viên an toàn')),
-          const SizedBox(height: 12),
+          // PM review: one clear path. Email/password is the primary action;
+          // Google sits below the divider like on S05, and the two sign-up
+          // entries share one footer block with a clear primary/secondary order.
           Text('Đăng nhập', style: serif(32, weight: FontWeight.w700, height: 38 / 32)),
-          const SizedBox(height: 8),
-          Text('Chào mừng bạn quay lại với DrFamilyOi. Quản lý vỉ thuốc gia đình chu đáo mỗi ngày.',
-              style: serif(16, color: T.n700, height: 1.5)),
-          const SizedBox(height: 20),
-          // UC-06: Google là lối nhanh, giữ vị trí khối "tiện ích nhanh" của mẫu.
-          ShellCard(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Row(children: [
-                Container(
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(color: T.slotMorning, shape: BoxShape.circle)),
-                const SizedBox(width: 8),
-                Expanded(child: Text('Đăng nhập nhanh', style: serif(14, weight: FontWeight.w600, color: T.n700))),
-                Flexible(
-                  child: Text('Không cần nhớ mật khẩu',
-                      textAlign: TextAlign.end, style: serif(13, weight: FontWeight.w600, color: T.green)),
-                ),
-              ]),
-              const SizedBox(height: 12),
-              Material(
-                color: T.greenTint,
-                shape: const StadiumBorder(side: BorderSide(color: T.green)),
-                child: InkWell(
-                  customBorder: const StadiumBorder(),
-                  onTap: busy || offline ? null : google,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
-                    child: Row(children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        alignment: Alignment.center,
-                        decoration: const BoxDecoration(color: T.shell, shape: BoxShape.circle),
-                        child: const Icon(PhosphorIconsRegular.googleLogo, size: 22, color: T.green),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('Tiếp tục với Google', style: serif(17, weight: FontWeight.w600)),
-                          Text('Dùng tài khoản Google của bạn', style: serif(13, color: T.n700)),
-                        ]),
-                      ),
-                      const Icon(PhosphorIconsRegular.caretRight, size: 20, color: T.green),
-                    ]),
-                  ),
-                ),
-              ),
-            ]),
-          ),
-          const SizedBox(height: 20),
-          const LabeledDivider('Hoặc đăng nhập bằng email'),
-          const SizedBox(height: 20),
+          const SizedBox(height: 6),
+          Text('Chào mừng bạn quay lại DrFamilyOi.', style: serif(16, color: T.n700, height: 1.5)),
+          const SizedBox(height: 24),
           LiveField('Email', 'ban@email.com',
               controller: _email,
               keyboard: TextInputType.emailAddress,
               prefix: const Icon(PhosphorIconsRegular.envelopeSimple, size: 22, color: T.n700),
               error: _emailError),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
           // ponytail: no "ghi nhớ đăng nhập" toggle — supabase_flutter persists the
           // session either way. Honouring an unchecked box means swapping the auth
           // local storage; add it when someone actually asks for shared devices.
@@ -614,10 +621,10 @@ class _S02State extends State<S02> with AuthForm {
               controller: _password,
               obscure: true,
               prefix: const Icon(PhosphorIconsRegular.lockSimple, size: 22, color: T.n700),
-              labelTrailing: GestureDetector(
+              labelTrailing: _TapText(
                 onTap: () => go(context, 's04'),
-                child: Text('Quên mật khẩu?',
-                    style: serif(14, weight: FontWeight.w600, color: T.green, decoration: TextDecoration.underline)),
+                padding: const EdgeInsets.only(left: 12),
+                child: Text('Quên mật khẩu?', style: serif(14, weight: FontWeight.w600, color: T.green)),
               )),
           const SizedBox(height: 24),
           ErrorNote(error),
@@ -626,8 +633,13 @@ class _S02State extends State<S02> with AuthForm {
               color: busy || offline ? T.n400 : T.green,
               onTap: busy || offline ? null : _signIn),
           const SizedBox(height: 20),
+          const LabeledDivider('hoặc'),
+          const SizedBox(height: 20),
+          // UC-06: same Google entry as S05, so both auth screens read alike.
+          GoogleButton('Tiếp tục với Google', onTap: busy || offline ? null : google),
+          const SizedBox(height: 28),
           Center(
-            child: GestureDetector(
+            child: _TapText(
               onTap: () {
                 pharmacistModePending = false;
                 go(context, 's05');
@@ -635,26 +647,25 @@ class _S02State extends State<S02> with AuthForm {
               child: RichText(
                 text: TextSpan(style: serif(15, color: T.n700), children: [
                   const TextSpan(text: 'Chưa có tài khoản? '),
-                  TextSpan(text: 'Đăng ký ngay',
-                      style: serif(15, weight: FontWeight.w700, color: T.green, decoration: TextDecoration.underline)),
+                  TextSpan(text: 'Đăng ký ngay', style: serif(15, weight: FontWeight.w700, color: T.green)),
                 ]),
               ),
             ),
           ),
-          const SizedBox(height: 12),
           Center(
-            child: GestureDetector(
-              // Wizard đăng ký dược sĩ (p50 → p41) là màn dược sĩ duy nhất mở
-              // được khi chưa đăng nhập. "Đã có tài khoản? Đăng nhập" ở p50
-              // quay về đây, không có màn đăng nhập riêng nào cho dược sĩ.
+            // Wizard đăng ký dược sĩ (p50 → p41) là màn dược sĩ duy nhất mở
+            // được khi chưa đăng nhập. "Đã có tài khoản? Đăng nhập" ở p50
+            // quay về đây, không có màn đăng nhập riêng nào cho dược sĩ.
+            child: _TapText(
               onTap: () => enterPharmacistMode(context, route: 'p50'),
-              child: RichText(
-                text: TextSpan(style: serif(15, color: T.n700), children: [
-                  const TextSpan(text: 'Bạn là dược sĩ? '),
-                  TextSpan(text: 'Đăng ký làm dược sĩ',
-                      style: serif(15, weight: FontWeight.w700, color: T.green)),
-                ]),
-              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(PhosphorIconsRegular.firstAidKit, size: 18, color: T.n700),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text('Bạn là dược sĩ? Đăng ký tại đây',
+                      style: serif(14, weight: FontWeight.w600, color: T.n700)),
+                ),
+              ]),
             ),
           ),
           authFooter(),
@@ -1080,7 +1091,7 @@ class _S05State extends State<S05> with AuthForm {
           const SizedBox(height: 20),
           const LabeledDivider('hoặc'),
           const SizedBox(height: 20),
-          SecondaryButton('Đăng ký với Google', icon: PhosphorIconsRegular.googleLogo, onTap: busy ? null : google),
+          GoogleButton('Đăng ký với Google', onTap: busy ? null : google),
           const SizedBox(height: 24),
           Center(
             child: GestureDetector(
