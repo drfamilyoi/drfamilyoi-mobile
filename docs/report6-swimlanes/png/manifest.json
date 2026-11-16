@@ -1,0 +1,50 @@
+[
+  {
+    "file": "3.2-account-registration-and-sign-in",
+    "figure": "Figure 1: Account Registration and Sign-in Flow",
+    "W": 760,
+    "H": 1366
+  },
+  {
+    "file": "3.3-medication-management-and-dose-reminder",
+    "figure": "Figure 24: Medication Management and Dose Reminder Flow",
+    "W": 760,
+    "H": 1174
+  },
+  {
+    "file": "3.4-family-care",
+    "figure": "Figure 55: Family Care Flow",
+    "W": 760,
+    "H": 1174
+  },
+  {
+    "file": "3.5-ai-assistant",
+    "figure": "Figure 70: AI Assistant Flow",
+    "W": 760,
+    "H": 982
+  },
+  {
+    "file": "3.6-subscription-and-payment",
+    "figure": "Figure 79: Subscription and Payment Flow",
+    "W": 1000,
+    "H": 1174
+  },
+  {
+    "file": "3.7-pharmacist-consultation",
+    "figure": "Figure 87: Pharmacist Consultation Flow",
+    "W": 760,
+    "H": 982
+  },
+  {
+    "file": "3.8-pharmacist-registration-and-work",
+    "figure": "Figure 116: Pharmacist Registration and Work Management Flow",
+    "W": 1000,
+    "H": 1270
+  },
+  {
+    "file": "3.9-system-administration",
+    "figure": "Figure 136: System Administration Flow",
+    "W": 760,
+    "H": 1270
+  }
+]
