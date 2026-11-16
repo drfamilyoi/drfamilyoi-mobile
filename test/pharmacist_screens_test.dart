@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/backend.dart' show PharmError;
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/pharmacist_repo.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/session.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/bookings.dart';
@@ -36,6 +37,46 @@ void main() {
           const PharmSession(stage: PharmStage.suspended);
       await _pump(tester, const P49Suspended());
       expect(find.text('Admin chưa ghi lý do'), findsOneWidget);
+    });
+
+    testWidgets('DFOI-420: tải lý do lỗi thì báo lỗi + Thử lại, không nói "chưa ghi lý do"', (tester) async {
+      var calls = 0;
+      await _pump(tester, P49Suspended(load: () async {
+        if (++calls == 1) throw const PharmError('Mất mạng');
+        return 'Khiếu nại #R-9';
+      }));
+      expect(find.text('Admin chưa ghi lý do'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('p49-retry')));
+      await tester.pump(); // future mới: đang tải
+      await tester.pump(); // future xong
+      expect(find.text('Khiếu nại #R-9'), findsOneWidget);
+    });
+  });
+
+  group('DFOI-420 · p05/p06', () {
+    testWidgets('p05 tải lỗi lần đầu thì không hiện các bước mẫu', (tester) async {
+      var calls = 0;
+      await _pump(tester, P05PendingReview(load: () async {
+        if (++calls == 1) throw const PharmError('Mất mạng');
+        return const ApplicationStatus(status: 'PENDING');
+      }));
+      expect(find.text('Mất mạng'), findsOneWidget);
+      expect(find.text('Nhận hồ sơ'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('p05-retry')));
+      await tester.pump();
+      expect(find.text('Nhận hồ sơ'), findsOneWidget);
+    });
+
+    // Tràn 2 px của DFOI-420 không tái hiện được bằng font test (bản cũ cũng qua) — kiểm trên máy thật.
+    testWidgets('p06 hiện giá chung 50.000, không còn 30.000', (tester) async {
+      tester.view.physicalSize = const Size(412, 915); // Pixel 8
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(const MaterialApp(home: P06Approved()));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('30.000', findRichText: true), findsNothing);
+      expect(find.textContaining('50.000', findRichText: true), findsOneWidget);
     });
   });
 

@@ -7,7 +7,6 @@ import '../../features/consultation/consultation_attachments.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
-import '../data/session.dart';
 import 'payout_fields.dart';
 import '../../features/consultation/booking_api.dart';
 import '../../features/consultation/consultation_account_scope.dart';
@@ -844,8 +843,19 @@ class P48ConfirmedAppointment extends StatelessWidget {
 
 /// 49 · Tài khoản bị tạm ngưng — suspended pharmacist (BR-12).
 /// Non-consultation features stay open; consultations do not.
-class P49Suspended extends StatelessWidget {
-  const P49Suspended({super.key});
+class P49Suspended extends StatefulWidget {
+  const P49Suspended({super.key, this.load});
+
+  /// Thay nguồn lý do trong test.
+  final Future<String?> Function()? load;
+  @override
+  State<P49Suspended> createState() => _P49SuspendedState();
+}
+
+class _P49SuspendedState extends State<P49Suspended> {
+  // DFOI-420: đọc lại lý do khi mở màn. Lỗi thì nói lỗi, không bao giờ "Admin chưa ghi lý do".
+  late Future<String?> _reason = _fetch();
+  Future<String?> _fetch() => (widget.load ?? PharmacistRepo.suspensionReason)();
 
   Widget _line(dynamic icon, Color color, String text) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 7),
@@ -873,8 +883,32 @@ class P49Suspended extends StatelessWidget {
                 Text('Tài khoản dược sĩ đang bị tạm ngưng',
                     style: serif(26, weight: FontWeight.w700, height: 1.25, color: T.redDeep)),
                 const SizedBox(height: 6),
-                Text(currentSession.value.reason ?? 'Admin chưa ghi lý do',
-                    style: serif(15, color: T.n700, height: 1.45)),
+                FutureBuilder<String?>(
+                  future: _reason,
+                  builder: (context, snap) {
+                    if (snap.connectionState != ConnectionState.done) {
+                      return const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2));
+                    }
+                    if (snap.hasError) {
+                      return GestureDetector(
+                        key: const ValueKey('p49-retry'),
+                        onTap: () => setState(() {
+                          _reason = _fetch();
+                        }),
+                        child: Text('Không tải được lý do · Thử lại',
+                            style: serif(15,
+                                color: T.redDeep,
+                                weight: FontWeight.w600,
+                                height: 1.45)),
+                      );
+                    }
+                    return Text(snap.data ?? 'Admin chưa ghi lý do',
+                        style: serif(15, color: T.n700, height: 1.45));
+                  },
+                ),
               ],
             ),
           ),
