@@ -416,6 +416,15 @@ String authErrorText(Object e) {
         m.contains('security purposes')) {
       return 'Bạn thử quá nhiều lần. Vui lòng đợi một lát.';
     }
+    // GoTrue relays SMS provider failures verbatim, e.g. "Error sending
+    // phone_change OTP to provider: ..." (Twilio trial number not verified,
+    // quota spent, invalid number). Never show that raw text to a patient.
+    if (m.contains('sending') && (m.contains('otp') || m.contains('sms') || m.contains('provider'))) {
+      return 'Chưa gửi được mã xác minh tới số này. Vui lòng kiểm tra lại số điện thoại hoặc thử lại sau ít phút.';
+    }
+    if (m.contains('invalid phone') || (m.contains('phone number') && m.contains('invalid'))) {
+      return 'Số điện thoại không hợp lệ. Vui lòng kiểm tra lại.';
+    }
     return e.message;
   }
   if (e is PostgrestException) {

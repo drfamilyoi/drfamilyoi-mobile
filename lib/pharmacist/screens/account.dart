@@ -72,7 +72,7 @@ class _P37ForgotPasswordState extends State<P37ForgotPassword> {
   @override
   Widget build(BuildContext context) => PScreen(
         top: PharmTopBar(
-          kicker: 'Reset password · UC-09',
+          kicker: 'Quên mật khẩu',
           title: 'Quên mật khẩu',
           back: true,
           onBack: () => back(context),
@@ -183,7 +183,7 @@ class _P38OtpState extends State<P38Otp> with ResendCooldown {
   @override
   Widget build(BuildContext context) => PScreen(
         top: PharmTopBar(
-          kicker: pharmSignupFlow ? 'Đăng ký · bước 2/5' : 'Verify OTP · UC-06',
+          kicker: pharmSignupFlow ? 'Đăng ký · bước 2/5' : 'Xác minh mã',
           title: 'Xác thực danh tính',
           back: true,
           onBack: () => back(context),
@@ -304,7 +304,7 @@ class _P39NewPasswordState extends State<P39NewPassword> {
     final rules = _rules;
     return PScreen(
       top: PharmTopBar(
-        kicker: pharmSignupFlow ? 'Đăng ký · bước 3/5' : 'New password · UC-09',
+        kicker: pharmSignupFlow ? 'Đăng ký · bước 3/5' : 'Mật khẩu mới',
         title: pharmSignupFlow ? 'Đặt mật khẩu' : 'Đặt mật khẩu mới',
         back: true,
         onBack: () => back(context),
@@ -472,7 +472,7 @@ class _P40ChangePasswordState extends State<P40ChangePassword> {
   @override
   Widget build(BuildContext context) => PScreen(
         top: PharmTopBar(
-          kicker: 'Change password · UC-10',
+          kicker: 'Đổi mật khẩu',
           title: 'Đổi mật khẩu',
           back: true,
           onBack: () => back(context),

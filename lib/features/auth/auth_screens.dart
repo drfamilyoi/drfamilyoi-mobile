@@ -329,25 +329,17 @@ class _TapText extends StatelessWidget {
       );
 }
 
-/// Dòng chân trang: bảo mật dữ liệu + phiên bản.
-Widget authFooter() => Column(children: [
-      const SizedBox(height: 24),
-      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        const Icon(PhosphorIconsRegular.shieldCheck, size: 18, color: T.n700),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text('Dữ liệu sức khoẻ và đơn thuốc được mã hoá.',
-              textAlign: TextAlign.center, style: serif(13, color: T.n700)),
-        ),
-      ]),
-    ]);
-
 /// Busy/error plumbing shared by the six live forms.
 // W, not T: T is the design system's colour palette and a type parameter
 // named T would shadow it inside every method here.
 mixin AuthForm<W extends StatefulWidget> on State<W> {
   bool busy = false;
   String? error;
+
+  /// Screens whose bottom area must stay small while the keyboard is open
+  /// (S46) report failures as a floating snackbar instead of [ErrorNote]: the
+  /// snackbar rides above the keyboard and never pushes the form or a sheet.
+  bool get errorsAsSnackbar => false;
 
   /// Runs [action], parking the screen in a busy state and turning whatever it
   /// throws into Vietnamese under the button.
@@ -365,7 +357,12 @@ mixin AuthForm<W extends StatefulWidget> on State<W> {
       // catch-all. Không log bản gốc ở đây thì lúc đi tìm nguyên nhân chỉ còn
       // đúng câu tiếng Việt đó, không biết thật sự hỏng ở đâu.
       debugPrint('auth: ${e.runtimeType} — $e');
-      if (mounted) setState(() => error = authErrorText(e));
+      if (!mounted) return;
+      if (errorsAsSnackbar) {
+        toast(authErrorText(e), error: true, duration: const Duration(seconds: 5));
+      } else {
+        setState(() => error = authErrorText(e));
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -666,7 +663,6 @@ class _S02State extends State<S02> with AuthForm {
               ]),
             ),
           ),
-          authFooter(),
         ],
       ),
     );
@@ -876,14 +872,6 @@ class _S03State extends State<S03> with AuthForm, ResendCooldown {
               icon: busy ? null : PhosphorIconsRegular.arrowRight,
               color: busy ? T.n400 : T.green,
               onTap: busy ? null : () => _verify(purpose, email)),
-          const SizedBox(height: 20),
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Icon(PhosphorIconsRegular.shieldCheck, size: 20, color: T.n700),
-            const SizedBox(width: 8),
-            Expanded(
-                child: Text('Mã hết hạn sau 60 phút. Không chia sẻ mã với bất kỳ ai.',
-                    style: serif(14, color: T.n700, height: 1.45))),
-          ]),
         ],
       ),
     );
@@ -1091,7 +1079,6 @@ class _S05State extends State<S05> with AuthForm {
               ),
             ),
           ),
-          authFooter(),
         ],
       ),
     );
@@ -1292,7 +1279,6 @@ class _S45State extends State<S45> with AuthForm {
               _rule('Hai ô mật khẩu trùng khớp', _matches),
             ]),
           ),
-          authFooter(),
         ],
       ),
     );
@@ -1338,6 +1324,11 @@ class _S46State extends State<S46> with AuthForm {
 
   static const _genders = ['Nam', 'Nữ', 'Khác'];
   static const _genderCodes = ['MALE', 'FEMALE', 'OTHER'];
+
+  // An inline banner here grows the pinned bottom area and, with the keyboard
+  // open, squeezes the form under the date sheet (Fu, 16/11). Snackbar instead.
+  @override
+  bool get errorsAsSnackbar => true;
 
   @override
   void initState() {
@@ -1417,10 +1408,10 @@ class _S46State extends State<S46> with AuthForm {
       progress: _mode
           ? const StepDots(1, 2, label: 'Hồ sơ đại diện')
           : const StepDots(4, 5, label: 'Hồ sơ đại diện'),
-      bottom: Column(mainAxisSize: MainAxisSize.min, children: [
-        ErrorNote(error),
-        PrimaryButton('Tiếp tục (Bước cuối)', icon: PhosphorIconsRegular.arrowRight, onTap: busy ? null : _next),
-      ]),
+      bottom: PrimaryButton(busy ? 'Đang gửi mã…' : 'Tiếp tục (Bước cuối)',
+          icon: busy ? null : PhosphorIconsRegular.arrowRight,
+          color: busy ? T.n400 : T.green,
+          onTap: busy ? null : _next),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1507,17 +1498,6 @@ class _S46State extends State<S46> with AuthForm {
               ]),
             ]),
           ),
-          const SizedBox(height: 16),
-          Panel(
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Icon(PhosphorIconsRegular.shieldCheck, size: 22, color: T.green),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text('Dữ liệu sức khoẻ được mã hoá. Bạn xem và sửa được bất cứ lúc nào trong Hồ sơ sức khoẻ.',
-                    style: serif(15, height: 1.5)),
-              ),
-            ]),
-          ),
         ],
       ),
     );
@@ -1555,77 +1535,6 @@ const userTermsSections = <TermsSection>[
       'trước khi tiếp tục sử dụng.'),
 ];
 
-const _termsBody =
-    'DrFamilyOi là công cụ hỗ trợ tuân thủ điều trị, không thay thế chẩn đoán '
-    'hay chỉ định của bác sĩ. Ứng dụng không đưa ra chẩn đoán y khoa và không '
-    'thay thế việc thăm khám trực tiếp trong trường hợp khẩn cấp.\n\n'
-    'Dữ liệu sức khoẻ của bạn (dị ứng, bệnh nền, chỉ số, đơn thuốc) được mã hoá '
-    'khi lưu trữ và chỉ hiển thị cho: chính bạn, người nhà bạn cấp quyền, và '
-    'dược sĩ trong thời gian phiên tư vấn đang diễn ra. Khi phiên tư vấn kết '
-    'thúc, quyền xem của dược sĩ tự động chấm dứt.\n\n'
-    'Bạn có quyền yêu cầu xuất toàn bộ dữ liệu cá nhân hoặc xoá tài khoản bất '
-    'kỳ lúc nào trong mục Tài khoản & bảo mật. Yêu cầu xoá có thời gian chờ 30 '
-    'ngày trước khi dữ liệu bị xoá vĩnh viễn; trong thời gian đó bạn có thể huỷ '
-    'yêu cầu bằng cách đăng nhập lại.\n\n'
-    'Phí tư vấn dược sĩ được hiển thị trước khi bạn xác nhận thanh toán và do '
-    'máy chủ quyết định, không do ứng dụng trên máy bạn tính. Giao dịch thực '
-    'hiện qua cổng thanh toán của bên thứ ba theo điều khoản riêng của họ.\n\n'
-    'Cuộc trò chuyện với trợ lý AI được lưu để cải thiện chất lượng và có thể '
-    'được ẩn danh hoá phục vụ huấn luyện mô hình. Trợ lý AI có thể trả lời sai; '
-    'mọi quyết định dùng thuốc cần được dược sĩ hoặc bác sĩ xác nhận.\n\n'
-    'Bạn chịu trách nhiệm giữ bí mật mật khẩu và mã OTP của mình. DrFamilyOi '
-    'không bao giờ hỏi mã OTP qua điện thoại, tin nhắn hay email.\n\n'
-    'Chúng tôi có thể cập nhật điều khoản này; bản cập nhật sẽ được thông báo '
-    'trong ứng dụng và bạn cần đồng ý lại trước khi tiếp tục sử dụng.';
-
-/// UC-03. Full text in a modal, with the agree button as the *last* widget
-/// inside the scroll view.
-///
-/// ponytail: the layout is the gate — there is no scroll controller and no
-/// "has reached the end" listener, because a button below the text simply
-/// cannot be tapped before you scroll to it. Add the listener only if the
-/// button ever has to live outside the scroll view.
-Future<bool> showTermsDialog(BuildContext context) async {
-  final agreed = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => Dialog(
-      backgroundColor: T.shell,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 48),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 8, 8),
-            child: Row(children: [
-              Expanded(child: Text('Điều khoản sử dụng', style: serif(20, weight: FontWeight.w600))),
-              IconButton(
-                tooltip: 'Đóng',
-                onPressed: () => Navigator.of(ctx).pop(false),
-                icon: const Icon(PhosphorIconsRegular.x, size: 22, color: T.ink),
-              ),
-            ]),
-          ),
-          const Divider(),
-          Flexible(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Điều khoản & Chính sách quyền riêng tư · bản 1.0', style: serif(14, weight: FontWeight.w600, color: T.n700)),
-                const SizedBox(height: 12),
-                Text(_termsBody, style: serif(15, color: T.ink, height: 1.6)),
-                const SizedBox(height: 24),
-                PrimaryButton('Tôi đã đọc và đồng ý', onTap: () => Navigator.of(ctx).pop(true)),
-              ]),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-  return agreed ?? false;
-}
-
 class S47 extends StatefulWidget {
   const S47({super.key});
   @override
@@ -1633,14 +1542,29 @@ class S47 extends StatefulWidget {
 }
 
 class _S47State extends State<S47> with AuthForm {
-  // Huy 13/11: đọc toàn bộ điều khoản (gồm xử lý dữ liệu sức khoẻ) rồi đồng ý một lần ở cuối trang đọc.
+  // Fu 16/11: the agreement box stays locked until the full terms were opened and scrolled to the very end
+  // (the reader only returns true from its end-of-page button). Huy 13/11: one agreement covers all clauses,
+  // health data processing included.
+  bool termsRead = false;
   bool agreed = false;
   bool marketing = false;
 
   Future<void> _readTerms() async {
-    final ok = await showTermsReader(context,
-        title: 'Điều khoản sử dụng & quyền riêng tư', version: userTermsVersion, sections: userTermsSections);
-    if (ok && mounted) setState(() => agreed = true);
+    final finished = await showTermsReader(context,
+        title: 'Điều khoản sử dụng & quyền riêng tư',
+        version: userTermsVersion,
+        sections: userTermsSections,
+        agreeLabel: 'Tôi đã đọc xong',
+        requireCheckbox: false);
+    if (finished && mounted) setState(() => termsRead = true);
+  }
+
+  void _toggleAgreed() {
+    if (!termsRead) {
+      toast('Vui lòng bấm "Đọc điều khoản sử dụng" và cuộn xuống cuối trước khi đồng ý.', error: true);
+      return;
+    }
+    setState(() => agreed = !agreed);
   }
 
   void _create() {
@@ -1666,21 +1590,27 @@ class _S47State extends State<S47> with AuthForm {
 
   @override
   Widget build(BuildContext context) {
-    Widget check(String title, bool value, VoidCallback onTap, {String? note}) => Semantics(
+    Widget check(String title, bool value, VoidCallback onTap, {String? note, bool enabled = true, Key? key}) =>
+        Semantics(
           checked: value,
+          enabled: enabled,
           child: InkWell(
+            key: key,
             onTap: onTap,
             borderRadius: BorderRadius.circular(12),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 10),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Icon(value ? PhosphorIconsFill.checkSquare : PhosphorIconsRegular.square,
-                    size: 26, color: value ? T.green : T.n500),
+                    size: 26, color: !enabled ? T.n300 : (value ? T.green : T.n500)),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(title, style: serif(15, height: 1.45)),
-                    if (note != null) Text(note, style: serif(13, color: T.n700, height: 1.4)),
+                    Text(title, style: serif(15, height: 1.45, color: enabled ? T.ink : T.n500)),
+                    if (note != null) ...[
+                      const SizedBox(height: 2),
+                      Text(note, style: serif(13, color: T.n700, height: 1.4)),
+                    ],
                   ]),
                 ),
               ]),
@@ -1743,35 +1673,20 @@ class _S47State extends State<S47> with AuthForm {
                 const SizedBox(width: 10),
                 Expanded(child: Text('Cam kết & quyền riêng tư', style: serif(17, weight: FontWeight.w600))),
               ]),
-              const SizedBox(height: 6),
-              // Huy 13/11: one agreement, given at the end of the full terms (health data processing included).
-              // Ticking it is the reader's job: you cannot agree to text you were never shown.
-              KeyedSubtree(
-                key: const ValueKey('s47-read-terms'),
-                child: check(
-                    'Tôi đã đọc và đồng ý với Điều khoản sử dụng & quyền riêng tư ($userTermsVersion), '
-                    'gồm việc xử lý dữ liệu sức khoẻ để nhắc lịch và cảnh báo tương tác thuốc.',
-                    agreed,
-                    () => agreed ? setState(() => agreed = false) : _readTerms(),
-                    note: agreed ? 'Đã đọc và đồng ý' : 'Chạm để đọc điều khoản'),
-              ),
+              const SizedBox(height: 12),
+              _TermsReadTile(read: termsRead, onTap: busy ? null : _readTerms),
+              const SizedBox(height: 4),
+              check(
+                  'Tôi đã đọc và đồng ý với Điều khoản sử dụng & quyền riêng tư ($userTermsVersion), '
+                  'gồm việc xử lý dữ liệu sức khoẻ để nhắc lịch và cảnh báo tương tác thuốc.',
+                  agreed,
+                  _toggleAgreed,
+                  enabled: termsRead,
+                  key: const ValueKey('s47-agree'),
+                  note: termsRead ? null : 'Mở điều khoản ở trên và cuộn xuống cuối để bật ô này.'),
               check('Nhận tin khuyến mãi và mẹo sức khoẻ', marketing,
                   () => setState(() => marketing = !marketing),
                   note: 'Tuỳ chọn · tắt được bất cứ lúc nào trong Cài đặt'),
-            ]),
-          ),
-          const SizedBox(height: 16),
-          Panel(
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Icon(PhosphorIconsRegular.shieldCheck, size: 24, color: T.green),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Bảo mật dữ liệu sức khoẻ', style: serif(15, weight: FontWeight.w600)),
-                  Text('Đơn thuốc và hồ sơ của gia đình bạn được mã hoá; chỉ người bạn cho phép mới xem được.',
-                      style: serif(14, color: T.n700, height: 1.45)),
-                ]),
-              ),
             ]),
           ),
           const SizedBox(height: 24),
@@ -1780,10 +1695,50 @@ class _S47State extends State<S47> with AuthForm {
               icon: busy ? null : PhosphorIconsRegular.arrowRight,
               color: ready ? T.green : T.n400,
               onTap: ready ? _create : null),
-          const SizedBox(height: 12),
-          SecondaryButton('Đọc toàn văn điều khoản', icon: PhosphorIconsRegular.bookOpen, onTap: _readTerms),
         ],
       ),
     );
   }
+}
+
+/// S47 · the mandatory "open the terms" step. Not read: an outlined call to action. Read (scrolled to the end):
+/// a green confirmation, still tappable to re-read.
+class _TermsReadTile extends StatelessWidget {
+  final bool read;
+  final VoidCallback? onTap;
+  const _TermsReadTile({required this.read, this.onTap});
+  @override
+  Widget build(BuildContext context) => Material(
+        key: const ValueKey('s47-read-terms'),
+        color: read ? T.greenTint : T.shell,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: read ? T.greenMid3 : T.green, width: read ? 1 : 1.5),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          customBorder: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 64),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(children: [
+                Icon(read ? PhosphorIconsFill.checkCircle : PhosphorIconsRegular.bookOpenText,
+                    size: 26, color: T.green),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(read ? 'Đã đọc hết điều khoản' : 'Đọc điều khoản sử dụng',
+                        style: serif(16, weight: FontWeight.w600)),
+                    const SizedBox(height: 2),
+                    Text(read ? 'Chạm để đọc lại' : 'Bắt buộc · mở và cuộn xuống cuối trang',
+                        style: serif(13, color: T.n700, height: 1.35)),
+                  ]),
+                ),
+                const Icon(PhosphorIconsRegular.caretRight, size: 20, color: T.n700),
+              ]),
+            ),
+          ),
+        ),
+      );
 }
