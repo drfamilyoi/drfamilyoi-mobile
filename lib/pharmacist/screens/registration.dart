@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../mode_switch.dart' show lockPharmacistMode, signOutEverywhere;
 import '../data/backend.dart';
+import '../data/earnings_repo.dart';
 import '../data/pharmacist_repo.dart';
 import '../data/picker.dart';
 import '../data/rules.dart';
@@ -635,21 +636,25 @@ class P06Approved extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 24),
-              Container(
-                color: T.onInk22,
-                child: IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                          child: _darkStat('Đơn giá', '30.000', ' đ/phiên')),
-                      Container(width: 1),
-                      Expanded(
-                          child: _darkStat('Ngày trả tiền', '05', ' hằng tháng',
-                              left: 13)),
-                    ],
+              // Hàng thống kê: không dùng IntrinsicHeight — số serif 22 + đơn vị 12 cao hơn
+              // chiều cao nó tính ra ~2 px (tràn đáy). Mỗi ô tự co theo nội dung, có minHeight chung.
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: FutureBuilder<int>(
+                      future: EarningsRepo.consultationPriceVnd(),
+                      builder: (context, snap) => _darkStat(
+                          'Phí tư vấn',
+                          snap.hasData ? vnd(snap.data!).replaceAll(' đ', '') : '—',
+                          ' đ/phiên'),
+                    ),
                   ),
-                ),
+                  Container(width: 1, height: _statHeight, color: T.onInk22),
+                  Expanded(
+                      child: _darkStat('Ngày trả tiền', '05', ' hằng tháng',
+                          left: 13)),
+                ],
               ),
               const SizedBox(height: 22),
               RichText(
@@ -691,11 +696,14 @@ class P06Approved extends StatelessWidget {
         ),
       );
 
+  static const double _statHeight = 72;
+
   static Widget _darkStat(String label, String value, String unit,
           {double left = 2}) =>
       Container(
         color: T.ink,
-        padding: EdgeInsets.fromLTRB(left, 13, 2, 13),
+        constraints: const BoxConstraints(minHeight: _statHeight),
+        padding: EdgeInsets.fromLTRB(left, 12, 2, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
