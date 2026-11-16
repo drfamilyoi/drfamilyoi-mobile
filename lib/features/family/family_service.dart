@@ -484,6 +484,29 @@ Future<void> acceptInvite(String token, String relationship) async {
   _membershipChanged();
 }
 
+/// DFOI-421: lời mời nhìn từ phía người được mời, trước khi bấm "Tham gia" (migration 126).
+class InvitePreview {
+  final String status; // OK | INVITE_INVALID | ALREADY_IN_GROUP | GROUP_FULL
+  final String? groupName, hostName;
+  final int? memberCount, capacity;
+  const InvitePreview({required this.status, this.groupName, this.hostName, this.memberCount, this.capacity});
+
+  bool get ok => status == 'OK';
+
+  factory InvitePreview.fromJson(Map<String, dynamic> j) => InvitePreview(
+        status: j['status'] as String,
+        groupName: j['groupName'] as String?,
+        hostName: j['hostName'] as String?,
+        memberCount: (j['memberCount'] as num?)?.toInt(),
+        capacity: (j['capacity'] as num?)?.toInt(),
+      );
+}
+
+Future<InvitePreview> previewInvite(String token) async {
+  final row = await _db.rpc('family_invite_preview', params: {'p_token': token});
+  return InvitePreview.fromJson(Map<String, dynamic>.from(row as Map));
+}
+
 Future<void> disbandFamilyGroup(String groupId) async {
   final account = familyAccountId;
   await _db.rpc('disband_family_group', params: {'p_group': groupId});

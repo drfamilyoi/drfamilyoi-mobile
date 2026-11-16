@@ -57,6 +57,18 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- DFOI-421: link mời gia đình mở app (Android App Links). Host trùng inviteHost
+                 trong lib/features/family/invite_link.dart; web phải có /.well-known/assetlinks.json. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https"
+                      android:host="drfamilyoi-frontend.onrender.com"
+                      android:pathPrefix="/invite/"/>
+            </intent-filter>
+            <!-- app_links lo link; tắt deep link sẵn của Flutter để nó không đẩy thêm route "/invite/…". -->
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
         </activity>
         <!-- Chuông báo thức đè màn khoá: chỉ tên thuốc + 3 nút. Không exported — chỉ
              PendingIntent của app mở được. MainActivity không bao giờ đè màn khoá. -->

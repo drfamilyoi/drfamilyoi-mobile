@@ -24,6 +24,7 @@ import '../../data/models/users_model.dart';
 import '../../data/models/family_invites_model.dart';
 import '../../data/models/family_relationships_model.dart';
 import '../../features/family/family_service.dart';
+import '../../features/family/invite_link.dart';
 import '../../features/rx/medication_tasks.dart' show MedicationTasks, TodayDose;
 import '../../prototype_v2/family.dart';
 import '../../features/rx/meal_schedule.dart';
@@ -1322,8 +1323,8 @@ class _S12State extends State<S12> with FamilyRefresh<S12> {
   Future<void> _share(String token, String link) => SharePlus.instance.share(ShareParams(
         subject: 'Lời mời vào nhóm gia đình DrFamilyOi',
         text: 'Mời bạn vào nhóm gia đình "${_inviteContext?.name ?? 'của tôi'}" trên DrFamilyOi.\n'
-            'Mở DrFamilyOi → Gia đình → "Tham gia bằng mã mời" và nhập mã: $token\n'
-            '$link',
+            'Mở liên kết: $link\n'
+            'Hoặc mở DrFamilyOi → Gia đình → "Tham gia bằng mã mời" và nhập mã: $token',
       ));
 
   Future<void> _inviteByEmail() async {
@@ -1390,7 +1391,7 @@ class _S12State extends State<S12> with FamilyRefresh<S12> {
             );
           }
           final invite = snap.data!;
-          final link = 'drfamilyoi.vn/join/${invite.token}';
+          final link = inviteUrl(invite.token);
           final timeLeft = invite.expiresAt.difference(DateTime.now());
           final hours = timeLeft.inHours > 0 ? '${timeLeft.inHours} giờ' : '${timeLeft.inMinutes} phút';
 
@@ -1399,7 +1400,7 @@ class _S12State extends State<S12> with FamilyRefresh<S12> {
       );
     }
 
-    return _body(context, 'DFOI-AD10482', 'drfamilyoi.vn/join/DFOI-AD10482', 'Hết hạn sau 23:14 · chưa ai dùng');
+    return _body(context, 'DFOI-AD10482', inviteUrl('DFOI-AD10482'), 'Hết hạn sau 23:14 · chưa ai dùng');
   }
 
   Widget _body(BuildContext context, String tokenText, String linkText, String expiryText) {
@@ -1438,7 +1439,8 @@ class _S12State extends State<S12> with FamilyRefresh<S12> {
                   border: Border.all(color: T.n200),
                 ),
                 child: QrImageView(
-                  data: tokenText,
+                  // DFOI-421: link https để camera hệ thống mở được; máy quét trong app đọc cùng mã.
+                  data: linkText,
                   version: QrVersions.auto,
                   size: 176,
                   gapless: false,
@@ -1950,6 +1952,9 @@ class _S99State extends State<S99> {
   String? _tokenErr;   // Lỗi inline dưới field mã mời
   String? _submitErr;  // Lỗi từ server (mã không tồn tại / hết hạn)
   String? _selectedRel;
+  InvitePreview? _preview; // kết quả đã có, của mã [_previewToken]
+  String? _previewToken;
+  String? _previewFor; // mã đang hỏi; câu trả lời của mã khác tới muộn thì bỏ
 
   // Danh sách mối quan hệ có sẵn để chọn
   static const _relationships = [
@@ -1970,15 +1975,13 @@ class _S99State extends State<S99> {
     'Khác',
   ];
 
-  // Regex: mã hợp lệ = DFOI-XXXXXXXXXX hoặc 10 ký tự chữ/số hoặc URL chứa mã.
-  // 6 ký tự là mã cũ (trước 042), còn hạn tối đa 24 giờ.
-  static final _tokenPattern = RegExp(r'(?:DFOI-)?(?<![A-Z0-9])([A-Z0-9]{32}|[A-Z0-9]{10}|[A-Z0-9]{6})(?![A-Z0-9])', caseSensitive: false);
-
   @override
   void initState() {
     super.initState();
     if (widget.initialToken != null) {
       _token.text = widget.initialToken!;
+      final t = inviteTokenFrom(widget.initialToken!);
+      if (t != null) _loadPreview(t);
     }
     _token.addListener(_onTokenChanged);
     _checkMembership();
@@ -1998,11 +2001,37 @@ class _S99State extends State<S99> {
       if (_tokenErr != null || _submitErr != null) setState(() { _tokenErr = null; _submitErr = null; });
       return;
     }
-    final valid = _tokenPattern.hasMatch(t);
+    final parsed = inviteTokenFrom(t);
+    final valid = parsed != null;
     setState(() {
       _tokenErr = valid ? null : 'Mã mời không hợp lệ.';
       _submitErr = null; // Xoá lỗi server khi người dùng sửa input
+      if (parsed != null && parsed == _previewToken && !_preview!.ok) {
+        _submitErr = authErrorText(PostgrestException(message: _preview!.status));
+      }
     });
+    if (parsed != null) _loadPreview(parsed);
+  }
+
+  /// DFOI-421: tên nhóm + chủ nhóm cho mã đang nhập (link mời mở S99 với mã sẵn). Lỗi mạng
+  /// hay chưa chạy 126 thì im lặng — "Tham gia" vẫn kiểm lại ở máy chủ.
+  Future<void> _loadPreview(String token) async {
+    if (!profileLive || token == _previewFor || token == _previewToken) return;
+    _previewFor = token;
+    try {
+      final p = await previewInvite(token);
+      if (!mounted || _previewFor != token) return;
+      setState(() {
+        _preview = p;
+        _previewToken = token;
+        // ??=: giữ câu cụ thể hơn của _checkMembership (đang là chủ nhóm).
+        if (!p.ok) _submitErr ??= authErrorText(PostgrestException(message: p.status));
+      });
+    } catch (_) {
+      // Lỗi thì lần gõ lại cùng mã hỏi lại.
+    } finally {
+      if (_previewFor == token) _previewFor = null;
+    }
   }
 
   bool get _canSubmit =>
@@ -2028,12 +2057,11 @@ class _S99State extends State<S99> {
     final t = _token.text.trim();
     final r = _selectedRel!;
 
-    final match = _tokenPattern.firstMatch(t);
-    if (match == null) {
+    final cleanToken = inviteTokenFrom(t);
+    if (cleanToken == null) {
       setState(() => _tokenErr = 'Mã mời không hợp lệ.');
       return;
     }
-    final cleanToken = 'DFOI-${match.group(1)!.toUpperCase()}';
 
     if (!profileLive) {
       goRoot(context, 's11');
@@ -2062,7 +2090,7 @@ class _S99State extends State<S99> {
     );
     if (result != null && result.isNotEmpty) {
       setState(() {
-        _token.text = result;
+        _token.text = inviteTokenFrom(result) ?? result;
       });
     }
   }
@@ -2070,7 +2098,7 @@ class _S99State extends State<S99> {
   @override
   Widget build(BuildContext context) {
     return Screen(
-      masthead: Masthead(kicker: 'THAM GIA · UC-22', title: 'Nhập mã mời', back: true, onBack: () => go(context, 's11')),
+      masthead: Masthead(kicker: 'THAM GIA · UC-22', title: 'Nhập mã mời', back: true, onBack: () => goRoot(context, 's11')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -2081,6 +2109,17 @@ class _S99State extends State<S99> {
           Text('Khi tham gia, chủ nhóm sẽ xem, thêm và sửa được thuốc của bạn, và thấy cảnh báo khi thuốc xung đột với dị ứng hay bệnh nền của bạn.',
               style: serif(12.5, color: T.n900, weight: FontWeight.w600, height: 1.45)),
           const SizedBox(height: 22),
+          if (_preview?.ok == true && _previewToken == inviteTokenFrom(_token.text)) ...[
+            ShellCard(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Lời mời vào nhóm "${_preview!.groupName}"', style: serif(17, weight: FontWeight.w600)),
+                const SizedBox(height: 4),
+                Text('Chủ nhóm: ${_preview!.hostName} · ${_preview!.memberCount}/${_preview!.capacity} thành viên',
+                    style: serif(14, color: T.n700)),
+              ]),
+            ),
+            const SizedBox(height: 16),
+          ],
           // --- Field mã mời với inline validation ---
           Row(
             children: [

@@ -12,6 +12,7 @@ import 'features/auth/onboarding_preferences.dart';
 import 'features/auth/push_notification_service.dart';
 import 'features/notifications/inbox.dart' show InboxRepo;
 import 'features/rx/medication_tasks.dart';
+import 'features/family/invite_deep_link.dart' show listenForInviteLinks;
 import 'mode_switch.dart';
 import 'pharmacist/data/backend.dart';
 import 'pharmacist/data/session.dart' show Auth;
@@ -57,6 +58,9 @@ Future<void> main() async {
     Auth.listen();
     // Phiên mất ở đâu thì cả app cũng về s02 — xem mode_switch.dart.
     listenForSignOut();
+    // DFOI-421. Giữ trước mọi `await`: supabase_flutter nghe cùng uriLinkStream từ
+    // Supabase.initialize, link mở app lúc cold start phát một lần và không phát lại.
+    listenForInviteLinks();
     SessionGuardClient.onRevoked = onSessionRevoked;
     listenForConsultationReconnect();
     consultationAttention.start(Backend.auth.onAuthStateChange);

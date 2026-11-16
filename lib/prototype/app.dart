@@ -445,13 +445,6 @@ class _DrFamilyOiAppState extends State<DrFamilyOiApp>
       initialRoute: widget.introductionCompleted && !auth.isSignedIn ? 's02' : 's01',
       onUnknownRoute: routeNotFound,
       onGenerateRoute: (settings) {
-        if (settings.name != null && settings.name!.startsWith('/join/')) {
-          final token = settings.name!.split('/').last;
-          return MaterialPageRoute(
-            builder: (_) => customerConnectionPage('s99', S99(initialToken: token)),
-            settings: settings,
-          );
-        }
         final b = kRoutes[settings.name];
         if (b == null) return null;
         return MaterialPageRoute(
