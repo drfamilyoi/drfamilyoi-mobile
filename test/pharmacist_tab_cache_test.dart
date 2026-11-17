@@ -302,7 +302,7 @@ void main() {
         rate: 0.3,
         bankLast4: '6789'
       );
-      await tester.pump(const Duration(seconds: 30));
+      await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
       expect(find.textContaining('60.000', findRichText: true), findsNothing);
       expect(find.textContaining('0 đ', findRichText: true), findsWidgets);

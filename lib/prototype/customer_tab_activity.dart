@@ -32,8 +32,8 @@ mixin CustomerTabRefresh<T extends StatefulWidget> on State<T> {
   Future<void>? _reading;
   bool get tabVisible => _active ?? true;
 
-  /// Làm mới nền khi tab đang mở. null = tab tự lo (S31 làm mới mọi thứ mỗi 5 giây khi đang hiện).
-  Duration? get tabRefreshEvery => const Duration(seconds: 30);
+  /// Làm mới nền mỗi 5 giây khi tab đang mở. null = tab tự lo (S31 làm mới mọi thứ mỗi 5 giây khi đang hiện).
+  Duration? get tabRefreshEvery => const Duration(seconds: 5);
   Future<void> refreshTab();
   void tabHidden() {}
   Future<void> refreshPage() {

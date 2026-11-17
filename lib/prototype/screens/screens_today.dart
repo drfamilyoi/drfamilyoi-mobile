@@ -67,7 +67,7 @@ class _S14State extends State<S14> with WidgetsBindingObserver, CustomerTabRefre
     });
   }
 
-  /// Không chạy theo nhịp 30 s của tab (BE trên Render): lúc mở và khi kéo làm mới.
+  /// Không chạy theo nhịp 5 s của tab (BE trên Render): lúc mở và khi kéo làm mới.
   /// Lỗi thì không hiện gì — S14 không bao giờ nói "an toàn".
   Future<void> _loadCheck() async {
     final check = widget.checkMedications ?? (auth.supabaseReady ? MedicationCheckApi().check : null);

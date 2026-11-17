@@ -60,9 +60,6 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
   /// Ca trực làm mới mọi thứ mỗi 5 giây khi đang hiện (trạng thái ca, số liệu đầu màn, phiên đã xong, lịch hẹn,
   /// khung giờ). Yêu cầu chờ, "Phiên đang mở" và "Gọi theo gói" đã tự hỏi mỗi 5 giây nên không hỏi lại ở đây.
   @override
-  Duration get tabRefreshEvery => const Duration(seconds: 5);
-
-  @override
   Future<void> refreshTick() async {
     if (_saving) return;
     await Future.wait([_fetch(), _fetchNumbers(), _fetchExtras()]);

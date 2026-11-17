@@ -210,7 +210,7 @@ void main() {
     );
   }
 
-  testWidgets('S31 re-reads the plan every 5 s while shown (no 30 s tab refresh)', (t) async {
+  testWidgets('S31 re-reads the plan every 5 s while shown', (t) async {
     final plans = Plans('FREE');
     await open(t, hub.HubRepository(), plans);
     await t.pumpAndSettle();

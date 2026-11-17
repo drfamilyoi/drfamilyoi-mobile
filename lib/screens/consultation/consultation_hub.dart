@@ -148,7 +148,7 @@ class _HubState extends State<S31ConsultationDirectory>
   @override
   Future<void> refreshTab() => _refresh();
 
-  /// Không dùng làm mới 30 giây của tab: [_ticker] làm mới cả màn (danh sách dược sĩ, gói, lượt, lịch hẹn) mỗi
+  /// Không dùng làm mới 5 giây chung của tab: [_ticker] làm mới cả màn (danh sách dược sĩ, gói, lượt, lịch hẹn) mỗi
   /// [_refreshEvery] khi hub đang hiện.
   @override
   Duration? get tabRefreshEvery => null;
@@ -185,7 +185,7 @@ class _HubState extends State<S31ConsultationDirectory>
   ModalRoute<dynamic>? _route;
   Timer? _ticker;
   // Đếm ngược "Gọi lại sau Ns" có đồng hồ riêng: không phụ thuộc cờ hiển thị của hub (cờ đó có lúc tắt khi vừa
-  // quay về từ bảng yêu cầu / màn chờ, làm số đứng yên tới lần làm mới 30 giây của tab).
+  // quay về từ bảng yêu cầu / màn chờ, làm số đứng yên tới lần làm mới kế tiếp của tab).
   Timer? _cooldownTicker, _routeRecheck;
 
   // Yêu cầu dùng lượt đang chờ ở nền (bấm back ở màn chờ): hỏi mỗi 5 giây — giữ yêu cầu còn sống (112: máy chủ
