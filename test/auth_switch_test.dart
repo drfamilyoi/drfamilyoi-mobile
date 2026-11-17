@@ -34,16 +34,56 @@ void main() {
     expect(backArrow, findsNothing);
   });
 
-  testWidgets('S02 chuyển tài khoản → S05 → back → S02 → back về màn dưới', (tester) async {
+  final signInLink = find.textContaining('Đã có tài khoản?', findRichText: true);
+
+  testWidgets('S02 chuyển tài khoản → S05 → "Đăng nhập" → S02 → back về màn dưới', (tester) async {
     await open(tester, 'switch');
     final nav = tester.state<NavigatorState>(find.byType(Navigator));
-    nav.pushNamed('s05');
+    nav.pushNamed('s05', arguments: s05FromLogin);
     await tester.pumpAndSettle();
     expect(find.byType(S05), findsOneWidget);
-    await tester.tap(backArrow.last);
+    // Fu 17/11: S05 has no back arrow; the sign-in link is the way back.
+    expect(backArrow, findsNothing);
+    await tester.ensureVisible(signInLink);
+    await tester.tap(signInLink);
     await tester.pumpAndSettle();
     expect(find.byType(S05), findsNothing);
     expect(find.byType(S02), findsOneWidget);
+    await tester.tap(backArrow);
+    await tester.pumpAndSettle();
+    expect(find.text('pharmacist'), findsOneWidget);
+  });
+
+  testWidgets('S05 không có nút back', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: S05()));
+    expect(backArrow, findsNothing);
+  });
+
+  testWidgets('S05 mở thẳng (không từ S02): "Đăng nhập" thay S05 bằng S02', (tester) async {
+    await open(tester, null);
+    final nav = tester.state<NavigatorState>(find.byType(Navigator));
+    nav.pushNamed('s05');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(signInLink);
+    await tester.tap(signInLink);
+    await tester.pumpAndSettle();
+    expect(find.byType(S05), findsNothing);
+    expect(find.byType(S02), findsOneWidget, reason: 'replaced, not stacked on the S02 below');
+  });
+
+  testWidgets('P07 → S05 (switch) → "Đăng nhập" → S02 switch → back về P07', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: const Text('pharmacist'),
+      onGenerateRoute: (s) => MaterialPageRoute(
+          settings: s, builder: (_) => s.name == 's05' ? const S05() : const S02()),
+    ));
+    tester.state<NavigatorState>(find.byType(Navigator)).pushNamed('s05', arguments: 'switch');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(signInLink);
+    await tester.tap(signInLink);
+    await tester.pumpAndSettle();
+    expect(find.byType(S02), findsOneWidget);
+    expect(find.byType(DoubleBackToExit), findsNothing);
     await tester.tap(backArrow);
     await tester.pumpAndSettle();
     expect(find.text('pharmacist'), findsOneWidget);

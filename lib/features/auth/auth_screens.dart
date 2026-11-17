@@ -637,7 +637,9 @@ class _S02State extends State<S02> with AuthForm {
             child: _TapText(
               onTap: () {
                 pharmacistModePending = false;
-                go(context, 's05');
+                // 'login' tells S05 that S02 sits right underneath, so its
+                // "Đăng nhập" link can pop back instead of stacking a new S02.
+                go(context, 's05', s05FromLogin);
               },
               child: RichText(
                 text: TextSpan(style: serif(15, color: T.n700), children: [
@@ -991,6 +993,24 @@ class _S04State extends State<S04> with AuthForm {
 
 // ---------------------------------------------------------------------------
 // 05 · Đăng ký · email (UC-02, bước 1/5).
+
+/// Route arg S02 passes when it opens S05: S02 is the route right underneath.
+const s05FromLogin = 'login';
+
+/// S05's "Đã có tài khoản? Đăng nhập" — the only on-screen way back since S05
+/// lost its back arrow. Opened from S02: pop back to that S02 (it keeps its
+/// 'switch' arg, DFOI-324). Opened straight over pharmacist mode (P07 "Tạo tài
+/// khoản người dùng", arg 'switch'): replace S05 with S02 'switch', so back
+/// from S02 still returns to P07. Anything else: replace S05 with a plain S02.
+void backToSignIn(BuildContext context) {
+  final nav = Navigator.of(context);
+  final arg = routeArg(context);
+  if (arg == s05FromLogin && nav.canPop()) {
+    nav.pop();
+  } else {
+    goReplace(context, 's02', arg == 'switch' ? 'switch' : null);
+  }
+}
 // The OTP sits *before* the password: nothing is stored until the address is
 // proven, and an unverified address can never own an account.
 
@@ -1036,8 +1056,9 @@ class _S05State extends State<S05> with AuthForm {
   @override
   Widget build(BuildContext context) {
     return AuthScaffold(
-      // Mở từ S02 (hoặc đè lên chế độ dược sĩ, DFOI-324) thì lùi về đúng chỗ đó.
-      onBack: () => Navigator.of(context).canPop() ? Navigator.of(context).pop() : go(context, 's02'),
+      // Fu 17/11: no back arrow on the first sign-up step. The way back is the
+      // "Đã có tài khoản? Đăng nhập" link below (and the system back gesture).
+      back: false,
       progress: const StepDots(1, 5, label: 'Thông tin đăng ký'),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1066,7 +1087,7 @@ class _S05State extends State<S05> with AuthForm {
           const SizedBox(height: 24),
           Center(
             child: GestureDetector(
-              onTap: () => go(context, 's02'),
+              onTap: () => backToSignIn(context),
               child: RichText(
                 text: TextSpan(style: serif(15, color: T.n700), children: [
                   const TextSpan(text: 'Đã có tài khoản? '),
