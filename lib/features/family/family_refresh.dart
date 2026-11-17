@@ -41,7 +41,7 @@ mixin FamilyRefresh<T extends StatefulWidget> on State<T> {
     }
     _changes = familyChanges.listen((_) { if (mounted) familyMembershipChanged(); });
     if (familyPollingEnabled) {
-      _poll = Timer.periodic(const Duration(seconds: 30), (_) {
+      _poll = Timer.periodic(const Duration(seconds: 5), (_) {
         if (mounted) familyChanged();
       });
     }

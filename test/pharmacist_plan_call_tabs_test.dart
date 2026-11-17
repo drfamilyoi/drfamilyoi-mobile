@@ -86,7 +86,7 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('p11: duty status and header numbers reload every 5 s (no 30 s wait)', (t) async {
+  testWidgets('p11: duty status and header numbers reload every 5 s', (t) async {
     t.view.physicalSize = const Size(390, 1600);
     t.view.devicePixelRatio = 1.0;
     addTearDown(t.view.reset);

@@ -1,4 +1,4 @@
-// An Dược Dược sĩ — route registry + app entry.
+// DrFamilyOi Dược sĩ — route registry + app entry.
 // Screen ids match the handoff (`p03`–`p36`; p01/p02 splash + login were
 // dropped for S01/S02); `p37`+ come from the UC doc.
 // The widget test pumps every entry, so a route is dead the moment it stops
@@ -231,7 +231,7 @@ class _PharmacistAppState extends State<PharmacistApp> {
       // để lùi, và nút back hệ thống lại pop thẳng toàn bộ route dược sĩ —
       // y hệt Defect 1 dù đã bọc `NavigatorPopHandler`.
       onNavigationNotification: (_) => false,
-      title: 'An Dược Dược sĩ',
+      title: 'DrFamilyOi Dược sĩ',
       debugShowCheckedModeBanner: false,
       // Cùng theme với app người dùng: chữ, hộp thoại, nút và hiệu ứng chuyển màn giống nhau.
       theme: appTheme(),

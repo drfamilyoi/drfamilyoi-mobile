@@ -236,7 +236,7 @@ class _KeptPharmacistTabState extends State<_KeptPharmacistTab>
   }
 }
 
-/// Quiet checks on tab reveal/resume and every [tabRefreshEvery] (30 s; Ca trực: 5 s) while visible.
+/// Quiet checks on tab reveal/resume and every [tabRefreshEvery] (5 s) while visible.
 /// Initial loads remain owned by the screen. Hidden pages do not poll.
 mixin PharmacistTabRefresh<T extends StatefulWidget> on State<T> {
   Timer? _tabTimer;
@@ -245,7 +245,7 @@ mixin PharmacistTabRefresh<T extends StatefulWidget> on State<T> {
   Future<void> refreshTab();
 
   /// Khoảng làm mới nền khi tab đang hiện.
-  Duration get tabRefreshEvery => const Duration(seconds: 30);
+  Duration get tabRefreshEvery => const Duration(seconds: 5);
 
   /// Việc của mỗi lần làm mới nền; mặc định như kéo làm mới. Màn có phần tự hỏi riêng (Ca trực) bỏ phần đó ra.
   Future<void> refreshTick() => refreshTab();

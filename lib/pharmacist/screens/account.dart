@@ -83,7 +83,7 @@ class _P37ForgotPasswordState extends State<P37ForgotPassword> {
               'Nhập email hành nghề đã đăng ký. Chúng tôi gửi mã 6 số để xác thực trước khi bạn đặt mật khẩu mới.'),
           Field.input('Email hành nghề',
               controller: _email,
-              hint: 'khoa.tran@anduoc.vn',
+              hint: 'ban@email.com',
               keyboardType: TextInputType.emailAddress,
               onChanged: (_) => setState(() {}),
               size: 17),
@@ -220,7 +220,7 @@ class _P38OtpState extends State<P38Otp> with ResendCooldown {
             ],
           ),
           const Panel.alert(
-              'Không ai từ An Dược hỏi mã này qua điện thoại hay tin nhắn. Nếu có, hãy báo trong Hỗ trợ.'),
+              'Không ai từ DrFamilyOi hỏi mã này qua điện thoại hay tin nhắn. Nếu có, hãy báo trong Hỗ trợ.'),
         ]),
         footer: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

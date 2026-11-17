@@ -30,20 +30,20 @@ Future<void> confirm(WidgetTester t) async {
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
 
-  testWidgets('30s polling preserves mounted content, offset and consent; slow reads coalesce', (t) async {
+  testWidgets('5s polling preserves mounted content, offset and consent; slow reads coalesce', (t) async {
     final held = Completer<List<dynamic>>(); var reads = 0;
     await t.pumpWidget(MaterialApp(home: S52(load: () => ++reads == 1 ? Future.value(family()) : held.future)));
     await t.pumpAndSettle();
     await confirm(t);
     final before = position(t); final offset = before.pixels;
     expect(offset, greaterThan(0));
-    await t.pump(const Duration(seconds: 30)); await t.pump();
+    await t.pump(const Duration(seconds: 5)); await t.pump();
     expect(reads, 2);
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(identical(position(t), before), isTrue);
     expect(position(t).pixels, closeTo(offset, 0.1));
     expect(disband(t).onTap, isNull); // Revalidation does not allow a stale action.
-    await t.pump(const Duration(seconds: 30));
+    await t.pump(const Duration(seconds: 5));
     expect(reads, 2);
     held.complete(family(alert: 60));
     await t.pumpAndSettle();
@@ -59,7 +59,7 @@ void main() {
     await t.pumpWidget(MaterialApp(home: S52(load: () async => ++reads == 1 ? family() : family(id: 'other', name: 'Other family'))));
     await t.pumpAndSettle(); await confirm(t);
     final before = position(t);
-    await t.pump(const Duration(seconds: 30)); await t.pumpAndSettle();
+    await t.pump(const Duration(seconds: 5)); await t.pumpAndSettle();
     expect(find.text('Other family'), findsOneWidget);
     expect(find.text('Current family'), findsNothing);
     expect(disband(t).onTap, isNull);
@@ -73,7 +73,7 @@ void main() {
     await t.pumpWidget(MaterialApp(home: S52(load: () async => ++reads == 1 ? family() : family(memberPrefix: 'replacement'))));
     await t.pumpAndSettle(); await confirm(t);
     final before = position(t); final offset = before.pixels;
-    await t.pump(const Duration(seconds: 30)); await t.pumpAndSettle();
+    await t.pump(const Duration(seconds: 5)); await t.pumpAndSettle();
     expect(identical(position(t), before), isTrue);
     expect(position(t).pixels, closeTo(offset, 0.1));
     expect(disband(t).onTap, isNull);
@@ -88,7 +88,7 @@ void main() {
     })));
     await t.pumpAndSettle(); await confirm(t);
     final before = position(t); final offset = before.pixels;
-    await t.pump(const Duration(seconds: 30)); await t.pumpAndSettle();
+    await t.pump(const Duration(seconds: 5)); await t.pumpAndSettle();
     expect(find.text('Current family'), findsOneWidget);
     expect(identical(position(t), before), isTrue);
     expect(position(t).pixels, closeTo(offset, 0.1));
@@ -108,7 +108,7 @@ void main() {
     Future<List<dynamic>> load() => ++reads == 1 ? Future.value(family()) : (account == 'A' ? old.future : next.future);
     Widget page() => MaterialApp(home: S52(key: const ValueKey('screen'), load: load, accountId: () => account));
     await t.pumpWidget(page()); await t.pumpAndSettle(); await confirm(t);
-    await t.pump(const Duration(seconds: 30)); await t.pump();
+    await t.pump(const Duration(seconds: 5)); await t.pump();
     account = 'B'; await t.pumpWidget(page()); await t.pump();
     expect(find.text('Current family'), findsNothing);
     expect(find.text('Giải tán nhóm'), findsNothing);
