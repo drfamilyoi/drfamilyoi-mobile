@@ -89,7 +89,7 @@ class _P50SignupEmailState extends State<P50SignupEmail> {
           body('Chúng tôi sẽ gửi mã 6 số tới email này để xác thực.'),
           Field.input('Email hành nghề',
               controller: _email,
-              hint: 'khoa.tran@anduoc.vn',
+              hint: 'ban@email.com',
               keyboardType: TextInputType.emailAddress,
               onChanged: (_) => setState(() {}),
               size: 17),

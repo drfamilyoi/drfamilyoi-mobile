@@ -431,7 +431,7 @@ class _P36SettingsState extends State<P36Settings> with NotificationPrefsState<P
                 onTap: () => confirmSignOutEverywhere(context)),
             const SizedBox(height: 12),
             Center(
-              child: microLabel('An Dược Dược sĩ · v1.0 · build 2026.08',
+              child: microLabel('DrFamilyOi Dược sĩ · v1.0 · build 2026.08',
                   color: T.n600, size: 11, track: 0.1),
             ),
           ],
