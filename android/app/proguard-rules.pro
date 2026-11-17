@@ -8,3 +8,12 @@
 -dontwarn com.google.mlkit.vision.text.devanagari.**
 -dontwarn com.google.mlkit.vision.text.japanese.**
 -dontwarn com.google.mlkit.vision.text.korean.**
+
+# flutter_local_notifications reads its saved schedules with Gson (new TypeToken<...>() {}).
+# R8 stripped the generic signatures, so ScheduledNotificationBootReceiver crashed the app with
+# "TypeToken must be created with a type argument" after every reboot or force-stop.
+-keepattributes Signature
+-keepattributes *Annotation*
+-keep class com.google.gson.reflect.TypeToken { *; }
+-keep class * extends com.google.gson.reflect.TypeToken
+-keep class com.dexterous.** { *; }
