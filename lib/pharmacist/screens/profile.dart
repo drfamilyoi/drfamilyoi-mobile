@@ -137,8 +137,9 @@ class _P07ProfileState extends State<P07Profile>
         return;
       }
       // Navigator gốc: S02/S05 thuộc app người dùng, mở đè lên chế độ dược sĩ.
-      Navigator.of(context, rootNavigator: true)
-          .pushNamed(route, arguments: route == 's02' ? 'switch' : null);
+      // Both get 'switch': S05's "Đăng nhập" link then opens S02 'switch', whose
+      // back arrow returns here.
+      Navigator.of(context, rootNavigator: true).pushNamed(route, arguments: 'switch');
     } finally {
       if (mounted) setState(() => _switching = false);
     }
