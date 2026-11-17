@@ -227,16 +227,18 @@ class _P51SignupProfileState extends State<P51SignupProfile> {
               error: _phoneError,
               onChanged: (_) => setState(() {}),
               size: 17),
-          // `Field.input` không có `textCapitalization`; `readOnly` thì có, và
-          // nó chặn bàn phím bật lên để ô này chỉ mở được bằng date picker.
+          // `readOnly` chặn bàn phím, nhưng TextField vẫn nuốt cú chạm nên
+          // GestureDetector không bao giờ nhận được: AbsorbPointer nhường chạm cho nó.
           GestureDetector(
             onTap: _pickBirthday,
             behavior: HitTestBehavior.opaque,
-            child: Field.input('Ngày sinh',
-                controller: _dob,
-                hint: 'dd/mm/yyyy',
-                readOnly: true,
-                size: 17),
+            child: AbsorbPointer(
+              child: Field.input('Ngày sinh',
+                  controller: _dob,
+                  hint: 'dd/mm/yyyy',
+                  readOnly: true,
+                  size: 17),
+            ),
           ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
