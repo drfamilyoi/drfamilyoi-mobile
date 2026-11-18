@@ -6,23 +6,14 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../features/ai/medication_check.dart' show ConflictGroup, MedicationCheck, groupConflicts;
 import '../features/notifications/inbox_view.dart' show NotificationBell;
 import '../features/rx/medication_tasks.dart';
-import '../prototype/design.dart' show go;
-import '../prototype/screens/screens_ai.dart' show S28;
+import '../prototype/design.dart' show ClinicalBackdrop, T, go;
 import '../screens/daily_tips/daily_tip_service.dart';
 import '../screens/vitals_tracking/vital_reading.dart';
 import '../widgets/page_refresh_gesture.dart';
 import 'design.dart';
 
-/// Trợ lý AI không còn là tab: sheet 92% chiều cao, mở từ ô hỏi hoặc chip theo ngữ cảnh.
-Future<void> showAssistant(BuildContext context) => showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: T2.shell,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      clipBehavior: Clip.antiAlias,
-      builder: (_) => const FractionallySizedBox(heightFactor: .92, child: S28()),
-    );
+Future<void> showAssistant(BuildContext context) =>
+    Navigator.of(context).pushNamed<void>('s28');
 
 class TodayV2 extends StatefulWidget {
   final List<TodayDose>? doses; // null = đang tải
@@ -76,7 +67,8 @@ class _TodayV2State extends State<TodayV2> {
     final initial = widget.name.trim().isEmpty ? '' : widget.name.trim().characters.first.toUpperCase();
     return Scaffold(
       backgroundColor: T2.foil,
-      body: SafeArea(
+      body: ClinicalBackdrop(
+        child: SafeArea(
         bottom: false,
         child: PageRefreshGesture(
           builder: (refreshKey, controller) => RefreshIndicator(
@@ -92,7 +84,7 @@ class _TodayV2State extends State<TodayV2> {
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(widget.greeting, style: vn(28, weight: FontWeight.w700, height: 34)),
+                      Text(widget.greeting, style: vn(T.titleSize, weight: FontWeight.w600, height: 30)),
                       const SizedBox(height: 4),
                       Text('${_weekdays[now.weekday - 1]}, ${_two(now.day)}/${_two(now.month)}',
                           style: vn(16, height: 22, color: T2.muted)),
@@ -118,6 +110,7 @@ class _TodayV2State extends State<TodayV2> {
             ),
           ),
         ),
+        ),
       ),
     );
   }
@@ -137,7 +130,7 @@ class _TodayV2State extends State<TodayV2> {
         const SizedBox(height: 40),
         Container(
           padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(color: T2.alertTint, borderRadius: BorderRadius.circular(14)),
+          decoration: BoxDecoration(color: T2.alertTint, borderRadius: BorderRadius.circular(T.cardRadius)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Icon(PhosphorIconsRegular.warningCircle, size: 28, color: T2.alert),
             const SizedBox(height: 12),
@@ -154,17 +147,17 @@ class _TodayV2State extends State<TodayV2> {
         const SizedBox(height: 24),
         Container(
           padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(color: T2.shell, borderRadius: BorderRadius.circular(28)),
+          decoration: BoxDecoration(color: T2.shell, borderRadius: BorderRadius.circular(T.cardRadius)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const Icon(PhosphorIconsRegular.pill, size: 32, color: T2.forestMid),
             const SizedBox(height: 12),
             Text('Hôm nay không có liều nào.',
-                textAlign: TextAlign.center, style: vn(20, weight: FontWeight.w600, height: 26)),
+                textAlign: TextAlign.center, style: vn(T.sectionSize, weight: FontWeight.w600, height: 24)),
             const SizedBox(height: 8),
-            Text('Thêm thuốc để bắt đầu lưu lịch dùng thuốc của bạn.',
+            Text('Lịch hiển thị các cữ của thuốc đã đến ngày bắt đầu và còn trong liệu trình.',
                 textAlign: TextAlign.center, style: vn(16, height: 24, color: T2.muted)),
             const SizedBox(height: 20),
-            _WideButton('Thêm thuốc đầu tiên', icon: PhosphorIconsRegular.plus, onTap: () => go(context, 's19')),
+            _WideButton('Thêm thuốc', icon: PhosphorIconsRegular.plus, onTap: () => go(context, 's19')),
             const SizedBox(height: 10),
             _WideButton('Chụp đơn thuốc',
                 icon: PhosphorIconsRegular.camera, light: true, onTap: () => go(context, 's21')),
@@ -195,7 +188,7 @@ class _TodayV2State extends State<TodayV2> {
         _ConflictNotice(groups: groups),
       ],
       const SizedBox(height: 28),
-      Text('Lịch uống hôm nay', style: vn(20, weight: FontWeight.w600, height: 26)),
+      Text('Lịch uống hôm nay', style: vn(T.sectionSize, weight: FontWeight.w600, height: 24)),
       for (final slot in Slot.values)
         if (doses.where((d) => Slot.of(d.time) == slot).toList() case final group when group.isNotEmpty) ...[
           const SizedBox(height: 12),
@@ -216,14 +209,14 @@ class _TodayV2State extends State<TodayV2> {
       const SizedBox(width: 10),
       Expanded(
         child: Text(settled ? '${slot.label} · $summary' : slot.label,
-            style: vn(17, weight: FontWeight.w600, height: 24, color: settled ? T2.muted : T2.forest)),
+            style: vn(T.cardTitleSize, weight: FontWeight.w500, height: 22, color: settled ? T2.muted : T2.forest)),
       ),
       if (settled)
         Icon(open ? PhosphorIconsRegular.caretUp : PhosphorIconsRegular.caretDown, size: 20, color: T2.muted),
     ]);
     return Material(
       color: T2.shell,
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(T.cardRadius),
       clipBehavior: Clip.antiAlias,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (settled)
@@ -248,7 +241,7 @@ class _TodayV2State extends State<TodayV2> {
   /// Phần dưới lịch, có cả khi chưa có liều: việc khác, hỏi trợ lý, mẹo.
   List<Widget> _rest(BuildContext context) => [
         const SizedBox(height: 28),
-        Text('Việc khác hôm nay', style: vn(20, weight: FontWeight.w600, height: 26)),
+        Text('Việc khác hôm nay', style: vn(T.sectionSize, weight: FontWeight.w600, height: 24)),
         const SizedBox(height: 12),
         _LinkRow(
           icon: PhosphorIconsRegular.heartbeat,
@@ -324,14 +317,25 @@ class _DueCard extends StatelessWidget {
     } else {
       final allTaken = doses.every((d) => d.isTaken);
       return Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(color: T2.forestTint, borderRadius: BorderRadius.circular(28)),
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(colors: [T.shell, T.greenTint, T.infoTint]),
+          borderRadius: BorderRadius.circular(T.dialogRadius),
+          border: Border.all(color: T.shell),
+        ),
         child: Row(children: [
           const Icon(PhosphorIconsRegular.checkCircle, size: 28, color: T2.forest),
           const SizedBox(width: 12),
           Expanded(
             child: Text(allTaken ? 'Hôm nay bạn đã uống đủ thuốc' : 'Đã xong lịch thuốc hôm nay',
                 style: vn(18, weight: FontWeight.w600, height: 24)),
+          ),
+          Image.asset(
+            'assets/images/medication_still_life.png',
+            width: 76,
+            height: 68,
+            fit: BoxFit.contain,
+            excludeFromSemantics: true,
           ),
         ]),
       );
@@ -343,8 +347,15 @@ class _DueCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(28),
+        color: due ? null : bg,
+        gradient: due
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: late ? [T.redDeep, T.red] : [T.emerald, T.greenHover],
+              )
+            : null,
+        borderRadius: BorderRadius.circular(T.dialogRadius),
         border: due ? null : Border.all(color: T2.line),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -406,7 +417,7 @@ class BlisterCell extends StatelessWidget {
             width: compact ? 22 : 36,
             height: compact ? 26 : 44,
             decoration: BoxDecoration(
-                color: fill, border: border, borderRadius: BorderRadius.circular(compact ? 7 : 12)),
+                color: fill, border: border, borderRadius: BorderRadius.circular(compact ? T.smallRadius : T.cardRadius)),
             alignment: Alignment.center,
             child: glyph ??
                 Align(
@@ -465,7 +476,7 @@ class _DoseRow extends StatelessWidget {
           ),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(dose.name, style: vn(17, weight: FontWeight.w600, height: 24)),
+              Text(dose.name, style: vn(T.cardTitleSize, weight: FontWeight.w500, height: 22)),
               if (meta.isNotEmpty || overdue)
                 Text(overdue ? [meta, 'quá giờ'].where((s) => s.isNotEmpty).join(' · ') : meta,
                     style: vn(14, height: 20, color: overdue ? T2.alert : T2.muted)),
@@ -520,11 +531,13 @@ class _WideButton extends StatelessWidget {
       child: InkWell(
         customBorder: const StadiumBorder(),
         onTap: onTap,
-        child: SizedBox(
-          height: 52,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 52),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          alignment: Alignment.center,
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             if (icon != null) ...[Icon(icon, size: 20, color: fg), const SizedBox(width: 8)],
-            Text(label, style: vn(17, weight: FontWeight.w700, color: fg)),
+            Flexible(child: Text(label, textAlign: TextAlign.center, style: vn(17, weight: FontWeight.w700, color: fg))),
           ]),
         ),
       ),
@@ -568,7 +581,7 @@ class _ConflictNotice extends StatelessWidget {
     final text = high > 0 ? 'Có $high cảnh báo thuốc mức cao' : 'Có ${groups.length} lưu ý về thuốc';
     return Material(
       color: bg,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(T.cardRadius),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => go(context, 's24'),
@@ -594,23 +607,22 @@ class _LinkRow extends StatelessWidget {
   final String title;
   final String subtitle;
   final VoidCallback onTap;
-  final Widget? leading;
-  const _LinkRow({super.key, required this.icon, required this.title, required this.subtitle, required this.onTap, this.leading});
+  const _LinkRow({required this.icon, required this.title, required this.subtitle, required this.onTap});
   @override
   Widget build(BuildContext context) => Material(
         color: T2.shell,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(T.cardRadius),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Row(children: [
-              leading ?? Icon(icon, size: 24, color: T2.forest),
+              Icon(icon, size: 24, color: T2.forest),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(title, style: vn(17, weight: FontWeight.w600, height: 24)),
+                  Text(title, style: vn(T.cardTitleSize, weight: FontWeight.w500, height: 22)),
                   Text(subtitle, style: vn(14, height: 20, color: T2.muted), maxLines: 2, overflow: TextOverflow.ellipsis),
                 ]),
               ),
@@ -631,33 +643,15 @@ class _TipRow extends StatelessWidget {
         listenable: controller,
         builder: (context, _) {
           final Widget? body = switch (controller.status) {
-            DailyTipStatus.success => _LinkRow(
+            DailyTipStatus.success => _TipStory(
                 key: const Key('daily-tip-card'),
-                icon: PhosphorIconsRegular.lightbulb,
                 title: controller.tip!.title,
-                subtitle: 'Mẹo sức khoẻ hằng ngày',
+                imageUrl: controller.tip!.imageUrl,
                 onTap: onOpen,
-                leading: ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: controller.tip!.imageUrl == null
-                      ? Container(
-                          width: 80,
-                          height: 80,
-                          color: T2.forestTint,
-                          child: const Icon(PhosphorIconsRegular.lightbulb, size: 28, color: T2.forest),
-                        )
-                      : Image.network(
-                          controller.tip!.imageUrl!,
-                          width: 80,
-                          height: 80,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => Container(width: 80, height: 80, color: T2.forestTint),
-                        ),
-                ),
               ),
             DailyTipStatus.error => Container(
                 padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(color: T2.shell, borderRadius: BorderRadius.circular(20)),
+                decoration: BoxDecoration(color: T2.shell, borderRadius: BorderRadius.circular(T.cardRadius)),
                 child: Row(children: [
                   Expanded(child: Text('Chưa tải được mẹo hôm nay.', style: vn(16, color: T2.muted))),
                   TextButton(onPressed: controller.load, child: const Text('Thử lại')),
@@ -668,10 +662,77 @@ class _TipRow extends StatelessWidget {
           if (body == null) return const SizedBox.shrink();
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const SizedBox(height: 24),
-            Text('Mẹo hôm nay', style: vn(20, weight: FontWeight.w600, height: 26)),
+            Text('Mẹo hôm nay', style: vn(T.sectionSize, weight: FontWeight.w600, height: 24)),
             const SizedBox(height: 10),
             body,
           ]);
         },
       );
+}
+
+class _TipStory extends StatelessWidget {
+  final String title;
+  final String? imageUrl;
+  final VoidCallback onTap;
+  const _TipStory({super.key, required this.title, required this.imageUrl, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    const fallback = Image(
+      image: AssetImage('assets/images/daily_tip_cover.jpg'),
+      fit: BoxFit.cover,
+      excludeFromSemantics: true,
+    );
+    final url = imageUrl?.trim();
+    return Semantics(
+      button: true,
+      label: 'Đọc mẹo: $title',
+      onTap: onTap,
+      excludeSemantics: true,
+      child: Material(
+        color: T2.shell,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(T.dialogRadius),
+          side: const BorderSide(color: T.n200),
+        ),
+        child: Stack(children: [
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            AspectRatio(
+              aspectRatio: 16 / 9,
+              child: url == null || url.isEmpty
+                  ? fallback
+                  : Image.network(
+                      url,
+                      fit: BoxFit.cover,
+                      excludeFromSemantics: true,
+                      frameBuilder: (_, child, frame, synchronous) =>
+                          synchronous || frame != null ? child : fallback,
+                      errorBuilder: (_, _, _) => fallback,
+                    ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 14, 16),
+              child: Row(children: [
+                Expanded(child: Text(title, style: vn(18, weight: FontWeight.w700, height: 24))),
+                const SizedBox(width: 14),
+                const ExcludeSemantics(
+                  child: Icon(PhosphorIconsRegular.arrowRight, size: 20, color: T2.forest),
+                ),
+              ]),
+            ),
+          ]),
+          Positioned.fill(
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: onTap,
+                excludeFromSemantics: true,
+              ),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
 }

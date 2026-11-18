@@ -393,11 +393,11 @@ void main() {
       await settle(t);
     }
 
-    testWidgets('S28 hiện số phiên và tin nhắn của phiên mới nhất', (t) async {
+    testWidgets('S28 hiện phiên mới nhất và lối mở lịch sử', (t) async {
       store.sessionList = [_s('n'), _s('o')];
       store.msgs['n'] = [const AiTurn.user('câu hỏi mới'), AiTurn.assistant(const AiReply(reply: 'câu trả lời mới'))];
       await pumpApp(t, S28(chat: make()));
-      expect(find.descendant(of: find.byKey(const Key('s28-history-badge')), matching: find.text('2')), findsOneWidget);
+      expect(find.byTooltip('Lịch sử trò chuyện'), findsOneWidget);
       expect(find.text('câu hỏi mới'), findsOneWidget);
       expect(find.textContaining('câu trả lời mới'), findsOneWidget);
     });
@@ -415,7 +415,7 @@ void main() {
       await c.saving;
       await settle(t);
       expect(store.created, ['hỏi tiếp']);
-      expect(find.descendant(of: find.byKey(const Key('s28-history-badge')), matching: find.text('3')), findsOneWidget);
+      expect(c.sessionCount, 3);
     });
 
     final now = DateTime.now();
@@ -433,23 +433,44 @@ void main() {
       await pumpApp(t, S50(chat: c));
       double y(String s) => t.getTopLeft(find.text(s)).dy;
       expect(y('Hôm nay') < y('Tiêu đề a'), isTrue);
-      expect(y('Tiêu đề a') < y('Tuần này'), isTrue);
-      expect(y('Tuần này') < y('Tiêu đề b'), isTrue);
+      expect(y('Tiêu đề a') < y('7 ngày qua'), isTrue);
+      expect(y('7 ngày qua') < y('Tiêu đề b'), isTrue);
       expect(y('Tiêu đề b') < y('Cũ hơn'), isTrue);
       expect(y('Cũ hơn') < y('Tiêu đề c'), isTrue);
       expect(find.text('xem trước a'), findsOneWidget);
-      expect(find.text('4 tin'), findsNWidgets(3));
+      expect(find.text('4 tin'), findsNothing);
       await t.tap(find.text('Tiêu đề b'));
       await settle(t);
       expect(c.sessionId, 'b');
       expect(find.text('ROUTE s28'), findsOneWidget);
     });
 
+    testWidgets('chọn phiên từ lịch sử quay về màn chat đang mở', (t) async {
+      store.sessionList = three();
+      store.msgs['b'] = [const AiTurn.user('Câu hỏi trước đó')];
+      final chat = make();
+      await t.pumpWidget(MaterialApp(
+        home: S28(chat: chat),
+        onGenerateRoute: (route) => MaterialPageRoute(
+          settings: route,
+          builder: (_) => S50(chat: chat),
+        ),
+      ));
+      await settle(t);
+      await t.tap(find.byKey(const Key('s28-history')));
+      await settle(t);
+      await t.tap(find.text('Tiêu đề b'));
+      await settle(t);
+      expect(find.byType(S50), findsNothing);
+      expect(find.text('Câu hỏi trước đó'), findsOneWidget);
+      expect(t.state<NavigatorState>(find.byType(Navigator)).canPop(), isFalse);
+    });
+
     testWidgets('S50 bỏ nhóm rỗng', (t) async {
       store.sessionList = [_at('c', startOfToday.subtract(const Duration(days: 30)))];
       await pumpApp(t, S50(chat: make()));
       expect(find.text('Hôm nay'), findsNothing);
-      expect(find.text('Tuần này'), findsNothing);
+      expect(find.text('7 ngày qua'), findsNothing);
       expect(find.text('Cũ hơn'), findsOneWidget);
     });
 
@@ -531,7 +552,7 @@ void main() {
 
       pos().jumpTo(0);
       await settle(t);
-      expect(find.textContaining('Chào bạn!').hitTestable(), findsOneWidget); // đầu danh sách
+      expect(find.text('hỏi 0').hitTestable(), findsOneWidget);
       expect(jumpOpacity(), 1);
 
       await t.tap(find.byKey(const Key('s28-jump')));
@@ -544,6 +565,8 @@ void main() {
     testWidgets('S50 Xoá toàn bộ lịch sử + xác nhận làm trống list', (t) async {
       store.sessionList = three();
       await pumpApp(t, S50(chat: make()));
+      await t.tap(find.byTooltip('Tuỳ chọn lịch sử'));
+      await settle(t);
       await t.tap(find.text('Xoá toàn bộ lịch sử'));
       await settle(t);
       expect(find.text('Xoá toàn bộ lịch sử trò chuyện?'), findsOneWidget);

@@ -256,22 +256,18 @@ class _S35State extends State<S35>
                       padding: const EdgeInsets.only(bottom: 12),
                       child: Text(_error!, style: serif(15, color: T.red)),
                     ),
+                  if (completed) ...[
+                    const ClinicalPageIntro(
+                      title: 'Đã hoàn thành buổi tư vấn',
+                      description: 'Xem lại thông tin phiên và gửi đánh giá cho dược sĩ.',
+                      art: ClinicalArt.consultation,
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   ShellCard(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      Row(children: [
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: const BoxDecoration(color: T.greenTint, shape: BoxShape.circle),
-                          child: Icon(completed ? PhosphorIconsRegular.checkCircle : PhosphorIconsRegular.clock,
-                              size: 24, color: T.green),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(completed ? 'Đã hoàn thành buổi tư vấn' : 'Phiên tư vấn chưa kết thúc',
-                              style: serif(18, weight: FontWeight.w600)),
-                        ),
-                      ]),
+                      Text(completed ? 'Thông tin phiên' : 'Phiên tư vấn chưa kết thúc',
+                          style: serif(17, weight: FontWeight.w700)),
                       const SizedBox(height: 8),
                       _row('Dược sĩ', s?.pharmacistName ?? '—'),
                       _row('Chủ đề', s?.topic ?? '—'),
@@ -304,17 +300,14 @@ class _S35State extends State<S35>
                         Text('Ý kiến của bạn giúp dược sĩ hỗ trợ tốt hơn.',
                             textAlign: TextAlign.center, style: serif(14, color: T.n700)),
                         const SizedBox(height: 12),
-                        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Wrap(alignment: WrapAlignment.center, children: [
                           for (var i = 1; i <= 5; i++)
                             Semantics(
-                              button: true,
                               label: '$i sao',
-                              child: GestureDetector(
-                                onTap: () => setState(() => _stars = i),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                                  child: star(i, on: i <= _stars),
-                                ),
+                              child: IconButton(
+                                isSelected: i <= _stars,
+                                onPressed: _sending ? null : () => setState(() => _stars = i),
+                                icon: star(i, on: i <= _stars, size: 28),
                               ),
                             ),
                         ]),
@@ -329,7 +322,8 @@ class _S35State extends State<S35>
                           maxLength: 1000,
                           style: serif(16),
                           decoration: InputDecoration(
-                            hintText: 'Thêm nhận xét (không bắt buộc)…',
+                            labelText: 'Nhận xét (không bắt buộc)',
+                            alignLabelWithHint: true,
                             hintStyle: serif(16, color: T.n500),
                           ),
                         ),

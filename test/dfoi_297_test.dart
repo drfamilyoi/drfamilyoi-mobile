@@ -190,6 +190,8 @@ void main() {
       final coverage = HubEligibility();
       await start(tester, repo, coverage: coverage);
       final held = coverage.held = Completer<ConsultationCoverage>();
+      await tester.ensureVisible(find.byKey(const ValueKey('message-${f.pharmacist}')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('message-${f.pharmacist}')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
@@ -215,6 +217,8 @@ void main() {
     final coverage = HubEligibility();
     await start(tester, repo, coverage: coverage);
     final held = coverage.held = Completer<ConsultationCoverage>();
+    await tester.ensureVisible(find.byKey(const ValueKey('message-${f.pharmacist}')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('message-${f.pharmacist}')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
@@ -474,7 +478,7 @@ void main() {
           ),
         ], f.now);
       await start(tester, repo, bookings: bookings);
-      expect(find.textContaining('12/10 · 08:00'), findsOneWidget);
+      expect(find.textContaining('12/10, 08:00'), findsOneWidget);
       expect(
         find.text(bookingTime(f.now.add(const Duration(days: 3)))),
         findsNothing,
@@ -528,7 +532,8 @@ void main() {
         tester,
         find.descendant(of: find.byType(Chip2), matching: find.text('Tất cả')),
       );
-      await tap(tester, find.byKey(const ValueKey('pharmacist-${f.event}')));
+      await tester.ensureVisible(find.byKey(const ValueKey('pharmacist-${f.event}')));
+      await tester.pumpAndSettle();
       expect(find.text('Mới'), findsOneWidget); // DFOI-369 rút nhãn "Mới tham gia" thành "Mới"
       expect(find.text('0.0'), findsNothing);
       expect(find.byKey(const ValueKey('message-${f.event}')), findsNothing);
@@ -822,7 +827,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Xem các gói'), findsNothing);
-      expect(find.textContaining('12/10 · 08:00'), findsNothing);
+      expect(find.textContaining('12/10, 08:00'), findsNothing);
       await stop(tester);
     },
   );

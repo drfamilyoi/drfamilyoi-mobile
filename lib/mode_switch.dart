@@ -14,7 +14,7 @@ import 'pharmacist/app.dart' as pharm;
 import 'pharmacist/data/backend.dart';
 import 'pharmacist/data/session.dart'
     show Auth, PharmStage, PharmStageX, clearPharmSignupFlow, currentSession;
-import 'prototype/design.dart' show toast;
+import 'prototype/design.dart' show ClinicalConfirmation, showClinicalConfirmation, toast;
 import 'features/family/invite_deep_link.dart' show openPendingInvite;
 import 'features/consultation/consultation_routing.dart';
 import 'features/consultation/consultation_runtime.dart';
@@ -156,22 +156,13 @@ Future<void> confirmSignOutEverywhere(
   final navigator = Navigator.of(context, rootNavigator: true);
   if (!_logoutConfirmations.add(navigator)) return;
   try {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Đăng xuất?'),
-        content: const Text('Bạn có chắc chắn muốn đăng xuất khỏi tài khoản?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialog).pop(false),
-            child: const Text('Hủy'),
-          ),
-          TextButton(
-            style: TextButton.styleFrom(foregroundColor: const Color(0xFFC01813)),
-            onPressed: () => Navigator.of(dialog).pop(true),
-            child: const Text('Đăng xuất'),
-          ),
-        ],
+    final confirmed = await showClinicalConfirmation(
+      context,
+      ClinicalConfirmation(
+        title: 'Đăng xuất?',
+        message: 'Bạn cần đăng nhập lại để truy cập tài khoản trên thiết bị này.',
+        confirmLabel: 'Đăng xuất',
+        destructive: true,
       ),
     );
     if (confirmed == true && context.mounted) {

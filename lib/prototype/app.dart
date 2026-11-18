@@ -16,7 +16,6 @@ import '../screens/personal_profile/personal_profile_controller.dart'
     show personalProfileController;
 import 'design.dart';
 import '../prototype_v2/design.dart';
-import '../prototype_v2/today.dart' show showAssistant;
 import '../features/auth/auth_screens.dart';
 import '../features/auth/phone_screens.dart';
 import '../screens/family/s62_plan_sharing.dart';
@@ -67,7 +66,7 @@ final Map<String, WidgetBuilder> kRoutes = {
   's25': (_) => const S25(),
   's26': (_) => const S26(),
   's27': (_) => const S27(),
-  's28': (_) => const TabShell(3), // Hôm nay + sheet Trợ lý
+  's28': (_) => const S28(),
   's29': (_) => const S29(),
   's30': (_) => const S30(),
   's31': (_) => const TabShell(2),
@@ -159,12 +158,6 @@ class _TabShellState extends State<TabShell>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // v2: route s28 (TabShell(3)) là Hôm nay + sheet Trợ lý, để go/goRoot('s28') cũ vẫn tới được.
-    if (!_order.contains(widget.initial)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) showAssistant(context);
-      });
-    }
     _foreground =
         WidgetsBinding.instance.lifecycleState == null ||
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
@@ -255,7 +248,7 @@ class _TabShellState extends State<TabShell>
     final all = widget.pages ??
         <Widget>[
           const S14(),
-          const S18(),
+          S18(onOpenToday: () => _go(_order.indexOf(0))),
           S31ConsultationDirectory(
             visible: _order[_active] == 2 && _revealed && _foreground,
           ),

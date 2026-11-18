@@ -45,8 +45,10 @@ class OcrDraft {
   final String mealTiming;
   final List<Meal> meals; // rỗng = chưa có lịch theo bữa
   final bool longTerm; // user picked "Dài hạn" (long-term) on S22: no day count
+  final bool durationInferred;
 
-  const OcrDraft._(this.name, this.dose, this.days, this.mealTiming, this.meals, {this.longTerm = false});
+  const OcrDraft._(this.name, this.dose, this.days, this.mealTiming, this.meals,
+      {this.longTerm = false, this.durationInferred = false});
 
   factory OcrDraft.of(OcrDrug d) {
     final m = RegExp(r'^(\d+(?:[.,]\d+)?)\s*([^\s/(,]*)').firstMatch(d.dosage.trim());
@@ -59,7 +61,7 @@ class OcrDraft {
     final onPrescription = [
       for (final c in args['alarm_meals'] as List? ?? const []) Meal.fromCode('$c'),
     ].whereType<Meal>().toList();
-    final meals = mealOffsetFor(timing) == null
+    final meals = args['schedule_mode'] == 'CUSTOM' || mealOffsetFor(timing) == null
         ? const <Meal>[]
         : onPrescription.isNotEmpty
             ? onPrescription
@@ -67,7 +69,7 @@ class OcrDraft {
                 ? defaultMeals(n)
                 : const <Meal>[];
     return OcrDraft._(d.name.trim(), amount != null && pill ? Dosage(amount, 'viên', form) : null, d.durationDays,
-        timing, meals);
+        timing, meals, durationInferred: d.durationInferred);
   }
 
   bool get hasDuration => longTerm || days != null;

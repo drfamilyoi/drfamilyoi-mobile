@@ -246,7 +246,8 @@ void main() {
     ) async {
       final api = FakePlanCalls();
       await openHub(t, quota(CallSource.trial, trial: 2), api);
-      expect(find.text('Miễn phí · trừ 1 lượt'), findsWidgets);
+      expect(find.text('Miễn phí'), findsWidgets);
+      expect(find.text('Trừ 1 lượt'), findsWidgets);
       expect(find.textContaining('/ phiên'), findsNothing);
       await t.ensureVisible(find.byKey(const ValueKey('free-${f.pharmacist}')));
       await t.tap(find.byKey(const ValueKey('free-${f.pharmacist}')));

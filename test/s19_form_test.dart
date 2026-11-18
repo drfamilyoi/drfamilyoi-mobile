@@ -113,7 +113,7 @@ void main() {
         ),
       ));
       await tester.pump();
-      await tester.scrollUntilVisible(find.text('Lưu thuốc'), 200, scrollable: find.byType(Scrollable).first);
+      expect(find.text('Lưu thuốc').hitTestable(), findsOneWidget);
       await tester.tap(find.text('Lưu thuốc'));
       await tester.pump();
       expect(find.text('Nhập số ngày uống từ 1 đến 365, hoặc chọn Dài hạn'), findsOneWidget);
@@ -122,8 +122,7 @@ void main() {
   });
 
   group('lịch theo bữa ăn (081)', () {
-    // Câu chỉ có ở "Giờ tự chọn".
-    const customHint = 'Chọn buổi, rồi chỉnh giờ theo đơn thuốc của bạn.';
+    const addTime = 'Thêm giờ khác';
     Widget s19(Map<String, dynamic> args, {MealTimes meals = MealTimes.defaults}) => MaterialApp(
           scaffoldMessengerKey: scaffoldMessengerKey,
           onGenerateRoute: (_) => MaterialPageRoute<void>(
@@ -143,7 +142,7 @@ void main() {
       await tester.pump();
       expect(find.text('07:30 · sau bữa sáng'), findsOneWidget);
       expect(find.text('19:00 · sau bữa tối'), findsOneWidget);
-      expect(find.text(customHint), findsNothing);
+      expect(find.text(addTime), findsNothing);
       expect(find.text('Giờ ăn của bạn: 07:00 · 11:30 · 18:30 — Đổi'), findsOneWidget);
     });
 
@@ -177,7 +176,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Trước khi ngủ').last);
       await tester.pumpAndSettle();
-      expect(find.text(customHint), findsOneWidget);
+      expect(find.text(addTime), findsOneWidget);
       expect(find.textContaining('· sau bữa'), findsNothing);
     });
 
@@ -187,7 +186,7 @@ void main() {
       await tester.ensureVisible(find.text('Giờ tự chọn'));
       await tester.tap(find.text('Giờ tự chọn'));
       await tester.pump();
-      expect(find.text(customHint), findsOneWidget);
+      expect(find.text(addTime), findsOneWidget);
     });
 
     testWidgets('trợ lý AI gửi giờ sẵn: mở ở giờ tự chọn, giữ nguyên giờ', (tester) async {
@@ -220,6 +219,43 @@ void main() {
       expect(find.text('06:30 · sau bữa sáng'), findsOneWidget);
       expect(find.text('18:00 · sau bữa tối'), findsOneWidget);
     });
+  });
+
+  testWidgets('sửa từ tủ thuốc: hiện giờ một lần, giữ nút lưu khi mở liệu trình', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var checks = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(builder: (context) => TextButton(
+        onPressed: () => Navigator.of(context).pushNamed('s19', arguments: {
+          'id': 'p1', 'name': 'Growcell (Vitamin C 500mg)', 'duration_days': 7,
+          'alarm_times': ['07:30'], 'stock_quantity': 6,
+        }), child: const Text('Mở thuốc'),
+      )),
+      routes: {'s19': (_) => S19(check: (_, _) async { checks++; return null; })},
+    ));
+    await tester.tap(find.text('Mở thuốc'));
+    await tester.pumpAndSettle();
+    expect(find.text('07:30'), findsOneWidget);
+    expect(find.text('Tên thuốc'), findsNothing);
+    await tester.tap(find.byTooltip('Sửa tên thuốc'));
+    await tester.pump();
+    expect(find.text('Tên thuốc'), findsOneWidget);
+    final save = find.text('Lưu thay đổi');
+    final initial = tester.getCenter(save);
+    final course = find.text('Thời gian dùng');
+    await tester.ensureVisible(course);
+    await tester.tap(course);
+    await tester.pump();
+    expect(find.text('Số ngày uống'), findsOneWidget);
+    expect(tester.getCenter(save), initial);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(checks, 1);
+    await tester.tap(find.byTooltip('Đóng'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mở thuốc'), findsOneWidget);
   });
 
   testWidgets('sửa thuốc: không còn nút "Ngừng thuốc này" (Fu, 18/11/2026)', (tester) async {

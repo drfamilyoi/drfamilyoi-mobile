@@ -25,9 +25,10 @@ void main() {
         find.textContaining('Dược sĩ vừa từ chối yêu cầu của bạn.'),
         findsOneWidget,
       );
-      await hub.openSheet(tester);
+      final action = find.byKey(const ValueKey('message-${f.pharmacist}'));
+      expect(tester.widget<FilledButton>(action).onPressed, isNull);
+      expect(find.descendant(of: action, matching: find.textContaining('Chờ ')), findsOneWidget);
       expect(find.byKey(const ValueKey('consultation-topic')), findsNothing);
-      expect(find.textContaining('Vui lòng chờ'), findsOneWidget);
       expect(repo.creates, 0);
       await hub.stop(tester);
     },
@@ -68,9 +69,10 @@ void main() {
       find.textContaining('Bạn có thể gửi lại trong chốc lát.'),
       findsOneWidget,
     );
-    await hub.openSheet(tester);
+    final action = find.byKey(const ValueKey('message-${f.pharmacist}'));
+    expect(tester.widget<FilledButton>(action).onPressed, isNull);
+    expect(find.descendant(of: action, matching: find.textContaining('Chờ ')), findsOneWidget);
     expect(find.byKey(const ValueKey('consultation-topic')), findsNothing);
-    expect(find.textContaining('Vui lòng chờ'), findsOneWidget);
     expect(repo.creates, 0);
     await hub.stop(tester);
   });

@@ -11,6 +11,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'daily_tip_test.dart' show FakeTipRepository, tipA;
+
 class _NoTips implements DailyTipRepository {
   @override
   Future<List<DailyTipsModel>> fetchActiveTips() async => [];
@@ -58,7 +60,9 @@ void main() {
           {void Function(List<TodayDose>)? onMark,
           MedicationCheck? check,
           bool vitalsKnown = false,
-          VitalReading? vital}) =>
+          VitalReading? vital,
+          DailyTipController? tips,
+          VoidCallback? onOpenTip}) =>
       MaterialApp(
         home: TodayV2(
           doses: doses,
@@ -67,13 +71,35 @@ void main() {
           onRetry: () {},
           onMark: (d) async => onMark?.call(d),
           onRefresh: () async {},
-          tips: DailyTipController(DailyTipService(repository: _NoTips(), cache: _NoCache())),
-          onOpenTip: () {},
+          tips: tips ?? DailyTipController(DailyTipService(repository: _NoTips(), cache: _NoCache())),
+          onOpenTip: onOpenTip ?? () {},
           check: check,
           vitalsKnown: vitalsKnown,
           vitalToday: vital,
         ),
       );
+
+  testWidgets('daily tip uses a full-width cover and tapping the image opens the article', (tester) async {
+    final controller = DailyTipController(
+      DailyTipService(repository: FakeTipRepository([tipA]), cache: _NoCache()),
+    );
+    addTearDown(controller.dispose);
+    await controller.load();
+    var opened = false;
+    await tester.pumpWidget(today([], tips: controller, onOpenTip: () => opened = true));
+    await tester.pumpAndSettle();
+    final card = find.byKey(const Key('daily-tip-card'));
+    final cover = find.descendant(of: card, matching: find.byType(Image));
+    await tester.ensureVisible(cover);
+    await tester.pumpAndSettle();
+    final size = tester.getSize(cover);
+    expect(size.width, greaterThan(200));
+    expect(size.width / size.height, closeTo(16 / 9, 0.01));
+    expect((tester.widget<Image>(cover).image as AssetImage).assetName, 'assets/images/daily_tip_cover.jpg');
+    await tester.tapAt(tester.getCenter(cover));
+    expect(opened, isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('DFOI-319: khối đầu là liều cần uống ngay, một con số tiến độ, nút ≥ 48', (tester) async {
     final hour = DateTime.now().hour;
@@ -182,7 +208,7 @@ void main() {
   testWidgets('chưa có thuốc: hai nút thật, thêm thuốc và chụp đơn', (tester) async {
     await tester.pumpWidget(today(const []));
     await tester.pump();
-    expect(find.text('Thêm thuốc đầu tiên'), findsOneWidget);
+    expect(find.text('Thêm thuốc'), findsOneWidget);
     expect(find.text('Chụp đơn thuốc'), findsOneWidget);
     expect(find.ancestor(of: find.text('Chụp đơn thuốc'), matching: find.byType(InkWell)), findsOneWidget);
   });

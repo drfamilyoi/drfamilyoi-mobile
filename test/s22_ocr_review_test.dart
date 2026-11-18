@@ -129,7 +129,9 @@ void main() {
     await tester.pumpAndSettle();
 
     // Outside the card: 5 → 10 days.
-    await tester.tap(find.text('5 ngày · Đổi'));
+    await tester.ensureVisible(find.text('5 ngày'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('5 ngày'));
     await tester.pumpAndSettle();
     await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), '10');
     await tester.tap(find.widgetWithText(TextButton, 'Xong'));
@@ -143,7 +145,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('3 ngày'), findsOneWidget);
     expect(find.textContaining('10 ngày'), findsNothing);
-    expect(find.text('Đã lưu – chạm để sửa'), findsOneWidget);
+    expect(find.text('Đã lưu'), findsOneWidget);
     expect(find.textContaining('Xác nhận & lưu'), findsNothing); // nothing left for the batch
 
     // Edit again after saving: same plan, S19 starts on what was saved.
@@ -184,7 +186,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Xác nhận & lưu (1)'));
     await tester.pumpAndSettle();
-    expect(find.text('Đã lưu – chạm để sửa'), findsOneWidget);
+    expect(find.text('Đã lưu'), findsOneWidget);
     await tester.tap(find.text('Paracetamol 500mg'));
     await tester.pumpAndSettle();
     final args = opened.single as Map<String, dynamic>;
@@ -247,11 +249,25 @@ void main() {
       expect(_box(tester, 'Xyzamol').value, isFalse);
       expect(_box(tester, 'Vitamin C').value, isFalse);
       expect(_box(tester, 'Vitamin C').onChanged, isNotNull);
-      expect(find.text('Thiếu số ngày – chạm để bổ sung'), findsOneWidget);
+      expect(find.text('Thiếu số ngày'), findsOneWidget);
       expect(find.textContaining('Kiểm tra lại tên thuốc'), findsOneWidget);
-      expect(find.text('1 viên · Sáng – Tối, sau ăn'), findsOneWidget);
-      expect(find.text('7 ngày · Đổi'), findsOneWidget);
+      expect(find.text('Sau ăn sáng'), findsWidgets);
+      expect(find.text('Sau ăn tối'), findsWidgets);
+      expect(find.text('Sau ăn'), findsNothing);
+      expect(find.text('Liều mỗi lần'), findsNWidgets(4));
+      expect(find.text('7 ngày'), findsOneWidget);
       expect(find.text('Chọn số ngày'), findsOneWidget); // Vitamin C
+    });
+
+    testWidgets('thời hạn tính theo số viên hiện trên thẻ và chờ người dùng chọn', (tester) async {
+      final drugs = parsePrescription('1. Thuốc A 5mg SL: 30 viên\nSáng 1 viên, tối 1 viên, sau ăn');
+      await _batch(tester, drugs);
+      expect(find.text('15 ngày'), findsOneWidget);
+      expect(find.text('Tính theo số viên trong đơn'), findsOneWidget);
+      expect(_box(tester, 'Thuốc A 5mg').value, isFalse);
+      await tester.tap(find.byWidget(_box(tester, 'Thuốc A 5mg')));
+      await tester.pumpAndSettle();
+      expect(_box(tester, 'Thuốc A 5mg').value, isTrue);
     });
 
     testWidgets('Chọn tất cả bỏ/chọn mọi dòng đủ, không chọn hộ dòng độ tin cậy thấp', (tester) async {
@@ -344,8 +360,8 @@ void main() {
       await tick('Vitamin C', null);
       await tick('Zinc', '10');
       await tick('Omega 3', '10');
-      expect(find.text('Dài hạn · Đổi'), findsOneWidget);
-      expect(find.text('10 ngày · Đổi'), findsNWidgets(2));
+      expect(find.text('Dài hạn'), findsOneWidget);
+      expect(find.text('10 ngày'), findsNWidgets(2));
       expect(find.text('Xác nhận & lưu (3)'), findsOneWidget);
       await tester.tap(find.text('Xác nhận & lưu (3)'));
       await tester.pumpAndSettle();
@@ -358,13 +374,13 @@ void main() {
       await _batch(tester, [aug, hap, _drug('Alpha', instructions: 'Ngày 3 lần, sau ăn', days: 30)],
           save: (d, _) async => saved.add(d));
       expect(find.text('Xác nhận & lưu (3)'), findsOneWidget);
-      await tester.tap(find.text('30 ngày · Đổi'));
+      await tester.tap(find.text('30 ngày'));
       await tester.pumpAndSettle();
       expect(find.widgetWithText(TextField, '30'), findsOneWidget); // opens on the row's current value
       await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), '10');
       await tester.tap(find.widgetWithText(TextButton, 'Xong'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('3 ngày · Đổi'));
+      await tester.tap(find.text('3 ngày'));
       await tester.pumpAndSettle();
       await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Dài hạn')));
       await tester.tap(find.widgetWithText(TextButton, 'Xong'));
@@ -496,7 +512,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(saved, ['Augmentin']);
       expect(find.textContaining('Đã lưu 1/2 thuốc. Chưa lưu được: Hapacol'), findsOneWidget);
-      expect(find.text('Chưa lưu được – bấm lưu để thử lại'), findsOneWidget);
+      expect(find.text('Chưa lưu được'), findsOneWidget);
 
       await tester.tap(find.text('Xác nhận & lưu (1)'));
       await tester.pumpAndSettle();
@@ -510,7 +526,7 @@ void main() {
         // Đợt đã uống xong: không tính là đang dùng.
         {'id': 'p2', 'name': 'Hapacol', 'long_term': false, 'start_date': DateTime(2026, 1, 1), 'duration_days': 5},
       ]);
-      expect(find.text('Đã có trong tủ thuốc – chạm để cập nhật theo đơn mới'), findsOneWidget);
+      expect(find.text('Đã có trong tủ thuốc'), findsOneWidget);
       expect(_box(tester, 'Augmentin').onChanged, isNull);
       expect(find.text('Đã chọn 1/4'), findsOneWidget);
     });
@@ -709,9 +725,9 @@ Finder _boxFinder(String name) => find.descendant(
 
 Checkbox _box(WidgetTester tester, String name) => tester.widget<Checkbox>(_boxFinder(name));
 
-/// Rows saved through S19 or the batch: they show the "Đã lưu" status ("– chạm để sửa" once the plan id is known).
+/// Rows saved through S19 or the batch show the 'Đã lưu' status.
 int _ticks(WidgetTester tester) =>
-    find.byWidgetPredicate((w) => w is Text && (w.data == 'Đã lưu' || w.data == 'Đã lưu – chạm để sửa')).evaluate().length;
+    find.text('Đã lưu').evaluate().length;
 
 /// What a real S19 pops after saving: the plan with its id.
 Map<String, dynamic> _plan(String id, String name, {int? days = 7}) => {

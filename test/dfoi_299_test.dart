@@ -377,7 +377,7 @@ void main() {
       expect(find.text(topic), findsNWidgets(2));
       expect(api.ends, isEmpty);
       expect(api.reads, isEmpty);
-      await tap(t, find.text('Đóng'));
+      await tap(t, find.byTooltip('Đóng'));
       await t.pumpWidget(const SizedBox());
     },
   );

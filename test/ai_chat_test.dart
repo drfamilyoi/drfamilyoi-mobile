@@ -7,6 +7,7 @@ import 'package:drfamilyoi_mobile_pharmacist/features/ai/ai_chat_controller.dart
 import 'package:drfamilyoi_mobile_pharmacist/features/ai/voice_input.dart';
 import 'package:drfamilyoi_mobile_pharmacist/mode_switch.dart' show onSignedOut;
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_ai.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype_v2/today.dart' show showAssistant;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -74,6 +75,36 @@ class _FakeVoice extends VoiceInput {
 }
 
 void main() {
+  testWidgets('Hỏi trợ lý mở màn riêng, gợi ý điền câu hỏi, quay lại màn trước', (tester) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    final api = _FakeApi(_ok);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showAssistant(context),
+          child: const Text('Hỏi trợ lý'),
+        ),
+      )),
+      routes: {'s28': (_) => S28(chat: AiChatController(api: api))},
+    ));
+    await tester.tap(find.text('Hỏi trợ lý'));
+    await tester.pumpAndSettle();
+    expect(ModalRoute.of(tester.element(find.byType(S28)))?.settings.name, 's28');
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.text('Hỏi trợ lý'), findsNothing);
+
+    const question = 'Thuốc này có tác dụng phụ gì?';
+    await tester.tap(find.text(question));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller?.text, question);
+    expect(api.sent, isEmpty);
+
+    await tester.tap(find.byTooltip('Quay lại'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hỏi trợ lý'), findsOneWidget);
+  });
+
+
   // onSignedOut() đụng rootNavigatorKey, cần binding kể cả trong test thường.
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -275,6 +306,7 @@ void main() {
         api: _FakeApi((_) async => const AiReply(reply: answer, risk: 'LOW')),
       );
       GoogleFonts.config.allowRuntimeFetching = false;
+
       await tester.pumpWidget(MaterialApp(home: S28(chat: chat)));
       await tester.enterText(find.byType(TextField), 'Amoxicilin?');
       await tester.pump(); // có chữ thì nút gửi mới hiện
@@ -283,12 +315,12 @@ void main() {
       await tester.pump(); // trả lời về
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.text(answer), findsNothing, reason: 'chưa hiện hết');
-      expect(find.text('Câu trả lời có hữu ích?'), findsNothing);
+      expect(find.byTooltip('Chép câu trả lời'), findsNothing);
 
       await tester.tap(find.textContaining('Amox').last); // đầu câu trả lời đang hiện
       await tester.pump();
       expect(find.text(answer), findsOneWidget);
-      expect(find.text('Câu trả lời có hữu ích?'), findsOneWidget);
+      expect(find.byTooltip('Chép câu trả lời'), findsOneWidget);
       expect(chat.isTyping(chat.turns.last), isFalse);
       await tester.pumpAndSettle();
     });

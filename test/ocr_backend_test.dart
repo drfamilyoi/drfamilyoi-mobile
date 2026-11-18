@@ -63,6 +63,21 @@ void main() {
     expect(result.drugs.map((d) => d.isLowConfidence), [false, false, true]);
   });
 
+  test('bổ sung thời hạn từ máy khi thuốc, hàm lượng và liều mỗi ngày khớp', () async {
+    const raw = '1. Thuốc A 5mg SL: 30 viên\nSáng: 1, tối: 1';
+    final local = OcrResult(drugs: parsePrescription(raw), sourceInfo: '', rawText: raw);
+    final result = await service(MockClient((_) async => json({
+      'drugs': [
+        {'name': 'Thuốc A', 'strength': '5 mg', 'perTime': '1 viên', 'instructions': '2 lần/ngày'},
+        {'name': 'Thuốc A', 'strength': '10 mg', 'perTime': '1 viên', 'instructions': '2 lần/ngày'},
+        {'name': 'Thuốc A', 'strength': '5 mg', 'perTime': '1 viên', 'instructions': '3 lần/ngày'},
+      ],
+    })), onDevice: local).analyzePrescription(photo);
+
+    expect(result.drugs.map((d) => d.durationDays), [15, null, null]);
+    expect(result.drugs.first.durationInferred, isTrue);
+  });
+
   group('quay về ML Kit', () {
     Future<void> fallsBack(MockClient client, {String? token = 'tok'}) async {
       final result = await service(client, token: token).analyzePrescription(photo);

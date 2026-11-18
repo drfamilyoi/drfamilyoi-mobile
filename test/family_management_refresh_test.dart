@@ -68,6 +68,24 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('quay lại trả về trang Gia đình đã mở cài đặt nhóm', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => Navigator.of(context).pushNamed('s52'),
+          child: const Text('Quản lý nhóm'),
+        ),
+      )),
+      routes: {'s52': (_) => S52(load: () async => family())},
+    ));
+    await tester.tap(find.text('Quản lý nhóm'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nhóm gia đình'), findsOneWidget);
+    await tester.tap(find.byTooltip('Quay lại'));
+    await tester.pumpAndSettle();
+    expect(find.text('Quản lý nhóm'), findsOneWidget);
+  });
+
   testWidgets('new group replaces the old one and its scroll context', (t) async {
     var reads = 0;
     await t.pumpWidget(MaterialApp(home: S52(load: () async => ++reads == 1 ? family() : family(id: 'other', name: 'Other family'))));

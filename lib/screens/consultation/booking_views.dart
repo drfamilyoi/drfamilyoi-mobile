@@ -946,81 +946,131 @@ class _S51State extends State<S51Bookings>
       _completed ?? [],
       now ?? DateTime.fromMillisecondsSinceEpoch(0),
     );
+    final groups = <String, List<Widget>>{};
+    if (_tab == 0 && now != null) {
+      for (final booking in upcoming) {
+        (groups[_dateLabel(booking.startsAt)] ??= []).add(
+          _bookingRow(booking, now),
+        );
+      }
+    } else if (_tab == 1) {
+      for (final entry in history) {
+        final date = entry.date;
+        final label = date == null ? 'Chưa rõ ngày' : _dateLabel(date);
+        (groups[label] ??= []).add(_historyRow(entry));
+      }
+    }
+    final historyTab = _tab == 1;
+    final empty =
+        !_loading &&
+        _list != null &&
+        (!historyTab || _completed != null) &&
+        groups.isEmpty;
     return Scaffold(
       backgroundColor: T.ground,
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            Masthead(
-              kicker: 'TƯ VẤN',
-              title: 'Tư vấn của tôi',
-              back: true,
-              trailing: '${upcoming.length} SẮP TỚI',
-            ),
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: _load,
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(T.pageH, 16, T.pageH, 28),
-                  children: [
-                    Segmented(
-                      const ['Sắp tới', 'Lịch sử'],
-                      selected: _tab,
-                      onTap: (i) => setState(() => _tab = i),
-                    ),
-                    if (_loading)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 12),
-                        child: LinearProgressIndicator(),
-                      ),
-                    if (_failure != null)
-                      _error(
-                        'Chưa tải được lịch hẹn. ${bookingError(_failure!)}',
-                      ),
-                    if (_tab == 1 && _historyError != null)
-                      _error(_historyError!),
-                    if (_actionError != null) _error(_actionError!),
-                    if (_tab == 0) ...[
-                      if (!_loading && _list != null && upcoming.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 24),
-                          child: Text(
-                            'Chưa có lịch hẹn sắp tới.',
-                            style: serif(13.5, color: T.n700),
-                          ),
-                        ),
-                      for (final booking in upcoming)
-                        _bookingRow(booking, now!),
-                    ] else ...[
-                      const SizedBox(height: 14),
-                      Text(
-                        'Hiển thị tối đa 50 phiên đã kết thúc gần nhất cùng lịch hẹn đã đóng.',
-                        style: serif(11.5, color: T.n600),
-                      ),
-                      if (!_loading &&
-                          _list != null &&
-                          _completed != null &&
-                          history.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 24),
-                          child: Text(
-                            'Chưa có lịch sử tư vấn.',
-                            style: serif(13.5, color: T.n700),
-                          ),
-                        ),
-                      for (final entry in history) _historyRow(entry),
-                    ],
-                  ],
+      body: ClinicalBackdrop(
+        tint: T.infoTint,
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              const Masthead(kicker: '', title: 'Tư vấn của tôi', back: true),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(T.pageH, 6, T.pageH, 4),
+                child: Segmented(
+                  const ['Sắp tới', 'Lịch sử'],
+                  selected: _tab,
+                  onTap: (i) => setState(() => _tab = i),
                 ),
               ),
-            ),
-          ],
+              Expanded(
+                child: RefreshIndicator(
+                  color: T.green,
+                  onRefresh: _load,
+                  child: ListView(
+                    key: PageStorageKey('consultation-bookings-$_tab'),
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.fromLTRB(
+                      T.pageH,
+                      10,
+                      T.pageH,
+                      24 + MediaQuery.paddingOf(context).bottom,
+                    ),
+                    children: [
+                      ClinicalSpotlight(
+                        tint: T.infoTint,
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    historyTab
+                                        ? 'Lịch sử tư vấn'
+                                        : 'Lịch hẹn sắp tới',
+                                    style: serif(17, weight: FontWeight.w700),
+                                  ),
+                                  if (empty || groups.isNotEmpty) ...[
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      empty
+                                          ? historyTab
+                                                ? 'Chưa có lịch sử tư vấn.'
+                                                : 'Chưa có lịch hẹn sắp tới.'
+                                          : historyTab
+                                          ? 'Hiển thị tối đa 50 phiên đã kết thúc gần nhất cùng lịch hẹn đã đóng.'
+                                          : '${upcoming.length} lịch hẹn',
+                                      style: serif(
+                                        13,
+                                        color: T.n700,
+                                        height: 1.45,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            const ClinicalIllustration(
+                              ClinicalArt.appointments,
+                              size: 76,
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (_loading)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 12),
+                          child: LinearProgressIndicator(),
+                        ),
+                      if (_failure != null)
+                        _error(
+                          'Chưa tải được lịch hẹn. ${bookingError(_failure!)}',
+                        ),
+                      if (historyTab && _historyError != null)
+                        _error(_historyError!),
+                      if (_actionError != null) _error(_actionError!),
+                      for (final day in groups.entries) ...[
+                        SectionLabel(day.key),
+                        for (final (index, card) in day.value.indexed) ...[
+                          if (index > 0) const SizedBox(height: 10),
+                          card,
+                        ],
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
+
+  String _dateLabel(DateTime date) =>
+      DateFormat('dd/MM/yyyy').format(bookingVn(date));
 
   Widget _error(String text) => Padding(
     padding: const EdgeInsets.only(top: 14),
@@ -1039,7 +1089,7 @@ class _S51State extends State<S51Bookings>
   Widget _card({
     required Key key,
     required String name,
-    required String date,
+    required String time,
     required String topic,
     required String label,
     String? avatarUrl,
@@ -1048,105 +1098,110 @@ class _S51State extends State<S51Bookings>
     String? reason,
     Widget? action,
     String? note,
-  }) => Container(
+  }) => ShellCard(
     key: key,
-    padding: const EdgeInsets.symmetric(vertical: 18),
-    decoration: const BoxDecoration(
-      border: Border(bottom: BorderSide(color: T.n300)),
-    ),
+    radius: T.dialogRadius,
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Avatar(_initials(name), size: 40, url: avatarUrl),
+            ExcludeSemantics(
+              child: Avatar(_initials(name), size: 42, url: avatarUrl),
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _cardHeading(name, label, confirmed, bad),
+                  Text(
+                    name,
+                    style: serif(16, weight: FontWeight.w700, height: 1.35),
+                  ),
                   const SizedBox(height: 4),
-                  Text(date, style: serif(13)),
-                  const SizedBox(height: 3),
-                  Text(topic, style: serif(12.5, color: T.n700)),
-                  if (reason != null && reason.isNotEmpty)
-                    Text('Lý do: $reason', style: serif(12, color: T.red)),
-                  if (note != null) Text(note, style: serif(12, color: T.n600)),
+                  Tag(
+                    label,
+                    bg: confirmed
+                        ? T.greenTint
+                        : bad
+                        ? T.redTint
+                        : T.n200,
+                    fg: confirmed
+                        ? T.greenHover
+                        : bad
+                        ? T.red
+                        : T.n600,
+                  ),
                 ],
               ),
             ),
           ],
         ),
+        const Divider(height: 24, color: T.n200),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const ExcludeSemantics(
+              child: Icon(
+                PhosphorIconsRegular.clock,
+                size: 18,
+                color: T.infoInk,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(time, style: serif(14, weight: FontWeight.w600)),
+            ),
+          ],
+        ),
+        if (topic.trim().isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(topic, style: serif(14, color: T.n700, height: 1.4)),
+        ],
+        if (reason != null && reason.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text('Lý do: $reason', style: serif(13, color: T.red)),
+        ],
+        if (note != null) ...[
+          const SizedBox(height: 6),
+          Text(note, style: serif(13, color: T.n700)),
+        ],
         if (action != null) ...[const SizedBox(height: 14), action],
       ],
     ),
   );
-
-  Widget _cardHeading(String name, String label, bool confirmed, bool bad) {
-    final nameWidget = Text(name, style: serif(15.5, weight: FontWeight.w600));
-    final badge = Tag(
-      label,
-      bg: confirmed
-          ? T.greenTint
-          : bad
-          ? T.redTint
-          : T.n200,
-      fg: confirmed
-          ? T.green
-          : bad
-          ? T.red
-          : T.n600,
-    );
-    return MediaQuery.textScalerOf(context).scale(14) > 15.4
-        ? Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [nameWidget, const SizedBox(height: 4), badge],
-          )
-        : Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: nameWidget),
-              const SizedBox(width: 8),
-              badge,
-            ],
-          );
-  }
 
   Widget _bookingRow(Booking b, DateTime now) {
     final allowed = bookingJoinAllowed(b, now);
     final before = now.isBefore(
       b.startsAt.subtract(const Duration(minutes: 5)),
     );
-    final label = _joining == b.id
-        ? 'Đang vào phiên…'
-        : allowed
-        ? 'Vào phiên'
-        : before
-        ? 'Vào phiên · mở lúc ${bookingHour(b.startsAt.subtract(const Duration(minutes: 5)))}'
-        : 'Vào phiên · chưa khả dụng';
+    final start = bookingHour(b.startsAt);
+    final end = _dateLabel(b.startsAt) == _dateLabel(b.endsAt)
+        ? bookingHour(b.endsAt)
+        : bookingTime(b.endsAt);
     return _card(
       key: ValueKey('booking-${b.id}'),
       name: b.pharmacistName,
       avatarUrl: b.pharmacistAvatarUrl,
-      date: '${bookingTime(b.startsAt)} – ${bookingHour(b.endsAt)}',
+      time: '$start – $end',
       topic: b.topic,
       label: bookingStatusLabel(b.status),
       confirmed: b.status == BookingStatus.confirmed,
-      action: b.status == BookingStatus.confirmed
-          ? Semantics(
-              button: true,
-              enabled: allowed && _joining == null,
-              child: allowed
-                  ? PrimaryButton(
-                      label,
-                      onTap: _joining == null ? () => _join(b) : null,
-                      color: _joining == null ? T.green : T.n400,
-                    )
-                  : SecondaryButton(label, border: T.n400, text: T.n600),
+      action: b.status != BookingStatus.confirmed
+          ? null
+          : allowed
+          ? PrimaryButton(
+              _joining == b.id ? 'Đang vào phiên…' : 'Vào phiên',
+              onTap: _joining == null ? () => _join(b) : null,
+              color: _joining == null ? T.green : T.n400,
             )
-          : null,
+          : Text(
+              before
+                  ? 'Có thể vào phiên từ ${bookingHour(b.startsAt.subtract(const Duration(minutes: 5)))}.'
+                  : 'Phòng tư vấn chưa khả dụng.',
+              style: serif(13, color: T.n700, height: 1.4),
+            ),
     );
   }
 
@@ -1156,9 +1211,9 @@ class _S51State extends State<S51Bookings>
       key: ValueKey('history-${entry.id}'),
       name: session?.pharmacistName ?? booking!.pharmacistName,
       avatarUrl: session?.pharmacistAvatarUrl ?? booking?.pharmacistAvatarUrl,
-      date: entry.date == null
+      time: entry.date == null
           ? 'Chưa có thời điểm kết thúc'
-          : '${session != null ? 'Kết thúc · ' : ''}${bookingTime(entry.date!)}',
+          : '${session != null ? 'Kết thúc lúc' : 'Giờ hẹn'} ${bookingHour(entry.date!)}',
       topic: session?.topic ?? booking!.topic,
       label: session != null
           ? 'Đã kết thúc'
@@ -1168,7 +1223,7 @@ class _S51State extends State<S51Bookings>
           booking?.status == BookingStatus.cancelled,
       reason: booking?.rejectReason,
       note: session != null && booking != null
-          ? 'Lịch hẹn · ${bookingTime(booking.startsAt)}'
+          ? 'Lịch đã hẹn: ${bookingTime(booking.startsAt)}'
           : null,
       action: entry.sessionId == null
           ? null

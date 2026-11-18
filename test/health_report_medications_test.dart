@@ -493,6 +493,7 @@ void main() {
       await tester.ensureVisible(
         find.byKey(const Key('customize-report-vitals-range')),
       );
+      await tester.pump();
       await tester.tap(find.byKey(const Key('customize-report-vitals-range')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('generated-report')), findsNothing);

@@ -195,8 +195,9 @@ class PlanCallInboxState extends State<PlanCallInbox> {
                 ],
                 if (item.attachmentCount > 0) ...[
                   const SizedBox(height: 8),
-                  Text('📎 ${item.attachmentCount} tệp đính kèm · xem được sau khi nhận',
-                      key: ValueKey('plan-files-${item.id}'), style: serif(12.5, color: T.n700)),
+                  Text('${item.attachmentCount} tệp đính kèm',
+                      key: ValueKey('plan-files-${item.id}'), style: serif(13, weight: FontWeight.w600)),
+                  Text('Có thể xem sau khi nhận phiên.', style: serif(12.5, color: T.n700)),
                 ],
                 const SizedBox(height: 12),
                 footnote('Người dùng trả bằng lượt của gói. Nhận là mở phiên tư vấn, người dùng bị trừ 1 lượt.'),

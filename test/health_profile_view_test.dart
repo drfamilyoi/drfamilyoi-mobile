@@ -28,7 +28,7 @@ void main() {
       expect(find.text('JSON'), findsNothing);
       expect(find.textContaining('JSON linh hoạt'), findsNothing);
       expect(find.text('O+', findRichText: true), findsOneWidget);
-      expect(find.text('21.6', findRichText: true), findsNWidgets(2));
+      expect(find.text('21.6', findRichText: true), findsOneWidget);
       expect(find.text('Bình thường'), findsOneWidget);
       expect(find.byKey(const Key('bmi-status')), findsNothing);
       expect(find.byKey(const Key('bmi-reference-note')), findsNothing);
@@ -66,7 +66,7 @@ void main() {
         tester.element(find.byType(HealthProfileView)),
       ).hideCurrentSnackBar();
       await tester.pumpAndSettle();
-      await tester.drag(find.byType(ListView), const Offset(0, -260));
+      await tester.scrollUntilVisible(find.byKey(const Key('add-record')), 180);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('add-record')));
       await tester.pumpAndSettle();
@@ -77,7 +77,8 @@ void main() {
       await tester.tap(find.byKey(const Key('save-entry')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Penicillin · Cao'), findsOneWidget);
+      expect(find.text('Penicillin'), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('allergy-0')), matching: find.text('Cao')), findsOneWidget);
       expect(repository.current!.allergies.single.name, 'Penicillin');
 
       final chip = find.byKey(const Key('allergy-0'));

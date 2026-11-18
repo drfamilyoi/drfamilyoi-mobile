@@ -190,12 +190,11 @@ class _P27ReviewsState extends State<P27Reviews> {
             ),
           ],
           const SizedBox(height: 7),
+          if (r.topic.trim().isNotEmpty)
+            Text(r.topic, style: serif(13, weight: FontWeight.w600)),
           Tooltip(
             message: r.ratedAt == null ? 'Không rõ ngày' : _ddmmyyyy(r.ratedAt!),
-            child: Text(
-              '${reviewRelativeDate(r.ratedAt, DateTime.now())} · ${r.topic}',
-              style: serif(11, color: T.n700),
-            ),
+            child: Text(reviewRelativeDate(r.ratedAt, DateTime.now()), style: serif(12, color: T.n700)),
           ),
         ],
       ),

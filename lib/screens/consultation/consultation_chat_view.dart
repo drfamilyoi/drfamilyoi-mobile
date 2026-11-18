@@ -313,43 +313,24 @@ class _ChatState extends State<PatientConsultationChatView>
   Future<void> _info(ConsultationSession session) => showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: T.ground,
-    builder: (context) => SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Thông tin phiên', style: titleStyle),
-            const SizedBox(height: 16),
-            Text(
-              session.pharmacistName,
-              style: serif(18, weight: FontWeight.w600),
-            ),
-            const SizedBox(height: 12),
-            _opening(session),
-            if (session.status == ConsultationStatus.completed)
-              Text(_completionText(session), style: serif(14)),
-            Row(
-              children: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Đóng'),
-                ),
-                if (session.acceptedAt != null)
-                  Expanded(
-                    child: Text(
-                      'Bắt đầu lúc ${consultationTime(session.acceptedAt!)}',
-                      textAlign: TextAlign.right,
-                      style: serif(14),
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (context) => ClinicalChoiceSheet(
+      title: 'Thông tin phiên',
+      children: [
+        const SizedBox(height: 10),
+        Text(session.pharmacistName, style: serif(18, weight: FontWeight.w700)),
+        if (session.acceptedAt != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text('Bắt đầu lúc ${consultationTime(session.acceptedAt!)}',
+                style: serif(14, color: T.n700)),
+          ),
+        const SizedBox(height: 14),
+        _opening(session),
+        if (session.status == ConsultationStatus.completed)
+          Text(_completionText(session), style: serif(14, height: 1.45)),
+      ],
     ),
   );
 

@@ -12,6 +12,7 @@ import '../data/pharmacist_repo.dart';
 import '../data/picker.dart';
 import '../data/rules.dart' show licenceIssuedFirst;
 import '../data/session.dart';
+import '../../prototype/design.dart' show ClinicalChoiceRow, ClinicalChoiceSheet;
 import '../design.dart';
 import '../tab_shell.dart';
 import 'records_settings.dart' show ConsultHistoryOrigin;
@@ -96,39 +97,31 @@ class _P07ProfileState extends State<P07Profile>
       }
       final route = await showModalBottomSheet<String>(
         context: context,
-        backgroundColor: T.ground,
-        shape: const RoundedRectangleBorder(),
-        builder: (sheet) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                child: Text(
-                    'Tài khoản dược sĩ vẫn giữ nguyên. Quay lại chế độ dược sĩ bất cứ lúc nào trong Hồ sơ.',
-                    style: serif(13.5, color: T.n700, height: 1.4)),
-              ),
-              // fix #3 (Option A): chính tài khoản này ở chế độ người dùng.
-              ListTile(
-                key: const ValueKey('p07-user-mode'),
-                leading: PhosphorIcon(PhosphorIconsDuotone.arrowsLeftRight, color: T.primary),
-                title: Text('Chuyển sang chế độ người dùng', style: serif(15, weight: FontWeight.w600)),
-                subtitle: Text('Dùng chính tài khoản này', style: serif(12.5, color: T.n700)),
-                onTap: () => Navigator.pop(sheet, 'self'),
-              ),
-              ListTile(
-                leading: PhosphorIcon(PhosphorIconsDuotone.signIn, color: T.primary),
-                title: Text('Đăng nhập tài khoản người dùng khác', style: serif(15)),
-                onTap: () => Navigator.pop(sheet, 's02'),
-              ),
-              ListTile(
-                leading: PhosphorIcon(PhosphorIconsDuotone.userPlus, color: T.primary),
-                title: Text('Tạo tài khoản người dùng', style: serif(15)),
-                onTap: () => Navigator.pop(sheet, 's05'),
-              ),
-            ],
-          ),
+        isScrollControlled: true,
+        useSafeArea: true,
+        showDragHandle: true,
+        builder: (sheet) => ClinicalChoiceSheet(
+          title: 'Dùng ứng dụng với vai trò người dùng',
+          description: 'Bạn có thể quay lại chế độ dược sĩ từ Hồ sơ.',
+          children: [
+            ClinicalChoiceRow(
+              key: const ValueKey('p07-user-mode'),
+              icon: PhosphorIconsRegular.arrowsLeftRight,
+              title: 'Chuyển sang chế độ người dùng',
+              description: 'Dùng chính tài khoản này',
+              onTap: () => Navigator.pop(sheet, 'self'),
+            ),
+            ClinicalChoiceRow(
+              icon: PhosphorIconsRegular.signIn,
+              title: 'Đăng nhập tài khoản người dùng khác',
+              onTap: () => Navigator.pop(sheet, 's02'),
+            ),
+            ClinicalChoiceRow(
+              icon: PhosphorIconsRegular.userPlus,
+              title: 'Tạo tài khoản người dùng',
+              onTap: () => Navigator.pop(sheet, 's05'),
+            ),
+          ],
         ),
       );
       if (route == null || !mounted) return;
@@ -553,20 +546,19 @@ class _P09CredentialsState extends State<P09Credentials> {
   Future<void> _upload() async {
     final kind = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: T.ground,
-      shape: const RoundedRectangleBorder(),
-      builder: (sheet) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final e in _kinds.entries)
-              ListTile(
-                leading: PhosphorIcon(_icon(e.key), color: T.primary),
-                title: Text(e.value, style: serif(15)),
-                onTap: () => Navigator.pop(sheet, e.key),
-              ),
-          ],
-        ),
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheet) => ClinicalChoiceSheet(
+        title: 'Chọn loại giấy tờ',
+        children: [
+          for (final entry in _kinds.entries)
+            ClinicalChoiceRow(
+              icon: PhosphorIconsRegular.fileText,
+              title: entry.value,
+              onTap: () => Navigator.pop(sheet, entry.key),
+            ),
+        ],
       ),
     );
     if (kind == null || !mounted) return;

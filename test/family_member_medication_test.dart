@@ -85,6 +85,7 @@ void main() {
 
   group('Tủ thuốc riêng từng người', () {
     late List<Uri> requests;
+    var mockTimeline = false;
 
     setUpAll(() async {
       SharedPreferences.setMockInitialValues({});
@@ -94,7 +95,31 @@ void main() {
         publishableKey: 'key',
         httpClient: MockClient((req) async {
           requests.add(req.url);
-          return http.Response('[]', 200, headers: {'content-type': 'application/json'}, request: req);
+          final payload = switch (req.url.path) {
+            '/auth/v1/token' => jsonEncode({
+                'access_token': 'test-token',
+                'refresh_token': 'test-refresh-token',
+                'expires_in': 3600,
+                'token_type': 'bearer',
+                'user': {'id': 'owner', 'app_metadata': {}, 'user_metadata': {}},
+              }),
+            '/rest/v1/medication_plans' when mockTimeline => jsonEncode([
+                {
+                  'custom_medicine_name': 'Thuốc mẫu',
+                  'medication_schedules': [
+                    {'id': 'evening', 'reminder_time': '19:30:00', 'medication_logs': []},
+                    {
+                      'id': 'morning', 'reminder_time': '07:30:00',
+                      'medication_logs': [
+                        {'id': 'taken-log', 'scheduled_time': '07:30:00', 'status': 'TAKEN'},
+                      ],
+                    },
+                  ],
+                },
+              ]),
+            _ => '[]',
+          };
+          return http.Response(payload, 200, headers: {'content-type': 'application/json'}, request: req);
         }),
         authOptions: const FlutterAuthClientOptions(
           detectSessionInUri: false,
@@ -114,6 +139,28 @@ void main() {
       requests.clear();
       expect(await MedicationTasks.fetchMedications(), isEmpty);
       expect(await MedicationTasks.fetchRefillStatus(), isEmpty);
+      expect(requests.where((u) => u.path.endsWith('/medication_plans')), isEmpty);
+    });
+
+    test('RPC rỗng: lịch cá nhân vẫn hiện cữ đã lưu và giữ trạng thái đã uống', () async {
+      mockTimeline = true;
+      await Supabase.instance.client.auth.signInWithPassword(email: 'test@example.com', password: 'test');
+      requests.clear();
+      final doses = await MedicationTasks.fetchToday();
+      expect(doses.map((dose) => dose.time), ['07:30', '19:30']);
+      expect(doses.first.logId, 'taken-log');
+      expect(doses.first.isTaken, isTrue);
+      expect(doses.last.isTaken, isFalse);
+      final plans = requests.singleWhere((u) => u.path.endsWith('/medication_plans'));
+      final params = plans.queryParameters;
+      expect(params['patient_id'], 'eq.owner');
+      expect(params['status'], 'eq.ACTIVE');
+      expect(params['start_date'], 'lte.${doses.first.date}');
+      expect(params['end_date'], 'gte.${doses.first.date}');
+      expect(params['medication_schedules.medication_logs.scheduled_date'], 'eq.${doses.first.date}');
+
+      requests.clear();
+      expect(await MedicationTasks.fetchToday(patientId: _member.id), isEmpty);
       expect(requests.where((u) => u.path.endsWith('/medication_plans')), isEmpty);
     });
   });

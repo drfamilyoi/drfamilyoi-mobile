@@ -55,7 +55,11 @@ class _PersonalProfileViewState extends State<PersonalProfileView>
   Widget build(BuildContext context) => Screen(
     tab: 's07',
     onRefresh: refreshPage,
-    masthead: const Masthead(kicker: '', title: 'Tôi'),
+    masthead: const Masthead(
+      kicker: '',
+      title: 'Tôi',
+      actions: [ClinicalIllustration(ClinicalArt.family, size: 44)],
+    ),
     body: AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {

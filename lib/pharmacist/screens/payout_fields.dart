@@ -86,8 +86,8 @@ class _PayoutFieldsState extends State<PayoutFields> {
     final bin = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: T.ground,
-      shape: const RoundedRectangleBorder(),
+      useSafeArea: true,
+      showDragHandle: true,
       builder: (_) => const _BankSheet(),
     );
     if (bin != null) widget.onChanged(_v.copyWith(bin: bin));

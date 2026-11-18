@@ -94,8 +94,13 @@ class _P28State extends State<P28ConsultationHistory> {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(i.counterpartName, style: serif(14.5, weight: FontWeight.w600)),
-              Text([_vnAt(i.paidAt), if (i.channels.isNotEmpty) i.channels.map(channelLabel).join(', ')].join(' · '),
-                  style: serif(11.5, color: T.n700)),
+              Text(_vnAt(i.paidAt), style: serif(12, color: T.n700)),
+              if (i.channels.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(i.channels.map(channelLabel).join(', '),
+                      style: serif(13, color: T.n700)),
+                ),
               const SizedBox(height: 4),
               _pill(i),
             ]),

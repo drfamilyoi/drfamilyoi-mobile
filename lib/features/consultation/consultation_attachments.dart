@@ -200,27 +200,26 @@ Future<List<PickedAttachment>> pickConsultationAttachments(BuildContext context,
   }
   final source = await showModalBottomSheet<String>(
     context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
     showDragHandle: true,
-    builder: (context) => SafeArea(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
+    builder: (context) => ClinicalChoiceSheet(
+      title: 'Đính kèm tệp',
+      description: 'Tối đa $maxAttachmentFiles tệp. Mỗi tệp không quá ${formatBytes(maxAttachmentBytes)}.',
+      children: [
         for (final (key, icon, label) in [
-          ('camera', PhosphorIconsDuotone.camera, 'Chụp ảnh'),
-          ('video', PhosphorIconsDuotone.videoCamera, 'Quay video'),
-          ('gallery', PhosphorIconsDuotone.images, 'Ảnh hoặc video trong máy'),
-          ('document', PhosphorIconsDuotone.fileText, 'Tài liệu (PDF, Word, Excel…)'),
+          ('camera', PhosphorIconsRegular.camera, 'Chụp ảnh'),
+          ('video', PhosphorIconsRegular.videoCamera, 'Quay video'),
+          ('gallery', PhosphorIconsRegular.images, 'Ảnh hoặc video trong máy'),
+          ('document', PhosphorIconsRegular.fileText, 'Tài liệu (PDF, Word, Excel…)'),
         ])
-          ListTile(
+          ClinicalChoiceRow(
             key: ValueKey('attach-$key'),
-            leading: PhosphorIcon(icon, color: T.green),
-            title: Text(label, style: serif(15)),
+            icon: icon,
+            title: label,
             onTap: () => Navigator.pop(context, key),
           ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-          child: Text('Tối đa $maxAttachmentFiles tệp, mỗi tệp ≤ ${formatBytes(maxAttachmentBytes)}.',
-              style: serif(12, color: T.n700)),
-        ),
-      ]),
+      ],
     ),
   );
   if (source == null) return const [];

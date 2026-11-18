@@ -70,7 +70,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(of: card, matching: find.text('4.5 · 2 đánh giá')),
+        find.descendant(of: card, matching: find.text('4.5 (2 đánh giá)')),
         findsOneWidget,
       );
       expect(t.takeException(), isNull);

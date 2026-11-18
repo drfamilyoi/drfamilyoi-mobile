@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/auth/auth_service.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/family/family_service.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/rx/medication_tasks.dart' show TodayDose;
 import 'package:drfamilyoi_mobile_pharmacist/data/models/family_relationships_model.dart';
 import 'package:drfamilyoi_mobile_pharmacist/data/models/users_model.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show SecondaryButton;
@@ -34,7 +35,7 @@ void main() {
     expect(find.text(groupFullText),findsOneWidget);
     expect(find.text('+ Nhóm mới'),findsNothing);
     expect(find.text('Tạo nhóm mới'),findsNothing);
-    expect(find.textContaining('Hãy giải tán nhóm hiện tại'),findsOneWidget);
+    expect(find.byTooltip('Quản lý nhóm'),findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 
@@ -45,7 +46,7 @@ void main() {
     expect(find.text('Tạo nhóm mới'),findsNothing);
     expect(find.text('Mời thành viên'),findsNothing);
     expect(find.byTooltip('Mời thành viên'),findsNothing);
-    expect(find.text(alreadyInGroupText),findsOneWidget);
+    expect(find.byTooltip('Quản lý nhóm'),findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 
@@ -114,13 +115,55 @@ void main() {
     return (rel, UsersModel(id:id, email:'$id@test', fullName:name));
   }
 
+  testWidgets('host sees one member row per person and a partial daily summary', (tester) async {
+    final members = [
+      member('1', 'An', 'Trẻ em'),
+      member('2', 'Bình', 'Trẻ em'),
+      member('3', 'Chi', null),
+    ];
+    for (final (relationship, _) in members) {
+      memberGroup[relationship] = 'g';
+    }
+    memberLocked[members[1].$1] = true;
+    const taken = TodayDose(
+      scheduleId: 'schedule', date: '2026-11-18', time: '08:00', name: 'Thuốc mẫu', status: 'TAKEN',
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: S11(
+        load: () async => [members, null, null, [FamilyGroup('g', 'Nhà của tôi', false, 6, 4)]],
+        loadToday: () async => const [
+          (id: 'owner', name: 'Bạn', relationship: 'Bạn', locked: false, doses: <TodayDose>[], avatarUrl: null),
+          (id: '1', name: 'An', relationship: 'Con', locked: false, doses: [taken], avatarUrl: null),
+          (id: '2', name: 'Bình', relationship: 'Con', locked: true, doses: null, avatarUrl: null),
+          (id: '3', name: 'Chi', relationship: 'Con', locked: false, doses: null, avatarUrl: null),
+        ],
+      ),
+      routes: {'s13': (context) => Scaffold(
+        body: Text('Hồ sơ ${(ModalRoute.of(context)!.settings.arguments as Map)['name']}'),
+      )},
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('1/1 liều đã uống'), findsOneWidget);
+    expect(find.text('Một số lịch chưa tải được.'), findsOneWidget);
+    expect(find.text('An'), findsOneWidget);
+    expect(find.text('Con · Đang tạm khoá'), findsOneWidget);
+    await tester.ensureVisible(find.text('Bình'));
+    await tester.tap(find.text('Bình'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hồ sơ Bình'), findsNothing);
+    await tester.ensureVisible(find.text('An'));
+    await tester.tap(find.text('An'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hồ sơ An'), findsOneWidget);
+  });
+
   testWidgets('member sees one family list grouped by the host sections', (t) async {
     final members = [member('1','An','Nhà nội'), member('2','Bình',null)];
     await t.pumpWidget(MaterialApp(home:S11(load:() async=>[emptyMembers,
         {...joined(),'members':members},null,<FamilyGroup>[]])));
     await t.pumpAndSettle();
-    expect(find.text('NHÀ NỘI'),findsOneWidget);
-    expect(find.text('CHUNG'),findsOneWidget);
+    expect(find.text('Nhà nội'),findsOneWidget);
+    expect(find.text('Chung'),findsOneWidget);
     expect(find.text('An'),findsOneWidget);
     expect(find.byTooltip('Mời thành viên'),findsNothing);
     await t.pumpWidget(const SizedBox());
@@ -133,9 +176,16 @@ void main() {
         [FamilyGroup('g','Current family',false,6,3)],30])));
     await t.pumpAndSettle();
     expect(find.text('Nhóm tôi làm chủ'),findsNothing);
-    expect(find.text('Nhóm gia đình của bạn'),findsOneWidget);
-    expect(find.text('TRẺ EM'),findsOneWidget);
-    expect(find.textContaining('Con · Trẻ em'),findsOneWidget);
+    expect(find.text('Nhóm gia đình'),findsOneWidget);
+    expect(find.text('Trẻ em'),findsOneWidget);
+    expect(find.text('Con'),findsNWidgets(2));
+    final memberMenu = find.byTooltip('Tuỳ chọn cho An');
+    await t.ensureVisible(memberMenu);
+    await t.tap(memberMenu);
+    await t.pumpAndSettle();
+    expect(find.text('Xếp vào nhóm nhỏ'), findsOneWidget);
+    expect(find.text('Xóa thành viên'), findsOneWidget);
+
     await t.pumpWidget(const SizedBox());
   });
 }

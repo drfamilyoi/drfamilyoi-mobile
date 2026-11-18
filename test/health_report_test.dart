@@ -200,7 +200,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Huyết áp và đường huyết · 01/08/2026 – 31/08/2026'),
+      find.text('Huyết áp và đường huyết\n01/08/2026 – 31/08/2026'),
       findsOneWidget,
     );
     await tester.tap(find.byKey(const Key('generate-health-report')));

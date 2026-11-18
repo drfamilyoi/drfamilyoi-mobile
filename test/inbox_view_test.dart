@@ -27,9 +27,10 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Hôm nay'), findsOneWidget);
     expect(find.text('Hôm qua'), findsOneWidget);
-    expect(find.text('Giao dịch').hitTestable(), findsOneWidget);
+    final transactionFilter = find.widgetWithText(ChoiceChip, 'Giao dịch');
+    expect(transactionFilter.hitTestable(), findsOneWidget);
     expect(t.takeException(), isNull);
-    await t.tap(find.text('Giao dịch'));
+    await t.tap(transactionFilter);
     await t.pumpAndSettle();
     expect(find.text('T1'), findsNothing);
     expect(find.text('T2'), findsOneWidget);

@@ -156,6 +156,7 @@ void main() {
       const long = 'Atorvastatin 20mg (Lipitor) – viên nén bao phim, uống với nhiều nước';
       MedicationTasks.openS25Screen('x', [_p(1, long, dose: '½ viên'), _p(2, 'B', dose: '1 viên')].join('\n'));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('B'), 160);
       final name = tester.getRect(find.text(long));
       final short = tester.getRect(find.text('B'));
       expect(name.height, greaterThan(short.height * 1.5), reason: 'tên dài phải xuống dòng');

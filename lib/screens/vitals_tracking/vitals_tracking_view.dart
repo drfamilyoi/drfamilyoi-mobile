@@ -86,74 +86,109 @@ class _VitalsTrackingViewState extends State<VitalsTrackingView> {
         ),
       ),
     ),
-    body: Stack(
-      children: [
-        RefreshIndicator(
-          color: T.green,
-          onRefresh: controller.load,
-          child: ListView(
-            key: const Key('vitals-scroll'),
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 36),
-            children: [
-              _MetricSwitch(controller: controller),
-              const SizedBox(height: 12),
-              _PeriodSwitch(
-                controller: controller,
-                onCustomRange: _openCustomRange,
-              ),
-              const SizedBox(height: 8),
-              _content(),
-              const SizedBox(height: 22),
-              PrimaryButton(
-                'Ghi chỉ số mới',
-                key: const Key('add-vital-reading'),
-                onTap: controller.saving ? null : _openEntryForm,
-              ),
-              const SizedBox(height: 24),
-              const SectionLabel('LỊCH SỬ ĐO'),
-              const InkRule(bottom: 4),
-              if (!controller.loading && controller.readings.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 24),
-                  child: Text(
-                    'Chưa có chỉ số trong khoảng thời gian này.',
-                    key: const Key('vitals-empty'),
-                    textAlign: TextAlign.center,
-                    style: serif(14, color: T.n600),
-                  ),
-                )
-              else
-                ...controller.readings.map(
-                  (reading) => _ReadingRow(
-                    reading: reading,
-                    onEdit: () => _openEntryForm(reading),
-                    onDelete: () => _confirmDelete(reading),
+    body: ClinicalBackdrop(
+      child: Stack(
+        children: [
+          RefreshIndicator(
+            color: T.green,
+            onRefresh: controller.load,
+            child: ListView(
+              key: const Key('vitals-scroll'),
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 36),
+              children: [
+                const ClinicalSpotlight(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Theo dõi tại nhà',
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                                color: T.ink,
+                              ),
+                            ),
+                            SizedBox(height: 5),
+                            Text(
+                              'Ghi lại kết quả đo và xem xu hướng theo thời gian.',
+                              style: TextStyle(
+                                fontSize: 13,
+                                height: 1.4,
+                                color: T.n700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      SizedBox(width: 12),
+                      ClinicalIllustration(ClinicalArt.vitals, size: 82),
+                    ],
                   ),
                 ),
-              const SizedBox(height: 24),
-              OutlinedButton.icon(
-                key: const Key('export-health-report-from-vitals'),
-                onPressed: _openingReport ? null : _openHealthReport,
-                icon: const Icon(Icons.picture_as_pdf_outlined),
-                label: const Text('Xuất báo cáo sức khỏe'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: T.green,
-                  minimumSize: const Size.fromHeight(52),
-                  side: const BorderSide(color: T.green),
-                  shape: const RoundedRectangleBorder(),
+                const SizedBox(height: 12),
+                _MetricSwitch(controller: controller),
+                const SizedBox(height: 12),
+                _PeriodSwitch(
+                  controller: controller,
+                  onCustomRange: _openCustomRange,
                 ),
-              ),
-            ],
+                const SizedBox(height: 8),
+                _content(),
+                const SizedBox(height: 22),
+                PrimaryButton(
+                  'Ghi chỉ số mới',
+                  key: const Key('add-vital-reading'),
+                  onTap: controller.saving ? null : _openEntryForm,
+                ),
+                const SizedBox(height: 24),
+                const SectionLabel('LỊCH SỬ ĐO'),
+                const InkRule(bottom: 4),
+                if (!controller.loading && controller.readings.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24),
+                    child: Text(
+                      'Chưa có chỉ số trong khoảng thời gian này.',
+                      key: const Key('vitals-empty'),
+                      textAlign: TextAlign.center,
+                      style: serif(14, color: T.n600),
+                    ),
+                  )
+                else
+                  ...controller.readings.map(
+                    (reading) => _ReadingRow(
+                      reading: reading,
+                      onEdit: () => _openEntryForm(reading),
+                      onDelete: () => _confirmDelete(reading),
+                    ),
+                  ),
+                const SizedBox(height: 24),
+                OutlinedButton.icon(
+                  key: const Key('export-health-report-from-vitals'),
+                  onPressed: _openingReport ? null : _openHealthReport,
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                  label: const Text('Xuất báo cáo sức khỏe'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: T.green,
+                    minimumSize: const Size.fromHeight(52),
+                    side: const BorderSide(color: T.green),
+                    shape: const RoundedRectangleBorder(),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-        if (controller.saving || _openingReport)
-          const Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: LinearProgressIndicator(color: T.green),
-          ),
-      ],
+          if (controller.saving || _openingReport)
+            const Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: LinearProgressIndicator(color: T.green),
+            ),
+        ],
+      ),
     ),
   );
 
@@ -310,6 +345,7 @@ class _VitalsTrackingViewState extends State<VitalsTrackingView> {
         await showDialog<void>(
           context: context,
           builder: (context) => AlertDialog(
+            scrollable: true,
             icon: const Icon(Icons.warning_amber_rounded, color: T.red),
             title: Text(
               flag.isUrgent
@@ -364,22 +400,14 @@ class _VitalsTrackingViewState extends State<VitalsTrackingView> {
   }
 
   Future<void> _confirmDelete(VitalReading reading) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Xóa chỉ số này?'),
-        content: const Text('Thao tác này không thể hoàn tác.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            key: const Key('confirm-delete-vital'),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Xóa'),
-          ),
-        ],
+    final confirmed = await showClinicalConfirmation(
+      context,
+      ClinicalConfirmation(
+        title: 'Xóa chỉ số này?',
+        message: 'Kết quả đo sẽ bị xóa khỏi lịch sử chỉ số sức khỏe.',
+        confirmLabel: 'Xóa',
+        confirmKey: const Key('confirm-delete-vital'),
+        destructive: true,
       ),
     );
     if (confirmed != true) return;
@@ -431,50 +459,59 @@ class _PeriodSwitch extends StatelessWidget {
   const _PeriodSwitch({required this.controller, required this.onCustomRange});
 
   @override
-  Widget build(BuildContext context) => Row(
-    key: const Key('vital-period-switch'),
-    children: [
-      for (final period in VitalPeriod.values)
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: ChoiceChip(
-              key: Key('period-${period.name}'),
-              label: SizedBox(
-                width: double.infinity,
-                child: Text(period.label, textAlign: TextAlign.center),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      const gap = 6.0;
+      const customWidth = 42.0;
+      final width = (constraints.maxWidth - customWidth - gap * 4 - 1) / 4;
+      final fitsOneRow = width >= 54 && MediaQuery.textScalerOf(context).scale(14) <= 16;
+      return Wrap(
+        key: const Key('vital-period-switch'),
+        spacing: gap,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          for (final period in VitalPeriod.values)
+            SizedBox(
+              width: fitsOneRow ? width : null,
+              child: ChoiceChip(
+                key: Key('period-${period.name}'),
+                label: fitsOneRow
+                    ? SizedBox(
+                        width: double.infinity,
+                        child: Text(period.label, textAlign: TextAlign.center),
+                      )
+                    : Text(period.label),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+                showCheckmark: false,
+                selected: !controller.hasCustomRange && controller.period == period,
+                onSelected: (_) => controller.selectPeriod(period),
+                selectedColor: T.greenTint2,
+                side: const BorderSide(color: T.n400),
               ),
-              labelPadding: EdgeInsets.zero,
-              selected:
-                  !controller.hasCustomRange && controller.period == period,
-              onSelected: (_) => controller.selectPeriod(period),
-              selectedColor: T.greenTint2,
-              side: const BorderSide(color: T.n400),
-              visualDensity: VisualDensity.compact,
+            ),
+          SizedBox(
+            width: customWidth,
+            child: IconButton(
+              key: const Key('period-custom'),
+              tooltip: 'Tùy chỉnh khoảng thời gian',
+              onPressed: onCustomRange,
+              padding: EdgeInsets.zero,
+              style: IconButton.styleFrom(
+                foregroundColor: T.green,
+                backgroundColor: controller.hasCustomRange ? T.greenTint2 : Colors.transparent,
+                side: const BorderSide(color: T.n400),
+                shape: const RoundedRectangleBorder(
+                  borderRadius: BorderRadius.all(Radius.circular(8)),
+                ),
+              ),
+              icon: const Icon(Icons.tune),
             ),
           ),
-        ),
-      SizedBox(
-        width: 42,
-        child: IconButton(
-          key: const Key('period-custom'),
-          tooltip: 'Tùy chỉnh khoảng thời gian',
-          onPressed: onCustomRange,
-          padding: EdgeInsets.zero,
-          style: IconButton.styleFrom(
-            foregroundColor: T.green,
-            backgroundColor: controller.hasCustomRange
-                ? T.greenTint2
-                : Colors.transparent,
-            side: const BorderSide(color: T.n400),
-            shape: const RoundedRectangleBorder(
-              borderRadius: BorderRadius.all(Radius.circular(8)),
-            ),
-          ),
-          icon: const Icon(Icons.tune),
-        ),
-      ),
-    ],
+        ],
+      );
+    },
   );
 }
 
@@ -857,6 +894,7 @@ class _ChartFrame extends StatelessWidget {
     decoration: BoxDecoration(
       color: Colors.white,
       border: Border.all(color: T.n300),
+      borderRadius: BorderRadius.circular(T.dialogRadius),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -980,7 +1018,12 @@ class _ChartHeader extends StatelessWidget {
         const SizedBox(height: 6),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [for (final stat in stats) Expanded(child: stat)],
+          children: [
+            for (final (index, stat) in stats.indexed) ...[
+              if (index > 0) const SizedBox(width: 12),
+              Expanded(child: stat),
+            ],
+          ],
         ),
         const SizedBox(height: 8),
         Text(footnote, style: serif(12, color: T.n700)),
@@ -1026,7 +1069,7 @@ class _BigStat extends StatelessWidget {
               decoration: BoxDecoration(color: color, shape: BoxShape.circle),
             ),
             const SizedBox(width: 5),
-            Text(name, style: serif(12, color: T.ink)),
+            Flexible(child: Text(name, style: serif(12, color: T.ink))),
           ],
         ),
       ),

@@ -2,6 +2,7 @@
 // thông báo của SRS 3.5 (bản 08/2026) — đối chiếu lại với Phụ lục 5.3 hiện hành.
 import 'package:flutter/material.dart';
 
+import '../../prototype/design.dart' show ClinicalConfirmation, showClinicalConfirmation;
 import 'consultation_api.dart';
 
 const cons007 =
@@ -22,21 +23,14 @@ Future<ConsultSession?> confirmEndConsultation(
   bool Function()? isCurrent,
   bool Function()? canEnd,
 }) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (c) => AlertDialog(
-      title: const Text('Kết thúc phiên tư vấn'),
-      content: const Text(cons007),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(c, false),
-          child: const Text('Huỷ'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(c, true),
-          child: const Text('Kết thúc'),
-        ),
-      ],
+  final ok = await showClinicalConfirmation(
+    context,
+    ClinicalConfirmation(
+      title: 'Kết thúc phiên tư vấn',
+      message: 'Sau khi kết thúc, hai bên không thể gửi thêm tin nhắn trong phiên này.',
+      confirmLabel: 'Kết thúc',
+      cancelLabel: 'Huỷ',
+      destructive: true,
     ),
   );
   if (ok != true ||

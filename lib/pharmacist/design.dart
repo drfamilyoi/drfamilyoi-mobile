@@ -1,59 +1,58 @@
 import '../features/consultation/consultation_attention.dart';
 import '../features/consultation/consultation_runtime.dart' show consultationAttention;
-// DrFamilyOi Dược sĩ — hệ "Vỉ thuốc" v2, cùng token với app người dùng
-// (lib/prototype/design.dart): nền giấy bạc, thẻ trắng bo tròn, chữ xanh logo,
-// đỏ chỉ cho cảnh báo, Be Vietnam Pro. Tên cũ (serif, microLabel, InkHeader…)
+// DrFamilyOi Dược sĩ — dùng chung token và kiểu chữ với app người dùng.
+// Tên cũ (serif, microLabel, InkHeader…)
 // giữ nguyên để các màn không phải đổi lời gọi.
 // ponytail: one file for the whole DS; split when a second app needs it.
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'tab_shell.dart';
 import '../prototype/design.dart' show sentenceCase;
+import '../prototype/design.dart' as clinical show ClinicalBackdrop, T, serif;
 import '../widgets/page_refresh_gesture.dart';
 
-/// Token v2, lấy từ logo (giống `T` của app người dùng).
+/// Tên token cũ của giao diện dược sĩ, tham chiếu bảng màu chung.
 class T {
   T._();
   // Chữ, nền
-  static const ink = Color(0xFF1A391A); // chữ chính = xanh logo
-  static const ground = Color(0xFFEEF1EE); // nền giấy bạc
-  static const shell = Color(0xFFFFFFFF); // thẻ, ô nhập, sheet
-  static const line = Color(0xFFC9D1CB); // viền ô nhập
-  static const surface = Color(0xFFE7ECE8);
-  static const videoInk = Color(0xFF141312); // màn gọi video vẫn tối
+  static const ink = clinical.T.ink; // chữ chính = xanh logo
+  static const ground = clinical.T.ground; // nền giấy bạc
+  static const shell = clinical.T.shell; // thẻ, ô nhập, sheet
+  static const line = clinical.T.line; // viền ô nhập
+  static const surface = clinical.T.surface;
+  static const videoInk = clinical.T.dark1; // màn gọi video vẫn tối
   // Thương hiệu
-  static const primary = Color(0xFF1A391A);
-  static const primaryHover = Color(0xFF2B5527);
-  static const deep = Color(0xFF1A391A); // chữ trên nền nhạt
-  static const accent = Color(0xFFADC0A7); // chữ nhấn trên nền tối
-  static const accentHover = Color(0xFFDDE8DA);
-  static const tint = Color(0xFFEDF1EB);
-  static const tint2 = Color(0xFFDDE8DA);
+  static const primary = clinical.T.green;
+  static const primaryHover = clinical.T.greenHover;
+  static const deep = clinical.T.ink; // chữ trên nền nhạt
+  static const accent = clinical.T.greenMid3; // chữ nhấn trên nền tối
+  static const accentHover = clinical.T.greenTint2;
+  static const tint = clinical.T.greenTint;
+  static const tint2 = clinical.T.greenTint2;
   // Cảnh báo
-  static const red = Color(0xFFC01813);
-  static const redDeep = Color(0xFF9C110D);
-  static const redDeepest = Color(0xFF740D0A);
-  static const redTint = Color(0xFFFDEEED);
-  static const reminder = Color(0xFFE2756F); // icon cảnh báo trên video tối
-  static const amber = Color(0xFF8A5A12);
-  static const amberTint = Color(0xFFFBF1DF);
+  static const red = clinical.T.red;
+  static const redDeep = clinical.T.redDeep;
+  static const redDeepest = clinical.T.redDeeper;
+  static const redTint = clinical.T.redTint;
+  static const reminder = clinical.T.error; // icon cảnh báo trên video tối
+  static const amber = clinical.T.amber;
+  static const amberTint = clinical.T.amberTint;
   // Trạng thái trực (BR-59): trong ca xanh, ngoài ca đỏ.
-  static const green = Color(0xFF2F7D3B);
-  static const greenDeep = Color(0xFF1F5A28);
-  static const greenTint = Color(0xFFEDF1EB);
+  static const green = clinical.T.greenMid;
+  static const greenDeep = clinical.T.greenHover;
+  static const greenTint = clinical.T.greenTint;
   // Xám ngả xanh
-  static const n100 = Color(0xFFF4F6F4);
-  static const n200 = Color(0xFFE6EBE7);
-  static const n300 = Color(0xFFC9D1CB); // đường chia
-  static const n400 = Color(0xFFAEB8B1);
-  static const n500 = Color(0xFF8C978F);
-  static const n600 = Color(0xFF6B776F);
-  static const n700 = Color(0xFF56635A); // chữ phụ
-  static const n800 = Color(0xFF3E4A41);
-  static const n900 = Color(0xFF27332B);
+  static const n100 = clinical.T.ground;
+  static const n200 = clinical.T.n200;
+  static const n300 = clinical.T.n300; // đường chia
+  static const n400 = clinical.T.n400;
+  static const n500 = clinical.T.n500;
+  static const n600 = clinical.T.n600;
+  static const n700 = clinical.T.n700; // chữ phụ
+  static const n800 = clinical.T.n800;
+  static const n900 = clinical.T.n900;
   // Chữ trên nền tối (màn gọi, thanh tab nổi)
   static const onInk = Color(0xFFF3F2F2);
   static const onInk82 = Color(0xD1F3F2F2);
@@ -64,7 +63,7 @@ class T {
   static const onInk30 = Color(0x4DF3F2F2);
   static const onInk22 = Color(0x38F3F2F2);
   static const onInk14 = Color(0x24F3F2F2);
-  static const scrim = Color(0x801A391A);
+  static const scrim = clinical.T.scrim;
 
   static const pageH = 16.0; // lề ngang của trang
 
@@ -88,17 +87,8 @@ TextStyle serif(
   TextDecoration? decoration,
   bool tabular = false,
 }) =>
-    GoogleFonts.beVietnamPro(
-      fontSize: size,
-      fontWeight: weight,
-      height: height,
-      letterSpacing: spacing,
-      color: color,
-      fontStyle: italic ? FontStyle.italic : FontStyle.normal,
-      decoration: decoration,
-      decorationColor: color,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
+    clinical.serif(size, weight: weight, height: height, spacing: spacing,
+        color: color, italic: italic, decoration: decoration);
 
 /// Nhãn nhỏ đầu khối: chữ thường đầu câu, không giãn cách (tên cũ: micro-label in hoa).
 Widget microLabel(String text,
@@ -134,7 +124,7 @@ class ShellCard extends StatelessWidget {
   final EdgeInsets padding;
   final double radius;
   final Color color;
-  const ShellCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.radius = 20, this.color = T.shell});
+  const ShellCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.radius = clinical.T.cardRadius, this.color = T.shell});
   @override
   Widget build(BuildContext context) => Container(
         width: double.infinity,
@@ -159,7 +149,7 @@ class StatusBar extends StatelessWidget {
       );
 }
 
-/// Đầu màn v2: nút quay lại tròn trắng + tiêu đề 28/700 trên nền giấy bạc.
+/// Đầu màn dùng tiêu đề và nút quay lại theo hệ thiết kế chung.
 /// `kicker` (mã màn, UC) không còn vẽ ra.
 class PharmTopBar extends StatelessWidget {
   final String kicker;
@@ -192,7 +182,7 @@ class PharmTopBar extends StatelessWidget {
                     const SizedBox(width: 12),
                   ],
                   Expanded(
-                    child: Text(title, style: serif(back ? 24 : 28, weight: FontWeight.w700, height: 1.2)),
+                    child: Text(title, style: serif(clinical.T.titleSize, weight: FontWeight.w600, height: 1.25)),
                   ),
                   if (trailing != null)
                     Padding(
@@ -251,9 +241,10 @@ class PharmTabBar extends StatelessWidget {
         height: T.navHeight,
         padding: const EdgeInsets.all(6),
         decoration: BoxDecoration(
-          color: T.primary,
-          borderRadius: BorderRadius.circular(T.navHeight / 2),
-          boxShadow: [BoxShadow(color: T.primary.withValues(alpha: .25), blurRadius: 24, offset: const Offset(0, 8))],
+          color: T.shell,
+          borderRadius: BorderRadius.circular(clinical.T.dialogRadius),
+          border: Border.all(color: T.n200),
+          boxShadow: const [BoxShadow(color: Color(0x0D17324D), blurRadius: 12, offset: Offset(0, 4))],
         ),
         child: LayoutBuilder(builder: (context, box) {
           final wide = (box.maxWidth - 4 * 48).clamp(0.0, 136.0);
@@ -279,8 +270,8 @@ class PharmTabBar extends StatelessWidget {
                         width: route == active ? wide : narrow,
                         height: double.infinity,
                         decoration: BoxDecoration(
-                          color: route == active ? T.ground : T.ground.withValues(alpha: 0),
-                          borderRadius: BorderRadius.circular(26),
+                          color: route == active ? clinical.T.infoTint : Colors.transparent,
+                          borderRadius: BorderRadius.circular(clinical.T.buttonRadius),
                         ),
                         child: ClipRect(
                           child: OverflowBox(
@@ -307,7 +298,7 @@ class PharmTabBar extends StatelessWidget {
   }
 
   Widget _icon(String route, IconData icon) {
-    final glyph = Icon(icon, size: 24, color: route == active ? T.primary : T.shell.withValues(alpha: .60));
+    final glyph = Icon(icon, size: 24, color: route == active ? T.ink : T.n700);
     return route == 'p11' || route == 'p17' || route == 'p46'
         ? ConsultationAttentionIcon(
             controller: attention ?? consultationAttention,
@@ -356,15 +347,13 @@ class PScreen extends StatelessWidget {
     final padding = tabs && footer == null
         ? this.padding.copyWith(bottom: this.padding.bottom + T.navClearance(context))
         : this.padding;
-    final screen = Scaffold(
-        backgroundColor: bg,
-        // `top` vẽ thanh trạng thái của chính nó (StatusBar) để nền tràn lên
-        // dưới icon hệ thống; tab bar cũng vậy ở cạnh dưới.
-        body: SafeArea(
-          top: top == null,
-          bottom: bottom == null,
-          child: Stack(children: [
-            Column(
+    // The top and bottom bars manage their own safe area.
+    final pageBody = SafeArea(
+      top: top == null,
+      bottom: bottom == null,
+      child: Stack(
+        children: [
+          Column(
             children: [
               ?top,
               Expanded(
@@ -390,16 +379,23 @@ class PScreen extends StatelessWidget {
               if (footer != null)
                 Padding(
                   padding: EdgeInsets.fromLTRB(
-                      padding.left, 0, padding.right, tabs ? padding.bottom + T.navClearance(context) : padding.bottom),
+                    padding.left, 0, padding.right,
+                    tabs ? padding.bottom + T.navClearance(context) : padding.bottom,
+                  ),
                   child: footer!,
                 ),
               if (bottom != null && !tabs) bottom!,
             ],
           ),
-            if (tabs && !shellBar) Positioned(left: 0, right: 0, bottom: 0, child: bottom!),
-          ]),
-        ),
-      );
+          if (tabs && !shellBar)
+            Positioned(left: 0, right: 0, bottom: 0, child: bottom!),
+        ],
+      ),
+    );
+    final screen = Scaffold(
+      backgroundColor: bg,
+      body: bg == T.ground ? clinical.ClinicalBackdrop(child: pageBody) : pageBody,
+    );
     // Không có `top` thì cũng không có StatusBar: nền sáng tràn lên, icon phải
     // tối, không thì giữ icon trắng của màn header đen trước đó.
     return top != null
@@ -437,20 +433,20 @@ class Btn extends StatelessWidget {
     this.fg = T.ground,
     this.border,
     this.pad = 15,
-    this.size = 16,
+    this.size = clinical.T.bodySize,
     this.caps = false,
     this.icon,
     this.busy = false,
     this.enabled = true,
   });
 
-  /// Nút phụ: nền xanh nhạt (đỏ nhạt khi [color] là đỏ), không viền.
+  /// Nút phụ: nền trắng với viền nhẹ, nền đỏ nhạt cho cảnh báo.
   const Btn.outline(String label,
       {Key? key,
       VoidCallback? onTap,
       Color color = T.ink,
       double pad = 15,
-      double size = 16,
+      double size = clinical.T.bodySize,
       bool caps = false,
       dynamic icon,
       bool busy = false,
@@ -458,9 +454,9 @@ class Btn extends StatelessWidget {
       : this(label,
             key: key,
             onTap: onTap,
-            bg: color == T.red || color == T.redDeep || color == T.redDeepest ? T.redTint : T.tint,
+            bg: color == T.red || color == T.redDeep || color == T.redDeepest ? T.redTint : T.shell,
             fg: color,
-            border: null,
+            border: T.line,
             pad: pad,
             size: size,
             caps: caps,
@@ -483,7 +479,7 @@ class Btn extends StatelessWidget {
           decoration: BoxDecoration(
             color: bg,
             border: border == null ? null : Border.all(color: border!),
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: BorderRadius.circular(clinical.T.buttonRadius),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -634,12 +630,14 @@ Widget money(String s, {Color color = T.ink, double size = 14, FontWeight w = Fo
 /// Full-width nav row: label + arrow-right.
 class NavRow extends StatelessWidget {
   final String label;
+  final String? sub;
   final VoidCallback? onTap;
   final Color color;
   final Color arrow;
   final dynamic icon;
   const NavRow(this.label,
       {super.key,
+      this.sub,
       this.onTap,
       this.color = T.ink,
       this.arrow = T.n700,
@@ -656,7 +654,19 @@ class NavRow extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Expanded(child: Text(label, style: serif(16, weight: FontWeight.w600, color: color))),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label, style: serif(16, weight: FontWeight.w600, color: color)),
+                    if (sub case final details?) ...[
+                      const SizedBox(height: 4),
+                      Text(details, style: serif(13, color: T.n700, height: 1.45)),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
               icon is IconData ? Icon(icon as IconData, size: 20, color: arrow) : PhosphorIcon(icon, size: 20, color: arrow),
             ],
           ),
@@ -868,7 +878,7 @@ class Pill extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(clinical.T.smallRadius)),
         child: Text(sentenceCase(text),
             style: serif(size < 13 ? 13 : size, weight: FontWeight.w600, color: fg, height: 16 / 13)),
       );
@@ -902,7 +912,7 @@ class Chip2 extends StatelessWidget {
         decoration: BoxDecoration(
           color: bg ?? (selected ? T.primary : T.shell),
           border: Border.all(color: border),
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: BorderRadius.circular(clinical.T.smallRadius),
         ),
         child: Text(text,
             style: serif(size,
@@ -952,7 +962,7 @@ class Panel extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         width: double.infinity,
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-        decoration: BoxDecoration(color: bg, border: border, borderRadius: BorderRadius.circular(14)),
+        decoration: BoxDecoration(color: bg, border: border, borderRadius: BorderRadius.circular(clinical.T.cardRadius)),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1098,7 +1108,7 @@ class _FieldState extends State<Field> {
           padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
           decoration: BoxDecoration(
             color: T.shell,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(clinical.T.cardRadius),
             border: Border.all(color: ruleColor, width: lit || hasError ? 1.5 : 1),
           ),
           child: Row(
@@ -1175,7 +1185,7 @@ Widget cellGrid(List<Widget> cells, {int cols = 3}) {
       children.add(Expanded(
         child: j < slice.length
             ? Container(
-                decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(20)),
+                decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(clinical.T.cardRadius)),
                 child: slice[j])
             : const SizedBox.shrink(),
       ));
@@ -1315,7 +1325,7 @@ Widget otpRow(List<String> digits, {int active = 0}) => Row(
                   color: i == active ? T.primary : (d.isEmpty ? T.line : T.ink),
                   width: d.isEmpty && i != active ? 1 : 1.5,
                 ),
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(clinical.T.cardRadius),
               ),
               child: Text(d,
                   style: serif(24, weight: FontWeight.w700, tabular: true)),
@@ -1348,23 +1358,25 @@ class DutyBadge extends StatelessWidget {
     final dot = Container(
       width: 8,
       height: 8,
-      decoration: BoxDecoration(color: onDuty ? T.green : T.red, shape: BoxShape.circle),
+      decoration: BoxDecoration(color: onDuty ? T.green : T.n500, shape: BoxShape.circle),
     );
     return GestureDetector(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: onDuty ? T.greenTint : T.redTint,
-          borderRadius: BorderRadius.circular(999),
+          color: onDuty ? T.greenTint : T.surface,
+          borderRadius: BorderRadius.circular(clinical.T.smallRadius),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             dot,
             const SizedBox(width: 6),
-            Text(onDuty ? 'Trong ca' : 'Ngoài ca',
-                style: serif(14, weight: FontWeight.w600, color: onDuty ? T.ink : T.redDeep)),
+            Flexible(
+              child: Text(onDuty ? 'Trong ca' : 'Ngoài ca',
+                  style: serif(13, weight: FontWeight.w600, color: onDuty ? T.ink : T.n700)),
+            ),
           ],
         ),
       ),
@@ -1529,7 +1541,7 @@ class ErrorNote extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: T.redTint, borderRadius: BorderRadius.circular(14)),
+      decoration: BoxDecoration(color: T.redTint, borderRadius: BorderRadius.circular(clinical.T.cardRadius)),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1552,7 +1564,7 @@ void notify(BuildContext context, String message, {bool bad = false}) {
     ..showSnackBar(SnackBar(
       backgroundColor: bad ? T.redDeep : T.ink,
       behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(clinical.T.cardRadius)),
       duration: const Duration(seconds: 3),
       content: Text(message, style: serif(15, color: T.onInk)),
     ));

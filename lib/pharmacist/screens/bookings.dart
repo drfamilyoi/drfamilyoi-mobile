@@ -271,10 +271,9 @@ class _P46AppointmentsState extends State<P46Appointments>
                     Text(bookingTime(b.startsAt),
                         style: serif(17, weight: FontWeight.w700, height: 1.35)),
                     const SizedBox(height: 2),
-                    Text('${b.patientName} · ${b.topic}',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: serif(15, color: T.n800, height: 1.4)),
+                    Text(b.patientName, style: serif(15, weight: FontWeight.w600, height: 1.4)),
+                    if (b.topic.trim().isNotEmpty)
+                      Text(b.topic, style: serif(14, color: T.n700, height: 1.4)),
                     const SizedBox(height: 2),
                     Text('Gửi lúc ${bookingTime(b.createdAt)}',
                         style: serif(13, color: T.n700)),
@@ -733,6 +732,7 @@ class _RejectDialogState extends State<_RejectDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
         title: const Text('Từ chối yêu cầu đặt lịch?'),
         content: TextField(
           key: const ValueKey('reject-reason'),
@@ -743,9 +743,10 @@ class _RejectDialogState extends State<_RejectDialog> {
         ),
         actions: [
           TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Huỷ')),
-          TextButton(
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: T.red),
             onPressed: () => Navigator.of(context).pop(_reason.text.trim()),
-            child: const Text('Từ chối', style: TextStyle(color: T.red)),
+            child: const Text('Từ chối'),
           ),
         ],
       );

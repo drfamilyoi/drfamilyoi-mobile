@@ -6,6 +6,7 @@
 //
 // Mật khẩu và danh tính do Supabase Auth giữ — app không bao giờ tự băm mật
 // khẩu hay tự sinh JWT.
+import '../../prototype/design.dart' show ClinicalConfirmation, ClinicalGlyph, ClinicalPageIntro, showClinicalConfirmation;
 import '../../core/widgets/terms_reader.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -727,6 +728,16 @@ class _P42DataAccountState extends State<P42DataAccount> {
           bad: true);
       return;
     }
+    final ok = await showClinicalConfirmation(
+      context,
+      const ClinicalConfirmation(
+        title: 'Gỡ liên kết Google?',
+        message: 'Sau khi gỡ liên kết, bạn đăng nhập bằng email và mật khẩu.',
+        confirmLabel: 'Gỡ liên kết',
+        destructive: true,
+      ),
+    );
+    if (!mounted || ok != true || _busy) return;
     await _run(() => Auth.unlink(identity), 'Đã gỡ liên kết.');
   }
 
@@ -745,49 +756,41 @@ class _P42DataAccountState extends State<P42DataAccount> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SectionHead('Đăng nhập liên kết'),
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 13),
-            decoration: const BoxDecoration(
-                border: Border(bottom: BorderSide(color: T.n300))),
-            child: Row(
-              children: [
-                const PhosphorIcon(PhosphorIconsDuotone.googleLogo,
-                    size: 22, color: T.primary),
+          const ClinicalPageIntro(
+            title: 'Quản lý quyền truy cập',
+            description: 'Kiểm tra cách bạn đăng nhập vào tài khoản dược sĩ.',
+            icon: PhosphorIconsRegular.shieldCheck,
+          ),
+          const SizedBox(height: 16),
+          ShellCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                const ClinicalGlyph(PhosphorIconsRegular.googleLogo),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                          google == null
-                              ? 'Google · chưa liên kết'
-                              : 'Google · ${google.identityData?['email'] ?? currentSession.value.email}',
-                          style: serif(14.5, weight: FontWeight.w600)),
-                      const SizedBox(height: 2),
-                      Text(
-                          google == null
-                              ? 'Đăng nhập bằng Google để liên kết tài khoản'
-                              : 'Đang dùng để đăng nhập',
-                          style: serif(11.5, color: T.n700)),
-                    ],
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Google', style: serif(16, weight: FontWeight.w700)),
+                    Text(
+                      google == null ? 'Chưa liên kết' : '${google.identityData?['email'] ?? currentSession.value.email}',
+                      style: serif(14, color: T.n700, height: 1.45),
+                    ),
+                  ]),
+                ),
+              ]),
+              if (google != null)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    onPressed: _busy ? null : () => _unlink(google),
+                    child: const Text('Gỡ liên kết'),
                   ),
                 ),
-                if (google != null)
-                  LinkBtn('Gỡ liên kết',
-                      color: T.red, size: 12, onTap: () => _unlink(google)),
-              ],
-            ),
+              const SizedBox(height: 8),
+              const Divider(height: 1),
+              const SizedBox(height: 8),
+              NavRow('Đổi mật khẩu', onTap: () => go(context, 'p40')),
+            ]),
           ),
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-                'Gỡ liên kết yêu cầu bạn đặt mật khẩu thường trước, để không mất quyền truy cập tài khoản.',
-                style: serif(11.5, height: 1.5, color: T.n700)),
-          ),
-          const SizedBox(height: 10),
-          Btn.outline('Đổi mật khẩu',
-              pad: 11, onTap: () => go(context, 'p40')),
         ],
       ),
     );

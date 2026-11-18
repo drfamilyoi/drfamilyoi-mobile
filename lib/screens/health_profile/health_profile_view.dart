@@ -5,7 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../features/auth/auth_service.dart' show supabaseReady;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
-import '../../prototype/design.dart' show T, Masthead, ShellCard, sentenceCase, serif, toast;
+import '../../prototype/design.dart' show T, ClinicalArt, ClinicalBackdrop, ClinicalConfirmation, ClinicalGlyph, ClinicalIllustration, ClinicalSpotlight, Masthead, ShellCard, Tag, sentenceCase, serif, showClinicalConfirmation, toast;
 import '../health_report/health_report_export_screen.dart';
 import 'bloc/health_record_controller.dart';
 import 'health_record.dart';
@@ -63,12 +63,12 @@ class _HealthProfileViewState extends State<HealthProfileView> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: _paper,
-      body: SafeArea(
+      body: ClinicalBackdrop(child: SafeArea(
         child: Column(children: [
           Masthead(kicker: '', title: 'Hồ sơ sức khỏe', back: Navigator.of(context).canPop()),
           Expanded(child: _body()),
         ]),
-      ),
+      )),
     );
   }
 
@@ -94,20 +94,31 @@ class _HealthProfileViewState extends State<HealthProfileView> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 36),
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const _SectionLabel('Chỉ số cơ bản'),
-                  TextButton.icon(
-                    key: const Key('edit-vitals'),
-                    onPressed: controller.saving ? null : _editVitals,
-                    icon: const Icon(PhosphorIconsRegular.pencilSimple, size: 18),
-                    label: const Text('Chỉnh sửa'),
-                    style: TextButton.styleFrom(foregroundColor: _green),
-                  ),
-                ],
+              ClinicalSpotlight(
+                tint: T.greenTint,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Row(children: [
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const _SectionLabel('Chỉ số cơ bản'),
+                        TextButton.icon(
+                          key: const Key('edit-vitals'),
+                          onPressed: controller.saving ? null : _editVitals,
+                          icon: const Icon(PhosphorIconsRegular.pencilSimple, size: 16),
+                          label: const Text('Chỉnh sửa'),
+                          style: TextButton.styleFrom(
+                            foregroundColor: _green,
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                          ),
+                        ),
+                      ]),
+                    ),
+                    const ClinicalIllustration(ClinicalArt.doseLog, size: 76),
+                  ]),
+                  const SizedBox(height: 8),
+                  _VitalsGrid(record: record),
+                ]),
               ),
-              _VitalsGrid(record: record),
               const SizedBox(height: 26),
               _EntrySection(
                 title: 'Tiền sử dị ứng',
@@ -126,7 +137,7 @@ class _HealthProfileViewState extends State<HealthProfileView> {
                 onEdit: (index) => _editEntry(allergy: false, index: index),
                 onDelete: (index) => _deleteEntry(allergy: false, index: index),
               ),
-              const SizedBox(height: 28),
+              const SizedBox(height: 12),
               if (controller.error != null) ...[
                 const SizedBox(height: 16),
                 Text(
@@ -145,7 +156,7 @@ class _HealthProfileViewState extends State<HealthProfileView> {
                   backgroundColor: _green,
                   foregroundColor: T.shell,
                   minimumSize: const Size.fromHeight(52),
-                  shape: const StadiumBorder(),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(T.buttonRadius)),
                 ),
               ),
               const SizedBox(height: 12),
@@ -168,7 +179,7 @@ class _HealthProfileViewState extends State<HealthProfileView> {
                   backgroundColor: T.greenTint,
                   minimumSize: const Size.fromHeight(52),
                   side: BorderSide.none,
-                  shape: const StadiumBorder(),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(T.buttonRadius)),
                 ),
               ),
             ],
@@ -228,24 +239,14 @@ class _HealthProfileViewState extends State<HealthProfileView> {
     final entry = (allergy
         ? controller.record.allergies
         : controller.record.chronicConditions)[index];
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: _paper,
-        title: const Text('Xóa bản ghi?'),
-        content: Text('“${entry.name}” sẽ bị xóa khỏi hồ sơ sức khỏe.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            key: const Key('confirm-delete'),
-            style: FilledButton.styleFrom(backgroundColor: _red),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Xóa'),
-          ),
-        ],
+    final confirmed = await showClinicalConfirmation(
+      context,
+      ClinicalConfirmation(
+        title: 'Xóa bản ghi?',
+        message: '“${entry.name}” sẽ bị xóa khỏi hồ sơ sức khỏe.',
+        confirmLabel: 'Xóa',
+        confirmKey: const Key('confirm-delete'),
+        destructive: true,
       ),
     );
     if (confirmed != true) return;
@@ -340,7 +341,7 @@ class _VitalsGrid extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-        _BmiRangeBar(bmi: record.bmi, status: bmiStatus, statusColor: bmiColor),
+        _BmiRangeBar(bmi: record.bmi, status: bmiStatus),
       ],
     );
   }
@@ -365,12 +366,10 @@ class _VitalsGrid extends StatelessWidget {
 class _BmiRangeBar extends StatelessWidget {
   final double? bmi;
   final BmiStatus? status;
-  final Color statusColor;
 
   const _BmiRangeBar({
     required this.bmi,
     required this.status,
-    required this.statusColor,
   });
 
   @override
@@ -390,37 +389,15 @@ class _BmiRangeBar extends StatelessWidget {
         decoration: BoxDecoration(
           color: _paper,
           border: Border.all(color: _line),
+          borderRadius: BorderRadius.circular(T.cardRadius),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'MỨC BMI',
-                    style: TextStyle(
-                      color: _muted,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.2,
-                    ),
-                  ),
-                ),
-                Text(
-                  value == null ? '—' : value.toStringAsFixed(1),
-                  style: TextStyle(
-                    color: statusColor,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
+            Text('Phân loại BMI', style: serif(13, color: _muted, weight: FontWeight.w600)),
             const SizedBox(height: 9),
             LayoutBuilder(
               builder: (context, constraints) {
-                const labelWidth = 116.0;
                 final markerCenter = position == null
                     ? constraints.maxWidth / 2
                     : constraints.maxWidth * position;
@@ -428,12 +405,8 @@ class _BmiRangeBar extends StatelessWidget {
                   0.0,
                   constraints.maxWidth - 22,
                 );
-                final labelLeft = (markerCenter - labelWidth / 2).clamp(
-                  0.0,
-                  constraints.maxWidth - labelWidth,
-                );
                 return SizedBox(
-                  height: 55,
+                  height: 30,
                   child: Stack(
                     clipBehavior: Clip.none,
                     children: [
@@ -461,32 +434,18 @@ class _BmiRangeBar extends StatelessWidget {
                           left: markerLeft,
                           top: 0,
                           child: const Icon(
-                            Icons.arrow_drop_down,
+                            PhosphorIconsRegular.caretDown,
                             size: 22,
                             color: _ink,
                           ),
                         ),
-                      Positioned(
-                        left: labelLeft,
-                        top: 33,
-                        width: labelWidth,
-                        child: Text(
-                          statusLabel,
-                          key: const Key('bmi-range-status'),
-                          textAlign: TextAlign.center,
-                          maxLines: 1,
-                          style: TextStyle(
-                            color: statusColor,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
                     ],
                   ),
                 );
               },
             ),
+            Text(statusLabel, key: const Key('bmi-range-status'),
+                style: serif(13, color: _ink, weight: FontWeight.w600)),
           ],
         ),
       ),
@@ -587,8 +546,12 @@ class _EntrySection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(children: [
-          Icon(allergy ? PhosphorIconsRegular.warning : PhosphorIconsRegular.heartbeat,
-              size: 22, color: allergy ? _red : _green),
+          ClinicalGlyph(
+            allergy ? PhosphorIconsRegular.warning : PhosphorIconsRegular.heartbeat,
+            size: 34,
+            tint: allergy ? _redTint : T.greenTint,
+            ink: allergy ? _red : _green,
+          ),
           const SizedBox(width: 8),
           Expanded(child: _SectionLabel(title, color: allergy ? _red : _ink)),
           Container(
@@ -599,31 +562,40 @@ class _EntrySection extends StatelessWidget {
         ]),
         const SizedBox(height: 12),
         if (entries.isEmpty)
-          Text(emptyText, style: serif(15, color: _muted))
+          Text(emptyText, style: serif(14, color: _muted))
         else
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final item in entries.indexed)
-                InputChip(
-                  key: Key('${allergy ? 'allergy' : 'chronic'}-${item.$1}'),
-                  label: Text(
-                    item.$2.severity == null
-                        ? item.$2.name
-                        : '${item.$2.name} · ${item.$2.severity}',
+          for (final (index, entry) in entries.indexed) ...[
+            if (index > 0) const Divider(height: 1, color: T.n200),
+            Row(
+              key: Key('${allergy ? 'allergy' : 'chronic'}-$index'),
+              children: [
+                Expanded(
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: () => onEdit(index),
+                      borderRadius: BorderRadius.circular(T.smallRadius),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(entry.name, style: serif(15, weight: FontWeight.w600)),
+                          if (entry.severity case final severity?) ...[
+                            const SizedBox(height: 4),
+                            Tag(severity, bg: _redTint, fg: _red),
+                          ],
+                        ]),
+                      ),
+                    ),
                   ),
-                  backgroundColor: allergy ? _redTint : T.greenTint,
-                  side: BorderSide.none,
-                  shape: const StadiumBorder(),
-                  labelStyle: serif(15, weight: FontWeight.w600, color: allergy ? _red : _ink),
-                  deleteIcon: const Icon(PhosphorIconsRegular.x, size: 16),
-                  deleteIconColor: allergy ? _red : _green,
-                  onPressed: () => onEdit(item.$1),
-                  onDeleted: () => onDelete(item.$1),
                 ),
-            ],
-          ),
+                IconButton(
+                  icon: const Icon(PhosphorIconsRegular.x, size: 17),
+                  tooltip: 'Xóa ${entry.name}',
+                  onPressed: () => onDelete(index),
+                ),
+              ],
+            ),
+          ],
       ],
       ),
     );
@@ -714,7 +686,7 @@ class _VitalsEditorState extends State<_VitalsEditor> {
   @override
   Widget build(BuildContext context) {
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
           20,
           22,
@@ -725,7 +697,7 @@ class _VitalsEditorState extends State<_VitalsEditor> {
           key: formKey,
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
                 'Chỉnh sửa chỉ số',
@@ -748,17 +720,9 @@ class _VitalsEditorState extends State<_VitalsEditor> {
                 onChanged: (value) => setState(() => bloodType = value ?? ''),
               ),
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: _numberField(height, 'Chiều cao (cm)', 30, 300),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _numberField(weight, 'Cân nặng (kg)', 1, 500),
-                  ),
-                ],
-              ),
+              _numberField(height, 'Chiều cao (cm)', 30, 300),
+              const SizedBox(height: 12),
+              _numberField(weight, 'Cân nặng (kg)', 1, 500),
               const SizedBox(height: 24),
               FilledButton(
                 key: const Key('save-vitals'),
@@ -871,7 +835,7 @@ class _EntryEditorState extends State<_EntryEditor> {
   @override
   Widget build(BuildContext context) {
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
           20,
           22,
@@ -882,7 +846,7 @@ class _EntryEditorState extends State<_EntryEditor> {
           key: formKey,
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
                 widget.editing ? 'Chỉnh sửa bản ghi' : 'Thêm bản ghi',

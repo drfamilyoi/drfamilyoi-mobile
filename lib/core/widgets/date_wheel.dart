@@ -16,8 +16,9 @@ Future<DateTime?> pickDateWheel(
   final accent = Theme.of(context).colorScheme.primary;
   return showModalBottomSheet<DateTime>(
     context: context,
-    backgroundColor: Colors.white,
-    shape: const RoundedRectangleBorder(),
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
     builder: (sheet) => SafeArea(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         Padding(

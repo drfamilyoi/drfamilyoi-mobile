@@ -10,6 +10,7 @@ import '../data/earnings_repo.dart';
 import '../data/pharmacist_repo.dart';
 import '../data/session.dart';
 import '../design.dart';
+import '../../prototype/design.dart' show ClinicalArt, ClinicalIllustration, ClinicalSpotlight;
 import '../../features/consultation/booking_api.dart';
 import '../../features/consultation/consultation_api.dart';
 import '../../features/consultation/consultation_runtime.dart';
@@ -434,17 +435,26 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
   }
 
   /// Thẻ lớn đầu màn: trạng thái trực, một câu nói rõ hệ quả, rồi [extra].
-  Widget _dutyCard(bool on, Widget extra) => ShellCard(
-        radius: 28,
+  Widget _dutyCard(bool on, Widget extra) => ClinicalSpotlight(
+        tint: on ? T.greenTint : T.ground,
         padding: const EdgeInsets.all(20),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-                color: on ? T.greenTint : T.redTint, borderRadius: BorderRadius.circular(999)),
-            child: DutyStatus(on),
-          ),
-          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                      color: on ? T.greenTint : T.redTint, borderRadius: BorderRadius.circular(999)),
+                  child: DutyStatus(on),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            const ClinicalIllustration(ClinicalArt.consultation, size: 56),
+          ]),
+          const SizedBox(height: 4),
           Text(on ? 'Bạn đang nhận yêu cầu tư vấn' : 'Bạn đang ngoài ca',
               style: serif(22, weight: FontWeight.w700, height: 1.3)),
           const SizedBox(height: 4),

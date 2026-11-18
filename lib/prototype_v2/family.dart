@@ -15,7 +15,7 @@ String _initial(String name) {
   return last.isEmpty ? '?' : last.characters.first.toUpperCase();
 }
 
-({int taken, int missed, int total}) _count(List<TodayDose>? doses, DateTime now) => (
+({int taken, int missed, int total}) familyDoseCounts(List<TodayDose>? doses, DateTime now) => (
       taken: doses?.where((d) => d.isTaken).length ?? 0,
       missed: doses
               ?.where((d) => !d.isTaken && !d.isSkipped && d.outcomeAt(now) == DoseOutcome.missed)
@@ -39,7 +39,7 @@ class FamilyRings extends StatelessWidget {
           separatorBuilder: (_, _) => const SizedBox(width: 12),
           itemBuilder: (_, i) {
             final m = members[i];
-            final c = _count(m.doses, now);
+            final c = familyDoseCounts(m.doses, now);
             return Semantics(
               button: !m.locked,
               label: '${m.name}, ${m.relationship}, '
@@ -124,12 +124,12 @@ class FamilyTodayCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final active = members.where((m) => !m.locked && m.doses != null).toList();
-    final all = [for (final m in active) _count(m.doses, now)];
+    final all = [for (final m in active) familyDoseCounts(m.doses, now)];
     final taken = all.fold(0, (s, c) => s + c.taken);
     final missed = all.fold(0, (s, c) => s + c.missed);
     final total = all.fold(0, (s, c) => s + c.total);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('Hôm nay của cả nhà', style: serif(20, weight: FontWeight.w600, height: 26 / 20)),
+      Text('Hôm nay của cả nhà', style: serif(T.sectionSize, weight: FontWeight.w600, height: 1.35)),
       const SizedBox(height: 4),
       Text('$taken / $total liều đã uống${missed > 0 ? ' · $missed liều bỏ lỡ' : ''}',
           style: serif(14, color: T.n700, height: 20 / 14)),
@@ -158,7 +158,7 @@ class _MemberRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final m = member;
     final doses = m.doses;
-    final c = _count(doses, now);
+    final c = familyDoseCounts(doses, now);
     final dim = m.locked ? T.n500 : T.ink;
     return InkWell(
       onTap: m.locked ? null : () => onOpen(m),

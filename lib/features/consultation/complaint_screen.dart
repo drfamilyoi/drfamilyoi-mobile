@@ -115,17 +115,21 @@ class _S42State extends State<S42> {
     if (!mounted) return;
     final chosen = await showModalBottomSheet<ConsultSession>(
       context: context,
-      builder: (c) => SafeArea(
-        child: ListView(shrinkWrap: true, children: [
-          ListTile(title: Text('Chọn phiên tư vấn', style: serif(16, weight: FontWeight.w600))),
-          if (past.isEmpty) const ListTile(title: Text('Bạn chưa có phiên tư vấn nào đã kết thúc.')),
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (c) => ClinicalChoiceSheet(
+        title: 'Chọn phiên tư vấn',
+        description: past.isEmpty ? 'Bạn chưa có phiên tư vấn nào đã kết thúc.' : null,
+        children: [
           for (final s in past)
-            ListTile(
-              title: Text(s.pharmacistName),
-              subtitle: Text('${s.topic}${s.endedAt == null ? '' : ' · ${_ddmm(s.endedAt!)}'}'),
+            ClinicalChoiceRow(
+              icon: PhosphorIconsRegular.chatCircleText,
+              title: s.pharmacistName,
+              description: [s.topic, if (s.endedAt != null) _ddmm(s.endedAt!)].join('\n'),
               onTap: () => Navigator.pop(c, s),
             ),
-        ]),
+        ],
       ),
     );
     if (chosen != null && mounted) {
@@ -218,6 +222,7 @@ class _S42State extends State<S42> {
       await showDialog<void>(
         context: context,
         builder: (c) => AlertDialog(
+          scrollable: true,
           title: const Text('Đã gửi khiếu nại'),
           content: Text('Mã khiếu nại của bạn: ${r.reference}\nChúng tôi sẽ báo khi có phản hồi.'),
           actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Đóng'))],
@@ -251,7 +256,14 @@ class _S42State extends State<S42> {
                 for (final a in r.attachments)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
-                    child: Text('${a.from == 'PATIENT' ? 'Bạn' : 'Dược sĩ'} · ${a.content}', style: serif(13.5, height: 1.45)),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(a.from == 'PATIENT' ? 'Bạn' : 'Dược sĩ',
+                            style: serif(13, weight: FontWeight.w700)),
+                        Text(a.content, style: serif(14, height: 1.45)),
+                      ],
+                    ),
                   ),
               ],
             ]),
@@ -273,56 +285,66 @@ class _S42State extends State<S42> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          microLabel('LOẠI', color: T.n600, size: 10),
-          const SizedBox(height: 10),
-          Wrap(spacing: 10, runSpacing: 10, children: [
-            for (final e in complaintTopics.entries)
-              Chip2(e.value, selected: _topic == e.key, onTap: () => setState(() => _topic = e.key)),
-          ]),
-          const SizedBox(height: 20),
-          GestureDetector(
-            onTap: _pickSession,
-            behavior: HitTestBehavior.opaque,
-            child: Container(
-              padding: const EdgeInsets.only(bottom: 8),
-              decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.ink, width: 1))),
-              child: Row(children: [
-                Expanded(
-                  child: Text(s == null ? 'Liên quan tới phiên tư vấn (không bắt buộc)' : 'Liên quan tới · ${s.pharmacistName} · ${s.topic}',
-                      style: serif(14, color: s == null ? T.n600 : T.ink)),
-                ),
-                if (s != null)
-                  GestureDetector(
-                    onTap: () => setState(() {
-                      _session = null;
-                      _picked.clear();
-                    }),
-                    child: const PhosphorIcon(PhosphorIconsDuotone.x, size: 18, color: T.n500),
-                  )
-                else
-                  const PhosphorIcon(PhosphorIconsDuotone.caretDown, size: 18, color: T.n500),
-              ]),
-            ),
+          const ClinicalPageIntro(
+            title: 'Yêu cầu hỗ trợ',
+            description: 'Chọn vấn đề cần hỗ trợ. Bạn có thể đính kèm phiên tư vấn và chọn tin nhắn liên quan.',
+            art: ClinicalArt.consultation,
           ),
-          if (s != null) ...[
-            const SizedBox(height: 10),
-            GestureDetector(
-              onTap: _pickMessages,
-              child: Text(_picked.isEmpty ? '+ Đính kèm tin nhắn' : 'Đã chọn ${_picked.length} tin nhắn · sửa',
-                  style: serif(13.5, color: T.green, decoration: TextDecoration.underline)),
-            ),
-          ],
-          const SizedBox(height: 20),
-          TextField(
-            controller: _reason,
-            minLines: 4,
-            maxLines: 8,
-            maxLength: 2000,
-            style: serif(14),
-            decoration: InputDecoration(
-              hintText: 'Mô tả vấn đề (tối thiểu 20 ký tự)…',
-              hintStyle: serif(13.5, color: T.n500),
-              border: const OutlineInputBorder(),
+          const SizedBox(height: 16),
+          ShellCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Loại khiếu nại', style: serif(15, weight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final e in complaintTopics.entries)
+                    Chip2(e.value, selected: _topic == e.key, onTap: () => setState(() => _topic = e.key)),
+                ]),
+                const SizedBox(height: 18),
+                Text('Phiên tư vấn liên quan', style: serif(15, weight: FontWeight.w700)),
+                const SizedBox(height: 4),
+                if (s != null) ...[
+                  Text(s.pharmacistName, style: serif(14, weight: FontWeight.w600)),
+                  if (s.topic.isNotEmpty) Text(s.topic, style: serif(13, color: T.n700)),
+                ],
+                Wrap(spacing: 8, children: [
+                  TextButton(
+                    onPressed: _pickSession,
+                    child: Text(s == null ? 'Chọn phiên (không bắt buộc)' : 'Đổi phiên'),
+                  ),
+                  if (s != null)
+                    TextButton(
+                      onPressed: () => setState(() {
+                        _session = null;
+                        _picked.clear();
+                      }),
+                      child: const Text('Gỡ phiên'),
+                    ),
+                ]),
+                if (s != null)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: OutlinedButton.icon(
+                      onPressed: _pickMessages,
+                      icon: const Icon(PhosphorIconsRegular.paperclip, size: 18),
+                      label: Text(_picked.isEmpty ? 'Đính kèm tin nhắn' : 'Sửa ${_picked.length} tin nhắn đã chọn'),
+                    ),
+                  ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _reason,
+                  minLines: 4,
+                  maxLines: 8,
+                  maxLength: 2000,
+                  style: serif(14),
+                  decoration: const InputDecoration(
+                    labelText: 'Mô tả vấn đề',
+                    helperText: 'Nhập ít nhất 20 ký tự.',
+                    alignLabelWithHint: true,
+                  ),
+                ),
+              ],
             ),
           ),
           if (_formError != null) Text(_formError!, style: serif(13, color: T.red)),
@@ -342,10 +364,9 @@ class _S42State extends State<S42> {
           else
             for (final r in _mine!)
               HairlineRow(
-                title: '${r.reference} · ${complaintTopics[r.topic] ?? r.topic}',
-                subtitle: '${_ddmm(r.createdAt)} · ${complaintStatus(r.status)}',
-                trailing: Tag(complaintStatus(r.status),
-                    bg: r.status == 'RESOLVED' ? T.greenTint : T.redTint, fg: r.status == 'RESOLVED' ? T.green : T.red),
+                title: complaintTopics[r.topic] ?? r.topic,
+                subtitle: '${r.reference}\n${_ddmm(r.createdAt)}\n${complaintStatus(r.status)}',
+                chevron: true,
                 onTap: () => _openReport(r),
               ),
         ],

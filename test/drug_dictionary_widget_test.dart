@@ -69,9 +69,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Panadol 1'), findsOneWidget);
       expect(find.text('Panadol 2'), findsOneWidget);
-      expect(find.text('Đường dùng: Chưa xác định'), findsWidgets);
+      expect(find.text('Paracetamol'), findsNWidgets(2));
       expect(find.text('Số đăng ký: VD-1'), findsOneWidget);
-      expect(find.text('Quy cách đóng gói: Hộp 10 vỉ x 10 viên'), findsWidgets);
+      expect(find.text('Viên nén'), findsNWidgets(2));
     },
   );
 

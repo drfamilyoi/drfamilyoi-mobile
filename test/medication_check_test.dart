@@ -466,9 +466,10 @@ void main() {
       expect(api.asked, [null, null]); // không kèm tên: chỉ các thuốc đang dùng
       expect(find.text('3 thuốc'), findsOneWidget);
       expect(find.text('AUG'), findsNothing); // không còn ma trận
-      expect(find.text('1 mức cao · 1 cần lưu ý'), findsOneWidget);
+      expect(find.text('1 mức cao'), findsOneWidget);
+      expect(find.text('1 cần lưu ý'), findsOneWidget);
       expect(find.text('Augmentin'), findsOneWidget); // thẻ thuốc đã kiểm
-      expect(find.text('Xyzamol · chưa kiểm'), findsOneWidget);
+      expect(find.text('Xyzamol'), findsOneWidget);
       expect(find.textContaining('Chưa kiểm được với: Gan'), findsOneWidget);
       expect(find.text('Chuyên luận ghi: “Dùng cùng warfarin có thể làm tăng INR.”'), findsOneWidget);
     });
@@ -485,7 +486,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(pair['message'].toString().replaceFirst('⚠ ', '')), findsOneWidget);
       expect(find.text('Chuyên luận ghi: “Câu thứ hai.”'), findsOneWidget);
-      expect(find.text('1 mức cao · 1 cần lưu ý'), findsOneWidget);
+      expect(find.text('1 mức cao'), findsOneWidget);
+      expect(find.text('1 cần lưu ý'), findsOneWidget);
     });
 
     testWidgets('không có thuốc nào trong lịch thì nói vậy', (tester) async {

@@ -450,7 +450,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.lists, [(BookingStatus.requested, 'startsAt')]);
     expect(find.text('1 chờ duyệt'), findsOneWidget);
-    expect(find.text('Nguyễn Thị Lan · Liều dùng Insulin'), findsOneWidget);
+    expect(find.text('Nguyễn Thị Lan'), findsOneWidget);
+    expect(find.text('Liều dùng Insulin'), findsOneWidget);
 
     repo.lists.clear();
     await tester.tap(find.text('Đã xác nhận'));

@@ -49,6 +49,7 @@ class _S14State extends State<S14> with WidgetsBindingObserver, CustomerTabRefre
   late final bool _ownsDailyTipController;
   List<TodayDose>? _doses;
   bool _dosesFailed = false;
+  int _doseRead = 0;
   MedicationCheck? _check;
   bool _vitalsKnown = false;
   VitalReading? _vital;
@@ -104,13 +105,14 @@ class _S14State extends State<S14> with WidgetsBindingObserver, CustomerTabRefre
   }
 
   Future<void> _loadDoses() async {
+    final read = ++_doseRead;
     final load = widget.loadDoses ??
         (auth.supabaseReady ? MedicationTasks.fetchToday : () async => <TodayDose>[]);
     try {
       final doses = await load();
-      if (mounted) setState(() { _doses = doses; _dosesFailed = false; });
+      if (mounted && read == _doseRead) setState(() { _doses = doses; _dosesFailed = false; });
     } catch (_) {
-      if (mounted) setState(() => _dosesFailed = _doses == null);
+      if (mounted && read == _doseRead) setState(() => _dosesFailed = _doses == null);
     }
   }
 
@@ -496,9 +498,10 @@ class _S16State extends State<S16> {
           }
           final members = snap.data!;
           if (members.isEmpty) {
-            return Panel(
-              bg: T.shell,
-              child: Text('Nhóm bạn làm chủ chưa có thành viên nào.', style: serif(16, color: T.n700, height: 1.5)),
+            return const ClinicalPageIntro(
+              title: 'Chưa có thành viên',
+              description: 'Khi có thành viên trong nhóm, lịch uống thuốc của họ sẽ xuất hiện ở đây.',
+              art: ClinicalArt.family,
             );
           }
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

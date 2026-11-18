@@ -10,8 +10,6 @@ DateTime _day(int offset) {
   return DateTime(now.year, now.month, now.day + offset);
 }
 
-String _dm(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
-
 /// Một dòng như MedicationTasks.fetchMedications trả về.
 Map<String, dynamic> _med(String name, {required DateTime end, bool longTerm = false, num stock = 20, int? days}) => {
       'id': name,
@@ -44,6 +42,7 @@ void main() {
       _med('Vitamin D', end: _day(-2)),
       _med('Metformin', end: _day(10), days: 40),
     ]);
+    expect(find.text('Thuốc của tôi'), findsOneWidget);
     expect(find.text('Metformin'), findsOneWidget);
     expect(find.text('Amoxicillin'), findsNothing);
     expect(find.text('Vitamin D'), findsNothing);
@@ -56,15 +55,27 @@ void main() {
     expect(find.text('Đã ngừng'), findsNothing);
   });
 
-  testWidgets('thẻ thuốc luôn có số còn lại, ngày kết thúc hoặc "Dài hạn"', (tester) async {
+  testWidgets('thẻ thuốc đang dùng chỉ hiện tên và tóm tắt số thuốc còn lại', (tester) async {
     await _pump(tester, [
       _med('Metformin', end: _day(2), days: 33),
       _med('Amlodipine', end: DateTime(9999, 12, 31), longTerm: true, stock: 60),
     ]);
     expect(find.text('Còn 20 viên · đủ 10 ngày'), findsOneWidget); // 20 viên, 2 viên/ngày, không sắp hết
-    expect(find.text('Còn 3 ngày · tới ${_dm(_day(2))}'), findsOneWidget); // tính cả hôm nay
     expect(find.text('Còn 60 viên · đủ 30 ngày'), findsOneWidget);
-    expect(find.text('Dài hạn'), findsOneWidget);
+    expect(find.text('Dài hạn'), findsNothing);
+    expect(find.textContaining('08:00'), findsNothing);
+    expect(find.text('Lịch uống hôm nay'), findsOneWidget);
+  });
+
+  testWidgets('mở lịch hôm nay từ đầu tủ thuốc', (tester) async {
+    var opened = false;
+    await tester.pumpWidget(MaterialApp(home: S18(
+      load: () async => [],
+      onOpenToday: () => opened = true,
+    )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lịch uống hôm nay'));
+    expect(opened, isTrue);
   });
 
   testWidgets('S18 không còn "Thử chuông báo thức"', (tester) async {

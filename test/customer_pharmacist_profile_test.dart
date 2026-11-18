@@ -15,6 +15,7 @@ import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_repository.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/pharmacist_profile_sheet.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_hub.dart';
+import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/booking_views.dart' show BookingPharmacist;
 import 'dfoi_297_test.dart' as hub;
 import 'consultation_test.dart' as f;
 import 'hub_fakes.dart';
@@ -142,6 +143,12 @@ void main() {
       final repo = Profiles()..held = Completer<PublicPharmacistProfile>();
       await t.pumpWidget(
         MaterialApp(
+          routes: {
+            's55': (context) {
+              final args = ModalRoute.of(context)!.settings.arguments as BookingPharmacist;
+              return Scaffold(body: Text('Đặt lịch cho ${args.id}'));
+            },
+          },
           home: S31ConsultationDirectory(
             repository: hub.HubRepository()..avatarUrl = 'https://example.invalid/avatar.png',
             profileRepository: repo,
@@ -164,6 +171,11 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byKey(const ValueKey('profile-loading')), findsNothing);
       expect(find.text('DS. Nguyễn Hoàng Mai'), findsOneWidget);
+      if (target == 'name') {
+        await t.tap(find.byKey(const ValueKey('profile-book')));
+        await t.pumpAndSettle();
+        expect(find.text('Đặt lịch cho ${f.pharmacist}'), findsOneWidget);
+      }
       await t.pumpWidget(const SizedBox());
     });
   }

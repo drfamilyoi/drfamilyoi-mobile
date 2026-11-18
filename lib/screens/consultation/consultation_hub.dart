@@ -660,14 +660,20 @@ class _HubState extends State<S31ConsultationDirectory>
   Future<void> _profile(ConsultationPharmacist pharmacist) async {
     if (_profileOpen) return;
     _profileOpen = true;
+    final ticket = accountTicket;
+    bool? book;
     try {
-      await showCustomerPharmacistProfile(
+      book = await showCustomerPharmacistProfile(
         context,
         pharmacist.id,
         repository: widget.profileRepository,
+        canBook: !controller.submitting,
       );
     } finally {
       _profileOpen = false;
+    }
+    if (book == true && ownsTicket(ticket) && !controller.submitting) {
+      await _book(pharmacist);
     }
   }
 
@@ -763,23 +769,13 @@ class _HubState extends State<S31ConsultationDirectory>
 
   Future<void> _reconcile() async {
     final c = controller;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Gửi yêu cầu mới?', style: serif(20)),
-        content: const Text(
-          'Yêu cầu trước có thể đã được gửi. Hãy kéo xuống cập nhật và xem các yêu cầu đang chờ trước khi tiếp tục. Bạn có chắc muốn cho phép gửi một yêu cầu khác?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Quay lại'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Cho phép yêu cầu khác'),
-          ),
-        ],
+    final confirmed = await showClinicalConfirmation(
+      context,
+      ClinicalConfirmation(
+        title: 'Gửi yêu cầu mới?',
+        message: 'Yêu cầu trước có thể đã được gửi. Hãy kiểm tra các yêu cầu đang chờ trước khi gửi thêm.',
+        confirmLabel: 'Cho phép yêu cầu khác',
+        cancelLabel: 'Quay lại',
       ),
     );
     if (confirmed == true && mounted && c == controller) {
@@ -845,7 +841,7 @@ class _HubState extends State<S31ConsultationDirectory>
     return PageRefreshGesture(
       builder: (refreshKey, scrollController) => Scaffold(
         backgroundColor: T.ground,
-        body: SafeArea(
+        body: ClinicalBackdrop(child: SafeArea(
           bottom: false,
           child: Column(
             children: [
@@ -913,7 +909,7 @@ class _HubState extends State<S31ConsultationDirectory>
                                   if (_bookingError != null)
                                     _notice(_bookingError!, _readBookings),
                                   SectionLabel(
-                                    'Dược sĩ',
+                                    'Danh sách dược sĩ',
                                     trailing: Text(
                                       '${controller.pharmacists.where((p) => p.onDuty).length} đang trực',
                                       style: serif(14, weight: FontWeight.w600, color: T.n700),
@@ -990,179 +986,57 @@ class _HubState extends State<S31ConsultationDirectory>
                                       controller.error!.message,
                                       controller.refresh,
                                     ),
-                                  for (final p in pharmacists)
-                                    Container(
-                                      key: ValueKey('pharmacist-${p.id}'),
-                                      margin: const EdgeInsets.only(bottom: 12),
-                                      padding: const EdgeInsets.all(16),
-                                      decoration: BoxDecoration(
-                                        color: T.shell,
-                                        borderRadius: BorderRadius.circular(20),
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          if (p.name.length > 24 ||
-                                              MediaQuery.textScalerOf(
-                                                    context,
-                                                  ).scale(14) >
-                                                  16) ...[
-                                            Align(
-                                              alignment: Alignment.centerRight,
-                                              child: Tag(
-                                                p.onDuty
-                                                    ? 'Đang trực'
-                                                    : 'Ngoài ca',
-                                              ),
-                                            ),
-                                            const SizedBox(height: 8),
+                                  if (pharmacists.isNotEmpty)
+                                    LayoutBuilder(builder: (context, constraints) {
+                                      final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+                                      final columns = ((constraints.maxWidth + 12) / (150 * scale + 12))
+                                          .floor()
+                                          .clamp(1, 4);
+                                      if (columns == 1) {
+                                        return Column(children: [
+                                          for (final (index, p) in pharmacists.indexed) ...[
+                                            if (index > 0) const SizedBox(height: 12),
+                                            _pharmacistCard(context, p),
                                           ],
-                                          Row(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Semantics(
-                                                button: true,
-                                                label: 'Xem hồ sơ ${p.name}',
-                                                child: GestureDetector(
-                                                  key: ValueKey(
-                                                    'profile-avatar-${p.id}',
+                                        ]);
+                                      }
+                                      final width = (constraints.maxWidth - (columns - 1) * 12) / columns;
+                                      return Column(children: [
+                                        for (var start = 0; start < pharmacists.length; start += columns) ...[
+                                          if (start > 0) const SizedBox(height: 12),
+                                          IntrinsicHeight(
+                                            child: Row(
+                                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                                              children: [
+                                                for (var offset = 0; offset < columns; offset++) ...[
+                                                  if (offset > 0) const SizedBox(width: 12),
+                                                  SizedBox(
+                                                    width: width,
+                                                    child: start + offset < pharmacists.length
+                                                        ? _pharmacistCard(context, pharmacists[start + offset], alignActions: true)
+                                                        : null,
                                                   ),
-                                                  onTap: () => _profile(p),
-                                                  child: _directoryAvatar(
-                                                    p.name,
-                                                    p.onDuty,
-                                                    url: p.avatarUrl,
-                                                  ),
-                                                ),
-                                              ),
-                                              const SizedBox(width: 12),
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    GestureDetector(
-                                                      key: ValueKey(
-                                                        'profile-name-${p.id}',
-                                                      ),
-                                                      onTap: () => _profile(p),
-                                                      child: Text(
-                                                        p.name,
-                                                        style: serif(
-                                                          17,
-                                                          weight:
-                                                              FontWeight.w600,
-                                                          height: 24 / 17,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                    if (p
-                                                        .specialties
-                                                        .isNotEmpty)
-                                                      Text(
-                                                        p.specialties.join(
-                                                          ' · ',
-                                                        ),
-                                                        style: serif(
-                                                          15,
-                                                          color: T.n700,
-                                                        ),
-                                                      ),
-                                                    Text(
-                                                      p.yearsExperience ==
-                                                                  null ||
-                                                              p.yearsExperience! <
-                                                                  0
-                                                          ? 'Chưa cập nhật kinh nghiệm'
-                                                          : p.yearsExperience ==
-                                                                0
-                                                          ? 'Dưới 1 năm kinh nghiệm'
-                                                          : '${p.yearsExperience} năm kinh nghiệm',
-                                                      style: serif(
-                                                        14,
-                                                        color: T.n700,
-                                                      ),
-                                                    ),
-                                                    Text(
-                                                      _hasCalls
-                                                          ? 'Miễn phí · trừ 1 lượt'
-                                                          : p.fee == null
-                                                          ? 'Chưa có giá tư vấn'
-                                                          : '${vnd(p.fee!.feeVnd)} / phiên',
-                                                      key: ValueKey(
-                                                        'fee-${p.id}',
-                                                      ),
-                                                      style: serif(
-                                                        14,
-                                                        weight: FontWeight.w600,
-                                                      ),
-                                                    ),
-                                                    const SizedBox(height: 3),
-                                                    Row(
-                                                      children: [
-                                                        if (p.ratingCount >
-                                                            0) ...[
-                                                          const Icon(
-                                                            PhosphorIconsFill
-                                                                .star,
-                                                            size: 14,
-                                                            color: T.greenMid,
-                                                          ),
-                                                          const SizedBox(
-                                                            width: 4,
-                                                          ),
-                                                        ],
-                                                        Expanded(
-                                                          child: Text(
-                                                            p.ratingCount == 0
-                                                                ? 'Mới'
-                                                                : '${consultationRatingText(p.rating)} · ${p.ratingCount} đánh giá',
-                                                            style: serif(
-                                                              14,
-                                                              color: T.n700,
-                                                            ),
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                              if (p.name.length <= 24 &&
-                                                  MediaQuery.textScalerOf(
-                                                        context,
-                                                      ).scale(14) <=
-                                                      16) ...[
-                                                const SizedBox(width: 6),
-                                                Tag(
-                                                  p.onDuty
-                                                      ? 'Đang trực'
-                                                      : 'Ngoài ca',
-                                                ),
+                                                ],
                                               ],
-                                            ],
+                                            ),
                                           ),
-                                          const SizedBox(height: 14),
-                                          _pharmacistActions(context, p),
                                         ],
-                                      ),
-                                    ),
+                                      ]);
+                                    }),
                                   const SectionLabel('Trước khi trò chuyện'),
                                   ShellCard(
                                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                                     child: Column(
                                       children: [
                                         HairlineRow(
-                                          leading: const Icon(PhosphorIconsRegular.listChecks, size: 22, color: T.green),
+                                          leading: const ClinicalGlyph(PhosphorIconsRegular.listChecks),
                                           title: 'Chuẩn bị danh sách thuốc',
                                           subtitle: 'Gồm cả thuốc bổ sung đang dùng',
                                           chevron: true,
                                           onTap: () => Navigator.of(context).pushNamed('s18'),
                                         ),
                                         HairlineRow(
-                                          leading: const Icon(PhosphorIconsRegular.clipboardText, size: 22, color: T.green),
+                                          leading: const ClinicalGlyph(PhosphorIconsRegular.clipboardText, tint: T.infoTint, ink: T.infoInk),
                                           title: 'Cập nhật hồ sơ sức khoẻ',
                                           subtitle: 'Dị ứng và các chỉ số gần đây',
                                           chevron: true,
@@ -1181,10 +1055,16 @@ class _HubState extends State<S31ConsultationDirectory>
               ),
             ],
           ),
-        ),
+        )),
       ),
     );
   }
+
+  Widget _dutyStatus(bool onDuty) => Tag(
+    onDuty ? 'Đang trực' : 'Ngoài ca',
+    bg: onDuty ? T.greenTint : T.ground,
+    fg: onDuty ? T.greenHover : T.n700,
+  );
 
   /// 106: còn lượt (thử / gói / túi chủ nhóm) thì gọi dược sĩ nào cũng trừ lượt, không mở thanh toán.
   bool get _hasCalls => _trial?.quota.canCall == true;
@@ -1192,64 +1072,172 @@ class _HubState extends State<S31ConsultationDirectory>
   /// Chống bấm liên tục: còn bao nhiêu giây mới gửi được yêu cầu dùng lượt mới (ticker 1 s của hub vẽ lại).
   int get _planWait => (widget.planCooldown ?? planCallCooldown).remaining(currentAccountId);
 
-  Widget _pharmacistActions(BuildContext context, ConsultationPharmacist p) {
-    final book = _action(
-      'Đặt lịch',
-      controller.submitting ? null : () => _book(p),
-      key: ValueKey('book-${p.id}'),
-      secondary: true,
-      icon: PhosphorIconsRegular.calendarBlank,
-    );
-    if (!p.onDuty) return book;
-    if (_hasCalls) {
-      final free = _action(
-        _planWait > 0 ? 'Chờ ${_planWait}s' : 'Tư vấn miễn phí',
-        controller.submitting || controller.uncertainCreate || _planWait > 0
-            ? null
-            : () => _quickMatch(pharmacistId: p.id, pharmacistName: p.name),
-        key: ValueKey('free-${p.id}'),
-        icon: PhosphorIconsRegular.phoneCall,
-      );
-      return MediaQuery.textScalerOf(context).scale(14) <= 16
-          ? Row(
-              children: [
-                Expanded(child: free),
-                const SizedBox(width: 8),
-                Expanded(child: book),
-              ],
-            )
-          : Column(children: [free, const SizedBox(height: 8), book]);
-    }
-    final seconds = consultationRequestCooldown.remaining(
-      currentAccountId,
-      p.id,
-    );
-    final message = _action(
-      seconds > 0 ? 'Chờ ${seconds}s' : 'Nhắn ngay',
-      controller.submitting || controller.uncertainCreate || p.fee == null
-          ? null
-          : () => _newRequest(p),
-      key: ValueKey('message-${p.id}'),
-      icon: seconds > 0 ? null : PhosphorIconsRegular.chatCircle,
-    );
-    final Widget actions;
-    if (MediaQuery.textScalerOf(context).scale(14) <= 16) {
-      actions = Row(
+  Widget _pharmacistCard(BuildContext context, ConsultationPharmacist p, {bool alignActions = false}) {
+    final years = p.yearsExperience;
+    final experience = switch (years) {
+      null || < 0 => 'Chưa cập nhật kinh nghiệm',
+      0 => 'Dưới 1 năm kinh nghiệm',
+      _ => '$years năm kinh nghiệm',
+    };
+    final metaStyle = serif(13, color: T.n700, height: 1.4);
+    return ShellCard(
+      key: ValueKey('pharmacist-${p.id}'),
+      radius: T.dialogRadius,
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(child: message),
-          const SizedBox(width: 8),
-          Expanded(child: book),
+          Material(
+            color: Colors.transparent,
+            child: Semantics(
+              hint: 'Mở hồ sơ dược sĩ',
+              button: true,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(T.dialogRadius),
+                onTap: () => _profile(p),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 16, 10, 10),
+                  child: Column(
+                    children: [
+                      ExcludeSemantics(
+                        child: Avatar(
+                          pharmacistInitials(p.name),
+                          key: ValueKey('profile-avatar-${p.id}'),
+                          size: 68,
+                          url: p.avatarUrl,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        p.name,
+                        key: ValueKey('profile-name-${p.id}'),
+                        textAlign: TextAlign.center,
+                        style: serif(15, weight: FontWeight.w700, height: 1.35),
+                      ),
+                      const SizedBox(height: 4),
+                      if (p.specialties.isNotEmpty)
+                        Text(p.specialties.join(', '), textAlign: TextAlign.center, style: metaStyle),
+                      Text(experience, textAlign: TextAlign.center, style: metaStyle),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          if (p.ratingCount > 0) ...[
+                            const Icon(PhosphorIconsFill.star, size: 14, color: T.greenMid),
+                            const SizedBox(width: 4),
+                          ],
+                          Flexible(
+                            child: Text(
+                              p.ratingCount == 0 ? 'Mới'
+                                  : '${consultationRatingText(p.rating)} (${p.ratingCount} đánh giá)',
+                              textAlign: TextAlign.center,
+                              style: metaStyle,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      _dutyStatus(p.onDuty),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (alignActions) const Spacer(),
+          const Divider(height: 1, indent: 12, endIndent: 12, color: T.n200),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
+            child: _pharmacistActions(context, p),
+          ),
         ],
-      );
-    } else {
-      actions = Column(children: [message, const SizedBox(height: 8), book]);
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      ),
+    );
+  }
+
+  Widget _pharmacistActions(BuildContext context, ConsultationPharmacist p) {
+    final seconds = p.onDuty
+        ? _hasCalls
+            ? _planWait
+            : consultationRequestCooldown.remaining(currentAccountId, p.id)
+        : 0;
+    // Allow native buttons to grow with text and flow onto a new line when needed.
+    final target = Theme.of(context).platform == TargetPlatform.iOS ? 44.0 : 48.0;
+    final size = Size(target, target);
+    final book = controller.submitting ? null : () => _book(p);
+    final padding = const EdgeInsets.symmetric(horizontal: 12, vertical: 6);
+    final actions = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        actions,
-        if (seconds > 0) ...[
+        if (p.onDuty)
+          FilledButton(
+            key: ValueKey('${_hasCalls ? 'free' : 'message'}-${p.id}'),
+            style: FilledButton.styleFrom(
+              minimumSize: size,
+              padding: padding,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            onPressed: controller.submitting ||
+                    controller.uncertainCreate ||
+                    seconds > 0 ||
+                    (!_hasCalls && p.fee == null)
+                ? null
+                : () {
+                    if (_hasCalls) {
+                      _quickMatch(pharmacistId: p.id, pharmacistName: p.name);
+                    } else {
+                      _newRequest(p);
+                    }
+                  },
+            child: Text(
+              seconds > 0 ? 'Chờ ${seconds}s' : _hasCalls ? 'Gọi tư vấn' : 'Nhắn ngay',
+            ),
+          ),
+        if (p.onDuty)
+          TextButton(
+            key: ValueKey('book-${p.id}'),
+            style: TextButton.styleFrom(
+              minimumSize: size,
+              padding: padding,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            onPressed: book,
+            child: const Text('Đặt lịch'),
+          )
+        else
+          FilledButton(
+            key: ValueKey('book-${p.id}'),
+            style: FilledButton.styleFrom(
+              minimumSize: size,
+              padding: padding,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            onPressed: book,
+            child: const Text('Đặt lịch'),
+          ),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (p.onDuty) ...[
+          Column(
+            key: ValueKey('fee-${p.id}'),
+            children: [
+              Text(
+                _hasCalls ? 'Miễn phí'
+                    : p.fee == null ? 'Chưa có giá tư vấn' : '${vnd(p.fee!.feeVnd)} / phiên',
+                textAlign: TextAlign.center,
+                style: serif(13, weight: FontWeight.w600),
+              ),
+              if (_hasCalls) Text('Trừ 1 lượt', style: serif(12, color: T.n700)),
+            ],
+          ),
           const SizedBox(height: 8),
+        ],
+        actions,
+        if (p.onDuty && !_hasCalls && seconds > 0) ...[
+          const SizedBox(height: 6),
           Text(
             '${consultationRequestCooldown.notice(currentAccountId, p.id)} Bạn có thể gửi lại trong chốc lát.',
             style: serif(13, color: T.n700),
@@ -1270,7 +1258,7 @@ class _HubState extends State<S31ConsultationDirectory>
 
   Widget _directoryAvatar(String name, bool onDuty, {String? url}) => Stack(
     children: [
-      Avatar(_initials(name), size: 46, url: url),
+      Avatar(pharmacistInitials(name), size: 46, url: url),
       if (onDuty)
         Positioned(
           right: 0,
@@ -1409,12 +1397,14 @@ class _HubState extends State<S31ConsultationDirectory>
               Text(
                 booking == null
                     ? 'Chưa có lịch hẹn đã xác nhận trong 7 ngày tới.'
-                    : '${_appointmentTime(booking.startsAt)} · ${booking.pharmacistName}',
+                    : booking.pharmacistName,
                 style: serif(
                   15,
                   weight: booking == null ? FontWeight.w400 : FontWeight.w600,
                 ),
               ),
+              if (booking != null)
+                Text(_appointmentTime(booking.startsAt), style: serif(13, color: T.n700)),
             ],
           ),
         ),
@@ -1430,7 +1420,7 @@ class _HubState extends State<S31ConsultationDirectory>
   String _appointmentTime(DateTime date) {
     final local = date.toUtc().add(const Duration(hours: 7));
     final weekday = local.weekday == 7 ? 'CN' : 'T${local.weekday + 1}';
-    return '$weekday ${local.day}/${local.month} · ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    return '$weekday ${local.day}/${local.month}, ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
   }
 
   Widget _connectionError() => ConnectionRetry(
@@ -1573,59 +1563,73 @@ class _HubState extends State<S31ConsultationDirectory>
     final days = end == null
         ? null
         : (end.difference(now).inSeconds / 86400).ceil().clamp(0, 9999);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
-      decoration: BoxDecoration(
-        color: T.shell,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (known)
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: ClinicalSpotlight(
+        tint: T.infoTint,
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
             Row(
               children: [
-                Flexible(
-                  flex: 2,
-                  child: Tag(
-                  badge.label,
-                  key: const ValueKey('hub-plan-badge'),
-                  bg: badge.bg,
-                  fg: badge.fg,
-                  weight: badge.bold ? FontWeight.w800 : FontWeight.w600,
-                ),
-                ),
-                const SizedBox(width: 10),
                 Expanded(
-                  child: days == null
-                      ? const SizedBox.shrink()
-                      : Text('còn $days ngày', style: serif(14, color: T.n700)),
+                  child: Text(
+                    'Gói và lượt tư vấn',
+                    style: serif(18, weight: FontWeight.w600),
+                  ),
                 ),
-                TextButton(
-                  onPressed: _planDetails,
-                  child: const Text('Chi tiết'),
-                ),
+                const SizedBox(width: 12),
+                const ClinicalIllustration(ClinicalArt.consultation, size: 58),
               ],
-            )
-          else if (_subscriptionError != null && !_readingSubscription)
-            _notice(_subscriptionError!, _readSubscription)
-          else
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Row(
-                children: [
-                  _placeholder(92, 22),
-                  const SizedBox(width: 12),
-                  Expanded(child: _placeholder(70, 14)),
-                  const SizedBox(width: 20),
-                  _placeholder(48, 16),
-                ],
-              ),
             ),
-          _trialRow(),
-          _quickMatchRow(),
-        ],
+            if (known)
+              Row(
+                children: [
+                  Expanded(
+                    child: Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        Tag(
+                          badge.label,
+                          key: const ValueKey('hub-plan-badge'),
+                          bg: badge.bg,
+                          fg: badge.fg,
+                          weight: badge.bold ? FontWeight.w800 : FontWeight.w600,
+                        ),
+                        if (days != null)
+                          Text('còn $days ngày', style: serif(14, color: T.n700)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  TextButton(
+                    onPressed: _planDetails,
+                    child: const Text('Chi tiết'),
+                  ),
+                ],
+              )
+            else if (_subscriptionError != null && !_readingSubscription)
+              _notice(_subscriptionError!, _readSubscription)
+            else
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Row(
+                  children: [
+                    _placeholder(92, 22),
+                    const SizedBox(width: 12),
+                    Expanded(child: _placeholder(70, 14)),
+                    const SizedBox(width: 20),
+                    _placeholder(48, 16),
+                  ],
+                ),
+              ),
+            _trialRow(),
+            _quickMatchRow(),
+          ],
+        ),
       ),
     );
   }
@@ -1768,26 +1772,18 @@ class _HubState extends State<S31ConsultationDirectory>
     final id = _bgRequest;
     if (id == null) return;
     final quick = _bgPharmacistId == null;
-    final who = pharmacistName?.isNotEmpty == true ? pharmacistName! : 'dược sĩ này';
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
+    final yes = await showClinicalConfirmation(
+      context,
+      ClinicalConfirmation(
         key: const ValueKey('plan-cancel-background'),
-        // "Tiếp tục chờ" sát trái, "Huỷ tìm nhanh" sát phải.
-        actionsAlignment: MainAxisAlignment.spaceBetween,
-        title: Text(quick ? 'Huỷ tìm nhanh?' : 'Huỷ yêu cầu đang chờ?', style: serif(20)),
-        content: Text(
-          '${quick ? 'Huỷ tìm nhanh' : 'Huỷ yêu cầu đang chờ'} để tư vấn với $who. '
-          'Không mất lượt, nhưng phải đợi 30 giây.',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Tiếp tục chờ')),
-          TextButton(
-            key: const ValueKey('plan-cancel-background-yes'),
-            onPressed: () => Navigator.pop(dialog, true),
-            child: Text(quick ? 'Huỷ tìm nhanh' : 'Huỷ yêu cầu'),
-          ),
-        ],
+        title: quick ? 'Huỷ tìm nhanh?' : 'Huỷ yêu cầu đang chờ?',
+        message: pharmacistName?.isNotEmpty == true
+            ? 'Yêu cầu tư vấn với $pharmacistName sẽ dừng. Bạn giữ nguyên lượt và có thể thử lại sau 30 giây.'
+            : 'Bạn giữ nguyên lượt tư vấn và có thể thử lại sau 30 giây.',
+        confirmLabel: quick ? 'Huỷ tìm nhanh' : 'Huỷ yêu cầu',
+        cancelLabel: 'Tiếp tục chờ',
+        confirmKey: const ValueKey('plan-cancel-background-yes'),
+        destructive: true,
       ),
     );
     if (yes != true || !mounted || _bgRequest != id) return;
@@ -1869,10 +1865,11 @@ class _HubState extends State<S31ConsultationDirectory>
                       ListTile(
                         key: ValueKey('plan-book-${p.id}'),
                         title: Text(p.name, style: serif(15.5, weight: FontWeight.w600)),
-                        subtitle: Text(
-                          [if (p.onDuty) 'Đang trực', ...p.specialties.take(2)].join(' · '),
-                          style: serif(13, color: T.n700),
-                        ),
+                        subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          if (p.specialties.isNotEmpty)
+                            Text(p.specialties.take(2).join(', '), style: serif(13, color: T.n700)),
+                          _dutyStatus(p.onDuty),
+                        ]),
                         trailing: const PhosphorIcon(PhosphorIconsDuotone.caretRight, size: 16, color: T.n600),
                         onTap: () => Navigator.of(sheet).pop(p),
                       ),
@@ -1887,27 +1884,11 @@ class _HubState extends State<S31ConsultationDirectory>
   }
 }
 
-String _initials(String name) {
-  final parts = name
-      .replaceFirst(RegExp(r'^DS\.?\s*'), '')
-      .trim()
-      .split(RegExp(r'\s+'));
-  return parts
-      .where((p) => p.isNotEmpty)
-      .toList()
-      .reversed
-      .take(2)
-      .toList()
-      .reversed
-      .map((p) => String.fromCharCode(p.runes.first))
-      .join()
-      .toUpperCase();
-}
 
 Widget _person(String name, String subtitle, {String? avatarUrl}) => Row(
   crossAxisAlignment: CrossAxisAlignment.start,
   children: [
-    Avatar(_initials(name), size: 44, url: avatarUrl),
+    Avatar(pharmacistInitials(name), size: 44, url: avatarUrl),
     const SizedBox(width: 10),
     Expanded(
       child: Column(

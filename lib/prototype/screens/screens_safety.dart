@@ -1,5 +1,6 @@
 // Group F — An toàn thuốc & Báo thức (screens 23–27).
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/ai/ai_chat_api.dart';
 import '../../features/ai/ai_chat_controller.dart';
@@ -130,19 +131,18 @@ Widget _conflictGroup(BuildContext context, MedicationCheck check, ConflictGroup
   return Container(
     margin: const EdgeInsets.only(bottom: 12),
     padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(20)),
+    decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(T.cardRadius)),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
+      Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: BoxDecoration(color: high ? T.redTint : T.amberTint, borderRadius: BorderRadius.circular(999)),
+          decoration: BoxDecoration(color: high ? T.redTint : T.amberTint, borderRadius: BorderRadius.circular(T.smallRadius)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(high ? PhosphorIconsRegular.warningCircle : PhosphorIconsRegular.warning, size: 16, color: tone),
             const SizedBox(width: 4),
             Text(high ? 'Mức cao' : 'Cần lưu ý', style: serif(13, weight: FontWeight.w700, color: tone)),
           ]),
         ),
-        const Spacer(),
         Text(curated ? 'Cặp tuyển chọn' : 'Theo chuyên luận', style: serif(13, color: T.n700)),
       ]),
       const SizedBox(height: 12),
@@ -260,9 +260,12 @@ Widget _batch(BuildContext context, BatchConflicts b, AiChatController? chat) {
       children: [
         Container(
           padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(color: high ? T.redTint : T.amberTint, borderRadius: BorderRadius.circular(20)),
+          decoration: BoxDecoration(color: high ? T.redTint : T.amberTint, borderRadius: BorderRadius.circular(T.cardRadius)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(PhosphorIconsRegular.warningCircle, size: 28, color: high ? T.red : T.amber),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              Icon(PhosphorIconsRegular.warningCircle, size: 28, color: high ? T.red : T.amber),
+              const ClinicalIllustration(ClinicalArt.medication, size: 48),
+            ]),
             const SizedBox(height: 10),
             Text('Chưa lưu thuốc nào', style: serif(19, weight: FontWeight.w700, height: 1.3)),
             const SizedBox(height: 6),
@@ -322,14 +325,18 @@ class S23 extends StatelessWidget {
           if (!hasCheck)
             Panel(bg: T.shell, child: Text('Chưa có kết quả kiểm tra.', style: serif(16, color: T.n700)))
           else
-            Container(
+            ClinicalSpotlight(
+              tint: high ? T.redTint2 : T.amberTint,
               padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(color: high ? T.redTint : T.amberTint, borderRadius: BorderRadius.circular(20)),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Icon(PhosphorIconsRegular.warningCircle, size: 28, color: high ? T.red : T.amber),
+                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  ClinicalGlyph(PhosphorIconsRegular.warningCircle,
+                      tint: high ? T.redTint : T.amberTint, ink: high ? T.red : T.amber, size: 48),
+                  const ClinicalIllustration(ClinicalArt.medication, size: 48),
+                ]),
                 const SizedBox(height: 10),
                 Text(allergy ? 'Thuốc này xung đột với tiền sử dị ứng' : 'Các thuốc này có thể tương tác',
-                    style: serif(19, weight: FontWeight.w700, height: 1.3)),
+                    style: serif(20, weight: FontWeight.w600, height: 1.3, color: high ? T.redDeep : T.amber)),
                 const SizedBox(height: 6),
                 Text(
                     high
@@ -399,17 +406,31 @@ class _S24State extends State<S24> {
             ];
 
         return Screen(
+          backdropTint: T.infoTint,
           masthead: Masthead(
-              kicker: 'TƯƠNG TÁC · UC-46',
-              title: 'Tương tác đa thuốc',
-              back: true,
-              onBack: () => back(context),
-              trailing: check == null ? null : '${names.length} THUỐC'),
+              kicker: '', title: 'Kiểm tra tương tác', back: true, onBack: () => back(context)),
           body: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (snap.connectionState != ConnectionState.done)
-                Text('Đang kiểm tra các thuốc đang dùng…', style: serif(14, color: T.n600, italic: true))
+              ClinicalSpotlight(
+                tint: T.infoTint,
+                child: Row(children: [
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Thuốc đang dùng', style: serif(17, weight: FontWeight.w700)),
+                    const SizedBox(height: 6),
+                    Text(check == null ? 'Đối chiếu với dữ liệu thuốc và hồ sơ sức khỏe' : '${names.length} thuốc',
+                        style: serif(13, color: T.n700, height: 1.45)),
+                  ])),
+                  const SizedBox(width: 10),
+                  const ClinicalIllustration(ClinicalArt.medication, size: 68),
+                ]),
+              ),
+              const SizedBox(height: 14),
+              if (snap.connectionState != ConnectionState.done) ...[
+                const LinearProgressIndicator(),
+                const SizedBox(height: 8),
+                Text('Đang kiểm tra các thuốc đang dùng…', style: serif(14, color: T.n700)),
+              ]
               else if (snap.hasError) ...[
                 Text('${snap.error}', style: serif(14, color: T.red, height: 1.5)),
                 const SizedBox(height: 10),
@@ -440,15 +461,18 @@ class _S24State extends State<S24> {
                     bg: high.isNotEmpty ? T.redTint : T.surface,
                     border: high.isNotEmpty ? T.red : T.amber,
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('${high.length} mức cao · ${caution.length} cần lưu ý',
-                          style: serif(16, weight: FontWeight.w600, color: high.isNotEmpty ? T.redDeep : T.ink)),
+                      Wrap(spacing: 8, runSpacing: 6, children: [
+                        if (high.isNotEmpty) Tag('${high.length} mức cao', bg: T.redTint, fg: T.redDeep),
+                        if (caution.isNotEmpty) Tag('${caution.length} cần lưu ý', bg: T.amberTint, fg: T.amber),
+                      ]),
                     ]),
                   ),
                 // 2 · Thuốc đã kiểm.
-                const SectionLabel('Đã kiểm'),
+                const SectionLabel('Danh sách thuốc'),
                 Wrap(spacing: 8, runSpacing: 8, children: [
                   for (final n in names)
-                    check!.unverified.contains(n) ? Tag('$n · chưa kiểm', bg: T.n200, fg: T.n700) : Tag(n),
+                    Tag(n, bg: check!.unverified.contains(n) ? T.n200 : T.greenTint,
+                        fg: check.unverified.contains(n) ? T.n700 : T.greenHover),
                 ]),
                 if (check!.unverified.isNotEmpty) ...[
                   const SizedBox(height: 10),
@@ -652,7 +676,7 @@ class _S25State extends State<S25> {
       padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
       decoration: BoxDecoration(
         color: taken ? T.greenTint : T.shell,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(T.cardRadius),
         border: Border.all(color: taken ? Colors.transparent : T.n200),
       ),
       child: Row(
@@ -675,7 +699,7 @@ class _S25State extends State<S25> {
                 Text(d.name,
                     style: serif(18, weight: FontWeight.w600, height: 1.3, color: skipped ? T.n500 : T.ink)),
                 if (d.dose.isNotEmpty || d.note.isNotEmpty)
-                  Text([d.dose, d.note.toLowerCase()].where((s) => s.isNotEmpty).join(' · '),
+                  Text([d.dose, d.note.toLowerCase()].where((s) => s.isNotEmpty).join('\n'),
                       style: serif(15, color: T.n700, height: 1.4)),
                 if (skipped)
                   Text('Đã bỏ qua', style: serif(14, color: T.n700))
@@ -702,7 +726,7 @@ class _S25State extends State<S25> {
                 height: 56,
                 decoration: BoxDecoration(
                   color: taken ? T.greenMid3 : T.shell,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(T.cardRadius),
                   border: Border.all(color: taken ? Colors.transparent : T.line, width: 1.5),
                 ),
                 child: busy
@@ -732,16 +756,22 @@ class _S25State extends State<S25> {
     final slot = Slot.of(_time);
     final name = myGivenName();
     return Scaffold(
-      backgroundColor: T.ground,
-      body: SafeArea(
+      backgroundColor: T.emerald,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: ClinicalBackdrop(
+          dark: true,
+          child: SafeArea(
         child: Column(
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(T.pageH, 8, T.pageH, 0),
               child: Row(children: [
-                const Icon(PhosphorIconsRegular.alarm, size: 22, color: T.green),
+                const Icon(PhosphorIconsRegular.alarm, size: 22, color: T.greenTint),
                 const SizedBox(width: 8),
-                Expanded(child: Text('Nhắc uống thuốc', style: serif(15, weight: FontWeight.w600))),
+                Expanded(child: Text('Nhắc uống thuốc', style: serif(15, weight: FontWeight.w600, color: T.shell))),
+                const ClinicalIllustration(ClinicalArt.medication, size: 44),
+                const SizedBox(width: 8),
                 RoundIconButton(PhosphorIconsRegular.x, tooltip: 'Đóng', onTap: () => Navigator.of(context).maybePop()),
               ]),
             ),
@@ -750,41 +780,42 @@ class _S25State extends State<S25> {
                 padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 12),
                 children: [
                   ShellCard(
-                    radius: 28,
+                    color: T.greenHover,
+                    radius: T.dialogRadius,
                     padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
                     child: Column(children: [
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        decoration: BoxDecoration(color: T.greenTint, borderRadius: BorderRadius.circular(999)),
+                        decoration: BoxDecoration(color: T.greenTint, borderRadius: BorderRadius.circular(T.smallRadius)),
                         child: Row(mainAxisSize: MainAxisSize.min, children: [
                           Container(
                               width: 8, height: 8, decoration: BoxDecoration(color: slot.color, shape: BoxShape.circle)),
                           const SizedBox(width: 6),
-                          Text('Buổi ${slot.label} · $_time', style: serif(14, weight: FontWeight.w600)),
+                          Text('Buổi ${slot.label}\n$_time', style: serif(14, weight: FontWeight.w600)),
                         ]),
                       ),
                       const SizedBox(height: 10),
-                      Text(_time, style: serif(64, weight: FontWeight.w700, height: 1, spacing: -2)),
+                      Text(_time, style: serif(64, weight: FontWeight.w700, height: 1, spacing: -2, color: T.shell)),
                       const SizedBox(height: 10),
                       Text(name.isEmpty ? 'Đến giờ uống thuốc rồi!' : 'Đến giờ uống thuốc rồi $name ơi!',
-                          textAlign: TextAlign.center, style: serif(22, weight: FontWeight.w700, height: 1.25)),
+                          textAlign: TextAlign.center, style: serif(22, weight: FontWeight.w700, height: 1.25, color: T.shell)),
                       const SizedBox(height: 6),
                       Text(alarmHeadline(_doses),
-                          textAlign: TextAlign.center, style: serif(16, color: T.n700, height: 1.4)),
+                          textAlign: TextAlign.center, style: serif(16, color: T.greenTint, height: 1.4)),
                     ]),
                   ),
                   const SizedBox(height: 20),
                   Row(children: [
-                    const Icon(PhosphorIconsRegular.firstAidKit, size: 20, color: T.green),
+                    const Icon(PhosphorIconsRegular.firstAidKit, size: 20, color: T.greenTint),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text('Cần uống ${_doses.length} loại thuốc',
-                          style: serif(16, weight: FontWeight.w600)),
+                          style: serif(16, weight: FontWeight.w600, color: T.shell)),
                     ),
                   ]),
                   Padding(
                     padding: const EdgeInsets.only(left: 28, top: 2),
-                    child: Text('Chạm từng viên để đánh dấu', style: serif(14, color: T.n700)),
+                    child: Text('Chạm từng viên để đánh dấu', style: serif(14, color: T.greenTint)),
                   ),
                   const SizedBox(height: 10),
                   for (final d in _doses) _row(d),
@@ -823,6 +854,8 @@ class _S25State extends State<S25> {
             ),
           ],
         ),
+          ),
+        ),
       ),
     );
   }
@@ -856,34 +889,55 @@ class _S26State extends State<S26> {
 
   Future<void> _showUpdateDialog(Map<String, dynamic> med) async {
     final unit = med['unit']?.toString() ?? 'viên';
-    final ctrl = TextEditingController(text: fmtQty((med['stock_quantity'] as num?) ?? 0));
-    final updated = await showDialog<bool>(
+    final form = GlobalKey<FormState>();
+    var input = fmtQty((med['stock_quantity'] as num?) ?? 0);
+    final quantity = await showDialog<num>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Cập nhật số còn lại: ${med['name']}', style: serif(16, weight: FontWeight.w600)),
-        content: TextField(
-          controller: ctrl,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(labelText: 'Số còn lại ($unit)', border: const OutlineInputBorder()),
+      builder: (dialogContext) => AlertDialog(
+        scrollable: true,
+        title: const Text('Cập nhật số lượng'),
+        content: Form(
+          key: form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('${med['name']}', style: serif(15, weight: FontWeight.w600)),
+              const SizedBox(height: 12),
+              TextFormField(
+                initialValue: input,
+                autofocus: true,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(labelText: 'Số còn lại ($unit)'),
+                onChanged: (value) => input = value,
+                validator: (value) {
+                  final qty = parseQty(value ?? '');
+                  return qty == null || !qty.isFinite || qty < 0 ? 'Nhập số lượng từ 0 trở lên.' : null;
+                },
+              ),
+            ],
+          ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Huỷ')),
-          TextButton(
-            onPressed: () async {
-              final val = parseQty(ctrl.text);
-              if (val != null && val >= 0) {
-                await MedicationTasks.updateStockQuantity(med['id'], val);
-                if (ctx.mounted) Navigator.pop(ctx, true);
-              }
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Huỷ')),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState?.validate() == true) Navigator.pop(dialogContext, parseQty(input));
             },
             child: const Text('Lưu'),
           ),
         ],
       ),
     );
-    if (updated == true) {
-      toast('Đã cập nhật số lượng thuốc');
-      _load();
+    if (quantity == null || !mounted) return;
+    try {
+      await MedicationTasks.updateStockQuantity(med['id'], quantity);
+      if (mounted) {
+        toast('Đã cập nhật số lượng thuốc');
+        _load();
+      }
+    } catch (_) {
+      if (mounted) toast('Chưa cập nhật được số lượng thuốc.', error: true);
     }
   }
 
@@ -898,29 +952,35 @@ class _S26State extends State<S26> {
     final fill = (daysLeft / 30).clamp(0.0, 1.0);
     final urgent = daysLeft <= 5;
     final barColor = urgent ? T.red : T.green;
-    return GestureDetector(
-      onTap: () => _showUpdateDialog(med),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: ShellCard(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(children: [
-              Expanded(child: Text(med['name'] ?? '', style: serif(15.5, weight: FontWeight.w600))),
-              Text('Còn $daysLeft ngày', style: serif(13, weight: FontWeight.w600, color: urgent ? T.red : T.green)),
-            ]),
-            const SizedBox(height: 8),
-            Stack(children: [
-              Container(height: 4, color: T.n200),
-              FractionallySizedBox(widthFactor: fill, child: Container(height: 4, color: barColor)),
-            ]),
+            Text('${med['name'] ?? ''}', style: serif(17, weight: FontWeight.w700)),
             const SizedBox(height: 6),
-            Row(children: [
-              Text('${fmtQty(stock)} $unit · ${fmtQty(amount)} $unit × $perDay lần/ngày', style: serif(12, color: T.n600)),
-              const Spacer(),
-              Text('Chạm để sửa', style: serif(11, color: T.green, weight: FontWeight.w600)),
-            ]),
+            Text('Còn khoảng $daysLeft ngày', style: serif(14, weight: FontWeight.w600, color: barColor)),
+            const SizedBox(height: 10),
+            LinearProgressIndicator(
+              value: fill,
+              color: barColor,
+              backgroundColor: T.n200,
+              minHeight: 4,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            const SizedBox(height: 10),
+            Text('Số lượng còn lại: ${fmtQty(stock)} $unit', style: serif(14, color: T.n700)),
+            const SizedBox(height: 4),
+            Text('Mỗi ngày: ${fmtQty(perDayUse)} $unit', style: serif(14, color: T.n700)),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: () => _showUpdateDialog(med),
+                icon: const Icon(PhosphorIconsRegular.pencilSimple, size: 16),
+                label: const Text('Cập nhật số lượng'),
+              ),
+            ),
           ],
         ),
       ),
@@ -937,7 +997,11 @@ class _S26State extends State<S26> {
           if (_loading)
             const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator()))
           else if (_items.isEmpty)
-            Padding(padding: const EdgeInsets.symmetric(vertical: 20), child: Text('Không có thuốc nào cần nhắc.', style: serif(14, color: T.n600)))
+            const ClinicalPageIntro(
+              title: 'Không có thuốc nào cần nhắc.',
+              description: 'Thuốc sắp hết sẽ xuất hiện ở đây cùng số lượng còn lại.',
+              art: ClinicalArt.medication,
+            )
           else
             for (final med in _items) _drug(med),
           const SizedBox(height: 20),
@@ -997,7 +1061,8 @@ class _S27State extends State<S27> {
   @override
   Widget build(BuildContext context) {
     return Screen(
-      masthead: Masthead(kicker: 'GIẢI THÍCH ĐƠN · UC-43', title: 'AI giải thích đơn', back: true, onBack: () => back(context)),
+      backdropTint: T.infoTint,
+      masthead: Masthead(kicker: '', title: 'AI giải thích đơn', back: true, onBack: () => back(context)),
       body: FutureBuilder<AiReply>(
         future: _reply,
         builder: (context, snap) {
@@ -1005,20 +1070,21 @@ class _S27State extends State<S27> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Panel(
-                bg: T.greenTint,
-                border: T.green,
+              ClinicalSpotlight(
+                tint: T.infoTint,
                 child: Row(children: [
-                  PhosphorIcon(PhosphorIconsDuotone.sparkle, size: 20, color: T.green),
-                  const SizedBox(width: 10),
-                  Expanded(
-                      child: Text('Giải thích các thuốc đang có trong lịch nhắc của bạn.',
-                          style: serif(13, color: T.n800, height: 1.45))),
+                  Expanded(child: Text('Giải thích các thuốc đang có trong lịch nhắc của bạn.',
+                      style: serif(15, weight: FontWeight.w600, height: 1.45))),
+                  const SizedBox(width: 12),
+                  const ClinicalIllustration(ClinicalArt.assistant, size: 60),
                 ]),
               ),
               const SizedBox(height: 14),
-              if (snap.connectionState != ConnectionState.done)
-                Text('Đang tra dữ liệu thuốc…', style: serif(14, color: T.n600, italic: true))
+              if (snap.connectionState != ConnectionState.done) ...[
+                const LinearProgressIndicator(),
+                const SizedBox(height: 8),
+                Text('Đang tra dữ liệu thuốc…', style: serif(14, color: T.n700)),
+              ]
               else if (snap.hasError) ...[
                 Text('${snap.error}', style: serif(14, color: T.red, height: 1.5)),
                 const SizedBox(height: 10),
@@ -1030,15 +1096,20 @@ class _S27State extends State<S27> {
                   Tag(r.risk == 'HIGH' ? 'Nguy cơ cao' : 'Cần thận trọng', bg: r.risk == 'HIGH' ? T.red : T.amber, fg: T.ground),
                   const SizedBox(height: 10),
                 ],
-                Text.rich(aiRichText(r.reply), style: serif(14.5, color: T.n900, height: 1.6)),
+                ShellCard(child: Text.rich(aiRichText(r.reply), style: serif(15, color: T.n900, height: 1.6))),
                 if (r.citations.isNotEmpty) ...[
-                  const SectionLabel('TRÍCH DẪN NGUỒN'),
-                  const InkRule(bottom: 10),
-                  for (final c in r.citations)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Text(c.label, style: serif(12.5, color: T.n800, height: 1.5)),
-                    ),
+                  const SectionLabel('Nguồn tham khảo'),
+                  ShellCard(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                    child: Column(children: [
+                      for (final (index, c) in r.citations.indexed)
+                        HairlineRow(
+                          leading: const Icon(PhosphorIconsRegular.bookOpen, size: 18, color: T.infoInk),
+                          title: c.label,
+                          divider: index < r.citations.length - 1,
+                        ),
+                    ]),
+                  ),
                 ],
               ],
               const InkRule(top: 10, bottom: 10),
@@ -1046,13 +1117,11 @@ class _S27State extends State<S27> {
               Text('Nội dung do AI tạo, chỉ để tham khảo — không thay thế tư vấn của dược sĩ hay bác sĩ.',
                   style: serif(11, color: T.n600, height: 1.45)),
               const SizedBox(height: 16),
-              Row(children: [
-                Expanded(child: PrimaryButton('Hỏi thêm AI', onTap: () => go(context, 's28'))),
-                if (r?.askPharmacist ?? false) ...[
-                  const SizedBox(width: 12),
-                  Expanded(child: SecondaryButton('Gặp dược sĩ', onTap: () => go(context, 's31'))),
-                ],
-              ]),
+              PrimaryButton('Hỏi thêm AI', onTap: () => go(context, 's28')),
+              if (r?.askPharmacist ?? false) ...[
+                const SizedBox(height: 8),
+                SecondaryButton('Gặp dược sĩ', onTap: () => go(context, 's31')),
+              ],
             ],
           );
         },

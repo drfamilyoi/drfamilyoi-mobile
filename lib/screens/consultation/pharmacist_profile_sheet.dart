@@ -9,15 +9,21 @@ import '../../features/consultation/consultation_profile_models.dart';
 import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_runtime.dart';
 import '../../prototype/design.dart';
+import '../../features/profile/profile_service.dart' show initials;
 import '../../widgets/modal_sheet_drag_handle.dart';
 
-Future<void> showCustomerPharmacistProfile(
+String pharmacistInitials(String name) =>
+    initials(name.replaceFirst(RegExp(r'^DS\.?\s*', caseSensitive: false), ''));
+
+Future<bool?> showCustomerPharmacistProfile(
   BuildContext context,
   String pharmacistId, {
   ConsultationProfileRepository? repository,
-}) => showModalBottomSheet<void>(
+  bool canBook = false,
+}) => showModalBottomSheet<bool>(
   context: context,
   isScrollControlled: true,
+  showDragHandle: false,
   useSafeArea: true,
   backgroundColor: T.ground,
   shape: const RoundedRectangleBorder(
@@ -27,6 +33,7 @@ Future<void> showCustomerPharmacistProfile(
     height: MediaQuery.sizeOf(context).height * .9,
     child: CustomerPharmacistProfile(
       pharmacistId: pharmacistId,
+      canBook: canBook,
       repository: repository ?? consultationRepository,
     ),
   ),
@@ -35,10 +42,12 @@ Future<void> showCustomerPharmacistProfile(
 class CustomerPharmacistProfile extends StatefulWidget {
   final String pharmacistId;
   final ConsultationProfileRepository repository;
+  final bool canBook;
   const CustomerPharmacistProfile({
     super.key,
     required this.pharmacistId,
     required this.repository,
+    this.canBook = false,
   });
   @override
   State<CustomerPharmacistProfile> createState() => _ProfileState();
@@ -207,65 +216,77 @@ class _ProfileState extends State<CustomerPharmacistProfile>
           ),
         ),
       ),
+      if (widget.canBook && _profile != null && !_loading && _error == null)
+        SafeArea(
+          top: false,
+          minimum: const EdgeInsets.fromLTRB(T.pageH, 8, T.pageH, 12),
+          child: PrimaryButton(
+            'Đặt lịch',
+            key: const ValueKey('profile-book'),
+            icon: PhosphorIconsRegular.calendarBlank,
+            onTap: () => Navigator.of(context).pop(true),
+          ),
+        ),
     ],
   );
+  Widget _metric(String value, String label) => Column(children: [
+    Text(value, textAlign: TextAlign.center, style: serif(22, weight: FontWeight.w700)),
+    Text(label, textAlign: TextAlign.center, style: serif(12, color: T.n700)),
+  ]);
+
   List<Widget> _content(PublicPharmacistProfile p) {
-    final initials = p.name
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((x) => x.isNotEmpty)
-        .take(2)
-        .map((x) => x.characters.first)
-        .join();
     return [
-      Center(child: Avatar(initials, size: 72, url: p.avatarUrl)),
-      const SizedBox(height: 14),
-      Text(
-        p.name,
-        textAlign: TextAlign.center,
-        style: serif(24, weight: FontWeight.w600),
-      ),
-      const SizedBox(height: 10),
-      Center(child: Tag(p.onDuty ? 'Đang trực' : 'Ngoài ca')),
-      const SizedBox(height: 10),
-      Text(
-        'Dược sĩ đã được phê duyệt',
-        textAlign: TextAlign.center,
-        style: serif(13, color: T.green),
-      ),
-      const SizedBox(height: 18),
-      Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: T.greenTint,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                children: [
-                  Text(
-                    p.ratingCount == 0 ? '—' : p.rating.toStringAsFixed(1),
-                    style: serif(30, weight: FontWeight.w600),
-                  ),
-                  Text('Điểm / 5', style: serif(12, color: T.n700)),
+      Stack(
+        children: [
+          Positioned.fill(
+            bottom: 112,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(T.dialogRadius),
+              child: const ClinicalBackdrop(dark: true, child: SizedBox.expand()),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 108),
+            child: ShellCard(
+              radius: 22,
+              padding: const EdgeInsets.fromLTRB(16, 86, 16, 16),
+              child: Column(children: [
+                Text(p.name, textAlign: TextAlign.center,
+                    style: serif(23, weight: FontWeight.w700, height: 1.25)),
+                if (p.specialties.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(p.specialties.join(', '), textAlign: TextAlign.center,
+                      style: serif(14, color: T.n700)),
                 ],
+                const SizedBox(height: 10),
+                Tag(p.onDuty ? 'Đang trực' : 'Ngoài ca',
+                    bg: p.onDuty ? T.greenTint : T.ground, fg: p.onDuty ? T.greenHover : T.n700),
+                const SizedBox(height: 12),
+                Text('Dược sĩ đã được phê duyệt',
+                    textAlign: TextAlign.center, style: serif(13, color: T.greenHover)),
+                const Divider(height: 24, color: T.n200),
+                Row(children: [
+                  Expanded(child: _metric(p.ratingCount == 0 ? '—' : p.rating.toStringAsFixed(1), 'Điểm / 5')),
+                  Expanded(child: _metric('${p.ratingCount}', 'Đánh giá')),
+                ]),
+              ]),
+            ),
+          ),
+          Positioned(
+            top: 22,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: DecoratedBox(
+                decoration: const BoxDecoration(shape: BoxShape.circle, color: T.shell),
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Avatar(pharmacistInitials(p.name), size: 148, url: p.avatarUrl),
+                ),
               ),
             ),
-            Expanded(
-              child: Column(
-                children: [
-                  Text(
-                    '${p.ratingCount}',
-                    style: serif(30, weight: FontWeight.w600),
-                  ),
-                  Text('Đánh giá', style: serif(12, color: T.n700)),
-                ],
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
       _section('Giới thiệu'),
       Text(
@@ -274,30 +295,25 @@ class _ProfileState extends State<CustomerPharmacistProfile>
             : 'Dược sĩ chưa cập nhật phần giới thiệu.',
         style: serif(15, height: 1.5),
       ),
-      if (p.specialties.isNotEmpty) ...[
-        _section('Chuyên môn'),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [for (final item in p.specialties) Chip2(item)],
-        ),
-      ],
-      _line(
-        'KINH NGHIỆM',
-        p.yearsExperience == null
-            ? 'Chưa cập nhật'
-            : p.yearsExperience == 0
-            ? 'Dưới 1 năm'
-            : '${p.yearsExperience} năm',
-      ),
-      _line(
-        'NƠI CÔNG TÁC',
-        p.workplace?.trim().isNotEmpty == true ? p.workplace! : 'Chưa cập nhật',
-      ),
-      _line(
-        'NGÔN NGỮ',
-        p.languages.isEmpty ? 'Chưa cập nhật' : p.languages.join(' · '),
-      ),
+      _section('Thông tin nghề nghiệp'),
+      ShellCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          _line(
+            'KINH NGHIỆM',
+            p.yearsExperience == null
+                ? 'Chưa cập nhật'
+                : p.yearsExperience == 0
+                ? 'Dưới 1 năm'
+                : '${p.yearsExperience} năm',
+          ),
+          _line(
+            'NƠI CÔNG TÁC',
+            p.workplace?.trim().isNotEmpty == true ? p.workplace! : 'Chưa cập nhật',
+          ),
+          _line(
+            'NGÔN NGỮ',
+            p.languages.isEmpty ? 'Chưa cập nhật' : p.languages.join(', '),
+          ),
+      ])),
       _section('Đánh giá từ khách hàng'),
       if (p.ratingCount == 0)
         Text(

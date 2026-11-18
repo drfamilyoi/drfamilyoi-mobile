@@ -1162,11 +1162,52 @@ class MedicationTasks {
     final uid = _db.auth.currentUser?.id;
     if (uid == null) return [];
     syncOfflineData().ignore();
+    final today = _date(DateTime.now());
     final rows = await _db.rpc('get_daily_medication_timeline', params: {
       'p_patient_id': patientId ?? uid,
-      'p_date': _date(DateTime.now()),
+      'p_date': today,
     }) as List;
+    if (rows.isEmpty && (patientId == null || patientId == uid)) {
+      return _readOwnScheduledDoses(uid, today);
+    }
     return rows.map((r) => TodayDose.fromRow(Map<String, dynamic>.from(r as Map))).toList();
+  }
+
+  // A schedule is enough to show a dose. A log supplies the status once one exists.
+  // The family timeline continues to use the RPC's access rules.
+  static Future<List<TodayDose>> _readOwnScheduledDoses(String uid, String date) async {
+    final plans = await _db
+        .from('medication_plans')
+        .select('custom_medicine_name, dosage, instructions, '
+            'medication_schedules(id, reminder_time, '
+            'medication_logs(id, scheduled_time, status, taken_at))')
+        .eq('patient_id', uid)
+        .eq('status', 'ACTIVE')
+        .lte('start_date', date)
+        .gte('end_date', date)
+        .eq('medication_schedules.medication_logs.scheduled_date', date);
+
+    final doses = <TodayDose>[];
+    for (final plan in plans) {
+      for (final schedule in plan['medication_schedules'] as List) {
+        final time = hhmm(schedule['reminder_time'].toString());
+        final log = (schedule['medication_logs'] as List)
+            .where((row) => hhmm(row['scheduled_time'].toString()) == time)
+            .firstOrNull;
+        doses.add(TodayDose.fromRow({
+          'schedule_id': schedule['id'],
+          'scheduled_date': date,
+          'scheduled_time': time,
+          'medicine_name': plan['custom_medicine_name'],
+          'dosage': plan['dosage'],
+          'instructions': plan['instructions'],
+          'log_id': log?['id'],
+          'log_status': log?['status'],
+          'taken_at': log?['taken_at'],
+        }));
+      }
+    }
+    return doses..sort((a, b) => _minutesOf(a.time).compareTo(_minutesOf(b.time)));
   }
 
   /// Bỏ "đã uống" của [dose] khỏi hàng đợi offline. Trả về true nếu có — khi đó server

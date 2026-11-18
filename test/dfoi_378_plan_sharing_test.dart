@@ -61,7 +61,8 @@ void main() {
     expect(find.text('Nhóm còn 5 lượt gọi'), findsOneWidget);
     expect(find.textContaining('09/12'), findsOneWidget);
     expect(find.text('Trợ lý AI nhóm còn 26/30 tin hôm nay'), findsOneWidget);
-    expect(find.text('Đã dùng 1 lượt gọi tháng này · 3 tin nhắn AI hôm nay'), findsOneWidget);
+    expect(find.text('Đã dùng 1 lượt gọi tháng này'), findsOneWidget);
+    expect(find.text('3 tin nhắn AI hôm nay'), findsOneWidget);
   });
 
   SwitchListTile sw(WidgetTester t) => t.widget<SwitchListTile>(find.byKey(const ValueKey('switch-m1-aiChat')));

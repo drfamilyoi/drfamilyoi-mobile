@@ -132,8 +132,42 @@ flutter:
   assets:
     - assets/fonts/Roboto-Regular.ttf
     - assets/fonts/Roboto-Bold.ttf
+    - assets/fonts/be_vietnam_pro/OFL.txt
     - assets/images/logo.png
     - assets/images/assistant_logo.png
+    - assets/images/medication_still_life.png
+    - assets/images/meal_still_life.png
+    - assets/images/consultation_still_life.png
+    - assets/images/family_still_life.png
+    - assets/images/family_invite_still_life.png
+    - assets/images/drug_dictionary_still_life.png
+    - assets/images/appointments_still_life.png
+    - assets/images/vitals_still_life.png
+    - assets/images/daily_tip_cover.jpg
+    - assets/images/receipt_still_life.png
+    - assets/images/dose_log_still_life.png
+    - assets/images/health_report_still_life.webp
+    - assets/images/notification_inbox_still_life.webp
+    - assets/images/subscription_gold.png
+    - assets/images/subscription_family.png
+
+  fonts:
+    - family: Be Vietnam Pro
+      fonts:
+        - asset: assets/fonts/be_vietnam_pro/BeVietnamPro-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/be_vietnam_pro/BeVietnamPro-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/be_vietnam_pro/BeVietnamPro-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/be_vietnam_pro/BeVietnamPro-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/be_vietnam_pro/BeVietnamPro-ExtraBold.ttf
+          weight: 800
+        - asset: assets/fonts/be_vietnam_pro/BeVietnamPro-Black.ttf
+          weight: 900
+        - asset: assets/fonts/be_vietnam_pro/BeVietnamPro-Italic.ttf
+          style: italic
 
   # To add assets to your application, add an assets section, like this:
   # assets:

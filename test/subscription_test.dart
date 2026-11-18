@@ -103,6 +103,11 @@ Future<void> _tap(WidgetTester tester, String text) async {
   await tester.pump();
 }
 
+Finder _banner(String name) => find.byWidgetPredicate(
+      (widget) => widget is Image && widget.image is AssetImage &&
+          (widget.image as AssetImage).assetName == 'assets/images/subscription_$name.png',
+    );
+
 void main() {
   group('SubscriptionApi', () {
     test('checkout chỉ gửi gói và cổng — không bao giờ gửi số tiền', () async {
@@ -293,8 +298,8 @@ void main() {
         Subscription('FAMILY', DateTime(2026, 10, 10), DateTime(2026, 11, 10)),
       ]);
       await _pump(tester, S39(api: api, now: () => _now));
-      expect(find.textContaining('hết hạn 10/01/2027'), findsOneWidget);
-      expect(find.textContaining('kỳ hiện tại tới 10/11/2026'), findsOneWidget);
+      expect(find.text('Hết hạn 10/01/2027'), findsOneWidget);
+      expect(find.textContaining('Kỳ hiện tại tới 10/11/2026'), findsOneWidget);
       expect(find.text('còn 92 ngày'), findsOneWidget);
     });
 
@@ -327,6 +332,8 @@ void main() {
       await _pump(tester, S39(api: api, now: () => _now));
       expect(find.text('Gold Health'), findsWidgets);
       expect(find.text('còn 22 ngày'), findsOneWidget);
+      expect(_banner('gold'), findsOneWidget);
+      expect(_banner('family'), findsOneWidget);
       expect(find.text('Miễn phí'), findsWidgets);
       expect(find.textContaining('/ tháng'), findsNothing, reason: 'S39 không ghi giá tháng, S38 mới chọn tháng/năm');
       expect(find.textContaining('Gia hạn Gold'), findsNothing);
@@ -430,8 +437,8 @@ void main() {
         await pumpS38(tester, api, arg: 'FAMILY');
         await _tap(tester, 'Thanh toán 199.999₫');
         await tester.pumpAndSettle();
-        expect(find.text('Đang có giao dịch chưa xong'), findsOneWidget);
-        expect(find.textContaining('Gia đình 199.999₫ qua MoMo, mở lúc 08:55'), findsOneWidget);
+        expect(find.text('Giao dịch chưa hoàn tất'), findsOneWidget);
+        expect(find.textContaining('Gia đình\n199.999₫ qua MoMo\nMở lúc 08:55'), findsOneWidget);
         await tester.tap(find.text('Huỷ và thanh toán lại'));
         await tester.pump();
         await tester.pump();
@@ -487,6 +494,8 @@ void main() {
       await pumpS39(tester, _FakeApi(packages: _packages));
       expect(find.textContaining('Gold'), findsNothing);
       expect(find.text('Gia đình'), findsWidgets);
+      expect(_banner('gold'), findsNothing);
+      expect(_banner('family'), findsOneWidget);
     });
 
     testWidgets('S38 mở với gói không bán thì rơi về gói Gia đình', (tester) async {
@@ -515,6 +524,8 @@ void main() {
       await pumpS38(tester, api, arg: const {'package': 'GOLD'});
       expect(find.byKey(const ValueKey('s38-locked-plan')), findsOneWidget);
       expect(find.text('Gia đình'), findsNothing);
+      expect(_banner('gold'), findsOneWidget);
+      expect(_banner('family'), findsNothing);
       expect(find.text('1 tháng'), findsOneWidget);
       await _tap(tester, '1 năm');
       expect(find.text('Thanh toán 3.990.000₫'), findsOneWidget);
@@ -658,6 +669,7 @@ void main() {
       final api = _FakeApi(packages: both, subs: goldSub);
       await pumpS38(tester, api, arg: {'package': 'FAMILY'});
       expect(find.byKey(const ValueKey('s38-lower-FAMILY')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const ValueKey('s38-lower-FAMILY')));
       await tester.tap(find.byKey(const ValueKey('s38-lower-FAMILY')));
       await tester.pumpAndSettle();
       expect(find.text('Thanh toán 399.000₫'), findsOneWidget, reason: 'vẫn là gói Vàng (gia hạn)');

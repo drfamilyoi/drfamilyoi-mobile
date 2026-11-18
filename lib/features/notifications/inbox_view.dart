@@ -1,7 +1,7 @@
 // DFOI-361 · thân hộp thư dùng chung cho S59 (người dùng) và P55 (dược sĩ), cùng chuông có số chưa đọc.
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
-import '../../prototype/design.dart' show serif, T;
+import '../../prototype/design.dart' show ClinicalArt, ClinicalGlyph, ClinicalIllustration, serif, T;
 import 'inbox.dart';
 
 typedef InboxLoader =
@@ -180,7 +180,7 @@ class _NotificationInboxBodyState extends State<NotificationInboxBody>
     } else if (_failed) {
       rows.add(
         _InboxState(
-          icon: PhosphorIconsDuotone.cloudSlash,
+          icon: PhosphorIconsRegular.cloudSlash,
           message: 'Không tải được thông báo.',
           retry: _items.isEmpty ? _reload : _next,
         ),
@@ -188,7 +188,8 @@ class _NotificationInboxBodyState extends State<NotificationInboxBody>
     } else if (_items.isEmpty) {
       rows.add(
         _InboxState(
-          icon: PhosphorIconsDuotone.bell,
+          icon: PhosphorIconsRegular.bell,
+          art: _cat == InboxCategory.all ? ClinicalArt.inbox : null,
           message: _cat == InboxCategory.all
               ? 'Bạn chưa có thông báo nào.'
               : 'Chưa có thông báo trong mục này.',
@@ -200,7 +201,7 @@ class _NotificationInboxBodyState extends State<NotificationInboxBody>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Material(
-          color: colors.surface,
+          color: Colors.transparent,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: Column(
@@ -212,6 +213,8 @@ class _NotificationInboxBodyState extends State<NotificationInboxBody>
                     for (final category in InboxCategory.values)
                       ChoiceChip(
                         label: Text(category.label),
+                        labelPadding: const EdgeInsets.symmetric(horizontal: 5),
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
                         labelStyle: serif(
                           13,
                           weight: category == _cat
@@ -238,13 +241,16 @@ class _NotificationInboxBodyState extends State<NotificationInboxBody>
                   alignment: AlignmentDirectional.centerEnd,
                   child: ValueListenableBuilder<int>(
                     valueListenable: unreadCount,
-                    builder: (context, n, _) => TextButton.icon(
-                      onPressed: _items.any((item) => !item.read) || n > 0
-                          ? _markAll
-                          : null,
-                      icon: const Icon(Icons.done_all, size: 18),
-                      label: const Text('Đánh dấu tất cả đã đọc'),
-                    ),
+                    builder: (context, n, _) {
+                      if (!_items.any((item) => !item.read) && n == 0) {
+                        return const SizedBox(height: 4);
+                      }
+                      return TextButton.icon(
+                        onPressed: _markAll,
+                        icon: const Icon(Icons.done_all, size: 18),
+                        label: const Text('Đánh dấu tất cả đã đọc'),
+                      );
+                    },
                   ),
                 ),
               ],
@@ -360,9 +366,11 @@ class _InboxRow extends StatelessWidget {
                       ],
                       const SizedBox(height: 7),
                       Text(
-                        '$category · $time',
-                        style: serif(11.5, color: T.n700),
+                        category,
+                        style: serif(12, color: T.n700, weight: FontWeight.w600),
                       ),
+                      const SizedBox(height: 3),
+                      Text(time, style: serif(12, color: T.n700)),
                     ],
                   ),
                 ),
@@ -383,10 +391,11 @@ class _InboxRow extends StatelessWidget {
 }
 
 class _InboxState extends StatelessWidget {
-  const _InboxState({required this.icon, required this.message, this.retry});
+  const _InboxState({required this.icon, required this.message, this.art, this.retry});
 
-  final PhosphorDuotoneIconData icon;
+  final IconData icon;
   final String message;
+  final ClinicalArt? art;
   final VoidCallback? retry;
 
   @override
@@ -394,16 +403,15 @@ class _InboxState extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 12),
     child: Column(
       children: [
-        PhosphorIcon(
-          icon,
-          size: 32,
-          color: Theme.of(context).colorScheme.primary,
-        ),
-        const SizedBox(height: 10),
+        if (art case final illustration?)
+          ClinicalIllustration(illustration, size: 144)
+        else
+          ClinicalGlyph(icon, size: 48),
+        const SizedBox(height: 16),
         Text(
           message,
           textAlign: TextAlign.center,
-          style: serif(14, color: T.n700),
+          style: serif(16, weight: FontWeight.w600, height: 1.4),
         ),
         if (retry != null)
           TextButton(onPressed: retry, child: const Text('Thử lại')),

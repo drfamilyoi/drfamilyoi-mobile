@@ -322,27 +322,13 @@ class _RequestState extends State<ConsultationRequestView>
     _confirming = true;
     final dialog = DialogRoute<bool>(
       context: context,
-      builder: (c) => AlertDialog(
-        backgroundColor: T.ground,
-        title: Text(
-          'Hủy yêu cầu tư vấn?',
-          style: serif(21, weight: FontWeight.w600),
-        ),
-        content: Text(
-          'Bạn có chắc muốn hủy yêu cầu đang chờ dược sĩ phản hồi?',
-          style: serif(16),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('Tiếp tục chờ'),
-          ),
-          TextButton(
-            key: const ValueKey('confirm-cancel'),
-            onPressed: () => Navigator.pop(c, true),
-            child: Text('Hủy yêu cầu', style: serif(15, color: T.red)),
-          ),
-        ],
+      builder: (_) => const ClinicalConfirmation(
+        title: 'Hủy yêu cầu tư vấn?',
+        message: 'Dược sĩ sẽ không thể tiếp nhận yêu cầu này sau khi hủy.',
+        confirmLabel: 'Hủy yêu cầu',
+        cancelLabel: 'Tiếp tục chờ',
+        confirmKey: ValueKey('confirm-cancel'),
+        destructive: true,
       ),
     );
     _dialog = dialog;
