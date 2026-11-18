@@ -118,10 +118,39 @@ class OcrDraft {
     );
   }
 
-  /// Lưu như S19 lưu thuốc mới theo bữa: báo thức sớm tắt, chuông offline bật, số còn lại đủ cả liệu trình.
-  Future<void> save(MealTimes t) async {
+  /// The plan this draft becomes once saved, in the shape of [MedicationTasks.fetchMedications] (what S19
+  /// opens for editing). [id] is the saved plan's id; null only in tests that fake the save.
+  Map<String, dynamic> asPlan(String? id, MealTimes t, {DateTime? today}) {
     final s = slots(t);
-    await MedicationTasks.saveMedication(
+    final amount = dose?.amount ?? 0;
+    final now = today ?? DateTime.now();
+    return {
+      'id': ?id,
+      'name': name,
+      'commercial_drug_id': null,
+      'dosage_per_time': dose?.perTime ?? '',
+      'amount': amount,
+      'unit': dose?.unit ?? 'viên',
+      'form': form,
+      'doses_per_day': s.times.length,
+      'duration_days': longTerm ? null : days,
+      'long_term': longTerm,
+      'start_date': DateTime(now.year, now.month, now.day),
+      'meal_timing': mealTiming,
+      'offline_alarm': true,
+      'remind_before': false,
+      'alarm_times': s.times,
+      'schedule_mode': 'MEAL',
+      'alarm_meals': [for (final m in s.meals) m.code],
+      'stock_quantity': amount * s.times.length * (longTerm ? 30 : days ?? 0),
+    };
+  }
+
+  /// Lưu như S19 lưu thuốc mới theo bữa: báo thức sớm tắt, chuông offline bật, số còn lại đủ cả liệu trình.
+  /// Returns the saved plan ([asPlan]) so S22 can reopen it on S19 for editing.
+  Future<Map<String, dynamic>> save(MealTimes t) async {
+    final s = slots(t);
+    final row = await MedicationTasks.saveMedication(
       name: name,
       form: form,
       dosagePerTime: dose!.perTime,
@@ -136,5 +165,6 @@ class OcrDraft {
       mealOffsetMinutes: mealOffsetFor(mealTiming),
       slotMeals: s.meals,
     );
+    return asPlan('${row['id']}', t);
   }
 }
