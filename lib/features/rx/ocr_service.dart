@@ -11,6 +11,7 @@ import '../../pharmacist/data/backend.dart';
 import '../ai/ai_chat_api.dart' show aiBackendUrl;
 import 'drug_suggest.dart' show foldVietnamese;
 import 'meal_schedule.dart' show Meal;
+import 'ocr_confidence.dart';
 
 class OcrDrug {
   final String name;
@@ -21,6 +22,22 @@ class OcrDrug {
   /// Số ngày uống ghi trên đơn, null khi không đọc được — S19 để trống cho người dùng nhập.
   final int? durationDays;
 
+  /// Total amount on the prescription ("9 Viên" → 9), null when not printed. S22 checks it against
+  /// dose × times per day × days ([courseCheck]).
+  final num? quantity;
+
+  /// Unit of [quantity] as printed ("viên", "gói"); "" when unknown.
+  final String quantityUnit;
+
+  /// Gemini said it could not read every letter of the name for sure.
+  final bool unclear;
+
+  /// Read on the phone by ML Kit (no diacritics, digit/letter mix-ups), not by Gemini.
+  final bool onDevice;
+
+  /// Why [confidence] is not 100% ([scoreOcrDrug]), before the dictionary check on S22.
+  final List<String> reasons;
+
   OcrDrug({
     required this.name,
     required this.dosage,
@@ -28,7 +45,26 @@ class OcrDrug {
     required this.confidence,
     required this.isLowConfidence,
     this.durationDays,
+    this.quantity,
+    this.quantityUnit = '',
+    this.unclear = false,
+    this.onDevice = false,
+    this.reasons = const [],
   });
+
+  /// The same row under another name, e.g. the dictionary spelling the user picked on S22.
+  OcrDrug withName(String value) => OcrDrug(
+        name: value,
+        dosage: dosage,
+        instructions: instructions,
+        confidence: 1, // S22 scores the new name again
+        isLowConfidence: false,
+        durationDays: durationDays,
+        quantity: quantity,
+        quantityUnit: quantityUnit,
+        unclear: false, // the name now comes from the dictionary, not from the photo
+        onDevice: onDevice,
+      );
 
   factory OcrDrug.fromJson(Map<String, dynamic> json) {
     return OcrDrug(
@@ -38,6 +74,9 @@ class OcrDrug {
       confidence: (json['confidence'] as num?)?.toDouble() ?? 1.0,
       isLowConfidence: json['isLowConfidence'] as bool? ?? false,
       durationDays: json['durationDays'] as int?,
+      quantity: json['quantity'] as num?,
+      quantityUnit: json['quantityUnit'] as String? ?? '',
+      unclear: json['unclear'] as bool? ?? false,
     );
   }
 }
@@ -184,11 +223,14 @@ List<OcrDrug> parsePrescription(String text) {
       if (_instructionWord.hasMatch(lower)) notes.add(lines[j]);
     }
     final instructions = notes.join(' · ');
-    final name = _fixDigits(lines[i].replaceFirst(_bullet, '').replaceFirst(_quantity, '').trim());
+    final line = lines[i].replaceFirst(_bullet, '');
+    final name = _fixDigits(line.replaceFirst(_quantity, '').trim());
     final per = _perTime.firstMatch(instructions.toLowerCase());
     final amount = per == null ? null : (per[1] == 'i' || per[1] == 'l' ? '1' : per[1]);
     final dosage = per == null ? '' : '$amount ${_unitAccents[per[2]] ?? per[2]}';
-    drugs.add(_draft(name, dosage, instructions, parseDurationDays('${lines[i]}\n$instructions')));
+    final qty = parseQuantity(_quantity.firstMatch(line)?[0] ?? '');
+    drugs.add(_draft(name, dosage, instructions, parseDurationDays('${lines[i]}\n$instructions'),
+        quantity: qty?.amount, quantityUnit: qty?.unit ?? '', onDevice: true));
   }
   // Không thấy dòng thuốc nào thì trả rỗng: S21 hiện màn dự phòng (DFOI-313), không bịa một "thuốc".
   return drugs;
@@ -205,16 +247,46 @@ enum OcrFailure implements Exception {
   const OcrFailure(this.message);
 }
 
-/// Không đọc ra liều mỗi lần hoặc hướng dẫn thì đánh dấu để người dùng kiểm.
-OcrDrug _draft(String name, String dosage, String instructions, int? durationDays) {
-  final confidence = 0.95 - (dosage.isEmpty ? 0.2 : 0) - (instructions.isEmpty ? 0.1 : 0);
+/// Total quantity at the end of a drug line: "x 30 viên" → 30 viên, "SL: 9" → 9, "20 Viên Uống" → 20 viên.
+/// "2 Hộp" is a quantity too, but not in doses: S22 only checks the course when the unit is the dose's.
+({num amount, String unit})? parseQuantity(String text) {
+  final m = RegExp(r'(\d+(?:[.,]\d+)?)\s*(viên|vien|hộp|hop|chai|lọ|gói|goi|ống|ong|tuýp|vỉ)?', caseSensitive: false)
+      .firstMatch(text);
+  if (m == null) return null;
+  final n = num.tryParse(m[1]!.replaceAll(',', '.'));
+  if (n == null || n <= 0 || n > 1000) return null;
+  final unit = (m[2] ?? '').toLowerCase();
+  return (amount: n, unit: _unitAccents[unit] ?? const {'hop': 'hộp', 'lo': 'lọ'}[unit] ?? unit);
+}
+
+/// A draft row with a computed confidence ([scoreOcrDrug]): the dictionary check comes later, on S22.
+OcrDrug _draft(String name, String dosage, String instructions, int? durationDays,
+    {num? quantity, String quantityUnit = '', bool unclear = false, bool onDevice = false}) {
+  final raw = OcrDrug(
+    name: name,
+    dosage: dosage,
+    instructions: instructions,
+    confidence: 1,
+    isLowConfidence: false,
+    durationDays: durationDays,
+    quantity: quantity,
+    quantityUnit: quantityUnit,
+    unclear: unclear,
+    onDevice: onDevice,
+  );
+  final score = scoreOcrDrug(raw);
   return OcrDrug(
     name: name,
     dosage: dosage,
     instructions: instructions,
-    confidence: confidence,
-    isLowConfidence: confidence < 0.8,
+    confidence: score.value,
+    isLowConfidence: score.low,
     durationDays: durationDays,
+    quantity: quantity,
+    quantityUnit: quantityUnit,
+    unclear: unclear,
+    onDevice: onDevice,
+    reasons: score.reasons,
   );
 }
 
@@ -300,11 +372,15 @@ class OcrService {
     String text(String key) => d[key] is String ? (d[key] as String).trim() : '';
     final name = text('name');
     final strength = text('strength');
+    final qty = d['quantity'] is num && (d['quantity'] as num) > 0 ? d['quantity'] as num : null;
     return _draft(
       strength.isEmpty || name.contains(strength) ? name : '$name $strength',
       text('perTime'),
       text('instructions'),
       d['durationDays'] is int ? d['durationDays'] as int : null,
+      quantity: qty == null ? null : (qty == qty.roundToDouble() ? qty.toInt() : qty),
+      quantityUnit: qty == null ? '' : text('quantityUnit').toLowerCase(),
+      unclear: d['unclear'] == true,
     );
   }
 }
