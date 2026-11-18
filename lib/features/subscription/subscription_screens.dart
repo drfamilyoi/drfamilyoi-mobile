@@ -14,14 +14,38 @@ import 'subscription_api.dart';
 // DFOI-342: một nhóm mỗi tài khoản; DFOI-373: lượt gọi dược sĩ dùng chung cả nhóm.
 String _capacity(SubscriptionPackage p) => '1 nhóm, tối đa ${p.groupCapacity} người kể cả chủ nhóm';
 
-String _consult(SubscriptionPackage p) {
+String _consult(SubscriptionPackage p) => p.monthlyCallQuota > 0
+    ? '${p.monthlyCallQuota} lượt gọi dược sĩ/tháng cho cả nhóm, mỗi lượt ${p.maxCallMinutes} phút'
+    : p.trialCalls > 0
+        ? '${p.trialCalls} lượt gọi thử, mỗi lượt ${p.maxCallMinutes} phút'
+        : 'Không có lượt gọi dược sĩ';
+
+/// AI quota on its own line (Fu 18/11), written out instead of "AI 15 tin/ngày".
+String planAiLine(SubscriptionPackage p) => p.aiWeeklyLimit != null
+    ? 'Trợ lý AI: tối đa ${p.aiWeeklyLimit} tin nhắn trong 7 ngày'
+    : 'Trợ lý AI: tối đa ${p.aiDailyLimit} tin nhắn mỗi ngày';
+
+/// S38 plan row: capacity and calls, then the AI line below.
+String _summary(SubscriptionPackage p) => '${_capacity(p)} · ${_consult(p)}\n${planAiLine(p)}';
+
+/// S39 plan card: a short paragraph in plain prose (Fu 18/11). Numbers come from
+/// `subscription_packages`, so the copy stays true when the plan limits change.
+/// DFOI-376: the two paid plans have the same features and differ only in limits.
+String planDescription(SubscriptionPackage p) {
+  final group = 'một nhóm gia đình tối đa ${p.groupCapacity} người, tính cả chủ nhóm';
   final calls = p.monthlyCallQuota > 0
-      ? '${p.monthlyCallQuota} lượt gọi dược sĩ/tháng cho cả nhóm, mỗi lượt ${p.maxCallMinutes} phút'
+      ? 'Mỗi tháng, cả nhóm dùng chung ${p.monthlyCallQuota} lượt gọi dược sĩ, mỗi lượt kéo dài tối đa ${p.maxCallMinutes} phút.'
       : p.trialCalls > 0
-          ? '${p.trialCalls} lượt gọi thử, mỗi lượt ${p.maxCallMinutes} phút'
-          : 'Không có lượt gọi dược sĩ';
-  // DFOI-376: hai gói trả phí cùng tính năng, chỉ khác hạn mức.
-  return [calls, 'AI ${p.aiDailyLimit} tin/ngày'].join(' · ');
+          ? 'Bạn được ${p.trialCalls} lượt gọi thử với dược sĩ, mỗi lượt kéo dài tối đa ${p.maxCallMinutes} phút.'
+          : 'Gói này chưa bao gồm lượt gọi dược sĩ.';
+  final lead = switch (p.code) {
+    'GOLD' => 'Gói dành cho những gia đình cần dược sĩ đồng hành thường xuyên hơn, với nhiều lượt gọi hơn '
+        'và thời gian trao đổi dài hơn cho mỗi lần tư vấn. Gói bao gồm $group.',
+    'FAMILY' => 'Gói dành cho những gia đình muốn cùng nhau theo dõi việc dùng thuốc hằng ngày và có dược sĩ '
+        'hỗ trợ khi cần. Gói bao gồm $group.',
+    _ => 'Gói giúp bạn bắt đầu quản lý thuốc cho bản thân và người thân. Gói bao gồm $group.',
+  };
+  return '$lead $calls';
 }
 
 String _yearlyNote(SubscriptionPackage p) {
@@ -232,15 +256,17 @@ class _S39State extends State<S39> {
           ]),
           // No monthly price here (Fu 16/11): S38 asks monthly or yearly and shows both prices.
           const SizedBox(height: 8),
-          for (final line in [_capacity(p), _consult(p)])
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Icon(PhosphorIconsRegular.checkCircle, size: 18, color: T.green),
-                const SizedBox(width: 8),
-                Expanded(child: Text(line, style: serif(14, color: T.n700, height: 1.4))),
-              ]),
+          Text(planDescription(p), key: ValueKey('plan-desc-${p.code}'),
+              style: serif(14, color: T.n700, height: 1.5)),
+          const SizedBox(height: 8),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Padding(
+              padding: EdgeInsets.only(top: 1),
+              child: Icon(PhosphorIconsRegular.sparkle, size: 18, color: T.green),
             ),
+            const SizedBox(width: 8),
+            Expanded(child: Text(planAiLine(p), style: serif(14, color: T.n700, height: 1.4))),
+          ]),
           // Fu 18/11: buttons sit on the left like the lines above, not stretched and centred.
           if (_sold(p) && lower) ...[
             const SizedBox(height: 10),
@@ -637,7 +663,7 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
               if (pkg.code == active?.package) const Tag('Gói hiện tại'),
             ]),
             const SizedBox(height: 6),
-            Text('${_capacity(pkg)} · ${_consult(pkg)}', style: serif(14, color: T.n700, height: 1.4)),
+            Text(_summary(pkg), style: serif(14, color: T.n700, height: 1.4)),
           ]),
         )
       else
@@ -650,7 +676,7 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
                 on: false, tap: () {}),
           )
         else
-          paymentRadio(p.name, '${p.code == active?.package ? 'Gói hiện tại · ' : ''}${_capacity(p)} · ${_consult(p)}',
+          paymentRadio(p.name, '${p.code == active?.package ? 'Gói hiện tại · ' : ''}${_summary(p)}',
               price: '${vnd(p.priceFor(period) ?? p.priceVnd)}/${period == PlanPeriod.yearly && p.yearlyPriceVnd != null ? 'năm' : 'tháng'}',
               on: p.code == pkg.code, tap: busy ? () {} : () => setState(() => _package = p.code)),
       const SectionLabel('Thời hạn'),

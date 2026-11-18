@@ -34,11 +34,16 @@ class ConnectionBanner extends StatefulWidget {
   /// Keep the warning steady until the reported recovery has had time to settle.
   static const settleFor = Duration(seconds: 4);
 
+  /// After the app comes back to the foreground (screen unlocked, back from the camera),
+  /// Wi-Fi / mobile data can take a few seconds to wake up. A failed check in this window
+  /// is checked again once it ends instead of turning the banner red.
+  static const resumeGrace = Duration(seconds: 5);
+
   @override
   State<ConnectionBanner> createState() => _ConnectionBannerState();
 }
 
-class _ConnectionBannerState extends State<ConnectionBanner> {
+class _ConnectionBannerState extends State<ConnectionBanner> with WidgetsBindingObserver {
   late final StreamSubscription<InternetConnectionStatus> _statusSubscription;
   late final StreamSubscription<Object?> _failureSubscription;
   late final StreamSubscription<Object?> _successSubscription;
@@ -52,14 +57,32 @@ class _ConnectionBannerState extends State<ConnectionBanner> {
   final _settling = <Object?, Timer>{};
   // Banner xanh: null = không hiện; true = Internet trở lại; false = máy chủ trả lời lại.
   bool? _restored;
-  Timer? _internetTimer, _noticeTimer, _restoredTimer;
+  Timer? _internetTimer, _noticeTimer, _restoredTimer, _resumeTimer;
   int _statusVersion = 0;
+
+  // Fu 18/11: after the phone sat locked for a while the red "Mất kết nối" strip showed although
+  // the network was fine. Android cuts network access for apps in the background (Doze, app
+  // standby), so the checker's 10 s probe fails while the screen is off; the banner kept that
+  // result after unlock until the next probe + settle (up to ~25 s), or longer on a slow wake.
+  // Results gathered in the background are ignored, and coming back re-checks right away.
+  bool _foreground = true;
+  bool _inGrace = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed || lifecycle == AppLifecycleState.inactive;
     _statusSubscription = widget.statusChanges.listen((status) {
+      // A loss reported while backgrounded, or while the radio is still waking up, is not trusted;
+      // the resume check (and the one at the end of the grace window) decides instead.
+      if (status == InternetConnectionStatus.disconnected && (!_foreground || _inGrace)) return;
       _statusVersion++;
+      if (status == InternetConnectionStatus.connected && _inGrace) {
+        _endGrace();
+        return;
+      }
       _updateStatus(status);
     });
     // The checker is shared with consultation reconnects. Its broadcast stream
@@ -81,7 +104,7 @@ class _ConnectionBannerState extends State<ConnectionBanner> {
       });
     });
     _failureSubscription = widget.serverFailures.listen((host) {
-      if (_offline) return;
+      if (_offline || !_foreground || _inGrace) return;
       _settling.remove(host)?.cancel();
       if (_down.contains(host)) {
         _showServerWarning();
@@ -95,6 +118,80 @@ class _ConnectionBannerState extends State<ConnectionBanner> {
           _showServerWarning();
         });
       });
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.resumed:
+        if (_foreground) return;
+        _foreground = true;
+        unawaited(_recheckAfterResume());
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+        if (!_foreground) return;
+        _foreground = false;
+        _inGrace = false;
+        _resumeTimer?.cancel();
+        // A pending "show the red strip" decision belongs to the foreground session that ended.
+        _internetTimer?.cancel();
+        for (final timer in _pendingFailures.values) {
+          timer.cancel();
+        }
+        _pendingFailures.clear();
+      case AppLifecycleState.inactive:
+        break;
+    }
+  }
+
+  /// Back in the foreground: check now. Online clears any warning at once, without the green
+  /// "reconnected" strip (nothing was really lost). A failure is retried once after
+  /// [ConnectionBanner.resumeGrace] before it counts.
+  Future<void> _recheckAfterResume() async {
+    _inGrace = true;
+    _resumeTimer?.cancel();
+    // Started now, not after the check: a hanging probe must not stretch the grace window.
+    _resumeTimer = Timer(ConnectionBanner.resumeGrace, () {
+      _inGrace = false;
+      if (mounted && _foreground && _recheckFailed) unawaited(_checkConnection());
+    });
+    _recheckFailed = false;
+    final version = ++_statusVersion;
+    InternetConnectionStatus status;
+    try {
+      status = await widget.checkStatus();
+    } catch (_) {
+      status = InternetConnectionStatus.disconnected;
+    }
+    if (!mounted || !_foreground || version != _statusVersion) return;
+    if (status == InternetConnectionStatus.connected) {
+      _endGrace();
+      return;
+    }
+    if (_inGrace) {
+      _recheckFailed = true;
+    } else {
+      unawaited(_checkConnection());
+    }
+  }
+
+  bool _recheckFailed = false;
+
+  void _endGrace() {
+    _resumeTimer?.cancel();
+    _inGrace = false;
+    _clearOffline();
+  }
+
+  void _clearOffline() {
+    _internetTimer?.cancel();
+    if (_connectionKnown && !_offline && !_showInternetWarning) return;
+    setState(() {
+      _connectionKnown = true;
+      _offline = false;
+      _showInternetWarning = false;
     });
   }
 
@@ -176,6 +273,8 @@ class _ConnectionBannerState extends State<ConnectionBanner> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _resumeTimer?.cancel();
     _statusSubscription.cancel();
     _failureSubscription.cancel();
     _successSubscription.cancel();

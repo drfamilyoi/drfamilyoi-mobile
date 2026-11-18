@@ -2093,22 +2093,6 @@ class _S99State extends State<S99> {
     }
   }
 
-  Future<void> _scanQR() async {
-    final result = await Navigator.of(context).push<String>(
-      ConnectedMaterialPageRoute(
-        offlineMessage: 'Bạn vẫn có thể quét mã. Cần Internet để xác nhận lời mời.',
-        builder: (context) => const QRScannerScreen(),
-      ),
-    );
-    // The scanner only returns a parsed `DFOI-…` code, never the raw link (Fu 18/11: the field used to
-    // show the whole Render URL).
-    if (result != null && result.isNotEmpty) {
-      setState(() {
-        _token.text = inviteTokenFrom(result) ?? result;
-      });
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return Screen(
@@ -2116,7 +2100,7 @@ class _S99State extends State<S99> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Nhập mã mời DFOI (hoặc quét QR) để tham gia vào nhóm.',
+          Text('Nhập mã mời DFOI để tham gia vào nhóm.',
               style: serif(12.5, color: T.n700, height: 1.45)),
           const SizedBox(height: 8),
           // migrations/043: vào nhóm là đồng ý cho chủ nhóm sửa thuốc — nói trước khi bấm.
@@ -2135,29 +2119,19 @@ class _S99State extends State<S99> {
             const SizedBox(height: 16),
           ],
           // --- Field mã mời với inline validation ---
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _token,
-                  textCapitalization: TextCapitalization.characters,
-                  decoration: InputDecoration(
-                    labelText: 'Mã mời (Ví dụ: DFOI-XXXXXXXXXX)',
-                    border: const OutlineInputBorder(),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                    // Hiện lỗi format ngay bên dưới field
-                    errorText: _tokenErr,
-                    errorStyle: serif(12, color: T.red),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              IconButton(
-                onPressed: _scanQR,
-                icon: const PhosphorIcon(PhosphorIconsDuotone.qrCode, color: T.green, size: 28),
-                tooltip: 'Quét mã QR',
-              )
-            ],
+          // Fu 18/11: no in-app QR scan here. A QR from S12 opens S99 through the phone camera
+          // (invite link, DFOI-421) with the code already filled in.
+          TextField(
+            controller: _token,
+            textCapitalization: TextCapitalization.characters,
+            decoration: InputDecoration(
+              labelText: 'Mã mời (Ví dụ: DFOI-XXXXXXXXXX)',
+              border: const OutlineInputBorder(),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              // Hiện lỗi format ngay bên dưới field
+              errorText: _tokenErr,
+              errorStyle: serif(12, color: T.red),
+            ),
           ),
           const SizedBox(height: 16),
           // --- Dropdown mối quan hệ ---
@@ -2193,8 +2167,6 @@ class _S99State extends State<S99> {
             : PrimaryButton('Tham gia',
                 color: _canSubmit ? T.green : T.n400,
                 onTap: _canSubmit ? _submit : null),
-          const SizedBox(height: 12),
-          SecondaryButton('Quét mã QR', onTap: _scanQR),
         ],
       ),
     );

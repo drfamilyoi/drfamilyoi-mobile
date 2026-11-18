@@ -31,6 +31,7 @@ class SubscriptionPackage {
   final int sort;
   final bool sellable;
   final int monthlyCallQuota, trialCalls, maxCallMinutes, aiDailyLimit; // 096
+  final int? aiWeeklyLimit; // 102: set = rolling 7 days (FREE), null = per day with aiDailyLimit
 
   const SubscriptionPackage({
     required this.code,
@@ -46,6 +47,7 @@ class SubscriptionPackage {
     this.trialCalls = 0,
     this.maxCallMinutes = 5,
     this.aiDailyLimit = 5,
+    this.aiWeeklyLimit,
   });
 
   int? priceFor(PlanPeriod period) => period == PlanPeriod.yearly ? yearlyPriceVnd : priceVnd;
@@ -66,6 +68,7 @@ class SubscriptionPackage {
       trialCalls: n('trial_calls', 0),
       maxCallMinutes: n('max_call_minutes', 5),
       aiDailyLimit: n('ai_daily_limit', 5),
+      aiWeeklyLimit: (r['ai_weekly_limit'] as num?)?.toInt(),
     );
   }
 }

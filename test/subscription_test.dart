@@ -557,6 +557,40 @@ void main() {
     });
   });
 
+  group('Fu 18/11: plan copy', () {
+    const family = SubscriptionPackage(code: 'FAMILY', name: 'Gia đình là số 1', priceVnd: 179000, groupCapacity: 6,
+        includesConsultation: false, sort: 2, monthlyCallQuota: 4, maxCallMinutes: 5, aiDailyLimit: 15);
+    const gold = SubscriptionPackage(code: 'GOLD', name: 'Sức khỏe là Vàng', priceVnd: 399000, groupCapacity: 6,
+        includesConsultation: false, sort: 3, monthlyCallQuota: 6, maxCallMinutes: 10, aiDailyLimit: 15);
+
+    test('paid plans read as a paragraph built from the plan limits', () {
+      expect(planDescription(family), contains('tối đa 6 người, tính cả chủ nhóm'));
+      expect(planDescription(family), contains('cả nhóm dùng chung 4 lượt gọi dược sĩ, mỗi lượt kéo dài tối đa 5 phút.'));
+      expect(planDescription(gold), contains('6 lượt gọi dược sĩ, mỗi lượt kéo dài tối đa 10 phút.'));
+      for (final p in [family, gold]) {
+        expect(planDescription(p), isNot(contains('tin/ngày')));
+        expect(planDescription(p), isNot(contains(' · ')));
+      }
+    });
+
+    test('AI quota is its own line, written out', () {
+      expect(planAiLine(gold), 'Trợ lý AI: tối đa 15 tin nhắn mỗi ngày');
+      const free = SubscriptionPackage(code: 'FREE', name: 'Miễn phí', priceVnd: 0, groupCapacity: 6,
+          includesConsultation: false, sort: 1, aiDailyLimit: 5, aiWeeklyLimit: 5);
+      expect(planAiLine(free), 'Trợ lý AI: tối đa 5 tin nhắn trong 7 ngày');
+      expect(SubscriptionPackage.fromRow({'code': 'FREE', 'name': 'Miễn phí', 'price_vnd': 0, 'group_capacity': 6,
+          'sort': 1, 'ai_weekly_limit': 5}).aiWeeklyLimit, 5);
+    });
+
+    testWidgets('S39 cards show the paragraph and the AI line', (tester) async {
+      await pumpS39(tester, _FakeApi(packages: const [family, gold]));
+      expect(find.byKey(const ValueKey('plan-desc-FAMILY')), findsOneWidget);
+      expect(find.byKey(const ValueKey('plan-desc-GOLD')), findsOneWidget);
+      expect(find.text('Trợ lý AI: tối đa 15 tin nhắn mỗi ngày'), findsNWidgets(2));
+      expect(find.textContaining('tin/ngày'), findsNothing);
+    });
+  });
+
   group('DFOI-373 plans', () {
     test('reads the new plan columns', () {
       final p = SubscriptionPackage.fromRow({

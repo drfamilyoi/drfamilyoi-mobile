@@ -143,7 +143,7 @@ void main() {
         {'reminder_time': '07:30:00', 'meal': 'BREAKFAST'},
         {'reminder_time': '12:00:00', 'meal': null},
       ]);
-      expect(s.times, ['07:30:00', '12:00:00', '19:00:00']);
+      expect(s.times, ['07:30', '12:00', '19:00']);
       expect(s.meals, ['BREAKFAST', null, 'DINNER']);
     });
 
@@ -156,6 +156,12 @@ void main() {
       expect(MedicationTasks.slotStart(DateTime(2026, 10, 20), now, handledToday: false), DateTime(2026, 10, 20));
       // Thuốc bắt đầu sau hôm nay: ngày bắt đầu đã muộn hơn ngày mai thì giữ nguyên.
       expect(MedicationTasks.slotStart(DateTime(2026, 10, 30), now, handledToday: true), DateTime(2026, 10, 30));
+    });
+
+    test('giờ đã chọn hiện HH:MM, không có giây (Fu 18/11)', () {
+      expect(MedicationTasks.hhmm('08:00:00'), '08:00');
+      expect(MedicationTasks.hhmm('7:05:00'), '7:05');
+      expect(MedicationTasks.hhmm('20:30'), '20:30');
     });
 
     test('thuốc không có cữ nào', () {

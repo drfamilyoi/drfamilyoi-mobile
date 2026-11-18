@@ -241,7 +241,11 @@ class Masthead extends StatelessWidget {
         : Text(title, style: style);
     return Padding(
       padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 8),
-      child: Column(
+      // Full width: with an empty title (S39) the column held only the back button, shrank to it,
+      // and Screen's column centred it (Fu 18/11).
+      child: SizedBox(
+        width: double.infinity,
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (back)
@@ -265,6 +269,7 @@ class Masthead extends StatelessWidget {
             ],
           ),
         ],
+      ),
       ),
     );
   }

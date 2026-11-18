@@ -836,7 +836,7 @@ class _S19State extends State<S19> {
         offlineAlarm = arg['offline_alarm'] as bool? ?? true;
         if (arg['alarm_times'] is List && (arg['alarm_times'] as List).isNotEmpty) {
           final rawTimes = (arg['alarm_times'] as List)
-              .map((e) => e.toString().trim())
+              .map((e) => MedicationTasks.hhmm(e.toString()))
               .where((s) => s.isNotEmpty)
               .toSet()
               .toList();
