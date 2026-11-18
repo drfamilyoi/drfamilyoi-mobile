@@ -940,6 +940,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
 
           final liveGroups = <(String, bool, int, int, String, UsersModel, List<(FamilyRelationshipsModel, UsersModel)>)>[];
           final groupIds = <String?>[];
+          final deputy = joined?['isDeputy'] == true; // 130: phó nhóm manages like the host, minus host-only actions
           final myUser = UsersModel(
             id: '',
             email: '',
@@ -980,12 +981,14 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
           final selectedIdx = group < liveGroups.length ? group : 0;
           final (name, host, cap, count, state, hostUser, members) = liveGroups[selectedIdx];
           selectedGroupId = groupIds[selectedIdx];
-          if (host) _today ??= _readToday();
+          final manage = host || deputy;
+          if (manage) _today ??= _readToday();
 
           return _body(
             context,
             name: name,
             host: host,
+            deputy: deputy && !host,
             cap: cap,
             count: count,
             state: state,
@@ -1053,9 +1056,9 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
         rows.add(HairlineRow(
           leading: Avatar(initials(mine ? 'Bạn' : m.$2.fullName), url: m.$2.avatarUrl),
           title: mine ? 'Bạn' : m.$2.fullName,
-          subtitle: (m.$1.leaveRequested ?? false)
-              ? '${m.$1.relationship ?? 'Thành viên'} · đang xin rời nhóm'
-              : m.$1.relationship ?? 'Thành viên',
+          subtitle: '${m.$1.relationship ?? 'Thành viên'}'
+              '${memberDeputy[m.$1] == true ? ' · Phó nhóm' : ''}'
+              '${(m.$1.leaveRequested ?? false) ? ' · đang xin rời nhóm' : ''}',
           chevron: onOpen != null && memberLocked[m.$1] != true,
           onTap: onOpen == null || memberLocked[m.$1] == true ? null : () => onOpen(m),
           divider: i < people.length - 1 || (!sectioned && gi < groups.length - 1),
@@ -1071,6 +1074,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
   Widget _body(BuildContext context, {
     required String name,
     required bool host,
+    bool deputy = false,
     required int cap,
     required int count,
     required String state,
@@ -1098,7 +1102,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
         kicker: '',
         title: 'Gia đình',
         actions: [
-          if (host)
+          if (host || deputy)
             RoundIconButton(PhosphorIconsRegular.userPlus,
                 tooltip: 'Mời thành viên', onTap: () => _invite(context, frozen, count >= cap)),
         ],
@@ -1111,12 +1115,16 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
           Text(name, style: serif(20, weight: FontWeight.w600, height: 26 / 20)),
           const SizedBox(height: 4),
           Text('$count/$cap thành viên · kể cả chủ nhóm', style: serif(14, color: T.n700)),
-          if (host && count >= cap) ...[
+          if (deputy) ...[
+            const SizedBox(height: 4),
+            Text('Bạn là phó nhóm: mời thành viên và chăm sóc thuốc cho cả nhà.', style: serif(14, color: T.green)),
+          ],
+          if ((host || deputy) && count >= cap) ...[
             const SizedBox(height: 4),
             Text(groupFullText, style: serif(14, color: T.n700)),
           ],
           const SizedBox(height: 12),
-          if (isLive && host)
+          if (isLive && (host || deputy))
             FutureBuilder<List<MemberToday>>(
               future: _today,
               builder: (context, snap) {
@@ -1145,7 +1153,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
                   FamilyRings(members: people, now: now, onOpen: open),
                   const SizedBox(height: 16),
                   FamilyTodayCard(members: people, now: now, onOpen: open),
-                  if (membersList.any((m) => memberSection[m.$1] != null)) ...[
+                  if (host && membersList.any((m) => memberSection[m.$1] != null)) ...[
                     const SectionLabel('Thành viên theo nhóm nhỏ'),
                     _sectionedMembers(membersList, hostUser: null,
                         onOpen: (m) => go(context, 's13', {'id': m.$2.id, 'name': m.$2.fullName,
@@ -1153,9 +1161,20 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
                   ],
                 ]);
               },
-            )
-          else ...[
-            _sectionedMembers(membersList, hostUser: isLive ? hostUser as UsersModel : null),
+            ),
+          if (!host) ...[
+            if (deputy) const SectionLabel('Thành viên'),
+            _sectionedMembers(membersList, hostUser: isLive ? hostUser as UsersModel : null,
+                onOpen: deputy
+                    ? (m) {
+                        if (m.$2.id == familyAccountId) {
+                          goRoot(context, 's14');
+                          return;
+                        }
+                        go(context, 's13', {'id': m.$2.id, 'name': m.$2.fullName,
+                            if (m.$2.avatarUrl != null) 'avatarUrl': m.$2.avatarUrl!});
+                      }
+                    : null),
           ],
           const SectionLabel('Nhóm'),
           ShellCard(
@@ -1369,7 +1388,7 @@ class _S12State extends State<S12> with FamilyRefresh<S12> {
     final read = ++_inviteRead;
     final account = familyAccountId;
     final group = await loadFamilyContext();
-    if (group == null || !group.isHost) throw Exception('Chỉ chủ nhóm mới có thể mời thành viên.');
+    if (group == null || !group.canManage) throw Exception(inviteForbiddenText);
     if (read == _inviteRead) _inviteContext = group;
     if (group.full) throw const PostgrestException(message: 'GROUP_FULL');
     final active = await getActiveInvite(groupId: group.id);
