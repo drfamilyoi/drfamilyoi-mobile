@@ -1,4 +1,5 @@
 // DFOI-320: tab Thuốc (S18) và lối thử chuông chuyển sang S56.
+import 'package:drfamilyoi_mobile_pharmacist/features/ai/medication_check.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_misc.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_rx.dart';
 import 'package:flutter/material.dart';
@@ -81,5 +82,29 @@ void main() {
     await tester.tap(row);
     await tester.pump();
     expect(scheduled, 1);
+  });
+
+  testWidgets('"Về …" features the medicine with the interaction, not the first one', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: S18(
+        load: () async => [
+          _med('Metformin', end: _day(10), days: 40),
+          _med('Aspirin', end: _day(10), days: 40),
+          _med('Warfarin', end: _day(10), days: 40),
+        ],
+        checkMedications: () async => const MedicationCheck(conflicts: [
+          MedicationConflict(type: 'INTERACTION', risk: 'HIGH', drugs: ['Warfarin', 'Aspirin'], message: 'x'),
+          MedicationConflict(type: 'ALLERGY', risk: 'CAUTION', drugs: ['Warfarin'], message: 'y'),
+        ]),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Về Warfarin'), findsOneWidget);
+    expect(find.text('Về Metformin'), findsNothing);
+  });
+
+  testWidgets('"Về …" never features a finished medicine', (tester) async {
+    await _pump(tester, [_med('Amoxicillin', end: _day(-1), days: 7), _med('Metformin', end: _day(10), days: 40)]);
+    expect(find.text('Về Metformin'), findsOneWidget);
   });
 }
