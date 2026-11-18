@@ -334,27 +334,17 @@ class _S15State extends State<S15> {
                       padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
                       child: Column(children: [
                         Wrap(spacing: 12, runSpacing: 12, alignment: WrapAlignment.center, children: [
-                          for (final d in doses.take(4))
-                            Column(mainAxisSize: MainAxisSize.min, children: [
-                              Container(
-                                width: 52,
-                                height: 60,
-                                decoration: BoxDecoration(color: T.greenTint, borderRadius: BorderRadius.circular(14)),
-                                child: const Icon(PhosphorIconsBold.check, size: 24, color: T.green),
-                              ),
-                              const SizedBox(height: 6),
-                              SizedBox(
-                                width: 84,
-                                child: Text(d.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    textAlign: TextAlign.center,
-                                    style: serif(13, weight: FontWeight.w600)),
-                              ),
-                            ]),
+                          // Names are listed once, in "Chi tiết liều vừa ghi" below (Fu, 18/11/2026).
+                          for (final _ in doses.take(4))
+                            Container(
+                              width: 52,
+                              height: 60,
+                              decoration: BoxDecoration(color: T.greenTint, borderRadius: BorderRadius.circular(14)),
+                              child: const Icon(PhosphorIconsBold.check, size: 24, color: T.green),
+                            ),
                         ]),
                         const SizedBox(height: 14),
-                        Tag(single ? 'Đã ghi nhận liều ${first.name}' : 'Đã ghi nhận ${doses.length} liều'),
+                        Tag('Đã ghi nhận ${doses.length} liều'),
                         const SizedBox(height: 10),
                         Text(name.isEmpty ? 'Tuyệt vời!' : 'Tuyệt vời, $name ơi!',
                             textAlign: TextAlign.center, style: serif(26, weight: FontWeight.w700, height: 1.2)),

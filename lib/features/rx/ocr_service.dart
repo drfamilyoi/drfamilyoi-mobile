@@ -293,7 +293,7 @@ class OcrService {
       for (final d in (jsonDecode(body) as Map<String, dynamic>)['drugs'] as List)
         if (d is Map<String, dynamic> && d['name'] is String && (d['name'] as String).trim().isNotEmpty) _fromGemini(d),
     ];
-    return OcrResult(drugs: drugs, sourceInfo: 'Gemini trên máy chủ', rawText: body);
+    return OcrResult(drugs: drugs, sourceInfo: '', rawText: body);
   }
 
   static OcrDrug _fromGemini(Map<String, dynamic> d) {

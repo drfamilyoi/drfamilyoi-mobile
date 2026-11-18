@@ -53,7 +53,7 @@ void main() {
     expect(sent.headers['content-type'], startsWith('multipart/form-data'));
     expect(latin1.decode(sent.bodyBytes), contains('name="image"'));
 
-    expect(result.sourceInfo, 'Gemini trên máy chủ');
+    expect(result.sourceInfo, isEmpty); // no "Gemini trên máy chủ" on S22 (Fu, 18/11/2026)
     expect(result.drugs.map((d) => d.name),
         ['Eperison (Savi Eperisone 50) 50 mg', 'Meloxicam (Melobic ODT 7.5) 7,5 mg', 'Cồn xoa bóp']);
     expect(result.drugs.map((d) => d.dosage), ['1 viên', '1 viên', '']);

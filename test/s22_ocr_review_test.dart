@@ -150,7 +150,9 @@ void main() {
       expect(_box(tester, 'Vitamin C').onChanged, isNotNull);
       expect(find.text('Thiếu số ngày – chạm để bổ sung'), findsOneWidget);
       expect(find.textContaining('Kiểm tra lại tên thuốc'), findsOneWidget);
-      expect(find.text('1 viên · Sáng – Tối, sau ăn · 7 ngày'), findsOneWidget);
+      expect(find.text('1 viên · Sáng – Tối, sau ăn'), findsOneWidget);
+      expect(find.text('7 ngày · Đổi'), findsOneWidget);
+      expect(find.text('Chọn số ngày'), findsOneWidget); // Vitamin C
     });
 
     testWidgets('Chọn tất cả bỏ/chọn mọi dòng đủ, không chọn hộ dòng độ tin cậy thấp', (tester) async {
@@ -222,6 +224,70 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Đã chọn 3/4'), findsOneWidget);
       expect(find.textContaining('10 ngày'), findsOneWidget);
+    });
+
+    testWidgets('tick từng dòng: 1 Dài hạn + 2 dòng 10 ngày giữ đúng lựa chọn của từng dòng', (tester) async {
+      final saved = <OcrDraft>[];
+      final rows = [vitC, _drug('Zinc', instructions: 'Ngày 2 lần, sau ăn'), _drug('Omega 3', instructions: 'Ngày 1 lần')];
+      await _batch(tester, rows, save: (d, _) async => saved.add(d));
+      Future<void> tick(String name, String? days) async {
+        await tester.tap(_boxFinder(name));
+        await tester.pumpAndSettle();
+        if (days == null) {
+          await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Dài hạn')));
+        } else {
+          await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), days);
+        }
+        await tester.tap(find.widgetWithText(TextButton, 'Xong'));
+        await tester.pumpAndSettle();
+      }
+
+      await tick('Vitamin C', null);
+      await tick('Zinc', '10');
+      await tick('Omega 3', '10');
+      expect(find.text('Dài hạn · Đổi'), findsOneWidget);
+      expect(find.text('10 ngày · Đổi'), findsNWidgets(2));
+      expect(find.text('Xác nhận & lưu (3)'), findsOneWidget);
+      await tester.tap(find.text('Xác nhận & lưu (3)'));
+      await tester.pumpAndSettle();
+      expect({for (final d in saved) d.name: d.longTerm ? 'LT' : '${d.days}'},
+          {'Vitamin C': 'LT', 'Zinc': '10', 'Omega 3': '10'});
+    });
+
+    testWidgets('đổi số ngày một dòng (AI đọc 30 thay vì 10) không đụng dòng khác', (tester) async {
+      final saved = <OcrDraft>[];
+      await _batch(tester, [aug, hap, _drug('Alpha', instructions: 'Ngày 3 lần, sau ăn', days: 30)],
+          save: (d, _) async => saved.add(d));
+      expect(find.text('Xác nhận & lưu (3)'), findsOneWidget);
+      await tester.tap(find.text('30 ngày · Đổi'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextField, '30'), findsOneWidget); // opens on the row's current value
+      await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), '10');
+      await tester.tap(find.widgetWithText(TextButton, 'Xong'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('3 ngày · Đổi'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Dài hạn')));
+      await tester.tap(find.widgetWithText(TextButton, 'Xong'));
+      await tester.pumpAndSettle();
+      expect(find.text('Xác nhận & lưu (3)'), findsOneWidget); // changing days keeps the selection
+      await tester.tap(find.text('Xác nhận & lưu (3)'));
+      await tester.pumpAndSettle();
+      expect({for (final d in saved) d.name: d.longTerm ? 'LT' : '${d.days}'},
+          {'Augmentin': '7', 'Hapacol': 'LT', 'Alpha': '10'});
+    });
+
+    testWidgets('dòng đã lưu không còn ô tick: chọn thêm 2 dòng thì nút đếm đúng 2', (tester) async {
+      await _batch(tester, [aug, hap, vitC, _drug('Zinc', instructions: 'Ngày 2 lần, sau ăn')]);
+      await tester.tap(find.text('Xác nhận & lưu (2)'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Checkbox), findsNWidgets(3)); // "Chọn tất cả" + the two unsaved rows
+      await tester.tap(find.byType(Checkbox).first); // Chọn tất cả
+      await tester.pumpAndSettle();
+      await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), '5');
+      await tester.tap(find.widgetWithText(TextButton, 'Xong'));
+      await tester.pumpAndSettle();
+      expect(find.text('Xác nhận & lưu (2)'), findsOneWidget);
     });
 
     testWidgets('tick dòng độ tin cậy thấp phải xác nhận một lần', (tester) async {
