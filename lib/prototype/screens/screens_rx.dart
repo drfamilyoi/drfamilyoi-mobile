@@ -1910,9 +1910,8 @@ class _S22State extends State<S22> {
     final seen = <String>{};
     _drugs = [for (final d in result?.drugs ?? const <OcrDrug>[]) if (seen.add(_key(d.name))) d];
     _drafts = [for (final d in _drugs) OcrDraft.of(d)];
-    for (var i = 0; i < _drugs.length; i++) {
-      if (_eligible(i) && _drafts[i].hasDuration && !_low(i)) _ticked.add(i);
-    }
+    // Nothing is ticked for the user (Fu 18/11): a pre-ticked box tapped "to select it" unticked it instead,
+    // so ticking 2 cards showed "Xác nhận & lưu (1)". A box is ticked only by the user's own tap.
     _loadContext();
   }
 
@@ -1935,14 +1934,19 @@ class _S22State extends State<S22> {
           if (_ongoing(m, today)) _key('${m['name']}'): m,
       };
       if (!mounted) return;
+      final dropped = <String>[];
       setState(() {
         for (var i = 0; i < _drugs.length; i++) {
           final m = byName[_key(_drugs[i].name)];
           if (m == null) continue;
           _existing[i] = m;
-          _ticked.remove(i);
+          if (_ticked.remove(i)) dropped.add(_drugs[i].name);
         }
       });
+      // The cabinet answered after the user had ticked a drug that is already in it: say why the tick went.
+      if (dropped.isNotEmpty) {
+        toast('Đã bỏ chọn ${dropped.join(', ')}: thuốc này đã có trong tủ thuốc. Chạm vào thẻ để cập nhật.', error: true);
+      }
     } catch (_) {}
   }
 
@@ -2160,13 +2164,15 @@ class _S22State extends State<S22> {
         if (!mounted) return;
         if (decision == BatchDecision.untick) {
           final involved = batch.involved.toSet();
+          // The server may name a conflict by active ingredient only, so no row matches by name. Unticking
+          // nothing would bring the same S23 back on every save; untick the whole batch instead.
+          final hit = [for (final i in rows) if (involved.contains(_drafts[i].name)) i];
+          final drop = hit.isEmpty ? rows : hit;
           setState(() {
-            for (final i in rows) {
-              if (!involved.contains(_drafts[i].name)) continue;
-              _ticked.remove(i);
-              _flagged.add(i);
-            }
+            _ticked.removeAll(drop);
+            _flagged.addAll(drop);
           });
+          toast('Đã bỏ chọn ${drop.map((i) => _drugs[i].name).join(', ')}. Chạm vào thẻ để xem và lưu riêng.');
         }
         if (decision != BatchDecision.saveAnyway) return;
       }
