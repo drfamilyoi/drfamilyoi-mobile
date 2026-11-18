@@ -28,25 +28,10 @@ String planAiLine(SubscriptionPackage p) => p.aiWeeklyLimit != null
 /// S38 plan row: capacity and calls, then the AI line below.
 String _summary(SubscriptionPackage p) => '${_capacity(p)} · ${_consult(p)}\n${planAiLine(p)}';
 
-/// S39 plan card: a short paragraph in plain prose (Fu 18/11). Numbers come from
-/// `subscription_packages`, so the copy stays true when the plan limits change.
+/// S39 plan card: the short check-mark lines used before 18/11 (Fu asked to go back to
+/// them), with the written-out AI line kept as the last line.
 /// DFOI-376: the two paid plans have the same features and differ only in limits.
-String planDescription(SubscriptionPackage p) {
-  final group = 'một nhóm gia đình tối đa ${p.groupCapacity} người, tính cả chủ nhóm';
-  final calls = p.monthlyCallQuota > 0
-      ? 'Mỗi tháng, cả nhóm dùng chung ${p.monthlyCallQuota} lượt gọi dược sĩ, mỗi lượt kéo dài tối đa ${p.maxCallMinutes} phút.'
-      : p.trialCalls > 0
-          ? 'Bạn được ${p.trialCalls} lượt gọi thử với dược sĩ, mỗi lượt kéo dài tối đa ${p.maxCallMinutes} phút.'
-          : 'Gói này chưa bao gồm lượt gọi dược sĩ.';
-  final lead = switch (p.code) {
-    'GOLD' => 'Gói dành cho những gia đình cần dược sĩ đồng hành thường xuyên hơn, với nhiều lượt gọi hơn '
-        'và thời gian trao đổi dài hơn cho mỗi lần tư vấn. Gói bao gồm $group.',
-    'FAMILY' => 'Gói dành cho những gia đình muốn cùng nhau theo dõi việc dùng thuốc hằng ngày và có dược sĩ '
-        'hỗ trợ khi cần. Gói bao gồm $group.',
-    _ => 'Gói giúp bạn bắt đầu quản lý thuốc cho bản thân và người thân. Gói bao gồm $group.',
-  };
-  return '$lead $calls';
-}
+List<String> planLines(SubscriptionPackage p) => [_capacity(p), _consult(p), planAiLine(p)];
 
 String _yearlyNote(SubscriptionPackage p) {
   final saving = p.priceVnd * 12 - (p.yearlyPriceVnd ?? 0);
@@ -256,17 +241,16 @@ class _S39State extends State<S39> {
           ]),
           // No monthly price here (Fu 16/11): S38 asks monthly or yearly and shows both prices.
           const SizedBox(height: 8),
-          Text(planDescription(p), key: ValueKey('plan-desc-${p.code}'),
-              style: serif(14, color: T.n700, height: 1.5)),
-          const SizedBox(height: 8),
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Padding(
-              padding: EdgeInsets.only(top: 1),
-              child: Icon(PhosphorIconsRegular.sparkle, size: 18, color: T.green),
+          for (final (i, line) in planLines(p).indexed)
+            Padding(
+              key: i == 0 ? ValueKey('plan-desc-${p.code}') : null,
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Icon(PhosphorIconsRegular.checkCircle, size: 18, color: T.green),
+                const SizedBox(width: 8),
+                Expanded(child: Text(line, style: serif(14, color: T.n700, height: 1.4))),
+              ]),
             ),
-            const SizedBox(width: 8),
-            Expanded(child: Text(planAiLine(p), style: serif(14, color: T.n700, height: 1.4))),
-          ]),
           // Fu 18/11: buttons sit on the left like the lines above, not stretched and centred.
           if (_sold(p) && lower) ...[
             const SizedBox(height: 10),

@@ -173,8 +173,6 @@ class _PersonalProfileViewState extends State<PersonalProfileView>
               _row(PhosphorIconsRegular.receipt, 'Lịch sử thanh toán tư vấn', () => go(context, 's54')),
               _row(PhosphorIconsRegular.creditCard, 'Gói & thanh toán', () => go(context, 's39'),
                   subtitle: planName == null ? null : '$planName đang sử dụng'),
-              _row(PhosphorIconsRegular.filePdf, 'Báo cáo PDF', () => go(context, 's09'),
-                  subtitle: 'Xuất từ hồ sơ sức khoẻ'),
               _row(PhosphorIconsRegular.gearSix, 'Cài đặt', () => go(context, 's44'), last: true),
             ]),
             const SizedBox(height: 16),

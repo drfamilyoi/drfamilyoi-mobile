@@ -6,6 +6,7 @@ import 'package:drfamilyoi_mobile_pharmacist/screens/vitals_tracking/vitals_trac
 import 'package:drfamilyoi_mobile_pharmacist/screens/vitals_tracking/vitals_tracking_view.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show T;
 import 'package:intl/intl.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -99,7 +100,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
-    expect(scaffold.backgroundColor, const Color(0xFFF7F3EA));
+    expect(scaffold.backgroundColor, T.ground);
     final appBar = tester.widget<AppBar>(find.byType(AppBar).first);
     expect(appBar.centerTitle, isFalse);
     final export = find.byKey(const Key('export-health-report-from-vitals'));
