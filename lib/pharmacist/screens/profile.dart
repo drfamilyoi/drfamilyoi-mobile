@@ -15,6 +15,7 @@ import '../data/session.dart';
 import '../design.dart';
 import '../tab_shell.dart';
 import 'records_settings.dart' show ConsultHistoryOrigin;
+import '../../features/notifications/inbox_view.dart' show NotificationBell;
 
 /// 07 · Hồ sơ dược sĩ — professional profile (UC 17, 18). Tab **Tôi**.
 /// DFOI-324 AC5: không chuyển sang tài khoản người dùng khi đang trong ca hoặc còn phiên tư vấn
@@ -158,8 +159,7 @@ class _P07ProfileState extends State<P07Profile>
   @override
   Widget build(BuildContext context) => PScreen(
         onRefresh: refreshPage,
-        top: const PharmTopBar(
-            kicker: 'Profile · UC-PHAR-03', title: 'Hồ sơ dược sĩ'),
+        top: PharmTopBar(kicker: 'Profile · UC-PHAR-03', title: 'Hồ sơ dược sĩ', actions: [NotificationBell(onTap: () => go(context, 'p55'))]),
         bottom: const PharmTabBar(active: 'p07'),
         body: FutureBuilder<PharmProfile>(
           future: _profile,

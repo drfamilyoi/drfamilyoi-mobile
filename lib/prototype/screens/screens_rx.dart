@@ -22,6 +22,7 @@ import '../design.dart';
 import '../customer_tab_activity.dart';
 import '../../prototype_v2/design.dart' show Slot;
 import '../../prototype_v2/today.dart' show showAssistant;
+import '../../features/notifications/inbox_view.dart' show NotificationBell;
 
 // 18 · Đơn thuốc của tôi (Prescriptions). Tab: Thuốc.
 class S18 extends StatefulWidget {
@@ -234,7 +235,7 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
       masthead: Masthead(
         kicker: '',
         title: 'Thuốc',
-        actions: [RoundIconButton(PhosphorIconsRegular.plus, tooltip: 'Thêm thuốc', onTap: () => _openS19())],
+        actions: [RoundIconButton(PhosphorIconsRegular.plus, tooltip: 'Thêm thuốc', onTap: () => _openS19()), NotificationBell(onTap: () => Navigator.of(context).pushNamed('s59'))],
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

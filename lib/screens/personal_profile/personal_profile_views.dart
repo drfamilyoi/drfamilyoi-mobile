@@ -12,6 +12,7 @@ import '../../pharmacist/data/session.dart';
 import '../../prototype/design.dart';
 import '../../prototype/customer_tab_activity.dart';
 import '../../prototype/screens/pharmacist_entry.dart';
+import '../../features/notifications/inbox_view.dart' show NotificationBell;
 import 'avatar_image_flow.dart';
 import 'personal_profile_controller.dart';
 import 'personal_profile_repository.dart';
@@ -55,7 +56,7 @@ class _PersonalProfileViewState extends State<PersonalProfileView>
   Widget build(BuildContext context) => Screen(
     tab: 's07',
     onRefresh: refreshPage,
-    masthead: const Masthead(kicker: '', title: 'Tôi'),
+    masthead: Masthead(kicker: '', title: 'Tôi', actions: [NotificationBell(onTap: () => Navigator.of(context).pushNamed('s59'))]),
     body: AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {

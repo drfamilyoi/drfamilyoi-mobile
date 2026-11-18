@@ -16,6 +16,7 @@ import '../../features/consultation/consultation_workspace_navigation.dart';
 import '../design.dart';
 import '../tab_shell.dart';
 import 'package:flutter/foundation.dart' show listEquals;
+import '../../features/notifications/inbox_view.dart' show NotificationBell;
 
 /// 44 · Thông tin nhận thanh toán — application step 3/4 (BR-14).
 /// The application is not complete without it; Admin verifies credentials and
@@ -313,7 +314,8 @@ class _P46AppointmentsState extends State<P46Appointments>
       top: PharmTopBar(
           kicker: 'Bookings · UC 58',
           title: 'Lịch hẹn',
-          trailing: _pending == null ? null : '$_pending chờ duyệt'),
+          trailing: _pending == null ? null : '$_pending chờ duyệt',
+          actions: [NotificationBell(onTap: () => go(context, 'p55'))]),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

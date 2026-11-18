@@ -11,6 +11,7 @@ import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_models.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_repository.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_routing.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/notifications/inbox_view.dart' show NotificationBell;
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/bookings.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show PrimaryButton, scaffoldMessengerKey;
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/booking_views.dart';
@@ -473,6 +474,7 @@ void main() {
     // Đã đóng: mọi trạng thái rồi lọc REJECTED/EXPIRED/CANCELLED ở máy.
     expect(repo.lists.first, (null, 'createdAt'));
     expect(find.text('Chưa có lịch hẹn đã đóng.'), findsOneWidget);
+    expect(find.byType(NotificationBell), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

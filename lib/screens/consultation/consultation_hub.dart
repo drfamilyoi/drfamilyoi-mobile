@@ -30,6 +30,7 @@ import 'pharmacist_profile_sheet.dart';
 import 'plan_call_waiting_view.dart';
 import '../../features/consultation/plan_call_api.dart';
 import '../../features/consultation/plan_call_cooldown.dart';
+import '../../features/notifications/inbox_view.dart' show NotificationBell;
 import 'consultation_views.dart'
     show
         ConsultationRequestView,
@@ -862,6 +863,7 @@ class _HubState extends State<S31ConsultationDirectory>
                     tooltip: 'Tư vấn của tôi',
                     onTap: () => Navigator.of(context).pushNamed('s51'),
                   ),
+                  NotificationBell(onTap: () => Navigator.of(context).pushNamed('s59')),
                 ],
               ),
               Expanded(

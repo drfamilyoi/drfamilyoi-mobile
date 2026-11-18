@@ -7,6 +7,7 @@ import '../../core/network/page_connection.dart';
 import '../data/earnings_repo.dart';
 import '../design.dart';
 import '../tab_shell.dart';
+import '../../features/notifications/inbox_view.dart' show NotificationBell;
 
 String _two(int n) => n.toString().padLeft(2, '0');
 String _ddmm(DateTime d) => '${_two(d.day)}/${_two(d.month)}';
@@ -73,7 +74,7 @@ class _P29EarningsState extends State<P29Earnings> with PharmacistTabRefresh<P29
   Widget build(BuildContext context) => PScreen(
         bottom: const PharmTabBar(active: 'p29'),
         onRefresh: refreshPage,
-        top: const PharmTopBar(kicker: 'Earnings · UC 77', title: 'Thu nhập'),
+        top: PharmTopBar(kicker: 'Earnings · UC 77', title: 'Thu nhập', actions: [NotificationBell(onTap: () => go(context, 'p55'))]),
         body: FutureBuilder(
           future: _data,
           builder: (context, snap) {

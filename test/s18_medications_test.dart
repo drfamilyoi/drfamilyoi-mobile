@@ -1,5 +1,6 @@
 // DFOI-320: tab Thuốc (S18) và lối thử chuông chuyển sang S56.
 import 'package:drfamilyoi_mobile_pharmacist/features/ai/medication_check.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/notifications/inbox_view.dart' show NotificationBell;
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_misc.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_rx.dart';
 import 'package:flutter/material.dart';
@@ -106,5 +107,10 @@ void main() {
   testWidgets('"Về …" never features a finished medicine', (tester) async {
     await _pump(tester, [_med('Amoxicillin', end: _day(-1), days: 7), _med('Metformin', end: _day(10), days: 40)]);
     expect(find.text('Về Metformin'), findsOneWidget);
+  });
+
+  testWidgets('S18 header has the notification bell', (tester) async {
+    await _pump(tester, [_med('Metformin', end: _day(10), days: 40)]);
+    expect(find.byType(NotificationBell), findsOneWidget);
   });
 }

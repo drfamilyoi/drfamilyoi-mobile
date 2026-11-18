@@ -167,6 +167,7 @@ class PharmTopBar extends StatelessWidget {
   final bool back;
   final VoidCallback? onBack;
   final String? trailing;
+  final List<Widget> actions;
   const PharmTopBar({
     super.key,
     required this.kicker,
@@ -174,6 +175,7 @@ class PharmTopBar extends StatelessWidget {
     this.back = false,
     this.onBack,
     this.trailing,
+    this.actions = const [],
   });
   @override
   Widget build(BuildContext context) => Container(
@@ -200,6 +202,7 @@ class PharmTopBar extends StatelessWidget {
                       child: Text(sentenceCase(trailing!),
                           style: serif(14, weight: FontWeight.w600, color: T.n700)),
                     ),
+                  for (final a in actions) Padding(padding: const EdgeInsets.only(left: 8), child: a),
                 ],
               ),
             ),

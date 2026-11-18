@@ -15,6 +15,7 @@ import 'consult_room.dart' show ActiveConsultations, ActiveConsultationsState;
 import 'plan_call_inbox.dart';
 import 'records_settings.dart' show ConsultHistoryOrigin;
 import '../../features/consultation/plan_call_api.dart';
+import '../../features/notifications/inbox_view.dart' show NotificationBell;
 
 /// 15 · Yêu cầu tư vấn tức thì · 18 giây — accept or reject (UC 64).
 /// The countdown is real: it decrements once a second, pulses at 5s, and on
@@ -380,7 +381,7 @@ class _P17CallQueueState extends State<P17CallQueue>
   Widget build(BuildContext context) => PScreen(
     bottom: const PharmTabBar(active: 'p17'),
         onRefresh: _refreshPage,
-    top: const PharmTopBar(kicker: 'Hàng đợi', title: 'Hàng đợi'),
+    top: PharmTopBar(kicker: 'Hàng đợi', title: 'Hàng đợi', actions: [NotificationBell(onTap: () => go(context, 'p55'))]),
     body: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
