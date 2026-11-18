@@ -306,28 +306,24 @@ void main() {
         'precautions',
         'side_effects',
       ]) {
-        expect(entry.section(key), unavailableDrugSection);
+        expect(entry.section(key), isNull);
+        expect(entry.sectionBlocks(key), isEmpty);
       }
     },
   );
 
-  test(
-    'partial monograph content explicitly marks the other ingredient unavailable',
-    () {
-      final entry = DrugEntry({
-        ...row('1'),
-        'monographs': [
-          {'active_ingredient_name': 'A', 'interactions': 'A interaction'},
-          {'active_ingredient_name': 'B', 'interactions': '  '},
-        ],
-      });
-      expect(entry.section('interactions'), contains('A interaction'));
-      expect(
-        entry.section('interactions'),
-        contains('B (chuyên luận):\n$unavailableDrugSection'),
-      );
-    },
-  );
+  test('partial monograph content omits the ingredient without data', () {
+    final entry = DrugEntry({
+      ...row('1'),
+      'monographs': [
+        {'active_ingredient_name': 'A', 'interactions': 'A interaction'},
+        {'active_ingredient_name': 'B', 'interactions': '  '},
+      ],
+    });
+    expect(entry.section('interactions'), contains('A interaction'));
+    expect(entry.sectionBlocks('interactions').map((b) => b.heading), ['A']);
+    expect(entry.section('interactions'), isNot(contains('B (chuyên luận)')));
+  });
 
   test(
     'transport and server failures never expose raw exception text',

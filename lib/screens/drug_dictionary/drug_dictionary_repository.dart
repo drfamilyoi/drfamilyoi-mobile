@@ -4,8 +4,6 @@ import 'dart:io';
 import 'package:http/http.dart' show ClientException;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-const unavailableDrugSection =
-    'Chưa có dữ liệu cho mục này. Vui lòng xem tờ hướng dẫn sử dụng hoặc hỏi bác sĩ/dược sĩ.';
 const drugDisclaimer =
     'Thông tin chỉ để tham khảo, không thay thế tư vấn của bác sĩ/dược sĩ. Không tự dùng thuốc hoặc thay đổi liều dùng.';
 const drugConnectionMessage =
@@ -40,19 +38,15 @@ class DrugEntry {
 
   /// Preserve each ingredient's label; never imply a combination has its own
   /// product instructions when only ingredient monographs are available.
-  String section(String key) {
+  String? section(String key) {
     final productText = drugText(data[key]);
     if (productText != null) return productText;
-    final entries = monographs;
-    if (!entries.any((m) => drugText(m[key]) != null)) {
-      return unavailableDrugSection;
-    }
-    return entries
-        .map(
-          (m) =>
-              '${drugText(m['active_ingredient_name']) ?? 'Hoạt chất'} (chuyên luận):\n${drugText(m[key]) ?? unavailableDrugSection}',
-        )
-        .join('\n\n');
+    final sections = [
+      for (final monograph in monographs)
+        if (drugText(monograph[key]) case final String text)
+          '${drugText(monograph['active_ingredient_name']) ?? 'Hoạt chất'} (chuyên luận):\n$text',
+    ];
+    return sections.isEmpty ? null : sections.join('\n\n');
   }
 
   /// The same content as [section], ready to show as blocks: the product's own text has no
@@ -60,27 +54,29 @@ class DrugEntry {
   /// Each block's text is split into readable items by [drugListItems].
   List<DrugSectionBlock> sectionBlocks(String key) {
     final productText = drugText(data[key]);
-    if (productText != null)
-      return [DrugSectionBlock(null, drugListItems(productText))];
-    final entries = monographs;
-    if (!entries.any((m) => drugText(m[key]) != null)) return const [];
+    if (productText != null) {
+      final items = drugListItems(productText);
+      return items.isEmpty ? const [] : [DrugSectionBlock(null, items)];
+    }
     return [
-      for (final m in entries)
-        DrugSectionBlock(
-          drugText(m['active_ingredient_name']) ?? 'Hoạt chất',
-          drugListItems(drugText(m[key]) ?? unavailableDrugSection),
-        ),
+      for (final monograph in monographs)
+        if (drugText(monograph[key]) case final String text)
+          if (drugListItems(text) case final items when items.isNotEmpty)
+            DrugSectionBlock(
+              drugText(monograph['active_ingredient_name']) ?? 'Hoạt chất',
+              items,
+            ),
     ];
   }
 
-  String sectionSource(String key) {
+  String? sectionSource(String key) {
     if (drugText(data[key]) != null) {
       return drugText(data['source_url']) ?? 'Dữ liệu riêng của sản phẩm';
     }
     // Fu 18/11: no database table names in what the user reads.
     if (monographs.any((m) => drugText(m[key]) != null))
       return monographSourceLabel;
-    return unavailableDrugSection;
+    return null;
   }
 }
 
