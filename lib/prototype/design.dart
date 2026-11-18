@@ -128,6 +128,13 @@ ThemeData appTheme() {
       contentTextStyle: serif(16, color: T.n700, height: 1.5),
     ),
     progressIndicatorTheme: const ProgressIndicatorThemeData(color: T.green, linearTrackColor: T.n300),
+    // Every snackbar floats (toast() and the screens that call showSnackBar directly), so the Scaffold that
+    // shows it decides where it sits: low on plain screens, above the tab bar on TabShell (tabBarSnackBars).
+    snackBarTheme: const SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      insetPadding: EdgeInsets.fromLTRB(T.pageH, 0, T.pageH, _snackBarBottomGapNoTabBar),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(14))),
+    ),
     switchTheme: SwitchThemeData(
       thumbColor: const WidgetStatePropertyAll(T.shell),
       trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? T.green : T.n300),
@@ -298,6 +305,22 @@ double navClearance(BuildContext context) => 92 + MediaQuery.paddingOf(context).
 /// cover their bottom action buttons.
 const double snackBarBottomGap = 88;
 const double _snackBarBottomGapNoTabBar = 24;
+
+/// Wraps the TabShell Scaffold: snackbars shown there sit [snackBarBottomGap] up, just above the floating
+/// tab bar, instead of on top of it. The position is decided by the Scaffold that shows the snackbar, not
+/// when it is created, so a toast fired on a child screen right before pop() still lands above the bar.
+Widget tabBarSnackBars(BuildContext context, Widget child) {
+  final theme = Theme.of(context);
+  return Theme(
+    data: theme.copyWith(
+      snackBarTheme: theme.snackBarTheme.copyWith(
+        behavior: SnackBarBehavior.floating,
+        insetPadding: const EdgeInsets.fromLTRB(T.pageH, 0, T.pageH, snackBarBottomGap),
+      ),
+    ),
+    child: child,
+  );
+}
 
 final _tabBarOwners = <Object>{};
 
@@ -898,8 +921,6 @@ void toast(String message, {bool error = false, Duration duration = const Durati
       backgroundColor: error ? T.redDeep : T.green,
       duration: duration,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(14))),
-      margin: EdgeInsets.fromLTRB(
-          T.pageH, 0, T.pageH, tabBarShowing ? snackBarBottomGap : _snackBarBottomGapNoTabBar),
       content: Row(children: [
         Icon(error ? PhosphorIconsFill.warningCircle : PhosphorIconsFill.checkCircle, size: 20, color: T.shell),
         const SizedBox(width: 10),

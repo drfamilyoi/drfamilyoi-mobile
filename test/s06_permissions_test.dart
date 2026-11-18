@@ -12,6 +12,7 @@ void main() {
           if (fail) throw Exception('plugin');
         },
         onDone: (_) => calls.add('home'),
+        onLater: (_) => calls.add('settings'),
       ),
     ));
     return (calls: calls);
@@ -31,7 +32,7 @@ void main() {
     expect(r.calls, ['request', 'home']);
   });
 
-  testWidgets('xin quyền lỗi vẫn vào app; Để sau không xin gì', (tester) async {
+  testWidgets('xin quyền lỗi vẫn vào app; Để sau không xin gì, mở Cài đặt', (tester) async {
     final r = await pump(tester, fail: true);
     await tester.tap(find.text('Cho phép thông báo'));
     await tester.pumpAndSettle();
@@ -40,6 +41,22 @@ void main() {
     final later = await pump(tester);
     await tester.tap(find.text('Để sau'));
     await tester.pumpAndSettle();
-    expect(later.calls, ['home']);
+    expect(later.calls, ['settings']);
+  });
+
+  testWidgets('mở từ Cài đặt: Để sau quay lại Cài đặt, không về trang chủ (Fu 18/11)', (tester) async {
+    final calls = <String>[];
+    await tester.pumpWidget(MaterialApp(
+      routes: {
+        '/': (c) => Scaffold(body: TextButton(onPressed: () => Navigator.pushNamed(c, 's06'), child: const Text('S44'))),
+        's06': (_) => S06(onDone: (_) => calls.add('home'), onLater: (_) => calls.add('settings')),
+      },
+    ));
+    await tester.tap(find.text('S44'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Để sau'));
+    await tester.pumpAndSettle();
+    expect(find.text('S44'), findsOneWidget);
+    expect(calls, isEmpty);
   });
 }

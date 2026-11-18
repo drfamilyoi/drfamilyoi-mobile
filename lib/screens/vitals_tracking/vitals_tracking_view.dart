@@ -17,7 +17,7 @@ import 'vital_reading_repository.dart';
 import 'vital_reference_ranges.dart';
 import 'vitals_tracking_controller.dart';
 
-const _paper = Color(0xFFF7F3EA);
+const _paper = T.ground; // same page colour as the rest of the app (Fu 18/11)
 
 class VitalsTrackingView extends StatefulWidget {
   final VitalReadingRepository? repository;

@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 http.Response _json(Object body, [int status = 200]) =>
     http.Response.bytes(utf8.encode(jsonEncode(body)), status, headers: {'content-type': 'application/json'});
@@ -563,13 +564,15 @@ void main() {
     const gold = SubscriptionPackage(code: 'GOLD', name: 'Sức khỏe là Vàng', priceVnd: 399000, groupCapacity: 6,
         includesConsultation: false, sort: 3, monthlyCallQuota: 6, maxCallMinutes: 10, aiDailyLimit: 15);
 
-    test('paid plans read as a paragraph built from the plan limits', () {
-      expect(planDescription(family), contains('tối đa 6 người, tính cả chủ nhóm'));
-      expect(planDescription(family), contains('cả nhóm dùng chung 4 lượt gọi dược sĩ, mỗi lượt kéo dài tối đa 5 phút.'));
-      expect(planDescription(gold), contains('6 lượt gọi dược sĩ, mỗi lượt kéo dài tối đa 10 phút.'));
+    test('paid plans are short check-mark lines, AI line last', () {
+      expect(planLines(family), [
+        '1 nhóm, tối đa 6 người kể cả chủ nhóm',
+        '4 lượt gọi dược sĩ/tháng cho cả nhóm, mỗi lượt 5 phút',
+        'Trợ lý AI: tối đa 15 tin nhắn mỗi ngày',
+      ]);
+      expect(planLines(gold)[1], '6 lượt gọi dược sĩ/tháng cho cả nhóm, mỗi lượt 10 phút');
       for (final p in [family, gold]) {
-        expect(planDescription(p), isNot(contains('tin/ngày')));
-        expect(planDescription(p), isNot(contains(' · ')));
+        expect(planLines(p).join(), isNot(contains('tin/ngày')));
       }
     });
 
@@ -582,12 +585,13 @@ void main() {
           'sort': 1, 'ai_weekly_limit': 5}).aiWeeklyLimit, 5);
     });
 
-    testWidgets('S39 cards show the paragraph and the AI line', (tester) async {
+    testWidgets('S39 cards show check-mark lines with the AI line', (tester) async {
       await pumpS39(tester, _FakeApi(packages: const [family, gold]));
       expect(find.byKey(const ValueKey('plan-desc-FAMILY')), findsOneWidget);
       expect(find.byKey(const ValueKey('plan-desc-GOLD')), findsOneWidget);
       expect(find.text('Trợ lý AI: tối đa 15 tin nhắn mỗi ngày'), findsNWidgets(2));
       expect(find.textContaining('tin/ngày'), findsNothing);
+      expect(find.byIcon(PhosphorIconsRegular.checkCircle), findsNWidgets(6));
     });
   });
 

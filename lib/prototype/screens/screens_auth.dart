@@ -3,22 +3,27 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../design.dart';
-import '../../mode_switch.dart' show goHome;
+import '../../mode_switch.dart' show goHome, rootNavigatorKey, rootRouteObserver;
 import '../../features/auth/onboarding_preferences.dart';
 import '../../features/rx/medication_tasks.dart' show MedicationTasks;
 
 // 06 · Cấp quyền (Permissions). Ngay sau đăng ký (S47) và ở Cài đặt → "Quyền ứng dụng".
+// Mở từ Cài đặt thì cả hai nút quay lại Cài đặt. Sau đăng ký, "Để sau" vào app rồi mở Cài đặt (Fu 18/11)
+// để người dùng thấy ngay chỗ bật lại quyền; "Cho phép" vẫn vào trang chủ.
 // Chỉ nói đúng những gì app xin: thông báo + báo thức đúng giờ (xin khi bấm nút), máy ảnh (Android hỏi
 // lúc chụp đơn lần đầu). Không có "đồng bộ nền": dữ liệu nằm trên Supabase, liều bấm lúc mất mạng
 // tự đẩy lên khi có mạng lại (MedicationTasks.syncOfflineData) — không cần người dùng cho phép gì.
 class S06 extends StatefulWidget {
-  const S06({super.key, this.requestPermissions, this.onDone});
+  const S06({super.key, this.requestPermissions, this.onDone, this.onLater});
 
   /// Chỉ test truyền vào; app xin quyền thông báo + báo thức chính xác.
   final Future<void> Function()? requestPermissions;
 
   /// Chỉ test truyền vào; app về màn chính (goHome).
   final void Function(BuildContext)? onDone;
+
+  /// Chỉ test truyền vào; app vào trang chủ rồi mở Cài đặt (S44).
+  final void Function(BuildContext)? onLater;
 
   @override
   State<S06> createState() => _S06State();
@@ -27,7 +32,25 @@ class S06 extends StatefulWidget {
 class _S06State extends State<S06> {
   bool _asking = false;
 
-  void _done() => (widget.onDone ?? goHome)(context);
+  void _done() => _leave(widget.onDone ?? goHome);
+
+  void _later() => _leave(widget.onLater ?? _homeThenSettings);
+
+  /// Opened from S44 (something to pop back to): go back to Settings. After sign-up S06 is the root.
+  void _leave(void Function(BuildContext) fromSignUp) {
+    final nav = Navigator.of(context);
+    if (nav.canPop()) {
+      nav.pop();
+    } else {
+      fromSignUp(context);
+    }
+  }
+
+  static Future<void> _homeThenSettings(BuildContext context) async {
+    await goHome(context);
+    // Only on the user home: a pharmacist account goHome() sends to pharmacist mode keeps its own landing.
+    if (rootRouteObserver.top?.settings.name == 's14') rootNavigatorKey.currentState?.pushNamed('s44');
+  }
 
   Future<void> _allow() async {
     if (_asking) return;
@@ -131,7 +154,7 @@ class _S06State extends State<S06> {
             child: Column(children: [
               PrimaryButton(_asking ? 'Đang xin quyền…' : 'Cho phép thông báo',
                   icon: _asking ? null : PhosphorIconsRegular.arrowRight, onTap: _asking ? null : _allow),
-              GhostButton('Để sau', onTap: _done),
+              GhostButton('Để sau', onTap: _later),
             ]),
           ),
         ]),

@@ -296,7 +296,8 @@ class _TabShellState extends State<TabShell>
       child: bar,
     );
     // Thanh nổi chỉ có ở 5 màn gốc; màn con đẩy lên trên TabShell nên tự che nó đi.
-    return Scaffold(
+    // Snackbars on this Scaffold sit just above the floating bar instead of covering it (Fu 18/11).
+    return tabBarSnackBars(context, Scaffold(
       backgroundColor: T.ground,
       body: Stack(
         children: [
@@ -309,7 +310,7 @@ class _TabShellState extends State<TabShell>
           ),
         ],
       ),
-    );
+    ));
   }
 }
 
