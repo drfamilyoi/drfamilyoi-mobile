@@ -24,6 +24,9 @@ mixin FamilyRefresh<T extends StatefulWidget> on State<T> {
   void familyChanged();
   void familyAccountChanged() => familyChanged();
   void familyMembershipChanged() => familyChanged();
+  /// Gọi mỗi 5 giây. Mặc định như familyChanged(); màn nào hiện vòng chờ khi đọc lại
+  /// thì ghi đè bằng một lần đọc êm (giữ nội dung tới khi bản mới về) để không nháy.
+  void familyPolled() => familyChanged();
 
   @override
   void initState() {
@@ -42,7 +45,7 @@ mixin FamilyRefresh<T extends StatefulWidget> on State<T> {
     _changes = familyChanges.listen((_) { if (mounted) familyMembershipChanged(); });
     if (familyPollingEnabled) {
       _poll = Timer.periodic(const Duration(seconds: 5), (_) {
-        if (mounted) familyChanged();
+        if (mounted) familyPolled();
       });
     }
   }

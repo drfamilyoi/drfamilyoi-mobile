@@ -550,38 +550,6 @@ class PharmacistRepo {
       };
 
   // -------------------------------------------------------------------------
-  // p42 · dữ liệu & tài khoản
-
-  static Future<List<AccountRequest>> accountRequests() async {
-    if (!Backend.ready || Backend.uid == null) return const [];
-    final rows = await guard(() => Backend.db
-        .from('account_requests')
-        .select()
-        .eq('user_id', Backend.uid!)
-        .eq('status', 'PENDING'));
-    return rows.map(AccountRequest.fromRow).toList();
-  }
-
-  /// BR-09 · yêu cầu xoá có 30 ngày chờ và huỷ được trong thời gian đó.
-  static Future<void> requestAccountAction(String kind) async {
-    if (!Backend.ready || Backend.uid == null) return;
-    await guard(() => Backend.db.from('account_requests').insert({
-          'user_id': Backend.uid,
-          'kind': kind,
-          'effective_at': kind == 'DELETE'
-              ? DateTime.now().add(const Duration(days: 30)).toUtc().toIso8601String()
-              : null,
-        }));
-  }
-
-  static Future<void> cancelAccountRequest(String id) async {
-    if (!Backend.ready) return;
-    await guard(() => Backend.db
-        .from('account_requests')
-        .update({'status': 'CANCELLED'}).eq('id', id));
-  }
-
-  // -------------------------------------------------------------------------
   // p43 · khiếu nại (UC 50)
 
   static Future<List<Complaint>> complaints() async {
@@ -904,19 +872,6 @@ class PayoutAccount {
             pending: rows.where((a) => a.status == 'PENDING').firstOrNull,
             rejected: rows.firstOrNull?.status == 'REJECTED' ? rows.first : null,
           );
-}
-
-class AccountRequest {
-  final String id;
-  final String kind;
-  final DateTime? effectiveAt;
-  const AccountRequest({required this.id, required this.kind, this.effectiveAt});
-
-  factory AccountRequest.fromRow(Map<String, dynamic> row) => AccountRequest(
-        id: row['id'] as String,
-        kind: row['kind'] as String,
-        effectiveAt: DateTime.tryParse(row['effective_at'] as String? ?? ''),
-      );
 }
 
 /// Nhãn chủ đề của p43 -> mã máy chủ (065 `submit_report`).

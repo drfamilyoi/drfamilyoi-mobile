@@ -81,7 +81,7 @@ class _S44State extends State<S44> with NotificationPrefsState<S44> {
           HairlineRow(title: 'Quyền ứng dụng', chevron: true, onTap: () => go(context, 's06')),
           const SectionLabel('Tài khoản'),
           HairlineRow(title: 'Gói dịch vụ', chevron: true, onTap: () => go(context, 's39')),
-          HairlineRow(title: 'Tài khoản & bảo mật', subtitle: 'Mật khẩu, Google, xuất/xoá dữ liệu', chevron: true, onTap: () => go(context, 's53')),
+          HairlineRow(title: 'Tài khoản & bảo mật', subtitle: 'Mật khẩu, số điện thoại, Google', chevron: true, onTap: () => go(context, 's53')),
           HairlineRow(title: 'Điều khoản & quyền riêng tư', chevron: true, onTap: () => go(context, 's47')),
           const SizedBox(height: 24),
           // UC-09 · đăng xuất, thu hồi phiên và access token. Chung một hàm

@@ -675,8 +675,8 @@ class _Clause extends StatelessWidget {
       );
 }
 
-/// 42 · Dữ liệu & tài khoản — unlink Google, data export, account deletion
-/// (UC 12, 11, 10 — BR-09 keeps a reversible waiting period).
+/// 42 · Tài khoản & bảo mật — unlink Google, change password. Xuất dữ liệu và xoá tài khoản
+/// đã bỏ theo quyết định của nhóm (18/11/2026).
 class P42DataAccount extends StatefulWidget {
   const P42DataAccount({super.key});
   @override
@@ -685,7 +685,6 @@ class P42DataAccount extends StatefulWidget {
 
 class _P42DataAccountState extends State<P42DataAccount> {
   List<UserIdentity> _identities = const [];
-  List<AccountRequest> _requests = const [];
   bool _busy = false;
 
   @override
@@ -697,19 +696,14 @@ class _P42DataAccountState extends State<P42DataAccount> {
   Future<void> _load() async {
     try {
       final identities = await Auth.identities();
-      final requests = await PharmacistRepo.accountRequests();
       if (!mounted) return;
       setState(() {
         _identities = identities;
-        _requests = requests;
       });
     } on PharmError catch (e) {
       if (mounted) notify(context, e.message, bad: true);
     }
   }
-
-  AccountRequest? _request(String kind) =>
-      _requests.where((r) => r.kind == kind).firstOrNull;
 
   Future<void> _run(Future<void> Function() action, String done) async {
     setState(() => _busy = true);
@@ -740,13 +734,11 @@ class _P42DataAccountState extends State<P42DataAccount> {
   Widget build(BuildContext context) {
     final google =
         _identities.where((i) => i.provider == 'google').firstOrNull;
-    final exportRequest = _request('EXPORT');
-    final deleteRequest = _request('DELETE');
 
     return PScreen(
       top: PharmTopBar(
-        kicker: 'Account & data · UC-11/12/21',
-        title: 'Dữ liệu & tài khoản',
+        kicker: 'Account · UC-21',
+        title: 'Tài khoản & bảo mật',
         back: true,
         onBack: () => back(context),
       ),
@@ -796,116 +788,9 @@ class _P42DataAccountState extends State<P42DataAccount> {
           const SizedBox(height: 10),
           Btn.outline('Đổi mật khẩu',
               pad: 11, onTap: () => go(context, 'p40')),
-          const SectionHead('Dữ liệu cá nhân', top: 18),
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 13),
-            decoration: const BoxDecoration(
-                border: Border(bottom: BorderSide(color: T.n300))),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Yêu cầu bản sao dữ liệu',
-                          style: serif(14.5, weight: FontWeight.w600)),
-                      const SizedBox(height: 2),
-                      Text(
-                          'Hồ sơ, ca tư vấn, ghi chú, các kỳ thanh toán và nhật ký truy cập — gửi qua email trong 48 giờ.',
-                          style: serif(11.5, height: 1.5, color: T.n700)),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                exportRequest == null
-                    ? const Pill.neutral('Chưa yêu cầu')
-                    : const Pill('Đang xử lý'),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          Btn.outline('Yêu cầu xuất dữ liệu',
-              icon: PhosphorIconsDuotone.uploadSimple,
-              busy: _busy,
-              enabled: exportRequest == null,
-              onTap: () => _run(
-                  () => PharmacistRepo.requestAccountAction('EXPORT'),
-                  'Đã ghi nhận yêu cầu xuất dữ liệu.')),
-          const SectionHead('Xoá tài khoản', color: T.red, top: 18),
-          const SizedBox(height: 12),
-          // BR-09 · 30 ngày chờ, huỷ được trong thời gian đó.
-          if (deleteRequest != null)
-            Panel.alert(
-                'Yêu cầu xoá đang chờ. Tài khoản sẽ bị xoá vào '
-                '${_date(deleteRequest.effectiveAt)}. Bạn có thể huỷ trước thời điểm đó.')
-          else
-            const Panel.alert(
-                'Yêu cầu xoá có 30 ngày chờ. Trong thời gian đó bạn có thể huỷ. Sau đó hồ sơ bị xoá, nhưng ghi chú tư vấn đã ký vẫn được lưu ẩn danh theo quy định hồ sơ y tế.'),
-          const SizedBox(height: 12),
-          Text(
-              'Không thể gửi yêu cầu khi còn ca đang mở hoặc còn kỳ thanh toán chưa được chi trả.',
-              style: serif(11.5, height: 1.5, color: T.n700)),
-          const SizedBox(height: 14),
-          if (deleteRequest != null)
-            Btn('Huỷ yêu cầu xoá',
-                pad: 12,
-                size: 13,
-                caps: true,
-                busy: _busy,
-                onTap: () => _run(
-                    () => PharmacistRepo.cancelAccountRequest(deleteRequest.id),
-                    'Đã huỷ yêu cầu xoá tài khoản.'))
-          else
-            Btn('Yêu cầu xoá tài khoản',
-                bg: Colors.transparent,
-                fg: T.red,
-                border: T.red,
-                pad: 12,
-                size: 13,
-                caps: true,
-                busy: _busy,
-                onTap: () => _confirmDelete(context)),
         ],
       ),
     );
-  }
-
-  void _confirmDelete(BuildContext context) {
-    showDialog<void>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        backgroundColor: T.ground,
-        shape: const RoundedRectangleBorder(),
-        title: Text('Xoá tài khoản?',
-            style: serif(19, weight: FontWeight.w600)),
-        content: Text(
-            'Yêu cầu có 30 ngày chờ. Trong thời gian đó bạn vẫn đăng nhập và huỷ được.',
-            style: serif(13.5, height: 1.5, color: T.n800)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: Text('Ở lại', style: serif(13.5, color: T.n700)),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(dialog);
-              _run(() => PharmacistRepo.requestAccountAction('DELETE'),
-                  'Đã gửi yêu cầu xoá. Bạn có 30 ngày để đổi ý.');
-            },
-            child: Text('Gửi yêu cầu',
-                style: serif(13.5, weight: FontWeight.w600, color: T.red)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  static String _date(DateTime? at) {
-    if (at == null) return 'sau 30 ngày';
-    final d = at.toLocal();
-    return '${d.day.toString().padLeft(2, '0')}.'
-        '${d.month.toString().padLeft(2, '0')}.${d.year}';
   }
 }
 

@@ -270,7 +270,7 @@ class _P07ProfileState extends State<P07Profile>
                   NavRow('Tra cứu dược thư', onTap: () => go(context, 'p35')),
                   NavRow('Thông tin nhận thanh toán',
                       onTap: () => go(context, 'p32')),
-                  NavRow('Dữ liệu & tài khoản', onTap: () => go(context, 'p42')),
+                  NavRow('Tài khoản & bảo mật', onTap: () => go(context, 'p42')),
                   NavRow('Khiếu nại & hỗ trợ', onTap: () => go(context, 'p43')),
                   NavRow('Cài đặt & thông báo', onTap: () => go(context, 'p36')),
                   NavRow(_switching ? 'Đang kiểm tra…' : 'Dùng tài khoản người dùng',

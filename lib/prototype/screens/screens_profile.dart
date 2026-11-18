@@ -773,7 +773,11 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
   // khi bản mới về); kéo để làm mới vẫn ẩn nội dung cũ như trước.
   @override
   Duration? get tabRefreshEvery => null;
-  Timer? _quietPoll;
+  // Nhịp 5 giây của FamilyRefresh đọc êm thay vì familyChanged() (xoá cache → vòng chờ → nháy mỗi 5 giây).
+  @override
+  void familyPolled() => _quietRefresh();
+  @override
+  bool get familyPollingEnabled => _familyLive;
   bool _quietReading = false;
 
   Future<void> _quietRefresh() async {
@@ -783,7 +787,16 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
     try {
       final data = await _readFamily();
       if (!mounted || read != _familyRead) return;
-      setState(() { _cachedFamily = data; _future = Future.value(data); });
+      List<MemberToday>? today;
+      if (_today != null) {
+        try { today = await _readToday(); } catch (_) {}
+      }
+      if (!mounted || read != _familyRead) return;
+      setState(() {
+        _cachedFamily = data;
+        _future = Future.value(data);
+        if (today != null) _today = Future.value(today);
+      });
       await _invitesKey.currentState?._load();
     } catch (_) {
       // Giữ nội dung đang có.
@@ -792,11 +805,6 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
     }
   }
 
-  @override
-  void dispose() {
-    _quietPoll?.cancel();
-    super.dispose();
-  }
   @override
   Future<void> refreshTab() async {
     if (!_familyLive) return;
@@ -822,10 +830,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
   @override
   void initState() {
     super.initState();
-    if (_familyLive) {
-      _future = _readFamily();
-      _quietPoll = Timer.periodic(const Duration(seconds: 5), (_) => _quietRefresh());
-    }
+    if (_familyLive) _future = _readFamily();
   }
 
   Future<void> _createGroup(BuildContext context) async {
@@ -1114,7 +1119,8 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
             FutureBuilder<List<MemberToday>>(
               future: _today,
               builder: (context, snap) {
-                if (snap.connectionState != ConnectionState.done) {
+                // Future mới (làm mới êm) vẫn giữ dữ liệu cũ trong snap: chỉ hiện vòng chờ khi chưa có gì.
+                if (snap.connectionState != ConnectionState.done && !snap.hasData) {
                   return const Padding(
                     padding: EdgeInsets.symmetric(vertical: 40),
                     child: Center(child: CircularProgressIndicator(color: T.green)),
@@ -1257,6 +1263,11 @@ class _S12State extends State<S12> with FamilyRefresh<S12> {
       setState(() { _inviteContext = null; _future = _loadOrCreateInvite(); });
       _future!.then((_) => _loadEmailInvites(), onError: (_) {});
     }
+  }
+  // Nhịp 5 giây: mã mời vẫn còn hạn, chỉ đọc lại danh sách lời mời email (không dựng lại QR, không nháy).
+  @override
+  void familyPolled() {
+    if (profileLive) _loadEmailInvites();
   }
   Future<FamilyInvitesModel>? _future;
   final _email = TextEditingController();
