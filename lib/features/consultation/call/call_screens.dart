@@ -122,6 +122,10 @@ Future<void> placeCall(
   }
 }
 
+/// DFOI-418: phiên trả phí (call log không có `plan`) đếm ngược từng cuộc gọi từ lúc kết nối, về 0 thì gác máy.
+// ponytail: the paid limit is client-side only; a server-side cap for paid sessions would need BE/DB work.
+const paidCallLimit = Duration(minutes: 5);
+
 /// Màn đang gọi. Rời màn vì bất kỳ lý do gì (gác máy, hết giờ, lỗi, bị gỡ) đều gọi `/end`.
 class CallScreen extends StatefulWidget {
   final CallLaunch launch;
@@ -136,6 +140,9 @@ class CallScreen extends StatefulWidget {
 
   /// Nút riêng của từng phía, đứng trước nút gác máy (dược sĩ: ghi chú, hồ sơ bệnh nhân).
   final List<Widget> Function(BuildContext context)? extraControls;
+
+  /// Đồng hồ của màn (test). Mặc định DateTime.now.
+  final DateTime Function()? now;
   const CallScreen({
     super.key,
     required this.launch,
@@ -146,6 +153,7 @@ class CallScreen extends StatefulWidget {
     this.extraControls,
     this.planLog,
     this.extendPlan,
+    this.now,
   });
 
   @override
@@ -170,14 +178,36 @@ class _CallScreenState extends State<CallScreen> {
   DateTime? _planAt;
   bool _planLoading = false, _extending = false;
 
+  /// Lần đọc call log gần nhất (bắt đầu, kể cả lần lỗi): nhịp đọc lại 15 s tính từ đây.
+  DateTime? _readAt;
+
+  /// Một lần đọc call log đã thành công và không có `plan`: phiên trả phí.
+  bool _paidConfirmed = false;
+
   bool _zeroHandled = false;
 
+  DateTime _now() => (widget.now ?? DateTime.now)();
+
+  /// Chắc chắn là phiên trả phí: call log nói không có quỹ, hoặc không có call log (backend giả).
+  bool get _knownPaid => _paidConfirmed || _planLog == null;
+
+  /// DFOI-418: giây còn lại. Quỹ của máy chủ (phiên dùng lượt) luôn thắng; chắc chắn là phiên trả phí thì
+  /// [paidCallLimit] tính từ lúc kết nối. Null trước khi kết nối, hoặc khi chưa đọc được call log
+  /// (đang đọc / lỗi) — không bao giờ gác máy theo phỏng đoán.
+  int? _remaining() {
+    final plan = _plan, at = _planAt, connected = _call.connectedAt;
+    if (plan != null && at != null) return planRemainingSeconds(plan, at, _now());
+    if (connected == null || !_knownPaid) return null;
+    final left = paidCallLimit.inSeconds - _now().difference(connected).inSeconds;
+    return left < 0 ? 0 : left;
+  }
+
   /// Hết giờ theo đồng hồ: đọc lại máy chủ một lần (có thể vừa gia hạn); vẫn 0 thì gác máy như nút gác máy.
+  /// Phiên trả phí không gia hạn được nên không đọc lại.
   Future<void> _onTimeUp() async {
-    await _readPlan();
+    if (!_knownPaid) await _readPlan();
     if (!mounted) return;
-    final plan = _plan, at = _planAt;
-    if (plan != null && at != null && planRemainingSeconds(plan, at, DateTime.now()) == 0) {
+    if (_remaining() == 0) {
       _call.hangUp();
     } else {
       _zeroHandled = false;
@@ -188,12 +218,14 @@ class _CallScreenState extends State<CallScreen> {
     final load = _planLog;
     if (load == null || _planLoading) return;
     _planLoading = true;
+    _readAt = _now();
     try {
       final log = await load();
       if (!mounted) return;
       setState(() {
         _plan = log.plan;
-        _planAt = DateTime.now();
+        _planAt = _now();
+        if (log.plan == null) _paidConfirmed = true;
       });
     } catch (_) {
     } finally {
@@ -210,7 +242,7 @@ class _CallScreenState extends State<CallScreen> {
       if (!mounted) return;
       setState(() {
         _plan = log.plan;
-        _planAt = DateTime.now();
+        _planAt = _now();
       });
     } on ConsultationException catch (e) {
       _snack(ScaffoldMessenger.maybeOf(context), e.message);
@@ -232,9 +264,12 @@ class _CallScreenState extends State<CallScreen> {
     if (_call.phase == CallPhase.connected && _clock == null) {
       unawaited(_readPlan());
       _clock = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (_planAt != null && DateTime.now().difference(_planAt!) >= const Duration(seconds: 15)) unawaited(_readPlan());
-        final plan = _plan, at = _planAt;
-        if (plan != null && at != null && !_zeroHandled && planRemainingSeconds(plan, at, DateTime.now()) == 0) {
+        // Đọc lại 15 s sau lần đọc gần nhất (kể cả lần lỗi). Phiên trả phí không bao giờ có quỹ: thôi đọc.
+        final readAt = _readAt;
+        if (!_knownPaid && readAt != null && _now().difference(readAt) >= const Duration(seconds: 15)) {
+          unawaited(_readPlan());
+        }
+        if (!_zeroHandled && _remaining() == 0) {
           _zeroHandled = true;
           unawaited(_onTimeUp());
         }
@@ -267,9 +302,9 @@ class _CallScreenState extends State<CallScreen> {
       case CallPhase.ringing:
         return widget.launch.outgoing ? 'Đang gọi…' : 'Đang kết nối…';
       case CallPhase.connected:
-        final s = DateTime.now().difference(_call.connectedAt!).inSeconds;
-        String two(int v) => v.toString().padLeft(2, '0');
-        return s >= 3600 ? '${s ~/ 3600}:${two(s ~/ 60 % 60)}:${two(s % 60)}' : '${two(s ~/ 60)}:${two(s % 60)}';
+        // DFOI-418: the countdown is the only timer (plan allowance, or paidCallLimit from connection).
+        final left = _remaining();
+        return left == null ? 'Đã kết nối' : 'Còn ${formatCallDuration(left)}';
       case CallPhase.ended:
         return 'Đã kết thúc';
     }
@@ -312,13 +347,9 @@ class _CallScreenState extends State<CallScreen> {
                       Text(_status(),
                           key: const ValueKey('call-status'),
                           style: TextStyle(
-                              color: st.muted, fontSize: 14, fontFeatures: const [FontFeature.tabularFigures()])),
-                      if (_plan != null && _planAt != null && _call.phase == CallPhase.connected) ...[
-                        const SizedBox(height: 4),
-                        Text('Còn ${formatCallDuration(planRemainingSeconds(_plan!, _planAt!, DateTime.now()))}',
-                            key: const ValueKey('call-plan-remaining'),
-                            style: TextStyle(color: st.text, fontSize: 14, fontFeatures: const [FontFeature.tabularFigures()])),
-                      ],
+                              color: _call.phase == CallPhase.connected ? st.text : st.muted,
+                              fontSize: 14,
+                              fontFeatures: const [FontFeature.tabularFigures()])),
                     ]),
                   ),
                   if (local != null)
@@ -338,9 +369,10 @@ class _CallScreenState extends State<CallScreen> {
                   color: const Color(0xCC5A3A00),
                   child: Text(weakNetworkMessage, style: TextStyle(color: st.text, fontSize: 13)),
                 ),
-              if (_plan != null && _planAt != null && _call.phase == CallPhase.connected)
+              if (_call.phase == CallPhase.connected)
                 Builder(builder: (context) {
-                  final warning = planWarning(planRemainingSeconds(_plan!, _planAt!, DateTime.now()));
+                  final left = _remaining();
+                  final warning = left == null ? null : planWarning(left);
                   if (warning == null) return const SizedBox.shrink();
                   return Container(
                     key: const ValueKey('call-plan-warning'),
@@ -349,7 +381,7 @@ class _CallScreenState extends State<CallScreen> {
                     color: const Color(0xCC5A3A00),
                     child: Row(children: [
                       Expanded(child: Text(warning, style: TextStyle(color: st.text, fontSize: 13))),
-                      if (_plan!.canExtend)
+                      if (_plan?.canExtend == true)
                         TextButton(
                           key: const ValueKey('call-plan-extend'),
                           onPressed: _extending ? null : _extendPlan,
