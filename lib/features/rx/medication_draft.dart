@@ -91,9 +91,12 @@ class OcrDraft {
               ? 'lịch uống'
               : null;
 
+  /// "Sáng – Tối, sau ăn"
+  String get schedule => meals.isEmpty ? '' : '${meals.map((m) => m.label).join(' – ')}, ${mealTiming.toLowerCase()}';
+
   /// "Sáng – Tối, sau ăn · 7 ngày"
   String get summary => [
-        if (meals.isNotEmpty) '${meals.map((m) => m.label).join(' – ')}, ${mealTiming.toLowerCase()}',
+        if (meals.isNotEmpty) schedule,
         if (longTerm) 'Dài hạn' else if (days != null) '$days ngày',
       ].join(' · ');
 

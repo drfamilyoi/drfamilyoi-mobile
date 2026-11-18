@@ -133,7 +133,8 @@ void main() {
       expect(recorded?.scheduleId, dose.scheduleId);
       expect(find.text('Đã lưu'), findsOneWidget);
       expect(find.text(dose.time), findsWidgets);
-      expect(find.text('Đã ghi nhận liều Insulin'), findsOneWidget);
+      expect(find.text('Đã ghi nhận 1 liều'), findsOneWidget);
+      expect(find.text('Insulin'), findsOneWidget); // the name is shown once, in the dose details
     });
 
     testWidgets('offline thì nói rõ là sẽ tự đồng bộ', (tester) async {

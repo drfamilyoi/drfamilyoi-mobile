@@ -1017,36 +1017,6 @@ class _S19State extends State<S19> {
     });
   }
 
-  Future<void> _stop() async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Ngừng thuốc này?'),
-        content: const Text(
-            'Báo thức của thuốc này sẽ tắt và thuốc rời khỏi danh sách đang dùng. Nhật ký các liều đã uống vẫn được giữ.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Huỷ')),
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, true), child: const Text('Ngừng', style: TextStyle(color: T.red))),
-        ],
-      ),
-    );
-    if (confirm != true || !mounted) return;
-    try {
-      final arg = ModalRoute.of(context)?.settings.arguments;
-      final id = arg is Map ? arg['id']?.toString() : null;
-      if (id != null) {
-        await MedicationTasks.deleteMedication(id);
-        if (mounted) {
-          toast('Đã ngừng thuốc');
-          _leave();
-        }
-      }
-    } catch (_) {
-      toast('Chưa ngừng được — kiểm tra kết nối mạng rồi thử lại.', error: true);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final route = ModalRoute.of(context)?.settings.arguments;
@@ -1406,11 +1376,7 @@ class _S19State extends State<S19> {
           _saving
               ? const Center(child: CircularProgressIndicator())
               : PrimaryButton(edit ? 'Lưu thay đổi' : 'Lưu thuốc', onTap: _save),
-          if (edit) ...[
-            const SizedBox(height: 10),
-            SecondaryButton('Ngừng thuốc này', border: T.red, onTap: _stop),
-            note('Ngừng thuốc không xoá nhật ký liều đã ghi trước đó.'),
-          ],
+          // The "Ngừng thuốc này" (stop medication) button was removed from the medication tab (Fu, 18/11/2026).
         ],
       ),
     );
@@ -1778,14 +1744,18 @@ class S22 extends StatefulWidget {
 /// choice (a day count or long-term) to a draft.
 class _OcrDaysDialog extends StatefulWidget {
   final String message;
-  const _OcrDaysDialog({required this.message});
+
+  /// Current choice of the row being changed, so the dialog opens on it.
+  final int? days;
+  final bool longTerm;
+  const _OcrDaysDialog({required this.message, this.days, this.longTerm = false});
   @override
   State<_OcrDaysDialog> createState() => _OcrDaysDialogState();
 }
 
 class _OcrDaysDialogState extends State<_OcrDaysDialog> {
-  final _days = TextEditingController();
-  bool _longTerm = false;
+  late final _days = TextEditingController(text: widget.days?.toString() ?? '');
+  late bool _longTerm = widget.longTerm;
   String? _error;
 
   @override
@@ -1833,6 +1803,44 @@ class _OcrDaysDialogState extends State<_OcrDaysDialog> {
           TextButton(onPressed: _done, child: const Text('Xong')),
         ],
       );
+}
+
+/// "10 ngày · Đổi" / "Dài hạn · Đổi" / "Chọn số ngày" under an S22 row: changes that row's course only.
+class _DaysChip extends StatelessWidget {
+  final OcrDraft draft;
+  final VoidCallback? onTap;
+  const _DaysChip({required this.draft, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final label = draft.longTerm
+        ? 'Dài hạn · Đổi'
+        : draft.days != null
+            ? '${draft.days} ngày · Đổi'
+            : 'Chọn số ngày';
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Material(
+        color: T.ground,
+        shape: const StadiumBorder(side: BorderSide(color: T.n200)),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 40),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(PhosphorIconsRegular.calendarBlank, size: 16, color: T.green),
+                const SizedBox(width: 6),
+                Text(label, style: serif(14, weight: FontWeight.w600, color: T.green)),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _S22State extends State<S22> {
@@ -1990,10 +1998,25 @@ class _S22State extends State<S22> {
     });
   }
 
-  Future<OcrDraft Function(OcrDraft)?> _askDays(String message) => showDialog<OcrDraft Function(OcrDraft)>(
+  Future<OcrDraft Function(OcrDraft)?> _askDays(String message, {OcrDraft? current}) =>
+      showDialog<OcrDraft Function(OcrDraft)>(
         context: context,
-        builder: (_) => _OcrDaysDialog(message: message),
+        builder: (_) => _OcrDaysDialog(message: message, days: current?.days, longTerm: current?.longTerm ?? false),
       );
+
+  /// Changes the day count (or long-term) of this one row only. The prescription may print one course
+  /// for the whole visit, or the AI may misread a quantity ("30 viên") as days: the user fixes it here
+  /// without opening S19, and the other rows keep their own choice.
+  Future<void> _changeDays(int i) async {
+    if (_saving || _saved.contains(i) || _existing.containsKey(i)) return;
+    final apply = await _askDays('${_drafts[i].name}: uống mấy ngày?', current: _drafts[i]);
+    if (apply == null || !mounted) return;
+    setState(() {
+      _drafts[i] = apply(_drafts[i]);
+      _errors.remove(i);
+      _flagged.remove(i);
+    });
+  }
 
   /// Select all asks once for every row without a day count; a drug that differs is edited by tapping it.
   Future<void> _toggleAll(bool on) async {
@@ -2137,6 +2160,7 @@ class _S22State extends State<S22> {
     final missing = draft.missing;
     final ticked = _ticked.contains(i);
     final canTick = _eligible(i) && !_saving;
+    final daysChip = !saved && !existing && draft.dose != null;
     final red = _flagged.contains(i) || _failed.contains(i) || (low && !saved && !existing);
     final status = saved
         ? ('Đã lưu', T.green)
@@ -2163,22 +2187,36 @@ class _S22State extends State<S22> {
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               // A disabled Checkbox ignores taps, so the tap would fall through to the card and open S19.
               // Catch it here and explain why the row is locked instead.
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: canTick ? null : () => _explainLocked(i),
-                child: Checkbox(
-                  value: saved || ticked,
-                  onChanged: canTick ? (v) => _toggle(i, v == true) : null,
-                  activeColor: T.green,
+              // A saved row is not "selected" any more: it shows a plain check, so it is never mistaken for a
+              // ticked row that "Xác nhận & lưu (n)" still counts.
+              if (saved)
+                const SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Icon(PhosphorIconsBold.checkCircle, size: 22, color: T.green),
+                )
+              else
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: canTick ? null : () => _explainLocked(i),
+                  child: Checkbox(
+                    value: ticked,
+                    onChanged: canTick ? (v) => _toggle(i, v == true) : null,
+                    activeColor: T.green,
+                  ),
                 ),
-              ),
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(d.name, style: serif(19, weight: FontWeight.w700, height: 1.3)),
-                    Text([d.dosage, draft.summary].where((s) => s.trim().isNotEmpty).join(' · '),
+                    // The course has its own chip below while it can still be changed.
+                    Text([d.dosage, if (daysChip) draft.schedule else draft.summary].where((s) => s.trim().isNotEmpty).join(' · '),
                         style: serif(15, color: T.n700, height: 1.4)),
+                    if (daysChip) ...[
+                      const SizedBox(height: 6),
+                      _DaysChip(draft: draft, onTap: _saving ? null : () => _changeDays(i)),
+                    ],
                   ]),
                 ),
               ),

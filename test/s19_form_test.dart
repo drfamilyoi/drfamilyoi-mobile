@@ -222,12 +222,12 @@ void main() {
     });
   });
 
-  testWidgets('sửa thuốc: nút là "Ngừng thuốc này", câu dưới nói nhật ký được giữ', (tester) async {
+  testWidgets('sửa thuốc: không còn nút "Ngừng thuốc này" (Fu, 18/11/2026)', (tester) async {
     await tester.pumpWidget(_s19({'id': 'x', 'name': 'Augmentin', 'duration_days': 30, 'alarm_times': ['08:00']}));
     await tester.pump();
-    await tester.scrollUntilVisible(find.text('Ngừng thuốc này'), 200, scrollable: find.byType(Scrollable).first);
-    expect(find.text('Ngừng thuốc này'), findsOneWidget);
-    expect(find.textContaining('không xoá nhật ký'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Lưu thay đổi'), 200, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Lưu thay đổi'), findsOneWidget);
+    expect(find.text('Ngừng thuốc này'), findsNothing);
     expect(find.textContaining('Xoá lịch nhắc'), findsNothing);
   });
 }
