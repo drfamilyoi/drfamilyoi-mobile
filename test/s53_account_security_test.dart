@@ -49,17 +49,11 @@ void main() {
     expect(find.text('Gỡ liên kết'), findsNothing);
   });
 
-  testWidgets('đang có yêu cầu xoá thì hiện ngày xoá và nút huỷ', (t) async {
-    await open(
-        t,
-        AccountSecurity(
-          email: 'a@test.vn',
-          deleteRequestId: 'r1',
-          deleteEffectiveAt: DateTime(2026, 12, 18, 12),
-        ));
-    expect(find.textContaining('18/12/2026'), findsOneWidget);
-    expect(find.text('Huỷ yêu cầu xoá tài khoản'), findsOneWidget);
-    expect(find.text('Gửi yêu cầu xoá tài khoản'), findsNothing);
+  testWidgets('không còn chức năng xoá tài khoản hay xuất dữ liệu', (t) async {
+    await open(t, const AccountSecurity(email: 'a@test.vn'));
+    for (final gone in ['Gửi yêu cầu xoá tài khoản', 'Tôi hiểu và muốn xoá tài khoản', 'XOÁ TÀI KHOẢN · UC-10', 'Yêu cầu xuất dữ liệu']) {
+      expect(find.text(gone), findsNothing, reason: gone);
+    }
   });
 
   test('displayPhone đổi số E.164 Việt Nam sang dạng nội địa', () {

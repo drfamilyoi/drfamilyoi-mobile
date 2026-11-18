@@ -402,7 +402,7 @@ class _P36SettingsState extends State<P36Settings> with NotificationPrefsState<P
                 Text('2 thiết bị', style: serif(14.5, color: T.n700)),
                 size: 14.5, kColor: T.ink, pad: 12),
             NavRow('Đổi mật khẩu', onTap: () => go(context, 'p40')),
-            NavRow('Dữ liệu & tài khoản', onTap: () => go(context, 'p42')),
+            NavRow('Tài khoản & bảo mật', onTap: () => go(context, 'p42')),
             const SectionHead('Hỗ trợ', top: 16),
             FutureBuilder<bool>(
               future: isClinicalReviewer(),

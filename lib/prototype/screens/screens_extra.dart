@@ -11,7 +11,6 @@ import '../../features/ai/ai_chat_controller.dart';
 import '../../features/ai/ai_chat_store.dart' show AiChatSession;
 import '../../features/auth/auth_service.dart' show authErrorText, supabaseReady;
 import '../../features/account/account_security.dart';
-import '../../features/subscription/subscription_api.dart' show ddmmyyyy;
 import '../../features/profile/profile_service.dart' show initials;
 import '../../features/family/family_service.dart';
 import '../../data/models/users_model.dart';
@@ -951,7 +950,7 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
       );
 }
 
-// 53 · Tài khoản & bảo mật (UC-08 đổi mật khẩu, 21 gỡ Google, 12 xuất dữ liệu, 11 xoá tài khoản).
+// 53 · Tài khoản & bảo mật (UC-08 đổi mật khẩu, 21 gỡ Google). Xuất dữ liệu và xoá tài khoản đã bỏ (18/11/2026).
 class S53 extends StatefulWidget {
   /// Chỉ test truyền vào.
   final Future<AccountSecurity> Function()? load;
@@ -961,7 +960,6 @@ class S53 extends StatefulWidget {
 }
 
 class _S53State extends State<S53> {
-  bool confirmDelete = false;
   bool _busy = false;
   AccountSecurity? _data;
   bool _failed = false;
@@ -991,7 +989,6 @@ class _S53State extends State<S53> {
       await action();
       if (!mounted) return;
       toast(done);
-      confirmDelete = false;
       await _load();
     } catch (e) {
       if (mounted) toast(authErrorText(e), error: true);
@@ -1047,7 +1044,6 @@ class _S53State extends State<S53> {
 
   Widget _body(AccountSecurity d) {
     final phone = d.phone;
-    final pending = d.deleteRequestId;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1104,53 +1100,6 @@ class _S53State extends State<S53> {
           subtitle: 'Giữ đăng nhập trên máy này',
           onTap: _busy ? null : () => _run(signOutOtherDevices, 'Đã đăng xuất các thiết bị khác.'),
         ),
-        const SectionLabel('XOÁ TÀI KHOẢN · UC-10', color: T.red),
-        const InkRule(bottom: 12, color: T.red),
-        Panel(
-          bg: T.redTint,
-          border: T.red,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              PhosphorIcon(PhosphorIconsDuotone.warning, size: 20, color: T.red),
-              const SizedBox(width: 10),
-              Expanded(child: Text(
-                  pending != null
-                      ? 'Đã gửi yêu cầu xoá. Tài khoản sẽ bị xoá vào ${d.deleteEffectiveAt == null ? '—' : ddmmyyyy(d.deleteEffectiveAt!.toLocal())}.'
-                      : 'Yêu cầu xoá có 30 ngày chờ, sau đó dữ liệu bị xoá vĩnh viễn.',
-                  style: serif(13, weight: FontWeight.w600, color: T.redDeep, height: 1.4))),
-            ]),
-            const SizedBox(height: 8),
-            Text('Trong 30 ngày đó bạn có thể huỷ yêu cầu tại đây. Gói dịch vụ đang '
-                'hoạt động không được hoàn tiền.',
-                style: serif(12.5, color: T.redDeep, height: 1.45)),
-            if (pending == null) ...[
-              const SizedBox(height: 12),
-              GestureDetector(
-                onTap: () => setState(() => confirmDelete = !confirmDelete),
-                behavior: HitTestBehavior.opaque,
-                child: Row(children: [
-                  PhosphorIcon(confirmDelete ? PhosphorIconsDuotone.checkSquare : PhosphorIconsDuotone.square,
-                      size: 20, color: T.red),
-                  const SizedBox(width: 9),
-                  Expanded(child: Text('Tôi hiểu và muốn xoá tài khoản', style: serif(13, color: T.redDeep))),
-                ]),
-              ),
-            ],
-          ]),
-        ),
-        const SizedBox(height: 14),
-        if (pending != null)
-          SecondaryButton('Huỷ yêu cầu xoá tài khoản',
-              onTap: _busy ? null : () => _run(() => cancelAccountDeletion(pending), 'Đã huỷ yêu cầu xoá tài khoản.'))
-        else
-          SecondaryButton('Gửi yêu cầu xoá tài khoản',
-              border: confirmDelete ? T.red : T.n400,
-              text: confirmDelete ? T.red : T.n500,
-              onTap: confirmDelete && !_busy
-                  ? () => _run(requestAccountDeletion, 'Đã gửi yêu cầu xoá tài khoản.')
-                  : null),
-        const SizedBox(height: 16),
-        Center(child: Text('Cần trợ giúp? Gửi khiếu nại trước khi xoá.', style: serif(11.5, color: T.n600))),
       ],
     );
   }

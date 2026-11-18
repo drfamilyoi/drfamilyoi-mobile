@@ -1506,8 +1506,8 @@ const userTermsSections = <TermsSection>[
       'cấp quyền, và dược sĩ trong thời gian phiên tư vấn đang diễn ra. Khi phiên kết thúc, quyền xem của dược sĩ tự '
       'động chấm dứt.'),
   ('Quyền với dữ liệu cá nhân',
-      'Bạn có quyền yêu cầu xoá tài khoản bất kỳ lúc nào trong mục Tài khoản & bảo mật. Yêu cầu xoá có thời gian chờ '
-      '30 ngày trước khi dữ liệu bị xoá vĩnh viễn; trong thời gian đó bạn có thể huỷ yêu cầu bằng cách đăng nhập lại.'),
+      'Bạn xem và sửa hồ sơ của mình trong mục Tôi. Muốn xoá tài khoản hoặc nhận bản sao dữ liệu, hãy gửi yêu cầu '
+      'qua mục Khiếu nại & hỗ trợ; quản trị viên sẽ xử lý và phản hồi cho bạn.'),
   ('Gói dịch vụ và thanh toán',
       'Giá gói và phí tư vấn được hiển thị trước khi bạn xác nhận thanh toán và do máy chủ quyết định, không do ứng '
       'dụng trên máy bạn tính. Giao dịch thực hiện qua cổng thanh toán của bên thứ ba theo điều khoản riêng của họ.'),
