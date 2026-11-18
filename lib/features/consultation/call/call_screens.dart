@@ -267,9 +267,11 @@ class _CallScreenState extends State<CallScreen> {
       case CallPhase.ringing:
         return widget.launch.outgoing ? 'Đang gọi…' : 'Đang kết nối…';
       case CallPhase.connected:
-        final s = DateTime.now().difference(_call.connectedAt!).inSeconds;
-        String two(int v) => v.toString().padLeft(2, '0');
-        return s >= 3600 ? '${s ~/ 3600}:${two(s ~/ 60 % 60)}:${two(s % 60)}' : '${two(s ~/ 60)}:${two(s % 60)}';
+        // DFOI-418: only the countdown (plan-call sessions). Paid sessions have no limit → no clock.
+        final plan = _plan, at = _planAt;
+        return plan == null || at == null
+            ? 'Đã kết nối'
+            : 'Còn ${formatCallDuration(planRemainingSeconds(plan, at, DateTime.now()))}';
       case CallPhase.ended:
         return 'Đã kết thúc';
     }
@@ -312,13 +314,9 @@ class _CallScreenState extends State<CallScreen> {
                       Text(_status(),
                           key: const ValueKey('call-status'),
                           style: TextStyle(
-                              color: st.muted, fontSize: 14, fontFeatures: const [FontFeature.tabularFigures()])),
-                      if (_plan != null && _planAt != null && _call.phase == CallPhase.connected) ...[
-                        const SizedBox(height: 4),
-                        Text('Còn ${formatCallDuration(planRemainingSeconds(_plan!, _planAt!, DateTime.now()))}',
-                            key: const ValueKey('call-plan-remaining'),
-                            style: TextStyle(color: st.text, fontSize: 14, fontFeatures: const [FontFeature.tabularFigures()])),
-                      ],
+                              color: _call.phase == CallPhase.connected ? st.text : st.muted,
+                              fontSize: 14,
+                              fontFeatures: const [FontFeature.tabularFigures()])),
                     ]),
                   ),
                   if (local != null)

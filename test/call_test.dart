@@ -262,7 +262,12 @@ void main() {
       await _open(tester, CallScreen(launch: CallLaunch(_info('c1'), 'DS Mai'), backend: backend, engine: engine));
       engine.events!.remoteJoined();
       await tester.pump();
-      expect(find.text('00:00'), findsOneWidget);
+      // DFOI-418: no count-up. A paid session has no limit, so no clock at all.
+      expect(find.text('Đã kết nối'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.text('00:00'), findsNothing);
+      expect(find.text('00:03'), findsNothing);
+      expect(find.text('Đã kết nối'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('call-hang-up')));
       await tester.pumpAndSettle();
       expect(find.byType(CallScreen), findsNothing);
@@ -301,6 +306,12 @@ void main() {
       engine.events!.remoteJoined();
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
+      // DFOI-418: the countdown is the status line; no second timer line.
+      // planRemainingSeconds uses the real clock, so 50 or 49 depending on the second boundary.
+      final status = tester.widget<Text>(find.byKey(const ValueKey('call-status'))).data!;
+      expect(status, matches(RegExp(r'^Còn 00:(49|50)$')));
+      expect(find.byKey(const ValueKey('call-plan-remaining')), findsNothing);
+      expect(find.textContaining(RegExp(r'^\d\d:\d\d$')), findsNothing);
       expect(find.byKey(const ValueKey('call-plan-warning')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('call-plan-extend')));
       await tester.pump();
