@@ -71,6 +71,10 @@ void main() {
       expect(o.view, TrialView.available);
       expect(o.label, 'Còn 3 lượt gọi thử · hết hạn 09/12');
     });
+    test('127: no-expiry pot (9999-12-31) → label without expiry', () {
+      final o = offer(phone: true, trial: 1, ends: DateTime.utc(9999, 12, 30, 17));
+      expect(o.label, 'Còn 1 lượt gọi thử');
+    });
     test('no verified phone and no calls → locked (AC3)', () {
       expect(offer(phone: false).view, TrialView.locked);
     });

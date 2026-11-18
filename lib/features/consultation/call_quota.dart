@@ -79,11 +79,11 @@ class TrialOffer {
       ? TrialView.hidden
       : TrialView.locked;
 
-  /// "Còn 3 lượt gọi thử · hết hạn 09/12"
+  /// "Còn 3 lượt gọi thử · hết hạn 09/12"; túi từ 127 hạn 9999-12-31 = không hết hạn, không ghi hạn.
   String get label {
     final end = quota.trialExpiresAt;
     final base = 'Còn ${quota.trialRemaining} lượt gọi thử';
-    if (end == null) return base;
+    if (end == null || end.year >= 9999) return base;
     String two(int v) => v.toString().padLeft(2, '0');
     return '$base · hết hạn ${two(end.day)}/${two(end.month)}';
   }
