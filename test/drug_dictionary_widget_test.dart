@@ -117,7 +117,7 @@ void main() {
   });
 
   testWidgets(
-    'selection opens correct S37 id with loading and missing sections',
+    'selection opens correct S37 id and hides missing sections and source links',
     (tester) async {
       final pending = Completer<dynamic>();
       await open(tester, (name, params) async {
@@ -133,10 +133,13 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      pending.complete(row('2'));
+      pending.complete({...row('2'), 'indications': 'Has indication'});
       await tester.pumpAndSettle();
       expect(find.text('Panadol 2'), findsOneWidget);
-      expect(find.text(unavailableDrugSection), findsWidgets);
+      expect(find.textContaining('Chưa có dữ liệu cho mục này'), findsNothing);
+      expect(find.text('Thận trọng'), findsNothing);
+      expect(find.text('Has indication'), findsOneWidget);
+      expect(find.text('Nguồn'), findsOneWidget);
       expect(
         find.text('Quy cách đóng gói: Hộp 10 vỉ x 10 viên'),
         findsOneWidget,

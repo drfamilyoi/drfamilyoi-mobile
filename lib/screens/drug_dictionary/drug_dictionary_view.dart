@@ -249,33 +249,34 @@ class _DrugDetailViewState extends State<DrugDetailView> {
             children: [
               _ProductFacts(entry: entry!),
               for (final section in sections.entries)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        section.value,
-                        style: serif(18, weight: FontWeight.w600),
-                      ),
-                      const Divider(),
-                      _SectionBody(blocks: entry!.sectionBlocks(section.key)),
-                      if (entry!.section(section.key) != unavailableDrugSection)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(
-                            'Nguồn: ${entry!.sectionSource(section.key)}',
-                            style: serif(12, color: T.n700),
-                          ),
+                if (entry!.sectionBlocks(section.key) case final blocks
+                    when blocks.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          section.value,
+                          style: serif(18, weight: FontWeight.w600),
                         ),
-                    ],
+                        const Divider(),
+                        _SectionBody(blocks: blocks),
+                        if (entry!.sectionSource(section.key) case final String source)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text(
+                              'Nguồn: $source',
+                              style: serif(12, color: T.n700),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
               Text('Nguồn', style: serif(18, weight: FontWeight.w600)),
               const Text('Thông tin sản phẩm: Cục Quản lý Dược (DAV).'),
-              SelectableText(
-                drugText(entry!.data['source_url']) ?? unavailableDrugSection,
-              ),
+              if (drugText(entry!.data['source_url']) case final String url)
+                SelectableText(url),
               if (entry!.monographs.isNotEmpty)
                 const Text('Dữ liệu bổ sung: chuyên luận hoạt chất (dược thư).'),
             ],
@@ -338,9 +339,6 @@ class _SectionBody extends StatelessWidget {
   const _SectionBody({required this.blocks});
   @override
   Widget build(BuildContext context) {
-    if (blocks.isEmpty) {
-      return SelectableText(unavailableDrugSection, style: serif(15, height: 1.5, color: T.n700));
-    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
