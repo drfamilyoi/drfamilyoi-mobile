@@ -5,11 +5,16 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:http/http.dart' as http;
 
 import 'consultation_repository.dart' show ConsultationIdentity;
 
 enum PlanCallStatus { open, accepted, cancelled, expired }
+
+/// `sessionId` of a PLAN_CALL_ACCEPTED push received while the app is in the foreground. The waiting view
+/// listens and enters the session at once instead of waiting for (or depending on) its next poll.
+final planCallAccepted = ValueNotifier<String?>(null);
 
 PlanCallStatus _status(Object? v) => switch (v) {
   'ACCEPTED' => PlanCallStatus.accepted,

@@ -853,4 +853,36 @@ void main() {
       expect(TrialOffer(phoneVerified: true, quota: old).view, TrialView.available);
     });
   });
+
+  group('accepted while waiting (bug 18/11)', () {
+    tearDown(() => planCallAccepted.value = null);
+
+    testWidgets('a PLAN_CALL_ACCEPTED push finishes the wait even if polling never says accepted', (t) async {
+      final api = FakePlanCalls(); // detail() keeps answering OPEN
+      await openWaiting(t, api);
+      expect(find.text('Đang tìm dược sĩ rảnh'), findsOneWidget);
+      planCallAccepted.value = 's9';
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 600));
+      expect(find.byType(PlanCallWaitingView), findsNothing);
+      expect(find.text('result s9'), findsOneWidget);
+    });
+
+    testWidgets('accepted while another route covers the waiting view: the waiting view still leaves', (t) async {
+      final api = FakePlanCalls();
+      await openWaiting(t, api);
+      t.state<NavigatorState>(find.byType(Navigator)).push(
+        MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('cover'))),
+      );
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+      api.details.add(req(PlanCallStatus.accepted, session: 's1'));
+      await t.pump(const Duration(seconds: 3)); // next poll
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+      expect(find.text('cover'), findsOneWidget); // the covering route is untouched
+      expect(find.byType(PlanCallWaitingView, skipOffstage: false), findsNothing);
+      expect(find.text('result s1'), findsOneWidget);
+    });
+  });
 }

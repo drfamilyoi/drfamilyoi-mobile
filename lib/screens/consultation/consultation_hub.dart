@@ -716,7 +716,10 @@ class _HubState extends State<S31ConsultationDirectory>
   Future<void> _active(ConsultationSession s) => _openActive(s.id);
 
   Future<void> _openActive(String id) async {
-    if (_opening) return;
+    if (_opening) {
+      debugPrint('S31: _openActive($id) skipped, another open is in progress');
+      return;
+    }
     _opening = true;
     final ticket = accountTicket;
     try {
@@ -726,6 +729,7 @@ class _HubState extends State<S31ConsultationDirectory>
         throw const ConsultationFailure(403, 4012);
       }
       if (d.session.status != ConsultationStatus.active) {
+        debugPrint('S31: session $id is ${d.session.status}, opening the request view');
         await _waiting(id);
         return;
       }
