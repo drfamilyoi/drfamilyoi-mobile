@@ -18,6 +18,11 @@ final _bare = RegExp(r'^\s*([A-Z0-9]{32}|[A-Z0-9]{10}|[A-Z0-9]{6})\s*$', caseSen
 /// Token chuẩn `DFOI-XXXXXXXXXX` từ link mời, cả tin nhắn chia sẻ, mã có/không tiền tố,
 /// hoặc null. Mã chỉ đứng trần khi là cả chuỗi — chữ trong URL không bao giờ bị coi là mã.
 String? inviteTokenFrom(String raw) {
-  final m = _inLink.firstMatch(raw) ?? _prefixed.firstMatch(raw) ?? _bare.firstMatch(raw);
+  // Some scanners hand back the link percent-encoded or with invisible characters around it.
+  var text = raw.replaceAll(RegExp(r'[\u200B-\u200D\uFEFF]'), '');
+  try {
+    text = Uri.decodeFull(text);
+  } catch (_) {}
+  final m = _inLink.firstMatch(text) ?? _prefixed.firstMatch(text) ?? _bare.firstMatch(text);
   return m == null ? null : 'DFOI-${m.group(1)!.toUpperCase()}';
 }

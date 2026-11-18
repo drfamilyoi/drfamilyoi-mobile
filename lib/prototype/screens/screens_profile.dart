@@ -877,7 +877,8 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
   Future<List<MemberToday>> _readToday() async {
     if (widget.loadToday != null) return widget.loadToday!();
     final user = Supabase.instance.client.auth.currentUser;
-    final name = user?.userMetadata?['full_name']?.toString().trim() ?? '';
+    if (myFullName.value == null) await refreshMyFullName(); // S14 keeps it fresh afterwards
+    final name = myDisplayName();
     final results = await Future.wait([
       MedicationTasks.fetchToday().then<List<TodayDose>?>((d) => d, onError: (_) => null),
       loadFamilyToday(),
@@ -2099,6 +2100,8 @@ class _S99State extends State<S99> {
         builder: (context) => const QRScannerScreen(),
       ),
     );
+    // The scanner only returns a parsed `DFOI-…` code, never the raw link (Fu 18/11: the field used to
+    // show the whole Render URL).
     if (result != null && result.isNotEmpty) {
       setState(() {
         _token.text = inviteTokenFrom(result) ?? result;
@@ -2222,14 +2225,43 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
     super.dispose();
   }
 
-  /// Pops exactly once. `mounted` stays true during the exit transition and
+  DateTime? _lastRejected;
+
+  /// Pops exactly once, with the invite code only (`DFOI-XXXXXXXXXX`), never the
+  /// scanned link. `mounted` stays true during the exit transition and
   /// Navigator.pop always removes the top route, so a second detection used to
   /// pop S99 as well and drop the invitee on S11 (C1.3).
+  /// A QR that is not a DrFamilyOi invite keeps the camera open with a hint.
   void _finish(String value) {
     if (_done || !mounted) return;
+    final token = inviteTokenFrom(value);
+    if (token == null) {
+      _rejectCode();
+      return;
+    }
     _done = true;
     _camera?.stop().ignore();
-    Navigator.of(context).pop(value);
+    Navigator.of(context).pop(token);
+  }
+
+  void _rejectCode() {
+    final now = DateTime.now();
+    if (_lastRejected != null && now.difference(_lastRejected!) < const Duration(seconds: 3)) return;
+    _lastRejected = now;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(
+          content: Text('Mã QR này không phải lời mời vào nhóm DrFamilyOi.'), backgroundColor: T.red));
+  }
+
+  /// Every text a barcode carries: ML Kit may put a link in `url` or `displayValue` only.
+  static Iterable<String> _values(Barcode b) =>
+      [b.rawValue, b.displayValue, b.url?.url].whereType<String>().where((v) => v.trim().isNotEmpty);
+
+  void _detected(BarcodeCapture capture) {
+    final values = capture.barcodes.expand(_values).toList();
+    if (values.isEmpty) return;
+    _finish(values.firstWhere((v) => inviteTokenFrom(v) != null, orElse: () => values.first));
   }
 
   Future<void> _scanFromGallery() async {
@@ -2239,8 +2271,7 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
 
     final barcodeCapture = await _controller.analyzeImage(file.path);
     if (barcodeCapture != null && barcodeCapture.barcodes.isNotEmpty) {
-      final barcode = barcodeCapture.barcodes.first;
-      if (barcode.rawValue != null) _finish(barcode.rawValue!);
+      _detected(barcodeCapture);
     } else {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -2268,15 +2299,7 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
       ),
       body: widget.scannerForTest?.call(_finish) ?? MobileScanner(
         controller: _controller,
-        onDetect: (capture) {
-          final List<Barcode> barcodes = capture.barcodes;
-          for (final barcode in barcodes) {
-            if (barcode.rawValue != null) {
-              _finish(barcode.rawValue!);
-              break;
-            }
-          }
-        },
+        onDetect: _detected,
       ),
     );
   }

@@ -567,6 +567,12 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
   void familyChanged() {
     if (_live) setState(() => _load());
   }
+  /// The 5 s poll reads quietly: buttons stay usable while it runs (Fu 18/11: actions kept switching off
+  /// every few seconds). A changed group or member list still resets the screen when the read lands.
+  @override
+  void familyPolled() {
+    if (_live) _load(quiet: true);
+  }
   @override
   void familyAccountChanged() {
     if (_live) setState(() => _load(force: true));
@@ -575,12 +581,12 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
   void familyMembershipChanged() {
     if (_live) setState(() => _load(force: true));
   }
-  bool confirmDanger = false;
   List<dynamic>? _data;
   Object? _loadError;
   bool _loading = false;
+  bool _quietLoading = false; // the read in flight is a background poll
   int _read = 0;
-  String? _loadAccount, _confirmationScope;
+  String? _loadAccount;
 
   @override
   void initState() {
@@ -594,46 +600,34 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
     if (_loadAccount != _currentAccount) _load(force: true);
   }
 
-  String _scope(List<dynamic> data) {
-    final groups = data[3] as List<FamilyGroup>;
-    final joined = data[1] as Map<String, dynamic>?;
-    final hosted = data[0] as List<(FamilyRelationshipsModel, UsersModel)>;
-    // Changed affected people require fresh consent even if the group ID is unchanged.
-    final members = (groups.isNotEmpty ? hosted :
-        joined?['members'] as List<(FamilyRelationshipsModel, UsersModel)>? ?? [])
-        .map((m) => m.$1.id).toList()..sort();
-    return '${groups.firstOrNull?.id ?? joined?['groupId']}|${groups.isNotEmpty ? 'HOST' : 'MEMBER'}|${members.join(',')}';
-  }
-
-  void _load({bool force = false}) {
+  void _load({bool force = false, bool quiet = false}) {
     if (!_live) return;
     final account = _currentAccount;
     if (_loadAccount != account) {
       _data = null;
-      _confirmationScope = null;
-      confirmDanger = false;
-    } else if (_loading && !force) {
-      return; // Coalesce slow polling/resume reads; mutations can supersede them.
+    } else if (_loading && !force && (quiet || !_quietLoading)) {
+      return; // Coalesce slow polling/resume reads; a real reload supersedes a background poll.
     }
     _loadAccount = account;
     _loading = true;
-    _loadError = null;
+    _quietLoading = quiet;
+    // A background poll keeps an earlier error on screen until a read succeeds.
+    if (!quiet) _loadError = null;
     final read = ++_read;
     Future<List<dynamic>>.sync(() => widget.load?.call() ?? _readData()).then((data) {
       if (!mounted || read != _read || account != _currentAccount) return;
-      final scope = _scope(data);
       setState(() {
-        if (scope != _confirmationScope) confirmDanger = false;
-        _confirmationScope = scope;
         _data = data;
+        _loadError = null;
         _loading = false;
+        _quietLoading = false;
       });
     }, onError: (Object error, StackTrace stack) {
       if (!mounted || read != _read || account != _currentAccount) return;
       setState(() {
         _loadError = error;
         _loading = false;
-        confirmDanger = false;
+        _quietLoading = false;
       });
     });
   }
@@ -705,6 +699,33 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
     }
   }
 
+  Future<void> _disband(FamilyGroup tg) async {
+    final account = _currentAccount;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Giải tán nhóm "${tg.name}"?', style: serif(18, weight: FontWeight.w700)),
+        content: Text('Mọi thành viên bị gỡ khỏi nhóm ngay và không hoàn tác được.\n\n$disbandWarningText',
+            style: serif(14, height: 1.45)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false),
+              child: Text('Hủy', style: serif(15, color: T.n600))),
+          TextButton(
+              key: const ValueKey('disband-confirm'),
+              onPressed: () => Navigator.pop(c, true),
+              child: Text('Giải tán', style: serif(15, color: T.red, weight: FontWeight.w700))),
+        ],
+      ),
+    );
+    if (sure != true || !mounted || account != _currentAccount) return;
+    try {
+      await disbandFamilyGroup(tg.id);
+      if (mounted) goRoot(context, 's11');
+    } catch (e) {
+      if (mounted) toast(authErrorText(e), error: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!_live) return _renderMock(context);
@@ -720,7 +741,7 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
           ]),
       );
     }
-    final canAct = !_loading && _loadError == null && _loadAccount == _currentAccount;
+    final canAct = (!_loading || _quietLoading) && _loadError == null && _loadAccount == _currentAccount;
     final hosted = data[0] as List<(FamilyRelationshipsModel, UsersModel)>;
     final joined = data[1] as Map<String, dynamic>?;
     final invite = data[2] as FamilyInvitesModel?;
@@ -768,7 +789,7 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
                 HairlineRow(
                   leading: const PhosphorIcon(PhosphorIconsDuotone.link, size: 22, color: T.green),
                   title: 'Mã QR / Liên kết mời',
-                  subtitle: 'Mã: ${invite.token} · Hết hạn: ${invite.expiresAt.toString().substring(0, 16)}',
+                  subtitle: 'Mã: ${invite.token} · Hết hạn: ${inviteExpiryText(invite.expiresAt)}',
                   trailing: GestureDetector(
                     onTap: !canAct ? null : () async {
                       await revokeInvite(invite.id);
@@ -825,53 +846,25 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
               ],
               SecondaryButton('Quyền dùng gói của thành viên', onTap: () => go(context, 's62')),
               const SizedBox(height: 12),
-              const SectionLabel('VÙNG NGUY HIỂM · UC-25', color: T.red),
-              const InkRule(bottom: 12, color: T.red),
+              const SizedBox(height: 22),
+              // Fu 18/11: no "Vùng nguy hiểm" heading or checkbox — a plain warning, and the button asks once in a popup.
               Panel(
+                key: const ValueKey('disband-warning'),
                 bg: T.redTint, border: T.red,
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Giải tán nhóm sẽ gỡ toàn bộ thành viên và kết thúc quyền lợi dùng chung của họ. Gói đăng ký vẫn thuộc chủ nhóm. Nếu gói có lượt gọi dùng chung, số lượt còn lại vẫn thuộc chủ nhóm. Tài khoản và dữ liệu sức khỏe của mọi người vẫn được giữ.', style: serif(12.5, color: T.redDeep, height: 1.45)),
-                  const SizedBox(height: 12),
-                  GestureDetector(
-                    onTap: !canAct ? null : () => setState(() => confirmDanger = !confirmDanger),
-                    behavior: HitTestBehavior.opaque,
-                    child: Row(children: [
-                      PhosphorIcon(confirmDanger ? PhosphorIconsDuotone.checkSquare : PhosphorIconsDuotone.square, size: 20, color: T.red),
-                      const SizedBox(width: 9),
-                      Expanded(child: Text('Tôi hiểu và muốn giải tán nhóm', style: serif(13, color: T.redDeep))),
-                    ]),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 1),
+                    child: PhosphorIcon(PhosphorIconsDuotone.warning, size: 20, color: T.red),
                   ),
+                  const SizedBox(width: 9),
+                  Expanded(child: Text(disbandWarningText, style: serif(12.5, color: T.redDeep, height: 1.45))),
                 ]),
               ),
               const SizedBox(height: 14),
               SecondaryButton('Giải tán nhóm',
-                  border: confirmDanger ? T.red : T.n400,
-                  text: confirmDanger ? T.red : T.n500,
-                  onTap: confirmDanger && canAct ? () async {
-                    final sure = await showDialog<bool>(
-                      context: context,
-                      builder: (c) => AlertDialog(
-                        title: Text('Giải tán nhóm?', style: serif(18, weight: FontWeight.w700)),
-                        content: Text('Mọi thành viên bị gỡ khỏi nhóm ngay và không hoàn tác được.',
-                            style: serif(14, height: 1.45)),
-                        actions: [
-                          TextButton(onPressed: () => Navigator.pop(c, false),
-                              child: Text('Hủy', style: serif(15, color: T.n600))),
-                          TextButton(
-                              key: const ValueKey('disband-confirm'),
-                              onPressed: () => Navigator.pop(c, true),
-                              child: Text('Giải tán', style: serif(15, color: T.red, weight: FontWeight.w700))),
-                        ],
-                      ),
-                    );
-                    if (sure != true) return;
-                    try {
-                      await disbandFamilyGroup(tg.id);
-                      if (context.mounted) goRoot(context, 's11');
-                    } catch (e) {
-                      if (context.mounted) toast(authErrorText(e), error: true);
-                    }
-                  } : null),
+                  border: canAct ? T.red : T.n400,
+                  text: canAct ? T.red : T.n500,
+                  onTap: canAct ? () => _disband(tg) : null),
             ],
           ] else ...[
             if (joined != null) ...[

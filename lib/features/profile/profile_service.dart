@@ -8,6 +8,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../data/models/health_profiles_model.dart';
@@ -22,6 +23,45 @@ String get _uid => _db.auth.currentUser!.id;
 /// so every screen checks this before touching the network or _uid.
 bool get profileLive => supabaseReady && isSignedIn;
 
+/// The signed-in account's own name (`users.full_name`, what S07/S08 show and edit), for greetings
+/// on S14, the "Bạn" row on S11 and the dose sheets. Fu 18/11: these read the auth metadata
+/// `full_name`, which Google refills with the Google account name at every sign-in, so a user who
+/// renamed themselves "DrFamilyOi" was still greeted as "Hien". Null until the first read.
+final myFullName = ValueNotifier<String?>(null);
+String? _myFullNameFor;
+
+/// The name to greet the user with: `users.full_name` once read, else the auth metadata.
+String myDisplayName() {
+  final user = supabaseReady ? _db.auth.currentUser : null;
+  if (user == null) return '';
+  final own = _myFullNameFor == user.id ? myFullName.value?.trim() : null;
+  if (own != null && own.isNotEmpty) return own;
+  final meta = user.userMetadata;
+  return ((meta?['full_name'] ?? meta?['name'])?.toString() ?? '').trim();
+}
+
+/// Last word of [myDisplayName]: "Nguyễn Thị Lan" → "Lan".
+String myGivenName() {
+  final name = myDisplayName();
+  return name.isEmpty ? '' : name.split(RegExp(r'\s+')).last;
+}
+
+/// Reads `users.full_name` again. Failures keep the last known name.
+Future<void> refreshMyFullName() async {
+  if (!profileLive) return;
+  final uid = _uid;
+  try {
+    final row = await _db.from('users').select('full_name').eq('id', uid).maybeSingle();
+    if (_db.auth.currentUser?.id != uid) return;
+    _setMyFullName(uid, row?['full_name'] as String?);
+  } catch (_) {}
+}
+
+void _setMyFullName(String uid, String? name) {
+  _myFullNameFor = uid;
+  myFullName.value = name?.trim();
+}
+
 /// Both tables in one round trip — PostgREST embeds the child rows through the
 /// health_profiles.user_id foreign key. The health record can be null for an
 /// account that signed in with Google before S46 was part of that path.
@@ -34,6 +74,7 @@ Future<(UsersModel, HealthProfilesModel?)> loadProfile() async {
       .eq('id', _uid)
       .single();
   final health = (row['health_profiles'] as List?) ?? const [];
+  _setMyFullName(row['id'] as String, row['full_name'] as String?);
   return (
     UsersModel.fromJson(row),
     health.isEmpty
@@ -63,6 +104,7 @@ Future<void> saveProfile({
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       })
       .eq('id', _uid);
+  _setMyFullName(_uid, fullName);
 
   // Only the columns listed here are touched on conflict, so medical_data —
   // written by addHealthRecord below, never by this form — survives a save.
@@ -93,6 +135,7 @@ Future<void> savePersonalProfile({
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       })
       .eq('id', _uid);
+  _setMyFullName(_uid, fullName);
 
   await _db.from('health_profiles').upsert({
     'user_id': _uid,

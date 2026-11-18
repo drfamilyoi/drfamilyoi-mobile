@@ -8,7 +8,7 @@ import '../../data/models/daily_tips_model.dart';
 import '../../features/ai/medication_check.dart' show MedicationCheck, MedicationCheckApi;
 import '../../features/auth/auth_service.dart' as auth;
 import '../../features/family/family_service.dart' show MemberToday, loadFamilyToday;
-import '../../features/profile/profile_service.dart' show profileLive;
+import '../../features/profile/profile_service.dart' show profileLive, myFullName, myGivenName, refreshMyFullName;
 import '../../features/rx/medication_tasks.dart';
 import '../../screens/daily_tips/daily_tip_detail_screen.dart';
 import '../../screens/daily_tips/daily_tip_repository.dart';
@@ -43,7 +43,7 @@ class S14 extends StatefulWidget {
 class _S14State extends State<S14> with WidgetsBindingObserver, CustomerTabRefresh<S14> {
   @override
   Future<void> refreshTab() => Future.wait([
-    _loadDoses(), _loadVitals(), _dailyTipController.load(quiet: true),
+    _loadDoses(), _loadVitals(), _dailyTipController.load(quiet: true), refreshMyFullName(),
   ]);
   late final DailyTipController _dailyTipController;
   late final bool _ownsDailyTipController;
@@ -65,6 +65,12 @@ class _S14State extends State<S14> with WidgetsBindingObserver, CustomerTabRefre
       if (mounted) _loadVitals();
       if (mounted) _loadCheck();
     });
+    myFullName.addListener(_nameChanged);
+    refreshMyFullName();
+  }
+
+  void _nameChanged() {
+    if (mounted) setState(() {});
   }
 
   /// Không chạy theo nhịp 5 s của tab (BE trên Render): lúc mở và khi kéo làm mới.
@@ -137,16 +143,13 @@ class _S14State extends State<S14> with WidgetsBindingObserver, CustomerTabRefre
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    myFullName.removeListener(_nameChanged);
     if (_ownsDailyTipController) _dailyTipController.dispose();
     super.dispose();
   }
 
-  /// Tên gọi là chữ cuối: "Nguyễn Thị Lan" → "Lan".
-  String get _name {
-    final user = auth.supabaseReady ? Supabase.instance.client.auth.currentUser : null;
-    final name = user?.userMetadata?['full_name']?.toString().trim() ?? '';
-    return name.isEmpty ? '' : name.split(RegExp(r'\s+')).last;
-  }
+  /// Tên gọi là chữ cuối của users.full_name (tên đặt ở Hồ sơ): "Nguyễn Thị Lan" → "Lan".
+  String get _name => myGivenName();
 
   String get _greeting {
     final h = DateTime.now().hour;
@@ -275,9 +278,7 @@ class _S15State extends State<S15> {
         DoseOutcome.late;
     final at = '${_takenAt.hour.toString().padLeft(2, '0')}:${_takenAt.minute.toString().padLeft(2, '0')}';
     final slot = Slot.of(first.time);
-    final user = auth.supabaseReady ? Supabase.instance.client.auth.currentUser : null;
-    final full = user?.userMetadata?['full_name']?.toString().trim() ?? '';
-    final name = full.isEmpty ? '' : full.split(RegExp(r'\s+')).last;
+    final name = myGivenName();
     final (syncText, syncColor, syncIcon) = switch (_synced) {
       null => ('Đang lưu…', T.n700, PhosphorIconsRegular.circleNotch),
       true => ('Đã lưu', T.green, PhosphorIconsRegular.cloudCheck),
