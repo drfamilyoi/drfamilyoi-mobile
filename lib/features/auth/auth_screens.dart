@@ -1507,7 +1507,7 @@ const userTermsSections = <TermsSection>[
       'động chấm dứt.'),
   ('Quyền với dữ liệu cá nhân',
       'Bạn xem và sửa hồ sơ của mình trong mục Tôi. Muốn xoá tài khoản hoặc nhận bản sao dữ liệu, hãy gửi yêu cầu '
-      'qua mục Khiếu nại & hỗ trợ; quản trị viên sẽ xử lý và phản hồi cho bạn.'),
+      'qua mục Cài đặt → Khiếu nại; quản trị viên sẽ xử lý và phản hồi cho bạn.'),
   ('Gói dịch vụ và thanh toán',
       'Giá gói và phí tư vấn được hiển thị trước khi bạn xác nhận thanh toán và do máy chủ quyết định, không do ứng '
       'dụng trên máy bạn tính. Giao dịch thực hiện qua cổng thanh toán của bên thứ ba theo điều khoản riêng của họ.'),

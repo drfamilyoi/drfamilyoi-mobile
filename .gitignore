@@ -53,3 +53,11 @@ app.*.map.json
 # Supabase keys — passed with --dart-define-from-file=env.json
 env.json
 node_modules/
+
+# Local QA notes (test logins, planning prompts)
+TEST-ACCOUNTS.md
+HANDOFF-PROMPTS.md
+scripts/qa/
+
+# Local UI comparison (screenshots, shared by zip, not committed)
+docs/ui-overhaul-comparison.zip
