@@ -153,7 +153,7 @@ class _PersonalProfileViewState extends State<PersonalProfileView>
                   subtitle: 'Gói Gia đình cho thêm nhóm và thêm người trong mỗi nhóm.',
                   chevron: true,
                   divider: false,
-                  onTap: () => go(context, 's38'),
+                  onTap: () => go(context, 's38', {'package': 'FAMILY'}),
                 ),
               ),
             ],

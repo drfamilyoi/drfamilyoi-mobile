@@ -259,14 +259,14 @@ class _DrugDetailViewState extends State<DrugDetailView> {
                         style: serif(18, weight: FontWeight.w600),
                       ),
                       const Divider(),
-                      SelectableText(
-                        entry!.section(section.key),
-                        style: serif(15, height: 1.5),
-                      ),
+                      _SectionBody(blocks: entry!.sectionBlocks(section.key)),
                       if (entry!.section(section.key) != unavailableDrugSection)
-                        Text(
-                          'Nguồn: ${entry!.sectionSource(section.key)}',
-                          style: serif(12, color: T.n700),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            'Nguồn: ${entry!.sectionSource(section.key)}',
+                            style: serif(12, color: T.n700),
+                          ),
                         ),
                     ],
                   ),
@@ -277,9 +277,7 @@ class _DrugDetailViewState extends State<DrugDetailView> {
                 drugText(entry!.data['source_url']) ?? unavailableDrugSection,
               ),
               if (entry!.monographs.isNotEmpty)
-                const Text(
-                  'Dữ liệu bổ sung: chuyên luận hoạt chất (clinical_monographs).',
-                ),
+                const Text('Dữ liệu bổ sung: chuyên luận hoạt chất (dược thư).'),
             ],
           ),
   );
@@ -331,6 +329,45 @@ class _DictionaryFrame extends StatelessWidget {
     ),
     ),
   );
+}
+
+/// One section's text as short bullet items, under the ingredient's name when it comes from a
+/// monograph (Fu 18/11: easier to read than one long comma-separated paragraph).
+class _SectionBody extends StatelessWidget {
+  final List<DrugSectionBlock> blocks;
+  const _SectionBody({required this.blocks});
+  @override
+  Widget build(BuildContext context) {
+    if (blocks.isEmpty) {
+      return SelectableText(unavailableDrugSection, style: serif(15, height: 1.5, color: T.n700));
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final (i, block) in blocks.indexed) ...[
+          if (block.heading != null)
+            Padding(
+              padding: EdgeInsets.only(top: i == 0 ? 0 : 10, bottom: 4),
+              child: Text(block.heading!, style: serif(15, weight: FontWeight.w600, color: T.green)),
+            ),
+          if (block.items.length == 1)
+            SelectableText(block.items.single, style: serif(15, height: 1.5))
+          else
+            for (final item in block.items)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('•  ', style: serif(15, height: 1.5, color: T.green)),
+                    Expanded(child: SelectableText(item, style: serif(15, height: 1.5))),
+                  ],
+                ),
+              ),
+        ],
+      ],
+    );
+  }
 }
 
 class _ProductFacts extends StatelessWidget {
