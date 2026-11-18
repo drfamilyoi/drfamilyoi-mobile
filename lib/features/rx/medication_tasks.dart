@@ -1322,9 +1322,16 @@ class MedicationTasks {
   /// Giờ và bữa (081) của các cữ, sắp theo giờ mà vẫn đi cặp: S19 sửa thuốc theo bữa cần biết
   /// cữ nào là bữa nào.
   static ({List<String> times, List<String?> meals}) planSlots(List schedules) {
-    final rows = [for (final s in schedules) (time: '${s['reminder_time']}', meal: s['meal'] as String?)]
+    // Postgres `time` comes back as HH:MM:SS; every screen shows HH:MM (Fu 18/11, "Giờ đã chọn" on S19).
+    final rows = [for (final s in schedules) (time: hhmm('${s['reminder_time']}'), meal: s['meal'] as String?)]
       ..sort((a, b) => _minutesOf(a.time).compareTo(_minutesOf(b.time)));
     return (times: [for (final r in rows) r.time], meals: [for (final r in rows) r.meal]);
+  }
+
+  /// `08:00:00` → `08:00`. Anything without a seconds part is returned as is.
+  static String hhmm(String time) {
+    final t = time.trim();
+    return RegExp(r'^\d{1,2}:\d{2}:\d{2}').hasMatch(t) ? t.substring(0, t.lastIndexOf(':')) : t;
   }
 
   /// Thuốc dài hạn (huyết áp, tiểu đường): end_date = 9999-12-31 — xem migration 059.

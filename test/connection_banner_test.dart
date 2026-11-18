@@ -326,4 +326,92 @@ void main() {
       await b.cancel();
     });
   });
+
+  group('Fu 18/11: phone locked / app in background', () {
+    final red = find.textContaining('Mất kết nối Internet');
+    final green = find.byKey(const ValueKey('connection-restored'));
+
+    Future<StreamController<InternetConnectionStatus>> open(
+        WidgetTester tester, InternetConnectionStatus Function() check) async {
+      final changes = StreamController<InternetConnectionStatus>.broadcast();
+      addTearDown(changes.close);
+      await tester.pumpWidget(MaterialApp(
+        builder: (_, child) => ConnectionBanner(
+          statusChanges: changes.stream,
+          checkStatus: () async => check(),
+          serverFailures: const Stream.empty(),
+          child: child!,
+        ),
+        home: const Scaffold(body: Text('page')),
+      ));
+      await tester.pumpAndSettle();
+      return changes;
+    }
+
+    void lifecycle(WidgetTester tester, AppLifecycleState state) =>
+        tester.binding.handleAppLifecycleStateChanged(state);
+
+    testWidgets('a probe that fails while locked does not show the red strip after unlock', (tester) async {
+      var status = InternetConnectionStatus.connected;
+      final changes = await open(tester, () => status);
+      lifecycle(tester, AppLifecycleState.paused);
+      changes.add(InternetConnectionStatus.disconnected); // Doze: the 10 s probe fails
+      await tester.pump(const Duration(minutes: 5));
+      lifecycle(tester, AppLifecycleState.resumed);
+      await tester.pump();
+      await tester.pump(ConnectionBanner.showLossAfter + ConnectionBanner.resumeGrace);
+      expect(red, findsNothing);
+      expect(green, findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('red strip from before the lock clears at once on unlock, without the green strip', (tester) async {
+      var status = InternetConnectionStatus.connected;
+      final changes = await open(tester, () => status);
+      changes.add(InternetConnectionStatus.disconnected);
+      await tester.pump();
+      await tester.pump(ConnectionBanner.showLossAfter);
+      expect(red, findsOneWidget);
+      lifecycle(tester, AppLifecycleState.paused);
+      await tester.pump(const Duration(minutes: 1));
+      lifecycle(tester, AppLifecycleState.resumed);
+      await tester.pump();
+      await tester.pump();
+      expect(red, findsNothing);
+      expect(green, findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('network still waking up on unlock: no red during the grace window, rechecked after it', (tester) async {
+      var status = InternetConnectionStatus.connected;
+      final changes = await open(tester, () => status);
+      lifecycle(tester, AppLifecycleState.paused);
+      status = InternetConnectionStatus.disconnected;
+      lifecycle(tester, AppLifecycleState.resumed);
+      await tester.pump();
+      changes.add(InternetConnectionStatus.disconnected);
+      await tester.pump(ConnectionBanner.resumeGrace - const Duration(milliseconds: 100));
+      expect(red, findsNothing);
+      status = InternetConnectionStatus.connected; // Wi-Fi is back before the grace ends
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(ConnectionBanner.showLossAfter);
+      expect(red, findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('really offline after unlock: red once the grace window has passed', (tester) async {
+      var status = InternetConnectionStatus.connected;
+      await open(tester, () => status);
+      lifecycle(tester, AppLifecycleState.paused);
+      status = InternetConnectionStatus.disconnected;
+      lifecycle(tester, AppLifecycleState.resumed);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(red, findsNothing);
+      await tester.pump(ConnectionBanner.resumeGrace);
+      await tester.pump(ConnectionBanner.showLossAfter);
+      expect(red, findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  });
 }
