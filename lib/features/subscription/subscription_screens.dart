@@ -18,7 +18,8 @@ String _consult(SubscriptionPackage p) => p.monthlyCallQuota > 0
     ? '${p.monthlyCallQuota} lượt gọi dược sĩ/tháng cho cả nhóm, mỗi lượt ${p.maxCallMinutes} phút'
     : p.trialCalls > 0
         ? '${p.trialCalls} lượt gọi thử, mỗi lượt ${p.maxCallMinutes} phút'
-        : 'Không có lượt gọi dược sĩ';
+        // 128: Miễn phí không còn lượt thử — tư vấn trả theo từng phiên (giá ở platform_settings).
+        : 'Tư vấn dược sĩ: trả phí theo từng phiên';
 
 /// AI quota on its own line (Fu 18/11), written out instead of "AI 15 tin/ngày".
 String planAiLine(SubscriptionPackage p) => p.aiWeeklyLimit != null

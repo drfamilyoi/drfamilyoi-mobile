@@ -322,6 +322,46 @@ class _S55State extends State<S55BookingForm>
       (!_free && slots?.fee == null) ||
       !_hasTopic;
 
+  /// Không có lượt (Miễn phí, hoặc gói đã dùng hết): gợi ý mua gói để đặt lịch bằng lượt.
+  Widget _planHint() => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: GestureDetector(
+      key: const ValueKey('s55-plan-hint'),
+      behavior: HitTestBehavior.opaque,
+      onTap: _sending ? null : _openPlans,
+      child: ShellCard(
+        color: T.greenTint,
+        child: Row(
+          children: [
+            const Icon(PhosphorIconsRegular.crown, size: 24, color: T.green),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Tiết kiệm hơn với gói dịch vụ', style: serif(15, weight: FontWeight.w600)),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Gói trả phí có lượt tư vấn mỗi tháng: đặt lịch bằng lượt, không phải trả từng phiên.',
+                    style: serif(13.5, color: T.n700, height: 1.4),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(PhosphorIconsRegular.caretRight, size: 18, color: T.green),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Future<void> _openPlans() async {
+    await Navigator.of(context).pushNamed('s39');
+    if (!mounted || _target == null) return;
+    _paidOnly = false; // vừa mua gói thì đọc lại lượt; còn hết thì 4002 lại bật cờ này
+    _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final target = _target, slots = _slots;
@@ -374,6 +414,7 @@ class _S55State extends State<S55BookingForm>
                     ],
                   ),
                 ),
+                if (_quotaSettled && !_free) _planHint(),
                 if (slots != null) ..._picker(slots),
                 if (slots == null && failure != null) ...[
                   const SizedBox(height: 16),

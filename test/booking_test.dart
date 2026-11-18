@@ -270,6 +270,7 @@ void main() {
     expect(find.text(label), findsOneWidget);
     expect(find.textContaining('Miễn phí (trừ 1 lượt)'), findsNWidgets(2)); // dòng thông tin + nút
     expect(find.byType(NoteAttachmentPicker), findsNothing);
+    expect(find.byKey(const ValueKey('s55-plan-hint')), findsNothing);
     await tester.ensureVisible(find.text(label));
     await tester.tap(find.text(label));
     await tester.pumpAndSettle();
@@ -372,6 +373,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Thanh toán'), findsOneWidget);
     expect(find.textContaining('Miễn phí'), findsNothing);
+    expect(find.byKey(const ValueKey('s55-plan-hint')), findsOneWidget);
   });
 
   testWidgets('S55 without a price disables the button and never opens the pay screen', (tester) async {
