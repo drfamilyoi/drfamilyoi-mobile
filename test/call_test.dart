@@ -110,6 +110,23 @@ Future<void> _open(WidgetTester tester, Widget screen) async {
   await tester.pumpAndSettle();
 }
 
+/// Màn cuộc gọi với đồng hồ giả: [advance] đẩy cả đồng hồ của màn lẫn thời gian giả của test, từng giây.
+class _Clocked {
+  final WidgetTester tester;
+  final backend = _Backend(), engine = _Engine();
+  var shift = Duration.zero;
+  _Clocked(this.tester);
+
+  String status() => tester.widget<Text>(find.byKey(const ValueKey('call-status'))).data!;
+
+  Future<void> advance(int seconds) async {
+    for (var i = 0; i < seconds; i++) {
+      shift += const Duration(seconds: 1);
+      await tester.pump(const Duration(seconds: 1));
+    }
+  }
+}
+
 void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
 
@@ -316,6 +333,84 @@ void main() {
       expect(find.byType(CallScreen), findsNothing);
       expect(backend.ended, ['c1']);
       expect(engine.leaves, 1);
+    });
+
+    // DFOI-418 review: the paid 5-minute limit applies only once the call log confirms there is no allowance.
+    Future<_Clocked> openClocked(WidgetTester tester, Future<CallLog> Function() planLog) async {
+      final c = _Clocked(tester);
+      await _open(
+          tester,
+          CallScreen(
+            launch: CallLaunch(_info('c1'), 'DS Mai'),
+            backend: c.backend,
+            engine: c.engine,
+            planLog: planLog,
+            now: () => DateTime.now().add(c.shift),
+          ));
+      c.engine.events!.remoteJoined();
+      await tester.pump();
+      return c;
+    }
+
+    testWidgets('plan call: failed first read retries after 15 s and keeps the 10-minute allowance', (tester) async {
+      var reads = 0;
+      final c = await openClocked(tester, () async {
+        reads++;
+        if (reads == 1) throw Exception('call log unavailable');
+        return CallLog.fromJson({'calls': [], 'plan': {'source': 'GROUP_QUOTA', 'callMinutes': 10,
+            'units': 1, 'limitSeconds': 600, 'usedSeconds': 0, 'canExtend': false}});
+      });
+      expect(reads, 1);
+      expect(c.status(), 'Đã kết nối'); // read failed: no guess
+      await c.advance(10);
+      expect(reads, 1);
+      expect(c.status(), 'Đã kết nối');
+      await c.advance(6); // 16 s after the failed attempt
+      expect(reads, 2);
+      expect(c.status(), matches(RegExp(r'^Còn (09:\d\d|10:00)$')));
+      await c.advance(285); // 301 s in total
+      expect(find.byType(CallScreen), findsOneWidget);
+      expect(c.backend.ended, isEmpty);
+      expect(c.status(), startsWith('Còn '));
+      expect(c.status(), matches(RegExp(r'^Còn (0[5-9]:\d\d|10:00)$')));
+      await tester.tap(find.byKey(const ValueKey('call-hang-up')));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('plan call: call log never answers → no countdown, no warning, no hang-up', (tester) async {
+      var reads = 0;
+      final c = await openClocked(tester, () async {
+        reads++;
+        throw Exception('call log unavailable');
+      });
+      await c.advance(360);
+      expect(find.byType(CallScreen), findsOneWidget);
+      expect(c.backend.ended, isEmpty);
+      expect(c.status(), 'Đã kết nối');
+      expect(find.byKey(const ValueKey('call-plan-warning')), findsNothing);
+      expect(reads, greaterThan(1)); // keeps retrying
+      await tester.tap(find.byKey(const ValueKey('call-hang-up')));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('paid call (call log without plan): counts down from 5:00, hangs up, reads once', (tester) async {
+      var reads = 0;
+      final c = await openClocked(tester, () async {
+        reads++;
+        return CallLog.fromJson({'calls': [], 'plan': null});
+      });
+      await tester.pump();
+      expect(c.status(), matches(RegExp(r'^Còn 0[45]:\d\d$')));
+      await c.advance(290);
+      expect(find.byType(CallScreen), findsOneWidget);
+      expect(c.backend.ended, isEmpty);
+      expect(c.status(), matches(RegExp(r'^Còn 00:\d\d$')));
+      expect(find.byKey(const ValueKey('call-plan-warning')), findsOneWidget);
+      await c.advance(15);
+      await tester.pumpAndSettle();
+      expect(find.byType(CallScreen), findsNothing);
+      expect(c.backend.ended, ['c1']);
+      expect(reads, 1); // known paid: no periodic re-reads, no re-read at time-up
     });
 
     testWidgets('CALL_ENDED đóng màn đang gọi', (tester) async {

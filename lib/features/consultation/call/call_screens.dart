@@ -178,23 +178,34 @@ class _CallScreenState extends State<CallScreen> {
   DateTime? _planAt;
   bool _planLoading = false, _extending = false;
 
+  /// Lần đọc call log gần nhất (bắt đầu, kể cả lần lỗi): nhịp đọc lại 15 s tính từ đây.
+  DateTime? _readAt;
+
+  /// Một lần đọc call log đã thành công và không có `plan`: phiên trả phí.
+  bool _paidConfirmed = false;
+
   bool _zeroHandled = false;
 
   DateTime _now() => (widget.now ?? DateTime.now)();
 
-  /// DFOI-418: giây còn lại. Quỹ của máy chủ (phiên dùng lượt) luôn thắng; không có thì phiên trả phí:
-  /// [paidCallLimit] tính từ lúc kết nối. Null trước khi kết nối.
+  /// Chắc chắn là phiên trả phí: call log nói không có quỹ, hoặc không có call log (backend giả).
+  bool get _knownPaid => _paidConfirmed || _planLog == null;
+
+  /// DFOI-418: giây còn lại. Quỹ của máy chủ (phiên dùng lượt) luôn thắng; chắc chắn là phiên trả phí thì
+  /// [paidCallLimit] tính từ lúc kết nối. Null trước khi kết nối, hoặc khi chưa đọc được call log
+  /// (đang đọc / lỗi) — không bao giờ gác máy theo phỏng đoán.
   int? _remaining() {
     final plan = _plan, at = _planAt, connected = _call.connectedAt;
     if (plan != null && at != null) return planRemainingSeconds(plan, at, _now());
-    if (connected == null) return null;
+    if (connected == null || !_knownPaid) return null;
     final left = paidCallLimit.inSeconds - _now().difference(connected).inSeconds;
     return left < 0 ? 0 : left;
   }
 
   /// Hết giờ theo đồng hồ: đọc lại máy chủ một lần (có thể vừa gia hạn); vẫn 0 thì gác máy như nút gác máy.
+  /// Phiên trả phí không gia hạn được nên không đọc lại.
   Future<void> _onTimeUp() async {
-    await _readPlan();
+    if (!_knownPaid) await _readPlan();
     if (!mounted) return;
     if (_remaining() == 0) {
       _call.hangUp();
@@ -207,12 +218,14 @@ class _CallScreenState extends State<CallScreen> {
     final load = _planLog;
     if (load == null || _planLoading) return;
     _planLoading = true;
+    _readAt = _now();
     try {
       final log = await load();
       if (!mounted) return;
       setState(() {
         _plan = log.plan;
         _planAt = _now();
+        if (log.plan == null) _paidConfirmed = true;
       });
     } catch (_) {
     } finally {
@@ -251,8 +264,11 @@ class _CallScreenState extends State<CallScreen> {
     if (_call.phase == CallPhase.connected && _clock == null) {
       unawaited(_readPlan());
       _clock = Timer.periodic(const Duration(seconds: 1), (_) {
-        // Đọc lại 15 s sau lần đọc máy chủ gần nhất (_planAt chỉ đặt khi máy chủ trả lời).
-        if (_planAt != null && _now().difference(_planAt!) >= const Duration(seconds: 15)) unawaited(_readPlan());
+        // Đọc lại 15 s sau lần đọc gần nhất (kể cả lần lỗi). Phiên trả phí không bao giờ có quỹ: thôi đọc.
+        final readAt = _readAt;
+        if (!_knownPaid && readAt != null && _now().difference(readAt) >= const Duration(seconds: 15)) {
+          unawaited(_readPlan());
+        }
         if (!_zeroHandled && _remaining() == 0) {
           _zeroHandled = true;
           unawaited(_onTimeUp());
