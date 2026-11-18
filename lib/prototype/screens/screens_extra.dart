@@ -677,6 +677,38 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
     }
   }
 
+  /// 130 (DFOI-439): host grants or revokes "phó nhóm" for one member, after one confirm.
+  Future<void> _toggleDeputy((FamilyRelationshipsModel, UsersModel) m) async {
+    final account = _currentAccount;
+    final grant = memberDeputy[m.$1] != true;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(grant ? 'Đặt ${m.$2.fullName} làm phó nhóm?' : 'Bỏ quyền phó nhóm của ${m.$2.fullName}?',
+            style: serif(18, weight: FontWeight.w700)),
+        content: Text(grant ? deputyPowersText : 'Người này trở lại là thành viên thường và không còn xem hay sửa thuốc của người khác.',
+            style: serif(14, height: 1.45)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text('Hủy', style: serif(15, color: T.n600))),
+          TextButton(
+              key: const ValueKey('deputy-confirm'),
+              onPressed: () => Navigator.pop(c, true),
+              child: Text(grant ? 'Đặt phó nhóm' : 'Bỏ quyền', style: serif(15, color: T.green, weight: FontWeight.w700))),
+        ],
+      ),
+    );
+    if (ok != true || account != _currentAccount) return;
+    try {
+      await setMemberDeputy(m.$1.id, grant);
+      if (mounted) {
+        toast(grant ? 'Đã đặt ${m.$2.fullName} làm phó nhóm.' : 'Đã bỏ quyền phó nhóm.');
+        setState(() => _load(force: true));
+      }
+    } catch (e) {
+      if (mounted) toast(authErrorText(e), error: true);
+    }
+  }
+
   Future<void> _removeMember((FamilyRelationshipsModel, UsersModel) m) async {
     final account = _currentAccount;
     final confirm = await showDialog<bool>(
@@ -804,7 +836,7 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
                 const SectionLabel('THÀNH VIÊN'),
                 const InkRule(bottom: 4),
                 Text('Chạm vào một người để xếp vào nhóm nhỏ như Nhà nội, Nhà ngoại, Người lớn, Trẻ em. '
-                    'Không xếp thì mọi người nằm chung một danh sách.',
+                    'Không xếp thì mọi người nằm chung một danh sách. Nút khiên đặt hoặc bỏ quyền phó nhóm.',
                     style: serif(13, color: T.n700, height: 1.45)),
                 const SizedBox(height: 6),
                 for (final (section, people) in groupBySection(group, (m) => memberSection[m.$1])) ...[
@@ -820,14 +852,24 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
                       leading: Avatar(initials(m.$2.fullName), url: m.$2.avatarUrl),
                       title: m.$2.fullName,
                       subtitle: '${m.$1.relationship ?? 'Thành viên'}'
+                          '${memberDeputy[m.$1] == true ? ' · Phó nhóm' : ''}'
                           '${memberSection[m.$1] != null ? ' · ${memberSection[m.$1]}' : ''}'
                           '${memberLocked[m.$1] == true ? ' · Tạm khoá' : ''}',
                       onTap: !canAct ? null : () => _setSection(m.$1, group),
-                      trailing: IconButton(
-                        icon: const PhosphorIcon(PhosphorIconsDuotone.trash, color: T.red, size: 20),
-                        tooltip: 'Xóa thành viên',
-                        onPressed: !canAct ? null : () => _removeMember(m),
-                      ),
+                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                        IconButton(
+                          key: ValueKey('deputy-${m.$1.id}'),
+                          icon: PhosphorIcon(PhosphorIconsDuotone.shieldCheck,
+                              color: memberDeputy[m.$1] == true ? T.green : T.n400, size: 20),
+                          tooltip: memberDeputy[m.$1] == true ? 'Bỏ quyền phó nhóm' : 'Đặt làm phó nhóm',
+                          onPressed: !canAct ? null : () => _toggleDeputy(m),
+                        ),
+                        IconButton(
+                          icon: const PhosphorIcon(PhosphorIconsDuotone.trash, color: T.red, size: 20),
+                          tooltip: 'Xóa thành viên',
+                          onPressed: !canAct ? null : () => _removeMember(m),
+                        ),
+                      ]),
                     ),
                 ],
                 const SizedBox(height: 14),
@@ -868,8 +910,19 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
             ],
           ] else ...[
             if (joined != null) ...[
-              _group(joined['groupName'] as String? ?? 'Nhà ${(joined['caregiver'] as UsersModel).fullName}', 'Chủ nhóm: ${(joined['caregiver'] as UsersModel).fullName}', 'Thành viên', T.green, T.greenTint),
+              _group(joined['groupName'] as String? ?? 'Nhà ${(joined['caregiver'] as UsersModel).fullName}', 'Chủ nhóm: ${(joined['caregiver'] as UsersModel).fullName}',
+                  joined['isDeputy'] == true ? 'Phó nhóm' : 'Thành viên', T.green, T.greenTint),
               const SizedBox(height: 14),
+              if (joined['isDeputy'] == true) ...[
+                Panel(
+                  key: const ValueKey('deputy-powers'),
+                  bg: T.shell,
+                  child: Text('Bạn là phó nhóm. $deputyPowersText', style: serif(12.5, color: T.n800, height: 1.45)),
+                ),
+                const SizedBox(height: 10),
+                SecondaryButton('Mời thành viên', onTap: () => go(context, 's12')),
+                const SizedBox(height: 14),
+              ],
               Panel(
                 bg: T.greenTint, border: T.green,
                 child: Text('Bạn chỉ có thể là thành viên của đúng một nhóm. Muốn tham gia nhóm khác, hãy rời nhóm hiện tại trước.', style: serif(12.5, color: T.n800, height: 1.45)),
