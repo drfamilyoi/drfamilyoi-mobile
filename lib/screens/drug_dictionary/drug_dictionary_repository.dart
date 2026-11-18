@@ -55,14 +55,113 @@ class DrugEntry {
         .join('\n\n');
   }
 
+  /// The same content as [section], ready to show as blocks: the product's own text has no
+  /// heading; monograph text is one block per ingredient, headed by the ingredient's name.
+  /// Each block's text is split into readable items by [drugListItems].
+  List<DrugSectionBlock> sectionBlocks(String key) {
+    final productText = drugText(data[key]);
+    if (productText != null)
+      return [DrugSectionBlock(null, drugListItems(productText))];
+    final entries = monographs;
+    if (!entries.any((m) => drugText(m[key]) != null)) return const [];
+    return [
+      for (final m in entries)
+        DrugSectionBlock(
+          drugText(m['active_ingredient_name']) ?? 'Hoạt chất',
+          drugListItems(drugText(m[key]) ?? unavailableDrugSection),
+        ),
+    ];
+  }
+
   String sectionSource(String key) {
     if (drugText(data[key]) != null) {
       return drugText(data['source_url']) ?? 'Dữ liệu riêng của sản phẩm';
     }
-    if (monographs.any((m) => drugText(m[key]) != null)) {
-      return 'Chuyên luận hoạt chất · clinical_monographs';
-    }
+    // Fu 18/11: no database table names in what the user reads.
+    if (monographs.any((m) => drugText(m[key]) != null))
+      return monographSourceLabel;
     return unavailableDrugSection;
+  }
+}
+
+const monographSourceLabel = 'Chuyên luận hoạt chất (dược thư)';
+
+class DrugSectionBlock {
+  final String? heading;
+  final List<String> items;
+  const DrugSectionBlock(this.heading, this.items);
+}
+
+/// Splits a dictionary field into the items a reader scans: one per line, and a line that is a
+/// plain list ("Đau, sốt, đau sau phẫu thuật") into one item per entry. Commas inside brackets
+/// stay ("thuốc chống co giật (phenytoin, barbiturat)"), and prose (a line with full stops) is
+/// kept whole so a sentence is never cut. Items start with a capital letter.
+List<String> drugListItems(String text) {
+  final out = <String>[];
+  for (final raw in text.split(RegExp(r'\r?\n'))) {
+    var line = raw.trim().replaceFirst(RegExp(r'^[-•*+]\s*'), '');
+    if (line.isEmpty) continue;
+    final parts = line.contains(RegExp(r'[.!?]\s+\S'))
+        ? [line]
+        : _topLevelSplit(line);
+    final split = parts.length >= 3;
+    for (final part in split ? parts : [line]) {
+      // A list entry loses its trailing punctuation; a sentence keeps its full stop.
+      final item = part.trim().replaceFirst(
+        RegExp(split ? r'[.;,]$' : r'[;,]$'),
+        '',
+      );
+      if (item.isEmpty) continue;
+      out.add(item[0].toUpperCase() + item.substring(1));
+    }
+  }
+  return out;
+}
+
+List<String> _topLevelSplit(String line) {
+  final parts = <String>[];
+  var depth = 0;
+  var start = 0;
+  for (var i = 0; i < line.length; i++) {
+    final c = line[i];
+    if (c == '(' || c == '[') depth++;
+    if ((c == ')' || c == ']') && depth > 0) depth--;
+    if (depth == 0 && (c == ',' || c == ';')) {
+      parts.add(line.substring(start, i));
+      start = i + 1;
+    }
+  }
+  parts.add(line.substring(start));
+  return parts.where((p) => p.trim().isNotEmpty).toList();
+}
+
+/// Detail rows already read, shared by every dictionary screen (Fu 18/11: a drug someone already
+/// opened comes back at once). The rows are reference data that change only when the DAV dump or
+/// the monographs are reloaded, so half an hour is safe; a failed read is never cached.
+class DrugDetailCache {
+  final Duration ttl;
+  final int maxEntries;
+  final _entries = <String, (DrugEntry, DateTime)>{};
+  DrugDetailCache({
+    this.ttl = const Duration(minutes: 30),
+    this.maxEntries = 100,
+  });
+
+  static final shared = DrugDetailCache();
+
+  DrugEntry? get(String id, DateTime now) {
+    final hit = _entries.remove(id);
+    if (hit == null || !now.isBefore(hit.$2)) return null;
+    _entries[id] = hit; // most recently used last
+    return hit.$1;
+  }
+
+  void put(String id, DrugEntry entry, DateTime now) {
+    _entries.remove(id);
+    _entries[id] = (entry, now.add(ttl));
+    while (_entries.length > maxEntries) {
+      _entries.remove(_entries.keys.first);
+    }
   }
 }
 
@@ -110,13 +209,20 @@ class SupabaseDrugDictionaryRepository implements DrugDictionaryRepository {
   final DateTime Function() _now;
   final _cache = <String, _CachedDrugPage>{};
   final _pending = <String, Future<DrugPage>>{};
+  final DrugDetailCache detailCache;
+  final _pendingDetails = <String, Future<DrugEntry>>{};
   SupabaseDrugDictionaryRepository({
     DictionaryRpc? rpc,
     this.cacheTtl = const Duration(minutes: 1),
     this.maxCachedPages = 30,
     this.requestTimeout = const Duration(seconds: 20),
     DateTime Function()? now,
+    DrugDetailCache? detailCache,
   }) : assert(maxCachedPages > 0),
+       // The real client shares one cache across screens; a test's fake rpc gets its own.
+       detailCache =
+           detailCache ??
+           (rpc == null ? DrugDetailCache.shared : DrugDetailCache()),
        _now = now ?? DateTime.now,
        _rpc =
            rpc ??
@@ -195,7 +301,16 @@ class SupabaseDrugDictionaryRepository implements DrugDictionaryRepository {
   }
 
   @override
-  Future<DrugEntry> detail(String id) async {
+  Future<DrugEntry> detail(String id) {
+    final cached = detailCache.get(id, _now());
+    if (cached != null) return Future.value(cached);
+    return _pendingDetails[id] ??= _fetchDetail(id).whenComplete(() {
+      // Block body on purpose: returning the removed Future would make whenComplete wait on itself.
+      _pendingDetails.remove(id);
+    });
+  }
+
+  Future<DrugEntry> _fetchDetail(String id) async {
     try {
       final response = await _rpc('get_drug_dictionary_entry', {
         'p_id': id,
@@ -205,7 +320,9 @@ class SupabaseDrugDictionaryRepository implements DrugDictionaryRepository {
           'Không tìm thấy thuốc này trong dược thư.',
         );
       }
-      return DrugEntry(Map<String, dynamic>.from(response as Map));
+      final entry = DrugEntry(Map<String, dynamic>.from(response as Map));
+      detailCache.put(id, entry, _now());
+      return entry;
     } catch (error) {
       throw DrugDictionaryFailure.from(error);
     }

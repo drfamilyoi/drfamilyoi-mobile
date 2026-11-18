@@ -241,20 +241,28 @@ class _S39State extends State<S39> {
                 Expanded(child: Text(line, style: serif(14, color: T.n700, height: 1.4))),
               ]),
             ),
+          // Fu 18/11: buttons sit on the left like the lines above, not stretched and centred.
           if (_sold(p) && lower) ...[
             const SizedBox(height: 10),
-            SecondaryButton('Dùng được khi gói hiện tại hết hạn (${ddmmyyyy(active.endsAt)})',
-                key: ValueKey('plan-lower-${p.code}'), border: T.n300, text: T.n500, onTap: null),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: SecondaryButton('Dùng được khi gói hiện tại hết hạn (${ddmmyyyy(active.endsAt)})',
+                  key: ValueKey('plan-lower-${p.code}'), border: T.n300, text: T.n500, onTap: null, expand: false),
+            ),
           ] else if (_sold(p)) ...[
             const SizedBox(height: 10),
-            PrimaryButton(
-                on
-                    ? 'Gia hạn ${p.name}'
-                    : active != null
-                        ? 'Nâng cấp lên ${p.name}'
-                        : 'Mua ${p.name}',
-                key: ValueKey('plan-buy-${p.code}'),
-                onTap: () => _buy(p.code)),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: PrimaryButton(
+                  on
+                      ? 'Gia hạn ${p.name}'
+                      : active != null
+                          ? 'Nâng cấp lên ${p.name}'
+                          : 'Mua ${p.name}',
+                  key: ValueKey('plan-buy-${p.code}'),
+                  expand: false,
+                  onTap: () => _buy(p.code)),
+            ),
           ],
         ]),
       );
@@ -403,6 +411,10 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
 
   bool _argRead = false;
 
+  /// Opened for one plan (S39 "Mua/Gia hạn/Nâng cấp", the AI-limit dialog, the S53 promo): S38 only asks
+  /// monthly or yearly for that plan instead of listing every plan again (Fu 18/11).
+  bool _locked = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -410,7 +422,10 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
     _argRead = true;
     final arg = ModalRoute.of(context)?.settings.arguments;
     final pkg = arg is Map ? arg['package'] : arg;
-    if (pkg == 'GOLD' || pkg == 'FAMILY') _package = pkg as String;
+    if (pkg == 'GOLD' || pkg == 'FAMILY') {
+      _package = pkg as String;
+      _locked = true;
+    }
   }
 
   void _stopPolling() {
@@ -609,8 +624,23 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
     final renewing = subs.any((s) => s.package == pkg.code && s.endsAt.isAfter(now));
     final busy = _stage == _Stage.opening;
 
+    // Locked to one plan that can still be bought: show that plan only, then its two periods.
+    final locked = _locked && pkg.code == _package;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const SectionLabel('Gói'),
+      if (locked)
+        ShellCard(
+          key: const ValueKey('s38-locked-plan'),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(child: Text(pkg.name, style: serif(17, weight: FontWeight.w700))),
+              if (pkg.code == active?.package) const Tag('Gói hiện tại'),
+            ]),
+            const SizedBox(height: 6),
+            Text('${_capacity(pkg)} · ${_consult(pkg)}', style: serif(14, color: T.n700, height: 1.4)),
+          ]),
+        )
+      else
       for (final p in buyable)
         if (isLower(p))
           Opacity(

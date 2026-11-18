@@ -297,7 +297,7 @@ void main() {
       );
       expect(
         entry.sectionSource('contraindications'),
-        contains('clinical_monographs'),
+        allOf(contains('Chuyên luận'), isNot(contains('clinical_monographs'))),
       );
       for (final key in [
         'interactions',
@@ -410,5 +410,37 @@ void main() {
     first.complete([row('old', total: 1)]);
     await pending;
     expect(controller.entries.single.id, 'new');
+  });
+
+  test('Fu 18/11: a plain list splits into items, brackets and prose stay whole', () {
+    expect(
+      drugListItems('thuốc chống đông (coumarin, indandion), rượu, isoniazid'),
+      ['Thuốc chống đông (coumarin, indandion)', 'Rượu', 'Isoniazid'],
+    );
+    expect(drugListItems('Đau, sốt'), ['Đau, sốt'], reason: 'two parts read fine as one line');
+    const prose = 'Uống sau ăn, ngày 2 lần. Không dùng quá 4 g mỗi ngày, kể cả trẻ em.';
+    expect(drugListItems(prose), [prose]);
+    expect(drugListItems('- a\n\n• b'), ['A', 'B']);
+  });
+
+  test('Fu 18/11: an opened drug is served from the cache; a failed read is not cached', () async {
+    var calls = 0;
+    var fail = true;
+    final repository = SupabaseDrugDictionaryRepository(
+      rpc: (name, params) async {
+        calls++;
+        if (fail) throw const SocketException('down');
+        return row('cached-id');
+      },
+    );
+    await expectLater(repository.detail('cached-id'), throwsA(isA<DrugDictionaryFailure>()));
+    fail = false;
+    final both = await Future.wait([repository.detail('cached-id'), repository.detail('cached-id')]);
+    expect(both.first.id, 'cached-id');
+    expect(calls, 2, reason: 'two concurrent opens share one read');
+    await repository.detail('cached-id');
+    expect(calls, 2);
+    expect(DrugEntry({...row('1'), 'monographs': [{'active_ingredient_name': 'A', 'side_effects': 'x'}]})
+        .sectionSource('side_effects'), monographSourceLabel);
   });
 }

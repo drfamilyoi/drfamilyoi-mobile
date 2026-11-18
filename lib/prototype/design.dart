@@ -381,7 +381,10 @@ class _Pill extends StatelessWidget {
   final Color text;
   final Color? border;
   final IconData? icon;
-  const _Pill(this.label, {this.onTap, required this.fill, required this.text, this.border, this.icon});
+  /// false: the pill hugs its label and its text starts at the left (Fu 18/11, S39 plan cards).
+  final bool expand;
+  const _Pill(this.label,
+      {this.onTap, required this.fill, required this.text, this.border, this.icon, this.expand = true});
   // Mũi tên "đi tiếp" đứng sau chữ như mẫu ("Đăng nhập →"); icon khác đứng trước.
   bool get _trailing => icon == PhosphorIconsRegular.arrowRight;
   @override
@@ -392,15 +395,15 @@ class _Pill extends StatelessWidget {
           customBorder: const StadiumBorder(),
           onTap: onTap,
           child: Container(
-            width: double.infinity,
+            width: expand ? double.infinity : null,
             constraints: const BoxConstraints(minHeight: 52),
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            alignment: Alignment.center,
+            alignment: expand ? Alignment.center : null,
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               if (icon != null && !_trailing) ...[Icon(icon, size: 20, color: text), const SizedBox(width: 8)],
               Flexible(
                 child: Text(label,
-                    textAlign: TextAlign.center, style: serif(16, weight: FontWeight.w600, color: text, height: 1.3)),
+                    textAlign: expand ? TextAlign.center : TextAlign.start, style: serif(16, weight: FontWeight.w600, color: text, height: 1.3)),
               ),
               if (icon != null && _trailing) ...[const SizedBox(width: 8), Icon(icon, size: 20, color: text)],
             ]),
@@ -415,9 +418,12 @@ class PrimaryButton extends StatelessWidget {
   final Color color;
   final Color textColor;
   final IconData? icon;
-  const PrimaryButton(this.label, {super.key, this.onTap, this.color = T.green, this.textColor = T.shell, this.icon});
+  final bool expand;
+  const PrimaryButton(this.label,
+      {super.key, this.onTap, this.color = T.green, this.textColor = T.shell, this.icon, this.expand = true});
   @override
-  Widget build(BuildContext context) => _Pill(label, onTap: onTap, fill: color, text: textColor, icon: icon);
+  Widget build(BuildContext context) =>
+      _Pill(label, onTap: onTap, fill: color, text: textColor, icon: icon, expand: expand);
 }
 
 /// Nút phụ: nền xanh nhạt, không viền. Truyền màu đỏ thì thành nút cảnh báo.
@@ -427,7 +433,9 @@ class SecondaryButton extends StatelessWidget {
   final Color border;
   final Color text;
   final IconData? icon;
-  const SecondaryButton(this.label, {super.key, this.onTap, this.border = T.ink, this.text = T.ink, this.icon});
+  final bool expand;
+  const SecondaryButton(this.label,
+      {super.key, this.onTap, this.border = T.ink, this.text = T.ink, this.icon, this.expand = true});
   @override
   Widget build(BuildContext context) {
     final danger = border == T.red || text == T.red;
@@ -436,7 +444,8 @@ class SecondaryButton extends StatelessWidget {
         fill: danger ? T.redTint : T.greenTint,
         text: danger ? T.red : T.green,
         border: danger ? T.red : null,
-        icon: icon);
+        icon: icon,
+        expand: expand);
   }
 }
 

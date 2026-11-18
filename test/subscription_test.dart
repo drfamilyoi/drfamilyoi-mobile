@@ -504,6 +504,26 @@ void main() {
       expect(find.text('Thanh toán 399.000₫'), findsOneWidget);
     });
 
+    testWidgets('Fu 18/11: mở S38 cho một gói thì chỉ hỏi tháng/năm của gói đó, không liệt kê lại cả hai gói',
+        (tester) async {
+      const two = [
+        SubscriptionPackage(code: 'FAMILY', name: 'Gia đình', priceVnd: 179000, yearlyPriceVnd: 1790000, groupCapacity: 6, includesConsultation: false, sort: 2),
+        SubscriptionPackage(code: 'GOLD', name: 'Sức khỏe là Vàng', priceVnd: 399000, yearlyPriceVnd: 3990000, groupCapacity: 6, includesConsultation: false, sort: 3),
+      ];
+      final api = _FakeApi(packages: two);
+      await pumpS38(tester, api, arg: const {'package': 'GOLD'});
+      expect(find.byKey(const ValueKey('s38-locked-plan')), findsOneWidget);
+      expect(find.text('Gia đình'), findsNothing);
+      expect(find.text('1 tháng'), findsOneWidget);
+      await _tap(tester, '1 năm');
+      expect(find.text('Thanh toán 3.990.000₫'), findsOneWidget);
+      await _tap(tester, 'Thanh toán 3.990.000₫');
+      await tester.pump();
+      expect(api.checkouts.single.$1, 'GOLD');
+      expect(api.periods.single, PlanPeriod.yearly);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('chọn Gold và "1 năm": nút hiện giá năm, checkout nhận kỳ yearly', (tester) async {
       const two = [
         SubscriptionPackage(code: 'FAMILY', name: 'Gia đình', priceVnd: 179000, yearlyPriceVnd: 1790000, groupCapacity: 6, includesConsultation: false, sort: 2),
