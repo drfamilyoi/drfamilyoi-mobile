@@ -9,7 +9,9 @@ import '../design.dart';
 import '../../screens/consultation/booking_views.dart';
 import '../../features/ai/ai_chat_controller.dart';
 import '../../features/ai/ai_chat_store.dart' show AiChatSession;
-import '../../features/auth/auth_service.dart' show authErrorText;
+import '../../features/auth/auth_service.dart' show authErrorText, supabaseReady;
+import '../../features/account/account_security.dart';
+import '../../features/subscription/subscription_api.dart' show ddmmyyyy;
 import '../../features/profile/profile_service.dart' show initials;
 import '../../features/family/family_service.dart';
 import '../../data/models/users_model.dart';
@@ -951,84 +953,177 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
 
 // 53 · Tài khoản & bảo mật (UC-08 đổi mật khẩu, 21 gỡ Google, 12 xuất dữ liệu, 11 xoá tài khoản).
 class S53 extends StatefulWidget {
-  const S53({super.key});
+  /// Chỉ test truyền vào.
+  final Future<AccountSecurity> Function()? load;
+  const S53({super.key, this.load});
   @override
   State<S53> createState() => _S53State();
 }
 
 class _S53State extends State<S53> {
   bool confirmDelete = false;
+  bool _busy = false;
+  AccountSecurity? _data;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    if (widget.load == null && !supabaseReady) {
+      setState(() => _data = const AccountSecurity());
+      return;
+    }
+    try {
+      final d = await (widget.load ?? loadAccountSecurity)();
+      if (mounted) setState(() { _data = d; _failed = false; });
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  Future<void> _run(Future<void> Function() action, String done) async {
+    setState(() => _busy = true);
+    try {
+      await action();
+      if (!mounted) return;
+      toast(done);
+      confirmDelete = false;
+      await _load();
+    } catch (e) {
+      if (mounted) toast(authErrorText(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _unlinkGoogle(AccountSecurity d) async {
+    if (!d.canUnlinkGoogle) {
+      toast('Google đang là cách đăng nhập duy nhất. Hãy đặt mật khẩu trước khi gỡ liên kết.', error: true);
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Gỡ liên kết Google?', style: serif(18, weight: FontWeight.w700)),
+        content: Text('Bạn vẫn đăng nhập được bằng email và mật khẩu.', style: serif(14, height: 1.4)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text('Hủy', style: serif(15, color: T.n600))),
+          TextButton(onPressed: () => Navigator.pop(c, true), child: Text('Gỡ liên kết', style: serif(15, color: T.red))),
+        ],
+      ),
+    );
+    if (ok == true) await _run(() => unlinkIdentity(d.google!), 'Đã gỡ liên kết Google.');
+  }
+
   @override
   Widget build(BuildContext context) {
+    final d = _data;
     return Screen(
       masthead: Masthead(
           kicker: 'TÀI KHOẢN · UC-08…12',
           title: 'Tài khoản & bảo mật',
           back: true,
           onBack: () => go(context, 's44')),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SectionLabel('ĐĂNG NHẬP'),
-          const InkRule(bottom: 4),
-          HairlineRow(
-              leading: PhosphorIcon(PhosphorIconsDuotone.phone, size: 22, color: T.green),
-              title: 'Số điện thoại',
-              subtitle: '+84 912 345 678 · đã xác thực',
-              trailing: const Tag('Chính')),
-          HairlineRow(
-              leading: PhosphorIcon(PhosphorIconsDuotone.lockKey, size: 22, color: T.green),
-              title: 'Đổi mật khẩu',
-              subtitle: 'Lần đổi gần nhất: 12/06/2026',
-              chevron: true,
-              onTap: () => go(context, 's45', 'change')),
-          HairlineRow(
-            leading: PhosphorIcon(PhosphorIconsDuotone.googleLogo, size: 22, color: T.n700),
-            title: 'Liên kết Google',
-            subtitle: 'lan.nguyen@gmail.com',
-            trailing: GestureDetector(
-              onTap: () => go(context, 's53'),
-              child: Text('Gỡ liên kết', style: serif(13, color: T.red, decoration: TextDecoration.underline)),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Panel(
-            bg: T.greenTint,
-            border: T.green,
-            child: Text('Gỡ liên kết Google vẫn giữ tài khoản — bạn đăng nhập bằng số điện thoại '
-                'và mật khẩu như bình thường.',
-                style: serif(12.5, color: T.n800, height: 1.45)),
-          ),
-          const SectionLabel('PHIÊN ĐANG HOẠT ĐỘNG'),
-          const InkRule(bottom: 4),
-          HairlineRow(
-              title: 'Samsung Galaxy A54',
-              subtitle: 'TP.HCM · thiết bị này',
-              trailing: const Tag('Hiện tại')),
-          HairlineRow(
-            title: 'iPad của Hùng',
-            subtitle: 'Hà Nội · hoạt động 2 ngày trước',
-            trailing: GestureDetector(
-              onTap: () => go(context, 's53'),
-              child: Text('Đăng xuất', style: serif(13, color: T.red, decoration: TextDecoration.underline)),
-            ),
-          ),
-          const SectionLabel('XOÁ TÀI KHOẢN · UC-10', color: T.red),
-          const InkRule(bottom: 12, color: T.red),
-          Panel(
-            bg: T.redTint,
-            border: T.red,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                PhosphorIcon(PhosphorIconsDuotone.warning, size: 20, color: T.red),
-                const SizedBox(width: 10),
-                Expanded(child: Text('Tài khoản bị khoá ngay, dữ liệu xoá vĩnh viễn sau 30 ngày.',
-                    style: serif(13, weight: FontWeight.w600, color: T.redDeep, height: 1.4))),
-              ]),
-              const SizedBox(height: 8),
-              Text('Trong 30 ngày đó bạn có thể đăng nhập lại để huỷ yêu cầu. Gói dịch vụ đang '
-                  'hoạt động sẽ dừng và không được hoàn tiền.',
-                  style: serif(12.5, color: T.redDeep, height: 1.45)),
+      body: d == null
+          ? Padding(
+              padding: const EdgeInsets.only(top: 40),
+              child: Center(
+                child: _failed
+                    ? Column(children: [
+                        Text('Không tải được thông tin tài khoản.', style: serif(15, color: T.n700)),
+                        const SizedBox(height: 12),
+                        SecondaryButton('Thử lại', onTap: () { setState(() => _failed = false); _load(); }),
+                      ])
+                    : const CircularProgressIndicator(),
+              ),
+            )
+          : _body(d),
+    );
+  }
+
+  Widget _body(AccountSecurity d) {
+    final phone = d.phone;
+    final pending = d.deleteRequestId;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionLabel('ĐĂNG NHẬP'),
+        const InkRule(bottom: 4),
+        HairlineRow(
+            leading: PhosphorIcon(PhosphorIconsDuotone.envelopeSimple, size: 22, color: T.green),
+            title: 'Email',
+            subtitle: d.email ?? '—'),
+        HairlineRow(
+            leading: PhosphorIcon(PhosphorIconsDuotone.phone, size: 22, color: T.green),
+            title: 'Số điện thoại',
+            subtitle: phone == null || phone.isEmpty ? 'Chưa có số điện thoại' : '${displayPhone(phone)} · đã xác thực',
+            chevron: true,
+            onTap: () => Navigator.of(context).pushNamed('s61',
+                arguments: phone == null || phone.isEmpty ? 'add' : null).then((_) => _load())),
+        HairlineRow(
+            leading: PhosphorIcon(PhosphorIconsDuotone.lockKey, size: 22, color: T.green),
+            title: 'Đổi mật khẩu',
+            subtitle: 'Mật khẩu đăng nhập bằng email',
+            chevron: true,
+            onTap: () => go(context, 's45', 'change')),
+        HairlineRow(
+          leading: PhosphorIcon(PhosphorIconsDuotone.googleLogo, size: 22, color: T.n700),
+          title: 'Liên kết Google',
+          subtitle: d.google == null ? 'Chưa liên kết' : (d.googleEmail ?? 'Đã liên kết'),
+          trailing: d.google == null
+              ? null
+              : GestureDetector(
+                  onTap: _busy ? null : () => _unlinkGoogle(d),
+                  child: Text('Gỡ liên kết', style: serif(13, color: T.red, decoration: TextDecoration.underline)),
+                ),
+        ),
+        const SizedBox(height: 12),
+        Panel(
+          bg: T.greenTint,
+          border: T.green,
+          child: Text(
+              d.google == null
+                  ? 'Đăng nhập bằng Google cùng địa chỉ email là tài khoản này tự liên kết với Google.'
+                  : 'Gỡ liên kết Google vẫn giữ tài khoản — bạn đăng nhập bằng email và mật khẩu như bình thường.',
+              style: serif(12.5, color: T.n800, height: 1.45)),
+        ),
+        const SectionLabel('THIẾT BỊ ĐĂNG NHẬP'),
+        const InkRule(bottom: 4),
+        HairlineRow(
+            leading: PhosphorIcon(PhosphorIconsDuotone.deviceMobile, size: 22, color: T.green),
+            title: 'Thiết bị này',
+            subtitle: 'Đang đăng nhập',
+            trailing: const Tag('Hiện tại')),
+        HairlineRow(
+          leading: PhosphorIcon(PhosphorIconsDuotone.signOut, size: 22, color: T.red),
+          title: 'Đăng xuất các thiết bị khác',
+          subtitle: 'Giữ đăng nhập trên máy này',
+          onTap: _busy ? null : () => _run(signOutOtherDevices, 'Đã đăng xuất các thiết bị khác.'),
+        ),
+        const SectionLabel('XOÁ TÀI KHOẢN · UC-10', color: T.red),
+        const InkRule(bottom: 12, color: T.red),
+        Panel(
+          bg: T.redTint,
+          border: T.red,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              PhosphorIcon(PhosphorIconsDuotone.warning, size: 20, color: T.red),
+              const SizedBox(width: 10),
+              Expanded(child: Text(
+                  pending != null
+                      ? 'Đã gửi yêu cầu xoá. Tài khoản sẽ bị xoá vào ${d.deleteEffectiveAt == null ? '—' : ddmmyyyy(d.deleteEffectiveAt!.toLocal())}.'
+                      : 'Yêu cầu xoá có 30 ngày chờ, sau đó dữ liệu bị xoá vĩnh viễn.',
+                  style: serif(13, weight: FontWeight.w600, color: T.redDeep, height: 1.4))),
+            ]),
+            const SizedBox(height: 8),
+            Text('Trong 30 ngày đó bạn có thể huỷ yêu cầu tại đây. Gói dịch vụ đang '
+                'hoạt động không được hoàn tiền.',
+                style: serif(12.5, color: T.redDeep, height: 1.45)),
+            if (pending == null) ...[
               const SizedBox(height: 12),
               GestureDetector(
                 onTap: () => setState(() => confirmDelete = !confirmDelete),
@@ -1040,17 +1135,23 @@ class _S53State extends State<S53> {
                   Expanded(child: Text('Tôi hiểu và muốn xoá tài khoản', style: serif(13, color: T.redDeep))),
                 ]),
               ),
-            ]),
-          ),
-          const SizedBox(height: 14),
+            ],
+          ]),
+        ),
+        const SizedBox(height: 14),
+        if (pending != null)
+          SecondaryButton('Huỷ yêu cầu xoá tài khoản',
+              onTap: _busy ? null : () => _run(() => cancelAccountDeletion(pending), 'Đã huỷ yêu cầu xoá tài khoản.'))
+        else
           SecondaryButton('Gửi yêu cầu xoá tài khoản',
               border: confirmDelete ? T.red : T.n400,
               text: confirmDelete ? T.red : T.n500,
-              onTap: confirmDelete ? () => goRoot(context, 's02') : null),
-          const SizedBox(height: 16),
-          Center(child: Text('Cần trợ giúp? Gửi khiếu nại trước khi xoá.', style: serif(11.5, color: T.n600))),
-        ],
-      ),
+              onTap: confirmDelete && !_busy
+                  ? () => _run(requestAccountDeletion, 'Đã gửi yêu cầu xoá tài khoản.')
+                  : null),
+        const SizedBox(height: 16),
+        Center(child: Text('Cần trợ giúp? Gửi khiếu nại trước khi xoá.', style: serif(11.5, color: T.n600))),
+      ],
     );
   }
 }
