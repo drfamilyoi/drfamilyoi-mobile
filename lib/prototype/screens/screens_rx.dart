@@ -79,39 +79,6 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
         _ => [for (final m in _meds) if (!_ended(m)) m],
       };
 
-  Future<void> _scan() => showModalBottomSheet<void>(
-        context: context,
-        backgroundColor: T.shell,
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-        builder: (sheet) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(T.pageH, 20, T.pageH, 12),
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Quét đơn thuốc', style: serif(20, weight: FontWeight.w600)),
-              const SizedBox(height: 12),
-              HairlineRow(
-                leading: const Icon(PhosphorIconsRegular.camera, size: 24, color: T.green),
-                title: 'Chụp ảnh đơn thuốc',
-                chevron: true,
-                onTap: () {
-                  Navigator.of(sheet).pop();
-                  pickPrescription(context, ImageSource.camera);
-                },
-              ),
-              HairlineRow(
-                leading: const Icon(PhosphorIconsRegular.image, size: 24, color: T.green),
-                title: 'Chọn ảnh có sẵn trong máy',
-                chevron: true,
-                onTap: () {
-                  Navigator.of(sheet).pop();
-                  pickPrescription(context, ImageSource.gallery);
-                },
-              ),
-            ]),
-          ),
-        ),
-      );
-
   /// "Sáng · 07:00" khi một cữ, "Trưa 11:30 · Tối 20:00" khi nhiều cữ.
   static String _times(List<String> times) {
     final hm = [for (final t in times) t.length >= 5 ? t.substring(0, 5) : t]..sort();
@@ -235,7 +202,7 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
               subtitle: 'Thêm từ ảnh đơn thuốc của bạn',
               chevron: true,
               divider: false,
-              onTap: _scan,
+              onTap: () => showPrescriptionSource(context),
             ),
           ),
           SectionLabel(heading),
@@ -1414,6 +1381,42 @@ class _S19State extends State<S19> {
   }
 }
 
+/// Bottom sheet: take a photo of the prescription or pick one from the gallery, then [pickPrescription].
+/// Shared by S18, the Today tab (v2) and S22 "Chụp lại đơn khác": S21 needs the picked image as its
+/// route argument, so no entry point may open S21 directly.
+Future<void> showPrescriptionSource(BuildContext context) => showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: T.shell,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (sheet) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(T.pageH, 20, T.pageH, 12),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Quét đơn thuốc', style: serif(20, weight: FontWeight.w600)),
+            const SizedBox(height: 12),
+            HairlineRow(
+              leading: const Icon(PhosphorIconsRegular.camera, size: 24, color: T.green),
+              title: 'Chụp ảnh đơn thuốc',
+              chevron: true,
+              onTap: () {
+                Navigator.of(sheet).pop();
+                pickPrescription(context, ImageSource.camera);
+              },
+            ),
+            HairlineRow(
+              leading: const Icon(PhosphorIconsRegular.image, size: 24, color: T.green),
+              title: 'Chọn ảnh có sẵn trong máy',
+              chevron: true,
+              onTap: () {
+                Navigator.of(sheet).pop();
+                pickPrescription(context, ImageSource.gallery);
+              },
+            ),
+          ]),
+        ),
+      ),
+    );
+
 // 🐴 Ponytail: Xoá S20 (màn hình giả lập khung camera) vì YAGNI. Dùng thẳng native ImagePicker là đủ.
 
 
@@ -2576,7 +2579,7 @@ class _S22State extends State<S22> {
               GhostButton('Chụp lại đơn khác', onTap: () async {
                 if (_saving) return;
                 if (await _confirmLeave() && context.mounted) {
-                  await pickPrescription(context, ImageSource.camera);
+                  await showPrescriptionSource(context);
                 }
               }),
             ]),
