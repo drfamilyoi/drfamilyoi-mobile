@@ -66,6 +66,7 @@ class FakeBookings implements BookingRepository {
   int accepts = 0, details = 0;
   ConsultationFailure? createFailure, acceptFailure;
   ConsultationFee? fee;
+  Map<String, List<BookingSlot>>? days;
   final created = <String>[];
   Booking current = booking(BookingStatus.requested);
   List<Booking> items = [booking(BookingStatus.requested)];
@@ -73,7 +74,7 @@ class FakeBookings implements BookingRepository {
   @override
   Future<BookingSlots> slots(String pharmacistId) async {
     slotCalls.add(pharmacistId);
-    return BookingSlots(30, {
+    return BookingSlots(30, days ?? {
       '2026-10-14': [slot('2026-10-14T11:00:00+07:00'), slot('2026-10-14T11:30:00+07:00')],
       '2026-10-16': [slot('2026-10-16T09:00:00.000+07:00')],
     }, serverNow, fee);
@@ -593,6 +594,27 @@ void main() {
     expect(find.text(row), findsNWidgets(2));
     expect(find.text('Đã hoàn thành'), findsOneWidget);
     expect(find.text('Đã qua giờ hẹn'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('S55 lays free slots out 4 per row with the hour centred in the pill', (tester) async {
+    final repo = FakeBookings()
+      ..fee = const ConsultationFee(feeVnd: 60000)
+      ..days = {
+        '2026-10-14': [
+          for (final h in ['11:00', '11:30', '12:00', '12:30', '13:00']) slot('2026-10-14T$h:00+07:00'),
+        ],
+      };
+    await tester.pumpWidget(app('s55', const BookingPharmacist(fixtures.pharmacist, 'DS Hoàng Mai'),
+        S55BookingForm(repository: repo, eligibility: HubEligibility())));
+    await tester.pumpAndSettle();
+    Rect pill(String h) => tester.getRect(find.byKey(ValueKey('slot-2026-10-14T$h:00+07:00')));
+    final first = pill('11:00');
+    for (final h in ['11:30', '12:00', '12:30']) {
+      expect(pill(h).top, first.top, reason: '$h shares the first row');
+    }
+    expect(pill('13:00').top, greaterThan(first.top), reason: 'the 5th slot wraps');
+    expect((tester.getCenter(find.text('11:00')).dx - first.center.dx).abs(), lessThan(1));
     await tester.pumpWidget(const SizedBox());
   });
 }

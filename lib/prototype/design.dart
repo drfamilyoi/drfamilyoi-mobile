@@ -633,26 +633,35 @@ class Chip2 extends StatelessWidget {
   final bool selected;
   final VoidCallback? onTap;
   final bool dashed;
-  const Chip2(this.text, {super.key, this.selected = false, this.onTap, this.dashed = false});
+
+  /// Fill the given width and centre the text (S55 slot grid). Off: hug the text, as before.
+  final bool center;
+  const Chip2(this.text, {super.key, this.selected = false, this.onTap, this.dashed = false, this.center = false});
   @override
-  Widget build(BuildContext context) => Semantics(
-        button: onTap != null,
-        selected: selected,
-        child: Material(
-          color: selected ? T.green : T.shell,
-          shape: StadiumBorder(side: BorderSide(color: selected ? T.green : T.line)),
-          child: InkWell(
-            customBorder: const StadiumBorder(),
-            onTap: onTap,
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 40),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Text(text,
-                  style: serif(14, weight: FontWeight.w600, color: selected ? T.shell : T.green, height: 1.4)),
-            ),
+  Widget build(BuildContext context) {
+    final label = Text(text,
+        maxLines: center ? 1 : null,
+        style: serif(14, weight: FontWeight.w600, color: selected ? T.shell : T.green, height: 1.4));
+    return Semantics(
+      button: onTap != null,
+      selected: selected,
+      child: Material(
+        color: selected ? T.green : T.shell,
+        shape: StadiumBorder(side: BorderSide(color: selected ? T.green : T.line)),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 40),
+            alignment: center ? Alignment.center : null,
+            padding: EdgeInsets.symmetric(horizontal: center ? 4 : 16, vertical: 8),
+            // Large text scale in a narrow cell: shrink rather than wrap or clip.
+            child: center ? FittedBox(fit: BoxFit.scaleDown, child: label) : label,
           ),
         ),
-      );
+      ),
+    );
+  }
 }
 
 /// Công tắc (chỉ hiển thị).
