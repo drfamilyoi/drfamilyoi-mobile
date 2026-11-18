@@ -20,12 +20,15 @@ import '../../features/subscription/subscription_screens.dart' show paymentGatew
 import '../../prototype/design.dart';
 
 class ConsultationPaid {
-  final String? sessionId, bookingId;
-  const ConsultationPaid({this.sessionId, this.bookingId});
+  /// planRequestId (130): tìm nhanh trả phí — yêu cầu đang chờ mọi dược sĩ đang trực, mở màn chờ với id này.
+  final String? sessionId, bookingId, planRequestId;
+  const ConsultationPaid({this.sessionId, this.bookingId, this.planRequestId});
 }
 
 class ConsultationPaymentView extends StatefulWidget {
-  final String pharmacistId, pharmacistName, topic;
+  /// null (130) = tìm nhanh trả phí: chưa có dược sĩ, trả xong mọi dược sĩ đang trực thấy yêu cầu.
+  final String? pharmacistId;
+  final String pharmacistName, topic;
   final String? note, startsAt, slotLabel;
   final ConsultationFee fee;
   final List<String> attachmentIds;
@@ -37,7 +40,7 @@ class ConsultationPaymentView extends StatefulWidget {
   final Duration poll;
   const ConsultationPaymentView({
     super.key,
-    required this.pharmacistId,
+    this.pharmacistId,
     required this.pharmacistName,
     required this.fee,
     required this.topic,
@@ -126,7 +129,9 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
       setState(() {
         _stage = _Stage.choose;
         _slotTaken = e.code == 4101;
-        _error = e.code == 4009
+        _error = widget.pharmacistId == null && e.code == 4004
+            ? 'Hiện chưa có dược sĩ nào đang trực. Hãy thử lại sau ít phút hoặc đặt lịch.'
+            : e.code == 4009
             ? 'Dược sĩ này hiện chưa nhận tư vấn. Hãy chọn dược sĩ khác.'
             : e.code >= 4300 || widget.startsAt == null
                 ? e.message
@@ -159,8 +164,9 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
     try {
       final s = await _api.status(c.paymentId);
       if (!mounted || _closed) return;
-      if ((s.status == 'PAID' || s.status == 'SETTLED') && (s.sessionId != null || s.bookingId != null)) {
-        _leave(ConsultationPaid(sessionId: s.sessionId, bookingId: s.bookingId));
+      if ((s.status == 'PAID' || s.status == 'SETTLED') &&
+          (s.sessionId != null || s.bookingId != null || s.planRequestId != null)) {
+        _leave(ConsultationPaid(sessionId: s.sessionId, bookingId: s.bookingId, planRequestId: s.planRequestId));
         return;
       }
       final refunded = s.status == 'REFUND_PENDING' || s.status == 'REFUNDED';

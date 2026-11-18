@@ -34,13 +34,17 @@ class ConsultationCheckout {
       );
 }
 
-/// `GET /payments/{id}`: PENDING → PAID (sessionId | bookingId) | REFUND_PENDING/REFUNDED (refundReason) | FAILED | CANCELLED.
+/// `GET /payments/{id}`: PENDING → PAID (sessionId | bookingId | planRequestId) | REFUND_PENDING/REFUNDED (refundReason)
+/// | FAILED | CANCELLED. planRequestId (130): tìm nhanh trả phí đã mở yêu cầu, chờ dược sĩ nhận.
 class ConsultationPaymentStatus {
   final String status;
-  final String? sessionId, bookingId, refundReason;
-  const ConsultationPaymentStatus(this.status, {this.sessionId, this.bookingId, this.refundReason});
+  final String? sessionId, bookingId, planRequestId, refundReason;
+  const ConsultationPaymentStatus(this.status, {this.sessionId, this.bookingId, this.planRequestId, this.refundReason});
   factory ConsultationPaymentStatus.fromJson(Map<String, dynamic> j) => ConsultationPaymentStatus('${j['status']}',
-      sessionId: j['sessionId'] as String?, bookingId: j['bookingId'] as String?, refundReason: j['refundReason'] as String?);
+      sessionId: j['sessionId'] as String?,
+      bookingId: j['bookingId'] as String?,
+      planRequestId: j['planRequestId'] as String?,
+      refundReason: j['refundReason'] as String?);
 }
 
 /// Bản sao bảng lý do của BE `PaymentNotices.reason` — sửa một bên thì sửa cả bên kia.
@@ -64,10 +68,11 @@ class ConsultationCheckoutApi {
   ConsultationCheckoutApi({required this.client, required this.baseUrl, required this.identity});
 
   /// [startsAt] = chuỗi `startsAt` nguyên văn của `/slots` (lịch hẹn); null = yêu cầu tức thì.
+  /// [pharmacistId] null (130) = tìm nhanh trả phí: trả xong, mọi dược sĩ đang trực thấy yêu cầu.
   Future<ConsultationCheckout> checkout(
-      {required String pharmacistId, required String topic, String? note, String? startsAt, required String gateway}) async {
+      {String? pharmacistId, required String topic, String? note, String? startsAt, required String gateway}) async {
     final j = await _send('POST', '/api/v1/consultations/checkout', {
-      'pharmacistId': pharmacistId,
+      'pharmacistId': ?pharmacistId,
       'topic': topic.trim(),
       'requestNote': note == null || note.trim().isEmpty ? null : note.trim(),
       'startsAt': startsAt,

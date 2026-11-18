@@ -1631,22 +1631,26 @@ class _HubState extends State<S31ConsultationDirectory>
   }
 
   /// DFOI-376: còn lượt (thử, gói của mình, hoặc của chủ nhóm) thì gọi nhanh không cần chọn dược sĩ.
-  /// Hết lượt (AC7): không hiện gì, chỉ còn danh sách dược sĩ trả phí bên dưới.
+  /// Hết lượt (AC7, sửa ở 130): "Gọi dược sĩ ngay" trả phí từng phiên thay cho nút dùng lượt.
   Widget _quickMatchRow() {
     final quota = _trial?.quota;
     if (quota == null) return const SizedBox.shrink();
     if (!quota.canCall) {
-      if (quota.groupRemaining > 0 && !quota.memberAllowed) {
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Text(
-            quota.hubLabel,
-            key: const ValueKey('hub-quota-label'),
-            style: serif(13, color: T.n700),
-          ),
-        );
-      }
-      return const SizedBox.shrink();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (quota.groupRemaining > 0 && !quota.memberAllowed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                quota.hubLabel,
+                key: const ValueKey('hub-quota-label'),
+                style: serif(13, color: T.n700),
+              ),
+            ),
+          _paidQuickMatchButton(),
+        ],
+      );
     }
     return Padding(
       key: const ValueKey('hub-quick-match-row'),
@@ -1689,6 +1693,88 @@ class _HubState extends State<S31ConsultationDirectory>
         ],
       ),
     );
+  }
+
+  /// 130: hết lượt (gói Miễn phí) vẫn tìm nhanh được — trả trước một phiên, rồi mọi dược sĩ đang trực thấy yêu cầu.
+  /// Chỉ hiện khi có người đang trực (máy chủ cũng kiểm, 4004) và đã biết giá.
+  Widget _paidQuickMatchButton() {
+    // ponytail: từ 106 mọi dược sĩ cùng một giá, nên lấy giá trên thẻ đầu tiên; máy chủ tự chụp giá lúc checkout.
+    final fee = controller.pharmacists.map((p) => p.fee).nonNulls.firstOrNull;
+    if (fee == null || (_bgRequest == null && !controller.pharmacists.any((p) => p.onDuty))) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      key: const ValueKey('hub-paid-quick-match-row'),
+      padding: const EdgeInsets.only(bottom: 8),
+      child: _action(
+        _bgRequest != null ? 'Đang chờ dược sĩ nhận · Xem' : 'Gọi dược sĩ ngay · ${vnd(fee.feeVnd)}',
+        () => _paidQuickMatch(fee),
+        key: const ValueKey('hub-paid-quick-match'),
+        icon: PhosphorIconsRegular.phoneCall,
+      ),
+    );
+  }
+
+  Future<void> _paidQuickMatch(ConsultationFee fee) async {
+    // Đang chờ ở nền (đã trả): mở lại đúng yêu cầu đó.
+    if (_bgRequest != null) return _quickMatch();
+    if (_opening) return;
+    _opening = true;
+    final ticket = accountTicket;
+    const draftKey = 'plan:paid';
+    String? result;
+    try {
+      final note = await showPlanRequestSheet(
+        context,
+        account: currentAccountId,
+        paidFeeVnd: fee.feeVnd,
+        draft: _drafts[draftKey] ?? const ConsultationRequestDraft(),
+        onDraftChanged: (d) => _drafts[draftKey] = d,
+        uploads: widget.planUploads?.call(),
+      );
+      if (note == null || !mounted || !ownsTicket(ticket)) return;
+      final paid = await Navigator.of(context).push<ConsultationPaid>(
+        ConnectedMaterialPageRoute(
+          offlineMessage: 'Kết nối Internet để thanh toán hoặc kiểm tra giao dịch.',
+          builder: (_) => ConsultationPaymentView(
+            api: widget.checkout,
+            pharmacistName: 'Dược sĩ đang trực',
+            fee: fee,
+            topic: note.topic,
+            note: note.note,
+            attachmentIds: note.attachmentIds,
+          ),
+        ),
+      );
+      final request = paid?.planRequestId;
+      if (request == null || !mounted || !ownsTicket(ticket)) return;
+      _drafts.remove(draftKey);
+      result = await Navigator.of(context).push<String>(
+        ConnectedMaterialPageRoute(
+          offlineMessage: 'Kết nối Internet để cập nhật tình trạng tìm dược sĩ.',
+          settings: const RouteSettings(name: planCallWaitingRoute),
+          builder: (_) => PlanCallWaitingView(
+            api: widget.planCalls ?? planCallApi,
+            resumeRequestId: request,
+            paid: true,
+            onBackground: (id) => _startBackground(id, null, null),
+            account: currentAccountId,
+            cooldown: widget.planCooldown ?? planCallCooldown,
+          ),
+        ),
+      );
+    } finally {
+      _opening = false;
+    }
+    if (!ownsTicket(ticket) || !mounted) return;
+    if (result == planWaitBookInstead) {
+      _returnedToHub();
+      await _bookInstead(null, null);
+    } else if (result != null) {
+      await _openActive(result);
+    } else {
+      _returnedToHub();
+    }
   }
 
   Future<void> _quickMatch({String? pharmacistId, String? pharmacistName}) async {
@@ -2426,6 +2512,7 @@ Future<PlanRequestNote?> showPlanRequestSheet(
   String? pharmacistName,
   String? pharmacistAvatarUrl,
   String? quotaLabel,
+  int? paidFeeVnd,
   ConsultationRequestDraft draft = const ConsultationRequestDraft(),
   ValueChanged<ConsultationRequestDraft>? onDraftChanged,
   NoteAttachmentUploads? uploads,
@@ -2441,6 +2528,7 @@ Future<PlanRequestNote?> showPlanRequestSheet(
     pharmacistName: pharmacistName,
     pharmacistAvatarUrl: pharmacistAvatarUrl,
     quotaLabel: quotaLabel,
+    paidFeeVnd: paidFeeVnd,
     draft: draft,
     onDraftChanged: onDraftChanged,
     uploads: uploads,
@@ -2449,6 +2537,9 @@ Future<PlanRequestNote?> showPlanRequestSheet(
 
 class _PlanRequestSheet extends StatefulWidget {
   final String? account, pharmacistName, pharmacistAvatarUrl, quotaLabel;
+
+  /// (130) Tìm nhanh trả phí: nút dẫn sang thanh toán, dòng cuối nói về hoàn tiền thay vì lượt.
+  final int? paidFeeVnd;
   final ConsultationRequestDraft draft;
   final ValueChanged<ConsultationRequestDraft>? onDraftChanged;
   final NoteAttachmentUploads? uploads;
@@ -2457,6 +2548,7 @@ class _PlanRequestSheet extends StatefulWidget {
     this.pharmacistName,
     this.pharmacistAvatarUrl,
     this.quotaLabel,
+    this.paidFeeVnd,
     required this.draft,
     this.onDraftChanged,
     this.uploads,
@@ -2577,14 +2669,17 @@ class _PlanRequestSheetState extends State<_PlanRequestSheet>
             ),
             const SizedBox(height: 20),
             _action(
-              'Gửi yêu cầu',
+              widget.paidFeeVnd == null ? 'Gửi yêu cầu' : 'Thanh toán ${vnd(widget.paidFeeVnd!)}',
               // Chưa gõ chủ đề thì nút mờ, không báo lỗi (như bảng "Nhắn ngay").
               _topic.text.trim().isNotEmpty ? _submit : null,
               key: const ValueKey('plan-sheet-submit'),
             ),
             const SizedBox(height: 12),
             Text(
-              'Miễn phí: chỉ trừ 1 lượt khi có dược sĩ nhận. Chờ tối đa 3 phút; huỷ hoặc hết giờ không mất lượt.',
+              widget.paidFeeVnd == null
+                  ? 'Miễn phí: chỉ trừ 1 lượt khi có dược sĩ nhận. Chờ tối đa 3 phút; huỷ hoặc hết giờ không mất lượt.'
+                  : 'Trả trước ${vnd(widget.paidFeeVnd!)} cho một phiên. Mọi dược sĩ đang trực thấy yêu cầu; '
+                        'không ai nhận hoặc bạn huỷ thì tiền được hoàn tự động.',
               style: serif(13, color: T.n700),
             ),
           ],
