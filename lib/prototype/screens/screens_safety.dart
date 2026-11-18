@@ -7,8 +7,7 @@ import '../../features/ai/medication_check.dart';
 import '../../features/rx/medication_tasks.dart';
 import '../design.dart';
 import 'screens_ai.dart' show aiRichText, showAiLimitDialog;
-import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
-import '../../features/auth/auth_service.dart' as auth;
+import '../../features/profile/profile_service.dart' show myGivenName;
 import '../../prototype_v2/design.dart' show Slot;
 
 const _adviceCaution = 'Có thể vẫn dùng được nhưng cần theo dõi — hỏi dược sĩ về liều và giờ uống.';
@@ -731,9 +730,7 @@ class _S25State extends State<S25> {
   Widget build(BuildContext context) {
     final pending = _pending;
     final slot = Slot.of(_time);
-    final user = auth.supabaseReady ? Supabase.instance.client.auth.currentUser : null;
-    final full = user?.userMetadata?['full_name']?.toString().trim() ?? '';
-    final name = full.isEmpty ? '' : full.split(RegExp(r'\s+')).last;
+    final name = myGivenName();
     return Scaffold(
       backgroundColor: T.ground,
       body: SafeArea(

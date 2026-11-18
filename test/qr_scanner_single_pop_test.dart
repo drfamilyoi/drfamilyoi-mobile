@@ -49,4 +49,37 @@ void main() {
     expect(find.text('S11'), findsNothing);
     expect(result, 'DFOI-ABCDEFGHIJ');
   });
+
+  // Fu 18/11: scanning the S12 QR inside the app put the whole Render link in the code field.
+  testWidgets('the S12 link comes back as the bare code; a foreign QR keeps scanning', (t) async {
+    late void Function(String) onCode;
+    String? result;
+    await t.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () async {
+            result = await Navigator.of(context).push<String>(MaterialPageRoute(
+              builder: (_) => QRScannerScreen(scannerForTest: (cb) {
+                onCode = cb;
+                return const SizedBox();
+              }),
+            ));
+          },
+          child: const Text('scan'),
+        ),
+      ),
+    ));
+    await t.tap(find.text('scan'));
+    await t.pumpAndSettle();
+
+    onCode('https://example.com/menu');
+    await t.pump();
+    expect(find.text('Mã QR này không phải lời mời vào nhóm DrFamilyOi.'), findsOneWidget);
+    expect(find.byType(QRScannerScreen), findsOneWidget);
+
+    onCode('https://drfamilyoi-frontend.onrender.com/invite/DFOI-ABCDE12345');
+    await t.pumpAndSettle();
+    expect(find.byType(QRScannerScreen), findsNothing);
+    expect(result, 'DFOI-ABCDE12345');
+  });
 }

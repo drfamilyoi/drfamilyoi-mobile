@@ -36,6 +36,17 @@ void _membershipChanged() { resetFamilyContext(); _familyChanges.add(null); }
 
 const alreadyInGroupText = 'Bạn đang ở trong một nhóm. Hãy rời nhóm hiện tại trước khi tham gia nhóm mới.';
 const groupFullText = 'Nhóm đã đủ 6 thành viên.';
+const disbandWarningText = 'Giải tán nhóm sẽ gỡ toàn bộ thành viên và kết thúc quyền lợi dùng chung của họ. '
+    'Gói đăng ký vẫn thuộc chủ nhóm. Nếu gói có lượt gọi dùng chung, số lượt còn lại vẫn thuộc chủ nhóm. '
+    'Tài khoản và dữ liệu sức khỏe của mọi người vẫn được giữ.';
+
+/// Invite expiry as shown next to the code: device-local time, `dd-MM-yyyy HH:mm` (Fu 18/11).
+/// `expires_at` arrives in UTC; printing it raw showed `yyyy-MM-dd` and a time 7 hours behind.
+String inviteExpiryText(DateTime t) {
+  final l = t.toLocal();
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(l.day)}-${two(l.month)}-${l.year} ${two(l.hour)}:${two(l.minute)}';
+}
 
 class FamilyContext {
   final String id, name, hostId, role;

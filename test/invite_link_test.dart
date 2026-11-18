@@ -40,4 +40,10 @@ void main() {
     expect(inviteTokenFrom('DFOI-ABCDE1234'), isNull); // 9 chars
     expect(inviteTokenFrom('DFOI-ABCDE12345XYZ'), isNull); // 13 chars
   });
+
+  test('reads percent-encoded links and ignores invisible characters', () {
+    expect(inviteTokenFrom('https://drfamilyoi-frontend.onrender.com/invite/DFOI%2DABCDE12345'), token);
+    expect(inviteTokenFrom('\u200Bhttps://drfamilyoi-frontend.onrender.com/invite/DFOI-ABCDE12345\uFEFF'), token);
+    expect(inviteTokenFrom('%E0%A4%A'), isNull); // malformed escape does not throw
+  });
 }
