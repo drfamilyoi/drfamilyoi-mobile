@@ -230,4 +230,21 @@ void main() {
     expect(find.text('Ngừng thuốc này'), findsNothing);
     expect(find.textContaining('Xoá lịch nhắc'), findsNothing);
   });
+
+  testWidgets('tiêu đề: thuốc đã lưu và thuốc đọc từ đơn (S22) là "Sửa thuốc", thêm tay là "Thêm thuốc"', (tester) async {
+    await tester.pumpWidget(_s19({'name': 'Paracetamol', 'ocr_review': true, 'duration_days': 5}));
+    await tester.pump();
+    expect(find.text('Sửa thuốc'), findsOneWidget);
+    expect(find.text('Thêm thuốc'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(_s19({'id': 'p1', 'name': 'Paracetamol', 'duration_days': 5}));
+    await tester.pump();
+    expect(find.text('Sửa thuốc'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(_s19(null));
+    await tester.pump();
+    expect(find.text('Thêm thuốc'), findsOneWidget);
+  });
 }

@@ -796,8 +796,10 @@ class _S19State extends State<S19> {
   }
 
   /// Rời S19 về màn đã mở nó (S18, S30); mở thẳng (không có gì dưới) thì về S18.
-  /// [saved] = true báo cho màn gọi (S22 đánh dấu dòng OCR) rằng thuốc đã lưu thật.
-  void _leave([bool saved = false]) {
+  /// [saved] is the plan just written (same keys as [MedicationTasks.fetchMedications], with its `id`), so
+  /// the caller knows the drug is really saved and can reopen it for editing (S22 OCR rows). Null = closed
+  /// without saving.
+  void _leave([Map<String, dynamic>? saved]) {
     final nav = Navigator.of(context);
     nav.canPop() ? nav.pop(saved) : goRoot(context, 's18');
   }
@@ -913,7 +915,9 @@ class _S19State extends State<S19> {
           : await checkBeforeSaving(context, name, patientId: _ownerId);
       if (check == null || !mounted) return;
 
+      String planId;
       if (edit) {
+        planId = '$id';
         await MedicationTasks.updateMedication(
           id: id,
           name: name,
@@ -936,7 +940,7 @@ class _S19State extends State<S19> {
           patientId: _ownerId,
         );
       } else {
-        await MedicationTasks.saveMedication(
+        final row = await MedicationTasks.saveMedication(
           name: name,
           form: _selectedForm,
           dosagePerTime: dosageText,
@@ -955,15 +959,37 @@ class _S19State extends State<S19> {
           slotMeals: mealSlots?.meals,
           patientId: _ownerId,
         );
+        planId = '${row['id']}';
       }
+      final plan = <String, dynamic>{
+        'id': planId,
+        if (_ownerId != null) ...{'patient_id': _ownerId, 'patient_name': _ownerName},
+        'name': name,
+        'commercial_drug_id': _drugId,
+        'dosage_per_time': dosageText,
+        'amount': amount,
+        'unit': _unit,
+        'form': _selectedForm,
+        'doses_per_day': count,
+        'duration_days': _longTerm ? null : days,
+        'long_term': _longTerm,
+        'start_date': _startDate,
+        'meal_timing': _selectedMeal,
+        'offline_alarm': offlineAlarm,
+        'remind_before': remindBefore,
+        'alarm_times': [...times],
+        'schedule_mode': _mealMode ? 'MEAL' : 'CUSTOM',
+        'alarm_meals': [for (final m in mealSlots?.meals ?? const <Meal>[]) m.code],
+        'stock_quantity': stock,
+      };
       if (mounted) {
         toastSaved(check, name);
         // Lưu ý thực phẩm (044) chưa ai thấy: S23 cho đọc, lịch đã lưu rồi. Chỉ khi thêm mới — sửa
         // giờ uống Warfarin không cần đọc lại. Thay S19 để back không về form đã lưu (lưu trùng).
         final notes = edit ? null : notesAfterSave(check);
         notes == null
-            ? _leave(true)
-            : Navigator.of(context).pushReplacementNamed('s23', arguments: notes, result: true);
+            ? _leave(plan)
+            : Navigator.of(context).pushReplacementNamed('s23', arguments: notes, result: plan);
       }
     } catch (_) {
       // Không còn "lưu offline" giả: thuốc chưa lên server thì nói thẳng, form giữ nguyên.
@@ -1021,6 +1047,9 @@ class _S19State extends State<S19> {
   Widget build(BuildContext context) {
     final route = ModalRoute.of(context)?.settings.arguments;
     final edit = route is Map<String, dynamic> && route['id'] != null;
+    // A drug read from a prescription (S22) is edited here before it goes into the cabinet: the user tapped
+    // "sửa" on it, so the screen says so even though saving creates the plan.
+    final ocrReview = route is Map<String, dynamic> && route['ocr_review'] == true;
     int h(String t) => int.tryParse(t.split(':').first) ?? 0;
     final bedtimeClash = _selectedMeal == 'Trước khi ngủ'
         ? _alarmTimes.where((t) => h(t) >= 5 && h(t) < 18).firstOrNull
@@ -1042,8 +1071,8 @@ class _S19State extends State<S19> {
     return Screen(
       masthead: Masthead(
         kicker: '',
-        title: edit ? 'Sửa thuốc' : 'Thêm thuốc',
-        actions: [RoundIconButton(PhosphorIconsRegular.x, tooltip: 'Đóng', onTap: _leave)],
+        title: edit || ocrReview ? 'Sửa thuốc' : 'Thêm thuốc',
+        actions: [RoundIconButton(PhosphorIconsRegular.x, tooltip: 'Đóng', onTap: () => _leave())],
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1727,8 +1756,8 @@ class S22 extends StatefulWidget {
   /// Chỉ test truyền vào; app gọi `POST /ai/medication-check` với `names`.
   final Future<MedicationCheck> Function(List<String> names)? checkAll;
 
-  /// Chỉ test truyền vào; app lưu như S19 (OcrDraft.save).
-  final Future<void> Function(OcrDraft draft, MealTimes times)? save;
+  /// Chỉ test truyền vào; app lưu như S19 (OcrDraft.save). May return the saved plan id.
+  final Future<Object?> Function(OcrDraft draft, MealTimes times)? save;
 
   /// Chỉ test truyền vào; app đọc tủ thuốc để nhận ra thuốc đã có.
   final Future<List<Map<String, dynamic>>> Function()? loadMeds;
@@ -1847,6 +1876,10 @@ class _S22State extends State<S22> {
   List<OcrDrug> _drugs = const [];
   List<OcrDraft> _drafts = const [];
   final _saved = <int>{};
+  // row → the plan as saved (S19 or batch), with its id: the card shows what is really in the cabinet and a
+  // tap reopens it on S19 for editing. Before this, a saved row kept the S22 draft on screen (an S19 edit of
+  // the day count looked ignored) and could not be opened again.
+  final _savedPlans = <int, Map<String, dynamic>>{};
   final _ticked = <int>{};
   final _confirmedLow = <int>{}; // dòng độ tin cậy thấp người dùng đã xác nhận tên
   final _failed = <int>{}; // lỗi mạng lúc lưu: còn tick, bấm lưu lại là thử lại
@@ -1923,6 +1956,7 @@ class _S22State extends State<S22> {
 
   Future<void> _review(int i) async {
     if (_opening || _saving) return;
+    if (_saved.contains(i)) return _editSaved(i);
     _opening = true;
     final d = _drugs[i];
     final dosage = d.dosage.trim();
@@ -1933,6 +1967,7 @@ class _S22State extends State<S22> {
         arguments: existing != null
             ? _renewal(existing, i)
             : <String, dynamic>{
+              'ocr_review': true,
               'name': d.name,
               if (dosage.isNotEmpty && dosage != 'Xem ảnh') 'dosage_per_time': dosage,
               ...ocrScheduleArgs(d.instructions),
@@ -1940,14 +1975,53 @@ class _S22State extends State<S22> {
               if (_drafts[i].longTerm) 'long_term': true,
             });
     _opening = false;
-    if (saved == true && mounted) {
+    if (saved is Map<String, dynamic> && mounted) {
       setState(() {
         _saved.add(i);
+        _savedPlans[i] = saved;
         _ticked.remove(i);
         _failed.remove(i);
         _errors.remove(i);
       });
     }
+  }
+
+  /// A saved row opens its plan on S19 in edit mode ("Sửa thuốc", same id): never a second "Thêm thuốc"
+  /// that would save the drug twice. Reads the plan again first so S19 starts from what the cabinet holds;
+  /// offline, it starts from what this screen saved.
+  Future<void> _editSaved(int i) async {
+    final cached = _savedPlans[i];
+    final id = cached?['id'];
+    if (cached == null || id == null) return;
+    _opening = true;
+    var plan = cached;
+    final load = widget.loadMeds ?? (auth.supabaseReady ? MedicationTasks.fetchMedications : null);
+    try {
+      final meds = load == null ? const <Map<String, dynamic>>[] : await load();
+      plan = meds.where((m) => '${m['id']}' == '$id').firstOrNull ?? cached;
+    } catch (_) {}
+    if (!mounted) {
+      _opening = false;
+      return;
+    }
+    final result = await Navigator.of(context).pushNamed('s19', arguments: plan);
+    _opening = false;
+    if (result is Map<String, dynamic> && mounted) setState(() => _savedPlans[i] = result);
+  }
+
+  /// "1 viên · Sáng – Tối, sau ăn · 7 ngày" of a saved plan.
+  static String _planLine(Map<String, dynamic> p) {
+    final meals = [for (final c in p['alarm_meals'] as List? ?? const []) Meal.fromCode('$c')].whereType<Meal>().toList();
+    final timing = '${p['meal_timing'] ?? ''}'.toLowerCase();
+    final schedule = p['schedule_mode'] == 'MEAL' && meals.isNotEmpty
+        ? '${meals.map((m) => m.label).join(' – ')}${timing.isEmpty ? '' : ', $timing'}'
+        : [for (final t in p['alarm_times'] as List? ?? const []) MedicationTasks.hhmm('$t')].join(', ');
+    final days = p['long_term'] == true
+        ? 'Dài hạn'
+        : p['duration_days'] != null
+            ? '${p['duration_days']} ngày'
+            : '';
+    return ['${p['dosage_per_time'] ?? ''}', schedule, days].where((s) => s.trim().isNotEmpty).join(' · ');
   }
 
   /// The cabinet's plan with what the new prescription says laid over it: dose, schedule (the old
@@ -2097,9 +2171,15 @@ class _S22State extends State<S22> {
         if (decision != BatchDecision.saveAnyway) return;
       }
       final saved = <int>[];
+      final plans = <int, Map<String, dynamic>>{};
       for (final i in rows) {
         try {
-          await (widget.save ?? (d, t) => d.save(t))(_drafts[i], _mealTimes);
+          if (widget.save != null) {
+            final id = await widget.save!(_drafts[i], _mealTimes);
+            plans[i] = _drafts[i].asPlan(id?.toString(), _mealTimes);
+          } else {
+            plans[i] = await _drafts[i].save(_mealTimes);
+          }
           saved.add(i);
         } catch (_) {
           _failed.add(i);
@@ -2108,6 +2188,7 @@ class _S22State extends State<S22> {
       if (!mounted) return;
       setState(() {
         _saved.addAll(saved);
+        _savedPlans.addAll(plans);
         _ticked.removeAll(saved);
         _failed.removeAll(saved);
       });
@@ -2156,6 +2237,7 @@ class _S22State extends State<S22> {
     final draft = _drafts[i];
     final low = _low(i);
     final saved = _saved.contains(i);
+    final plan = saved ? _savedPlans[i] : null;
     final existing = _existing.containsKey(i);
     final missing = draft.missing;
     final ticked = _ticked.contains(i);
@@ -2163,7 +2245,7 @@ class _S22State extends State<S22> {
     final daysChip = !saved && !existing && draft.dose != null;
     final red = _flagged.contains(i) || _failed.contains(i) || (low && !saved && !existing);
     final status = saved
-        ? ('Đã lưu', T.green)
+        ? (plan?['id'] != null ? 'Đã lưu – chạm để sửa' : 'Đã lưu', T.green)
         : existing
             ? ('Đã có trong tủ thuốc – chạm để cập nhật theo đơn mới', T.n700)
             : missing != null
@@ -2180,7 +2262,8 @@ class _S22State extends State<S22> {
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
-        onTap: saved ? null : () => _review(i), // already saved: never saved twice
+        // A saved row reopens its saved plan in edit mode (_editSaved), so it is never saved twice.
+        onTap: saved && plan?['id'] == null ? null : () => _review(i),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(8, 12, 16, 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -2209,9 +2292,16 @@ class _S22State extends State<S22> {
                 child: Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(d.name, style: serif(19, weight: FontWeight.w700, height: 1.3)),
-                    // The course has its own chip below while it can still be changed.
-                    Text([d.dosage, if (daysChip) draft.schedule else draft.summary].where((s) => s.trim().isNotEmpty).join(' · '),
+                    Text(plan != null ? '${plan['name'] ?? d.name}' : d.name,
+                        style: serif(19, weight: FontWeight.w700, height: 1.3)),
+                    // Saved: what was really saved (an S19 edit wins over the S22 chip). Not saved: the course
+                    // has its own chip below while it can still be changed.
+                    Text(
+                        plan != null
+                            ? _planLine(plan)
+                            : [d.dosage, if (daysChip) draft.schedule else draft.summary]
+                                .where((s) => s.trim().isNotEmpty)
+                                .join(' · '),
                         style: serif(15, color: T.n700, height: 1.4)),
                     if (daysChip) ...[
                       const SizedBox(height: 6),
@@ -2226,7 +2316,7 @@ class _S22State extends State<S22> {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(color: saved ? T.greenTint : (low ? T.redTint : T.ground), shape: BoxShape.circle),
-                  child: Icon(saved ? PhosphorIconsBold.check : PhosphorIconsRegular.pencilSimple,
+                  child: Icon(saved && plan?['id'] == null ? PhosphorIconsBold.check : PhosphorIconsRegular.pencilSimple,
                       size: 20, color: saved ? T.green : (low ? T.red : T.ink)),
                 ),
               ),
