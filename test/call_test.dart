@@ -262,12 +262,15 @@ void main() {
       await _open(tester, CallScreen(launch: CallLaunch(_info('c1'), 'DS Mai'), backend: backend, engine: engine));
       engine.events!.remoteJoined();
       await tester.pump();
-      // DFOI-418: no count-up. A paid session has no limit, so no clock at all.
-      expect(find.text('Đã kết nối'), findsOneWidget);
+      // DFOI-418: a paid session (no planLog) counts down from 5 minutes; no count-up, never 'Đã kết nối'.
+      String status() => tester.widget<Text>(find.byKey(const ValueKey('call-status'))).data!;
+      expect(status(), matches(RegExp(r'^Còn 0[45]:\d\d$')));
+      expect(find.textContaining(RegExp(r'^\d\d:\d\d$')), findsNothing);
+      expect(find.text('Đã kết nối'), findsNothing);
       await tester.pump(const Duration(seconds: 3));
-      expect(find.text('00:00'), findsNothing);
-      expect(find.text('00:03'), findsNothing);
-      expect(find.text('Đã kết nối'), findsOneWidget);
+      expect(status(), matches(RegExp(r'^Còn 0[45]:\d\d$')));
+      expect(find.textContaining(RegExp(r'^\d\d:\d\d$')), findsNothing);
+      expect(find.text('Đã kết nối'), findsNothing);
       await tester.tap(find.byKey(const ValueKey('call-hang-up')));
       await tester.pumpAndSettle();
       expect(find.byType(CallScreen), findsNothing);
@@ -276,6 +279,43 @@ void main() {
       // Hết 45 giây sau khi đã gác máy: không có /end thứ hai.
       await tester.pump(const Duration(seconds: 60));
       expect(backend.ended, ['c1']);
+    });
+
+    testWidgets('paid call: warning in the last 90 s without Gia hạn, hangs up at 5:00', (tester) async {
+      final backend = _Backend(), engine = _Engine();
+      // connectedAt is the real clock; the screen's clock runs ahead by the fake time pumped so far.
+      var shift = Duration.zero;
+      await _open(
+          tester,
+          CallScreen(
+            launch: CallLaunch(_info('c1'), 'DS Mai'),
+            backend: backend,
+            engine: engine,
+            now: () => DateTime.now().add(shift),
+          ));
+      engine.events!.remoteJoined();
+      await tester.pump();
+      Future<void> advance(int seconds) async {
+        for (var i = 0; i < seconds; i++) {
+          shift += const Duration(seconds: 1);
+          await tester.pump(const Duration(seconds: 1));
+        }
+      }
+
+      final warning = find.byKey(const ValueKey('call-plan-warning'));
+      await advance(200); // 1:40 left
+      expect(warning, findsNothing);
+      await advance(20); // 1:20 left
+      expect(warning, findsOneWidget);
+      expect(find.byKey(const ValueKey('call-plan-extend')), findsNothing);
+      await advance(70); // 0:10 left
+      expect(find.byType(CallScreen), findsOneWidget);
+      expect(backend.ended, isEmpty);
+      await advance(15);
+      await tester.pumpAndSettle();
+      expect(find.byType(CallScreen), findsNothing);
+      expect(backend.ended, ['c1']);
+      expect(engine.leaves, 1);
     });
 
     testWidgets('CALL_ENDED đóng màn đang gọi', (tester) async {
