@@ -29,7 +29,8 @@ const bookingId = '55555555-5555-5555-5555-555555555555';
 // 10:00 ngày 14/10 giờ VN.
 final serverNow = DateTime.parse('2026-10-14T03:00:00Z');
 
-Booking booking(BookingStatus status, {bool canJoin = false, String? reason, String id = bookingId}) =>
+Booking booking(BookingStatus status,
+        {bool canJoin = false, String? reason, String id = bookingId, String? sessionStatus, DateTime? endsAt}) =>
     Booking(
       id: id,
       role: 'PATIENT',
@@ -41,9 +42,10 @@ Booking booking(BookingStatus status, {bool canJoin = false, String? reason, Str
       requestNote: 'Đang dùng Metformin',
       rejectReason: reason,
       sessionId: canJoin ? fixtures.session : null,
+      sessionStatus: sessionStatus,
       status: status,
       startsAt: DateTime.parse('2026-10-15T09:00:00+07:00'),
-      endsAt: DateTime.parse('2026-10-15T09:30:00+07:00'),
+      endsAt: endsAt ?? DateTime.parse('2026-10-15T09:30:00+07:00'),
       createdAt: DateTime.parse('2026-10-14T08:00:00+07:00'),
       expiresAt: DateTime.parse('2026-10-15T08:00:00+07:00'),
       canJoin: canJoin,
@@ -553,5 +555,44 @@ void main() {
     expect(bookingPushDestination(old), (pharmacist: false, route: 's51', bookingId: null));
     expect(bookingPushDestination(bookingCancelledPush, pharmacistMode: true), (pharmacist: true, route: 'p46', bookingId: null));
     expect(bookingPushDestination('$bookingCancelledPush::PHARMACIST'), (pharmacist: true, route: 'p46', bookingId: null));
+  });
+
+  test('bookingFinished: completed session, or past the end with no live session', () {
+    final now = serverNow;
+    expect(bookingFinished(booking(BookingStatus.confirmed), now), isFalse); // ends 15/10
+    expect(bookingFinished(booking(BookingStatus.confirmed, canJoin: true, sessionStatus: 'COMPLETED'), now), isTrue);
+    final past = DateTime.parse('2026-10-14T09:30:00+07:00');
+    expect(bookingFinished(booking(BookingStatus.confirmed, endsAt: past), now), isTrue);
+    expect(bookingFinished(booking(BookingStatus.confirmed, canJoin: true, sessionStatus: 'ACTIVE', endsAt: past), now),
+        isFalse);
+    expect(bookingFinished(booking(BookingStatus.rejected, endsAt: past), now), isFalse);
+    expect(Booking.fromJson({
+      'id': bookingId, 'role': 'PHARMACIST', 'patientId': fixtures.patient, 'pharmacistId': fixtures.pharmacist,
+      'topic': 'x', 'status': 'CONFIRMED', 'startsAt': '2026-10-15T02:00:00Z', 'endsAt': '2026-10-15T02:30:00Z',
+      'createdAt': '2026-10-14T01:00:00Z', 'expiresAt': '2026-10-15T01:00:00Z', 'sessionStatus': 'COMPLETED',
+    }).sessionStatus, 'COMPLETED');
+  });
+
+  testWidgets('p46: finished confirmed bookings leave "Đã xác nhận" and show in "Đã đóng"', (tester) async {
+    final repo = FakeBookings()
+      ..items = [
+        booking(BookingStatus.confirmed, id: 'b-up'),
+        booking(BookingStatus.confirmed, id: 'b-done', canJoin: true, sessionStatus: 'COMPLETED'),
+        booking(BookingStatus.confirmed, id: 'b-past', endsAt: DateTime.parse('2026-10-14T09:30:00+07:00')),
+      ];
+    await tester.pumpWidget(app('p46', null, P46Appointments(repository: repo)));
+    await tester.pumpAndSettle();
+    const row = 'Nguyễn Thị Lan · Liều dùng Insulin';
+
+    await tester.tap(find.text('Đã xác nhận'));
+    await tester.pumpAndSettle();
+    expect(find.text(row), findsOneWidget); // only b-up
+
+    await tester.tap(find.text('Đã đóng'));
+    await tester.pumpAndSettle();
+    expect(find.text(row), findsNWidgets(2));
+    expect(find.text('Đã hoàn thành'), findsOneWidget);
+    expect(find.text('Đã qua giờ hẹn'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
   });
 }

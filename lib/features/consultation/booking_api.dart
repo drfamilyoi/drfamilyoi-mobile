@@ -15,13 +15,19 @@ const bookingClosed = {
   BookingStatus.cancelled,
 };
 
+/// A CONFIRMED booking that is over: its session finished (131 sends `sessionStatus`), or its end time has
+/// passed with no session running (nobody joined). p46 lists it under "Đã đóng", not "Đã xác nhận".
+bool bookingFinished(Booking b, DateTime now) =>
+    b.status == BookingStatus.confirmed &&
+    (b.sessionStatus == 'COMPLETED' || (b.sessionStatus != 'ACTIVE' && !now.isBefore(b.endsAt)));
+
 DateTime _t(Object? v) => DateTime.parse(v as String);
 DateTime? _tn(Object? v) => v == null ? null : DateTime.parse(v as String);
 
 class Booking {
   final String id, role, patientId, patientName, pharmacistId, pharmacistName;
   final String topic;
-  final String? requestNote, rejectReason, sessionId, pharmacistAvatarUrl, patientAvatarUrl;
+  final String? requestNote, rejectReason, sessionId, sessionStatus, pharmacistAvatarUrl, patientAvatarUrl;
   final BookingStatus status;
   final DateTime startsAt, endsAt, createdAt, expiresAt;
   final DateTime? decidedAt;
@@ -39,6 +45,7 @@ class Booking {
     this.requestNote,
     this.rejectReason,
     this.sessionId,
+    this.sessionStatus,
     required this.status,
     required this.startsAt,
     required this.endsAt,
@@ -60,6 +67,7 @@ class Booking {
     requestNote: j['requestNote'] as String?,
     rejectReason: j['rejectReason'] as String?,
     sessionId: j['sessionId'] as String?,
+    sessionStatus: j['sessionStatus'] as String?,
     status: BookingStatus.values.byName((j['status'] as String).toLowerCase()),
     startsAt: _t(j['startsAt']),
     endsAt: _t(j['endsAt']),
