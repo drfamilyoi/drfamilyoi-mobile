@@ -8,6 +8,7 @@ import '../features/notifications/inbox_view.dart' show NotificationBell;
 import '../features/rx/medication_tasks.dart';
 import '../prototype/design.dart' show go;
 import '../prototype/screens/screens_ai.dart' show S28;
+import '../prototype/screens/screens_rx.dart' show showPrescriptionSource;
 import '../screens/daily_tips/daily_tip_service.dart';
 import '../screens/vitals_tracking/vital_reading.dart';
 import '../widgets/page_refresh_gesture.dart';
@@ -167,7 +168,7 @@ class _TodayV2State extends State<TodayV2> {
             _WideButton('Thêm thuốc đầu tiên', icon: PhosphorIconsRegular.plus, onTap: () => go(context, 's19')),
             const SizedBox(height: 10),
             _WideButton('Chụp đơn thuốc',
-                icon: PhosphorIconsRegular.camera, light: true, onTap: () => go(context, 's21')),
+                icon: PhosphorIconsRegular.camera, light: true, onTap: () => showPrescriptionSource(context)),
           ]),
         ),
         ..._rest(context),

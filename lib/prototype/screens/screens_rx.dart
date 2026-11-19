@@ -16,6 +16,7 @@ import '../../features/rx/drug_suggest.dart';
 import '../../features/rx/meal_schedule.dart';
 import '../../features/rx/medication_draft.dart';
 import '../../features/rx/medication_tasks.dart';
+import '../../features/rx/ocr_confidence.dart';
 import '../../screens/drug_dictionary/drug_dictionary_repository.dart';
 import '../design.dart';
 import '../customer_tab_activity.dart';
@@ -77,39 +78,6 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
         2 => [for (final m in _meds) if (_ended(m)) m],
         _ => [for (final m in _meds) if (!_ended(m)) m],
       };
-
-  Future<void> _scan() => showModalBottomSheet<void>(
-        context: context,
-        backgroundColor: T.shell,
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-        builder: (sheet) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(T.pageH, 20, T.pageH, 12),
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Quét đơn thuốc', style: serif(20, weight: FontWeight.w600)),
-              const SizedBox(height: 12),
-              HairlineRow(
-                leading: const Icon(PhosphorIconsRegular.camera, size: 24, color: T.green),
-                title: 'Chụp ảnh đơn thuốc',
-                chevron: true,
-                onTap: () {
-                  Navigator.of(sheet).pop();
-                  pickPrescription(context, ImageSource.camera);
-                },
-              ),
-              HairlineRow(
-                leading: const Icon(PhosphorIconsRegular.image, size: 24, color: T.green),
-                title: 'Chọn ảnh có sẵn trong máy',
-                chevron: true,
-                onTap: () {
-                  Navigator.of(sheet).pop();
-                  pickPrescription(context, ImageSource.gallery);
-                },
-              ),
-            ]),
-          ),
-        ),
-      );
 
   /// "Sáng · 07:00" khi một cữ, "Trưa 11:30 · Tối 20:00" khi nhiều cữ.
   static String _times(List<String> times) {
@@ -234,7 +202,7 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
               subtitle: 'Thêm từ ảnh đơn thuốc của bạn',
               chevron: true,
               divider: false,
-              onTap: _scan,
+              onTap: () => showPrescriptionSource(context),
             ),
           ),
           SectionLabel(heading),
@@ -826,7 +794,8 @@ class _S19State extends State<S19> {
         if (start is DateTime) _startDate = DateUtils.dateOnly(start);
         if (start is String) _startDate = DateUtils.dateOnly(DateTime.tryParse(start) ?? _startDate);
         final stock = arg['stock_quantity'];
-        if (arg['id'] != null && stock is num) _stockCtrl.text = fmtQty(stock);
+        // Saved plan, or the total printed on a prescription read by OCR (S22): fill "Số còn lại".
+        if ((arg['id'] != null || arg['ocr_review'] == true) && stock is num) _stockCtrl.text = fmtQty(stock);
         remindBefore = arg['remind_before'] as bool? ?? false;
         final parsedDoses = int.tryParse(arg['doses_per_day']?.toString() ?? '2') ?? 2;
         doses = parsedDoses.clamp(_minDosesPerDay, _maxDosesPerDay);
@@ -1412,6 +1381,42 @@ class _S19State extends State<S19> {
   }
 }
 
+/// Bottom sheet: take a photo of the prescription or pick one from the gallery, then [pickPrescription].
+/// Shared by S18, the Today tab (v2) and S22 "Chụp lại đơn khác": S21 needs the picked image as its
+/// route argument, so no entry point may open S21 directly.
+Future<void> showPrescriptionSource(BuildContext context) => showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: T.shell,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (sheet) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(T.pageH, 20, T.pageH, 12),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Quét đơn thuốc', style: serif(20, weight: FontWeight.w600)),
+            const SizedBox(height: 12),
+            HairlineRow(
+              leading: const Icon(PhosphorIconsRegular.camera, size: 24, color: T.green),
+              title: 'Chụp ảnh đơn thuốc',
+              chevron: true,
+              onTap: () {
+                Navigator.of(sheet).pop();
+                pickPrescription(context, ImageSource.camera);
+              },
+            ),
+            HairlineRow(
+              leading: const Icon(PhosphorIconsRegular.image, size: 24, color: T.green),
+              title: 'Chọn ảnh có sẵn trong máy',
+              chevron: true,
+              onTap: () {
+                Navigator.of(sheet).pop();
+                pickPrescription(context, ImageSource.gallery);
+              },
+            ),
+          ]),
+        ),
+      ),
+    );
+
 // 🐴 Ponytail: Xoá S20 (màn hình giả lập khung camera) vì YAGNI. Dùng thẳng native ImagePicker là đủ.
 
 
@@ -1751,7 +1756,7 @@ class _S21State extends State<S21> {
 // (medicationError) và một lượt medication-check; có xung đột thì chưa lưu thuốc nào, S23 liệt kê.
 // Chạm một dòng vẫn mở S19 để sửa kỹ và lưu riêng dòng đó.
 class S22 extends StatefulWidget {
-  const S22({super.key, this.checkAll, this.save, this.loadMeds, this.loadMealTimes});
+  const S22({super.key, this.checkAll, this.save, this.loadMeds, this.loadMealTimes, this.lookupName});
 
   /// Chỉ test truyền vào; app gọi `POST /ai/medication-check` với `names`.
   final Future<MedicationCheck> Function(List<String> names)? checkAll;
@@ -1764,6 +1769,9 @@ class S22 extends StatefulWidget {
 
   /// Chỉ test truyền vào; app đọc giờ ăn ở health_profiles (081).
   final Future<MealTimes> Function()? loadMealTimes;
+
+  /// Chỉ test truyền vào; app tra tên trong dược thư ([lookupOcrName]) để tính độ tin cậy.
+  final Future<OcrNameLookup> Function(String name)? lookupName;
 
   @override
   State<S22> createState() => _S22State();
@@ -1887,6 +1895,8 @@ class _S22State extends State<S22> {
   final _errors = <int, String>{};
   // dòng → thuốc cùng tên đang dùng: không lưu thêm, chạm để sửa thuốc cũ.
   final _existing = <int, Map<String, dynamic>>{};
+  // row → what the drug dictionary said about its name; missing = not answered yet (or no dictionary).
+  final _lookups = <int, OcrNameLookup>{};
   MealTimes _mealTimes = MealTimes.defaults;
   bool _initialized = false;
   bool _opening = false; // chạm đúp nhanh không mở hai S19
@@ -1894,7 +1904,14 @@ class _S22State extends State<S22> {
 
   static String _key(String name) => foldVietnamese(name).replaceAll(RegExp(r'\s+'), '');
 
-  bool _low(int i) => _drugs[i].isLowConfidence || _drugs[i].confidence < 0.8;
+  /// Confidence from real signals (dictionary match, digits inside the name, missing dose…), never a
+  /// fixed 95%. The row's own score from parsing is a ceiling: a test or a caller may already know it is low.
+  OcrScore _score(int i) {
+    final s = scoreOcrDrug(_drugs[i], lookup: _lookups[i]);
+    return OcrScore(s.value < _drugs[i].confidence ? s.value : _drugs[i].confidence, s.reasons);
+  }
+
+  bool _low(int i) => _drugs[i].isLowConfidence || _score(i).low;
 
   /// Tickable: not saved yet, not already in the cabinet, has a dose and a schedule. A missing day count
   /// does not lock the row: ticking it asks for one.
@@ -1913,6 +1930,35 @@ class _S22State extends State<S22> {
     // Nothing is ticked for the user (Fu 18/11): a pre-ticked box tapped "to select it" unticked it instead,
     // so ticking 2 cards showed "Xác nhận & lưu (1)". A box is ticked only by the user's own tap.
     _loadContext();
+    _lookupNames();
+  }
+
+  DrugDictionaryRepository? _repo;
+
+  /// Looks every name up in the drug dictionary, all at once; each card rescores as its answer comes.
+  void _lookupNames() {
+    final lookup = widget.lookupName ??
+        (auth.supabaseReady
+            ? (String name) => lookupOcrName(name, (q, limit) => (_repo ??= SupabaseDrugDictionaryRepository()).search(q, limit: limit))
+            : null);
+    if (lookup == null) return;
+    for (var i = 0; i < _drugs.length; i++) {
+      final name = _drugs[i].name;
+      lookup(name).then((r) {
+        // The user may have picked the dictionary spelling meanwhile: drop an answer for the old name.
+        if (mounted && _drugs[i].name == name) setState(() => _lookups[i] = r);
+      });
+    }
+  }
+
+  /// The user picked the dictionary's spelling of a misread name: it is now a registered name.
+  void _useSuggestion(int i, String name) {
+    setState(() {
+      _drugs[i] = _drugs[i].withName(name);
+      _drafts[i] = _drafts[i].withName(name);
+      _lookups[i] = const OcrNameLookup(1);
+      _confirmedLow.remove(i);
+    });
   }
 
   /// Giờ ăn và tủ thuốc. Không đọc được thì giờ ăn mặc định và không nhận ra thuốc trùng —
@@ -1977,6 +2023,8 @@ class _S22State extends State<S22> {
               ...ocrScheduleArgs(d.instructions),
               if (_drafts[i].days != null) 'duration_days': _drafts[i].days,
               if (_drafts[i].longTerm) 'long_term': true,
+              // The prescription's total ("9 viên") is the stock, not a course-worth computed by S19.
+              if (_drafts[i].quantity != null && !_drafts[i].longTerm) 'stock_quantity': _drafts[i].quantity,
             });
     _opening = false;
     if (saved is Map<String, dynamic> && mounted) {
@@ -2055,7 +2103,8 @@ class _S22State extends State<S22> {
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('Kiểm tra lại tên thuốc'),
-          content: Text('AI đọc "${_drugs[i].name}" chưa chắc. Đối chiếu tên và liều với ảnh đơn trước khi chọn.'),
+          content: Text('AI đọc "${_drugs[i].name}" chưa chắc (${_score(i).percent}%). '
+              '${_score(i).reasons.take(2).map((r) => '$r. ').join()}Đối chiếu tên và liều với ảnh đơn trước khi chọn.'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Huỷ')),
             TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Tôi đã kiểm tra tên thuốc này')),
@@ -2066,7 +2115,10 @@ class _S22State extends State<S22> {
       _confirmedLow.add(i);
     }
     if (!_drafts[i].hasDuration) {
-      final apply = await _askDays('${_drafts[i].name}: đơn không ghi số ngày.');
+      final hint = _drafts[i].course;
+      final apply = await _askDays(
+          '${_drafts[i].name}: đơn không ghi số ngày.${hint?.message == null ? '' : ' ${hint!.message}'}',
+          suggested: hint == null || hint.fullDays < 1 ? null : hint.fullDays);
       if (apply == null || !mounted) return;
       _drafts[i] = apply(_drafts[i]);
     }
@@ -2076,10 +2128,11 @@ class _S22State extends State<S22> {
     });
   }
 
-  Future<OcrDraft Function(OcrDraft)?> _askDays(String message, {OcrDraft? current}) =>
+  Future<OcrDraft Function(OcrDraft)?> _askDays(String message, {OcrDraft? current, int? suggested}) =>
       showDialog<OcrDraft Function(OcrDraft)>(
         context: context,
-        builder: (_) => _OcrDaysDialog(message: message, days: current?.days, longTerm: current?.longTerm ?? false),
+        builder: (_) =>
+            _OcrDaysDialog(message: message, days: current?.days ?? suggested, longTerm: current?.longTerm ?? false),
       );
 
   /// Changes the day count (or long-term) of this one row only. The prescription may print one course
@@ -2242,6 +2295,10 @@ class _S22State extends State<S22> {
     final d = _drugs[i];
     final draft = _drafts[i];
     final low = _low(i);
+    final score = _score(i);
+    final lookup = _lookups[i];
+    final course = draft.course;
+    final courseNote = course?.message;
     final saved = _saved.contains(i);
     final plan = saved ? _savedPlans[i] : null;
     final existing = _existing.containsKey(i);
@@ -2278,11 +2335,16 @@ class _S22State extends State<S22> {
               // Catch it here and explain why the row is locked instead.
               // A saved row is not "selected" any more: it shows a plain check, so it is never mistaken for a
               // ticked row that "Xác nhận & lưu (n)" still counts.
+              // Saved (here or on S19) looks like a ticked box, same as the rows the batch saves, and is counted
+              // in "Đã lưu" (Fu 18/11: rows fixed on S19 showed another icon and were left out of the count).
               if (saved)
-                const SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: Icon(PhosphorIconsBold.checkCircle, size: 22, color: T.green),
+                Semantics(
+                  label: 'Đã lưu',
+                  child: const SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: Icon(PhosphorIconsFill.checkSquare, size: 24, color: T.green),
+                  ),
                 )
               else
                 GestureDetector(
@@ -2299,7 +2361,8 @@ class _S22State extends State<S22> {
                   padding: const EdgeInsets.only(top: 6),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(plan != null ? '${plan['name'] ?? d.name}' : d.name,
-                        style: serif(19, weight: FontWeight.w700, height: 1.3)),
+                        style: serif(19,
+                            weight: FontWeight.w700, height: 1.3, color: low && !saved && !existing ? T.redDeep : T.ink)),
                     // Saved: what was really saved (an S19 edit wins over the S22 chip). Not saved: the course
                     // has its own chip below while it can still be changed.
                     Text(
@@ -2335,7 +2398,9 @@ class _S22State extends State<S22> {
               child: Row(children: [
                 Text('Độ tin cậy', style: serif(14, color: T.n700)),
                 const SizedBox(width: 8),
-                Tag('${(d.confidence * 100).toInt()}%', bg: low ? T.redTint2 : T.greenTint, fg: low ? T.redDeeper : T.green),
+                Tag('${score.percent}%',
+                    bg: low ? T.redTint2 : (score.medium ? T.amberTint : T.greenTint),
+                    fg: low ? T.redDeeper : (score.medium ? T.amber : T.green)),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(status.$1,
@@ -2348,6 +2413,26 @@ class _S22State extends State<S22> {
               Padding(
                 padding: const EdgeInsets.only(left: 8),
                 child: Text(e, style: serif(14, color: T.redDeep, height: 1.4)),
+              ),
+            ],
+            // Why the score is what it is: the user sees what to check, not just a number.
+            if (!saved && !existing && score.reasons.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Text(score.reasons.join(' · '),
+                    style: serif(13, color: low ? T.redDeep : T.n700, height: 1.4)),
+              ),
+            ],
+            if (!saved && !existing && lookup?.suggestion != null) ...[
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _saving ? null : () => _useSuggestion(i, lookup!.suggestion!),
+                  icon: const Icon(PhosphorIconsRegular.arrowsClockwise, size: 18),
+                  label: Text('Dùng tên "${lookup!.suggestion}"'),
+                ),
               ),
             ],
             if (low && !saved && !existing) ...[
@@ -2364,6 +2449,28 @@ class _S22State extends State<S22> {
                 ]),
               ),
             ],
+            // Total on the prescription against the schedule: "9 viên, 2 viên/ngày × 5 ngày" is 1 viên short.
+            if (courseNote != null && !saved && !existing) ...[
+              const SizedBox(height: 10),
+              Panel(
+                bg: (course!.balance ?? 0) < 0 ? T.redTint : T.amberTint,
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Icon(PhosphorIconsRegular.pill, size: 20, color: (course.balance ?? 0) < 0 ? T.red : T.amber),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(courseNote,
+                        style: serif(14, color: (course.balance ?? 0) < 0 ? T.redDeep : T.amber, height: 1.45)),
+                  ),
+                ]),
+              ),
+            ] else if (course != null && draft.daysFromQuantity && !saved && !existing) ...[
+              const SizedBox(height: 6),
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Text('Số ngày tính từ số lượng trên đơn: ${fmtQty(course.quantity)} viên ÷ ${fmtQty(course.perDay)} viên/ngày.',
+                    style: serif(13, color: T.n700, height: 1.4)),
+              ),
+            ],
           ]),
         ),
       ),
@@ -2374,7 +2481,10 @@ class _S22State extends State<S22> {
   Widget build(BuildContext context) {
     final result = ModalRoute.of(context)?.settings.arguments as OcrResult?;
     final drugs = _drugs;
-    final avg = drugs.isEmpty ? 0 : (drugs.map((d) => d.confidence).reduce((a, b) => a + b) / drugs.length * 100).round();
+    final avg = drugs.isEmpty
+        ? 0
+        : ([for (var i = 0; i < drugs.length; i++) _score(i).value].reduce((a, b) => a + b) / drugs.length * 100).round();
+    final savedCount = _saved.length;
     final pending = _pending.length;
     final selectable = _selectable;
     final allTicked = selectable.isNotEmpty && selectable.every(_ticked.contains);
@@ -2406,6 +2516,8 @@ class _S22State extends State<S22> {
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Text('Đã trích xuất ${drugs.length} loại thuốc', style: serif(18, weight: FontWeight.w600)),
+                            if (savedCount > 0)
+                              Text('Đã lưu $savedCount/${drugs.length}', style: serif(14, color: T.green, weight: FontWeight.w600)),
                             if (result.sourceInfo.trim().isNotEmpty)
                               Text(result.sourceInfo, style: serif(14, color: T.n700)),
                           ]),
@@ -2434,7 +2546,9 @@ class _S22State extends State<S22> {
                     ),
                     Text('Chọn tất cả', style: serif(16, weight: FontWeight.w600)),
                     const Spacer(),
-                    Text('Đã chọn $pending/${drugs.length}', style: serif(14, color: T.n700)),
+                    // Saved rows (batch or one by one on S19) count too, so the numbers add up to what is on screen.
+                    Text(savedCount > 0 ? 'Đã lưu $savedCount · Đã chọn $pending/${drugs.length - savedCount}' : 'Đã chọn $pending/${drugs.length}',
+                        style: serif(14, color: T.n700)),
                   ]),
                   const SizedBox(height: 8),
                   for (var i = 0; i < drugs.length; i++) _drugCard(i),
@@ -2465,7 +2579,7 @@ class _S22State extends State<S22> {
               GhostButton('Chụp lại đơn khác', onTap: () async {
                 if (_saving) return;
                 if (await _confirmLeave() && context.mounted) {
-                  await pickPrescription(context, ImageSource.camera);
+                  await showPrescriptionSource(context);
                 }
               }),
             ]),
