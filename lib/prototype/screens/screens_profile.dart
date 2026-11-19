@@ -28,6 +28,7 @@ import '../../features/family/invite_link.dart';
 import '../../features/rx/medication_tasks.dart' show MedicationTasks, TodayDose;
 import '../../prototype_v2/family.dart';
 import '../../features/rx/meal_schedule.dart';
+import '../../features/notifications/inbox_view.dart' show NotificationBell;
 
 typedef _Row = (UsersModel, HealthProfilesModel?);
 
@@ -893,7 +894,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
   Widget _status(Widget body) => Screen(
         tab: 's11',
         onRefresh: refreshPage,
-        masthead: const Masthead(kicker: '', title: 'Gia đình'),
+        masthead: Masthead(kicker: '', title: 'Gia đình', actions: [NotificationBell(onTap: () => Navigator.of(context).pushNamed('s59'))]),
         body: body,
       );
 
@@ -907,7 +908,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
           if (_cachedFamily == null && PageConnection.of(context)?.offline == true) {
             return Screen(
               tab: 's11',
-              masthead: const Masthead(kicker: 'NHÓM · UC-20', title: 'Gia đình'),
+              masthead: Masthead(kicker: 'NHÓM · UC-20', title: 'Gia đình', actions: [NotificationBell(onTap: () => Navigator.of(context).pushNamed('s59'))]),
               body: ConnectionRetry(message: 'Chưa tải được nhóm gia đình.', onRetry: refreshPage),
             );
           }

@@ -13,6 +13,7 @@ import '../../features/ai/medication_check.dart';
 import '../../features/auth/auth_service.dart' as auth;
 import '../../features/family/family_service.dart' show MedicationOwner, loadEditableMembers;
 import '../../features/rx/drug_suggest.dart';
+import '../../features/rx/featured_medication.dart';
 import '../../features/rx/meal_schedule.dart';
 import '../../features/rx/medication_draft.dart';
 import '../../features/rx/medication_tasks.dart';
@@ -22,11 +23,15 @@ import '../design.dart';
 import '../customer_tab_activity.dart';
 import '../../prototype_v2/design.dart' show Slot;
 import '../../prototype_v2/today.dart' show showAssistant;
+import '../../features/notifications/inbox_view.dart' show NotificationBell;
 
 // 18 · Đơn thuốc của tôi (Prescriptions). Tab: Thuốc.
 class S18 extends StatefulWidget {
   final Future<List<Map<String, dynamic>>> Function()? load;
-  const S18({super.key, this.load});
+
+  /// Current-medicines check for "Về …" (tests inject it). Default: the same BE call S14 makes.
+  final Future<MedicationCheck> Function()? checkMedications;
+  const S18({super.key, this.load, this.checkMedications});
   @override
   State<S18> createState() => _S18State();
 }
@@ -35,18 +40,34 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
   @override
   Future<void> refreshTab() => _load();
   List<Map<String, dynamic>> _meds = [];
+  MedicationCheck? _check;
   bool _loading = true;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _loadCheck();
   }
 
   /// S19 quay về bằng pop, nên S18 tự tải lại thay vì để S19 đẩy thêm một S18 mới.
   Future<void> _openS19([Map<String, dynamic>? med]) async {
     await Navigator.of(context).pushNamed('s19', arguments: med);
-    if (mounted) _load();
+    if (mounted) {
+      _load();
+      _loadCheck();
+    }
+  }
+
+  /// Not on the 5 s tab beat (the BE sleeps on Render): on open and after editing a medicine.
+  /// Failure shows nothing extra: "Về …" falls back to long-term / doses.
+  Future<void> _loadCheck() async {
+    final check = widget.checkMedications ?? (auth.supabaseReady ? MedicationCheckApi().check : null);
+    if (check == null) return;
+    try {
+      final result = await check();
+      if (mounted) setState(() => _check = result);
+    } catch (_) {}
   }
 
   Future<void> _load() async {
@@ -182,7 +203,7 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
       masthead: Masthead(
         kicker: '',
         title: 'Thuốc',
-        actions: [RoundIconButton(PhosphorIconsRegular.plus, tooltip: 'Thêm thuốc', onTap: () => _openS19())],
+        actions: [RoundIconButton(PhosphorIconsRegular.plus, tooltip: 'Thêm thuốc', onTap: () => _openS19()), NotificationBell(onTap: () => Navigator.of(context).pushNamed('s59'))],
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -235,13 +256,13 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
                 ],
               ]),
             ),
-          if (_meds.isNotEmpty) ...[
-            SectionLabel('Về ${_meds.first['name']}'),
+          if (featuredMedication([for (final m in _meds) if (!_ended(m)) m], _check) case final featured?) ...[
+            SectionLabel('Về ${featured.med['name']}'),
             Panel(
               child: HairlineRow(
                 leading: const Icon(PhosphorIconsRegular.chatCircleText, size: 24, color: T.green),
                 title: 'Hỏi trợ lý',
-                subtitle: 'Thuốc này dùng thế nào?',
+                subtitle: featured.warned ? 'Có lưu ý khi dùng cùng thuốc khác' : 'Thuốc này dùng thế nào?',
                 chevron: true,
                 divider: false,
                 onTap: () => showAssistant(context),

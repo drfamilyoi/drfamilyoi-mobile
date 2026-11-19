@@ -606,21 +606,28 @@ class _S55State extends State<S55BookingForm>
           style: serif(15, color: T.n700),
         )
       else
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            for (final s in daySlots)
-              SizedBox(
-                width: 92,
-                child: Chip2(
-                  bookingHour(s.start),
-                  key: ValueKey('slot-${s.startsAt}'),
-                  selected: identical(s, _slot),
-                  onTap: () => setState(() => _slot = s),
-                ),
-              ),
-          ],
+        // 4 equal columns; floor so rounding never pushes the 4th pill to the next row.
+        LayoutBuilder(
+          builder: (context, box) {
+            final width = ((box.maxWidth - 3 * 10) / 4).floorToDouble();
+            return Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (final s in daySlots)
+                  SizedBox(
+                    width: width,
+                    child: Chip2(
+                      bookingHour(s.start),
+                      key: ValueKey('slot-${s.startsAt}'),
+                      center: true,
+                      selected: identical(s, _slot),
+                      onTap: () => setState(() => _slot = s),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
     ];
   }

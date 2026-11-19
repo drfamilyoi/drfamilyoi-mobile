@@ -77,6 +77,9 @@ class _WaitingState extends State<PlanCallWaitingView> {
   @override
   void initState() {
     super.initState();
+    // ponytail: only pushes that arrive after this screen opened count.
+    planCallAccepted.value = null;
+    planCallAccepted.addListener(_pushed);
     final resume = widget.resumeRequestId;
     if (resume != null) {
       _request = PlanCallRequest(id: resume, status: PlanCallStatus.open);
@@ -86,6 +89,16 @@ class _WaitingState extends State<PlanCallWaitingView> {
     } else {
       _send();
     }
+  }
+
+  /// PLAN_CALL_ACCEPTED arrived: the patient has one open request, so its session is this one.
+  /// The hub's _openActive still checks the session belongs to this patient and is ACTIVE.
+  void _pushed() {
+    final session = planCallAccepted.value;
+    if (session == null || _phase != _Phase.waiting) return;
+    debugPrint('plan-wait: push accepted → $session');
+    planCallAccepted.value = null;
+    _finish(session);
   }
 
   Future<void> _send() async {
@@ -161,8 +174,10 @@ class _WaitingState extends State<PlanCallWaitingView> {
     try {
       final next = await widget.api.detail(r.id);
       if (mounted) _apply(next);
-    } catch (_) {
-      // Mất mạng một lúc: lần hỏi sau thử lại.
+    } catch (e) {
+      // Network blip: the next poll retries. Logged because a poll that always fails looks exactly like
+      // "still waiting" (bug 18/11).
+      debugPrint('plan-wait: detail ${r.id} failed: $e');
     } finally {
       _polling = false;
     }
@@ -170,6 +185,7 @@ class _WaitingState extends State<PlanCallWaitingView> {
 
   void _apply(PlanCallRequest r) {
     _request = r;
+    debugPrint('plan-wait: ${r.id} → ${r.status.name} session=${r.sessionId}');
     switch (r.status) {
       case PlanCallStatus.open:
         setState(() {
@@ -192,7 +208,16 @@ class _WaitingState extends State<PlanCallWaitingView> {
     if (_done) return;
     _done = true;
     _stopTimers();
-    if (mounted) Navigator.of(context).pop(sessionId);
+    if (!mounted) return;
+    debugPrint('plan-wait: finish session=$sessionId');
+    final route = ModalRoute.of(context);
+    // Something sits on top (a tapped notification, a dialog): pop() would close THAT route and leave this
+    // screen standing with its timers stopped. Remove exactly this route; the hub still gets the result.
+    if (route != null && !route.isCurrent) {
+      Navigator.of(context).removeRoute(route, sessionId);
+    } else {
+      Navigator.of(context).pop(sessionId);
+    }
   }
 
   /// Back khi đang chờ: không huỷ, hub hỏi tiếp ở nền.
@@ -234,6 +259,7 @@ class _WaitingState extends State<PlanCallWaitingView> {
     _tick?.cancel();
     _poll?.cancel();
     _cooldownTick?.cancel();
+    planCallAccepted.removeListener(_pushed);
     super.dispose();
   }
 

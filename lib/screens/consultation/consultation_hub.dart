@@ -30,6 +30,7 @@ import 'pharmacist_profile_sheet.dart';
 import 'plan_call_waiting_view.dart';
 import '../../features/consultation/plan_call_api.dart';
 import '../../features/consultation/plan_call_cooldown.dart';
+import '../../features/notifications/inbox_view.dart' show NotificationBell;
 import 'consultation_views.dart'
     show
         ConsultationRequestView,
@@ -716,7 +717,10 @@ class _HubState extends State<S31ConsultationDirectory>
   Future<void> _active(ConsultationSession s) => _openActive(s.id);
 
   Future<void> _openActive(String id) async {
-    if (_opening) return;
+    if (_opening) {
+      debugPrint('S31: _openActive($id) skipped, another open is in progress');
+      return;
+    }
     _opening = true;
     final ticket = accountTicket;
     try {
@@ -726,6 +730,7 @@ class _HubState extends State<S31ConsultationDirectory>
         throw const ConsultationFailure(403, 4012);
       }
       if (d.session.status != ConsultationStatus.active) {
+        debugPrint('S31: session $id is ${d.session.status}, opening the request view');
         await _waiting(id);
         return;
       }
@@ -858,6 +863,7 @@ class _HubState extends State<S31ConsultationDirectory>
                     tooltip: 'Tư vấn của tôi',
                     onTap: () => Navigator.of(context).pushNamed('s51'),
                   ),
+                  NotificationBell(onTap: () => Navigator.of(context).pushNamed('s59')),
                 ],
               ),
               Expanded(

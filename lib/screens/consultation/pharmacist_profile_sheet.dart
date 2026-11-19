@@ -19,6 +19,8 @@ Future<void> showCustomerPharmacistProfile(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
+  // The sheet draws its own ModalSheetDragHandle; the theme's handle would be a second notch.
+  showDragHandle: false,
   backgroundColor: T.ground,
   shape: const RoundedRectangleBorder(
     borderRadius: BorderRadius.vertical(top: Radius.circular(24)),

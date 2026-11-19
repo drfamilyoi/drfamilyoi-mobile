@@ -33,6 +33,7 @@ import '../consultation/consultation_queue_navigation.dart' show QueueTapTarget,
 import '../consultation/consultation_routing.dart';
 import '../consultation/consultation_runtime.dart';
 import '../consultation/consultation_workspace_navigation.dart';
+import '../consultation/plan_call_api.dart' show planCallAccepted;
 import '../notifications/inbox.dart';
 
 SupabaseClient get _db => Supabase.instance.client;
@@ -581,8 +582,13 @@ Future<void> initNotificationChannel() async {
         return;
       }
       final type = message.data['type'];
-      // DFOI-376: bệnh nhân đang ở màn chờ thì màn đó tự vào phiên.
-      if (type == planCallAcceptedPush && rootRouteObserver.top?.settings.name == 'plan-call-waiting') return;
+      // DFOI-376: the waiting view enters the session straight from the push (it listens to planCallAccepted),
+      // so a stalled poll can no longer leave the patient on the waiting screen (bug 18/11). On top: no banner.
+      if (type == planCallAcceptedPush) {
+        final session = '${message.data['sessionId'] ?? ''}';
+        if (session.isNotEmpty) planCallAccepted.value = session;
+        if (rootRouteObserver.top?.settings.name == 'plan-call-waiting') return;
+      }
       final invite = type == familyInvitePush;
       final missed = type == missedDosePush;
       final paid = subscriptionPushes.contains(type) || payoutPushes.contains(type) || paymentPushes.contains(type) ||

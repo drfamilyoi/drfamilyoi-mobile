@@ -11,6 +11,7 @@ import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_models.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_repository.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_routing.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/notifications/inbox_view.dart' show NotificationBell;
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/bookings.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show PrimaryButton, scaffoldMessengerKey;
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/booking_views.dart';
@@ -29,7 +30,8 @@ const bookingId = '55555555-5555-5555-5555-555555555555';
 // 10:00 ngày 14/10 giờ VN.
 final serverNow = DateTime.parse('2026-10-14T03:00:00Z');
 
-Booking booking(BookingStatus status, {bool canJoin = false, String? reason, String id = bookingId}) =>
+Booking booking(BookingStatus status,
+        {bool canJoin = false, String? reason, String id = bookingId, String? sessionStatus, DateTime? endsAt}) =>
     Booking(
       id: id,
       role: 'PATIENT',
@@ -41,9 +43,10 @@ Booking booking(BookingStatus status, {bool canJoin = false, String? reason, Str
       requestNote: 'Đang dùng Metformin',
       rejectReason: reason,
       sessionId: canJoin ? fixtures.session : null,
+      sessionStatus: sessionStatus,
       status: status,
       startsAt: DateTime.parse('2026-10-15T09:00:00+07:00'),
-      endsAt: DateTime.parse('2026-10-15T09:30:00+07:00'),
+      endsAt: endsAt ?? DateTime.parse('2026-10-15T09:30:00+07:00'),
       createdAt: DateTime.parse('2026-10-14T08:00:00+07:00'),
       expiresAt: DateTime.parse('2026-10-15T08:00:00+07:00'),
       canJoin: canJoin,
@@ -64,6 +67,7 @@ class FakeBookings implements BookingRepository {
   int accepts = 0, details = 0;
   ConsultationFailure? createFailure, acceptFailure;
   ConsultationFee? fee;
+  Map<String, List<BookingSlot>>? days;
   final created = <String>[];
   Booking current = booking(BookingStatus.requested);
   List<Booking> items = [booking(BookingStatus.requested)];
@@ -71,7 +75,7 @@ class FakeBookings implements BookingRepository {
   @override
   Future<BookingSlots> slots(String pharmacistId) async {
     slotCalls.add(pharmacistId);
-    return BookingSlots(30, {
+    return BookingSlots(30, days ?? {
       '2026-10-14': [slot('2026-10-14T11:00:00+07:00'), slot('2026-10-14T11:30:00+07:00')],
       '2026-10-16': [slot('2026-10-16T09:00:00.000+07:00')],
     }, serverNow, fee);
@@ -470,6 +474,7 @@ void main() {
     // Đã đóng: mọi trạng thái rồi lọc REJECTED/EXPIRED/CANCELLED ở máy.
     expect(repo.lists.first, (null, 'createdAt'));
     expect(find.text('Chưa có lịch hẹn đã đóng.'), findsOneWidget);
+    expect(find.byType(NotificationBell), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -553,5 +558,65 @@ void main() {
     expect(bookingPushDestination(old), (pharmacist: false, route: 's51', bookingId: null));
     expect(bookingPushDestination(bookingCancelledPush, pharmacistMode: true), (pharmacist: true, route: 'p46', bookingId: null));
     expect(bookingPushDestination('$bookingCancelledPush::PHARMACIST'), (pharmacist: true, route: 'p46', bookingId: null));
+  });
+
+  test('bookingFinished: completed session, or past the end with no live session', () {
+    final now = serverNow;
+    expect(bookingFinished(booking(BookingStatus.confirmed), now), isFalse); // ends 15/10
+    expect(bookingFinished(booking(BookingStatus.confirmed, canJoin: true, sessionStatus: 'COMPLETED'), now), isTrue);
+    final past = DateTime.parse('2026-10-14T09:30:00+07:00');
+    expect(bookingFinished(booking(BookingStatus.confirmed, endsAt: past), now), isTrue);
+    expect(bookingFinished(booking(BookingStatus.confirmed, canJoin: true, sessionStatus: 'ACTIVE', endsAt: past), now),
+        isFalse);
+    expect(bookingFinished(booking(BookingStatus.rejected, endsAt: past), now), isFalse);
+    expect(Booking.fromJson({
+      'id': bookingId, 'role': 'PHARMACIST', 'patientId': fixtures.patient, 'pharmacistId': fixtures.pharmacist,
+      'topic': 'x', 'status': 'CONFIRMED', 'startsAt': '2026-10-15T02:00:00Z', 'endsAt': '2026-10-15T02:30:00Z',
+      'createdAt': '2026-10-14T01:00:00Z', 'expiresAt': '2026-10-15T01:00:00Z', 'sessionStatus': 'COMPLETED',
+    }).sessionStatus, 'COMPLETED');
+  });
+
+  testWidgets('p46: finished confirmed bookings leave "Đã xác nhận" and show in "Đã đóng"', (tester) async {
+    final repo = FakeBookings()
+      ..items = [
+        booking(BookingStatus.confirmed, id: 'b-up'),
+        booking(BookingStatus.confirmed, id: 'b-done', canJoin: true, sessionStatus: 'COMPLETED'),
+        booking(BookingStatus.confirmed, id: 'b-past', endsAt: DateTime.parse('2026-10-14T09:30:00+07:00')),
+      ];
+    await tester.pumpWidget(app('p46', null, P46Appointments(repository: repo)));
+    await tester.pumpAndSettle();
+    const row = 'Nguyễn Thị Lan · Liều dùng Insulin';
+
+    await tester.tap(find.text('Đã xác nhận'));
+    await tester.pumpAndSettle();
+    expect(find.text(row), findsOneWidget); // only b-up
+
+    await tester.tap(find.text('Đã đóng'));
+    await tester.pumpAndSettle();
+    expect(find.text(row), findsNWidgets(2));
+    expect(find.text('Đã hoàn thành'), findsOneWidget);
+    expect(find.text('Đã qua giờ hẹn'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('S55 lays free slots out 4 per row with the hour centred in the pill', (tester) async {
+    final repo = FakeBookings()
+      ..fee = const ConsultationFee(feeVnd: 60000)
+      ..days = {
+        '2026-10-14': [
+          for (final h in ['11:00', '11:30', '12:00', '12:30', '13:00']) slot('2026-10-14T$h:00+07:00'),
+        ],
+      };
+    await tester.pumpWidget(app('s55', const BookingPharmacist(fixtures.pharmacist, 'DS Hoàng Mai'),
+        S55BookingForm(repository: repo, eligibility: HubEligibility())));
+    await tester.pumpAndSettle();
+    Rect pill(String h) => tester.getRect(find.byKey(ValueKey('slot-2026-10-14T$h:00+07:00')));
+    final first = pill('11:00');
+    for (final h in ['11:30', '12:00', '12:30']) {
+      expect(pill(h).top, first.top, reason: '$h shares the first row');
+    }
+    expect(pill('13:00').top, greaterThan(first.top), reason: 'the 5th slot wraps');
+    expect((tester.getCenter(find.text('11:00')).dx - first.center.dx).abs(), lessThan(1));
+    await tester.pumpWidget(const SizedBox());
   });
 }

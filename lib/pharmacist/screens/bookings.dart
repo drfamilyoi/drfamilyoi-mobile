@@ -16,6 +16,7 @@ import '../../features/consultation/consultation_workspace_navigation.dart';
 import '../design.dart';
 import '../tab_shell.dart';
 import 'package:flutter/foundation.dart' show listEquals;
+import '../../features/notifications/inbox_view.dart' show NotificationBell;
 
 /// 44 · Thông tin nhận thanh toán — application step 3/4 (BR-14).
 /// The application is not complete without it; Admin verifies credentials and
@@ -219,12 +220,15 @@ class _P46AppointmentsState extends State<P46Appointments>
           ? list
           : await _repo.list(status: BookingStatus.requested, sort: sort);
       if (!mounted || version != _loadVersion || tab != _tab || sort != _sort) return;
-      final nextItems = tab == 2
-          ? list.items.where((b) => bookingClosed.contains(b.status)).toList()
-          : list.items;
+      final now = list.serverNow;
+      final nextItems = switch (tab) {
+        1 => list.items.where((b) => !bookingFinished(b, now)).toList(),
+        2 => list.items.where((b) => bookingClosed.contains(b.status) || bookingFinished(b, now)).toList(),
+        _ => list.items,
+      };
       Object signature(Booking b) => (b.id, b.patientName, b.pharmacistName, b.patientAvatarUrl,
           b.topic, b.requestNote, b.status, b.startsAt, b.endsAt,
-          b.createdAt, b.expiresAt, b.decidedAt, b.canJoin, b.sessionId, b.rejectReason);
+          b.createdAt, b.expiresAt, b.decidedAt, b.canJoin, b.sessionId, b.sessionStatus, b.rejectReason);
       if (_error == null && _pending == pending.items.length &&
           _items != null && listEquals(_items!.map(signature).toList(), nextItems.map(signature).toList())) {
         return;
@@ -282,7 +286,12 @@ class _P46AppointmentsState extends State<P46Appointments>
                       const SizedBox(height: 6),
                       b.status == BookingStatus.rejected
                           ? Pill.alert(bookingStatusLabel(b.status))
-                          : Pill.neutral(bookingStatusLabel(b.status)),
+                          // A confirmed booking only reaches this tab once it is finished.
+                          : Pill.neutral(b.status != BookingStatus.confirmed
+                              ? bookingStatusLabel(b.status)
+                              : b.sessionStatus == 'COMPLETED'
+                                  ? 'Đã hoàn thành'
+                                  : 'Đã qua giờ hẹn'),
                     ],
                   ],
                 ),
@@ -305,7 +314,8 @@ class _P46AppointmentsState extends State<P46Appointments>
       top: PharmTopBar(
           kicker: 'Bookings · UC 58',
           title: 'Lịch hẹn',
-          trailing: _pending == null ? null : '$_pending chờ duyệt'),
+          trailing: _pending == null ? null : '$_pending chờ duyệt',
+          actions: [NotificationBell(onTap: () => go(context, 'p55'))]),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

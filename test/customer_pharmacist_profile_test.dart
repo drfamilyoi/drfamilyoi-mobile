@@ -13,6 +13,7 @@ import 'package:http/testing.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_models.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_profile_models.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_repository.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show appTheme;
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/pharmacist_profile_sheet.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_hub.dart';
 import 'dfoi_297_test.dart' as hub;
@@ -302,5 +303,24 @@ void main() {
     await t.pumpAndSettle();
     await save('customer-profile-reviews');
     await t.pumpWidget(const SizedBox());
+  });
+  testWidgets('profile sheet draws exactly one drag handle under the app theme', (t) async {
+    final repo = Profiles();
+    await t.pumpWidget(MaterialApp(
+      theme: appTheme(),
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showCustomerPharmacistProfile(context, f.pharmacist, repository: repo),
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    ));
+    await t.tap(find.text('Open'));
+    await t.pumpAndSettle();
+    // Flutter's built-in handle is the private _DragHandle widget.
+    expect(find.byWidgetPredicate((w) => w.runtimeType.toString() == '_DragHandle'), findsNothing);
+    expect(find.byKey(const ValueKey('profile-sheet-drag-handle')), findsOneWidget);
   });
 }
