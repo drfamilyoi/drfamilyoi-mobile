@@ -277,18 +277,16 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
     _afterVoice = null;
   }
 
-  Widget _incoming(Widget child, {Color? edge}) => Align(
+  Widget _incoming(Widget child) => Align(
         alignment: Alignment.centerLeft,
         child: Container(
           width: double.infinity,
           constraints: const BoxConstraints(maxWidth: 640),
           padding: const EdgeInsets.all(14),
-          decoration: edge == null
-              ? BoxDecoration(color: T.shell.withValues(alpha: .92),
-                  borderRadius: BorderRadius.circular(T.cardRadius), border: Border.all(color: T.n200))
-              : BoxDecoration(
-            color: edge == T.red ? T.redTint : T.amberTint,
-            border: Border(left: BorderSide(color: edge == T.red ? T.error : T.warning, width: 3)),
+          decoration: BoxDecoration(
+            color: T.shell.withValues(alpha: .92),
+            borderRadius: BorderRadius.circular(T.cardRadius),
+            border: Border.all(color: T.n200),
           ),
           child: child,
         ),
@@ -439,17 +437,29 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
   Widget _answer(AiTurn t, {String said = ''}) {
     final r = t.reply!;
     final typing = _chat.isTyping(t);
-    final (Color? edge, String? label) = switch (r.risk) {
-      'HIGH' => (T.red, 'Nguy cơ cao'),
-      'CAUTION' => (T.amber, 'Cần thận trọng'),
-      _ => (null, null),
+    final risk = switch (r.risk) {
+      'HIGH' => (label: 'Nguy cơ cao', icon: PhosphorIconsRegular.warningCircle, tint: T.redTint, ink: T.redDeep),
+      'CAUTION' => (label: 'Cần thận trọng', icon: PhosphorIconsRegular.warning, tint: T.amberTint, ink: T.amber),
+      _ => null,
     };
     return _incoming(
-      edge: edge,
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (label != null) ...[
-          Text(label, style: serif(14, color: edge!, weight: FontWeight.w700)),
-          const SizedBox(height: 6),
+        if (risk != null) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(color: risk.tint, borderRadius: BorderRadius.circular(T.smallRadius)),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(risk.icon, size: 16, color: risk.ink),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(risk.label, style: serif(13, color: risk.ink, weight: FontWeight.w700, height: 1.35)),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
         ],
         if (typing)
           _Typewriter(

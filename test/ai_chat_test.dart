@@ -6,6 +6,7 @@ import 'package:drfamilyoi_mobile_pharmacist/features/ai/ai_chat_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/ai/ai_chat_controller.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/ai/voice_input.dart';
 import 'package:drfamilyoi_mobile_pharmacist/mode_switch.dart' show onSignedOut;
+import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show T;
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_ai.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype_v2/today.dart' show showAssistant;
 import 'package:flutter/material.dart';
@@ -325,7 +326,7 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('câu trả lời HIGH: nhãn đỏ, nguồn, chip dược sĩ; lỗi có nút thử lại',
+    testWidgets('câu trả lời HIGH: nền trung tính, nhãn cảnh báo, nguồn và nút dược sĩ',
         (tester) async {
       GoogleFonts.config.allowRuntimeFetching = false;
       // Màn cao như điện thoại thật: câu hỏi và câu trả lời cùng nằm trong khung.
@@ -354,7 +355,12 @@ void main() {
       expect(find.descendant(of: find.byType(ListView), matching: find.text('Amoxicillin?')), findsOneWidget);
       // Câu hỏi đầu thành tên phiên ở header.
       expect(tester.widget<Text>(find.byKey(const Key('s28-title'))).data, 'Amoxicillin?');
-      expect(find.text('Nguy cơ cao'), findsOneWidget);
+      final riskLabel = find.text('Nguy cơ cao');
+      expect(riskLabel, findsOneWidget);
+      final surfaces = tester.widgetList<Container>(
+        find.ancestor(of: riskLabel, matching: find.byType(Container)),
+      ).map((container) => container.decoration).whereType<BoxDecoration>();
+      expect(surfaces.map((decoration) => decoration.color), containsAll([T.redTint, T.shell.withValues(alpha: .92)]));
       expect(find.text('Nguồn: Chuyên luận Amoxicilin'), findsOneWidget);
       expect(find.text('Gặp dược sĩ'), findsOneWidget);
 
