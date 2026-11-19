@@ -1592,21 +1592,29 @@ class _HubState extends State<S31ConsultationDirectory>
           if (known)
             Row(
               children: [
-                Flexible(
-                  flex: 2,
-                  child: Tag(
-                  badge.label,
-                  key: const ValueKey('hub-plan-badge'),
-                  bg: badge.bg,
-                  fg: badge.fg,
-                  weight: badge.bold ? FontWeight.w800 : FontWeight.w600,
-                ),
-                ),
-                const SizedBox(width: 10),
+                // Badge and "còn N ngày" share the left part at their own width; the leftover space
+                // stays between them and "Chi tiết", so the button always sits at the right edge.
                 Expanded(
-                  child: days == null
-                      ? const SizedBox.shrink()
-                      : Text('còn $days ngày', style: serif(14, color: T.n700)),
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Tag(
+                          badge.label,
+                          key: const ValueKey('hub-plan-badge'),
+                          bg: badge.bg,
+                          fg: badge.fg,
+                          weight: badge.bold ? FontWeight.w800 : FontWeight.w600,
+                        ),
+                      ),
+                      if (days != null) ...[
+                        const SizedBox(width: 10),
+                        Flexible(
+                          child: Text('còn $days ngày',
+                              overflow: TextOverflow.ellipsis, style: serif(14, color: T.n700)),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
                 TextButton(
                   onPressed: _planDetails,
