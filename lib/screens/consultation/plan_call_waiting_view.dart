@@ -34,6 +34,10 @@ class PlanCallWaitingView extends StatefulWidget {
   /// Mở lại yêu cầu đang chờ ở nền (không gửi yêu cầu mới).
   final String? resumeRequestId;
 
+  /// (130) Yêu cầu đã trả phí (tìm nhanh của người hết lượt). Máy chủ cũng báo qua [PlanCallRequest.paid] — mở lại
+  /// từ nền vẫn đúng. Trả phí thì không "Thử lại" (sẽ là yêu cầu dùng lượt) và nói về hoàn tiền thay vì lượt.
+  final bool paid;
+
   /// Bấm back khi đang chờ: yêu cầu vẫn chờ, hub nhận id để hỏi tiếp ở nền.
   final void Function(String requestId)? onBackground;
 
@@ -47,6 +51,7 @@ class PlanCallWaitingView extends StatefulWidget {
     this.pharmacistId,
     this.note,
     this.resumeRequestId,
+    this.paid = false,
     this.onBackground,
     this.account,
     this.cooldown,
@@ -65,6 +70,8 @@ class _WaitingState extends State<PlanCallWaitingView> {
   bool _cancelling = false, _polling = false, _done = false, _canRetry = true;
   Timer? _tick, _poll, _cooldownTick;
   PlanCallCooldown get _cooldown => widget.cooldown ?? planCallCooldown;
+  bool get _paid => widget.paid || (_request?.paid ?? false);
+  static const _refund = 'Tiền sẽ được hoàn tự động về phương thức thanh toán ban đầu.';
   int get _wait => _cooldown.remaining(widget.account);
 
   @override
@@ -308,7 +315,10 @@ class _WaitingState extends State<PlanCallWaitingView> {
           border: Border(left: BorderSide(color: T.green, width: 4)),
         ),
         child: Text(
-          'Chỉ trừ lượt khi có dược sĩ nhận. Huỷ không mất lượt. Bạn có thể rời màn hình này, yêu cầu vẫn chờ.',
+          _paid
+              ? 'Bạn đã thanh toán. Huỷ hoặc không có dược sĩ nhận thì tiền được hoàn tự động. '
+                    'Bạn có thể rời màn hình này, yêu cầu vẫn chờ.'
+              : 'Chỉ trừ lượt khi có dược sĩ nhận. Huỷ không mất lượt. Bạn có thể rời màn hình này, yêu cầu vẫn chờ.',
           style: serif(15),
         ),
       ),
@@ -321,6 +331,8 @@ class _WaitingState extends State<PlanCallWaitingView> {
         text: T.red,
       ),
     ],
+    _Phase.noPharmacist when _paid => _ended('Hiện chưa có dược sĩ rảnh', _refund, retry: false),
+    _Phase.closed when _paid => _ended('Đã huỷ yêu cầu', _refund, retry: false),
     _Phase.noPharmacist =>
       widget.pharmacistId != null
           ? _ended(

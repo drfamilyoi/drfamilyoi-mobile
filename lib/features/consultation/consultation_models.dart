@@ -156,6 +156,7 @@ class ConsultationFailure implements Exception {
     (_, 4013) => 'Cuộc tư vấn không còn nhận tin nhắn mới.',
     (_, 4014) => 'Mã tin nhắn đã được sử dụng. Không thể gửi lại tin này.',
     (_, 4015) => 'Tệp đính kèm không hợp lệ hoặc đã được gửi ở tin khác.',
+    (_, 4016) => 'Bạn đang có một yêu cầu hoặc phiên tư vấn khác. Hãy hoàn tất nó trước.',
     (_, 4401) => 'Danh sách đã hết hạn. Kéo xuống để làm mới danh sách.',
     (_, 4402) => 'Danh sách không còn hợp lệ. Kéo xuống để làm mới.',
     (_, 4403) => 'Chưa tạo được danh sách. Vui lòng thử lại sau.',
