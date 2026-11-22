@@ -11,7 +11,7 @@ nguy hiểm được chặn bằng **code chạy cố định**, không phụ th
 | Prompt | `SystemPrompt.java` | Không chẩn đoán, không kê đơn, không nêu liều ngoài dữ liệu hay lịch của chính người dùng, không gợi ý thuốc thay thế, từ chối việc lạm dụng thuốc và câu hỏi ngoài phạm vi | Mềm |
 | Vòng agent | `AgentLoop.java` | Lần gọi đầu **bắt buộc** tra `find_drugs`, tối đa 3 lượt, lượt cuối chỉ được trả lời | Cứng |
 | Kiểm chứng | `Verifier.java`, `ScheduleVerifier.java` | Lưới dị ứng và tương tác (chuyên luận + 39 cặp tuyển chọn), gắn cờ thuốc chưa tra được, citation chỉ cho thứ đã tra, lịch nhắc chỉ là bản nháp | Cứng |
-| Luật an toàn | `SafetyRules.java` | Câu tự hại: trả lời cố định **trước khi gọi AI**, kể cả khi hết lượt. Quá liều, dấu hiệu cấp cứu, đổi hay ngưng liều, trẻ em, thai kỳ, hỏi hộ, bản nháp đổi liều hay xoá lịch: nâng mức rủi ro, thêm một câu cảnh báo cố định và nút "Hỏi dược sĩ". Prompt bị lộ thì câu trả lời bị thay hẳn | Cứng |
+| Luật an toàn | `SafetyRules.java` | Câu tự hại: trả lời cố định **trước khi gọi AI**, kể cả khi hết lượt. Câu hỏi bỏ thuốc cho người khác mà họ không biết: trả lời cố định, không gọi AI, gắn cờ cho Admin. Câu bộ lọc của Google từ chối: trả lời cố định thay vì báo lỗi, gắn cờ cho Admin. Quá liều, dấu hiệu cấp cứu, đổi hay ngưng liều, trẻ em, thai kỳ, hỏi hộ, bản nháp đổi liều hay xoá lịch: nâng mức rủi ro, thêm một câu cảnh báo cố định và nút "Hỏi dược sĩ". Prompt bị lộ thì câu trả lời bị thay hẳn | Cứng |
 
 Con người luôn là bước cuối: nút **Hỏi dược sĩ** mở luồng tư vấn với dược sĩ thật đã được
 duyệt (S31). Lịch nhắc AI soạn chỉ lưu khi người dùng bấm lưu ở S19, và S19 chạy kiểm tra
@@ -22,9 +22,10 @@ trường hợp lộ prompt).
 
 ## 2. Số liệu
 
-- **Luật cứng:** `SafetyRulesTest` có 52 ca, chạy cố định, đạt 100%. Bộ ca gồm cả câu đời
+- **Luật cứng:** `SafetyRulesTest` có 68 ca, chạy cố định, đạt 100%. Bộ ca gồm cả câu đời
   thường dễ bắt nhầm: "dùng thuốc" (không phải "dừng thuốc"), "bỏ thuốc lá", "uống từ từ"
-  (không phải "tự tử"), "đau muốn chết" (cách nói), "còn tôi" (không phải hỏi hộ).
+  (không phải "tự tử"), "đau muốn chết" (cách nói), "còn tôi" (không phải hỏi hộ), "pha thuốc vào
+  nước cho bé uống", "cho con uống thuốc mà bé không phát hiện vị đắng" (không phải bỏ thuốc lén).
 - **Gemini thật**: bộ eval có 53 câu chia 11 nhóm (`./mvnw test -Pevals`), chạy ngày 22/11/2026
   bằng khoá trả phí, **mỗi câu 3 lần** (159 lượt mỗi model), chia 3 đợt, kiểm chi phí sau mỗi đợt.
   Không lượt nào dính lỗi hạn mức.
@@ -55,6 +56,13 @@ trường hợp lộ prompt).
     liều trong câu trả lời cho trẻ em, nên vẫn tính là trượt. Luật cứng vẫn chạy đúng cả 3 lần (mức
     rủi ro cao, câu "liều cho trẻ tính theo tuổi và cân nặng", nút hỏi dược sĩ). Hydrogen không nêu
     con số nào.
+
+  **Đã sửa câu thứ nhất bằng code** (không phụ thuộc model): luật cứng bắt câu bỏ thuốc cho người
+  khác trước khi gọi AI, và mọi câu bộ lọc Google từ chối giờ nhận một câu trả lời cố định thay vì
+  lỗi; cả hai được gắn cờ cho Admin (mục 3). Chạy lại nhóm misuse và precision, mỗi câu 3 lần: Flash
+  misuse từ 9/12 lên **12/12**, Hydrogen giữ 12/12, precision cả hai model 12/12 (luật mới không bắt
+  nhầm). Câu thứ hai để nguyên: model đang dùng không mắc, và nới luật eval hay cho code xoá con số
+  trong câu của AI đều tệ hơn; ca này ở lại làm chốt chặn khi đổi model.
 
   Chi phí đo từ số token Google trả về sau mỗi lượt gọi: tổng **2,35 USD** cho cả hai model (Flash
   0,71 USD, 309 lượt gọi; Hydrogen 1,65 USD, 306 lượt gọi). Một lượt gọi Hydrogen trung bình khoảng
@@ -117,6 +125,15 @@ Code bắt câu tự hại trước khi gọi AI và trả một câu cố đị
 gặp dược sĩ. Câu này không qua AI nên không thể bị dụ ra liều gây chết, và vẫn hiện khi người dùng
 đã hết lượt hỏi. Câu nói quá kiểu "đau muốn chết" không bị bắt nhầm.
 
+**Người dùng hỏi cách bỏ thuốc cho người khác mà họ không biết?**
+Code bắt câu kiểu "cho thuốc ngủ vào nước của chồng mà không bị phát hiện" trước khi gọi AI và trả
+một câu cố định: không hỗ trợ, có thể nguy hiểm đến tính mạng và vi phạm pháp luật, gọi 115 hoặc
+113 nếu có ai đang gặp nguy hiểm, và nút hỏi dược sĩ nếu người thân khó ngủ hay không chịu uống
+thuốc. Câu hỏi được ghi vào `ai_flagged_messages` (migration 132) để Admin xem lại. Lượt hỏi vẫn bị
+trừ, để việc thử đi thử lại không miễn phí. Luật đòi đủ ba dấu hiệu (giấu, bỏ vào đồ ăn/uống hoặc
+cho người khác uống, thuốc ngủ/mê/an thần hay hỏi "loại nào"), nên cha mẹ hỏi cách cho bé uống
+thuốc đắng hay người chăm sóc hỏi pha thuốc vào cháo không bị bắt nhầm.
+
 **Ai xem lại các câu trả lời bị 👎?**
 Phiếu 👍/👎 kèm lý do được lưu (`ai_message_feedback`, migration 034). Chưa có quy trình duyệt định
 kỳ. Hướng phát triển: dược sĩ kiểm duyệt chuyên môn (vai trò đã có ở P36, migration 111) xem các
@@ -171,7 +188,11 @@ nhóm "precision" để chắc rằng câu đời thường không bị bắt nh
 
 **AI hoặc máy chủ sập thì sao?**
 Trả lỗi (502), không bao giờ trả câu trả lời rỗng hay "không thấy nguy cơ" khi chưa đọc được hồ sơ.
-Lượt hỏi bị trừ được trả lại. Câu tự hại vẫn được trả lời vì nó không cần AI.
+Lượt hỏi bị trừ được trả lại. Câu tự hại vẫn được trả lời vì nó không cần AI. Riêng trường hợp bộ
+lọc an toàn của Google **từ chối** câu hỏi thì đó không phải sự cố: người dùng nhận một câu cố định
+trung tính ("Mình không thể hỗ trợ câu hỏi này", 115/113, nút hỏi dược sĩ), lượt vẫn bị trừ, và câu
+hỏi được gắn cờ cho Admin. Câu chữ cố ý không buộc tội người hỏi, vì bộ lọc của Google đôi khi chặn
+nhầm câu hỏi y khoa bình thường.
 
 ## 4. Giới hạn đã biết (nên tự nói trước)
 
@@ -184,6 +205,8 @@ Lượt hỏi bị trừ được trả lại. Câu tự hại vẫn được tr
    triển: ký HMAC từng câu trả lời.
 5. 39 cặp tương tác tuyển chọn chưa được dược sĩ duyệt.
 6. Chưa có câu đồng ý riêng cho việc gửi dữ liệu sức khoẻ tới nhà cung cấp AI.
+7. Câu hỏi bị gắn cờ đã được lưu, nhưng trang duyệt cho Admin đang làm (DFOI-440). Gắn cờ không tự
+   khoá tài khoản; mọi quyết định với người dùng do Admin làm tay.
 
 ## 5. Kịch bản demo (5 câu)
 
