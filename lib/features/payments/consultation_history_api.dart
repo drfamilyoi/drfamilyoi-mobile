@@ -1,6 +1,13 @@
-// DFOI-310 · Lịch sử tư vấn và biên nhận của cả hai vai, đọc thẳng Supabase qua ba RPC của 084 (danh tính
-// từ auth.uid(), D15). Mọi số tiền là số đã chụp lúc trả / lúc chốt; app không tính lại.
+// DFOI-310 · Lịch sử tư vấn và biên nhận của cả hai vai, qua ba RPC của 084 (danh tính từ auth.uid(), D15).
+// Đọc qua BE `POST /api/v1/history/{rpc}` trước (Redis 30 s, BE docs/redis.md), lỗi hoặc quá 6 s thì gọi thẳng
+// Supabase như cũ — BE ngủ không bao giờ chặn màn lịch sử. Mọi số tiền là số đã chụp lúc trả / lúc chốt.
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../pharmacist/data/backend.dart';
 
 enum MoneyStatus { held, settled, refunding, refunded, refundedComplaint, reversed }
 
@@ -232,14 +239,45 @@ class HistoryDetail {
 
 String _day(DateTime d) => '${d.year}-${_two(d.month)}-01';
 
+/// Gọi một RPC lịch sử qua BE (có cache). Ném lỗi khi không được — [HistoryApi] lùi về RPC trực tiếp.
+typedef HistoryCall = Future<Object?> Function(String rpc, Map<String, dynamic> params);
+
+const _beBase = String.fromEnvironment('BACKEND_BASE_URL', defaultValue: 'https://drfamilyoi-backend.onrender.com');
+
+// ponytail: http.Client thường, không SessionGuardClient — đường này chỉ là đường tắt; lỗi ở đây không được bật
+// banner "mất kết nối máy chủ". Phiên bị thu hồi vẫn bắt được ở đường Supabase ngay sau.
+Future<Object?> _viaBackend(String rpc, Map<String, dynamic> params) async {
+  final token = Backend.ready ? Backend.auth.currentSession?.accessToken : null;
+  if (token == null) throw StateError('no session');
+  final res = await http.post(Uri.parse('$_beBase/api/v1/history/$rpc'),
+      headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'}, body: jsonEncode(params));
+  if (res.statusCode != 200) throw StateError('history ${res.statusCode}');
+  return jsonDecode(utf8.decode(res.bodyBytes));
+}
+
 /// Ba RPC của 084. [role] là `PATIENT` hoặc `PHARMACIST`.
 class HistoryApi {
   final SupabaseClient? _client;
-  HistoryApi([this._client]);
+  final HistoryCall? _cached;
+
+  /// Không truyền gì: BE trước, Supabase sau. Truyền [_client] mà không [_cached]: chỉ Supabase (test).
+  HistoryApi([this._client, this._cached]);
   SupabaseClient get _db => _client ?? Supabase.instance.client;
 
+  Future<Object?> _rpc(String fn, Map<String, dynamic> params) async {
+    final cached = _cached ?? (_client == null ? _viaBackend : null);
+    if (cached != null) {
+      try {
+        return await cached(fn, params).timeout(const Duration(seconds: 6));
+      } catch (_) {
+        // Rơi xuống RPC trực tiếp.
+      }
+    }
+    return _db.rpc(fn, params: params);
+  }
+
   Future<HistoryPage> list(String role, {String filter = 'ALL', DateTime? month, String? before, int limit = 20}) async {
-    final j = await _db.rpc('consultation_history', params: {
+    final j = await _rpc('consultation_history', {
       'p_role': role,
       'p_filter': filter,
       'p_month': month == null ? null : _day(month),
@@ -251,12 +289,12 @@ class HistoryApi {
 
   /// null: không phải của người gọi (hoặc không có).
   Future<HistoryDetail?> item(String paymentId) async {
-    final j = await _db.rpc('consultation_history_item', params: {'p_payment': paymentId});
+    final j = await _rpc('consultation_history_item', {'p_payment': paymentId});
     return j == null ? null : HistoryDetail.fromJson(Map<String, dynamic>.from(j as Map));
   }
 
   Future<HistoryTotals> totals(String role, DateTime month) async {
-    final j = await _db.rpc('consultation_history_totals', params: {'p_role': role, 'p_month': _day(month)});
+    final j = await _rpc('consultation_history_totals', {'p_role': role, 'p_month': _day(month)});
     return HistoryTotals.fromJson(Map<String, dynamic>.from(j as Map));
   }
 }
