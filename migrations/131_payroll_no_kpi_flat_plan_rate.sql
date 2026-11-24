@@ -6,7 +6,7 @@
 --     chép lại thân claim_due_payouts. Bảng pharmacist_kpi_results và các dòng KPI_BONUS cũ giữ nguyên (lịch sử).
 -- (3) 70/30 trên giá riêng của dược sĩ: không đổi gì. Dòng CONSULTATION = số tiền thanh toán (giá khoá lúc mở
 --     checkout, DFOI-443), claim_due_payouts chỉ trừ commission_rate (0.3) trên CONSULTATION/REVERSAL/ADJUSTMENT.
--- (4) Đơn thuốc không vào bảng lương: tiền đơn trả theo từng đơn (134, DFOI-458), không ghi pharmacist_earnings.
+-- (4) Đơn thuốc không vào bảng lương: tiền đơn trả theo từng đơn (133, DFOI-458), không ghi pharmacist_earnings.
 --
 -- Không cần deploy BE hay bản app mới (app cũ vẫn hiện thẻ KPI của tháng trước tới khi cài bản mới).
 -- Chạy lại được. Gỡ: đặt lại 20000/40000 và chạy lại khối compute_kpi_bonus của 101.
