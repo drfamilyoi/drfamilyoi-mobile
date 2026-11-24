@@ -26,6 +26,10 @@ alter table public.consultation_sessions add column if not exists free boolean n
 -- Chat của đơn thuốc (136, DFOI-463) không tính là "phiên đang mở" của bệnh nhân. Cột thêm ở đây để
 -- free_consult_create đã bỏ qua nó; khoá ngoại tới public.orders thêm ở 136.
 alter table public.consultation_sessions add column if not exists order_id uuid;
+-- Dòng tạo bởi bản 132 cũ (trước 133 của Huy) chỉ có free = true: gắn consultation_mode để thân của Huy hiểu.
+update public.plan_call_requests set consultation_mode = 'FREE' where free and consultation_mode is null;
+update public.consultation_sessions set consultation_mode = 'FREE'
+ where free and order_id is null and consultation_mode is null;
 
 -- ---- Ai nhận phiên miễn phí
 create or replace function private.free_pharmacist_ok(p_actor uuid)
