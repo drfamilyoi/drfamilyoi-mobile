@@ -1304,31 +1304,66 @@ class _HubState extends State<S31ConsultationDirectory>
 
   Widget _pharmacistActions(BuildContext context, ConsultationPharmacist p) {
     final disabled = controller.submitting || controller.uncertainCreate || _opening;
-    final book = _cardAction('Đặt lịch', disabled ? null : () => _book(p), ValueKey('book-${p.id}'));
+    final book = _cardAction(
+      'Đặt lịch',
+      disabled ? null : () => _book(p),
+      ValueKey('book-${p.id}'),
+      icon: PhosphorIconsRegular.calendarBlank,
+    );
     if (!p.onDuty) return book;
     final cooldown = consultationRequestCooldown.remaining(currentAccountId, p.id);
     final instant = !disabled && p.fee != null && _planWait == 0 && cooldown == 0;
     return Row(children: [
-      Expanded(child: _cardAction('Nhắn ngay',
-        instant ? () => _cardConsult(p, autoVoice: false) : null, ValueKey('message-${p.id}'), primary: true)),
+      Expanded(
+        child: _cardAction(
+          'Nhắn ngay',
+          instant ? () => _cardConsult(p, autoVoice: false) : null,
+          ValueKey('message-${p.id}'),
+          icon: PhosphorIconsRegular.chatCircle,
+          primary: true,
+        ),
+      ),
       const SizedBox(width: 6),
-      Expanded(child: _cardAction('Gọi ngay',
-        instant ? () => _cardConsult(p, autoVoice: true) : null, ValueKey('call-${p.id}'), primary: true)),
+      Expanded(
+        child: _cardAction(
+          'Gọi ngay',
+          instant ? () => _cardConsult(p, autoVoice: true) : null,
+          ValueKey('call-${p.id}'),
+          icon: PhosphorIconsRegular.phoneCall,
+          primary: true,
+        ),
+      ),
       const SizedBox(width: 6),
       Expanded(child: book),
     ]);
   }
 
-  Widget _cardAction(String label, VoidCallback? tap, Key key, {bool primary = false}) {
+  Widget _cardAction(
+    String label,
+    VoidCallback? tap,
+    Key key, {
+    required IconData icon,
+    bool primary = false,
+  }) {
     final style = ButtonStyle(
       minimumSize: const WidgetStatePropertyAll(Size(0, 44)),
       padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 6)),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
-    final text = FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1));
+    final content = FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16),
+          const SizedBox(width: 4),
+          Text(label, maxLines: 1),
+        ],
+      ),
+    );
     return primary
-        ? FilledButton(key: key, onPressed: tap, style: style, child: text)
-        : OutlinedButton(key: key, onPressed: tap, style: style, child: text);
+        ? FilledButton(key: key, onPressed: tap, style: style, child: content)
+        : OutlinedButton(key: key, onPressed: tap, style: style, child: content);
   }
 
   String _remaining(ConsultationSession s) {
@@ -1747,7 +1782,7 @@ class _HubState extends State<S31ConsultationDirectory>
             child: Text(quota.hubLabel, style: serif(13, color: T.n700)),
           ),
         _action(label, waiting || (_planWait == 0 && quota != null) ? () => _consultNow() : null,
-          key: const ValueKey('hub-quick-match'), icon: PhosphorIconsRegular.phoneCall),
+          key: const ValueKey('hub-quick-match')),
       ]),
     );
   }
