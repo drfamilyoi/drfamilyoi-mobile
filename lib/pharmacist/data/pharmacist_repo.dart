@@ -410,6 +410,25 @@ class PharmacistRepo {
         .update({'on_duty': onDuty}).eq('user_id', Backend.uid!));
   }
 
+  /// DFOI-445 · "Nhận khách hàng mới": nhận phiên tư vấn miễn phí (nhắn tin + gọi thoại, không được trả tiền).
+  /// null = chưa đọc được (offline / chưa có hồ sơ): p36 ẩn hàng.
+  static Future<bool?> acceptsFreeSessions() async {
+    if (!Backend.ready || Backend.uid == null) return null;
+    final row = await Backend.db
+        .from('pharmacist_profiles')
+        .select('accepts_free_sessions')
+        .eq('user_id', Backend.uid!)
+        .maybeSingle();
+    return row?['accepts_free_sessions'] as bool?;
+  }
+
+  static Future<void> setAcceptsFreeSessions(bool value) async {
+    if (!Backend.ready || Backend.uid == null) return;
+    await guard(() => Backend.db
+        .from('pharmacist_profiles')
+        .update({'accepts_free_sessions': value}).eq('user_id', Backend.uid!));
+  }
+
   // -------------------------------------------------------------------------
   // p09 · chứng chỉ & giấy phép
 
