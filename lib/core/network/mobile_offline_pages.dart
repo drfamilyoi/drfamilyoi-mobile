@@ -24,6 +24,7 @@ const _customerReads = <String, (String, String)>{
     'Lịch sử thanh toán',
     'Kết nối Internet để tải các khoản thanh toán tư vấn.',
   ),
+  's66': ('Đơn thuốc của tôi', 'Kết nối Internet để tải đơn thuốc.'),
   's58': ('Hóa đơn tư vấn', 'Kết nối Internet để tải hóa đơn.'),
   's59': ('Thông báo', 'Kết nối Internet để tải thông báo mới.'),
   's62': (
