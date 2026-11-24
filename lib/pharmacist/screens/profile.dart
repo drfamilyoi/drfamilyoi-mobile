@@ -507,6 +507,7 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
                               ),
                           ],
                         ),
+                        textAlign: TextAlign.end,
                         style: serif(23, weight: FontWeight.w700, color: T.deep),
                       ),
                     ],
@@ -677,6 +678,7 @@ class _ConsultationFeeDialogState extends State<_ConsultationFeeDialog> {
       content: TextField(
         controller: _fee,
         keyboardType: TextInputType.number,
+        textAlign: TextAlign.end,
         enabled: !_saving,
         decoration: InputDecoration(
           labelText: 'Phí mỗi phiên (₫)',
