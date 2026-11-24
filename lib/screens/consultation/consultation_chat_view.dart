@@ -559,13 +559,16 @@ class _ChatState extends State<PatientConsultationChatView>
               tooltip: 'Gọi thoại',
               onTap: () => _call(false, name),
             ),
-            const SizedBox(width: 6),
-            RoundIconButton(
-              PhosphorIconsRegular.videoCamera,
-              key: const ValueKey('consultation-video-call'),
-              tooltip: 'Gọi video',
-              onTap: () => _call(true, name),
-            ),
+            // DFOI-445: phiên miễn phí chỉ nhắn tin và gọi thoại.
+            if (session?.free != true) ...[
+              const SizedBox(width: 6),
+              RoundIconButton(
+                PhosphorIconsRegular.videoCamera,
+                key: const ValueKey('consultation-video-call'),
+                tooltip: 'Gọi video',
+                onTap: () => _call(true, name),
+              ),
+            ],
           ],
           if (session != null && _destinationValid && controller.accountValid) ...[
             const SizedBox(width: 6),

@@ -373,8 +373,10 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
                       ),
                       const SizedBox(width: 8),
                       _callButton(PhosphorIconsDuotone.phone, active, video: false, name: s?.patientName, avatarUrl: s?.patientAvatarUrl),
-                      const SizedBox(width: 6),
-                      _callButton(PhosphorIconsDuotone.videoCamera, active, video: true, name: s?.patientName, avatarUrl: s?.patientAvatarUrl),
+                      if (s?.free != true) ...[
+                        const SizedBox(width: 6),
+                        _callButton(PhosphorIconsDuotone.videoCamera, active, video: true, name: s?.patientName, avatarUrl: s?.patientAvatarUrl),
+                      ],
                       if (active) ...[
                         const SizedBox(width: 6),
                         IconButton(

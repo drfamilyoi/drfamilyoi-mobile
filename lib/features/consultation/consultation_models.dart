@@ -68,6 +68,9 @@ class ConsultationSession {
   final ConsultationStatus status;
   final DateTime createdAt, expiresAt;
   final DateTime? acceptedAt, endedAt;
+
+  /// DFOI-445 (132): phiên miễn phí — nhắn tin và gọi thoại, không video.
+  final bool free;
   const ConsultationSession({
     required this.id,
     required this.patientId,
@@ -85,6 +88,7 @@ class ConsultationSession {
     this.endedAt,
     this.endedBy,
     this.cancelledBy,
+    this.free = false,
   });
   factory ConsultationSession.fromJson(Map<String, dynamic> j) =>
       ConsultationSession(
@@ -110,6 +114,7 @@ class ConsultationSession {
             : DateTime.parse(j['endedAt'] as String),
         endedBy: j['endedBy'] as String?,
         cancelledBy: j['cancelledBy'] as String?,
+        free: j['free'] == true,
       );
 }
 
