@@ -127,8 +127,9 @@ class _PharmacistSetupHostState extends State<PharmacistSetupHost> {
     if (target is! RenderBox ||
         stack is! RenderBox ||
         !target.hasSize ||
-        !stack.hasSize)
+        !stack.hasSize) {
       return;
+    }
     final rect =
         target.localToGlobal(Offset.zero, ancestor: stack) & target.size;
     if (!rect.overlaps(Offset.zero & stack.size) || rect.isEmpty) {

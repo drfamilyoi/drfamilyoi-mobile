@@ -111,12 +111,13 @@ class _ChatState extends State<PatientConsultationChatView>
       // One read on authoritative completion, never on each message/poll tick.
       scheduleMicrotask(_refreshRating);
     }
-    final session = controller.current?.session;
-    if (session?.autoVoice == true && controller.canCompose && _visible && _foreground &&
+    final owner = controller;
+    final session = owner.current?.session;
+    if (session?.autoVoice == true && owner.canCompose && _visible && _foreground &&
         !_autoVoiceAttempts.contains(session!.id)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || ModalRoute.of(context)?.isCurrent == false ||
-            !_current(controller) || !controller.canCompose) {
+            !_current(owner) || !owner.canCompose) {
           return;
         }
         if (!_autoVoiceAttempts.add(session.id)) return;
