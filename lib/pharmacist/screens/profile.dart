@@ -515,9 +515,6 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
               ),
             ),
           ),
-          Text(
-              'Đây là những gì bệnh nhân thấy khi chọn dược sĩ. Tên và số CCHN lấy từ giấy tờ đã thẩm định — không sửa được.',
-              style: serif(13, color: T.n700, height: 1.5)),
           Center(
             child: GestureDetector(
               onTap: _busy ? null : _changeAvatar,
