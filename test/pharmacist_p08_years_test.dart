@@ -35,7 +35,7 @@ void main() {
     final price = find.text('50.000\u00a0₫ / phiên');
     final edit = find.text('Chỉnh sửa');
     expect(t.widget<Text>(price).style?.fontWeight, FontWeight.w700);
-    expect(t.widget<Text>(price).textAlign, TextAlign.end);
+    expect(t.widget<Text>(price).textAlign, TextAlign.start);
     expect(t.getTopLeft(price).dy, greaterThan(t.getBottomLeft(label).dy));
     expect(t.getTopLeft(edit).dx, greaterThan(t.getTopRight(label).dx));
     expect(t.getSize(price).height, lessThan(45));

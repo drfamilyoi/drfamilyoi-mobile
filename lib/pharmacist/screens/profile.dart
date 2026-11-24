@@ -507,7 +507,7 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
                               ),
                           ],
                         ),
-                        textAlign: TextAlign.end,
+                        textAlign: TextAlign.start,
                         style: serif(23, weight: FontWeight.w700, color: T.deep),
                       ),
                     ],
