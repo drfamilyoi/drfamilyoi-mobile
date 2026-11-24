@@ -1,0 +1,78 @@
+import 'package:drfamilyoi_mobile_pharmacist/features/orders/order_api.dart';
+import 'package:drfamilyoi_mobile_pharmacist/screens/orders/s66_orders.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'order_api_test.dart' show orderJson;
+
+class FakeOrders implements OrderApi {
+  Order current;
+  final calls = <String>[];
+  FakeOrders(this.current);
+  @override
+  Future<List<Order>> mine() async => [current];
+  @override
+  Future<Order> detail(String id) async => current;
+  @override
+  Future<Order> cancel(String id) async {
+    calls.add('cancel');
+    return current = Order.fromJson(orderJson('CANCELLED'));
+  }
+  @override
+  Future<Order> transfer(String id) async => current;
+  @override
+  Future<Order> received(String id) async {
+    calls.add('received');
+    return current = Order.fromJson({...orderJson('DELIVERED'), 'addedPlans': 1});
+  }
+  @override
+  Future<OrderCheckout> checkout(String id, String gateway) async => throw UnimplementedError();
+  @override
+  Future<String> paymentStatus(String paymentId) async => 'PENDING';
+}
+
+Future<void> openDetail(WidgetTester t, FakeOrders api) async {
+  t.view.physicalSize = const Size(800, 1600);
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  await t.pumpWidget(MaterialApp(home: S66OrderDetail(orderId: 'o1', api: api)));
+  await t.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('list shows code, status and total', (t) async {
+    await t.pumpWidget(MaterialApp(home: S66OrderList(api: FakeOrders(Order.fromJson(orderJson('AWAITING_PAYMENT'))))));
+    await t.pumpAndSettle();
+    expect(find.text('DH000001'), findsOneWidget);
+    expect(find.text('Chờ thanh toán'), findsWidgets);
+    expect(find.textContaining('200.000'), findsOneWidget);
+  });
+
+  testWidgets('AC2: shipping → "Đã nhận hàng" marks it delivered', (t) async {
+    final api = FakeOrders(Order.fromJson(orderJson('SHIPPING')));
+    await openDetail(t, api);
+    await t.tap(find.byKey(const ValueKey('s66-received')));
+    await t.pumpAndSettle();
+    expect(api.calls, ['received']);
+    expect(find.text('Đã giao'), findsOneWidget);
+    expect(find.byKey(const ValueKey('s66-received')), findsNothing);
+  });
+
+  testWidgets('AC3: a paid order has no cancel, only Khiếu nại', (t) async {
+    await openDetail(t, FakeOrders(Order.fromJson(orderJson('SHIPPING'))));
+    expect(find.byKey(const ValueKey('s66-cancel')), findsNothing);
+    expect(find.byKey(const ValueKey('s66-complain')), findsOneWidget);
+  });
+
+  testWidgets('AC1: awaiting payment → cancel after confirming', (t) async {
+    final api = FakeOrders(Order.fromJson(orderJson('AWAITING_PAYMENT')));
+    await openDetail(t, api);
+    expect(find.byKey(const ValueKey('s66-pay')), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('s66-cancel')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('s66-cancel-confirm')));
+    await t.pumpAndSettle();
+    expect(api.calls, ['cancel']);
+    expect(find.text('Đã huỷ'), findsOneWidget);
+  });
+}
