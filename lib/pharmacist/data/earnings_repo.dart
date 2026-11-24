@@ -209,14 +209,6 @@ class EarningsRepo {
     return (r?['commission_rate'] as num?)?.toDouble() ?? 0.3;
   }
 
-  /// Giá chung một phiên tư vấn trả tiền (`platform_settings.consultation_price_vnd`, 106).
-  /// Chỉ để hiển thị: app không tính tiền.
-  static Future<int> consultationPriceVnd() async {
-    if (_offline) return 50000;
-    final r = await Backend.db.from('platform_settings').select('consultation_price_vnd').maybeSingle();
-    return (r?['consultation_price_vnd'] as num?)?.toInt() ?? 50000;
-  }
-
   /// 4 số cuối của TK đã xác minh mới nhất, hoặc null.
   static Future<String?> verifiedLast4() async {
     if (_offline) return '6789';

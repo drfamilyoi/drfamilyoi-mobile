@@ -2,6 +2,7 @@
 import 'dart:convert';
 
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/call_quota.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_checkout_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_eligibility.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_repository.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/plan_call_api.dart';
@@ -166,6 +167,19 @@ Future<void> openHub(
           ..value = const ConsultationCoverage.uncovered(),
         trialOffers: reader ?? Trials(offer),
         planCalls: api,
+        checkout: ConsultationCheckoutApi(
+          baseUrl: Uri.parse('https://test.invalid'),
+          identity: () => const ConsultationIdentity('u1', 'test'),
+          client: MockClient((request) async => http.Response(jsonEncode({
+            'code': 0,
+            'data': {
+              'pharmacistId': request.url.queryParameters['pharmacistId'] ?? f.pharmacist,
+              'pharmacistName': 'DS Hoàng Mai',
+              'feeVnd': 45000,
+              'priceVersion': 1,
+            },
+          }), 200, headers: {'content-type': 'application/json; charset=utf-8'})),
+        ),
         // Mỗi test một đồng hồ riêng: đồng hồ chung chạy thật sẽ khoá nút của test sau.
         planCooldown: cooldown ?? PlanCallCooldown(() => Duration.zero),
       ),
@@ -206,7 +220,7 @@ void main() {
       t,
     ) async {
       await openHub(t, quota(CallSource.groupQuota, group: 3), FakePlanCalls());
-      expect(find.text('Còn 3 lượt'), findsOneWidget);
+      expect(find.text('Còn 3 lượt gọi'), findsOneWidget);
       expect(find.byKey(const ValueKey('hub-quick-match')), findsOneWidget);
       await t.pumpWidget(const SizedBox());
     });
@@ -214,7 +228,7 @@ void main() {
     testWidgets('lượt thử: có nút, số lượt nằm ở dòng lượt thử', (t) async {
       await openHub(t, quota(CallSource.trial, trial: 2), FakePlanCalls());
       expect(find.byKey(const ValueKey('hub-quick-match')), findsOneWidget);
-      expect(find.byKey(const ValueKey('hub-quota-label')), findsNothing);
+      expect(find.text('Còn 0 lượt gọi'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
     });
 
@@ -222,7 +236,7 @@ void main() {
       t,
     ) async {
       await openHub(t, quota(CallSource.none), FakePlanCalls());
-      expect(find.byKey(const ValueKey('hub-quick-match')), findsNothing);
+      expect(find.byKey(const ValueKey('hub-quick-match')), findsOneWidget);
       expect(find.byKey(const ValueKey('hub-loaded')), findsOneWidget);
       await t.pumpWidget(const SizedBox());
     });
@@ -233,7 +247,7 @@ void main() {
         quota(CallSource.none, group: 4, allowed: false),
         FakePlanCalls(),
       );
-      expect(find.byKey(const ValueKey('hub-quick-match')), findsNothing);
+      expect(find.byKey(const ValueKey('hub-quick-match')), findsOneWidget);
       expect(
         find.text('Chủ nhóm đã tắt quyền dùng lượt của bạn'),
         findsOneWidget,
@@ -245,11 +259,11 @@ void main() {
       t,
     ) async {
       final api = FakePlanCalls();
-      await openHub(t, quota(CallSource.trial, trial: 2), api);
-      expect(find.text('Miễn phí · trừ 1 lượt'), findsWidgets);
-      expect(find.textContaining('/ phiên'), findsNothing);
-      await t.ensureVisible(find.byKey(const ValueKey('free-${f.pharmacist}')));
-      await t.tap(find.byKey(const ValueKey('free-${f.pharmacist}')));
+      await openHub(t, quota(CallSource.groupQuota, group: 2), api);
+      expect(find.text('Còn 2 lượt gọi'), findsOneWidget);
+      expect(find.textContaining('/ phiên'), findsWidgets);
+      await t.ensureVisible(find.byKey(const ValueKey('call-${f.pharmacist}')));
+      await t.tap(find.byKey(const ValueKey('call-${f.pharmacist}')));
       await fillSheet(t, topic: 'Tác dụng phụ', note: 'Buồn nôn sau khi uống');
       expect(api.lastPharmacistId, f.pharmacist);
       expect([api.lastNote?.topic, api.lastNote?.note], ['Tác dụng phụ', 'Buồn nôn sau khi uống']);
@@ -315,7 +329,7 @@ void main() {
       await t.tap(find.byKey(const ValueKey('hub-quick-match')));
       await fillSheet(t);
       expect(find.text('Đang tìm dược sĩ rảnh'), findsOneWidget);
-      expect([api.lastPharmacistId, api.lastNote?.topic], [null, 'Liều dùng']);
+      expect([api.lastPharmacistId, api.lastNote?.topic], [f.pharmacist, 'Liều dùng']);
       await t.ensureVisible(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.tap(find.byKey(const ValueKey('plan-wait-cancel')));
       await t.pumpAndSettle();
@@ -739,7 +753,7 @@ void main() {
       }
       clock.t = const Duration(seconds: 30);
       await t.pump(const Duration(seconds: 1));
-      expect(find.text('Gọi dược sĩ ngay'), findsOneWidget);
+      expect(find.text('Tư vấn ngay'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
     });
 
@@ -759,7 +773,7 @@ void main() {
       expect(api.calls, isNot(contains('create')));
       clock.t = const Duration(seconds: 30);
       await t.pump(const Duration(seconds: 1));
-      expect(find.text('Gọi dược sĩ ngay'), findsOneWidget);
+      expect(find.text('Tư vấn ngay'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
     });
   });
@@ -771,7 +785,7 @@ void main() {
       await t.ensureVisible(find.byKey(const ValueKey('hub-quick-match')));
       await t.tap(find.byKey(const ValueKey('hub-quick-match')));
       await t.pumpAndSettle();
-      expect(find.text('Mọi dược sĩ đang trực'), findsOneWidget);
+      expect(find.text('DS Hoàng Mai'), findsOneWidget);
       expect(find.byKey(const ValueKey('plan-sheet-quota')), findsOneWidget);
       await t.ensureVisible(find.byKey(const ValueKey('plan-sheet-submit')));
       await t.tap(find.byKey(const ValueKey('plan-sheet-submit')));

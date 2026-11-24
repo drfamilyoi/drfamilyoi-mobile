@@ -9,6 +9,7 @@ import '../../features/profile/profile_service.dart' show uploadAvatarBytes;
 import '../../mode_switch.dart' show confirmSignOutEverywhere, switchToUserMode;
 import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
+import '../setup_tour.dart';
 import '../data/picker.dart';
 import '../data/rules.dart' show licenceIssuedFirst;
 import '../data/session.dart';
@@ -226,7 +227,10 @@ class _P07ProfileState extends State<P07Profile>
                 statCell('Phiên tính tiền', '312', valueColor: T.primary),
                 statCell('Đánh giá TB', p.ratingAvg.toStringAsFixed(1)),
               ]),
-              Btn.outline('Chỉnh sửa hồ sơ công khai', onTap: () async {
+              Btn.outline('Chỉnh sửa hồ sơ công khai',
+                  key: PharmacistSetup.of(context)?.anchor(PharmacistSetupStep.publicProfile),
+                  onTap: () async {
+                PharmacistSetup.of(context)?.tap(PharmacistSetupStep.publicProfile);
                 await go(context, 'p08');
                 _reload();
               }),
@@ -236,7 +240,7 @@ class _P07ProfileState extends State<P07Profile>
                 child: Column(
                   children: [
                     KV('Số CCHN', Text(p.licenceNumber, style: serif(15), textAlign: TextAlign.right)),
-                    KV('Nơi làm việc',
+                    KV('Nhà thuốc',
                         Text(p.workplace.isEmpty ? '—' : p.workplace,
                             style: serif(15), textAlign: TextAlign.right)),
                     KV('Trạng thái', DutyBadge(p.onDuty)),
@@ -301,12 +305,13 @@ class P08PublicProfile extends StatefulWidget {
 class _P08PublicProfileState extends State<P08PublicProfile> {
   final _bio = TextEditingController();
   final _languages = TextEditingController();
-  final _workplace = TextEditingController();
+  Future<String?>? _pharmacyLogo;
   PharmProfile _profile = PharmProfile.sample;
   List<String> _specialties = [];
   bool _loading = true;
   bool _loaded = false; // chưa tải được thì không hiện số năm của hồ sơ mẫu
   bool _busy = false;
+  int? _consultationFee;
   String? _error;
 
   static const _catalogue = [
@@ -329,7 +334,6 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
   void dispose() {
     _bio.dispose();
     _languages.dispose();
-    _workplace.dispose();
     super.dispose();
   }
 
@@ -339,10 +343,15 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
       if (!mounted) return;
       setState(() {
         _profile = p;
+        _consultationFee = p.consultationSetupComplete ? p.consultationFee : null;
         _loaded = true;
         _bio.text = p.bio;
         _languages.text = p.languages.join(' · ');
-        _workplace.text = p.workplace;
+        final logoPath = p.pharmacyLogoPath;
+        _pharmacyLogo = logoPath == null || !Backend.ready
+            ? null
+            : Backend.db.storage.from(Backend.docsBucket).createSignedUrl(logoPath, 300)
+                .then<String?>((url) => url, onError: (Object _) => null);
         _specialties = [...p.specialties];
         _loading = false;
       });
@@ -369,7 +378,6 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
             .map((s) => s.trim())
             .where((s) => s.isNotEmpty)
             .toList(),
-        workplace: _workplace.text,
       );
       if (!mounted) return;
       notify(context, 'Đã lưu hồ sơ công khai.');
@@ -408,8 +416,24 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
     }
   }
 
+  Future<void> _editFee() async {
+    final setup = PharmacistSetup.of(context);
+    final finishing = setup?.step == PharmacistSetupStep.fee;
+    if (finishing) setup!.tap(PharmacistSetupStep.fee);
+    final price = await showDialog<int>(
+      context: context,
+      barrierDismissible: !finishing,
+      builder: (_) => _ConsultationFeeDialog(initial: _consultationFee, finishSetup: finishing),
+    );
+    if (!mounted) return;
+    if (finishing) setup!.finishEditing(saved: price != null);
+    if (price != null) setState(() => _consultationFee = price);
+  }
+
   @override
-  Widget build(BuildContext context) => PScreen(
+  Widget build(BuildContext context) => PopScope(
+    canPop: PharmacistSetup.of(context)?.step != PharmacistSetupStep.fee,
+    child: PScreen(
         top: PharmTopBar(
           kicker: 'Public profile · UC 18',
           title: 'Hồ sơ công khai',
@@ -418,6 +442,14 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
         ),
         padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
         body: gap(15, [
+          KeyedSubtree(
+            key: PharmacistSetup.of(context)?.anchor(PharmacistSetupStep.fee),
+            child: KV('Phí tư vấn', Text(switch (_consultationFee) {
+              null => 'Chưa đặt giá',
+              0 => 'Miễn phí',
+              final int fee => '${vnd(fee)} / phiên',
+            }), onTap: _loaded ? _editFee : null, size: 13.5, kColor: T.ink, pad: 10),
+          ),
           Text(
               'Đây là những gì bệnh nhân thấy khi chọn dược sĩ. Tên và số CCHN lấy từ giấy tờ đã thẩm định — không sửa được.',
               style: serif(13, color: T.n700, height: 1.5)),
@@ -457,8 +489,23 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
               maxLines: 4,
               size: 14.5,
               height: 1.5),
-          Field.input('Nơi làm việc',
-              controller: _workplace, hint: 'Nhà thuốc · quận'),
+          if (_loaded) ...[
+            const SectionHead('Nhà thuốc'),
+            KV('Tên nhà thuốc', Text(_profile.workplace.isEmpty ? '—' : _profile.workplace)),
+            KV('Địa chỉ', Text(_profile.pharmacyAddress ?? '—')),
+            KV('Số điện thoại', Text(_profile.pharmacyPhone ?? '—')),
+            KV('Số GPP', Text(_profile.pharmacyGppNumber ?? '—')),
+            if (_pharmacyLogo case final logo?)
+              FutureBuilder<String?>(
+                future: logo,
+                builder: (_, snapshot) => switch (snapshot.data) {
+                  final String url => Align(alignment: Alignment.centerLeft, child: Image.network(url, height: 56,
+                      errorBuilder: (_, _, _) => const Text('Không tải được logo'))),
+                  null => const SizedBox.shrink(),
+                },
+              ),
+            const Panel('Liên hệ quản trị viên để thay đổi thông tin nhà thuốc.'),
+          ],
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             microLabel('Số năm kinh nghiệm', size: 9.5, track: 0.16),
             const SizedBox(height: 6),
@@ -512,9 +559,6 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
                   onTap: () => go(context, 'p10')),
             ],
           ),
-          // ponytail: giá chung nằm ở platform_settings.consultation_price_vnd (106); đọc từ DB nếu giá đổi thường xuyên.
-          KV('Phí tư vấn', Text('50.000₫ / phiên (giá chung)', style: serif(13.5), textAlign: TextAlign.right),
-              size: 13.5, kColor: T.ink, pad: 10),
           const Panel('Phiên trả tiền: bạn nhận 70% sau phí nền tảng 30%. Phiên dùng lượt gói tính theo đơn giá lượt. Chuyển khoản tự động ngày 05 hằng tháng.'),
         ]),
         footer: Column(
@@ -524,7 +568,67 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
             Btn('Lưu thay đổi', busy: _busy, enabled: !_loading, onTap: _save),
           ],
         ),
-      );
+      ),
+  );
+}
+
+class _ConsultationFeeDialog extends StatefulWidget {
+  const _ConsultationFeeDialog({required this.initial, required this.finishSetup});
+  final int? initial;
+  final bool finishSetup;
+
+  @override
+  State<_ConsultationFeeDialog> createState() => _ConsultationFeeDialogState();
+}
+
+class _ConsultationFeeDialogState extends State<_ConsultationFeeDialog> {
+  late final _fee = TextEditingController(text: widget.initial?.toString() ?? '');
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _fee.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final fee = int.tryParse(_fee.text.trim());
+    if (fee == null || fee < 0 || fee > 50000 || fee % 1000 != 0) {
+      setState(() => _error = 'Nhập phí từ 0 đến 50.000 ₫, theo bước 1.000 ₫.');
+      return;
+    }
+    setState(() { _saving = true; _error = null; });
+    try {
+      await PharmacistRepo.setConsultationFee(fee, finishSetup: widget.finishSetup);
+      if (mounted) Navigator.pop(context, fee);
+    } on PharmError catch (e) {
+      if (mounted) setState(() { _saving = false; _error = e.message; });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !widget.finishSetup && !_saving,
+    child: AlertDialog(
+      title: const Text('Phí tư vấn'),
+      content: TextField(
+        controller: _fee,
+        keyboardType: TextInputType.number,
+        enabled: !_saving,
+        decoration: InputDecoration(
+          labelText: 'Phí mỗi phiên (₫)',
+          helperText: '0 ₫ nghĩa là Miễn phí.',
+          errorText: _error,
+        ),
+      ),
+      actions: [
+        if (!widget.finishSetup)
+          TextButton(onPressed: _saving ? null : () => Navigator.pop(context), child: const Text('Huỷ')),
+        FilledButton(onPressed: _saving ? null : _save, child: Text(_saving ? 'Đang lưu…' : 'Lưu')),
+      ],
+    ),
+  );
 }
 
 /// 09 · Chứng chỉ & giấy phép — credentials (Supabase Storage).

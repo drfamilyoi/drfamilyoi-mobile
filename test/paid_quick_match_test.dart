@@ -181,31 +181,31 @@ void main() {
   });
 
   group('hub', () {
-    testWidgets('hết lượt + có người trực → "Gọi dược sĩ ngay · giá", không có nút dùng lượt', (t) async {
+    testWidgets('hết lượt + có người trực → "Tư vấn ngay · giá", không có nút dùng lượt', (t) async {
       await openHub(t, quota(CallSource.none), FakePlanCalls());
-      expect(find.byKey(const ValueKey('hub-quick-match')), findsNothing);
-      expect(find.byKey(const ValueKey('hub-paid-quick-match')), findsOneWidget);
-      expect(find.text('Gọi dược sĩ ngay · 45.000₫'), findsOneWidget);
+      expect(find.byKey(const ValueKey('hub-quick-match')), findsOneWidget);
+      expect(find.text('Còn 0 lượt gọi'), findsOneWidget);
+      expect(find.text('Tư vấn ngay · 45.000₫'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
     });
 
     testWidgets('còn lượt → không có nút trả phí', (t) async {
       await openHub(t, quota(CallSource.groupQuota, group: 3), FakePlanCalls());
-      expect(find.byKey(const ValueKey('hub-paid-quick-match')), findsNothing);
+      expect(find.textContaining('Tư vấn ngay ·'), findsNothing);
       await t.pumpWidget(const SizedBox());
     });
 
     testWidgets('bấm: bảng yêu cầu bản trả phí rồi sang màn thanh toán tìm nhanh, không gọi plan-calls', (t) async {
       final api = FakePlanCalls();
       await openHub(t, quota(CallSource.none), api);
-      await t.ensureVisible(find.byKey(const ValueKey('hub-paid-quick-match')));
-      await t.tap(find.byKey(const ValueKey('hub-paid-quick-match')));
+      await t.ensureVisible(find.byKey(const ValueKey('hub-quick-match')));
+      await t.tap(find.byKey(const ValueKey('hub-quick-match')));
       await t.pumpAndSettle();
       expect(find.text('Thanh toán 45.000₫'), findsOneWidget);
       expect(find.textContaining('tiền được hoàn tự động'), findsOneWidget);
       await fillSheet(t);
       await t.pumpAndSettle();
-      expect(find.text('Dược sĩ đang trực'), findsOneWidget);
+      expect(find.text('DS Hoàng Mai'), findsWidgets);
       expect(api.calls, isNot(contains('create')));
       await t.pumpWidget(const SizedBox());
     });

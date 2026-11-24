@@ -22,14 +22,17 @@ String consultationTopic(Object? value) {
 
 class ConsultationFee {
   final int feeVnd;
-  const ConsultationFee({required this.feeVnd});
-  factory ConsultationFee.fromJson(Map<String, dynamic> j) => ConsultationFee(feeVnd: (j['feeVnd'] as num).toInt());
+  final int? priceVersion;
+  const ConsultationFee({required this.feeVnd, this.priceVersion});
+  factory ConsultationFee.fromJson(Map<String, dynamic> j) => ConsultationFee(
+    feeVnd: (j['feeVnd'] as num).toInt(), priceVersion: (j['priceVersion'] as num?)?.toInt());
   static ConsultationFee? maybe(Object? j) => j is Map<String, dynamic> ? ConsultationFee.fromJson(j) : null;
 }
 
 class ConsultationPharmacist {
   final String id, name;
   final String? avatarUrl;
+  final String? pharmacyName, pharmacyAddress;
   final List<String> specialties;
   final double rating;
   final int ratingCount;
@@ -40,6 +43,8 @@ class ConsultationPharmacist {
     required this.id,
     required this.name,
     this.avatarUrl,
+    this.pharmacyName,
+    this.pharmacyAddress,
     required this.specialties,
     required this.rating,
     required this.ratingCount,
@@ -52,6 +57,8 @@ class ConsultationPharmacist {
         id: j['id'] as String,
         name: j['name'] as String,
         avatarUrl: j['avatarUrl'] as String?,
+        pharmacyName: j['pharmacyName'] as String?,
+        pharmacyAddress: j['pharmacyAddress'] as String?,
         specialties: List<String>.from(j['specialties'] as List),
         rating: (j['rating'] as num).toDouble(),
         ratingCount: j['ratingCount'] as int,
@@ -68,6 +75,7 @@ class ConsultationSession {
   final ConsultationStatus status;
   final DateTime createdAt, expiresAt;
   final DateTime? acceptedAt, endedAt;
+  final bool videoAllowed, autoVoice;
   const ConsultationSession({
     required this.id,
     required this.patientId,
@@ -85,6 +93,8 @@ class ConsultationSession {
     this.endedAt,
     this.endedBy,
     this.cancelledBy,
+    this.videoAllowed = true,
+    this.autoVoice = false,
   });
   factory ConsultationSession.fromJson(Map<String, dynamic> j) =>
       ConsultationSession(
@@ -110,6 +120,8 @@ class ConsultationSession {
             : DateTime.parse(j['endedAt'] as String),
         endedBy: j['endedBy'] as String?,
         cancelledBy: j['cancelledBy'] as String?,
+        videoAllowed: j['videoAllowed'] != false,
+        autoVoice: j['autoVoice'] == true,
       );
 }
 
@@ -135,7 +147,8 @@ class ConsultationPage<T> {
 class ConsultationFailure implements Exception {
   final int status, code;
   final bool uncertain;
-  const ConsultationFailure(this.status, this.code, {this.uncertain = false});
+  final ConsultationFee? updatedFee;
+  const ConsultationFailure(this.status, this.code, {this.uncertain = false, this.updatedFee});
   String get message => switch ((status, code)) {
     (401, _) => 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
     (_, 4001) =>
@@ -145,6 +158,9 @@ class ConsultationFailure implements Exception {
     (_, 4003) => 'Chưa kiểm tra được quyền tư vấn. Vui lòng thử lại sau.',
     (_, 4004) =>
       'Dược sĩ vừa ngừng trực hoặc không còn khả dụng. Hãy chọn lại.',
+    (_, 4204) => 'Giá tư vấn đã thay đổi. Vui lòng kiểm tra lại.',
+    (_, 4205) => 'Phiên tư vấn này miễn phí. Hãy quay lại để gửi yêu cầu.',
+    (_, 4206) => 'Bạn còn lượt gói. Hãy quay lại để dùng lượt thay cho thanh toán.',
     (_, 4005) => 'Không tìm thấy yêu cầu tư vấn của bạn.',
     (_, 4006) => 'Yêu cầu đã được xử lý. Đang cập nhật trạng thái.',
     (_, 4009) =>

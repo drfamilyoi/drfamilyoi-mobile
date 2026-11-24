@@ -21,6 +21,11 @@ ApplicationDraft _completeDraft() => ApplicationDraft.current
   ..licenceIssuer = 'Sở Y tế Trà Vinh'
   ..licenceIssuedOn = DateTime(2019, 8, 21)
   ..specialties = ['Dược lâm sàng']
+  ..pharmacyName = 'Nhà thuốc kiểm thử'
+  ..pharmacyAddress = 'Địa chỉ kiểm thử'
+  ..pharmacyPhone = '0900000000'
+  ..pharmacyGppNumber = 'GPP-TEST'
+  ..pharmacyLogo = _doc()
   ..certificate = _doc()
   ..idDocuments = [_doc(), _doc()]
   ..portrait = _doc()
@@ -157,12 +162,14 @@ void main() {
       expect(r.fields['licenceIssuedOn'], '2019-08-21');
       expect(r.fields['licenceIssuer'], 'Sở Y tế Trà Vinh');
       expect(r.fields['proposedFeeVnd'], '50000');
+      expect(r.fields['pharmacyName'], 'Nhà thuốc kiểm thử');
+      expect(r.fields['pharmacyGppNumber'], 'GPP-TEST');
       expect(r.fields['bankBin'], '970436');
       expect(r.fields['accountNumber'], '0071000412');
       expect(r.fields.containsKey('licenceYear'), isFalse);
       expect([for (final f in r.files) f.field], [
         'specialties', 'specialties', 'certificateFile', 'idDocumentFiles', 'idDocumentFiles', 'portraitPhoto',
-        'extraCertificateFiles',
+        'pharmacyLogo', 'extraCertificateFiles',
       ]);
       // Chuyên môn là tham số lặp (không tên tệp), giấy tờ là tệp.
       expect(r.files.where((f) => f.field == 'specialties').every((f) => f.filename == null), isTrue);
@@ -193,6 +200,12 @@ void main() {
     });
 
     tearDown(ApplicationDraft.current.clear);
+
+    test('DFOI-442: thiếu logo nhà thuốc thì không nộp hồ sơ', () async {
+      final draft = _completeDraft()..pharmacyLogo = null;
+      expect(draft.pharmacyComplete, isFalse);
+      await expectLater(PharmacistRepo.submitApplication(draft), throwsA(isA<PharmError>()));
+    });
 
     test('hồ sơ đầy đủ và khớp tên thì qua', () async {
       final draft = _completeDraft();

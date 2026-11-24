@@ -149,7 +149,15 @@ class HttpBookingRepository implements BookingRepository {
     String startsAt,
     String topic,
     String? note,
-  ) => _request(
+  ) => createQuoted(pharmacistId, startsAt, topic, note);
+
+  Future<Booking> createQuoted(
+    String pharmacistId,
+    String startsAt,
+    String topic,
+    String? note, {
+    int? priceVersion,
+  }) => _request(
     'POST',
     '',
     _booking,
@@ -158,6 +166,7 @@ class HttpBookingRepository implements BookingRepository {
       'startsAt': startsAt,
       'topic': topic.trim(),
       'requestNote': note == null || note.trim().isEmpty ? null : note.trim(),
+      'priceVersion': ?priceVersion,
     },
   );
   @override
