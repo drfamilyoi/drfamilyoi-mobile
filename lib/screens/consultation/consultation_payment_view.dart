@@ -22,7 +22,8 @@ import '../../prototype/design.dart';
 class ConsultationPaid {
   /// planRequestId (130): tìm nhanh trả phí — yêu cầu đang chờ mọi dược sĩ đang trực, mở màn chờ với id này.
   final String? sessionId, bookingId, planRequestId;
-  const ConsultationPaid({this.sessionId, this.bookingId, this.planRequestId});
+  final ConsultationFee? freeQuote;
+  const ConsultationPaid({this.sessionId, this.bookingId, this.planRequestId, this.freeQuote});
 }
 
 class ConsultationPaymentView extends StatefulWidget {
@@ -31,6 +32,7 @@ class ConsultationPaymentView extends StatefulWidget {
   final String pharmacistName, topic;
   final String? note, startsAt, slotLabel;
   final ConsultationFee fee;
+  final bool autoVoice;
   final List<String> attachmentIds;
 
   /// Chỉ test truyền vào.
@@ -43,6 +45,7 @@ class ConsultationPaymentView extends StatefulWidget {
     this.pharmacistId,
     required this.pharmacistName,
     required this.fee,
+    this.autoVoice = false,
     required this.topic,
     this.note,
     this.startsAt,
@@ -67,6 +70,8 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
   String? _error, _refundReason;
   bool _slotTaken = false, _checking = false, _closed = false;
   ConsultationCheckout? _checkout;
+  late ConsultationFee _fee = widget.fee;
+  String _attempt = newAttachmentId();
   Timer? _timer;
 
   @override
@@ -109,6 +114,9 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
           topic: widget.topic,
           note: widget.note,
           startsAt: widget.startsAt,
+          priceVersion: _fee.priceVersion,
+          autoVoice: widget.autoVoice,
+          attemptId: _fee.priceVersion == null ? null : _attempt,
           gateway: _gateway);
       if (!mounted || _closed) return;
       if (widget.attachmentIds.isNotEmpty) {
@@ -126,8 +134,35 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
       await _open(c.checkoutUrl);
     } on ConsultationFailure catch (e) {
       if (!mounted || _closed) return;
+      final updated = e.updatedFee;
+      if (updated != null) {
+        final accepted = await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: const Text('Giá đã thay đổi'),
+            content: Text('${vnd(_fee.feeVnd)} → ${vnd(updated.feeVnd)}. Tiếp tục?'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Huỷ')),
+              FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Tiếp tục')),
+            ],
+          ),
+        );
+        if (!mounted || _closed) return;
+        if (accepted != true) {
+          _leave();
+          return;
+        }
+        if (updated.feeVnd == 0) {
+          _leave(ConsultationPaid(freeQuote: updated));
+          return;
+        }
+        setState(() { _fee = updated; _stage = _Stage.choose; });
+        await _pay();
+        return;
+      }
       setState(() {
         _stage = _Stage.choose;
+        if (e.code == 4202) _attempt = newAttachmentId();
         _slotTaken = e.code == 4101;
         _error = widget.pharmacistId == null && e.code == 4004
             ? 'Hiện chưa có dược sĩ nào đang trực. Hãy thử lại sau ít phút hoặc đặt lịch.'
@@ -223,7 +258,7 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
 
   Widget _choose() {
     final busy = _stage == _Stage.opening;
-    final fee = widget.fee;
+    final fee = _fee;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const SizedBox(height: 4),
       Text(vnd(fee.feeVnd), style: serif(28, weight: FontWeight.w600)),

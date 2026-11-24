@@ -13,6 +13,7 @@ import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_routing.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_views.dart';
 import 'package:flutter/material.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -152,6 +153,8 @@ Future<void> start(
         elapsedNow: elapsed,
         onChat: chat,
         checkout: checkout,
+        quotes: (id) async => ConsultationQuote(id ?? f.pharmacist, 'DS Hoàng Mai',
+          const ConsultationFee(feeVnd: 45000, priceVersion: 1)),
       ),
     ),
   );
@@ -186,6 +189,10 @@ void main() {
   testWidgets(
     'request sheet opens with skeleton before eligibility completes',
     (tester) async {
+      tester.view.physicalSize = const Size(800, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       final repo = HubRepository();
       final coverage = HubEligibility();
       await start(tester, repo, coverage: coverage);
@@ -211,6 +218,10 @@ void main() {
   testWidgets('closing loading sheet prevents late eligibility navigation', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(800, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final repo = HubRepository();
     final coverage = HubEligibility();
     await start(tester, repo, coverage: coverage);
@@ -947,6 +958,8 @@ void main() {
               repository: repo,
               eligibility: coverage,
               bookings: bookings,
+              quotes: (id) async => ConsultationQuote(id ?? f.pharmacist, 'DS Hoàng Mai',
+                const ConsultationFee(feeVnd: 45000, priceVersion: 1)),
             ),
             route: 's31',
             capture: capture,
@@ -955,11 +968,31 @@ void main() {
         );
         await tester.pumpAndSettle();
         await shot('hub-360x640-$scale');
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('hub-quick-match')),
+            matching: find.byIcon(PhosphorIconsRegular.phoneCall),
+          ),
+          findsNothing,
+        );
         await tester.scrollUntilVisible(
           find.byKey(const ValueKey('message-${f.pharmacist}')),
           130,
         );
         await tester.pumpAndSettle();
+        for (final (action, icon) in [
+          ('message', PhosphorIconsRegular.chatCircle),
+          ('call', PhosphorIconsRegular.phoneCall),
+          ('book', PhosphorIconsRegular.calendarBlank),
+        ]) {
+          expect(
+            find.descendant(
+              of: find.byKey(ValueKey('$action-${f.pharmacist}')),
+              matching: find.byIcon(icon),
+            ),
+            findsOneWidget,
+          );
+        }
         await shot('directory-360x640-$scale');
         final held = coverage.held = Completer<ConsultationCoverage>();
         await tester.tap(find.byKey(const ValueKey('message-${f.pharmacist}')));
@@ -1031,6 +1064,8 @@ void main() {
               repository: repo,
               eligibility: coverage,
               bookings: bookings,
+              quotes: (id) async => ConsultationQuote(id ?? f.pharmacist, 'DS Hoàng Mai',
+                const ConsultationFee(feeVnd: 45000, priceVersion: 1)),
             ),
             route: 's31',
             capture: capture,

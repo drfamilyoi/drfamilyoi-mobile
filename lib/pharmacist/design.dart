@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'tab_shell.dart';
+import 'setup_tour.dart';
 import '../prototype/design.dart' show sentenceCase;
 import '../widgets/page_refresh_gesture.dart';
 
@@ -245,6 +246,13 @@ class PharmTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final still = MediaQuery.disableAnimationsOf(context);
+    final setup = PharmacistSetup.of(context);
+    const tourTabs = {
+      'p17': PharmacistSetupStep.queue,
+      'p46': PharmacistSetupStep.appointments,
+      'p29': PharmacistSetupStep.earnings,
+      'p07': PharmacistSetupStep.profile,
+    };
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, T.navGap + MediaQuery.paddingOf(context).bottom),
       child: Container(
@@ -266,13 +274,21 @@ class PharmTabBar extends StatelessWidget {
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 for (final (icon, filled, label, route) in kTabs)
                   Semantics(
+                    key: switch (tourTabs[route]) {
+                      final PharmacistSetupStep step => setup?.anchor(step),
+                      null => null,
+                    },
                     button: true,
                     selected: route == active,
                     label: label,
                     excludeSemantics: true,
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTap: route == active ? null : () => goTab(context, route),
+                      onTap: route == active ? null : () {
+                        goTab(context, route);
+                        final step = tourTabs[route];
+                        if (step != null) setup?.tap(step);
+                      },
                       child: AnimatedContainer(
                         duration: still ? Duration.zero : const Duration(milliseconds: 220),
                         curve: Curves.easeOutCubic,

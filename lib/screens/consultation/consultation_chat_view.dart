@@ -46,6 +46,7 @@ class PatientConsultationChatView extends StatefulWidget {
 
 class _ChatState extends State<PatientConsultationChatView>
     with WidgetsBindingObserver, RouteAware {
+  static final _autoVoiceAttempts = <String>{};
   late ConsultationChatController controller = _createController();
   ConsultationChatController _createController() => ConsultationChatController(
     widget.repository ?? consultationRepository,
@@ -109,6 +110,20 @@ class _ChatState extends State<PatientConsultationChatView>
       _completionSeen = true;
       // One read on authoritative completion, never on each message/poll tick.
       scheduleMicrotask(_refreshRating);
+    }
+    final owner = controller;
+    final session = owner.current?.session;
+    if (session?.autoVoice == true && owner.canCompose && _visible && _foreground &&
+        !_autoVoiceAttempts.contains(session!.id)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || ModalRoute.of(context)?.isCurrent == false ||
+            !_current(owner) || !owner.canCompose) {
+          return;
+        }
+        if (!_autoVoiceAttempts.add(session.id)) return;
+        if (_autoVoiceAttempts.length > 64) _autoVoiceAttempts.remove(_autoVoiceAttempts.first);
+        unawaited(_call(false, session.pharmacistName));
+      });
     }
   }
 
@@ -267,7 +282,10 @@ class _ChatState extends State<PatientConsultationChatView>
 
   Future<void> _call(bool video, String name) async {
     final owner = controller, api = _api;
-    if (!owner.canCompose || !_destinationValid) return;
+    if (!owner.canCompose || !_destinationValid ||
+        (video && owner.current?.session.videoAllowed == false)) {
+      return;
+    }
     await placeCall(
       context,
       backend: api,
@@ -559,13 +577,15 @@ class _ChatState extends State<PatientConsultationChatView>
               tooltip: 'Gọi thoại',
               onTap: () => _call(false, name),
             ),
-            const SizedBox(width: 6),
-            RoundIconButton(
-              PhosphorIconsRegular.videoCamera,
-              key: const ValueKey('consultation-video-call'),
-              tooltip: 'Gọi video',
-              onTap: () => _call(true, name),
-            ),
+            if (session?.videoAllowed != false) ...[
+              const SizedBox(width: 6),
+              RoundIconButton(
+                PhosphorIconsRegular.videoCamera,
+                key: const ValueKey('consultation-video-call'),
+                tooltip: 'Gọi video',
+                onTap: () => _call(true, name),
+              ),
+            ],
           ],
           if (session != null && _destinationValid && controller.accountValid) ...[
             const SizedBox(width: 6),

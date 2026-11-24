@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../prototype/design.dart' show appTheme;
 import 'design.dart';
 import 'tab_shell.dart';
+import 'setup_tour.dart';
 import 'screens/registration.dart';
 import 'screens/profile.dart';
 import 'screens/duty.dart';
@@ -35,6 +36,7 @@ import '../core/widgets/route_not_found.dart';
 final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
   // A — Registration & vetting (UC 02, 04, 05, 16)
   'p03': (_) => const P03ApplicationInfo(),
+  pharmacyApplicationRoute: (_) => const PharmacyApplicationStep(),
   'p04': (_) => const P04DocumentUpload(),
   'p05': (_) => const P05PendingReview(),
   'p06': (_) => const P06Approved(),
@@ -235,6 +237,12 @@ class _PharmacistAppState extends State<PharmacistApp> {
       debugShowCheckedModeBanner: false,
       // Cùng theme với app người dùng: chữ, hộp thoại, nút và hiệu ứng chuyển màn giống nhau.
       theme: appTheme(),
+      builder: (_, child) => ValueListenableBuilder<PharmSession>(
+        valueListenable: currentSession,
+        builder: (_, session, _) => Backend.ready && session.stage == PharmStage.approved
+            ? PharmacistSetupHost(key: ValueKey(session.userId), child: child!)
+            : child!,
+      ),
       initialRoute: widget.initialRoute,
       onUnknownRoute: routeNotFound,
       onGenerateRoute: (settings) {
