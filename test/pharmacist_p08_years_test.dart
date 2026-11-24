@@ -16,6 +16,32 @@ String _years(WidgetTester t) => t.widget<Text>(find.byKey(const ValueKey('p08-y
 
 void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
+  testWidgets('fee has a visible edit action that opens the price dialog', (t) async {
+    t.view.physicalSize = const Size(540, 740);
+    t.view.devicePixelRatio = 1;
+    t.platformDispatcher.textScaleFactorTestValue = 1.25;
+    addTearDown(t.view.reset);
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+
+    await _pump(t, () async => const PharmProfile(
+      fullName: 'DS',
+      licenceNumber: '1',
+      consultationSetupComplete: true,
+      consultationFee: 0,
+    ));
+    await t.pumpAndSettle();
+
+    expect(find.text('Phí tư vấn'), findsOneWidget);
+    expect(t.widget<Text>(find.text('Miễn phí')).style?.fontWeight, FontWeight.w700);
+    await t.tap(find.text('Chỉnh sửa'));
+    await t.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('Phí mỗi phiên (₫)'), findsOneWidget);
+    expect(find.text('Lưu'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('null years -> Chưa xác minh', (t) async {
     await _pump(t, () async => const PharmProfile(fullName: 'DS', licenceNumber: '1'));
     await t.pumpAndSettle();

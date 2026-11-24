@@ -291,9 +291,7 @@ class _P07ProfileState extends State<P07Profile>
 }
 
 /// 08 · Hồ sơ công khai — the patient-facing view (UC 17, 18).
-/// Giá tư vấn chung 50.000 ₫/phiên (migration 106), không sửa theo từng dược sĩ.
-/// Tên và số CCHN đến từ giấy tờ đã thẩm định nên khoá cứng — chỉ phần mô tả,
-/// chuyên môn hiển thị và ngôn ngữ là sửa được.
+/// Dược sĩ tự đặt phí tư vấn. Tên và số CCHN lấy từ giấy tờ đã thẩm định.
 class P08PublicProfile extends StatefulWidget {
   /// Chỉ test truyền vào.
   final Future<PharmProfile> Function()? load;
@@ -444,11 +442,76 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
         body: gap(15, [
           KeyedSubtree(
             key: PharmacistSetup.of(context)?.anchor(PharmacistSetupStep.fee),
-            child: KV('Phí tư vấn', Text(switch (_consultationFee) {
-              null => 'Chưa đặt giá',
-              0 => 'Miễn phí',
-              final int fee => '${vnd(fee)} / phiên',
-            }), onTap: _loaded ? _editFee : null, size: 13.5, kColor: T.ink, pad: 10),
+            child: Material(
+              color: T.tint2,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: const BorderSide(color: T.accent),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: _loaded ? _editFee : null,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Phí tư vấn',
+                              style: serif(16, weight: FontWeight.w700, color: T.deep),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              switch (_consultationFee) {
+                                _ when _loading => 'Đang tải…',
+                                _ when !_loaded => '—',
+                                null => 'Chưa đặt giá',
+                                0 => 'Miễn phí',
+                                final int fee => '${vnd(fee)} / phiên',
+                              },
+                              style: serif(22, weight: FontWeight.w700, color: T.deep),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      if (_loaded)
+                        Flexible(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: T.primary,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    PhosphorIconsRegular.pencilSimple,
+                                    size: 16,
+                                    color: T.ground,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      'Chỉnh sửa',
+                                      style: serif(14, weight: FontWeight.w700, color: T.ground),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
           Text(
               'Đây là những gì bệnh nhân thấy khi chọn dược sĩ. Tên và số CCHN lấy từ giấy tờ đã thẩm định — không sửa được.',
