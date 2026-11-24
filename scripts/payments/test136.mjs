@@ -1,59 +1,20 @@
-// Kiểm 133 trên PGlite: chuỗi của test132 + 132, rồi 133 HAI lần.
-//   cd scripts/payments && npm install --no-save @electric-sql/pglite@0.5.8 && node test133.mjs
-import { db, mig, svc, asUser, pg, pg1, fails, section, check, seedUser, seedPharmacist, done } from './harness.mjs';
+// Kiểm 136 trên PGlite: chuỗi tới 134 (prelude134.mjs) + 135, rồi 136 HAI lần.
+//   cd scripts/payments && npm install --no-save @electric-sql/pglite@0.5.8 && node test136.mjs
+import { db, mig, svc, asUser, pg, pg1, fails, section, check, seedUser, done } from './harness.mjs';
 import assert from 'node:assert/strict';
 
-// ---- Prelude: copy test132.mjs from "await db.exec(mig('082_consultation_payments.sql'));"
-// ---- through "await db.exec(mig('130_paid_quick_match.sql'));" here, unchanged.
-await db.exec(mig('082_consultation_payments.sql'));
-await db.exec(mig('083_pharmacist_payouts.sql'));
-await db.exec(mig('084_consultation_history.sql'));
-await db.exec(mig('096_subscription_plans.sql'));
-const m097 = mig('097_call_log.sql');
-await db.exec(`alter table public.call_records add column if not exists ended_by uuid;`);
-await db.exec(m097.slice(m097.indexOf('create or replace function private.call_outcome'),
-                         m097.indexOf('create or replace function public.consultation_calls')));
-await db.exec(`create or replace function private.user_push_tokens(p_user uuid) returns jsonb language sql stable as $$
-  select coalesce(jsonb_agg(u.fcm_token), '[]'::jsonb) from public.users u where u.id = p_user and u.fcm_token is not null $$;`);
-await db.exec(mig('098_call_quota_ledger.sql'));
-await db.exec(mig('099_plan_call_rules.sql'));
-await db.exec(mig('102_ai_chat_quota.sql'));
-await db.exec(mig('103_plan_quick_match.sql'));
-await db.exec(mig('104_family_feature_switches.sql'));
-await db.exec(`alter table public.pharmacist_applications
-  add column if not exists proposed_fee_vnd integer, add column if not exists rejection_reason text,
-  add column if not exists reviewed_by uuid, add column if not exists reviewed_at timestamptz;
-  alter table public.pharmacist_applications drop constraint if exists pharmacist_applications_status_check;
-  alter table public.pharmacist_applications add constraint pharmacist_applications_status_check
-    check (status in ('PENDING','APPROVED','REJECTED','CHANGES_REQUESTED'));`);
-await db.exec(mig('106_free_calls_fixed_price.sql'));
-await db.exec(`create schema if not exists storage;
-  create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
-  create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text);
-  alter table storage.objects enable row level security;
-  create function storage.foldername(name text) returns text[] language sql immutable as
-    $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
-  grant usage on schema storage to authenticated;
-  grant select on storage.objects to authenticated;`);
-const m085 = mig('085_consultation_attachments.sql');
-await db.exec(m085.slice(0, m085.indexOf('-- ---- Chat: tin ATTACHMENT')) + '\ncommit;');
-await db.exec(mig('110_quota_rules_and_plan_request_note.sql'));
-await db.exec(mig('112_plan_wait_keepalive_one_session.sql'));
-await db.exec(mig('113_pharmacist_multiple_sessions.sql'));
-await db.exec(mig('130_paid_quick_match.sql'));
-
+import { seedReadyPharmacist } from './prelude134.mjs';
 await db.exec(`set check_function_bodies = off;
-  alter table public.pharmacist_profiles add column if not exists consultation_fee_vnd integer not null default 50000;
   alter table public.commercial_drugs add column if not exists is_active boolean;
   alter table public.medication_plans add column if not exists instructions text,
     add column if not exists stock_quantity numeric, add column if not exists start_date date,
     add column if not exists end_date date, add column if not exists schedule_mode text;`);
-await db.exec(mig('132_free_consultation.sql'));
+await db.exec(mig('135_free_consultation.sql'));
 for (const run of [1, 2]) {
-  try { await db.exec(mig('133_orders.sql')); }
-  catch (e) { console.log(`133 lần chạy ${run} lỗi: ${e.message}`); process.exit(1); }
+  try { await db.exec(mig('136_orders.sql')); }
+  catch (e) { console.log(`136 lần chạy ${run} lỗi: ${e.message}`); process.exit(1); }
 }
-console.log('133 chạy hai lần: ok');
+console.log('136 chạy hai lần: ok');
 
 const rpc = (sql, params) => svc(`select ${sql} as r`, params).then(r => r.r);
 const order = id => pg1(`select * from orders where id = $1`, [id]);
@@ -64,9 +25,9 @@ await pg(`update users set address = '12 Lê Lợi, Q.1' where id = $1`, [P]);
 const M = await seedUser('Mẹ', 'PATIENT', 'tok-m');
 await pg(`insert into family_relationships (caregiver_id, patient_id, relationship) values ($1, $2, 'Mẹ')`, [P, M]);
 const STRANGER = await seedUser('Người lạ');
-const A = await seedPharmacist({ name: 'NT An', onDuty: true, token: 'tok-a' });
-const B = await seedPharmacist({ name: 'NT Bình', onDuty: true, token: 'tok-b' });
-const C = await seedPharmacist({ name: 'NT Cúc', onDuty: false, token: 'tok-c' });
+const A = await seedReadyPharmacist({ name: 'NT An', onDuty: true, token: 'tok-a' });
+const B = await seedReadyPharmacist({ name: 'NT Bình', onDuty: true, token: 'tok-b' });
+const C = await seedReadyPharmacist({ name: 'NT Cúc', onDuty: false, token: 'tok-c' });
 await pg(`update users set rating_avg = 4.9 where id = $1`, [A]);
 await pg(`update users set rating_avg = 4.1 where id = $1`, [B]);
 const [para, vitc] = (await pg(`insert into commercial_drugs (ten_thuoc, is_active) values ('Paracetamol 500mg', true),
@@ -247,6 +208,26 @@ await check('chủ đơn thấy 3 đơn, người lạ 0, B thấy đơn đã t�
 await check('order_list: bệnh nhân / dược sĩ', async () => {
   assert.equal((await rpc(`public.order_list($1, 'USER', null)`, [P])).items.length, 3);
   assert.equal((await rpc(`public.order_list($1, 'PHARMACIST', 'DELIVERED')`, [A])).items.length, 1);
+});
+
+section('sau merge với 131–134 của Huy');
+await check('chat của đơn: gọi video bị từ chối, gọi thoại được', async () => {
+  const o = (await pg1(`insert into orders (user_id, for_member_id, pharmacist_id, delivery_method, delivery_address, status)
+    select user_id, for_member_id, pharmacist_id, delivery_method, delivery_address, 'PENDING' from orders where id = $1 returning id`, [o1])).id;
+  const s = (await pg1(`insert into consultation_sessions (patient_id, pharmacist_id, status, accepted_at, free, order_id)
+    values ($1, $2, 'ACTIVE', now(), true, $3) returning id`, [P, A, o])).id;
+  await fails(rpc(`public.call_start($1, $2, 'VIDEO')`, [P, s]), /video requires/);
+  assert.ok((await rpc(`public.call_start($1, $2, 'VOICE')`, [P, s])).call_id);
+});
+await check('ai đó create or replace public.confirm_payment (như 134) → chạy lại 136 dựng lại bộ chia', async () => {
+  const h134 = mig('134_retire_shared_price_and_fee_requests.sql');
+  const body = h134.slice(h134.indexOf('create or replace function public.confirm_payment'), h134.indexOf('drop trigger if exists applications_min_fee'));
+  await db.exec(body);
+  assert.equal((await pg1(`select pg_get_functiondef('public.confirm_payment(text,numeric,text)'::regprocedure) ~ 'confirm_order_payment' ok`)).ok, false);
+  await db.exec(mig('136_orders.sql'));
+  assert.equal((await pg1(`select pg_get_functiondef('public.confirm_payment(text,numeric,text)'::regprocedure) ~ 'confirm_order_payment' ok`)).ok, true);
+  assert.equal((await pg1(`select pg_get_functiondef('private.confirm_payment_core(text,numeric,text)'::regprocedure) ~ 'PHARMACIST_UNAVAILABLE' ok`)).ok, true);
+  await fails(rpc(`public.confirm_payment('DFOI999999999', 1, 'x')`), /payment not found/);
 });
 
 done();

@@ -1,21 +1,21 @@
--- 132 · Tư vấn miễn phí mới (DFOI-445). Khoa, 24/11/2026.
+-- 135 · Tư vấn miễn phí gửi chung (DFOI-445). Khoa, 24/11/2026.
 --
--- Ai cũng tư vấn miễn phí được, không giới hạn: nhắn tin + gọi thoại, không video, không trừ lượt, không thanh
--- toán, dược sĩ không được trả tiền. Chỉ tới dược sĩ đang trực có giá 0₫ (DFOI-443) hoặc đã bật "Nhận khách hàng
--- mới" (pharmacist_profiles.accepts_free_sessions). private.free_pharmacist_ok là chỗ DUY NHẤT quyết định ai đủ
--- điều kiện — DFOI-443/454 đổi luật giá thì sửa ở đó.
+-- Từng mang số 132 (đã chạy trên live 24/11 TRƯỚC 131–134 của Huy, DFOI-441/443/454). Đổi số khi merge dev vì trùng
+-- 132_pharmacist_consultation_prices; viết lại trên 133/134 của Huy, vì 133 của Huy đã ghi đè plan_call_accept,
+-- call_start, session_dto, consult_session_json trên live.
 --
--- Dựng trên đường ghép nhanh (103/130): yêu cầu = plan_call_requests.free, người nhận đầu tiên đủ điều kiện có
--- phiên ACTIVE consultation_sessions.free, KHÔNG có call_source. Không call_source → claim_plan_call_timeouts
--- không đụng (không giới hạn phút, không tự kết thúc khi rảnh), settle_plan_session trả về ngay. Không thanh
--- toán → settle_consultation trả về ngay. Kết thúc phiên như phiên trả phí: một bên bấm Kết thúc.
+-- Huy (133) đã có phiên miễn phí: consultation_mode = 'FREE' khi bệnh nhân chọn một dược sĩ giá 0₫. File này chỉ
+-- thêm phần 445 mà 133 không có: yêu cầu miễn phí KHÔNG chọn dược sĩ, gửi tới mọi dược sĩ đang trực có giá 0₫ hoặc
+-- đã bật "Nhận khách hàng mới" (pharmacist_profiles.accepts_free_sessions). private.free_pharmacist_ok là chỗ DUY
+-- NHẤT quyết định ai đủ điều kiện. Yêu cầu và phiên dùng chung consultation_mode = 'FREE' của Huy, nên không lượt,
+-- không thanh toán, không thu nhập, và luật video là của Huy (private.consultation_video_allowed: phiên FREE có video
+-- chỉ khi bệnh nhân có gói Gia đình / Vàng). Cột free giữ lại: yêu cầu free + pharmacist_id null = gửi chung; phiên
+-- free = phiên miễn phí hoặc chat đơn thuốc (136).
 --
--- Thay thân (lấy từ live 24/11): plan_call_accept, plan_call_pending (130), call_start (100),
--- dfoi_consultation.session_dto, consult_session_json. Hàm mới: free_consult_create.
--- Chạy sau 130. Chạy TRƯỚC khi deploy BE có `free` ở POST /plan-calls. App cũ không bị ảnh hưởng.
--- Chạy lại được. Kiểm: scripts/payments/test132.mjs
--- Gỡ: drop function public.free_consult_create(uuid, text, text, uuid[]); rồi chạy lại 130 (accept/pending)
---     và khối call_start của 100. Ba cột mới để lại (mặc định false) là vô hại.
+-- Thay thân: plan_call_accept (Huy 133 + một kiểm tra), plan_call_pending (130 + lọc yêu cầu gửi chung).
+-- Hàm mới: free_consult_create. Chạy sau 134. Chạy lại được. Kiểm: scripts/payments/test135.mjs
+-- Gỡ: drop function public.free_consult_create(uuid, text, text, uuid[]); rồi chạy lại khối plan_call_accept của
+--     133_quoted_consultation_routing và plan_call_pending của 130. Ba cột mới để lại (mặc định false) là vô hại.
 
 -- ---- Cột
 alter table public.pharmacist_profiles add column if not exists accepts_free_sessions boolean not null default false;
@@ -23,8 +23,8 @@ alter table public.pharmacist_profiles add column if not exists accepts_free_ses
 grant select (accepts_free_sessions), update (accepts_free_sessions) on public.pharmacist_profiles to authenticated;
 alter table public.plan_call_requests add column if not exists free boolean not null default false;
 alter table public.consultation_sessions add column if not exists free boolean not null default false;
--- Chat của đơn thuốc (133, DFOI-463) không tính là "phiên đang mở" của bệnh nhân. Cột thêm ở đây để
--- free_consult_create đã bỏ qua nó; khoá ngoại tới public.orders thêm ở 133.
+-- Chat của đơn thuốc (136, DFOI-463) không tính là "phiên đang mở" của bệnh nhân. Cột thêm ở đây để
+-- free_consult_create đã bỏ qua nó; khoá ngoại tới public.orders thêm ở 136.
 alter table public.consultation_sessions add column if not exists order_id uuid;
 
 -- ---- Ai nhận phiên miễn phí
@@ -64,11 +64,11 @@ begin
   select * into r from public.plan_call_requests where patient_id = p_actor and status = 'OPEN';
   if found then
     update public.plan_call_requests set expires_at = v_now + interval '60 seconds' where id = r.id returning * into r;
-    return private.plan_request_dto(r, v_now) || jsonb_build_object('existing', true, 'free', r.free,
+    return private.plan_request_dto(r, v_now) || jsonb_build_object('existing', true,
       'pharmacistTokens', '[]'::jsonb);
   end if;
   if exists (select 1 from public.consultation_sessions
-              where patient_id = p_actor and status = 'ACTIVE' and order_id is null) then -- 132: chat đơn thuốc không tính
+              where patient_id = p_actor and status = 'ACTIVE' and order_id is null) then -- 136: chat đơn thuốc không tính
     raise exception 'conflict: you already have an active session';
   end if;
   if not exists (select 1 from public.pharmacist_profiles p
@@ -87,12 +87,12 @@ begin
                                                     and o.session_id is null and o.status <> 'OPEN'));
     if v_ok <> cardinality(v_ids) then raise exception 'invalid: unknown or already used attachment'; end if;
   end if;
-  insert into public.plan_call_requests (patient_id, created_at, expires_at, topic, request_note, free)
-  values (p_actor, v_now, v_now + interval '60 seconds', v_topic, v_note, true) returning * into r;
+  insert into public.plan_call_requests (patient_id, created_at, expires_at, topic, request_note, free, consultation_mode)
+  values (p_actor, v_now, v_now + interval '60 seconds', v_topic, v_note, true, 'FREE') returning * into r;
   if cardinality(v_ids) > 0 then
     update public.consultation_attachments set plan_request_id = r.id, payment_id = null where id = any(v_ids);
   end if;
-  return private.plan_request_dto(r, v_now) || jsonb_build_object('existing', false, 'source', 'FREE', 'free', true,
+  return private.plan_request_dto(r, v_now) || jsonb_build_object('existing', false, 'source', 'FREE',
     'pharmacistTokens', coalesce((select jsonb_agg(distinct t)
         from public.pharmacist_profiles p
         cross join lateral jsonb_array_elements_text(private.user_push_tokens(p.user_id)) t
@@ -102,7 +102,7 @@ $$;
 revoke execute on function public.free_consult_create(uuid, text, text, uuid[]) from public, anon, authenticated;
 grant  execute on function public.free_consult_create(uuid, text, text, uuid[]) to service_role;
 
--- ---- Nhận (thân 130 + nhánh free)
+-- ---- Nhận (thân Huy 133 + kiểm tra yêu cầu miễn phí gửi chung)
 create or replace function public.plan_call_accept(p_actor uuid, p_request uuid)
 returns jsonb language plpgsql security definer set search_path = '' as $function$
 declare
@@ -115,6 +115,7 @@ begin
   if not private.plan_pharmacist_ok(p_actor, false) then
     raise exception 'forbidden: approved non-suspended pharmacist required';
   end if;
+  -- Khoá hàng yêu cầu: dược sĩ thứ hai chờ ở đây, rồi đọc bản mới nhất (đã ACCEPTED) → 409 "already taken".
   select * into r from public.plan_call_requests where id = p_request for update;
   if not found then
     raise exception 'not found: request';
@@ -135,29 +136,35 @@ begin
   if not private.plan_pharmacist_ok(p_actor, true) then
     raise exception 'conflict: on duty required to accept';
   end if;
-  -- 132: yêu cầu miễn phí chỉ cho dược sĩ 0₫ hoặc đã bật "Nhận khách hàng mới".
-  if r.free and not private.free_pharmacist_ok(p_actor) then
+  -- 135: yêu cầu miễn phí gửi chung (không chọn dược sĩ) chỉ cho dược sĩ 0₫ hoặc đã bật "Nhận khách hàng mới".
+  if r.free and r.pharmacist_id is null and not private.free_pharmacist_ok(p_actor) then
     raise exception 'conflict: request no longer available';
   end if;
 
+  -- 130: thứ tự khoá yêu cầu → thanh toán, như trigger hoàn tiền (cập nhật yêu cầu rồi request_refund).
   select * into v_pay from public.payments where plan_request_id = r.id for update;
   if found then
     if v_pay.status <> 'PAID' then
       raise exception 'conflict: request no longer available';
     end if;
+    -- Phiên trả phí: không call_source, nên 099/115 không giới hạn phút hay tự đóng; kết thúc thì 082 chốt tiền.
     insert into public.consultation_sessions (patient_id, pharmacist_id, status, created_at, accepted_at, topic, request_note)
     values (r.patient_id, p_actor, 'ACTIVE', v_now, v_now, r.topic, r.request_note) returning id into v_session;
     update public.payments set pharmacist_id = p_actor, session_id = v_session, updated_at = v_now where id = v_pay.id;
-  elsif r.free then
-    -- 132: phiên miễn phí — không call_source, không quota_reserve, không thanh toán.
-    insert into public.consultation_sessions (patient_id, pharmacist_id, status, created_at, accepted_at, topic,
-                                              request_note, free)
-    values (r.patient_id, p_actor, 'ACTIVE', v_now, v_now, r.topic, r.request_note, true) returning id into v_session;
+  elsif r.consultation_mode = 'FREE' then
+    insert into public.consultation_sessions
+      (patient_id, pharmacist_id, status, created_at, accepted_at, topic, request_note, consultation_mode, auto_voice, free)
+    values (r.patient_id, p_actor, 'ACTIVE', v_now, v_now, r.topic, r.request_note, 'FREE', r.auto_voice, true) -- 135
+    returning id into v_session;
   else
     begin
       insert into public.consultation_sessions (patient_id, pharmacist_id, status, created_at, accepted_at, topic, request_note)
       values (r.patient_id, p_actor, 'ACTIVE', v_now, v_now, r.topic, r.request_note) returning id into v_session;
       v_quota := public.quota_reserve(r.patient_id, v_session, 1::smallint);
+      if r.consultation_mode = 'PLAN' then
+        update public.consultation_sessions set consultation_mode = 'PLAN', auto_voice = r.auto_voice,
+          quota_finalized_at = case when r.auto_voice then v_now end where id = v_session;
+      end if;
     exception when others then
       if sqlerrm like 'no quota left%' or sqlerrm like 'member not allowed%'
          or sqlerrm like 'conflict: no quota left%' or sqlerrm like 'forbidden: member not allowed%' then
@@ -176,18 +183,17 @@ begin
     raise exception 'conflict: already taken';
   end if;
   return jsonb_build_object('accepted', true, 'sessionId', v_session, 'request', private.plan_request_dto(r, v_now),
-    'source', coalesce(v_quota ->> 'source', case when r.free then 'FREE' else 'PAID' end), -- 132
-    'callMinutes', v_quota -> 'callMinutes',
+    'source', coalesce(v_quota ->> 'source', r.consultation_mode, 'PAID'), 'callMinutes', v_quota -> 'callMinutes',
     'patientTokens', private.user_push_tokens(r.patient_id));
 end;
 $function$;
 
--- ---- Hộp yêu cầu p15 (thân 130 + lọc free + cờ free)
+-- ---- Hộp yêu cầu p15 (thân 130 + lọc yêu cầu miễn phí gửi chung; cờ free lấy từ plan_request_dto của Huy)
 create or replace function public.plan_call_pending(p_actor uuid, p_limit integer default 50)
 returns jsonb language plpgsql stable security definer set search_path = '' as $function$
 declare
   v_now timestamptz := now();
-  v_free boolean; -- 132
+  v_free boolean; -- 135
 begin
   if not private.plan_pharmacist_ok(p_actor, false) then
     raise exception 'forbidden: approved non-suspended pharmacist required';
@@ -195,11 +201,10 @@ begin
   if not private.plan_pharmacist_ok(p_actor, true) then
     return jsonb_build_object('serverNow', v_now, 'items', '[]'::jsonb);
   end if;
-  v_free := private.free_pharmacist_ok(p_actor); -- 132
+  v_free := private.free_pharmacist_ok(p_actor); -- 135
   return jsonb_build_object('serverNow', v_now, 'items', coalesce((
     select jsonb_agg(private.plan_request_dto(r, v_now) || jsonb_build_object(
              'patientName', u.full_name, 'patientAvatarUrl', u.avatar_url, 'direct', r.pharmacist_id is not null,
-             'free', r.free, -- 132
              'attachmentCount', (select count(*) from public.consultation_attachments a
                                   where a.plan_request_id = r.id
                                      or a.payment_id = (select p.id from public.payments p where p.plan_request_id = r.id)),
@@ -208,7 +213,7 @@ begin
       from (select * from public.plan_call_requests r
              where r.status = 'OPEN' and r.expires_at > v_now and r.patient_id <> p_actor
                and (r.pharmacist_id is null or r.pharmacist_id = p_actor)
-               and (not r.free or v_free) -- 132
+               and (not r.free or r.pharmacist_id is not null or v_free) -- 135
                and not exists (select 1 from public.plan_call_request_rejections j
                                 where j.request_id = r.id and j.pharmacist_id = p_actor)
              order by r.created_at, r.id
@@ -217,97 +222,8 @@ begin
 end;
 $function$;
 
--- ---- Gọi (thân 100 trên live + chặn video ở phiên miễn phí)
-create or replace function public.call_start(p_actor uuid, p_session uuid, p_type text)
-returns jsonb language plpgsql security definer set search_path = '' as $function$
-declare
-  s public.consultation_sessions;
-  c public.call_records;
-  v_callee uuid;
-  v_role text;
-begin
-  if p_type is null or p_type not in ('VOICE', 'VIDEO') then
-    raise exception 'invalid: type must be VOICE or VIDEO';
-  end if;
-  select * into s from public.consultation_sessions where id = p_session for update;
-  if not found then
-    raise exception 'not found: consultation';
-  end if;
-  if p_actor is null or p_actor not in (s.patient_id, s.pharmacist_id) then
-    raise exception 'forbidden: not a participant';
-  end if;
-  if s.status <> 'ACTIVE' then
-    raise exception 'forbidden: session is not active';
-  end if;
-  -- 132: phiên miễn phí (và phiên của đơn thuốc, 133) chỉ nhắn tin + gọi thoại.
-  if s.free and p_type = 'VIDEO' then
-    raise exception 'forbidden: video is not available in a free session';
-  end if;
-  update public.call_records set ended_at = least(now(), started_at + interval '90 seconds')
-   where session_id = p_session and ended_at is null and connected_at is null
-     and started_at < now() - interval '90 seconds';
-  if exists (select 1 from public.call_records where session_id = p_session and ended_at is null) then
-    raise exception 'conflict: a call is already in progress';
-  end if;
-  v_callee := case when p_actor = s.patient_id then s.pharmacist_id else s.patient_id end;
-  v_role := case when v_callee = s.pharmacist_id then 'PHARMACIST' else 'PATIENT' end;
-  -- 100: người được gọi đang có cuộc khác (đang nói, hoặc đổ chuông chưa quá 90 s).
-  if exists (select 1 from public.call_records r
-              where r.session_id <> p_session and r.ended_at is null
-                and v_callee in (r.patient_id, r.pharmacist_id)
-                and (r.connected_at is not null or r.started_at > now() - interval '90 seconds')) then
-    raise exception 'conflict: callee busy %', v_role;
-  end if;
-  insert into public.call_records (session_id, pharmacist_id, patient_id, type, caller_id)
-    values (p_session, s.pharmacist_id, s.patient_id, p_type, p_actor)
-    returning * into c;
-  return jsonb_build_object('call_id', c.id, 'session_id', c.session_id, 'type', c.type,
-    'caller_name', (select u.full_name from public.users u where u.id = p_actor),
-    'callee_id', v_callee,
-    'callee_role', v_role, -- 100
-    'callee_token', (select u.fcm_token from public.users u where u.id = v_callee and u.deleted_at is null),
-    'callee_tokens', (select coalesce(jsonb_agg(d.fcm_token), '[]'::jsonb) from public.user_devices d
-                       join public.users u on u.id = d.user_id
-                      where d.user_id = v_callee and u.deleted_at is null));
-end $function$;
-
--- ---- JSON phiên: thêm "free" để app ẩn nút video (thân lấy từ live 24/11)
-create or replace function dfoi_consultation.session_dto(s public.consultation_sessions, p_now timestamptz)
-returns jsonb language sql stable set search_path = '' as $function$
-  select jsonb_build_object('id', s.id, 'patientId', s.patient_id, 'pharmacistId', s.pharmacist_id,
-    'patientName', (select u.full_name from public.users u where u.id = s.patient_id),
-    'patientAvatarUrl', (select u.avatar_url from public.users u
-      where u.id = s.patient_id and u.deleted_at is null),
-    'pharmacistName', (select u.full_name from public.users u where u.id = s.pharmacist_id),
-    'pharmacistAvatarUrl', (select u.avatar_url from public.users u
-      where u.id = s.pharmacist_id and u.deleted_at is null),
-    'topic', s.topic, 'requestNote', s.request_note,
-    'status', case when s.status = 'PENDING' and dfoi_consultation.request_expired(s.created_at,p_now)
-      then 'EXPIRED' else s.status end,
-    'createdAt', s.created_at, 'acceptedAt', s.accepted_at,
-    'endedAt', case when s.status = 'PENDING' and dfoi_consultation.request_expired(s.created_at,p_now)
-      then s.created_at + interval '15 minutes' else s.ended_at end,
-    'endedBy', s.ended_by, 'cancelledBy', s.cancelled_by, 'expiresAt', s.created_at + interval '15 minutes',
-    'free', s.free); -- 132
-$function$;
-
-create or replace function public.consult_session_json(s public.consultation_sessions)
-returns jsonb language sql stable set search_path = '' as $function$
-  select jsonb_build_object('id', s.id, 'status', s.status, 'topic', s.topic, 'requestNote', s.request_note,
-    'patientId', s.patient_id, 'pharmacistId', s.pharmacist_id,
-    'patientName', (select u.full_name from public.users u where u.id = s.patient_id),
-    'patientAvatarUrl', (select u.avatar_url from public.users u
-      where u.id = s.patient_id and u.deleted_at is null),
-    'pharmacistName', (select u.full_name from public.users u where u.id = s.pharmacist_id),
-    'pharmacistAvatarUrl', (select u.avatar_url from public.users u
-      where u.id = s.pharmacist_id and u.deleted_at is null),
-    'createdAt', s.created_at, 'acceptedAt', s.accepted_at, 'endedAt', s.ended_at, 'endedBy', s.ended_by,
-    'rating', s.rating, 'feedback', s.feedback,
-    'free', s.free); -- 132
-$function$;
-
 -- Kiểm:
---   select count(*) from pharmacist_profiles where accepts_free_sessions;                         → 0 lúc đầu
---   select pg_get_functiondef('public.call_start(uuid,uuid,text)'::regprocedure) ~ 'free session'; → true
---   select pg_get_functiondef('public.plan_call_pending(uuid,integer)'::regprocedure) ~ 'v_free';  → true
---   select dfoi_consultation.session_dto(s, now()) ? 'free' from consultation_sessions s limit 1;  → true
+--   select count(*) from pharmacist_profiles where accepts_free_sessions;                                → số dược sĩ đã bật
+--   select pg_get_functiondef('public.plan_call_accept(uuid,uuid)'::regprocedure) ~ 'free_pharmacist_ok';   → true
+--   select pg_get_functiondef('public.plan_call_pending(uuid,integer)'::regprocedure) ~ 'v_free';        → true
+--   select pg_get_functiondef('public.free_consult_create(uuid,text,text,uuid[])'::regprocedure) ~ 'FREE'; → true

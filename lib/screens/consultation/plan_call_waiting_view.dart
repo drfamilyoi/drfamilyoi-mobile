@@ -37,9 +37,13 @@ class PlanCallWaitingView extends StatefulWidget {
   /// (130) Yêu cầu đã trả phí (tìm nhanh của người hết lượt). Máy chủ cũng báo qua [PlanCallRequest.paid] — mở lại
   /// từ nền vẫn đúng. Trả phí thì không "Thử lại" (sẽ là yêu cầu dùng lượt) và nói về hoàn tiền thay vì lượt.
   final bool paid;
+  /// (DFOI-454) Tạo yêu cầu theo báo giá của một dược sĩ; null thì [api.create].
+  final Future<PlanCallRequest> Function()? createRequest;
 
-  /// (132, DFOI-445) Tư vấn miễn phí: không chọn dược sĩ, không lượt. Không ai nhận được thì gợi ý đặt lịch / trả phí.
+  /// Tư vấn miễn phí, không lượt. Không có [createRequest] (135, DFOI-445): gửi chung, không chọn dược sĩ — không ai
+  /// nhận được thì gợi ý đặt lịch / trả phí. Có [createRequest] (DFOI-454): dược sĩ 0₫ đã chọn.
   final bool free;
+  final bool autoVoice;
 
   /// Bấm back khi đang chờ: yêu cầu vẫn chờ, hub nhận id để hỏi tiếp ở nền.
   final void Function(String requestId)? onBackground;
@@ -55,7 +59,9 @@ class PlanCallWaitingView extends StatefulWidget {
     this.note,
     this.resumeRequestId,
     this.paid = false,
+    this.createRequest,
     this.free = false,
+    this.autoVoice = false,
     this.onBackground,
     this.account,
     this.cooldown,
@@ -76,6 +82,7 @@ class _WaitingState extends State<PlanCallWaitingView> {
   Timer? _tick, _poll, _cooldownTick;
   PlanCallCooldown get _cooldown => widget.cooldown ?? planCallCooldown;
   bool get _paid => widget.paid || (_request?.paid ?? false);
+  bool get _free => widget.free || (_request?.free ?? false);
   static const _refund = 'Tiền sẽ được hoàn tự động về phương thức thanh toán ban đầu.';
   int get _wait => _cooldown.remaining(widget.account);
 
@@ -110,11 +117,11 @@ class _WaitingState extends State<PlanCallWaitingView> {
       _noFree = false;
     });
     try {
-      final r = await widget.api.create(
+      final r = await (widget.createRequest?.call() ?? widget.api.create(
         pharmacistId: widget.pharmacistId,
         note: widget.note,
         free: widget.free,
-      );
+      ));
       if (!mounted) return;
       _apply(r);
       if (_phase == _Phase.waiting) _startTimers();
@@ -327,7 +334,11 @@ class _WaitingState extends State<PlanCallWaitingView> {
           _paid
               ? 'Bạn đã thanh toán. Huỷ hoặc không có dược sĩ nhận thì tiền được hoàn tự động. '
                     'Bạn có thể rời màn hình này, yêu cầu vẫn chờ.'
-              : 'Chỉ trừ lượt khi có dược sĩ nhận. Huỷ không mất lượt. Bạn có thể rời màn hình này, yêu cầu vẫn chờ.',
+              : _free
+              ? 'Phiên này miễn phí và không dùng lượt gọi. Bạn có thể rời màn hình này, yêu cầu vẫn chờ.'
+              : widget.autoVoice || (_request?.autoVoice ?? false)
+              ? 'Trừ một lượt khi dược sĩ nhận yêu cầu. Huỷ trước khi được nhận không mất lượt.'
+              : 'Hệ thống giữ một lượt khi dược sĩ nhận và tính lượt khi bạn bắt đầu cuộc gọi.',
           style: serif(15),
         ),
       ),

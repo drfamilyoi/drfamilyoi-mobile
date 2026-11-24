@@ -1,4 +1,7 @@
--- 133 · Đơn thuốc (DFOI-455 bảng + luật, DFOI-463 hàng đợi, DFOI-458 thanh toán, DFOI-459 phía máy chủ). Khoa, 24/11/2026.
+-- 136 · Đơn thuốc (DFOI-455 bảng + luật, DFOI-463 hàng đợi, DFOI-458 thanh toán, DFOI-459 phía máy chủ). Khoa, 24/11/2026.
+-- Từng mang số 133 (chạy trên live 24/11 TRƯỚC 131–134 của Huy). Đổi số khi merge dev vì trùng
+-- 133_quoted_consultation_routing. 134 của Huy đã `create or replace public.confirm_payment` đè lên bộ chia — chạy
+-- lại file này là sửa (khối bộ chia tự nhận ra và chuyển thân hiện tại sang private.confirm_payment_core).
 --
 -- Một dược sĩ = một nhà thuốc (DFOI-441), nên đơn trỏ tới pharmacist_id. Mọi chuyển trạng thái là hàm service_role
 -- (BE /api/v1/orders), trả JSON đơn + "pushes" [{tokens, title, body, type, orderId}] để BE gửi rồi bỏ đi.
@@ -6,18 +9,19 @@
 -- Hàng đợi: dược sĩ tư vấn gần nhất (đang trực) trước, rồi dược sĩ đang trực theo rating_avg; không nhận trong
 -- platform_settings.order_accept_minutes (5) phút thì tự chuyển (cron orders-routing → claim_order_timeouts). Nhà thuốc
 -- đã từ chối / quá giờ không bao giờ quay lại hàng đợi của đơn đó (order_pharmacy_history unique).
--- Mỗi lần giao cho một nhà thuốc mở một phiên chat miễn phí gắn với đơn (consultation_sessions.free + order_id, 132):
+-- Mỗi lần giao cho một nhà thuốc mở một phiên chat miễn phí gắn với đơn (consultation_sessions.free + order_id, 135):
 -- không video, không lượt, không tiền, và KHÔNG tính là "phiên đang mở" của bệnh nhân (trigger, unique index,
--- plan_call_create; free_consult_create đã bỏ qua ở 132).
+-- plan_call_create, quoted_plan_call_create của Huy; free_consult_create đã bỏ qua ở 135).
 -- Thanh toán: payments.purpose = 'ORDER'. public.confirm_payment thành bộ chia: ORDER → private.confirm_order_payment,
 -- còn lại → private.confirm_payment_core (thân cũ, chuyển nguyên). Trả xong: SHIPPING + order_payouts (5%
 -- order_commission_rate, 95% "chuyển" ngay vào TK VERIFIED của dược sĩ — giả lập), không vào bảng lương tháng.
 -- Đã nhận hàng: thuốc vào medication_plans của người được mua hộ (hoặc người mua), chưa có giờ uống.
 --
--- Chạy sau 132. Chạy TRƯỚC khi deploy BE có /api/v1/orders. App cũ không bị ảnh hưởng. Cron orders-routing tự đặt
+-- Chạy sau 135. Chạy TRƯỚC khi deploy BE có /api/v1/orders. App cũ không bị ảnh hưởng. Cron orders-routing tự đặt
 -- (chép lệnh của bookings-due); trước khi BE lên nó gọi vào 404 mỗi phút, vô hại.
--- **Sau 133, đừng `create or replace function public.confirm_payment`** — sửa private.confirm_payment_core.
--- Chạy lại được. Kiểm: scripts/payments/test133.mjs
+-- **Sau 136, đừng `create or replace function public.confirm_payment`** — sửa private.confirm_payment_core. Lỡ làm rồi
+-- thì chạy lại 136.
+-- Chạy lại được. Kiểm: scripts/payments/test136.mjs
 
 -- ============================================================== cài đặt
 alter table public.platform_settings
@@ -118,7 +122,7 @@ create unique index if not exists consultation_sessions_one_active_patient on pu
 create or replace function private.one_active_session()
 returns trigger language plpgsql security definer set search_path = '' as $function$
 begin
-  if new.status <> 'ACTIVE' or new.order_id is not null or (tg_op = 'UPDATE' and old.status = 'ACTIVE') then -- 133
+  if new.status <> 'ACTIVE' or new.order_id is not null or (tg_op = 'UPDATE' and old.status = 'ACTIVE') then -- 136
     return new;
   end if;
   -- Khoá theo bệnh nhân tới hết giao dịch: hai lần nhận / vào phiên cùng lúc của cùng một bệnh nhân chạy lần lượt,
@@ -127,7 +131,7 @@ begin
     perform pg_advisory_xact_lock(hashtextextended('active-session:' || new.patient_id::text, 0));
     if exists (select 1 from public.consultation_sessions s
                 where s.patient_id = new.patient_id and s.status = 'ACTIVE' and s.id <> new.id
-                  and s.order_id is null) then -- 133
+                  and s.order_id is null) then -- 136
       raise exception 'conflict: patient already in another session';
     end if;
   end if;
@@ -168,7 +172,7 @@ begin
     return private.plan_request_dto(r, v_now) || jsonb_build_object('existing', true, 'pharmacistTokens', '[]'::jsonb);
   end if;
   if exists (select 1 from public.consultation_sessions
-              where patient_id = p_actor and status = 'ACTIVE' and order_id is null) then -- 133
+              where patient_id = p_actor and status = 'ACTIVE' and order_id is null) then -- 136
     raise exception 'conflict: you already have an active session';
   end if;
   if p_pharmacist is not null and (p_pharmacist = p_actor or not private.plan_pharmacist_ok(p_pharmacist, true)) then
@@ -206,6 +210,98 @@ end;
 $$;
 
 -- Khiếu nại gửi từ chat của đơn tự gắn order_id (S42 không phải đổi).
+-- quoted_plan_call_create: thân Huy 133, chỉ thêm "and order_id is null" ở kiểm tra phiên đang mở.
+create or replace function public.quoted_plan_call_create(
+  p_actor uuid, p_pharmacist uuid, p_version bigint, p_auto_voice boolean,
+  p_topic text, p_note text, p_attachments uuid[])
+returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_now   timestamptz := now();
+  r       public.plan_call_requests%rowtype;
+  v_src   jsonb;
+  v_quote jsonb;
+  v_free boolean;
+  v_topic text := nullif(btrim(coalesce(p_topic, '')), '');
+  v_note  text := nullif(btrim(coalesce(p_note, '')), '');
+  v_ids   uuid[] := array(select distinct x from unnest(coalesce(p_attachments, '{}')) x where x is not null);
+  v_ok    integer;
+begin
+  if p_actor is null then
+    raise exception 'forbidden: not signed in';
+  end if;
+  perform 1 from public.users where id = p_actor and deleted_at is null
+    and role in ('PATIENT','USER','HOST','MEMBER') for no key update;
+  if not found then
+    raise exception 'forbidden: not signed in';
+  end if;
+  if char_length(v_topic) > 200 then raise exception 'invalid: topic must be 1 to 200 characters'; end if;
+  if char_length(v_note) > 2000 then raise exception 'invalid: note must be at most 2000 characters'; end if;
+  if cardinality(v_ids) > 5 then raise exception 'invalid: at most 5 attachments'; end if;
+  update public.plan_call_requests set status = 'EXPIRED', closed_at = expires_at, close_reason = 'TIMEOUT'
+   where patient_id = p_actor and status = 'OPEN' and expires_at <= v_now;
+  select * into r from public.plan_call_requests where patient_id = p_actor and status = 'OPEN';
+  if found then
+    if r.pharmacist_id is distinct from p_pharmacist or r.auto_voice <> coalesce(p_auto_voice, false) then
+      raise exception 'conflict: you already have a consultation request';
+    end if;
+    update public.plan_call_requests set expires_at = v_now + interval '60 seconds' where id = r.id returning * into r;
+    return private.plan_request_dto(r, v_now) || jsonb_build_object('existing', true, 'pharmacistTokens', '[]'::jsonb);
+  end if;
+  if exists (select 1 from public.consultation_sessions where patient_id = p_actor and status = 'ACTIVE'
+               and order_id is null) then -- 136
+    raise exception 'conflict: you already have an active session';
+  end if;
+  v_quote := private.check_consultation_quote(p_actor, p_pharmacist, p_version, true);
+  if v_quote ->> 'code' = '4204' then raise exception 'conflict: consultation price changed'; end if;
+  if v_quote ->> 'code' <> '0' then raise exception 'conflict: pharmacist not on duty'; end if;
+  v_free := (v_quote #>> '{data,free}')::boolean;
+  if not v_free then
+    v_src := public.consultation_call_source(p_actor);
+    if v_src ->> 'source' is distinct from 'GROUP_QUOTA' then raise exception 'conflict: no plan calls left'; end if;
+  end if;
+  if cardinality(v_ids) > 0 then
+    select count(*) into v_ok from public.consultation_attachments a
+     where a.id = any(v_ids) and a.owner_id = p_actor and a.message_id is null
+       and (a.payment_id is null or exists (select 1 from public.payments op
+                                             where op.id = a.payment_id and op.patient_id = p_actor
+                                               and op.session_id is null and op.booking_id is null
+                                               and op.status in ('PENDING', 'FAILED', 'CANCELLED')))
+       and (a.plan_request_id is null or exists (select 1 from public.plan_call_requests o
+                                                  where o.id = a.plan_request_id and o.patient_id = p_actor
+                                                    and o.session_id is null and o.status <> 'OPEN'));
+    if v_ok <> cardinality(v_ids) then raise exception 'invalid: unknown or already used attachment'; end if;
+  end if;
+  insert into public.plan_call_requests (patient_id, pharmacist_id, created_at, expires_at, topic, request_note, consultation_mode, auto_voice)
+  values (p_actor, p_pharmacist, v_now, v_now + interval '60 seconds', v_topic, v_note,
+          case when v_free then 'FREE' else 'PLAN' end, coalesce(p_auto_voice, false)) returning * into r;
+  if cardinality(v_ids) > 0 then
+    update public.consultation_attachments set plan_request_id = r.id, payment_id = null where id = any(v_ids);
+  end if;
+  return private.plan_request_dto(r, v_now) || jsonb_build_object('existing', false,
+    'source', v_src ->> 'source', 'callMinutes', v_src -> 'maxCallMinutes',
+    'pharmacistTokens', coalesce((select jsonb_agg(distinct t)
+        from public.pharmacist_profiles p
+        cross join lateral jsonb_array_elements_text(private.user_push_tokens(p.user_id)) t
+       where p.on_duty is true and p.user_id <> p_actor and private.plan_pharmacist_ok(p.user_id, true)
+         and (p_pharmacist is null or p.user_id = p_pharmacist)), '[]'::jsonb));
+end;
+$$;
+
+revoke all on function public.quoted_plan_call_create(uuid,uuid,bigint,boolean,text,text,uuid[]) from public, anon, authenticated;
+grant execute on function public.quoted_plan_call_create(uuid,uuid,bigint,boolean,text,text,uuid[]) to service_role;
+
+create or replace function private.consultation_video_allowed(p_session public.consultation_sessions)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select p_session.order_id is null -- 136: chat đơn thuốc chỉ nhắn tin + gọi thoại
+    and (p_session.consultation_mode is distinct from 'FREE'
+    or public.active_package(p_session.patient_id) in ('FAMILY', 'GOLD')
+    or (private.quota_owner(p_session.patient_id) <> p_session.patient_id
+        and public.active_package(private.quota_owner(p_session.patient_id)) in ('FAMILY', 'GOLD')
+        and private.quota_member_allowed(private.quota_owner(p_session.patient_id), p_session.patient_id)))
+$$;
+revoke all on function private.consultation_video_allowed(public.consultation_sessions) from public, anon, authenticated;
+
 create or replace function private.report_order_from_session()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
@@ -708,10 +804,12 @@ end;
 $$;
 revoke all on function private.confirm_order_payment(text, numeric, text) from public, anon, authenticated;
 
--- Bộ chia: thân cũ của confirm_payment chuyển nguyên sang private.confirm_payment_core (một lần).
+-- Bộ chia: thân hiện tại của public.confirm_payment chuyển nguyên sang private.confirm_payment_core. Chỉ khi
+-- public.confirm_payment chưa phải bộ chia — lần chạy đầu, hoặc ai đó đã create or replace đè lên (134 của Huy).
 do $$
 begin
-  if to_regprocedure('private.confirm_payment_core(text,numeric,text)') is null then
+  if pg_get_functiondef('public.confirm_payment(text,numeric,text)'::regprocedure) !~ 'confirm_order_payment' then
+    drop function if exists private.confirm_payment_core(text, numeric, text);
     alter function public.confirm_payment(text, numeric, text) set schema private;
     alter function private.confirm_payment(text, numeric, text) rename to confirm_payment_core;
   end if;
@@ -757,6 +855,7 @@ end $$;
 -- Kiểm:
 --   select count(*) from pg_policies where tablename in ('orders','order_items','order_pharmacy_history','order_payouts'); → 4
 --   select to_regprocedure('private.confirm_payment_core(text,numeric,text)') is not null;                                → true
+--   select pg_get_functiondef('public.confirm_payment(text,numeric,text)'::regprocedure) ~ 'confirm_order_payment';      → true
 --   select jobname, schedule from cron.job where jobname = 'orders-routing';                                               → * * * * *
 --   select indexdef ~ 'order_id IS NULL' from pg_indexes where indexname = 'consultation_sessions_one_active_patient';       → true
 -- Gỡ cron: select cron.unschedule('orders-routing');

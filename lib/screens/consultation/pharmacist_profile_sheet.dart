@@ -291,9 +291,12 @@ class _ProfileState extends State<CustomerPharmacistProfile>
             : '${p.yearsExperience} năm',
       ),
       _line(
-        'NƠI CÔNG TÁC',
-        p.workplace?.trim().isNotEmpty == true ? p.workplace! : 'Chưa cập nhật',
+        'NHÀ THUỐC',
+        p.pharmacyName ?? p.workplace ?? 'Chưa cập nhật',
       ),
+      _line('ĐỊA CHỈ', p.pharmacyAddress ?? 'Chưa cập nhật'),
+      if (p.fee case final fee?)
+        _line('PHÍ TƯ VẤN', fee.feeVnd == 0 ? 'Miễn phí' : '${fee.feeVnd ~/ 1000}.000 ₫ / phiên'),
       _line(
         'NGÔN NGỮ',
         p.languages.isEmpty ? 'Chưa cập nhật' : p.languages.join(' · '),

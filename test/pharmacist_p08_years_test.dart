@@ -16,6 +16,50 @@ String _years(WidgetTester t) => t.widget<Text>(find.byKey(const ValueKey('p08-y
 
 void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
+  testWidgets('fee has a visible edit action that opens the price dialog', (t) async {
+    t.view.physicalSize = const Size(540, 740);
+    t.view.devicePixelRatio = 1;
+    t.platformDispatcher.textScaleFactorTestValue = 1.25;
+    addTearDown(t.view.reset);
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+
+    await _pump(t, () async => const PharmProfile(
+      fullName: 'DS',
+      licenceNumber: '1',
+      consultationSetupComplete: true,
+      consultationFee: 50000,
+    ));
+    await t.pumpAndSettle();
+
+    final label = find.text('Phí tư vấn');
+    final price = find.text('50.000\u00a0₫ / phiên');
+    final edit = find.text('Chỉnh sửa');
+    expect(t.widget<Text>(price).style?.fontWeight, FontWeight.w700);
+    expect(t.widget<Text>(price).textAlign, TextAlign.start);
+    expect(t.getTopLeft(price).dy, greaterThan(t.getBottomLeft(label).dy));
+    expect(t.getTopLeft(edit).dx, greaterThan(t.getTopRight(label).dx));
+    expect(t.getSize(price).height, lessThan(45));
+    await t.tap(edit);
+    await t.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('Phí mỗi phiên (₫)'), findsOneWidget);
+    expect(find.text('Lưu'), findsOneWidget);
+    final feeInput = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextField),
+    );
+    expect(t.widget<TextField>(feeInput).textAlign, TextAlign.end);
+    await t.enterText(feeInput, '');
+    await t.tap(find.text('Lưu'));
+    await t.pumpAndSettle();
+    expect(find.text('Nhập phí từ 0 đến 50.000 ₫, theo bước 1.000 ₫.'), findsOneWidget);
+    await t.tap(find.text('Huỷ'));
+    await t.pumpAndSettle();
+    expect(price, findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('null years -> Chưa xác minh', (t) async {
     await _pump(t, () async => const PharmProfile(fullName: 'DS', licenceNumber: '1'));
     await t.pumpAndSettle();

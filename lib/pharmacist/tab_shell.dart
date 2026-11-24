@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../widgets/page_refresh_gesture.dart';
+import 'setup_tour.dart';
 
 const pharmacistTabRoutes = {'p11', 'p17', 'p46', 'p29', 'p07'};
 
@@ -150,6 +151,14 @@ class _PharmacistTabShellState extends State<PharmacistTabShell>
 
   @override
   Widget build(BuildContext context) {
+    final setup = PharmacistSetup.of(context);
+    if (setup != null && _visible) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setup.enterWorkspace();
+        if (setup.step == PharmacistSetupStep.duty && _selected != 'p11') _select('p11');
+      });
+    }
     return PharmacistTabScope(
       select: _select,
       fixedNavigation: widget.bottomNavigationBuilder != null,
@@ -159,6 +168,7 @@ class _PharmacistTabShellState extends State<PharmacistTabShell>
           Positioned.fill(
             child: PageView(
               controller: _controller,
+              physics: setup?.step == null ? null : const NeverScrollableScrollPhysics(),
               onPageChanged: (index) {
                 FocusScope.of(context).unfocus();
                 setState(

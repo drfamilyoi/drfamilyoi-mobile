@@ -8,7 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../mode_switch.dart' show lockPharmacistMode, signOutEverywhere;
 import '../data/backend.dart';
-import '../data/earnings_repo.dart';
 import '../data/pharmacist_repo.dart';
 import '../data/picker.dart';
 import '../data/rules.dart';
@@ -28,7 +27,6 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
   late final _licence = TextEditingController(text: _draft.licenceNumber);
   late final _issuer = TextEditingController(text: _draft.licenceIssuer);
   late final _issuedOn = TextEditingController(text: _ddmmyyyy(_draft.licenceIssuedOn));
-  late final _workplace = TextEditingController(text: _draft.workplace);
   late final _years = TextEditingController(
       text: _draft.yearsExperience == null ? '' : '${_draft.yearsExperience}');
   // Huy 13/11: số CCHN không trùng người khác — kiểm khi bấm Tiếp tục (migration 124).
@@ -47,7 +45,7 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
 
   @override
   void dispose() {
-    for (final c in [_name, _licence, _issuer, _issuedOn, _workplace, _years]) {
+    for (final c in [_name, _licence, _issuer, _issuedOn, _years]) {
       c.dispose();
     }
     super.dispose();
@@ -77,7 +75,6 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
       ..certificateName = _name.text
       ..licenceNumber = _licence.text
       ..licenceIssuer = _issuer.text
-      ..workplace = _workplace.text
       ..yearsExperience = int.tryParse(_years.text.replaceAll(RegExp(r'\D'), ''));
   }
 
@@ -92,11 +89,11 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
         title: 'Thông tin hành nghề',
         back: true,
         onBack: () => back(context),
-        trailing: 'Bước 1/4',
+        trailing: 'Bước 1/5',
       ),
       padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
       body: gap(15, [
-        steps(1, of: 4),
+        steps(1, of: 5),
         Field.input('Họ và tên trên chứng chỉ',
             controller: _name,
             hint: 'Trần Minh Khoa',
@@ -150,8 +147,6 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
               ),
           ],
         ),
-        Field.input('Nơi làm việc hiện tại',
-            controller: _workplace, hint: 'Nhà thuốc Long Châu · Q.3'),
         Field.input('Số năm hành nghề',
             controller: _years,
             hint: '6',
@@ -159,7 +154,7 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
             onChanged: (_) => setState(() {}),
             error: yearsError),
       ]),
-      footer: Btn('Tiếp tục · Tải giấy tờ',
+      footer: Btn('Tiếp tục · Nhà thuốc',
           enabled: _name.text.trim().isNotEmpty &&
               licenceOk &&
               _issuer.text.trim().isNotEmpty &&
@@ -178,10 +173,103 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
             });
             if (!free) return;
             _commit();
-            go(context, 'p04');
+            go(context, pharmacyApplicationRoute);
           }),
     );
   }
+}
+
+const pharmacyApplicationRoute = 'pharmacy-application';
+
+class PharmacyApplicationStep extends StatefulWidget {
+  const PharmacyApplicationStep({super.key});
+
+  @override
+  State<PharmacyApplicationStep> createState() => _PharmacyApplicationStepState();
+}
+
+class _PharmacyApplicationStepState extends State<PharmacyApplicationStep> {
+  final _draft = ApplicationDraft.current;
+  late final _name = TextEditingController(text: _draft.pharmacyName);
+  late final _address = TextEditingController(text: _draft.pharmacyAddress);
+  late final _phone = TextEditingController(text: _draft.pharmacyPhone);
+  late final _gpp = TextEditingController(text: _draft.pharmacyGppNumber);
+  bool _attempted = false;
+  bool _picking = false;
+  String? _logoError;
+
+  @override
+  void dispose() {
+    for (final controller in [_name, _address, _phone, _gpp]) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  String? _error(TextEditingController field, int max) {
+    final value = field.text.trim();
+    if (!_attempted) return null;
+    if (value.isEmpty) return 'Bắt buộc';
+    if (value.runes.length > max) return 'Tối đa $max ký tự';
+    return null;
+  }
+
+  void _update() => setState(() {
+    _draft
+      ..pharmacyName = _name.text
+      ..pharmacyAddress = _address.text
+      ..pharmacyPhone = _phone.text
+      ..pharmacyGppNumber = _gpp.text;
+  });
+
+  bool get _validPhone => RegExp(r'^\+?[0-9][0-9 .()-]{6,24}$').hasMatch(_phone.text.trim());
+
+  Future<void> _pickLogo() async {
+    setState(() => _picking = true);
+    try {
+      final image = await askForDoc(context, title: 'Logo nhà thuốc');
+      if (!mounted || image == null) return;
+      if (image.tooLarge || image.unsupported || image.extension == 'pdf') {
+        setState(() => _logoError = 'Chọn ảnh JPG, PNG hoặc WEBP, tối đa 5 MB.');
+        return;
+      }
+      setState(() {
+        _draft.pharmacyLogo = image;
+        _logoError = null;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _logoError = 'Không đọc được ảnh. Vui lòng thử lại.');
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
+  void _continue() {
+    setState(() => _attempted = true);
+    if (!_draft.pharmacyComplete ||
+        _error(_name, 150) != null || _error(_address, 300) != null || _error(_gpp, 80) != null) {
+      return;
+    }
+    go(context, 'p04');
+  }
+
+  @override
+  Widget build(BuildContext context) => PScreen(
+    top: PharmTopBar(kicker: 'Hồ sơ hành nghề', title: 'Nhà thuốc', trailing: 'Bước 2/5',
+      back: true, onBack: () => back(context)),
+    padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
+    body: gap(15, [
+      steps(2, of: 5),
+      Field.input('Tên nhà thuốc', controller: _name, onChanged: (_) => _update(), error: _error(_name, 150)),
+      Field.input('Địa chỉ', controller: _address, onChanged: (_) => _update(), error: _error(_address, 300)),
+      Field.input('Số điện thoại', controller: _phone, keyboardType: TextInputType.phone,
+        onChanged: (_) => _update(), error: _attempted && !_validPhone ? 'Nhập số điện thoại hợp lệ' : null),
+      Field.input('Số GPP', controller: _gpp, onChanged: (_) => _update(), error: _error(_gpp, 80)),
+      Btn.outline(_draft.pharmacyLogo?.name ?? 'Tải logo nhà thuốc', onTap: _picking ? null : _pickLogo),
+      ErrorNote(_logoError ?? (_attempted && _draft.pharmacyLogo == null ? 'Cần tải logo nhà thuốc.' : null)),
+    ]),
+    footer: Btn('Tiếp tục · Tải giấy tờ', enabled: !_picking, onTap: _continue),
+  );
 }
 
 /// 04 · Tải bằng cấp & giấy tờ — step 2/4 (Supabase Storage, private bucket).
@@ -268,11 +356,11 @@ class _P04DocumentUploadState extends State<P04DocumentUpload> {
         title: 'Tải bằng cấp & giấy tờ',
         back: true,
         onBack: () => back(context),
-        trailing: 'Bước 2/4',
+        trailing: 'Bước 3/5',
       ),
       padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
       body: gap(14, [
-        steps(2, of: 4),
+        steps(3, of: 5),
         body(
             'Ảnh chụp rõ, không loá, đủ 4 góc. Giấy tờ lưu trên Supabase Storage ở chế độ riêng tư và chỉ Admin thẩm định được xem.'),
         Column(children: [
@@ -441,7 +529,7 @@ class _P05PendingReviewState extends State<P05PendingReview> {
         top: PharmTopBar(
           kicker: 'Chờ thẩm định',
           title: 'Trạng thái hồ sơ',
-          trailing: 'Bước 4/4',
+          trailing: 'Bước 5/5',
           back: true,
           onBack: _leave,
         ),
@@ -467,13 +555,13 @@ class _P05PendingReviewState extends State<P05PendingReview> {
         top: PharmTopBar(
           kicker: 'Cần bổ sung',
           title: 'Admin cần bạn bổ sung',
-          trailing: 'Bước 4/4',
+          trailing: 'Bước 5/5',
           back: true,
           onBack: _leave,
         ),
         padding: const EdgeInsets.all(T.pageH),
         body: gap(18, [
-          steps(4, of: 4),
+          steps(5, of: 5),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -501,13 +589,13 @@ class _P05PendingReviewState extends State<P05PendingReview> {
       top: PharmTopBar(
         kicker: rejected ? 'Bị từ chối' : 'Chờ thẩm định',
         title: rejected ? 'Hồ sơ chưa được duyệt' : 'Hồ sơ đang được thẩm định',
-        trailing: 'Bước 4/4',
+        trailing: 'Bước 5/5',
         back: true,
         onBack: rejected ? () => back(context) : _leave,
       ),
       padding: const EdgeInsets.all(T.pageH),
       body: gap(18, [
-        steps(4, of: 4),
+        steps(5, of: 5),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 14),
           child: Column(
@@ -711,12 +799,17 @@ class _P06ApprovedState extends State<P06Approved> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: FutureBuilder<int>(
-                      future: EarningsRepo.consultationPriceVnd(),
-                      builder: (context, snap) => _darkStat(
-                          'Phí tư vấn',
-                          snap.hasData ? vnd(snap.data!).replaceAll(' đ', '') : '—',
-                          ' đ/phiên'),
+                    child: FutureBuilder<PharmProfile>(
+                      future: _profile,
+                      builder: (context, snap) {
+                        final profile = snap.data;
+                        final fee = profile?.consultationSetupComplete == true ? profile?.consultationFee : null;
+                        return _darkStat('Phí tư vấn', switch (fee) {
+                          null => 'Chưa đặt giá',
+                          0 => 'Miễn phí',
+                          final int value => vnd(value).replaceAll(' đ', ''),
+                        }, fee != null && fee > 0 ? ' đ/phiên' : '');
+                      },
                     ),
                   ),
                   Container(width: 1, height: _statHeight, color: T.onInk22),
