@@ -27,18 +27,30 @@ void main() {
       fullName: 'DS',
       licenceNumber: '1',
       consultationSetupComplete: true,
-      consultationFee: 0,
+      consultationFee: 50000,
     ));
     await t.pumpAndSettle();
 
-    expect(find.text('Phí tư vấn'), findsOneWidget);
-    expect(t.widget<Text>(find.text('Miễn phí')).style?.fontWeight, FontWeight.w700);
-    await t.tap(find.text('Chỉnh sửa'));
+    final label = find.text('Phí tư vấn');
+    final price = find.text('50.000\u00a0₫ / phiên');
+    final edit = find.text('Chỉnh sửa');
+    expect(t.widget<Text>(price).style?.fontWeight, FontWeight.w700);
+    expect(t.getTopLeft(price).dy, greaterThan(t.getBottomLeft(label).dy));
+    expect(t.getTopLeft(edit).dx, greaterThan(t.getTopRight(label).dx));
+    expect(t.getSize(price).height, lessThan(45));
+    await t.tap(edit);
     await t.pumpAndSettle();
 
     expect(find.byType(AlertDialog), findsOneWidget);
     expect(find.text('Phí mỗi phiên (₫)'), findsOneWidget);
     expect(find.text('Lưu'), findsOneWidget);
+    await t.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), '');
+    await t.tap(find.text('Lưu'));
+    await t.pumpAndSettle();
+    expect(find.text('Nhập phí từ 0 đến 50.000 ₫, theo bước 1.000 ₫.'), findsOneWidget);
+    await t.tap(find.text('Huỷ'));
+    await t.pumpAndSettle();
+    expect(price, findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 

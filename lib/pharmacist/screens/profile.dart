@@ -443,70 +443,72 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
           KeyedSubtree(
             key: PharmacistSetup.of(context)?.anchor(PharmacistSetupStep.fee),
             child: Material(
-              color: T.tint2,
+              color: T.tint,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
-                side: const BorderSide(color: T.accent),
+                side: const BorderSide(color: T.n300),
               ),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 onTap: _loaded ? _editFee : null,
                 child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(
+                            child: Text(
                               'Phí tư vấn',
-                              style: serif(16, weight: FontWeight.w700, color: T.deep),
+                              style: serif(14, weight: FontWeight.w600, color: T.n800),
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              switch (_consultationFee) {
-                                _ when _loading => 'Đang tải…',
-                                _ when !_loaded => '—',
-                                null => 'Chưa đặt giá',
-                                0 => 'Miễn phí',
-                                final int fee => '${vnd(fee)} / phiên',
-                              },
-                              style: serif(22, weight: FontWeight.w700, color: T.deep),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      if (_loaded)
-                        Flexible(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: T.primary,
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          ),
+                          if (_loaded)
+                            Flexible(
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
+                                  const SizedBox(width: 8),
                                   const Icon(
                                     PhosphorIconsRegular.pencilSimple,
                                     size: 16,
-                                    color: T.ground,
+                                    color: T.primary,
                                   ),
-                                  const SizedBox(width: 6),
+                                  const SizedBox(width: 5),
                                   Flexible(
                                     child: Text(
                                       'Chỉnh sửa',
-                                      style: serif(14, weight: FontWeight.w700, color: T.ground),
+                                      textAlign: TextAlign.end,
+                                      style: serif(13, weight: FontWeight.w600, color: T.primary),
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text.rich(
+                        TextSpan(
+                          text: switch (_consultationFee) {
+                            _ when _loading => 'Đang tải…',
+                            _ when !_loaded => '—',
+                            null => 'Chưa đặt giá',
+                            0 => 'Miễn phí',
+                            final int fee => vnd(fee).replaceFirst(' đ', '\u00a0₫'),
+                          },
+                          children: [
+                            if ((_consultationFee ?? 0) > 0)
+                              TextSpan(
+                                text: ' / phiên',
+                                style: serif(13, weight: FontWeight.w500, color: T.n700),
+                              ),
+                          ],
                         ),
+                        style: serif(23, weight: FontWeight.w700, color: T.deep),
+                      ),
                     ],
                   ),
                 ),
