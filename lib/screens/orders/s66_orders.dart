@@ -5,6 +5,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../features/ai/medication_check.dart';
+import '../../features/consultation/consultation_routing.dart';
+import '../../features/consultation/consultation_runtime.dart' show consultationRepository;
+import '../consultation/consultation_chat_view.dart' show PatientConsultationChatView;
+import '../consultation/consultation_views.dart' show consultationChatRoute;
+import 'order_substitutes.dart';
 import '../../features/orders/order_api.dart';
 import '../../features/subscription/payment_webview.dart' show showPaymentPage;
 import '../../features/subscription/subscription_api.dart' show vnd;
@@ -78,6 +84,8 @@ class _ListState extends State<S66OrderList> {
       onRefresh: _load,
       masthead: const Masthead(kicker: 'MUA THUỐC', title: 'Đơn thuốc của tôi', back: true),
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        PrimaryButton('Mua thuốc', key: const ValueKey('s66-shop'), onTap: () => Navigator.of(context).pushNamed('s63')),
+        const SizedBox(height: 12),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final (f, label) in _filters)
             Chip2(label, selected: _filter == f, onTap: () => setState(() => _filter = f)),
@@ -127,7 +135,8 @@ class _ListState extends State<S66OrderList> {
 class S66OrderDetail extends StatefulWidget {
   final String orderId;
   final OrderApi? api;
-  const S66OrderDetail({super.key, required this.orderId, this.api});
+  final Future<MedicationCheck> Function(List<String> names, String? patientId)? check;
+  const S66OrderDetail({super.key, required this.orderId, this.api, this.check});
   @override
   State<S66OrderDetail> createState() => _DetailState();
 }
@@ -135,6 +144,7 @@ class S66OrderDetail extends StatefulWidget {
 class _DetailState extends State<S66OrderDetail> {
   late final OrderApi _api = widget.api ?? orderApi;
   Order? _order;
+  final _live = ValueNotifier<Order?>(null);
   bool _busy = false, _failed = false;
   Timer? _poll;
 
@@ -142,13 +152,21 @@ class _DetailState extends State<S66OrderDetail> {
   void initState() {
     super.initState();
     _load();
+    orderPushes.addListener(_onPush);
   }
 
   @override
   void dispose() {
+    orderPushes.removeListener(_onPush);
     _poll?.cancel();
+    _live.dispose();
     super.dispose();
   }
+
+  void _onPush() {
+    if (orderPushes.value == widget.orderId) _load();
+  }
+
 
   Future<void> _load() async {
     try {
@@ -156,6 +174,7 @@ class _DetailState extends State<S66OrderDetail> {
       if (mounted) {
         setState(() {
           _order = o;
+          _live.value = o;
           _failed = false;
         });
       }
@@ -171,12 +190,70 @@ class _DetailState extends State<S66OrderDetail> {
       final o = await action();
       if (!mounted) return;
       setState(() => _order = o);
+      _live.value = o;
       if (done != null) toast(done);
     } on OrderFailure catch (e) {
       toast(e.message, error: true);
       _load();
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// A3a: chọn thuốc thay thế → kiểm tương tác lại cho đúng người dùng thuốc, rồi mới gửi.
+  Future<void> _answer(OrderItem line, bool accept) async {
+    final o = _order;
+    final s = line.substitute;
+    if (o == null || s == null || _busy) return;
+    if (accept) {
+      MedicationCheck? r;
+      try {
+        r = await (widget.check ?? (n, p) => MedicationCheckApi().checkAll(n, patientId: p))([s.name], o.forMemberId);
+      } catch (_) {
+        toast('Chưa kiểm tra được tương tác thuốc.', error: true);
+      }
+      if (r != null && r.conflicts.isNotEmpty && mounted) {
+        final go = await showModalBottomSheet<bool>(
+          context: context,
+          builder: (c) => Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('${s.name} có thể có tương tác', style: serif(18, weight: FontWeight.w600)),
+              for (final x in r!.conflicts) Text('• ${x.message}', style: serif(14)),
+              const SizedBox(height: 16),
+              PrimaryButton('Vẫn chọn', key: const ValueKey('sub-accept-anyway'), onTap: () => Navigator.of(c).pop(true)),
+              GhostButton('Quay lại', onTap: () => Navigator.of(c).pop(false)),
+            ]),
+          ),
+        );
+        if (go != true) return;
+      }
+    }
+    await _run(() => _api.answerSubstitute(o.id, line.id, accept),
+        done: accept ? 'Đã chọn ${s.name}. Nhà thuốc sẽ báo giá.' : 'Đã báo nhà thuốc.');
+  }
+
+  Future<void> _openChat(Order o) async {
+    try {
+      final d = await consultationRepository.detail(o.sessionId!);
+      if (!mounted) return;
+      final dest = ConsultationDestination(ConsultationRole.patient, ConsultationDestinationKind.chat, d);
+      await Navigator.of(context).push(MaterialPageRoute(
+        settings: RouteSettings(name: consultationChatRoute, arguments: dest),
+        builder: (_) => PatientConsultationChatView(
+          destination: dest,
+          banner: ValueListenableBuilder<Order?>(
+            valueListenable: _live,
+            builder: (_, live, _) => live == null || !live.hasPendingSubstitute
+                ? const SizedBox.shrink()
+                : Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: OrderSubstituteCards(order: live, busy: _busy, onAnswer: _answer)),
+          ),
+        ),
+      ));
+      _load();
+    } catch (_) {
+      toast('Chưa mở được trò chuyện với nhà thuốc.', error: true);
     }
   }
 
@@ -279,6 +356,10 @@ class _DetailState extends State<S66OrderDetail> {
               for (final i in o.items)
                 _row('${i.name} × ${i.quantity}${i.available ? '' : ' (không bán)'}',
                     i.unitPriceVnd == null ? '—' : vnd(i.unitPriceVnd! * i.quantity)),
+              if (o.hasPendingSubstitute) ...[
+                const SizedBox(height: 12),
+                OrderSubstituteCards(order: o, busy: _busy, onAnswer: _answer),
+              ],
               if (o.totalVnd != null) ...[
                 const Divider(height: 24),
                 if (!o.pickup) _row('Phí giao hàng', vnd(o.deliveryFeeVnd)),
@@ -293,6 +374,8 @@ class _DetailState extends State<S66OrderDetail> {
   List<Widget> _actions(Order o) {
     final a = orderActions(o);
     return [
+      if (o.sessionId != null && o.status != OrderStatus.cancelled && o.status != OrderStatus.delivered)
+        GhostButton('Nhắn nhà thuốc', key: const ValueKey('s66-chat'), onTap: () => _openChat(o)),
       if (a.contains(OrderAction.pay))
         PrimaryButton('Thanh toán ${vnd(o.totalVnd ?? 0)}', key: const ValueKey('s66-pay'), onTap: _busy ? null : _pay),
       if (a.contains(OrderAction.received))

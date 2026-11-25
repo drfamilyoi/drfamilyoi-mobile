@@ -25,6 +25,9 @@ const _customerReads = <String, (String, String)>{
     'Kết nối Internet để tải các khoản thanh toán tư vấn.',
   ),
   's66': ('Đơn thuốc của tôi', 'Kết nối Internet để tải đơn thuốc.'),
+  's63': ('Mua thuốc', 'Kết nối Internet để tìm thuốc.'),
+  's64': ('Mua thuốc', 'Kết nối Internet để xem thuốc.'),
+  's65': ('Giỏ thuốc', 'Kết nối Internet để gửi đơn cho dược sĩ.'),
   's58': ('Hóa đơn tư vấn', 'Kết nối Internet để tải hóa đơn.'),
   's59': ('Thông báo', 'Kết nối Internet để tải thông báo mới.'),
   's62': (
@@ -52,6 +55,7 @@ const _pharmacistReads = <String, (String, String)>{
   'p34': ('Lịch sử tư vấn', 'Kết nối Internet để tải các phiên tư vấn.'),
   'p43': ('Khiếu nại', 'Kết nối Internet để tải khiếu nại.'),
   'p46': ('Lịch hẹn', 'Kết nối Internet để tải lịch hẹn.'),
+  'p59': ('Đơn thuốc', 'Kết nối Internet để tải đơn thuốc.'),
   'p47': ('Yêu cầu đặt lịch', 'Kết nối Internet để tải chi tiết lịch hẹn.'),
   'p52': (
     'Thu nhập phiên tư vấn',

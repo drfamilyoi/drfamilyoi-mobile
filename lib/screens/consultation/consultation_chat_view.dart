@@ -29,6 +29,9 @@ class PatientConsultationChatView extends StatefulWidget {
   final ConsultationApi? api;
   final Future<bool> Function(bool video)? callPermissions;
   final DateTime Function()? displayNow;
+
+  /// DFOI-464: thẻ thuốc thay thế của chat đơn thuốc, ghim trên danh sách tin.
+  final Widget? banner;
   const PatientConsultationChatView({
     super.key,
     required this.destination,
@@ -39,6 +42,7 @@ class PatientConsultationChatView extends StatefulWidget {
     this.api,
     this.callPermissions,
     this.displayNow,
+    this.banner,
   });
   @override
   State<PatientConsultationChatView> createState() => _ChatState();
@@ -648,6 +652,7 @@ class _ChatState extends State<PatientConsultationChatView>
           child: Column(
             children: [
               _header(session),
+              ?widget.banner,
               if (!_destinationValid)
                 const Text('Không có quyền mở cuộc tư vấn này.'),
               if (controller.loading) const LinearProgressIndicator(),
