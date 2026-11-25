@@ -213,6 +213,16 @@ void main() {
     expect(find.ancestor(of: find.text('Chụp đơn thuốc'), matching: find.byType(InkWell)), findsOneWidget);
   });
 
+  testWidgets('chụp đơn thuốc mở lựa chọn camera hoặc ảnh có sẵn, không mở thẳng S21', (tester) async {
+    await tester.pumpWidget(today(const []));
+    await tester.pump();
+    await tester.ensureVisible(find.text('Chụp đơn thuốc'));
+    await tester.tap(find.text('Chụp đơn thuốc'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chụp ảnh đơn thuốc'), findsOneWidget);
+    expect(find.text('Chọn ảnh có sẵn trong máy'), findsOneWidget);
+  });
+
   testWidgets('thanh nổi: 5 tab, chỉ tab đang chọn có chữ', (tester) async {
     int? tapped;
     await tester.pumpWidget(MaterialApp(

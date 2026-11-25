@@ -47,8 +47,15 @@ class OcrDraft {
   final bool longTerm; // user picked "Dài hạn" (long-term) on S22: no day count
   final bool durationInferred;
 
+  /// Total on the prescription in the dose's unit ("9 viên"), null when not printed or in another unit
+  /// ("2 hộp"). It becomes the stock and is checked against the course ([course]).
+  final num? quantity;
+
+  /// True when [days] was worked out from [quantity] (the prescription gave no day count).
+  final bool daysFromQuantity;
+
   const OcrDraft._(this.name, this.dose, this.days, this.mealTiming, this.meals,
-      {this.longTerm = false, this.durationInferred = false});
+      {this.longTerm = false, this.quantity, this.daysFromQuantity = false, this.durationInferred = false});
 
   factory OcrDraft.of(OcrDrug d) {
     final m = RegExp(r'^(\d+(?:[.,]\d+)?)\s*([^\s/(,]*)').firstMatch(d.dosage.trim());
@@ -68,15 +75,52 @@ class OcrDraft {
             : n != null && n <= Meal.values.length
                 ? defaultMeals(n)
                 : const <Meal>[];
-    return OcrDraft._(d.name.trim(), amount != null && pill ? Dosage(amount, 'viên', form) : null, d.durationDays,
-        timing, meals, durationInferred: d.durationInferred);
+    final dose = amount != null && pill ? Dosage(amount, 'viên', form) : null;
+    final unit = foldVietnamese(d.quantityUnit);
+    final quantity = d.quantity != null && d.quantity! > 0 && const {'', 'v', 'vien'}.contains(unit) ? d.quantity : null;
+    // No day count on the prescription but a quantity that divides exactly ("10 viên", 1 viên × 2 lần):
+    // the course is 5 days. A remainder is not guessed: S22 says how many days it covers and asks.
+    var days = d.durationDays;
+    var fromQuantity = false;
+    final perDay = dose == null || meals.isEmpty ? null : dose.amount * meals.length;
+    if (days == null && quantity != null && perDay != null && perDay > 0 && d.tabletsPerDay == perDay) {
+      final whole = quantity / perDay;
+      if (whole == whole.roundToDouble() && whole >= 1 && whole <= MedicationTasks.maxDurationDays) {
+        days = whole.toInt();
+        fromQuantity = true;
+      }
+    }
+    return OcrDraft._(d.name.trim(), dose, days, timing, meals, quantity: quantity, daysFromQuantity: fromQuantity || d.durationInferred,
+        durationInferred: fromQuantity || d.durationInferred);
   }
 
   bool get hasDuration => longTerm || days != null;
 
   /// Duration entered on S22 when the prescription does not state one (DFOI-343 on prototype/v2).
-  OcrDraft withDays(int value) => OcrDraft._(name, dose, value, mealTiming, meals);
-  OcrDraft asLongTerm() => OcrDraft._(name, dose, null, mealTiming, meals, longTerm: true);
+  /// The same row under a corrected name (the dictionary spelling picked on S22).
+  OcrDraft withName(String value) => OcrDraft._(value.trim(), dose, days, mealTiming, meals,
+      longTerm: longTerm, quantity: quantity, daysFromQuantity: daysFromQuantity, durationInferred: durationInferred);
+
+  OcrDraft withDays(int value) => OcrDraft._(name, dose, value, mealTiming, meals, quantity: quantity);
+  OcrDraft asLongTerm() => OcrDraft._(name, dose, null, mealTiming, meals, longTerm: true, quantity: quantity);
+
+  /// Doses a day times the amount each time ("1 viên" × Sáng–Tối = 2); null without dose or schedule.
+  num? get perDay => dose == null || meals.isEmpty ? null : dose!.amount * meals.length;
+
+  /// Does the quantity on the prescription match the course? Null when there is nothing to compare.
+  CourseCheck? get course {
+    final q = quantity, p = perDay;
+    if (q == null || p == null || p <= 0 || longTerm) return null;
+    return CourseCheck(quantity: q, perDose: dose!.amount, dosesPerDay: meals.length, days: days);
+  }
+
+  /// Stock to save: the quantity on the prescription when known, else enough for the whole course.
+  num? stockFor(int timesPerDay) {
+    final amount = dose?.amount;
+    if (amount == null || !hasDuration) return null;
+    if (quantity != null && !longTerm) return quantity;
+    return amount * timesPerDay * (longTerm ? 30 : days!);
+  }
 
   /// What can only be filled in on S19 (dose, schedule). A missing day count is asked on S22 itself.
   String? get blocker => dose == null
@@ -113,8 +157,8 @@ class OcrDraft {
       unit: dose?.unit ?? 'viên',
       longTerm: longTerm,
       days: days,
-      // Long-term stock covers 30 days, same as saveMedication.
-      stock: amount == null || !hasDuration ? null : amount * s.times.length * (longTerm ? 30 : days!),
+      // Long-term stock covers 30 days, same as saveMedication; a quantity on the prescription wins.
+      stock: stockFor(s.times.length),
       times: s.times,
       count: s.times.length,
     );
@@ -144,7 +188,7 @@ class OcrDraft {
       'alarm_times': s.times,
       'schedule_mode': 'MEAL',
       'alarm_meals': [for (final m in s.meals) m.code],
-      'stock_quantity': amount * s.times.length * (longTerm ? 30 : days ?? 0),
+      'stock_quantity': stockFor(s.times.length) ?? amount * s.times.length * (days ?? 0),
     };
   }
 
@@ -166,7 +210,58 @@ class OcrDraft {
       scheduleMode: 'MEAL',
       mealOffsetMinutes: mealOffsetFor(mealTiming),
       slotMeals: s.meals,
+      stockQuantity: quantity != null && !longTerm ? quantity : null,
     );
     return asPlan('${row['id']}', t);
+  }
+}
+
+/// The prescription's total against the schedule (Fu 18/11): 9 viên at 1 viên × 2 lần a day covers
+/// 4 full days and one dose of day 5, so a 5-day course is 1 viên short and a 4-day one leaves 1 over.
+class CourseCheck {
+  final num quantity;
+  final num perDose;
+  final int dosesPerDay;
+
+  /// The course length chosen or printed; null = not chosen yet.
+  final int? days;
+
+  const CourseCheck({required this.quantity, required this.perDose, required this.dosesPerDay, this.days});
+
+  num get perDay => perDose * dosesPerDay;
+
+  /// Full days the quantity covers.
+  int get fullDays => (quantity / perDay + 1e-9).floor();
+
+  /// Pills left after [fullDays]: not enough for another full day.
+  num get leftover => _round(quantity - fullDays * perDay);
+
+  /// quantity − what the course needs; negative = short. Null when [days] is unknown.
+  num? get balance => days == null ? null : _round(quantity - perDay * days!);
+
+  bool get ok => balance == 0 || (days == null && leftover == 0);
+
+  /// Short sentence for the S22 card; null when the quantity matches the course.
+  String? get message {
+    final q = '${fmtQty(quantity)} viên', rate = '${fmtQty(perDay)} viên/ngày';
+    final b = balance;
+    if (b == null) {
+      if (leftover == 0) return null;
+      final dosesLastDay = (leftover / perDose + 1e-9).floor();
+      return 'Đơn kê $q, uống $rate: đủ $fullDays ngày, dư ${fmtQty(leftover)} viên '
+          '(ngày ${fullDays + 1} chỉ đủ $dosesLastDay/$dosesPerDay cữ).';
+    }
+    if (b == 0) return null;
+    if (b < 0) {
+      final shortDay = fullDays + 1;
+      return 'Thiếu ${fmtQty(-b)} viên: đơn kê $q, $days ngày × $rate cần ${fmtQty(perDay * days!)} viên — '
+          '${shortDay <= days! ? 'từ ngày $shortDay không đủ thuốc' : 'ngày cuối không đủ'}. Mua thêm hoặc đổi số ngày.';
+    }
+    return 'Dư ${fmtQty(b)} viên sau $days ngày (đơn kê $q, cần ${fmtQty(perDay * days!)} viên). Kiểm tra lại số ngày.';
+  }
+
+  static num _round(num n) {
+    final r = (n * 100).round() / 100;
+    return r == r.roundToDouble() ? r.toInt() : r;
   }
 }

@@ -57,11 +57,11 @@ class _P44ApplicationPayoutState extends State<P44ApplicationPayout> {
           title: 'Thông tin nhận thanh toán',
           back: true,
           onBack: () => back(context),
-          trailing: 'Bước 3/4',
+          trailing: 'Bước 4/5',
         ),
         padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
         body: gap(15, [
-          steps(3, of: 4),
+          steps(4, of: 5),
           body(
               'Nền tảng trả tiền cho bạn bằng chuyển khoản thủ công mỗi tháng. Admin xét duyệt chứng chỉ và thông tin nhận tiền cùng lúc — thiếu phần này thì hồ sơ chưa hợp lệ.'),
           PayoutFields(

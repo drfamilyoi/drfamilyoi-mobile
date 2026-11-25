@@ -260,27 +260,28 @@ void main() {
         S55BookingForm(
           repository: repo,
           eligibility: HubEligibility(),
-          quota: () async => CallQuota.fromJson({'source': 'TRIAL', 'trialRemaining': 2}),
+          quota: () async => CallQuota.fromJson({'source': 'GROUP_QUOTA', 'groupRemaining': 2}),
         )));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('slot-2026-10-14T11:00:00+07:00')));
     await tester.enterText(find.byType(TextField).first, 'Insulin');
     await tester.pump();
-    const label = 'Đặt lịch · Miễn phí (trừ 1 lượt)';
+    const label = 'Đặt lịch · Dùng lượt gói';
     expect(find.text(label), findsOneWidget);
-    expect(find.textContaining('Miễn phí (trừ 1 lượt)'), findsNWidgets(2)); // dòng thông tin + nút
+    expect(find.textContaining('Dùng lượt gói'), findsNWidgets(2)); // dòng thông tin + nút
     expect(find.byType(NoteAttachmentPicker), findsNothing);
+    expect(find.byKey(const ValueKey('s55-plan-hint')), findsNothing);
     await tester.ensureVisible(find.text(label));
     await tester.tap(find.text(label));
     await tester.pumpAndSettle();
     expect(repo.creates.single, (fixtures.pharmacist, '2026-10-14T11:00:00+07:00', 'Insulin', null));
-    expect(find.text('Đã gửi yêu cầu đặt lịch · trừ 1 lượt'), findsOneWidget);
+    expect(find.text('Đã gửi yêu cầu đặt lịch · giữ 1 lượt'), findsOneWidget);
     expect(find.text('route s51 null'), findsOneWidget);
     expect(find.byType(ConsultationPaymentView), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('S55 4002 drops to paid and stays paid even if the re-read still says TRIAL', (tester) async {
+  testWidgets('S55 4002 drops to paid and stays paid even if the re-read still says GROUP_QUOTA', (tester) async {
     final repo = FakeBookings()
       ..fee = const ConsultationFee(feeVnd: 45000)
       ..createFailure = const ConsultationFailure(403, 4002);
@@ -289,13 +290,13 @@ void main() {
           repository: repo,
           eligibility: HubEligibility(),
           checkout: _bookingCheckout(booked: false),
-          quota: () async => CallQuota.fromJson({'source': 'TRIAL', 'trialRemaining': 2}),
+          quota: () async => CallQuota.fromJson({'source': 'GROUP_QUOTA', 'groupRemaining': 2}),
         )));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('slot-2026-10-14T11:00:00+07:00')));
     await tester.enterText(find.byType(TextField).first, 'Insulin');
     await tester.pump();
-    const free = 'Đặt lịch · Miễn phí (trừ 1 lượt)';
+    const free = 'Đặt lịch · Dùng lượt gói';
     await tester.ensureVisible(find.text(free));
     await tester.tap(find.text(free));
     await tester.pumpAndSettle();
@@ -320,14 +321,14 @@ void main() {
         S55BookingForm(
           repository: repo,
           eligibility: HubEligibility(),
-          quota: () async => CallQuota.fromJson({'source': 'TRIAL', 'trialRemaining': 2}),
+          quota: () async => CallQuota.fromJson({'source': 'GROUP_QUOTA', 'groupRemaining': 2}),
         )));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('slot-2026-10-14T11:00:00+07:00')));
     await tester.enterText(find.byType(TextField).first, 'Insulin');
     await tester.pump();
-    await tester.ensureVisible(find.text('Đặt lịch · Miễn phí (trừ 1 lượt)'));
-    await tester.tap(find.text('Đặt lịch · Miễn phí (trừ 1 lượt)'));
+    await tester.ensureVisible(find.text('Đặt lịch · Dùng lượt gói'));
+    await tester.tap(find.text('Đặt lịch · Dùng lượt gói'));
     await tester.pumpAndSettle();
     expect(find.text('Không rõ yêu cầu đã gửi được chưa. Kiểm tra Lịch hẹn của tôi trước khi đặt lại.'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
@@ -372,6 +373,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Thanh toán'), findsOneWidget);
     expect(find.textContaining('Miễn phí'), findsNothing);
+    expect(find.byKey(const ValueKey('s55-plan-hint')), findsOneWidget);
   });
 
   testWidgets('S55 without a price disables the button and never opens the pay screen', (tester) async {

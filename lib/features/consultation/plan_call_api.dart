@@ -32,6 +32,10 @@ class PlanCallRequest {
 
   /// Lý do đóng: REJECTED (dược sĩ được chọn từ chối), NO_QUOTA, PATIENT, TIMEOUT, ACCEPTED.
   final String? closeReason;
+
+  /// (130) Yêu cầu đã trả phí (tìm nhanh của người hết lượt): huỷ / hết hạn thì hoàn tiền, không nói về lượt.
+  final bool paid;
+  final bool free, autoVoice;
   const PlanCallRequest({
     required this.id,
     required this.status,
@@ -40,6 +44,9 @@ class PlanCallRequest {
     this.waitedSeconds = 0,
     this.existing = false,
     this.closeReason,
+    this.paid = false,
+    this.free = false,
+    this.autoVoice = false,
   });
   factory PlanCallRequest.fromJson(Map<String, dynamic> j) => PlanCallRequest(
     id: '${j['id']}',
@@ -49,6 +56,9 @@ class PlanCallRequest {
     waitedSeconds: (j['waitedSeconds'] as num?)?.toInt() ?? 0,
     existing: j['existing'] == true,
     closeReason: j['closeReason'] as String?,
+    paid: j['paid'] == true,
+    free: j['free'] == true,
+    autoVoice: j['autoVoice'] == true,
   );
 }
 
@@ -161,6 +171,18 @@ class HttpPlanCallApi implements PlanCallApi {
     };
     return PlanCallRequest.fromJson(await _send('POST', _base, body.isEmpty ? null : body));
   }
+
+  Future<PlanCallRequest> createQuoted({
+    required String pharmacistId,
+    required int priceVersion,
+    required bool autoVoice,
+    required PlanRequestNote note,
+  }) async => PlanCallRequest.fromJson(await _send('POST', _base, {
+    'pharmacistId': pharmacistId,
+    'priceVersion': priceVersion,
+    'autoVoice': autoVoice,
+    ...note.toJson(),
+  }));
   @override
   Future<PlanCallRequest> detail(String id) async =>
       PlanCallRequest.fromJson(await _send('GET', '$_base/$id'));

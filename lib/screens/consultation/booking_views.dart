@@ -90,6 +90,7 @@ class _S55State extends State<S55BookingForm>
   void accountChanged() {
     setState(() {
       _slots = null;
+      _quoteFee = null;
       _slot = null;
       _failure = null;
       _sending = false;
@@ -118,6 +119,8 @@ class _S55State extends State<S55BookingForm>
   bool _showFileBlocker = false;
   BookingPharmacist? _target;
   BookingSlots? _slots;
+  ConsultationFee? _quoteFee;
+  ConsultationFee? get _fee => _quoteFee ?? _slots?.fee;
   String? _day, _error;
   BookingSlot? _slot;
   ConsultationFailure? _failure;
@@ -128,7 +131,7 @@ class _S55State extends State<S55BookingForm>
   // Chưa đọc xong số lượt thì chưa biết hiện giá hay "Miễn phí": nút khoá, chưa hiện chỗ đính kèm.
   bool _quotaSettled = false;
   int _quotaRequest = 0;
-  bool get _free => !_paidOnly && _quota?.canCall == true;
+  bool get _free => _fee?.feeVnd == 0 || (!_paidOnly && _quota?.source == CallSource.groupQuota);
 
   Future<void> _readQuota() async {
     final ticket = accountTicket, request = ++_quotaRequest;
@@ -181,9 +184,13 @@ class _S55State extends State<S55BookingForm>
     });
     try {
       final slots = await _repo.slots(_target!.id);
+      final quote = _repo is HttpBookingRepository
+          ? await (widget.checkout ?? consultationCheckoutApi).quote(pharmacistId: _target!.id)
+          : null;
       if (!ownsTicket(ticket) || request != _slotRequest) return;
       setState(() {
         _slots = slots;
+        _quoteFee = quote?.fee;
         // Giữ khung đã chọn nếu vẫn còn trong danh sách vừa tải (vd. chỉ rời màn thanh toán).
         final keep = _slot?.startsAt;
         _slot = keep == null
@@ -253,14 +260,22 @@ class _S55State extends State<S55BookingForm>
     if (_free) {
       setState(() => _sending = true);
       try {
-        await _repo.create(
+        final repo = _repo;
+        if (repo is HttpBookingRepository) {
+          await repo.createQuoted(
+            _target!.id, _slot!.startsAt, topic, note.isEmpty ? null : note,
+            priceVersion: _fee?.priceVersion,
+          );
+        } else {
+          await repo.create(
           _target!.id,
           _slot!.startsAt,
           topic,
           note.isEmpty ? null : note,
-        );
+          );
+        }
         if (!mounted || !ownsTicket(ticket)) return;
-        toast('Đã gửi yêu cầu đặt lịch · trừ 1 lượt');
+        toast(_fee?.feeVnd == 0 ? 'Đã gửi yêu cầu đặt lịch miễn phí' : 'Đã gửi yêu cầu đặt lịch · giữ 1 lượt');
         Navigator.of(context).pushReplacementNamed('s51');
       } on ConsultationFailure catch (e) {
         if (!mounted || !ownsTicket(ticket)) return;
@@ -273,13 +288,13 @@ class _S55State extends State<S55BookingForm>
             _failure = null;
           }
         });
-        if (e.code == 4101) await _load(); // khung vừa bị đặt: làm mới danh sách khung
+        if (e.code == 4101 || e.code == 4204) await _load();
       } finally {
         if (ownsTicket(ticket)) setState(() => _sending = false);
       }
       return;
     }
-    final fee = _slots?.fee;
+    final fee = _fee;
     if (fee == null) {
       setState(
         () => _error = 'Dược sĩ chưa có giá tư vấn. Hãy chọn dược sĩ khác.',
@@ -305,7 +320,10 @@ class _S55State extends State<S55BookingForm>
         ),
       );
       if (!mounted || !ownsTicket(ticket)) return;
-      if (paid != null) {
+      if (paid?.freeQuote case final freeFee?) {
+        setState(() { _quoteFee = freeFee; _sending = false; });
+        await _submit();
+      } else if (paid != null) {
         toast('Đã thanh toán và gửi yêu cầu đặt lịch');
         Navigator.of(context).pushReplacementNamed('s51');
       } else {
@@ -319,8 +337,48 @@ class _S55State extends State<S55BookingForm>
   bool _submitOff(BookingSlots? slots) =>
       _sending ||
       !_quotaSettled ||
-      (!_free && slots?.fee == null) ||
+      (!_free && _fee == null) ||
       !_hasTopic;
+
+  /// Không có lượt (Miễn phí, hoặc gói đã dùng hết): gợi ý mua gói để đặt lịch bằng lượt.
+  Widget _planHint() => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: GestureDetector(
+      key: const ValueKey('s55-plan-hint'),
+      behavior: HitTestBehavior.opaque,
+      onTap: _sending ? null : _openPlans,
+      child: ShellCard(
+        color: T.greenTint,
+        child: Row(
+          children: [
+            const Icon(PhosphorIconsRegular.crown, size: 24, color: T.green),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Tiết kiệm hơn với gói dịch vụ', style: serif(15, weight: FontWeight.w600)),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Gói trả phí có lượt tư vấn mỗi tháng: đặt lịch bằng lượt, không phải trả từng phiên.',
+                    style: serif(13.5, color: T.n700, height: 1.4),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(PhosphorIconsRegular.caretRight, size: 18, color: T.green),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Future<void> _openPlans() async {
+    await Navigator.of(context).pushNamed('s39');
+    if (!mounted || _target == null) return;
+    _paidOnly = false; // vừa mua gói thì đọc lại lượt; còn hết thì 4002 lại bật cờ này
+    _load();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -364,7 +422,7 @@ class _S55State extends State<S55BookingForm>
                               slots == null
                                   ? 'Đang tải khung giờ…'
                                   : 'Mỗi lịch hẹn ${slots.slotMinutes} phút'
-                                        '${_free ? ' · Miễn phí (trừ 1 lượt)' : slots.fee == null ? '' : ' · Phí tư vấn: ${vnd(slots.fee!.feeVnd)}'}',
+                                        '${_fee?.feeVnd == 0 ? ' · Miễn phí' : _free ? ' · Dùng lượt gói' : _fee == null ? '' : ' · Phí tư vấn: ${vnd(_fee!.feeVnd)}'}',
                               style: serif(14, color: T.n700),
                             ),
                           ],
@@ -374,6 +432,7 @@ class _S55State extends State<S55BookingForm>
                     ],
                   ),
                 ),
+                if (_quotaSettled && !_free) _planHint(),
                 if (slots != null) ..._picker(slots),
                 if (slots == null && failure != null) ...[
                   const SizedBox(height: 16),
@@ -432,11 +491,13 @@ class _S55State extends State<S55BookingForm>
                       ? 'Đang xử lý…'
                       : !_quotaSettled
                       ? 'Đang tải…'
+                      : _fee?.feeVnd == 0
+                      ? 'Đặt lịch · Miễn phí'
                       : _free
-                      ? 'Đặt lịch · Miễn phí (trừ 1 lượt)'
-                      : slots?.fee == null
+                      ? 'Đặt lịch · Dùng lượt gói'
+                      : _fee == null
                       ? 'Dược sĩ chưa có giá'
-                      : 'Thanh toán ${vnd(slots!.fee!.feeVnd)}',
+                      : 'Thanh toán ${vnd(_fee!.feeVnd)}',
                   onTap: _submitOff(slots) ? null : _submit,
                   color: _submitOff(slots) ? T.n400 : T.green,
                 ),

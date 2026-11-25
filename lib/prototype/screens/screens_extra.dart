@@ -726,6 +726,38 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
     }
   }
 
+  /// 130 (DFOI-439): host grants or revokes "phó nhóm" for one member, after one confirm.
+  Future<void> _toggleDeputy((FamilyRelationshipsModel, UsersModel) m) async {
+    final account = _currentAccount;
+    final grant = memberDeputy[m.$1] != true;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(grant ? 'Đặt ${m.$2.fullName} làm phó nhóm?' : 'Bỏ quyền phó nhóm của ${m.$2.fullName}?',
+            style: serif(18, weight: FontWeight.w700)),
+        content: Text(grant ? deputyPowersText : 'Người này trở lại là thành viên thường và không còn xem hay sửa thuốc của người khác.',
+            style: serif(14, height: 1.45)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text('Hủy', style: serif(15, color: T.n600))),
+          TextButton(
+              key: const ValueKey('deputy-confirm'),
+              onPressed: () => Navigator.pop(c, true),
+              child: Text(grant ? 'Đặt phó nhóm' : 'Bỏ quyền', style: serif(15, color: T.green, weight: FontWeight.w700))),
+        ],
+      ),
+    );
+    if (ok != true || account != _currentAccount) return;
+    try {
+      await setMemberDeputy(m.$1.id, grant);
+      if (mounted) {
+        toast(grant ? 'Đã đặt ${m.$2.fullName} làm phó nhóm.' : 'Đã bỏ quyền phó nhóm.');
+        setState(() => _load(force: true));
+      }
+    } catch (e) {
+      if (mounted) toast(authErrorText(e), error: true);
+    }
+  }
+
   Future<void> _removeMember((FamilyRelationshipsModel, UsersModel) m) async {
     final account = _currentAccount;
     final confirm = await showClinicalConfirmation(
@@ -840,7 +872,9 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(name, style: serif(24, weight: FontWeight.w600, height: 1.2)),
             const SizedBox(height: 5),
-            Text('$role · $detail', style: serif(14, color: T.n700, height: 1.4)),
+            Text(detail, style: serif(14, color: T.n700, height: 1.4)),
+            const SizedBox(height: 4),
+            Tag(role, bg: T.shell, fg: T.green),
             if (frozen) ...[
               const SizedBox(height: 8),
               Text('Nhóm đang tạm khoá', style: serif(14, color: T.amber, weight: FontWeight.w600)),
@@ -864,17 +898,29 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
             leading: Avatar(initials(member.$2.fullName), size: 40, url: member.$2.avatarUrl),
             title: member.$2.fullName,
             subtitle: '${member.$1.relationship ?? 'Thành viên'}'
+                '${memberDeputy[member.$1] == true ? ' · Phó nhóm' : ''}'
                 '${memberLocked[member.$1] == true ? ' · Tạm khoá' : ''}',
             divider: index < people.length - 1,
             onTap: canAct ? () => _setSection(member.$1, group) : null,
-            trailing: PopupMenuButton<bool>(
+            trailing: PopupMenuButton<String>(
               tooltip: 'Tuỳ chọn cho ${member.$2.fullName}',
               enabled: canAct,
               icon: const Icon(PhosphorIconsRegular.dotsThree, size: 22, color: T.n700),
-              onSelected: (remove) => remove ? _removeMember(member) : _setSection(member.$1, group),
+              onSelected: (action) {
+                switch (action) {
+                  case 'section': _setSection(member.$1, group);
+                  case 'deputy': _toggleDeputy(member);
+                  case 'remove': _removeMember(member);
+                }
+              },
               itemBuilder: (_) => [
-                const PopupMenuItem(value: false, child: Text('Xếp vào nhóm nhỏ')),
-                PopupMenuItem(value: true, child: Text('Xóa thành viên', style: serif(15, color: T.red))),
+                const PopupMenuItem(value: 'section', child: Text('Xếp vào nhóm nhỏ')),
+                PopupMenuItem(
+                  key: ValueKey('deputy-${member.$1.id}'),
+                  value: 'deputy',
+                  child: Text(memberDeputy[member.$1] == true ? 'Bỏ quyền phó nhóm' : 'Đặt làm phó nhóm'),
+                ),
+                PopupMenuItem(value: 'remove', child: Text('Xóa thành viên', style: serif(15, color: T.red))),
               ],
             ),
           ),
@@ -984,9 +1030,19 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
           ] else if (joined != null) ...[
             _summary(
               joined['groupName'] as String? ?? 'Nhà ${(joined['caregiver'] as UsersModel).fullName}',
-              'Thành viên',
+              joined['isDeputy'] == true ? 'Phó nhóm' : 'Thành viên',
               'Chủ nhóm: ${(joined['caregiver'] as UsersModel).fullName}',
             ),
+            if (joined['isDeputy'] == true) ...[
+              const SizedBox(height: 14),
+              Panel(
+                key: const ValueKey('deputy-powers'),
+                bg: T.shell,
+                child: Text('Bạn là phó nhóm. $deputyPowersText', style: serif(14, color: T.n800)),
+              ),
+              const SizedBox(height: 10),
+              SecondaryButton('Mời thành viên', onTap: canAct ? () => go(context, 's12') : null),
+            ],
             _exitAction(
               'Rời nhóm',
               'Rời nhóm có hiệu lực ngay sau khi xác nhận. Dữ liệu sức khỏe của bạn vẫn được giữ.',

@@ -11,6 +11,7 @@ import '../../pharmacist/data/backend.dart';
 import '../ai/ai_chat_api.dart' show aiBackendUrl;
 import 'drug_suggest.dart' show foldVietnamese;
 import 'meal_schedule.dart' show Meal;
+import 'ocr_confidence.dart';
 
 class OcrDrug {
   final String name;
@@ -22,6 +23,22 @@ class OcrDrug {
   final int? durationDays;
   final bool durationInferred;
 
+  /// Total amount on the prescription ("9 Viên" → 9), null when not printed. S22 checks it against
+  /// dose × times per day × days ([courseCheck]).
+  final num? quantity;
+
+  /// Unit of [quantity] as printed ("viên", "gói"); "" when unknown.
+  final String quantityUnit;
+
+  /// Gemini said it could not read every letter of the name for sure.
+  final bool unclear;
+
+  /// Read on the phone by ML Kit (no diacritics, digit/letter mix-ups), not by Gemini.
+  final bool onDevice;
+
+  /// Why [confidence] is not 100% ([scoreOcrDrug]), before the dictionary check on S22.
+  final List<String> reasons;
+
   OcrDrug({
     required this.name,
     required this.dosage,
@@ -30,7 +47,29 @@ class OcrDrug {
     required this.isLowConfidence,
     this.durationDays,
     this.durationInferred = false,
+    this.quantity,
+    this.quantityUnit = '',
+    this.unclear = false,
+    this.onDevice = false,
+    this.reasons = const [],
   });
+
+  num? get tabletsPerDay => _tabletsPerDay(dosage, instructions);
+
+  /// The same row under another name, e.g. the dictionary spelling the user picked on S22.
+  OcrDrug withName(String value) => OcrDrug(
+        name: value,
+        dosage: dosage,
+        instructions: instructions,
+        confidence: 1, // S22 scores the new name again
+        isLowConfidence: false,
+        durationDays: durationDays,
+        quantity: quantity,
+        quantityUnit: quantityUnit,
+        durationInferred: durationInferred,
+        unclear: false, // the name now comes from the dictionary, not from the photo
+        onDevice: onDevice,
+      );
 
   factory OcrDrug.fromJson(Map<String, dynamic> json) {
     return OcrDrug(
@@ -41,6 +80,9 @@ class OcrDrug {
       isLowConfidence: json['isLowConfidence'] as bool? ?? false,
       durationDays: json['durationDays'] as int?,
       durationInferred: json['durationInferred'] == true,
+      quantity: json['quantity'] as num?,
+      quantityUnit: json['quantityUnit'] as String? ?? '',
+      unclear: json['unclear'] as bool? ?? false,
     );
   }
 }
@@ -75,9 +117,7 @@ final _dailyTabletTotal = RegExp(
     '(?<![\\d/.,])\\b($_amountPattern)\\s*vien\\s*(?:/\\s*|moi\\s+)ngay\\b');
 final _periodDose = RegExp('^\\s*[:=]?\\s*($_amountPattern)(?![\\d.,]*\\d|\\s*[/:%])'
     r'(?:\s*(?:vien|v)\b|(?=\s*(?:[;,·)]|(?:truoc|sau) an\b|$)))');
-final _dispensedTablets = RegExp(
-    r'^\s*(?:(?:x|sl|so luong)\s*[:.]?\s*)?(\d+)\s*vien\b(?!\s*(?:/|moi ngay\b))');
-final _quantityLine = RegExp(r'^(?:sl|so luong)\s*[:.]?\s*\d+\s*vien\b');
+final _quantityLine = RegExp(r'^(?:sl|so luong)\s*[:.]?\s*\d');
 
 int? _frequencyOf(String folded) {
   final frequencies = _dailyFrequency.allMatches(folded)
@@ -253,8 +293,8 @@ List<OcrDrug> parsePrescription(String text) {
     final row = lines[i].replaceFirst(_bullet, '');
     final quantityText = _quantity.firstMatch(row)?[0] ??
         notes.where((line) => _quantityLine.hasMatch(foldVietnamese(line))).firstOrNull ?? '';
-    final pills = _dispensedTablets.firstMatch(foldVietnamese(quantityText));
-    final quantity = pills == null ? null : int.parse(pills[1]!);
+    final qty = parseQuantity(quantityText);
+    final quantity = qty != null && const {'', 'vien'}.contains(foldVietnamese(qty.unit)) ? qty.amount : null;
     final instructions = notes.where((line) => !_quantityLine.hasMatch(foldVietnamese(line))).join(' · ');
     final name = _fixDigits(row.replaceFirst(_quantity, '').trim());
     // Tổng mỗi ngày đứng riêng không phải liều mỗi lần.
@@ -279,7 +319,8 @@ List<OcrDrug> parsePrescription(String text) {
     final inferred = ratio != null && ratio.isFinite && (ratio - ratio.round()).abs() < 1e-9
         ? _inRange(ratio.round())
         : null;
-    drugs.add(_draft(name, dosage, instructions, duration ?? inferred, durationInferred: inferred != null));
+    drugs.add(_draft(name, dosage, instructions, duration ?? inferred, durationInferred: inferred != null,
+        quantity: qty?.amount, quantityUnit: qty?.unit ?? '', onDevice: true));
   }
   // Không thấy dòng thuốc nào thì trả rỗng: S21 hiện màn dự phòng (DFOI-313), không bịa một "thuốc".
   return drugs;
@@ -296,17 +337,48 @@ enum OcrFailure implements Exception {
   const OcrFailure(this.message);
 }
 
-/// Không đọc ra liều mỗi lần hoặc hướng dẫn thì đánh dấu để người dùng kiểm.
-OcrDrug _draft(String name, String dosage, String instructions, int? durationDays, {bool durationInferred = false}) {
-  final confidence = 0.95 - (dosage.isEmpty ? 0.2 : 0) - (instructions.isEmpty ? 0.1 : 0);
+/// Total quantity at the end of a drug line: "x 30 viên" → 30 viên, "SL: 9" → 9, "20 Viên Uống" → 20 viên.
+/// "2 Hộp" is a quantity too, but not in doses: S22 only checks the course when the unit is the dose's.
+({num amount, String unit})? parseQuantity(String text) {
+  final m = RegExp(r'(\d+(?:[.,]\d+)?)\s*(viên|vien|hộp|hop|chai|lọ|gói|goi|ống|ong|tuýp|vỉ)?', caseSensitive: false)
+      .firstMatch(text);
+  if (m == null) return null;
+  final n = num.tryParse(m[1]!.replaceAll(',', '.'));
+  if (n == null || n <= 0 || n > 1000) return null;
+  final unit = (m[2] ?? '').toLowerCase();
+  return (amount: n, unit: _unitAccents[unit] ?? const {'hop': 'hộp', 'lo': 'lọ'}[unit] ?? unit);
+}
+
+/// A draft row with a computed confidence ([scoreOcrDrug]): the dictionary check comes later, on S22.
+OcrDrug _draft(String name, String dosage, String instructions, int? durationDays,
+    {num? quantity, String quantityUnit = '', bool unclear = false, bool onDevice = false,
+    bool durationInferred = false}) {
+  final raw = OcrDrug(
+    name: name,
+    dosage: dosage,
+    instructions: instructions,
+    confidence: 1,
+    isLowConfidence: false,
+    durationDays: durationDays,
+    quantity: quantity,
+    quantityUnit: quantityUnit,
+    unclear: unclear,
+    onDevice: onDevice,
+  );
+  final score = scoreOcrDrug(raw);
   return OcrDrug(
     name: name,
     dosage: dosage,
     instructions: instructions,
-    confidence: confidence,
-    isLowConfidence: confidence < 0.8,
+    confidence: score.value,
+    isLowConfidence: score.low,
     durationDays: durationDays,
     durationInferred: durationInferred,
+    quantity: quantity,
+    quantityUnit: quantityUnit,
+    unclear: unclear,
+    onDevice: onDevice,
+    reasons: score.reasons,
   );
 }
 
@@ -373,7 +445,7 @@ class OcrService {
 
   /// The server supplies the dose and instructions, while ML Kit can also read the quantity column.
   Future<OcrResult> _addLocalDurations(OcrResult result, File imageFile) async {
-    if (!result.drugs.any((d) => d.durationDays == null && _tabletsPerDay(d.dosage, d.instructions) != null)) {
+    if (!result.drugs.any((d) => d.durationDays == null && d.quantity == null && d.tabletsPerDay != null)) {
       return result;
     }
     final OcrResult local;
@@ -386,15 +458,16 @@ class OcrService {
         .replaceAllMapped(RegExp(r'(\d),(\d)'), (m) => '${m[1]}.${m[2]}')
         .replaceAll(RegExp(r'[^a-z0-9.%/+]+'), '');
     OcrDrug merge(OcrDrug drug) {
-      if (drug.durationDays != null) return drug;
+      if (drug.durationDays != null || drug.quantity != null) return drug;
       final matches = local.drugs.where((d) => key(d) == key(drug)).toList();
       if (matches.length != 1) return drug;
       final match = matches.single;
-      final daily = _tabletsPerDay(drug.dosage, drug.instructions);
-      if (daily == null || !match.durationInferred || daily != _tabletsPerDay(match.dosage, match.instructions)) {
+      final daily = drug.tabletsPerDay;
+      if (daily == null || !match.durationInferred || daily != match.tabletsPerDay) {
         return drug;
       }
-      return _draft(drug.name, drug.dosage, drug.instructions, match.durationDays, durationInferred: true);
+      return _draft(drug.name, drug.dosage, drug.instructions, match.durationDays, durationInferred: true,
+          quantity: match.quantity, quantityUnit: match.quantityUnit, unclear: drug.unclear);
     }
     return OcrResult(
       drugs: result.drugs.map(merge).toList(),
@@ -424,11 +497,15 @@ class OcrService {
     String text(String key) => d[key] is String ? (d[key] as String).trim() : '';
     final name = text('name');
     final strength = text('strength');
+    final qty = d['quantity'] is num && (d['quantity'] as num) > 0 ? d['quantity'] as num : null;
     return _draft(
       strength.isEmpty || name.contains(strength) ? name : '$name $strength',
       text('perTime'),
       text('instructions'),
       d['durationDays'] is int ? d['durationDays'] as int : null,
+      quantity: qty == null ? null : (qty == qty.roundToDouble() ? qty.toInt() : qty),
+      quantityUnit: qty == null ? '' : text('quantityUnit').toLowerCase(),
+      unclear: d['unclear'] == true,
     );
   }
 }

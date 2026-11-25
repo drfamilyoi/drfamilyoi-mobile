@@ -8,6 +8,7 @@ import '../../features/notifications/inbox_view.dart' show NotificationBell;
 import '../data/backend.dart';
 import '../data/earnings_repo.dart';
 import '../data/pharmacist_repo.dart';
+import '../setup_tour.dart';
 import '../data/session.dart';
 import '../design.dart';
 import '../../prototype/design.dart' show ClinicalArt, ClinicalIllustration, ClinicalSpotlight;
@@ -265,15 +266,25 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
 
   /// Đổi màu ngay rồi mới lưu; lưu hỏng thì trả về như cũ và báo lỗi.
   Future<void> _setDuty(bool value) async {
-    if (_saving || value == _onDuty) return;
+    if (_saving) return;
+    final setup = PharmacistSetup.of(context);
+    if (value == _onDuty) {
+      if (value) setup?.tap(PharmacistSetupStep.duty);
+      return;
+    }
+    final showAfterSave = value && setup?.step == PharmacistSetupStep.duty;
     _profileRead++;
     setState(() {
-      _onDuty = value;
+      if (!showAfterSave) _onDuty = value;
       _saving = true;
     });
     try {
       await _save(value);
-      if (mounted) _fetchExtras();
+      if (mounted) {
+        if (showAfterSave) setState(() => _onDuty = true);
+        if (value) setup?.tap(PharmacistSetupStep.duty);
+        _fetchExtras();
+      }
     } on PharmError catch (e) {
       if (mounted) {
         setState(() => _onDuty = !value);
@@ -343,7 +354,10 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
       );
 
   /// Nút trực ở chân màn. [toggle] null khi đang tạm ngưng hoặc đang lưu.
-  Widget _dutyButton(bool onDuty, VoidCallback? toggle) => onDuty
+  Widget _dutyButton(bool onDuty, VoidCallback? toggle) {
+    final setup = PharmacistSetup.of(context);
+    final showStart = !onDuty || setup?.step == PharmacistSetupStep.duty;
+    return !showStart
       ? Btn.outline('Ra ca',
           color: T.redDeep,
           icon: PhosphorIconsRegular.power,
@@ -351,10 +365,12 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
           enabled: toggle != null,
           onTap: toggle)
       : Btn('Vào ca',
+          key: setup?.anchor(PharmacistSetupStep.duty),
           icon: PhosphorIconsRegular.broadcast,
           busy: _saving,
           enabled: toggle != null,
           onTap: toggle == null ? null : () => _setDuty(true));
+  }
 
   /// null khi chưa có số liệu.
   int? _sessions(int Function(DutyNumbers n) pick) {

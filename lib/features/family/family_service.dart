@@ -34,6 +34,7 @@ Stream<void> get familyChanges => _familyChanges.stream;
 void resetFamilyContext() { selectedGroupId = null; }
 void _membershipChanged() { resetFamilyContext(); _familyChanges.add(null); }
 
+const inviteForbiddenText = 'Chỉ chủ nhóm hoặc phó nhóm mới có thể mời thành viên.';
 const alreadyInGroupText = 'Bạn đang ở trong một nhóm. Hãy rời nhóm hiện tại trước khi tham gia nhóm mới.';
 const groupFullText = 'Nhóm đã đủ 6 thành viên.';
 const disbandWarningText = 'Giải tán nhóm sẽ gỡ toàn bộ thành viên và kết thúc quyền lợi dùng chung của họ. '
@@ -51,13 +52,24 @@ String inviteExpiryText(DateTime t) {
 class FamilyContext {
   final String id, name, hostId, role;
   final int capacity, memberCount;
-  const FamilyContext(this.id, this.name, this.hostId, this.role, this.capacity, this.memberCount);
+  /// Migration 130 (DFOI-439): a member the host made "phó nhóm". False before 130 runs.
+  final bool isDeputy;
+  const FamilyContext(this.id, this.name, this.hostId, this.role, this.capacity, this.memberCount,
+      {this.isDeputy = false});
   bool get isHost => role == 'HOST';
+  /// Host or deputy: may invite and look after the other members' medication.
+  bool get canManage => isHost || isDeputy;
   bool get full => memberCount >= capacity;
   factory FamilyContext.fromJson(Map<String, dynamic> r) => FamilyContext(
     r['id'] as String, r['name'] as String, r['host_id'] as String, r['role'] as String,
-    (r['capacity'] as num).toInt(), (r['member_count'] as num).toInt());
+    (r['capacity'] as num).toInt(), (r['member_count'] as num).toInt(),
+    isDeputy: r['role'] != 'HOST' && r['is_deputy'] == true);
 }
+
+/// What a deputy may and may not do, shown on S52 to the host and to the deputy.
+const deputyPowersText = 'Phó nhóm được mời thành viên, thu hồi lời mời, xem thuốc và lịch uống của các thành viên khác, '
+    'thêm và sửa thuốc cho người cho phép chỉnh sửa. Chỉ chủ nhóm mới xoá thành viên, chia nhóm nhỏ, '
+    'đổi quyền dùng gói, đặt phó nhóm và giải tán nhóm.';
 
 void ensureFamilyAccount(String? account) {
   if (account != familyAccountId) throw StateError('Tài khoản đã thay đổi. Vui lòng tải lại.');
@@ -73,7 +85,7 @@ Future<FamilyContext?> loadFamilyContext() async {
 
 Future<FamilyContext> requireInviteContext() async {
   final group = await loadFamilyContext();
-  if (group == null || !group.isHost) throw Exception('Chỉ chủ nhóm mới có thể mời thành viên.');
+  if (group == null || !group.canManage) throw Exception(inviteForbiddenText);
   if (group.full) throw const PostgrestException(message: 'GROUP_FULL');
   selectedGroupId = group.id;
   return group;
@@ -83,6 +95,25 @@ Future<FamilyContext> requireInviteContext() async {
 final memberLocked = Expando<bool>('memberLocked');
 final memberGroup = Expando<String>('memberGroup');
 final memberSection = Expando<String>('memberSection');
+final memberDeputy = Expando<bool>('memberDeputy');
+
+/// Relationship ids of the deputies in the caller's group (130). Empty before 130 or on any error.
+Future<Set<String>> loadDeputies() async {
+  try {
+    final rows = await _db.rpc('family_deputies') as List;
+    return {for (final r in rows) '${r['rel_id']}'};
+  } catch (_) {
+    return const {};
+  }
+}
+
+/// Host only (server checks, 403 otherwise).
+Future<void> setMemberDeputy(String relationshipId, bool deputy) async {
+  final account = familyAccountId;
+  await _db.rpc('set_family_deputy', params: {'p_rel': relationshipId, 'p_deputy': deputy});
+  ensureFamilyAccount(account);
+  _familyChanges.add(null);
+}
 
 /// Suggested sections for grouping members (migration 125). Free text; null = "Chung".
 const memberSectionPresets = ['Nhà nội', 'Nhà ngoại', 'Người lớn', 'Trẻ em'];
@@ -106,9 +137,10 @@ Future<Map<String, String>> loadMemberSections() async {
 Future<List<(FamilyRelationshipsModel, UsersModel)>> _withSections(
     List<(FamilyRelationshipsModel, UsersModel)> members) async {
   if (members.isEmpty) return members;
-  final sections = await loadMemberSections();
+  final (sections, deputies) = await (loadMemberSections(), loadDeputies()).wait;
   for (final m in members) {
     memberSection[m.$1] = sections[m.$1.id];
+    memberDeputy[m.$1] = deputies.contains(m.$1.id);
   }
   return members;
 }
@@ -250,25 +282,37 @@ Future<List<(FamilyRelationshipsModel, UsersModel)>> loadMyFamily() async {
   }).toList());
 }
 
-/// Người chủ nhóm được thêm và sửa thuốc hộ (S13, S19). Không phải chủ nhóm thì rỗng.
+/// Người chủ nhóm (hoặc phó nhóm, 130) được thêm và sửa thuốc hộ (S13, S19). Thành viên thường thì rỗng.
 typedef MedicationOwner = ({String id, String name});
 
 Future<List<MedicationOwner>> loadEditableMembers() async {
   final group = await loadFamilyContext();
-  if (group == null || !group.isHost) return const [];
+  if (group == null || !group.canManage) return const [];
   return [
-    for (final (rel, user) in await loadMyFamily())
+    for (final (rel, user) in await _managedMembers(group))
       if (rel.canEdit == true && memberLocked[rel] != true) (id: user.id, name: user.fullName),
   ];
+}
+
+/// The members a host or deputy looks after: every member for the host; for a deputy everyone but
+/// themself (the host has no member row, so the host's own data stays private).
+Future<List<(FamilyRelationshipsModel, UsersModel)>> _managedMembers(FamilyContext group) async {
+  if (group.isHost) return loadMyFamily();
+  if (!group.isDeputy) return const [];
+  final joined = await loadJoinedGroup();
+  final me = familyAccountId;
+  final members = (joined?['members'] as List<(FamilyRelationshipsModel, UsersModel)>?) ?? const [];
+  return [for (final m in members) if (m.$2.id != me) m];
 }
 
 /// Hôm nay của một thành viên cho S16. [doses] null = bị khoá hoặc không tải được.
 typedef MemberToday = ({String id, String name, String relationship, bool locked, List<TodayDose>? doses, String? avatarUrl});
 
-/// S16 (DFOI-311): liều hôm nay của mọi thành viên trong các nhóm mình làm chủ. Thành viên
-/// bị khoá vẫn có dòng (không gọi RPC: can_access_patient từ chối họ).
+/// S16 (DFOI-311): liều hôm nay của mọi thành viên trong nhóm mình làm chủ, hoặc (phó nhóm, 130) của
+/// các thành viên khác. Thành viên bị khoá vẫn có dòng (không gọi RPC: can_access_patient từ chối họ).
 Future<List<MemberToday>> loadFamilyToday() async {
-  final members = await loadMyFamily();
+  final group = await loadFamilyContext();
+  final members = group == null ? const <(FamilyRelationshipsModel, UsersModel)>[] : await _managedMembers(group);
   return Future.wait(members.map((m) async {
     final locked = memberLocked[m.$1] == true;
     List<TodayDose>? doses;
@@ -336,6 +380,7 @@ Future<Map<String, dynamic>?> loadJoinedGroup() async {
     'groupName': (r['group'] as Map<String, dynamic>?)?['name'] as String?,
     'capacity': context.capacity,
     'groupId': context.id,
+    'isDeputy': context.isDeputy,
   };
 }
 
@@ -373,15 +418,15 @@ Future<void> rejectLeaveRequest(String relationshipId) async {
 /// Lấy lời mời đang active (nếu có)
 Future<FamilyInvitesModel?> getActiveInvite({String? groupId}) async {
   if (_db.auth.currentUser == null) return null;
+  final gid = groupId ?? selectedGroupId;
   var q = _db
       .from('family_invites')
       .select()
-      .eq('caregiver_id', _uid)
       .isFilter('invitee_id', null) // mã/QR chung, không phải lời mời email
       .eq('status', 'pending')
       .gt('expires_at', DateTime.now().toUtc().toIso8601String());
-  final gid = groupId ?? selectedGroupId;
-  if (gid != null) q = q.eq('group_id', gid);
+  // A group's invites are the host's rows; RLS shows them to the host and (130) its deputies.
+  q = gid != null ? q.eq('group_id', gid) : q.eq('caregiver_id', _uid);
   final row = await q.order('created_at', ascending: false).limit(1).maybeSingle();
   return row == null ? null : FamilyInvitesModel.fromJson(row);
 }
@@ -396,7 +441,13 @@ Future<FamilyInvitesModel> createInvite() async {
   // giới hạn số lần thử: 10 ký tự (36^10) để không dò được, 6 ký tự (36^6) thì dò được.
   final rnd = Random.secure();
   final token = 'DFOI-${List.generate(10, (i) => chars[rnd.nextInt(chars.length)]).join()}';
-  
+
+  // A deputy cannot insert invite rows (they belong to the host): 130's RPC does it for them.
+  if (!group.isHost) {
+    final row = await _db.rpc('create_family_invite_code', params: {'p_token': token, 'p_group': group.id});
+    ensureFamilyAccount(account);
+    return FamilyInvitesModel.fromJson(Map<String, dynamic>.from(row as Map));
+  }
   final row = await _db.from('family_invites').insert({
     'caregiver_id': _uid,
     'token': token,
@@ -430,15 +481,14 @@ final Map<String, String> sentInviteEmails = {};
 /// Readable by policy "invites caregiver read" (045).
 Future<List<FamilyInvitesModel>> loadSentEmailInvites({String? groupId}) async {
   if (_db.auth.currentUser == null) return [];
+  final gid = groupId ?? selectedGroupId;
   var q = _db
       .from('family_invites')
       .select()
-      .eq('caregiver_id', _uid)
       .not('invitee_id', 'is', null)
       .eq('status', 'pending')
       .gt('expires_at', DateTime.now().toUtc().toIso8601String());
-  final gid = groupId ?? selectedGroupId;
-  if (gid != null) q = q.eq('group_id', gid);
+  q = gid != null ? q.eq('group_id', gid) : q.eq('caregiver_id', _uid);
   final rows = await q.order('created_at', ascending: false) as List;
   return rows.map((r) => FamilyInvitesModel.fromJson(r as Map<String, dynamic>)).toList();
 }

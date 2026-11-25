@@ -9,6 +9,7 @@ import '../../features/consultation/consultation_profile_models.dart';
 import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_runtime.dart';
 import '../../prototype/design.dart';
+import '../../features/subscription/subscription_api.dart' show vnd;
 import '../../features/profile/profile_service.dart' show initials;
 import '../../widgets/modal_sheet_drag_handle.dart';
 
@@ -306,9 +307,12 @@ class _ProfileState extends State<CustomerPharmacistProfile>
                 : '${p.yearsExperience} năm',
           ),
           _line(
-            'NƠI CÔNG TÁC',
-            p.workplace?.trim().isNotEmpty == true ? p.workplace! : 'Chưa cập nhật',
+            'NHÀ THUỐC',
+            p.pharmacyName ?? p.workplace ?? 'Chưa cập nhật',
           ),
+          _line('ĐỊA CHỈ', p.pharmacyAddress ?? 'Chưa cập nhật'),
+          if (p.fee case final fee?)
+            _line('PHÍ TƯ VẤN', fee.feeVnd == 0 ? 'Miễn phí' : '${vnd(fee.feeVnd)} / phiên'),
           _line(
             'NGÔN NGỮ',
             p.languages.isEmpty ? 'Chưa cập nhật' : p.languages.join(', '),

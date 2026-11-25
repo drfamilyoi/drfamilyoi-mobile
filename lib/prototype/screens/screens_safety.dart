@@ -283,10 +283,11 @@ Widget _batch(BuildContext context, BatchConflicts b, AiChatController? chat) {
           _note('Chưa đối chiếu được với dữ liệu thuốc: ${check.unverified.join(', ')}.'),
         if (check.uncheckedProfile.isNotEmpty) _note(uncheckedNote(check.uncheckedProfile)),
         const SizedBox(height: 20),
-        if (involved.isNotEmpty) ...[
-          PrimaryButton('Bỏ chọn thuốc xung đột', onTap: () => pop(BatchDecision.untick)),
-          const SizedBox(height: 10),
-        ],
+        // Always offer a way out: when no conflict names a drug of the batch (the server matched it by active
+        // ingredient), S22 unticks the whole batch, so a HIGH conflict never reopens this screen on every save.
+        PrimaryButton(involved.isEmpty ? 'Bỏ chọn cả lô' : 'Bỏ chọn thuốc xung đột',
+            onTap: () => pop(BatchDecision.untick)),
+        const SizedBox(height: 10),
         SecondaryButton('Quay lại chỉnh sửa', onTap: () => pop(BatchDecision.edit)),
         const SizedBox(height: 10),
         SecondaryButton('Hỏi dược sĩ', onTap: () => go(context, 's31')),

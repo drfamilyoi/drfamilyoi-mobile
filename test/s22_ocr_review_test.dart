@@ -138,6 +138,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // Inside (S19): starts on 10, the user saves 3.
+    await tester.ensureVisible(find.text('Paracetamol 500mg'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Paracetamol 500mg'));
     await tester.pumpAndSettle();
     expect((opened.last as Map)['duration_days'], 10);
@@ -150,6 +152,8 @@ void main() {
 
     // Edit again after saving: same plan, S19 starts on what was saved.
     s19Days = 4;
+    await tester.ensureVisible(find.text('Paracetamol 500mg'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Paracetamol 500mg'));
     await tester.pumpAndSettle();
     final edit = opened.last as Map<String, dynamic>;
@@ -183,6 +187,8 @@ void main() {
         );
       },
     ));
+    await tester.pumpAndSettle();
+    await tester.tap(_boxFinder('Paracetamol 500mg'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Xác nhận & lưu (1)'));
     await tester.pumpAndSettle();
@@ -219,6 +225,8 @@ void main() {
     ));
     await tester.tap(find.text('mở S22'));
     await tester.pumpAndSettle();
+    await tester.tap(_boxFinder('Paracetamol 500mg'));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Xong'));
     await tester.pumpAndSettle();
@@ -241,11 +249,11 @@ void main() {
     final vitC = _drug('Vitamin C', instructions: 'Ngày 1 lần'); // đơn không ghi số ngày
     final four = [aug, hap, low, vitC];
 
-    testWidgets('tick sẵn dòng đủ và chắc; dòng thấp và dòng thiếu số ngày không tick sẵn', (tester) async {
+    testWidgets('không tick sẵn dòng nào: chỉ người dùng tick (Fu 18/11)', (tester) async {
       await _batch(tester, four);
-      expect(find.text('Đã chọn 2/4'), findsOneWidget);
-      expect(find.text('Xác nhận & lưu (2)'), findsOneWidget);
-      expect(_box(tester, 'Augmentin').value, isTrue);
+      expect(find.text('Đã chọn 0/4'), findsOneWidget);
+      expect(find.text('Xác nhận & lưu (0)'), findsOneWidget);
+      expect(_box(tester, 'Augmentin').value, isFalse);
       expect(_box(tester, 'Xyzamol').value, isFalse);
       expect(_box(tester, 'Vitamin C').value, isFalse);
       expect(_box(tester, 'Vitamin C').onChanged, isNotNull);
@@ -274,10 +282,11 @@ void main() {
       await _batch(tester, [aug, hap, low]);
       await tester.tap(find.byType(Checkbox).first);
       await tester.pumpAndSettle();
-      expect(find.text('Đã chọn 0/3'), findsOneWidget);
+      expect(find.text('Đã chọn 2/3'), findsOneWidget);
+      expect(_box(tester, 'Xyzamol').value, isFalse);
       await tester.tap(find.byType(Checkbox).first);
       await tester.pumpAndSettle();
-      expect(find.text('Đã chọn 2/3'), findsOneWidget);
+      expect(find.text('Đã chọn 0/3'), findsOneWidget);
     });
 
     testWidgets('đơn không ghi số ngày: Chọn tất cả hỏi một lần rồi chọn hết', (tester) async {
@@ -325,7 +334,7 @@ void main() {
     });
 
     testWidgets('tick một dòng thiếu số ngày: huỷ thì không chọn, nhập thì chọn đúng dòng đó', (tester) async {
-      await _batch(tester, four);
+      await _batch(tester, four, tick: ['Augmentin', 'Hapacol']);
       await tester.tap(_boxFinder('Vitamin C'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Huỷ'));
@@ -372,7 +381,7 @@ void main() {
     testWidgets('đổi số ngày một dòng (AI đọc 30 thay vì 10) không đụng dòng khác', (tester) async {
       final saved = <OcrDraft>[];
       await _batch(tester, [aug, hap, _drug('Alpha', instructions: 'Ngày 3 lần, sau ăn', days: 30)],
-          save: (d, _) async => saved.add(d));
+          save: (d, _) async => saved.add(d), tick: ['Augmentin', 'Hapacol', 'Alpha']);
       expect(find.text('Xác nhận & lưu (3)'), findsOneWidget);
       await tester.tap(find.text('30 ngày'));
       await tester.pumpAndSettle();
@@ -393,7 +402,7 @@ void main() {
     });
 
     testWidgets('dòng đã lưu không còn ô tick: chọn thêm 2 dòng thì nút đếm đúng 2', (tester) async {
-      await _batch(tester, [aug, hap, vitC, _drug('Zinc', instructions: 'Ngày 2 lần, sau ăn')]);
+      await _batch(tester, [aug, hap, vitC, _drug('Zinc', instructions: 'Ngày 2 lần, sau ăn')], tick: ['Augmentin', 'Hapacol']);
       await tester.tap(find.text('Xác nhận & lưu (2)'));
       await tester.pumpAndSettle();
       expect(find.byType(Checkbox), findsNWidgets(3)); // "Chọn tất cả" + the two unsaved rows
@@ -406,7 +415,7 @@ void main() {
     });
 
     testWidgets('tick dòng độ tin cậy thấp phải xác nhận một lần', (tester) async {
-      await _batch(tester, four);
+      await _batch(tester, four, tick: ['Augmentin', 'Hapacol']);
       await tester.tap(_boxFinder('Xyzamol'));
       await tester.pumpAndSettle();
       expect(find.text('Tôi đã kiểm tra tên thuốc này'), findsOneWidget);
@@ -421,7 +430,7 @@ void main() {
       await _batch(tester, four, checkAll: (names) async {
         asked.add(names);
         return MedicationCheck(checked: names);
-      }, save: (d, _) async => saved.add(d));
+      }, save: (d, _) async => saved.add(d), tick: ['Augmentin', 'Hapacol']);
       await tester.tap(find.text('Xác nhận & lưu (2)'));
       await tester.pumpAndSettle();
       expect(asked, [
@@ -457,7 +466,7 @@ void main() {
                 message: '⚠ Hapacol, Panadol cùng chứa Paracetamol'),
           ],
         );
-      }, save: (d, _) async => saved.add(d.name));
+      }, save: (d, _) async => saved.add(d.name), tick: ['Augmentin', 'Hapacol']);
       await tester.tap(find.text('Xác nhận & lưu (2)'));
       await tester.pumpAndSettle();
       expect(find.text('Chưa lưu thuốc nào'), findsOneWidget);
@@ -490,7 +499,7 @@ void main() {
               MedicationConflict(
                   type: 'ALLERGY', risk: 'HIGH', drugs: ['Amoxicilin'], about: 'Penicillin', message: '⚠ dị ứng'),
             ],
-          ), save: (d, _) async => saved.add(d.name));
+          ), save: (d, _) async => saved.add(d.name), tick: ['Augmentin', 'Hapacol']);
       await tester.tap(find.text('Xác nhận & lưu (2)'));
       await tester.pumpAndSettle();
       expect(find.text('Vẫn lưu cả lô'), findsNothing);
@@ -507,7 +516,7 @@ void main() {
       await _batch(tester, four, save: (d, _) async {
         if (d.name == 'Hapacol' && hapacolTries++ == 0) throw Exception('mất mạng');
         saved.add(d.name);
-      });
+      }, tick: ['Augmentin', 'Hapacol']);
       await tester.tap(find.text('Xác nhận & lưu (2)'));
       await tester.pumpAndSettle();
       expect(saved, ['Augmentin']);
@@ -525,7 +534,7 @@ void main() {
         {'id': 'p1', 'name': 'augmentin', 'long_term': true},
         // Đợt đã uống xong: không tính là đang dùng.
         {'id': 'p2', 'name': 'Hapacol', 'long_term': false, 'start_date': DateTime(2026, 1, 1), 'duration_days': 5},
-      ]);
+      ], tick: ['Hapacol']);
       expect(find.text('Đã có trong tủ thuốc'), findsOneWidget);
       expect(_box(tester, 'Augmentin').onChanged, isNull);
       expect(find.text('Đã chọn 1/4'), findsOneWidget);
@@ -677,6 +686,35 @@ void main() {
       expect(zinc.containsKey('duration_days'), isFalse);
     });
 
+    testWidgets('Fu 18/11: tick 2 thẻ thì nút là (2) và lưu đúng 2 thuốc', (tester) async {
+      final saved = <String>[];
+      await _batch(tester, [aug, hap], save: (d, _) async => saved.add(d.name), tick: ['Augmentin', 'Hapacol']);
+      expect(_box(tester, 'Augmentin').value, isTrue);
+      expect(_box(tester, 'Hapacol').value, isTrue);
+      await tester.tap(find.text('Xác nhận & lưu (2)'));
+      await tester.pumpAndSettle();
+      expect(saved, ['Augmentin', 'Hapacol']);
+      expect(find.textContaining('Xác nhận & lưu'), findsNothing);
+    });
+
+    testWidgets('xung đột không khớp tên thuốc nào: Bỏ chọn bỏ cả lô, không mở lại S23 mãi', (tester) async {
+      var calls = 0;
+      await _batch(tester, [aug, hap], checkAll: (names) async {
+        calls++;
+        return MedicationCheck(checked: names, conflicts: const [
+          MedicationConflict(type: 'INTERACTION', risk: 'HIGH', drugs: ['Warfarin', 'Ibuprofen'], message: '⚠'),
+        ]);
+      }, tick: ['Augmentin', 'Hapacol']);
+      await tester.tap(find.text('Xác nhận & lưu (2)'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Bỏ chọn cả lô'));
+      await tester.tap(find.text('Bỏ chọn cả lô'));
+      await tester.pumpAndSettle();
+      expect(find.text('Đã chọn 0/2'), findsOneWidget);
+      expect(find.textContaining('Đã bỏ chọn Augmentin, Hapacol'), findsOneWidget);
+      expect(calls, 1);
+    });
+
     testWidgets('bấm ô đang khoá chỉ báo lý do, không mở S19; chạm thẻ vẫn mở', (tester) async {
       await _batch(tester, [aug, _drug('Siro ho', dosage: 'Xem ảnh', days: 3)]);
       final routes = find.byType(S22, skipOffstage: false);
@@ -699,6 +737,7 @@ Future<void> _batch(
   Future<MedicationCheck> Function(List<String>)? checkAll,
   Future<void> Function(OcrDraft, MealTimes)? save,
   List<Map<String, dynamic>> meds = const [],
+  List<String> tick = const [], // rows the user ticks first: nothing is ticked for them
 }) async {
   tester.view.physicalSize = const Size(1080, 4000);
   tester.view.devicePixelRatio = 1;
@@ -718,6 +757,10 @@ Future<void> _batch(
           ),
   ));
   await tester.pumpAndSettle();
+  for (final name in tick) {
+    await tester.tap(_boxFinder(name));
+    await tester.pumpAndSettle();
+  }
 }
 
 Finder _boxFinder(String name) => find.descendant(

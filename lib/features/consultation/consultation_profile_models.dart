@@ -1,3 +1,5 @@
+import 'consultation_models.dart';
+
 class PublicPharmacistReview {
   final int rating;
   final String? feedback;
@@ -14,6 +16,8 @@ class PublicPharmacistReview {
 class PublicPharmacistProfile {
   final String id, name;
   final String? avatarUrl, bio, workplace;
+  final String? pharmacyName, pharmacyAddress;
+  final ConsultationFee? fee;
   final List<String> specialties, languages;
   final int? yearsExperience, nextOffset;
   final bool onDuty;
@@ -27,6 +31,9 @@ class PublicPharmacistProfile {
     this.avatarUrl,
     this.bio,
     this.workplace,
+    this.pharmacyName,
+    this.pharmacyAddress,
+    this.fee,
     required this.specialties,
     required this.languages,
     this.yearsExperience,
@@ -44,6 +51,9 @@ class PublicPharmacistProfile {
         avatarUrl: j['avatarUrl'] as String?,
         bio: j['bio'] as String?,
         workplace: j['workplace'] as String?,
+        pharmacyName: j['pharmacyName'] as String?,
+        pharmacyAddress: j['pharmacyAddress'] as String?,
+        fee: ConsultationFee.maybe(j['fee']),
         specialties: List<String>.from(j['specialties'] as List? ?? []),
         languages: List<String>.from(j['languages'] as List? ?? []),
         yearsExperience: j['yearsExperience'] as int?,

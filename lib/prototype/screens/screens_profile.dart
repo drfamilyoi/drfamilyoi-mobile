@@ -945,6 +945,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
 
           final liveGroups = <(String, bool, int, int, String, UsersModel, List<(FamilyRelationshipsModel, UsersModel)>)>[];
           final groupIds = <String?>[];
+          final deputy = joined?['isDeputy'] == true; // 130: phó nhóm manages like the host, minus host-only actions
           final myUser = UsersModel(
             id: '',
             email: '',
@@ -985,12 +986,14 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
           final selectedIdx = group < liveGroups.length ? group : 0;
           final (name, host, cap, count, state, hostUser, members) = liveGroups[selectedIdx];
           selectedGroupId = groupIds[selectedIdx];
-          if (host) _today ??= _readToday();
+          final manage = host || deputy;
+          if (manage) _today ??= _readToday();
 
           return _body(
             context,
             name: name,
             host: host,
+            deputy: deputy && !host,
             cap: cap,
             count: count,
             state: state,
@@ -1032,6 +1035,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
     required Map<String, MemberToday> today,
     required DateTime now,
     required bool host,
+    bool deputy = false,
     required BuildContext context,
     MemberToday? ownToday,
   }) {
@@ -1070,8 +1074,9 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
       for (final (index, (relationship, user)) in people.indexed) {
         final status = today[user.id];
         final locked = memberLocked[relationship] == true || status?.locked == true;
-        final canOpen = host && !locked;
-        final role = relationship.relationship ?? 'Thành viên';
+        final canOpen = (host || deputy) && !locked;
+        final role = '${relationship.relationship ?? 'Thành viên'}'
+            '${memberDeputy[relationship] == true ? ' · Phó nhóm' : ''}';
         rows.add(HairlineRow(
           leading: Avatar(initials(user.id == me ? 'Bạn' : user.fullName), size: 42, url: user.avatarUrl),
           title: user.id == me ? 'Bạn' : user.fullName,
@@ -1080,11 +1085,11 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
               : subtitle(role, status, locked: locked),
           trailing: locked ? const Icon(PhosphorIconsRegular.lock, size: 18, color: T.n700) : null,
           chevron: canOpen,
-          onTap: canOpen ? () => go(context, 's13', {
+          onTap: !canOpen ? null : user.id == me ? () => goRoot(context, 's14') : () => go(context, 's13', {
             'id': user.id,
             'name': user.fullName,
             if (user.avatarUrl != null) 'avatarUrl': user.avatarUrl!,
-          }) : null,
+          }),
           divider: index < people.length - 1,
         ));
       }
@@ -1143,6 +1148,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
   Widget _body(BuildContext context, {
     required String name,
     required bool host,
+    bool deputy = false,
     required int cap,
     required int count,
     required String state,
@@ -1165,7 +1171,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
         title: 'Gia đình',
         actions: [
           const ClinicalIllustration(ClinicalArt.family, size: 44),
-          if (host)
+          if (host || deputy)
             RoundIconButton(PhosphorIconsRegular.userPlus,
                 tooltip: 'Mời thành viên', onTap: () => _invite(context, frozen, count >= cap)),
         ],
@@ -1178,35 +1184,39 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(name, style: serif(24, weight: FontWeight.w600, height: 1.2)),
               const SizedBox(height: 5),
-              Text('$count/$cap thành viên · ${host ? 'Chủ nhóm' : 'Thành viên'}',
+              Text('$count/$cap thành viên · ${host ? 'Chủ nhóm' : deputy ? 'Phó nhóm' : 'Thành viên'}',
                   style: serif(14, color: T.n700)),
             ])),
             const SizedBox(width: 12),
             RoundIconButton(PhosphorIconsRegular.gearSix,
                 tooltip: 'Quản lý nhóm', onTap: () => go(context, 's52')),
           ]),
-          if (frozen || (host && count >= cap)) ...[
+          if (deputy) ...[
+            const SizedBox(height: 8),
+            Text('Bạn là phó nhóm: mời thành viên và chăm sóc thuốc cho cả nhà.',
+                style: serif(14, color: T.green)),
+          ],
+          if (frozen || ((host || deputy) && count >= cap)) ...[
             const SizedBox(height: 10),
             Text(frozen ? 'Nhóm đang tạm khoá.' : groupFullText,
                 style: serif(14, color: T.n700)),
           ],
-          if (isLive && host) ...[
+          if (isLive && (host || deputy)) ...[
             const SizedBox(height: 20),
             FutureBuilder<List<MemberToday>>(
               future: _today,
               builder: (context, snap) {
                 final data = snap.data;
                 final ownToday = data?.where((member) => member.relationship == 'Bạn').firstOrNull;
-                final byMember = {
-                  for (final member in data ?? const <MemberToday>[])
-                    if (member.relationship != 'Bạn') member.id: member,
-                };
+                final byMember = {for (final member in data ?? const <MemberToday>[]) member.id: member};
+                final expectedIds = {...unlockedIds};
+                if (ownToday != null) expectedIds.remove(ownToday.id);
                 final known = [
                   if (ownToday case final member? when member.doses != null) member,
-                  for (final id in unlockedIds)
+                  for (final id in expectedIds)
                     if (byMember[id] case final member? when !member.locked && member.doses != null) member,
                 ];
-                final expected = 1 + unlockedIds.where((id) => byMember[id]?.locked != true).length;
+                final expected = 1 + expectedIds.where((id) => byMember[id]?.locked != true).length;
                 return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   if (data != null)
                     _dailySummary(known, now, partial: known.length < expected)
@@ -1226,7 +1236,9 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
                       ]),
                     ),
                   _sectionedMembers(membersList,
-                      context: context, hostUser: hostUser, today: byMember, ownToday: ownToday, now: now, host: true),
+                      context: context, hostUser: hostUser,
+                      today: byMember,
+                      ownToday: host ? ownToday : null, now: now, host: host, deputy: deputy),
                 ]);
               },
             ),
@@ -1433,7 +1445,7 @@ class _S12State extends State<S12> with FamilyRefresh<S12> {
     final read = ++_inviteRead;
     final account = familyAccountId;
     final group = await loadFamilyContext();
-    if (group == null || !group.isHost) throw Exception('Chỉ chủ nhóm mới có thể mời thành viên.');
+    if (group == null || !group.canManage) throw Exception(inviteForbiddenText);
     if (read == _inviteRead) _inviteContext = group;
     if (group.full) throw const PostgrestException(message: 'GROUP_FULL');
     final active = await getActiveInvite(groupId: group.id);
