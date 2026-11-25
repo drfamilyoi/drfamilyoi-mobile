@@ -1,3 +1,4 @@
+import 'package:drfamilyoi_mobile_pharmacist/features/ai/medication_check.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/orders/order_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/orders/s66_orders.dart';
 import 'package:flutter/material.dart';
@@ -81,5 +82,42 @@ void main() {
     await t.pumpAndSettle();
     expect(api.calls, ['cancel']);
     expect(find.text('Đã huỷ'), findsOneWidget);
+  });
+
+  Map<String, dynamic> withSubstitute() => {
+    ...orderJson('ACCEPTED'),
+    'forMemberId': 'm1',
+    'items': [
+      {'id': 'i1', 'drugId': 'd1', 'name': 'Paracetamol 500mg', 'quantity': 2, 'available': true,
+       'substitute': {'drugId': 'd2', 'name': 'Efferalgan 500mg', 'quantity': 2}},
+    ],
+  };
+
+  testWidgets('AC1: "Chọn thuốc này" re-checks interactions, then accepts', (t) async {
+    final api = FakeOrders(Order.fromJson(withSubstitute()));
+    final checked = <(List<String>, String?)>[];
+    t.view.physicalSize = const Size(800, 1600);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(home: S66OrderDetail(orderId: 'o1', api: api,
+        check: (names, patientId) async {
+          checked.add((names, patientId));
+          return const MedicationCheck(risk: 'NONE');
+        })));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Efferalgan 500mg'), findsWidgets);
+    await t.tap(find.byKey(const ValueKey('sub-accept-i1')));
+    await t.pumpAndSettle();
+    expect(checked.single.$1, ['Efferalgan 500mg']);
+    expect(checked.single.$2, 'm1');
+    expect(api.calls, ['answer:i1:true']);
+  });
+
+  testWidgets('refusing a substitute sends accept=false', (t) async {
+    final api = FakeOrders(Order.fromJson(withSubstitute()));
+    await openDetail(t, api);
+    await t.tap(find.byKey(const ValueKey('sub-refuse-i1')));
+    await t.pumpAndSettle();
+    expect(api.calls, ['answer:i1:false']);
   });
 }
