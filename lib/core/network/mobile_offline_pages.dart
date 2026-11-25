@@ -55,6 +55,7 @@ const _pharmacistReads = <String, (String, String)>{
   'p34': ('Lịch sử tư vấn', 'Kết nối Internet để tải các phiên tư vấn.'),
   'p43': ('Khiếu nại', 'Kết nối Internet để tải khiếu nại.'),
   'p46': ('Lịch hẹn', 'Kết nối Internet để tải lịch hẹn.'),
+  'p59': ('Đơn thuốc', 'Kết nối Internet để tải đơn thuốc.'),
   'p47': ('Yêu cầu đặt lịch', 'Kết nối Internet để tải chi tiết lịch hẹn.'),
   'p52': (
     'Thu nhập phiên tư vấn',

@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:http/http.dart' as http;
 
 import '../consultation/consultation_repository.dart' show ConsultationIdentity;
@@ -333,3 +334,6 @@ final HttpOrderApi orderApi = HttpOrderApi(
   baseUrl: consultationRepository.baseUrl,
   identity: consultationRepository.identity,
 );
+
+/// DFOI-460: id của đơn vừa có push lúc app đang mở — p59 / S66 đang mở tải lại.
+final ValueNotifier<String?> orderPushes = ValueNotifier(null);

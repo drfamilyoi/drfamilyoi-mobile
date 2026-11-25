@@ -574,6 +574,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              NavRow('Đơn thuốc', key: const ValueKey('p11-orders'), onTap: () => go(context, 'p59')),
               if ((_bookings ?? 0) > 0 || _numbers?.failedPayout != null)
                 const SectionHead('Việc cần làm'),
               if ((_bookings ?? 0) > 0)
