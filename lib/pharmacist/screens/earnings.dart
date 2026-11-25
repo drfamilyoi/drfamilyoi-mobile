@@ -98,7 +98,6 @@ class _P29EarningsState extends State<P29Earnings> with PharmacistTabRefresh<P29
         statCell('Chuyển ngày ${_ddmm(next.date)}', vnd(next.net),
             sub: 'Tổng ${vnd(next.gross)} − phí nền tảng trên tiền phiên ${vnd(next.commission)}'),
       ]),
-      const KpiCard(),
       Text(
           d.bankLast4 == null
               ? 'Chưa có tài khoản đã xác minh — thu nhập được giữ tới khi có.'
@@ -256,38 +255,5 @@ class _P33PayoutPeriodState extends State<P33PayoutPeriod> {
                   ]);
                 },
               ),
-      );
-}
-
-/// DFOI-380: KPI tháng gần nhất và thưởng. Không có dữ liệu thì không hiện gì.
-class KpiCard extends StatelessWidget {
-  const KpiCard({super.key});
-  @override
-  Widget build(BuildContext context) => FutureBuilder<Kpi?>(
-        future: EarningsRepo.kpi(),
-        builder: (context, snap) {
-          final k = snap.data;
-          if (k == null) return const SizedBox.shrink();
-          final pct = (k.acceptanceRate * 100).round();
-          return Padding(
-            padding: const EdgeInsets.only(top: 16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              SectionHead('KPI THÁNG ${k.month.month}/${k.month.year}'),
-              KV('Đánh giá', Text(k.ratingAvg == null ? '${k.ratingsCount} lượt' : '${k.ratingAvg!.toStringAsFixed(1)} · ${k.ratingsCount} lượt')),
-              KV('Tỉ lệ nhận yêu cầu', Text('$pct%')),
-              KV('Phiên chat đã giải quyết', Text('${k.resolvedChats}')),
-              // Huy 13/11: giá trị dài trong KV tràn và đẩy nhãn thành một chữ mỗi dòng — điều kiện tách xuống dòng riêng.
-              KV('Thưởng KPI', k.eligible ? money(vnd(k.bonusVnd)) : const Text('Chưa đủ điều kiện'),
-                  bottom: k.eligible ? const BorderSide(color: T.n300) : BorderSide.none),
-              if (!k.eligible)
-                Container(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
-                  child: Text('Cần ≥ 10 đánh giá và điểm trung bình ≥ 4.0.',
-                      style: serif(12.5, color: T.n700, height: 1.45)),
-                ),
-            ]),
-          );
-        },
       );
 }
