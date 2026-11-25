@@ -570,6 +570,8 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
               ],
             ),
             const _DrugSearchEntry(),
+            // DFOI-457: lối vào hộp đơn thuốc p59 (dev đặt bằng NavRow; ở đây theo kiểu thẻ của UI 2.1).
+            const _OrdersEntry(),
             if ((_bookings ?? 0) > 0 || _numbers?.failedPayout != null)
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -678,6 +680,23 @@ class _DrugSearchEntry extends StatelessWidget {
           title: 'Tra thuốc',
           subtitle: 'Tên thuốc, hoạt chất hoặc số đăng ký',
           onTap: () => go(context, 'p35'),
+        ),
+      );
+}
+
+class _OrdersEntry extends StatelessWidget {
+  const _OrdersEntry();
+  @override
+  Widget build(BuildContext context) => ShellCard(
+        color: T.ground,
+        radius: 12,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: PharmLinkRow(
+          key: const ValueKey('p11-orders'),
+          icon: PhosphorIconsRegular.package,
+          title: 'Đơn thuốc',
+          subtitle: 'Nhận, báo giá và giao đơn của khách',
+          onTap: () => go(context, 'p59'),
         ),
       );
 }

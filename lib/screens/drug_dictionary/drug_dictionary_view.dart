@@ -20,12 +20,16 @@ class DrugDictionaryView extends StatefulWidget {
   /// Mở màn là bàn phím bật sẵn ở ô tìm — cho lối vào từ một ô tìm kiếm khác
   /// (trang chủ dược sĩ).
   final bool autofocus;
+
+  /// Chọn một thuốc thay vì mở chi tiết (p59: thuốc thay thế).
+  final void Function(DrugEntry entry)? onPick;
   const DrugDictionaryView({
     super.key,
     this.repository,
     this.detailRoute,
     this.title = 'Tra cứu dược thư',
     this.autofocus = false,
+    this.onPick,
   });
   @override
   State<DrugDictionaryView> createState() => _DrugDictionaryViewState();
@@ -63,6 +67,7 @@ class _DrugDictionaryViewState extends State<DrugDictionaryView> {
   }
 
   void _open(DrugEntry entry) {
+    if (widget.onPick case final pick?) return pick(entry);
     final selection = DrugSelection(entry.id, controller.repository);
     if (widget.detailRoute != null) {
       Navigator.of(
@@ -276,7 +281,10 @@ class _DrugResult extends StatelessWidget {
 
 class DrugDetailView extends StatefulWidget {
   final DrugSelection? selection;
-  const DrugDetailView({super.key, this.selection});
+
+  /// Nút dưới cùng (S64: "Thêm vào giỏ").
+  final Widget Function(DrugEntry entry)? action;
+  const DrugDetailView({super.key, this.selection, this.action});
   @override
   State<DrugDetailView> createState() => _DrugDetailViewState();
 }
@@ -409,6 +417,8 @@ class _DrugDetailViewState extends State<DrugDetailView> {
                   ],
                 ),
               ),
+              // S64: nút "Thêm vào giỏ" (DFOI-456).
+              if (widget.action case final action?) ...[const SizedBox(height: 16), action(entry!)],
             ],
           ),
   );

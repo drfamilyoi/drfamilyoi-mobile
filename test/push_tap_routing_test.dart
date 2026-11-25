@@ -167,4 +167,27 @@ void main() {
       await t.pumpWidget(const SizedBox());
     });
   });
+
+  group('order pushes (DFOI-460)', () {
+    test('payload carries order id and role', () {
+      expect(serverPushPayload({'type': 'ORDER_PRICED', 'orderId': 'o1', 'role': 'PATIENT'}), 'ORDER_PRICED:o1:PATIENT');
+      expect(isServerPushPayload('ORDER_NEW:o1:PHARMACIST'), isTrue);
+      expect(isMedicationTapPayload('ORDER_NEW:o1:PHARMACIST'), isFalse);
+    });
+
+    test('pharmacist types open p59, patient types open S66, both with the order id', () {
+      expect(orderPushDestination('ORDER_NEW:o1:PHARMACIST'), (pharmacist: true, route: 'p59', bookingId: 'o1'));
+      expect(orderPushDestination('ORDER_PAID:o1:'), (pharmacist: true, route: 'p59', bookingId: 'o1'));
+      expect(orderPushDestination('ORDER_PRICED:o1:PATIENT'), (pharmacist: false, route: 's66', bookingId: 'o1'));
+      expect(orderPushDestination('ORDER_SUBSTITUTE:o1:PATIENT'), (pharmacist: false, route: 's66', bookingId: 'o1'));
+    });
+
+    test('ORDER_CANCELLED goes by role; without one (before 138) by the mode', () {
+      expect(orderPushDestination('ORDER_CANCELLED:o1:PHARMACIST'), (pharmacist: true, route: 'p59', bookingId: 'o1'));
+      expect(orderPushDestination('ORDER_CANCELLED:o1:PATIENT', pharmacistMode: true),
+          (pharmacist: false, route: 's66', bookingId: 'o1'));
+      expect(orderPushDestination('ORDER_CANCELLED:o1:', pharmacistMode: true), (pharmacist: true, route: 'p59', bookingId: 'o1'));
+      expect(orderPushDestination('BOOKING_CONFIRMED:b1'), isNull);
+    });
+  });
 }

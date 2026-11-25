@@ -60,4 +60,74 @@ void main() {
     expect(const OrderFailure(409, 'a paid order cannot be cancelled').message,
         'Đơn đã thanh toán không huỷ được. Có vấn đề thì gửi khiếu nại.');
   });
+
+  test('parses substitutes, member id and history', () {
+    final o = Order.fromJson({
+      ...orderJson('ACCEPTED'),
+      'forMemberId': 'm1',
+      'userName': 'Lan',
+      'note': 'Giao giờ hành chính',
+      'items': [
+        {'id': 'i1', 'drugId': 'd1', 'name': 'Paracetamol 500mg', 'quantity': 2, 'available': true,
+         'substitute': {'drugId': 'd2', 'name': 'Efferalgan 500mg', 'quantity': 2, 'note': 'Cùng hoạt chất'}},
+      ],
+      'history': [
+        {'pharmacistName': 'NT Bình', 'routedAt': '2026-11-24T03:00:00Z', 'outcome': 'TIMEOUT', 'reason': null},
+      ],
+    });
+    expect(o.forMemberId, 'm1');
+    expect(o.userName, 'Lan');
+    expect(o.items.single.drugId, 'd1');
+    expect(o.items.single.substitute!.name, 'Efferalgan 500mg');
+    expect(o.history.single.outcome, 'TIMEOUT');
+    expect(o.hasPendingSubstitute, isTrue);
+  });
+
+  test('create sends the cart, never an amount', () async {
+    late http.Request sent;
+    final api = HttpOrderApi(
+      client: MockClient((r) async {
+        sent = r;
+        return http.Response(jsonEncode(orderJson('PENDING')), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+      }),
+      baseUrl: Uri.parse('https://be.test'),
+      identity: () => const ConsultationIdentity('u', 'tok'),
+    );
+    await api.create(const OrderDraft(pickup: false, deliveryAddress: '12 Lê Lợi', forMemberId: 'm1',
+        lines: [(drugId: 'd1', quantity: 2)]));
+    expect(sent.url.path, '/api/v1/orders');
+    expect(jsonDecode(sent.body), {
+      'forMemberId': 'm1', 'deliveryMethod': 'DELIVERY', 'deliveryAddress': '12 Lê Lợi',
+      'items': [{'drugId': 'd1', 'quantity': 2}],
+    });
+  });
+
+  test('pharmacist actions follow DFOI-457', () {
+    Set<PharmacistOrderAction> a(String s, {String? holder = 'ph'}) =>
+        pharmacistOrderActions(Order.fromJson(orderJson(s, pharmacist: holder)), 'ph');
+    expect(a('PENDING'), {PharmacistOrderAction.accept, PharmacistOrderAction.refuse});
+    expect(a('ACCEPTED'), {PharmacistOrderAction.price, PharmacistOrderAction.substitute, PharmacistOrderAction.refuse,
+        PharmacistOrderAction.cancel, PharmacistOrderAction.chat});
+    expect(a('AWAITING_PAYMENT'), {PharmacistOrderAction.cancel, PharmacistOrderAction.chat});
+    expect(a('SHIPPING'), {PharmacistOrderAction.chat}); // AC4: no cancel once paid
+    expect(a('PENDING', holder: 'someone-else'), <PharmacistOrderAction>{});
+  });
+
+  test('price posts per-line decisions and the fee', () async {
+    late http.Request sent;
+    final api = HttpOrderApi(
+      client: MockClient((r) async {
+        sent = r;
+        return http.Response(jsonEncode(orderJson('AWAITING_PAYMENT')), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+      }),
+      baseUrl: Uri.parse('https://be.test'),
+      identity: () => const ConsultationIdentity('ph', 'tok'),
+    );
+    await api.price('o1', [(id: 'i1', unitPriceVnd: 50000, available: true), (id: 'i2', unitPriceVnd: null, available: false)], 10000);
+    expect(sent.url.path, '/api/v1/orders/o1/price');
+    expect(jsonDecode(sent.body), {
+      'items': [{'id': 'i1', 'unitPriceVnd': 50000, 'available': true}, {'id': 'i2', 'available': false}],
+      'deliveryFeeVnd': 10000,
+    });
+  });
 }
