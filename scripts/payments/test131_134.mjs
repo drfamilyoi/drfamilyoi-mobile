@@ -56,6 +56,7 @@ for (const migration of [
   '132_pharmacist_consultation_prices.sql',
   '133_quoted_consultation_routing.sql',
   '134_retire_shared_price_and_fee_requests.sql',
+  '137_plan_chat_counts.sql',
 ]) {
   try { await db.exec(mig(migration)); }
   catch (error) { console.error(migration, error.message); process.exit(1); }
@@ -178,6 +179,30 @@ await check('plan auto voice finalizes at match and earns 30000 even without a c
 await check('plan manual consultation returns a reservation when no call is started', async () => {
   const actor = await planCustomer('Manual chat');
   const id = await acceptQuoted(actor, existing, false);
+  await end(id);
+  assert.deepEqual((await ledger(id)).map((x) => x.entry_type).sort(), ['DEDUCT', 'RETURN']);
+  assert.deepEqual(await earnings(id), []);
+});
+await check('137: plan chat-only session uses the call and pays the pharmacist', async () => {
+  const actor = await planCustomer('Chat only');
+  const id = await acceptQuoted(actor, existing, false);
+  await pg("insert into chat_messages(session_id,sender_id,content) values($1,$2,'Hello')", [id, actor]);
+  await end(id);
+  assert.deepEqual((await ledger(id)).map((x) => x.entry_type), ['DEDUCT']);
+  assert.equal(Number((await earnings(id))[0].amount_vnd), 30000);
+});
+await check('137: patient answering the pharmacist call uses the call', async () => {
+  const actor = await planCustomer('Answered');
+  const id = await acceptQuoted(actor, existing, false);
+  await pg(`insert into call_records(session_id,pharmacist_id,patient_id,type,caller_id,caller_joined_at,callee_joined_at,ended_at)
+    values($1,$2,$3,'VOICE',$2,now(),now(),now())`, [id, existing, actor]);
+  await end(id);
+  assert.deepEqual((await ledger(id)).map((x) => x.entry_type), ['DEDUCT']);
+});
+await check('137: only the pharmacist wrote, so the call is still returned', async () => {
+  const actor = await planCustomer('Pharmacist only');
+  const id = await acceptQuoted(actor, existing, false);
+  await pg("insert into chat_messages(session_id,sender_id,content) values($1,$2,'Are you there?')", [id, existing]);
   await end(id);
   assert.deepEqual((await ledger(id)).map((x) => x.entry_type).sort(), ['DEDUCT', 'RETURN']);
   assert.deepEqual(await earnings(id), []);

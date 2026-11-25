@@ -53,12 +53,14 @@ class FakePlanCalls implements PlanCallApi {
   final calls = <String>[];
   String? lastPharmacistId;
   PlanRequestNote? lastNote;
+  bool lastFree = false;
 
   @override
-  Future<PlanCallRequest> create({String? pharmacistId, PlanRequestNote? note}) async {
+  Future<PlanCallRequest> create({String? pharmacistId, PlanRequestNote? note, bool free = false}) async {
     calls.add('create');
     lastPharmacistId = pharmacistId;
     lastNote = note;
+    lastFree = free;
     if (createError != null) throw createError!;
     return created;
   }

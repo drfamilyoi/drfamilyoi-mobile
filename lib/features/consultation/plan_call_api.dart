@@ -82,6 +82,7 @@ class PlanCallPendingItem {
 
   /// (110) Chủ đề và ghi chú bệnh nhân điền; tệp chỉ mở được sau khi nhận.
   final String? topic, requestNote;
+  final bool free;
   const PlanCallPendingItem({
     this.patientAvatarUrl,
     required this.id,
@@ -91,6 +92,7 @@ class PlanCallPendingItem {
     this.attachmentCount = 0,
     this.topic,
     this.requestNote,
+    this.free = false,
   });
   factory PlanCallPendingItem.fromJson(Map<String, dynamic> j) =>
       PlanCallPendingItem(
@@ -101,6 +103,7 @@ class PlanCallPendingItem {
         attachmentCount: (j['attachmentCount'] as num?)?.toInt() ?? 0,
         topic: j['topic'] as String?,
         requestNote: j['requestNote'] as String?,
+        free: j['free'] == true,
       );
 }
 
@@ -120,6 +123,8 @@ class PlanCallFailure implements Exception {
     (401, _) => 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
     (409, 'no plan calls left') =>
       'Bạn đã hết lượt gọi. Hãy chọn dược sĩ trong danh sách để tư vấn trả phí.',
+    (409, 'no free pharmacist') =>
+      'Hiện chưa có dược sĩ nhận tư vấn miễn phí.',
     (409, 'already taken') => 'Yêu cầu đã có dược sĩ khác nhận.',
     (409, 'request no longer available') =>
       'Yêu cầu không còn khả dụng (đã huỷ hoặc hết thời gian chờ).',
@@ -143,7 +148,8 @@ class PlanCallFailure implements Exception {
 
 abstract class PlanCallApi {
   /// [pharmacistId] null: mọi dược sĩ trong ca (376); có: chỉ dược sĩ đó (106).
-  Future<PlanCallRequest> create({String? pharmacistId, PlanRequestNote? note});
+  /// [free] (132, DFOI-445): tư vấn miễn phí — chỉ dược sĩ 0₫ / "Nhận khách hàng mới", không có [pharmacistId].
+  Future<PlanCallRequest> create({String? pharmacistId, PlanRequestNote? note, bool free = false});
   Future<PlanCallRequest> detail(String id);
   Future<PlanCallRequest> cancel(String id);
   Future<List<PlanCallPendingItem>> pending();
@@ -164,9 +170,10 @@ class HttpPlanCallApi implements PlanCallApi {
   static const _base = '/api/v1/consultations/plan-calls';
 
   @override
-  Future<PlanCallRequest> create({String? pharmacistId, PlanRequestNote? note}) async {
+  Future<PlanCallRequest> create({String? pharmacistId, PlanRequestNote? note, bool free = false}) async {
     final body = <String, dynamic>{
       'pharmacistId': ?pharmacistId,
+      if (free) 'free': true,
       ...?note?.toJson(),
     };
     return PlanCallRequest.fromJson(await _send('POST', _base, body.isEmpty ? null : body));

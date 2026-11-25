@@ -199,6 +199,8 @@ class _HubState extends State<S31ConsultationDirectory>
   // Yêu cầu dùng lượt đang chờ ở nền (bấm back ở màn chờ): hỏi mỗi 5 giây — giữ yêu cầu còn sống (112: máy chủ
   // đóng yêu cầu 60 giây sau lần hỏi cuối) và mở phiên ngay khi có dược sĩ nhận, dù đang ở tab nào.
   String? _bgRequest, _bgPharmacistId, _bgPharmacistName;
+  // DFOI-445: yêu cầu đang chờ là tư vấn miễn phí gửi chung hay yêu cầu khác — chỉ nút cùng loại hiện "Đang chờ".
+  bool _bgFree = false;
   Timer? _bgPoll;
   bool _bgPolling = false;
   ConsultationQuote? _instantQuote;
@@ -229,9 +231,10 @@ class _HubState extends State<S31ConsultationDirectory>
     }
   }
 
-  void _startBackground(String id, String? pharmacistId, String? pharmacistName) {
+  void _startBackground(String id, String? pharmacistId, String? pharmacistName, {bool free = false}) {
     _bgPoll?.cancel();
     _bgRequest = id;
+    _bgFree = free;
     _bgPharmacistId = pharmacistId;
     _bgPharmacistName = pharmacistName;
     _bgPoll = Timer.periodic(const Duration(seconds: 5), (_) => _pollBackground());
@@ -1695,6 +1698,7 @@ class _HubState extends State<S31ConsultationDirectory>
                   ],
                 ),
               ),
+            _freeConsultRow(),
             _quickMatchRow(),
           ],
         ),
@@ -1702,13 +1706,30 @@ class _HubState extends State<S31ConsultationDirectory>
     );
   }
 
+  /// DFOI-445 (135): ai cũng tư vấn miễn phí được (nhắn tin + gọi thoại) — gửi chung tới mọi dược sĩ đang trực giá 0₫
+  /// hoặc đã bật "Nhận khách hàng mới". Không trừ lượt, không thanh toán; không ai nhận thì màn chờ gợi ý đặt lịch / trả phí.
+  Widget _freeConsultRow() => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: _action(
+      _bgRequest != null && _bgFree
+          ? 'Đang chờ dược sĩ nhận · Xem'
+          : _bgRequest == null && _planWait > 0
+          ? 'Thử lại sau ${_planWait}s'
+          : 'Tư vấn miễn phí · nhắn tin, gọi thoại',
+      _bgRequest == null && _planWait > 0 ? null : () => _quickMatch(free: true),
+      key: const ValueKey('hub-free-consult'),
+      secondary: true,
+      icon: PhosphorIconsRegular.chatCircleText,
+    ),
+  );
+
   Widget _quickMatchRow() {
     final quota = _trial?.quota;
     final fee = _instantQuote?.fee;
-    final waiting = _bgRequest != null;
+    final waiting = _bgRequest != null && !_bgFree;
     final label = waiting
         ? 'Đang chờ dược sĩ nhận · Xem'
-        : _planWait > 0
+        : _bgRequest == null && _planWait > 0
         ? 'Gọi lại sau ${_planWait}s'
         : fee != null && fee.feeVnd > 0 && !_hasCalls
             ? 'Tư vấn ngay · ${vnd(fee.feeVnd)}'
@@ -1737,11 +1758,13 @@ class _HubState extends State<S31ConsultationDirectory>
     );
   }
 
-  Future<void> _quickMatch({String? pharmacistId, String? pharmacistName}) async {
+  Future<void> _quickMatch({String? pharmacistId, String? pharmacistName, bool free = false}) async {
     if (_opening) return;
     // Đang tìm nhanh (hoặc chờ một dược sĩ khác) ở nền mà bấm "Tư vấn miễn phí" ở một dược sĩ: hỏi có huỷ yêu cầu
     // đang chờ không. Huỷ thì đồng hồ 30 giây chạy như mọi lần huỷ; hết giờ mới gửi được yêu cầu mới.
-    if (_bgRequest != null && pharmacistId != null && pharmacistId != _bgPharmacistId) {
+    // Nếu khác loại yêu cầu, hỏi hủy yêu cầu cũ trước khi tiếp tục.
+    if (_bgRequest != null &&
+        (free != _bgFree || (pharmacistId != null && pharmacistId != _bgPharmacistId))) {
       await _confirmCancelBackground();
       return;
     }
@@ -1751,10 +1774,11 @@ class _HubState extends State<S31ConsultationDirectory>
     if (resume != null) {
       pharmacistId = _bgPharmacistId;
       pharmacistName = _bgPharmacistName;
+      free = _bgFree;
     }
     _opening = true;
     final ticket = accountTicket;
-    final draftKey = 'plan:${pharmacistId ?? '*'}';
+    final draftKey = free ? 'free' : 'plan:${pharmacistId ?? '*'}';
     String? result;
     try {
       PlanRequestNote? note;
@@ -1765,7 +1789,7 @@ class _HubState extends State<S31ConsultationDirectory>
           account: currentAccountId,
           pharmacistName: pharmacistName,
           pharmacistAvatarUrl: controller.pharmacists.where((p) => p.id == pharmacistId).firstOrNull?.avatarUrl,
-          quotaLabel: _trial?.quota.hubLabel,
+          quotaLabel: free ? 'Miễn phí · nhắn tin và gọi thoại, không trừ lượt' : _trial?.quota.hubLabel,
           draft: _drafts[draftKey] ?? const ConsultationRequestDraft(),
           onDraftChanged: (d) => _drafts[draftKey] = d,
           uploads: widget.planUploads?.call(),
@@ -1786,8 +1810,9 @@ class _HubState extends State<S31ConsultationDirectory>
             api: widget.planCalls ?? planCallApi,
             pharmacistId: id,
             note: note,
+            free: free,
             resumeRequestId: resume,
-            onBackground: (requestId) => _startBackground(requestId, id, name),
+            onBackground: (requestId) => _startBackground(requestId, id, name, free: free),
             account: currentAccountId,
             cooldown: widget.planCooldown ?? planCallCooldown,
           ),

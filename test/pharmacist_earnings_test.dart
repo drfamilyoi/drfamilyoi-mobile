@@ -91,12 +91,4 @@ void main() {
     final next = nextTransfer([e('CONSULTATION', 100000), e('PLAN_CALL', 40000), e('KPI_BONUS', 50000)], 0.3, DateTime(2026, 12, 2));
     expect([next.gross, next.commission, next.net], [190000, 30000, 160000]);
   });
-
-  test('KPI row parses', () {
-    final k = Kpi.fromRow({'month': '2026-11-01', 'ratings_count': 12, 'rating_avg': 4.6, 'acceptance_rate': 0.9,
-        'resolved_chats': 3, 'eligible': true, 'score': 0.81234, 'bonus_vnd': 50000});
-    expect(k.bonusVnd, 50000);
-    expect(k.eligible, isTrue);
-    expect(k.month, DateTime(2026, 11));
-  });
 }

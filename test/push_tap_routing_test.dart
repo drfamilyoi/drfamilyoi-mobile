@@ -18,7 +18,7 @@ class _Inbox implements PlanCallApi {
   @override
   Future<List<PlanCallPendingItem>> pending() async => items;
   @override
-  Future<PlanCallRequest> create({String? pharmacistId, PlanRequestNote? note}) => throw UnimplementedError();
+  Future<PlanCallRequest> create({String? pharmacistId, PlanRequestNote? note, bool free = false}) => throw UnimplementedError();
   @override
   Future<PlanCallRequest> detail(String id) => throw UnimplementedError();
   @override

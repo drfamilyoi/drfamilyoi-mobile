@@ -171,6 +171,12 @@ class PlanCallInboxState extends State<PlanCallInbox> {
                             'Đã chờ ${item.waitingSeconds ~/ 60} phút ${item.waitingSeconds % 60} giây',
                             style: serif(11.5, color: T.n700, tabular: true),
                           ),
+                          if (item.free) ...[
+                            const SizedBox(height: 3),
+                            Text('Miễn phí · nhắn tin, gọi thoại',
+                                key: ValueKey('plan-free-${item.id}'),
+                                style: serif(11.5, color: T.green, weight: FontWeight.w600)),
+                          ],
                         ],
                       ),
                     ),
