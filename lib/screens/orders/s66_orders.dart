@@ -144,13 +144,20 @@ class _DetailState extends State<S66OrderDetail> {
   void initState() {
     super.initState();
     _load();
+    orderPushes.addListener(_onPush);
   }
 
   @override
   void dispose() {
+    orderPushes.removeListener(_onPush);
     _poll?.cancel();
     super.dispose();
   }
+
+  void _onPush() {
+    if (orderPushes.value == widget.orderId) _load();
+  }
+
 
   Future<void> _load() async {
     try {
