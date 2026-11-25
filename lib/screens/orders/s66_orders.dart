@@ -78,6 +78,8 @@ class _ListState extends State<S66OrderList> {
       onRefresh: _load,
       masthead: const Masthead(kicker: 'MUA THUỐC', title: 'Đơn thuốc của tôi', back: true),
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        PrimaryButton('Mua thuốc', key: const ValueKey('s66-shop'), onTap: () => Navigator.of(context).pushNamed('s63')),
+        const SizedBox(height: 12),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final (f, label) in _filters)
             Chip2(label, selected: _filter == f, onTap: () => setState(() => _filter = f)),

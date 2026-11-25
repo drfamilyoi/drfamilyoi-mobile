@@ -25,6 +25,9 @@ const _customerReads = <String, (String, String)>{
     'Kết nối Internet để tải các khoản thanh toán tư vấn.',
   ),
   's66': ('Đơn thuốc của tôi', 'Kết nối Internet để tải đơn thuốc.'),
+  's63': ('Mua thuốc', 'Kết nối Internet để tìm thuốc.'),
+  's64': ('Mua thuốc', 'Kết nối Internet để xem thuốc.'),
+  's65': ('Giỏ thuốc', 'Kết nối Internet để gửi đơn cho dược sĩ.'),
   's58': ('Hóa đơn tư vấn', 'Kết nối Internet để tải hóa đơn.'),
   's59': ('Thông báo', 'Kết nối Internet để tải thông báo mới.'),
   's62': (
