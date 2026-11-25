@@ -197,6 +197,10 @@ void main() {
       final coverage = HubEligibility();
       await start(tester, repo, coverage: coverage);
       final held = coverage.held = Completer<ConsultationCoverage>();
+      // DFOI-445: dòng "Tư vấn miễn phí" đẩy thẻ xuống dưới khung 800×600.
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('message-${f.pharmacist}')), 130,
+        scrollable: find.byType(Scrollable).last, maxScrolls: 35);
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('message-${f.pharmacist}')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
@@ -226,6 +230,9 @@ void main() {
     final coverage = HubEligibility();
     await start(tester, repo, coverage: coverage);
     final held = coverage.held = Completer<ConsultationCoverage>();
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('message-${f.pharmacist}')), 130,
+        scrollable: find.byType(Scrollable).last, maxScrolls: 35);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('message-${f.pharmacist}')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));

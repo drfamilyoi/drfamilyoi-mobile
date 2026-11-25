@@ -354,6 +354,27 @@ class P36Settings extends StatefulWidget {
 }
 
 class _P36SettingsState extends State<P36Settings> with NotificationPrefsState<P36Settings> {
+  bool? _acceptsFree;
+
+  @override
+  void initState() {
+    super.initState();
+    PharmacistRepo.acceptsFreeSessions().then((v) {
+      if (mounted) setState(() => _acceptsFree = v);
+    }, onError: (_) {});
+  }
+
+  Future<void> _setAcceptsFree(bool v) async {
+    setState(() => _acceptsFree = v);
+    try {
+      await PharmacistRepo.setAcceptsFreeSessions(v);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _acceptsFree = !v);
+      notify(context, 'Chưa lưu được. Vui lòng thử lại.', bad: true);
+    }
+  }
+
   @override
   void prefsToast(String message, {bool error = false}) => notify(context, message, bad: error);
 
@@ -368,6 +389,14 @@ class _P36SettingsState extends State<P36Settings> with NotificationPrefsState<P
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (_acceptsFree != null) ...[
+              const SectionHead('Tư vấn'),
+              ToggleRow('Nhận khách hàng mới',
+                  rationale: 'Nhận các phiên tư vấn miễn phí để tiếp xúc nhiều khách hàng mới hơn.',
+                  value: _acceptsFree!,
+                  onChanged: _setAcceptsFree),
+              const SizedBox(height: 16),
+            ],
             // BR-54: consultation-state, payout and security notices cannot be
             // switched off; only the optional categories below them can.
             const SectionHead('Thông báo bắt buộc'),
