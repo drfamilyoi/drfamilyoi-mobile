@@ -1,0 +1,16 @@
+﻿Test Case ID,Test Case Description,Test Case Procedure,Expected Results,Pre-conditions,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester
+Family deputy (DFOI-439)
+TC-DEP-01,Verify the host makes a member deputy,"1. Host A opens S52.
+2. Tap the shield on member B.",B is marked deputy; S11 shows the deputy badge for B.,"Migration 130 applied. Host A, members B and C.",,,,,,,,,
+TC-DEP-02,Verify the host removes the deputy role,1. Tap the shield again.,B is a normal member again.,B is deputy.,,,,,,,,,
+TC-DEP-03,Verify a member cannot set a deputy,"1. Sign in as C, open the group settings.",No shield buttons (server: set_family_deputy → 42501).,B is deputy.,,,,,,,,,
+TC-DEP-04,Verify the deputy sees other members' medicines,"1. Sign in as B.
+2. Open member C.","C's medicines, schedule, logs and prescription photos are shown. The host's are not.",B is deputy; C has an ACTIVE plan.,,,,,,,,,
+TC-DEP-05,Verify the deputy edits only when the member allows it,"1. C's can_edit on: B edits a medicine.
+2. can_edit off: B tries again.",First save succeeds; second shows the no-permission message.,B is deputy.,,,,,,,,,
+TC-DEP-06,Verify the deputy invites and revokes,"1. B creates an invite code.
+2. B revokes it.","Invite created (belongs to the host, invited_by = B); revoke succeeds.",B is deputy.,,,,,,,,,
+TC-DEP-07,Verify the deputy cannot remove members or disband,"1. Sign in as B, open the group settings.","No remove, disband, plan switches, sections or missed-dose time controls.",B is deputy.,,,,,,,,,
+TC-DEP-08,Verify missed-dose and dose-taken pushes go to the host only,1. C misses a dose.,Host A gets the push; deputy B does not.,B is deputy; missed-doses cron active.,,,,,,,,,
+TC-DEP-09,Verify a deputy who leaves loses the rights,"1. B leaves the group.
+2. B tries to open C's medicines.",Access denied.,B is deputy.,,,,,,,,,

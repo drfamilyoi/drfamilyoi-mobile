@@ -1,0 +1,11 @@
+flowchart LR
+  P11[P11 On duty] -->|Đơn thuốc| P59[p59 Order inbox<br/>6 status tabs]
+  P59 -->|tap an order| P59D[p59 Order detail]
+  PUSH((Order push)) -.-> P59D
+  P59D -->|Nhận đơn| P19[p19 Order chat]
+  P59D -->|Nhắn khách| P19
+  P59D -->|Thay thuốc| PICK[Drug dictionary picker]
+  PICK --> P59D
+  P59D -->|Lên đơn| P60[p60 Price the order]
+  P60 -->|Gửi giá cho khách| P59D
+  P59D -->|Không xử lý được / Huỷ đơn<br/>reason required| P59D

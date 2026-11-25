@@ -1,0 +1,22 @@
+﻿Test Case ID,Test Case Description,Test Case Procedure,Expected Results,Pre-conditions,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester
+Duty & availability
+TC-PW-01,Verify going on duty,1. P11 → toggle 'Trong ca'.,Status On Duty; P1 appears in the patients' pharmacist list.,Approved pharmacist P1 signed in (pharmacist mode).,,,,,,,,,
+TC-PW-02,Verify a suspended pharmacist cannot go on duty,"1. Admin suspends P1.
+2. P1 tries to toggle on duty.",Toggle locked; P1 is taken off duty (server trigger 070).,Approved pharmacist P1 signed in (pharmacist mode).,,,,,,,,,
+TC-PW-03,Verify weekly availability builds bookable slots,"1. p10: add Monday 08:00–11:00, slot 30 min.
+2. Patient opens S55 for P1.","Monday slots 08:00, 08:30 … 10:30 appear (≥ 1 hour from now).",Approved pharmacist P1 signed in (pharmacist mode).,,,,,,,,,
+Booking requests
+TC-PW-04,Verify confirming a booking,1. p46 'Chờ duyệt' → open a request → 'Xác nhận'.,Request moves to 'Đã xác nhận'; patient gets BOOKING_CONFIRMED.,Approved pharmacist P1 signed in (pharmacist mode). A pending booking exists.,,,,,,,,,
+TC-PW-05,Verify rejecting a booking needs a reason,"1. p47 → 'Từ chối' with an empty reason, then with a reason.",Empty reason refused; with a reason the request closes and the patient sees it.,Approved pharmacist P1 signed in (pharmacist mode). A pending booking exists.,,,,,,,,,
+TC-PW-06,Verify joining a confirmed booking,"1. 5 minutes before the start, open p48 → join.",p19 chat of the booking session opens; earlier than 5 minutes the button is disabled (409/4104).,Approved pharmacist P1 signed in (pharmacist mode). A confirmed booking starting soon.,,,,,,,,,
+Earnings & payouts (pharmacist)
+TC-PW-07,Verify this month's earnings,1. Open p29.,Lines for plan calls and paid consultations of the month with totals; no order revenue (orders are paid per order).,Approved pharmacist P1 signed in (pharmacist mode). P1 had paid and plan sessions this month.,,,,,,,,,
+TC-PW-08,Verify payout history and status,1. Open p30.,Monthly statements with status Pending approval / Processing / Paid / Failed.,Approved pharmacist P1 signed in (pharmacist mode).,,,,,,,,,
+TC-PW-09,Verify a payout account change waits for Admin,1. p32 → change bank account → submit.,Status 'Chờ duyệt'; the verified account stays in use until Admin approves.,Approved pharmacist P1 signed in (pharmacist mode).,,,,,,,,,
+TC-PW-10,Verify a rejected account change shows the reason,"1. Admin rejects with a reason.
+2. P1 opens p32.",The reason is shown; P1 can submit again.,Approved pharmacist P1 signed in (pharmacist mode).,,,,,,,,,
+Reviews
+TC-PW-11,Verify the reviews page,1. Open p27.,"Average, count, star distribution and the newest reviews first; patients shown by display name only.",Approved pharmacist P1 signed in (pharmacist mode). P1 has rated sessions.,,,,,,,,,
+TC-PW-12,Verify filtering reviews by stars,1. p27 → filter 1–2 stars.,Only 1–2 star reviews are listed; paging loads more.,Approved pharmacist P1 signed in (pharmacist mode). Reviews of several star values.,,,,,,,,,
+TC-PW-13,Verify a new rating updates the average,"1. Patient rates a finished session 5 stars.
+2. P1 reopens p27.",Count +1 and the average recalculated.,Approved pharmacist P1 signed in (pharmacist mode).,,,,,,,,,

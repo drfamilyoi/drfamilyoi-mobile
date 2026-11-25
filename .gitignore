@@ -53,3 +53,8 @@ app.*.map.json
 # Supabase keys — passed with --dart-define-from-file=env.json
 env.json
 node_modules/
+
+# Report reads (teammates' names): keep local
+docs/reports/*/r3.txt
+docs/reports/*/r4.txt
+docs/reports/*/r4-tables.txt

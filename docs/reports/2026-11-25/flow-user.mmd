@@ -1,0 +1,15 @@
+flowchart LR
+  S14[S14 Home] --> S66L[S66 Đơn thuốc của tôi]
+  S66L -->|Mua thuốc| S63[S63 Mua thuốc<br/>search drug dictionary]
+  S63 -->|tap a drug| S64[S64 Drug detail<br/>Thêm vào giỏ]
+  S64 -->|Giỏ thuốc| S65[S65 Giỏ thuốc<br/>who uses it, delivery, note]
+  S63 -->|Giỏ thuốc| S65
+  S65 -->|interaction check, Gửi cho dược sĩ| S66D[S66 Order detail]
+  S66L -->|tap an order| S66D
+  S66D -->|Nhắn nhà thuốc| CHAT[Order chat<br/>substitute card pinned]
+  S66D -->|Chọn thuốc này / Không đồng ý| S66D
+  S66D -->|Thanh toán| PAY[Payment page<br/>VNPay / MoMo / PayOS]
+  PAY --> S66D
+  S66D -->|Đã nhận hàng| S66D
+  S66D -->|Khiếu nại| S42[S42 Complaint]
+  PUSH((Order push)) -.-> S66D

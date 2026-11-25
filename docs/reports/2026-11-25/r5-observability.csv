@@ -1,0 +1,14 @@
+﻿Test Case ID,Test Case Description,Test Case Procedure,Expected Results,Pre-conditions,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester
+Observability (DFOI-447)
+TC-OBS-01,AC1: Verify an app crash is reported,"1. Build with SENTRY_DSN in env.json.
+2. Throw a test exception.","Sentry dfoi-mobile shows an issue with environment dev, release, user {id, role}.",Sentry org drfamilyoi-ch; projects created.,,,,,,,,,
+TC-OBS-02,AC1: Verify a backend error is reported,1. Call an endpoint that fails with 500 (e.g. stop Supabase access in a test env).,Sentry dfoi-api shows the exception with release drfamilyoi-backend@<commit>.,Render has SENTRY_DSN.,,,,,,,,,
+TC-OBS-03,AC1: Verify an admin web error is reported,1. Trigger an error inside the admin web (ErrorBoundary).,Sentry dfoi-web shows the issue with user role ADMIN.,Render static site has VITE_SENTRY_DSN.,,,,,,,,,
+TC-OBS-04,AC2: Verify one trace across app and backend,"1. Send an AI message from S28.
+2. Open Sentry Performance.",One trace shows the app http.client span and the backend POST /ai/chat transaction.,Both DSNs set.,,,,,,,,,
+TC-OBS-05,AC3: Verify no personal data is sent,1. Open an issue in each project.,"No request body, headers, cookies, query string, chat or AI text; user is only id (+ role).",Issues from the cases above.,,,,,,,,,
+TC-OBS-06,AC4: Verify cron monitors,1. Wait for plan-calls (every minute) and reminders (every 10 minutes).,"Sentry Crons shows OK check-ins for plan-calls, reminders and payouts-run (daily).",BE with JobRun check-ins deployed.,,,,,,,,,
+TC-OBS-07,AC5: Verify alerts,1. Trigger a new high-priority issue.,Email arrives for the team.,Default alert rules active.,,,,,,,,,
+TC-OBS-08,AC6: Verify source maps on the web,"1. Build with SENTRY_AUTH_TOKEN.
+2. Trigger an error.",Stack trace shows original file names; no .map file is served from the site.,SENTRY_AUTH_TOKEN set on Render (optional).,,,,,,,,,
+TC-OBS-09,Verify Sentry is off without a DSN,1. Run the app with env.json without SENTRY_DSN.,App starts normally; nothing is sent.,Local build.,,,,,,,,,
