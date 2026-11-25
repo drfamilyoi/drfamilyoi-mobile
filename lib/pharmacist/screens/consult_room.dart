@@ -1143,11 +1143,14 @@ class ActiveConsultationsState extends State<ActiveConsultations> {
   @override
   Widget build(BuildContext context) {
     if (_error != null) {
-      return GestureDetector(
-        onTap: _load,
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 14),
-          child: Text('Chưa tải được ca đang tư vấn · chạm để thử lại', style: serif(12.5, color: T.red)),
+      return ShellCard(
+        color: T.ground,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: PharmLinkRow(
+          icon: PhosphorIconsRegular.arrowClockwise,
+          title: 'Chưa tải được ca đang tư vấn',
+          subtitle: 'Chạm để thử lại',
+          onTap: _load,
         ),
       );
     }
@@ -1156,42 +1159,42 @@ class ActiveConsultationsState extends State<ActiveConsultations> {
       return empty == null || !Backend.ready
           ? const SizedBox.shrink()
           : Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: Text(empty, style: serif(15, color: T.n700)),
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(empty, style: serif(14, color: T.n700)),
             );
     }
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+    return ShellCard(
+      color: T.ground,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          microLabel('Đang tư vấn · ${_sessions.length}', color: T.primary, size: 10, track: 0.14),
-          const SizedBox(height: 6),
-          for (final s in _sessions)
-            GestureDetector(
-              onTap: () => _open(s),
-              behavior: HitTestBehavior.opaque,
-              child: Container(
-                margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(20)),
-                child: Row(children: [
-                  Avatar(_initials(s.patientName), url: s.patientAvatarUrl, size: 44),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(s.patientName, style: serif(17, weight: FontWeight.w600, height: 1.35)),
-                      Text(s.topic, style: serif(14, color: T.n700, height: 1.4)),
-                    ]),
+          for (final (index, session) in _sessions.indexed) ...[
+            if (index > 0) const Divider(height: 1, color: T.n200),
+            Material(
+              color: Colors.transparent,
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                minVerticalPadding: 10,
+                horizontalTitleGap: 12,
+                leading: ExcludeSemantics(
+                  child: Avatar(_initials(session.patientName), url: session.patientAvatarUrl, size: 40),
+                ),
+                title: Text(session.patientName,
+                    style: serif(15, weight: FontWeight.w600, height: 1.35)),
+                subtitle: Text(session.topic, style: serif(13, color: T.n700, height: 1.4)),
+                trailing: ConsultationUnreadIcon(
+                  controller: consultationAttention,
+                  sessionId: session.id,
+                  child: const PhosphorIcon(
+                    PhosphorIconsRegular.chatCircleText,
+                    size: 22,
+                    color: T.primary,
                   ),
-                  ConsultationUnreadIcon(
-                    controller: consultationAttention,
-                    sessionId: s.id,
-                    child: const PhosphorIcon(PhosphorIconsDuotone.chatCircleText, size: 22, color: T.primary),
-                  ),
-                ]),
+                ),
+                onTap: () => _open(session),
               ),
             ),
+          ],
         ],
       ),
     );

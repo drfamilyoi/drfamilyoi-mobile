@@ -541,63 +541,108 @@ class _EntrySection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = allergy ? _red : _green;
+    final tint = allergy ? _redTint : T.greenTint;
     return ShellCard(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
       child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(children: [
-          ClinicalGlyph(
-            allergy ? PhosphorIconsRegular.warning : PhosphorIconsRegular.heartbeat,
-            size: 34,
-            tint: allergy ? _redTint : T.greenTint,
-            ink: allergy ? _red : _green,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              ExcludeSemantics(
+                child: ClinicalGlyph(
+                  allergy ? PhosphorIconsRegular.warning : PhosphorIconsRegular.heartbeat,
+                  size: 32,
+                  tint: tint,
+                  ink: accent,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(child: _SectionLabel(title, color: allergy ? _red : _ink)),
+              if (entries.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Semantics(
+                  label: '${entries.length} bản ghi',
+                  excludeSemantics: true,
+                  child: Tag('${entries.length}', bg: tint, fg: accent),
+                ),
+              ],
+            ],
           ),
-          const SizedBox(width: 8),
-          Expanded(child: _SectionLabel(title, color: allergy ? _red : _ink)),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-            decoration: BoxDecoration(color: allergy ? _redTint : T.greenTint, borderRadius: BorderRadius.circular(999)),
-            child: Text('${entries.length}', style: serif(13, weight: FontWeight.w700, color: allergy ? _red : _green)),
-          ),
-        ]),
-        const SizedBox(height: 12),
-        if (entries.isEmpty)
-          Text(emptyText, style: serif(14, color: _muted))
-        else
-          for (final (index, entry) in entries.indexed) ...[
-            if (index > 0) const Divider(height: 1, color: T.n200),
-            Row(
-              key: Key('${allergy ? 'allergy' : 'chronic'}-$index'),
-              children: [
-                Expanded(
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: () => onEdit(index),
-                      borderRadius: BorderRadius.circular(T.smallRadius),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(entry.name, style: serif(15, weight: FontWeight.w600)),
-                          if (entry.severity case final severity?) ...[
-                            const SizedBox(height: 4),
-                            Tag(severity, bg: _redTint, fg: _red),
-                          ],
-                        ]),
+          const SizedBox(height: 8),
+          if (entries.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(emptyText, style: serif(14, color: _muted)),
+            )
+          else
+            for (final (index, entry) in entries.indexed) ...[
+              const Divider(height: 1, color: _line),
+              Row(
+                key: Key('${allergy ? 'allergy' : 'chronic'}-$index'),
+                children: [
+                  Expanded(
+                    child: Material(
+                      color: Colors.transparent,
+                      child: Semantics(
+                        button: true,
+                        hint: 'Chỉnh sửa',
+                        child: InkWell(
+                          onTap: () => onEdit(index),
+                          borderRadius: BorderRadius.circular(T.smallRadius),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 8),
+                                child: Wrap(
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(entry.name, style: serif(15, weight: FontWeight.w600)),
+                                    if (entry.severity case final severity?)
+                                      _severityTag(severity),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                IconButton(
-                  icon: const Icon(PhosphorIconsRegular.x, size: 17),
-                  tooltip: 'Xóa ${entry.name}',
-                  onPressed: () => onDelete(index),
-                ),
-              ],
-            ),
-          ],
-      ],
+                  const SizedBox(width: 8),
+                  IconButton(
+                    icon: const Icon(PhosphorIconsRegular.trash, size: 20),
+                    style: IconButton.styleFrom(
+                      foregroundColor: _muted,
+                      minimumSize: const Size.square(48),
+                      visualDensity: VisualDensity.standard,
+                    ),
+                    tooltip: 'Xóa ${entry.name}',
+                    onPressed: () => onDelete(index),
+                  ),
+                ],
+              ),
+            ],
+        ],
       ),
+    );
+  }
+
+  Widget _severityTag(String severity) {
+    final (background, foreground) = switch (severity) {
+      'Cao' => (_redTint, T.redDeep),
+      'Trung bình' => (T.amberTint, T.amber),
+      _ => (T.ground, _muted),
+    };
+    return Semantics(
+      label: 'Mức độ: $severity',
+      excludeSemantics: true,
+      child: Tag(severity, bg: background, fg: foreground),
     );
   }
 }

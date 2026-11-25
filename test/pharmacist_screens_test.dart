@@ -6,9 +6,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/backend.dart' show PharmError;
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/app.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/pharmacist_repo.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/session.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/design.dart' show Btn;
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/account.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/bookings.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/payout_fields.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/profile.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/records_settings.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/registration.dart';
 
 Future<void> _pump(WidgetTester tester, Widget screen) async {
@@ -22,6 +28,198 @@ Future<void> _pump(WidgetTester tester, Widget screen) async {
 void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
   tearDown(() => currentSession.value = PharmSession.sample);
+
+  group('Tiện ích Hồ sơ dược sĩ', () {
+    testWidgets(
+      'p43 theo dõi khiếu nại trước, giữ nội dung khi thu gọn biểu mẫu',
+      (tester) async {
+        await _pump(tester, const P43Complaints());
+        await tester.pumpAndSettle();
+        expect(find.text('KN000084'), findsOneWidget);
+        expect(find.byType(TextFormField), findsNothing);
+
+        await tester.tap(find.text('Tạo khiếu nại'));
+        await tester.pumpAndSettle();
+        final submit = find.text('Gửi khiếu nại');
+        await tester.ensureVisible(submit);
+        await tester.tap(submit);
+        await tester.pumpAndSettle();
+        expect(find.text('Chọn chủ đề khiếu nại.'), findsOneWidget);
+        expect(find.text('Nhập mô tả ít nhất 20 ký tự.'), findsOneWidget);
+
+        final topic = find.text('Chọn chủ đề');
+        await tester.ensureVisible(topic);
+        await tester.tap(topic);
+        await tester.pumpAndSettle();
+        await tester.tap(find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text('Thanh toán'),
+        ));
+        await tester.pumpAndSettle();
+        expect(find.text('Mã giao dịch (nếu có)'), findsOneWidget);
+
+        const description = 'Cần hỗ trợ kiểm tra lịch hẹn của tôi.';
+        await tester.enterText(find.byType(TextFormField).first, description);
+        for (final button in ['Đóng biểu mẫu', 'Tạo khiếu nại']) {
+          final target = find.text(button);
+          await tester.ensureVisible(target);
+          await tester.tap(target);
+          await tester.pumpAndSettle();
+        }
+        expect(find.text(description), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'p32 VietQR phóng to và chỉ hiện biểu mẫu khi chọn đổi tài khoản',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 740);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(1.5)),
+              child: child!,
+            ),
+            home: const P32PayoutInfo(),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Admin xác minh'), findsNothing);
+        expect(tester.widget<VietQrImage>(find.byType(VietQrImage)).size, 96);
+        expect(find.byType(PayoutFields), findsNothing);
+
+        await tester.tap(find.text('Phóng to VietQR'));
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<VietQrImage>(find.byType(VietQrImage)).size,
+          greaterThan(96),
+        );
+        final shrink = find.text('Thu nhỏ VietQR');
+        await tester.ensureVisible(shrink);
+        await tester.tap(shrink);
+        await tester.pumpAndSettle();
+        final change = find.text('Đổi tài khoản nhận tiền');
+        await tester.ensureVisible(change);
+        await tester.tap(change);
+        await tester.pumpAndSettle();
+        expect(find.byType(PayoutFields), findsOneWidget);
+        final bank = find.text('Chọn ngân hàng');
+        await tester.ensureVisible(bank);
+        await tester.tap(bank);
+        await tester.pumpAndSettle();
+        final search = find.widgetWithText(TextField, 'Tìm ngân hàng');
+        tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+        await tester.enterText(search, 'khongton tai');
+        await tester.pumpAndSettle();
+        expect(find.text('Không tìm thấy ngân hàng. Hãy thử tên khác.'), findsOneWidget);
+        await tester.enterText(search, '970436');
+        await tester.pumpAndSettle();
+        final match = find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text('Vietcombank'),
+        );
+        await tester.ensureVisible(match);
+        await tester.tap(match);
+        tester.view.resetViewInsets();
+        await tester.pumpAndSettle();
+        expect(find.descendant(
+          of: find.byType(PayoutFields),
+          matching: find.text('Vietcombank'),
+        ), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'p09 mở bộ chọn giấy tờ và hiển thị cảnh báo CME đúng ngữ cảnh',
+      (tester) async {
+        await _pump(tester, const P09Credentials());
+        await tester.pumpAndSettle();
+        expect(find.text('Sắp hết hiệu lực'), findsOneWidget);
+        expect(find.text('Storage'), findsNothing);
+
+        await tester.tap(find.text('Tải giấy tờ lên'));
+        await tester.pumpAndSettle();
+        expect(find.text('Chọn loại giấy tờ'), findsOneWidget);
+        await tester.tap(find.text('Chứng chỉ hành nghề').last);
+        await tester.pumpAndSettle();
+        expect(find.byType(DatePickerDialog), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(find.byType(Dialog), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'p10 chặn khung giờ trùng và xác nhận trước khi bỏ bản chỉnh sửa',
+      (tester) async {
+        await _pump(tester, const P10Availability());
+        await tester.pumpAndSettle();
+        final save = find.widgetWithText(Btn, 'Lưu khung giờ');
+        expect(tester.widget<Btn>(save).enabled, isFalse);
+
+        Future<void> addOn(String day) async {
+          final weekday = find.text(day);
+          await tester.ensureVisible(weekday);
+          await tester.tap(weekday);
+          await tester.pumpAndSettle();
+          final add = find.text('Thêm khung giờ');
+          await tester.ensureVisible(add);
+          await tester.tap(add);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Áp dụng'));
+          await tester.pumpAndSettle();
+        }
+
+        await addOn('T2');
+        expect(find.text('Trùng với khung 08:00 — 12:00.'), findsOneWidget);
+        expect(tester.widget<Btn>(save).enabled, isFalse);
+        await tester.tap(find.text('Hủy'));
+        await tester.pumpAndSettle();
+        await addOn('CN');
+        expect(find.text('08:00 — 12:00'), findsOneWidget);
+        expect(tester.widget<Btn>(save).enabled, isTrue);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Bỏ thay đổi khung giờ?'), findsOneWidget);
+        await tester.tap(find.text('Chỉnh tiếp'));
+        await tester.pumpAndSettle();
+        expect(tester.widget<Btn>(save).enabled, isTrue);
+      },
+    );
+  });
+
+  testWidgets('p13 opens a Vietnamese modal and returns the selected duty status', (tester) async {
+    tester.view.physicalSize = const Size(640, 360);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.5)),
+        child: child!,
+      ),
+      home: PharmacistApp(initialRoute: 'p10', navigatorKey: navigator),
+    ));
+    await tester.pumpAndSettle();
+    final result = navigator.currentState!.pushNamed('p13', arguments: false);
+    await tester.pumpAndSettle();
+    final title = find.text('Trạng thái trực');
+    expect(title, findsOneWidget);
+    expect(MaterialLocalizations.of(tester.element(title)).cancelButtonLabel, 'Huỷ');
+    expect(find.ancestor(of: title, matching: find.byType(BottomSheet)), findsOneWidget);
+    final onDuty = find.text('Trong ca');
+    await tester.ensureVisible(onDuty);
+    await tester.tap(onDuty);
+    await tester.pumpAndSettle();
+    expect(await result, isTrue);
+    expect(find.text('Khung giờ nhận đặt lịch'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   group('DFOI-24 AC3 · p49', () {
     testWidgets('hiện lý do Admin ghi khi tạm ngưng', (tester) async {

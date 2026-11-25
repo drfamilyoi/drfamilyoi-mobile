@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show ToggleRow;
+import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show ClinicalArt, ClinicalIllustration, ToggleRow;
 import 'package:drfamilyoi_mobile_pharmacist/features/notifications/inbox.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/notifications/inbox_view.dart';
 
@@ -37,6 +37,72 @@ void main() {
     await t.tap(find.text('Đánh dấu tất cả đã đọc'));
     await t.pumpAndSettle();
     expect(markedAll, isTrue);
+  });
+
+  testWidgets('compact inbox keeps filters and read action usable with larger text', (t) async {
+    t.view.physicalSize = const Size(360, 640);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    var markedAll = false;
+    final general = item('1', 'GENERAL', now);
+    final transaction = item('2', 'TRANSACTION', now);
+    await t.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.6)),
+        child: child!,
+      ),
+      home: Scaffold(body: NotificationInboxBody(
+        load: ({category = InboxCategory.all, after}) async => [general, transaction],
+        markAll: () async => markedAll = true,
+        markOne: (_) async {},
+        open: (_) {},
+        now: () => now,
+        onBack: () {},
+      )),
+    ));
+    await t.pumpAndSettle();
+
+    expect(find.text('Thông báo'), findsOneWidget);
+    expect(find.byTooltip('Quay lại').hitTestable(), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Giao dịch').hitTestable(), findsOneWidget);
+    expect(find.text('Giao dịch · Vừa xong'), findsOneWidget);
+    expect(find.text('Vừa xong'), findsOneWidget);
+    expect(t.takeException(), isNull);
+
+    final markAll = find.byTooltip('Đánh dấu tất cả đã đọc');
+    expect(markAll.hitTestable(), findsOneWidget);
+    await t.tap(markAll);
+    await t.pumpAndSettle();
+    expect(markedAll, isTrue);
+    expect(markAll, findsNothing);
+  });
+
+  testWidgets('pharmacist inbox summary updates after marking notifications read', (t) async {
+    t.view.physicalSize = const Size(360, 680);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.5)),
+        child: child!,
+      ),
+      home: Scaffold(body: NotificationInboxBody(
+        load: ({category = InboxCategory.all, after}) async => [item('1', 'GENERAL', now)],
+        markAll: () async {},
+        markOne: (_) async {},
+        open: (_) {},
+        now: () => now,
+        onBack: () {},
+        summaryArt: ClinicalArt.pharmacistInbox,
+      )),
+    ));
+    await t.pumpAndSettle();
+    expect(find.text('1 thông báo chưa đọc'), findsOneWidget);
+    expect(t.widget<ClinicalIllustration>(find.byType(ClinicalIllustration)).art, ClinicalArt.pharmacistInbox);
+    await t.tap(find.byTooltip('Đánh dấu tất cả đã đọc'));
+    await t.pumpAndSettle();
+    expect(find.text('Bạn đã đọc hết thông báo'), findsOneWidget);
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('load error shows retry, never an empty list', (t) async {

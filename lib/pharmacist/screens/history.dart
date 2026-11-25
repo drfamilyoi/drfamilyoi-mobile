@@ -1,10 +1,12 @@
 // DFOI-310 · Lịch sử từng phiên của dược sĩ (P28) và thu nhập một phiên (P52), đọc qua RPC của 084.
 // Phí nền tảng / thực nhận của một phiên lấy nguyên từ hoá đơn (BR-new-18).
 import 'package:flutter/material.dart';
-import '../../core/network/page_connection.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+
+import '../../core/network/page_connection.dart';
 import '../../features/payments/consultation_history_api.dart';
 import '../../features/payments/invoice_pdf.dart';
+import '../../features/profile/profile_service.dart' show initials;
 import '../design.dart';
 
 String _two(int n) => n.toString().padLeft(2, '0');
@@ -16,10 +18,10 @@ String _vnAt(DateTime d) {
 String _pct(double r) => '${(r * 100).round()}%';
 
 Widget _pill(HistoryItem i) => switch (i.money) {
-      MoneyStatus.reversed => Pill.alert(i.pharmacistChip),
-      MoneyStatus.settled => Pill(i.pharmacistChip),
-      _ => Pill.neutral(i.pharmacistChip),
-    };
+  MoneyStatus.reversed => Pill.alert(i.pharmacistChip),
+  MoneyStatus.settled => Pill(i.pharmacistChip),
+  _ => Pill.neutral(i.pharmacistChip),
+};
 
 /// 28 · Lịch sử từng phiên (UC 78).
 class P28ConsultationHistory extends StatefulWidget {
@@ -41,6 +43,7 @@ class _P28State extends State<P28ConsultationHistory> {
   HistoryTotals? _totals;
   bool _loading = true;
   bool _failed = false;
+  int _request = 0;
 
   @override
   void initState() {
@@ -48,11 +51,31 @@ class _P28State extends State<P28ConsultationHistory> {
     _load();
   }
 
-  Future<void> _load({bool more = false}) async {
+  Future<void> _load({bool more = false, bool reset = false}) async {
+    final request = ++_request;
+    final month = _month;
+    final filter = _filter;
+    setState(() {
+      _loading = true;
+      _failed = false;
+      if (reset) {
+        _items = const [];
+        _next = null;
+      }
+    });
     try {
-      final page = await _api.list('PHARMACIST', filter: _filter, month: _month, before: more ? _next : null);
-      final totals = more ? _totals : await _api.totals('PHARMACIST', _month);
-      if (!mounted) return;
+      final (page, totals) = await (
+        _api.list(
+          'PHARMACIST',
+          filter: filter,
+          month: month,
+          before: more ? _next : null,
+        ),
+        more
+            ? Future<HistoryTotals?>.value(_totals)
+            : _api.totals('PHARMACIST', month),
+      ).wait;
+      if (!mounted || request != _request) return;
       setState(() {
         _items = more ? [..._items, ...page.items] : page.items;
         _next = page.nextBefore;
@@ -60,110 +83,278 @@ class _P28State extends State<P28ConsultationHistory> {
         _loading = false;
       });
     } catch (_) {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _failed = true;
-        });
-      }
+      if (!mounted || request != _request) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
     }
-  }
-
-  void _reload({bool more = false}) {
-    setState(() {
-      _loading = true;
-      _failed = false;
-    });
-    _load(more: more);
   }
 
   void _shift(int months) {
     _month = DateTime(_month.year, _month.month + months);
-    _reload();
+    _totals = null;
+    _load(reset: true);
   }
 
-  Widget _row(HistoryItem i) {
-    final reversed = i.money == MoneyStatus.reversed;
-    return GestureDetector(
-      onTap: () => go(context, 'p52', i.paymentId),
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(i.counterpartName, style: serif(14.5, weight: FontWeight.w600)),
-              Text(_vnAt(i.paidAt), style: serif(12, color: T.n700)),
-              if (i.channels.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 3),
-                  child: Text(i.channels.map(channelLabel).join(', '),
-                      style: serif(13, color: T.n700)),
+  Widget _row(HistoryItem item) {
+    final reversed = item.money == MoneyStatus.reversed;
+    final amount = reversed ? '−${vnd(item.feeVnd)}' : vnd(item.feeVnd);
+    final amountColor = reversed
+        ? T.redDeep
+        : item.refunded
+        ? T.n700
+        : T.ink;
+    return Material(
+      key: ValueKey('earning-${item.paymentId}'),
+      color: T.shell,
+      child: InkWell(
+        onTap: () => go(context, 'p52', item.paymentId),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ExcludeSemantics(
+                child: Avatar(
+                  initials(item.counterpartName),
+                  size: 38,
+                  url: item.avatarUrl,
                 ),
-              const SizedBox(height: 4),
-              _pill(i),
-            ]),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: Text(
+                            item.counterpartName.isEmpty
+                                ? 'Phiên tư vấn'
+                                : item.counterpartName,
+                            style: serif(
+                              15,
+                              weight: FontWeight.w700,
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          flex: 2,
+                          child: Align(
+                            alignment: AlignmentDirectional.topEnd,
+                            child: Text(
+                              amount,
+                              textAlign: TextAlign.end,
+                              style: serif(
+                                14,
+                                weight: FontWeight.w700,
+                                color: amountColor,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 2,
+                      children: [
+                        Text(
+                          _vnAt(item.paidAt),
+                          style: serif(12, color: T.n700),
+                        ),
+                        if (item.channels.isNotEmpty)
+                          Text(
+                            item.channels.map(channelLabel).join(', '),
+                            style: serif(12, color: T.n700),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: _pill(item),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              const ExcludeSemantics(
+                child: Icon(
+                  PhosphorIconsRegular.caretRight,
+                  size: 16,
+                  color: T.n700,
+                ),
+              ),
+            ],
           ),
-          money(reversed ? '−${vnd(i.feeVnd)}' : vnd(i.feeVnd),
-              size: 15, w: FontWeight.w600, color: reversed ? T.red : (i.refunded ? T.n600 : T.ink)),
-        ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _summary() {
+    final totals = _totals;
+    return ShellCard(
+      color: T.tint,
+      radius: 16,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PharmIllustratedContent(
+            art: ClinicalArt.pharmacistEarnings,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Ước tính sau phí',
+                  style: serif(14, color: T.greenDeep, weight: FontWeight.w600),
+                ),
+                const SizedBox(height: 4),
+                money(
+                  totals == null ? '—' : vnd(totals.netVnd),
+                  size: 28,
+                  w: FontWeight.w700,
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 14, color: T.n200),
+          KV(
+            'Thu nhập ghi nhận',
+            money(totals == null ? '—' : vnd(totals.earnedVnd)),
+            pad: 6,
+          ),
+          KV(
+            totals == null
+                ? 'Phí nền tảng'
+                : 'Phí nền tảng ${_pct(totals.commissionRate)}',
+            money(totals == null ? '—' : vnd(totals.commissionVnd)),
+            pad: 6,
+            bottom: BorderSide.none,
+          ),
+        ],
       ),
     );
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = _totals;
-    final last = _month == _thisMonth;
-    final payDay = DateTime(_month.year, _month.month + 1, 5);
-    return PScreen(
-      onRefresh: _load,
-      top: PharmTopBar(kicker: 'History · UC 78', title: 'Lịch sử từng phiên', back: true, onBack: () => back(context)),
-      body: gap(14, [
-        Row(children: [
-          GestureDetector(
-              onTap: () => _shift(-1),
-              child: const Padding(
-                  padding: EdgeInsets.all(8), child: PhosphorIcon(PhosphorIconsDuotone.caretLeft, size: 18))),
-          Expanded(
-              child: Text('Tháng ${_two(_month.month)}/${_month.year}',
-                  textAlign: TextAlign.center, style: serif(15, weight: FontWeight.w600))),
-          GestureDetector(
-              onTap: last ? null : () => _shift(1),
-              child: Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: PhosphorIcon(PhosphorIconsDuotone.caretRight, size: 18, color: last ? T.n400 : T.ink))),
-        ]),
-        cellGrid(cols: 3, [
-          statCell('Thu nhập', t == null ? '—' : vnd(t.earnedVnd)),
-          statCell('Phí nền tảng ${t == null ? '' : _pct(t.commissionRate)}', t == null ? '—' : vnd(t.commissionVnd)),
-          statCell('Dự kiến ${_two(payDay.day)}/${_two(payDay.month)}', t == null ? '—' : vnd(t.netVnd),
-              valueColor: T.primary),
-        ]),
-        NavRow('Xem chuyển khoản', onTap: () => go(context, 'p30')),
-        chips([
-          for (final (f, label) in const [('ALL', 'Tất cả'), ('COMPLETED', 'Đã ghi nhận'), ('REFUNDED', 'Hoàn tiền')])
-            Chip2(label, selected: _filter == f, onTap: () {
-              _filter = f;
-              _reload();
-            }),
-        ]),
-        if (_loading) const LinearProgressIndicator(color: T.primary),
-        if (_failed)
-          Column(children: [
-            Text('Chưa tải được lịch sử.', style: serif(14, color: T.n700)),
-            Btn.outline('Thử lại', onTap: () => _reload()),
-          ]),
-        if (!_loading && !_failed && _items.isEmpty)
-          Text('Chưa có phiên nào trong tháng này.', style: serif(14, color: T.n700)),
-        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final i in _items) _row(i)]),
-        if (_next != null && !_loading) Btn.outline('Tải thêm', onTap: () => _reload(more: true)),
-      ]),
-      footer: footnote('Thu nhập tháng là tổng các phiên đã chốt, trừ phiên hoàn theo khiếu nại, cộng điều chỉnh. '
-          'Hệ thống tự chuyển từ ngày 05 tháng sau, sau phí nền tảng.'),
-    );
-  }
+  Widget build(BuildContext context) => PScreen(
+    bg: T.shell,
+    onRefresh: _load,
+    top: PharmTopBar(
+      kicker: '',
+      title: 'Lịch sử từng phiên',
+      back: true,
+      onBack: () => back(context),
+    ),
+    body: PharmTabContent(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              IconButton(
+                tooltip: 'Tháng trước',
+                onPressed: () => _shift(-1),
+                icon: const Icon(PhosphorIconsRegular.caretLeft, size: 20),
+              ),
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    'Tháng ${_two(_month.month)}/${_month.year}',
+                    textAlign: TextAlign.center,
+                    style: serif(15, weight: FontWeight.w700),
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Tháng sau',
+                onPressed: _month == _thisMonth ? null : () => _shift(1),
+                icon: const Icon(PhosphorIconsRegular.caretRight, size: 20),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          _summary(),
+          const SizedBox(height: 4),
+          PharmLinkRow(
+            icon: PhosphorIconsRegular.bank,
+            title: 'Lịch sử chuyển khoản',
+            onTap: () => go(context, 'p30'),
+          ),
+          const Divider(height: 1, color: T.n200),
+          const SizedBox(height: 12),
+          const SectionHead('Phiên tư vấn'),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final (filter, label) in const [
+                ('ALL', 'Tất cả'),
+                ('COMPLETED', 'Đã ghi nhận'),
+                ('REFUNDED', 'Hoàn tiền'),
+              ])
+                ChoiceChip(
+                  label: Text(label),
+                  selected: _filter == filter,
+                  selectedColor: T.primary,
+                  backgroundColor: T.shell,
+                  showCheckmark: false,
+                  shape: const StadiumBorder(),
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
+                  visualDensity: VisualDensity.standard,
+                  side: BorderSide(
+                    color: _filter == filter ? Colors.transparent : T.n200,
+                  ),
+                  labelStyle: serif(
+                    13,
+                    weight: FontWeight.w600,
+                    color: _filter == filter ? T.shell : T.n700,
+                  ),
+                  onSelected: (selected) {
+                    if (!selected || filter == _filter) return;
+                    _filter = filter;
+                    _load(reset: true);
+                  },
+                ),
+            ],
+          ),
+          if (_loading) const LinearProgressIndicator(color: T.primary),
+          if (_failed)
+            ConnectionRetry(message: 'Chưa tải được lịch sử.', onRetry: _load),
+          if (!_loading && !_failed && _items.isEmpty) ...[
+            const SizedBox(height: 8),
+            ShellCard(
+              color: T.ground,
+              child: Text(
+                _filter == 'ALL'
+                    ? 'Chưa có phiên nào trong tháng này.'
+                    : 'Chưa có phiên nào theo bộ lọc này.',
+                style: serif(14, color: T.n700),
+              ),
+            ),
+          ],
+          for (final item in _items) ...[
+            _row(item),
+            const Divider(height: 1, color: T.n200),
+          ],
+          if (_next != null && !_loading && !_failed) ...[
+            const SizedBox(height: 12),
+            Btn.outline('Tải thêm', onTap: () => _load(more: true)),
+          ],
+        ],
+      ),
+    ),
+  );
 }
 
 /// 52 · Thu nhập một phiên. Route arg: paymentId (String).

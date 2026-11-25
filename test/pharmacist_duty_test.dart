@@ -194,7 +194,7 @@ void main() {
 
   testWidgets('ô tra thuốc mở p35, bàn phím bật sẵn', (tester) async {
     await _pump(tester, P11DutyConsole(load: () async => _profile(onDuty: true), save: (_) async {}));
-    await tester.tap(find.text('Tra thuốc, hoạt chất, số đăng ký'));
+    await tester.tap(find.text('Tra thuốc'));
     await tester.pumpAndSettle();
     final field = tester.widget<EditableText>(find.byType(EditableText));
     expect(field.focusNode.hasFocus, isTrue);
@@ -207,7 +207,7 @@ void main() {
     tester.view.padding = const FakeViewPadding(top: 48);
     await _pump(tester, P11DutyConsole(load: () async => _profile(onDuty: true), save: (_) async {}));
     expect(SystemChrome.latestStyle?.statusBarIconBrightness, Brightness.dark);
-    await tester.tap(find.text('Tra thuốc, hoạt chất, số đăng ký'));
+    await tester.tap(find.text('Tra thuốc'));
     await tester.pumpAndSettle();
     expect(SystemChrome.latestStyle?.statusBarIconBrightness, Brightness.dark);
     Navigator.of(tester.element(find.byType(EditableText))).pop();
@@ -217,7 +217,7 @@ void main() {
 
   testWidgets('chạm hàng số liệu mở thống kê p14', (tester) async {
     await _pump(tester, P11DutyConsole(load: () async => _profile(onDuty: true), save: (_) async {}));
-    await tester.tap(find.text('Hôm nay'));
+    await tester.tap(find.text('Phiên đã tính phí'));
     await tester.pumpAndSettle();
     expect(find.text('Thống kê của tôi'), findsOneWidget);
   });

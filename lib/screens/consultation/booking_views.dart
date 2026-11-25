@@ -813,12 +813,19 @@ class _S51State extends State<S51Bookings>
         try {
           final list = await _repo.list();
           if (!valid()) return;
-          if (currentAccountId != null &&
-              list.items.any((b) => b.patientId != currentAccountId)) {
+          final account = ticket.$1;
+          // The list includes both roles for this account. S51 only shows its patient bookings.
+          if (account != null &&
+              list.items.any(
+                (b) => b.patientId != account && b.pharmacistId != account,
+              )) {
             throw const ConsultationFailure(403, 0);
           }
+          final patientBookings = list.items.where(
+            (b) => account == null ? b.role == 'PATIENT' : b.patientId == account,
+          ).toList();
           setState(() {
-            _list = list;
+            _list = BookingList(patientBookings, list.serverNow);
             _anchor = _elapsed;
             _failure = null;
           });
@@ -1025,7 +1032,8 @@ class _S51State extends State<S51Bookings>
     final empty =
         !_loading &&
         _list != null &&
-        (!historyTab || _completed != null) &&
+        _failure == null &&
+        (!historyTab || (_completed != null && _historyError == null)) &&
         groups.isEmpty;
     return Scaffold(
       backgroundColor: T.ground,
@@ -1278,7 +1286,9 @@ class _S51State extends State<S51Bookings>
       topic: session?.topic ?? booking!.topic,
       label: session != null
           ? 'Đã kết thúc'
-          : bookingStatusLabel(booking!.status),
+          : booking!.status == BookingStatus.confirmed
+          ? 'Đã qua giờ hẹn'
+          : bookingStatusLabel(booking.status),
       bad:
           booking?.status == BookingStatus.rejected ||
           booking?.status == BookingStatus.cancelled,

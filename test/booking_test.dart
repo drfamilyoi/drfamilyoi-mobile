@@ -461,7 +461,13 @@ void main() {
     expect(repo.lists, [(BookingStatus.confirmed, 'startsAt'), (BookingStatus.requested, 'startsAt')]);
 
     repo.lists.clear();
-    await tester.tap(find.text('Theo giờ gửi'));
+    await tester.tap(find.byTooltip('Sắp xếp lịch hẹn'));
+    await tester.pumpAndSettle();
+    final sortOptions = tester.widgetList<CheckedPopupMenuItem<String>>(
+      find.byType(CheckedPopupMenuItem<String>),
+    );
+    expect(sortOptions.singleWhere((item) => item.checked).value, 'startsAt');
+    await tester.tap(find.byWidget(sortOptions.singleWhere((item) => item.value == 'createdAt')));
     await tester.pumpAndSettle();
     expect(repo.lists.first, (BookingStatus.confirmed, 'createdAt'));
 

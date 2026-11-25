@@ -463,10 +463,11 @@ class S59Inbox extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: T.ground,
-        body: ClinicalBackdrop(child: SafeArea(child: Column(children: [
-          Masthead(kicker: 'THÔNG BÁO · DFOI-361', title: 'Thông báo', back: true,
-              onBack: () => Navigator.of(context).maybePop()),
-          Expanded(child: NotificationInboxBody.live(open: (i) => openPushData(i.data, fromInbox: true))),
-        ]))),
+        body: SafeArea(
+          child: NotificationInboxBody.live(
+            onBack: () => Navigator.of(context).maybePop(),
+            open: (item) => openPushData(item.data, fromInbox: true),
+          ),
+        ),
       );
 }

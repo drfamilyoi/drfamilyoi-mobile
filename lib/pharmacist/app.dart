@@ -4,6 +4,7 @@
 // The widget test pumps every entry, so a route is dead the moment it stops
 // building.
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import '../prototype/design.dart' show appTheme;
 import 'design.dart';
 import 'tab_shell.dart';
@@ -109,7 +110,7 @@ final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
 };
 
 /// Screens 13 and 45 are sheets: they sit over the screen below them.
-const _transparent = {'p13', 'p45'};
+const _sheetRoutes = {'p13', 'p45'};
 
 class PharmacistApp extends StatefulWidget {
   /// Chế độ dược sĩ mở thẳng vào đâu. Người gọi đã biết trạng thái hồ sơ
@@ -234,9 +235,29 @@ class _PharmacistAppState extends State<PharmacistApp> {
       // y hệt Defect 1 dù đã bọc `NavigatorPopHandler`.
       onNavigationNotification: (_) => false,
       title: 'DrFamilyOi Dược sĩ',
+      locale: const Locale('vi'),
+      supportedLocales: const [Locale('vi')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       debugShowCheckedModeBanner: false,
       // Cùng theme với app người dùng: chữ, hộp thoại, nút và hiệu ứng chuyển màn giống nhau.
-      theme: appTheme(),
+      theme: appTheme().copyWith(
+        popupMenuTheme: const PopupMenuThemeData(
+          color: T.shell,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(14)),
+            side: BorderSide(color: T.line),
+          ),
+        ),
+        timePickerTheme: const TimePickerThemeData(
+          backgroundColor: T.shell,
+          dialBackgroundColor: T.ground,
+          dialHandColor: T.primary,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(24)),
+          ),
+        ),
+      ),
       builder: (_, child) => ValueListenableBuilder<PharmSession>(
         valueListenable: currentSession,
         builder: (_, session, _) => Backend.ready && session.stage == PharmStage.approved
@@ -285,11 +306,14 @@ class _PharmacistAppState extends State<PharmacistApp> {
             settings: settings,
           );
         }
-        return _transparent.contains(settings.name)
-            ? PageRouteBuilder(
-                opaque: false,
-                barrierColor: Colors.transparent,
-                pageBuilder: (c, _, _) => b(c),
+        return _sheetRoutes.contains(settings.name)
+            ? ModalBottomSheetRoute(
+                builder: b,
+                isScrollControlled: true,
+                useSafeArea: true,
+                showDragHandle: true,
+                modalBarrierColor: T.scrim,
+                barrierLabel: 'Đóng bảng chọn',
                 settings: settings,
               )
             : MaterialPageRoute(builder: b, settings: settings);

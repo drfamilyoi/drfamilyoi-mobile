@@ -87,6 +87,13 @@ enum ClinicalArt {
   receipt('assets/images/receipt_still_life.png'),
   report('assets/images/health_report_still_life.webp'),
   inbox('assets/images/notification_inbox_still_life.webp'),
+  pharmacistDuty('assets/images/pharmacist/duty.webp'),
+  pharmacistQueue('assets/images/pharmacist/queue.webp'),
+  pharmacistAppointments('assets/images/pharmacist/appointments.webp'),
+  pharmacistEarnings('assets/images/pharmacist/earnings.webp'),
+  pharmacistProfile('assets/images/pharmacist/profile.webp'),
+  pharmacistSettings('assets/images/pharmacist/settings.webp'),
+  pharmacistInbox('assets/images/pharmacist/notifications.webp'),
   doseLog('assets/images/dose_log_still_life.png');
 
   final String asset;
@@ -614,16 +621,24 @@ class ClinicalChoiceSheet extends StatelessWidget {
     super.key,
     required this.title,
     this.description,
+    this.canClose = true,
     required this.children,
   });
 
   final String title;
   final String? description;
+  final bool canClose;
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-        top: false,
+  Widget build(BuildContext context) => Material(
+    type: MaterialType.transparency,
+    child: SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
           child: Column(
@@ -633,11 +648,19 @@ class ClinicalChoiceSheet extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Semantics(header: true, child: Text(title, style: serif(19, weight: FontWeight.w700))),
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        title,
+                        style: serif(19, weight: FontWeight.w700),
+                      ),
+                    ),
                   ),
                   IconButton(
                     tooltip: 'Đóng',
-                    onPressed: () => Navigator.of(context).pop(),
+                    onPressed: canClose
+                        ? () => Navigator.of(context).pop()
+                        : null,
                     icon: const Icon(PhosphorIconsRegular.x),
                   ),
                 ],
@@ -650,7 +673,9 @@ class ClinicalChoiceSheet extends StatelessWidget {
             ],
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 class ClinicalChoiceRow extends StatelessWidget {
@@ -660,23 +685,48 @@ class ClinicalChoiceRow extends StatelessWidget {
     required this.title,
     this.description,
     required this.onTap,
+    this.selected,
   });
 
   final IconData icon;
   final String title;
   final String? description;
   final VoidCallback onTap;
+  final bool? selected;
 
   @override
   Widget build(BuildContext context) => ListTile(
-        minTileHeight: 56,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-        leading: ClinicalGlyph(icon, size: 36),
-        title: Text(title, style: serif(15, weight: FontWeight.w600)),
-        subtitle: description == null ? null : Text(description!, style: serif(13, color: T.n700)),
-        trailing: const Icon(PhosphorIconsRegular.caretRight, size: 16, color: T.n700),
-        onTap: onTap,
-      );
+    minTileHeight: 56,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(T.smallRadius),
+    ),
+    selected: selected ?? false,
+    selectedTileColor: T.greenTint,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    leading: ExcludeSemantics(child: ClinicalGlyph(icon, size: 36)),
+    title: Text(title, style: serif(15, weight: FontWeight.w600)),
+    subtitle: description == null
+        ? null
+        : Text(description!, style: serif(13, color: T.n700)),
+    trailing: selected == null
+        ? const ExcludeSemantics(
+            child: Icon(
+              PhosphorIconsRegular.caretRight,
+              size: 16,
+              color: T.n700,
+            ),
+          )
+        : selected!
+        ? const ExcludeSemantics(
+            child: Icon(
+              PhosphorIconsRegular.check,
+              size: 20,
+              color: T.greenHover,
+            ),
+          )
+        : const SizedBox(width: 20),
+    onTap: onTap,
+  );
 }
 
 /// Small, adaptive header for pages where a single illustration explains the purpose.

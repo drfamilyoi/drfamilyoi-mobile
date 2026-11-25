@@ -800,6 +800,47 @@ void main() {
       await t.pumpWidget(const SizedBox());
     });
 
+    testWidgets('nút gửi và đóng vẫn dễ bấm khi bàn phím mở', (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(375, 667);
+      addTearDown(t.view.reset);
+
+      var closed = false;
+      await t.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                final result = await showPlanRequestSheet(
+                  context,
+                  account: null,
+                  pharmacistName: 'DS Hoàng Mai',
+                  quotaLabel: 'Còn 4 lượt',
+                );
+                closed = result == null;
+              },
+              child: const Text('Mở tư vấn'),
+            ),
+          ),
+        ),
+      ));
+      await t.tap(find.text('Mở tư vấn'));
+      await t.pumpAndSettle();
+      final note = find.byKey(const ValueKey('consultation-note'));
+      await t.ensureVisible(note);
+      await t.enterText(note, 'Thuốc đang dùng');
+      t.view.viewInsets = const FakeViewPadding(bottom: 270);
+      await t.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('plan-sheet-submit')).hitTestable(), findsOneWidget);
+      final close = find.byTooltip('Đóng bảng tư vấn');
+      expect(close.hitTestable(), findsOneWidget);
+      expect(t.takeException(), isNull);
+      await t.tap(close);
+      await t.pumpAndSettle();
+      expect(closed, isTrue);
+    });
+
     testWidgets('chip chủ đề điền vào ô; chủ đề quá 200 ký tự bị chặn', (t) async {
       final api = FakePlanCalls();
       await openHub(t, quota(CallSource.groupQuota, group: 3), api);

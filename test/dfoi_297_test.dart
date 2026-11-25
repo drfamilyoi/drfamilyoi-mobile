@@ -476,7 +476,9 @@ void main() {
         ..value = BookingList([
           previous.appointment(
             id: 'past',
-            start: f.now.subtract(const Duration(minutes: 31)),
+            start: f.now.subtract(const Duration(days: 23)),
+            canJoin: true,
+            sessionId: f.session,
           ),
           previous.appointment(
             id: 'far',

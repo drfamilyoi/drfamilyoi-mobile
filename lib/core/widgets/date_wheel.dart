@@ -11,7 +11,8 @@ Future<DateTime?> pickDateWheel(
   required DateTime first,
   required DateTime last,
 }) {
-  DateTime clamp(DateTime d) => d.isBefore(first) ? first : (d.isAfter(last) ? last : d);
+  DateTime clamp(DateTime d) =>
+      d.isBefore(first) ? first : (d.isAfter(last) ? last : d);
   var value = clamp(DateTime(initial.year, initial.month, initial.day));
   final accent = Theme.of(context).colorScheme.primary;
   return showModalBottomSheet<DateTime>(
@@ -20,31 +21,54 @@ Future<DateTime?> pickDateWheel(
     useSafeArea: true,
     showDragHandle: true,
     builder: (sheet) => SafeArea(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 8, 0),
-          child: Row(children: [
-            Expanded(child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600))),
-            TextButton(
-              key: const ValueKey('date-wheel-done'),
-              onPressed: () => Navigator.of(sheet).pop(value),
-              child: Text('Xong', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: accent)),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 8, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    key: const ValueKey('date-wheel-done'),
+                    onPressed: () => Navigator.of(sheet).pop(value),
+                    child: Text(
+                      'Xong',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: accent,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ]),
+            SizedBox(
+              height: 216,
+              child: CupertinoDatePicker(
+                mode: CupertinoDatePickerMode.date,
+                dateOrder: DatePickerDateOrder.dmy,
+                initialDateTime: value,
+                minimumDate: first,
+                maximumDate: last,
+                onDateTimeChanged: (d) =>
+                    value = DateTime(d.year, d.month, d.day),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
         ),
-        SizedBox(
-          height: 216,
-          child: CupertinoDatePicker(
-            mode: CupertinoDatePickerMode.date,
-            dateOrder: DatePickerDateOrder.dmy,
-            initialDateTime: value,
-            minimumDate: first,
-            maximumDate: last,
-            onDateTimeChanged: (d) => value = DateTime(d.year, d.month, d.day),
-          ),
-        ),
-        const SizedBox(height: 8),
-      ]),
+      ),
     ),
   );
 }

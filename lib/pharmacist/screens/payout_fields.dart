@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import '../../prototype/design.dart' show ClinicalChoiceRow, ClinicalChoiceSheet;
 import '../data/rules.dart';
 import '../data/vietqr.dart';
 import '../design.dart';
@@ -88,9 +89,9 @@ class _PayoutFieldsState extends State<PayoutFields> {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (_) => const _BankSheet(),
+      builder: (_) => _BankSheet(selectedBin: _v.bin),
     );
-    if (bin != null) widget.onChanged(_v.copyWith(bin: bin));
+    if (mounted && bin != null) widget.onChanged(_v.copyWith(bin: bin));
   }
 
   @override
@@ -108,23 +109,37 @@ class _PayoutFieldsState extends State<PayoutFields> {
           icon: PhosphorIconsDuotone.qrCode, onTap: _reading ? null : _readQr),
       Text('hoặc nhập tay', textAlign: TextAlign.center,
           style: serif(11.5, color: T.n700)),
-      GestureDetector(
-        onTap: _pickBank,
-        behavior: HitTestBehavior.opaque,
-        child: Field('Ngân hàng', bank?.shortName ?? 'Chọn ngân hàng',
-            valueColor: bank == null ? T.n500 : T.ink,
-            suffix: const PhosphorIcon(PhosphorIconsDuotone.caretDown,
-                size: 16, color: T.n700)),
+      Semantics(
+        button: true,
+        child: Material(
+          color: T.shell,
+          child: InkWell(
+            onTap: _pickBank,
+            borderRadius: BorderRadius.circular(12),
+            child: InputDecorator(
+              isEmpty: bank == null,
+              decoration: const InputDecoration(
+                labelText: 'Ngân hàng',
+                floatingLabelBehavior: FloatingLabelBehavior.always,
+                suffixIcon: ExcludeSemantics(
+                  child: Icon(PhosphorIconsRegular.caretDown, size: 16, color: T.n700),
+                ),
+              ),
+              child: Text(bank?.shortName ?? 'Chọn ngân hàng',
+                  style: serif(16, color: bank == null ? T.n700 : T.ink)),
+            ),
+          ),
+        ),
       ),
       Field.input('Số tài khoản',
           controller: _account,
-          hint: '0071000412',
-          keyboardType: TextInputType.number,
+          hint: 'Nhập số tài khoản',
+          keyboardType: TextInputType.text,
           onChanged: (s) => widget.onChanged(_v.copyWith(account: s)),
           error: accountBad ? 'Chỉ gồm chữ và số, 4–19 ký tự.' : null),
       Field.input('Chủ tài khoản',
           controller: _holder,
-          hint: 'TRAN MINH KHOA',
+          hint: 'Nhập tên theo chứng chỉ hành nghề',
           onChanged: (s) => widget.onChanged(_v.copyWith(holder: s)),
           error: holderTyped && !matches
               ? 'Không trùng tên trên chứng chỉ hành nghề'
@@ -161,78 +176,83 @@ class VietQrImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         color: Colors.white,
-        padding: const EdgeInsets.all(6),
-        child: QrImageView(data: payload, size: size, padding: EdgeInsets.zero),
+        padding: EdgeInsets.all(size / 9),
+        child: QrImageView(
+          data: payload,
+          size: size,
+          padding: EdgeInsets.zero,
+          semanticsLabel: 'Mã VietQR nhận thanh toán',
+        ),
       );
 }
 
 class _BankSheet extends StatefulWidget {
-  const _BankSheet();
+  final String selectedBin;
+  const _BankSheet({required this.selectedBin});
+
   @override
   State<_BankSheet> createState() => _BankSheetState();
 }
 
 class _BankSheetState extends State<_BankSheet> {
-  final _q = TextEditingController();
+  final _query = TextEditingController();
 
   @override
   void dispose() {
-    _q.dispose();
+    _query.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final q = normalizeName(_q.text);
-    final shown = q.isEmpty
-        ? banks
-        : banks
-            .where((b) =>
-                normalizeName('${b.shortName} ${b.name}').contains(q))
-            .toList();
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-            T.pageH, 18, T.pageH, 14 + MediaQuery.viewInsetsOf(context).bottom),
-        child: SizedBox(
-          height: MediaQuery.sizeOf(context).height * 0.7,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Field.input('Tìm ngân hàng',
-                  controller: _q,
-                  hint: 'Vietcombank, MB, Techcombank…',
-                  onChanged: (_) => setState(() {})),
-              const SizedBox(height: 8),
-              Expanded(
-                child: ListView.builder(
-                  itemCount: shown.length,
-                  itemBuilder: (_, i) {
-                    final b = shown[i];
-                    return GestureDetector(
-                      onTap: () => Navigator.pop(context, b.bin),
-                      behavior: HitTestBehavior.opaque,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 11),
-                        decoration: const BoxDecoration(
-                            border: Border(bottom: BorderSide(color: T.n300))),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(b.shortName,
-                                style: serif(14.5, weight: FontWeight.w600)),
-                            Text(b.name, style: serif(11.5, color: T.n700)),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
+    final query = normalizeName(_query.text);
+    final shown = banks.where(
+      (bank) =>
+          normalizeName('${bank.shortName} ${bank.name}').contains(query) ||
+          bank.bin.contains(query),
+    );
+    return ClinicalChoiceSheet(
+      title: 'Chọn ngân hàng',
+      children: [
+        const SizedBox(height: 8),
+        TextField(
+          controller: _query,
+          onChanged: (_) => setState(() {}),
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            labelText: 'Tìm ngân hàng',
+            hintText: 'Tên hoặc mã ngân hàng',
+            prefixIcon: const ExcludeSemantics(
+              child: Icon(PhosphorIconsRegular.magnifyingGlass, size: 20),
+            ),
+            suffixIcon: query.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Xóa tìm kiếm',
+                    onPressed: () => setState(_query.clear),
+                    icon: const Icon(PhosphorIconsRegular.x, size: 20),
+                  ),
           ),
         ),
-      ),
+        const SizedBox(height: 12),
+        if (shown.isEmpty)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              'Không tìm thấy ngân hàng. Hãy thử tên khác.',
+              style: serif(14, color: T.n700),
+            ),
+          )
+        else
+          for (final bank in shown)
+            ClinicalChoiceRow(
+              icon: PhosphorIconsRegular.bank,
+              title: bank.shortName,
+              description: bank.shortName == bank.name ? null : bank.name,
+              selected: bank.bin == widget.selectedBin,
+              onTap: () => Navigator.pop(context, bank.bin),
+            ),
+      ],
     );
   }
 }

@@ -3,6 +3,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/auth/push_notification_service.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/tab_shell.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/records_settings.dart';
 
 Map<String, dynamic> push({
   String type = 'CONSULTATION_MESSAGE',
@@ -38,6 +39,37 @@ Future<void> showShell(
 }
 
 void main() {
+  testWidgets('pharmacist settings groups required notices behind a disclosure', (t) async {
+    t.view.physicalSize = const Size(360, 740);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.6)),
+        child: child!,
+      ),
+      routes: {'p55': (_) => const Scaffold(body: Text('Hộp thư mở'))},
+      home: const P36Settings(),
+    ));
+    await t.pumpAndSettle();
+    expect(find.byType(SwitchListTile), findsOneWidget);
+    expect(find.text('Bảo mật tài khoản'), findsNothing);
+    final requiredNotices = find.text('Thông báo luôn bật');
+    await t.ensureVisible(requiredNotices);
+    await t.pumpAndSettle();
+    await t.tap(requiredNotices);
+    await t.pumpAndSettle();
+    expect(find.text('Bảo mật tài khoản'), findsOneWidget);
+    expect(find.byType(SwitchListTile), findsOneWidget);
+    expect(t.takeException(), isNull);
+    final inbox = find.text('Hộp thư thông báo');
+    await t.ensureVisible(inbox);
+    await t.pumpAndSettle();
+    await t.tap(inbox);
+    await t.pumpAndSettle();
+    expect(find.text('Hộp thư mở'), findsOneWidget);
+  });
+
   testWidgets(
     'only visible duty/queue silence pharmacist texts, never other push types or patients',
     (t) async {

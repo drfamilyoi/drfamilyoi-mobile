@@ -93,14 +93,17 @@ Booking appointment({
   BookingStatus status = BookingStatus.confirmed,
   DateTime? start,
   String? name,
+  String role = 'PATIENT',
+  String patientId = f.patient,
+  String pharmacistId = f.pharmacist,
 }) {
   final from = start ?? b.serverNow.add(const Duration(minutes: 5, seconds: 1));
   return Booking(
     id: id,
-    role: 'PATIENT',
-    patientId: f.patient,
+    role: role,
+    patientId: patientId,
     patientName: 'Bệnh nhân thử',
-    pharmacistId: f.pharmacist,
+    pharmacistId: pharmacistId,
     pharmacistName: name ?? 'DS. Phạm Vy',
     topic: 'Liều Insulin buổi tối',
     status: status,
@@ -643,6 +646,73 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+  testWidgets('S51 puts appointments past their end in history even with a linked session', (
+    tester,
+  ) async {
+    final repo = Bookings()
+      ..items = [
+        appointment(
+          start: b.serverNow.subtract(const Duration(days: 23)),
+          canJoin: true,
+          sessionId: f.session,
+        ),
+      ];
+    await tester.pumpWidget(
+      screenApp(S51Bookings(repository: repo, workspace: workspace())),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Chưa có lịch hẹn sắp tới.'), findsOneWidget);
+    expect(find.byKey(ValueKey('booking-${b.bookingId}')), findsNothing);
+
+    await tester.tap(find.text('Lịch sử'));
+    await tester.pumpAndSettle();
+    expect(find.text('Đã qua giờ hẹn'), findsOneWidget);
+    expect(find.text('Xem phiên tư vấn'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('S51 keeps patient bookings when the account also receives bookings as a pharmacist', (
+    tester,
+  ) async {
+    final repo = Bookings()
+      ..items = [
+        appointment(),
+        appointment(
+          id: 'pharmacist-upcoming',
+          role: 'PHARMACIST',
+          patientId: f.pharmacist,
+          pharmacistId: f.patient,
+          name: 'Lịch nhận tư vấn',
+        ),
+        appointment(
+          id: 'pharmacist-history',
+          role: 'PHARMACIST',
+          patientId: f.pharmacist,
+          pharmacistId: f.patient,
+          status: BookingStatus.cancelled,
+        ),
+      ];
+    await tester.pumpWidget(
+      screenApp(S51Bookings(
+        repository: repo,
+        workspace: workspace(),
+        accountId: () => f.patient,
+      )),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(ValueKey('booking-${b.bookingId}')), findsOneWidget);
+    expect(find.byKey(const ValueKey('booking-pharmacist-upcoming')), findsNothing);
+    expect(find.textContaining('Chưa tải được lịch hẹn.'), findsNothing);
+
+    await tester.tap(find.text('Lịch sử'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('history-pharmacist-history')), findsNothing);
+    expect(find.text('Chưa có lịch sử tư vấn.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('S51 discards late booking data from an old account', (
     tester,
   ) async {

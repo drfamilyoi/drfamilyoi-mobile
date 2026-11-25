@@ -648,6 +648,7 @@ class _HubState extends State<S31ConsultationDirectory>
         pharmacistName: quote.pharmacistName,
         pharmacistAvatarUrl: pharmacist?.avatarUrl,
         paidFeeVnd: paid ? quote.fee.feeVnd : null,
+        usesCallQuota: quote.fee.feeVnd > 0,
         quotaLabel: quote.fee.feeVnd == 0 ? 'Miễn phí · Không dùng lượt gọi' : _trial?.quota.hubLabel,
         draft: _drafts[draftKey] ?? const ConsultationRequestDraft(),
         onDraftChanged: (draft) {
@@ -1626,7 +1627,7 @@ class _HubState extends State<S31ConsultationDirectory>
   }
 
   Widget _coverageStrip() {
-    // DFOI-308: tư vấn trả theo phiên; dải này chỉ còn cho biết gói thành viên (S39).
+    // Thao tác tư vấn đứng trước thông tin gói thành viên (S39).
     final known = _readsSubscription ? _subscriptionKnown : true;
     final badge = hubPlanBadge(_subscription?.package);
     final end = _subscription?.endsAt;
@@ -1639,7 +1640,7 @@ class _HubState extends State<S31ConsultationDirectory>
       padding: const EdgeInsets.only(bottom: 12),
       child: ClinicalSpotlight(
         tint: T.infoTint,
-        padding: const EdgeInsets.fromLTRB(16, 8, 7, 6),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1647,14 +1648,22 @@ class _HubState extends State<S31ConsultationDirectory>
               children: [
                 Expanded(
                   child: Text(
-                    'Gói và lượt tư vấn',
+                    'Bắt đầu tư vấn',
                     style: serif(18, weight: FontWeight.w600),
                   ),
                 ),
                 const SizedBox(width: 12),
-                const ClinicalIllustration(ClinicalArt.consultation, size: 58),
+                const ClinicalIllustration(ClinicalArt.consultation, size: 54),
               ],
             ),
+            if (_bgRequest != null && _bgFree) ...[
+              _freeConsultRow(),
+              _quickMatchRow(),
+            ] else ...[
+              _quickMatchRow(),
+              _freeConsultRow(),
+            ],
+            const Divider(height: 1, color: T.n200),
             if (known)
               Row(
                 children: [
@@ -1679,7 +1688,7 @@ class _HubState extends State<S31ConsultationDirectory>
                   const SizedBox(width: 8),
                   TextButton(
                     onPressed: _planDetails,
-                    child: const Text('Chi tiết'),
+                    child: const Text('Xem gói'),
                   ),
                 ],
               )
@@ -1698,8 +1707,6 @@ class _HubState extends State<S31ConsultationDirectory>
                   ],
                 ),
               ),
-            _freeConsultRow(),
-            _quickMatchRow(),
           ],
         ),
       ),
@@ -1708,20 +1715,19 @@ class _HubState extends State<S31ConsultationDirectory>
 
   /// DFOI-445 (135): ai cũng tư vấn miễn phí được (nhắn tin + gọi thoại) — gửi chung tới mọi dược sĩ đang trực giá 0₫
   /// hoặc đã bật "Nhận khách hàng mới". Không trừ lượt, không thanh toán; không ai nhận thì màn chờ gợi ý đặt lịch / trả phí.
-  Widget _freeConsultRow() => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: _action(
-      _bgRequest != null && _bgFree
-          ? 'Đang chờ dược sĩ nhận · Xem'
-          : _bgRequest == null && _planWait > 0
-          ? 'Thử lại sau ${_planWait}s'
-          : 'Tư vấn miễn phí · nhắn tin, gọi thoại',
-      _bgRequest == null && _planWait > 0 ? null : () => _quickMatch(free: true),
-      key: const ValueKey('hub-free-consult'),
-      secondary: true,
-      icon: PhosphorIconsRegular.chatCircleText,
-    ),
-  );
+  Widget _freeConsultRow() {
+    final waiting = _bgRequest != null && _bgFree;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: _action(
+        waiting ? 'Đang chờ dược sĩ nhận · Xem' : 'Tư vấn miễn phí',
+        _bgRequest == null && _planWait > 0 ? null : () => _quickMatch(free: true),
+        key: const ValueKey('hub-free-consult'),
+        secondary: !waiting,
+        icon: PhosphorIconsRegular.chatCircleText,
+      ),
+    );
+  }
 
   Widget _quickMatchRow() {
     final quota = _trial?.quota;
@@ -1753,7 +1759,8 @@ class _HubState extends State<S31ConsultationDirectory>
             child: Text(quota.hubLabel, style: serif(13, color: T.n700)),
           ),
         _action(label, waiting || (_planWait == 0 && quota != null) ? () => _consultNow() : null,
-          key: const ValueKey('hub-quick-match')),
+          key: const ValueKey('hub-quick-match'),
+          secondary: _bgRequest != null && _bgFree),
       ]),
     );
   }
@@ -1789,6 +1796,7 @@ class _HubState extends State<S31ConsultationDirectory>
           account: currentAccountId,
           pharmacistName: pharmacistName,
           pharmacistAvatarUrl: controller.pharmacists.where((p) => p.id == pharmacistId).firstOrNull?.avatarUrl,
+          usesCallQuota: !free,
           quotaLabel: free ? 'Miễn phí · nhắn tin và gọi thoại, không trừ lượt' : _trial?.quota.hubLabel,
           draft: _drafts[draftKey] ?? const ConsultationRequestDraft(),
           onDraftChanged: (d) => _drafts[draftKey] = d,
@@ -1953,7 +1961,12 @@ class _HubState extends State<S31ConsultationDirectory>
 }
 
 
-Widget _person(String name, String subtitle, {String? avatarUrl}) => Row(
+Widget _person(
+  String name,
+  String subtitle, {
+  String? avatarUrl,
+  Widget? badge,
+}) => Row(
   crossAxisAlignment: CrossAxisAlignment.start,
   children: [
     Avatar(pharmacistInitials(name), size: 44, url: avatarUrl),
@@ -1963,8 +1976,17 @@ Widget _person(String name, String subtitle, {String? avatarUrl}) => Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(name, style: serif(18, weight: FontWeight.w600)),
-          if (subtitle.isNotEmpty)
-            Text(subtitle, style: serif(14, color: T.n700)),
+          if (subtitle.isNotEmpty || badge != null)
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (subtitle.isNotEmpty)
+                  Text(subtitle, style: serif(14, color: T.n700)),
+                ?badge,
+              ],
+            ),
         ],
       ),
     ),
@@ -2490,9 +2512,7 @@ class _RequestSheetState extends State<_RequestSheet>
   );
 }
 
-/// (110) Bảng yêu cầu trước "Gọi dược sĩ ngay" (mọi dược sĩ đang trực) và "Tư vấn miễn phí" (một dược sĩ): cùng chủ đề,
-/// ghi chú, tệp và lời nhắc quyền riêng tư như bảng "Nhắn ngay", nhưng không qua thanh toán — trả về [PlanRequestNote]
-/// để màn chờ gửi yêu cầu dùng lượt.
+/// Bảng soạn yêu cầu tư vấn ngay. Caller dùng [PlanRequestNote] để mở màn chờ hoặc thanh toán.
 Future<PlanRequestNote?> showPlanRequestSheet(
   BuildContext context, {
   required String? account,
@@ -2500,6 +2520,7 @@ Future<PlanRequestNote?> showPlanRequestSheet(
   String? pharmacistAvatarUrl,
   String? quotaLabel,
   int? paidFeeVnd,
+  bool usesCallQuota = true,
   ConsultationRequestDraft draft = const ConsultationRequestDraft(),
   ValueChanged<ConsultationRequestDraft>? onDraftChanged,
   NoteAttachmentUploads? uploads,
@@ -2509,13 +2530,17 @@ Future<PlanRequestNote?> showPlanRequestSheet(
   enableDrag: false,
   isDismissible: false,
   useSafeArea: true,
-  backgroundColor: T.ground,
+  backgroundColor: T.shell,
+  shape: const RoundedRectangleBorder(
+    borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+  ),
   builder: (_) => _PlanRequestSheet(
     account: account,
     pharmacistName: pharmacistName,
     pharmacistAvatarUrl: pharmacistAvatarUrl,
     quotaLabel: quotaLabel,
     paidFeeVnd: paidFeeVnd,
+    usesCallQuota: usesCallQuota,
     draft: draft,
     onDraftChanged: onDraftChanged,
     uploads: uploads,
@@ -2527,6 +2552,7 @@ class _PlanRequestSheet extends StatefulWidget {
 
   /// (130) Tìm nhanh trả phí: nút dẫn sang thanh toán, dòng cuối nói về hoàn tiền thay vì lượt.
   final int? paidFeeVnd;
+  final bool usesCallQuota;
   final ConsultationRequestDraft draft;
   final ValueChanged<ConsultationRequestDraft>? onDraftChanged;
   final NoteAttachmentUploads? uploads;
@@ -2536,6 +2562,7 @@ class _PlanRequestSheet extends StatefulWidget {
     this.pharmacistAvatarUrl,
     this.quotaLabel,
     this.paidFeeVnd,
+    required this.usesCallQuota,
     required this.draft,
     this.onDraftChanged,
     this.uploads,
@@ -2560,6 +2587,7 @@ class _PlanRequestSheetState extends State<_PlanRequestSheet>
   late final _uploads = widget.uploads ?? NoteAttachmentUploads();
   String? _topicError, _noteError;
   bool _showFileBlocker = false;
+  final _attachmentsKey = GlobalKey();
 
   @override
   void initState() {
@@ -2586,7 +2614,18 @@ class _PlanRequestSheetState extends State<_PlanRequestSheet>
       _noteError = _note.text.trim().runes.length > 2000 ? 'Ghi chú tối đa 2000 ký tự.' : null;
       _showFileBlocker = _uploads.blocker != null;
     });
-    if (_topicError != null || _noteError != null || _showFileBlocker) return;
+    final GlobalKey? errorKey = _topicError != null
+        ? GlobalObjectKey(_topic)
+        : _noteError != null
+            ? GlobalObjectKey(_note)
+            : _showFileBlocker ? _attachmentsKey : null;
+    if (errorKey != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = errorKey.currentContext;
+        if (target != null) Scrollable.ensureVisible(target, alignment: .12);
+      });
+      return;
+    }
     Navigator.of(context).pop(PlanRequestNote(
       topic: _topic.text.trim(),
       note: _note.text.trim().isEmpty ? null : _note.text.trim(),
@@ -2603,77 +2642,200 @@ class _PlanRequestSheetState extends State<_PlanRequestSheet>
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-    key: const ValueKey('plan-request-sheet'),
-    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-    child: ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .88),
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(20, 12, 20, 24 + MediaQuery.paddingOf(context).bottom),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ModalSheetDragHandle(color: T.n400, onDismiss: () => Navigator.of(context).maybePop()),
-            _person(
-              widget.pharmacistName ?? 'Mọi dược sĩ đang trực',
-              widget.pharmacistName == null ? 'Người nhận đầu tiên sẽ tư vấn cho bạn' : 'Đang trực',
-              avatarUrl: widget.pharmacistAvatarUrl,
-            ),
-            if (widget.quotaLabel != null)
+  Widget build(BuildContext context) {
+    final fee = widget.paidFeeVnd;
+    final quota = widget.quotaLabel;
+    final policy = fee != null
+        ? 'Trả trước ${vnd(fee)} cho một phiên. Nếu bạn hủy hoặc không có dược sĩ nhận, tiền được hoàn tự động.'
+        : widget.usesCallQuota
+            ? 'Chỉ trừ 1 lượt khi có dược sĩ nhận. Bạn có thể chờ tối đa 3 phút.'
+            : 'Phiên này miễn phí và không dùng lượt gọi. Bạn có thể chờ tối đa 3 phút.';
+    return Padding(
+      key: const ValueKey('plan-request-sheet'),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .9),
+        child: SafeArea(
+          top: false,
+          minimum: const EdgeInsets.only(bottom: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
               Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(widget.quotaLabel!, key: const ValueKey('plan-sheet-quota'),
-                    style: serif(14, color: T.green)),
+                padding: const EdgeInsets.fromLTRB(20, 8, 12, 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: Text('Tư vấn ngay', style: serif(22, weight: FontWeight.w700)),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Đóng bảng tư vấn',
+                      style: IconButton.styleFrom(
+                        minimumSize: const Size.square(48),
+                        visualDensity: VisualDensity.standard,
+                      ),
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      icon: const Icon(PhosphorIconsRegular.x, color: T.n700),
+                    ),
+                  ],
+                ),
               ),
-            const SectionLabel('CHỦ ĐỀ'),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final topic in ['Tương tác thuốc', 'Liều dùng', 'Tác dụng phụ', 'Đơn thuốc', 'Khác'])
-                  Chip2(topic, selected: _topic.text == topic, onTap: () => _topic.text = topic),
-              ],
-            ),
-            const SizedBox(height: 18),
-            _field('BẠN MUỐN HỎI GÌ?', _topic, 'consultation-topic', 200, _topicError, false),
-            const SizedBox(height: 18),
-            _field('GHI CHÚ · KHÔNG BẮT BUỘC', _note, 'consultation-note', 2000, _noteError, false),
-            const SizedBox(height: 6),
-            NoteAttachmentPicker(uploads: _uploads, enabled: true, showBlocker: _showFileBlocker),
-            const SizedBox(height: 16),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                PhosphorIcon(PhosphorIconsDuotone.shieldCheck, size: 22, color: T.green),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Trong phiên tư vấn, dược sĩ được xem hồ sơ sức khỏe và thuốc mà bạn đã cấp quyền truy cập. Mỗi lần xem đều được ghi lại.',
-                    style: serif(14, color: T.n700),
+              const Divider(height: 1, color: T.n200),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Panel(
+                        bg: T.greenTint,
+                        child: _person(
+                          widget.pharmacistName ?? 'Mọi dược sĩ đang trực',
+                          widget.pharmacistName == null
+                              ? 'Người nhận đầu tiên sẽ tư vấn cho bạn'
+                              : 'Đang trực',
+                          avatarUrl: widget.pharmacistAvatarUrl,
+                          badge: quota == null
+                              ? null
+                              : Tag(
+                                  quota,
+                                  key: const ValueKey('plan-sheet-quota'),
+                                  bg: T.shell,
+                                  fg: T.green,
+                                ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      _planField(
+                        label: 'Chủ đề tư vấn',
+                        hint: 'Ví dụ: Cách dùng thuốc sau bữa ăn',
+                        controller: _topic,
+                        key: const ValueKey('consultation-topic'),
+                        limit: 200,
+                        error: _topicError,
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          for (final topic in const ['Tương tác thuốc', 'Liều dùng', 'Tác dụng phụ', 'Đơn thuốc', 'Khác'])
+                            ChoiceChip(
+                              label: Text(topic),
+                              labelStyle: serif(13, color: _topic.text == topic ? T.shell : T.green, weight: FontWeight.w600),
+                              selected: _topic.text == topic,
+                              selectedColor: T.green,
+                              backgroundColor: T.shell,
+                              showCheckmark: false,
+                              materialTapTargetSize: MaterialTapTargetSize.padded,
+                              shape: const StadiumBorder(),
+                              side: BorderSide(color: _topic.text == topic ? Colors.transparent : T.n200),
+                              onSelected: (_) => _topic.text = topic,
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      _planField(
+                        label: 'Ghi chú (không bắt buộc)',
+                        hint: 'Thuốc đang dùng, triệu chứng…',
+                        controller: _note,
+                        key: const ValueKey('consultation-note'),
+                        limit: 2000,
+                        error: _noteError,
+                      ),
+                      const SizedBox(height: 16),
+                      NoteAttachmentPicker(
+                        key: _attachmentsKey,
+                        uploads: _uploads,
+                        showBlocker: _showFileBlocker,
+                        compact: true,
+                      ),
+                      const SizedBox(height: 12),
+                      Panel(
+                        bg: T.ground,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const ExcludeSemantics(
+                              child: PhosphorIcon(PhosphorIconsDuotone.shieldCheck, size: 20, color: T.green),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Dược sĩ chỉ xem hồ sơ và thuốc bạn đã cấp quyền trong phiên. Mỗi lần xem đều được ghi lại.',
+                                style: serif(13, color: T.n700, height: 1.4),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            _action(
-              widget.paidFeeVnd == null ? 'Gửi yêu cầu' : 'Thanh toán ${vnd(widget.paidFeeVnd!)}',
-              // Chưa gõ chủ đề thì nút mờ, không báo lỗi (như bảng "Nhắn ngay").
-              _topic.text.trim().isNotEmpty ? _submit : null,
-              key: const ValueKey('plan-sheet-submit'),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              widget.paidFeeVnd == null
-                  ? 'Miễn phí: chỉ trừ 1 lượt khi có dược sĩ nhận. Chờ tối đa 3 phút; huỷ hoặc hết giờ không mất lượt.'
-                  : 'Trả trước ${vnd(widget.paidFeeVnd!)} cho một phiên. Mọi dược sĩ đang trực thấy yêu cầu; '
-                        'không ai nhận hoặc bạn huỷ thì tiền được hoàn tự động.',
-              style: serif(13, color: T.n700),
-            ),
-          ],
+              ),
+              const Divider(height: 1, color: T.n200),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(policy, style: serif(12, color: T.n700, height: 1.35)),
+                    const SizedBox(height: 8),
+                    _action(
+                      fee == null ? 'Gửi yêu cầu' : 'Thanh toán ${vnd(fee)}',
+                      _topic.text.trim().isNotEmpty ? _submit : null,
+                      key: const ValueKey('plan-sheet-submit'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
+
+  Widget _planField({
+    required String label,
+    required String hint,
+    required TextEditingController controller,
+    required Key key,
+    required int limit,
+    String? error,
+  }) {
+    final length = controller.text.trim().runes.length;
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(T.smallRadius),
+    );
+    return KeyedSubtree(
+      key: GlobalObjectKey(controller),
+      child: TextField(
+        key: key,
+        controller: controller,
+        minLines: 1,
+        maxLines: 4,
+        style: serif(15),
+        decoration: InputDecoration(
+          labelText: label,
+          floatingLabelBehavior: FloatingLabelBehavior.always,
+          hintText: hint,
+          filled: true,
+          fillColor: T.ground,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+          border: border,
+          enabledBorder: border.copyWith(borderSide: const BorderSide(color: T.n200)),
+          errorText: error,
+          errorMaxLines: 3,
+          counterText: length == 0 ? '' : '$length/$limit',
+        ),
+      ),
+    );
+  }
 }
 
 /// Ô nhập của hai bảng yêu cầu (trả phí và dùng lượt).

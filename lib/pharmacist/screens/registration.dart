@@ -13,6 +13,7 @@ import '../data/picker.dart';
 import '../data/rules.dart';
 import '../data/session.dart';
 import '../design.dart';
+import 'profile.dart' show AvailabilityOrigin;
 
 /// 03 · Thông tin hành nghề — pharmacist application step 1/4 (UC 16).
 class P03ApplicationInfo extends StatefulWidget {
@@ -852,7 +853,7 @@ class _P06ApprovedState extends State<P06Approved> {
                   border: T.onInk45,
                   pad: 12,
                   size: 13.5,
-                  onTap: () => go(context, 'p10')),
+                  onTap: () => go(context, 'p10', AvailabilityOrigin.onboarding)),
             ],
           ),
         ),

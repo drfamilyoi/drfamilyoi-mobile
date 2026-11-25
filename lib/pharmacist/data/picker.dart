@@ -1,5 +1,6 @@
 // Chọn ảnh giấy tờ. Tách khỏi repo để widget test không phải giả lập plugin.
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
@@ -50,6 +51,17 @@ Future<PickedDoc?> askForDoc(BuildContext context, {String? title}) async {
       ],
     ),
   );
-  if (source == null) return null;
-  return pickDoc(source);
+  if (source == null || !context.mounted) return null;
+  try {
+    return await pickDoc(source);
+  } on PlatformException {
+    if (context.mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(source == ImageSource.camera
+            ? 'Không mở được máy ảnh. Bạn có thể chọn ảnh từ thư viện.'
+            : 'Không mở được thư viện ảnh. Kiểm tra quyền truy cập.')),
+      );
+    }
+    return null;
+  }
 }

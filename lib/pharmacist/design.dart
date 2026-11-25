@@ -11,7 +11,9 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'tab_shell.dart';
 import 'setup_tour.dart';
 import '../prototype/design.dart' show sentenceCase;
-import '../prototype/design.dart' as clinical show ClinicalBackdrop, T, serif;
+import '../prototype/design.dart' as clinical
+    show ClinicalArt, ClinicalBackdrop, ClinicalIllustration, T, serif;
+export '../prototype/design.dart' show ClinicalArt;
 import '../widgets/page_refresh_gesture.dart';
 
 /// Tên token cũ của giao diện dược sĩ, tham chiếu bảng màu chung.
@@ -132,6 +134,88 @@ class ShellCard extends StatelessWidget {
         padding: padding,
         decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(radius)),
         child: child,
+      );
+}
+
+/// Shared reading width for the pharmacist tabs, including on tablets.
+class PharmTabContent extends StatelessWidget {
+  final Widget child;
+  const PharmTabContent({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: SizedBox(width: double.infinity, child: child),
+        ),
+      );
+}
+
+/// Gives the illustration a bounded share of the panel while text can wrap.
+class PharmIllustratedContent extends StatelessWidget {
+  final clinical.ClinicalArt art;
+  final Widget child;
+  final double size;
+
+  const PharmIllustratedContent({
+    super.key,
+    required this.art,
+    required this.child,
+    this.size = 88,
+  });
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) {
+          final scaledSize = size / MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6);
+          final extent = math.min(scaledSize, constraints.maxWidth * .3);
+          return Row(
+            children: [
+              Expanded(child: child),
+              const SizedBox(width: 8),
+              clinical.ClinicalIllustration(art, size: extent),
+            ],
+          );
+        },
+      );
+}
+
+/// Navigation row for pharmacist panels. Pass no action for read-only information.
+class PharmLinkRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final VoidCallback? onTap;
+
+  const PharmLinkRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Colors.transparent,
+        child: ListTile(
+          contentPadding: EdgeInsets.zero,
+          minLeadingWidth: 20,
+          minVerticalPadding: 10,
+          horizontalTitleGap: 12,
+          leading: ExcludeSemantics(child: Icon(icon, size: 20, color: T.primary)),
+          title: Text(title, style: serif(14, weight: FontWeight.w600)),
+          subtitle: subtitle == null
+              ? null
+              : Text(subtitle!, style: serif(13, color: T.n700, height: 1.4)),
+          trailing: onTap == null
+              ? null
+              : const ExcludeSemantics(
+                  child: Icon(PhosphorIconsRegular.caretRight, size: 16, color: T.n700),
+                ),
+          onTap: onTap,
+        ),
       );
 }
 
@@ -1422,8 +1506,10 @@ class DutyStatus extends StatelessWidget {
         children: [
           if (onDuty) _PulseRing(size: 9, color: T.green, child: dot) else dot,
           const SizedBox(width: 8),
-          Text(onDuty ? 'Đang trong ca' : 'Ngoài ca',
-              style: serif(14, weight: FontWeight.w600, color: onDuty ? T.ink : T.redDeep)),
+          Flexible(
+            child: Text(onDuty ? 'Đang trong ca' : 'Ngoài ca',
+                style: serif(14, weight: FontWeight.w600, color: onDuty ? T.ink : T.redDeep)),
+          ),
         ],
       ),
     );

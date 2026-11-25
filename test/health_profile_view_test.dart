@@ -3,7 +3,6 @@ import 'package:drfamilyoi_mobile_pharmacist/screens/health_profile/health_recor
 import 'package:drfamilyoi_mobile_pharmacist/screens/health_profile/health_record_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 void main() {
   testWidgets(
@@ -84,7 +83,7 @@ void main() {
       final chip = find.byKey(const Key('allergy-0'));
       await tester.ensureVisible(chip);
       await tester.tap(
-        find.descendant(of: chip, matching: find.byIcon(PhosphorIconsRegular.x)),
+        find.descendant(of: chip, matching: find.byTooltip('Xóa Penicillin')),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('confirm-delete')));
@@ -94,6 +93,63 @@ void main() {
       expect(find.text('Chưa có ghi nhận dị ứng.'), findsOneWidget);
     },
   );
+
+  testWidgets('allergy severity stays inline and rows fit enlarged text', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(375, 812);
+    addTearDown(tester.view.reset);
+
+    const longName = 'Hoạt chất có tên dài cần hiển thị đầy đủ trong hồ sơ';
+    final repository = MemoryHealthRecordRepository(
+      const HealthRecord(
+        id: 'health-1',
+        allergies: [
+          MedicalEntry(name: 'Penicillin', severity: 'Cao'),
+          MedicalEntry(name: longName, severity: 'Trung bình'),
+        ],
+      ),
+    );
+    Future<void> showProfile(TextScaler scaler) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: scaler,
+              disableAnimations: true,
+            ),
+            child: child!,
+          ),
+          home: HealthProfileView(
+            key: ValueKey((tester.view.physicalSize, scaler.scale(1))),
+            repository: repository,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await showProfile(TextScaler.noScaling);
+    final name = find.text('Penicillin');
+    final severity = find.text('Cao');
+    await tester.ensureVisible(name);
+    expect(tester.getCenter(severity).dy, closeTo(tester.getCenter(name).dy, 1));
+    expect(tester.getTopLeft(severity).dx - tester.getTopRight(name).dx, inInclusiveRange(8, 24));
+
+    for (final size in [const Size(375, 812), const Size(812, 375)]) {
+      tester.view.physicalSize = size;
+      await showProfile(const TextScaler.linear(2));
+      final delete = find.byTooltip('Xóa $longName');
+      await tester.scrollUntilVisible(delete, 160);
+      await tester.pumpAndSettle();
+
+      expect(find.text(longName), findsOneWidget);
+      expect(find.text('Trung bình'), findsOneWidget);
+      expect(tester.getSize(delete).shortestSide, greaterThanOrEqualTo(48));
+      expect(tester.takeException(), isNull);
+    }
+  });
 
   testWidgets('load failure displays a retryable error state', (tester) async {
     final repository = MemoryHealthRecordRepository(null)

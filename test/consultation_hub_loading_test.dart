@@ -210,13 +210,15 @@ void main() {
     );
   }
 
-  testWidgets('"Chi tiết" sits at the right edge of the plan strip', (t) async {
+  testWidgets('consultation actions come before the plan link and share its right edge', (t) async {
     await open(t, hub.HubRepository(), Plans('FREE'));
     await t.pumpAndSettle();
-    final button = find.widgetWithText(TextButton, 'Chi tiết');
-    final strip = find.ancestor(of: button, matching: find.byType(Container)).first;
-    // Strip padding on the right is 8; the button must end there, not mid-row.
-    expect(t.getRect(strip).right - t.getRect(button).right, closeTo(8, 0.5));
+    final instant = t.getRect(find.byKey(const ValueKey('hub-quick-match')));
+    final free = t.getRect(find.byKey(const ValueKey('hub-free-consult')));
+    final plan = t.getRect(find.widgetWithText(TextButton, 'Xem gói'));
+    expect(instant.bottom, lessThan(free.top));
+    expect(free.bottom, lessThan(plan.top));
+    expect(plan.right, closeTo(instant.right, 0.5));
     await t.pumpWidget(const SizedBox());
   });
 
