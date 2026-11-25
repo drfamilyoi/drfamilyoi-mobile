@@ -396,7 +396,9 @@ class ShellCard extends StatelessWidget {
         width: double.infinity,
         padding: padding,
         decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(radius)),
-        child: child,
+        // ListTile/InkWell vẽ nền và gợn sóng lên Material gần nhất; không có lớp này thì nền thẻ che mất
+        // (Flutter báo lỗi ở debug). Giữ kiểu chữ đang kế thừa để chữ trong thẻ không đổi.
+        child: Material(type: MaterialType.transparency, textStyle: DefaultTextStyle.of(context).style, child: child),
       );
 }
 
