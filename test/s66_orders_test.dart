@@ -29,6 +29,13 @@ class FakeOrders implements OrderApi {
   Future<OrderCheckout> checkout(String id, String gateway) async => throw UnimplementedError();
   @override
   Future<String> paymentStatus(String paymentId) async => 'PENDING';
+  @override
+  Future<Order> create(OrderDraft draft) async => current;
+  @override
+  Future<Order> answerSubstitute(String id, String itemId, bool accept) async {
+    calls.add('answer:$itemId:$accept');
+    return current;
+  }
 }
 
 Future<void> openDetail(WidgetTester t, FakeOrders api) async {
