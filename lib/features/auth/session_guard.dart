@@ -6,10 +6,11 @@ import 'dart:async';
 import 'dart:io' show SocketException;
 
 import 'package:http/http.dart' as http;
+import 'package:sentry_flutter/sentry_flutter.dart';
 
 class SessionGuardClient extends http.BaseClient {
   final http.Client _inner;
-  SessionGuardClient([http.Client? inner]) : _inner = inner ?? http.Client();
+  SessionGuardClient([http.Client? inner]) : _inner = inner ?? SentryHttpClient();
 
   /// `main()` gắn hàm đăng xuất. Null trong test và chế độ prototype.
   static void Function()? onRevoked;

@@ -3,8 +3,10 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:internet_connection_checker/internet_connection_checker.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'core/observability/sentry_setup.dart';
 import 'features/auth/auth_service.dart' as auth;
 import 'features/auth/session_guard.dart';
 import 'features/auth/timeout_client.dart';
@@ -21,6 +23,12 @@ import 'features/consultation/consultation_routing.dart';
 import 'features/consultation/consultation_runtime.dart';
 
 Future<void> main() async {
+  // DFOI-449: Sentry only when the build has a DSN (--dart-define-from-file=env.json).
+  if (sentryDsn.isEmpty) return _appMain();
+  await SentryFlutter.init(configureSentry, appRunner: _appMain);
+}
+
+Future<void> _appMain() async {
   // Local setup: copy env.json.example to env.json, replace its three
   // placeholders, then run with --dart-define-from-file=env.json.
   // SUPABASE_URL is the project API endpoint. SUPABASE_ANON_KEY is the
@@ -48,12 +56,13 @@ Future<void> main() async {
       publishableKey: supabaseAnonKey,
       // Mất mạng thì báo lỗi sau 10s thay vì treo tới khi TCP bỏ cuộc.
       // DFOI-388: phiên bị thu hồi ở máy khác thì đăng xuất ngay — xem session_guard.dart.
-      httpClient: SessionGuardClient(TimeoutClient()),
+      httpClient: SessionGuardClient(SentryHttpClient(client: TimeoutClient())),
     );
     auth.supabaseReady = true;
     // Một client, hai nửa app. Backend.ready là cờ tương đương của phía dược
     // sĩ; không bật thì mọi màn p* rơi về dữ liệu mẫu và không ai biết vì sao.
     Backend.ready = true;
+    if (sentryDsn.isNotEmpty) bindSentryUser();
     // Phiên dược sĩ tự cập nhật sau OAuth redirect và khi token hết hạn.
     Auth.listen();
     // Phiên mất ở đâu thì cả app cũng về s02 — xem mode_switch.dart.
@@ -83,10 +92,10 @@ Future<void> main() async {
   // mode_switch.dart.
   // Resolve the device flag before the first Flutter frame, not after a route transition.
   final introductionCompleted = await OnboardingPreferences.completed();
-  runApp(DrFamilyOiApp(
+  runApp(SentryWidget(child: DrFamilyOiApp(
     introductionCompleted: introductionCompleted,
     connectionChecker: kIsWeb ? null : InternetConnectionChecker(),
-  ));
+  )));
 
   final launchDetails = await FlutterLocalNotificationsPlugin().getNotificationAppLaunchDetails();
   final payload = launchDetails?.notificationResponse?.payload ?? '';
