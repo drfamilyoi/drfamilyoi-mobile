@@ -198,6 +198,17 @@ Gọi kèm access token của user: `Authorization: Bearer <access_token>`. Repo
 `github.com/drfamilyoi/drfamilyoi-backend` (nhánh `dev`), `CLAUDE.md` trong đó ghi
 chi tiết.
 
+## Sentry (DFOI-447)
+
+Ba project `dfoi-mobile`, `dfoi-api`, `dfoi-web` trong org `drfamilyoi-ch` (sentry.io, gói Developer miễn phí).
+Không có DSN thì SDK tắt: app đọc `SENTRY_DSN`/`SENTRY_ENV` từ `env.json` (bản phát hành cho buổi bảo vệ:
+`"SENTRY_ENV": "prod"`), BE `SENTRY_DSN`/`SENTRY_ENVIRONMENT`/`SENTRY_TRACES_SAMPLE_RATE` trên Render, web
+`VITE_SENTRY_DSN`/`VITE_SENTRY_ENVIRONMENT` (đã đặt trên Render 25/11/2026). Không gửi thân request, header, query,
+cookie, chữ chat/AI; người dùng chỉ uuid (+ vai ở app và web). Bộ lọc phía máy chủ Sentry cũng bật (Data Scrubber,
+không lưu IP). Bộ lọc của app: `lib/core/observability/sentry_setup.dart` (có test). Cron: `JobRun` của BE
+check-in cho các job trong `SENTRY_CRON_MONITORS` (mặc định `payouts-run,reminders,plan-calls`) — thêm job cron mới
+thì thêm lịch vào `JobRun.SCHEDULES`. `sentry_flutter` 9.x vì 10.x cần Dart 3.12.
+
 ## Ba thứ không được làm
 
 **1. Không ghi `users.role` từ bất kỳ đâu.** Trước đây user tự set mình thành
