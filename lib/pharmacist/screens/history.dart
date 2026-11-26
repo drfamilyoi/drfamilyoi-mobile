@@ -418,7 +418,7 @@ class _P52State extends State<P52ConsultationEarning> {
 
   @override
   Widget build(BuildContext context) => PScreen(
-        top: PharmTopBar(kicker: 'Earning · UC 78', title: 'Thu nhập phiên', back: true, onBack: () => back(context)),
+        top: PharmTopBar(kicker: 'Earning', title: 'Thu nhập phiên', back: true, onBack: () => back(context)),
         body: FutureBuilder<HistoryDetail?>(
           future: _data,
           builder: (context, snap) {

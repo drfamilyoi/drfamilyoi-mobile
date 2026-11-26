@@ -46,7 +46,7 @@ class _P57State extends State<P57ReviewQueue> {
   @override
   Widget build(BuildContext context) => PScreen(
         onRefresh: _refresh,
-        top: PharmTopBar(kicker: 'Khiếu nại · DFOI-355', title: 'Kiểm duyệt chuyên môn', back: true, onBack: () => Navigator.of(context).maybePop()),
+        top: PharmTopBar(kicker: 'Khiếu nại', title: 'Kiểm duyệt chuyên môn', back: true, onBack: () => Navigator.of(context).maybePop()),
         body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
             for (final (key, label) in reviewTabs)

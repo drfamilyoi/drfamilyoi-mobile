@@ -55,6 +55,8 @@ void main() {
     GoogleFonts.config.allowRuntimeFetching = false;
     await t.pumpWidget(MaterialApp(home: P59Orders(api: FakePharmacistOrders(Order.fromJson(orderJson('PENDING'))), me: 'ph')));
     await t.pumpAndSettle();
+    expect(find.text('Đơn thuốc'), findsOneWidget);
+    expect(find.textContaining('DFOI-457'), findsNothing);
     expect(find.text('DH000001'), findsOneWidget);
     await t.tap(find.text('Đã giao'));
     await t.pumpAndSettle();
@@ -98,6 +100,8 @@ void main() {
     addTearDown(t.view.reset);
     await t.pumpWidget(MaterialApp(home: P60PriceOrder(order: api.current, api: api)));
     await t.pumpAndSettle();
+    expect(find.text('DH000001'), findsOneWidget);
+    expect(find.textContaining('p60'), findsNothing);
     await t.enterText(find.byKey(const ValueKey('p60-price-i1')), '50000');
     await t.enterText(find.byKey(const ValueKey('p60-fee')), '10000');
     await t.tap(find.byKey(const ValueKey('p60-submit')));

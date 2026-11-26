@@ -373,14 +373,14 @@ void main() {
       expect(repo.reads, 1);
       expect(destination!.detail.session.id, f.session);
       expect(destination!.role, ConsultationRole.patient);
-      await tester.drag(find.byType(ListView), const Offset(0, 2000));
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 2000));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('session-pending-b')),
         130,
       );
       await tester.pumpAndSettle();
-      await tester.drag(find.byType(ListView), const Offset(0, 400));
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 400));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('session-pending-a')), findsOneWidget);
       expect(find.byKey(const ValueKey('session-pending-b')), findsOneWidget);
@@ -404,7 +404,7 @@ void main() {
     );
     await tap(tester, find.text('Mở chat'));
     expect(opened, isFalse);
-    await tester.drag(find.byType(ListView), const Offset(0, 1000));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 1000));
     await tester.pumpAndSettle();
     expect(find.textContaining('Không có quyền'), findsOneWidget);
     await stop(tester);
@@ -781,7 +781,7 @@ void main() {
     final bookings = HubBookings();
     await start(tester, repo, coverage: coverage, bookings: bookings);
     final reads = bookings.reads;
-    await tester.drag(find.byType(ListView), const Offset(0, 400));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 400));
     await tester.pumpAndSettle();
     expect(bookings.reads, greaterThan(reads));
     expect(find.text('Làm mới'), findsNothing);

@@ -119,6 +119,18 @@ class FakeBookings implements BookingRepository {
   }
 }
 
+class PagedClosedBookings extends FakeBookings implements ClosedBookingPageSource {
+  final cursors = <String?>[];
+
+  @override
+  Future<BookingList> closedPage({required String sort, String? cursor}) async {
+    cursors.add(cursor);
+    return cursor == null
+        ? BookingList([booking(BookingStatus.rejected, id: 'first')], serverNow, nextCursor: 'first')
+        : BookingList([booking(BookingStatus.expired, id: 'second')], serverNow);
+  }
+}
+
 /// Mở [screen] làm route đầu tiên với [args]; route khác hiện tên và tham số của nó.
 Widget app(String name, Object? args, Widget screen) => MaterialApp(
       scaffoldMessengerKey: scaffoldMessengerKey,
@@ -178,6 +190,23 @@ Future<FakeBookings> _pumpPaying(WidgetTester tester, {required bool booked}) as
 }
 
 void main() {
+  testWidgets('closed bookings fetch the next page only after Tải thêm', (tester) async {
+    final repo = PagedClosedBookings();
+    await tester.pumpWidget(app('p46', null, P46Appointments(repository: repo)));
+    await tester.pumpAndSettle();
+    expect(find.text('Khung giờ nhận đặt lịch').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Đã đóng'));
+    await tester.pumpAndSettle();
+    expect(repo.cursors, [null]);
+    expect(find.byKey(const ValueKey('booking-first')), findsOneWidget);
+    expect(find.byKey(const ValueKey('booking-second')), findsNothing);
+    await tester.ensureVisible(find.text('Tải thêm'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tải thêm'));
+    await tester.pumpAndSettle();
+    expect(repo.cursors, [null, 'first']);
+    expect(find.byKey(const ValueKey('booking-second')), findsOneWidget);
+  });
   test('client sends the exact startsAt, maps the envelope and surfaces booking codes', () async {
     final seen = <String>[];
     final repo = HttpBookingRepository(

@@ -75,7 +75,7 @@ class _P29EarningsState extends State<P29Earnings> with PharmacistTabRefresh<P29
         bg: T.shell,
         bottom: const PharmTabBar(active: 'p29'),
         onRefresh: refreshPage,
-        top: const PharmTopBar(kicker: 'Earnings · UC 77', title: 'Thu nhập'),
+        top: const PharmTopBar(kicker: 'Earnings', title: 'Thu nhập'),
         body: FutureBuilder(
           future: _data,
           builder: (context, snap) {
@@ -301,7 +301,7 @@ class _P30PayoutHistoryState extends State<P30PayoutHistory> {
   @override
   Widget build(BuildContext context) => PScreen(
         top: PharmTopBar(
-            kicker: 'Payout history · UC 89', title: 'Lịch sử chuyển khoản', back: true, onBack: () => back(context)),
+            kicker: 'Payout history', title: 'Lịch sử chuyển khoản', back: true, onBack: () => back(context)),
         body: FutureBuilder(
           future: _data,
           builder: (context, snap) {
@@ -349,7 +349,7 @@ class _P33PayoutPeriodState extends State<P33PayoutPeriod> {
 
   @override
   Widget build(BuildContext context) => PScreen(
-        top: PharmTopBar(kicker: 'Payout · UC 90', title: 'Chi tiết kỳ', back: true, onBack: () => back(context)),
+        top: PharmTopBar(kicker: 'Payout', title: 'Chi tiết kỳ', back: true, onBack: () => back(context)),
         body: _data == null
             ? Text('Không tìm thấy kỳ chuyển khoản.', style: serif(14, color: T.n700))
             : FutureBuilder(

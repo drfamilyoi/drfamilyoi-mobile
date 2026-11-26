@@ -101,14 +101,14 @@ class _DrugDictionaryViewState extends State<DrugDictionaryView> {
               labelText: 'Tìm thuốc',
               hintText: 'Tên thuốc, hoạt chất hoặc số đăng ký',
               helperText: 'Nhập ít nhất 2 ký tự',
-              prefixIcon: const Icon(
+              prefixIcon: const PhosphorIcon(
                 PhosphorIconsRegular.magnifyingGlass,
                 size: 22,
                 color: T.green,
               ),
               suffixIcon: IconButton(
                 tooltip: 'Xóa tìm kiếm',
-                icon: const Icon(PhosphorIconsRegular.x, size: 18),
+                icon: const PhosphorIcon(PhosphorIconsRegular.x, size: 18),
                 onPressed: () {
                   input.clear();
                   controller.setQuery('');
@@ -266,7 +266,7 @@ class _DrugResult extends StatelessWidget {
             ),
             const SizedBox(width: 6),
             const ExcludeSemantics(
-              child: Icon(
+              child: PhosphorIcon(
                 PhosphorIconsRegular.caretRight,
                 size: 16,
                 color: T.n600,
@@ -446,7 +446,7 @@ class _DictionaryFrame extends StatelessWidget {
                 actions: [
                   IconButton(
                     tooltip: 'Thông tin y khoa',
-                    icon: const Icon(Icons.info_outline),
+                    icon: const PhosphorIcon(PhosphorIconsRegular.info),
                     onPressed: () => showDialog<void>(
                       context: context,
                       builder: (dialogContext) => AlertDialog(

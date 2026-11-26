@@ -15,7 +15,13 @@ class ConsultationController extends ChangeNotifier {
   Timer? _timer;
   Completer<void>? _readDone;
   bool _invalidated = false;
-  String? _browseCursor;
+  String? _nextDirectoryCursor;
+  final _directoryCursors = <String>{};
+  bool _directoryLoaded = false;
+  int _directoryGeneration = 0;
+  bool loadingMorePharmacists = false;
+  ConsultationFailure? morePharmacistsError;
+  bool get hasMorePharmacists => _valid && _nextDirectoryCursor != null;
   bool _againDirectory = false;
   bool _disposed = false, _visible = false, _busy = false, _again = false;
   bool loading = true, submitting = false, uncertainCreate = false;
@@ -122,6 +128,39 @@ class ConsultationController extends ChangeNotifier {
     if (_valid) notifyListeners();
   }
 
+  Future<void> loadMorePharmacists() async {
+    final cursor = _nextDirectoryCursor;
+    if (!_valid || cursor == null || loadingMorePharmacists || _busy) return;
+    final generation = _directoryGeneration;
+    loadingMorePharmacists = true;
+    morePharmacistsError = null;
+    _notify();
+    try {
+      final page = await repository.directory(afterId: cursor);
+      if (!_valid || generation != _directoryGeneration) return;
+      final next = page.nextCursor ?? page.nextAfterId;
+      if (next != null && !_directoryCursors.add(next)) {
+        throw const ConsultationFailure(502, 4008);
+      }
+      final seen = pharmacists.map((p) => p.id).toSet();
+      pharmacists = [...pharmacists, ...page.items.where((p) => seen.add(p.id))];
+      _nextDirectoryCursor = next;
+    } catch (e) {
+      if (_valid && generation == _directoryGeneration) {
+        if (e is ConsultationFailure && e.code == 4401) {
+          await refresh();
+          return;
+        }
+        morePharmacistsError = e is ConsultationFailure ? e : const ConsultationFailure(0, 0);
+      }
+    } finally {
+      if (_valid && generation == _directoryGeneration) {
+        loadingMorePharmacists = false;
+        _notify();
+      }
+    }
+  }
+
   Future<void> refresh({bool refreshDirectory = true}) async {
     if (!_valid) return;
     if (_busy || submitting) {
@@ -150,24 +189,19 @@ class ConsultationController extends ChangeNotifier {
         _anchors[sessionId!] = (detail.serverNow, _elapsed);
       } else {
         Future<void> readDirectory() async {
-          final directory = <ConsultationPharmacist>[];
+          if (!refreshDirectory && _directoryLoaded) return;
+          ++_directoryGeneration;
+          loadingMorePharmacists = false;
+          morePharmacistsError = null;
           try {
-            String? cursor = refreshDirectory ? null : _browseCursor;
-            final visited = <String>{};
+            final page = await repository.directory();
+            if (!_valid) return;
             final seen = <String>{};
-            String? browse;
-            do {
-              final page = await repository.directory(afterId: cursor);
-              if (!_valid) return;
-              browse ??= page.snapshotCursor;
-              directory.addAll(page.items.where((p) => seen.add(p.id)));
-              cursor = page.nextCursor ?? page.nextAfterId;
-              if (cursor != null && !visited.add(cursor)) {
-                throw const ConsultationFailure(502, 4008);
-              }
-            } while (cursor != null);
-            _browseCursor = browse;
-            pharmacists = directory;
+            pharmacists = page.items.where((p) => seen.add(p.id)).toList();
+            _nextDirectoryCursor = page.nextCursor ?? page.nextAfterId;
+            _directoryCursors.clear();
+            if (_nextDirectoryCursor case final cursor?) _directoryCursors.add(cursor);
+            _directoryLoaded = true;
             directoryError = null;
           } catch (e) {
             if (!_valid) return;

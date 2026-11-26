@@ -492,7 +492,7 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
     canPop: PharmacistSetup.of(context)?.step != PharmacistSetupStep.fee,
     child: PScreen(
         top: PharmTopBar(
-          kicker: 'Public profile · UC 18',
+          kicker: 'Public profile',
           title: 'Hồ sơ công khai',
           back: true,
           onBack: () => back(context),

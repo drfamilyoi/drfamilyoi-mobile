@@ -104,7 +104,8 @@ class BookingSlots {
 class BookingList {
   final List<Booking> items;
   final DateTime serverNow;
-  const BookingList(this.items, this.serverNow);
+  final String? nextCursor;
+  const BookingList(this.items, this.serverNow, {this.nextCursor});
 }
 
 abstract interface class BookingRepository {
@@ -126,7 +127,11 @@ abstract interface class BookingRepository {
   Future<String> join(String id);
 }
 
-class HttpBookingRepository implements BookingRepository {
+abstract interface class ClosedBookingPageSource {
+  Future<BookingList> closedPage({required String sort, String? cursor});
+}
+
+class HttpBookingRepository implements BookingRepository, ClosedBookingPageSource {
   final http.Client client;
   final Uri baseUrl;
   final ConsultationIdentity? Function() identity;
@@ -180,6 +185,16 @@ class HttpBookingRepository implements BookingRepository {
         ], _t(j['serverNow'])),
         query: {'status': ?status?.name.toUpperCase(), 'sort': sort},
       );
+  @override
+  Future<BookingList> closedPage({required String sort, String? cursor}) => _request(
+    'GET',
+    '/closed',
+    (j) => BookingList([
+      for (final b in j['items'] as List)
+        Booking.fromJson(b as Map<String, dynamic>),
+    ], _t(j['serverNow']), nextCursor: j['nextCursor'] as String?),
+    query: {'sort': sort, 'cursor': ?cursor},
+  );
   @override
   Future<(Booking, DateTime)> detail(String id) =>
       _request('GET', '/${_id(id)}', (j) => (_booking(j), _t(j['serverNow'])));

@@ -798,7 +798,7 @@ class P14Stats extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PScreen(
         top: PharmTopBar(
-          kicker: 'Analytics · UC 79',
+          kicker: 'Analytics',
           title: 'Thống kê của tôi',
           back: true,
           onBack: () => back(context),
