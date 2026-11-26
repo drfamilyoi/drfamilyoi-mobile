@@ -118,7 +118,7 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
             ]),
           ),
           const SizedBox(width: 8),
-          const Icon(PhosphorIconsRegular.caretRight, size: 20, color: T.n700),
+          const PhosphorIcon(PhosphorIconsRegular.caretRight, size: 20, color: T.n700),
         ]),
       ),
     );
@@ -559,7 +559,7 @@ class _S19State extends State<S19> {
               await Navigator.of(context).pushNamed('s57');
               _reloadMealTimes();
             },
-            icon: const Icon(PhosphorIconsRegular.forkKnife, size: 18),
+            icon: const PhosphorIcon(PhosphorIconsRegular.forkKnife, size: 18),
             label: Text('Giờ ăn của bạn: $_mealTimes — Đổi'),
           ),
         ),
@@ -963,7 +963,7 @@ class _S19State extends State<S19> {
           isExpanded: true,
           isDense: true,
           underline: const SizedBox.shrink(),
-          icon: const Icon(PhosphorIconsRegular.caretDown, size: 18, color: T.n700),
+          icon: const PhosphorIcon(PhosphorIconsRegular.caretDown, size: 18, color: T.n700),
           items: [for (final v in items) DropdownMenuItem(value: v, child: Text('$v', style: serif(16)))],
           onChanged: (v) => onChanged(v as V),
         );
@@ -1016,7 +1016,7 @@ class _S19State extends State<S19> {
                 isExpanded: true,
                 isDense: true,
                 underline: const SizedBox.shrink(),
-                icon: const Icon(PhosphorIconsRegular.caretDown, size: 18, color: T.n700),
+                icon: const PhosphorIcon(PhosphorIconsRegular.caretDown, size: 18, color: T.n700),
                 items: [
                   DropdownMenuItem(value: null, child: Text('Tôi', style: serif(16))),
                   for (final o in _owners) DropdownMenuItem(value: o.id, child: Text(o.name, style: serif(16))),
@@ -1135,12 +1135,12 @@ class _S19State extends State<S19> {
                       Expanded(child: Text(_partOfDay(_alarmTimes[i]), style: serif(16))),
                       Text(_alarmTimes[i], style: serif(18, color: T.emerald, weight: FontWeight.w600)),
                       const SizedBox(width: 8),
-                      const Icon(PhosphorIconsRegular.pencilSimple, size: 20, color: T.ink),
+                      const PhosphorIcon(PhosphorIconsRegular.pencilSimple, size: 20, color: T.ink),
                       if (_alarmTimes.length > 1)
                         IconButton(
                           tooltip: 'Bỏ lần uống ${_alarmTimes[i]}',
                           onPressed: () => _removeTime(i),
-                          icon: const Icon(PhosphorIconsRegular.x, size: 18, color: T.n700),
+                          icon: const PhosphorIcon(PhosphorIconsRegular.x, size: 18, color: T.n700),
                         )
                       else
                         const SizedBox(width: 12),
@@ -1154,7 +1154,7 @@ class _S19State extends State<S19> {
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
                 onPressed: _addTime,
-                icon: const Icon(PhosphorIconsRegular.plus, size: 18),
+                icon: const PhosphorIcon(PhosphorIconsRegular.plus, size: 18),
                 label: const Text('Thêm giờ khác'),
               ),
             ),
@@ -1174,7 +1174,7 @@ class _S19State extends State<S19> {
                       : '$_durationDays ngày · từ ${_dmy(_startDate)}',
                   style: serif(14, color: T.n700),
                 ),
-                trailing: Icon(_editingCourse ? Icons.expand_less : Icons.expand_more),
+                trailing: PhosphorIcon(_editingCourse ? PhosphorIconsRegular.caretUp : PhosphorIconsRegular.caretDown),
                 onTap: () => setState(() => _editingCourse = !_editingCourse),
               ),
             ),
@@ -1219,7 +1219,7 @@ class _S19State extends State<S19> {
                   'Bắt đầu',
                   child: Row(children: [
                     Expanded(child: Text(_fmtDate(_startDate), style: serif(16))),
-                    const Icon(PhosphorIconsRegular.calendarBlank, size: 20, color: T.n700),
+                    const PhosphorIcon(PhosphorIconsRegular.calendarBlank, size: 20, color: T.n700),
                   ]),
                 ),
               ),
@@ -1488,7 +1488,7 @@ class _S21State extends State<S21> {
 
   Widget _fallbackImage(bool reading) => Center(
     child: reading
-        ? const Icon(PhosphorIconsRegular.scan, size: 58, color: T.greenTint)
+        ? const PhosphorIcon(PhosphorIconsRegular.scan, size: 58, color: T.greenTint)
         : const ClinicalIllustration(ClinicalArt.medication, size: 108),
   );
 
@@ -1634,7 +1634,7 @@ class _S21State extends State<S21> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      const Icon(
+                                      const PhosphorIcon(
                                         PhosphorIconsRegular.check,
                                         size: 17,
                                         color: T.green,
@@ -1823,7 +1823,7 @@ class _DaysChip extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(
+                  const PhosphorIcon(
                     PhosphorIconsRegular.calendarBlank,
                     size: 16,
                     color: T.green,
@@ -1837,7 +1837,7 @@ class _DaysChip extends StatelessWidget {
                   ),
                   if (draft.hasDuration) ...[
                     const SizedBox(width: 6),
-                    const Icon(
+                    const PhosphorIcon(
                       PhosphorIconsRegular.pencilSimple,
                       size: 14,
                       color: T.green,
@@ -2407,7 +2407,7 @@ class _S22State extends State<S22> {
                             ? 'Cập nhật ${drug.name}'
                             : 'Chỉnh sửa ${drug.name}',
                         onPressed: _saving ? null : () => _review(i),
-                        icon: const Icon(
+                        icon: const PhosphorIcon(
                           PhosphorIconsRegular.pencilSimple,
                           color: T.green,
                           size: 20,
@@ -2464,7 +2464,7 @@ class _S22State extends State<S22> {
                         if (suggestion != null)
                           TextButton.icon(
                             onPressed: _saving ? null : () => _useSuggestion(i, suggestion),
-                            icon: const Icon(PhosphorIconsRegular.arrowsClockwise, size: 18),
+                            icon: const PhosphorIcon(PhosphorIconsRegular.arrowsClockwise, size: 18),
                             label: Text('Dùng tên "$suggestion"'),
                           ),
                         if (courseNote != null) ...[
@@ -2557,7 +2557,7 @@ class _S22State extends State<S22> {
                       PopupMenuButton<bool>(
                         tooltip: 'Tùy chọn quét đơn',
                         enabled: !_saving,
-                        icon: const Icon(
+                        icon: const PhosphorIcon(
                           PhosphorIconsRegular.dotsThree,
                           size: 24,
                         ),
@@ -2686,7 +2686,7 @@ class _S22State extends State<S22> {
                       if (drugs.isNotEmpty)
                         Panel(
                           child: HairlineRow(
-                            leading: const Icon(
+                            leading: const PhosphorIcon(
                               PhosphorIconsRegular.sparkle,
                               size: 24,
                               color: T.green,

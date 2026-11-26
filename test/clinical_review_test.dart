@@ -18,6 +18,10 @@ class _FakeApi extends ConsultationApi {
   (String, String, String)? assessed;
 
   @override
+  Future<Map<String, dynamic>> clinicalQueue(String tab, {int page = 1, int size = 20}) async =>
+      {'page': page, 'total_pages': 1, 'data': <Map<String, dynamic>>[]};
+
+  @override
   Future<Map<String, dynamic>> clinicalCase(String id) async => _sampleCaseJson;
 
   @override
@@ -53,6 +57,13 @@ void main() {
   test('finding labels', () {
     expect(findingLabels.keys, ['APPROPRIATE', 'MINOR_ISSUE', 'INAPPROPRIATE', 'UNSAFE', 'INSUFFICIENT_EVIDENCE']);
     expect(findingLabels['UNSAFE'], 'Không an toàn');
+  });
+
+  testWidgets('P57 shows the clinical review title without an internal code', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: P57ReviewQueue(api: _FakeApi())));
+    await tester.pumpAndSettle();
+    expect(find.text('Kiểm duyệt chuyên môn'), findsOneWidget);
+    expect(find.textContaining('DFOI-355'), findsNothing);
   });
 
   testWidgets('P58ReviewCase submits finding and rationale', (tester) async {

@@ -59,3 +59,14 @@ abstract interface class VitalReadingRepository {
 
   Future<void> delete(String id);
 }
+
+typedef VitalReadingPage = ({List<VitalReading> items, VitalReading? next});
+
+abstract interface class VitalReadingPageSource {
+  Future<VitalReadingPage> loadPage({
+    required VitalMetricType metricType,
+    required DateTime from,
+    required DateTime to,
+    VitalReading? after,
+  });
+}

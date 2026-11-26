@@ -91,7 +91,7 @@ class _ListState extends State<P59Orders> {
     final shown = (_items ?? const <Order>[]).where((o) => _tabOf(o) == _tab).toList();
     return PScreen(
       onRefresh: _load,
-      top: const PharmTopBar(kicker: 'Đơn thuốc · DFOI-457', title: 'Đơn thuốc', back: true),
+      top: const PharmTopBar(kicker: 'Đơn thuốc', title: 'Đơn thuốc', back: true),
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final (i, label) in _tabs.indexed)
@@ -355,7 +355,7 @@ class _PriceState extends State<P60PriceOrder> {
 
   @override
   Widget build(BuildContext context) => PScreen(
-    top: PharmTopBar(kicker: 'Lên đơn · p60', title: widget.order.code, back: true),
+    top: PharmTopBar(kicker: 'Lên đơn', title: widget.order.code, back: true),
     body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       for (final i in widget.order.items) ...[
         ToggleRow('${i.name} × ${i.quantity}', value: _sells[i.id]!, onChanged: (v) => setState(() => _sells[i.id] = v)),

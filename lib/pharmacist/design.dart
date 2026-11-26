@@ -416,6 +416,7 @@ class PScreen extends StatelessWidget {
   final Future<void> Function()? onRefresh;
   final Widget? top;
   final Widget body;
+  final List<Widget>? slivers;
   final Widget? footer; // the design's `margin-top:auto` block
   final Widget? bottom; // PharmTabBar
   final EdgeInsets padding;
@@ -424,7 +425,8 @@ class PScreen extends StatelessWidget {
     super.key,
     this.onRefresh,
     this.top,
-    required this.body,
+    this.body = const SizedBox.shrink(),
+    this.slivers,
     this.footer,
     this.bottom,
     this.padding = const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 20),
@@ -448,6 +450,21 @@ class PScreen extends StatelessWidget {
     final padding = tabs && footer == null
         ? this.padding.copyWith(bottom: this.padding.bottom + T.navClearance(context))
         : this.padding;
+    final physics = onRefresh == null ? null : const AlwaysScrollableScrollPhysics();
+    final Widget scrollView = slivers == null
+        ? SingleChildScrollView(
+            controller: scrollController, physics: physics, padding: padding, child: body,
+          )
+        : CustomScrollView(
+            controller: scrollController,
+            physics: physics,
+            slivers: [
+              SliverPadding(
+                padding: padding,
+                sliver: SliverMainAxisGroup(slivers: slivers!),
+              ),
+            ],
+          );
     // The top and bottom bars manage their own safe area.
     final pageBody = SafeArea(
       top: top == null,
@@ -459,7 +476,7 @@ class PScreen extends StatelessWidget {
               ?top,
               Expanded(
                 child: onRefresh == null
-                    ? SingleChildScrollView(padding: padding, child: body)
+                    ? scrollView
                     : RefreshIndicator(
                         key: refreshKey,
                         onRefresh: onRefresh!,
@@ -467,14 +484,7 @@ class PScreen extends StatelessWidget {
                         backgroundColor: T.ground,
                         semanticsLabel: 'Làm mới trang',
                         triggerMode: RefreshIndicatorTriggerMode.anywhere,
-                        child: SizedBox.expand(
-                          child: SingleChildScrollView(
-                            controller: scrollController,
-                            physics: const AlwaysScrollableScrollPhysics(),
-                            padding: padding,
-                            child: body,
-                          ),
-                        ),
+                        child: SizedBox.expand(child: scrollView),
                       ),
               ),
               if (footer != null)

@@ -479,8 +479,8 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
                         ),
                       )
                     else
-                      const Icon(
-                        Icons.timer_off_outlined,
+                      const PhosphorIcon(
+                        PhosphorIconsRegular.timer,
                         size: 64,
                         color: _muted,
                       ),
@@ -500,7 +500,7 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
                         child: const Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(Icons.timer_outlined, color: _green, size: 19),
+                            PhosphorIcon(PhosphorIconsRegular.timer, color: _green, size: 19),
                             SizedBox(width: 9),
                             Expanded(
                               child: Text(
@@ -522,8 +522,8 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
                       children: [
                         Icon(
                           active
-                              ? Icons.schedule_outlined
-                              : Icons.timer_off_outlined,
+                              ? PhosphorIconsRegular.clock
+                              : PhosphorIconsRegular.timer,
                           size: 18,
                           color: active ? _green : _red,
                         ),
@@ -556,7 +556,7 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
                         child: const Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(Icons.lock_outline, size: 18, color: _muted),
+                            PhosphorIcon(PhosphorIconsRegular.lockSimple, size: 18, color: _muted),
                             SizedBox(width: 9),
                             Expanded(
                               child: Text(
@@ -675,7 +675,7 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
                                   ),
                                 ),
                               ),
-                              icon: const Icon(
+                              icon: const PhosphorIcon(
                                 PhosphorIconsRegular.slidersHorizontal,
                               ),
                             ),
@@ -750,7 +750,7 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
                                 child: OutlinedButton.icon(
                                   key: const Key('preview-health-report'),
                                   onPressed: _preview,
-                                  icon: const Icon(PhosphorIconsRegular.eye),
+                                  icon: const PhosphorIcon(PhosphorIconsRegular.eye),
                                   label: const Text('Xem trước'),
                                   style: OutlinedButton.styleFrom(
                                     foregroundColor: _green,
@@ -789,7 +789,7 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
                               FilledButton.icon(
                                 key: const Key('share-health-report'),
                                 onPressed: _share,
-                                icon: const Icon(
+                                icon: const PhosphorIcon(
                                   PhosphorIconsRegular.shareNetwork,
                                 ),
                                 label: const Text('Chia sẻ'),
@@ -831,7 +831,7 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
                               color: _paper,
                             ),
                           )
-                        : const Icon(PhosphorIconsRegular.filePdf),
+                        : const PhosphorIcon(PhosphorIconsRegular.filePdf),
                     label: Text(
                       _working ? 'Đang tạo báo cáo...' : 'Tạo báo cáo PDF',
                     ),

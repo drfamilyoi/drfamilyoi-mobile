@@ -311,7 +311,7 @@ class P26SessionEnd extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PScreen(
         top: const PharmTopBar(
-            kicker: 'Session completed · UC 73', title: 'Kết thúc phiên #2846'),
+            kicker: 'Session completed', title: 'Kết thúc phiên #2846'),
         padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
         body: gap(16, [
           Container(

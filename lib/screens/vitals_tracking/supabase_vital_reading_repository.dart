@@ -6,7 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'vital_reading.dart';
 import 'vital_reading_repository.dart';
 
-class SupabaseVitalReadingRepository implements VitalReadingRepository {
+class SupabaseVitalReadingRepository implements VitalReadingRepository, VitalReadingPageSource {
   final SupabaseClient client;
   final String Function()? userId;
 
@@ -40,12 +40,40 @@ class SupabaseVitalReadingRepository implements VitalReadingRepository {
       if (metricType != null) {
         query = query.eq('metric_type', metricType.databaseValue);
       }
-      final rows = await query.order('measured_at', ascending: false);
+      final rows = await query.order('measured_at', ascending: false).order('id', ascending: false);
       return rows
           .map((row) => VitalReading.fromJson(Map<String, dynamic>.from(row)))
           .toList(growable: false);
     });
   }
+
+  @override
+  Future<VitalReadingPage> loadPage({
+    required VitalMetricType metricType,
+    required DateTime from,
+    required DateTime to,
+    VitalReading? after,
+  }) => _guard(() async {
+    const size = 24;
+    var query = client
+        .from('vital_readings')
+        .select('id, metric_type, systolic, diastolic, heart_rate, is_medication_taken, '
+            'glucose_value, glucose_context, insulin_units, measured_at, note')
+        .eq('user_id', _userId)
+        .eq('metric_type', metricType.databaseValue)
+        .gte('measured_at', from.toUtc().toIso8601String())
+        .lte('measured_at', to.toUtc().toIso8601String());
+    if (after != null && after.id != null) {
+      final at = after.measuredAt.toUtc().toIso8601String();
+      query = query.or('measured_at.lt.$at,and(measured_at.eq.$at,id.lt.${after.id})');
+    }
+    final rows = await query
+        .order('measured_at', ascending: false)
+        .order('id', ascending: false)
+        .limit(size + 1);
+    final items = rows.take(size).map(VitalReading.fromJson).toList(growable: false);
+    return (items: items, next: rows.length > size ? items.last : null);
+  });
 
   @override
   Future<VitalReading> create(VitalReading reading) async {

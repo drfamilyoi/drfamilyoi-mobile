@@ -661,7 +661,7 @@ class ClinicalChoiceSheet extends StatelessWidget {
                     onPressed: canClose
                         ? () => Navigator.of(context).pop()
                         : null,
-                    icon: const Icon(PhosphorIconsRegular.x),
+                    icon: const PhosphorIcon(PhosphorIconsRegular.x),
                   ),
                 ],
               ),
@@ -710,7 +710,7 @@ class ClinicalChoiceRow extends StatelessWidget {
         : Text(description!, style: serif(13, color: T.n700)),
     trailing: selected == null
         ? const ExcludeSemantics(
-            child: Icon(
+            child: PhosphorIcon(
               PhosphorIconsRegular.caretRight,
               size: 16,
               color: T.n700,
@@ -718,7 +718,7 @@ class ClinicalChoiceRow extends StatelessWidget {
           )
         : selected!
         ? const ExcludeSemantics(
-            child: Icon(
+            child: PhosphorIcon(
               PhosphorIconsRegular.check,
               size: 20,
               color: T.greenHover,
@@ -961,7 +961,7 @@ class HairlineRow extends StatelessWidget {
           ?trailing,
           if (chevron) ...[
             const SizedBox(width: 8),
-            const Icon(PhosphorIconsRegular.caretRight, size: 20, color: T.n700),
+            const PhosphorIcon(PhosphorIconsRegular.caretRight, size: 20, color: T.n700),
           ],
         ],
       ),
@@ -1019,7 +1019,7 @@ class Avatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fallback = initials.trim().isEmpty || initials == '?'
-        ? Icon(Icons.person_outline, size: size * .58, color: text)
+        ? PhosphorIcon(PhosphorIconsRegular.user, size: size * .58, color: text)
         : Text(initials, style: serif(size * 0.4, weight: FontWeight.w700, color: text));
     final image = Uri.tryParse(url?.trim() ?? '');
     return Container(
@@ -1133,7 +1133,7 @@ class ToggleRow extends StatelessWidget {
                     Flexible(child: Text(title, style: serif(16, weight: FontWeight.w600, height: 22 / 16))),
                     if (locked) ...[
                       const SizedBox(width: 6),
-                      const Icon(PhosphorIconsRegular.lockSimple, size: 16, color: T.n700),
+                      const PhosphorIcon(PhosphorIconsRegular.lockSimple, size: 16, color: T.n700),
                     ],
                   ]),
                   if (rationale != null) ...[
