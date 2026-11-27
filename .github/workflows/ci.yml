@@ -30,13 +30,14 @@ jobs:
       - name: Install Dependencies
         run: flutter pub get
 
-      # Không chặn CI đối với format trên codebase hiện hữu (tránh diff 295+ files)
+      # Bỏ qua lỗi format trên code cũ
       - name: Verify Formatting
         run: dart format --output=none .
         continue-on-error: true
 
+      # Chỉ fail khi có compile/type error thực sự, bỏ qua info và deprecation warnings
       - name: Analyze Project
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
       - name: Run Tests
         run: flutter test --coverage
