@@ -209,6 +209,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.byKey(const ValueKey('request-sheet-drag-handle')), findsOneWidget);
+      expect(find.text('Nhắn dược sĩ'), findsOneWidget);
       expect(find.byKey(const ValueKey('consultation-topic')), findsNothing);
       expect(repo.creates, 0);
       held.complete(coverage.value);
@@ -546,7 +547,7 @@ void main() {
       expect(find.text('Chưa tải được lịch hẹn.'), findsOneWidget);
       await tap(
         tester,
-        find.descendant(of: find.byType(Chip2), matching: find.text('Tất cả')),
+        find.descendant(of: find.byType(ChoiceChip), matching: find.text('Tất cả')),
       );
       await tester.ensureVisible(find.byKey(const ValueKey('pharmacist-${f.event}')));
       await tester.pumpAndSettle();
@@ -563,13 +564,14 @@ void main() {
   ) async {
     final repo = HubRepository()..includeQaSpecialty = true;
     await start(tester, repo);
-    final chips = find.byType(Chip2);
+    final chips = find.byType(ChoiceChip);
     final duty = find.descendant(of: chips, matching: find.text('Đang trực'));
     final all = find.descendant(of: chips, matching: find.text('Tất cả'));
     final clinical = find.descendant(of: chips, matching: find.text('Dược lâm sàng'));
     expect(
       find.byWidgetPredicate(
-        (widget) => widget is Chip2 && widget.text.trim().toUpperCase() == 'QA ONLY',
+        (widget) => widget is ChoiceChip && widget.label is Text &&
+            (widget.label as Text).data?.trim().toUpperCase() == 'QA ONLY',
       ),
       findsNothing,
     );

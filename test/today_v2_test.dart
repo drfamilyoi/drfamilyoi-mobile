@@ -63,8 +63,13 @@ void main() {
           bool vitalsKnown = false,
           VitalReading? vital,
           DailyTipController? tips,
-          VoidCallback? onOpenTip}) =>
+          VoidCallback? onOpenTip,
+          TextScaler? textScaler}) =>
       MaterialApp(
+        builder: textScaler == null ? null : (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+          child: child!,
+        ),
         routes: {'s24': (_) => const Scaffold(body: Text('Chi tiết cảnh báo'))},
         home: TodayV2(
           doses: doses,
@@ -191,11 +196,27 @@ void main() {
   });
 
   testWidgets('chưa tới giờ thì khối đầu báo liều tiếp theo', (tester) async {
-    if (DateTime.now().hour >= 20) return;
-    final next = rel('Vitamin C', const Duration(hours: 3));
-    await tester.pumpWidget(today([next]));
+    tester.view.physicalSize = const Size(320, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final scheduled = DateTime.now().add(const Duration(hours: 3));
+    final next = TodayDose(
+      scheduleId: 'next',
+      date: _d(scheduled),
+      time: '${scheduled.hour.toString().padLeft(2, '0')}:${scheduled.minute.toString().padLeft(2, '0')}',
+      name: 'Vitamin C',
+      dosage: '1 viên',
+    );
+    await tester.pumpWidget(today([next], textScaler: const TextScaler.linear(1.5)));
     await tester.pump();
     expect(find.text('Liều tiếp theo'), findsOneWidget);
+    final reminder = find.byKey(const ValueKey('today-dose-reminder'));
+    final art = find.descendant(of: reminder, matching: find.byType(Image));
+    expect(tester.widget<Image>(art).image, const AssetImage('assets/images/next_dose_hand.webp'));
+    expect(tester.widget<Image>(art).excludeFromSemantics, isTrue);
+    final label = find.descendant(of: reminder, matching: find.text('1 viên Vitamin C'));
+    expect(tester.getTopRight(label).dx, lessThan(tester.getTopLeft(art).dx));
+    expect(tester.takeException(), isNull);
     expect(find.textContaining('${next.time}, còn'), findsOneWidget);
     expect(find.text('Ghi đã uống'), findsNothing);
   });

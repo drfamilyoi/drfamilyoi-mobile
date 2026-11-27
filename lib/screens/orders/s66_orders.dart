@@ -4,15 +4,19 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../core/network/page_connection.dart';
+import '../../core/ui/paged_list.dart';
 import '../../features/ai/medication_check.dart';
 import '../../features/consultation/consultation_routing.dart';
 import '../../features/consultation/consultation_runtime.dart' show consultationRepository;
 import '../consultation/consultation_chat_view.dart' show PatientConsultationChatView;
 import '../consultation/consultation_views.dart' show consultationChatRoute;
 import 'order_substitutes.dart';
+import 'medicine_product_image.dart';
 import '../../features/orders/order_api.dart';
+import '../../features/orders/product_images.dart';
 import '../../features/subscription/payment_webview.dart' show showPaymentPage;
 import '../../features/subscription/subscription_api.dart' show vnd;
 import '../../features/subscription/subscription_screens.dart' show paymentGateways, paymentRadio;
@@ -39,12 +43,13 @@ class _ListState extends State<S66OrderList> {
   List<Order>? _items;
   bool _failed = false;
   String _filter = 'ALL';
+  final _filterScroll = ScrollController();
 
   static const _filters = [
     ('ALL', 'Tất cả'),
     ('OPEN', 'Đang xử lý'),
     ('PAY', 'Chờ thanh toán'),
-    ('SHIP', 'Đang giao'),
+    ('SHIP', 'Giao hoặc nhận'),
     ('DONE', 'Đã giao'),
     ('CANCELLED', 'Đã huỷ'),
   ];
@@ -64,6 +69,17 @@ class _ListState extends State<S66OrderList> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _filterScroll.dispose();
+    super.dispose();
+  }
+
+  void _resetFilter() {
+    setState(() => _filter = 'ALL');
+    if (_filterScroll.hasClients) _filterScroll.jumpTo(0);
+  }
+
   Future<void> _load() async {
     try {
       final items = await _api.mine();
@@ -78,76 +94,260 @@ class _ListState extends State<S66OrderList> {
     }
   }
 
+  void _openShop() => Navigator.of(context).pushNamed('s63');
+
+  Future<void> _openOrder(Order order) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => S66OrderDetail(orderId: order.id, api: _api),
+      ),
+    );
+    if (mounted) await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final shown = (_items ?? const <Order>[]).where(_match).toList();
-    return Screen(
+    final items = _items;
+    final shown = items?.where(_match).toList() ?? const <Order>[];
+    return Screen.slivers(
       onRefresh: _load,
-      masthead: const Masthead(kicker: '', title: 'Đơn thuốc của tôi', back: true),
-      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        PrimaryButton('Mua thuốc', key: const ValueKey('s66-shop'), onTap: () => Navigator.of(context).pushNamed('s63')),
-        const SizedBox(height: 12),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final (f, label) in _filters)
-            Chip2(label, selected: _filter == f, onTap: () => setState(() => _filter = f)),
-        ]),
-        const SizedBox(height: 12),
-        if (_items == null && !_failed) const LinearProgressIndicator(),
-        if (_failed)
-          ConnectionRetry(
-            key: const ValueKey('s66-error'),
-            retryKey: const ValueKey('s66-retry'),
-            message: 'Chưa tải được đơn thuốc. Hãy kiểm tra kết nối Internet và thử lại.',
-            onRetry: _load,
-          ),
-        if (_items != null && shown.isEmpty)
-          Panel(
-            key: const ValueKey('s66-empty'),
-            bg: T.shell,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(_filter == 'ALL' ? 'Chưa có đơn thuốc nào.' : 'Không có đơn nào ở mục này.',
-                  style: serif(15, weight: FontWeight.w600)),
-              if (_filter == 'ALL') ...[
-                const SizedBox(height: 4),
-                Text('Chọn thuốc ở cửa hàng, nhà thuốc sẽ lên đơn cho bạn.', style: serif(14, color: T.n700)),
-                const SizedBox(height: 8),
-                GhostButton('Tới cửa hàng', onTap: () => Navigator.of(context).pushNamed('s63')),
-              ],
-            ]),
-          ),
-        for (final o in shown)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: ShellCard(
-              padding: EdgeInsets.zero,
-              child: InkWell(
-                key: ValueKey('s66-order-${o.id}'),
-                borderRadius: BorderRadius.circular(20), // = ShellCard radius; T.cardRadius after #217
-                onTap: () async {
-                  await Navigator.of(context).push(MaterialPageRoute(builder: (_) => S66OrderDetail(orderId: o.id, api: _api)));
-                  _load();
-                },
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Row(children: [
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(o.code, style: serif(15, weight: FontWeight.w600)),
-                    const SizedBox(height: 2),
-                    Text('${DateFormat('dd/MM/yyyy HH:mm').format(o.createdAt)} · ${o.items.length} thuốc'
-                        '${o.forMemberName == null ? '' : ' · cho ${o.forMemberName}'}',
-                        style: serif(12.5, color: T.n700)),
-                    const SizedBox(height: 4),
-                    Text(o.statusLabel, style: serif(13, color: T.green, weight: FontWeight.w600)),
-                  ]),
-                ),
-                if (o.totalVnd != null) Text(vnd(o.totalVnd!), style: serif(15, weight: FontWeight.w600)),
-                  ]),
-                ),
+      bottomSafeArea: true,
+      masthead: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Masthead(
+            kicker: '',
+            title: 'Đơn thuốc của tôi',
+            back: true,
+            actions: [
+              RoundIconButton(
+                PhosphorIconsRegular.shoppingCart,
+                key: const ValueKey('s66-shop'),
+                tooltip: 'Mua thuốc',
+                onTap: _openShop,
               ),
+            ],
+          ),
+          if (items?.isNotEmpty == true)
+            _OrderFilters(
+              controller: _filterScroll,
+              filters: _filters,
+              selected: _filter,
+              onSelect: (filter) => setState(() => _filter = filter),
+            ),
+        ],
+      ),
+      slivers: [
+        if (items == null && !_failed)
+          const SliverToBoxAdapter(
+            child: LinearProgressIndicator(semanticsLabel: 'Đang tải đơn thuốc'),
+          ),
+        if (_failed)
+          SliverToBoxAdapter(
+            child: ConnectionRetry(
+              key: const ValueKey('s66-error'),
+              retryKey: const ValueKey('s66-retry'),
+              message: 'Chưa tải được đơn thuốc. Hãy kiểm tra kết nối Internet và thử lại.',
+              onRetry: _load,
             ),
           ),
-      ]),
+        if (!_failed && items != null && shown.isEmpty)
+          SliverToBoxAdapter(
+            child: _OrdersEmpty(
+              hasOrders: items.isNotEmpty,
+              onShop: _openShop,
+              onReset: _resetFilter,
+            ),
+          ),
+        PagedSliverList(
+          itemCount: shown.length,
+          itemBuilder: (_, index) => Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: _OrderListCard(
+              order: shown[index],
+              onTap: () => _openOrder(shown[index]),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _OrderFilters extends StatelessWidget {
+  const _OrderFilters({
+    required this.controller,
+    required this.filters,
+    required this.selected,
+    required this.onSelect,
+  });
+
+  final ScrollController controller;
+  final List<(String, String)> filters;
+  final String selected;
+  final ValueChanged<String> onSelect;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    key: const ValueKey('s66-filters'),
+    controller: controller,
+    scrollDirection: Axis.horizontal,
+    padding: const EdgeInsets.fromLTRB(T.pageH, 4, T.pageH, 8),
+    child: Row(
+      children: [
+        for (final (index, (id, label)) in filters.indexed) ...[
+          if (index > 0) const SizedBox(width: 8),
+          FilterChip(
+            label: Text(label),
+            labelStyle: serif(13, weight: FontWeight.w600, color: selected == id ? T.shell : T.n800),
+            showCheckmark: false,
+            backgroundColor: T.shell,
+            selectedColor: T.green,
+            side: BorderSide(color: selected == id ? T.green : T.n300),
+            shape: const StadiumBorder(),
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
+            selected: selected == id,
+            onSelected: (_) => onSelect(id),
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+class _OrdersEmpty extends StatelessWidget {
+  const _OrdersEmpty({
+    required this.hasOrders,
+    required this.onShop,
+    required this.onReset,
+  });
+
+  final bool hasOrders;
+  final VoidCallback onShop;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) => ShellCard(
+    key: const ValueKey('s66-empty'),
+    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+    child: Column(
+      children: [
+        if (!hasOrders) ...[
+          const ExcludeSemantics(child: ClinicalIllustration(ClinicalArt.receipt, size: 96)),
+          const SizedBox(height: 12),
+        ],
+        Text(
+          hasOrders ? 'Không có đơn ở trạng thái này' : 'Bạn chưa có đơn thuốc',
+          textAlign: TextAlign.center,
+          style: serif(18, weight: FontWeight.w700),
+        ),
+        if (hasOrders)
+          TextButton(onPressed: onReset, child: const Text('Xem tất cả đơn'))
+        else ...[
+          const SizedBox(height: 8),
+          Text(
+            'Chọn thuốc và gửi yêu cầu để nhà thuốc báo giá.',
+            textAlign: TextAlign.center,
+            style: serif(14, color: T.n700, height: 1.45),
+          ),
+          const SizedBox(height: 14),
+          PrimaryButton('Mua thuốc', onTap: onShop),
+        ],
+      ],
+    ),
+  );
+}
+
+class _OrderListCard extends StatelessWidget {
+  const _OrderListCard({required this.order, required this.onTap});
+
+  final Order order;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final (background, ink) = switch (order.status) {
+      OrderStatus.awaitingPayment => (T.amberTint, T.amber),
+      OrderStatus.shipping => (T.infoTint, T.infoInk),
+      OrderStatus.delivered => (T.greenTint, T.greenHover),
+      OrderStatus.cannotFulfil => (T.redTint, T.redDeep),
+      _ => (T.surface, T.n800),
+    };
+    final names = order.items
+        .map((item) => item.name.trim())
+        .where((name) => name.isNotEmpty);
+    final firstName = names.firstOrNull;
+    final remaining = order.items.length - 1;
+    final member = order.forMemberName?.trim();
+    final total = order.totalVnd;
+    return ShellCard(
+      padding: EdgeInsets.zero,
+      child: InkWell(
+        key: ValueKey('s66-order-${order.id}'),
+        borderRadius: BorderRadius.circular(T.cardRadius),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Wrap(
+                      spacing: 10,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(order.code, style: serif(16, weight: FontWeight.w700)),
+                        Tag(order.statusLabel, bg: background, fg: ink),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  const ExcludeSemantics(
+                    child: Icon(PhosphorIconsRegular.caretRight, size: 18, color: T.n600),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                DateFormat('dd/MM/yyyy  HH:mm').format(order.createdAt),
+                style: serif(13, color: T.n700),
+              ),
+              if (firstName != null) ...[
+                const SizedBox(height: 10),
+                Text(firstName, style: serif(15, weight: FontWeight.w600, height: 1.4)),
+                if (remaining > 0)
+                  Text('Thêm $remaining loại thuốc', style: serif(13, color: T.n700)),
+              ],
+              if (member != null && member.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text('Mua cho $member', style: serif(13, color: T.n700)),
+              ],
+              if (total != null) ...[
+                const SizedBox(height: 10),
+                const Divider(height: 1, color: T.n200),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(child: Text('Tổng đơn', style: serif(13, color: T.n700))),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        vnd(total),
+                        textAlign: TextAlign.end,
+                        style: serif(16, weight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -156,15 +356,20 @@ class S66OrderDetail extends StatefulWidget {
   final String orderId;
   final OrderApi? api;
   final Future<MedicationCheck> Function(List<String> names, String? patientId)? check;
-  const S66OrderDetail({super.key, required this.orderId, this.api, this.check});
+  final LoadProductImages? productImages;
+  const S66OrderDetail({super.key, required this.orderId, this.api, this.check, this.productImages});
   @override
   State<S66OrderDetail> createState() => _DetailState();
 }
 
 class _DetailState extends State<S66OrderDetail> {
+  static const _itemInset = 12.0;
+  static final _timestamp = DateFormat('HH:mm dd/MM/yyyy');
+
   late final OrderApi _api = widget.api ?? orderApi;
   Order? _order;
   final _live = ValueNotifier<Order?>(null);
+  Map<String, String> _images = const {};
   bool _busy = false, _failed = false;
   Timer? _poll;
 
@@ -191,15 +396,36 @@ class _DetailState extends State<S66OrderDetail> {
   Future<void> _load() async {
     try {
       final o = await _api.detail(widget.orderId);
-      if (mounted) {
-        setState(() {
-          _order = o;
-          _live.value = o;
-          _failed = false;
-        });
-      }
+      if (mounted) _showOrder(o);
     } catch (_) {
       if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  void _showOrder(Order order) {
+    setState(() {
+      _order = order;
+      _failed = false;
+    });
+    _live.value = order;
+    unawaited(_readImages(order));
+  }
+
+  Future<void> _readImages(Order order) async {
+    final ids = <String>{
+      for (final item in order.items) ...[
+        ?item.drugId,
+        ?item.substitute?.drugId,
+      ],
+    };
+    if (ids.isEmpty) return;
+    try {
+      final result = await (widget.productImages ?? loadProductImages)(ids);
+      if (mounted && identical(_order, order)) {
+        setState(() => _images = {..._images, ...result});
+      }
+    } catch (_) {
+      // Order details and actions remain usable without the optional images.
     }
   }
 
@@ -209,8 +435,7 @@ class _DetailState extends State<S66OrderDetail> {
     try {
       final o = await action();
       if (!mounted) return;
-      setState(() => _order = o);
-      _live.value = o;
+      _showOrder(o);
       if (done != null) toast(done);
     } on OrderFailure catch (e) {
       toast(e.message, error: true);
@@ -267,7 +492,7 @@ class _DetailState extends State<S66OrderDetail> {
             builder: (_, live, _) => live == null || !live.hasPendingSubstitute
                 ? const SizedBox.shrink()
                 : Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: OrderSubstituteCards(order: live, busy: _busy, onAnswer: _answer)),
+                    child: OrderSubstituteCards(order: live, busy: _busy, onAnswer: _answer, images: _images)),
           ),
         ),
       ));
@@ -344,10 +569,73 @@ class _DetailState extends State<S66OrderDetail> {
   Widget _row(String label, String value, {bool strong = false}) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 4),
     child: Row(children: [
-      Expanded(child: Text(label, style: serif(14, color: T.n700))),
-      Text(value, style: serif(14, weight: strong ? FontWeight.w700 : FontWeight.w500)),
+      Expanded(
+        flex: 2,
+        child: Text(
+          label,
+          style: serif(14, color: T.n700, weight: strong ? FontWeight.w600 : FontWeight.w400),
+        ),
+      ),
+      const SizedBox(width: 12),
+      Expanded(
+        flex: 3,
+        child: Text(
+          value,
+          textAlign: TextAlign.end,
+          style: serif(strong ? 16 : 14, weight: strong ? FontWeight.w700 : FontWeight.w500),
+        ),
+      ),
     ]),
   );
+
+  Widget _orderItem(OrderItem item) {
+    final unitPrice = item.unitPriceVnd;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        children: [
+          MedicineProductImage(url: _images[item.drugId], size: 64),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(item.name, style: serif(15, weight: FontWeight.w600, height: 1.35)),
+                const SizedBox(height: 5),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Expanded(
+                      flex: 2,
+                      child: Text('Số lượng ${item.quantity}', style: serif(13, color: T.n700)),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 3,
+                      child: Text(
+                        unitPrice == null ? 'Chưa báo giá' : vnd(unitPrice * item.quantity),
+                        textAlign: TextAlign.end,
+                        style: serif(
+                          14,
+                          weight: FontWeight.w600,
+                          color: unitPrice == null ? T.n700 : T.ink,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (!item.available) ...[
+                  const SizedBox(height: 4),
+                  Text('Không bán', style: serif(13, color: T.red)),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -371,21 +659,57 @@ class _DetailState extends State<S66OrderDetail> {
                 Padding(padding: const EdgeInsets.only(top: 4),
                     child: Text(o.cancelReason!, style: serif(13.5, color: T.n700))),
               const SizedBox(height: 12),
-              _row('Nhà thuốc', o.pharmacyName ?? o.pharmacistName ?? '—'),
-              if (o.forMemberName != null) _row('Mua cho', o.forMemberName!),
-              _row('Nhận hàng', o.pickup ? 'Lấy tại nhà thuốc' : 'Giao tới ${o.deliveryAddress ?? ''}'),
+              _row('Thời gian đặt', _timestamp.format(o.createdAt)),
+              if (o.paidAt case final paid?)
+                _row('Thanh toán lúc', _timestamp.format(paid))
+              else if (o.status == OrderStatus.awaitingPayment && o.pricedAt != null)
+                _row('Báo giá lúc', _timestamp.format(o.pricedAt!)),
+              if (o.deliveredAt case final delivered?)
+                _row('Nhận hàng lúc', _timestamp.format(delivered)),
+              if ((o.pharmacyName ?? o.pharmacistName) case final String pharmacy
+                  when pharmacy.trim().isNotEmpty)
+                _row('Nhà thuốc', pharmacy.trim()),
+              if (o.forMemberName case final String member when member.trim().isNotEmpty)
+                _row('Mua cho', member.trim()),
+              _row(
+                'Hình thức nhận',
+                switch ((o.pickup, o.deliveryAddress?.trim())) {
+                  (true, _) => 'Lấy tại nhà thuốc',
+                  (false, final String address) when address.isNotEmpty => 'Giao tới $address',
+                  _ => 'Giao tận nơi',
+                },
+              ),
+              if (o.note case final String note when note.trim().isNotEmpty)
+                _row('Ghi chú đơn', note.trim()),
               const Divider(height: 24),
-              for (final i in o.items)
-                _row('${i.name} × ${i.quantity}${i.available ? '' : ' (không bán)'}',
-                    i.unitPriceVnd == null ? '—' : vnd(i.unitPriceVnd! * i.quantity)),
+              if (o.items.isNotEmpty)
+                ShellCard(
+                  padding: const EdgeInsets.symmetric(horizontal: _itemInset, vertical: 2),
+                  child: Column(
+                    children: [
+                      for (final (index, item) in o.items.indexed) ...[
+                        if (index > 0) const Divider(height: 1),
+                        _orderItem(item),
+                      ],
+                    ],
+                  ),
+                ),
               if (o.hasPendingSubstitute) ...[
                 const SizedBox(height: 12),
-                OrderSubstituteCards(order: o, busy: _busy, onAnswer: _answer),
+                OrderSubstituteCards(order: o, busy: _busy, onAnswer: _answer, images: _images),
               ],
               if (o.totalVnd != null) ...[
                 const Divider(height: 24),
-                if (!o.pickup) _row('Phí giao hàng', vnd(o.deliveryFeeVnd)),
-                _row('Tổng cộng', vnd(o.totalVnd!), strong: true),
+                Padding(
+                  // Match the item card's padding and its one-pixel border.
+                  padding: const EdgeInsets.symmetric(horizontal: _itemInset + 1),
+                  child: Column(
+                    children: [
+                      if (!o.pickup) _row('Phí giao hàng', vnd(o.deliveryFeeVnd)),
+                      _row('Tổng cộng', vnd(o.totalVnd!), strong: true),
+                    ],
+                  ),
+                ),
               ],
               const SizedBox(height: 20),
               ..._actions(o),
@@ -407,11 +731,60 @@ class _DetailState extends State<S66OrderDetail> {
       if (a.contains(OrderAction.transfer))
         PrimaryButton('Chuyển nhà thuốc khác', key: const ValueKey('s66-transfer'),
             onTap: _busy ? null : () => _run(() => _api.transfer(o.id))),
-      if (a.contains(OrderAction.complain))
-        GhostButton('Khiếu nại', key: const ValueKey('s66-complain'),
-            onTap: () => Navigator.of(context).pushNamed('s42', arguments: o.sessionId)),
+      if (a.contains(OrderAction.complain)) ...[
+        if (a.contains(OrderAction.received)) const SizedBox(height: 8),
+        _OrderComplaintButton(
+          key: const ValueKey('s66-complain'),
+          onTap: () => Navigator.of(context).pushNamed('s42', arguments: o.sessionId),
+        ),
+      ],
       if (a.contains(OrderAction.cancel))
         GhostButton('Huỷ đơn', key: const ValueKey('s66-cancel'), onTap: _busy ? null : _cancel),
     ];
   }
+}
+
+
+class _OrderComplaintButton extends StatelessWidget {
+  const _OrderComplaintButton({super.key, required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.transparent,
+    borderRadius: BorderRadius.circular(T.smallRadius),
+    clipBehavior: Clip.antiAlias,
+    child: Ink(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(colors: [T.ink, T.tealInk]),
+      ),
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 52),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const ExcludeSemantics(child: Icon(PhosphorIconsRegular.flag, color: T.shell, size: 19)),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'Gửi khiếu nại',
+                      textAlign: TextAlign.center,
+                      style: serif(15, weight: FontWeight.w700, color: T.shell),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }

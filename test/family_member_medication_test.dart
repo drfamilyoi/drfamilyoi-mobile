@@ -4,6 +4,7 @@ import 'package:drfamilyoi_mobile_pharmacist/features/ai/medication_check.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/family/family_service.dart' show MedicationOwner;
 import 'package:drfamilyoi_mobile_pharmacist/features/rx/meal_schedule.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/rx/medication_tasks.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show Avatar;
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_profile.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_rx.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/drug_dictionary/drug_dictionary_repository.dart';
@@ -15,7 +16,12 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-const _member = (id: '11111111-2222-3333-4444-555555555555', name: 'Bé An');
+const MedicationOwner _member = (
+  id: '11111111-2222-3333-4444-555555555555',
+  name: 'Bé An',
+);
+const _memberAvatar = 'https://example.invalid/an.png';
+const _memberRelationship = 'Con';
 
 Finder _hint(String text) => find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == text);
 
@@ -195,12 +201,21 @@ void main() {
     testWidgets('mở từ S13: khoá theo thành viên, không đổi người được', (tester) async {
       final asked = <String?>[];
       await _pumpS19(tester,
-          args: {'patient_id': _member.id, 'patient_name': _member.name},
+          args: {
+            'patient_id': _member.id,
+            'patient_name': _member.name,
+            'patient_avatar_url': _memberAvatar,
+            'patient_relationship': _memberRelationship,
+          },
           owners: const [_member], check: (_, patient) async {
         asked.add(patient);
         return null;
       });
-      expect(find.text('Thuốc của Bé An'), findsOneWidget);
+      final owner = find.byKey(const Key('s19-member-owner'));
+      expect(find.descendant(of: owner, matching: find.text(_member.name)), findsOneWidget);
+      expect(find.descendant(of: owner, matching: find.text('Con')), findsOneWidget);
+      final avatar = find.descendant(of: owner, matching: find.byType(Avatar));
+      expect(tester.widget<Avatar>(avatar).url, _memberAvatar);
       expect(find.byKey(const Key('s19-owner')), findsNothing);
       await _submit(tester, 'Lưu thuốc');
       expect(asked, [_member.id]);
@@ -219,7 +234,12 @@ void main() {
             return MaterialPageRoute<void>(settings: s, builder: (_) => const Scaffold(body: Text('S19')));
           }
           return MaterialPageRoute<void>(
-            settings: RouteSettings(name: 's13', arguments: {'id': _member.id, 'name': _member.name}),
+            settings: RouteSettings(name: 's13', arguments: {
+              'id': _member.id,
+              'name': _member.name,
+              'avatarUrl': _memberAvatar,
+              'relationship': _memberRelationship,
+            }),
             builder: (_) => S13(
               loadAdherence: (_, _) async => const {},
               loadMeds: (id) async {
@@ -245,21 +265,34 @@ void main() {
     testWidgets('chủ nhóm thấy thuốc của thành viên, thêm và sửa được', (tester) async {
       final opened = <Object?>[];
       await pumpS13(tester, owners: const [_member], opened: opened);
-      expect(find.text('Siro ho'), findsOneWidget);
-      expect(find.text('5 ml · 07:00, 18:30'), findsOneWidget);
+      expect(find.text('5 ml Siro ho'), findsOneWidget);
+      expect(find.text('07:00, 18:30'), findsOneWidget);
 
       await tester.ensureVisible(find.text('Thêm thuốc cho Bé An'));
       await tester.tap(find.text('Thêm thuốc cho Bé An'));
       await tester.pumpAndSettle();
-      expect(opened.single, {'patient_id': _member.id, 'patient_name': _member.name});
+      expect(opened.single, {
+        'patient_id': _member.id,
+        'patient_name': _member.name,
+        'patient_avatar_url': _memberAvatar,
+        'patient_relationship': _memberRelationship,
+      });
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      final medicine = find.text('5 ml Siro ho');
+      await tester.ensureVisible(medicine);
+      await tester.tap(medicine);
+      await tester.pumpAndSettle();
+      expect(opened.last, containsPair('id', 'p1'));
     });
 
     testWidgets('không có quyền sửa: chỉ xem, không có nút thêm', (tester) async {
       final opened = <Object?>[];
       await pumpS13(tester, owners: const [], opened: opened);
-      expect(find.text('Siro ho'), findsOneWidget);
+      expect(find.text('5 ml Siro ho'), findsOneWidget);
       expect(find.textContaining('Thêm thuốc cho'), findsNothing);
-      await tester.tap(find.text('Siro ho'));
+      await tester.tap(find.text('5 ml Siro ho'));
       await tester.pumpAndSettle();
       expect(opened, isEmpty);
     });

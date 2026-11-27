@@ -54,13 +54,18 @@ void main() {
 
   group('S14 timeline', () {
     testWidgets('hiện liều thật: đã uống, tới giờ, chưa đến', (tester) async {
-      final now = DateTime.now();
-      if (now.hour < 3 || now.hour >= 20) return; // cần chỗ trong ngày cho cả ba cữ
+      final nextAt = DateTime.now().add(const Duration(hours: 3));
       await tester.pumpWidget(MaterialApp(
         home: S14(loadDoses: () async => [
           _dose('Amlodipine', const Duration(hours: -2), status: 'TAKEN', takenAt: DateTime.now().toUtc().toIso8601String()),
           _dose('Insulin', const Duration(minutes: -5)),
-          _dose('Atorvastatin', const Duration(hours: 3)),
+          TodayDose(
+            scheduleId: 'next',
+            date: _date(nextAt),
+            time: _hm(nextAt),
+            name: 'Atorvastatin',
+            dosage: '2 viên',
+          ),
         ]),
       ));
       await tester.pump();
@@ -70,7 +75,8 @@ void main() {
       final schedule = find.byKey(const ValueKey('today-schedule'));
       expect(find.descendant(of: schedule, matching: find.text('2 viên Insulin')), findsOneWidget);
       expect(find.descendant(of: schedule, matching: find.text('2 viên Atorvastatin')), findsOneWidget);
-      expect(find.text('Sắp tới'), findsOneWidget);
+      expect(find.descendant(of: schedule, matching: find.text(_hm(nextAt))), findsOneWidget);
+      expect(find.text('Sắp tới'), findsNothing);
       expect(find.text('Đã uống 1/3 liều hôm nay'), findsOneWidget);
       expect(find.textContaining('Cần uống ngay'), findsOneWidget);
       // Không còn dữ liệu mẫu cũ.

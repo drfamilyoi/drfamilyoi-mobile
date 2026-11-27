@@ -106,7 +106,7 @@ class ReportDose {
     DoseOutcome.late => 'Trễ',
     DoseOutcome.missed => 'Bỏ lỡ',
     DoseOutcome.skipped => 'Bỏ qua',
-    DoseOutcome.upcoming => 'Chờ / sắp tới',
+    DoseOutcome.upcoming => 'Chờ',
   };
 }
 

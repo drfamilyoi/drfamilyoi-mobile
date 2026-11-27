@@ -1,4 +1,4 @@
-// DFOI-445: tư vấn miễn phí — nút ở S31, màn chờ gửi `free`, không ai nhận thì gợi ý đặt lịch / trả phí.
+// DFOI-445: tiếp tục xử lý luồng chờ miễn phí cho các yêu cầu hiện có.
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/call_quota.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/plan_call_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/plan_call_waiting_view.dart';
@@ -40,9 +40,10 @@ void main() {
     expect(popped, planWaitBookInstead);
   });
 
-  testWidgets('S31 shows the free button even with no plan calls left', (t) async {
+  testWidgets('S31 keeps one consultation CTA when no plan calls remain', (t) async {
     await openHub(t, quota(CallSource.none), FakePlanCalls());
-    expect(find.byKey(const ValueKey('hub-free-consult')), findsOneWidget);
+    expect(find.text('Tư vấn miễn phí'), findsNothing);
+    expect(find.byKey(const ValueKey('hub-quick-match')), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 }

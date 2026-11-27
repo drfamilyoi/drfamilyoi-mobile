@@ -116,6 +116,11 @@ void main() {
   }
 
   testWidgets('host sees one member row per person and a partial daily summary', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(350, 740);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final members = [
       member('1', 'An', 'Trẻ em'),
       member('2', 'Bình', 'Trẻ em'),
@@ -146,7 +151,10 @@ void main() {
     expect(find.text('1/1 liều đã uống'), findsOneWidget);
     expect(find.text('Một số lịch chưa tải được.'), findsOneWidget);
     expect(find.text('An'), findsOneWidget);
-    expect(find.text('Con · Đang tạm khoá'), findsOneWidget);
+    expect(find.text('Đã uống 1/1 liều'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    expect(find.text('Đang tạm khóa'), findsOneWidget);
+    expect(find.text('Con · Đang tạm khoá'), findsNothing);
     await tester.ensureVisible(find.text('Bình'));
     await tester.tap(find.text('Bình'));
     await tester.pumpAndSettle();

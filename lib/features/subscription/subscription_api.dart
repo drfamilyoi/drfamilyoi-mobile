@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import '../auth/session_guard.dart';
 
 import '../../pharmacist/data/backend.dart';
@@ -77,33 +78,30 @@ class Subscription {
   final String package;
   final DateTime startsAt;
   final DateTime endsAt;
-  final DateTime? cancelledAt; // DFOI-295: huỷ là hết hiệu lực ngay
-  const Subscription(this.package, this.startsAt, this.endsAt, [this.cancelledAt]);
+  final DateTime? cancelledAt, renewalCancelledAt;
+  const Subscription(this.package, this.startsAt, this.endsAt, [this.cancelledAt, this.renewalCancelledAt]);
 
   factory Subscription.fromRow(Map<String, dynamic> r) => Subscription(
       '${r['package']}',
       DateTime.parse('${r['starts_at']}').toLocal(),
       DateTime.parse('${r['ends_at']}').toLocal(),
-      r['cancelled_at'] == null ? null : DateTime.parse('${r['cancelled_at']}').toLocal());
+      DateTime.tryParse('${r['cancelled_at']}')?.toLocal(),
+      DateTime.tryParse('${r['renewal_cancelled_at']}')?.toLocal());
 
   bool activeAt(DateTime now) => cancelledAt == null && !now.isBefore(startsAt) && now.isBefore(endsAt);
 }
 
-/// Hộp thoại huỷ gói: đúng những gì BE `cancel_subscription` (073) sẽ làm.
+/// Tóm tắt các kỳ trả trước khi dừng gia hạn.
 class CancelImpact {
-  final List<String> packages, lockedMembers, frozenGroups;
-  final int bookingsCancelled;
-  const CancelImpact({required this.packages, this.lockedMembers = const [], this.frozenGroups = const [], this.bookingsCancelled = 0});
+  final List<String> packages;
+  final DateTime? endsAt;
 
-  factory CancelImpact.fromJson(Map<String, dynamic> j) {
-    List<String> list(Object? v) => [for (final x in (v is List ? v : const [])) '$x'];
-    return CancelImpact(
-      packages: list(j['packages']),
-      lockedMembers: list(j['lockedMembers']),
-      frozenGroups: list(j['frozenGroups']),
-      bookingsCancelled: (j['bookingsCancelled'] as num?)?.toInt() ?? 0,
-    );
-  }
+  const CancelImpact({required this.packages, this.endsAt});
+
+  factory CancelImpact.fromJson(Map<String, dynamic> json) => CancelImpact(
+    packages: [for (final item in (json['packages'] as List? ?? const [])) '$item'],
+    endsAt: DateTime.tryParse('${json['endsAt']}')?.toLocal(),
+  );
 }
 
 class SubscriptionPayment {
@@ -185,12 +183,17 @@ class SubscriptionApi {
   }
 
   Future<List<Subscription>> subscriptions() async {
-    final rows = await Backend.db
-        .from('subscriptions')
-        .select('package, starts_at, ends_at, cancelled_at')
-        .order('ends_at', ascending: false)
-        .limit(50);
-    return [for (final r in rows) Subscription.fromRow(r)];
+    const columns = 'package, starts_at, ends_at, cancelled_at';
+    final table = Backend.db.from('subscriptions');
+    try {
+      final rows = await table.select('$columns, renewal_cancelled_at')
+          .order('ends_at', ascending: false).limit(50);
+      return [for (final row in rows) Subscription.fromRow(row)];
+    } on PostgrestException catch (error) {
+      if (error.code != '42703') rethrow;
+      final rows = await table.select(columns).order('ends_at', ascending: false).limit(50);
+      return [for (final row in rows) Subscription.fromRow(row)];
+    }
   }
 
   /// Thanh toán gói (bỏ các dòng của luồng 30.000₫ cũ, không có `package`).
@@ -314,15 +317,5 @@ String vnd(int amount) {
 String ddmmyyyy(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
 
-/// Các dòng của hộp thoại huỷ gói (DFOI-295 AC2).
-List<String> cancelImpactLines(CancelImpact i) => [
-      'Gói ${{...i.packages}.join(', ')} kết thúc ngay hôm nay, không hoàn tiền.',
-      if (i.packages.length > {...i.packages}.length) 'Kỳ gia hạn đã mua trước cũng bị huỷ, không hoàn tiền.',
-      if (i.frozenGroups.isNotEmpty)
-        'Tạm khoá ${i.frozenGroups.length} nhóm: ${i.frozenGroups.join(', ')}. Thành viên vẫn rời nhóm được.',
-      if (i.lockedMembers.isNotEmpty)
-        'Tạm khoá ${i.lockedMembers.length} thành viên vượt hạn mức gói Miễn phí: ${i.lockedMembers.join(', ')}.',
-      if (i.bookingsCancelled > 0)
-        'Huỷ ${i.bookingsCancelled} lịch hẹn tư vấn sắp tới (của bạn hoặc thành viên nhóm); khung giờ được trả lại cho dược sĩ.',
-      'Mua lại gói sẽ mở lại nhóm và thành viên, nhưng lịch hẹn đã huỷ không được khôi phục.',
-    ];
+String stopRenewalSummary(List<String> packages, DateTime endsAt) =>
+    'Các kỳ đã thanh toán của gói ${packages.toSet().join(', ')} vẫn dùng được đến ${ddmmyyyy(endsAt)}.';

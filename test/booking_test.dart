@@ -254,6 +254,11 @@ void main() {
         find.descendant(of: find.byKey(const ValueKey('day-2026-10-15')), matching: find.byType(Opacity)));
     expect(dim.opacity, lessThan(1));
     expect(find.text('11:00'), findsOneWidget);
+    final slot = find.byKey(const ValueKey('slot-2026-10-14T11:00:00+07:00'));
+    final label = find.text('11:00');
+    expect(tester.getSize(slot).height, greaterThanOrEqualTo(48));
+    expect(tester.getCenter(label).dx, closeTo(tester.getCenter(slot).dx, 0.1));
+    expect(tester.getCenter(label).dy, closeTo(tester.getCenter(slot).dy, 0.1));
 
     await tester.tap(find.byKey(const ValueKey('day-2026-10-16')));
     await tester.pump();

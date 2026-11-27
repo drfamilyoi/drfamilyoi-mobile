@@ -488,6 +488,40 @@ class _DueCard extends StatelessWidget {
     final due = batch.isNotEmpty;
     final bg = due ? (late ? T2.alert : T2.forest) : T2.shell;
     final fg = due ? T2.shell : T2.forest;
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          title,
+          style: vn(
+            16,
+            weight: FontWeight.w600,
+            height: 22,
+            color: due ? fg : T2.muted,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(timing, style: vn(14, height: 20, color: due ? fg : T2.muted)),
+        const SizedBox(height: 8),
+        for (final dose in listed)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Text(
+              _doseLabel(dose),
+              style: vn(18, weight: FontWeight.w600, height: 24, color: fg),
+            ),
+          ),
+        if (due) ...[
+          const SizedBox(height: 16),
+          _WideButton(
+            batch.length >= 2 ? 'Uống cả ${batch.length}' : 'Ghi đã uống',
+            light: true,
+            ink: bg,
+            onTap: () => onMark(batch),
+          ),
+        ],
+      ],
+    );
     return Container(
       key: const ValueKey('today-dose-reminder'),
       padding: const EdgeInsets.all(20),
@@ -503,40 +537,18 @@ class _DueCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(T.dialogRadius),
         border: due ? null : Border.all(color: T2.line),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            title,
-            style: vn(
-              16,
-              weight: FontWeight.w600,
-              height: 22,
-              color: due ? fg : T2.muted,
+      child: due
+          ? details
+          : Row(
+              children: [
+                Expanded(child: details),
+                const SizedBox(width: 10),
+                ClinicalIllustration(
+                  ClinicalArt.nextDose,
+                  size: MediaQuery.textScalerOf(context).scale(14) > 19 ? 60 : 84,
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(timing, style: vn(14, height: 20, color: due ? fg : T2.muted)),
-          const SizedBox(height: 8),
-          for (final dose in listed)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Text(
-                _doseLabel(dose),
-                style: vn(18, weight: FontWeight.w600, height: 24, color: fg),
-              ),
-            ),
-          if (due) ...[
-            const SizedBox(height: 16),
-            _WideButton(
-              batch.length >= 2 ? 'Uống cả ${batch.length}' : 'Ghi đã uống',
-              light: true,
-              ink: bg,
-              onTap: () => onMark(batch),
-            ),
-          ],
-        ],
-      ),
     );
   }
 }
@@ -621,11 +633,7 @@ class _DoseRow extends StatelessWidget {
     } else if (dose.isSkipped) {
       status = 'Đã bỏ qua';
     } else {
-      status = overdue
-          ? 'Quá giờ'
-          : due
-          ? null
-          : 'Sắp tới';
+      status = overdue ? 'Quá giờ' : null;
     }
     final details = Column(
       crossAxisAlignment: CrossAxisAlignment.start,

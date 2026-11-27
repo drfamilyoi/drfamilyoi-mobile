@@ -48,7 +48,9 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byTooltip('Mời thành viên'), findsOneWidget);
     expect(find.textContaining('Bạn là phó nhóm'), findsOneWidget);
-    expect(find.text('Con · Phó nhóm'), findsOneWidget);
+    expect(find.text('Con'), findsNWidgets(2));
+    expect(find.text('Phó nhóm'), findsOneWidget);
+    expect(find.text('Con · Phó nhóm'), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
 
@@ -58,7 +60,9 @@ void main() {
         load: () async => [<(FamilyRelationshipsModel, UsersModel)>[], joined(members), null, <FamilyGroup>[]])));
     await t.pumpAndSettle();
     expect(find.byTooltip('Mời thành viên'), findsNothing);
-    expect(find.text('Con · Phó nhóm'), findsOneWidget);
+    expect(find.text('Con'), findsNWidgets(2));
+    expect(find.text('Phó nhóm'), findsOneWidget);
+    expect(find.text('Con · Phó nhóm'), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
 

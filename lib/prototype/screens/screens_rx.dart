@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart' show openAppSettings;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/rx/ocr_service.dart';
+import '../../features/profile/profile_service.dart' show initials;
 import '../../features/ai/ai_chat_api.dart' show AiChatException;
 import '../../features/ai/medication_check.dart';
 import '../../features/auth/auth_service.dart' as auth;
@@ -92,42 +93,55 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
     final ended = _ended(med);
     final days = perDay > 0 ? (stock / perDay).floor() : null;
     final low = !ended && _low(med);
-    final summary = ended && end != null
-        ? 'Kết thúc ${end.day}/${end.month}/${end.year}'
+    final stockLabel = ended
+        ? 'Kết thúc ngày ${end!.day}/${end.month}/${end.year}'
         : stock <= 0
-            ? 'Đã hết thuốc'
-            : [
-                if (low) 'Sắp hết',
-                'Còn ${_fmt(stock)} ${med['unit'] ?? 'viên'}',
-                if (days != null && days > 0) 'đủ $days ngày',
-              ].join(' · ');
+        ? 'Đã hết thuốc'
+        : 'Còn ${_fmt(stock)} ${med['unit'] ?? 'viên'}';
     return InkWell(
+      borderRadius: BorderRadius.circular(T.cardRadius),
       onTap: () => _openS19(med),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-        child: Row(children: [
-          ClinicalGlyph(
-            ended ? PhosphorIconsRegular.archive : PhosphorIconsRegular.pill,
-            tint: low ? T.amberTint : ended ? T.surface : T.greenTint,
-            ink: low ? T.amber : ended ? T.n700 : T.greenHover,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(med['name'] ?? '', style: serif(T.cardTitleSize, weight: FontWeight.w500, height: 1.375)),
-              const SizedBox(height: 4),
-              Text(summary, style: serif(14, color: low ? T.amber : T.n700, height: 20 / 14)),
-            ]),
-          ),
-          const SizedBox(width: 8),
-          const PhosphorIcon(PhosphorIconsRegular.caretRight, size: 20, color: T.n700),
-        ]),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        child: Row(
+          children: [
+            ClinicalGlyph(
+              ended ? PhosphorIconsRegular.archive : PhosphorIconsRegular.pill,
+              tint: low ? T.amberTint : ended ? T.surface : T.infoTint,
+              ink: low ? T.amber : ended ? T.n700 : T.infoInk,
+              size: 44,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(med['name'] ?? '', style: serif(16, weight: FontWeight.w700, height: 1.35)),
+                  const SizedBox(height: 4),
+                  Text(
+                    stockLabel,
+                    style: serif(14, color: low ? T.amber : T.n700, height: 1.4),
+                  ),
+                  if (!ended && stock > 0 && days != null && days > 0)
+                    Text('Đủ khoảng $days ngày', style: serif(13, color: T.n700, height: 1.4)),
+                  if (low && stock > 0) ...[
+                    const SizedBox(height: 5),
+                    const Tag('Sắp hết', bg: T.amberTint, fg: T.amber),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            const ExcludeSemantics(
+              child: PhosphorIcon(PhosphorIconsRegular.caretRight, size: 18, color: T.n600),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _message(String text, {Widget? action}) => Panel(
-        bg: T.shell,
+  Widget _message(String text, {Widget? action}) => ShellCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(text, style: serif(16, color: T.n700, height: 1.5)),
           if (action != null) ...[const SizedBox(height: 12), action],
@@ -189,25 +203,45 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
     return Screen.slivers(
       tab: 's18',
       onRefresh: refreshPage,
-      masthead: Masthead(
-        kicker: '',
-        title: 'Thuốc của tôi',
-        actions: [
-          RoundIconButton(
-            PhosphorIconsRegular.dotsThree,
-            tooltip: 'Công cụ',
-            onTap: _showTools,
+      masthead: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Masthead(
+            kicker: '',
+            title: 'Thuốc của tôi',
+            actions: [
+              RoundIconButton(
+                PhosphorIconsRegular.dotsThree,
+                tooltip: 'Công cụ',
+                onTap: _showTools,
+              ),
+            ],
           ),
-          RoundIconButton(
-            PhosphorIconsRegular.scan,
-            color: T.infoInk,
-            tooltip: 'Quét đơn thuốc',
-            onTap: _scan,
-          ),
-          RoundIconButton(
-            PhosphorIconsRegular.plus,
-            tooltip: 'Thêm thuốc',
-            onTap: () => _openS19(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(T.pageH, 4, T.pageH, 8),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+                  onPressed: () => _openS19(),
+                  icon: const Icon(PhosphorIconsRegular.plus, size: 18),
+                  label: const Text('Thêm thuốc'),
+                ),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    foregroundColor: T.infoInk,
+                    backgroundColor: T.shell,
+                    side: const BorderSide(color: T.n300),
+                  ),
+                  onPressed: _scan,
+                  icon: const Icon(PhosphorIconsRegular.scan, size: 18),
+                  label: const Text('Quét đơn thuốc'),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -216,21 +250,35 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ClinicalSpotlight(
-                tint: T.infoTint,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 6,
-                ),
-                child: HairlineRow(
-                  leading: const ClinicalIllustration(
-                    ClinicalArt.medication,
-                    size: 44,
-                  ),
-                  title: 'Lịch uống hôm nay',
-                  chevron: true,
-                  divider: false,
+              const _MedicineShopBanner(),
+              const SizedBox(height: 12),
+              ShellCard(
+                color: T.infoTint,
+                padding: EdgeInsets.zero,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(T.cardRadius),
                   onTap: widget.onOpenToday ?? () => go(context, 's14'),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
+                    child: Row(
+                      children: [
+                        const ExcludeSemantics(
+                          child: ClinicalIllustration(ClinicalArt.medication, size: 54),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'Lịch uống hôm nay',
+                            style: serif(16, weight: FontWeight.w700, color: T.infoInk),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        const ExcludeSemantics(
+                          child: Icon(PhosphorIconsRegular.caretRight, size: 18, color: T.infoInk),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
               const SectionLabel('Tủ thuốc'),
@@ -288,12 +336,14 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
                       'Chưa có thuốc nào. Thêm thuốc hoặc quét đơn để bắt đầu.',
                   },
                   action: _filter == 0
-                      ? PrimaryButton(
-                          'Thêm thuốc',
-                          icon: PhosphorIconsRegular.plus,
-                          onTap: () => _openS19(),
-                        )
-                      : null,
+                      ? null
+                      : TextButton(
+                          onPressed: () => setState(() {
+                            _filter = 0;
+                            _visibleCount = PagedSliverList.pageSize;
+                          }),
+                          child: const Text('Về thuốc đang dùng'),
+                        ),
                 ),
             ],
           ),
@@ -302,7 +352,7 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
           PagedSliverList(
             itemCount: count,
             itemBuilder: (_, index) => Padding(
-              padding: const EdgeInsets.only(bottom: 4),
+              padding: const EdgeInsets.only(bottom: 8),
               child: ShellCard(
                 padding: EdgeInsets.zero,
                 child: _rx(shown[index]),
@@ -321,6 +371,38 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
   }
 }
 
+class _MedicineShopBanner extends StatelessWidget {
+  const _MedicineShopBanner();
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 460),
+      child: Material(
+        color: T.infoTint,
+        borderRadius: BorderRadius.circular(T.cardRadius),
+        clipBehavior: Clip.antiAlias,
+        child: AspectRatio(
+          aspectRatio: 1672 / 941,
+          child: Ink.image(
+            image: const AssetImage('assets/images/shop_banner.webp'),
+            fit: BoxFit.cover,
+            child: Semantics(
+              label: 'Mua thuốc ngay',
+              child: InkWell(
+                key: const ValueKey('s18-shop-banner'),
+                highlightColor: T.green.withValues(alpha: .15),
+                splashColor: T.green.withValues(alpha: .22),
+                onTap: () => go(context, 's63'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 class _FilterPill extends StatelessWidget {
   final String label;
   final bool selected;
@@ -331,16 +413,17 @@ class _FilterPill extends StatelessWidget {
         button: true,
         selected: selected,
         child: Material(
-          color: selected ? T.emerald : T.shell,
-          shape: StadiumBorder(side: BorderSide(color: selected ? T.emerald : T.n200)),
+          color: selected ? T.infoTint : T.shell,
+          shape: StadiumBorder(side: BorderSide(color: selected ? T.info : T.n300)),
           child: InkWell(
             customBorder: const StadiumBorder(),
             onTap: onTap,
             child: Container(
-              constraints: const BoxConstraints(minHeight: 44),
+              constraints: const BoxConstraints(minHeight: 48),
               alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
               child: Text(label, textAlign: TextAlign.center,
-                  style: serif(T.bodySize, weight: FontWeight.w600, color: selected ? T.shell : T.ink)),
+                  style: serif(14, weight: FontWeight.w600, color: selected ? T.infoInk : T.n800)),
             ),
           ),
         ),
@@ -461,6 +544,47 @@ class _S19FieldState extends State<_S19Field> {
       ]);
 }
 
+class _MedicationOwnerCard extends StatelessWidget {
+  const _MedicationOwnerCard({
+    required this.name,
+    this.avatarUrl,
+    this.relationship,
+  });
+
+  final String name;
+  final String? avatarUrl;
+  final String? relationship;
+
+  @override
+  Widget build(BuildContext context) {
+    final relation = relationship?.trim() ?? '';
+    return ShellCard(
+      key: const ValueKey('s19-member-owner'),
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          ExcludeSemantics(child: Avatar(initials(name), size: 44, url: avatarUrl)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Thuốc của', style: serif(13, color: T.n700)),
+                const SizedBox(height: 3),
+                Text(name, style: serif(16, weight: FontWeight.w700, height: 1.35)),
+                if (relation.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(relation, style: serif(14, color: T.n700)),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class S19 extends StatefulWidget {
   static const mealOptions = ['Sau ăn', 'Trước ăn', 'Trong khi ăn', 'Trước khi ngủ', 'Không phụ thuộc bữa ăn'];
   const S19({super.key, this.searchDrugs, this.loadMealTimes, this.loadOwners, this.check});
@@ -525,6 +649,8 @@ class _S19State extends State<S19> {
   /// Null = thuốc của chính mình.
   String? _ownerId;
   String? _ownerName;
+  String? _ownerAvatarUrl;
+  String? _ownerRelationship;
   List<MedicationOwner> _owners = const [];
   ({List<String> times, List<Meal> meals}) get _mealSlots => S19Times.mealSlots(_meals, _mealTimes, _mealOffset);
 
@@ -552,6 +678,8 @@ class _S19State extends State<S19> {
     if (owner != null && owner != (auth.supabaseReady ? auth.currentUser?.id : null)) {
       _ownerId = owner;
       _ownerName = map['patient_name']?.toString();
+      _ownerAvatarUrl = map['patient_avatar_url']?.toString();
+      _ownerRelationship = map['patient_relationship']?.toString();
       _reloadMealTimes();
     } else if (map['id'] == null) {
       _loadOwners();
@@ -1125,7 +1253,11 @@ class _S19State extends State<S19> {
             ),
             const SizedBox(height: 16),
           ] else if (_ownerId != null) ...[
-            Align(alignment: Alignment.centerLeft, child: Tag('Thuốc của ${_ownerName ?? 'thành viên'}')),
+            _MedicationOwnerCard(
+              name: _ownerName ?? 'Thành viên',
+              avatarUrl: _ownerAvatarUrl,
+              relationship: _ownerRelationship,
+            ),
             const SizedBox(height: 16),
           ],
           if (edit && !_editingName)

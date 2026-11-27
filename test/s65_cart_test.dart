@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:drfamilyoi_mobile_pharmacist/features/ai/medication_check.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/orders/cart.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/orders/order_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/orders/shop.dart';
+import 'package:drfamilyoi_mobile_pharmacist/screens/orders/medicine_product_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -10,11 +13,14 @@ import 'order_api_test.dart' show orderJson;
 
 class _Orders extends FakeOrders {
   OrderDraft? sent;
+  Completer<Order>? pending;
+  int sends = 0;
   _Orders() : super(Order.fromJson(orderJson('PENDING')));
   @override
   Future<Order> create(OrderDraft draft) async {
     sent = draft;
-    return current;
+    sends++;
+    return pending == null ? current : await pending!.future;
   }
 }
 
@@ -23,7 +29,9 @@ Future<void> _open(WidgetTester t, _Orders api, MedicationCheck check) async {
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
   cart.clear();
-  cart.add('d1', 'Warfarin 5mg');
+  addTearDown(cart.clear);
+  cart.add('d1', 'Warfarin 5mg', packaging: 'Hộp 30 viên', dosageForm: 'Viên nén',
+    imageUrl: 'https://example.invalid/warfarin.webp');
   await t.pumpWidget(MaterialApp(
     routes: {'s66': (_) => const Text('S66 opened')},
     home: S65Cart(
@@ -56,6 +64,27 @@ void main() {
     expect(api.sent!.lines.single.drugId, 'd1');
     expect(cart.value, isEmpty);
     expect(find.text('S66 opened'), findsOneWidget);
+  });
+
+  testWidgets('cart keeps catalogue details and shows progress until submission completes', (t) async {
+    final api = _Orders()..pending = Completer<Order>();
+    await _open(t, api, const MedicationCheck(risk: 'NONE'));
+    expect(find.text('Hộp 30 viên'), findsOneWidget);
+    expect(find.text('Viên nén'), findsOneWidget);
+    expect(t.widget<MedicineProductImage>(find.byType(MedicineProductImage)).size, 68);
+    await t.tap(find.byKey(const ValueKey('s65-send')));
+    await t.pump();
+    await t.pump();
+    expect(find.text('Đang gửi đơn cho dược sĩ'), findsOneWidget);
+    expect(find.byKey(const ValueKey('s65-progress-barrier')), findsOneWidget);
+    expect(find.byKey(const ValueKey('s65-send')).hitTestable(), findsNothing);
+    expect(api.sends, 1);
+    expect(cart.value, isNotEmpty);
+
+    api.pending!.complete(api.current);
+    await t.pumpAndSettle();
+    expect(find.text('S66 opened'), findsOneWidget);
+    expect(cart.value, isEmpty);
   });
 
   testWidgets('going back from the warning sends nothing', (t) async {
