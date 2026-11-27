@@ -6,7 +6,6 @@ import 'package:intl/intl.dart';
 import '../../features/consultation/consultation_workspace_navigation.dart'
     show openPharmacistWorkspace, pharmacistWorkspaceRoutes;
 import '../../features/orders/order_api.dart';
-import '../../prototype/design.dart' as clinical show T;
 import '../../screens/drug_dictionary/drug_dictionary_repository.dart' show DrugEntry;
 import '../../screens/drug_dictionary/drug_dictionary_view.dart' show DrugDictionaryView;
 import '../data/backend.dart';
@@ -109,7 +108,7 @@ class _ListState extends State<P59Orders> {
               padding: EdgeInsets.zero,
               child: InkWell(
                 key: ValueKey('p59-order-${o.id}'),
-                borderRadius: BorderRadius.circular(clinical.T.cardRadius),
+                borderRadius: BorderRadius.circular(20), // = ShellCard radius; T.cardRadius after #217
                 onTap: () async {
                   await Navigator.of(context).push(MaterialPageRoute(
                       builder: (_) => P59OrderDetail(orderId: o.id, api: _api, me: _me)));

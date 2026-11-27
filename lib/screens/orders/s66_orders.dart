@@ -122,7 +122,7 @@ class _ListState extends State<S66OrderList> {
               padding: EdgeInsets.zero,
               child: InkWell(
                 key: ValueKey('s66-order-${o.id}'),
-                borderRadius: BorderRadius.circular(T.cardRadius),
+                borderRadius: BorderRadius.circular(20), // = ShellCard radius; T.cardRadius after #217
                 onTap: () async {
                   await Navigator.of(context).push(MaterialPageRoute(builder: (_) => S66OrderDetail(orderId: o.id, api: _api)));
                   _load();
