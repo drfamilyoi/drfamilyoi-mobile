@@ -102,28 +102,23 @@ class _ListState extends State<P59Orders> {
         if (_failed) ...[const ErrorNote('Chưa tải được đơn thuốc.'), LinkBtn('Thử lại', onTap: _load)],
         if (_items != null && shown.isEmpty) Text('Không có đơn nào.', style: serif(14, color: T.n700)),
         for (final o in shown)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: ShellCard(
-              padding: EdgeInsets.zero,
-              child: InkWell(
-                key: ValueKey('p59-order-${o.id}'),
-                borderRadius: BorderRadius.circular(20), // = ShellCard radius; T.cardRadius after #217
-                onTap: () async {
-                  await Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => P59OrderDetail(orderId: o.id, api: _api, me: _me)));
-                  _load();
-                },
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(o.code, style: serif(15, weight: FontWeight.w600)),
-                    Text('${DateFormat('dd/MM HH:mm').format(o.createdAt)} · ${o.userName ?? 'Khách'} · ${o.items.length} thuốc'
-                        ' · ${o.pickup ? 'Lấy tại nhà thuốc' : 'Giao tận nơi'}', style: serif(13, color: T.n700)),
-                    Text(o.pharmacistId == _me ? o.statusLabel : 'Đã chuyển đi', style: serif(13, color: T.green)),
-                  ]),
-                ),
-              ),
+          GestureDetector(
+            key: ValueKey('p59-order-${o.id}'),
+            onTap: () async {
+              await Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => P59OrderDetail(orderId: o.id, api: _api, me: _me)));
+              _load();
+            },
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(16), border: Border.all(color: T.line)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(o.code, style: serif(15, weight: FontWeight.w600)),
+                Text('${DateFormat('dd/MM HH:mm').format(o.createdAt)} · ${o.userName ?? 'Khách'} · ${o.items.length} thuốc'
+                    ' · ${o.pickup ? 'Lấy tại nhà thuốc' : 'Giao tận nơi'}', style: serif(13, color: T.n700)),
+                Text(o.pharmacistId == _me ? o.statusLabel : 'Đã chuyển đi', style: serif(13, color: T.green)),
+              ]),
             ),
           ),
       ]),
