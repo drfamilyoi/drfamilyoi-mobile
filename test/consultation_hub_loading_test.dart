@@ -2,13 +2,17 @@ import 'dart:async';
 
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_eligibility.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_models.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/settings/text_size.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/subscription/subscription_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_hub.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'consultation_test.dart' as fixtures;
 import 'dfoi_297_test.dart' as hub;
 import 'hub_fakes.dart';
 
@@ -63,6 +67,86 @@ Future<void> open(
 
 void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
+  for (final size in [TextSize.normal, TextSize.large]) {
+    testWidgets('S31 separates the actions at ${size.name} text size', (
+      t,
+    ) async {
+      SharedPreferences.setMockInitialValues({'text_size_v1': size.name});
+      final previous = textSize.value;
+      addTearDown(() => textSize.value = previous);
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(414, 896);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: appTheme().copyWith(platform: TargetPlatform.iOS),
+          builder: (context, child) => TextSizeLayer(child: child!),
+          home: S31ConsultationDirectory(
+            repository: hub.HubRepository(),
+            subscriptions: Plans('GOLD'),
+            bookings: HubBookings(),
+            eligibility: HubEligibility(),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+
+      final message = find.byKey(
+        const ValueKey('message-${fixtures.pharmacist}'),
+      );
+      final call = find.byKey(const ValueKey('call-${fixtures.pharmacist}'));
+      final book = find.byKey(const ValueKey('book-${fixtures.pharmacist}'));
+      final card = find.byKey(
+        const ValueKey('pharmacist-${fixtures.pharmacist}'),
+      );
+      await t.scrollUntilVisible(
+        book,
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await t.pumpAndSettle();
+
+      expect(
+        t.getSize(card).width,
+        lessThan(210),
+        reason: 'Exercise the narrow two-column card',
+      );
+      expect(
+        MediaQuery.textScalerOf(t.element(message)).scale(16),
+        closeTo(16 * size.factor, 0.001),
+      );
+      expect(t.widget(message), isA<FilledButton>());
+      expect(t.widget(call), isA<OutlinedButton>());
+      expect(t.widget(book), isA<TextButton>());
+      expect(t.getTopLeft(call).dy - t.getBottomLeft(message).dy, 8);
+      expect(t.getTopLeft(book).dy - t.getBottomLeft(call).dy, 4);
+      for (final (button, label) in [
+        (message, 'Nhắn ngay'),
+        (call, 'Gọi ngay'),
+        (book, 'Đặt lịch'),
+      ]) {
+        expect(t.getSize(button).height, greaterThanOrEqualTo(48));
+        expect(t.getSize(button).width, greaterThanOrEqualTo(48));
+        final rendered = t.renderObject<RenderParagraph>(
+          find.descendant(of: button, matching: find.text(label)),
+        );
+        expect(rendered.didExceedMaxLines, isFalse);
+        final glyphBounds = rendered.getBoxesForSelection(
+          TextSelection(baseOffset: 0, extentOffset: label.length),
+        );
+        expect(glyphBounds, isNotEmpty);
+        expect(
+          glyphBounds.every(
+            (box) => box.left >= 0 && box.right <= rendered.size.width + .01,
+          ),
+          isTrue,
+        );
+      }
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets(
     'backend outage shows one retry page and recovers without duplicate reads',
     (t) async {

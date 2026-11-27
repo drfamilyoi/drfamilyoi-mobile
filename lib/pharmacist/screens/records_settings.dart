@@ -12,6 +12,7 @@ import '../data/rules.dart';
 import '../data/vietqr.dart';
 import '../design.dart';
 import '../../features/notifications/inbox_view.dart';
+import '../../features/profile/profile_service.dart' show initials;
 import '../../features/notifications/preferences.dart';
 import '../../features/auth/push_notification_service.dart' show openPushData;
 import 'clinical_review.dart';
@@ -310,9 +311,14 @@ class _P34State extends State<P34ConsultHistory> {
   late Future<List<ConsultSession>> _future = _read();
 
   Future<List<ConsultSession>> _read() async {
-    final list = await (widget.load?.call() ?? ConsultationApi().mine('COMPLETED'));
-    final sorted = [...list]..sort((a, b) =>
-        (b.endedAt ?? b.acceptedAt ?? DateTime(0)).compareTo(a.endedAt ?? a.acceptedAt ?? DateTime(0)));
+    final list =
+        await (widget.load?.call() ?? ConsultationApi().mine('COMPLETED'));
+    final sorted = [...list]
+      ..sort(
+        (a, b) => (b.endedAt ?? b.acceptedAt ?? DateTime(0)).compareTo(
+          a.endedAt ?? a.acceptedAt ?? DateTime(0),
+        ),
+      );
     return sorted;
   }
 
@@ -322,80 +328,139 @@ class _P34State extends State<P34ConsultHistory> {
     await next.catchError((_) => const <ConsultSession>[]);
   }
 
-  static String _when(DateTime? at) {
-    if (at == null) return '';
-    final d = at.toLocal();
+  String _when(DateTime at) {
+    final date = at.toLocal();
     String two(int n) => n.toString().padLeft(2, '0');
-    return '${two(d.day)}/${two(d.month)}/${d.year} · ${two(d.hour)}:${two(d.minute)}';
+    return '${two(date.day)}/${two(date.month)}/${date.year} · ${two(date.hour)}:${two(date.minute)}';
   }
 
-  static String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
-    if (parts.isEmpty) return '?';
-    return parts.length == 1 ? parts.first[0].toUpperCase() : (parts[parts.length - 2][0] + parts.last[0]).toUpperCase();
-  }
-
-  Widget _row(ConsultSession s) => GestureDetector(
-        key: ValueKey('p34-${s.id}'),
-        onTap: () => openPharmacistWorkspace(Navigator.of(context), s.id, routes: pharmacistWorkspaceRoutes),
-        behavior: HitTestBehavior.opaque,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Avatar(_initials(s.patientName), url: s.patientAvatarUrl, size: 38, fill: T.n200, border: null, text: T.n800),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(s.patientName, overflow: TextOverflow.ellipsis, style: serif(14.5, weight: FontWeight.w600)),
-                const SizedBox(height: 2),
-                Text(s.topic, maxLines: 2, overflow: TextOverflow.ellipsis, style: serif(12.5, color: T.n800)),
-                const SizedBox(height: 2),
-                Text([_when(s.endedAt ?? s.acceptedAt), if (s.rating != null) '${s.rating}★'].join(' · '),
-                    style: serif(11.5, color: T.n700)),
-              ]),
-            ),
-            const Padding(
-              padding: EdgeInsets.only(top: 10, left: 8),
-              child: PhosphorIcon(PhosphorIconsDuotone.chatCircleText, size: 18, color: T.primary),
-            ),
-          ]),
+  Widget _row(ConsultSession session) {
+    final name = session.patientName.trim();
+    final topic = session.topic.trim();
+    final date = session.endedAt ?? session.acceptedAt;
+    final rating = session.rating;
+    return ShellCard(
+      key: ValueKey('p34-${session.id}'),
+      padding: EdgeInsets.zero,
+      radius: 12,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => openPharmacistWorkspace(
+          Navigator.of(context),
+          session.id,
+          routes: pharmacistWorkspaceRoutes,
         ),
-      );
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ExcludeSemantics(
+                child: Avatar(
+                  initials(name),
+                  url: session.patientAvatarUrl,
+                  size: 36,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name.isEmpty ? 'Bệnh nhân' : name,
+                      style: serif(15, weight: FontWeight.w700),
+                    ),
+                    if (topic.isNotEmpty && topic != name) ...[
+                      const SizedBox(height: 4),
+                      Text(topic, style: serif(14, height: 1.4)),
+                    ],
+                    if (date != null || rating != null) ...[
+                      const SizedBox(height: 7),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 4,
+                        children: [
+                          if (date != null)
+                            Text(
+                              _when(date),
+                              style: serif(12.5, color: T.n700),
+                            ),
+                          if (rating != null)
+                            Text(
+                              '$rating/5 sao',
+                              style: serif(
+                                12.5,
+                                color: T.n700,
+                                weight: FontWeight.w600,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              const ExcludeSemantics(
+                child: Icon(
+                  PhosphorIconsRegular.caretRight,
+                  size: 16,
+                  color: T.n700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => PScreen(
-        bottom: ModalRoute.of(context)?.settings.arguments == ConsultHistoryOrigin.profile
-            ? null
-            : const PharmTabBar(active: 'p17'),
-        onRefresh: _refresh,
-        top: PharmTopBar(kicker: 'Lịch sử', title: 'Lịch sử tư vấn', back: true, onBack: () => back(context)),
-        body: FutureBuilder<List<ConsultSession>>(
-          future: _future,
-          builder: (context, snap) {
-            if (snap.connectionState != ConnectionState.done) {
-              return const Padding(
-                  padding: EdgeInsets.only(top: 24), child: LinearProgressIndicator(color: T.primary));
-            }
-            if (snap.hasError) {
-              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Text('Chưa tải được lịch sử tư vấn.', style: serif(14, color: T.n700)),
-                const SizedBox(height: 10),
-                Btn.outline('Thử lại', onTap: _refresh),
-              ]);
-            }
-            final items = snap.data!;
-            if (items.isEmpty) {
-              return Text('Chưa có phiên tư vấn nào đã kết thúc.', style: serif(14, color: T.n700));
-            }
-            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              microLabel('${items.length} phiên gần nhất', color: T.n700, size: 10, track: 0.14),
-              const SizedBox(height: 6),
-              for (final s in items) _row(s),
-            ]);
-          },
-        ),
-      );
+    bottom:
+        ModalRoute.of(context)?.settings.arguments ==
+            ConsultHistoryOrigin.profile
+        ? null
+        : const PharmTabBar(active: 'p17'),
+    onRefresh: _refresh,
+    top: PharmTopBar(
+      kicker: '',
+      title: 'Lịch sử tư vấn',
+      back: true,
+      onBack: () => back(context),
+    ),
+    body: PharmTabContent(
+      child: FutureBuilder<List<ConsultSession>>(
+        future: _future,
+        builder: (context, snap) {
+          final items = snap.data;
+          if (items == null && snap.connectionState != ConnectionState.done) {
+            return const LinearProgressIndicator(color: T.primary);
+          }
+          if (snap.hasError) {
+            return ConnectionRetry(
+              message: 'Chưa tải được lịch sử tư vấn.',
+              onRetry: _refresh,
+            );
+          }
+          if (items == null || items.isEmpty) {
+            return const Panel.neutral('Chưa có phiên tư vấn nào đã kết thúc.');
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final item in items)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: _row(item),
+                ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
 }
 
 /// 36 · Cài đặt & thông báo — settings (UC 49, BR-54). Tab **Tôi**.

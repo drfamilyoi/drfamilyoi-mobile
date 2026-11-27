@@ -1360,20 +1360,20 @@ class _HubState extends State<S31ConsultationDirectory>
           const Divider(height: 1, indent: 12, endIndent: 12, color: T.n200),
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
-            child: _pharmacistActions(context, p),
+            child: _pharmacistActions(p),
           ),
         ],
       ),
     );
   }
 
-  Widget _pharmacistActions(BuildContext context, ConsultationPharmacist p) {
+  Widget _pharmacistActions(ConsultationPharmacist p) {
     final disabled = controller.submitting || controller.uncertainCreate || _opening;
     final cooldown = consultationRequestCooldown.remaining(currentAccountId, p.id);
     final seconds = _planWait > cooldown ? _planWait : cooldown;
     final instant = !disabled && p.fee != null && seconds == 0;
-    final target = Theme.of(context).platform == TargetPlatform.iOS ? 44.0 : 48.0;
-    final size = Size(0, target);
+    const minimumSize = Size(48, 48);
+    const buttonPadding = EdgeInsets.symmetric(horizontal: 10, vertical: 8);
     final feeText = switch (p.fee?.feeVnd) {
       null => 'Chưa có giá tư vấn',
       0 => 'Miễn phí',
@@ -1389,22 +1389,33 @@ class _HubState extends State<S31ConsultationDirectory>
           const SizedBox(height: 8),
           FilledButton.icon(
             key: ValueKey('message-${p.id}'),
-            style: FilledButton.styleFrom(minimumSize: size),
+            style: FilledButton.styleFrom(
+              minimumSize: minimumSize,
+              padding: buttonPadding,
+            ),
             onPressed: instant ? () => _cardConsult(p, autoVoice: false) : null,
             icon: const Icon(PhosphorIconsRegular.chatCircle, size: 16),
             label: Text(seconds > 0 ? 'Chờ ${seconds}s' : 'Nhắn ngay'),
           ),
-          FilledButton.icon(
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
             key: ValueKey('call-${p.id}'),
-            style: FilledButton.styleFrom(minimumSize: size),
+            style: OutlinedButton.styleFrom(
+              minimumSize: minimumSize,
+              padding: buttonPadding,
+            ),
             onPressed: instant ? () => _cardConsult(p, autoVoice: true) : null,
             icon: const Icon(PhosphorIconsRegular.phoneCall, size: 16),
             label: const Text('Gọi ngay'),
           ),
+          const SizedBox(height: 4),
         ],
         TextButton.icon(
           key: ValueKey('book-${p.id}'),
-          style: TextButton.styleFrom(minimumSize: size),
+          style: TextButton.styleFrom(
+            minimumSize: minimumSize,
+            padding: buttonPadding,
+          ),
           onPressed: disabled ? null : () => _book(p),
           icon: const Icon(PhosphorIconsRegular.calendarBlank, size: 16),
           label: const Text('Đặt lịch'),

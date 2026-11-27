@@ -138,6 +138,7 @@ flutter:
     - assets/images/logo.png
     - assets/images/assistant_logo.png
     - assets/images/medication_still_life.png
+    - assets/images/medication_warning_still_life.webp
     - assets/images/meal_still_life.png
     - assets/images/consultation_still_life.png
     - assets/images/family_still_life.png
