@@ -25,6 +25,10 @@ abstract final class DoseStatus {
 /// Một liều trong nhật ký, nhìn từ phía người dùng.
 enum DoseOutcome { onTime, late, missed, skipped, upcoming }
 
+typedef DoseLogSummary = ({int onTime, int late, int notTaken, int totalRows});
+typedef DoseLogCursor = ({String date, String time, String id});
+typedef DoseLogPage = ({List<Map<String, dynamic>> rows, DoseLogCursor? next});
+
 /// Trễ = uống sau giờ hẹn quá 30 phút: cùng ngưỡng `get_member_adherence` dùng và
 /// cùng lúc job 039 báo người nhà.
 const doseLateAfter = Duration(minutes: 30);
@@ -1392,25 +1396,65 @@ class MedicationTasks {
   static int durationDaysOf(DateTime start, DateTime end) =>
       DateTime.utc(end.year, end.month, end.day).difference(DateTime.utc(start.year, start.month, start.day)).inDays + 1;
 
+  static String? _doseLogStartDate(int? days) {
+    if (days == null) return null;
+    final today = DateTime.now().toUtc().add(const Duration(hours: 7));
+    return _date(DateTime.utc(today.year, today.month, today.day - days + 1));
+  }
+
+  /// Thống kê toàn bộ nhật ký trong khoảng đã chọn, kể cả các dòng ngoài
+  /// giới hạn tải danh sách.
+  static Future<DoseLogSummary> fetchDoseLogSummary({int? days}) async {
+    if (_db.auth.currentUser == null) {
+      return (onTime: 0, late: 0, notTaken: 0, totalRows: 0);
+    }
+    final data = await _db.rpc<Map<String, dynamic>>(
+      'get_my_dose_log_summary',
+      params: {'p_from_date': _doseLogStartDate(days)},
+    );
+    return (
+      onTime: data['on_time'] as int,
+      late: data['late'] as int,
+      notTaken: data['not_taken'] as int,
+      totalRows: data['total_rows'] as int,
+    );
+  }
+
   /// Nhật ký liều của chính người dùng ([days] ngày gần nhất, null = tất cả).
   /// Lọc theo patient_id: RLS cho đọc cả liều của người trong nhóm gia đình, trước đây
   /// lẫn vào nhật ký và tỉ lệ tuân thủ của mình.
-  static Future<List<Map<String, dynamic>>> fetchDoseLog({int? days, int limit = 500}) async {
+  static Future<DoseLogPage> fetchDoseLogPage({
+    int? days,
+    DoseLogCursor? before,
+    int limit = 24,
+  }) async {
     final uid = _db.auth.currentUser?.id;
-    if (uid == null) return [];
+    if (uid == null) return (rows: <Map<String, dynamic>>[], next: null);
     var q = _db
         .from('medication_logs')
-        .select('id, status, scheduled_date, scheduled_time, taken_at, '
-            'medication_schedules!inner(medication_plans!inner(patient_id, custom_medicine_name))')
+        .select(
+          'id, status, scheduled_date, scheduled_time, taken_at, '
+          'medication_schedules!inner(medication_plans!inner(patient_id, custom_medicine_name))',
+        )
         .eq('medication_schedules.medication_plans.patient_id', uid);
-    if (days != null) {
-      q = q.gte('scheduled_date', _date(DateTime.now().subtract(Duration(days: days - 1))));
+    if (_doseLogStartDate(days) case final start?) {
+      q = q.gte('scheduled_date', start);
+    }
+    if (before != null) {
+      final (:date, :time, :id) = before;
+      q = q.or(
+        'scheduled_date.lt.$date,'
+        'and(scheduled_date.eq.$date,scheduled_time.lt.$time),'
+        'and(scheduled_date.eq.$date,scheduled_time.eq.$time,id.lt.$id)',
+      );
     }
     final rows = await q
         .order('scheduled_date', ascending: false)
         .order('scheduled_time', ascending: false)
-        .limit(limit);
-    return rows.map((r) {
+        .order('id', ascending: false)
+        .limit(limit + 1);
+    final page = rows.take(limit);
+    final entries = page.map((r) {
       final plans =
           (r['medication_schedules'] as Map?)?['medication_plans'] as Map?;
       final date = r['scheduled_date']?.toString() ?? '';
@@ -1424,11 +1468,23 @@ class MedicationTasks {
           scheduledTime: time,
           takenAt: r['taken_at']?.toString(),
         ),
-        'scheduled_at': '$date ${time.length >= 5 ? time.substring(0, 5) : time}',
+        'scheduled_at':
+            '$date ${time.length >= 5 ? time.substring(0, 5) : time}',
         'taken_at': r['taken_at'],
         'medications': {'name': plans?['custom_medicine_name'] ?? 'Thuốc'},
       };
     }).toList();
+    final last = rows.length > limit ? page.last : null;
+    return (
+      rows: entries,
+      next: last == null
+          ? null
+          : (
+              date: last['scheduled_date'] as String,
+              time: last['scheduled_time'] as String,
+              id: last['id'] as String,
+            ),
+    );
   }
 
   static Future<Map<String, dynamic>> saveMedication({
