@@ -184,7 +184,7 @@ class _CartState extends State<S65Cart> {
   Widget build(BuildContext context) => ValueListenableBuilder<List<CartLine>>(
     valueListenable: cart,
     builder: (context, lines, _) => Screen(
-      masthead: const Masthead(kicker: 'MUA THUỐC', title: 'Giỏ thuốc', back: true),
+      masthead: const Masthead(kicker: '', title: 'Giỏ thuốc', back: true),
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (lines.isEmpty) Text('Giỏ đang trống.', style: serif(14, color: T.n700)),
         for (final l in lines)

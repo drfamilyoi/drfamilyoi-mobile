@@ -141,7 +141,8 @@ class ShellCard extends StatelessWidget {
         width: double.infinity,
         padding: padding,
         decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(radius)),
-        child: child,
+        // Như ShellCard bên người dùng: cho ListTile/InkWell một Material nằm trên nền thẻ.
+        child: Material(type: MaterialType.transparency, textStyle: DefaultTextStyle.of(context).style, child: child),
       );
 }
 
