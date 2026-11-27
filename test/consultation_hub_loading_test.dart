@@ -106,7 +106,7 @@ void main() {
       await t.pumpAndSettle();
       repo.directoryFailure = const ConsultationFailure(503, 4008);
       repo.sessionFailure = const ConsultationFailure(503, 4008);
-      await t.drag(find.byType(ListView), const Offset(0, 350));
+      await t.drag(find.byType(CustomScrollView), const Offset(0, 350));
       await t.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('hub-connection-error')),
@@ -114,11 +114,11 @@ void main() {
       );
       repo.directoryFailure = null;
       repo.sessionFailure = null;
-      await t.drag(find.byType(ListView), const Offset(0, 350));
+      await t.drag(find.byType(CustomScrollView), const Offset(0, 350));
       await t.pumpAndSettle();
       expect(find.byKey(const ValueKey('hub-loaded')), findsOneWidget);
       repo.directoryFailure = const ConsultationFailure(503, 4008);
-      await t.drag(find.byType(ListView), const Offset(0, 350));
+      await t.drag(find.byType(CustomScrollView), const Offset(0, 350));
       await t.pumpAndSettle();
       expect(find.byKey(const ValueKey('hub-connection-error')), findsNothing);
       expect(
@@ -145,7 +145,7 @@ void main() {
       expect(find.byKey(const ValueKey('hub-loading')), findsNothing);
       expect(find.byKey(const ValueKey('hub-loaded')), findsOneWidget);
       repo.holdDirectory = Completer<void>();
-      await t.drag(find.byType(ListView), const Offset(0, 350));
+      await t.drag(find.byType(CustomScrollView), const Offset(0, 350));
       await t.pump(const Duration(seconds: 1));
       await t.pump();
       await t.pump(const Duration(milliseconds: 300));
@@ -248,7 +248,7 @@ void main() {
       plans.held = null;
       await t.pumpAndSettle();
       plans.fail = true;
-      await t.drag(find.byType(ListView), const Offset(0, 350));
+      await t.drag(find.byType(CustomScrollView), const Offset(0, 350));
       await t.pumpAndSettle();
       expect(
         t.widget<Tag>(find.byKey(const ValueKey('hub-plan-badge'))).text,

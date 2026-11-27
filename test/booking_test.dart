@@ -190,11 +190,11 @@ Future<FakeBookings> _pumpPaying(WidgetTester tester, {required bool booked}) as
 }
 
 void main() {
-  testWidgets('closed bookings fetch the next page only after Tải thêm', (tester) async {
+  testWidgets('short closed list can fetch its next page using Tải thêm', (tester) async {
     final repo = PagedClosedBookings();
     await tester.pumpWidget(app('p46', null, P46Appointments(repository: repo)));
     await tester.pumpAndSettle();
-    expect(find.text('Khung giờ nhận đặt lịch').hitTestable(), findsOneWidget);
+    expect(find.byTooltip('Khung giờ nhận đặt lịch').hitTestable(), findsOneWidget);
     await tester.tap(find.text('Đã đóng'));
     await tester.pumpAndSettle();
     expect(repo.cursors, [null]);

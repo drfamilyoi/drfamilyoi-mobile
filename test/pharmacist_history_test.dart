@@ -89,7 +89,7 @@ void main() {
 
     api.october.complete(HistoryPage.fromJson({'items': [historyJson('october', 'SETTLED')]}));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('earning-september')), findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('earning-september')), 160);
     expect(find.byKey(const ValueKey('earning-october')), findsNothing);
 
     final refundFilter = find.widgetWithText(ChoiceChip, 'Hoàn tiền');
