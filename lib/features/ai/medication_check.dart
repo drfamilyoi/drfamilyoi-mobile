@@ -174,7 +174,8 @@ class MedicationCheckApi {
       _post({'name': ?name, 'patientId': ?patientId});
 
   /// Cả đơn thuốc S22 sắp lưu (DFOI-343): các thuốc này với nhau và với các thuốc đang dùng.
-  Future<MedicationCheck> checkAll(List<String> names) => _post({'names': names});
+  Future<MedicationCheck> checkAll(List<String> names, {String? patientId}) =>
+      _post({'names': names, 'patientId': ?patientId});
 
   Future<MedicationCheck> _post(Map<String, Object> body) async {
     final token = await _accessToken();

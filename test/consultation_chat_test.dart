@@ -683,6 +683,45 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
     expect(r.reads.length, count + 1);
   });
+  testWidgets('Gọi ngay attempts voice once and leaves a usable chat', (
+    tester,
+  ) async {
+    final session = ConsultationSession.fromJson({
+      ...f.sessionJson(),
+      'status': 'ACTIVE',
+      'autoVoice': true,
+      'videoAllowed': false,
+    });
+    final detail = ConsultationDetail(session, f.now);
+    final repository = ChatRepo()..value = detail;
+    final callAttempts = <bool>[];
+    final app = MaterialApp(
+      home: PatientConsultationChatView(
+        destination: ConsultationDestination(
+          ConsultationRole.patient,
+          ConsultationDestinationKind.chat,
+          detail,
+        ),
+        repository: repository,
+        callPermissions: (video) async {
+          callAttempts.add(video);
+          return false;
+        },
+      ),
+    );
+    await tester.pumpWidget(app);
+    await tester.pumpAndSettle();
+    expect(callAttempts, [false]);
+    expect(find.byTooltip('Gọi video'), findsNothing);
+    expect(find.byTooltip('Gọi thoại'), findsOneWidget);
+    expect(find.byKey(const ValueKey('consultation-message-input')), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(app);
+    await tester.pumpAndSettle();
+    expect(callAttempts, [false]);
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets(
     'completed screen renders saved text and disables input/send; account change clears UI',
     (tester) async {

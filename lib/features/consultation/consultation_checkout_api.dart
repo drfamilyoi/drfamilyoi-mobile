@@ -34,13 +34,27 @@ class ConsultationCheckout {
       );
 }
 
-/// `GET /payments/{id}`: PENDING → PAID (sessionId | bookingId) | REFUND_PENDING/REFUNDED (refundReason) | FAILED | CANCELLED.
+/// `GET /payments/{id}`: PENDING → PAID (sessionId | bookingId | planRequestId) | REFUND_PENDING/REFUNDED (refundReason)
+/// | FAILED | CANCELLED. planRequestId (130): tìm nhanh trả phí đã mở yêu cầu, chờ dược sĩ nhận.
 class ConsultationPaymentStatus {
   final String status;
-  final String? sessionId, bookingId, refundReason;
-  const ConsultationPaymentStatus(this.status, {this.sessionId, this.bookingId, this.refundReason});
+  final String? sessionId, bookingId, planRequestId, refundReason;
+  const ConsultationPaymentStatus(this.status, {this.sessionId, this.bookingId, this.planRequestId, this.refundReason});
   factory ConsultationPaymentStatus.fromJson(Map<String, dynamic> j) => ConsultationPaymentStatus('${j['status']}',
-      sessionId: j['sessionId'] as String?, bookingId: j['bookingId'] as String?, refundReason: j['refundReason'] as String?);
+      sessionId: j['sessionId'] as String?,
+      bookingId: j['bookingId'] as String?,
+      planRequestId: j['planRequestId'] as String?,
+      refundReason: j['refundReason'] as String?);
+}
+
+class ConsultationQuote {
+  const ConsultationQuote(this.pharmacistId, this.pharmacistName, this.fee);
+  final String pharmacistId, pharmacistName;
+  final ConsultationFee fee;
+
+  factory ConsultationQuote.fromJson(Map<String, dynamic> json) => ConsultationQuote(
+    json['pharmacistId'] as String, json['pharmacistName'] as String, ConsultationFee.fromJson(json),
+  );
 }
 
 /// Bản sao bảng lý do của BE `PaymentNotices.reason` — sửa một bên thì sửa cả bên kia.
@@ -64,28 +78,40 @@ class ConsultationCheckoutApi {
   ConsultationCheckoutApi({required this.client, required this.baseUrl, required this.identity});
 
   /// [startsAt] = chuỗi `startsAt` nguyên văn của `/slots` (lịch hẹn); null = yêu cầu tức thì.
+  /// [pharmacistId] null (130) = tìm nhanh trả phí: trả xong, mọi dược sĩ đang trực thấy yêu cầu.
   Future<ConsultationCheckout> checkout(
-      {required String pharmacistId, required String topic, String? note, String? startsAt, required String gateway}) async {
+      {String? pharmacistId, required String topic, String? note, String? startsAt, required String gateway,
+      int? priceVersion, bool autoVoice = false, String? attemptId}) async {
     final j = await _send('POST', '/api/v1/consultations/checkout', {
-      'pharmacistId': pharmacistId,
+      'pharmacistId': ?pharmacistId,
       'topic': topic.trim(),
       'requestNote': note == null || note.trim().isEmpty ? null : note.trim(),
       'startsAt': startsAt,
       'gateway': gateway,
+      'priceVersion': ?priceVersion,
+      'attemptId': ?attemptId,
+      if (autoVoice) 'autoVoice': true,
     });
     if (j['code'] != 0) throw ConsultationFailure(500, (j['code'] as num?)?.toInt() ?? 0);
     return ConsultationCheckout.fromJson(j['data'] as Map<String, dynamic>);
   }
 
+  Future<ConsultationQuote> quote({String? pharmacistId}) async {
+    final json = await _send('GET', '/api/v1/consultations/quote', null,
+      query: {'pharmacistId': ?pharmacistId});
+    return ConsultationQuote.fromJson(json['data'] as Map<String, dynamic>);
+  }
+
   Future<ConsultationPaymentStatus> status(String paymentId) async =>
       ConsultationPaymentStatus.fromJson(await _send('GET', '/payments/$paymentId', null));
 
-  Future<Map<String, dynamic>> _send(String method, String path, Map<String, dynamic>? body) async {
+  Future<Map<String, dynamic>> _send(String method, String path, Map<String, dynamic>? body,
+      {Map<String, String>? query}) async {
     final actor = identity();
     if (actor == null) throw const ConsultationFailure(401, 0);
     final http.Response res;
     try {
-      final uri = baseUrl.resolve(path);
+      final uri = baseUrl.resolve(path).replace(queryParameters: query);
       final headers = {'Authorization': 'Bearer ${actor.accessToken}', 'Content-Type': 'application/json'};
       // Render ngủ dậy mất ~30 s.
       res = await (method == 'POST'
@@ -101,7 +127,9 @@ class ConsultationCheckoutApi {
       j = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
     } catch (_) {}
     if (res.statusCode < 200 || res.statusCode >= 300 || j == null) {
-      throw ConsultationFailure(res.statusCode, (j?['code'] as num?)?.toInt() ?? 0);
+      final code = (j?['code'] as num?)?.toInt() ?? 0;
+      throw ConsultationFailure(res.statusCode, code,
+          updatedFee: code == 4204 ? ConsultationFee.maybe(j?['data']) : null);
     }
     return j;
   }

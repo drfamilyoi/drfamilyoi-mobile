@@ -110,7 +110,11 @@ class ApplicationDraft {
   /// Ngày ghi ở dòng "có hiệu lực từ ngày" trên CCHN (DFOI-384). CCHN không có hạn.
   DateTime? licenceIssuedOn;
   List<String> specialties = [];
-  String workplace = '';
+  String pharmacyName = '';
+  String pharmacyAddress = '';
+  String pharmacyPhone = '';
+  String pharmacyGppNumber = '';
+  PickedDoc? pharmacyLogo;
   int? yearsExperience;
 
   // Bước 2 · giấy tờ
@@ -149,6 +153,16 @@ class ApplicationDraft {
 
   bool get step3Complete => payout.complete;
 
+  bool get pharmacyComplete =>
+      pharmacyName.trim().isNotEmpty &&
+      pharmacyAddress.trim().isNotEmpty &&
+      RegExp(r'^\+?[0-9][0-9 .()-]{6,24}$').hasMatch(pharmacyPhone.trim()) &&
+      pharmacyGppNumber.trim().isNotEmpty &&
+      pharmacyLogo != null &&
+      !pharmacyLogo!.tooLarge &&
+      !pharmacyLogo!.unsupported &&
+      pharmacyLogo!.extension != 'pdf';
+
   /// BR-14 · chặn trước khi bất kỳ tệp nào được ghi lên Storage.
   bool get payoutNameMatches =>
       payoutNameMatchesCertificate(payout.holder, certificateName);
@@ -159,7 +173,11 @@ class ApplicationDraft {
     licenceIssuer = '';
     licenceIssuedOn = null;
     specialties = [];
-    workplace = '';
+    pharmacyName = '';
+    pharmacyAddress = '';
+    pharmacyPhone = '';
+    pharmacyGppNumber = '';
+    pharmacyLogo = null;
     yearsExperience = null;
     certificate = null;
     idFront = null;
@@ -180,7 +198,7 @@ class PharmacistRepo {
   /// mới tạo bản ghi — hồ sơ sai tên không bao giờ để lại rác trong Storage.
   static Future<String> submitApplication(ApplicationDraft draft,
       {String termsVersion = 'v2.2', http.Client? client}) async {
-    if (!draft.step1Complete || !draft.step2Complete || !draft.step3Complete) {
+    if (!draft.step1Complete || !draft.pharmacyComplete || !draft.step2Complete || !draft.step3Complete) {
       throw const PharmError('Hồ sơ còn thiếu thông tin bắt buộc.');
     }
     if (!draft.payoutNameMatches) {
@@ -243,7 +261,10 @@ class PharmacistRepo {
         'licenceNumber': normalizeLicenceNumber(draft.licenceNumber),
         'licenceIssuer': draft.licenceIssuer.trim(),
         'licenceIssuedOn': '${issued.year}-${two(issued.month)}-${two(issued.day)}',
-        'workplace': draft.workplace.trim(),
+        'pharmacyName': draft.pharmacyName.trim(),
+        'pharmacyAddress': draft.pharmacyAddress.trim(),
+        'pharmacyPhone': draft.pharmacyPhone.trim(),
+        'pharmacyGppNumber': draft.pharmacyGppNumber.trim(),
         if (draft.yearsExperience != null) 'yearsExperience': '${draft.yearsExperience}',
         // 106: một giá cho mọi dược sĩ; BE vẫn đòi trường này (≥ 50.000, bội 1.000).
         'proposedFeeVnd': '50000',
@@ -258,6 +279,7 @@ class PharmacistRepo {
         file('certificateFile', draft.certificate!),
         for (final d in draft.idDocuments) file('idDocumentFiles', d),
         file('portraitPhoto', draft.portrait!),
+        if (draft.pharmacyLogo case final logo?) file('pharmacyLogo', logo),
         for (final d in draft.extraCertificates) file('extraCertificateFiles', d),
       ]);
   }
@@ -324,8 +346,10 @@ class PharmacistRepo {
         // cột đó thì cả câu bị từ chối.
         .select('licence_number, licence_issuer, workplace, bio, specialties, '
             'languages, years_experience, on_duty, suspended, booking_slot_minutes, '
+            'consultation_fee_vnd, consultation_setup_completed_at, '
             'users(full_name, avatar_url, rating_avg, rating_count), '
-            'pharmacist_applications(certificate_name)')
+            'pharmacist_applications(certificate_name), '
+            'pharmacies(name,address,phone,gpp_number,logo_path,needs_admin_details)')
         .eq('user_id', Backend.uid!)
         .maybeSingle());
     // DFOI-420: tài khoản thật không có hàng thì báo lỗi, không trả hồ sơ mẫu.
@@ -342,15 +366,21 @@ class PharmacistRepo {
   static Future<void> saveProfile(
       {String? bio,
       List<String>? specialties,
-      List<String>? languages,
-      String? workplace}) async {
+      List<String>? languages}) async {
     if (!Backend.ready || Backend.uid == null) return;
     await guard(() => Backend.db.from('pharmacist_profiles').update({
           if (bio != null) 'bio': bio.trim(),
           'specialties': ?specialties,
           'languages': ?languages,
-          if (workplace != null) 'workplace': workplace.trim(),
         }).eq('user_id', Backend.uid!));
+  }
+
+  static Future<void> setConsultationFee(int fee, {bool finishSetup = false}) async {
+    if (!Backend.ready || Backend.uid == null) return;
+    await guard(() => Backend.db.rpc('self_set_consultation_fee', params: {
+      'p_fee': fee,
+      'p_finish_setup': finishSetup,
+    }));
   }
 
   /// P03 · số CCHN chưa thuộc người khác (migration 124; số TEST… luôn được nhận). Không kiểm được (thiếu hàm,
@@ -375,6 +405,7 @@ class PharmacistRepo {
     final row = await guard(() => Backend.db
         .from('pharmacist_applications')
         .select('certificate_name, licence_number, licence_issuer, licence_issued_on, specialties, workplace, '
+            'pharmacy_name, pharmacy_address, pharmacy_phone, pharmacy_gpp_number, '
             'years_experience, bank_bin, account_number, account_holder_name')
         .eq('user_id', Backend.uid!)
         .eq('status', 'CHANGES_REQUESTED')
@@ -388,7 +419,10 @@ class PharmacistRepo {
       ..licenceIssuer = row['licence_issuer'] as String? ?? ''
       ..licenceIssuedOn = DateTime.tryParse(row['licence_issued_on'] as String? ?? '')
       ..specialties = [for (final s in (row['specialties'] as List? ?? const [])) '$s']
-      ..workplace = row['workplace'] as String? ?? ''
+      ..pharmacyName = (row['pharmacy_name'] ?? row['workplace']) as String? ?? ''
+      ..pharmacyAddress = row['pharmacy_address'] as String? ?? ''
+      ..pharmacyPhone = row['pharmacy_phone'] as String? ?? ''
+      ..pharmacyGppNumber = row['pharmacy_gpp_number'] as String? ?? ''
       ..yearsExperience = (row['years_experience'] as num?)?.toInt()
       ..payout = PayoutInput(
           bin: row['bank_bin'] as String? ?? '',
@@ -408,6 +442,25 @@ class PharmacistRepo {
     await guard(() => Backend.db
         .from('pharmacist_profiles')
         .update({'on_duty': onDuty}).eq('user_id', Backend.uid!));
+  }
+
+  /// DFOI-445 · "Nhận khách hàng mới": nhận phiên tư vấn miễn phí (nhắn tin + gọi thoại, không được trả tiền).
+  /// null = chưa đọc được (offline / chưa có hồ sơ): p36 ẩn hàng.
+  static Future<bool?> acceptsFreeSessions() async {
+    if (!Backend.ready || Backend.uid == null) return null;
+    final row = await Backend.db
+        .from('pharmacist_profiles')
+        .select('accepts_free_sessions')
+        .eq('user_id', Backend.uid!)
+        .maybeSingle();
+    return row?['accepts_free_sessions'] as bool?;
+  }
+
+  static Future<void> setAcceptsFreeSessions(bool value) async {
+    if (!Backend.ready || Backend.uid == null) return;
+    await guard(() => Backend.db
+        .from('pharmacist_profiles')
+        .update({'accepts_free_sessions': value}).eq('user_id', Backend.uid!));
   }
 
   // -------------------------------------------------------------------------
@@ -620,6 +673,12 @@ class PharmProfile {
   final String licenceNumber;
   final String? licenceIssuer;
   final String workplace;
+  final String? pharmacyAddress;
+  final String? pharmacyPhone;
+  final String? pharmacyGppNumber;
+  final String? pharmacyLogoPath;
+  final int? consultationFee;
+  final bool consultationSetupComplete;
   final String bio;
   final List<String> specialties;
   final List<String> languages;
@@ -636,6 +695,12 @@ class PharmProfile {
     required this.licenceNumber,
     this.licenceIssuer,
     this.workplace = '',
+    this.pharmacyAddress,
+    this.pharmacyPhone,
+    this.pharmacyGppNumber,
+    this.pharmacyLogoPath,
+    this.consultationFee,
+    this.consultationSetupComplete = true,
     this.bio = '',
     this.specialties = const [],
     this.languages = const ['Tiếng Việt'],
@@ -653,6 +718,7 @@ class PharmProfile {
     licenceNumber: '257/CCHN-D-SYT-HCM',
     licenceIssuer: 'Sở Y tế TP.HCM',
     workplace: 'Long Châu · Q.3',
+    consultationFee: 50000,
     bio: '6 năm dược lâm sàng, tập trung vào bệnh nhân mãn tính dùng nhiều '
         'thuốc cùng lúc (đa trị liệu).',
     specialties: ['Dược lâm sàng', 'Tim mạch', 'Nội tiết · ĐTĐ'],
@@ -667,12 +733,19 @@ class PharmProfile {
   factory PharmProfile.fromRow(Map<String, dynamic> row) {
     final user = (row['users'] as Map?)?.cast<String, dynamic>() ?? const {};
     final application = _firstRow(row['pharmacist_applications']);
+    final pharmacy = _firstRow(row['pharmacies']);
     return PharmProfile(
       fullName: (user['full_name'] as String?) ?? '',
       certificateName: application?['certificate_name'] as String?,
       licenceNumber: (row['licence_number'] as String?) ?? '',
       licenceIssuer: row['licence_issuer'] as String?,
-      workplace: (row['workplace'] as String?) ?? '',
+      workplace: (pharmacy?['name'] ?? row['workplace']) as String? ?? '',
+      pharmacyAddress: pharmacy?['address'] as String?,
+      pharmacyPhone: pharmacy?['phone'] as String?,
+      pharmacyGppNumber: pharmacy?['gpp_number'] as String?,
+      pharmacyLogoPath: pharmacy?['logo_path'] as String?,
+      consultationFee: (row['consultation_fee_vnd'] as num?)?.toInt(),
+      consultationSetupComplete: row['consultation_setup_completed_at'] != null,
       bio: (row['bio'] as String?) ?? '',
       specialties: _strings(row['specialties']),
       languages: _strings(row['languages']),

@@ -110,31 +110,6 @@ NextTransfer nextTransfer(List<Earning> earnings, double rate, DateTime todayVn)
   return NextTransfer(gross, commission, gross - commission, date);
 }
 
-/// DFOI-380: KPI tháng của chính dược sĩ (101 `pharmacist_kpi_results`, RLS own-row).
-class Kpi {
-  final DateTime month;
-  final int ratingsCount, resolvedChats, bonusVnd;
-  final double? ratingAvg;
-  final double acceptanceRate, score;
-  final bool eligible;
-  const Kpi({required this.month, required this.ratingsCount, required this.resolvedChats, required this.bonusVnd,
-      this.ratingAvg, required this.acceptanceRate, required this.score, required this.eligible});
-
-  factory Kpi.fromRow(Map<String, dynamic> r) {
-    final m = DateTime.parse('${r['month']}');
-    return Kpi(
-      month: DateTime(m.year, m.month),
-      ratingsCount: (r['ratings_count'] as num).toInt(),
-      resolvedChats: (r['resolved_chats'] as num).toInt(),
-      bonusVnd: (r['bonus_vnd'] as num).toInt(),
-      ratingAvg: (r['rating_avg'] as num?)?.toDouble(),
-      acceptanceRate: (r['acceptance_rate'] as num).toDouble(),
-      score: (r['score'] as num).toDouble(),
-      eligible: r['eligible'] == true,
-    );
-  }
-}
-
 /// Số liệu cho màn ca trực P11: các phiên đã chốt gần đây và kỳ chuyển lỗi gần nhất.
 class DutyNumbers {
   /// (lúc chốt, số tiền) của mỗi dòng CONSULTATION từ ngày 1 của tháng chứa hôm qua.
@@ -209,14 +184,6 @@ class EarningsRepo {
     return (r?['commission_rate'] as num?)?.toDouble() ?? 0.3;
   }
 
-  /// Giá chung một phiên tư vấn trả tiền (`platform_settings.consultation_price_vnd`, 106).
-  /// Chỉ để hiển thị: app không tính tiền.
-  static Future<int> consultationPriceVnd() async {
-    if (_offline) return 50000;
-    final r = await Backend.db.from('platform_settings').select('consultation_price_vnd').maybeSingle();
-    return (r?['consultation_price_vnd'] as num?)?.toInt() ?? 50000;
-  }
-
   /// 4 số cuối của TK đã xác minh mới nhất, hoặc null.
   static Future<String?> verifiedLast4() async {
     if (_offline) return '6789';
@@ -235,18 +202,6 @@ class EarningsRepo {
   static Future<EarningsSnapshot> snapshot() async {
     final (e, p, r, b) = await (earnings(), payouts(), commissionRate(), verifiedLast4()).wait;
     return (earnings: e, payouts: p, rate: r, bankLast4: b);
-  }
-
-  static Future<Kpi?> kpi() async {
-    if (_offline) return null;
-    final row = await Backend.db
-        .from('pharmacist_kpi_results')
-        .select('month, ratings_count, rating_avg, acceptance_rate, resolved_chats, eligible, score, bonus_vnd')
-        .eq('pharmacist_id', Backend.uid!)
-        .order('month', ascending: false)
-        .limit(1)
-        .maybeSingle();
-    return row == null ? null : Kpi.fromRow(row);
   }
 
   /// Một kỳ và đúng các dòng nó đã trả.

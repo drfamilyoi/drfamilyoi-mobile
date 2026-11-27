@@ -1,0 +1,133 @@
+import 'dart:convert';
+
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_repository.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/orders/order_api.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+Map<String, dynamic> orderJson(String status, {String? pharmacist = 'ph', String method = 'DELIVERY'}) => {
+  'id': 'o1', 'code': 'DH000001', 'status': status, 'forMemberName': 'Mẹ', 'pharmacistId': pharmacist,
+  'pharmacistName': 'NT An', 'pharmacyName': 'Nhà thuốc An', 'sessionId': 's1', 'deliveryMethod': method,
+  'deliveryAddress': '12 Lê Lợi', 'deliveryFeeVnd': 10000, 'subtotalVnd': 190000, 'totalVnd': 200000,
+  'cancelReason': null, 'createdAt': '2026-11-24T03:00:00Z',
+  'items': [{'id': 'i1', 'name': 'Paracetamol 500mg', 'quantity': 2, 'unitPriceVnd': 50000, 'available': true}],
+};
+
+void main() {
+  test('parses an order', () {
+    final o = Order.fromJson(orderJson('AWAITING_PAYMENT'));
+    expect(o.status, OrderStatus.awaitingPayment);
+    expect(o.totalVnd, 200000);
+    expect(o.items.single.unitPriceVnd, 50000);
+    expect(o.statusLabel, 'Chờ thanh toán');
+  });
+
+  test('labels depend on pickup and on whether a pharmacy is assigned', () {
+    expect(Order.fromJson(orderJson('SHIPPING', method: 'PICKUP')).statusLabel, 'Sẵn sàng lấy');
+    expect(Order.fromJson(orderJson('SHIPPING')).statusLabel, 'Đang giao');
+    expect(Order.fromJson(orderJson('CANNOT_FULFIL', pharmacist: null)).statusLabel, 'Chưa có nhà thuốc nhận đơn này');
+  });
+
+  test('actions follow DFOI-459: cancel only before payment, received only while shipping', () {
+    Set<OrderAction> a(String s) => orderActions(Order.fromJson(orderJson(s)));
+    expect(a('PENDING'), {OrderAction.cancel});
+    expect(a('AWAITING_PAYMENT'), {OrderAction.pay, OrderAction.cancel});
+    expect(a('CANNOT_FULFIL'), {OrderAction.transfer, OrderAction.cancel});
+    expect(a('SHIPPING'), {OrderAction.received, OrderAction.complain});
+    expect(a('DELIVERED'), {OrderAction.complain});
+    expect(a('CANCELLED'), <OrderAction>{});
+  });
+
+  test('received posts to the order and parses the reply', () async {
+    late http.Request sent;
+    final api = HttpOrderApi(
+      client: MockClient((r) async {
+        sent = r;
+        return http.Response(jsonEncode({...orderJson('DELIVERED'), 'addedPlans': 1}), 200,
+            headers: {'content-type': 'application/json; charset=utf-8'});
+      }),
+      baseUrl: Uri.parse('https://be.test'),
+      identity: () => const ConsultationIdentity('u', 'tok'),
+    );
+    final o = await api.received('o1');
+    expect(sent.url.path, '/api/v1/orders/o1/received');
+    expect(sent.headers['Authorization'], 'Bearer tok');
+    expect(o.status, OrderStatus.delivered);
+  });
+
+  test('a 409 maps to a readable message', () {
+    expect(const OrderFailure(409, 'a paid order cannot be cancelled').message,
+        'Đơn đã thanh toán không huỷ được. Có vấn đề thì gửi khiếu nại.');
+  });
+
+  test('parses substitutes, member id and history', () {
+    final o = Order.fromJson({
+      ...orderJson('ACCEPTED'),
+      'forMemberId': 'm1',
+      'userName': 'Lan',
+      'note': 'Giao giờ hành chính',
+      'items': [
+        {'id': 'i1', 'drugId': 'd1', 'name': 'Paracetamol 500mg', 'quantity': 2, 'available': true,
+         'substitute': {'drugId': 'd2', 'name': 'Efferalgan 500mg', 'quantity': 2, 'note': 'Cùng hoạt chất'}},
+      ],
+      'history': [
+        {'pharmacistName': 'NT Bình', 'routedAt': '2026-11-24T03:00:00Z', 'outcome': 'TIMEOUT', 'reason': null},
+      ],
+    });
+    expect(o.forMemberId, 'm1');
+    expect(o.userName, 'Lan');
+    expect(o.items.single.drugId, 'd1');
+    expect(o.items.single.substitute!.name, 'Efferalgan 500mg');
+    expect(o.history.single.outcome, 'TIMEOUT');
+    expect(o.hasPendingSubstitute, isTrue);
+  });
+
+  test('create sends the cart, never an amount', () async {
+    late http.Request sent;
+    final api = HttpOrderApi(
+      client: MockClient((r) async {
+        sent = r;
+        return http.Response(jsonEncode(orderJson('PENDING')), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+      }),
+      baseUrl: Uri.parse('https://be.test'),
+      identity: () => const ConsultationIdentity('u', 'tok'),
+    );
+    await api.create(const OrderDraft(pickup: false, deliveryAddress: '12 Lê Lợi', forMemberId: 'm1',
+        lines: [(drugId: 'd1', quantity: 2)]));
+    expect(sent.url.path, '/api/v1/orders');
+    expect(jsonDecode(sent.body), {
+      'forMemberId': 'm1', 'deliveryMethod': 'DELIVERY', 'deliveryAddress': '12 Lê Lợi',
+      'items': [{'drugId': 'd1', 'quantity': 2}],
+    });
+  });
+
+  test('pharmacist actions follow DFOI-457', () {
+    Set<PharmacistOrderAction> a(String s, {String? holder = 'ph'}) =>
+        pharmacistOrderActions(Order.fromJson(orderJson(s, pharmacist: holder)), 'ph');
+    expect(a('PENDING'), {PharmacistOrderAction.accept, PharmacistOrderAction.refuse});
+    expect(a('ACCEPTED'), {PharmacistOrderAction.price, PharmacistOrderAction.substitute, PharmacistOrderAction.refuse,
+        PharmacistOrderAction.cancel, PharmacistOrderAction.chat});
+    expect(a('AWAITING_PAYMENT'), {PharmacistOrderAction.cancel, PharmacistOrderAction.chat});
+    expect(a('SHIPPING'), {PharmacistOrderAction.chat}); // AC4: no cancel once paid
+    expect(a('PENDING', holder: 'someone-else'), <PharmacistOrderAction>{});
+  });
+
+  test('price posts per-line decisions and the fee', () async {
+    late http.Request sent;
+    final api = HttpOrderApi(
+      client: MockClient((r) async {
+        sent = r;
+        return http.Response(jsonEncode(orderJson('AWAITING_PAYMENT')), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+      }),
+      baseUrl: Uri.parse('https://be.test'),
+      identity: () => const ConsultationIdentity('ph', 'tok'),
+    );
+    await api.price('o1', [(id: 'i1', unitPriceVnd: 50000, available: true), (id: 'i2', unitPriceVnd: null, available: false)], 10000);
+    expect(sent.url.path, '/api/v1/orders/o1/price');
+    expect(jsonDecode(sent.body), {
+      'items': [{'id': 'i1', 'unitPriceVnd': 50000, 'available': true}, {'id': 'i2', 'available': false}],
+      'deliveryFeeVnd': 10000,
+    });
+  });
+}

@@ -210,6 +210,16 @@ void main() {
     );
   }
 
+  testWidgets('"Chi tiết" sits at the right edge of the plan strip', (t) async {
+    await open(t, hub.HubRepository(), Plans('FREE'));
+    await t.pumpAndSettle();
+    final button = find.widgetWithText(TextButton, 'Chi tiết');
+    final strip = find.ancestor(of: button, matching: find.byType(Container)).first;
+    // Strip padding on the right is 8; the button must end there, not mid-row.
+    expect(t.getRect(strip).right - t.getRect(button).right, closeTo(8, 0.5));
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('S31 re-reads the plan every 5 s while shown', (t) async {
     final plans = Plans('FREE');
     await open(t, hub.HubRepository(), plans);

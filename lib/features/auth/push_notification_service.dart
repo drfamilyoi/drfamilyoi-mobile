@@ -34,6 +34,7 @@ import '../consultation/consultation_routing.dart';
 import '../consultation/consultation_runtime.dart';
 import '../consultation/consultation_workspace_navigation.dart';
 import '../notifications/inbox.dart';
+import '../orders/order_api.dart' show orderPushes;
 
 SupabaseClient get _db => Supabase.instance.client;
 
@@ -165,6 +166,31 @@ const _bookingsChannel = AndroidNotificationChannel(
   importance: Importance.high,
 );
 
+/// DFOI-460 (BE `OrderService.CHANNEL`): đơn thuốc. data `type`, `orderId`, `role` của người NHẬN (138).
+const _ordersChannel = AndroidNotificationChannel(
+  'orders',
+  'Đơn thuốc',
+  description: 'Đơn mua thuốc: nhận đơn, báo giá, giao hàng',
+  importance: Importance.high,
+);
+const orderPatientPushes = {'ORDER_ACCEPTED', 'ORDER_PRICED', 'ORDER_CANNOT_FULFIL', 'ORDER_UNASSIGNED', 'ORDER_SUBSTITUTE'};
+const orderPharmacistPushes = {'ORDER_NEW', 'ORDER_PAID', 'ORDER_DELIVERED', 'ORDER_SUBSTITUTE_ANSWERED'};
+const orderCancelledPush = 'ORDER_CANCELLED';
+bool isOrderPush(Object? type) =>
+    type == orderCancelledPush || orderPatientPushes.contains(type) || orderPharmacistPushes.contains(type);
+
+/// Dược sĩ mở p59 của đơn, bệnh nhân S66 của đơn. `ORDER_CANCELLED` tới cả hai bên: theo `role`; push trước 138
+/// không có `role` thì theo [pharmacistMode].
+({bool pharmacist, String route, String? bookingId})? orderPushDestination(String? payload, {bool pharmacistMode = false}) {
+  final parts = (payload ?? '').split(':');
+  if (!isOrderPush(parts.first)) return null;
+  final id = parts.length > 1 && parts[1].isNotEmpty ? parts[1] : null;
+  final role = parts.length > 2 ? parts[2] : '';
+  final pharmacist = orderPharmacistPushes.contains(parts.first) ||
+      (parts.first == orderCancelledPush && (role == 'PHARMACIST' || (role != 'PATIENT' && pharmacistMode)));
+  return (pharmacist: pharmacist, route: pharmacist ? 'p59' : 's66', bookingId: id);
+}
+
 /// FCM `data.type` của cuộc gọi (BE `CallService`, DFOI-255). `INCOMING_CALL` tới người được gọi,
 /// kèm `callId, sessionId, callType, callerName`; `CALL_ENDED` chỉ có data (`callId`), không hiện gì.
 const incomingCallPush = incomingCallType;
@@ -290,6 +316,7 @@ String serverPushPayload(Map<String, dynamic> data) {
   if (type == incomingCallPush) return IncomingCall.fromData(data)?.toPayload(type) ?? type;
   if (payoutPushes.contains(type)) return '$type:${data['payoutId'] ?? ''}';
   if (paymentPushes.contains(type)) return '$type:${data['paymentId'] ?? ''}:${data['role'] ?? ''}';
+  if (isOrderPush(type)) return '$type:${data['orderId'] ?? ''}:${data['role'] ?? ''}';
   return type;
 }
 
@@ -313,7 +340,7 @@ bool isServerPushPayload(String? payload) {
         'BROADCAST',
       }
           .contains(type) ||
-      isBookingPush(type);
+      isBookingPush(type) || isOrderPush(type);
 }
 
 /// Một chỗ quyết định bấm vào dữ liệu push mở màn nào: dùng cho cả push lẫn mục trong hộp thư.
@@ -375,6 +402,11 @@ bool openServerPush(String? payload, {bool fallbackToInbox = true}) {
   final booking = bookingPushDestination(payload, pharmacistMode: pharmacistNavigator?.currentState != null);
   if (booking != null) {
     _openBookingWhenReady(payload!, booking);
+    return true;
+  }
+  final order = orderPushDestination(payload, pharmacistMode: pharmacistNavigator?.currentState != null);
+  if (order != null) {
+    _openBookingWhenReady(payload!, order);
     return true;
   }
   final payout = payoutPushDestination(payload);
@@ -528,6 +560,7 @@ Future<void> initNotificationChannel() async {
   await android?.createNotificationChannel(_paymentsChannel);
   await android?.createNotificationChannel(_consultChannel);
   await android?.createNotificationChannel(_bookingsChannel);
+  await android?.createNotificationChannel(_ordersChannel);
   await android?.createNotificationChannel(_callsChannel);
   await android?.createNotificationChannel(_generalChannel);
   await android?.createNotificationChannel(callRingChannel);
@@ -589,6 +622,9 @@ Future<void> initNotificationChannel() async {
           feeChangePushes.contains(type);
       final consult = type == consultEndedPush || type == reportPush;
       final booking = isBookingPush(type);
+      final order = isOrderPush(type);
+      // p59 / S66 đang mở tải lại. null trước: push thứ hai cho cùng đơn vẫn báo (ValueNotifier bỏ qua giá trị trùng).
+      if (order) orderPushes..value = null..value = '${message.data['orderId']}';
       // A typed push with no channel of its own (broadcast, CONSULTATION_CANCELLED, a type this build does not
       // know) must not ring on the medication alarm channel. Only an untyped push or the reminder itself does.
       final reminder = type == null || '$type'.isEmpty || type == medicationReminderPush;
@@ -620,6 +656,17 @@ Future<void> initNotificationChannel() async {
                   'bookings',
                   'Lịch hẹn tư vấn',
                   channelDescription: 'Yêu cầu đặt lịch và phản hồi của dược sĩ',
+                  importance: Importance.high,
+                  priority: Priority.high,
+                  icon: notificationIcon, color: notificationAccent,
+                ),
+              )
+            : order
+            ? const NotificationDetails(
+                android: AndroidNotificationDetails(
+                  'orders',
+                  'Đơn thuốc',
+                  channelDescription: 'Đơn mua thuốc: nhận đơn, báo giá, giao hàng',
                   importance: Importance.high,
                   priority: Priority.high,
                   icon: notificationIcon, color: notificationAccent,

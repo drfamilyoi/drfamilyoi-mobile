@@ -34,6 +34,17 @@ class PlanCallWaitingView extends StatefulWidget {
   /// Mở lại yêu cầu đang chờ ở nền (không gửi yêu cầu mới).
   final String? resumeRequestId;
 
+  /// (130) Yêu cầu đã trả phí (tìm nhanh của người hết lượt). Máy chủ cũng báo qua [PlanCallRequest.paid] — mở lại
+  /// từ nền vẫn đúng. Trả phí thì không "Thử lại" (sẽ là yêu cầu dùng lượt) và nói về hoàn tiền thay vì lượt.
+  final bool paid;
+  /// (DFOI-454) Tạo yêu cầu theo báo giá của một dược sĩ; null thì [api.create].
+  final Future<PlanCallRequest> Function()? createRequest;
+
+  /// Tư vấn miễn phí, không lượt. Không có [createRequest] (135, DFOI-445): gửi chung, không chọn dược sĩ — không ai
+  /// nhận được thì gợi ý đặt lịch / trả phí. Có [createRequest] (DFOI-454): dược sĩ 0₫ đã chọn.
+  final bool free;
+  final bool autoVoice;
+
   /// Bấm back khi đang chờ: yêu cầu vẫn chờ, hub nhận id để hỏi tiếp ở nền.
   final void Function(String requestId)? onBackground;
 
@@ -47,6 +58,10 @@ class PlanCallWaitingView extends StatefulWidget {
     this.pharmacistId,
     this.note,
     this.resumeRequestId,
+    this.paid = false,
+    this.createRequest,
+    this.free = false,
+    this.autoVoice = false,
     this.onBackground,
     this.account,
     this.cooldown,
@@ -63,8 +78,12 @@ class _WaitingState extends State<PlanCallWaitingView> {
   int _waited = 0;
   String? _error;
   bool _cancelling = false, _polling = false, _done = false, _canRetry = true;
+  bool _noFree = false;
   Timer? _tick, _poll, _cooldownTick;
   PlanCallCooldown get _cooldown => widget.cooldown ?? planCallCooldown;
+  bool get _paid => widget.paid || (_request?.paid ?? false);
+  bool get _free => widget.free || (_request?.free ?? false);
+  static const _refund = 'Tiền sẽ được hoàn tự động về phương thức thanh toán ban đầu.';
   int get _wait => _cooldown.remaining(widget.account);
 
   @override
@@ -95,12 +114,14 @@ class _WaitingState extends State<PlanCallWaitingView> {
       _phase = _Phase.sending;
       _error = null;
       _canRetry = true;
+      _noFree = false;
     });
     try {
-      final r = await widget.api.create(
+      final r = await (widget.createRequest?.call() ?? widget.api.create(
         pharmacistId: widget.pharmacistId,
         note: widget.note,
-      );
+        free: widget.free,
+      ));
       if (!mounted) return;
       _apply(r);
       if (_phase == _Phase.waiting) _startTimers();
@@ -114,6 +135,8 @@ class _WaitingState extends State<PlanCallWaitingView> {
               !(e.status == 409 &&
                   (e.error == 'pharmacist not on duty' ||
                       e.error == 'you already have an active session'));
+          _noFree = e.status == 409 && e.error == 'no free pharmacist';
+          if (_noFree) _canRetry = false;
         });
         _watchCooldown();
       }
@@ -308,7 +331,14 @@ class _WaitingState extends State<PlanCallWaitingView> {
           border: Border(left: BorderSide(color: T.green, width: 4)),
         ),
         child: Text(
-          'Chỉ trừ lượt khi có dược sĩ nhận. Huỷ không mất lượt. Bạn có thể rời màn hình này, yêu cầu vẫn chờ.',
+          _paid
+              ? 'Bạn đã thanh toán. Huỷ hoặc không có dược sĩ nhận thì tiền được hoàn tự động. '
+                    'Bạn có thể rời màn hình này, yêu cầu vẫn chờ.'
+              : _free
+              ? 'Phiên này miễn phí và không dùng lượt gọi. Bạn có thể rời màn hình này, yêu cầu vẫn chờ.'
+              : widget.autoVoice || (_request?.autoVoice ?? false)
+              ? 'Trừ một lượt khi dược sĩ nhận yêu cầu. Huỷ trước khi được nhận không mất lượt.'
+              : 'Hệ thống giữ một lượt khi dược sĩ nhận và tính lượt khi bạn bắt đầu cuộc gọi.',
           style: serif(15),
         ),
       ),
@@ -321,6 +351,8 @@ class _WaitingState extends State<PlanCallWaitingView> {
         text: T.red,
       ),
     ],
+    _Phase.noPharmacist when _paid => _ended('Hiện chưa có dược sĩ rảnh', _refund, retry: false),
+    _Phase.closed when _paid => _ended('Đã huỷ yêu cầu', _refund, retry: false),
     _Phase.noPharmacist =>
       widget.pharmacistId != null
           ? _ended(
@@ -347,6 +379,7 @@ class _WaitingState extends State<PlanCallWaitingView> {
         'Bạn chưa bị trừ lượt. Số lượt có thể vừa thay đổi — quay lại để xem.',
       ),
     },
+    _Phase.failed when _noFree => _noFreePharmacist(),
     _Phase.failed => _ended(
       'Chưa gửi được yêu cầu',
       _error ?? 'Có lỗi xảy ra. Vui lòng thử lại.',
@@ -386,6 +419,36 @@ class _WaitingState extends State<PlanCallWaitingView> {
     SecondaryButton(
       'Quay lại',
       key: const ValueKey('plan-wait-back'),
+      onTap: () => _finish(null),
+    ),
+  ];
+
+  /// DFOI-445 AC5: không ai đang nhận phiên miễn phí — không tạo gì, gợi ý đặt lịch hoặc dược sĩ có phí.
+  List<Widget> _noFreePharmacist() => [
+    const SizedBox(height: 32),
+    Text(
+      'Hiện chưa có dược sĩ nhận tư vấn miễn phí',
+      key: const ValueKey('plan-wait-ended'),
+      textAlign: TextAlign.center,
+      style: serif(22, weight: FontWeight.w600),
+    ),
+    const SizedBox(height: 8),
+    Text(
+      'Bạn có thể đặt lịch với một dược sĩ, hoặc chọn dược sĩ có phí trong danh sách.',
+      textAlign: TextAlign.center,
+      style: serif(14, color: T.n700, height: 1.5),
+    ),
+    const SizedBox(height: 28),
+    PrimaryButton(
+      'Đặt lịch',
+      key: const ValueKey('plan-wait-free-book'),
+      color: T.green,
+      onTap: () => _finish(planWaitBookInstead),
+    ),
+    const SizedBox(height: 10),
+    SecondaryButton(
+      'Xem dược sĩ có phí',
+      key: const ValueKey('plan-wait-free-paid'),
       onTap: () => _finish(null),
     ),
   ];

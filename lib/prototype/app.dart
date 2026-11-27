@@ -39,6 +39,8 @@ import '../features/consultation/consultation_routing.dart';
 import '../features/consultation/consultation_runtime.dart';
 import '../features/consultation/consultation_chat_navigation.dart';
 import '../screens/consultation/consultation_chat_view.dart';
+import '../screens/orders/s66_orders.dart';
+import '../screens/orders/shop.dart';
 import '../screens/payments/consultation_history_views.dart';
 import '../core/widgets/route_not_found.dart';
 
@@ -122,6 +124,10 @@ final Map<String, WidgetBuilder> kRoutes = {
   's60': (_) => const S60PhoneVerify(),
   's61': (_) => const S61ChangePhone(),
   's62': (_) => const S62PlanSharing(),
+  's66': (_) => const S66Orders(),
+  's63': (_) => const S63Shop(),
+  's64': (_) => const S64DrugToBuy(),
+  's65': (_) => const S65Cart(),
   's56': (_) => const S56(),
   's57': (_) => const S57(),
   's99': (_) => const S99(),
