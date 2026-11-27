@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import '../../core/network/page_connection.dart';
+import '../../core/ui/paged_list.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/rx/medication_tasks.dart';
 import '../design.dart';
@@ -137,18 +138,26 @@ class _S40State extends State<S40> {
 
 // 49 · Nhật ký uống thuốc (View Medication Log · UC-36).
 class S49 extends StatefulWidget {
-  final Future<List<Map<String, dynamic>>> Function({int? days})? load;
-  const S49({super.key, this.load});
+  final Future<DoseLogPage> Function({int? days, DoseLogCursor? before})? load;
+  final Future<DoseLogSummary> Function({int? days})? loadSummary;
+  const S49({super.key, this.load, this.loadSummary});
   @override
   State<S49> createState() => _S49State();
 }
 
 class _S49State extends State<S49> {
+  static const _ranges = [7, 30, null];
   int range = 0;
+  DoseLogCursor? _next;
+  bool _loadingMore = false;
+  String? _moreError;
   List<Map<String, dynamic>> _log = [];
   bool _loading = true;
   bool _hasLog = false;
   bool _logFailed = false;
+  DoseLogSummary? _summary;
+  bool _loadingSummary = true;
+  bool _summaryFailed = false;
   int _logRequest = 0;
 
   @override
@@ -159,15 +168,27 @@ class _S49State extends State<S49> {
 
   Future<void> _load() async {
     final request = ++_logRequest;
+    final days = _ranges[range];
     setState(() {
       _loading = true;
+      _loadingMore = false;
+      _moreError = null;
       _logFailed = false;
+      _loadingSummary = true;
+      _summaryFailed = false;
     });
+    await Future.wait([_loadLog(request, days), _loadSummary(request, days)]);
+  }
+
+  Future<void> _loadLog(int request, int? days) async {
     try {
-      final data = await (widget.load ?? MedicationTasks.fetchDoseLog)(days: const [7, 30, null][range]);
+      final data = await (widget.load ?? MedicationTasks.fetchDoseLogPage)(
+        days: days,
+      );
       if (!mounted || request != _logRequest) return;
       setState(() {
-        _log = data;
+        _log = data.rows;
+        _next = data.next;
         _hasLog = true;
         _loading = false;
       });
@@ -176,6 +197,59 @@ class _S49State extends State<S49> {
       setState(() {
         _loading = false;
         _logFailed = true;
+      });
+    }
+  }
+
+  Future<void> _loadMore() async {
+    final cursor = _next;
+    if (cursor == null || _loading || _loadingMore || _logFailed) return;
+    final request = _logRequest;
+    setState(() {
+      _loadingMore = true;
+      _moreError = null;
+    });
+    try {
+      final page = await (widget.load ?? MedicationTasks.fetchDoseLogPage)(
+        days: _ranges[range],
+        before: cursor,
+      );
+      if (!mounted || request != _logRequest) return;
+      if (page.next == cursor) {
+        throw StateError('Dose log cursor did not advance');
+      }
+      setState(() {
+        _log = [..._log, ...page.rows];
+        _next = page.next;
+      });
+    } catch (_) {
+      if (mounted && request == _logRequest) {
+        setState(() => _moreError = 'Chưa tải được thêm liều.');
+      }
+    } finally {
+      if (mounted && request == _logRequest) {
+        setState(() => _loadingMore = false);
+      }
+    }
+  }
+
+  Future<void> _loadSummary(int request, int? days) async {
+    try {
+      final summary =
+          await (widget.loadSummary ?? MedicationTasks.fetchDoseLogSummary)(
+            days: days,
+          );
+      if (!mounted || request != _logRequest) return;
+      setState(() {
+        _summary = summary;
+        _loadingSummary = false;
+      });
+    } catch (_) {
+      if (!mounted || request != _logRequest) return;
+      setState(() {
+        _summary = null;
+        _loadingSummary = false;
+        _summaryFailed = true;
       });
     }
   }
@@ -220,111 +294,206 @@ class _S49State extends State<S49> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    int count(DoseOutcome o) => _log.where((d) => _outcomeOf(d) == o).length;
-    final onTime = count(DoseOutcome.onTime);
-    final late = count(DoseOutcome.late);
-    final notTaken = count(DoseOutcome.missed) + count(DoseOutcome.skipped);
-    final total = onTime + late + notTaken;
-    final days = <String, List<Map<String, dynamic>>>{};
-    for (final dose in _log) {
-      final at = DateTime.tryParse(dose['scheduled_at']?.toString() ?? '');
-      final day = at == null ? 'Chưa rõ ngày' : _dayLabel.format(at);
-      (days[day] ??= []).add(dose);
-    }
-
-    return Screen(
-      backdropTint: T.greenTint,
-      masthead: const Masthead(kicker: '', title: 'Nhật ký uống thuốc', back: true),
-      onRefresh: _load,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Segmented(const ['7 ngày', '30 ngày', 'Tất cả'], selected: range, onTap: (i) {
-            if (i == range) return;
-            setState(() {
-              range = i;
-              _hasLog = false;
-              _log = [];
-            });
-            _load();
-          }),
-          const SizedBox(height: 16),
-          if (_logFailed || (!_hasLog && PageConnection.of(context)?.offline == true))
-            ConnectionRetry(message: 'Chưa tải được nhật ký uống thuốc.', onRetry: _load)
-          else if (_loading)
-            const LinearProgressIndicator(),
-          if (_hasLog) ...[
-            ClinicalSpotlight(
-              tint: T.greenTint,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Row(children: [
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Liều đã uống', style: serif(13, weight: FontWeight.w600, color: T.greenHover)),
-                    const SizedBox(height: 4),
-                    Text(total == 0 ? '—' : '${onTime + late} / $total',
-                        style: serif(30, weight: FontWeight.w700, height: 1.2)),
-                    const SizedBox(height: 4),
-                    Text(total == 0 ? 'Chưa có liều tới hạn' : 'Tính trên số liều đã tới hạn',
-                        style: serif(13, color: T.n700)),
-                  ]),
-                ),
-                const SizedBox(width: 12),
-                const ClinicalIllustration(ClinicalArt.doseLog, size: 80),
-                ]),
-                if (total > 0) ...[
-                  const SizedBox(height: 12),
-                  ExcludeSemantics(
-                    child: LinearProgressIndicator(
-                      value: (onTime + late) / total,
-                      minHeight: 6,
-                      color: T.green,
-                      backgroundColor: T.shell,
-                      borderRadius: BorderRadius.circular(4),
+  Widget _summaryCard(DoseLogSummary summary) {
+    final taken = summary.onTime + summary.late;
+    final total = taken + summary.notTaken;
+    final compact = MediaQuery.textScalerOf(context).scale(1) >= 1.4;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ClinicalSpotlight(
+          tint: T.greenTint,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Liều đã uống',
+                          style: serif(
+                            13,
+                            weight: FontWeight.w600,
+                            color: T.greenHover,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          total == 0 ? '—' : '$taken / $total',
+                          semanticsLabel: total == 0
+                              ? null
+                              : 'Đã uống $taken trong $total liều tới hạn',
+                          style: serif(
+                            30,
+                            weight: FontWeight.w700,
+                            height: 1.2,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          total == 0
+                              ? 'Chưa có liều tới hạn'
+                              : 'Tính trên số liều đã tới hạn',
+                          style: serif(13, color: T.n700),
+                        ),
+                      ],
                     ),
                   ),
+                  const SizedBox(width: 12),
+                  ClinicalIllustration(
+                    ClinicalArt.doseLog,
+                    size: compact ? 56 : 80,
+                  ),
                 ],
-              ]),
-            ),
-            if (total > 0) ...[
-              const SizedBox(height: 12),
-              Wrap(spacing: 8, runSpacing: 6, children: [
-                Tag('$onTime đúng giờ', bg: T.greenTint, fg: T.greenHover),
-                Tag('$late uống trễ', bg: T.amberTint, fg: T.amber),
-                Tag('$notTaken không uống', bg: T.n200, fg: T.n700),
-              ]),
+              ),
+              if (total > 0) ...[
+                const SizedBox(height: 12),
+                ExcludeSemantics(
+                  child: LinearProgressIndicator(
+                    value: taken / total,
+                    minHeight: 6,
+                    color: T.green,
+                    backgroundColor: T.shell,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ],
             ],
-            if (_log.isEmpty)
-              if (!_loading && !_logFailed)
+          ),
+        ),
+        if (total > 0) ...[
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              Tag(
+                '${summary.onTime} đúng giờ',
+                bg: T.greenTint,
+                fg: T.greenHover,
+              ),
+              Tag('${summary.late} uống trễ', bg: T.amberTint, fg: T.amber),
+              Tag('${summary.notTaken} không uống', bg: T.n200, fg: T.n700),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  String _doseDay(Map<String, dynamic> dose) {
+    final at = DateTime.tryParse(dose['scheduled_at']?.toString() ?? '');
+    return at == null ? 'Chưa rõ ngày' : _dayLabel.format(at);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final logUnavailable =
+        _logFailed || (!_hasLog && PageConnection.of(context)?.offline == true);
+    final summary = _summary;
+    return Screen.slivers(
+      backdropTint: T.greenTint,
+      masthead: const Masthead(
+        kicker: '',
+        title: 'Nhật ký uống thuốc',
+        back: true,
+      ),
+      onRefresh: _load,
+      bottomSafeArea: true,
+      padding: const EdgeInsets.fromLTRB(T.pageH, 8, T.pageH, 12),
+      footer: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(T.pageH, 8, T.pageH, 12),
+        child: SizedBox(
+          width: double.infinity,
+          child: SecondaryButton(
+            'Xuất báo cáo PDF',
+            icon: PhosphorIconsRegular.filePdf,
+            onTap: () => go(context, 's09'),
+          ),
+        ),
+      ),
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Segmented(
+                const ['7 ngày', '30 ngày', 'Tất cả'],
+                selected: range,
+                onTap: (i) {
+                  if (i == range) return;
+                  setState(() {
+                    range = i;
+                    _hasLog = false;
+                    _log = [];
+                    _next = null;
+                    _summary = null;
+                  });
+                  _load();
+                },
+              ),
+              const SizedBox(height: 16),
+              if ((_loading || _loadingSummary) && !logUnavailable)
+                const LinearProgressIndicator(
+                  semanticsLabel: 'Đang tải nhật ký uống thuốc',
+                ),
+              if (summary != null)
+                _summaryCard(summary)
+              else if (_summaryFailed && !logUnavailable)
+                ConnectionRetry(
+                  message: 'Chưa tải được số liệu uống thuốc.',
+                  onRetry: _load,
+                ),
+              if (logUnavailable)
+                ConnectionRetry(
+                  message: 'Chưa tải được nhật ký uống thuốc.',
+                  onRetry: _load,
+                ),
+              if (_hasLog && _log.isEmpty && !_loading && !_logFailed)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 24),
-                  child: Text('Chưa có lịch sử uống thuốc.', style: serif(14, color: T.n700)),
+                  child: Text(
+                    'Chưa có lịch sử uống thuốc.',
+                    style: serif(14, color: T.n700),
+                  ),
                 ),
-            for (final day in days.entries) ...[
-              SectionLabel(
-                day.key,
-                trailing: Padding(
-                  padding: const EdgeInsets.only(left: 8),
-                  child: Text('${day.value.length} liều', style: serif(13, color: T.n700)),
-                ),
-              ),
-              ShellCard(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Column(children: [
-                  for (final (index, dose) in day.value.indexed) ...[
-                    if (index > 0) const Divider(height: 1, color: T.n200),
-                    _entry(dose),
-                  ],
-                ]),
-              ),
             ],
-            const SizedBox(height: 16),
-            SecondaryButton('Xuất báo cáo PDF', icon: PhosphorIconsRegular.filePdf, onTap: () => go(context, 's09')),
-          ],
-        ],
-      ),
+          ),
+        ),
+        if (_log.isNotEmpty)
+          PagedSliverList(
+            itemCount: _log.length,
+            itemBuilder: (_, index) {
+              final row = _log[index];
+              final day = _doseDay(row);
+              final newDay = index == 0 || _doseDay(_log[index - 1]) != day;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (newDay) SectionLabel(day),
+                  ShellCard(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: _entry(row),
+                  ),
+                  const SizedBox(height: 4),
+                ],
+              );
+            },
+            footer: logUnavailable || _loading
+                ? null
+                : PageContinuation(
+                    key: ValueKey(range),
+                    hasMore: _next != null,
+                    loading: _loadingMore,
+                    error: _moreError,
+                    onLoad: _loadMore,
+                  ),
+          ),
+      ],
     );
   }
 }

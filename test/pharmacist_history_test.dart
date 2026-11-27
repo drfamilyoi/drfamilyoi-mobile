@@ -66,7 +66,7 @@ void main() {
     expect(find.text('120.000 đ'), findsOneWidget);
     expect(find.text('36.000 đ'), findsOneWidget);
     expect(find.text('84.000 đ'), findsOneWidget);
-    expect(find.text('Đã đảo theo khiếu nại'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Đã đảo theo khiếu nại'), 160);
     expect(find.text('−60.000 đ'), findsOneWidget);
   });
 
@@ -90,7 +90,7 @@ void main() {
 
     api.october.complete(HistoryPage.fromJson({'items': [historyJson('october', 'SETTLED')]}));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('earning-september')), findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('earning-september')), 160);
     expect(find.byKey(const ValueKey('earning-october')), findsNothing);
 
     final refundFilter = find.widgetWithText(ChoiceChip, 'Hoàn tiền');
@@ -126,6 +126,9 @@ void main() {
           home: screen,
         ),
       );
+      await tester.pumpAndSettle();
+      // P28 dựng danh sách lười: cuộn tới thẻ sau rồi mới đo được cả hai.
+      await tester.scrollUntilVisible(find.byKey(ValueKey(second)), 80);
       await tester.pumpAndSettle();
       final previous = tester.getRect(find.byKey(ValueKey(first)));
       final following = tester.getRect(find.byKey(ValueKey(second)));

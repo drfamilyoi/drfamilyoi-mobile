@@ -982,249 +982,230 @@ class _HubState extends State<S31ConsultationDirectory>
                     key: refreshKey,
                     onRefresh: _pullRefresh,
                     triggerMode: RefreshIndicatorTriggerMode.anywhere,
-                    child: NotificationListener<ScrollNotification>(
-                      onNotification: (notification) {
-                        if (notification.depth == 0 &&
-                            notification is ScrollUpdateNotification &&
-                            (notification.scrollDelta ?? 0) > 0 &&
-                            notification.metrics.extentAfter <
-                                PageContinuation.prefetchDistance &&
-                            controller.hasMorePharmacists &&
-                            controller.morePharmacistsError == null) {
-                          final owner = controller;
-                          WidgetsBinding.instance.addPostFrameCallback((_) {
-                            if (mounted && identical(owner, controller)) {
-                              unawaited(owner.loadMorePharmacists());
-                            }
-                          });
-                        }
-                        return false;
-                      },
-                      child: CustomScrollView(
-                        controller: scrollController,
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        slivers: [
-                          SliverPadding(
-                            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                            sliver: SliverToBoxAdapter(
-                              child: AnimatedSwitcher(
-                                duration:
-                                    MediaQuery.disableAnimationsOf(context)
-                                    ? Duration.zero
-                                    : const Duration(milliseconds: 280),
-                                switchInCurve: Curves.easeOut,
-                                switchOutCurve: Curves.easeIn,
-                                layoutBuilder: (current, previous) => Stack(
-                                  alignment: Alignment.topLeft,
-                                  children: [
-                                    ...previous.map(
-                                      (w) => IgnorePointer(child: w),
-                                    ),
-                                    ?current,
-                                  ],
-                                ),
-                                child: controller.loading || _pullRefreshing
-                                    ? _hubSkeleton()
-                                    : _backendUnavailable || _connectionRetry
-                                    ? _connectionError()
-                                    : Column(
-                                        key: const ValueKey('hub-loaded'),
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          _coverageStrip(),
-                                          if (controller.requestsError != null)
-                                            _notice(
-                                              'Chưa cập nhật được yêu cầu của bạn.',
-                                              controller.refresh,
-                                            ),
-                                          if (_openError != null)
-                                            _notice(_openError!, () {
-                                              setState(() => _openError = null);
-                                              controller.refresh(
-                                                refreshDirectory: false,
-                                              );
-                                            }),
-                                          for (final s in sessions) ...[
-                                            _sessionCard(s),
-                                            const SizedBox(height: 12),
-                                          ],
-                                          // Không hiện thanh tải: hub làm mới mỗi 5 giây, thanh chạy liên tục chỉ gây nhiễu.
-                                          _upcomingRow(upcoming?.firstOrNull),
-                                          if (_bookingError != null)
-                                            _notice(
-                                              _bookingError!,
-                                              _readBookings,
-                                            ),
-                                          SectionLabel(
-                                            'Danh sách dược sĩ',
-                                            trailing: Text(
-                                              controller.hasMorePharmacists
-                                                  ? '${controller.pharmacists.where((p) => p.onDuty).length} đang trực · đã tải'
-                                                  : '${controller.pharmacists.where((p) => p.onDuty).length} đang trực',
-                                              style: serif(
-                                                14,
-                                                weight: FontWeight.w600,
-                                                color: T.n700,
-                                              ),
+                    child: CustomScrollView(
+                      controller: scrollController,
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      slivers: [
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                          sliver: SliverToBoxAdapter(
+                            child: AnimatedSwitcher(
+                              duration:
+                                  MediaQuery.disableAnimationsOf(context)
+                                  ? Duration.zero
+                                  : const Duration(milliseconds: 280),
+                              switchInCurve: Curves.easeOut,
+                              switchOutCurve: Curves.easeIn,
+                              layoutBuilder: (current, previous) => Stack(
+                                alignment: Alignment.topLeft,
+                                children: [
+                                  ...previous.map(
+                                    (w) => IgnorePointer(child: w),
+                                  ),
+                                  ?current,
+                                ],
+                              ),
+                              child: controller.loading || _pullRefreshing
+                                  ? _hubSkeleton()
+                                  : _backendUnavailable || _connectionRetry
+                                  ? _connectionError()
+                                  : Column(
+                                      key: const ValueKey('hub-loaded'),
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        _coverageStrip(),
+                                        if (controller.requestsError != null)
+                                          _notice(
+                                            'Chưa cập nhật được yêu cầu của bạn.',
+                                            controller.refresh,
+                                          ),
+                                        if (_openError != null)
+                                          _notice(_openError!, () {
+                                            setState(() => _openError = null);
+                                            controller.refresh(
+                                              refreshDirectory: false,
+                                            );
+                                          }),
+                                        for (final s in sessions) ...[
+                                          _sessionCard(s),
+                                          const SizedBox(height: 12),
+                                        ],
+                                        // Không hiện thanh tải: hub làm mới mỗi 5 giây, thanh chạy liên tục chỉ gây nhiễu.
+                                        _upcomingRow(upcoming?.firstOrNull),
+                                        if (_bookingError != null)
+                                          _notice(
+                                            _bookingError!,
+                                            _readBookings,
+                                          ),
+                                        SectionLabel(
+                                          'Danh sách dược sĩ',
+                                          trailing: Text(
+                                            controller.hasMorePharmacists
+                                                ? '${controller.pharmacists.where((p) => p.onDuty).length} đang trực · đã tải'
+                                                : '${controller.pharmacists.where((p) => p.onDuty).length} đang trực',
+                                            style: serif(
+                                              14,
+                                              weight: FontWeight.w600,
+                                              color: T.n700,
                                             ),
                                           ),
-                                          if (controller.directoryError != null)
-                                            _notice(
-                                              controller.directoryError!.code ==
-                                                      4401
-                                                  ? controller
-                                                        .directoryError!
-                                                        .message
-                                                  : 'Chưa cập nhật được danh sách dược sĩ.',
-                                              controller.refresh,
+                                        ),
+                                        if (controller.directoryError != null)
+                                          _notice(
+                                            controller.directoryError!.code ==
+                                                    4401
+                                                ? controller
+                                                      .directoryError!
+                                                      .message
+                                                : 'Chưa cập nhật được danh sách dược sĩ.',
+                                            controller.refresh,
+                                          ),
+                                        Wrap(
+                                          spacing: 8,
+                                          runSpacing: 8,
+                                          children: [
+                                            // Huy 13/11: "Tất cả" bên trái, "Đang trực" bên phải, hàng riêng.
+                                            Chip2(
+                                              'Tất cả',
+                                              selected: !_onDuty,
+                                              onTap: () => setState(
+                                                () => _onDuty = false,
+                                              ),
                                             ),
+                                            Chip2(
+                                              'Đang trực',
+                                              selected: _onDuty,
+                                              onTap: () => setState(
+                                                () => _onDuty = true,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        if (specialties.isNotEmpty) ...[
+                                          const SizedBox(height: 8),
                                           Wrap(
                                             spacing: 8,
                                             runSpacing: 8,
                                             children: [
-                                              // Huy 13/11: "Tất cả" bên trái, "Đang trực" bên phải, hàng riêng.
-                                              Chip2(
-                                                'Tất cả',
-                                                selected: !_onDuty,
-                                                onTap: () => setState(
-                                                  () => _onDuty = false,
-                                                ),
-                                              ),
-                                              Chip2(
-                                                'Đang trực',
-                                                selected: _onDuty,
-                                                onTap: () => setState(
-                                                  () => _onDuty = true,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                          if (specialties.isNotEmpty) ...[
-                                            const SizedBox(height: 8),
-                                            Wrap(
-                                              spacing: 8,
-                                              runSpacing: 8,
-                                              children: [
-                                                for (final specialty
-                                                    in specialties)
-                                                  Chip2(
-                                                    specialty,
-                                                    selected:
-                                                        _specialty == specialty,
-                                                    onTap: () => setState(
-                                                      () => _specialty =
-                                                          _specialty ==
-                                                              specialty
-                                                          ? null
-                                                          : specialty,
-                                                    ),
+                                              for (final specialty
+                                                  in specialties)
+                                                Chip2(
+                                                  specialty,
+                                                  selected:
+                                                      _specialty == specialty,
+                                                  onTap: () => setState(
+                                                    () => _specialty =
+                                                        _specialty ==
+                                                            specialty
+                                                        ? null
+                                                        : specialty,
                                                   ),
-                                              ],
-                                            ),
-                                          ],
-                                          const SizedBox(height: 16),
-                                          if (!controller.loading &&
-                                              pharmacists.isEmpty &&
-                                              !controller.hasMorePharmacists &&
-                                              controller.directoryError == null)
-                                            Text(
-                                              'Không có dược sĩ phù hợp. Hãy thử bộ lọc khác hoặc quay lại sau.',
-                                              style: serif(14),
-                                            ),
-                                          if (controller.uncertainCreate) ...[
-                                            _notice(
-                                              'Chưa xác nhận được yêu cầu trước. Kéo xuống cập nhật và kiểm tra các yêu cầu đang chờ để tránh gửi trùng.',
-                                              controller.refresh,
-                                            ),
-                                            TextButton(
-                                              onPressed: _reconcile,
-                                              child: const Text(
-                                                'Tùy chọn gửi yêu cầu khác',
-                                              ),
-                                            ),
-                                          ],
-                                          if (controller.error != null)
-                                            _notice(
-                                              controller.error!.message,
-                                              controller.refresh,
-                                            ),
-                                        ],
-                                      ),
-                              ),
-                            ),
-                          ),
-                          if (!controller.loading &&
-                              !_pullRefreshing &&
-                              !_backendUnavailable &&
-                              !_connectionRetry)
-                            SliverPadding(
-                              padding: EdgeInsets.fromLTRB(
-                                20,
-                                0,
-                                20,
-                                navClearance(context),
-                              ),
-                              sliver: SliverMainAxisGroup(
-                                slivers: [
-                                  _pharmacistList(pharmacists),
-                                  SliverToBoxAdapter(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        const SectionLabel(
-                                          'Trước khi trò chuyện',
-                                        ),
-                                        ShellCard(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 16,
-                                            vertical: 4,
-                                          ),
-                                          child: Column(
-                                            children: [
-                                              HairlineRow(
-                                                leading: const ClinicalGlyph(
-                                                  PhosphorIconsRegular
-                                                      .listChecks,
                                                 ),
-                                                title:
-                                                    'Chuẩn bị danh sách thuốc',
-                                                subtitle:
-                                                    'Gồm cả thuốc bổ sung đang dùng',
-                                                chevron: true,
-                                                onTap: () => Navigator.of(
-                                                  context,
-                                                ).pushNamed('s18'),
-                                              ),
-                                              HairlineRow(
-                                                leading: const ClinicalGlyph(
-                                                  PhosphorIconsRegular
-                                                      .clipboardText,
-                                                  tint: T.infoTint,
-                                                  ink: T.infoInk,
-                                                ),
-                                                title:
-                                                    'Cập nhật hồ sơ sức khoẻ',
-                                                subtitle:
-                                                    'Dị ứng và các chỉ số gần đây',
-                                                chevron: true,
-                                                divider: false,
-                                                onTap: () => Navigator.of(
-                                                  context,
-                                                ).pushNamed('s09'),
-                                              ),
                                             ],
                                           ),
-                                        ),
+                                        ],
+                                        const SizedBox(height: 16),
+                                        if (!controller.loading &&
+                                            pharmacists.isEmpty &&
+                                            !controller.hasMorePharmacists &&
+                                            controller.directoryError == null)
+                                          Text(
+                                            'Không có dược sĩ phù hợp. Hãy thử bộ lọc khác hoặc quay lại sau.',
+                                            style: serif(14),
+                                          ),
+                                        if (controller.uncertainCreate) ...[
+                                          _notice(
+                                            'Chưa xác nhận được yêu cầu trước. Kéo xuống cập nhật và kiểm tra các yêu cầu đang chờ để tránh gửi trùng.',
+                                            controller.refresh,
+                                          ),
+                                          TextButton(
+                                            onPressed: _reconcile,
+                                            child: const Text(
+                                              'Tùy chọn gửi yêu cầu khác',
+                                            ),
+                                          ),
+                                        ],
+                                        if (controller.error != null)
+                                          _notice(
+                                            controller.error!.message,
+                                            controller.refresh,
+                                          ),
                                       ],
                                     ),
-                                  ),
-                                ],
-                              ),
                             ),
-                        ],
-                      ),
+                          ),
+                        ),
+                        if (!controller.loading &&
+                            !_pullRefreshing &&
+                            !_backendUnavailable &&
+                            !_connectionRetry)
+                          SliverPadding(
+                            padding: EdgeInsets.fromLTRB(
+                              20,
+                              0,
+                              20,
+                              navClearance(context),
+                            ),
+                            sliver: SliverMainAxisGroup(
+                              slivers: [
+                                _pharmacistList(pharmacists),
+                                SliverToBoxAdapter(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const SectionLabel(
+                                        'Trước khi trò chuyện',
+                                      ),
+                                      ShellCard(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 16,
+                                          vertical: 4,
+                                        ),
+                                        child: Column(
+                                          children: [
+                                            HairlineRow(
+                                              leading: const ClinicalGlyph(
+                                                PhosphorIconsRegular
+                                                    .listChecks,
+                                              ),
+                                              title:
+                                                  'Chuẩn bị danh sách thuốc',
+                                              subtitle:
+                                                  'Gồm cả thuốc bổ sung đang dùng',
+                                              chevron: true,
+                                              onTap: () => Navigator.of(
+                                                context,
+                                              ).pushNamed('s18'),
+                                            ),
+                                            HairlineRow(
+                                              leading: const ClinicalGlyph(
+                                                PhosphorIconsRegular
+                                                    .clipboardText,
+                                                tint: T.infoTint,
+                                                ink: T.infoInk,
+                                              ),
+                                              title:
+                                                  'Cập nhật hồ sơ sức khoẻ',
+                                              subtitle:
+                                                  'Dị ứng và các chỉ số gần đây',
+                                              chevron: true,
+                                              divider: false,
+                                              onTap: () => Navigator.of(
+                                                context,
+                                              ).pushNamed('s09'),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ),

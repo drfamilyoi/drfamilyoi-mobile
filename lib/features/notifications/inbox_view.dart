@@ -1,6 +1,7 @@
 // DFOI-361 · thân hộp thư dùng chung cho S59 (người dùng) và P55 (dược sĩ), cùng chuông có số chưa đọc.
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import '../../core/ui/paged_list.dart';
 import '../../prototype/design.dart' show ClinicalArt, ClinicalGlyph, ClinicalIllustration, RoundIconButton, ShellCard, serif, T;
 import 'inbox.dart';
 
@@ -55,24 +56,18 @@ class _NotificationInboxBodyState extends State<NotificationInboxBody>
   InboxCategory _cat = InboxCategory.all;
   final List<InboxItem> _items = [];
   bool _loading = true, _more = true, _failed = false;
-  final _scroll = ScrollController();
+  int _generation = 0;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _scroll.addListener(() {
-      if (!_failed && _scroll.position.extentAfter < 200) {
-        _next();
-      }
-    });
     _reload();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _scroll.dispose();
     super.dispose();
   }
 
@@ -83,6 +78,7 @@ class _NotificationInboxBodyState extends State<NotificationInboxBody>
   }
 
   Future<void> _reload() async {
+    _generation++;
     setState(() {
       _loading = true;
       _failed = false;
@@ -94,7 +90,11 @@ class _NotificationInboxBodyState extends State<NotificationInboxBody>
 
   Future<void> _next({bool force = false}) async {
     if (!force && (_loading || !_more)) return;
-    _loading = true;
+    final generation = _generation;
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
     final cat = _cat;
     try {
       final page = await widget.load(
@@ -102,16 +102,16 @@ class _NotificationInboxBodyState extends State<NotificationInboxBody>
         after: _items.isEmpty ? null : _items.last,
       );
       // Đổi bộ lọc giữa chừng: bỏ trang của bộ lọc cũ.
-      if (!mounted || cat != _cat) return;
+      if (!mounted || generation != _generation) return;
       setState(() {
         _items.addAll(page);
         _more = page.length == InboxRepo.pageSize;
         _failed = false;
       });
     } catch (_) {
-      if (mounted && cat == _cat) setState(() => _failed = true);
+      if (mounted && generation == _generation) setState(() => _failed = true);
     } finally {
-      if (mounted && cat == _cat) setState(() => _loading = false);
+      if (mounted && generation == _generation) setState(() => _loading = false);
     }
   }
 
@@ -150,78 +150,11 @@ class _NotificationInboxBodyState extends State<NotificationInboxBody>
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final now = widget.now();
-    final rows = <Widget>[];
     final summaryArt = widget.summaryArt;
-    final showSummary = summaryArt != null && _cat == InboxCategory.all && !_loading && !_failed;
-    if (showSummary) {
-      rows.add(
-        Padding(
-          padding: const EdgeInsets.only(top: 12, bottom: 4),
-          child: _UnreadSummary(
-            art: summaryArt,
-            loadedUnread: _items.where((item) => !item.read).length,
-            empty: _items.isEmpty,
-          ),
-        ),
-      );
-    }
-    String? header;
-    for (var i = 0; i < _items.length; i++) {
-      final item = _items[i];
-      final group = groupLabel(item.createdAt, now);
-      if (group != header) {
-        header = group;
-        rows.add(
-          Padding(
-            padding: EdgeInsets.only(top: rows.isEmpty ? 12 : 16, bottom: 8),
-            child: Semantics(
-              header: true,
-              child: Text(
-                group,
-                style: serif(13, weight: FontWeight.w700, color: T.n700),
-              ),
-            ),
-          ),
-        );
-      }
-      rows.add(
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: _InboxRow(
-            item: item,
-            time: timeLabel(item.createdAt, now),
-            onTap: () => _tap(i),
-          ),
-        ),
-      );
-    }
-    if (_loading) {
-      rows.add(
-        const Padding(
-          padding: EdgeInsets.all(24),
-          child: Center(child: CircularProgressIndicator()),
-        ),
-      );
-    } else if (_failed) {
-      rows.add(
-        _InboxState(
-          icon: PhosphorIconsRegular.cloudSlash,
-          message: 'Không tải được thông báo.',
-          retry: _items.isEmpty ? _reload : _next,
-        ),
-      );
-    } else if (_items.isEmpty && !showSummary) {
-      rows.add(
-        _InboxState(
-          icon: PhosphorIconsRegular.bell,
-          art: _cat == InboxCategory.all && summaryArt == null ? ClinicalArt.inbox : null,
-          message: _cat == InboxCategory.all
-              ? 'Bạn chưa có thông báo nào.'
-              : 'Chưa có thông báo trong mục này.',
-        ),
-      );
-    }
-
+    final showSummary =
+        summaryArt != null &&
+        _cat == InboxCategory.all &&
+        (_items.isNotEmpty || (!_loading && !_failed));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -249,7 +182,11 @@ class _NotificationInboxBodyState extends State<NotificationInboxBody>
                             header: true,
                             child: Text(
                               'Thông báo',
-                              style: serif(22, weight: FontWeight.w700, height: 1.2),
+                              style: serif(
+                                22,
+                                weight: FontWeight.w700,
+                                height: 1.2,
+                              ),
                             ),
                           ),
                         ),
@@ -273,7 +210,9 @@ class _NotificationInboxBodyState extends State<NotificationInboxBody>
                       for (final category in InboxCategory.values)
                         ChoiceChip(
                           label: Text(category.label),
-                          labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                          labelPadding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                          ),
                           padding: const EdgeInsets.symmetric(horizontal: 6),
                           materialTapTargetSize: MaterialTapTargetSize.padded,
                           visualDensity: VisualDensity.standard,
@@ -288,7 +227,9 @@ class _NotificationInboxBodyState extends State<NotificationInboxBody>
                           backgroundColor: T.shell,
                           shape: const StadiumBorder(),
                           side: BorderSide(
-                            color: category == _cat ? Colors.transparent : T.n200,
+                            color: category == _cat
+                                ? Colors.transparent
+                                : T.n200,
                           ),
                           onSelected: (selected) {
                             if (!selected || category == _cat) return;
@@ -316,11 +257,110 @@ class _NotificationInboxBodyState extends State<NotificationInboxBody>
         Expanded(
           child: RefreshIndicator(
             onRefresh: _reload,
-            child: ListView(
-              controller: _scroll,
+            child: CustomScrollView(
+              key: ValueKey(_cat),
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              children: rows,
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  sliver: SliverMainAxisGroup(
+                    slivers: [
+                      if (showSummary)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 12, bottom: 4),
+                            child: _UnreadSummary(
+                              art: summaryArt,
+                              loadedUnread: _items
+                                  .where((item) => !item.read)
+                                  .length,
+                              empty: _items.isEmpty,
+                            ),
+                          ),
+                        ),
+                      if (_items.isNotEmpty)
+                        PagedSliverList(
+                          itemCount: _items.length,
+                          itemBuilder: (_, index) {
+                            final item = _items[index];
+                            final group = groupLabel(item.createdAt, now);
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (index == 0 ||
+                                    group !=
+                                        groupLabel(
+                                          _items[index - 1].createdAt,
+                                          now,
+                                        ))
+                                  Padding(
+                                    padding: EdgeInsets.only(
+                                      top: index == 0 ? 12 : 16,
+                                      bottom: 8,
+                                    ),
+                                    child: Semantics(
+                                      header: true,
+                                      child: Text(
+                                        group,
+                                        style: serif(
+                                          13,
+                                          weight: FontWeight.w700,
+                                          color: T.n700,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: _InboxRow(
+                                    item: item,
+                                    time: timeLabel(item.createdAt, now),
+                                    onTap: () => _tap(index),
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                          footer: PageContinuation(
+                            hasMore: _more,
+                            loading: _loading,
+                            error: _failed
+                                ? 'Không tải được thêm thông báo.'
+                                : null,
+                            onLoad: _next,
+                          ),
+                        )
+                      else if (_loading)
+                        const SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.all(24),
+                            child: Center(child: CircularProgressIndicator()),
+                          ),
+                        )
+                      else if (_failed || !showSummary)
+                        SliverToBoxAdapter(
+                          child: _InboxState(
+                            icon: _failed
+                                ? PhosphorIconsRegular.cloudSlash
+                                : PhosphorIconsRegular.bell,
+                            art:
+                                !_failed &&
+                                    _cat == InboxCategory.all &&
+                                    summaryArt == null
+                                ? ClinicalArt.inbox
+                                : null,
+                            message: _failed
+                                ? 'Không tải được thông báo.'
+                                : _cat == InboxCategory.all
+                                ? 'Bạn chưa có thông báo nào.'
+                                : 'Chưa có thông báo trong mục này.',
+                            retry: _failed ? _reload : null,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
         ),
