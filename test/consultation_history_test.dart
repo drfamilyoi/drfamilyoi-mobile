@@ -85,14 +85,10 @@ void main() {
     final struck = tester.widgetList<Text>(find.text('60.000₫')).where((t) => t.style?.decoration == TextDecoration.lineThrough);
     expect(struck.length, 1);
     expect(find.text('Đã hoàn tiền'), findsOneWidget);
-    final position = tester.state<ScrollableState>(find.byType(Scrollable)).position;
-    if (position.maxScrollExtent > 0) {
-      position.jumpTo(position.maxScrollExtent);
-      await tester.pumpAndSettle();
-    } else {
-      await tester.tap(find.text('Tải thêm'));
-      await tester.pumpAndSettle();
-    }
+    await tester.ensureVisible(find.text('Tải thêm'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tải thêm'));
+    await tester.pumpAndSettle();
     expect(api.calls, contains('PATIENT:ALL:cursor'));
     await tester.ensureVisible(find.text('Hoàn tiền'));
     await tester.pumpAndSettle();

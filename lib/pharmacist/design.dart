@@ -243,7 +243,6 @@ class PharmTopBar extends StatelessWidget {
   final bool back;
   final VoidCallback? onBack;
   final String? trailing;
-  final Widget? action;
   const PharmTopBar({
     super.key,
     required this.kicker,
@@ -251,52 +250,38 @@ class PharmTopBar extends StatelessWidget {
     this.back = false,
     this.onBack,
     this.trailing,
-    this.action,
   });
   @override
   Widget build(BuildContext context) => Container(
-    color: T.ground,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const StatusBar(dark: false),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 8),
-          child: Row(
-            children: [
-              if (back) ...[
-                RoundIconButton(
-                  PhosphorIconsRegular.arrowLeft,
-                  tooltip: 'Quay lại',
-                  onTap: onBack ?? () => Navigator.of(context).maybePop(),
-                ),
-                const SizedBox(width: 12),
-              ],
-              Expanded(
-                child: Text(
-                  title,
-                  style: serif(
-                    clinical.T.titleSize,
-                    weight: FontWeight.w600,
-                    height: 1.25,
+        color: T.ground,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const StatusBar(dark: false),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 8),
+              child: Row(
+                children: [
+                  if (back) ...[
+                    RoundIconButton(PhosphorIconsRegular.arrowLeft,
+                        tooltip: 'Quay lại', onTap: onBack ?? () => Navigator.of(context).maybePop()),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(
+                    child: Text(title, style: serif(clinical.T.titleSize, weight: FontWeight.w600, height: 1.25)),
                   ),
-                ),
+                  if (trailing != null)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 10),
+                      child: Text(sentenceCase(trailing!),
+                          style: serif(14, weight: FontWeight.w600, color: T.n700)),
+                    ),
+                ],
               ),
-              ?action,
-              if (trailing != null)
-                Padding(
-                  padding: const EdgeInsets.only(left: 10),
-                  child: Text(
-                    sentenceCase(trailing!),
-                    style: serif(14, weight: FontWeight.w600, color: T.n700),
-                  ),
-                ),
-            ],
-          ),
+            ),
+          ],
         ),
-      ],
-    ),
-  );
+      );
 }
 
 /// Khối đầu màn tự vẽ (11, 29, 47): nền giấy bạc, không còn thanh mực và vạch dưới.

@@ -34,8 +34,9 @@ void main() {
     await tester.tap(all);
     await tester.pumpAndSettle();
     expect(repo.cursors, [null]);
-    final position = tester.state<ScrollableState>(find.byType(Scrollable).first).position;
-    position.jumpTo(position.maxScrollExtent - 200);
+    final more = find.text('Tải thêm');
+    await tester.scrollUntilVisible(more, 600, scrollable: find.byType(Scrollable).first);
+    await tester.tap(more);
     await tester.pumpAndSettle();
     expect(repo.cursors, [null, 'record-23']);
   });

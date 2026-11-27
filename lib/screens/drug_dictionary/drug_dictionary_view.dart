@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../core/network/page_connection.dart';
-import '../../core/ui/paged_list.dart';
 import 'package:flutter/services.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../prototype/design.dart';
@@ -39,6 +38,7 @@ class DrugDictionaryView extends StatefulWidget {
 class _DrugDictionaryViewState extends State<DrugDictionaryView> {
   late final DrugDictionaryController controller;
   final input = TextEditingController();
+  final scroll = ScrollController();
 
   @override
   void initState() {
@@ -47,16 +47,22 @@ class _DrugDictionaryViewState extends State<DrugDictionaryView> {
       widget.repository ?? SupabaseDrugDictionaryRepository(),
     );
     controller.addListener(_changed);
+    scroll.addListener(_scroll);
   }
 
   void _changed() {
     if (mounted) setState(() {});
   }
 
+  void _scroll() {
+    if (scroll.position.extentAfter < 250) controller.loadMore();
+  }
+
   @override
   void dispose() {
     controller.dispose();
     input.dispose();
+    scroll.dispose();
     super.dispose();
   }
 
@@ -116,80 +122,59 @@ class _DrugDictionaryViewState extends State<DrugDictionaryView> {
         Expanded(
           child: controller.loading
               ? const Center(child: CircularProgressIndicator())
-              : CustomScrollView(
-                  key: ValueKey(controller.query),
-                  slivers: [
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(
-                        T.pageH,
-                        0,
-                        T.pageH,
-                        24,
+              : ListView(
+                  controller: scroll,
+                  padding: const EdgeInsets.fromLTRB(T.pageH, 0, T.pageH, 24),
+                  children: [
+                    if (controller.query.runes.length < 2)
+                      const _DictionaryIntro()
+                    else if (controller.entries.isEmpty &&
+                        controller.error == null)
+                      ShellCard(
+                        child: Text(
+                          'Không tìm thấy thuốc phù hợp. Hãy thử từ khóa khác.',
+                          style: serif(14, color: T.n700, height: 1.45),
+                        ),
                       ),
-                      sliver: SliverMainAxisGroup(
-                        slivers: [
-                          if (controller.query.runes.length < 2)
-                            const SliverToBoxAdapter(child: _DictionaryIntro())
-                          else if (controller.entries.isEmpty)
-                            SliverToBoxAdapter(
-                              child: controller.error == null
-                                  ? ShellCard(
-                                      child: Text(
-                                        'Không tìm thấy thuốc phù hợp. Hãy thử từ khóa khác.',
-                                        style: serif(
-                                          14,
-                                          color: T.n700,
-                                          height: 1.45,
-                                        ),
-                                      ),
-                                    )
-                                  : _Retry(
-                                      message: controller.error!,
-                                      onRetry: controller.retry,
-                                    ),
-                            )
-                          else ...[
-                            SliverToBoxAdapter(
-                              child: Padding(
-                                padding: const EdgeInsets.only(bottom: 10),
-                                child: Text(
-                                  '${controller.total} kết quả',
-                                  style: serif(
-                                    14,
-                                    weight: FontWeight.w600,
-                                    color: T.n700,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            PagedSliverList(
-                              itemCount: controller.entries.length,
-                              itemBuilder: (_, index) {
-                                final entry = controller.entries[index];
-                                return Padding(
-                                  padding: const EdgeInsets.only(bottom: 8),
-                                  child: ShellCard(
-                                    padding: EdgeInsets.zero,
-                                    child: _DrugResult(
-                                      entry: entry,
-                                      onTap: () => _open(entry),
-                                    ),
-                                  ),
-                                );
-                              },
-                              footer: PageContinuation(
-                                hasMore: controller.hasMore,
-                                loading: controller.loadingMore,
-                                error: controller.error,
-                                onLoad: controller.error == null
-                                    ? controller.loadMore
-                                    : controller.retry,
-                              ),
-                            ),
-                          ],
-                        ],
+                    if (controller.entries.isNotEmpty) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Text(
+                          '${controller.total} kết quả',
+                          style: serif(
+                            14,
+                            weight: FontWeight.w600,
+                            color: T.n700,
+                          ),
+                        ),
                       ),
-                    ),
+                      for (final entry in controller.entries)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: ShellCard(
+                            padding: EdgeInsets.zero,
+                            child: _DrugResult(
+                              entry: entry,
+                              onTap: () => _open(entry),
+                            ),
+                          ),
+                        ),
+                    ],
+                    if (controller.error != null)
+                      _Retry(
+                        message: controller.error!,
+                        onRetry: controller.retry,
+                      ),
+                    if (controller.loadingMore)
+                      const Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Center(child: CircularProgressIndicator()),
+                      )
+                    else if (controller.hasMore && controller.error == null)
+                      TextButton(
+                        onPressed: controller.loadMore,
+                        child: const Text('Tải thêm'),
+                      ),
                   ],
                 ),
         ),

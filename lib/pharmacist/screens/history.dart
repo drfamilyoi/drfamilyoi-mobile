@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../core/network/page_connection.dart';
-import '../../core/ui/paged_list.dart';
 import '../../features/payments/consultation_history_api.dart';
 import '../../features/payments/invoice_pdf.dart';
 import '../../features/profile/profile_service.dart' show initials;
@@ -44,8 +43,6 @@ class _P28State extends State<P28ConsultationHistory> {
   HistoryTotals? _totals;
   bool _loading = true;
   bool _failed = false;
-  bool _loadingMore = false;
-  String? _moreError;
   int _request = 0;
 
   @override
@@ -55,16 +52,12 @@ class _P28State extends State<P28ConsultationHistory> {
   }
 
   Future<void> _load({bool more = false, bool reset = false}) async {
-    if (more && (_loading || _next == null)) return;
     final request = ++_request;
-    final cursor = more ? _next : null;
     final month = _month;
     final filter = _filter;
     setState(() {
       _loading = true;
-      _loadingMore = more;
       _failed = false;
-      _moreError = null;
       if (reset) {
         _items = const [];
         _next = null;
@@ -72,37 +65,28 @@ class _P28State extends State<P28ConsultationHistory> {
     });
     try {
       final (page, totals) = await (
-        _api.list('PHARMACIST', filter: filter, month: month, before: cursor),
+        _api.list(
+          'PHARMACIST',
+          filter: filter,
+          month: month,
+          before: more ? _next : null,
+        ),
         more
             ? Future<HistoryTotals?>.value(_totals)
             : _api.totals('PHARMACIST', month),
       ).wait;
       if (!mounted || request != _request) return;
-      if (more && page.nextBefore == cursor) {
-        throw StateError('History cursor did not advance');
-      }
       setState(() {
-        final seen = <String>{
-          if (more)
-            for (final row in _items) row.paymentId,
-        };
-        _items = [
-          if (more) ..._items,
-          for (final row in page.items)
-            if (seen.add(row.paymentId)) row,
-        ];
+        _items = more ? [..._items, ...page.items] : page.items;
         _next = page.nextBefore;
         _totals = totals;
         _loading = false;
-        _loadingMore = false;
       });
     } catch (_) {
       if (!mounted || request != _request) return;
       setState(() {
         _loading = false;
-        _loadingMore = false;
-        _failed = !more;
-        if (more) _moreError = 'Chưa tải được thêm phiên tư vấn.';
+        _failed = true;
       });
     }
   }
@@ -271,128 +255,105 @@ class _P28State extends State<P28ConsultationHistory> {
       back: true,
       onBack: () => back(context),
     ),
-    slivers: [
-      SliverToBoxAdapter(
-        child: PharmTabContent(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    body: PharmTabContent(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  IconButton(
-                    tooltip: 'Tháng trước',
-                    onPressed: () => _shift(-1),
-                    icon: const Icon(PhosphorIconsRegular.caretLeft, size: 20),
-                  ),
-                  Expanded(
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        'Tháng ${_two(_month.month)}/${_month.year}',
-                        textAlign: TextAlign.center,
-                        style: serif(15, weight: FontWeight.w700),
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Tháng sau',
-                    onPressed: _month == _thisMonth ? null : () => _shift(1),
-                    icon: const Icon(PhosphorIconsRegular.caretRight, size: 20),
-                  ),
-                ],
+              IconButton(
+                tooltip: 'Tháng trước',
+                onPressed: () => _shift(-1),
+                icon: const Icon(PhosphorIconsRegular.caretLeft, size: 20),
               ),
-              const SizedBox(height: 8),
-              _summary(),
-              const SizedBox(height: 4),
-              PharmLinkRow(
-                icon: PhosphorIconsRegular.bank,
-                title: 'Lịch sử chuyển khoản',
-                onTap: () => go(context, 'p30'),
-              ),
-              const Divider(height: 1, color: T.n200),
-              const SizedBox(height: 12),
-              const SectionHead('Phiên tư vấn'),
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  for (final (filter, label) in const [
-                    ('ALL', 'Tất cả'),
-                    ('COMPLETED', 'Đã ghi nhận'),
-                    ('REFUNDED', 'Hoàn tiền'),
-                  ])
-                    ChoiceChip(
-                      label: Text(label),
-                      selected: _filter == filter,
-                      selectedColor: T.primary,
-                      backgroundColor: T.shell,
-                      showCheckmark: false,
-                      shape: const StadiumBorder(),
-                      materialTapTargetSize: MaterialTapTargetSize.padded,
-                      visualDensity: VisualDensity.standard,
-                      side: BorderSide(
-                        color: _filter == filter ? Colors.transparent : T.n200,
-                      ),
-                      labelStyle: serif(
-                        13,
-                        weight: FontWeight.w600,
-                        color: _filter == filter ? T.shell : T.n700,
-                      ),
-                      onSelected: (selected) {
-                        if (!selected || filter == _filter) return;
-                        _filter = filter;
-                        _load(reset: true);
-                      },
-                    ),
-                ],
-              ),
-              if (_loading && !_loadingMore)
-                const LinearProgressIndicator(color: T.primary),
-              if (_failed)
-                ConnectionRetry(
-                  message: 'Chưa tải được lịch sử.',
-                  onRetry: _load,
-                ),
-              if (!_loading && !_failed && _items.isEmpty) ...[
-                const SizedBox(height: 8),
-                ShellCard(
-                  color: T.ground,
+              Expanded(
+                child: Semantics(
+                  header: true,
                   child: Text(
-                    _filter == 'ALL'
-                        ? 'Chưa có phiên nào trong tháng này.'
-                        : 'Chưa có phiên nào theo bộ lọc này.',
-                    style: serif(14, color: T.n700),
+                    'Tháng ${_two(_month.month)}/${_month.year}',
+                    textAlign: TextAlign.center,
+                    style: serif(15, weight: FontWeight.w700),
                   ),
                 ),
-              ],
+              ),
+              IconButton(
+                tooltip: 'Tháng sau',
+                onPressed: _month == _thisMonth ? null : () => _shift(1),
+                icon: const Icon(PhosphorIconsRegular.caretRight, size: 20),
+              ),
             ],
           ),
-        ),
-      ),
-      if (_items.isNotEmpty)
-        PagedSliverList(
-          itemCount: _items.length,
-          itemBuilder: (_, index) => PharmTabContent(
-            child: Column(
-              children: [
-                _row(_items[index]),
-                const Divider(height: 1, color: T.n200),
-              ],
-            ),
+          const SizedBox(height: 8),
+          _summary(),
+          const SizedBox(height: 4),
+          PharmLinkRow(
+            icon: PhosphorIconsRegular.bank,
+            title: 'Lịch sử chuyển khoản',
+            onTap: () => go(context, 'p30'),
           ),
-          footer: _failed || (_loading && !_loadingMore)
-              ? null
-              : PharmTabContent(
-                  child: PageContinuation(
-                    key: ValueKey((_month, _filter)),
-                    hasMore: _next != null,
-                    loading: _loadingMore,
-                    error: _moreError,
-                    onLoad: () => _load(more: true),
+          const Divider(height: 1, color: T.n200),
+          const SizedBox(height: 12),
+          const SectionHead('Phiên tư vấn'),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final (filter, label) in const [
+                ('ALL', 'Tất cả'),
+                ('COMPLETED', 'Đã ghi nhận'),
+                ('REFUNDED', 'Hoàn tiền'),
+              ])
+                ChoiceChip(
+                  label: Text(label),
+                  selected: _filter == filter,
+                  selectedColor: T.primary,
+                  backgroundColor: T.shell,
+                  showCheckmark: false,
+                  shape: const StadiumBorder(),
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
+                  visualDensity: VisualDensity.standard,
+                  side: BorderSide(
+                    color: _filter == filter ? Colors.transparent : T.n200,
                   ),
+                  labelStyle: serif(
+                    13,
+                    weight: FontWeight.w600,
+                    color: _filter == filter ? T.shell : T.n700,
+                  ),
+                  onSelected: (selected) {
+                    if (!selected || filter == _filter) return;
+                    _filter = filter;
+                    _load(reset: true);
+                  },
                 ),
-        ),
-    ],
+            ],
+          ),
+          if (_loading) const LinearProgressIndicator(color: T.primary),
+          if (_failed)
+            ConnectionRetry(message: 'Chưa tải được lịch sử.', onRetry: _load),
+          if (!_loading && !_failed && _items.isEmpty) ...[
+            const SizedBox(height: 8),
+            ShellCard(
+              color: T.ground,
+              child: Text(
+                _filter == 'ALL'
+                    ? 'Chưa có phiên nào trong tháng này.'
+                    : 'Chưa có phiên nào theo bộ lọc này.',
+                style: serif(14, color: T.n700),
+              ),
+            ),
+          ],
+          for (final item in _items) ...[
+            _row(item),
+            const Divider(height: 1, color: T.n200),
+          ],
+          if (_next != null && !_loading && !_failed) ...[
+            const SizedBox(height: 12),
+            Btn.outline('Tải thêm', onTap: () => _load(more: true)),
+          ],
+        ],
+      ),
+    ),
   );
 }
 

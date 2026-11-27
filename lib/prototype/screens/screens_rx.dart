@@ -3,7 +3,6 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../../core/ui/paged_list.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart' show openAppSettings;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -37,7 +36,6 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
   Future<void> refreshTab() => _load();
   List<Map<String, dynamic>> _meds = [];
   bool _loading = true;
-  int _visibleCount = PagedSliverList.pageSize;
 
   @override
   void initState() {
@@ -134,189 +132,92 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
         ]),
       );
 
-  Future<void> _showTools() => showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    builder: (sheet) {
-      Widget tool(IconData icon, String title, VoidCallback open) =>
-          ClinicalChoiceRow(
-            icon: icon,
-            title: title,
-            onTap: () {
-              Navigator.pop(sheet);
-              open();
-            },
-          );
-      return ClinicalChoiceSheet(
-        title: 'Công cụ',
-        children: [
-          if (_meds.isNotEmpty)
-            tool(
-              PhosphorIconsRegular.chatCircleText,
-              'Hỏi trợ lý',
-              () => showAssistant(context),
-            ),
-          tool(
-            PhosphorIconsRegular.listChecks,
-            'Kiểm tra tương tác',
-            () => go(context, 's24'),
-          ),
-          tool(
-            PhosphorIconsRegular.sparkle,
-            'AI giải thích đơn',
-            () => go(context, 's27'),
-          ),
-          tool(
-            PhosphorIconsRegular.clockCounterClockwise,
-            'Nhật ký uống thuốc',
-            () => go(context, 's49'),
-          ),
-          tool(
-            PhosphorIconsRegular.magnifyingGlass,
-            'Tra cứu dược thư',
-            () => go(context, 's36'),
-          ),
-        ],
-      );
-    },
-  );
-
   @override
   Widget build(BuildContext context) {
     final shown = _shown;
-    final count = _visibleCount.clamp(0, shown.length);
-    return Screen.slivers(
+    Widget tool(IconData icon, String title, VoidCallback onTap, {bool last = false}) => HairlineRow(
+          leading: ClinicalGlyph(icon, tint: T.infoTint, ink: T.infoInk),
+          title: title,
+          chevron: true,
+          divider: !last,
+          onTap: onTap,
+        );
+    return Screen(
       tab: 's18',
       onRefresh: refreshPage,
       masthead: Masthead(
         kicker: '',
         title: 'Thuốc của tôi',
         actions: [
-          RoundIconButton(
-            PhosphorIconsRegular.dotsThree,
-            tooltip: 'Công cụ',
-            onTap: _showTools,
+          RoundIconButton(PhosphorIconsRegular.scan, color: T.infoInk, tooltip: 'Quét đơn thuốc', onTap: _scan),
+          RoundIconButton(PhosphorIconsRegular.plus, tooltip: 'Thêm thuốc', onTap: () => _openS19()),
+        ],
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ClinicalSpotlight(
+            tint: T.infoTint,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: HairlineRow(
+              leading: const ClinicalIllustration(ClinicalArt.medication, size: 44),
+              title: 'Lịch uống hôm nay',
+              chevron: true,
+              divider: false,
+              onTap: widget.onOpenToday ?? () => go(context, 's14'),
+            ),
           ),
-          RoundIconButton(
-            PhosphorIconsRegular.scan,
-            color: T.infoInk,
-            tooltip: 'Quét đơn thuốc',
-            onTap: _scan,
-          ),
-          RoundIconButton(
-            PhosphorIconsRegular.plus,
-            tooltip: 'Thêm thuốc',
-            onTap: () => _openS19(),
+          const SectionLabel('Tủ thuốc'),
+          Row(children: [
+            for (final (i, label) in const ['Đang dùng', 'Sắp hết', 'Đã kết thúc'].indexed) ...[
+              if (i > 0) const SizedBox(width: 8),
+              Expanded(child: _FilterPill(label, selected: _filter == i, onTap: () => setState(() => _filter = i))),
+            ],
+          ]),
+          const SizedBox(height: 12),
+          if (_loading)
+            const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator(color: T.green)))
+          else if (_failed)
+            _message('Chưa tải được danh sách thuốc. Kiểm tra mạng rồi thử lại.',
+                action: SecondaryButton('Thử lại', onTap: () {
+                  setState(() { _loading = true; _failed = false; });
+                  _load();
+                }))
+          else if (shown.isEmpty)
+            _message(
+              switch (_filter) {
+                1 => 'Không có thuốc nào sắp hết.',
+                2 => 'Chưa có thuốc nào đã kết thúc.',
+                _ => 'Chưa có thuốc nào. Thêm thuốc hoặc quét đơn để bắt đầu.',
+              },
+              action: _filter == 0
+                  ? PrimaryButton('Thêm thuốc', icon: PhosphorIconsRegular.plus, onTap: () => _openS19())
+                  : null,
+            )
+          else
+            ShellCard(
+              padding: EdgeInsets.zero,
+              child: Column(children: [
+                for (final (i, med) in shown.indexed) ...[
+                  if (i > 0) const Divider(height: 1, thickness: 1, indent: 16, endIndent: 16, color: T.n200),
+                  _rx(med),
+                ],
+              ]),
+            ),
+          const SectionLabel('Công cụ'),
+          ShellCard(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Column(children: [
+              if (_meds.isNotEmpty)
+                tool(PhosphorIconsRegular.chatCircleText, 'Hỏi trợ lý', () => showAssistant(context)),
+              tool(PhosphorIconsRegular.listChecks, 'Kiểm tra tương tác', () => go(context, 's24')),
+              tool(PhosphorIconsRegular.sparkle, 'AI giải thích đơn', () => go(context, 's27')),
+              tool(PhosphorIconsRegular.clockCounterClockwise, 'Nhật ký uống thuốc', () => go(context, 's49')),
+              tool(PhosphorIconsRegular.magnifyingGlass, 'Tra cứu dược thư', () => go(context, 's36'), last: true),
+            ]),
           ),
         ],
       ),
-      slivers: [
-        SliverToBoxAdapter(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ClinicalSpotlight(
-                tint: T.infoTint,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 6,
-                ),
-                child: HairlineRow(
-                  leading: const ClinicalIllustration(
-                    ClinicalArt.medication,
-                    size: 44,
-                  ),
-                  title: 'Lịch uống hôm nay',
-                  chevron: true,
-                  divider: false,
-                  onTap: widget.onOpenToday ?? () => go(context, 's14'),
-                ),
-              ),
-              const SectionLabel('Tủ thuốc'),
-              Row(
-                children: [
-                  for (final (i, label) in const [
-                    'Đang dùng',
-                    'Sắp hết',
-                    'Đã kết thúc',
-                  ].indexed) ...[
-                    if (i > 0) const SizedBox(width: 8),
-                    Expanded(
-                      child: _FilterPill(
-                        label,
-                        selected: _filter == i,
-                        onTap: () => setState(() {
-                          if (_filter != i) {
-                            _visibleCount = PagedSliverList.pageSize;
-                          }
-                          _filter = i;
-                        }),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 12),
-              if (_loading)
-                const Padding(
-                  padding: EdgeInsets.all(20),
-                  child: Center(
-                    child: CircularProgressIndicator(color: T.green),
-                  ),
-                )
-              else if (_failed)
-                _message(
-                  'Chưa tải được danh sách thuốc. Kiểm tra mạng rồi thử lại.',
-                  action: SecondaryButton(
-                    'Thử lại',
-                    onTap: () {
-                      setState(() {
-                        _loading = true;
-                        _failed = false;
-                      });
-                      _load();
-                    },
-                  ),
-                )
-              else if (shown.isEmpty)
-                _message(
-                  switch (_filter) {
-                    1 => 'Không có thuốc nào sắp hết.',
-                    2 => 'Chưa có thuốc nào đã kết thúc.',
-                    _ =>
-                      'Chưa có thuốc nào. Thêm thuốc hoặc quét đơn để bắt đầu.',
-                  },
-                  action: _filter == 0
-                      ? PrimaryButton(
-                          'Thêm thuốc',
-                          icon: PhosphorIconsRegular.plus,
-                          onTap: () => _openS19(),
-                        )
-                      : null,
-                ),
-            ],
-          ),
-        ),
-        if (!_loading && !_failed && count > 0)
-          PagedSliverList(
-            itemCount: count,
-            itemBuilder: (_, index) => Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: ShellCard(
-                padding: EdgeInsets.zero,
-                child: _rx(shown[index]),
-              ),
-            ),
-            footer: PageContinuation(
-              key: ValueKey(_filter),
-              hasMore: count < shown.length,
-              loading: false,
-              onLoad: () async =>
-                  setState(() => _visibleCount += PagedSliverList.pageSize),
-            ),
-          ),
-      ],
     );
   }
 }
