@@ -76,6 +76,7 @@ class T {
 
 enum ClinicalArt {
   medication('assets/images/medication_still_life.png'),
+  medicationWarning('assets/images/medication_warning_still_life.webp'),
   meal('assets/images/meal_still_life.png'),
   consultation('assets/images/consultation_still_life.png'),
   assistant('assets/images/assistant_logo.png'),

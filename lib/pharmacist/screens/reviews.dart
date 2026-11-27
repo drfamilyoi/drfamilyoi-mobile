@@ -121,7 +121,12 @@ class _P27ReviewsState extends State<P27Reviews> {
         requiresConnection: true,
         title: 'Chi tiết đánh giá',
         offlineMessage: 'Kết nối Internet để tải nội dung phiên tư vấn đã được đánh giá.',
-        builder: (_) => ReviewHistory(sessionId: review.sessionId, api: _api, accountId: widget.accountId),
+        builder: (_) => ReviewHistory(
+          sessionId: review.sessionId,
+          review: review,
+          api: _api,
+          accountId: widget.accountId,
+        ),
       ),
     );
   }

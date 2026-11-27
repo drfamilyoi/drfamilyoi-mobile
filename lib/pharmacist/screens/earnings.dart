@@ -106,7 +106,7 @@ class _P29EarningsState extends State<P29Earnings> with PharmacistTabRefresh<P29
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Thu nhập tháng ${_period(month)}',
+                  Text('Thu nhập tư vấn · Tháng ${_period(month)}',
                       style: serif(14, color: T.greenDeep, weight: FontWeight.w600)),
                   const SizedBox(height: 6),
                   money(_signed(total), size: 34, w: FontWeight.w700),
@@ -121,6 +121,12 @@ class _P29EarningsState extends State<P29Earnings> with PharmacistTabRefresh<P29
             icon: PhosphorIconsRegular.receipt,
             title: 'Lịch sử từng phiên',
             onTap: () => go(context, 'p28'),
+          ),
+          const Divider(height: 1, color: T.n200),
+          PharmLinkRow(
+            icon: PhosphorIconsRegular.shoppingBag,
+            title: 'Lịch sử đơn thuốc',
+            onTap: () => go(context, 'p52'),
           ),
           const Divider(height: 1, color: T.n200),
           const SizedBox(height: 20),

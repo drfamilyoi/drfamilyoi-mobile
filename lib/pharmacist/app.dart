@@ -25,6 +25,7 @@ import 'screens/signup.dart';
 import '../features/auth/phone_screens.dart' as auth;
 import 'screens/consultation_queue.dart';
 import 'screens/history.dart';
+import 'screens/order_history.dart';
 import 'screens/clinical_review.dart';
 import 'data/backend.dart';
 import 'data/session.dart';
@@ -76,7 +77,11 @@ final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
   'p28': (_) => const P28ConsultationHistory(),
   'p29': (_) => const P29Earnings(),
   'p30': (_) => const P30PayoutHistory(),
-  'p52': (_) => const P52ConsultationEarning(),
+  'p52': (context) => switch (ModalRoute.of(context)?.settings.arguments) {
+        PharmacyOrderHistoryArgs(:final id) => PharmacyOrderEarning(orderId: id),
+        String paymentId => P52ConsultationEarning(paymentId: paymentId),
+        _ => const PharmacyOrderHistoryScreen(),
+      },
   // I — Payout info, records & settings (UC 19, 74, 47, 49)
   'p32': (_) => const P32PayoutInfo(),
   'p33': (_) => const P33PayoutPeriod(),

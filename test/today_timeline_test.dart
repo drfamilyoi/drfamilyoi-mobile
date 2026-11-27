@@ -67,8 +67,9 @@ void main() {
       await tester.pump();
 
       // Amlodipine đã uống: buổi của nó có thể đã thu gọn, nên chỉ kiểm hai liều còn mở.
-      expect(find.text('Insulin'), findsOneWidget);
-      expect(find.text('Atorvastatin'), findsOneWidget);
+      final schedule = find.byKey(const ValueKey('today-schedule'));
+      expect(find.descendant(of: schedule, matching: find.text('2 viên Insulin')), findsOneWidget);
+      expect(find.descendant(of: schedule, matching: find.text('2 viên Atorvastatin')), findsOneWidget);
       expect(find.text('Sắp tới'), findsOneWidget);
       expect(find.text('Đã uống 1/3 liều hôm nay'), findsOneWidget);
       expect(find.textContaining('Cần uống ngay'), findsOneWidget);
@@ -86,8 +87,22 @@ void main() {
       ));
       await tester.pump();
       await tester.pump();
-      expect(find.text('2 viên · sau ăn · quá giờ'), findsOneWidget);
-      expect(find.text('Quá giờ · ${late.time}'), findsOneWidget);
+      final schedule = find.byKey(const ValueKey('today-schedule'));
+      Finder inSchedule(String label) => find.descendant(of: schedule, matching: find.text(label));
+      final label = inSchedule('2 viên Insulin');
+      final meal = inSchedule('Sau ăn');
+      final status = inSchedule('Quá giờ');
+      expect(meal, findsOneWidget);
+      expect(status, findsOneWidget);
+      expect(tester.getTopLeft(label).dy, lessThan(tester.getTopLeft(meal).dy));
+      expect(tester.getTopLeft(meal).dy, lessThan(tester.getTopLeft(status).dy));
+      expect(find.text('Đã quá giờ uống'), findsOneWidget);
+      expect(find.text('Giờ hẹn ${late.time}'), findsOneWidget);
+      final reminder = find.byKey(const ValueKey('today-dose-reminder'));
+      final decoration = tester.widget<Container>(reminder).decoration! as BoxDecoration;
+      expect(decoration.gradient, isA<LinearGradient>());
+      expect(find.descendant(of: reminder, matching: find.text('2 viên Insulin')), findsOneWidget);
+      expect(find.text('2 viên'), findsNothing);
       expect(find.text('Ghi đã uống'), findsOneWidget);
     });
 
@@ -181,7 +196,8 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.text('Uống cả 2'), findsOneWidget);
-      expect(find.text('Cần uống ngay · ${a.time}'), findsOneWidget);
+      expect(find.text('Cần uống ngay'), findsOneWidget);
+      expect(find.text('Giờ hẹn ${a.time}'), findsOneWidget);
       expect(find.text(Slot.of(a.time).label), findsOneWidget);
     });
 
