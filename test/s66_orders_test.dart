@@ -1,5 +1,6 @@
 import 'package:drfamilyoi_mobile_pharmacist/features/ai/medication_check.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/orders/order_api.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show ShellCard;
 import 'package:drfamilyoi_mobile_pharmacist/screens/orders/s66_orders.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,9 +10,16 @@ import 'order_api_test.dart' show orderJson;
 class FakeOrders implements OrderApi {
   Order current;
   final calls = <String>[];
+  int failMine = 0;
   FakeOrders(this.current);
   @override
-  Future<List<Order>> mine() async => [current];
+  Future<List<Order>> mine() async {
+    if (failMine > 0) {
+      failMine--;
+      throw Exception('offline');
+    }
+    return [current];
+  }
   @override
   Future<Order> detail(String id) async => current;
   @override
@@ -48,12 +56,33 @@ Future<void> openDetail(WidgetTester t, FakeOrders api) async {
 }
 
 void main() {
+  testWidgets('DFOI-478: list load failure shows ConnectionRetry, retry reloads', (t) async {
+    final api = FakeOrders(Order.fromJson(orderJson('AWAITING_PAYMENT')))..failMine = 1;
+    await t.pumpWidget(MaterialApp(home: S66OrderList(api: api)));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('s66-error')), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('s66-retry')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('s66-error')), findsNothing);
+    expect(find.text('DH000001'), findsOneWidget);
+  });
+
+  testWidgets('DFOI-478: empty filter shows a Panel', (t) async {
+    await t.pumpWidget(MaterialApp(home: S66OrderList(api: FakeOrders(Order.fromJson(orderJson('AWAITING_PAYMENT'))))));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Đã huỷ'));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('s66-empty')), findsOneWidget);
+  });
+
   testWidgets('list shows code, status and total', (t) async {
     await t.pumpWidget(MaterialApp(home: S66OrderList(api: FakeOrders(Order.fromJson(orderJson('AWAITING_PAYMENT'))))));
     await t.pumpAndSettle();
     expect(find.text('DH000001'), findsOneWidget);
     expect(find.text('Chờ thanh toán'), findsWidgets);
     expect(find.textContaining('200.000'), findsOneWidget);
+    // DFOI-476: the card is an InkWell inside ShellCard, so a tap shows a ripple.
+    expect(find.descendant(of: find.byType(ShellCard), matching: find.byType(InkWell)), findsOneWidget);
   });
 
   testWidgets('AC2: shipping → "Đã nhận hàng" marks it delivered', (t) async {

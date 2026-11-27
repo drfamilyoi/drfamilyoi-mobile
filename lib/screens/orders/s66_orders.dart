@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/network/page_connection.dart';
 import '../../features/ai/medication_check.dart';
 import '../../features/consultation/consultation_routing.dart';
 import '../../features/consultation/consultation_runtime.dart' show consultationRepository;
@@ -82,7 +83,7 @@ class _ListState extends State<S66OrderList> {
     final shown = (_items ?? const <Order>[]).where(_match).toList();
     return Screen(
       onRefresh: _load,
-      masthead: const Masthead(kicker: 'MUA THUỐC', title: 'Đơn thuốc của tôi', back: true),
+      masthead: const Masthead(kicker: '', title: 'Đơn thuốc của tôi', back: true),
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         PrimaryButton('Mua thuốc', key: const ValueKey('s66-shop'), onTap: () => Navigator.of(context).pushNamed('s63')),
         const SizedBox(height: 12),
@@ -93,25 +94,42 @@ class _ListState extends State<S66OrderList> {
         const SizedBox(height: 12),
         if (_items == null && !_failed) const LinearProgressIndicator(),
         if (_failed)
-          Column(children: [
-            Text('Chưa tải được đơn thuốc.', style: serif(14, color: T.n700)),
-            GhostButton('Thử lại', onTap: _load),
-          ]),
+          ConnectionRetry(
+            key: const ValueKey('s66-error'),
+            retryKey: const ValueKey('s66-retry'),
+            message: 'Chưa tải được đơn thuốc. Hãy kiểm tra kết nối Internet và thử lại.',
+            onRetry: _load,
+          ),
         if (_items != null && shown.isEmpty)
-          Text('Chưa có đơn thuốc nào.', style: serif(14, color: T.n700)),
+          Panel(
+            key: const ValueKey('s66-empty'),
+            bg: T.shell,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(_filter == 'ALL' ? 'Chưa có đơn thuốc nào.' : 'Không có đơn nào ở mục này.',
+                  style: serif(15, weight: FontWeight.w600)),
+              if (_filter == 'ALL') ...[
+                const SizedBox(height: 4),
+                Text('Chọn thuốc ở cửa hàng, nhà thuốc sẽ lên đơn cho bạn.', style: serif(14, color: T.n700)),
+                const SizedBox(height: 8),
+                GhostButton('Tới cửa hàng', onTap: () => Navigator.of(context).pushNamed('s63')),
+              ],
+            ]),
+          ),
         for (final o in shown)
-          GestureDetector(
-            key: ValueKey('s66-order-${o.id}'),
-            onTap: () async {
-              await Navigator.of(context).push(MaterialPageRoute(builder: (_) => S66OrderDetail(orderId: o.id, api: _api)));
-              _load();
-            },
-            child: Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: T.n300)),
-              child: Row(children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: ShellCard(
+              padding: EdgeInsets.zero,
+              child: InkWell(
+                key: ValueKey('s66-order-${o.id}'),
+                borderRadius: BorderRadius.circular(T.cardRadius),
+                onTap: () async {
+                  await Navigator.of(context).push(MaterialPageRoute(builder: (_) => S66OrderDetail(orderId: o.id, api: _api)));
+                  _load();
+                },
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(children: [
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(o.code, style: serif(15, weight: FontWeight.w600)),
@@ -124,7 +142,9 @@ class _ListState extends State<S66OrderList> {
                   ]),
                 ),
                 if (o.totalVnd != null) Text(vnd(o.totalVnd!), style: serif(15, weight: FontWeight.w600)),
-              ]),
+                  ]),
+                ),
+              ),
             ),
           ),
       ]),
@@ -334,13 +354,15 @@ class _DetailState extends State<S66OrderDetail> {
     final o = _order;
     return Screen(
       onRefresh: _load,
-      masthead: Masthead(kicker: 'ĐƠN THUỐC', title: o?.code ?? 'Chi tiết đơn', back: true),
+      masthead: Masthead(kicker: '', title: o?.code ?? 'Chi tiết đơn', back: true),
       body: o == null
           ? (_failed
-              ? Column(children: [
-                  Text('Chưa tải được đơn.', style: serif(14, color: T.n700)),
-                  GhostButton('Thử lại', onTap: _load),
-                ])
+              ? ConnectionRetry(
+                  key: const ValueKey('s66-detail-error'),
+                  retryKey: const ValueKey('s66-detail-retry'),
+                  message: 'Chưa tải được đơn. Hãy kiểm tra kết nối Internet và thử lại.',
+                  onRetry: _load,
+                )
               : const LinearProgressIndicator())
           : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Text(o.statusLabel, key: const ValueKey('s66-status'),
