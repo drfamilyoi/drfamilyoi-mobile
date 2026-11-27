@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:internet_connection_checker/internet_connection_checker.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'features/auth/auth_service.dart' as auth;
@@ -20,6 +21,13 @@ import 'prototype/app.dart';
 import 'features/consultation/consultation_routing.dart';
 import 'features/consultation/consultation_runtime.dart';
 
+const _sentryDsn = String.fromEnvironment('SENTRY_DSN');
+const _sentryEnvironment = String.fromEnvironment(
+  'SENTRY_ENVIRONMENT',
+  defaultValue: 'local',
+);
+const _productionTracesSampleRate = 0.2;
+
 Future<void> main() async {
   // Local setup: copy env.json.example to env.json, replace its three
   // placeholders, then run with --dart-define-from-file=env.json.
@@ -29,6 +37,34 @@ Future<void> main() async {
   const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 
   WidgetsFlutterBinding.ensureInitialized();
+  if (_sentryDsn.isNotEmpty) {
+    await SentryFlutter.init((options) {
+      options
+        ..dsn = _sentryDsn
+        ..environment = _sentryEnvironment
+        ..tracesSampleRate = _sentryEnvironment == 'production'
+            ? _productionTracesSampleRate
+            : 1.0
+        ..debug = _sentryEnvironment == 'local'
+        ..sendDefaultPii = false;
+      // Chỉ gắn header trace cho server của mình, không lộ sang bên thứ ba (ZEGO, Google...).
+      options.tracePropagationTargets
+        ..clear()
+        ..addAll(
+          [
+            supabaseUrl,
+            const String.fromEnvironment('BACKEND_BASE_URL'),
+          ].where((u) => u.isNotEmpty),
+        );
+    });
+    if (_sentryEnvironment != 'local') {
+      final consolePrint = debugPrint;
+      debugPrint = (String? message, {int? wrapWidth}) {
+        consolePrint(message, wrapWidth: wrapWidth);
+        if (message != null) Sentry.logger.info(message);
+      };
+    }
+  }
   await MedicationTasks.init();
 
   // Firebase is optional during prototype and widget-test runs. On Android it
@@ -48,7 +84,7 @@ Future<void> main() async {
       publishableKey: supabaseAnonKey,
       // Mất mạng thì báo lỗi sau 10s thay vì treo tới khi TCP bỏ cuộc.
       // DFOI-388: phiên bị thu hồi ở máy khác thì đăng xuất ngay — xem session_guard.dart.
-      httpClient: SessionGuardClient(TimeoutClient()),
+      httpClient: SentryHttpClient(client: SessionGuardClient(TimeoutClient())),
     );
     auth.supabaseReady = true;
     // Một client, hai nửa app. Backend.ready là cờ tương đương của phía dược
@@ -56,6 +92,14 @@ Future<void> main() async {
     Backend.ready = true;
     // Phiên dược sĩ tự cập nhật sau OAuth redirect và khi token hết hạn.
     Auth.listen();
+    // Chỉ gắn Supabase user ID vào Sentry; không gửi email/SĐT để tránh lộ PII y tế.
+    Backend.auth.onAuthStateChange.listen(
+      (state) => Sentry.configureScope(
+        (scope) => scope.setUser(
+          state.session == null ? null : SentryUser(id: state.session!.user.id),
+        ),
+      ),
+    );
     // Phiên mất ở đâu thì cả app cũng về s02 — xem mode_switch.dart.
     listenForSignOut();
     // DFOI-421. Giữ trước mọi `await`: supabase_flutter nghe cùng uriLinkStream từ
@@ -83,10 +127,15 @@ Future<void> main() async {
   // mode_switch.dart.
   // Resolve the device flag before the first Flutter frame, not after a route transition.
   final introductionCompleted = await OnboardingPreferences.completed();
-  runApp(DrFamilyOiApp(
-    introductionCompleted: introductionCompleted,
-    connectionChecker: kIsWeb ? null : InternetConnectionChecker(),
-  ));
+
+  runApp(
+    SentryWidget(
+      child: DrFamilyOiApp(
+        introductionCompleted: introductionCompleted,
+        connectionChecker: kIsWeb ? null : InternetConnectionChecker(),
+      ),
+    ),
+  );
 
   final launchDetails = await FlutterLocalNotificationsPlugin().getNotificationAppLaunchDetails();
   final payload = launchDetails?.notificationResponse?.payload ?? '';
