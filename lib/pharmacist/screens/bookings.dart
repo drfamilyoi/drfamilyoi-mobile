@@ -324,13 +324,6 @@ class _P46AppointmentsState extends State<P46Appointments>
         ),
       );
 
-  Widget _availabilityLink() => PharmLinkRow(
-    icon: PhosphorIconsRegular.calendarBlank,
-    title: 'Khung giờ nhận đặt lịch',
-    subtitle: 'Quản lý giờ bệnh nhân có thể đặt hẹn',
-    onTap: () => go(context, 'p10'),
-  );
-
   @override
   Widget build(BuildContext context) {
     final items = _items;
@@ -338,19 +331,21 @@ class _P46AppointmentsState extends State<P46Appointments>
       bg: T.shell,
       bottom: const PharmTabBar(active: 'p46'),
       onRefresh: refreshPage,
-      top: const PharmTopBar(kicker: '', title: 'Lịch hẹn'),
+      top: PharmTopBar(
+        kicker: '',
+        title: 'Lịch hẹn',
+        action: RoundIconButton(
+          PhosphorIconsRegular.calendarBlank,
+          tooltip: 'Khung giờ nhận đặt lịch',
+          onTap: () => go(context, 'p10'),
+        ),
+      ),
       slivers: [
         SliverToBoxAdapter(
           child: PharmTabContent(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ShellCard(
-                  color: T.ground,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: _availabilityLink(),
-                ),
-                const SizedBox(height: 12),
                 Wrap(
                   spacing: 8,
                   runSpacing: 4,

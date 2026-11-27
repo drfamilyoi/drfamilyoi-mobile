@@ -473,6 +473,7 @@ class Screen extends StatelessWidget {
   final Future<void> Function()? onRefresh;
   final Widget masthead;
   final Widget body;
+  final List<Widget>? _slivers;
   final Widget? footer;
   final String? tab; // route của tab nếu đây là màn gốc
   final EdgeInsets padding;
@@ -488,41 +489,83 @@ class Screen extends StatelessWidget {
     this.padding = const EdgeInsets.fromLTRB(T.pageH, 8, T.pageH, 28),
     this.bottomSafeArea = false,
     this.backdropTint = const Color(0xFFE7F5F0),
-  });
+  }) : _slivers = null;
+
+  /// Long lists share the page viewport and refresh slot. Put page actions in
+  /// [masthead] or [footer] so they remain reachable while scrolling.
+  const Screen.slivers({
+    super.key,
+    this.onRefresh,
+    required this.masthead,
+    required List<Widget> slivers,
+    this.footer,
+    this.tab,
+    this.padding = const EdgeInsets.fromLTRB(T.pageH, 8, T.pageH, 28),
+    this.bottomSafeArea = false,
+    this.backdropTint = const Color(0xFFE7F5F0),
+  }) : body = const SizedBox.shrink(),
+       _slivers = slivers;
+
   @override
-  Widget build(BuildContext context) => onRefresh == null ? _screen(context)
-      : PageRefreshGesture(builder: (refreshKey, controller) =>
-          _screen(context, refreshKey: refreshKey, controller: controller));
-  Widget _screen(BuildContext context, {
-    GlobalKey<RefreshIndicatorState>? refreshKey, ScrollController? controller,
+  Widget build(BuildContext context) => onRefresh == null
+      ? _screen(context)
+      : PageRefreshGesture(
+          builder: (refreshKey, controller) =>
+              _screen(context, refreshKey: refreshKey, controller: controller),
+        );
+  Widget _screen(
+    BuildContext context, {
+    GlobalKey<RefreshIndicatorState>? refreshKey,
+    ScrollController? controller,
   }) {
-    final pad = tab == null ? padding : padding.copyWith(bottom: navClearance(context));
+    final pad = tab == null
+        ? padding
+        : padding.copyWith(bottom: navClearance(context));
+    final physics = onRefresh == null
+        ? null
+        : const AlwaysScrollableScrollPhysics();
+    final scrollView = _slivers == null
+        ? SingleChildScrollView(
+            controller: controller,
+            physics: physics,
+            padding: pad,
+            child: body,
+          )
+        : CustomScrollView(
+            controller: controller,
+            physics: physics,
+            slivers: [
+              SliverPadding(
+                padding: pad,
+                sliver: SliverMainAxisGroup(slivers: _slivers),
+              ),
+            ],
+          );
     return Scaffold(
       backgroundColor: T.ground,
       body: ClinicalBackdrop(
         tint: backdropTint,
         child: SafeArea(
-        bottom: bottomSafeArea,
-        child: Column(
-          children: [
-            masthead,
-            Expanded(
-              child: onRefresh == null ? SingleChildScrollView(padding: pad, child: body)
-                  : RefreshIndicator(
-                      key: refreshKey, onRefresh: onRefresh!,
-                      color: T.green, backgroundColor: T.shell,
-                      semanticsLabel: 'Làm mới trang',
-                      triggerMode: RefreshIndicatorTriggerMode.anywhere,
-                      child: SizedBox.expand(child: SingleChildScrollView(
-                        controller: controller,
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: pad, child: body,
-                      )),
-                    ),
-            ),
-            ?footer,
-          ],
-        ),
+          bottom: bottomSafeArea,
+          child: Column(
+            children: [
+              masthead,
+              Expanded(
+                child: onRefresh == null
+                    ? scrollView
+                    : RefreshIndicator(
+                        key: refreshKey,
+                        onRefresh: onRefresh!,
+                        color: T.green,
+                        backgroundColor: T.shell,
+                        semanticsLabel: 'Làm mới trang',
+                        triggerMode: RefreshIndicatorTriggerMode.anywhere,
+                        child: SizedBox.expand(child: scrollView),
+                      ),
+              ),
+              ?footer,
+            ],
+          ),
         ),
       ),
     );

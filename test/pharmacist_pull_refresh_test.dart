@@ -33,7 +33,7 @@ Future<void> start(WidgetTester tester, Widget screen, {double scale = 1}) async
 
 Future<void> pull(WidgetTester tester) async {
   await tester.drag(
-    find.byType(SingleChildScrollView).first,
+    find.byType(Scrollable).first,
     const Offset(0, 400),
   );
   await tester.pump();
