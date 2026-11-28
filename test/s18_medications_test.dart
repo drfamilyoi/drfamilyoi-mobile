@@ -1,4 +1,5 @@
 // DFOI-320: tab Thuốc (S18) và lối thử chuông chuyển sang S56.
+import 'package:drfamilyoi_mobile_pharmacist/core/ui/paged_list.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_misc.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_rx.dart';
 import 'package:flutter/material.dart';
@@ -47,7 +48,8 @@ void main() {
     expect(find.text('Amoxicillin'), findsNothing);
     expect(find.text('Vitamin D'), findsNothing);
 
-    await tester.tap(find.text('Đã kết thúc'));
+    expect(find.text('Đã kết thúc · 2'), findsOneWidget);
+    await tester.tap(find.text('Đã kết thúc · 2'));
     await tester.pumpAndSettle();
     expect(find.text('Amoxicillin'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Vitamin D').hitTestable(), 110);
@@ -89,7 +91,8 @@ void main() {
     await tester.scrollUntilVisible(find.text('Vitamin C 500 mg').hitTestable(), 90);
     expect(find.text('Vitamin C 500 mg'), findsOneWidget);
     expect(find.text('Còn 1 viên'), findsOneWidget);
-    expect(find.text('Sắp hết'), findsNWidgets(2));
+    expect(find.text('Sắp hết · 1'), findsOneWidget);
+    expect(find.text('Sắp hết'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -117,6 +120,63 @@ void main() {
     await tester.tap(shop);
     await tester.pumpAndSettle();
     expect(find.text('Trang mua thuốc'), findsOneWidget);
+  });
+
+  testWidgets('DFOI-470: 30 thuốc đã kết thúc — nút lọc ghi số, tab chỉ 20 dòng mới nhất, "Xem thêm" mở tiếp',
+      (tester) async {
+    await _pump(tester, [
+      for (var i = 1; i <= 30; i++) _med('Cũ ${i.toString().padLeft(2, '0')}', end: _day(-i), days: 7),
+      _med('Metformin', end: _day(10), days: 40),
+      _med('Amlodipin', end: _day(5), days: 30, stock: 1),
+    ]);
+    final page = find.byType(Scrollable).first;
+    expect(find.text('Đang dùng · 2'), findsOneWidget);
+    expect(find.text('Sắp hết · 1'), findsOneWidget);
+    expect(find.text('Đã kết thúc · 30'), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('Đã kết thúc · 30').hitTestable(), 110, scrollable: page);
+    await tester.tap(find.text('Đã kết thúc · 30'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<PagedSliverList>(find.byType(PagedSliverList)).itemCount, 20);
+    // Kết thúc gần nhất lên đầu.
+    await tester.scrollUntilVisible(find.text('Cũ 01').hitTestable(), 110, scrollable: page);
+    final more = find.text('Xem thêm thuốc đã kết thúc (còn 10)');
+    await tester.scrollUntilVisible(more.hitTestable(), 300, scrollable: page);
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(tester.widget<PagedSliverList>(find.byType(PagedSliverList)).itemCount, 30);
+    expect(find.textContaining('Xem thêm thuốc đã kết thúc'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('DFOI-470: từ 8 thuốc mới có ô tìm, tìm không dấu, số trên nút lọc không đổi', (tester) async {
+    final seven = [for (var i = 1; i <= 6; i++) _med('Thuốc $i', end: _day(10), days: 40), _med('Thuốc Hạ Áp', end: _day(10), days: 40)];
+    await _pump(tester, seven);
+    expect(find.byKey(const ValueKey('s18-search')), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await _pump(tester, [...seven, _med('Vitamin C', end: _day(10), days: 40)]);
+    final search = find.byKey(const ValueKey('s18-search'));
+    expect(search, findsOneWidget);
+    await tester.enterText(search, 'ha ap');
+    await tester.pumpAndSettle();
+    expect(find.text('Thuốc Hạ Áp'), findsOneWidget);
+    expect(find.text('Vitamin C'), findsNothing);
+    expect(find.text('Đang dùng · 8'), findsOneWidget);
+
+    await tester.enterText(search, 'xyz');
+    await tester.pumpAndSettle();
+    expect(find.text('Không có thuốc nào khớp "xyz".'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('DFOI-470: "Công cụ" ở đầu màn, không phải cuộn qua tủ thuốc', (tester) async {
+    await _pump(tester, [for (var i = 1; i <= 12; i++) _med('Thuốc $i', end: _day(10), days: 40)]);
+    await tester.tap(find.byTooltip('Công cụ').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('Kiểm tra tương tác'), findsOneWidget);
+    expect(find.text('Nhật ký uống thuốc'), findsOneWidget);
+    expect(find.text('Tra cứu dược thư'), findsOneWidget);
   });
 
   testWidgets('S18 không còn "Thử chuông báo thức"', (tester) async {

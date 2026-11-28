@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 import '../../features/consultation/consultation_workspace_navigation.dart'
     show openPharmacistWorkspace, pharmacistWorkspaceRoutes;
+import '../../core/ui/paged_list.dart';
 import '../../features/orders/order_api.dart';
 import '../../features/orders/prescription_purchase.dart';
 import '../../screens/drug_dictionary/drug_dictionary_repository.dart'
@@ -70,7 +71,9 @@ class _ListState extends State<P59Orders> {
   late final PharmacistOrderApi _api = widget.api ?? orderApi;
   late final String? _me = widget.me ?? Backend.uid;
   List<Order>? _items;
-  bool _failed = false;
+  String? _next;
+  bool _failed = false, _loadingMore = false, _failedMore = false;
+  int _request = 0;
   int _tab = 0;
   late bool _showPrescriptions = widget.prescriptions;
   Future<List<PrescriptionRequest>>? _prescriptions;
@@ -86,17 +89,16 @@ class _ListState extends State<P59Orders> {
     'Đã huỷ',
   ];
 
-  /// Đơn đã rời mình (bị chuyển, hết giờ, mình từ chối) nằm ở "Đã huỷ" cùng đơn huỷ / không xử lý được.
-  int _tabOf(Order o) => o.pharmacistId != _me
-      ? 5
-      : switch (o.status) {
-          OrderStatus.pending => 0,
-          OrderStatus.accepted => 1,
-          OrderStatus.awaitingPayment => 2,
-          OrderStatus.shipping => 3,
-          OrderStatus.delivered => 4,
-          OrderStatus.cannotFulfil || OrderStatus.cancelled => 5,
-        };
+  /// Tab → `status` của `GET /api/v1/orders` (DFOI-472, lọc ở máy chủ). "Đã huỷ" gồm cả đơn
+  /// đã rời mình (bị chuyển, hết giờ, mình từ chối) = `GONE`.
+  static const _statuses = [
+    'PENDING',
+    'ACCEPTED',
+    'AWAITING_PAYMENT',
+    'SHIPPING',
+    'DELIVERED',
+    'CANCELLED,CANNOT_FULFIL,GONE',
+  ];
 
   @override
   void initState() {
@@ -124,17 +126,52 @@ class _ListState extends State<P59Orders> {
     }
   }
 
+  void _select(int tab) {
+    if (tab == _tab) return;
+    setState(() {
+      _tab = tab;
+      _items = null;
+      _next = null;
+      _failed = false;
+    });
+    _load();
+  }
+
   Future<void> _load() async {
+    final request = ++_request;
     try {
-      final items = await _api.pharmacistOrders();
-      if (mounted) {
+      final page = await _api.pharmacistOrders(status: _statuses[_tab]);
+      if (mounted && request == _request) {
         setState(() {
-          _items = items;
+          _items = page.items;
+          _next = page.next;
           _failed = false;
+          _failedMore = false;
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _failed = true);
+      if (mounted && request == _request) setState(() => _failed = true);
+    }
+  }
+
+  Future<void> _more() async {
+    final before = _next;
+    if (before == null || _loadingMore) return;
+    final request = _request;
+    setState(() => _loadingMore = true);
+    try {
+      final page = await _api.pharmacistOrders(status: _statuses[_tab], before: before);
+      if (mounted && request == _request) {
+        setState(() {
+          _items = [...?_items, ...page.items];
+          _next = page.next;
+          _failedMore = false;
+        });
+      }
+    } catch (_) {
+      if (mounted && request == _request) setState(() => _failedMore = true);
+    } finally {
+      if (mounted) setState(() => _loadingMore = false);
     }
   }
 
@@ -388,9 +425,7 @@ class _ListState extends State<P59Orders> {
 
   @override
   Widget build(BuildContext context) {
-    final shown = (_items ?? const <Order>[])
-        .where((o) => _tabOf(o) == _tab)
-        .toList();
+    final shown = _items ?? const <Order>[];
     return PScreen(
       onRefresh: _refresh,
       top: const PharmTopBar(
@@ -435,7 +470,7 @@ class _ListState extends State<P59Orders> {
                   child: PopupMenuButton<int>(
                     tooltip: 'Lọc theo trạng thái',
                     initialValue: _tab,
-                    onSelected: (index) => setState(() => _tab = index),
+                    onSelected: _select,
                     itemBuilder: (_) => [
                       for (final (i, label) in _tabs.indexed)
                         CheckedPopupMenuItem(
@@ -521,6 +556,16 @@ class _ListState extends State<P59Orders> {
               );
             },
           ),
+          if (shown.isNotEmpty)
+            SliverToBoxAdapter(
+              child: PageContinuation(
+                hasMore: _next != null,
+                loading: _loadingMore,
+                onLoad: _more,
+                endLabel: null,
+                error: _failedMore ? 'Chưa tải được trang tiếp theo.' : null,
+              ),
+            ),
         ],
       ],
     );

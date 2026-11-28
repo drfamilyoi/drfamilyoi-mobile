@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/drug_dictionary/drug_dictionary_repository.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/drug_dictionary/drug_dictionary_view.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/drug_dictionary/user_drug_screens.dart';
+import 'address_book_test.dart' show FakeAddressBook;
 
 Map<String, dynamic> row(String id, {int total = 2}) => {
   'id': id,
@@ -108,7 +109,7 @@ void main() {
       home: S63Shop(repository: repository),
       routes: {
         's64': (_) => const S64DrugToBuy(),
-        's65': (_) => S65Cart(members: () async => [], myAddress: () async => null),
+        's65': (_) => S65Cart(members: () async => [], addresses: FakeAddressBook()),
       },
     ));
     await search(tester);

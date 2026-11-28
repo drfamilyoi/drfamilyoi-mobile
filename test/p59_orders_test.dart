@@ -10,14 +10,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import 'package:google_fonts/google_fonts.dart';
 
-import 'order_api_test.dart' show orderJson;
+import 'order_api_test.dart' show orderJson, serverMatch;
 
 class FakePharmacistOrders implements PharmacistOrderApi {
   Order current;
   final calls = <String>[];
   FakePharmacistOrders(this.current);
+  final statusCalls = <String?>[];
   @override
-  Future<List<Order>> pharmacistOrders() async => [current];
+  Future<OrderPage> pharmacistOrders({String? status, String? before}) async {
+    statusCalls.add(status);
+    return OrderPage([if (serverMatch(current, status, me: 'ph')) current]);
+  }
   @override
   Future<Order> detail(String id) async => current;
   @override
@@ -124,6 +128,21 @@ void main() {
     await t.tap(find.text('Đã giao'));
     await t.pumpAndSettle();
     expect(find.text('DH000001'), findsNothing);
+  });
+
+  testWidgets('DFOI-472: each status asks the server; "Đã huỷ" includes orders that left me', (t) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    final api = FakePharmacistOrders(Order.fromJson(orderJson('PENDING', pharmacist: 'other')));
+    await t.pumpWidget(MaterialApp(home: P59Orders(api: api, me: 'ph')));
+    await t.pumpAndSettle();
+    expect(api.statusCalls, ['PENDING']);
+    expect(find.text('DH000001'), findsNothing);
+    await t.tap(find.byTooltip('Lọc theo trạng thái'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Đã huỷ'));
+    await t.pumpAndSettle();
+    expect(api.statusCalls.last, 'CANCELLED,CANNOT_FULFIL,GONE');
+    expect(find.text('Đã chuyển đi'), findsOneWidget);
   });
 
   test('new prescription notification opens the pharmacist inbox with its target', () {

@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 's66_orders_test.dart' show FakeOrders;
 import 'order_api_test.dart' show orderJson;
+import 'address_book_test.dart' show FakeAddressBook, home;
 
 class _Orders extends FakeOrders {
   OrderDraft? sent;
@@ -38,7 +39,7 @@ Future<void> _open(WidgetTester t, _Orders api, MedicationCheck check) async {
       api: api,
       check: (names, patientId) async => check,
       members: () async => [(id: 'm1', name: 'Mẹ')],
-      myAddress: () async => '12 Lê Lợi',
+      addresses: FakeAddressBook()..items.add(home),
     ),
   ));
   await t.pumpAndSettle();
@@ -60,7 +61,7 @@ void main() {
     await t.tap(find.byKey(const ValueKey('s65-send-anyway')));
     await t.pumpAndSettle();
     expect(api.sent!.forMemberId, 'm1');
-    expect(api.sent!.deliveryAddress, '12 Lê Lợi');
+    expect(api.sent!.deliveryAddress, home.deliveryText);
     expect(api.sent!.lines.single.drugId, 'd1');
     expect(cart.value, isEmpty);
     expect(find.text('S66 opened'), findsOneWidget);
@@ -137,5 +138,43 @@ void main() {
     await t.pumpAndSettle();
     expect(api.sent, isNull);
     expect(cart.value, isNotEmpty);
+  });
+  testWidgets('DFOI-479: an empty book opens the add form straight away; the new address is selected', (t) async {
+    final api = _Orders();
+    final book = FakeAddressBook();
+    cart.clear();
+    addTearDown(cart.clear);
+    cart.add('d1', 'Paracetamol 500mg');
+    await t.pumpWidget(MaterialApp(
+      routes: {'s66': (_) => const Text('S66 opened')},
+      home: S65Cart(api: api, check: (n, p) async => const MedicationCheck(risk: 'NONE', conflicts: []),
+          members: () async => [], addresses: book),
+    ));
+    await t.pumpAndSettle();
+    expect(find.text('Thêm địa chỉ giao hàng'), findsOneWidget);
+    await t.ensureVisible(find.byKey(const ValueKey('s65-address')));
+    await t.tap(find.byKey(const ValueKey('s65-address')));
+    await t.pumpAndSettle();
+    expect(find.text('Thêm địa chỉ'), findsOneWidget); // form, không phải danh sách
+    await t.enterText(find.byKey(const ValueKey('s67-name')), 'An');
+    await t.enterText(find.byKey(const ValueKey('s67-phone')), '0912345678');
+    await t.ensureVisible(find.byKey(const ValueKey('s67-province')));
+    await t.tap(find.byKey(const ValueKey('s67-province')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('province-79')));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const ValueKey('s67-ward')));
+    await t.tap(find.byKey(const ValueKey('s67-ward')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('ward-26734')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const ValueKey('s67-street')), '1 Lê Duẩn');
+    await t.ensureVisible(find.byKey(const ValueKey('s67-save')));
+    await t.tap(find.byKey(const ValueKey('s67-save')));
+    await t.pumpAndSettle();
+    expect(find.text('1 Lê Duẩn, Phường Sài Gòn, Thành phố Hồ Chí Minh'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('s65-send')));
+    await t.pumpAndSettle();
+    expect(api.sent!.deliveryAddress, '1 Lê Duẩn, Phường Sài Gòn, Thành phố Hồ Chí Minh · An · 0912345678');
   });
 }

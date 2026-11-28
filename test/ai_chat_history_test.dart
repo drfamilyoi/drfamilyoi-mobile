@@ -36,12 +36,24 @@ class _FakeStore extends AiChatStore {
   Completer<void>? listGate; // nếu có, list chờ nó (rồi trả sessionList lúc gọi)
   int _n = 0;
 
+  final listCalls = <DateTime?>[];
+
   @override
-  Future<List<AiChatSession>> list() async {
+  Future<List<AiChatSession>> list({int limit = AiChatStore.pageSize, DateTime? before}) async {
     if (listError != null) throw listError!;
-    final snapshot = List.of(sessionList);
+    listCalls.add(before);
+    final snapshot = [for (final s in sessionList) if (before == null || s.updatedAt.isBefore(before)) s]
+        .take(limit).toList();
     await listGate?.future;
     return snapshot;
+  }
+
+  @override
+  Future<int> count() async {
+    if (listError != null) throw listError!;
+    final n = sessionList.length;
+    await listGate?.future;
+    return n;
   }
 
   @override
@@ -464,6 +476,29 @@ void main() {
       expect(find.byType(S50), findsNothing);
       expect(find.text('Câu hỏi trước đó'), findsOneWidget);
       expect(t.state<NavigatorState>(find.byType(Navigator)).canPop(), isFalse);
+    });
+
+    testWidgets('S50 đọc một trang, "Tải thêm" đọc trang sau; huy hiệu đếm đủ (DFOI-471)', (t) async {
+      store.sessionList = [
+        for (var i = 0; i < AiChatStore.pageSize + 5; i++)
+          _at('p$i', startOfToday.subtract(Duration(days: 30, minutes: i))),
+      ];
+      final c = make();
+      await pumpApp(t, S50(chat: c));
+      expect(store.listCalls, [null]);
+      expect(c.sessionCount, AiChatStore.pageSize + 5);
+      expect(find.text('Tiêu đề p${AiChatStore.pageSize}'), findsNothing);
+      // Cuộn tới cuối: PageContinuation tự tải trang sau (hoặc bấm "Tải thêm").
+      await t.scrollUntilVisible(find.byKey(const ValueKey('s50-more')), 200);
+      await settle(t);
+      if (find.text('Tải thêm').evaluate().isNotEmpty) {
+        await t.tap(find.text('Tải thêm'));
+        await settle(t);
+      }
+      expect(store.listCalls.length, 2);
+      expect(store.listCalls.last, store.sessionList[AiChatStore.pageSize - 1].updatedAt);
+      await t.scrollUntilVisible(find.text('Tiêu đề p${AiChatStore.pageSize + 4}'), 200);
+      expect(find.text('Tải thêm'), findsNothing);
     });
 
     testWidgets('S50 bỏ nhóm rỗng', (t) async {

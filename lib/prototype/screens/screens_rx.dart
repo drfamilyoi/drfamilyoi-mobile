@@ -64,6 +64,15 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
 
   bool _failed = false;
   int _filter = 0; // 0 đang dùng · 1 sắp hết · 2 đã kết thúc
+  String _query = '';
+
+  /// Tủ từ 8 thuốc trở lên thì có ô tìm (DFOI-470).
+  static const searchFrom = 8;
+
+  /// "Đã kết thúc" chỉ tăng: hiện 20 thuốc kết thúc gần nhất, "Xem thêm" mới mở tiếp.
+  static const endedPage = 20;
+
+  int get _pageSize => _filter == 2 ? endedPage : PagedSliverList.pageSize;
 
   /// Hết đợt từ ngày sau end_date. Theo end_date chứ không theo duration_days: đợt dài hơn 365 ngày
   /// fetchMedications để duration_days null. Thuốc INACTIVE (đã ngừng tay) không bao giờ tới đây.
@@ -76,11 +85,18 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
 
   static bool _low(Map<String, dynamic> m) => !MedicationTasks.isRestocked((m['stock_quantity'] as num?) ?? 0);
 
-  List<Map<String, dynamic>> get _shown => switch (_filter) {
+  List<Map<String, dynamic>> _inFilter(int filter) => switch (filter) {
         1 => [for (final m in _meds) if (!_ended(m) && _low(m)) m],
-        2 => [for (final m in _meds) if (_ended(m)) m],
+        2 => [for (final m in _meds) if (_ended(m)) m]
+          ..sort((a, b) => (b['end_date'] as DateTime).compareTo(a['end_date'] as DateTime)),
         _ => [for (final m in _meds) if (!_ended(m)) m],
       };
+
+  List<Map<String, dynamic>> get _shown {
+    final q = foldVietnamese(_query);
+    final list = _inFilter(_filter);
+    return q.isEmpty ? list : [for (final m in list) if (foldVietnamese('${m['name'] ?? ''}').contains(q)) m];
+  }
 
   Future<void> _scan() => showPrescriptionSource(context);
 
@@ -292,13 +308,13 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
                     if (i > 0) const SizedBox(width: 8),
                     Expanded(
                       child: _FilterPill(
-                        label,
+                        _loading || _failed ? label : '$label · ${_inFilter(i).length}',
                         selected: _filter == i,
                         onTap: () => setState(() {
                           if (_filter != i) {
-                            _visibleCount = PagedSliverList.pageSize;
+                            _filter = i;
+                            _visibleCount = _pageSize;
                           }
-                          _filter = i;
                         }),
                       ),
                     ),
@@ -306,6 +322,20 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
                 ],
               ),
               const SizedBox(height: 12),
+              if (_meds.length >= searchFrom) ...[
+                TextField(
+                  key: const ValueKey('s18-search'),
+                  onChanged: (v) => setState(() {
+                    _query = v;
+                    _visibleCount = _pageSize;
+                  }),
+                  decoration: const InputDecoration(
+                    hintText: 'Tìm thuốc trong tủ',
+                    prefixIcon: Icon(PhosphorIconsRegular.magnifyingGlass, size: 20),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
               if (_loading)
                 const Padding(
                   padding: EdgeInsets.all(20),
@@ -327,6 +357,8 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
                     },
                   ),
                 )
+              else if (shown.isEmpty && _query.trim().isNotEmpty)
+                _message('Không có thuốc nào khớp "${_query.trim()}".')
               else if (shown.isEmpty)
                 _message(
                   switch (_filter) {
@@ -340,7 +372,7 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
                       : TextButton(
                           onPressed: () => setState(() {
                             _filter = 0;
-                            _visibleCount = PagedSliverList.pageSize;
+                            _visibleCount = _pageSize;
                           }),
                           child: const Text('Về thuốc đang dùng'),
                         ),
@@ -358,13 +390,20 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
                 child: _rx(shown[index]),
               ),
             ),
-            footer: PageContinuation(
-              key: ValueKey(_filter),
-              hasMore: count < shown.length,
-              loading: false,
-              onLoad: () async =>
-                  setState(() => _visibleCount += PagedSliverList.pageSize),
-            ),
+            footer: _filter == 2
+                ? count < shown.length
+                    ? TextButton(
+                        onPressed: () => setState(() => _visibleCount += endedPage),
+                        child: Text('Xem thêm thuốc đã kết thúc (còn ${shown.length - count})'),
+                      )
+                    : null
+                : PageContinuation(
+                    key: ValueKey(_filter),
+                    hasMore: count < shown.length,
+                    loading: false,
+                    onLoad: () async =>
+                        setState(() => _visibleCount += PagedSliverList.pageSize),
+                  ),
           ),
       ],
     );
