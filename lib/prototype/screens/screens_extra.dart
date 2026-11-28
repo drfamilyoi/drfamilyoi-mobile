@@ -138,9 +138,17 @@ class _S40State extends State<S40> {
 
 // 49 · Nhật ký uống thuốc (View Medication Log · UC-36).
 class S49 extends StatefulWidget {
-  final Future<DoseLogPage> Function({int? days, DoseLogCursor? before})? load;
+  final Future<DoseDayPage> Function({
+    int? days,
+    String? before,
+    bool problemsOnly,
+  })? loadDays;
+  final Future<List<Map<String, dynamic>>> Function(String date)? loadDay;
   final Future<DoseLogSummary> Function({int? days})? loadSummary;
-  const S49({super.key, this.load, this.loadSummary});
+
+  /// Chỉ test truyền vào: hôm nay theo giờ Việt Nam.
+  final DateTime? today;
+  const S49({super.key, this.loadDays, this.loadDay, this.loadSummary, this.today});
   @override
   State<S49> createState() => _S49State();
 }
@@ -148,13 +156,18 @@ class S49 extends StatefulWidget {
 class _S49State extends State<S49> {
   static const _ranges = [7, 30, null];
   int range = 0;
-  DoseLogCursor? _next;
+  bool _problemsOnly = false;
+  List<DoseDay> _days = [];
+  String? _next;
   bool _loadingMore = false;
   String? _moreError;
-  List<Map<String, dynamic>> _log = [];
   bool _loading = true;
   bool _hasLog = false;
   bool _logFailed = false;
+  /// Ngày đang mở, liều đã tải của từng ngày, ngày tải liều lỗi (DFOI-467).
+  final _open = <String>{};
+  final _rows = <String, List<Map<String, dynamic>>>{};
+  final _rowsFailed = <String>{};
   DoseLogSummary? _summary;
   bool _loadingSummary = true;
   bool _summaryFailed = false;
@@ -166,9 +179,22 @@ class _S49State extends State<S49> {
     _load();
   }
 
+  Future<DoseDayPage> _fetchDays({String? before}) =>
+      (widget.loadDays ?? MedicationTasks.fetchDoseLogDays)(
+        days: _ranges[range],
+        before: before,
+        problemsOnly: _problemsOnly,
+      );
+
+  /// Hôm nay và hôm qua (giờ Việt Nam) mở sẵn, ngày cũ hơn chạm mới mở.
+  List<String> get _recent {
+    final t = widget.today ?? DateTime.now().toUtc().add(const Duration(hours: 7));
+    final f = DateFormat('yyyy-MM-dd');
+    return [f.format(t), f.format(DateTime(t.year, t.month, t.day - 1))];
+  }
+
   Future<void> _load() async {
     final request = ++_logRequest;
-    final days = _ranges[range];
     setState(() {
       _loading = true;
       _loadingMore = false;
@@ -177,21 +203,28 @@ class _S49State extends State<S49> {
       _loadingSummary = true;
       _summaryFailed = false;
     });
-    await Future.wait([_loadLog(request, days), _loadSummary(request, days)]);
+    await Future.wait([_loadLog(request), _loadSummary(request, _ranges[range])]);
   }
 
-  Future<void> _loadLog(int request, int? days) async {
+  Future<void> _loadLog(int request) async {
     try {
-      final data = await (widget.load ?? MedicationTasks.fetchDoseLogPage)(
-        days: days,
-      );
+      final page = await _fetchDays();
       if (!mounted || request != _logRequest) return;
+      final recent = _recent;
       setState(() {
-        _log = data.rows;
-        _next = data.next;
+        _days = page.days;
+        _next = page.next;
         _hasLog = true;
         _loading = false;
+        _rows.clear();
+        _rowsFailed.clear();
+        _open
+          ..clear()
+          ..addAll([for (final d in page.days) if (recent.contains(d.date)) d.date]);
       });
+      for (final date in _open) {
+        _loadDay(date);
+      }
     } catch (_) {
       if (!mounted || request != _logRequest) return;
       setState(() {
@@ -210,27 +243,44 @@ class _S49State extends State<S49> {
       _moreError = null;
     });
     try {
-      final page = await (widget.load ?? MedicationTasks.fetchDoseLogPage)(
-        days: _ranges[range],
-        before: cursor,
-      );
+      final page = await _fetchDays(before: cursor);
       if (!mounted || request != _logRequest) return;
       if (page.next == cursor) {
         throw StateError('Dose log cursor did not advance');
       }
       setState(() {
-        _log = [..._log, ...page.rows];
+        _days = [..._days, ...page.days];
         _next = page.next;
       });
     } catch (_) {
       if (mounted && request == _logRequest) {
-        setState(() => _moreError = 'Chưa tải được thêm liều.');
+        setState(() => _moreError = 'Chưa tải được thêm ngày.');
       }
     } finally {
       if (mounted && request == _logRequest) {
         setState(() => _loadingMore = false);
       }
     }
+  }
+
+  Future<void> _loadDay(String date) async {
+    final request = _logRequest;
+    setState(() => _rowsFailed.remove(date));
+    try {
+      final rows = await (widget.loadDay ?? MedicationTasks.fetchDoseLogDay)(date);
+      if (!mounted || request != _logRequest) return;
+      setState(() => _rows[date] = rows);
+    } catch (_) {
+      if (mounted && request == _logRequest) {
+        setState(() => _rowsFailed.add(date));
+      }
+    }
+  }
+
+  void _toggle(String date) {
+    final opening = !_open.contains(date);
+    setState(() => opening ? _open.add(date) : _open.remove(date));
+    if (opening && !_rows.containsKey(date)) _loadDay(date);
   }
 
   Future<void> _loadSummary(int request, int? days) async {
@@ -256,6 +306,11 @@ class _S49State extends State<S49> {
 
   static DoseOutcome _outcomeOf(Map<String, dynamic> d) =>
       d['outcome'] as DoseOutcome? ?? DoseOutcome.upcoming;
+
+  static bool _isProblem(Map<String, dynamic> d) => switch (_outcomeOf(d)) {
+        DoseOutcome.late || DoseOutcome.missed || DoseOutcome.skipped => true,
+        _ => false,
+      };
 
   static final _dayLabel = DateFormat('dd/MM/yyyy');
   static final _time = DateFormat('HH:mm');
@@ -384,9 +439,99 @@ class _S49State extends State<S49> {
     );
   }
 
-  String _doseDay(Map<String, dynamic> dose) {
-    final at = DateTime.tryParse(dose['scheduled_at']?.toString() ?? '');
-    return at == null ? 'Chưa rõ ngày' : _dayLabel.format(at);
+  /// Một ngày một dòng: "18/11/2026" + "3/4 liều · 1 không uống". Chạm để mở các liều.
+  Widget _day(DoseDay day) {
+    final open = _open.contains(day.date);
+    final taken = day.onTime + day.late;
+    final due = taken + day.notTaken;
+    final upcoming = day.total - due;
+    final problems = day.late > 0 || day.notTaken > 0;
+    final line = [
+      due == 0 ? '${day.total} liều chưa tới giờ' : '$taken/$due liều',
+      if (day.notTaken > 0) '${day.notTaken} không uống',
+      if (day.late > 0) '${day.late} trễ',
+      if (due > 0 && upcoming > 0) '$upcoming chưa tới giờ',
+    ].join(' · ');
+    final rows = _rows[day.date];
+    final shown = rows == null || !_problemsOnly ? rows : rows.where(_isProblem).toList();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: ShellCard(
+        padding: EdgeInsets.zero,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              button: true,
+              expanded: open,
+              child: InkWell(
+                key: ValueKey('s49-day-${day.date}'),
+                borderRadius: BorderRadius.circular(T.cardRadius),
+                onTap: () => _toggle(day.date),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  child: Row(
+                    children: [
+                      ExcludeSemantics(
+                        child: ClinicalGlyph(
+                          problems ? PhosphorIconsRegular.warningCircle : PhosphorIconsRegular.checkCircle,
+                          size: 36,
+                          tint: problems ? T.amberTint : T.greenTint,
+                          ink: problems ? T.amber : T.greenHover,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _dayLabel.format(DateTime.parse(day.date)),
+                              style: serif(15, weight: FontWeight.w600, height: 1.4),
+                            ),
+                            Text(line, style: serif(13, color: T.n700, height: 1.4)),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ExcludeSemantics(
+                        child: PhosphorIcon(
+                          open ? PhosphorIconsRegular.caretUp : PhosphorIconsRegular.caretDown,
+                          size: 18,
+                          color: T.n600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (open) ...[
+              const Divider(height: 1, color: T.n200),
+              if (_rowsFailed.contains(day.date))
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: ConnectionRetry(
+                    message: 'Chưa tải được các liều của ngày này.',
+                    onRetry: () => _loadDay(day.date),
+                  ),
+                )
+              else if (shown == null)
+                const Padding(
+                  padding: EdgeInsets.all(14),
+                  child: LinearProgressIndicator(semanticsLabel: 'Đang tải các liều'),
+                )
+              else
+                for (final row in shown)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: _entry(row),
+                  ),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -429,7 +574,7 @@ class _S49State extends State<S49> {
                   setState(() {
                     range = i;
                     _hasLog = false;
-                    _log = [];
+                    _days = [];
                     _next = null;
                     _summary = null;
                   });
@@ -448,45 +593,50 @@ class _S49State extends State<S49> {
                   message: 'Chưa tải được số liệu uống thuốc.',
                   onRetry: _load,
                 ),
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FilterChip(
+                  label: const Text('Chỉ liều bỏ/trễ'),
+                  selected: _problemsOnly,
+                  onSelected: (on) {
+                    setState(() {
+                      _problemsOnly = on;
+                      _hasLog = false;
+                      _days = [];
+                      _next = null;
+                    });
+                    _load();
+                  },
+                ),
+              ),
+              const SizedBox(height: 8),
               if (logUnavailable)
                 ConnectionRetry(
                   message: 'Chưa tải được nhật ký uống thuốc.',
                   onRetry: _load,
                 ),
-              if (_hasLog && _log.isEmpty && !_loading && !_logFailed)
+              if (_hasLog && _days.isEmpty && !_loading && !_logFailed)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 24),
                   child: Text(
-                    'Chưa có lịch sử uống thuốc.',
+                    _problemsOnly
+                        ? 'Không có ngày nào bỏ hoặc trễ liều.'
+                        : 'Chưa có lịch sử uống thuốc.',
                     style: serif(14, color: T.n700),
                   ),
                 ),
             ],
           ),
         ),
-        if (_log.isNotEmpty)
+        if (_days.isNotEmpty)
           PagedSliverList(
-            itemCount: _log.length,
-            itemBuilder: (_, index) {
-              final row = _log[index];
-              final day = _doseDay(row);
-              final newDay = index == 0 || _doseDay(_log[index - 1]) != day;
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (newDay) SectionLabel(day),
-                  ShellCard(
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    child: _entry(row),
-                  ),
-                  const SizedBox(height: 4),
-                ],
-              );
-            },
+            itemCount: _days.length,
+            itemBuilder: (_, index) => _day(_days[index]),
             footer: logUnavailable || _loading
                 ? null
                 : PageContinuation(
-                    key: ValueKey(range),
+                    key: ValueKey((range, _problemsOnly)),
                     hasMore: _next != null,
                     loading: _loadingMore,
                     error: _moreError,
