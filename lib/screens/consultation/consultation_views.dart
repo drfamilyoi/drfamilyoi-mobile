@@ -13,12 +13,34 @@ import '../../features/consultation/consultation_routing.dart';
 import '../../features/consultation/consultation_runtime.dart';
 import '../../prototype/design.dart';
 import 'booking_views.dart' show BookingPharmacist;
+import 'consultation_chat_view.dart' show PatientConsultationChatView;
 import 'consultation_recovery.dart';
 export 'consultation_hub.dart';
 export 'consultation_recovery.dart' show ConsultationRecoveryOwner;
 
 const consultationRequestRoute = 'patient.consultationRequest';
 const consultationChatRoute = 'patient.consultationChat';
+
+/// Opens the same consultation workspace for medicine orders and prescriptions.
+Future<void> openPatientConsultationChat(
+  BuildContext context,
+  String sessionId, {
+  Widget? banner,
+  Widget? prescription,
+}) async {
+  final detail = await consultationRepository.detail(sessionId);
+  if (!context.mounted) return;
+  final destination = ConsultationDestination(
+    ConsultationRole.patient, ConsultationDestinationKind.chat, detail,
+  );
+  await Navigator.of(context).push(MaterialPageRoute<void>(
+    settings: RouteSettings(name: consultationChatRoute, arguments: destination),
+    builder: (_) => PatientConsultationChatView(
+      destination: destination, banner: banner, prescription: prescription,
+    ),
+  ));
+}
+
 
 class ConsultationRequestView extends StatefulWidget {
   final String sessionId;

@@ -9,10 +9,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../core/network/page_connection.dart';
 import '../../core/ui/paged_list.dart';
 import '../../features/ai/medication_check.dart';
-import '../../features/consultation/consultation_routing.dart';
-import '../../features/consultation/consultation_runtime.dart' show consultationRepository;
-import '../consultation/consultation_chat_view.dart' show PatientConsultationChatView;
-import '../consultation/consultation_views.dart' show consultationChatRoute;
+import '../consultation/consultation_views.dart' show openPatientConsultationChat;
 import 'order_substitutes.dart';
 import 'medicine_product_image.dart';
 import '../../features/orders/order_api.dart';
@@ -529,23 +526,18 @@ class _DetailState extends State<S66OrderDetail> {
 
   Future<void> _openChat(Order o) async {
     try {
-      final d = await consultationRepository.detail(o.sessionId!);
-      if (!mounted) return;
-      final dest = ConsultationDestination(ConsultationRole.patient, ConsultationDestinationKind.chat, d);
-      await Navigator.of(context).push(MaterialPageRoute(
-        settings: RouteSettings(name: consultationChatRoute, arguments: dest),
-        builder: (_) => PatientConsultationChatView(
-          destination: dest,
-          banner: ValueListenableBuilder<Order?>(
-            valueListenable: _live,
-            builder: (_, live, _) => live == null || !live.hasPendingSubstitute
-                ? const SizedBox.shrink()
-                : Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: OrderSubstituteCards(order: live, busy: _busy, onAnswer: _answer, images: _images)),
-          ),
+      await openPatientConsultationChat(
+        context,
+        o.sessionId!,
+        banner: ValueListenableBuilder<Order?>(
+          valueListenable: _live,
+          builder: (_, live, _) => live == null || !live.hasPendingSubstitute
+              ? const SizedBox.shrink()
+              : Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: OrderSubstituteCards(order: live, busy: _busy, onAnswer: _answer, images: _images)),
         ),
-      ));
-      _load();
+      );
+      if (mounted) _load();
     } catch (_) {
       toast('Chưa mở được trò chuyện với nhà thuốc.', error: true);
     }
@@ -674,6 +666,10 @@ class _DetailState extends State<S66OrderDetail> {
                     ),
                   ],
                 ),
+                if (item.packaging case final packaging? when packaging.trim().isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(packaging, style: serif(13, color: T.n700)),
+                ],
                 if (!item.available) ...[
                   const SizedBox(height: 4),
                   Text('Không bán', style: serif(13, color: T.red)),

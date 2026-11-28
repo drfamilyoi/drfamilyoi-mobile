@@ -7,10 +7,21 @@ import 'consultation_routing.dart';
 const pharmacistWorkspaceRoute = 'p19';
 const pharmacistConsultationChatRoute = 'pharmacist.consultationChat';
 
+class ConsultationWorkspaceEntry {
+  const ConsultationWorkspaceEntry(
+    this.sessionId, {
+    required this.prescription,
+  });
+
+  final String? sessionId;
+  final Widget prescription;
+}
+
 /// Id phiên mà một route p19 đang mở: chuỗi id (p17, push CONSULT_ENDED) hoặc
 /// [ConsultationDestination] (nhận ca ở p15, bấm push CONSULTATION_*).
 String? workspaceSessionId(Object? args) => switch (args) {
   String id => id,
+  ConsultationWorkspaceEntry entry => entry.sessionId,
   ConsultationDestination d => d.detail.session.id,
   _ => null,
 };
@@ -55,14 +66,20 @@ ConsultationWorkspaceRouteObserver? pharmacistWorkspaceRoutes;
 /// Future xong khi route vừa đẩy đóng lại (lộ lại thì xong ngay), để p17 tải lại.
 Future<void> openPharmacistWorkspace(
   NavigatorState navigator,
-  String sessionId, {
+  String? sessionId, {
   ConsultationWorkspaceRouteObserver? routes,
+  Widget? prescription,
 }) async {
-  final existing = routes?.find(sessionId);
+  final existing = sessionId == null ? null : routes?.find(sessionId);
   if (existing != null) {
     navigator.popUntil((route) => identical(route, existing));
   } else {
-    await navigator.pushNamed(pharmacistWorkspaceRoute, arguments: sessionId);
+    await navigator.pushNamed(
+      pharmacistWorkspaceRoute,
+      arguments: prescription == null
+          ? sessionId
+          : ConsultationWorkspaceEntry(sessionId, prescription: prescription),
+    );
   }
 }
 

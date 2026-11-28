@@ -5,6 +5,7 @@
 // building.
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 import '../prototype/design.dart' show appTheme;
 import 'design.dart';
 import 'tab_shell.dart';
@@ -12,6 +13,7 @@ import 'setup_tour.dart';
 import 'screens/registration.dart';
 import 'screens/profile.dart';
 import 'screens/duty.dart';
+import '../features/orders/prescription_purchase.dart' show prescriptionPurchaseInboxRoute;
 import 'screens/orders.dart';
 import 'screens/consult_requests.dart';
 import 'screens/consult_room.dart';
@@ -104,6 +106,7 @@ final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
   'p47': (_) => const P47BookingRequest(),
   // DFOI-457 — đơn thuốc
   'p59': (_) => const P59OrdersRoute(),
+  prescriptionPurchaseInboxRoute: (_) => const P59OrdersRoute(prescriptions: true),
   'p48': (_) => const P48ConfirmedAppointment(),
   'p49': (_) => const P49Suspended(),
   // L — đăng ký dược sĩ, hai bước app dược sĩ chưa có
@@ -230,7 +233,7 @@ class _PharmacistAppState extends State<PharmacistApp> {
   Widget build(BuildContext context) {
     return MaterialApp(
       navigatorKey: widget.navigatorKey ?? _key,
-      navigatorObservers: [_observer, _routes, _workspaces],
+      navigatorObservers: [_observer, _routes, _workspaces, SentryNavigatorObserver()],
       // MaterialApp lồng vẫn là một WidgetsApp đầy đủ, và WidgetsApp mặc định
       // TỰ NUỐT NavigationNotification của Navigator bên trong nó
       // (`_defaultOnNavigationNotification` trả `true`, nghĩa là "dừng nổi

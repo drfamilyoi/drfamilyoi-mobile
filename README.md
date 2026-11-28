@@ -70,6 +70,16 @@ DrFamilyOi is a comprehensive Healthcare, Medication Reminder, and Online Pharma
 
 Note: `env.json` is ignored by Git. Do not put a Google client secret, Supabase service-role key, Firebase service-account file, cron secret, or other server-only secret in this Flutter app.
 
+## Sentry
+
+- Cấu hình trong `env.json`: `SENTRY_DSN` (bỏ trống thì Sentry tắt, không gửi dữ liệu khi chạy test/CI) và `SENTRY_ENVIRONMENT` (`local` | `dev` | `production`, mặc định `local`).
+- `local`: `tracesSampleRate = 1.0`, bật SDK debug log, `debugPrint` chỉ in console.
+- `dev`: `tracesSampleRate = 1.0`, `debugPrint` đồng thời gửi lên Sentry Logs.
+- `production`: `tracesSampleRate = 0.2`, `debugPrint` đồng thời gửi lên Sentry Logs.
+- Tự động theo dõi điều hướng (`SentryNavigatorObserver`), HTTP call tới Supabase (`SentryHttpClient`), mobile vitals, và chỉ gắn Supabase user ID (không PII).
+- Upload debug symbols thủ công khi build release obfuscate (cần `sentry.properties` chứa `auth_token`, file đã gitignore):
+  `flutter build apk --release --obfuscate --split-debug-info=build/symbols && dart run sentry_dart_plugin`
+
 ## Database Migrations
 
 Run manually in the Supabase SQL editor, in numerical order. Record the status here after running.

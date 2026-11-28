@@ -10,7 +10,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 's66_orders_test.dart' show FakeOrders;
 import 'order_api_test.dart' show orderJson;
-
 import 'address_book_test.dart' show FakeAddressBook, home;
 
 class _Orders extends FakeOrders {
@@ -68,6 +67,78 @@ void main() {
     expect(find.text('S66 opened'), findsOneWidget);
   });
 
+  testWidgets('cart sends prescription line references without catalog IDs', (t) async {
+    final api = _Orders();
+    await _open(t, api, const MedicationCheck(risk: 'NONE'));
+    cart.clear();
+    cart.add('rx:0', 'Thuốc từ toa', prescriptionId: 'rx', prescriptionLine: 0);
+    cart.setQuantity('rx:0', 2);
+    await t.pumpAndSettle();
+    expect(find.textContaining('Nhà thuốc đã tư vấn toa'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('s65-send')));
+    await t.pumpAndSettle();
+    expect(api.sent!.toJson()['prescriptionId'], 'rx');
+    expect(api.sent!.toJson()['items'], [{'prescriptionLine': 0, 'quantity': 2}]);
+    expect(cart.value, isEmpty);
+  });
+
+  testWidgets('quoted cart totals pickup and creates an order ready for payment', (t) async {
+    final api = _Orders()..current = Order.fromJson(orderJson('AWAITING_PAYMENT'));
+    await _open(t, api, const MedicationCheck(risk: 'NONE'));
+    cart.clear();
+    cart.add('rx:0', 'Thuốc từ toa', packaging: 'Hộp 10 viên',
+        prescriptionId: 'rx', prescriptionLine: 0, unitPriceVnd: 25000,
+        quoteDeliveryFeeVnd: 12000);
+    cart.setQuantity('rx:0', 2);
+    await t.pumpAndSettle();
+    expect(find.text('Tiếp tục thanh toán'), findsOneWidget);
+    expect(find.text('Gửi cho dược sĩ'), findsNothing);
+    expect(find.textContaining('62.000'), findsOneWidget);
+    await t.ensureVisible(find.text('Lấy tại nhà thuốc'));
+    await t.tap(find.text('Lấy tại nhà thuốc'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('50.000'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('s65-send')));
+    await t.pumpAndSettle();
+    expect(api.sends, 1);
+    expect(api.sent!.pickup, isTrue);
+    expect(api.sent!.toJson()['items'], [{'prescriptionLine': 0, 'quantity': 2}]);
+    expect(find.text('S66 opened'), findsOneWidget);
+  });
+
+  testWidgets('cart keeps catalogue details and shows progress until submission completes', (t) async {
+    final api = _Orders()..pending = Completer<Order>();
+    await _open(t, api, const MedicationCheck(risk: 'NONE'));
+    expect(find.text('Hộp 30 viên'), findsOneWidget);
+    expect(find.text('Viên nén'), findsOneWidget);
+    expect(t.widget<MedicineProductImage>(find.byType(MedicineProductImage)).size, 68);
+    await t.tap(find.byKey(const ValueKey('s65-send')));
+    await t.pump();
+    await t.pump();
+    expect(find.text('Đang gửi đơn cho dược sĩ'), findsOneWidget);
+    expect(find.byKey(const ValueKey('s65-progress-barrier')), findsOneWidget);
+    expect(find.byKey(const ValueKey('s65-send')).hitTestable(), findsNothing);
+    expect(api.sends, 1);
+    expect(cart.value, isNotEmpty);
+
+    api.pending!.complete(api.current);
+    await t.pumpAndSettle();
+    expect(find.text('S66 opened'), findsOneWidget);
+    expect(cart.value, isEmpty);
+  });
+
+  testWidgets('going back from the warning sends nothing', (t) async {
+    final api = _Orders();
+    await _open(t, api, const MedicationCheck(risk: 'CAUTION', conflicts: [
+      MedicationConflict(type: 'DUPLICATE', risk: 'CAUTION', drugs: ['Warfarin'], evidence: '', message: 'Trùng hoạt chất.', source: ''),
+    ]));
+    await t.tap(find.byKey(const ValueKey('s65-send')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('s65-edit-cart')));
+    await t.pumpAndSettle();
+    expect(api.sent, isNull);
+    expect(cart.value, isNotEmpty);
+  });
   testWidgets('DFOI-479: an empty book opens the add form straight away; the new address is selected', (t) async {
     final api = _Orders();
     final book = FakeAddressBook();
@@ -105,39 +176,5 @@ void main() {
     await t.tap(find.byKey(const ValueKey('s65-send')));
     await t.pumpAndSettle();
     expect(api.sent!.deliveryAddress, '1 Lê Duẩn, Phường Sài Gòn, Thành phố Hồ Chí Minh · An · 0912345678');
-  });
-
-  testWidgets('cart keeps catalogue details and shows progress until submission completes', (t) async {
-    final api = _Orders()..pending = Completer<Order>();
-    await _open(t, api, const MedicationCheck(risk: 'NONE'));
-    expect(find.text('Hộp 30 viên'), findsOneWidget);
-    expect(find.text('Viên nén'), findsOneWidget);
-    expect(t.widget<MedicineProductImage>(find.byType(MedicineProductImage)).size, 68);
-    await t.tap(find.byKey(const ValueKey('s65-send')));
-    await t.pump();
-    await t.pump();
-    expect(find.text('Đang gửi đơn cho dược sĩ'), findsOneWidget);
-    expect(find.byKey(const ValueKey('s65-progress-barrier')), findsOneWidget);
-    expect(find.byKey(const ValueKey('s65-send')).hitTestable(), findsNothing);
-    expect(api.sends, 1);
-    expect(cart.value, isNotEmpty);
-
-    api.pending!.complete(api.current);
-    await t.pumpAndSettle();
-    expect(find.text('S66 opened'), findsOneWidget);
-    expect(cart.value, isEmpty);
-  });
-
-  testWidgets('going back from the warning sends nothing', (t) async {
-    final api = _Orders();
-    await _open(t, api, const MedicationCheck(risk: 'CAUTION', conflicts: [
-      MedicationConflict(type: 'DUPLICATE', risk: 'CAUTION', drugs: ['Warfarin'], evidence: '', message: 'Trùng hoạt chất.', source: ''),
-    ]));
-    await t.tap(find.byKey(const ValueKey('s65-send')));
-    await t.pumpAndSettle();
-    await t.tap(find.byKey(const ValueKey('s65-edit-cart')));
-    await t.pumpAndSettle();
-    expect(api.sent, isNull);
-    expect(cart.value, isNotEmpty);
   });
 }

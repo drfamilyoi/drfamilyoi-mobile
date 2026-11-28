@@ -5,6 +5,70 @@ import 'call/call_models.dart';
 import 'consultation_attachments.dart';
 import 'consultation_chat_controller.dart';
 
+/// Tabs shared by both participants in a prescription consultation. Keep each
+/// pane mounted after opening it so switching preserves a draft or drug edits.
+class ConsultationPrescriptionTabs extends StatefulWidget {
+  const ConsultationPrescriptionTabs({
+    super.key,
+    required this.chat,
+    required this.prescription,
+  });
+
+  final Widget chat;
+  final Widget prescription;
+
+  @override
+  State<ConsultationPrescriptionTabs> createState() =>
+      _ConsultationPrescriptionTabsState();
+}
+
+class _ConsultationPrescriptionTabsState extends State<ConsultationPrescriptionTabs> {
+  bool _showPrescription = false;
+  bool _openedPrescription = false;
+
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+    length: 2,
+    child: Column(
+      children: [
+        TabBar(
+          labelColor: T.green,
+          unselectedLabelColor: T.n700,
+          indicatorColor: T.green,
+          onTap: (index) {
+            if (_showPrescription == (index == 1)) return;
+            FocusManager.instance.primaryFocus?.unfocus();
+            setState(() {
+              _showPrescription = index == 1;
+              _openedPrescription = true;
+            });
+          },
+          tabs: const [
+            Tab(text: 'Trò chuyện'),
+            Tab(text: 'Toa thuốc'),
+          ],
+        ),
+        Expanded(
+          child: IndexedStack(
+            index: _showPrescription ? 1 : 0,
+            sizing: StackFit.expand,
+            children: [
+              ExcludeFocus(excluding: _showPrescription, child: widget.chat),
+              if (_openedPrescription)
+                ExcludeFocus(
+                  excluding: !_showPrescription,
+                  child: widget.prescription,
+                )
+              else
+                const SizedBox.shrink(),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 /// Ô soạn tin chung của hai phía (DFOI-335): tệp đã chọn ở trên, nút kẹp giấy bên trái ô chữ.
 class ConsultationComposerAttachments extends StatelessWidget {
   final ConsultationChatController controller;

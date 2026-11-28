@@ -1,7 +1,13 @@
+import 'package:drfamilyoi_mobile_pharmacist/features/auth/push_notification_service.dart'
+    show foregroundTapPayload, isServerPushPayload, prescriptionPushDestination;
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_chat_widgets.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/orders/order_api.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/orders/prescription_purchase.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/orders.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/prescription_purchase.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import 'package:google_fonts/google_fonts.dart';
 
 import 'order_api_test.dart' show orderJson, serverMatch;
@@ -45,6 +51,61 @@ class FakePharmacistOrders implements PharmacistOrderApi {
   }
 }
 
+class _FakePrescriptionInbox extends PrescriptionPurchaseApi {
+  final _created = DateTime(2026, 11, 28, 13, 30);
+  String? _note;
+  int claims = 0;
+  bool visible = true;
+  Object? inboxError;
+  int? pendingCount;
+  final photoRequests = <String>[];
+
+  @override
+  Future<List<PrescriptionRequest>> list({required bool queue}) async => [
+    if (visible) PrescriptionRequest(
+      id: 'rx1',
+      createdAt: _created,
+      status: _note != null ? 'REVIEWED' : claims == 0 ? 'WAITING' : 'REVIEWING',
+      imagePath: claims == 0 ? null : 'user/rx1',
+      sessionId: claims == 0 ? null : 'rx-chat1',
+      patientName: claims == 0 ? 'Lan' : 'Nguyễn Thị Lan',
+      drugCount: 3,
+      lines: claims == 0 ? [] : const [PrescriptionLine(name: 'Thuốc nhận diện từ toa')],
+      reviewNote: _note,
+    ),
+  ];
+
+  @override
+  Future<PrescriptionPurchaseInbox> inbox() async {
+    if (inboxError case final error?) throw error;
+    final items = await list(queue: true);
+    final count = pendingCount;
+    return count == null
+        ? PrescriptionPurchaseInbox.fromList(items)
+        : PrescriptionPurchaseInbox(items: items, pendingCount: count);
+  }
+
+  @override
+  Future<void> claim(String id) async => claims++;
+
+  @override
+  Future<String> photoUrl(String path) async {
+    photoRequests.add(path);
+    throw StateError('No network image in widget test');
+  }
+
+  @override
+  Future<void> review(String id, List<PrescriptionReviewLine> lines, String note,
+      {required int deliveryFeeVnd}) async {
+    submittedLines = lines;
+    submittedDeliveryFee = deliveryFeeVnd;
+    _note = note;
+  }
+
+  List<PrescriptionReviewLine> submittedLines = [];
+  int? submittedDeliveryFee;
+}
+
 Future<void> _detail(WidgetTester t, FakePharmacistOrders api) async {
   GoogleFonts.config.allowRuntimeFetching = false;
   t.view.physicalSize = const Size(800, 1800);
@@ -62,22 +123,279 @@ void main() {
     expect(find.text('Đơn thuốc'), findsOneWidget);
     expect(find.textContaining('DFOI-457'), findsNothing);
     expect(find.text('DH000001'), findsOneWidget);
+    await t.tap(find.byTooltip('Lọc theo trạng thái'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Đã giao'));
     await t.pumpAndSettle();
     expect(find.text('DH000001'), findsNothing);
   });
 
-  testWidgets('DFOI-472: each tab asks the server; "Đã huỷ" includes orders that left me', (t) async {
+  testWidgets('DFOI-472: each status asks the server; "Đã huỷ" includes orders that left me', (t) async {
     GoogleFonts.config.allowRuntimeFetching = false;
     final api = FakePharmacistOrders(Order.fromJson(orderJson('PENDING', pharmacist: 'other')));
     await t.pumpWidget(MaterialApp(home: P59Orders(api: api, me: 'ph')));
     await t.pumpAndSettle();
     expect(api.statusCalls, ['PENDING']);
     expect(find.text('DH000001'), findsNothing);
+    await t.tap(find.byTooltip('Lọc theo trạng thái'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Đã huỷ'));
     await t.pumpAndSettle();
     expect(api.statusCalls.last, 'CANCELLED,CANNOT_FULFIL,GONE');
     expect(find.text('Đã chuyển đi'), findsOneWidget);
+  });
+
+  test('new prescription notification opens the pharmacist inbox with its target', () {
+    final payload = foregroundTapPayload({
+      'type': prescriptionPurchaseNewPush,
+      'prescriptionId': 'rx1',
+      'recipientId': 'ph',
+    });
+    expect(isServerPushPayload(payload), isTrue);
+    expect(prescriptionPushDestination(payload),
+        (pharmacist: true, route: prescriptionPurchaseInboxRoute, bookingId: 'rx1'));
+    expect(prescriptionPushDestination('$prescriptionPurchaseNewPush:rx1:'), isNull);
+    final reviewed = foregroundTapPayload({
+      'type': prescriptionPurchaseReviewedPush,
+      'prescriptionId': 'rx1',
+      'recipientId': 'patient',
+    });
+    expect(isServerPushPayload(reviewed), isTrue);
+    expect(prescriptionPushDestination(reviewed),
+        (pharmacist: false, route: prescriptionPurchaseResultRoute, bookingId: 'rx1'));
+  });
+
+  testWidgets('targeted inbox shows sender and number of lines before accepting', (t) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    final api = _FakePrescriptionInbox()..visible = false;
+    await t.pumpWidget(MaterialApp(home: P59Orders(
+      api: FakePharmacistOrders(Order.fromJson(orderJson('PENDING'))),
+      me: 'ph', prescriptionApi: api, prescriptions: true,
+      highlightedPrescription: 'rx1',
+    )));
+    await t.pumpAndSettle();
+    api.visible = true;
+    prescriptionPurchasePushes.value = 'rx1';
+    await t.pumpAndSettle();
+    expect(find.text('Lan'), findsOneWidget);
+    expect(find.text('3 dòng thuốc trong toa'), findsOneWidget);
+    expect(api.claims, 0);
+    expect(api.photoRequests, isEmpty);
+    prescriptionPurchasePushes.value = null;
+  });
+
+  testWidgets('pending prescription badge appears in the purchases tab and refreshes on push', (t) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    final api = _FakePrescriptionInbox()..pendingCount = 103;
+    await t.pumpWidget(MaterialApp(home: P59Orders(
+      api: FakePharmacistOrders(Order.fromJson(orderJson('PENDING'))),
+      me: 'ph', prescriptionApi: api,
+    )));
+    await t.pumpAndSettle();
+    expect(find.text('DH000001'), findsOneWidget);
+    expect(find.text('99+'), findsOneWidget);
+
+    api.pendingCount = 2;
+    prescriptionPurchasePushes.value = 'rx2';
+    await t.pumpAndSettle();
+    expect(find.widgetWithText(Badge, '2'), findsOneWidget);
+    expect(find.text('99+'), findsNothing);
+
+    api.pendingCount = 0;
+    prescriptionPurchasePushes.value = 'rx3';
+    await t.pumpAndSettle();
+    expect(find.byType(Badge), findsNothing);
+    prescriptionPurchasePushes.value = null;
+  });
+
+  test('missing prescription chat column identifies migration 146', () {
+    expect(
+      prescriptionInboxError(const PostgrestException(
+        code: '42703', message: 'column r.session_id does not exist',
+      )),
+      contains('migration 146'),
+    );
+  });
+
+  testWidgets('unavailable prescription RPC explains the server error and keeps retry', (t) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    final api = _FakePrescriptionInbox()
+      ..inboxError = const PostgrestException(code: 'PGRST202', message: 'RPC not installed');
+    await t.pumpWidget(MaterialApp(home: P59Orders(
+      api: FakePharmacistOrders(Order.fromJson(orderJson('PENDING'))),
+      me: 'ph', prescriptionApi: api, prescriptions: true,
+    )));
+    await t.pumpAndSettle();
+    expect(find.text('Máy chủ chưa cập nhật đầy đủ chức năng tư vấn toa thuốc.'), findsOneWidget);
+    expect(find.byType(Badge), findsNothing);
+
+    api.inboxError = null;
+    await t.tap(find.text('Thử lại'));
+    await t.pumpAndSettle();
+    expect(find.widgetWithText(Badge, '1'), findsOneWidget);
+  });
+
+  testWidgets('empty prescription inbox explains shift eligibility and can refresh', (t) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    final api = _FakePrescriptionInbox()..visible = false;
+    await t.pumpWidget(MaterialApp(home: P59Orders(
+      api: FakePharmacistOrders(Order.fromJson(orderJson('PENDING'))),
+      me: 'ph',
+      prescriptionApi: api,
+    )));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Toa cần tư vấn'));
+    await t.pumpAndSettle();
+    expect(find.text('Chưa có toa cần tư vấn.'), findsOneWidget);
+    expect(find.textContaining('Trong ca'), findsOneWidget);
+
+    api.visible = true;
+    await t.tap(find.text('Làm mới'));
+    await t.pumpAndSettle();
+    expect(find.text('Nhận tư vấn'), findsOneWidget);
+  });
+
+  testWidgets('receives and reviews a prescription in the existing order inbox', (t) async {
+    final prescriptionApi = _FakePrescriptionInbox();
+    final openedChats = <String?>[];
+    final orderApi = FakePharmacistOrders(Order.fromJson(orderJson('PENDING')));
+    t.view.physicalSize = const Size(420, 1000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(home: P59Orders(
+      api: orderApi, me: 'ph', prescriptionApi: prescriptionApi,
+      openPrescriptionChat: (context, sessionId, prescription) async {
+        openedChats.add(sessionId);
+        await Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => Scaffold(
+            appBar: AppBar(),
+            body: ConsultationPrescriptionTabs(
+              chat: const Text('Phòng chat tư vấn'),
+              prescription: prescription,
+            ),
+          ),
+        ));
+      },
+    )));
+    await t.pumpAndSettle();
+
+    await t.tap(find.text('Toa cần tư vấn'));
+    await t.pumpAndSettle();
+    expect(find.text('Đơn thuốc'), findsOneWidget);
+    expect(find.byType(P59Orders).hitTestable(), findsOneWidget);
+    expect(find.text('DH000001'), findsNothing);
+    expect(prescriptionApi.photoRequests, isEmpty);
+
+    await t.tap(find.text('Nhận tư vấn'));
+    await t.pumpAndSettle();
+    expect(prescriptionApi.claims, 1);
+    expect(openedChats, ['rx-chat1']);
+    expect(find.text('Phòng chat tư vấn'), findsOneWidget);
+    expect(prescriptionApi.photoRequests, isEmpty);
+    await t.tap(find.text('Toa thuốc'));
+    await t.pumpAndSettle();
+    expect(find.text('Phòng chat tư vấn').hitTestable(), findsNothing);
+    expect(prescriptionApi.photoRequests, ['user/rx1']);
+    expect(find.text('Thuốc nhận diện từ toa'), findsOneWidget);
+    await t.enterText(find.byType(TextField), 'Vui lòng gửi ảnh rõ hơn.');
+    await t.tap(find.text('Trò chuyện'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Toa thuốc'));
+    await t.pumpAndSettle();
+    expect(find.text('Vui lòng gửi ảnh rõ hơn.'), findsOneWidget);
+    expect(find.text('Chọn thuốc từ dược thư'), findsNothing);
+    await t.tap(find.text('Mua online'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Gửi kết quả'));
+    await t.pumpAndSettle();
+    expect(prescriptionApi.submittedLines, isEmpty);
+    await t.enterText(find.byKey(const ValueKey('rx-quote-packaging-0')), 'Hộp 1 vỉ');
+    await t.enterText(find.byKey(const ValueKey('rx-quote-price-0')), '25000');
+    await t.enterText(find.byKey(const ValueKey('rx-quote-delivery')), '10000');
+    await t.tap(find.text('Gửi kết quả'));
+    await t.pumpAndSettle();
+    expect(prescriptionApi.submittedLines.single.unitPriceVnd, 25000);
+    expect(prescriptionApi.submittedLines.single.packaging, 'Hộp 1 vỉ');
+    expect(prescriptionApi.submittedDeliveryFee, 10000);
+
+    expect(find.text('Đã phản hồi'), findsOneWidget);
+    await t.tap(find.text('Đơn mua thuốc'));
+    await t.pumpAndSettle();
+    expect(find.text('DH000001'), findsOneWidget);
+    expect(orderApi.calls, isEmpty);
+  });
+
+  testWidgets('prescription review fits large text and keeps send visible', (t) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    t.view.physicalSize = const Size(320, 680);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.5)),
+        child: child!,
+      ),
+      home: Scaffold(body: PrescriptionReviewDetail(
+        request: PrescriptionRequest(
+          id: 'review', status: 'REVIEWING', createdAt: DateTime(2026, 11, 28),
+          lines: const [
+            PrescriptionLine(name: 'Tên thuốc dài có ghi cả hàm lượng và cách dùng'),
+            PrescriptionLine(name: 'Thuốc tại quầy', classification: 'ETC'),
+          ],
+        ),
+        api: _FakePrescriptionInbox(),
+      )),
+    ));
+    await t.pumpAndSettle();
+    final online = find.text('Mua online');
+    await t.ensureVisible(online);
+    await t.tap(online);
+    await t.pumpAndSettle();
+    final price = find.byKey(const ValueKey('rx-quote-price-0'));
+    await t.ensureVisible(price);
+    await t.pumpAndSettle();
+
+    expect(price.hitTestable(), findsOneWidget);
+    expect(find.text('Gửi kết quả').hitTestable(), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('a pending route builder can use the previous review constructor', (t) async {
+    final api = _FakePrescriptionInbox();
+    final request = (await api.list(queue: true)).single;
+    await t.pumpWidget(MaterialApp(home: PrescriptionReviewDetail(
+      request: request,
+      api: api,
+      openChat: (_, _) async {},
+      openChatOnEntry: true,
+    )));
+    await t.pumpAndSettle();
+
+    expect(find.text('Kiểm tra toa thuốc'), findsOneWidget);
+    expect(find.byTooltip('Mở phiên tư vấn'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('order detail keeps its primary action visible with large text', (t) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    t.view.physicalSize = const Size(320, 690);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    for (final (status, action) in [('PENDING', 'accept'), ('ACCEPTED', 'price')]) {
+      final api = FakePharmacistOrders(Order.fromJson(orderJson(status)));
+      await t.pumpWidget(MaterialApp(
+        key: ValueKey(status),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.6)),
+          child: child!,
+        ),
+        home: P59OrderDetail(orderId: 'o1', api: api, me: 'ph', openChat: (_, _) async {}),
+      ));
+      await t.pumpAndSettle();
+      expect(find.byKey(ValueKey('p59-$action')).hitTestable(), findsOneWidget);
+      expect(find.textContaining('Đặt lúc'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    }
   });
 
   testWidgets('AC1: Nhận đơn → ACCEPTED', (t) async {
@@ -110,7 +428,7 @@ void main() {
 
   testWidgets('AC2: p60 sends the typed price and fee', (t) async {
     final api = FakePharmacistOrders(Order.fromJson({...orderJson('ACCEPTED'),
-      'items': [{'id': 'i1', 'name': 'Paracetamol 500mg', 'quantity': 2, 'available': true}]}));
+      'items': [{'id': 'i1', 'name': 'Paracetamol 500mg', 'quantity': 2, 'packaging': 'Hộp 10 vỉ', 'available': true}]}));
     GoogleFonts.config.allowRuntimeFetching = false;
     t.view.physicalSize = const Size(800, 1800);
     t.view.devicePixelRatio = 1;
@@ -118,7 +436,9 @@ void main() {
     await t.pumpWidget(MaterialApp(home: P60PriceOrder(order: api.current, api: api)));
     await t.pumpAndSettle();
     expect(find.text('DH000001'), findsOneWidget);
-    expect(find.textContaining('p60'), findsNothing);
+    expect(find.text('Khách đặt 2'), findsOneWidget);
+    expect(find.text('Hộp 10 vỉ'), findsOneWidget);
+    expect(find.text('Giá cho một đơn vị theo quy cách trên'), findsOneWidget);
     await t.enterText(find.byKey(const ValueKey('p60-price-i1')), '50000');
     await t.enterText(find.byKey(const ValueKey('p60-fee')), '10000');
     await t.tap(find.byKey(const ValueKey('p60-submit')));

@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:internet_connection_checker/internet_connection_checker.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/network/connection_banner.dart';
 import '../core/network/mobile_offline_pages.dart';
@@ -39,6 +40,8 @@ import '../features/consultation/consultation_runtime.dart';
 import '../features/consultation/consultation_chat_navigation.dart';
 import '../screens/consultation/consultation_chat_view.dart';
 import '../screens/orders/s66_orders.dart';
+import '../features/orders/prescription_purchase.dart' show prescriptionPurchaseResultRoute;
+import '../screens/orders/prescription_purchase.dart' show PrescriptionRequestsPage;
 import '../screens/orders/shop.dart';
 import '../screens/address/address_book_views.dart';
 import '../screens/payments/consultation_history_views.dart';
@@ -126,6 +129,9 @@ final Map<String, WidgetBuilder> kRoutes = {
   's62': (_) => const S62PlanSharing(),
   's66': (_) => const S66Orders(),
   's63': (_) => const S63Shop(),
+  prescriptionPurchaseResultRoute: (context) => PrescriptionRequestsPage(
+    requestId: ModalRoute.of(context)?.settings.arguments as String?,
+  ),
   's64': (_) => const S64DrugToBuy(),
   's65': (_) => const S65Cart(),
   's67': (_) => const S67AddressBook(),
@@ -441,6 +447,7 @@ class _DrFamilyOiAppState extends State<DrFamilyOiApp>
         consultationRouteObserver,
         _chatRoutes,
         MedicationTasks.s25Keeper,
+        SentryNavigatorObserver(),
       ],
       scaffoldMessengerKey: scaffoldMessengerKey,
       theme: appTheme(),

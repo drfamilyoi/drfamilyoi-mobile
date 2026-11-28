@@ -18,6 +18,8 @@ String? drugText(Object? value) {
   return text.isEmpty ? null : text;
 }
 
+enum DrugSaleClass { prescription, overTheCounter, unknown }
+
 class DrugEntry {
   final Map<String, dynamic> data;
   DrugEntry(Map<String, dynamic> data) : data = Map.unmodifiable(data) {
@@ -32,6 +34,12 @@ class DrugEntry {
   String field(String key) => drugText(data[key]) ?? 'Chưa xác định';
   bool get withdrawn => data['is_da_rut_so_dang_ky'] == true;
   bool get expired => data['is_het_han'] == true;
+  bool get active => data['is_active'] != false && !withdrawn && !expired;
+  DrugSaleClass get saleClass => switch (data['phan_loai_thuoc_enum']) {
+    1 => DrugSaleClass.prescription,
+    2 => DrugSaleClass.overTheCounter,
+    _ => DrugSaleClass.unknown,
+  };
   List<Map<String, dynamic>> get monographs =>
       (data['monographs'] as List? ?? [])
           .map((item) => Map<String, dynamic>.from(item as Map))

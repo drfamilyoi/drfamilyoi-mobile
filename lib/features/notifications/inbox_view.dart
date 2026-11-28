@@ -429,6 +429,7 @@ class _InboxRow extends StatelessWidget {
         switch (item.type) {
           'PLAN_CALL_REQUEST' ||
           'PLAN_CALL_ACCEPTED' => PhosphorIconsDuotone.phoneCall,
+          'PRESCRIPTION_PURCHASE_NEW' || 'PRESCRIPTION_PURCHASE_REVIEWED' => PhosphorIconsDuotone.fileText,
           'BOOKING_REQUESTED' ||
           'BOOKING_DUE' ||
           'BOOKING_CANCELLED' => PhosphorIconsDuotone.calendarBlank,
