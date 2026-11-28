@@ -8,10 +8,11 @@ import '../../features/family/family_service.dart' show loadFamilyContext, loadM
 import '../../features/orders/cart.dart';
 import '../../features/orders/order_api.dart';
 import '../../features/orders/product_images.dart';
-import '../../features/profile/profile_service.dart' show loadProfile;
+import '../../features/address/address_book.dart';
 import '../../prototype/design.dart';
 import '../drug_dictionary/drug_dictionary_repository.dart';
 import '../drug_dictionary/drug_dictionary_view.dart';
+import '../address/address_book_views.dart';
 import 'medicine_product_image.dart';
 
 class S63Shop extends StatefulWidget {
@@ -130,15 +131,19 @@ class S65Cart extends StatefulWidget {
   final OrderApi? api;
   final Future<MedicationCheck> Function(List<String> names, String? patientId)? check;
   final Future<List<CartMember>> Function()? members;
-  final Future<String?> Function()? myAddress;
-  const S65Cart({super.key, this.api, this.check, this.members, this.myAddress});
+  /// Sổ địa chỉ (DFOI-479); test truyền bản giả.
+  final AddressBook? addresses;
+  const S65Cart({super.key, this.api, this.check, this.members, this.addresses});
   @override
   State<S65Cart> createState() => _CartState();
 }
 
 class _CartState extends State<S65Cart> {
   late final OrderApi _api = widget.api ?? orderApi;
-  final _address = TextEditingController();
+  late final AddressBook _book = widget.addresses ?? addressBook;
+  /// Địa chỉ giao đã chọn (mặc định của sổ lúc mở). null + [_addressFailed] = chưa tải được sổ.
+  UserAddress? _address;
+  bool _addressLoaded = false, _addressFailed = false;
   final _note = TextEditingController();
   List<CartMember> _members = const [];
   String? _member; // null = tôi
@@ -152,14 +157,35 @@ class _CartState extends State<S65Cart> {
     (widget.members ?? _hostMembers)().then((m) {
       if (mounted) setState(() => _members = m);
     }, onError: (_) {});
-    (widget.myAddress ?? () async => (await loadProfile()).$1.address)().then((a) {
-      if (mounted && _address.text.isEmpty) _address.text = a ?? '';
-    }, onError: (_) {});
+    _loadAddress();
+  }
+
+  Future<void> _loadAddress() async {
+    if (_addressFailed) setState(() => _addressFailed = false);
+    try {
+      final all = await _book.list();
+      if (mounted) setState(() { _address ??= all.firstOrNull; _addressLoaded = true; });
+    } catch (_) {
+      if (mounted) setState(() => _addressFailed = true);
+    }
+  }
+
+  /// Sổ trống thì mở thẳng form thêm; có thì mở sổ ở chế độ chọn. Thêm xong là đã chọn.
+  Future<void> _chooseAddress() async {
+    final nav = Navigator.of(context);
+    final UserAddress? picked;
+    if (_addressLoaded && _address == null) {
+      picked = await nav.push<UserAddress>(MaterialPageRoute(
+          builder: (_) => AddressFormScreen(book: _book, makeDefault: true)));
+    } else {
+      picked = await nav.push<UserAddress>(MaterialPageRoute(
+          builder: (_) => S67AddressBook(pick: true, selectedId: _address?.id, book: _book)));
+    }
+    if (picked != null && mounted) setState(() { _address = picked; _addressLoaded = true; });
   }
 
   @override
   void dispose() {
-    _address.dispose();
     _note.dispose();
     super.dispose();
   }
@@ -195,9 +221,10 @@ class _CartState extends State<S65Cart> {
   Future<void> _send() async {
     final lines = cart.value;
     if (lines.isEmpty || _busy) return;
-    final address = _address.text.trim();
-    if (!_pickup && address.isEmpty) {
-      toast('Nhập địa chỉ giao hàng.', error: true);
+    final address = _address?.deliveryText;
+    if (!_pickup && address == null) {
+      toast('Chọn địa chỉ giao hàng.', error: true);
+      if (!_addressFailed) _chooseAddress();
       return;
     }
     final draft = OrderDraft(
@@ -333,8 +360,12 @@ class _CartState extends State<S65Cart> {
                         ]),
                         if (!_pickup) ...[
                           const SizedBox(height: 12),
-                          TextField(key: const ValueKey('s65-address'), controller: _address, maxLength: 500,
-                            decoration: const InputDecoration(labelText: 'Địa chỉ giao hàng')),
+                          _DeliveryAddress(
+                            address: _address,
+                            loading: !_addressLoaded && !_addressFailed,
+                            failed: _addressFailed,
+                            onTap: _busy ? null : (_addressFailed ? _loadAddress : _chooseAddress),
+                          ),
                         ],
                         const SizedBox(height: 8),
                         TextField(
@@ -448,4 +479,43 @@ class _CartProduct extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// "Giao tận nơi" (DFOI-479): địa chỉ đã chọn trong sổ, chạm để đổi hoặc thêm.
+class _DeliveryAddress extends StatelessWidget {
+  final UserAddress? address;
+  final bool loading, failed;
+  final VoidCallback? onTap;
+  const _DeliveryAddress({required this.address, required this.loading, required this.failed, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final a = address;
+    return InkWell(
+      key: const ValueKey('s65-address'),
+      borderRadius: BorderRadius.circular(12),
+      onTap: loading ? null : onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(children: [
+          const Icon(PhosphorIconsRegular.mapPin, size: 22, color: T.green),
+          const SizedBox(width: 10),
+          Expanded(
+            child: loading
+                ? const LinearProgressIndicator(semanticsLabel: 'Đang tải sổ địa chỉ')
+                : failed
+                    ? Text('Chưa tải được sổ địa chỉ. Chạm để thử lại.', style: serif(14, color: T.red))
+                    : a == null
+                        ? Text('Thêm địa chỉ giao hàng', style: serif(15, weight: FontWeight.w600, color: T.green))
+                        : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(a.label, style: serif(15, weight: FontWeight.w600)),
+                            Text(a.line, style: serif(14, height: 1.4)),
+                            Text('${a.recipientName} · ${a.recipientPhone}', style: serif(13.5, color: T.n700)),
+                          ]),
+          ),
+          if (!loading && !failed) const Icon(PhosphorIconsRegular.caretRight, size: 20, color: T.n700),
+        ]),
+      ),
+    );
+  }
 }
