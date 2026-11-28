@@ -66,6 +66,45 @@ void main() {
     expect(find.text('S66 opened'), findsOneWidget);
   });
 
+  testWidgets('cart sends prescription line references without catalog IDs', (t) async {
+    final api = _Orders();
+    await _open(t, api, const MedicationCheck(risk: 'NONE'));
+    cart.clear();
+    cart.add('rx:0', 'Thuốc từ toa', prescriptionId: 'rx', prescriptionLine: 0);
+    cart.setQuantity('rx:0', 2);
+    await t.pumpAndSettle();
+    expect(find.textContaining('Nhà thuốc đã tư vấn toa'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('s65-send')));
+    await t.pumpAndSettle();
+    expect(api.sent!.toJson()['prescriptionId'], 'rx');
+    expect(api.sent!.toJson()['items'], [{'prescriptionLine': 0, 'quantity': 2}]);
+    expect(cart.value, isEmpty);
+  });
+
+  testWidgets('quoted cart totals pickup and creates an order ready for payment', (t) async {
+    final api = _Orders()..current = Order.fromJson(orderJson('AWAITING_PAYMENT'));
+    await _open(t, api, const MedicationCheck(risk: 'NONE'));
+    cart.clear();
+    cart.add('rx:0', 'Thuốc từ toa', packaging: 'Hộp 10 viên',
+        prescriptionId: 'rx', prescriptionLine: 0, unitPriceVnd: 25000,
+        quoteDeliveryFeeVnd: 12000);
+    cart.setQuantity('rx:0', 2);
+    await t.pumpAndSettle();
+    expect(find.text('Tiếp tục thanh toán'), findsOneWidget);
+    expect(find.text('Gửi cho dược sĩ'), findsNothing);
+    expect(find.textContaining('62.000'), findsOneWidget);
+    await t.ensureVisible(find.text('Lấy tại nhà thuốc'));
+    await t.tap(find.text('Lấy tại nhà thuốc'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('50.000'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('s65-send')));
+    await t.pumpAndSettle();
+    expect(api.sends, 1);
+    expect(api.sent!.pickup, isTrue);
+    expect(api.sent!.toJson()['items'], [{'prescriptionLine': 0, 'quantity': 2}]);
+    expect(find.text('S66 opened'), findsOneWidget);
+  });
+
   testWidgets('cart keeps catalogue details and shows progress until submission completes', (t) async {
     final api = _Orders()..pending = Completer<Order>();
     await _open(t, api, const MedicationCheck(risk: 'NONE'));

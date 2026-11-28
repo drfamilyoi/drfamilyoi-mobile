@@ -5,7 +5,8 @@ import 'package:flutter/foundation.dart';
 class CartLine {
   final String drugId, name;
   final int quantity;
-  final String? imageUrl, packaging, dosageForm;
+  final String? imageUrl, packaging, dosageForm, prescriptionId;
+  final int? prescriptionLine, unitPriceVnd, quoteDeliveryFeeVnd;
   const CartLine(
     this.drugId,
     this.name,
@@ -13,6 +14,10 @@ class CartLine {
     this.imageUrl,
     this.packaging,
     this.dosageForm,
+    this.prescriptionId,
+    this.prescriptionLine,
+    this.unitPriceVnd,
+    this.quoteDeliveryFeeVnd,
   });
 
   CartLine withQuantity(
@@ -20,6 +25,8 @@ class CartLine {
     String? imageUrl,
     String? packaging,
     String? dosageForm,
+    int? unitPriceVnd,
+    int? quoteDeliveryFeeVnd,
   }) => CartLine(
     drugId,
     name,
@@ -27,6 +34,10 @@ class CartLine {
     imageUrl: imageUrl ?? this.imageUrl,
     packaging: packaging ?? this.packaging,
     dosageForm: dosageForm ?? this.dosageForm,
+    prescriptionId: prescriptionId,
+    prescriptionLine: prescriptionLine,
+    unitPriceVnd: unitPriceVnd ?? this.unitPriceVnd,
+    quoteDeliveryFeeVnd: quoteDeliveryFeeVnd ?? this.quoteDeliveryFeeVnd,
   );
 }
 
@@ -37,6 +48,9 @@ class Cart extends ValueNotifier<List<CartLine>> {
   static const maxLines = 30;
   int get count => value.length;
 
+  bool acceptsSource(String? prescriptionId) =>
+      value.isEmpty || value.first.prescriptionId == prescriptionId;
+
   /// false khi giỏ đã đủ 30 thuốc.
   bool add(
     String drugId,
@@ -44,7 +58,12 @@ class Cart extends ValueNotifier<List<CartLine>> {
     String? imageUrl,
     String? packaging,
     String? dosageForm,
+    String? prescriptionId,
+    int? prescriptionLine,
+    int? unitPriceVnd,
+    int? quoteDeliveryFeeVnd,
   }) {
+    if (!acceptsSource(prescriptionId)) return false;
     final i = value.indexWhere((l) => l.drugId == drugId);
     if (i >= 0) {
       setQuantity(
@@ -53,6 +72,8 @@ class Cart extends ValueNotifier<List<CartLine>> {
         imageUrl: imageUrl,
         packaging: packaging,
         dosageForm: dosageForm,
+        unitPriceVnd: unitPriceVnd,
+        quoteDeliveryFeeVnd: quoteDeliveryFeeVnd,
       );
       return true;
     }
@@ -66,6 +87,10 @@ class Cart extends ValueNotifier<List<CartLine>> {
         imageUrl: imageUrl,
         packaging: packaging,
         dosageForm: dosageForm,
+        prescriptionId: prescriptionId,
+        prescriptionLine: prescriptionLine,
+        unitPriceVnd: unitPriceVnd,
+        quoteDeliveryFeeVnd: quoteDeliveryFeeVnd,
       ),
     ];
     return true;
@@ -77,6 +102,8 @@ class Cart extends ValueNotifier<List<CartLine>> {
     String? imageUrl,
     String? packaging,
     String? dosageForm,
+    int? unitPriceVnd,
+    int? quoteDeliveryFeeVnd,
   }) {
     if (quantity <= 0) {
       remove(drugId);
@@ -90,6 +117,8 @@ class Cart extends ValueNotifier<List<CartLine>> {
             imageUrl: imageUrl,
             packaging: packaging,
             dosageForm: dosageForm,
+            unitPriceVnd: unitPriceVnd,
+            quoteDeliveryFeeVnd: quoteDeliveryFeeVnd,
           )
         else
           line,

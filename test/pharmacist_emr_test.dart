@@ -6,12 +6,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
-Future<void> _pump(WidgetTester tester, Widget screen, {String? sessionId}) async {
+Future<void> _pump(
+  WidgetTester tester,
+  Widget screen, {
+  String? sessionId,
+  Size size = const Size(390, 1600),
+  double textScale = 1,
+}) async {
   GoogleFonts.config.allowRuntimeFetching = false;
-  tester.view.physicalSize = const Size(390, 1600);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(MaterialApp(
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
+      child: child!,
+    ),
     onGenerateRoute: (s) => MaterialPageRoute(
         builder: (_) => screen, settings: RouteSettings(name: s.name, arguments: sessionId)),
   ));
@@ -126,10 +136,61 @@ void main() {
   testWidgets('p21 hiện thuốc thật', (tester) async {
     await _pump(tester, P21CurrentMeds(loadEmr: (_) async => _emr()), sessionId: 's1');
     expect(find.text('Panadol'), findsOneWidget);
-    expect(find.text('1 viên · 08:00, 20:00'), findsOneWidget);
+    expect(find.text('1 viên'), findsOneWidget);
+    expect(find.text('1 thuốc trong hồ sơ'), findsOneWidget);
+    expect(find.text('Ghi chú phiên'), findsOneWidget);
+    expect(find.text('08:00, 20:00'), findsNothing);
+    expect(find.text('sau ăn'), findsNothing);
+
+    await tester.tap(find.text('Panadol'));
+    await tester.pumpAndSettle();
+    expect(find.text('08:00, 20:00'), findsOneWidget);
     expect(find.text('sau ăn'), findsOneWidget);
     expect(find.textContaining(_banner), findsNothing);
     expect(find.text('Amlodipin 5 mg'), findsNothing);
+  });
+
+  testWidgets('p21 distinguishes a purchase default from a recorded dose', (tester) async {
+    await _pump(
+      tester,
+      P21CurrentMeds(loadEmr: (_) async => {
+        'medications': [
+          {
+            'name': 'Thuốc thêm từ đơn',
+            'dosage': '1',
+            'instructions': 'Thêm tự động từ đơn DH000001. Mở thuốc để đặt giờ uống.',
+          },
+          {'name': 'Thuốc chưa ghi đơn vị', 'dosage': '0,5'},
+          {'name': 'Thuốc đã ghi liều', 'dosage': '1 viên'},
+        ],
+      }),
+      sessionId: 's1',
+    );
+    expect(find.text('1'), findsNothing);
+    expect(find.text('Chưa thiết lập liều dùng'), findsOneWidget);
+    expect(find.text('Liều ghi nhận: 0,5 (chưa có đơn vị)'), findsOneWidget);
+    expect(find.text('1 viên'), findsOneWidget);
+  });
+
+  testWidgets('p21 wraps long medication text on a narrow screen', (tester) async {
+    const name = 'Thuốc có tên dài và nhiều thông tin hàm lượng';
+    await _pump(
+      tester,
+      P21CurrentMeds(loadEmr: (_) async => {
+        'medications': [
+          {'name': name, 'dosage': '1 viên', 'times': ['08:00', '12:00', '20:00']},
+        ],
+      }),
+      sessionId: 's1',
+      size: const Size(320, 720),
+      textScale: 1.5,
+    );
+    expect(find.text(name), findsOneWidget);
+    await tester.tap(find.text(name));
+    await tester.pumpAndSettle();
+    expect(find.text('08:00, 12:00, 20:00'), findsOneWidget);
+    expect(find.text('Ghi chú phiên').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('p21 rỗng và 403', (tester) async {

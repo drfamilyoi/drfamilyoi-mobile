@@ -18,6 +18,7 @@ Map<String, dynamic> row(String id, {int total = 2}) => {
   'hoat_chat_chinh': 'Paracetamol',
   'ham_luong': '500 mg',
   'dang_bao_che': 'Viên nén',
+  'phan_loai_thuoc_enum': 2,
   'dong_goi': 'Hộp 10 vỉ x 10 viên',
   'cong_ty_san_xuat': 'DAV manufacturer',
   'so_dang_ky': 'VD-$id',
@@ -42,6 +43,44 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Pa');
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
+  }
+
+  testWidgets('buy by prescription opens the upload screen directly', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: S63Shop(repository: SupabaseDrugDictionaryRepository(rpc: (_, _) async => [])),
+    ));
+
+    await tester.tap(find.text('Mua thuốc theo toa'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Gửi toa thuốc'), findsOneWidget);
+    expect(find.text('Chụp ảnh toa thuốc'), findsOneWidget);
+    expect(find.text('Chọn từ thư viện'), findsOneWidget);
+    expect(find.text('Tìm nhà thuốc'), findsNothing);
+  });
+
+  for (final classification in [1, null]) {
+    testWidgets('catalog classification $classification cannot enter the cart', (tester) async {
+      final drug = {...row('1'), 'phan_loai_thuoc_enum': classification};
+      final repository = SupabaseDrugDictionaryRepository(
+        rpc: (name, _) async => name.contains('search') ? [drug] : drug,
+      );
+      cart.clear();
+      addTearDown(cart.clear);
+      await tester.pumpWidget(MaterialApp(
+        home: S63Shop(repository: repository),
+        routes: {'s64': (_) => const S64DrugToBuy()},
+      ));
+
+      await search(tester);
+      await tester.tap(find.text('Panadol 1'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('s64-add')), findsNothing);
+      expect(find.text('Mua thuốc theo toa').hitTestable(), findsOneWidget);
+      expect(find.text('Tìm nhà thuốc').hitTestable(), findsOneWidget);
+      expect(cart.value, isEmpty);
+    });
   }
 
   testWidgets('purchase flow carries catalog images into the cart', (tester) async {
@@ -103,7 +142,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<MedicineProductImage>(image).url, url);
     expect(tester.takeException(), isNull);
-    await tester.tap(find.byKey(const ValueKey('s65-plus-1')));
+    final plus = find.byKey(const ValueKey('s65-plus-1'));
+    await tester.ensureVisible(plus);
+    await tester.pumpAndSettle();
+    await tester.tap(plus);
     await tester.pumpAndSettle();
     expect(cart.value.single.quantity, 2);
     expect(cart.value.single.imageUrl, url);

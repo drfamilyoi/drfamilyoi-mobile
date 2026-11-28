@@ -1,0 +1,291 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' show ClientException;
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+const prescriptionPurchaseNewPush = 'PRESCRIPTION_PURCHASE_NEW';
+const prescriptionPurchaseInboxRoute = 'p59-prescriptions';
+const prescriptionPurchaseReviewedPush = 'PRESCRIPTION_PURCHASE_REVIEWED';
+const prescriptionPurchaseResultRoute = 's63-prescription-result';
+final prescriptionPurchasePushes = ValueNotifier<String?>(null);
+
+class PrescriptionLine {
+  const PrescriptionLine({
+    required this.name,
+    this.details,
+    this.drugId,
+    this.classification,
+    this.productName,
+    this.strength,
+    this.packaging,
+    this.unitPriceVnd,
+  });
+
+  final String name;
+  final String? details,
+      drugId,
+      classification,
+      productName,
+      strength,
+      packaging;
+
+  final int? unitPriceVnd;
+
+  bool get canAddToCart => classification == 'OTC';
+
+  factory PrescriptionLine.fromJson(Map<String, dynamic> json) =>
+      PrescriptionLine(
+        name: json['name'] as String,
+        details: json['details'] as String?,
+        drugId: json['drugId'] as String?,
+        classification: json['classification'] as String?,
+        productName: json['productName'] as String?,
+        strength: json['strength'] as String?,
+        packaging: json['packaging'] as String?,
+        unitPriceVnd: (json['unitPriceVnd'] as num?)?.toInt(),
+      );
+
+  Map<String, String?> get transcription => {'name': name, 'details': details};
+}
+
+typedef PrescriptionReviewLine = ({
+  String classification,
+  String? packaging,
+  int? unitPriceVnd,
+});
+
+class PrescriptionRequest {
+  const PrescriptionRequest({
+    required this.id,
+    required this.createdAt,
+    required this.status,
+    this.imagePath,
+    this.sessionId,
+    this.patientName,
+    this.drugCount,
+    this.reviewNote,
+    this.pharmacy,
+    this.quoteDeliveryFeeVnd,
+    this.lines = const [],
+  });
+
+  final String id, status;
+  final DateTime createdAt;
+  final String? imagePath, sessionId, patientName, reviewNote;
+  final int? drugCount, quoteDeliveryFeeVnd;
+  final PurchasePharmacy? pharmacy;
+  final List<PrescriptionLine> lines;
+
+  bool get reviewed => status == 'REVIEWED';
+  String get statusLabel => switch (status) {
+    'REVIEWED' => 'Đã có phản hồi',
+    'REVIEWING' => 'Dược sĩ đang xem',
+    _ => 'Chờ dược sĩ',
+  };
+
+  factory PrescriptionRequest.fromJson(Map<String, dynamic> json) =>
+      PrescriptionRequest(
+        id: json['id'] as String,
+        createdAt: DateTime.parse(json['createdAt'] as String).toLocal(),
+        status: json['status'] as String,
+        imagePath: json['imagePath'] as String?,
+        sessionId: json['sessionId'] as String?,
+        patientName: json['patientName'] as String?,
+        drugCount: (json['drugCount'] as num?)?.toInt(),
+        reviewNote: json['reviewNote'] as String?,
+        quoteDeliveryFeeVnd: (json['quoteDeliveryFeeVnd'] as num?)?.toInt(),
+        pharmacy: switch (json['pharmacy']) {
+          {'name': final String name, 'address': final String address} => (
+            name: name,
+            address: address,
+          ),
+          _ => null,
+        },
+        lines: [
+          for (final line in json['drugs'] as List? ?? const [])
+            PrescriptionLine.fromJson(line as Map<String, dynamic>),
+        ],
+      );
+}
+
+class PrescriptionPurchaseInbox {
+  const PrescriptionPurchaseInbox({
+    required this.items,
+    required this.pendingCount,
+  });
+
+  final List<PrescriptionRequest> items;
+  final int pendingCount;
+
+  factory PrescriptionPurchaseInbox.fromList(List<PrescriptionRequest> items) =>
+      PrescriptionPurchaseInbox(
+        items: items,
+        pendingCount: items
+            .where(
+              (item) =>
+                  item.status == 'WAITING' ||
+                  (item.status == 'REVIEWING' && item.imagePath == null),
+            )
+            .length,
+      );
+}
+
+String prescriptionInboxError(Object? error) {
+  if (error is AuthException) {
+    return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+  }
+  if (error is SocketException ||
+      error is ClientException ||
+      error is TimeoutException) {
+    return 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.';
+  }
+  if (error is PostgrestException) {
+    if (error.code == '42501' ||
+        error.code == 'P0001' &&
+            error.message.contains('approved pharmacist required')) {
+      return 'Hàng đợi chỉ dành cho tài khoản dược sĩ đã hoàn tất thiết lập và được duyệt.';
+    }
+    if (error.code == '42703' && error.message.contains('session_id')) {
+      return 'Máy chủ thiếu dữ liệu phiên chat của toa thuốc. Cần cập nhật migration 146.';
+    }
+    return switch (error.code) {
+      '401' ||
+      'PGRST301' ||
+      'PGRST303' => 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+      'PGRST202' ||
+      '42883' ||
+      '42P01' ||
+      '42703' => 'Máy chủ chưa cập nhật đầy đủ chức năng tư vấn toa thuốc.',
+      _ => 'Máy chủ chưa tải được toa cần tư vấn.',
+    };
+  }
+  return 'Chưa tải được toa cần tư vấn.';
+}
+
+typedef PurchasePharmacy = ({String name, String address});
+
+class PrescriptionPurchaseApi {
+  const PrescriptionPurchaseApi();
+
+  static const maxPhotoBytes = 10 * 1024 * 1024;
+  static const maxLines = 50;
+  SupabaseClient get _db => Supabase.instance.client;
+  StorageFileApi get _photos => _db.storage.from('prescription-purchase');
+
+  String createRequestId() {
+    final random = Random.secure();
+    final bytes = List.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = bytes
+        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+        .join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-'
+        '${hex.substring(16, 20)}-${hex.substring(20)}';
+  }
+
+  Future<void> upload(String id, Uint8List bytes, String contentType) async {
+    final user = _db.auth.currentUser;
+    if (user == null) throw StateError('Sign in required');
+    final path = '${user.id}/$id';
+    try {
+      await _photos.uploadBinary(
+        path,
+        bytes,
+        fileOptions: FileOptions(contentType: contentType),
+      );
+    } on StorageException catch (error) {
+      // The first upload may have arrived even if the client lost its response.
+      if (error.statusCode != '409' && error.error != 'Duplicate') rethrow;
+    }
+  }
+
+  Future<void> submit(String id, List<PrescriptionLine> lines) async {
+    await _db.rpc<void>(
+      'prescription_purchase_submit',
+      params: {
+        'p_id': id,
+        'p_drugs': lines.map((line) => line.transcription).toList(),
+      },
+    );
+  }
+
+  Future<List<PrescriptionRequest>> list({required bool queue}) async {
+    final rows = await _db.rpc<List<dynamic>>(
+      'prescription_purchase_list',
+      params: {'p_queue': queue},
+    );
+    return _requests(rows);
+  }
+
+  List<PrescriptionRequest> _requests(List<dynamic> rows) => rows
+      .map((row) => PrescriptionRequest.fromJson(row as Map<String, dynamic>))
+      .toList();
+
+  Future<PrescriptionPurchaseInbox> inbox() async {
+    try {
+      final data = await _db.rpc<Map<String, dynamic>>(
+        'prescription_purchase_inbox',
+      );
+      return PrescriptionPurchaseInbox(
+        items: _requests(data['items'] as List<dynamic>),
+        pendingCount: (data['pendingCount'] as num).toInt(),
+      );
+    } on PostgrestException catch (error) {
+      // Older servers still provide the inbox list. A failure of that RPC
+      // must surface to the UI instead of being presented as an empty inbox.
+      if (error.code != 'PGRST202') rethrow;
+      return PrescriptionPurchaseInbox.fromList(await list(queue: true));
+    }
+  }
+
+  Future<String> photoUrl(String path) => _photos.createSignedUrl(path, 60);
+
+  Future<void> claim(String id) async {
+    await _db.rpc<void>('prescription_purchase_claim', params: {'p_id': id});
+  }
+
+  Future<void> release(String id) async {
+    await _db.rpc<void>('prescription_purchase_release', params: {'p_id': id});
+  }
+
+  Future<void> review(
+    String id,
+    List<PrescriptionReviewLine> lines,
+    String note, {
+    required int deliveryFeeVnd,
+  }) async {
+    await _db.rpc<void>(
+      'prescription_purchase_quote',
+      params: {
+        'p_id': id,
+        'p_lines': [
+          for (final line in lines)
+            {
+              'classification': line.classification,
+              'packaging': ?line.packaging,
+              'unitPriceVnd': ?line.unitPriceVnd,
+            },
+        ],
+        'p_delivery_fee_vnd': deliveryFeeVnd,
+        'p_note': note,
+      },
+    );
+  }
+
+  Future<List<PurchasePharmacy>> pharmacies() async {
+    final rows = await _db.rpc<List<dynamic>>(
+      'prescription_purchase_pharmacies',
+    );
+    return [
+      for (final row in rows)
+        (
+          name: row['name'] as String? ?? 'Nhà thuốc',
+          address: row['address'] as String,
+        ),
+    ];
+  }
+}

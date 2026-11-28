@@ -35,6 +35,7 @@ import '../consultation/consultation_runtime.dart';
 import '../consultation/consultation_workspace_navigation.dart';
 import '../notifications/inbox.dart';
 import '../orders/order_api.dart' show orderPushes;
+import '../orders/prescription_purchase.dart';
 
 SupabaseClient get _db => Supabase.instance.client;
 
@@ -170,7 +171,7 @@ const _bookingsChannel = AndroidNotificationChannel(
 const _ordersChannel = AndroidNotificationChannel(
   'orders',
   'Đơn thuốc',
-  description: 'Đơn mua thuốc: nhận đơn, báo giá, giao hàng',
+  description: 'Đơn mua thuốc và toa cần tư vấn',
   importance: Importance.high,
 );
 const orderPatientPushes = {'ORDER_ACCEPTED', 'ORDER_PRICED', 'ORDER_CANNOT_FULFIL', 'ORDER_UNASSIGNED', 'ORDER_SUBSTITUTE'};
@@ -189,6 +190,22 @@ bool isOrderPush(Object? type) =>
   final pharmacist = orderPharmacistPushes.contains(parts.first) ||
       (parts.first == orderCancelledPush && (role == 'PHARMACIST' || (role != 'PATIENT' && pharmacistMode)));
   return (pharmacist: pharmacist, route: pharmacist ? 'p59' : 's66', bookingId: id);
+}
+
+({bool pharmacist, String route, String? bookingId})? prescriptionPushDestination(String? payload) {
+  final parts = (payload ?? '').split(':');
+  final pharmacist = parts.first == prescriptionPurchaseNewPush;
+  if ((!pharmacist && parts.first != prescriptionPurchaseReviewedPush) ||
+      parts.length != 3 ||
+      parts[1].isEmpty ||
+      parts[2].isEmpty) {
+    return null;
+  }
+  return (
+    pharmacist: pharmacist,
+    route: pharmacist ? prescriptionPurchaseInboxRoute : prescriptionPurchaseResultRoute,
+    bookingId: parts[1],
+  );
 }
 
 /// FCM `data.type` của cuộc gọi (BE `CallService`, DFOI-255). `INCOMING_CALL` tới người được gọi,
@@ -316,6 +333,9 @@ String serverPushPayload(Map<String, dynamic> data) {
   if (type == incomingCallPush) return IncomingCall.fromData(data)?.toPayload(type) ?? type;
   if (payoutPushes.contains(type)) return '$type:${data['payoutId'] ?? ''}';
   if (paymentPushes.contains(type)) return '$type:${data['paymentId'] ?? ''}:${data['role'] ?? ''}';
+  if (type == prescriptionPurchaseNewPush || type == prescriptionPurchaseReviewedPush) {
+    return '$type:${data['prescriptionId'] ?? ''}:${data['recipientId'] ?? ''}';
+  }
   if (isOrderPush(type)) return '$type:${data['orderId'] ?? ''}:${data['role'] ?? ''}';
   return type;
 }
@@ -337,6 +357,8 @@ bool isServerPushPayload(String? payload) {
         callMissedType,
         incomingCallPush,
         ...planCallPushes,
+        prescriptionPurchaseNewPush,
+        prescriptionPurchaseReviewedPush,
         'BROADCAST',
       }
           .contains(type) ||
@@ -399,6 +421,11 @@ void openInbox({int attempt = 0}) {
 /// [fallbackToInbox] false (tap inside the notification center) it does nothing.
 bool openServerPush(String? payload, {bool fallbackToInbox = true}) {
   if (isMedicationTapPayload(payload)) return false;
+  final prescription = prescriptionPushDestination(payload);
+  if (prescription != null) {
+    _openBookingWhenReady(payload!, prescription);
+    return true;
+  }
   final booking = bookingPushDestination(payload, pharmacistMode: pharmacistNavigator?.currentState != null);
   if (booking != null) {
     _openBookingWhenReady(payload!, booking);
@@ -488,14 +515,19 @@ void openKilledAppPush(Map<String, dynamic> data) {
 void _openBookingWhenReady(String payload,
     ({bool pharmacist, String route, String? bookingId}) booking, {int attempt = 0}) {
   final parts = payload.split(':');
-  final recipient = parts.first == bookingDuePush && parts.length > 3 && parts[3].isNotEmpty ? parts[3] : null;
+  final recipient = switch (parts.first) {
+    bookingDuePush when parts.length > 3 && parts[3].isNotEmpty => parts[3],
+    prescriptionPurchaseNewPush || prescriptionPurchaseReviewedPush when parts.length > 2 && parts[2].isNotEmpty => parts[2],
+    _ => null,
+  };
   if (recipient != null && Backend.uid != null && Backend.uid != recipient) return;
   final pharmacist = pharmacistNavigator?.currentState;
-  if (booking.pharmacist && pharmacist != null) {
+  if (booking.pharmacist && pharmacist != null && (recipient == null || recipient == Backend.uid)) {
     pharmacist.pushNamed(booking.route, arguments: booking.bookingId);
     return;
   }
-  if (!booking.pharmacist && canOpenUserScreen() && rootNavigatorKey.currentState != null) {
+  if (!booking.pharmacist && canOpenUserScreen() && rootNavigatorKey.currentState != null &&
+      (recipient == null || recipient == Backend.uid)) {
     rootNavigatorKey.currentState!.pushNamed(booking.route, arguments: booking.bookingId);
     return;
   }
@@ -574,6 +606,11 @@ Future<void> initNotificationChannel() async {
       sound: false,
     );
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+      final prescription = message.data['type'] == prescriptionPurchaseNewPush;
+      if (prescription) {
+        if (message.data['recipientId'] != _db.auth.currentUser?.id) return;
+        prescriptionPurchasePushes..value = null..value = message.data['prescriptionId'] as String?;
+      }
       InboxRepo.refreshUnread();
       if (isBookingPush(message.data['type']) || ConsultationPush.isConsultation(message.data) || message.data['type'] == consultEndedPush) {
         consultationAttention.refresh();
@@ -661,12 +698,12 @@ Future<void> initNotificationChannel() async {
                   icon: notificationIcon, color: notificationAccent,
                 ),
               )
-            : order
+            : order || prescription
             ? const NotificationDetails(
                 android: AndroidNotificationDetails(
                   'orders',
                   'Đơn thuốc',
-                  channelDescription: 'Đơn mua thuốc: nhận đơn, báo giá, giao hàng',
+                  channelDescription: 'Đơn mua thuốc và toa cần tư vấn',
                   importance: Importance.high,
                   priority: Priority.high,
                   icon: notificationIcon, color: notificationAccent,

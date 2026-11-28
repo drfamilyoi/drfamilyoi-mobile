@@ -40,6 +40,8 @@ import '../features/consultation/consultation_runtime.dart';
 import '../features/consultation/consultation_chat_navigation.dart';
 import '../screens/consultation/consultation_chat_view.dart';
 import '../screens/orders/s66_orders.dart';
+import '../features/orders/prescription_purchase.dart' show prescriptionPurchaseResultRoute;
+import '../screens/orders/prescription_purchase.dart' show PrescriptionRequestsPage;
 import '../screens/orders/shop.dart';
 import '../screens/payments/consultation_history_views.dart';
 import '../core/widgets/route_not_found.dart';
@@ -126,6 +128,9 @@ final Map<String, WidgetBuilder> kRoutes = {
   's62': (_) => const S62PlanSharing(),
   's66': (_) => const S66Orders(),
   's63': (_) => const S63Shop(),
+  prescriptionPurchaseResultRoute: (context) => PrescriptionRequestsPage(
+    requestId: ModalRoute.of(context)?.settings.arguments as String?,
+  ),
   's64': (_) => const S64DrugToBuy(),
   's65': (_) => const S65Cart(),
   's56': (_) => const S56(),
