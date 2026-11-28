@@ -119,6 +119,18 @@ class FakeBookings implements BookingRepository {
   }
 }
 
+class PagedClosedBookings extends FakeBookings implements ClosedBookingPageSource {
+  final cursors = <String?>[];
+
+  @override
+  Future<BookingList> closedPage({required String sort, String? cursor}) async {
+    cursors.add(cursor);
+    return cursor == null
+        ? BookingList([booking(BookingStatus.rejected, id: 'first')], serverNow, nextCursor: 'first')
+        : BookingList([booking(BookingStatus.expired, id: 'second')], serverNow);
+  }
+}
+
 /// Mở [screen] làm route đầu tiên với [args]; route khác hiện tên và tham số của nó.
 Widget app(String name, Object? args, Widget screen) => MaterialApp(
       scaffoldMessengerKey: scaffoldMessengerKey,
@@ -178,6 +190,23 @@ Future<FakeBookings> _pumpPaying(WidgetTester tester, {required bool booked}) as
 }
 
 void main() {
+  testWidgets('short closed list can fetch its next page using Tải thêm', (tester) async {
+    final repo = PagedClosedBookings();
+    await tester.pumpWidget(app('p46', null, P46Appointments(repository: repo)));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Khung giờ nhận đặt lịch').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Đã đóng'));
+    await tester.pumpAndSettle();
+    expect(repo.cursors, [null]);
+    expect(find.byKey(const ValueKey('booking-first')), findsOneWidget);
+    expect(find.byKey(const ValueKey('booking-second')), findsNothing);
+    await tester.ensureVisible(find.text('Tải thêm'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tải thêm'));
+    await tester.pumpAndSettle();
+    expect(repo.cursors, [null, 'first']);
+    expect(find.byKey(const ValueKey('booking-second')), findsOneWidget);
+  });
   test('client sends the exact startsAt, maps the envelope and surfaces booking codes', () async {
     final seen = <String>[];
     final repo = HttpBookingRepository(
@@ -225,6 +254,11 @@ void main() {
         find.descendant(of: find.byKey(const ValueKey('day-2026-10-15')), matching: find.byType(Opacity)));
     expect(dim.opacity, lessThan(1));
     expect(find.text('11:00'), findsOneWidget);
+    final slot = find.byKey(const ValueKey('slot-2026-10-14T11:00:00+07:00'));
+    final label = find.text('11:00');
+    expect(tester.getSize(slot).height, greaterThanOrEqualTo(48));
+    expect(tester.getCenter(label).dx, closeTo(tester.getCenter(slot).dx, 0.1));
+    expect(tester.getCenter(label).dy, closeTo(tester.getCenter(slot).dy, 0.1));
 
     await tester.tap(find.byKey(const ValueKey('day-2026-10-16')));
     await tester.pump();
@@ -452,7 +486,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.lists, [(BookingStatus.requested, 'startsAt')]);
     expect(find.text('1 chờ duyệt'), findsOneWidget);
-    expect(find.text('Nguyễn Thị Lan · Liều dùng Insulin'), findsOneWidget);
+    expect(find.text('Nguyễn Thị Lan'), findsOneWidget);
+    expect(find.text('Liều dùng Insulin'), findsOneWidget);
 
     repo.lists.clear();
     await tester.tap(find.text('Đã xác nhận'));
@@ -460,7 +495,13 @@ void main() {
     expect(repo.lists, [(BookingStatus.confirmed, 'startsAt'), (BookingStatus.requested, 'startsAt')]);
 
     repo.lists.clear();
-    await tester.tap(find.text('Theo giờ gửi'));
+    await tester.tap(find.byTooltip('Sắp xếp lịch hẹn'));
+    await tester.pumpAndSettle();
+    final sortOptions = tester.widgetList<CheckedPopupMenuItem<String>>(
+      find.byType(CheckedPopupMenuItem<String>),
+    );
+    expect(sortOptions.singleWhere((item) => item.checked).value, 'startsAt');
+    await tester.tap(find.byWidget(sortOptions.singleWhere((item) => item.value == 'createdAt')));
     await tester.pumpAndSettle();
     expect(repo.lists.first, (BookingStatus.confirmed, 'createdAt'));
 

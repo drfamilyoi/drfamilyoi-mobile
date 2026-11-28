@@ -105,6 +105,10 @@ void main() {
       expect(find.text('Dài hạn'), findsOneWidget);
       expect(find.text('0,5'), findsOneWidget);
       expect(find.text('12,5'), findsOneWidget);
+      final course = find.text('Thời gian dùng');
+      await tester.ensureVisible(course);
+      await tester.tap(course);
+      await tester.pump();
       expect(find.text('01/09/2026'), findsOneWidget);
     });
 

@@ -6,6 +6,8 @@
 //
 // Mật khẩu và danh tính do Supabase Auth giữ — app không bao giờ tự băm mật
 // khẩu hay tự sinh JWT.
+import '../../prototype/design.dart' show ClinicalChoiceRow, ClinicalChoiceSheet, ClinicalConfirmation, ClinicalGlyph, ClinicalPageIntro, showClinicalConfirmation;
+import '../../core/network/page_connection.dart';
 import '../../core/widgets/terms_reader.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -727,6 +729,16 @@ class _P42DataAccountState extends State<P42DataAccount> {
           bad: true);
       return;
     }
+    final ok = await showClinicalConfirmation(
+      context,
+      const ClinicalConfirmation(
+        title: 'Gỡ liên kết Google?',
+        message: 'Sau khi gỡ liên kết, bạn đăng nhập bằng email và mật khẩu.',
+        confirmLabel: 'Gỡ liên kết',
+        destructive: true,
+      ),
+    );
+    if (!mounted || ok != true || _busy) return;
     await _run(() => Auth.unlink(identity), 'Đã gỡ liên kết.');
   }
 
@@ -745,49 +757,41 @@ class _P42DataAccountState extends State<P42DataAccount> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SectionHead('Đăng nhập liên kết'),
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 13),
-            decoration: const BoxDecoration(
-                border: Border(bottom: BorderSide(color: T.n300))),
-            child: Row(
-              children: [
-                const PhosphorIcon(PhosphorIconsDuotone.googleLogo,
-                    size: 22, color: T.primary),
+          const ClinicalPageIntro(
+            title: 'Quản lý quyền truy cập',
+            description: 'Kiểm tra cách bạn đăng nhập vào tài khoản dược sĩ.',
+            icon: PhosphorIconsRegular.shieldCheck,
+          ),
+          const SizedBox(height: 16),
+          ShellCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                const ClinicalGlyph(PhosphorIconsRegular.googleLogo),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                          google == null
-                              ? 'Google · chưa liên kết'
-                              : 'Google · ${google.identityData?['email'] ?? currentSession.value.email}',
-                          style: serif(14.5, weight: FontWeight.w600)),
-                      const SizedBox(height: 2),
-                      Text(
-                          google == null
-                              ? 'Đăng nhập bằng Google để liên kết tài khoản'
-                              : 'Đang dùng để đăng nhập',
-                          style: serif(11.5, color: T.n700)),
-                    ],
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Google', style: serif(16, weight: FontWeight.w700)),
+                    Text(
+                      google == null ? 'Chưa liên kết' : '${google.identityData?['email'] ?? currentSession.value.email}',
+                      style: serif(14, color: T.n700, height: 1.45),
+                    ),
+                  ]),
+                ),
+              ]),
+              if (google != null)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    onPressed: _busy ? null : () => _unlink(google),
+                    child: const Text('Gỡ liên kết'),
                   ),
                 ),
-                if (google != null)
-                  LinkBtn('Gỡ liên kết',
-                      color: T.red, size: 12, onTap: () => _unlink(google)),
-              ],
-            ),
+              const SizedBox(height: 8),
+              const Divider(height: 1),
+              const SizedBox(height: 8),
+              NavRow('Đổi mật khẩu', onTap: () => go(context, 'p40')),
+            ]),
           ),
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-                'Gỡ liên kết yêu cầu bạn đặt mật khẩu thường trước, để không mất quyền truy cập tài khoản.',
-                style: serif(11.5, height: 1.5, color: T.n700)),
-          ),
-          const SizedBox(height: 10),
-          Btn.outline('Đổi mật khẩu',
-              pad: 11, onTap: () => go(context, 'p40')),
         ],
       ),
     );
@@ -810,20 +814,17 @@ class _P43ComplaintsState extends State<P43Complaints> {
     'Tạm ngưng tài khoản',
     'Kỹ thuật',
   ];
+  static const _minChars = 20;
   static const _maxChars = 1000;
 
+  final _form = GlobalKey<FormState>();
   final _reference = TextEditingController();
   final _reason = TextEditingController();
-  String _topic = _topics.first;
-  late Future<List<Complaint>> _complaints;
+  String? _topic;
+  late Future<List<Complaint>> _complaints = PharmacistRepo.complaints();
+  bool _composing = false;
   bool _busy = false;
   String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _complaints = PharmacistRepo.complaints();
-  }
 
   @override
   void dispose() {
@@ -832,21 +833,40 @@ class _P43ComplaintsState extends State<P43Complaints> {
     super.dispose();
   }
 
+  Future<void> _refresh() async {
+    final next = PharmacistRepo.complaints();
+    setState(() => _complaints = next);
+    try {
+      await next;
+    } catch (_) {
+      // The FutureBuilder displays the error and gives the user a retry action.
+    }
+  }
+
   Future<void> _submit() async {
+    if (_busy || _form.currentState?.validate() != true) return;
+    final topic = _topic!;
+    FocusScope.of(context).unfocus();
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
+      final reference = _reference.text.trim();
       await PharmacistRepo.fileComplaint(
-          topic: _topic,
-          reason: _reason.text,
-          reference: _reference.text.trim().isEmpty ? null : _reference.text);
+        topic: topic,
+        reason: _reason.text.trim(),
+        reference: reference.isEmpty ? null : reference,
+      );
       if (!mounted) return;
-      notify(context, 'Đã gửi khiếu nại. Admin phản hồi trong 2 ngày làm việc.');
       _reason.clear();
       _reference.clear();
-      setState(() => _complaints = PharmacistRepo.complaints());
+      setState(() {
+        _topic = null;
+        _composing = false;
+      });
+      notify(context, 'Đã gửi khiếu nại. Bạn có thể theo dõi tại đây.');
+      await _refresh();
     } on PharmError catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {
@@ -855,158 +875,236 @@ class _P43ComplaintsState extends State<P43Complaints> {
   }
 
   static Pill _status(String status) => switch (status) {
-        'RESOLVED' => const Pill('Đã giải quyết'),
-        'CLOSED' => const Pill.neutral('Đã đóng'),
-        'IN_PROGRESS' => const Pill.alert('Đang xử lý'),
-        _ => const Pill.alert('Đang chờ'),
-      };
+    'RESOLVED' => const Pill('Đã giải quyết'),
+    'CLOSED' => const Pill.neutral('Đã đóng'),
+    'IN_PROGRESS' => const Pill('Đang xử lý'),
+    _ => const Pill.neutral('Đang chờ'),
+  };
 
-  Widget _report(Complaint c) => Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration:
-            const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _report(Complaint c) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 14),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.only(top: 2),
+          child: ExcludeSemantics(
+            child: ClinicalGlyph(PhosphorIconsRegular.chatText, size: 38),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(c.topic, style: serif(15, weight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
                 children: [
-                  Text(c.topic,
-                      style: serif(14.5, weight: FontWeight.w600)),
-                  const SizedBox(height: 2),
-                  Text('${c.reference?.isNotEmpty == true ? c.reference! : c.shortId} · ${_short(c.createdAt)}',
-                      style: serif(11.5, color: T.n700)),
+                  Text(
+                    c.reference?.isNotEmpty == true ? c.reference! : c.shortId,
+                    style: serif(13, color: T.n700),
+                  ),
+                  if (c.createdAt case final date?)
+                    Text(
+                      MaterialLocalizations.of(
+                        context,
+                      ).formatCompactDate(date.toLocal()),
+                      style: serif(13, color: T.n700),
+                    ),
                 ],
               ),
-            ),
-            const SizedBox(width: 10),
-            _status(c.status),
-          ],
+              const SizedBox(height: 8),
+              _status(c.status),
+            ],
+          ),
         ),
-      );
+      ],
+    ),
+  );
+
+  Future<void> _pickTopic(FormFieldState<String> field) async {
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheet) => ClinicalChoiceSheet(
+        title: 'Chọn chủ đề',
+        children: [
+          for (final topic in _topics)
+            ClinicalChoiceRow(
+              icon: switch (topic) {
+                'Thanh toán' => PhosphorIconsRegular.wallet,
+                'Lịch hẹn' => PhosphorIconsRegular.calendar,
+                'Bệnh nhân' => PhosphorIconsRegular.user,
+                'Đánh giá' => PhosphorIconsRegular.star,
+                'Tạm ngưng tài khoản' => PhosphorIconsRegular.lock,
+                _ => PhosphorIconsRegular.wrench,
+              },
+              title: topic,
+              selected: field.value == topic,
+              onTap: () => Navigator.pop(sheet, topic),
+            ),
+        ],
+      ),
+    );
+    if (chosen == null || !mounted || !field.mounted) return;
+    field.didChange(chosen);
+    setState(() => _topic = chosen);
+  }
+
+  Widget _compose() => Form(
+    key: _form,
+    autovalidateMode: AutovalidateMode.onUserInteraction,
+    child: gap(14, [
+      FormField<String>(
+        initialValue: _topic,
+        validator: (topic) => topic == null ? 'Chọn chủ đề khiếu nại.' : null,
+        builder: (field) => Semantics(
+          button: true,
+          enabled: !_busy,
+          child: Material(
+            color: T.shell,
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: _busy ? null : () => _pickTopic(field),
+              child: InputDecorator(
+                isEmpty: field.value == null,
+                decoration: InputDecoration(
+                  labelText: 'Chủ đề',
+                  floatingLabelBehavior: FloatingLabelBehavior.always,
+                  errorText: field.errorText,
+                  errorMaxLines: 2,
+                  enabled: !_busy,
+                  suffixIcon: const ExcludeSemantics(
+                    child: Icon(
+                      PhosphorIconsRegular.caretDown,
+                      size: 16,
+                      color: T.n700,
+                    ),
+                  ),
+                ),
+                child: Text(
+                  field.value ?? 'Chọn chủ đề',
+                  style: serif(16, color: field.value == null ? T.n700 : T.ink),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+      TextFormField(
+        controller: _reason,
+        enabled: !_busy,
+        minLines: 3,
+        maxLines: 6,
+        maxLength: _maxChars,
+        decoration: const InputDecoration(
+          labelText: 'Mô tả',
+          hintText: 'Chuyện gì đã xảy ra? Bạn cần hỗ trợ gì?',
+          alignLabelWithHint: true,
+          helperText: 'Ít nhất 20 ký tự',
+          border: OutlineInputBorder(),
+        ),
+        validator: (value) => (value?.trim().length ?? 0) < _minChars
+            ? 'Nhập mô tả ít nhất 20 ký tự.'
+            : null,
+      ),
+      TextFormField(
+        controller: _reference,
+        enabled: !_busy,
+        maxLength: 200,
+        decoration: InputDecoration(
+          labelText: _topic == 'Thanh toán'
+              ? 'Mã giao dịch (nếu có)'
+              : 'Mã tham chiếu (nếu có)',
+          hintText: _topic == 'Thanh toán' ? null : 'Ví dụ: mã lịch hẹn',
+          helperText: _topic == 'Thanh toán'
+              ? 'Nếu khiếu nại về giao dịch, gửi kèm mã trong vòng 30 ngày.'
+              : null,
+          helperMaxLines: 3,
+          counterText: '',
+          border: const OutlineInputBorder(),
+        ),
+      ),
+      if (_error != null) ErrorNote(_error),
+      Btn('Gửi khiếu nại', busy: _busy, onTap: _submit),
+    ]),
+  );
 
   @override
   Widget build(BuildContext context) => PScreen(
-        top: PharmTopBar(
-          kicker: 'Support · UC-68',
-          title: 'Khiếu nại & hỗ trợ',
-          back: true,
-          onBack: () => back(context),
-        ),
-        body: gap(15, [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              microLabel('Loại khiếu nại', size: 9.5, track: 0.16),
-              const SizedBox(height: 8),
-              chips([
-                for (final t in _topics)
-                  Chip2(t,
-                      selected: _topic == t,
-                      size: 12,
-                      onTap: () => setState(() => _topic = t)),
-              ]),
-            ],
+    bg: T.shell,
+    top: PharmTopBar(
+      kicker: '',
+      title: 'Khiếu nại & hỗ trợ',
+      back: true,
+      onBack: () => back(context),
+    ),
+    onRefresh: _refresh,
+    body: PharmTabContent(
+      child: gap(16, [
+        ShellCard(
+          color: T.tint,
+          child: PharmIllustratedContent(
+            art: ClinicalArt.consultation,
+            child: Text(
+              'Bộ phận hỗ trợ phản hồi trong 2 ngày làm việc.',
+              style: serif(15, height: 1.5, weight: FontWeight.w600),
+            ),
           ),
-          Field.input('Mã tham chiếu (không bắt buộc)',
-              controller: _reference, hint: 'Ví dụ: kỳ 07.2026 hoặc ca #2611'),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              microLabel('Mô tả', size: 9.5, track: 0.16),
-              const SizedBox(height: 7),
-              Container(
-                width: double.infinity,
-                constraints: const BoxConstraints(minHeight: 96),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(border: Border.all(color: T.ink)),
-                child: TextField(
-                  controller: _reason,
-                  maxLines: null,
-                  minLines: 3,
-                  maxLength: _maxChars,
-                  onChanged: (_) => setState(() {}),
-                  style: serif(14, height: 1.55),
-                  cursorColor: T.primary,
-                  cursorWidth: 1.5,
-                  decoration: InputDecoration(
-                    isDense: true,
-                    border: InputBorder.none,
-                    counterText: '',
-                    contentPadding: EdgeInsets.zero,
-                    hintText: 'Mô tả càng cụ thể càng xử lý nhanh…',
-                    hintStyle: serif(14, height: 1.55, color: T.n500),
-                  ),
+        ),
+        if (_composing) ...[
+          PharmLinkRow(
+            icon: PhosphorIconsRegular.x,
+            title: 'Đóng biểu mẫu',
+            onTap: _busy ? null : () => setState(() => _composing = false),
+          ),
+          _compose(),
+        ] else
+          Btn(
+            'Tạo khiếu nại',
+            icon: PhosphorIconsRegular.plus,
+            onTap: () => setState(() => _composing = true),
+          ),
+        const SectionHead('Khiếu nại của bạn'),
+        FutureBuilder<List<Complaint>>(
+          future: _complaints,
+          builder: (context, snap) {
+            if (snap.connectionState == ConnectionState.waiting) {
+              return const LinearProgressIndicator(color: T.primary);
+            }
+            if (snap.hasError || PageConnection.of(context)?.offline == true) {
+              return ConnectionRetry(
+                message: 'Chưa tải được danh sách khiếu nại.',
+                onRetry: _refresh,
+              );
+            }
+            final items = snap.data ?? const <Complaint>[];
+            if (items.isEmpty) {
+              return ShellCard(
+                color: T.ground,
+                child: Text(
+                  'Bạn chưa gửi khiếu nại nào.',
+                  style: serif(14, color: T.n700),
                 ),
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  const Expanded(child: SizedBox.shrink()),
-                  Text('${_reason.text.length} / $_maxChars',
-                      style: serif(11,
-                          color: _reason.text.length < 20 ? T.n700 : T.primary)),
+              );
+            }
+            return Column(
+              children: [
+                for (final (i, complaint) in items.indexed) ...[
+                  if (i > 0) const Divider(height: 1, color: T.line),
+                  _report(complaint),
                 ],
-              ),
-            ],
-          ),
-          Column(
-            children: [
-              const SectionHead('Khiếu nại của bạn'),
-              FutureBuilder<List<Complaint>>(
-                future: _complaints,
-                builder: (context, snap) {
-                  final items = snap.data ?? const <Complaint>[];
-                  if (snap.connectionState == ConnectionState.waiting) {
-                    return const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 20),
-                      child: Center(
-                          child: SizedBox(
-                              width: 18,
-                              height: 18,
-                              child:
-                                  CircularProgressIndicator(strokeWidth: 1.8))),
-                    );
-                  }
-                  if (snap.hasError) {
-                    final e = snap.error;
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 18),
-                      child: Text(e is PharmError ? e.message : 'Không tải được danh sách khiếu nại.',
-                          style: serif(13, color: T.red)),
-                    );
-                  }
-                  if (items.isEmpty) {
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 18),
-                      child: Text('Bạn chưa gửi khiếu nại nào.',
-                          style: serif(13, color: T.n700)),
-                    );
-                  }
-                  return Column(children: [for (final c in items) _report(c)]);
-                },
-              ),
-            ],
-          ),
-          footnote(
-              'Admin phản hồi trong 2 ngày làm việc. Khiếu nại về giao dịch phải gửi trong 30 ngày kèm mã giao dịch.'),
-        ]),
-        footer: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ErrorNote(_error),
-            Btn('Gửi khiếu nại',
-                busy: _busy,
-                enabled: _reason.text.trim().length >= 20,
-                onTap: _submit),
-          ],
+              ],
+            );
+          },
         ),
-      );
-
-  static String _short(DateTime? at) {
-    if (at == null) return '—';
-    final d = at.toLocal();
-    return '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}';
-  }
+      ]),
+    ),
+  );
 }

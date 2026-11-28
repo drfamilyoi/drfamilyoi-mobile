@@ -13,12 +13,34 @@ import '../../features/consultation/consultation_routing.dart';
 import '../../features/consultation/consultation_runtime.dart';
 import '../../prototype/design.dart';
 import 'booking_views.dart' show BookingPharmacist;
+import 'consultation_chat_view.dart' show PatientConsultationChatView;
 import 'consultation_recovery.dart';
 export 'consultation_hub.dart';
 export 'consultation_recovery.dart' show ConsultationRecoveryOwner;
 
 const consultationRequestRoute = 'patient.consultationRequest';
 const consultationChatRoute = 'patient.consultationChat';
+
+/// Opens the same consultation workspace for medicine orders and prescriptions.
+Future<void> openPatientConsultationChat(
+  BuildContext context,
+  String sessionId, {
+  Widget? banner,
+  Widget? prescription,
+}) async {
+  final detail = await consultationRepository.detail(sessionId);
+  if (!context.mounted) return;
+  final destination = ConsultationDestination(
+    ConsultationRole.patient, ConsultationDestinationKind.chat, detail,
+  );
+  await Navigator.of(context).push(MaterialPageRoute<void>(
+    settings: RouteSettings(name: consultationChatRoute, arguments: destination),
+    builder: (_) => PatientConsultationChatView(
+      destination: destination, banner: banner, prescription: prescription,
+    ),
+  ));
+}
+
 
 class ConsultationRequestView extends StatefulWidget {
   final String sessionId;
@@ -322,27 +344,13 @@ class _RequestState extends State<ConsultationRequestView>
     _confirming = true;
     final dialog = DialogRoute<bool>(
       context: context,
-      builder: (c) => AlertDialog(
-        backgroundColor: T.ground,
-        title: Text(
-          'Hủy yêu cầu tư vấn?',
-          style: serif(21, weight: FontWeight.w600),
-        ),
-        content: Text(
-          'Bạn có chắc muốn hủy yêu cầu đang chờ dược sĩ phản hồi?',
-          style: serif(16),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('Tiếp tục chờ'),
-          ),
-          TextButton(
-            key: const ValueKey('confirm-cancel'),
-            onPressed: () => Navigator.pop(c, true),
-            child: Text('Hủy yêu cầu', style: serif(15, color: T.red)),
-          ),
-        ],
+      builder: (_) => const ClinicalConfirmation(
+        title: 'Hủy yêu cầu tư vấn?',
+        message: 'Dược sĩ sẽ không thể tiếp nhận yêu cầu này sau khi hủy.',
+        confirmLabel: 'Hủy yêu cầu',
+        cancelLabel: 'Tiếp tục chờ',
+        confirmKey: ValueKey('confirm-cancel'),
+        destructive: true,
       ),
     );
     _dialog = dialog;

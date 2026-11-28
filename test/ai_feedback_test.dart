@@ -29,7 +29,9 @@ class _FakeStore extends AiChatStore {
   Completer<void>? saveGate; // nếu có, saveExchange chờ nó
 
   @override
-  Future<List<AiChatSession>> list() async => [];
+  Future<List<AiChatSession>> list({int limit = AiChatStore.pageSize, DateTime? before}) async => [];
+  @override
+  Future<int> count() async => 0;
   @override
   Future<List<AiTurn>> messages(String id) async => msgs[id] ?? [];
   @override
@@ -292,7 +294,7 @@ void main() {
       await t.tap(thumb('up'));
       await settle(t);
       expect(store.calls.last.$2!.vote, 'up');
-      expect(colorOf(t, 'up'), T.green);
+      expect(colorOf(t, 'up'), T.greenHover);
       await t.tap(thumb('up'));
       await settle(t);
       expect(store.calls.last, (101, null));
@@ -303,7 +305,7 @@ void main() {
       await asked(t);
       await t.tap(thumb('down'));
       await settle(t);
-      expect(colorOf(t, 'down'), T.red);
+      expect(colorOf(t, 'down'), T.infoInk);
       expect(find.text('Câu trả lời chưa ổn ở đâu?'), findsOneWidget);
       await t.tap(find.text('Khó hiểu'));
       await settle(t);
@@ -333,7 +335,7 @@ void main() {
       expect(store.calls.length, 1);
       expect(c.turns.last.feedback!.vote, 'down');
       expect(c.turns.last.feedback!.reason, isNull);
-      expect(colorOf(t, 'down'), T.red);
+      expect(colorOf(t, 'down'), T.infoInk);
     });
 
     testWidgets('Khác shows the note field and sends the note', (t) async {
@@ -386,7 +388,7 @@ void main() {
       await pumpApp(t);
       expect(await c.open('x'), isTrue);
       await settle(t);
-      expect(colorOf(t, 'down', 9), T.red);
+      expect(colorOf(t, 'down', 9), T.infoInk);
     });
   });
 }

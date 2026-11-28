@@ -45,6 +45,7 @@ class OcrDraft {
   final String mealTiming;
   final List<Meal> meals; // rỗng = chưa có lịch theo bữa
   final bool longTerm; // user picked "Dài hạn" (long-term) on S22: no day count
+  final bool durationInferred;
 
   /// Total on the prescription in the dose's unit ("9 viên"), null when not printed or in another unit
   /// ("2 hộp"). It becomes the stock and is checked against the course ([course]).
@@ -54,7 +55,7 @@ class OcrDraft {
   final bool daysFromQuantity;
 
   const OcrDraft._(this.name, this.dose, this.days, this.mealTiming, this.meals,
-      {this.longTerm = false, this.quantity, this.daysFromQuantity = false});
+      {this.longTerm = false, this.quantity, this.daysFromQuantity = false, this.durationInferred = false});
 
   factory OcrDraft.of(OcrDrug d) {
     final m = RegExp(r'^(\d+(?:[.,]\d+)?)\s*([^\s/(,]*)').firstMatch(d.dosage.trim());
@@ -67,7 +68,7 @@ class OcrDraft {
     final onPrescription = [
       for (final c in args['alarm_meals'] as List? ?? const []) Meal.fromCode('$c'),
     ].whereType<Meal>().toList();
-    final meals = mealOffsetFor(timing) == null
+    final meals = args['schedule_mode'] == 'CUSTOM' || mealOffsetFor(timing) == null
         ? const <Meal>[]
         : onPrescription.isNotEmpty
             ? onPrescription
@@ -82,14 +83,15 @@ class OcrDraft {
     var days = d.durationDays;
     var fromQuantity = false;
     final perDay = dose == null || meals.isEmpty ? null : dose.amount * meals.length;
-    if (days == null && quantity != null && perDay != null && perDay > 0) {
+    if (days == null && quantity != null && perDay != null && perDay > 0 && d.tabletsPerDay == perDay) {
       final whole = quantity / perDay;
       if (whole == whole.roundToDouble() && whole >= 1 && whole <= MedicationTasks.maxDurationDays) {
         days = whole.toInt();
         fromQuantity = true;
       }
     }
-    return OcrDraft._(d.name.trim(), dose, days, timing, meals, quantity: quantity, daysFromQuantity: fromQuantity);
+    return OcrDraft._(d.name.trim(), dose, days, timing, meals, quantity: quantity, daysFromQuantity: fromQuantity || d.durationInferred,
+        durationInferred: fromQuantity || d.durationInferred);
   }
 
   bool get hasDuration => longTerm || days != null;
@@ -97,7 +99,7 @@ class OcrDraft {
   /// Duration entered on S22 when the prescription does not state one (DFOI-343 on prototype/v2).
   /// The same row under a corrected name (the dictionary spelling picked on S22).
   OcrDraft withName(String value) => OcrDraft._(value.trim(), dose, days, mealTiming, meals,
-      longTerm: longTerm, quantity: quantity, daysFromQuantity: daysFromQuantity);
+      longTerm: longTerm, quantity: quantity, daysFromQuantity: daysFromQuantity, durationInferred: durationInferred);
 
   OcrDraft withDays(int value) => OcrDraft._(name, dose, value, mealTiming, meals, quantity: quantity);
   OcrDraft asLongTerm() => OcrDraft._(name, dose, null, mealTiming, meals, longTerm: true, quantity: quantity);

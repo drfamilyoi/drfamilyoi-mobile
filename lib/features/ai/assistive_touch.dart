@@ -66,7 +66,7 @@ class _AssistiveTouchLayerState extends State<AssistiveTouchLayer> {
         p.dy.clamp(pad.top + _margin, screen.height - pad.bottom - _size - _margin),
       );
 
-  // Nút ẩn khi sheet Trợ lý đang mở, nên chạm vào luôn là từ ngoài màn chat: mở cuộc mới.
+  // Nút ẩn khi màn Trợ lý đang mở, nên chạm vào luôn là từ ngoài màn chat: mở cuộc mới.
   // Phiên cũ vẫn trong S50; đang gửi dở thì newSession tự bỏ qua, giữ phiên đó.
   void _open() {
     final ctx = rootNavigatorKey.currentContext;
@@ -77,7 +77,7 @@ class _AssistiveTouchLayerState extends State<AssistiveTouchLayer> {
 
   @override
   Widget build(BuildContext context) {
-    final show = assistiveTouch.value && canOpenUserScreen();
+    final show = assistiveTouch.value && canOpenUserScreen() && rootRouteObserver.top?.settings.name != 's28';
     final screen = MediaQuery.sizeOf(context);
     final pad = MediaQuery.paddingOf(context);
     final pos = _clamp(_pos ?? Offset(screen.width, screen.height * .62), screen, pad);

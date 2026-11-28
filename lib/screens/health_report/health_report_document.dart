@@ -368,7 +368,7 @@ class HealthReportDocumentBuilder {
         pw.SizedBox(height: 6),
         pw.Text(
           'Đã uống: ${data.taken} · Đúng giờ: ${data.count(DoseOutcome.onTime)} · Trễ: ${data.count(DoseOutcome.late)}\n'
-          'Bỏ lỡ: ${data.count(DoseOutcome.missed)} · Bỏ qua: ${data.count(DoseOutcome.skipped)} · Chờ / sắp tới: ${data.count(DoseOutcome.upcoming)}\n'
+          'Bỏ lỡ: ${data.count(DoseOutcome.missed)} · Bỏ qua: ${data.count(DoseOutcome.skipped)} · Chờ: ${data.count(DoseOutcome.upcoming)}\n'
           'Tuân thủ: ${data.adherence}',
           style: const pw.TextStyle(fontSize: 10, lineSpacing: 3),
         ),

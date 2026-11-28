@@ -55,7 +55,11 @@ class _PersonalProfileViewState extends State<PersonalProfileView>
   Widget build(BuildContext context) => Screen(
     tab: 's07',
     onRefresh: refreshPage,
-    masthead: const Masthead(kicker: '', title: 'Tôi'),
+    masthead: const Masthead(
+      kicker: '',
+      title: 'Tôi',
+      actions: [ClinicalIllustration(ClinicalArt.family, size: 44)],
+    ),
     body: AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
@@ -159,12 +163,9 @@ class _PersonalProfileViewState extends State<PersonalProfileView>
             ],
             const SizedBox(height: 16),
             _group([
-              _row(PhosphorIconsRegular.heartbeat, 'Hồ sơ sức khoẻ', () => go(context, 's09'),
-                  subtitle: 'Dị ứng, bệnh nền và chỉ số'),
-              _row(PhosphorIconsRegular.chartLineUp, 'Chỉ số sức khoẻ', () => go(context, 's40'),
-                  subtitle: 'Huyết áp, đường huyết'),
-              _row(PhosphorIconsRegular.clockCounterClockwise, 'Nhật ký uống thuốc', () => go(context, 's49'),
-                  subtitle: 'Liều đã uống, uống trễ, bỏ lỡ'),
+              _row(PhosphorIconsRegular.heartbeat, 'Hồ sơ sức khoẻ', () => go(context, 's09')),
+              _row(PhosphorIconsRegular.chartLineUp, 'Chỉ số sức khoẻ', () => go(context, 's40')),
+              _row(PhosphorIconsRegular.clockCounterClockwise, 'Nhật ký uống thuốc', () => go(context, 's49')),
               _row(PhosphorIconsRegular.chatCircleText, 'Trò chuyện với trợ lý AI', () => go(context, 's50'), last: true),
             ]),
             const SizedBox(height: 16),
@@ -172,6 +173,7 @@ class _PersonalProfileViewState extends State<PersonalProfileView>
               _row(PhosphorIconsRegular.calendarCheck, 'Lịch hẹn & tư vấn của tôi', () => go(context, 's51')),
               _row(PhosphorIconsRegular.receipt, 'Lịch sử thanh toán tư vấn', () => go(context, 's54')),
               _row(PhosphorIconsRegular.package, 'Đơn thuốc của tôi', () => go(context, 's66')),
+              _row(PhosphorIconsRegular.mapPin, 'Sổ địa chỉ', () => go(context, 's67')),
               _row(PhosphorIconsRegular.creditCard, 'Gói & thanh toán', () => go(context, 's39'),
                   subtitle: planName == null ? null : '$planName đang sử dụng'),
               _row(PhosphorIconsRegular.gearSix, 'Cài đặt', () => go(context, 's44'), last: true),

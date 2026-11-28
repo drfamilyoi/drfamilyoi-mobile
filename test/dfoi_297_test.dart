@@ -209,6 +209,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.byKey(const ValueKey('request-sheet-drag-handle')), findsOneWidget);
+      expect(find.text('Nhắn dược sĩ'), findsOneWidget);
       expect(find.byKey(const ValueKey('consultation-topic')), findsNothing);
       expect(repo.creates, 0);
       held.complete(coverage.value);
@@ -373,14 +374,14 @@ void main() {
       expect(repo.reads, 1);
       expect(destination!.detail.session.id, f.session);
       expect(destination!.role, ConsultationRole.patient);
-      await tester.drag(find.byType(ListView), const Offset(0, 2000));
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 2000));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('session-pending-b')),
         130,
       );
       await tester.pumpAndSettle();
-      await tester.drag(find.byType(ListView), const Offset(0, 400));
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 400));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('session-pending-a')), findsOneWidget);
       expect(find.byKey(const ValueKey('session-pending-b')), findsOneWidget);
@@ -404,7 +405,7 @@ void main() {
     );
     await tap(tester, find.text('Mở chat'));
     expect(opened, isFalse);
-    await tester.drag(find.byType(ListView), const Offset(0, 1000));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 1000));
     await tester.pumpAndSettle();
     expect(find.textContaining('Không có quyền'), findsOneWidget);
     await stop(tester);
@@ -476,7 +477,9 @@ void main() {
         ..value = BookingList([
           previous.appointment(
             id: 'past',
-            start: f.now.subtract(const Duration(minutes: 31)),
+            start: f.now.subtract(const Duration(days: 23)),
+            canJoin: true,
+            sessionId: f.session,
           ),
           previous.appointment(
             id: 'far',
@@ -492,7 +495,7 @@ void main() {
           ),
         ], f.now);
       await start(tester, repo, bookings: bookings);
-      expect(find.textContaining('12/10 · 08:00'), findsOneWidget);
+      expect(find.textContaining('12/10, 08:00'), findsOneWidget);
       expect(
         find.text(bookingTime(f.now.add(const Duration(days: 3)))),
         findsNothing,
@@ -544,9 +547,10 @@ void main() {
       expect(find.text('Chưa tải được lịch hẹn.'), findsOneWidget);
       await tap(
         tester,
-        find.descendant(of: find.byType(Chip2), matching: find.text('Tất cả')),
+        find.descendant(of: find.byType(ChoiceChip), matching: find.text('Tất cả')),
       );
-      await tap(tester, find.byKey(const ValueKey('pharmacist-${f.event}')));
+      await tester.ensureVisible(find.byKey(const ValueKey('pharmacist-${f.event}')));
+      await tester.pumpAndSettle();
       expect(find.text('Mới'), findsOneWidget); // DFOI-369 rút nhãn "Mới tham gia" thành "Mới"
       expect(find.text('0.0'), findsNothing);
       expect(find.byKey(const ValueKey('message-${f.event}')), findsNothing);
@@ -560,13 +564,14 @@ void main() {
   ) async {
     final repo = HubRepository()..includeQaSpecialty = true;
     await start(tester, repo);
-    final chips = find.byType(Chip2);
+    final chips = find.byType(ChoiceChip);
     final duty = find.descendant(of: chips, matching: find.text('Đang trực'));
     final all = find.descendant(of: chips, matching: find.text('Tất cả'));
     final clinical = find.descendant(of: chips, matching: find.text('Dược lâm sàng'));
     expect(
       find.byWidgetPredicate(
-        (widget) => widget is Chip2 && widget.text.trim().toUpperCase() == 'QA ONLY',
+        (widget) => widget is ChoiceChip && widget.label is Text &&
+            (widget.label as Text).data?.trim().toUpperCase() == 'QA ONLY',
       ),
       findsNothing,
     );
@@ -778,7 +783,7 @@ void main() {
     final bookings = HubBookings();
     await start(tester, repo, coverage: coverage, bookings: bookings);
     final reads = bookings.reads;
-    await tester.drag(find.byType(ListView), const Offset(0, 400));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 400));
     await tester.pumpAndSettle();
     expect(bookings.reads, greaterThan(reads));
     expect(find.text('Làm mới'), findsNothing);
@@ -840,7 +845,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Xem các gói'), findsNothing);
-      expect(find.textContaining('12/10 · 08:00'), findsNothing);
+      expect(find.textContaining('12/10, 08:00'), findsNothing);
       await stop(tester);
     },
   );

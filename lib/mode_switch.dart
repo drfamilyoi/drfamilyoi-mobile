@@ -8,13 +8,13 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'features/ai/ai_chat_controller.dart' show aiChat;
 import 'features/auth/auth_service.dart'
-    show hasCompletedSignUp, signUpCompleted, prefersUserMode, userModeReady, setLastMode, draftForUserMode, lastModeUser,
+    show signUpCompleted, prefersUserMode, userModeReady, setLastMode, draftForUserMode, lastModeUser,
         lastModePharmacist;
 import 'pharmacist/app.dart' as pharm;
 import 'pharmacist/data/backend.dart';
 import 'pharmacist/data/session.dart'
     show Auth, PharmStage, PharmStageX, clearPharmSignupFlow, currentSession;
-import 'prototype/design.dart' show toast;
+import 'prototype/design.dart' show ClinicalConfirmation, showClinicalConfirmation, toast;
 import 'features/family/invite_deep_link.dart' show openPendingInvite;
 import 'features/consultation/consultation_routing.dart';
 import 'features/consultation/consultation_runtime.dart';
@@ -156,22 +156,13 @@ Future<void> confirmSignOutEverywhere(
   final navigator = Navigator.of(context, rootNavigator: true);
   if (!_logoutConfirmations.add(navigator)) return;
   try {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Đăng xuất?'),
-        content: const Text('Bạn có chắc chắn muốn đăng xuất khỏi tài khoản?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialog).pop(false),
-            child: const Text('Hủy'),
-          ),
-          TextButton(
-            style: TextButton.styleFrom(foregroundColor: const Color(0xFFC01813)),
-            onPressed: () => Navigator.of(dialog).pop(true),
-            child: const Text('Đăng xuất'),
-          ),
-        ],
+    final confirmed = await showClinicalConfirmation(
+      context,
+      ClinicalConfirmation(
+        title: 'Đăng xuất?',
+        message: 'Bạn cần đăng nhập lại để truy cập tài khoản trên thiết bị này.',
+        confirmLabel: 'Đăng xuất',
+        destructive: true,
       ),
     );
     if (confirmed == true && context.mounted) {
@@ -316,7 +307,7 @@ Future<void> enterPharmacistMode(BuildContext context,
   if (owner != null && Backend.uid != owner) return;
   if (Backend.uid != null) consultationRouter.ready(ConsultationRole.patient);
   // Về được tới đây nghĩa là đã pop khỏi chế độ dược sĩ.
-  await _settleUserAppAfterSignUp();
+  await _settleUserAppAfterSignUp(guestSignup: route == _signUpRoute && owner == null);
   openPendingInvite(); // DFOI-421: link mời tới lúc p05/p03 đang đè lên S14
 }
 
@@ -345,15 +336,18 @@ void _dropRoutesBelow(Route<dynamic> anchor) {
 /// Route đầu của wizard đăng ký dược sĩ (p50 → p38 → p39 → p51 → p41).
 const _signUpRoute = 'p50';
 
-/// Wizard đăng ký dược sĩ mở phiên ngay ở bước OTP, trong khi app người dùng
-/// bên dưới vẫn đứng ở S02. Thoát chế độ dược sĩ mà để nguyên thì người dùng
-/// thấy màn đăng nhập dù đang đăng nhập. Đăng ký xong thì đưa về S14; bỏ dở
-/// giữa chừng thì đăng xuất, giống S01 làm với wizard của app người dùng.
-Future<void> _settleUserAppAfterSignUp() async {
-  if (!Backend.ready || Backend.user == null) return;
-  if (!_atSignInDoor(rootRouteObserver.top)) return;
-  if (await hasCompletedSignUp()) {
-    rootNavigatorKey.currentState?.pushNamedAndRemoveUntil('s14', (_) => false);
+/// A pharmacist application can end above the sign-in screen after the
+/// separate account-creation wizard. A signed-in applicant returns to the
+/// patient app. Only an abandoned guest signup may require session cleanup.
+Future<void> _settleUserAppAfterSignUp({required bool guestSignup}) async {
+  final user = Backend.user;
+  if (user == null || pharmacistRoute != null ||
+      !_atSignInDoor(rootRouteObserver.top)) {
+    return;
+  }
+
+  if (!guestSignup || signUpCompleted(user.userMetadata)) {
+    openUserMode();
     return;
   }
   try {
@@ -362,7 +356,6 @@ Future<void> _settleUserAppAfterSignUp() async {
     debugPrint('Không đăng xuất được tài khoản đăng ký dở ($e)');
   }
 }
-
 
 /// Có một lần mở chế độ dược sĩ đang chờ người dùng vào được app.
 ///
@@ -396,7 +389,7 @@ Future<void> goHome(BuildContext context) async {
     enterPharmacistMode(context, route: stage.landingRoute);
     return;
   }
-  Navigator.of(context).pushNamedAndRemoveUntil('s14', (_) => false);
+  Navigator.of(context, rootNavigator: true).pushNamedAndRemoveUntil('s14', (_) => false);
   WidgetsBinding.instance.addPostFrameCallback((_) {
     if (canOpenUserScreen()) consultationRouter.ready(ConsultationRole.patient);
     openPendingInvite(); // DFOI-421: link mời mở lúc chưa vào app (AC3)

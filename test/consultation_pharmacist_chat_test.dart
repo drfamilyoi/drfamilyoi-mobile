@@ -126,6 +126,36 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('prescription chat switches to the prescription without leaving the workspace', (tester) async {
+      final key = GlobalKey<NavigatorState>();
+      final routes = ConsultationWorkspaceRouteObserver();
+      await tester.pumpWidget(_app(
+        key,
+        routes: routes,
+        p19: (_) => P19Chat(repository: _repo()),
+      ));
+
+      final chat = openPharmacistWorkspace(
+        key.currentState!,
+        f.session,
+        routes: routes,
+        prescription: const Text('Kiểm tra toa thuốc'),
+      );
+      await tester.pumpAndSettle();
+      expect(routes.find(f.session), isNotNull);
+      expect(find.byKey(const ValueKey('consultation-message-input')).hitTestable(), findsOneWidget);
+      await tester.tap(find.text('Toa thuốc'));
+      await tester.pumpAndSettle();
+      expect(find.text('Kiểm tra toa thuốc').hitTestable(), findsOneWidget);
+      expect(routes.find(f.session), isNotNull);
+      await tester.tap(find.text('Trò chuyện'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('consultation-message-input')).hitTestable(), findsOneWidget);
+      key.currentState!.pop();
+      await tester.pumpAndSettle();
+      await chat;
+    });
+
     testWidgets('a p19 opened from p17 with a String id is the same workspace', (tester) async {
       final key = GlobalKey<NavigatorState>(), routes = ConsultationWorkspaceRouteObserver();
       await tester.pumpWidget(_app(key, routes: routes));
@@ -232,6 +262,12 @@ void main() {
       expect(find.text('Chào chị, tôi nghe đây'), findsOneWidget);
       expect(find.text('Patient'), findsOneWidget);
       expect(find.text('Đang tư vấn'), findsOneWidget);
+      final record = find.byKey(const ValueKey('p19-shortcut-p20'));
+      expect(tester.widget<InkWell>(record).onTap, isNotNull);
+      expect(find.ancestor(
+        of: record,
+        matching: find.byWidgetPredicate((widget) => widget is Material && widget.color == pharm.T.primary),
+      ), findsOneWidget);
       expect(find.text('Kết thúc ca'), findsNothing);
       final notes = tester.getCenter(find.text('Ghi chú'));
       final lookup = tester.getCenter(find.text('Tra dược thư'));

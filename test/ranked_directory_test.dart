@@ -49,10 +49,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(
-      tester.getTopLeft(find.byKey(const ValueKey('pharmacist-z'))).dy,
-      lessThan(tester.getTopLeft(find.byKey(const ValueKey('pharmacist-a'))).dy),
-    );
+    final first = tester.getTopLeft(find.byKey(const ValueKey('pharmacist-z')));
+    final second = tester.getTopLeft(find.byKey(const ValueKey('pharmacist-a')));
+    expect(first.dy < second.dy || (first.dy == second.dy && first.dx < second.dx), isTrue);
     expect(find.text('Mới'), findsNWidgets(2));
     await tester.pumpWidget(const SizedBox());
   });

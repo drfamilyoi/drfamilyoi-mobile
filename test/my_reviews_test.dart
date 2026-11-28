@@ -87,8 +87,78 @@ void main() {
     expect(find.text('Ghi chú đã lưu'), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
     expect(find.text('Lưu'), findsNothing);
+    expect(find.textContaining('Nội dung cũ'), findsNothing);
+    await tester.tap(find.text('Tin nhắn'));
+    await tester.pumpAndSettle();
     expect(find.textContaining('Nội dung cũ'), findsOneWidget);
   });
+
+  testWidgets(
+    'review detail shows the rating once and pages chat after expansion',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(375, 720);
+      addTearDown(tester.view.reset);
+      final historyCursors = <String?>[];
+      final backend = api((r) async {
+        if (!r.url.path.endsWith('/history')) return json(page('subject'));
+        final cursor = r.url.queryParameters['after'];
+        historyCursors.add(cursor);
+        return json({
+          'sessionId': 'subject',
+          'readOnly': true,
+          'topic': 'Tương tác thuốc khi đổi đơn',
+          'endedAt': '2026-11-12T12:45:00',
+          'note': '',
+          'calls': [],
+          'messages': [
+            {'id': 'm1', 'type': 'TEXT', 'content': 'Tin đầu', 'mine': false},
+            if (cursor == '1')
+              {
+                'id': 'm2',
+                'type': 'TEXT',
+                'content': 'Tin tiếp theo',
+                'mine': true,
+              },
+          ],
+          'nextAfter': cursor == '1' ? null : '1',
+        });
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(1.5)),
+            child: child!,
+          ),
+          home: P27Reviews(api: backend),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('subject'));
+      await tester.tap(find.text('subject'));
+      await tester.pumpAndSettle();
+      expect(find.text('Chi tiết đánh giá'), findsOneWidget);
+      expect(find.text('5/5 sao'), findsOneWidget);
+      expect(find.text('Lan'), findsOneWidget);
+      expect(find.text('Tương tác thuốc khi đổi đơn'), findsOneWidget);
+      expect(find.text('Ghi chú của tôi'), findsNothing);
+      expect(find.text('Cuộc gọi'), findsNothing);
+
+      await tester.ensureVisible(find.text('Tin nhắn'));
+      await tester.tap(find.text('Tin nhắn'));
+      await tester.pumpAndSettle();
+      final more = find.text('Xem thêm tin nhắn');
+      await tester.ensureVisible(more);
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      expect(historyCursors, ['0', '1']);
+      expect(find.text('Tin đầu'), findsOneWidget);
+      expect(find.text('Tin tiếp theo'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('reviews replace a stalled load with a connection error and retry', (tester) async {
     final pending = Completer<http.Response>();

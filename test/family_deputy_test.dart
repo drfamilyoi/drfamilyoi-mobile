@@ -48,7 +48,9 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byTooltip('Mời thành viên'), findsOneWidget);
     expect(find.textContaining('Bạn là phó nhóm'), findsOneWidget);
-    expect(find.text('Con · Phó nhóm'), findsOneWidget);
+    expect(find.text('Con'), findsNWidgets(2));
+    expect(find.text('Phó nhóm'), findsOneWidget);
+    expect(find.text('Con · Phó nhóm'), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
 
@@ -58,7 +60,9 @@ void main() {
         load: () async => [<(FamilyRelationshipsModel, UsersModel)>[], joined(members), null, <FamilyGroup>[]])));
     await t.pumpAndSettle();
     expect(find.byTooltip('Mời thành viên'), findsNothing);
-    expect(find.text('Con · Phó nhóm'), findsOneWidget);
+    expect(find.text('Con'), findsNWidgets(2));
+    expect(find.text('Phó nhóm'), findsOneWidget);
+    expect(find.text('Con · Phó nhóm'), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
 
@@ -67,10 +71,15 @@ void main() {
     await t.pumpWidget(MaterialApp(home: S52(load: () async => [members, null, null,
         [FamilyGroup('g', 'Current family', false, 6, 3)], 30])));
     await t.pumpAndSettle();
-    expect(find.byTooltip('Bỏ quyền phó nhóm'), findsOneWidget);
-    expect(find.byTooltip('Đặt làm phó nhóm'), findsOneWidget);
     expect(find.textContaining('Con · Phó nhóm'), findsOneWidget);
-    await t.tap(find.byTooltip('Đặt làm phó nhóm'));
+    await t.tap(find.byTooltip('Tuỳ chọn cho An'));
+    await t.pumpAndSettle();
+    expect(find.text('Bỏ quyền phó nhóm'), findsOneWidget);
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Tuỳ chọn cho Bình'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Đặt làm phó nhóm'));
     await t.pumpAndSettle();
     expect(find.text('Đặt Bình làm phó nhóm?'), findsOneWidget);
     expect(find.text(deputyPowersText), findsOneWidget);

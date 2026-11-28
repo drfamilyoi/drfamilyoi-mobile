@@ -8,6 +8,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../../prototype/design.dart' show Avatar;
@@ -20,8 +21,7 @@ import 'call_tones.dart';
 
 enum CallIcon { mic, micOff, speaker, speakerOff, camera, cameraOff, voiceOnly, hangUp, accept, phone, video }
 
-/// Màu và icon của mỗi phía. Mặc định ([material]) là của app người dùng; dược sĩ truyền bản dùng
-/// PhosphorIcon và bảng màu của mình (consult_room.dart).
+/// Màu và icon của mỗi phía. Dược sĩ truyền bảng màu của mình (consult_room.dart).
 class CallStyle {
   final Color background, panel, text, muted, danger, accept;
   final Widget Function(CallIcon icon, Color color, double size) icon;
@@ -45,19 +45,19 @@ class CallStyle {
     icon: _materialIcon,
   );
 
-  static Widget _materialIcon(CallIcon icon, Color color, double size) => Icon(
+  static Widget _materialIcon(CallIcon icon, Color color, double size) => PhosphorIcon(
         switch (icon) {
-          CallIcon.mic => Icons.mic,
-          CallIcon.micOff => Icons.mic_off,
-          CallIcon.speaker => Icons.volume_up,
-          CallIcon.speakerOff => Icons.hearing,
-          CallIcon.camera => Icons.videocam,
-          CallIcon.cameraOff => Icons.videocam_off,
-          CallIcon.voiceOnly => Icons.phone_in_talk,
-          CallIcon.hangUp => Icons.call_end,
-          CallIcon.accept => Icons.call,
-          CallIcon.phone => Icons.call,
-          CallIcon.video => Icons.videocam,
+          CallIcon.mic => PhosphorIconsRegular.microphone,
+          CallIcon.micOff => PhosphorIconsRegular.microphoneSlash,
+          CallIcon.speaker => PhosphorIconsRegular.speakerHigh,
+          CallIcon.speakerOff => PhosphorIconsRegular.ear,
+          CallIcon.camera => PhosphorIconsRegular.videoCamera,
+          CallIcon.cameraOff => PhosphorIconsRegular.videoCameraSlash,
+          CallIcon.voiceOnly => PhosphorIconsRegular.phoneCall,
+          CallIcon.hangUp => PhosphorIconsRegular.phoneDisconnect,
+          CallIcon.accept => PhosphorIconsRegular.phone,
+          CallIcon.phone => PhosphorIconsRegular.phone,
+          CallIcon.video => PhosphorIconsRegular.videoCamera,
         },
         color: color,
         size: size,

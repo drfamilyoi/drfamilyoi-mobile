@@ -1,5 +1,8 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:drfamilyoi_mobile_pharmacist/features/orders/cart.dart';
+import 'package:drfamilyoi_mobile_pharmacist/screens/orders/medicine_product_image.dart';
+import 'package:drfamilyoi_mobile_pharmacist/screens/orders/shop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -7,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/drug_dictionary/drug_dictionary_repository.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/drug_dictionary/drug_dictionary_view.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/drug_dictionary/user_drug_screens.dart';
+import 'address_book_test.dart' show FakeAddressBook;
 
 Map<String, dynamic> row(String id, {int total = 2}) => {
   'id': id,
@@ -15,6 +19,7 @@ Map<String, dynamic> row(String id, {int total = 2}) => {
   'hoat_chat_chinh': 'Paracetamol',
   'ham_luong': '500 mg',
   'dang_bao_che': 'Viên nén',
+  'phan_loai_thuoc_enum': 2,
   'dong_goi': 'Hộp 10 vỉ x 10 viên',
   'cong_ty_san_xuat': 'DAV manufacturer',
   'so_dang_ky': 'VD-$id',
@@ -40,6 +45,170 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('buy by prescription opens the upload screen directly', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: S63Shop(repository: SupabaseDrugDictionaryRepository(rpc: (_, _) async => [])),
+    ));
+
+    await tester.tap(find.text('Mua thuốc theo toa'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Gửi toa thuốc'), findsOneWidget);
+    expect(find.text('Chụp ảnh toa thuốc'), findsOneWidget);
+    expect(find.text('Chọn từ thư viện'), findsOneWidget);
+    expect(find.text('Tìm nhà thuốc'), findsNothing);
+  });
+
+  for (final classification in [1, null]) {
+    testWidgets('catalog classification $classification cannot enter the cart', (tester) async {
+      final drug = {...row('1'), 'phan_loai_thuoc_enum': classification};
+      final repository = SupabaseDrugDictionaryRepository(
+        rpc: (name, _) async => name.contains('search') ? [drug] : drug,
+      );
+      cart.clear();
+      addTearDown(cart.clear);
+      await tester.pumpWidget(MaterialApp(
+        home: S63Shop(repository: repository),
+        routes: {'s64': (_) => const S64DrugToBuy()},
+      ));
+
+      await search(tester);
+      await tester.tap(find.text('Panadol 1'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('s64-add')), findsNothing);
+      expect(find.text('Mua thuốc theo toa').hitTestable(), findsOneWidget);
+      expect(find.text('Tìm nhà thuốc').hitTestable(), findsOneWidget);
+      expect(cart.value, isEmpty);
+    });
+  }
+
+  testWidgets('purchase flow carries catalog images into the cart', (tester) async {
+    const url = 'https://example.invalid/panadol.webp';
+    final batches = <List<String>>[];
+    final repository = SupabaseDrugDictionaryRepository(
+      rpc: (name, _) async => name.contains('search')
+          ? [row('1'), row('2')]
+          : {...row('1'), 'indications': 'Nội dung chỉ định của thuốc.'},
+      productImages: (ids) async {
+        batches.add(ids.toList());
+        return {'1': url};
+      },
+    );
+    cart.clear();
+    addTearDown(cart.clear);
+    tester.view.physicalSize = const Size(320, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.5)),
+        child: child!,
+      ),
+      home: S63Shop(repository: repository),
+      routes: {
+        's64': (_) => const S64DrugToBuy(),
+        's65': (_) => S65Cart(members: () async => [], addresses: FakeAddressBook()),
+      },
+    ));
+    await search(tester);
+    final image = find.byType(MedicineProductImage);
+    expect(tester.widgetList<MedicineProductImage>(image).map((w) => w.url), [url, null]);
+    expect(tester.widgetList<MedicineProductImage>(image).map((w) => w.size), [104, 104]);
+    expect(find.text('Hộp 10 vỉ x 10 viên'), findsNWidgets(2));
+    expect(find.text('Số đăng ký: VD-1'), findsNothing);
+    expect(batches, [['1', '2']]);
+    await tester.tap(find.text('Panadol 1'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<MedicineProductImage>(image).url, url);
+    expect(tester.widget<MedicineProductImage>(image).size, greaterThan(200));
+    expect(find.text('Panadol 1'), findsOneWidget);
+    final add = find.byKey(const ValueKey('s64-add'));
+    expect(add.hitTestable(), findsOneWidget);
+
+    final indications = find.text('Chỉ định');
+    await tester.scrollUntilVisible(indications.hitTestable(), 160);
+    final indicationText = find.text('Nội dung chỉ định của thuốc.');
+    expect(indicationText, findsNothing);
+    await tester.tap(indications);
+    await tester.pumpAndSettle();
+    expect(indicationText, findsOneWidget);
+    expect(add.hitTestable(), findsOneWidget);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(cart.value.single.imageUrl, url);
+
+    await tester.tap(find.byKey(const ValueKey('s63-cart')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<MedicineProductImage>(image).url, url);
+    expect(tester.takeException(), isNull);
+    final plus = find.byKey(const ValueKey('s65-plus-1'));
+    await tester.ensureVisible(plus);
+    await tester.pumpAndSettle();
+    await tester.tap(plus);
+    await tester.pumpAndSettle();
+    expect(cart.value.single.quantity, 2);
+    expect(cart.value.single.imageUrl, url);
+  });
+
+  testWidgets('combination medicine separates product directions from ingredient references', (tester) async {
+    final tiffy = {
+      ...row('1', total: 1),
+      'ten_thuoc': 'Tiffy Dey',
+      'hoat_chat_chinh': 'Paracetamol; Chlorpheniramin maleat; Phenylephrin HCl',
+      'ham_luong': '500 mg; 2 mg; 10 mg',
+      'so_dang_ky': 'VD-19229-13',
+      'indications': 'Chỉ định riêng ghi trong hồ sơ sản phẩm.',
+      'monographs': [
+        {
+          'active_ingredient_name': 'Paracetamol',
+          'indications': 'Chỉ định riêng của Paracetamol.',
+          'dosage_instructions': 'Dữ liệu liều của Paracetamol.',
+        },
+      ],
+    };
+    final repository = SupabaseDrugDictionaryRepository(
+      rpc: (name, _) async => name.contains('search') ? [tiffy] : tiffy,
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: S63Shop(repository: repository),
+      routes: {'s64': (_) => const S64DrugToBuy()},
+    ));
+    await tester.enterText(find.byType(TextField), 'Tiffy');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tiffy Dey'));
+    await tester.pumpAndSettle();
+
+    expect(find.text(tiffy['hoat_chat_chinh']! as String), findsOneWidget);
+    final product = find.text('Chỉ định');
+    await tester.scrollUntilVisible(product.hitTestable(), 160);
+    await tester.tap(product);
+    await tester.pumpAndSettle();
+    expect(find.text('Chỉ định riêng ghi trong hồ sơ sản phẩm.'), findsOneWidget);
+    expect(find.text('Chỉ định riêng của Paracetamol.'), findsNothing);
+    expect(find.textContaining('Chưa có dữ liệu liều dùng riêng'), findsOneWidget);
+    expect(find.text('Liều dùng'), findsNothing);
+
+    final reference = find.text('Liều tham khảo theo hoạt chất');
+    await tester.scrollUntilVisible(reference.hitTestable(), 120, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Thông tin theo hoạt chất'), findsOneWidget);
+    expect(find.text('Dữ liệu liều của Paracetamol.'), findsNothing);
+    await tester.tap(reference);
+    await tester.pumpAndSettle();
+    expect(find.text('Paracetamol'), findsOneWidget);
+    expect(find.text('Dữ liệu liều của Paracetamol.'), findsOneWidget);
+  });
+
+  testWidgets('normal drug lookup uses its existing icon even with an image URL', (tester) async {
+    await open(tester, (_, _) async => [
+      {...row('1', total: 1), 'image_url': 'https://example.invalid/panadol.webp'},
+    ]);
+    await search(tester);
+    expect(find.text('Panadol 1'), findsOneWidget);
+    expect(find.byType(MedicineProductImage), findsNothing);
+  });
 
   testWidgets(
     'initial, minimum input, debounce, loading and multiple results',
@@ -69,9 +238,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Panadol 1'), findsOneWidget);
       expect(find.text('Panadol 2'), findsOneWidget);
-      expect(find.text('Đường dùng: Chưa xác định'), findsWidgets);
+      expect(find.text('Paracetamol'), findsNWidgets(2));
       expect(find.text('Số đăng ký: VD-1'), findsOneWidget);
-      expect(find.text('Quy cách đóng gói: Hộp 10 vỉ x 10 viên'), findsWidgets);
+      expect(find.text('Viên nén'), findsNWidgets(2));
     },
   );
 
@@ -135,15 +304,18 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
       pending.complete({...row('2'), 'indications': 'Has indication'});
       await tester.pumpAndSettle();
-      expect(find.text('Panadol 2'), findsOneWidget);
-      expect(find.textContaining('Chưa có dữ liệu cho mục này'), findsNothing);
-      expect(find.text('Thận trọng'), findsNothing);
-      expect(find.text('Has indication'), findsOneWidget);
-      expect(find.text('Nguồn'), findsOneWidget);
       expect(
         find.text('Quy cách đóng gói: Hộp 10 vỉ x 10 viên'),
         findsOneWidget,
       );
+      expect(find.text('Panadol 2'), findsOneWidget);
+      expect(find.textContaining('Chưa có dữ liệu cho mục này'), findsNothing);
+      expect(find.text('Thận trọng'), findsNothing);
+      await tester.tap(find.text('Chỉ định'));
+      await tester.pumpAndSettle();
+      expect(find.text('Has indication'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Nguồn').hitTestable(), 120, scrollable: find.byType(Scrollable).first);
+      expect(find.text('Nguồn'), findsOneWidget);
       expect(find.text(drugDisclaimer), findsNothing);
       await tester.tap(find.byTooltip('Thông tin y khoa'));
       await tester.pumpAndSettle();

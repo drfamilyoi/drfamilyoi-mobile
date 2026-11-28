@@ -1,8 +1,7 @@
 // Group H — Earnings & payout (UC 77/78 · 89/90, DFOI-309).
-// Mỗi phiên tư vấn đã chốt là một dòng thu nhập bằng giá bệnh nhân trả (082). Từ ngày 05 hằng tháng hệ
-// thống tự chuyển khoản mọi dòng chưa trả của các tháng trước, sau phí nền tảng (083). Không ví, không rút
-// tiền, Admin không bấm tay. Mọi tổng là tổng các dòng.
+// Thu nhập từ sổ giao dịch. Kỳ chi trả được lập từ ngày 05 và chuyển sau khi duyệt (101).
 import 'package:flutter/material.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../core/network/page_connection.dart';
 import '../data/earnings_repo.dart';
 import '../design.dart';
@@ -57,6 +56,8 @@ class P29Earnings extends StatefulWidget {
 class _P29EarningsState extends State<P29Earnings> with PharmacistTabRefresh<P29Earnings> {
   late Future<EarningsSnapshot> _data = _load();
   EarningsSnapshot? _fresh; // lần đọc nền gần nhất; thắng dữ liệu của _data
+  static const _initialEntries = 4;
+  int _visibleEntries = _initialEntries;
   Future<EarningsSnapshot> _load() => widget.load?.call() ?? EarningsRepo.snapshot();
 
   @override
@@ -71,9 +72,10 @@ class _P29EarningsState extends State<P29Earnings> with PharmacistTabRefresh<P29
 
   @override
   Widget build(BuildContext context) => PScreen(
+        bg: T.shell,
         bottom: const PharmTabBar(active: 'p29'),
         onRefresh: refreshPage,
-        top: const PharmTopBar(kicker: 'Earnings · UC 77', title: 'Thu nhập'),
+        top: const PharmTopBar(kicker: 'Earnings', title: 'Thu nhập'),
         body: FutureBuilder(
           future: _data,
           builder: (context, snap) {
@@ -83,53 +85,182 @@ class _P29EarningsState extends State<P29Earnings> with PharmacistTabRefresh<P29
                 ? _failed(() => setState(() => _data = _load())) : _loading();
           },
         ),
-        footer: footnote('Bệnh nhân trả phí từng phiên; bạn nhận phần còn lại sau phí nền tảng. Hệ thống tự chuyển khoản '
-            'từ ngày 05 hằng tháng cho các phiên của tháng trước.'),
       );
 
   Widget _body(EarningsSnapshot d) {
     final today = vnDay((widget.now ?? DateTime.now)());
     final month = DateTime(today.year, today.month);
-    final mine = d.earnings.where((e) => e.earnedMonth == month).toList();
-    final next = nextTransfer(d.earnings, d.rate, today);
-    return gap(15, [
-      cellGrid(cols: 2, [
-        statCell('Thu nhập tháng này', vnd(earnedIn(d.earnings, month)), valueColor: T.primary),
-        statCell('Chuyển ngày ${_ddmm(next.date)}', vnd(next.net),
-            sub: 'Tổng ${vnd(next.gross)} − phí nền tảng trên tiền phiên ${vnd(next.commission)}'),
-      ]),
-      Text(
-          d.bankLast4 == null
-              ? 'Chưa có tài khoản đã xác minh — thu nhập được giữ tới khi có.'
-              : 'Chuyển tự động vào tài khoản •••• ${d.bankLast4}.',
-          key: const ValueKey('p29-bank'),
-          style: serif(14, color: d.bankLast4 == null ? T.redDeep : T.n700, height: 1.45)),
-      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        SectionHead('Tháng ${_period(month)}'),
-        ShellCard(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          child: Column(children: [
-            if (mine.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Text('Chưa có phiên nào được ghi nhận tháng này.', style: serif(15, color: T.n600)),
+    final mine = d.earnings.where((e) => e.earnedMonth == month).toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final total = mine.fold(0, (sum, entry) => sum + entry.amountVnd);
+    return PharmTabContent(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ShellCard(
+            color: T.tint,
+            radius: 16,
+            padding: const EdgeInsets.all(20),
+            child: PharmIllustratedContent(
+              art: ClinicalArt.pharmacistEarnings,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Thu nhập tư vấn · Tháng ${_period(month)}',
+                      style: serif(14, color: T.greenDeep, weight: FontWeight.w600)),
+                  const SizedBox(height: 6),
+                  money(_signed(total), size: 34, w: FontWeight.w700),
+                  const SizedBox(height: 4),
+                  Text('Trước phí nền tảng', style: serif(13, color: T.n700)),
+                ],
               ),
-            for (final e in mine)
-              KV('${earningKind(e.kind)} · ${_ddmm(e.createdAt.toLocal())}',
-                  money(_signed(e.amountVnd), color: e.amountVnd < 0 ? T.red : T.ink, size: 15)),
-          ]),
-        ),
-      ]),
-      ShellCard(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Column(children: [
-          NavRow('Lịch sử từng phiên', onTap: () => go(context, 'p28')),
-          NavRow('Lịch sử chuyển khoản', onTap: () => go(context, 'p30')),
-          NavRow('Thông tin nhận thanh toán', onTap: () => go(context, 'p32')),
-        ]),
+            ),
+          ),
+          const SizedBox(height: 4),
+          PharmLinkRow(
+            icon: PhosphorIconsRegular.receipt,
+            title: 'Lịch sử từng phiên',
+            onTap: () => go(context, 'p28'),
+          ),
+          const Divider(height: 1, color: T.n200),
+          PharmLinkRow(
+            icon: PhosphorIconsRegular.shoppingBag,
+            title: 'Lịch sử đơn thuốc',
+            onTap: () => go(context, 'p52'),
+          ),
+          const Divider(height: 1, color: T.n200),
+          const SizedBox(height: 20),
+          _transfers(d, today),
+          const SizedBox(height: 20),
+          _activity(mine, month),
+        ],
       ),
-    ]);
+    );
   }
+
+  Widget _transfers(EarningsSnapshot data, DateTime today) {
+    final pending = nextTransfer(data.earnings, data.rate, today);
+    final last = data.payouts.firstOrNull;
+    final bank = data.bankLast4;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionHead('Chi trả'),
+        ShellCard(
+          color: T.ground,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (pending.net > 0) ...[
+                      Text('Ước tính sau phí', style: serif(13, color: T.n700)),
+                      const SizedBox(height: 4),
+                      money(vnd(pending.net), size: 23, w: FontWeight.w700),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${vnd(pending.gross)} − ${vnd(pending.commission)} phí nền tảng trên tiền phiên',
+                        style: serif(13, color: T.n700, height: 1.4),
+                      ),
+                    ] else
+                      Text('Chưa có khoản đến kỳ chuyển.',
+                          style: serif(14, weight: FontWeight.w600)),
+                    const SizedBox(height: 6),
+                    Text(
+                      pending.net > 0 && bank != null
+                          ? 'Dự kiến lập kỳ ngày ${_ddmm(pending.date)}. Chuyển khoản sau khi duyệt.'
+                          : 'Khoản chi trả được chuyển sau khi kỳ được duyệt.',
+                      style: serif(13, color: T.n700, height: 1.4),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1, color: T.n200),
+              PharmLinkRow(
+                key: const ValueKey('p29-bank'),
+                icon: PhosphorIconsRegular.bank,
+                title: 'Tài khoản nhận tiền',
+                subtitle: bank == null
+                    ? 'Chưa xác minh. Thu nhập được giữ tới khi có tài khoản xác minh.'
+                    : 'Đã xác minh · •••• $bank',
+                onTap: () => go(context, 'p32'),
+              ),
+              const Divider(height: 1, color: T.n200),
+              PharmLinkRow(
+                icon: PhosphorIconsRegular.clockCounterClockwise,
+                title: 'Lịch sử chuyển khoản',
+                subtitle: last == null
+                    ? null
+                    : 'Tháng ${_period(last.period)} · ${last.status == 'FAILED' ? 'Chuyển chưa thành công' : payoutStatusText(last)}',
+                onTap: () => go(context, 'p30'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _activity(List<Earning> entries, DateTime month) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SectionHead('Ghi nhận tháng ${_period(month)}'),
+      if (entries.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Text('Chưa có khoản thu nhập nào trong tháng này.',
+              style: serif(14, color: T.n700, height: 1.4)),
+        ),
+      for (final entry in entries.take(_visibleEntries)) ...[
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(earningKind(entry.kind),
+                        style: serif(14, weight: FontWeight.w600)),
+                    const SizedBox(height: 3),
+                    Text(_ddmm(vnDay(entry.createdAt)),
+                        style: serif(13, color: T.n700)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Flexible(
+                flex: 2,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    _signed(entry.amountVnd),
+                    textAlign: TextAlign.end,
+                    style: serif(15, weight: FontWeight.w600,
+                        color: entry.amountVnd < 0 ? T.redDeep : T.ink),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const Divider(height: 1, color: T.n200),
+      ],
+      if (entries.length > _visibleEntries)
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton(
+            onPressed: () => setState(() => _visibleEntries += 12),
+            child: const Text('Xem thêm ghi nhận'),
+          ),
+        ),
+    ],
+  );
 }
 
 /// 30 · Lịch sử chuyển khoản (UC 89/90).
@@ -176,7 +307,7 @@ class _P30PayoutHistoryState extends State<P30PayoutHistory> {
   @override
   Widget build(BuildContext context) => PScreen(
         top: PharmTopBar(
-            kicker: 'Payout history · UC 89', title: 'Lịch sử chuyển khoản', back: true, onBack: () => back(context)),
+            kicker: 'Payout history', title: 'Lịch sử chuyển khoản', back: true, onBack: () => back(context)),
         body: FutureBuilder(
           future: _data,
           builder: (context, snap) {
@@ -224,7 +355,7 @@ class _P33PayoutPeriodState extends State<P33PayoutPeriod> {
 
   @override
   Widget build(BuildContext context) => PScreen(
-        top: PharmTopBar(kicker: 'Payout · UC 90', title: 'Chi tiết kỳ', back: true, onBack: () => back(context)),
+        top: PharmTopBar(kicker: 'Payout', title: 'Chi tiết kỳ', back: true, onBack: () => back(context)),
         body: _data == null
             ? Text('Không tìm thấy kỳ chuyển khoản.', style: serif(14, color: T.n700))
             : FutureBuilder(

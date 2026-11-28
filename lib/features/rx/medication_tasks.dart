@@ -25,6 +25,12 @@ abstract final class DoseStatus {
 /// Một liều trong nhật ký, nhìn từ phía người dùng.
 enum DoseOutcome { onTime, late, missed, skipped, upcoming }
 
+typedef DoseLogSummary = ({int onTime, int late, int notTaken, int totalRows});
+/// S49 (DFOI-467): một dòng mỗi ngày. [date] là `yyyy-MM-dd` giờ Việt Nam.
+typedef DoseDay = ({String date, int total, int onTime, int late, int notTaken});
+/// [next] là `before` của trang sau; null = hết.
+typedef DoseDayPage = ({List<DoseDay> days, String? next});
+
 /// Trễ = uống sau giờ hẹn quá 30 phút: cùng ngưỡng `get_member_adherence` dùng và
 /// cùng lúc job 039 báo người nhà.
 const doseLateAfter = Duration(minutes: 30);
@@ -1162,11 +1168,52 @@ class MedicationTasks {
     final uid = _db.auth.currentUser?.id;
     if (uid == null) return [];
     syncOfflineData().ignore();
+    final today = _date(DateTime.now());
     final rows = await _db.rpc('get_daily_medication_timeline', params: {
       'p_patient_id': patientId ?? uid,
-      'p_date': _date(DateTime.now()),
+      'p_date': today,
     }) as List;
+    if (rows.isEmpty && (patientId == null || patientId == uid)) {
+      return _readOwnScheduledDoses(uid, today);
+    }
     return rows.map((r) => TodayDose.fromRow(Map<String, dynamic>.from(r as Map))).toList();
+  }
+
+  // A schedule is enough to show a dose. A log supplies the status once one exists.
+  // The family timeline continues to use the RPC's access rules.
+  static Future<List<TodayDose>> _readOwnScheduledDoses(String uid, String date) async {
+    final plans = await _db
+        .from('medication_plans')
+        .select('custom_medicine_name, dosage, instructions, '
+            'medication_schedules(id, reminder_time, '
+            'medication_logs(id, scheduled_time, status, taken_at))')
+        .eq('patient_id', uid)
+        .eq('status', 'ACTIVE')
+        .lte('start_date', date)
+        .gte('end_date', date)
+        .eq('medication_schedules.medication_logs.scheduled_date', date);
+
+    final doses = <TodayDose>[];
+    for (final plan in plans) {
+      for (final schedule in plan['medication_schedules'] as List) {
+        final time = hhmm(schedule['reminder_time'].toString());
+        final log = (schedule['medication_logs'] as List)
+            .where((row) => hhmm(row['scheduled_time'].toString()) == time)
+            .firstOrNull;
+        doses.add(TodayDose.fromRow({
+          'schedule_id': schedule['id'],
+          'scheduled_date': date,
+          'scheduled_time': time,
+          'medicine_name': plan['custom_medicine_name'],
+          'dosage': plan['dosage'],
+          'instructions': plan['instructions'],
+          'log_id': log?['id'],
+          'log_status': log?['status'],
+          'taken_at': log?['taken_at'],
+        }));
+      }
+    }
+    return doses..sort((a, b) => _minutesOf(a.time).compareTo(_minutesOf(b.time)));
   }
 
   /// Bỏ "đã uống" của [dose] khỏi hàng đợi offline. Trả về true nếu có — khi đó server
@@ -1351,43 +1398,96 @@ class MedicationTasks {
   static int durationDaysOf(DateTime start, DateTime end) =>
       DateTime.utc(end.year, end.month, end.day).difference(DateTime.utc(start.year, start.month, start.day)).inDays + 1;
 
-  /// Nhật ký liều của chính người dùng ([days] ngày gần nhất, null = tất cả).
+  static String? _doseLogStartDate(int? days) {
+    if (days == null) return null;
+    final today = DateTime.now().toUtc().add(const Duration(hours: 7));
+    return _date(DateTime.utc(today.year, today.month, today.day - days + 1));
+  }
+
+  /// Thống kê toàn bộ nhật ký trong khoảng đã chọn, kể cả các dòng ngoài
+  /// giới hạn tải danh sách.
+  static Future<DoseLogSummary> fetchDoseLogSummary({int? days}) async {
+    if (_db.auth.currentUser == null) {
+      return (onTime: 0, late: 0, notTaken: 0, totalRows: 0);
+    }
+    final data = await _db.rpc<Map<String, dynamic>>(
+      'get_my_dose_log_summary',
+      params: {'p_from_date': _doseLogStartDate(days)},
+    );
+    return (
+      onTime: data['on_time'] as int,
+      late: data['late'] as int,
+      notTaken: data['not_taken'] as int,
+      totalRows: data['total_rows'] as int,
+    );
+  }
+
+  /// S49 (DFOI-467): mỗi ngày một dòng, mới nhất trước, 30 ngày mỗi trang (158).
+  /// [problemsOnly] chỉ giữ ngày có liều trễ hoặc không uống.
+  static Future<DoseDayPage> fetchDoseLogDays({
+    int? days,
+    String? before,
+    bool problemsOnly = false,
+  }) async {
+    if (_db.auth.currentUser == null) return (days: <DoseDay>[], next: null);
+    final data = await _db.rpc<Map<String, dynamic>>(
+      'get_my_dose_log_days',
+      params: {
+        'p_from_date': _doseLogStartDate(days),
+        'p_before': before,
+        'p_limit': 30,
+        'p_problems_only': problemsOnly,
+      },
+    );
+    return (
+      days: [
+        for (final d in data['days'] as List)
+          (
+            date: d['date'] as String,
+            total: d['total'] as int,
+            onTime: d['on_time'] as int,
+            late: d['late'] as int,
+            notTaken: d['not_taken'] as int,
+          ),
+      ],
+      next: data['next'] as String?,
+    );
+  }
+
+  /// Các liều của chính người dùng trong một ngày ([date] `yyyy-MM-dd`), mới nhất trước.
   /// Lọc theo patient_id: RLS cho đọc cả liều của người trong nhóm gia đình, trước đây
   /// lẫn vào nhật ký và tỉ lệ tuân thủ của mình.
-  static Future<List<Map<String, dynamic>>> fetchDoseLog({int? days, int limit = 500}) async {
+  static Future<List<Map<String, dynamic>>> fetchDoseLogDay(String date) async {
     final uid = _db.auth.currentUser?.id;
     if (uid == null) return [];
-    var q = _db
+    final rows = await _db
         .from('medication_logs')
-        .select('id, status, scheduled_date, scheduled_time, taken_at, '
-            'medication_schedules!inner(medication_plans!inner(patient_id, custom_medicine_name))')
-        .eq('medication_schedules.medication_plans.patient_id', uid);
-    if (days != null) {
-      q = q.gte('scheduled_date', _date(DateTime.now().subtract(Duration(days: days - 1))));
-    }
-    final rows = await q
-        .order('scheduled_date', ascending: false)
+        .select(
+          'id, status, scheduled_date, scheduled_time, taken_at, '
+          'medication_schedules!inner(medication_plans!inner(patient_id, custom_medicine_name))',
+        )
+        .eq('medication_schedules.medication_plans.patient_id', uid)
+        .eq('scheduled_date', date)
         .order('scheduled_time', ascending: false)
-        .limit(limit);
-    return rows.map((r) {
-      final plans =
-          (r['medication_schedules'] as Map?)?['medication_plans'] as Map?;
-      final date = r['scheduled_date']?.toString() ?? '';
-      final time = r['scheduled_time']?.toString() ?? '';
-      return {
-        'id': r['id'],
-        'status': r['status'],
-        'outcome': classifyDose(
-          status: r['status']?.toString(),
-          scheduledDate: date,
-          scheduledTime: time,
-          takenAt: r['taken_at']?.toString(),
-        ),
-        'scheduled_at': '$date ${time.length >= 5 ? time.substring(0, 5) : time}',
-        'taken_at': r['taken_at'],
-        'medications': {'name': plans?['custom_medicine_name'] ?? 'Thuốc'},
-      };
-    }).toList();
+        .order('id', ascending: false);
+    return [
+      for (final r in rows)
+        {
+          'id': r['id'],
+          'status': r['status'],
+          'outcome': classifyDose(
+            status: r['status']?.toString(),
+            scheduledDate: date,
+            scheduledTime: r['scheduled_time']?.toString() ?? '',
+            takenAt: r['taken_at']?.toString(),
+          ),
+          'scheduled_at': '$date ${hhmm(r['scheduled_time']?.toString() ?? '')}',
+          'taken_at': r['taken_at'],
+          'medications': {
+            'name': ((r['medication_schedules'] as Map?)?['medication_plans'] as Map?)?['custom_medicine_name'] ?? 'Thuốc',
+          },
+        },
+    ];
   }
 
   static Future<Map<String, dynamic>> saveMedication({

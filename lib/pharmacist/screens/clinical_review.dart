@@ -46,7 +46,7 @@ class _P57State extends State<P57ReviewQueue> {
   @override
   Widget build(BuildContext context) => PScreen(
         onRefresh: _refresh,
-        top: PharmTopBar(kicker: 'Khiếu nại · DFOI-355', title: 'Kiểm duyệt chuyên môn', back: true, onBack: () => Navigator.of(context).maybePop()),
+        top: PharmTopBar(kicker: 'Khiếu nại', title: 'Kiểm duyệt chuyên môn', back: true, onBack: () => Navigator.of(context).maybePop()),
         body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
             for (final (key, label) in reviewTabs)
@@ -83,8 +83,13 @@ class _P57State extends State<P57ReviewQueue> {
               return Column(children: [
                 for (final i in items)
                   NavRow(
-                    '${i.reference} · ${priorityLabel(i.priority)}${i.finding == null ? '' : ' · ${findingLabels[i.finding] ?? i.finding}'}\n'
-                    '${i.topic} · ${_dmy(i.createdAt)}',
+                    i.topic.isEmpty ? i.reference : i.topic,
+                    sub: [
+                      if (i.topic.isNotEmpty) i.reference,
+                      priorityLabel(i.priority),
+                      if (i.finding != null) findingLabels[i.finding] ?? i.finding!,
+                      _dmy(i.createdAt),
+                    ].where((line) => line.isNotEmpty).join('\n'),
                     key: ValueKey('review-item-${i.id}'),
                     onTap: () async {
                       await go(context, 'p58', i.id);
@@ -172,9 +177,16 @@ class _P58State extends State<P58ReviewCase> {
                   final c = snap.data!;
                   final s = c.sessionSummary;
                   return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    SectionHead('${c.reference} · ${priorityLabel(c.priority)}'),
-                    KV('Chủ đề', Text(c.topic)),
-                    KV('Ngày gửi', Text(_dmy(c.createdAt))),
+                    ShellCard(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        Text(c.reference, style: serif(18, weight: FontWeight.w700)),
+                        const SizedBox(height: 6),
+                        Align(alignment: AlignmentDirectional.centerStart, child: Pill.neutral(priorityLabel(c.priority))),
+                        const SizedBox(height: 8),
+                        KV('Chủ đề', Text(c.topic)),
+                        KV('Ngày gửi', Text(_dmy(c.createdAt))),
+                      ]),
+                    ),
                     if (s != null) ...[
                       const SizedBox(height: 12),
                       const SectionHead('TÓM TẮT CỦA HỆ THỐNG'),
@@ -192,7 +204,15 @@ class _P58State extends State<P58ReviewCase> {
                     for (final e in c.excerpts)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
-                        child: Text('${e.role == 'PHARMACIST' ? 'Dược sĩ' : 'Người dùng'} · ${_dmy(e.at)}: “${e.text}”'),
+                        child: ShellCard(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                            Text(e.role == 'PHARMACIST' ? 'Dược sĩ' : 'Người dùng',
+                                style: serif(14, weight: FontWeight.w700)),
+                            Text(_dmy(e.at), style: serif(12, color: T.n700)),
+                            const SizedBox(height: 6),
+                            SelectableText(e.text, style: serif(14, height: 1.45)),
+                          ]),
+                        ),
                       ),
                     if (c.excerpts.isEmpty) const Text('Không có trích đoạn.'),
                     const SizedBox(height: 16),

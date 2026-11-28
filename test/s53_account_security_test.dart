@@ -35,7 +35,7 @@ void main() {
           identities: [identity('email'), identity('google', email: 'khang@gmail.com')],
         ));
     expect(find.text('khang@test.vn'), findsOneWidget);
-    expect(find.text('0900 000 105 · đã xác thực'), findsOneWidget);
+    expect(find.text('0900 000 105\nĐã xác thực'), findsOneWidget);
     expect(find.text('khang@gmail.com'), findsOneWidget);
     for (final fake in ['+84 912 345 678 · đã xác thực', 'lan.nguyen@gmail.com', 'Samsung Galaxy A54', 'iPad của Hùng', 'Lần đổi gần nhất: 12/06/2026']) {
       expect(find.text(fake), findsNothing, reason: fake);

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 class ChatInput extends StatelessWidget {
   const ChatInput({super.key});
@@ -21,7 +22,7 @@ class ChatInput extends StatelessWidget {
         child: Row(
           children: [
             IconButton(
-              icon: const Icon(Icons.add_circle_outline, color: Colors.grey),
+              icon: const PhosphorIcon(PhosphorIconsRegular.plusCircle, color: Colors.grey),
               onPressed: () {},
             ),
             Expanded(
@@ -42,7 +43,7 @@ class ChatInput extends StatelessWidget {
             CircleAvatar(
               backgroundColor: Theme.of(context).primaryColor,
               child: IconButton(
-                icon: const Icon(Icons.send, color: Colors.white, size: 20),
+                icon: const PhosphorIcon(PhosphorIconsRegular.paperPlaneRight, color: Colors.white, size: 20),
                 onPressed: () {},
               ),
             ),

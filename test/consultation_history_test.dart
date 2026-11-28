@@ -75,16 +75,27 @@ void main() {
   });
 
   testWidgets('S54: tổng tháng, giá đã hoàn bị gạch, lọc và tải thêm', (tester) async {
-    final api = FakeHistoryApi([historyJson('p1', 'SETTLED'), historyJson('p2', 'REFUNDED', sessionStatus: 'EXPIRED')]);
+    final api = FakeHistoryApi([historyJson('p1', 'SETTLED'),
+      historyJson('p2', 'REFUNDED', paidAt: '2026-10-13T20:30:00Z', sessionStatus: 'EXPIRED'),]);
     await _pump(tester, S54ConsultationHistory(api: api, now: () => DateTime.utc(2026, 10, 20)));
     expect(find.text('120.000₫'), findsOneWidget);
     expect(find.text('180.000₫'), findsOneWidget);
+    expect(find.text('14/10/2026'), findsOneWidget);
+    expect(find.text('Giờ thanh toán 03:30'), findsOneWidget);
     final struck = tester.widgetList<Text>(find.text('60.000₫')).where((t) => t.style?.decoration == TextDecoration.lineThrough);
     expect(struck.length, 1);
     expect(find.text('Đã hoàn tiền'), findsOneWidget);
-    await tester.tap(find.text('Tải thêm'));
-    await tester.pumpAndSettle();
+    final position = tester.state<ScrollableState>(find.byType(Scrollable)).position;
+    if (position.maxScrollExtent > 0) {
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pumpAndSettle();
+    } else {
+      await tester.tap(find.text('Tải thêm'));
+      await tester.pumpAndSettle();
+    }
     expect(api.calls, contains('PATIENT:ALL:cursor'));
+    await tester.ensureVisible(find.text('Hoàn tiền'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Hoàn tiền'));
     await tester.pumpAndSettle();
     expect(api.calls.last, 'PATIENT:REFUNDED:');
@@ -100,7 +111,8 @@ void main() {
     await _pump(tester, S58ConsultationReceipt(paymentId: 'p4', api: FakeHistoryApi(const [], detail: _detail(base,
         refund: {'at': '2026-10-20T03:00:00Z', 'destination': 'VNPAY', 'reason': 'COMPLAINT',
           'complaintReference': 'KN000003', 'done': true}))));
-    expect(find.text('60.000₫'), findsOneWidget);
+    expect(find.text('60.000₫'), findsNWidgets(2)); // Phí và số tiền hoàn ở hai mục.
+    expect(find.text('VNP123'), findsOneWidget);
     expect(find.textContaining('Khiếu nại KN000003'), findsOneWidget);
     expect(find.text('0₫'), findsOneWidget); // thực trả
     expect(find.text('Đánh giá dược sĩ'), findsNothing);

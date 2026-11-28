@@ -19,8 +19,9 @@ class OcrDrug {
   final String instructions;
   final double confidence;
   final bool isLowConfidence;
-  /// Số ngày uống ghi trên đơn, null khi không đọc được — S19 để trống cho người dùng nhập.
+  /// Số ngày ghi trên đơn hoặc tính được từ số viên và liều hằng ngày.
   final int? durationDays;
+  final bool durationInferred;
 
   /// Total amount on the prescription ("9 Viên" → 9), null when not printed. S22 checks it against
   /// dose × times per day × days ([courseCheck]).
@@ -45,12 +46,15 @@ class OcrDrug {
     required this.confidence,
     required this.isLowConfidence,
     this.durationDays,
+    this.durationInferred = false,
     this.quantity,
     this.quantityUnit = '',
     this.unclear = false,
     this.onDevice = false,
     this.reasons = const [],
   });
+
+  num? get tabletsPerDay => _tabletsPerDay(dosage, instructions);
 
   /// The same row under another name, e.g. the dictionary spelling the user picked on S22.
   OcrDrug withName(String value) => OcrDrug(
@@ -62,6 +66,7 @@ class OcrDrug {
         durationDays: durationDays,
         quantity: quantity,
         quantityUnit: quantityUnit,
+        durationInferred: durationInferred,
         unclear: false, // the name now comes from the dictionary, not from the photo
         onDevice: onDevice,
       );
@@ -74,6 +79,7 @@ class OcrDrug {
       confidence: (json['confidence'] as num?)?.toDouble() ?? 1.0,
       isLowConfidence: json['isLowConfidence'] as bool? ?? false,
       durationDays: json['durationDays'] as int?,
+      durationInferred: json['durationInferred'] == true,
       quantity: json['quantity'] as num?,
       quantityUnit: json['quantityUnit'] as String? ?? '',
       unclear: json['unclear'] as bool? ?? false,
@@ -101,13 +107,73 @@ int? parseDurationDays(String text) {
 
 int? _inRange(int days) => days >= 1 && days <= 365 ? days : null;
 
+final _dailyFrequency = RegExp(
+    r'\bngay\D{0,10}?(\d+)\s*lan\b|\b(\d+)\s*lan\s*(?:/|mot|moi|trong)?\s*ngay\b');
+final _period = RegExp(r'\b(?:sang|trua|chieu|toi(?!\s*da))\b');
+const _amountPattern = r'\d+(?:[.,]\d+)?';
+final _tabletDose = RegExp('^($_amountPattern)\\s*(?:vien|v)\$');
+final _dailyTabletTotal = RegExp(
+    '\\bmoi ngay\\s*(?:uong\\s+)?($_amountPattern)\\s*vien\\b|'
+    '(?<![\\d/.,])\\b($_amountPattern)\\s*vien\\s*(?:/\\s*|moi\\s+)ngay\\b');
+final _periodDose = RegExp('^\\s*[:=]?\\s*($_amountPattern)(?![\\d.,]*\\d|\\s*[/:%])'
+    r'(?:\s*(?:vien|v)\b|(?=\s*(?:[;,·)]|(?:truoc|sau) an\b|$)))');
+final _quantityLine = RegExp(r'^(?:sl|so luong)\s*[:.]?\s*\d');
+
+int? _frequencyOf(String folded) {
+  final frequencies = _dailyFrequency.allMatches(folded)
+      .map((m) => int.parse(m[1] ?? m[2]!))
+      .toSet();
+  return frequencies.length == 1 ? frequencies.single : null;
+}
+
+List<num> _periodDoses(String folded) {
+  final periods = _period.allMatches(folded).toList();
+  final doses = <num>[];
+  for (var i = 0; i < periods.length; i++) {
+    final end = i + 1 < periods.length ? periods[i + 1].start : folded.length;
+    final match = _periodDose.firstMatch(folded.substring(periods[i].end, end));
+    if (match != null) doses.add(num.parse(match[1]!.replaceAll(',', '.')));
+  }
+  return doses;
+}
+
+num? _tabletsPerDay(String dosage, String instructions) {
+  final t = foldVietnamese(instructions);
+  if (RegExp(r'\b(?:khi can|neu|cach ngay|ngay chan|ngay le|luan phien|tuan|giam lieu|tang lieu|toi da)\b').hasMatch(t) ||
+      RegExp(r'\d\s*(?:-|–|den)\s*\d').hasMatch(t)) {
+    return null;
+  }
+  final totals = _dailyTabletTotal.allMatches(t)
+      .map((m) => num.parse((m[1] ?? m[2]!).replaceAll(',', '.')))
+      .toSet();
+  if (totals.length > 1 || totals.contains(0)) return null;
+  final total = totals.singleOrNull;
+  final dose = _tabletDose.firstMatch(foldVietnamese(dosage));
+  if (dose == null && dosage.isNotEmpty) return null;
+  final amount = dose == null ? null : num.parse(dose[1]!.replaceAll(',', '.'));
+  final periods = _period.allMatches(t).map((m) => m[0]!).toSet();
+  final doses = _periodDoses(t);
+  final frequency = _frequencyOf(t);
+  if (frequency == null && _dailyFrequency.hasMatch(t)) return null;
+  if (periods.isNotEmpty && frequency != null && frequency != periods.length) return null;
+  if (doses.toSet().length > 1 || (amount != null && doses.any((value) => value != amount))) {
+    return null;
+  }
+  final count = frequency ?? (periods.isEmpty ? null : periods.length);
+  if (amount == 0 || count == 0) return null;
+  final calculated = amount == null || count == null ? null : amount * count;
+  if (total != null && calculated != null && (calculated - total).abs() >= 1e-9) return null;
+  return total ?? calculated;
+}
+
 /// Lịch uống trong dòng hướng dẫn của đơn, dạng tham số của S19: "ngày 2 lần" / "2 lần/ngày" →
 /// `doses_per_day`, "buổi tối" → bữa tối, "sau ăn" → `meal_timing`. Không đọc ra thì bỏ khoá đó
 /// cho S19 dùng mặc định. Bữa chỉ dùng khi khớp số lần ("ngày 2 lần, buổi tối" là đơn tự mâu thuẫn).
 Map<String, dynamic> ocrScheduleArgs(String instructions) {
   final t = foldVietnamese(instructions);
-  final m = RegExp(r'ngay\D{0,10}?(\d)\s*lan|(\d)\s*lan\s*(?:/|mot|moi|trong)?\s*ngay').firstMatch(t);
-  final n = m == null ? null : int.parse(m.group(1) ?? m.group(2)!);
+  final n = _frequencyOf(t);
+  final periods = _period.allMatches(t).map((m) => m[0]!).toSet();
+  final customTime = periods.contains('chieu');
   final meals = [
     if (RegExp(r'\bsang\b').hasMatch(t)) Meal.breakfast,
     if (RegExp(r'\btrua\b').hasMatch(t)) Meal.lunch,
@@ -123,8 +189,10 @@ Map<String, dynamic> ocrScheduleArgs(String instructions) {
                   ? 'Trước khi ngủ'
                   : null;
   return {
-    if (n != null && n >= 1) 'doses_per_day': n,
-    if (meals.isNotEmpty && (n == null || n == meals.length)) ...{
+    if (n != null && n >= 1) 'doses_per_day': n
+    else if (customTime) 'doses_per_day': periods.length,
+    if (customTime) 'schedule_mode': 'CUSTOM'
+    else if (meals.isNotEmpty && (n == null || n == meals.length)) ...{
       'schedule_mode': 'MEAL',
       'alarm_meals': [for (final meal in meals) meal.code],
     },
@@ -153,7 +221,7 @@ final _notDrugStart = RegExp(
     r'^(?:sáng|sang|trưa|trua|chiều|chieu|tối|toi|ngày|ngay|uống|uong|mỗi|moi|lần|lan|sau|trước|truoc|khi|ngậm|tiêm|bôi|nhỏ|xịt|tái khám'
     r'|viên|vien|hộp|hop|chai|lọ|lo|gói|goi|ống|ong|tuýp|vỉ)(?=[\s,.:;/]|$)');
 // Dòng hướng dẫn đi kèm thuốc phía trên.
-final _instructionWord = RegExp(r'uống|uong|sáng|sang|trưa|chiều|tối|lần|ngày|ngay|ăn|viên|vien|gói|giọt|ngủ');
+final _instructionWord = RegExp(r'uống|uong|sáng|sang|trưa|trua|chiều|chieu|tối|toi|lần|ngày|ngay|ăn|viên|vien|gói|giọt|ngủ');
 // Hết phần thuốc: lời dặn, địa chỉ, chẩn đoán, chữ ký… không gắn vào thuốc phía trên.
 final _sectionEnd = RegExp(r'lời dặn|loi dan|địa chỉ|dia chi|liên hệ|chẩn đoán|tái khám|bác sĩ|bac si|^\*');
 // Số thứ tự "1." "2)" — hoặc "2 " khi OCR mất dấu chấm — rồi tới chữ.
@@ -222,14 +290,36 @@ List<OcrDrug> parsePrescription(String text) {
       if (_sectionEnd.hasMatch(lower)) break;
       if (_instructionWord.hasMatch(lower)) notes.add(lines[j]);
     }
-    final instructions = notes.join(' · ');
-    final line = lines[i].replaceFirst(_bullet, '');
-    final name = _fixDigits(line.replaceFirst(_quantity, '').trim());
-    final per = _perTime.firstMatch(instructions.toLowerCase());
+    final row = lines[i].replaceFirst(_bullet, '');
+    final quantityText = _quantity.firstMatch(row)?[0] ??
+        notes.where((line) => _quantityLine.hasMatch(foldVietnamese(line))).firstOrNull ?? '';
+    final qty = parseQuantity(quantityText);
+    final quantity = qty != null && const {'', 'vien'}.contains(foldVietnamese(qty.unit)) ? qty.amount : null;
+    final instructions = notes.where((line) => !_quantityLine.hasMatch(foldVietnamese(line))).join(' · ');
+    final name = _fixDigits(row.replaceFirst(_quantity, '').trim());
+    // Tổng mỗi ngày đứng riêng không phải liều mỗi lần.
+    final folded = foldVietnamese(instructions);
+    final doseText = _dailyTabletTotal.hasMatch(folded)
+        ? folded.replaceAll(_dailyTabletTotal, '')
+        : instructions.toLowerCase();
+    final per = _perTime.firstMatch(doseText);
     final amount = per == null ? null : (per[1] == 'i' || per[1] == 'l' ? '1' : per[1]);
-    final dosage = per == null ? '' : '$amount ${_unitAccents[per[2]] ?? per[2]}';
-    final qty = parseQuantity(_quantity.firstMatch(line)?[0] ?? '');
-    drugs.add(_draft(name, dosage, instructions, parseDurationDays('${lines[i]}\n$instructions'),
+    final periodDoses = quantity != null && per == null
+        ? _periodDoses(folded)
+        : const <num>[];
+    final uniformDose = periodDoses.toSet().singleOrNull;
+    final dosage = per != null
+        ? '$amount ${_unitAccents[per[2]] ?? per[2]}'
+        : uniformDose != null && periodDoses.length == _period.allMatches(folded).length
+            ? '$uniformDose viên'
+            : '';
+    final duration = parseDurationDays('${lines[i]}\n${notes.join('\n')}');
+    final daily = quantity == null || duration != null ? null : _tabletsPerDay(dosage, instructions);
+    final ratio = quantity == null || daily == null ? null : quantity / daily;
+    final inferred = ratio != null && ratio.isFinite && (ratio - ratio.round()).abs() < 1e-9
+        ? _inRange(ratio.round())
+        : null;
+    drugs.add(_draft(name, dosage, instructions, duration ?? inferred, durationInferred: inferred != null,
         quantity: qty?.amount, quantityUnit: qty?.unit ?? '', onDevice: true));
   }
   // Không thấy dòng thuốc nào thì trả rỗng: S21 hiện màn dự phòng (DFOI-313), không bịa một "thuốc".
@@ -261,7 +351,8 @@ enum OcrFailure implements Exception {
 
 /// A draft row with a computed confidence ([scoreOcrDrug]): the dictionary check comes later, on S22.
 OcrDrug _draft(String name, String dosage, String instructions, int? durationDays,
-    {num? quantity, String quantityUnit = '', bool unclear = false, bool onDevice = false}) {
+    {num? quantity, String quantityUnit = '', bool unclear = false, bool onDevice = false,
+    bool durationInferred = false}) {
   final raw = OcrDrug(
     name: name,
     dosage: dosage,
@@ -282,6 +373,7 @@ OcrDrug _draft(String name, String dosage, String instructions, int? durationDay
     confidence: score.value,
     isLowConfidence: score.low,
     durationDays: durationDays,
+    durationInferred: durationInferred,
     quantity: quantity,
     quantityUnit: quantityUnit,
     unclear: unclear,
@@ -334,7 +426,7 @@ class OcrService {
     var answered = false;
     try {
       final result = await _fromBackend(imageFile);
-      if (result.drugs.isNotEmpty) return result;
+      if (result.drugs.isNotEmpty) return _addLocalDurations(result, imageFile);
       // Gemini đọc được ảnh mà không thấy thuốc: tin nó. ML Kit chỉ còn để biết ảnh có chữ không.
       answered = true;
     } catch (_) {}
@@ -349,6 +441,39 @@ class OcrService {
     // Có chữ mà không ra thuốc (hoá đơn, mặt người có chữ trên áo…): không phải đơn thuốc, kể cả khi
     // máy chủ không trả lời — báo lỗi máy chủ ở đây chỉ làm người dùng hiểu sai.
     throw OcrFailure.noDrugs;
+  }
+
+  /// The server supplies the dose and instructions, while ML Kit can also read the quantity column.
+  Future<OcrResult> _addLocalDurations(OcrResult result, File imageFile) async {
+    if (!result.drugs.any((d) => d.durationDays == null && d.quantity == null && d.tabletsPerDay != null)) {
+      return result;
+    }
+    final OcrResult local;
+    try {
+      local = await _fallback(imageFile).timeout(timeout);
+    } catch (_) {
+      return result;
+    }
+    String key(OcrDrug d) => foldVietnamese(d.name)
+        .replaceAllMapped(RegExp(r'(\d),(\d)'), (m) => '${m[1]}.${m[2]}')
+        .replaceAll(RegExp(r'[^a-z0-9.%/+]+'), '');
+    OcrDrug merge(OcrDrug drug) {
+      if (drug.durationDays != null || drug.quantity != null) return drug;
+      final matches = local.drugs.where((d) => key(d) == key(drug)).toList();
+      if (matches.length != 1) return drug;
+      final match = matches.single;
+      final daily = drug.tabletsPerDay;
+      if (daily == null || !match.durationInferred || daily != match.tabletsPerDay) {
+        return drug;
+      }
+      return _draft(drug.name, drug.dosage, drug.instructions, match.durationDays, durationInferred: true,
+          quantity: match.quantity, quantityUnit: match.quantityUnit, unclear: drug.unclear);
+    }
+    return OcrResult(
+      drugs: result.drugs.map(merge).toList(),
+      sourceInfo: result.sourceInfo,
+      rawText: result.rawText,
+    );
   }
 
   Future<OcrResult> _fromBackend(File imageFile) async {

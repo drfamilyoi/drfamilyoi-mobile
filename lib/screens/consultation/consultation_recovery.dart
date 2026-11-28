@@ -221,7 +221,7 @@ class _SelectionState extends State<ConsultationRecoverySelection>
     _opening = true;
     try {
       // Reconcile duty before opening the prefilled sheet. Selection alone is read-only.
-      await controller.reconcile();
+      await controller.reconcile(refreshDirectory: true);
       if (!mounted || !widget.owner.valid) return;
       final candidates = controller.pharmacists
           .where((p) => p.id == id && p.onDuty)

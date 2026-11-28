@@ -9,7 +9,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/auth/auth_service.dart' show supabaseReady;
-import '../../prototype/design.dart' show T, Masthead, serif;
+import '../../prototype/design.dart'
+    show T, ClinicalArt, ClinicalBackdrop, ClinicalPageIntro, Masthead, serif;
 import '../health_profile/health_record.dart';
 import '../vitals_tracking/vital_reading.dart';
 import 'health_report_medications.dart';
@@ -94,6 +95,7 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
   TemporaryHealthReport? _temporaryReport;
   DateTime? _vitalsPeriodStart;
   DateTime? _vitalsPeriodEnd;
+  final _generatedReport = GlobalKey();
   Timer? _expiryTimer;
   final ValueNotifier<int> _remainingSeconds = ValueNotifier(0);
 
@@ -218,6 +220,12 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
         _bytes = Uint8List.fromList(bytes).asUnmodifiableView();
         _generatedAt = generatedAt;
       });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final result = _generatedReport.currentContext;
+        if (result != null && _isCurrent(generation, owner)) {
+          Scrollable.ensureVisible(result, alignment: 0.65);
+        }
+      });
     } catch (_) {
       if (!_isCurrent(generation, owner)) return;
       setState(() {
@@ -277,9 +285,9 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
 
   String get _vitalsPeriodLabel {
     if (_vitalsPeriodStart == null || _vitalsPeriodEnd == null) {
-      return 'Huyết áp và đường huyết · 90 ngày gần nhất';
+      return 'Huyết áp và đường huyết\n90 ngày gần nhất';
     }
-    return 'Huyết áp và đường huyết · '
+    return 'Huyết áp và đường huyết\n'
         '${DateFormat('dd/MM/yyyy').format(_selectedVitalsStart)} – '
         '${DateFormat('dd/MM/yyyy').format(_selectedVitalsEnd)}';
   }
@@ -427,6 +435,7 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        scrollable: true,
         backgroundColor: _paper,
         surfaceTintColor: Colors.transparent,
         insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
@@ -458,17 +467,20 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
                         ),
                         child: Semantics(
                           label: 'Mã QR tải báo cáo sức khỏe',
-                          child: QrImageView(
-                            key: const Key('health-report-qr-image'),
-                            data: report.downloadUrl.toString(),
-                            size: 200,
-                            backgroundColor: Colors.white,
+                          child: SizedBox(
+                            width: 200,
+                            height: 200,
+                            child: QrImageView(
+                              key: const Key('health-report-qr-image'),
+                              data: report.downloadUrl.toString(),
+                              backgroundColor: Colors.white,
+                            ),
                           ),
                         ),
                       )
                     else
-                      const Icon(
-                        Icons.timer_off_outlined,
+                      const PhosphorIcon(
+                        PhosphorIconsRegular.timer,
                         size: 64,
                         color: _muted,
                       ),
@@ -488,7 +500,7 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
                         child: const Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(Icons.timer_outlined, color: _green, size: 19),
+                            PhosphorIcon(PhosphorIconsRegular.timer, color: _green, size: 19),
                             SizedBox(width: 9),
                             Expanded(
                               child: Text(
@@ -510,8 +522,8 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
                       children: [
                         Icon(
                           active
-                              ? Icons.schedule_outlined
-                              : Icons.timer_off_outlined,
+                              ? PhosphorIconsRegular.clock
+                              : PhosphorIconsRegular.timer,
                           size: 18,
                           color: active ? _green : _red,
                         ),
@@ -544,7 +556,7 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
                         child: const Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(Icons.lock_outline, size: 18, color: _muted),
+                            PhosphorIcon(PhosphorIconsRegular.lockSimple, size: 18, color: _muted),
                             SizedBox(width: 9),
                             Expanded(
                               child: Text(
@@ -605,196 +617,236 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
     final generatedAt = _generatedAt;
     return Scaffold(
       backgroundColor: T.ground,
-      body: SafeArea(
-        child: Column(children: [
-          const Masthead(kicker: '', title: 'Xuất báo cáo PDF', back: true),
-          Expanded(
-            child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 36),
-        children: [
-          Text('Báo cáo gửi bác sĩ', style: serif(20, weight: FontWeight.w600)),
-          const SizedBox(height: 4),
-          Text('Chọn dữ liệu đưa vào báo cáo, rồi xem trước, chia sẻ hoặc tạo mã QR cho bác sĩ quét.',
-              style: serif(15, color: T.n700, height: 1.45)),
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(20)),
-            child: Column(children: [
-          const _ReportSectionRow(
-            key: Key('health-record-section'),
-            title: 'Hồ sơ sức khỏe',
-            subtitle:
-                'Nhóm máu, chiều cao, cân nặng, BMI, dị ứng và bệnh mãn tính',
-            available: true,
-          ),
-          _ReportSectionRow(
-            key: Key('vitals-history-section'),
-            title: 'Lịch sử chỉ số sức khỏe',
-            subtitle: _vitalsPeriodLabel,
-            available: true,
-            trailing: IconButton(
-              key: const Key('customize-report-vitals-range'),
-              tooltip: 'Tùy chỉnh kỳ báo cáo',
-              onPressed: _working ? null : _selectVitalsRange,
-              style: IconButton.styleFrom(
-                foregroundColor: _green,
-                side: const BorderSide(color: _line),
-                shape: const RoundedRectangleBorder(
-                  borderRadius: BorderRadius.all(Radius.circular(8)),
+      body: ClinicalBackdrop(
+        child: SafeArea(
+          child: Column(
+            children: [
+              const Masthead(kicker: '', title: 'Xuất báo cáo PDF', back: true),
+              Expanded(
+                child: ListView(
+                  cacheExtent: 600,
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 36),
+                  children: [
+                    const ClinicalPageIntro(
+                      title: 'Báo cáo gửi bác sĩ',
+                      description:
+                          'Xem trước báo cáo rồi chia sẻ tệp PDF hoặc mã QR với bác sĩ.',
+                      art: ClinicalArt.report,
+                    ),
+                    const SizedBox(height: 20),
+                    Text(
+                      'Nội dung báo cáo',
+                      style: serif(16, weight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: T.shell,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Column(
+                        children: [
+                          const _ReportSectionRow(
+                            key: Key('health-record-section'),
+                            title: 'Hồ sơ sức khỏe',
+                            subtitle:
+                                'Nhóm máu, chiều cao, cân nặng, BMI, dị ứng và bệnh mãn tính',
+                            available: true,
+                          ),
+                          _ReportSectionRow(
+                            key: Key('vitals-history-section'),
+                            title: 'Lịch sử chỉ số sức khỏe',
+                            subtitle: _vitalsPeriodLabel,
+                            available: true,
+                            trailing: IconButton(
+                              key: const Key('customize-report-vitals-range'),
+                              tooltip: 'Tùy chỉnh kỳ báo cáo',
+                              onPressed: _working ? null : _selectVitalsRange,
+                              style: IconButton.styleFrom(
+                                foregroundColor: _green,
+                                side: const BorderSide(color: _line),
+                                shape: const RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.all(
+                                    Radius.circular(8),
+                                  ),
+                                ),
+                              ),
+                              icon: const PhosphorIcon(
+                                PhosphorIconsRegular.slidersHorizontal,
+                              ),
+                            ),
+                          ),
+                          _ReportSectionRow(
+                            key: Key('medication-section'),
+                            title: 'Lịch sử dùng thuốc',
+                            subtitle: 'Thuốc và liều dùng\n${_period.label}',
+                            available: true,
+                            last: true,
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (_qrError != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        _qrError!,
+                        key: const Key('qr-upload-error'),
+                        style: const TextStyle(color: _red, height: 1.4),
+                      ),
+                    ],
+                    if (_bytes != null && generatedAt != null) ...[
+                      const SizedBox(height: 16),
+                      KeyedSubtree(
+                        key: _generatedReport,
+                        child: Container(
+                          key: const Key('generated-report'),
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: T.shell,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(
+                                    PhosphorIconsFill.filePdf,
+                                    color: _red,
+                                    size: 32,
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          _filename(generatedAt),
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          'Tạo lúc ${DateFormat('dd/MM/yyyy HH:mm').format(vietnamTime(generatedAt))}',
+                                          style: const TextStyle(
+                                            color: _muted,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 14),
+                              SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton.icon(
+                                  key: const Key('preview-health-report'),
+                                  onPressed: _preview,
+                                  icon: const PhosphorIcon(PhosphorIconsRegular.eye),
+                                  label: const Text('Xem trước'),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: _green,
+                                    side: const BorderSide(color: _green),
+                                    shape: const StadiumBorder(),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              OutlinedButton.icon(
+                                key: const Key('qr-health-report'),
+                                onPressed: _uploadingQr ? null : _openQr,
+                                icon: _uploadingQr
+                                    ? const SizedBox.square(
+                                        dimension: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : Icon(
+                                        _qrExpired
+                                            ? PhosphorIconsRegular
+                                                  .arrowClockwise
+                                            : PhosphorIconsRegular.qrCode,
+                                      ),
+                                label: Text(
+                                  _qrExpired ? 'Tạo mã mới' : 'Mã QR',
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: _green,
+                                  side: const BorderSide(color: _green),
+                                  shape: const StadiumBorder(),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              FilledButton.icon(
+                                key: const Key('share-health-report'),
+                                onPressed: _share,
+                                icon: const PhosphorIcon(
+                                  PhosphorIconsRegular.shareNetwork,
+                                ),
+                                label: const Text('Chia sẻ'),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: _green,
+                                  foregroundColor: _paper,
+                                  shape: const StadiumBorder(),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-              icon: const Icon(PhosphorIconsRegular.slidersHorizontal),
-            ),
-          ),
-          _ReportSectionRow(
-            key: Key('medication-section'),
-            title: 'Lịch sử dùng thuốc',
-            subtitle: 'Thuốc và liều dùng · ${_period.label}',
-            available: true,
-            last: true,
-          ),
-            ]),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 18),
-            Text(
-              _error!,
-              key: const Key('report-error'),
-              style: const TextStyle(color: _red, height: 1.4),
-            ),
-          ],
-          if (_qrError != null) ...[
-            const SizedBox(height: 12),
-            Text(
-              _qrError!,
-              key: const Key('qr-upload-error'),
-              style: const TextStyle(color: _red, height: 1.4),
-            ),
-          ],
-          const SizedBox(height: 24),
-          FilledButton.icon(
-            key: const Key('generate-health-report'),
-            onPressed: _working ? null : _generate,
-            icon: _working
-                ? const SizedBox.square(
-                    dimension: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: _paper,
-                    ),
-                  )
-                : const Icon(PhosphorIconsRegular.filePdf),
-            label: Text(_working ? 'Đang tạo báo cáo...' : 'Tạo báo cáo PDF'),
-            style: FilledButton.styleFrom(
-              backgroundColor: _green,
-              foregroundColor: _paper,
-              minimumSize: const Size.fromHeight(52),
-              shape: const StadiumBorder(),
-            ),
-          ),
-          if (_bytes != null && generatedAt != null) ...[
-            const SizedBox(height: 16),
-            Container(
-              key: const Key('generated-report'),
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(20)),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(PhosphorIconsFill.filePdf, color: _red, size: 32),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _filename(generatedAt),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              'Tạo lúc ${DateFormat('dd/MM/yyyy HH:mm').format(vietnamTime(generatedAt))}',
-                              style: const TextStyle(
-                                color: _muted,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                  child: Text(
+                    _error!,
+                    key: const Key('report-error'),
+                    style: serif(14, color: _red, height: 1.4),
                   ),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      key: const Key('preview-health-report'),
-                      onPressed: _preview,
-                      icon: const Icon(PhosphorIconsRegular.eye),
-                      label: const Text('Xem trước'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: _green,
-                        side: const BorderSide(color: _green),
-                        shape: const StadiumBorder(),
-                      ),
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    key: const Key('generate-health-report'),
+                    onPressed: _working ? null : _generate,
+                    icon: _working
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: _paper,
+                            ),
+                          )
+                        : const PhosphorIcon(PhosphorIconsRegular.filePdf),
+                    label: Text(
+                      _working ? 'Đang tạo báo cáo...' : 'Tạo báo cáo PDF',
+                    ),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _green,
+                      foregroundColor: _paper,
+                      minimumSize: const Size.fromHeight(52),
+                      shape: const StadiumBorder(),
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          key: const Key('qr-health-report'),
-                          onPressed: _uploadingQr ? null : _openQr,
-                          icon: _uploadingQr
-                              ? const SizedBox.square(
-                                  dimension: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : Icon(
-                                  _qrExpired
-                                      ? PhosphorIconsRegular.arrowClockwise
-                                      : PhosphorIconsRegular.qrCode,
-                                ),
-                          label: Text(_qrExpired ? 'Tạo mã mới' : 'Mã QR'),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: _green,
-                            side: const BorderSide(color: _green),
-                            shape: const StadiumBorder(),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: FilledButton.icon(
-                          key: const Key('share-health-report'),
-                          onPressed: _share,
-                          icon: const Icon(PhosphorIconsRegular.shareNetwork),
-                          label: const Text('Chia sẻ'),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: _green,
-                            foregroundColor: _paper,
-                            shape: const StadiumBorder(),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                ),
               ),
-            ),
-          ],
-        ],
-            ),
+            ],
           ),
-        ]),
+        ),
       ),
     );
   }
@@ -830,7 +882,9 @@ class _ReportSectionRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            available ? PhosphorIconsFill.checkSquare : PhosphorIconsRegular.lockSimple,
+            available
+                ? PhosphorIconsFill.checkSquare
+                : PhosphorIconsRegular.lockSimple,
             color: available ? _green : _muted,
             size: 24,
           ),
@@ -839,7 +893,14 @@ class _ReportSectionRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: serif(16, weight: FontWeight.w600, color: available ? _ink : _muted)),
+                Text(
+                  title,
+                  style: serif(
+                    16,
+                    weight: FontWeight.w600,
+                    color: available ? _ink : _muted,
+                  ),
+                ),
                 const SizedBox(height: 2),
                 Text(subtitle, style: serif(14, color: _muted, height: 1.4)),
               ],

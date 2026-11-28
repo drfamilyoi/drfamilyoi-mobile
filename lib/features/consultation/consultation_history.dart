@@ -1,10 +1,11 @@
 import 'booking_api.dart';
 import 'consultation_api.dart';
 
+/// A linked session may still be accessible after the appointment window.
 bool bookingUpcoming(Booking b, DateTime now) =>
     (b.status == BookingStatus.requested ||
         b.status == BookingStatus.confirmed) &&
-    (b.endsAt.isAfter(now) || b.canJoin);
+    b.endsAt.isAfter(now);
 
 /// Server permission wins for resumption; time alone never grants permission.
 bool bookingJoinAllowed(Booking b, DateTime now) =>

@@ -1,28 +1,27 @@
 // DrFamilyOi prototype v2 "Vỉ thuốc" — token + thanh điều hướng nổi. Xem DESIGN.md.
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../features/consultation/consultation_attention.dart';
 import '../features/consultation/consultation_runtime.dart' show consultationAttention;
-import '../prototype/design.dart' show T;
+import '../prototype/design.dart' show T, serif;
 
 class T2 {
   T2._();
-  // Hai màu logo: xanh làm chữ + hành động, đỏ chỉ cho cảnh báo.
+  // Alias để các màn lịch uống dùng chung bảng màu DrFamily.
   static const forest = T.green;
   static const forestHover = T.greenHover;
   static const forestMid = T.greenMid;
   static const forestTint = T.greenTint;
   static const alert = T.red;
   static const alertTint = T.redTint;
-  static const caution = Color(0xFF8A5A12);
-  static const cautionTint = Color(0xFFFBF1DF);
-  static const foil = Color(0xFFEEF1EE);
-  static const shell = Color(0xFFFFFFFF);
-  static const muted = Color(0xFF56635A);
-  static const faint = Color(0xFF8C978F); // placeholder, trạng thái tắt — không cho chữ cần đọc
-  static const line = Color(0xFFC9D1CB);
+  static const caution = T.amber;
+  static const cautionTint = T.amberTint;
+  static const foil = T.ground;
+  static const shell = T.shell;
+  static const muted = T.n700;
+  static const faint = T.n500; // placeholder, trạng thái tắt — không cho chữ cần đọc
+  static const line = T.line;
 
   static const navHeight = 64.0;
   static const navGap = 12.0;
@@ -33,17 +32,17 @@ class T2 {
 
 /// Cữ trong ngày, theo giờ hẹn của liều (giờ VN).
 enum Slot {
-  sang('Sáng', Color(0xFFF2C14E)),
-  trua('Trưa', Color(0xFF6FB3E0)),
-  chieu('Chiều', Color(0xFFF2A48A)),
-  toi('Tối', Color(0xFF5E5BC4));
+  sang('Sáng', T.slotMorning),
+  trua('Trưa', T.slotNoon),
+  chieu('Chiều', T.slotAfternoon),
+  toi('Tối', T.slotEvening);
 
   const Slot(this.label, this.color);
   final String label;
   final Color color;
 
-  /// Biểu tượng trên ô tô màu cữ: `forest` đủ tương phản trừ ô Tối.
-  Color get onColor => this == toi ? T2.shell : T2.forest;
+  /// Màu biểu tượng trên nền từng cữ.
+  Color get onColor => this == toi ? T.shell : T.ink;
 
   static Slot of(String hhmm) {
     final h = int.tryParse(hhmm.split(':').first) ?? 0;
@@ -60,15 +59,8 @@ TextStyle vn(
   FontWeight weight = FontWeight.w400,
   double? height,
   double? spacing,
-  Color color = T2.forest,
-}) => GoogleFonts.beVietnamPro(
-  fontSize: size,
-  fontWeight: weight,
-  height: height == null ? null : height / size,
-  letterSpacing: spacing,
-  color: color,
-  fontFeatures: const [FontFeature.tabularFigures()],
-);
+  Color color = T.ink,
+}) => serif(size, weight: weight, height: height == null ? null : height / size, spacing: spacing, color: color);
 
 /// Nút viên thuốc nền xanh — hành động chính.
 class PillButton extends StatelessWidget {
@@ -79,9 +71,12 @@ class PillButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
     color: outlined ? Colors.transparent : T2.forest,
-    shape: StadiumBorder(side: outlined ? const BorderSide(color: T2.forest) : BorderSide.none),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(T.buttonRadius),
+      side: outlined ? const BorderSide(color: T2.forest) : BorderSide.none,
+    ),
     child: InkWell(
-      customBorder: const StadiumBorder(),
+      borderRadius: BorderRadius.circular(T.buttonRadius),
       onTap: onTap,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 40, minWidth: 48),
@@ -127,9 +122,9 @@ class FloatingTabBar extends StatelessWidget {
           height: T2.navHeight,
           padding: const EdgeInsets.all(6),
           decoration: BoxDecoration(
-            color: T2.forest,
+            gradient: const LinearGradient(colors: [T.emerald, T.greenHover]),
             borderRadius: BorderRadius.circular(T2.navHeight / 2),
-            boxShadow: [BoxShadow(color: T2.forest.withValues(alpha: .25), blurRadius: 24, offset: const Offset(0, 8))],
+            boxShadow: const [BoxShadow(color: Color(0x29034A37), blurRadius: 14, offset: Offset(0, 5))],
           ),
           child: LayoutBuilder(
             builder: (context, box) {
@@ -158,8 +153,8 @@ class FloatingTabBar extends StatelessWidget {
                               width: i == active ? wide : narrow,
                               height: double.infinity,
                               decoration: BoxDecoration(
-                                color: i == active ? T2.foil : T2.foil.withValues(alpha: 0),
-                                borderRadius: BorderRadius.circular(26),
+                                color: i == active ? T.shell : Colors.transparent,
+                                borderRadius: BorderRadius.circular(T2.navHeight / 2),
                               ),
                               child: ClipRect(
                                 child: OverflowBox(
@@ -192,7 +187,7 @@ class FloatingTabBar extends StatelessWidget {
   }
 
   Widget _icon(int i, IconData icon) {
-    final glyph = Icon(icon, size: 24, color: i == active ? T2.forest : T2.shell.withValues(alpha: .60));
+    final glyph = Icon(icon, size: 24, color: i == active ? T.emerald : T.greenTint);
     return i == pharmacistTab
         ? ConsultationAttentionIcon(controller: attention ?? consultationAttention, child: glyph)
         : glyph;

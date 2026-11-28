@@ -1,75 +1,205 @@
-// DrFamilyOi — hệ thiết kế v2 "Vỉ thuốc" (token, chữ, thành phần dùng chung). Xem DESIGN.md.
+// DrFamilyOi — token, kiểu chữ và thành phần dùng chung. Xem DESIGN.md.
 // ponytail: one file for the whole DS; split when a second app needs it.
 // Tên class/hàm giữ nguyên từ bản Broadsheet để 40-odd màn không phải đổi lời gọi.
 import 'package:flutter/material.dart';
 import '../widgets/page_refresh_gesture.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
-import 'package:google_fonts/google_fonts.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
-/// Token màu. Hai màu thương hiệu lấy từ logo: xanh rừng làm chữ + hành động, đỏ chỉ cho cảnh báo.
+/// DrFamily clinical palette and shared component dimensions.
 class T {
   T._();
-  // Brand
-  static const ink = Color(0xFF1A391A); // chữ chính = xanh logo, không dùng đen
-  static const ground = Color(0xFFEEF1EE); // nền "giấy bạc"
-  static const shell = Color(0xFFFFFFFF); // tấm nội dung, ô nhập, sheet
-  static const line = Color(0xFFC9D1CB); // viền ô nhập, viền chip
-  static const green = Color(0xFF1A391A); // primary
-  static const greenHover = Color(0xFF2B5527);
-  static const greenTint = Color(0xFFEDF1EB); // đã uống, nút phụ
-  static const greenTint2 = Color(0xFFDDE8DA); // avatar fill
-  static const greenMid = Color(0xFF4A7343);
-  static const greenMid2 = Color(0xFF7D9A76);
-  static const greenMid3 = Color(0xFFADC0A7);
-  static const red = Color(0xFFC01813); // chỉ cảnh báo
-  static const amber = Color(0xFF8A5A12); // CAUTION, khác đỏ
-  static const amberTint = Color(0xFFFBF1DF);
-  static const redDeep = Color(0xFF9C110D);
-  static const redDeeper = Color(0xFF740D0A);
-  static const redTint = Color(0xFFFDEEED);
-  static const redTint2 = Color(0xFFF9D5D3);
-  static const surface = Color(0xFFE7ECE8); // bong bóng tin nhắn đến, ô giữ chỗ
-  // Neutral ramp, ngả xanh cho hợp tông
-  static const n200 = Color(0xFFE6EBE7);
-  static const n300 = Color(0xFFC9D1CB); // đường chia
-  static const n400 = Color(0xFFAEB8B1);
-  static const n500 = Color(0xFF8C978F); // placeholder, trạng thái tắt
-  static const n600 = Color(0xFF6B776F);
-  static const n700 = Color(0xFF56635A); // chữ phụ
-  static const n800 = Color(0xFF3E4A41);
-  static const n900 = Color(0xFF27332B);
-  // Dark surfaces (camera, cuộc gọi)
-  static const dark1 = Color(0xFF141312);
-  static const dark2 = Color(0xFF242220);
-  static const dark3 = Color(0xFF2F2C2A);
-  static const scrim = Color(0x801A391A); // rgba(26,57,26,.5)
-  static const pageH = 20.0; // lề trang
-  // Màu cữ — chỉ làm nền ô vỉ / chấm giờ, không bao giờ làm màu chữ.
-  static const slotMorning = Color(0xFFF2C14E);
-  static const slotNoon = Color(0xFF6FB3E0);
-  static const slotAfternoon = Color(0xFFF2A48A);
-  static const slotEvening = Color(0xFF5E5BC4);
+
+  static const ink = Color(0xFF17324D);
+  static const ground = Color(0xFFF8FAFC);
+  static const shell = Color(0xFFFFFFFF);
+  static const line = Color(0xFFCBD5E1);
+  static const surface = Color(0xFFF1F5F9);
+
+  static const green = Color(0xFF087F5B);
+  static const greenHover = Color(0xFF07654A);
+  static const emerald = Color(0xFF034A37);
+  static const greenTint = Color(0xFFE8F5EF);
+  static const greenTint2 = Color(0xFFD5EBE1);
+  static const greenMid = Color(0xFF16845B);
+  static const greenMid2 = Color(0xFF70AD98);
+  static const greenMid3 = Color(0xFFA3CDBF);
+
+  static const teal = Color(0xFF16A6A1);
+  static const tealInk = Color(0xFF0B6D6D);
+  static const info = Color(0xFF3985C8);
+  static const infoInk = Color(0xFF236799);
+  static const infoTint = Color(0xFFDCEFFA);
+  static const warning = Color(0xFFE5A23B);
+  static const amber = Color(0xFF8A5712);
+  static const amberTint = Color(0xFFFFF4E0);
+  static const error = Color(0xFFD94F52);
+  // Risk text is darker than the accent to keep it readable on tinted surfaces.
+  static const red = Color(0xFFA52F39);
+  static const redDeep = Color(0xFF87232D);
+  static const redDeeper = Color(0xFF6E1D27);
+  static const redTint = Color(0xFFFDEDEE);
+  static const redTint2 = Color(0xFFF8D8DA);
+
+  static const n200 = Color(0xFFE2E8F0);
+  static const n300 = line;
+  static const n400 = Color(0xFFBAC5D3);
+  static const n500 = Color(0xFF8795A7);
+  static const n600 = Color(0xFF64748B);
+  static const n700 = Color(0xFF53647B);
+  static const n800 = Color(0xFF3B4C63);
+  static const n900 = Color(0xFF25374B);
+
+  static const dark1 = Color(0xFF0E1B29);
+  static const dark2 = Color(0xFF17283A);
+  static const dark3 = Color(0xFF21364A);
+  static const scrim = Color(0x8017324D);
+
+  static const pageH = 20.0;
+  static const smallRadius = 8.0;
+  static const buttonRadius = 10.0;
+  static const cardRadius = 12.0;
+  static const dialogRadius = 16.0;
+
+  static const titleSize = 24.0;
+  static const sectionSize = 18.0;
+  static const cardTitleSize = 16.0;
+  static const bodySize = 14.0;
+  static const secondarySize = 12.0;
+
+  // Dose periods are informational. The time and period labels carry the meaning.
+  static const slotMorning = infoTint;
+  static const slotNoon = Color(0xFFA4CFEB);
+  static const slotAfternoon = greenTint2;
+  static const slotEvening = ink;
+}
+
+enum ClinicalArt {
+  medication('assets/images/medication_still_life.png'),
+  nextDose('assets/images/next_dose_hand.webp'),
+  medicationWarning('assets/images/medication_warning_still_life.webp'),
+  meal('assets/images/meal_still_life.png'),
+  consultation('assets/images/consultation_still_life.png'),
+  assistant('assets/images/assistant_logo.png'),
+  family('assets/images/family_still_life.png'),
+  familyInvite('assets/images/family_invite_still_life.png'),
+  dictionary('assets/images/drug_dictionary_still_life.png'),
+  appointments('assets/images/appointments_still_life.png'),
+  vitals('assets/images/vitals_still_life.png'),
+  receipt('assets/images/receipt_still_life.png'),
+  report('assets/images/health_report_still_life.webp'),
+  inbox('assets/images/notification_inbox_still_life.webp'),
+  pharmacistDuty('assets/images/pharmacist/duty.webp'),
+  pharmacistQueue('assets/images/pharmacist/queue.webp'),
+  pharmacistAppointments('assets/images/pharmacist/appointments.webp'),
+  pharmacistEarnings('assets/images/pharmacist/earnings.webp'),
+  pharmacistProfile('assets/images/pharmacist/profile.webp'),
+  pharmacistSettings('assets/images/pharmacist/settings.webp'),
+  pharmacistInbox('assets/images/pharmacist/notifications.webp'),
+  doseLog('assets/images/dose_log_still_life.png');
+
+  final String asset;
+  const ClinicalArt(this.asset);
+}
+
+class ClinicalIllustration extends StatelessWidget {
+  final ClinicalArt art;
+  final double size;
+  const ClinicalIllustration(this.art, {super.key, this.size = 80});
+
+  @override
+  Widget build(BuildContext context) => Image.asset(
+        art.asset,
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+        excludeFromSemantics: true,
+      );
+}
+
+/// Shared mint and sky background. The shapes stay behind the scroll surface.
+class ClinicalBackdrop extends StatelessWidget {
+  final Widget child;
+  final bool dark;
+  final Color tint;
+  const ClinicalBackdrop({super.key, required this.child, this.dark = false, this.tint = const Color(0xFFE7F5F0)});
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: dark
+                ? const [T.emerald, Color(0xFF073F36), Color(0xFF083234)]
+                : [tint, T.ground, const Color(0xFFE6F3FA)],
+            stops: const [0, 0.47, 1],
+          ),
+        ),
+        child: CustomPaint(painter: _ClinicalWaves(dark), child: child),
+      );
+}
+
+class _ClinicalWaves extends CustomPainter {
+  final bool dark;
+  const _ClinicalWaves(this.dark);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final mist = Path()
+      ..moveTo(0, h * .90)
+      ..cubicTo(w * .35, h * .92, w * .56, h * .73, w, h * .82)
+      ..lineTo(w, h)
+      ..lineTo(0, h)
+      ..close();
+    final blue = Path()
+      ..moveTo(0, h * .96)
+      ..cubicTo(w * .43, h * .98, w * .74, h * .81, w, h * .90)
+      ..lineTo(w, h)
+      ..lineTo(0, h)
+      ..close();
+    canvas.drawPath(mist, Paint()..color = dark ? const Color(0x2D16845B) : const Color(0x7FD5ECE8));
+    canvas.drawPath(blue, Paint()..color = dark ? const Color(0x3216A6A1) : const Color(0x77C5E5F5));
+  }
+
+  @override
+  bool shouldRepaint(covariant _ClinicalWaves oldDelegate) => oldDelegate.dark != dark;
 }
 
 /// Theme Material cho cả app: widget Material (TextButton, TextField, AlertDialog,
 /// bottom sheet…) cũng theo v2 mà không phải sửa từng màn.
 ThemeData appTheme() {
-  final text = GoogleFonts.beVietnamProTextTheme().apply(bodyColor: T.ink, displayColor: T.ink);
-  final pill = WidgetStatePropertyAll<OutlinedBorder>(const StadiumBorder());
+  final baseText = ThemeData(fontFamily: 'Be Vietnam Pro').textTheme.apply(bodyColor: T.ink, displayColor: T.ink);
+  final text = baseText.copyWith(
+    headlineSmall: serif(T.titleSize, weight: FontWeight.w600),
+    titleLarge: serif(T.sectionSize, weight: FontWeight.w600),
+    titleMedium: serif(T.cardTitleSize, weight: FontWeight.w500),
+    bodyMedium: serif(T.bodySize),
+    bodySmall: serif(T.secondarySize, color: T.n700),
+    labelLarge: serif(T.bodySize, weight: FontWeight.w600),
+  );
+  const controlShape = RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(T.buttonRadius)));
+  const control = WidgetStatePropertyAll<OutlinedBorder>(controlShape);
   const minSize = WidgetStatePropertyAll(Size(48, 48));
-  final label = WidgetStatePropertyAll(serif(16, weight: FontWeight.w600));
+  final label = WidgetStatePropertyAll(serif(T.bodySize, weight: FontWeight.w600));
+  WidgetStateProperty<Color> controlColor(Color enabled, Color disabled) =>
+      WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.disabled) ? disabled : enabled);
   OutlineInputBorder box(Color c) =>
-      OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: c));
+      OutlineInputBorder(borderRadius: BorderRadius.circular(T.buttonRadius), borderSide: BorderSide(color: c));
   return ThemeData(
     useMaterial3: true,
+    fontFamily: 'Be Vietnam Pro',
     scaffoldBackgroundColor: T.ground,
     textTheme: text,
     colorScheme: ColorScheme.fromSeed(
       seedColor: T.green,
       primary: T.green,
       onPrimary: T.shell,
-      secondary: T.greenHover,
+      secondary: T.tealInk,
+      secondaryContainer: T.infoTint,
+      onSecondaryContainer: T.ink,
       surface: T.ground,
       onSurface: T.ink,
       error: T.red,
@@ -77,33 +207,33 @@ ThemeData appTheme() {
     ),
     textButtonTheme: TextButtonThemeData(
       style: ButtonStyle(
-          shape: pill, minimumSize: minSize, textStyle: label, foregroundColor: const WidgetStatePropertyAll(T.green)),
+          shape: control, minimumSize: minSize, textStyle: label, foregroundColor: controlColor(T.green, T.n600)),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: ButtonStyle(
-        shape: pill,
+        shape: control,
         minimumSize: const WidgetStatePropertyAll(Size(48, 52)),
         textStyle: label,
-        backgroundColor: const WidgetStatePropertyAll(T.green),
-        foregroundColor: const WidgetStatePropertyAll(T.shell),
+        backgroundColor: controlColor(T.green, T.n200),
+        foregroundColor: controlColor(T.shell, T.n700),
       ),
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ButtonStyle(
-        shape: pill,
+        shape: control,
         minimumSize: const WidgetStatePropertyAll(Size(48, 52)),
         textStyle: label,
         elevation: const WidgetStatePropertyAll(0),
-        backgroundColor: const WidgetStatePropertyAll(T.green),
-        foregroundColor: const WidgetStatePropertyAll(T.shell),
+        backgroundColor: controlColor(T.green, T.n200),
+        foregroundColor: controlColor(T.shell, T.n700),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: ButtonStyle(
-        shape: pill,
+        shape: control,
         minimumSize: const WidgetStatePropertyAll(Size(48, 52)),
         textStyle: label,
-        foregroundColor: const WidgetStatePropertyAll(T.green),
+        foregroundColor: controlColor(T.green, T.n600),
         side: const WidgetStatePropertyAll(BorderSide(color: T.line)),
       ),
     ),
@@ -111,21 +241,29 @@ ThemeData appTheme() {
     // của riêng nó) thì không bị theme vẽ thêm viền. Màu viền lấy từ colorScheme.outline / primary.
     inputDecorationTheme: InputDecorationTheme(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      hintStyle: serif(16, color: T.n500),
-      labelStyle: serif(16, color: T.n700),
+      hintStyle: serif(T.bodySize, color: T.n700),
+      labelStyle: serif(T.bodySize, color: T.n700),
       border: box(T.line),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: T.shell,
       modalBackgroundColor: T.shell,
+      surfaceTintColor: Colors.transparent,
+      modalBarrierColor: T.scrim,
+      dragHandleColor: T.n400,
       showDragHandle: true,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: T.shell,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      titleTextStyle: serif(20, weight: FontWeight.w600),
-      contentTextStyle: serif(16, color: T.n700, height: 1.5),
+      barrierColor: T.scrim,
+      elevation: 0,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      constraints: const BoxConstraints(minWidth: 280, maxWidth: 440),
+      actionsPadding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+      titleTextStyle: serif(19, weight: FontWeight.w700, height: 1.3),
+      contentTextStyle: serif(14, color: T.n700, height: 1.5),
     ),
     progressIndicatorTheme: const ProgressIndicatorThemeData(color: T.green, linearTrackColor: T.n300),
     // Every snackbar floats (toast() and the screens that call showSnackBar directly), so the Scaffold that
@@ -159,7 +297,8 @@ TextStyle serif(
   bool italic = false,
   TextDecoration? decoration,
 }) =>
-    GoogleFonts.beVietnamPro(
+    TextStyle(
+      fontFamily: 'Be Vietnam Pro',
       fontSize: size,
       fontWeight: weight,
       height: height,
@@ -189,8 +328,8 @@ Widget microLabel(String text, {Color color = T.n700, double size = 13}) => Text
       style: serif(size < 13 ? 13 : size, weight: FontWeight.w600, color: color, height: 1.25),
     );
 
-/// Tiêu đề màn: 28/34 đậm.
-TextStyle get titleStyle => serif(28, weight: FontWeight.w700, height: 34 / 28);
+/// Tiêu đề màn dùng cỡ 24 và độ đậm semibold.
+TextStyle get titleStyle => serif(T.titleSize, weight: FontWeight.w600, height: 1.25);
 
 /// Nút tròn trắng 48px (quay lại, đóng, hành động ở đầu màn).
 class RoundIconButton extends StatelessWidget {
@@ -336,66 +475,388 @@ class Screen extends StatelessWidget {
   final Future<void> Function()? onRefresh;
   final Widget masthead;
   final Widget body;
+  final List<Widget>? _slivers;
+  final Widget? footer;
   final String? tab; // route của tab nếu đây là màn gốc
   final EdgeInsets padding;
   final bool bottomSafeArea;
+  final Color backdropTint;
   const Screen({
     super.key,
     this.onRefresh,
     required this.masthead,
     required this.body,
+    this.footer,
     this.tab,
     this.padding = const EdgeInsets.fromLTRB(T.pageH, 8, T.pageH, 28),
     this.bottomSafeArea = false,
-  });
+    this.backdropTint = const Color(0xFFE7F5F0),
+  }) : _slivers = null;
+
+  /// Long lists share the page viewport and refresh slot. Put page actions in
+  /// [masthead] or [footer] so they remain reachable while scrolling.
+  const Screen.slivers({
+    super.key,
+    this.onRefresh,
+    required this.masthead,
+    required List<Widget> slivers,
+    this.footer,
+    this.tab,
+    this.padding = const EdgeInsets.fromLTRB(T.pageH, 8, T.pageH, 28),
+    this.bottomSafeArea = false,
+    this.backdropTint = const Color(0xFFE7F5F0),
+  }) : body = const SizedBox.shrink(),
+       _slivers = slivers;
+
   @override
-  Widget build(BuildContext context) => onRefresh == null ? _screen(context)
-      : PageRefreshGesture(builder: (refreshKey, controller) =>
-          _screen(context, refreshKey: refreshKey, controller: controller));
-  Widget _screen(BuildContext context, {
-    GlobalKey<RefreshIndicatorState>? refreshKey, ScrollController? controller,
+  Widget build(BuildContext context) => onRefresh == null
+      ? _screen(context)
+      : PageRefreshGesture(
+          builder: (refreshKey, controller) =>
+              _screen(context, refreshKey: refreshKey, controller: controller),
+        );
+  Widget _screen(
+    BuildContext context, {
+    GlobalKey<RefreshIndicatorState>? refreshKey,
+    ScrollController? controller,
   }) {
-    final pad = tab == null ? padding : padding.copyWith(bottom: navClearance(context));
+    final pad = tab == null
+        ? padding
+        : padding.copyWith(bottom: navClearance(context));
+    final physics = onRefresh == null
+        ? null
+        : const AlwaysScrollableScrollPhysics();
+    final scrollView = _slivers == null
+        ? SingleChildScrollView(
+            controller: controller,
+            physics: physics,
+            padding: pad,
+            child: body,
+          )
+        : CustomScrollView(
+            controller: controller,
+            physics: physics,
+            slivers: [
+              SliverPadding(
+                padding: pad,
+                sliver: SliverMainAxisGroup(slivers: _slivers),
+              ),
+            ],
+          );
     return Scaffold(
       backgroundColor: T.ground,
-      body: SafeArea(
-        bottom: bottomSafeArea,
-        child: Column(
-          children: [
-            masthead,
-            Expanded(
-              child: onRefresh == null ? SingleChildScrollView(padding: pad, child: body)
-                  : RefreshIndicator(
-                      key: refreshKey, onRefresh: onRefresh!,
-                      color: T.green, backgroundColor: T.shell,
-                      semanticsLabel: 'Làm mới trang',
-                      triggerMode: RefreshIndicatorTriggerMode.anywhere,
-                      child: SizedBox.expand(child: SingleChildScrollView(
-                        controller: controller,
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: pad, child: body,
-                      )),
-                    ),
-            ),
-          ],
+      body: ClinicalBackdrop(
+        tint: backdropTint,
+        child: SafeArea(
+          bottom: bottomSafeArea,
+          child: Column(
+            children: [
+              masthead,
+              Expanded(
+                child: onRefresh == null
+                    ? scrollView
+                    : RefreshIndicator(
+                        key: refreshKey,
+                        onRefresh: onRefresh!,
+                        color: T.green,
+                        backgroundColor: T.shell,
+                        semanticsLabel: 'Làm mới trang',
+                        triggerMode: RefreshIndicatorTriggerMode.anywhere,
+                        child: SizedBox.expand(child: scrollView),
+                      ),
+              ),
+              ?footer,
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// Tấm trắng bo 20 — khối nội dung đặt trên nền bạc.
+/// Decorative icon for a clinical action or state. Its label sits beside it.
+class ClinicalGlyph extends StatelessWidget {
+  final IconData icon;
+  final Color tint;
+  final Color ink;
+  final double size;
+
+  const ClinicalGlyph(this.icon, {
+    super.key,
+    this.tint = T.greenTint,
+    this.ink = T.greenHover,
+    this.size = 40,
+  });
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(T.smallRadius)),
+        child: Icon(icon, size: size * .52, color: ink),
+      );
+}
+
+/// The route owner may also build this directly when it needs to track dismissal.
+class ClinicalConfirmation extends StatelessWidget {
+  const ClinicalConfirmation({
+    super.key,
+    required this.title,
+    required this.message,
+    required this.confirmLabel,
+    this.cancelLabel = 'Hủy',
+    this.icon = PhosphorIconsRegular.warningCircle,
+    this.destructive = false,
+    this.confirmKey,
+  });
+
+  final String title;
+  final String message;
+  final String confirmLabel;
+  final String cancelLabel;
+  final IconData icon;
+  final bool destructive;
+  final Key? confirmKey;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        scrollable: true,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
+        titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+        contentPadding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+        actionsPadding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+        actionsOverflowButtonSpacing: 8,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClinicalGlyph(icon, tint: destructive ? T.redTint : T.greenTint,
+                ink: destructive ? T.red : T.greenHover),
+            const SizedBox(height: 12),
+            Semantics(header: true, child: Text(title)),
+          ],
+        ),
+        content: Text(message),
+        actions: [
+          TextButton(
+            autofocus: true,
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(cancelLabel),
+          ),
+          FilledButton(
+            key: confirmKey,
+            style: FilledButton.styleFrom(
+              backgroundColor: destructive ? T.red : null,
+              minimumSize: const Size(48, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(confirmLabel, textAlign: TextAlign.center),
+          ),
+        ],
+      );
+}
+
+Future<bool?> showClinicalConfirmation(BuildContext context, ClinicalConfirmation confirmation) =>
+    showDialog<bool>(context: context, builder: (_) => confirmation);
+
+/// Header and scrollable rows for compact modal choices.
+class ClinicalChoiceSheet extends StatelessWidget {
+  const ClinicalChoiceSheet({
+    super.key,
+    required this.title,
+    this.description,
+    this.canClose = true,
+    required this.children,
+  });
+
+  final String title;
+  final String? description;
+  final bool canClose;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    type: MaterialType.transparency,
+    child: SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        title,
+                        style: serif(19, weight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Đóng',
+                    onPressed: canClose
+                        ? () => Navigator.of(context).pop()
+                        : null,
+                    icon: const PhosphorIcon(PhosphorIconsRegular.x),
+                  ),
+                ],
+              ),
+              if (description case final text?) ...[
+                Text(text, style: serif(14, color: T.n700, height: 1.45)),
+                const SizedBox(height: 10),
+              ],
+              ...children,
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class ClinicalChoiceRow extends StatelessWidget {
+  const ClinicalChoiceRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.description,
+    required this.onTap,
+    this.selected,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? description;
+  final VoidCallback onTap;
+  final bool? selected;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    minTileHeight: 56,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(T.smallRadius),
+    ),
+    selected: selected ?? false,
+    selectedTileColor: T.greenTint,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    leading: ExcludeSemantics(child: ClinicalGlyph(icon, size: 36)),
+    title: Text(title, style: serif(15, weight: FontWeight.w600)),
+    subtitle: description == null
+        ? null
+        : Text(description!, style: serif(13, color: T.n700)),
+    trailing: selected == null
+        ? const ExcludeSemantics(
+            child: PhosphorIcon(
+              PhosphorIconsRegular.caretRight,
+              size: 16,
+              color: T.n700,
+            ),
+          )
+        : selected!
+        ? const ExcludeSemantics(
+            child: PhosphorIcon(
+              PhosphorIconsRegular.check,
+              size: 20,
+              color: T.greenHover,
+            ),
+          )
+        : const SizedBox(width: 20),
+    onTap: onTap,
+  );
+}
+
+/// Small, adaptive header for pages where a single illustration explains the purpose.
+class ClinicalPageIntro extends StatelessWidget {
+  const ClinicalPageIntro({
+    super.key,
+    required this.title,
+    required this.description,
+    this.art,
+    this.icon = PhosphorIconsRegular.info,
+  });
+
+  final String title;
+  final String description;
+  final ClinicalArt? art;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final visual = art == null ? ClinicalGlyph(icon, size: 44) : ClinicalIllustration(art!, size: 100);
+    final copy = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: serif(18, weight: FontWeight.w700, height: 1.3)),
+        const SizedBox(height: 6),
+        Text(description, style: serif(14, color: T.n700, height: 1.5)),
+      ],
+    );
+    return ClinicalSpotlight(
+      child: LayoutBuilder(builder: (context, constraints) {
+        if (constraints.maxWidth < 285 || MediaQuery.textScalerOf(context).scale(14) > 19) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [visual, const SizedBox(height: 12), copy],
+          );
+        }
+        return Row(children: [Expanded(child: copy), const SizedBox(width: 12), visual]);
+      }),
+    );
+  }
+}
+
+/// A light accent surface for the main action, explanation, or clinical warning.
+class ClinicalSpotlight extends StatelessWidget {
+  final Widget child;
+  final Color tint;
+  final EdgeInsets padding;
+
+  const ClinicalSpotlight({
+    super.key,
+    required this.child,
+    this.tint = T.greenTint,
+    this.padding = const EdgeInsets.all(16),
+  });
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        padding: padding,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [T.shell, tint],
+          ),
+          borderRadius: BorderRadius.circular(T.dialogRadius),
+          border: Border.all(color: T.shell),
+        ),
+        child: child,
+      );
+}
+
+/// Thẻ có viền nhẹ cho nội dung trên nền trung tính.
 class ShellCard extends StatelessWidget {
   final Widget child;
   final EdgeInsets padding;
   final Color color;
   final double radius;
-  const ShellCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.color = T.shell, this.radius = 20});
+  const ShellCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.color = T.shell, this.radius = T.cardRadius});
   @override
   Widget build(BuildContext context) => Container(
         width: double.infinity,
         padding: padding,
-        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(radius)),
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(radius),
+            border: color == T.shell ? Border.all(color: T.n200) : null),
         // ListTile/InkWell vẽ nền và gợn sóng lên Material gần nhất; không có lớp này thì nền thẻ che mất
         // (Flutter báo lỗi ở debug). Giữ kiểu chữ đang kế thừa để chữ trong thẻ không đổi.
         child: Material(type: MaterialType.transparency, textStyle: DefaultTextStyle.of(context).style, child: child),
@@ -418,11 +879,16 @@ class _Pill extends StatelessWidget {
   // Mũi tên "đi tiếp" đứng sau chữ như mẫu ("Đăng nhập →"); icon khác đứng trước.
   bool get _trailing => icon == PhosphorIconsRegular.arrowRight;
   @override
-  Widget build(BuildContext context) => Material(
+  Widget build(BuildContext context) {
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(T.buttonRadius),
+      side: border == null ? BorderSide.none : BorderSide(color: border!),
+    );
+    return Material(
         color: fill,
-        shape: StadiumBorder(side: border == null ? BorderSide.none : BorderSide(color: border!)),
+        shape: shape,
         child: InkWell(
-          customBorder: const StadiumBorder(),
+          customBorder: shape,
           onTap: onTap,
           child: Container(
             width: expand ? double.infinity : null,
@@ -433,13 +899,14 @@ class _Pill extends StatelessWidget {
               if (icon != null && !_trailing) ...[Icon(icon, size: 20, color: text), const SizedBox(width: 8)],
               Flexible(
                 child: Text(label,
-                    textAlign: expand ? TextAlign.center : TextAlign.start, style: serif(16, weight: FontWeight.w600, color: text, height: 1.3)),
+                    textAlign: expand ? TextAlign.center : TextAlign.start, style: serif(T.bodySize, weight: FontWeight.w600, color: text, height: 1.3)),
               ),
               if (icon != null && _trailing) ...[const SizedBox(width: 8), Icon(icon, size: 20, color: text)],
             ]),
           ),
         ),
       );
+  }
 }
 
 class PrimaryButton extends StatelessWidget {
@@ -456,7 +923,7 @@ class PrimaryButton extends StatelessWidget {
       _Pill(label, onTap: onTap, fill: color, text: textColor, icon: icon, expand: expand);
 }
 
-/// Nút phụ: nền xanh nhạt, không viền. Truyền màu đỏ thì thành nút cảnh báo.
+/// Nút phụ có viền, dùng nền cảnh báo khi caller yêu cầu.
 class SecondaryButton extends StatelessWidget {
   final String label;
   final VoidCallback? onTap;
@@ -471,9 +938,9 @@ class SecondaryButton extends StatelessWidget {
     final danger = border == T.red || text == T.red;
     return _Pill(label,
         onTap: onTap,
-        fill: danger ? T.redTint : T.greenTint,
-        text: danger ? T.red : T.green,
-        border: danger ? T.red : null,
+        fill: danger ? T.redTint : T.shell,
+        text: text,
+        border: danger ? T.red : (border == T.ink ? T.line : border),
         icon: icon,
         expand: expand);
   }
@@ -539,7 +1006,7 @@ class HairlineRow extends StatelessWidget {
           ?trailing,
           if (chevron) ...[
             const SizedBox(width: 8),
-            const Icon(PhosphorIconsRegular.caretRight, size: 20, color: T.n700),
+            const PhosphorIcon(PhosphorIconsRegular.caretRight, size: 20, color: T.n700),
           ],
         ],
       ),
@@ -563,7 +1030,7 @@ class SectionLabel extends StatelessWidget {
           children: [
             Expanded(
               child: Text(sentenceCase(text),
-                  style: serif(20, weight: FontWeight.w600, height: 26 / 20, color: color == T.n700 ? T.ink : color)),
+                  style: serif(T.sectionSize, weight: FontWeight.w600, height: 1.35, color: color == T.n700 ? T.ink : color)),
             ),
             ?trailing,
           ],
@@ -591,12 +1058,13 @@ class Avatar extends StatelessWidget {
   final Color border;
   final Color text;
   final String? url;
+  final BorderRadius? corners;
   const Avatar(this.initials,
-      {super.key, this.size = 44, this.fill = T.greenTint2, this.border = Colors.transparent, this.text = T.green, this.url});
+      {super.key, this.size = 44, this.fill = T.greenTint2, this.border = Colors.transparent, this.text = T.green, this.url, this.corners});
   @override
   Widget build(BuildContext context) {
     final fallback = initials.trim().isEmpty || initials == '?'
-        ? Icon(Icons.person_outline, size: size * .58, color: text)
+        ? PhosphorIcon(PhosphorIconsRegular.user, size: size * .58, color: text)
         : Text(initials, style: serif(size * 0.4, weight: FontWeight.w700, color: text));
     final image = Uri.tryParse(url?.trim() ?? '');
     return Container(
@@ -604,7 +1072,12 @@ class Avatar extends StatelessWidget {
         height: size,
         alignment: Alignment.center,
         clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(color: fill, shape: BoxShape.circle, border: Border.all(color: border, width: 1)),
+        decoration: BoxDecoration(
+          color: fill,
+          shape: corners == null ? BoxShape.circle : BoxShape.rectangle,
+          borderRadius: corners,
+          border: Border.all(color: border, width: 1),
+        ),
         child: image != null && image.scheme == 'https' && image.host.isNotEmpty
             ? Image.network(image.toString(), width: size, height: size, fit: BoxFit.cover,
                 frameBuilder: (_, child, frame, sync) => sync || frame != null ? child : fallback,
@@ -620,12 +1093,12 @@ class Tag extends StatelessWidget {
   final Color bg;
   final Color fg;
   final FontWeight weight;
-  const Tag(this.text, {super.key, this.bg = T.greenTint, this.fg = T.green, this.weight = FontWeight.w600});
+  const Tag(this.text, {super.key, this.bg = T.greenTint, this.fg = T.greenHover, this.weight = FontWeight.w600});
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
-        child: Text(sentenceCase(text), style: serif(13, weight: weight, color: fg, height: 16 / 13)),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(T.smallRadius)),
+        child: Text(sentenceCase(text), style: serif(T.secondarySize, weight: weight, color: fg, height: 1.35)),
       );
 }
 
@@ -642,9 +1115,12 @@ class Chip2 extends StatelessWidget {
         selected: selected,
         child: Material(
           color: selected ? T.green : T.shell,
-          shape: StadiumBorder(side: BorderSide(color: selected ? T.green : T.line)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(T.smallRadius),
+            side: BorderSide(color: selected ? T.green : T.line),
+          ),
           child: InkWell(
-            customBorder: const StadiumBorder(),
+            borderRadius: BorderRadius.circular(T.smallRadius),
             onTap: onTap,
             child: Container(
               constraints: const BoxConstraints(minHeight: 40),
@@ -702,7 +1178,7 @@ class ToggleRow extends StatelessWidget {
                     Flexible(child: Text(title, style: serif(16, weight: FontWeight.w600, height: 22 / 16))),
                     if (locked) ...[
                       const SizedBox(width: 6),
-                      const Icon(PhosphorIconsRegular.lockSimple, size: 16, color: T.n700),
+                      const PhosphorIcon(PhosphorIconsRegular.lockSimple, size: 16, color: T.n700),
                     ],
                   ]),
                   if (rationale != null) ...[
@@ -737,7 +1213,7 @@ class Panel extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         width: double.infinity,
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(14)),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(T.cardRadius)),
         child: child,
       );
 }
@@ -751,7 +1227,7 @@ class Segmented extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(999)),
+        decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(T.smallRadius)),
         child: Row(
           children: [
             for (var i = 0; i < options.length; i++)
@@ -767,7 +1243,7 @@ class Segmented extends StatelessWidget {
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: i == selected ? T.green : Colors.transparent,
-                        borderRadius: BorderRadius.circular(999),
+                        borderRadius: BorderRadius.circular(T.smallRadius),
                       ),
                       child: Text(sentenceCase(options[i]),
                           textAlign: TextAlign.center,
@@ -815,7 +1291,7 @@ class UnderlineField extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
               color: T.shell,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(T.buttonRadius),
               border: Border.all(color: focused ? T.ink : T.line, width: focused ? 1.5 : 1),
             ),
             child: Row(

@@ -1,8 +1,11 @@
+import '../../prototype/design.dart' show ClinicalChoiceSheet;
 // Group J — the use cases the earlier prototype had no screen for:
 // payout info in the application (BR-14), the scheduled-duty prompt
 // (BR-60…62), scheduled bookings (UC 58 · 59 · 60 · 63) and suspension (BR-12).
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../core/ui/paged_list.dart';
+import '../../features/profile/profile_service.dart' show initials;
 import '../../features/consultation/consultation_attachments.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../data/backend.dart';
@@ -53,7 +56,7 @@ class _P44ApplicationPayoutState extends State<P44ApplicationPayout> {
   @override
   Widget build(BuildContext context) => PScreen(
         top: PharmTopBar(
-          kicker: 'Application · UC 16',
+          kicker: 'Application',
           title: 'Thông tin nhận thanh toán',
           back: true,
           onBack: () => back(context),
@@ -87,96 +90,57 @@ class _P44ApplicationPayoutState extends State<P44ApplicationPayout> {
 
 /// 45 · Nhắc vào ca theo lịch — the scheduled-duty prompt (BR-60/61/62).
 /// The notification never flips the status by itself; only this button does.
-class P45ScheduledDutyPrompt extends StatelessWidget {
+class P45ScheduledDutyPrompt extends StatefulWidget {
   const P45ScheduledDutyPrompt({super.key});
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-        backgroundColor: Colors.transparent,
-        body: Stack(
-          children: [
-            GestureDetector(
-                onTap: () => back(context), child: Container(color: T.scrim)),
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: Container(
-                color: T.ground,
-                padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 22),
-                child: SafeArea(
-                  top: false,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Center(
-                        child: Container(
-                          width: 44,
-                          height: 4,
-                          decoration: BoxDecoration(
-                              color: T.n400, borderRadius: BorderRadius.circular(2)),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          const PhosphorIcon(PhosphorIconsDuotone.bellRinging,
-                              size: 22, color: T.primary),
-                          const SizedBox(width: 9),
-                          Expanded(
-                            child: microLabel('Khung giờ trực đã bắt đầu', color: T.primary),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text('Bạn có muốn vào ca không?',
-                          style: serif(24, weight: FontWeight.w600, height: 1.1)),
-                      const SizedBox(height: 8),
-                      body(
-                          'Khung 14:00 — 18:00 hôm nay vừa tới nhưng bạn đang Ngoài ca. Hệ thống không tự bật trạng thái — chỉ bạn bật.'),
-                      const SizedBox(height: 16),
-                      Container(
-                        padding: const EdgeInsets.all(13),
-                        decoration:
-                            BoxDecoration(color: T.n200, border: Border.all(color: T.n300)),
-                        child: Row(
-                          children: [
-                            const DutyBadge(false),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                  'Ngoài ca — bệnh nhân không chọn được bạn cho tư vấn tức thì.',
-                                  style: serif(12, height: 1.45, color: T.n800)),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Btn('Vào ca ngay',
-                          bg: T.green,
-                          icon: PhosphorIconsDuotone.broadcast,
-                          onTap: () async {
-                            try {
-                              await PharmacistRepo.setDuty(true);
-                            } on PharmError catch (e) {
-                              if (context.mounted) notify(context, e.message, bad: true);
-                              return;
-                            }
-                            if (context.mounted) goRoot(context, 'p11');
-                          }),
-                      const SizedBox(height: 9),
-                      Btn.outline('Giữ nguyên ngoài ca',
-                          onTap: () => goRoot(context, 'p12')),
-                      const SizedBox(height: 12),
-                      Text(
-                          'Bỏ qua thông báo này cũng giữ bạn ở trạng thái Ngoài ca. Lịch hẹn đã xác nhận không phụ thuộc trạng thái này.',
-                          style: serif(11.5, color: T.n700, height: 1.5)),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
+  State<P45ScheduledDutyPrompt> createState() => _P45ScheduledDutyPromptState();
+}
+
+class _P45ScheduledDutyPromptState extends State<P45ScheduledDutyPrompt> {
+  bool _saving = false;
+  String? _error;
+
+  Future<void> _startDuty() async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await PharmacistRepo.setDuty(true);
+      if (mounted) goRoot(context, 'p11');
+    } on PharmError catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_saving,
+    child: ClinicalChoiceSheet(
+      title: 'Bạn có muốn vào ca không?',
+      description:
+          'Đã đến khung giờ trong lịch của bạn. Vào ca để nhận yêu cầu tư vấn tức thì.',
+      canClose: !_saving,
+      children: [
+        if (_error != null) ErrorNote(_error),
+        Btn(
+          'Vào ca ngay',
+          busy: _saving,
+          icon: PhosphorIconsRegular.broadcast,
+          onTap: _startDuty,
         ),
-      );
+        const SizedBox(height: 8),
+        TextButton(
+          onPressed: _saving ? null : () => goRoot(context, 'p12'),
+          child: const Text('Tiếp tục ngoài ca'),
+        ),
+      ],
+    ),
+  );
 }
 
 /// 46 · Lịch hẹn — yêu cầu chờ duyệt, lịch đã xác nhận và lịch đã đóng (UC 58,
@@ -200,6 +164,8 @@ class _P46AppointmentsState extends State<P46Appointments>
   int? _pending;
   String? _error;
   int _loadVersion = 0;
+  String? _closedCursor, _moreError;
+  bool _loadingFirstPage = false, _loadingMore = false;
 
   @override
   void initState() {
@@ -210,22 +176,24 @@ class _P46AppointmentsState extends State<P46Appointments>
   Future<void> _load({bool quiet = false}) async {
     final version = ++_loadVersion;
     final tab = _tab, sort = _sort;
+    final account = Backend.uid;
+    _loadingFirstPage = true;
+    _loadingMore = false;
+    _moreError = null;
     if (!quiet) setState(() => _error = null);
     try {
-      // Đã đóng = mọi trạng thái rồi lọc ở đây: máy chủ nhận một trạng thái mỗi lần.
-      final list = await _repo.list(
-          status: [BookingStatus.requested, BookingStatus.confirmed, null][tab], sort: sort);
+      final list = tab == 2
+          ? await _closedPage(sort)
+          : await _repo.list(status: [BookingStatus.requested, BookingStatus.confirmed][tab], sort: sort);
       final pending = tab == 0
           ? list
           : await _repo.list(status: BookingStatus.requested, sort: sort);
-      if (!mounted || version != _loadVersion || tab != _tab || sort != _sort) return;
-      final nextItems = tab == 2
-          ? list.items.where((b) => bookingClosed.contains(b.status)).toList()
-          : list.items;
+      if (!mounted || version != _loadVersion || account != Backend.uid) return;
+      final nextItems = list.items;
       Object signature(Booking b) => (b.id, b.patientName, b.pharmacistName, b.patientAvatarUrl,
           b.topic, b.requestNote, b.status, b.startsAt, b.endsAt,
           b.createdAt, b.expiresAt, b.decidedAt, b.canJoin, b.sessionId, b.rejectReason);
-      if (_error == null && _pending == pending.items.length &&
+      if (_error == null && _pending == pending.items.length && _closedCursor == list.nextCursor &&
           _items != null && listEquals(_items!.map(signature).toList(), nextItems.map(signature).toList())) {
         return;
       }
@@ -233,9 +201,56 @@ class _P46AppointmentsState extends State<P46Appointments>
         _items = nextItems;
         _pending = pending.items.length;
         _error = null;
+        _closedCursor = list.nextCursor;
       });
     } on ConsultationFailure catch (e) {
-      if (mounted && version == _loadVersion && (!quiet || _items == null)) setState(() => _error = bookingError(e));
+      if (mounted && version == _loadVersion && account == Backend.uid && (!quiet || _items == null)) {
+        setState(() => _error = bookingError(e));
+      }
+    } finally {
+      if (version == _loadVersion) _loadingFirstPage = false;
+    }
+  }
+
+  Future<BookingList> _closedPage(String sort, [String? cursor]) async {
+    final repo = _repo;
+    if (repo is ClosedBookingPageSource) {
+      return (repo as ClosedBookingPageSource).closedPage(sort: sort, cursor: cursor);
+    }
+    // Injected repositories without the HTTP page endpoint.
+    final all = await repo.list(sort: sort);
+    final closed = all.items.where((b) => bookingClosed.contains(b.status)).toList();
+    final start = cursor == null ? 0 : closed.indexWhere((b) => b.id == cursor) + 1;
+    final remaining = closed.skip(start).toList();
+    final items = remaining.take(24).toList();
+    return BookingList(items, all.serverNow, nextCursor: remaining.length > 24 ? items.last.id : null);
+  }
+
+  Future<void> _loadMore() async {
+    final cursor = _closedCursor;
+    if (_tab != 2 || cursor == null || _loadingFirstPage || _loadingMore) return;
+    final version = _loadVersion;
+    final account = Backend.uid;
+    setState(() {
+      _loadingMore = true;
+      _moreError = null;
+    });
+    try {
+      final page = await _closedPage(_sort, cursor);
+      if (!mounted || version != _loadVersion || account != Backend.uid) return;
+      if (page.nextCursor == cursor) throw const ConsultationFailure(502, 4008);
+      setState(() {
+        final previous = _items ?? const <Booking>[];
+        final seen = previous.map((row) => row.id).toSet();
+        _items = [...previous, ...page.items.where((row) => seen.add(row.id))];
+        _closedCursor = page.nextCursor;
+      });
+    } on ConsultationFailure catch (e) {
+      if (mounted && version == _loadVersion && account == Backend.uid) {
+        setState(() => _moreError = bookingError(e));
+      }
+    } finally {
+      if (mounted && version == _loadVersion) setState(() => _loadingMore = false);
     }
   }
 
@@ -244,54 +259,67 @@ class _P46AppointmentsState extends State<P46Appointments>
       _tab = tab ?? _tab;
       _sort = sort ?? _sort;
       _items = null;
+      _closedCursor = null;
     });
     _load();
   }
 
-  Widget _row(Booking b, {bool first = false}) => GestureDetector(
-        key: ValueKey('booking-${b.id}'),
-        onTap: () async {
-          await go(context, 'p47', b.id);
-          if (mounted) _load();
-        },
-        behavior: HitTestBehavior.opaque,
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(20)),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Avatar('', size: 36, border: null, url: b.patientAvatarUrl),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(bookingTime(b.startsAt),
-                        style: serif(17, weight: FontWeight.w700, height: 1.35)),
-                    const SizedBox(height: 2),
-                    Text('${b.patientName} · ${b.topic}',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: serif(15, color: T.n800, height: 1.4)),
-                    const SizedBox(height: 2),
-                    Text('Gửi lúc ${bookingTime(b.createdAt)}',
-                        style: serif(13, color: T.n700)),
-                    if (_tab == 2) ...[
-                      const SizedBox(height: 6),
-                      b.status == BookingStatus.rejected
-                          ? Pill.alert(bookingStatusLabel(b.status))
-                          : Pill.neutral(bookingStatusLabel(b.status)),
-                    ],
-                  ],
+  Widget _row(Booking booking) => Material(
+        key: ValueKey('booking-${booking.id}'),
+        color: T.shell,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () async {
+            await go(context, 'p47', booking.id);
+            if (mounted) _load();
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ExcludeSemantics(
+                  child: Avatar(
+                    initials(booking.patientName),
+                    size: 40,
+                    border: null,
+                    url: booking.patientAvatarUrl,
+                  ),
                 ),
-              ),
-              const Padding(
-                padding: EdgeInsets.only(top: 2, left: 8),
-                child: Icon(PhosphorIconsRegular.caretRight, size: 20, color: T.n700),
-              ),
-            ],
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(booking.patientName,
+                          style: serif(16, weight: FontWeight.w700, height: 1.35)),
+                      const SizedBox(height: 4),
+                      Text(bookingTime(booking.startsAt),
+                          style: serif(14, color: T.greenDeep, weight: FontWeight.w600)),
+                      if (booking.topic.trim().isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(booking.topic, style: serif(14, color: T.n700, height: 1.4)),
+                      ],
+                      if (_tab == 0 || _sort == 'createdAt') ...[
+                        const SizedBox(height: 4),
+                        Text('Gửi lúc ${bookingTime(booking.createdAt)}',
+                            style: serif(13, color: T.n700)),
+                      ],
+                      if (_tab == 2) ...[
+                        const SizedBox(height: 6),
+                        booking.status == BookingStatus.rejected
+                            ? Pill.alert(bookingStatusLabel(booking.status))
+                            : Pill.neutral(bookingStatusLabel(booking.status)),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const ExcludeSemantics(
+                  child: Icon(PhosphorIconsRegular.caretRight, size: 18, color: T.n700),
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -300,83 +328,166 @@ class _P46AppointmentsState extends State<P46Appointments>
   Widget build(BuildContext context) {
     final items = _items;
     return PScreen(
+      bg: T.shell,
       bottom: const PharmTabBar(active: 'p46'),
       onRefresh: refreshPage,
       top: PharmTopBar(
-          kicker: 'Bookings · UC 58',
-          title: 'Lịch hẹn',
-          trailing: _pending == null ? null : '$_pending chờ duyệt'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(color: T.n200, borderRadius: BorderRadius.circular(999)),
-            child: Row(
+        kicker: '',
+        title: 'Lịch hẹn',
+        action: RoundIconButton(
+          PhosphorIconsRegular.calendarBlank,
+          tooltip: 'Khung giờ nhận đặt lịch',
+          onTap: () => go(context, 'p10'),
+        ),
+      ),
+      slivers: [
+        SliverToBoxAdapter(
+          child: PharmTabContent(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final (i, label) in _tabs.indexed)
-                  Expanded(
-                    child: Semantics(
-                      button: true,
-                      selected: i == _tab,
-                      child: GestureDetector(
-                        onTap: i == _tab ? null : () => _show(tab: i),
-                        behavior: HitTestBehavior.opaque,
-                        child: Container(
-                          constraints: const BoxConstraints(minHeight: 44),
-                          decoration: BoxDecoration(
-                            color: i == _tab ? T.primary : null,
-                            borderRadius: BorderRadius.circular(999),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final (index, label) in _tabs.indexed)
+                      ChoiceChip(
+                        label: Text(label),
+                        selected: index == _tab,
+                        selectedColor: T.primary,
+                        showCheckmark: false,
+                        backgroundColor: T.shell,
+                        shape: const StadiumBorder(),
+                        side: BorderSide(
+                          color: index == _tab ? Colors.transparent : T.n200,
+                        ),
+                        materialTapTargetSize: MaterialTapTargetSize.padded,
+                        visualDensity: VisualDensity.standard,
+                        labelStyle: serif(
+                          13,
+                          weight: FontWeight.w600,
+                          color: index == _tab ? T.shell : T.n700,
+                        ),
+                        onSelected: (selected) {
+                          if (selected) _show(tab: index);
+                        },
+                      ),
+                  ],
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _pending == null ? '' : '$_pending chờ duyệt',
+                        style: serif(13, color: T.n700),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: PopupMenuButton<String>(
+                        tooltip: 'Sắp xếp lịch hẹn',
+                        initialValue: _sort,
+                        onSelected: (sort) {
+                          if (sort != _sort) _show(sort: sort);
+                        },
+                        itemBuilder: (_) => [
+                          CheckedPopupMenuItem(
+                            value: 'startsAt',
+                            checked: _sort == 'startsAt',
+                            child: const Text('Theo giờ hẹn'),
                           ),
-                          alignment: Alignment.center,
-                          child: Text(label,
-                              textAlign: TextAlign.center,
-                              style: serif(14,
-                                  weight: FontWeight.w600, color: i == _tab ? T.shell : T.ink)),
+                          CheckedPopupMenuItem(
+                            value: 'createdAt',
+                            checked: _sort == 'createdAt',
+                            child: const Text('Theo giờ gửi'),
+                          ),
+                        ],
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                PhosphorIconsRegular.sortAscending,
+                                size: 17,
+                                color: T.n700,
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  _sort == 'startsAt'
+                                      ? 'Theo giờ hẹn'
+                                      : 'Theo giờ gửi',
+                                  style: serif(13, color: T.n700),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              const Icon(
+                                PhosphorIconsRegular.caretDown,
+                                size: 14,
+                                color: T.n700,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
+                  ],
+                ),
+                const Divider(height: 1, color: T.n200),
+                if (_error != null) ...[
+                  const SizedBox(height: 12),
+                  ErrorNote(_error),
+                  Btn.outline('Thử lại', onTap: _load),
+                ] else if (items == null)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 24),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (items.isEmpty) ...[
+                  const SizedBox(height: 16),
+                  ShellCard(
+                    color: T.ground,
+                    child: PharmIllustratedContent(
+                      art: ClinicalArt.pharmacistAppointments,
+                      child: Text(
+                        const [
+                          'Không có yêu cầu nào đang chờ duyệt.',
+                          'Chưa có lịch hẹn đã xác nhận.',
+                          'Chưa có lịch hẹn đã đóng.',
+                        ][_tab],
+                        style: serif(14, color: T.n700, height: 1.4),
+                      ),
+                    ),
                   ),
+                ],
               ],
             ),
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                  child: Text(_sort == 'startsAt' ? 'Theo giờ hẹn' : 'Theo giờ gửi',
-                      style: serif(14, color: T.n700))),
-              LinkBtn(_sort == 'startsAt' ? 'Theo giờ gửi' : 'Theo giờ hẹn',
-                  size: 14,
-                  onTap: () => _show(sort: _sort == 'startsAt' ? 'createdAt' : 'startsAt')),
-            ],
+        ),
+        if (_error == null && items != null && items.isNotEmpty)
+          PagedSliverList(
+            itemCount: items.length,
+            itemBuilder: (_, index) => PharmTabContent(
+              child: Column(
+                children: [
+                  _row(items[index]),
+                  const Divider(height: 1, color: T.n200),
+                ],
+              ),
+            ),
+            footer: _tab != 2
+                ? const SizedBox.shrink()
+                : PharmTabContent(
+                    child: PageContinuation(
+                      hasMore: _closedCursor != null,
+                      loading: _loadingMore,
+                      error: _moreError,
+                      onLoad: _loadMore,
+                    ),
+                  ),
           ),
-          const SizedBox(height: 12),
-          if (_error != null) ...[
-            ErrorNote(_error),
-            Btn.outline('Thử lại', onTap: _load),
-          ] else if (items == null)
-            const Center(child: CircularProgressIndicator())
-          else if (items.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 24),
-              child: body(const [
-                'Không có yêu cầu nào đang chờ duyệt.',
-                'Chưa có lịch hẹn đã xác nhận.',
-                'Chưa có lịch hẹn đã đóng.',
-              ][_tab]),
-            )
-          else
-            for (final (i, b) in items.indexed) _row(b, first: i == 0),
-          const SizedBox(height: 6),
-          ShellCard(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: NavRow('Khung giờ nhận đặt lịch', onTap: () => go(context, 'p10')),
-          ),
-        ],
-      ),
-      footer: footnote(
-          'Khung giờ bạn cấu hình quyết định slot bệnh nhân đặt được. Trạng thái Trong ca / Ngoài ca chỉ ảnh hưởng tư vấn tức thì, không ảnh hưởng lịch hẹn đã xác nhận.'),
+      ],
     );
   }
 }
@@ -571,6 +682,7 @@ class _P47BookingRequestState extends State<P47BookingRequest>
   Future<void> _reject() async {
     final reason = await showDialog<String>(
       context: context,
+      useRootNavigator: false,
       builder: (_) => const _RejectDialog(),
     );
     if (reason == null || !mounted) return;
@@ -602,7 +714,7 @@ class _P47BookingRequestState extends State<P47BookingRequest>
     final requested = b?.status == BookingStatus.requested;
     return PScreen(
       top: PharmTopBar(
-        kicker: 'Booking request · UC 59/60',
+        kicker: 'Booking request',
         title: 'Yêu cầu đặt lịch',
         back: true,
         onBack: () => back(context),
@@ -733,22 +845,27 @@ class _RejectDialogState extends State<_RejectDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Từ chối yêu cầu đặt lịch?'),
-        content: TextField(
-          key: const ValueKey('reject-reason'),
-          controller: _reason,
-          maxLength: 500,
-          maxLines: 3,
-          decoration: const InputDecoration(labelText: 'Lý do (không bắt buộc)'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Huỷ')),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(_reason.text.trim()),
-            child: const Text('Từ chối', style: TextStyle(color: T.red)),
-          ),
-        ],
-      );
+    scrollable: true,
+    title: const Text('Từ chối yêu cầu đặt lịch?'),
+    content: TextField(
+      key: const ValueKey('reject-reason'),
+      controller: _reason,
+      maxLength: 500,
+      maxLines: 3,
+      decoration: const InputDecoration(labelText: 'Lý do (không bắt buộc)'),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Huỷ'),
+      ),
+      FilledButton(
+        style: FilledButton.styleFrom(backgroundColor: T.redDeep),
+        onPressed: () => Navigator.of(context).pop(_reason.text.trim()),
+        child: const Text('Từ chối'),
+      ),
+    ],
+  );
 }
 
 /// 48 · Lịch hẹn đã xác nhận — the confirmed appointment, cancellable
@@ -758,7 +875,7 @@ class P48ConfirmedAppointment extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PScreen(
         top: PharmTopBar(
-          kicker: 'Appointment · UC 63',
+          kicker: 'Appointment',
           title: 'Lịch hẹn đã xác nhận',
           back: true,
           onBack: () => back(context),

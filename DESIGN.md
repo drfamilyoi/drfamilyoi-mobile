@@ -1,3 +1,75 @@
+# DrFamilyOi · Design system
+
+The Flutter patient and pharmacist apps use a shared clinical design system. The standard tokens live in `lib/prototype/design.dart`. The pharmacist and Today components reference the same palette and typeface through `lib/pharmacist/design.dart` and `lib/prototype_v2/design.dart`.
+
+| Role | Token | Value |
+|---|---|---|
+| Main text and headings | `ink` | #17324D |
+| Primary action | `green` | #087F5B |
+| Confirmed state | `greenMid`, `greenTint` | #16845B, #E8F5EF |
+| Page, card, and secondary text | `ground`, `shell`, `n600` | #F8FAFC, #FFFFFF, #64748B |
+| OCR and informational content | `teal`, `info`, `infoTint` | #16A6A1, #3985C8, #DCEFFA |
+| Caution | `warning` | #E5A23B |
+| Medical risk and critical alerts | `error` | #D94F52 |
+
+Use darker foreground tokens `tealInk`, `infoInk`, `amber`, and `red` for readable labels on tinted surfaces. Keep status words, icons, and times visible alongside color. Neutral surfaces dominate, with primary colors for controls and semantic colors for the states they describe.
+
+**Typography.** The app bundles Be Vietnam Pro with its SIL Open Font License. The font supports Vietnamese text and uses tabular numerals for doses, times, and counts. The shared scale is 24 semibold for page titles, 18 semibold for sections, 16 medium for card titles, 14 regular for body text, 12 regular for secondary information, and 14 semibold for buttons. Preserve text scaling and minimum touch areas.
+
+**Components.** Use 4-point spacing increments for new styling. Shared radii are 8 for compact elements, 10 for controls, 12 for cards, and 16 for dialogs. Use a pale mint and sky backdrop with neutral, lightly bordered cards. The patient tab bar uses a deep emerald surface and a light active tab. Use the existing shared components for actions, inputs, tags, feedback, and section titles.
+
+**Screen styling.** Today keeps its date, dose periods, and adherence structure. The medication cabinet and prescription review use the same card scale. OCR uses blue and teal for progress, amber for review issues, and green for completion. Drug interaction surfaces use amber or red according to severity. The alarm screen and outgoing chat bubbles use deep emerald. Incoming chat bubbles and the dose list keep light surfaces. Use the medication illustration sparingly on the Today summary.
+
+**Medication illustration.** Generated in ImageGen and bundled as `assets/images/medication_still_life.png`. Prompt follows.
+
+> An isolated small editorial product render for a Vietnamese healthcare app, matching a premium clinical white–mint and pale-cyan mobile design. Compact still life silhouette of one small frosted pale aqua medication bottle with a dark emerald ribbed cap and a single simple embossed medical cross, and two jade and white capsules beside it. Photorealistic product materials with soft studio light, no human or packaging, no text, no labels, no lettering, no borders, no floor plane, genuine alpha-transparent background. Tight subject, all objects fully visible with a little transparent padding. Restrained highlights, readable as an 80px decorative UI illustration. Square.
+
+**Meal-time illustration.** Generated in ImageGen and bundled as `assets/images/meal_still_life.png`. Prompt follows.
+
+> Create one compact isolated still life for a Vietnamese medication app's meal-time settings. A small sea-glass mint ceramic bowl containing a modest portion of rice and vegetables, a restrained stainless-steel spoon resting along one side. Three-quarter studio product photography, soft daylight, frosted mint and pale cyan palette with natural muted food colors, simple silhouette legible as a 100px UI illustration. Both objects fully visible, tightly framed with transparent padding. Genuine alpha-transparent background, no table, no scene, no text, no letters, no signage, no labels. Square.
+
+The cabinet uses compact icons for medication status, the meal form uses time-of-day icons, and the prescription scanner uses a dark reading stage. Pale informational surfaces introduce OCR review and assistant feedback. Interaction warnings retain their severity colors.
+
+**Consultation illustration.** Generated in ImageGen and bundled as `assets/images/consultation_still_life.png`. Prompt follows.
+
+> One compact isolated editorial product illustration for a Vietnamese healthcare app's pharmacist consultation screen. A frosted pale aqua consultation headset resting against a small mint prescription folder with a plain embossed medical cross, plus one neatly placed capsule. Realistic studio 3D product materials, soft daylight, restrained mint teal and emerald details. Professional and minimal silhouette readable at 96 pixels. Fully visible compact cluster with transparent padding. Genuine alpha transparency, no floor plane, no background, no text, no numbers, no logos, no people. Square.
+
+**Family illustration.** Generated in ImageGen and bundled as `assets/images/family_still_life.png`. Prompt follows.
+
+> Generate one compact isolated editorial product illustration for a Vietnamese family health app, matching a premium studio still life mobile design. Two simple rounded frosted glass human character figurines, one taller adult and one shorter child, leaning gently toward a single small emerald heart between them. They are abstract solid sculptural objects without faces, mint glass and soft pale cyan ceramic, with a subtle dimensional soft light and minimal shadow local to the object only. Three-quarter front view, balanced compact silhouette visible at 64px, no platform or floor, genuine transparent background, no drop shadow outside object, no text, no border, no labels, no logos. Square.
+
+**Subscription artwork.** The two banners are cropped from the supplied artwork and keyed by package code in the Flutter views. Family appears in the available plans. Gold appears in the account summary for an active legacy Gold subscription. If Gold is available for purchase again, the same artwork can appear on the plan card and checkout. Package names, eligibility, renewals, and prices come from the subscription data.
+
+**History illustrations.** Generated in ImageGen. The payment overview and receipt use `assets/images/receipt_still_life.png`. The dose log uses `assets/images/dose_log_still_life.png`. Keep the images in summaries and empty states so list rows emphasize the transaction or dose.
+
+> Compact isolated premium studio 3D still life for an iOS healthcare payments screen. A short translucent frosted aqua receipt with subtle embossed horizontal lines and a soft mint ceramic wallet behind it, tiny emerald clasp. Tasteful tactile materials, realistic soft light, cohesive premium clinical mint and pale cyan palette. One compact fully visible product composition, readable at 64px, no floor, no detached shadows, genuine alpha-transparent background. No logos, currency numbers, text, or borders. Square.
+
+> Compact isolated premium studio 3D product illustration for medication history in an iOS health app. A small upright frosted aqua day planner with a blank grid and one molded mint checkmark, a single teal and white capsule resting next to it. Soft studio daylight, refined matte and frosted glass surfaces, restrained emerald accents, premium clinical mint and pale cyan, cohesive and compact at 64px, no floor, no detached shadows, genuine alpha-transparent background, no letters, no numbers, no logos. Square.
+
+**Invitation art.** `assets/images/family_invite_still_life.png` was generated in ImageGen for the group summary.
+
+> An isolated realistic premium product still life for the invite screen of a Vietnamese family health app. One small frosted mint envelope, open, holding a translucent pale aqua invitation card with two simple raised matching human profile shapes. One deep emerald accent, refined frosted surfaces, soft natural daylight, compact centered silhouette readable at small phone size, all objects fully in frame. Transparent alpha background, no setting, no lettering, no numbers, no QR code, no logos. Square.
+
+**Daily tip cover.** `assets/images/daily_tip_cover.jpg` was generated in ImageGen as the default Today story cover. The article image takes precedence when available.
+
+> A landscape editorial photograph for a Vietnamese daily wellness app, showing an everyday calm morning routine without suggesting a specific medical recommendation. Curious refined editorial crop of a clear glass of water, folded muted jade linen, a neutral open notebook with blank pages and soft shadows from a window, warm ivory worktop and a hint of pale mint background. High-end magazine art direction, no people, no readable writing, no medicine, no graphics, no logos. Wide 16:9 composition with subjects along center, generous breathing room and natural light.
+
+**Drug reference art.** `assets/images/drug_dictionary_still_life.png` was generated in ImageGen for search and product details.
+
+> A compact isolated studio still life for drug reference search in a refined Vietnamese healthcare mobile app. A small open frosted pale aqua reference book with blank pages and subtle debossed lines, one clear glass magnifying lens on a short mint handle resting against it, and a single small jade-and-white capsule as an accent. Soft daylight, realistic restrained tactile materials and medical mint/emerald palette, simple recognizable silhouette, compact central composition readable at 72px. All objects entirely visible on a real transparent alpha background. No setting, detached shadows, text, digits, logos or labels. Square.
+
+**Appointment art.** `assets/images/appointments_still_life.png` was generated in ImageGen for the upcoming appointments and history tabs.
+
+> A compact isolated studio still life for appointment history in a refined Vietnamese pharmacy app. A pale mint desk appointment card with a simple blank date grid, a small dark emerald chat bubble with a single raised blank line beside it, tasteful frosted ceramic and glass, soft natural studio daylight. Distinct compact outline readable at 72px, all objects entirely visible. Real transparent alpha background, no floor, detached shadows, digits, writing, logos or labels. Square.
+
+**Vitals art.** `assets/images/vitals_still_life.png` was generated in ImageGen for the overview in health readings.
+
+> A compact isolated studio still life for a health readings dashboard in a refined Vietnamese healthcare mobile app. A single recognizable digital blood pressure monitor with a blank softly tinted display and one neatly folded cuff beside it, light mint ceramic and dark teal fabric, subtle realistic material and soft natural studio light. Clean centered silhouette readable at 80px and entirely in frame. Real transparent alpha background, no ground, detached cast shadows, digits, writing, labels or logos. Square.
+
+## Design history
+
+The original v2 proposal below records the previous visual system and the layouts carried forward in the app. The current visual tokens are listed above.
+
 # DrFamilyOi — Thiết kế v2 "Vỉ thuốc"
 
 Bản đề xuất cho prototype thứ hai của app người dùng. Không thay hệ thống

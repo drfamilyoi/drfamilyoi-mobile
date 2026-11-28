@@ -55,6 +55,11 @@ void main() {
         load: () async => (earnings: ledger, payouts: <Payout>[], rate: 0.3, bankLast4: '6789')));
     expect(find.textContaining('73.500', findRichText: true), findsWidgets);
     expect(find.textContaining('phí nền tảng trên tiền phiên'), findsOneWidget);
+    expect(find.textContaining('Dự kiến lập kỳ ngày 05/10'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Lịch sử từng phiên')).dy,
+      lessThan(tester.getTopLeft(find.text('Chi trả')).dy),
+    );
     expect(find.textContaining('•••• 6789'), findsOneWidget);
     expect(find.textContaining('90.000', findRichText: true), findsWidgets); // tháng 10
   });
@@ -64,6 +69,49 @@ void main() {
         now: () => DateTime.utc(2026, 10, 3, 3),
         load: () async => (earnings: ledger, payouts: <Payout>[], rate: 0.3, bankLast4: null)));
     expect(find.textContaining('được giữ tới khi có'), findsOneWidget);
+  });
+
+  testWidgets('P29: xem thêm giao dịch và mở lịch sử chi trả trên màn hình hẹp', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 640);
+    addTearDown(tester.view.reset);
+    final entries = [
+      ...ledger.take(2),
+      for (var day = 1; day <= 6; day++)
+        _e('oct-$day', day == 1 ? -12000 : 40000, oct,
+            kind: day == 1 ? 'REVERSAL' : 'CONSULTATION',
+            at: DateTime.utc(2026, 10, day, 3)),
+    ];
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.5)),
+        child: child!,
+      ),
+      routes: {'p30': (_) => const Scaffold(body: Text('Lịch sử chi trả'))},
+      home: P29Earnings(
+        now: () => DateTime.utc(2026, 10, 15),
+        load: () async => (earnings: entries, payouts: [_p(status: 'PENDING_APPROVAL')],
+            rate: 0.3, bankLast4: '6789'),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tháng 09/2026 · Chờ duyệt'), findsOneWidget);
+    expect(find.text('Hoàn tiền khiếu nại'), findsNothing);
+    final more = find.text('Xem thêm ghi nhận');
+    await tester.scrollUntilVisible(more, 180);
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(find.text('Hoàn tiền khiếu nại'), findsOneWidget);
+    expect(more, findsNothing);
+
+    final payouts = find.text('Lịch sử chuyển khoản');
+    await tester.ensureVisible(payouts);
+    await tester.pumpAndSettle();
+    await tester.tap(payouts);
+    await tester.pumpAndSettle();
+    expect(find.text('Lịch sử chi trả'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('P30: kỳ lỗi còn lượt thử', (tester) async {

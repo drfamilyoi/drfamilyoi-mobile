@@ -153,6 +153,7 @@ Future<void> openHub(
   TrialOfferReader? reader,
   PlanCallCooldown? cooldown,
   bool visible = true,
+  String quickMatchPharmacistId = f.pharmacist,
 }) async {
   // The v2 pharmacist card is taller; give the hub room so the action row is on screen.
   t.view.physicalSize = const Size(800, 1600);
@@ -175,7 +176,7 @@ Future<void> openHub(
           client: MockClient((request) async => http.Response(jsonEncode({
             'code': 0,
             'data': {
-              'pharmacistId': request.url.queryParameters['pharmacistId'] ?? f.pharmacist,
+              'pharmacistId': request.url.queryParameters['pharmacistId'] ?? quickMatchPharmacistId,
               'pharmacistName': 'DS Hoàng Mai',
               'feeVnd': 45000,
               'priceVersion': 1,
@@ -266,6 +267,8 @@ void main() {
       expect(find.textContaining('/ phiên'), findsWidgets);
       await t.ensureVisible(find.byKey(const ValueKey('call-${f.pharmacist}')));
       await t.tap(find.byKey(const ValueKey('call-${f.pharmacist}')));
+      await t.pumpAndSettle();
+      expect(find.text('Gọi dược sĩ'), findsOneWidget);
       await fillSheet(t, topic: 'Tác dụng phụ', note: 'Buồn nôn sau khi uống');
       expect(api.lastPharmacistId, f.pharmacist);
       expect([api.lastNote?.topic, api.lastNote?.note], ['Tác dụng phụ', 'Buồn nôn sau khi uống']);
@@ -797,6 +800,47 @@ void main() {
       await t.pumpAndSettle();
       expect(api.calls, isNot(contains('create')));
       await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('nút gửi và đóng vẫn dễ bấm khi bàn phím mở', (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(375, 667);
+      addTearDown(t.view.reset);
+
+      var closed = false;
+      await t.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                final result = await showPlanRequestSheet(
+                  context,
+                  account: null,
+                  pharmacistName: 'DS Hoàng Mai',
+                  quotaLabel: 'Còn 4 lượt',
+                );
+                closed = result == null;
+              },
+              child: const Text('Mở tư vấn'),
+            ),
+          ),
+        ),
+      ));
+      await t.tap(find.text('Mở tư vấn'));
+      await t.pumpAndSettle();
+      final note = find.byKey(const ValueKey('consultation-note'));
+      await t.ensureVisible(note);
+      await t.enterText(note, 'Thuốc đang dùng');
+      t.view.viewInsets = const FakeViewPadding(bottom: 270);
+      await t.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('plan-sheet-submit')).hitTestable(), findsOneWidget);
+      final close = find.byTooltip('Đóng bảng tư vấn');
+      expect(close.hitTestable(), findsOneWidget);
+      expect(t.takeException(), isNull);
+      await t.tap(close);
+      await t.pumpAndSettle();
+      expect(closed, isTrue);
     });
 
     testWidgets('chip chủ đề điền vào ô; chủ đề quá 200 ký tự bị chặn', (t) async {

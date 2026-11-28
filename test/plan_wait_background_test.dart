@@ -124,11 +124,12 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('hub: "Tư vấn miễn phí" during a background quick search asks to cancel it first; yes starts the cooldown', (t) async {
+  testWidgets('hub: "Nhắn ngay" during a background quick search asks to cancel it first; yes starts the cooldown', (t) async {
     final clock = q.ManualClock();
     final cooldown = PlanCallCooldown(clock.call);
     final api = q.FakePlanCalls();
-    await q.openHub(t, q.quota(CallSource.groupQuota, group: 3), api, cooldown: cooldown);
+    await q.openHub(t, q.quota(CallSource.groupQuota, group: 3), api, cooldown: cooldown,
+        quickMatchPharmacistId: '22222222-2222-4222-8222-222222222222');
     // Tìm nhanh rồi bấm back: yêu cầu chờ ở nền.
     await t.ensureVisible(find.byKey(const ValueKey('hub-quick-match')));
     await t.tap(find.byKey(const ValueKey('hub-quick-match')));
@@ -140,19 +141,19 @@ void main() {
     expect(find.text('Đang chờ dược sĩ nhận · Xem'), findsOneWidget);
 
     // "Tiếp tục chờ": không huỷ, không mở bảng yêu cầu.
-    final free = find.byKey(ValueKey('free-${f.pharmacist}'));
-    await t.ensureVisible(free);
-    await t.tap(free);
+    final message = find.byKey(ValueKey('message-${f.pharmacist}'));
+    await t.ensureVisible(message);
+    await t.tap(message);
     await t.pumpAndSettle();
-    expect(find.text('Huỷ tìm nhanh?'), findsOneWidget);
+    expect(find.text('Huỷ yêu cầu đang chờ?'), findsOneWidget);
     await t.tap(find.text('Tiếp tục chờ'));
     await t.pumpAndSettle();
     expect(api.calls, isNot(contains('cancel')));
     expect(find.text('Đang chờ dược sĩ nhận · Xem'), findsOneWidget);
 
-    // "Huỷ tìm nhanh": huỷ yêu cầu, đồng hồ 1 phút bắt đầu, nút dược sĩ khoá.
-    await t.ensureVisible(free);
-    await t.tap(free);
+    // Huỷ yêu cầu, bắt đầu thời gian chờ và khoá nút dược sĩ.
+    await t.ensureVisible(message);
+    await t.tap(message);
     await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('plan-cancel-background-yes')));
     await t.pumpAndSettle();
@@ -163,7 +164,7 @@ void main() {
     expect(find.text('Chờ 30s'), findsWidgets);
     clock.t = const Duration(minutes: 1);
     await t.pump(const Duration(seconds: 1));
-    expect(find.text('Gọi dược sĩ ngay'), findsOneWidget);
+    expect(find.text('Tư vấn ngay'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 }

@@ -6,13 +6,14 @@
 import '../../core/widgets/date_wheel.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
-import '../../mode_switch.dart' show lockPharmacistMode, signOutEverywhere;
+import '../../mode_switch.dart' show lockPharmacistMode;
 import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
 import '../data/picker.dart';
 import '../data/rules.dart';
 import '../data/session.dart';
 import '../design.dart';
+import 'profile.dart' show AvailabilityOrigin;
 
 /// 03 · Thông tin hành nghề — pharmacist application step 1/4 (UC 16).
 class P03ApplicationInfo extends StatefulWidget {
@@ -272,11 +273,13 @@ class _PharmacyApplicationStepState extends State<PharmacyApplicationStep> {
   );
 }
 
-/// 04 · Tải bằng cấp & giấy tờ — step 2/4 (Supabase Storage, private bucket).
-/// Tệp chỉ nằm trong bộ nhớ tới lúc nộp: BR-14 phải chặn được hồ sơ sai tên
-/// **trước khi** bất kỳ byte nào chạm Storage.
+/// 04 · Giấy tờ của hồ sơ. Ảnh chỉ nằm trong bản nháp cho đến khi nộp.
 class P04DocumentUpload extends StatefulWidget {
-  const P04DocumentUpload({super.key});
+  const P04DocumentUpload({super.key, this.pickDocument});
+
+  final Future<PickedDoc?> Function(BuildContext context, String title)?
+  pickDocument;
+
   @override
   State<P04DocumentUpload> createState() => _P04DocumentUploadState();
 }
@@ -285,157 +288,339 @@ class _P04DocumentUploadState extends State<P04DocumentUpload> {
   final _draft = ApplicationDraft.current;
 
   Future<void> _pickOne(void Function(PickedDoc) assign, String title) async {
-    final doc = await askForDoc(context, title: title);
+    final doc =
+        await (widget.pickDocument?.call(context, title) ??
+            askForDoc(context, title: title));
     if (doc == null || !mounted) return;
     if (doc.tooLarge) {
-      notify(context, '${doc.name} vượt quá 5 MB. Chụp lại nhỏ hơn.', bad: true);
+      notify(
+        context,
+        '${doc.name} vượt quá 5 MB. Vui lòng chọn ảnh nhỏ hơn.',
+        bad: true,
+      );
       return;
     }
     setState(() => assign(doc));
   }
 
+  Widget _documentThumbnail(IconData icon, PickedDoc? doc) {
+    final placeholder = Icon(
+      icon,
+      size: 21,
+      color: doc == null ? T.n700 : T.greenDeep,
+    );
+    return ExcludeSemantics(
+      child: SizedBox.square(
+        dimension: 44,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: ColoredBox(
+            color: doc == null ? T.surface : T.tint,
+            child: doc == null
+                ? placeholder
+                : Image.memory(
+                    doc.bytes,
+                    fit: BoxFit.cover,
+                    cacheWidth: 132,
+                    errorBuilder: (_, _, _) => placeholder,
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
 
-  Widget _doc(dynamic icon, String title, String sub,
-          {required bool uploaded,
-          Pill? status,
-          bool first = false,
-          Widget? titleWidget,
-          VoidCallback? onTap}) =>
-      GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 13),
-          decoration: BoxDecoration(
-            border: Border(
-              top: first ? const BorderSide(color: T.ink) : BorderSide.none,
-              bottom: const BorderSide(color: T.n300),
+  Future<void> _preview(
+    String title,
+    PickedDoc doc, {
+    VoidCallback? replace,
+  }) async {
+    final change = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(T.pageH, 4, T.pageH, 18),
+          child: PharmTabContent(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(title, style: serif(18, weight: FontWeight.w700)),
+                const SizedBox(height: 4),
+                Text(doc.name, style: serif(13, color: T.n700)),
+                const SizedBox(height: 12),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * .50),
+                  child: InteractiveViewer(
+                    child: Image.memory(
+                      doc.bytes,
+                      fit: BoxFit.contain,
+                      semanticLabel: title,
+                      errorBuilder: (_, _, _) => const Panel.neutral('Ảnh này chưa xem trước được.'),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                if (replace != null)
+                  Btn('Thay ảnh', onTap: () => Navigator.pop(sheet, true)),
+                TextButton(
+                  onPressed: () => Navigator.pop(sheet),
+                  child: const Text('Đóng'),
+                ),
+              ],
             ),
           ),
+        ),
+      ),
+    );
+    if (change == true && mounted) replace?.call();
+  }
+
+  Widget _document(
+    IconData icon,
+    String title,
+    PickedDoc? doc,
+    void Function(PickedDoc) assign, {
+    String hint = 'Chụp hoặc chọn ảnh',
+  }) {
+    final selected = doc != null;
+    void pick() => _pickOne(assign, title);
+    return Semantics(
+      hint: selected ? 'Xem hoặc thay ảnh' : 'Chọn ảnh',
+      child: InkWell(
+        onTap: doc == null ? pick : () => _preview(title, doc, replace: pick),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 58,
-                height: 44,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: uploaded ? T.tint : null,
-                  border: Border.all(color: uploaded ? T.primary : T.n400),
-                ),
-                child:
-                    PhosphorIcon(icon, size: 18, color: uploaded ? T.primary : T.n600),
-              ),
-              const SizedBox(width: 12),
+              _documentThumbnail(icon, doc),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    titleWidget ??
-                        Text(title, style: serif(14.5, weight: FontWeight.w600)),
-                    const SizedBox(height: 2),
-                    Text(sub, style: serif(11.5, color: T.n700)),
+                    Text(title, style: serif(15, weight: FontWeight.w600, height: 1.35)),
+                    const SizedBox(height: 4),
+                    Text(doc?.name ?? hint, style: serif(13, color: T.n700, height: 1.4)),
                   ],
                 ),
               ),
-              if (status != null) ...[const SizedBox(width: 10), status],
+              const SizedBox(width: 8),
+              ExcludeSemantics(
+                child: Icon(
+                  selected ? PhosphorIconsRegular.caretRight : PhosphorIconsRegular.plus,
+                  size: 19,
+                  color: selected ? T.n700 : T.primary,
+                ),
+              ),
             ],
           ),
         ),
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    final cert = _draft.certificate;
-    final portrait = _draft.portrait;
-    final extras = _draft.extraCertificates;
-
-    return PScreen(
-      top: PharmTopBar(
-        kicker: 'License upload · UC-PHAR-01',
-        title: 'Tải bằng cấp & giấy tờ',
-        back: true,
-        onBack: () => back(context),
-        trailing: 'Bước 3/5',
       ),
-      padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
-      body: gap(14, [
-        steps(3, of: 5),
-        body(
-            'Ảnh chụp rõ, không loá, đủ 4 góc. Giấy tờ lưu trên Supabase Storage ở chế độ riêng tư và chỉ Admin thẩm định được xem.'),
-        Column(children: [
-          _doc(
-              PhosphorIconsDuotone.fileText,
-              'Chứng chỉ hành nghề (CCHN)',
-              cert == null
-                  ? 'Chạm để chụp hoặc chọn ảnh'
-                  : '${cert.name} · ${cert.sizeLabel}',
-              uploaded: cert != null,
-              status: cert == null
-                  ? const Pill.alert('Còn thiếu')
-                  : const Pill('Đã chọn'),
-              first: true,
-              onTap: () => _pickOne((d) => _draft.certificate = d, 'Chứng chỉ hành nghề')),
-          for (final (side, label, doc) in [
-            (0, 'CCCD · mặt trước', _draft.idFront),
-            (1, 'CCCD · mặt sau', _draft.idBack),
-          ])
-            _doc(
-                PhosphorIconsDuotone.identificationCard,
-                label,
-                doc == null ? 'Chạm để chụp hoặc chọn ảnh' : '${doc.name} · ${doc.sizeLabel}',
-                uploaded: doc != null,
-                status: doc == null ? const Pill.alert('Còn thiếu') : const Pill('Đã chọn'),
-                onTap: () => _pickOne((d) => side == 0 ? _draft.idFront = d : _draft.idBack = d, label)),
-          _doc(
-              PhosphorIconsDuotone.camera,
-              'Ảnh chân dung',
-              portrait == null
-                  ? 'Dùng làm avatar bệnh nhân nhìn thấy'
-                  : '${portrait.name} · ${portrait.sizeLabel}',
-              uploaded: portrait != null,
-              status: portrait == null
-                  ? const Pill.alert('Còn thiếu')
-                  : const Pill('Đã chọn'),
-              onTap: () => _pickOne((d) => _draft.portrait = d, 'Ảnh chân dung')),
-          _doc(
-              PhosphorIconsDuotone.certificate,
-              '',
-              extras.isEmpty
-                  ? 'Tăng độ tin cậy trong hồ sơ công khai'
-                  : '${extras.length} tệp đã chọn',
-              uploaded: extras.isNotEmpty,
-              status: extras.isEmpty ? null : Pill('${extras.length} tệp'),
-              titleWidget: RichText(
-                text: TextSpan(
-                  text: 'Chứng chỉ chuyên môn ',
-                  style: serif(14.5, weight: FontWeight.w600),
-                  children: [
-                    TextSpan(
-                        text: '(không bắt buộc)',
-                        style: serif(14.5, color: T.n700)),
-                  ],
-                ),
-              ),
-              onTap: () => _pickOne(
-                  (d) => _draft.extraCertificates = [..._draft.extraCertificates, d],
-                  'Chứng chỉ chuyên môn')),
-        ]),
-        // Huy 13/11: bỏ nút chụp lại (thẻ ảnh chân dung đã mở bộ chọn) và ô đồng ý (đã đồng ý ở P41 khi đăng ký).
-        // Chỉ còn đường đọc điều khoản cho tài khoản chưa đồng ý (vào thẳng p03, không qua wizard p50).
-        if (!_draft.termsAccepted)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: LinkBtn('Đọc và đồng ý điều khoản', size: 12, onTap: () async {
-              await go(context, 'p41');
-              if (mounted) setState(() {});
-            }),
-          ),
-      ]),
-      footer: Btn('Tiếp tục · Thông tin nhận tiền',
-          enabled: _draft.step2Complete, onTap: () => go(context, 'p44')),
     );
   }
+
+  Widget _requiredDocuments() {
+    final docs = [
+      (
+        PhosphorIconsRegular.fileText,
+        'Chứng chỉ hành nghề (CCHN)',
+        _draft.certificate,
+        (PickedDoc doc) => _draft.certificate = doc,
+      ),
+      (
+        PhosphorIconsRegular.identificationCard,
+        'Mặt trước căn cước',
+        _draft.idFront,
+        (PickedDoc doc) => _draft.idFront = doc,
+      ),
+      (
+        PhosphorIconsRegular.identificationCard,
+        'Mặt sau căn cước',
+        _draft.idBack,
+        (PickedDoc doc) => _draft.idBack = doc,
+      ),
+      (
+        PhosphorIconsRegular.user,
+        'Ảnh chân dung',
+        _draft.portrait,
+        (PickedDoc doc) => _draft.portrait = doc,
+      ),
+    ];
+    final selected = docs.where((entry) => entry.$3 != null).length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionHead('Giấy tờ bắt buộc'),
+        Text(
+          'Đã chọn $selected/${docs.length} ảnh',
+          style: serif(13, color: T.n700),
+        ),
+        const SizedBox(height: 7),
+        ExcludeSemantics(
+          child: LinearProgressIndicator(
+            value: selected / docs.length,
+            minHeight: 4,
+            borderRadius: BorderRadius.circular(2),
+            color: T.primary,
+            backgroundColor: T.n200,
+          ),
+        ),
+        const SizedBox(height: 10),
+        ShellCard(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: [
+              for (final (index, (icon, title, doc, assign))
+                  in docs.indexed) ...[
+                if (index > 0)
+                  const Divider(
+                    height: 1,
+                    indent: 14,
+                    endIndent: 14,
+                    color: T.n200,
+                  ),
+                _document(
+                  icon,
+                  title,
+                  doc,
+                  assign,
+                  hint: index == 3
+                      ? 'Dùng trong hồ sơ công khai'
+                      : 'Chụp hoặc chọn ảnh',
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _extraCertificates() {
+    final extras = _draft.extraCertificates;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionHead('Chứng chỉ chuyên môn'),
+        Text('Không bắt buộc', style: serif(13, color: T.n700)),
+        const SizedBox(height: 8),
+        ShellCard(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (index, doc) in extras.indexed) ...[
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: _documentThumbnail(PhosphorIconsRegular.fileText, doc),
+                  onTap: () => _preview('Chứng chỉ chuyên môn', doc),
+                  title: Text(
+                    doc.name,
+                    style: serif(14, weight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    doc.sizeLabel,
+                    style: serif(13, color: T.n700),
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'Bỏ ảnh ${doc.name}',
+                    icon: const Icon(PhosphorIconsRegular.x, size: 19),
+                    onPressed: () => setState(
+                      () =>
+                          _draft.extraCertificates = [...extras]
+                            ..removeAt(index),
+                    ),
+                  ),
+                ),
+                const Divider(height: 1, color: T.n200),
+              ],
+              PharmLinkRow(
+                icon: PhosphorIconsRegular.plus,
+                title: 'Thêm ảnh chứng chỉ',
+                onTap: () => _pickOne(
+                  (doc) => _draft.extraCertificates = [
+                    ..._draft.extraCertificates,
+                    doc,
+                  ],
+                  'Chứng chỉ chuyên môn',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => PScreen(
+    top: PharmTopBar(
+      kicker: '',
+      title: 'Tải bằng cấp & giấy tờ',
+      back: true,
+      onBack: () => back(context),
+    ),
+    body: PharmTabContent(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Bước 3/5', style: serif(13, color: T.n700, weight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          steps(3, of: 5),
+          const SizedBox(height: 14),
+          ShellCard(
+            color: T.tint,
+            child: PharmIllustratedContent(
+              art: ClinicalArt.receipt,
+              size: 56,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Chuẩn bị ảnh giấy tờ',
+                    style: serif(16, weight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    'Ảnh rõ, đủ bốn góc và tối đa 5 MB mỗi ảnh.',
+                    style: serif(14, color: T.n700, height: 1.4),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          _requiredDocuments(),
+          const SizedBox(height: 16),
+          _extraCertificates(),
+          const SizedBox(height: 12),
+          const Panel.neutral(
+            'Chỉ người thẩm định được xem ảnh giấy tờ của bạn.',
+            icon: PhosphorIconsRegular.lock,
+          ),
+          if (!_draft.termsAccepted)
+            TextButton(
+              onPressed: () async {
+                await go(context, 'p41');
+                if (mounted) setState(() {});
+              },
+              child: const Text('Đọc và đồng ý điều khoản'),
+            ),
+        ],
+      ),
+    ),
+    footer: PharmTabContent(
+      child: Btn(
+        'Tiếp tục',
+        enabled: _draft.step2Complete,
+        onTap: () => go(context, 'p44'),
+      ),
+    ),
+  );
 }
 
 /// 05 · Chờ thẩm định — pending review, step 4/4 (BR-14).
@@ -507,22 +692,8 @@ class _P05PendingReviewState extends State<P05PendingReview> {
     }
   }
 
-  // Huy 13/11: hồ sơ chưa được duyệt thì không có đường vào app người dùng. Back (nút trên màn hoặc back hệ
-  // thống) là thoát về màn đăng nhập; listenForSignOut đưa về S02.
-  bool get _locked => !(_status?.isRejected ?? false);
-
-  Future<void> _leave() => signOutEverywhere();
-
   @override
-  Widget build(BuildContext context) => PopScope(
-        canPop: !_locked,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop && _locked) _leave();
-        },
-        child: _page(context),
-      );
-
-  Widget _page(BuildContext context) {
+  Widget build(BuildContext context) {
     final status = _status;
     if (status == null) {
       return PScreen(
@@ -531,7 +702,7 @@ class _P05PendingReviewState extends State<P05PendingReview> {
           title: 'Trạng thái hồ sơ',
           trailing: 'Bước 5/5',
           back: true,
-          onBack: _leave,
+          onBack: () => back(context),
         ),
         padding: const EdgeInsets.all(T.pageH),
         body: _error == null
@@ -554,10 +725,10 @@ class _P05PendingReviewState extends State<P05PendingReview> {
       return PScreen(
         top: PharmTopBar(
           kicker: 'Cần bổ sung',
-          title: 'Admin cần bạn bổ sung',
+          title: 'Hồ sơ cần bổ sung',
           trailing: 'Bước 5/5',
           back: true,
-          onBack: _leave,
+          onBack: () => back(context),
         ),
         padding: const EdgeInsets.all(T.pageH),
         body: gap(18, [
@@ -565,7 +736,7 @@ class _P05PendingReviewState extends State<P05PendingReview> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              microLabel('Ghi chú của Admin'),
+              microLabel('Ghi chú của quản trị viên'),
               const SizedBox(height: 6),
               Text(
                 status.reason ?? '',
@@ -585,13 +756,17 @@ class _P05PendingReviewState extends State<P05PendingReview> {
       );
     }
     final rejected = status.isRejected;
+    final reason = status.reason?.trim();
+    final description = reason != null && reason.isNotEmpty
+        ? reason
+        : rejected ? null : 'Quản trị viên đang xem xét hồ sơ của bạn.';
     return PScreen(
       top: PharmTopBar(
         kicker: rejected ? 'Bị từ chối' : 'Chờ thẩm định',
         title: rejected ? 'Hồ sơ chưa được duyệt' : 'Hồ sơ đang được thẩm định',
         trailing: 'Bước 5/5',
         back: true,
-        onBack: rejected ? () => back(context) : _leave,
+        onBack: () => back(context),
       ),
       padding: const EdgeInsets.all(T.pageH),
       body: gap(18, [
@@ -623,12 +798,14 @@ class _P05PendingReviewState extends State<P05PendingReview> {
                       : 'Thường trong 1–2 ngày làm việc',
                   textAlign: TextAlign.center,
                   style: serif(26, weight: FontWeight.w600, height: 1.15)),
-              const SizedBox(height: 8),
-              Text(
-                  status.reason ??
-                      'Admin đối chiếu số CCHN với cơ sở dữ liệu Sở Y tế. Cho tới khi có kết quả, mỗi lần đăng nhập bạn sẽ thấy màn này; được duyệt thì app tự chuyển vào chế độ dược sĩ.',
+              if (description != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  description,
                   textAlign: TextAlign.center,
-                  style: serif(13.5, color: T.n700, height: 1.55)),
+                  style: serif(14, color: T.n700, height: 1.45),
+                ),
+              ],
             ],
           ),
         ),
@@ -644,37 +821,37 @@ class _P05PendingReviewState extends State<P05PendingReview> {
                   subtitle: _when(status.submittedAt) ?? '—'),
               const StepRow(
                   icon: PhosphorIconsDuotone.checkCircle,
-                  title: 'Kiểm tra giấy tờ hợp lệ',
-                  subtitle: 'Tự động'),
+                  title: 'Kiểm tra giấy tờ',
+                  subtitle: 'Đã hoàn tất'),
               StepRow(
                   icon: rejected
                       ? PhosphorIconsDuotone.xCircle
                       : PhosphorIconsDuotone.circleDashed,
                   iconColor: rejected ? T.red : T.primary,
-                  title: 'Admin đối chiếu CCHN',
-                  subtitle: rejected ? 'Bị từ chối' : 'Đang xử lý…',
+                  title: 'Đối chiếu chứng chỉ hành nghề',
+                  subtitle: rejected ? 'Bị từ chối' : 'Đang thẩm định',
                   subColor: rejected ? T.redDeep : T.deep),
               const StepRow(
                   icon: PhosphorIconsDuotone.circle,
                   iconColor: T.n400,
-                  title: 'Admin xác minh thông tin nhận tiền',
+                  title: 'Xác minh thông tin nhận tiền',
                   titleColor: T.n600,
-                  subtitle: 'Ngân hàng, số tài khoản và tên chủ tài khoản'),
+                  subtitle: 'Chờ xác minh'),
               const StepRow(
                   icon: PhosphorIconsDuotone.circle,
                   iconColor: T.n400,
                   title: 'Cấp quyền dược sĩ',
                   titleColor: T.n600,
-                  subtitle: 'Sau khi cả hai phần được duyệt',
+                  subtitle: 'Sau khi hồ sơ được duyệt',
                   last: true),
             ],
           ),
         ),
         rejected
             ? const Panel.alert(
-                'Hồ sơ bị từ chối không làm mất tài khoản của bạn — bạn vẫn là User và nộp lại được sau khi sửa phần Admin đã nêu.')
+                'Bạn có thể chỉnh sửa và nộp lại hồ sơ.')
             : const Panel.neutral(
-                'Bạn sẽ nhận thông báo khi Admin duyệt xong. Tính năng dược sĩ (trực, nhận tư vấn, thu nhập) mở khi hồ sơ được duyệt.'),
+                'Bạn sẽ nhận thông báo khi có kết quả.'),
       ]),
       footer: Column(
         children: [
@@ -852,7 +1029,7 @@ class _P06ApprovedState extends State<P06Approved> {
                   border: T.onInk45,
                   pad: 12,
                   size: 13.5,
-                  onTap: () => go(context, 'p10')),
+                  onTap: () => go(context, 'p10', AvailabilityOrigin.onboarding)),
             ],
           ),
         ),

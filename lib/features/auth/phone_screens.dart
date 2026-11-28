@@ -1,5 +1,6 @@
 // DFOI-353 · Xác minh số điện thoại (S60, và p56 bên dược sĩ) và đổi số (S61).
 import 'package:flutter/material.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:pinput/pinput.dart';
 
 import '../../prototype/design.dart';
@@ -70,12 +71,13 @@ class _PhoneVerifyViewState extends State<PhoneVerifyView>
   @override
   Widget build(BuildContext context) {
     final theme = PinTheme(
-      width: 48,
+      width: otpPinWidth(context),
       height: 56,
       textStyle: serif(24, weight: FontWeight.w600),
       decoration: BoxDecoration(
-        border: Border.all(color: T.n300, width: 1),
-        borderRadius: BorderRadius.circular(2),
+        color: T.shell,
+        border: Border.all(color: T.line),
+        borderRadius: BorderRadius.circular(T.buttonRadius),
       ),
     );
     return Screen(
@@ -87,14 +89,16 @@ class _PhoneVerifyViewState extends State<PhoneVerifyView>
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Mã đã gửi tới ${maskPhone(widget.phone)} qua SMS.',
-            style: serif(14, color: T.n800, height: 1.5),
+          ClinicalPageIntro(
+            title: 'Xác minh qua SMS',
+            description: 'Nhập mã vừa gửi tới ${maskPhone(widget.phone)}.',
+            icon: PhosphorIconsRegular.chatCircleText,
           ),
           const SizedBox(height: 24),
           Center(
             child: Pinput(
               length: 6,
+              separatorBuilder: (_) => const SizedBox(width: 8),
               controller: _otp,
               keyboardType: TextInputType.number,
               defaultPinTheme: theme,
@@ -102,13 +106,13 @@ class _PhoneVerifyViewState extends State<PhoneVerifyView>
                 decoration: BoxDecoration(
                   color: T.greenTint,
                   border: Border.all(color: T.green, width: 1.5),
-                  borderRadius: BorderRadius.circular(2),
+                  borderRadius: BorderRadius.circular(T.buttonRadius),
                 ),
               ),
               submittedPinTheme: theme.copyWith(
                 decoration: BoxDecoration(
                   border: Border.all(color: T.ink, width: 1.5),
-                  borderRadius: BorderRadius.circular(2),
+                  borderRadius: BorderRadius.circular(T.buttonRadius),
                 ),
               ),
               onCompleted: (_) => _verify(),
@@ -116,18 +120,9 @@ class _PhoneVerifyViewState extends State<PhoneVerifyView>
           ),
           const SizedBox(height: 20),
           Center(
-            child: GestureDetector(
-              onTap: busy || !canResend ? null : _resend,
-              child: Text(
-                canResend ? 'Gửi lại mã' : 'Gửi lại mã (${cooldown}s)',
-                style: serif(
-                  13,
-                  color: canResend ? T.ink : T.n600,
-                  decoration: canResend
-                      ? TextDecoration.underline
-                      : TextDecoration.none,
-                ),
-              ),
+            child: TextButton(
+              onPressed: busy || !canResend ? null : _resend,
+              child: Text(canResend ? 'Gửi lại mã' : 'Gửi lại mã (${cooldown}s)'),
             ),
           ),
           const SizedBox(height: 28),
@@ -207,11 +202,12 @@ class _S61ChangePhoneState extends State<S61ChangePhone> with AuthForm {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            add
-                ? 'Nhập số điện thoại để nhận mã xác minh 6 số qua SMS.'
-                : 'Nhập số điện thoại mới để nhận mã xác minh 6 số qua SMS. Số hiện tại vẫn giữ nguyên cho tới khi bạn xác minh xong.',
-            style: serif(14, color: T.n800, height: 1.5),
+          ClinicalPageIntro(
+            title: 'Xác minh số điện thoại',
+            description: add
+                ? 'Bạn sẽ nhận mã xác minh 6 số qua SMS.'
+                : 'Bạn sẽ nhận mã qua SMS. Số mới được cập nhật sau khi xác minh thành công.',
+            icon: PhosphorIconsRegular.phone,
           ),
           const SizedBox(height: 24),
           LiveField(

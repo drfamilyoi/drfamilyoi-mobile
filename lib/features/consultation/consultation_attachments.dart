@@ -200,27 +200,26 @@ Future<List<PickedAttachment>> pickConsultationAttachments(BuildContext context,
   }
   final source = await showModalBottomSheet<String>(
     context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
     showDragHandle: true,
-    builder: (context) => SafeArea(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
+    builder: (context) => ClinicalChoiceSheet(
+      title: 'Đính kèm tệp',
+      description: 'Tối đa $maxAttachmentFiles tệp. Mỗi tệp không quá ${formatBytes(maxAttachmentBytes)}.',
+      children: [
         for (final (key, icon, label) in [
-          ('camera', PhosphorIconsDuotone.camera, 'Chụp ảnh'),
-          ('video', PhosphorIconsDuotone.videoCamera, 'Quay video'),
-          ('gallery', PhosphorIconsDuotone.images, 'Ảnh hoặc video trong máy'),
-          ('document', PhosphorIconsDuotone.fileText, 'Tài liệu (PDF, Word, Excel…)'),
+          ('camera', PhosphorIconsRegular.camera, 'Chụp ảnh'),
+          ('video', PhosphorIconsRegular.videoCamera, 'Quay video'),
+          ('gallery', PhosphorIconsRegular.images, 'Ảnh hoặc video trong máy'),
+          ('document', PhosphorIconsRegular.fileText, 'Tài liệu (PDF, Word, Excel…)'),
         ])
-          ListTile(
+          ClinicalChoiceRow(
             key: ValueKey('attach-$key'),
-            leading: PhosphorIcon(icon, color: T.green),
-            title: Text(label, style: serif(15)),
+            icon: icon,
+            title: label,
             onTap: () => Navigator.pop(context, key),
           ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-          child: Text('Tối đa $maxAttachmentFiles tệp, mỗi tệp ≤ ${formatBytes(maxAttachmentBytes)}.',
-              style: serif(12, color: T.n700)),
-        ),
-      ]),
+      ],
     ),
   );
   if (source == null) return const [];
@@ -394,7 +393,14 @@ class NoteAttachmentPicker extends StatelessWidget {
   final NoteAttachmentUploads uploads;
   final bool enabled;
   final bool showBlocker;
-  const NoteAttachmentPicker({super.key, required this.uploads, this.enabled = true, this.showBlocker = false});
+  final bool compact;
+  const NoteAttachmentPicker({
+    super.key,
+    required this.uploads,
+    this.enabled = true,
+    this.showBlocker = false,
+    this.compact = false,
+  });
 
   static const tile = 76.0;
 
@@ -403,29 +409,45 @@ class NoteAttachmentPicker extends StatelessWidget {
         listenable: uploads,
         builder: (context, _) {
           final items = uploads.items;
+          final VoidCallback? add = !enabled
+              ? null
+              : () async {
+                  final picked = await pickConsultationAttachments(context, already: items.length);
+                  if (picked.isNotEmpty) uploads.add(picked);
+                };
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(
-              'ĐÍNH KÈM · ${items.length}/$maxAttachmentFiles',
-              style: serif(10.5, weight: FontWeight.w600, color: T.n700, spacing: 1.6),
+              '${compact ? 'Tệp đính kèm' : 'ĐÍNH KÈM'} · ${items.length}/$maxAttachmentFiles',
+              style: compact
+                  ? serif(14, weight: FontWeight.w600)
+                  : serif(10.5, weight: FontWeight.w600, color: T.n700, spacing: 1.6),
             ),
-            const SizedBox(height: 10),
-            // Chừa 6px phía trên/phải cho nút bỏ tệp nằm lấn ra ngoài góc ô.
-            Padding(
-              padding: const EdgeInsets.only(top: 6, right: 6),
-              child: Wrap(spacing: 10, runSpacing: 12, children: [
-                for (var i = 0; i < items.length; i++)
-                  _UploadTile(items[i], index: i, enabled: enabled, uploads: uploads),
-                if (items.length < maxAttachmentFiles)
-                  _AddTile(
-                    onTap: enabled
-                        ? () async {
-                            final picked = await pickConsultationAttachments(context, already: items.length);
-                            if (picked.isNotEmpty) uploads.add(picked);
-                          }
-                        : null,
-                  ),
-              ]),
-            ),
+            if (items.isNotEmpty || !compact) ...[
+              const SizedBox(height: 10),
+              // Chừa chỗ cho nút bỏ tệp nằm lấn ra ngoài góc ô.
+              Padding(
+                padding: const EdgeInsets.only(top: 6, right: 6),
+                child: Wrap(spacing: 10, runSpacing: 12, children: [
+                  for (var i = 0; i < items.length; i++)
+                    _UploadTile(items[i], index: i, enabled: enabled, uploads: uploads),
+                  if (!compact && items.length < maxAttachmentFiles)
+                    _AddTile(onTap: add),
+                ]),
+              ),
+            ],
+            if (compact && items.length < maxAttachmentFiles)
+              OutlinedButton.icon(
+                key: const ValueKey('note-attach'),
+                onPressed: add,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: T.green,
+                  side: const BorderSide(color: T.greenMid2),
+                  minimumSize: const Size(0, 48),
+                  visualDensity: VisualDensity.standard,
+                ),
+                icon: const Icon(PhosphorIconsRegular.paperclip, size: 18),
+                label: const Text('Thêm tệp'),
+              ),
             const SizedBox(height: 6),
             Text(
               'Ảnh, video, tài liệu · mỗi tệp tối đa ${formatBytes(maxAttachmentBytes)}',
@@ -711,47 +733,50 @@ Widget _square(double size, Widget child,
     );
 
 /// Nhấn giữ một tệp đã gửi: lưu về máy, hoặc huỷ khi đang lưu.
-Future<void> showAttachmentActions(BuildContext context, ConsultationAttachment a) {
+Future<void> showAttachmentActions(
+  BuildContext context,
+  ConsultationAttachment a,
+) {
   HapticFeedback.mediumImpact();
   return showModalBottomSheet<void>(
     context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
     showDragHandle: true,
-    builder: (sheet) => SafeArea(
-      child: ListenableBuilder(
-        listenable: attachmentDownloads,
-        builder: (_, _) {
-          final p = attachmentDownloads.of(a.id);
-          return Column(mainAxisSize: MainAxisSize.min, children: [
-            ListTile(
-              leading: PhosphorIcon(_icon(a.kind, a.mimeType), color: T.n600),
-              title: Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-              subtitle: Text(formatBytes(a.sizeBytes)),
-            ),
-            const Divider(height: 1),
-            if (p?.active ?? false)
-              ListTile(
+    builder: (sheet) => ListenableBuilder(
+      listenable: attachmentDownloads,
+      builder: (_, _) {
+        final progress = attachmentDownloads.of(a.id);
+        return ClinicalChoiceSheet(
+          title: 'Tệp đính kèm',
+          description: '${a.name} · ${formatBytes(a.sizeBytes)}',
+          children: [
+            if (progress?.active ?? false)
+              ClinicalChoiceRow(
                 key: const ValueKey('attachment-save-cancel'),
-                leading: const PhosphorIcon(PhosphorIconsBold.x),
-                title: const Text('Huỷ lưu'),
+                icon: PhosphorIconsRegular.x,
+                title: 'Hủy lưu',
                 onTap: () {
                   Navigator.of(sheet).pop();
                   attachmentDownloads.cancel(a);
                 },
               )
             else
-              ListTile(
+              ClinicalChoiceRow(
                 key: const ValueKey('attachment-save'),
-                leading: const PhosphorIcon(PhosphorIconsDuotone.downloadSimple),
-                title: Text(p?.state == SaveState.saved ? 'Lưu thêm một bản về máy' : 'Lưu về máy'),
-                subtitle: Text('Vào ${savedFolder(a.kind)}'),
+                icon: PhosphorIconsRegular.downloadSimple,
+                title: progress?.state == SaveState.saved
+                    ? 'Lưu thêm một bản về máy'
+                    : 'Lưu về máy',
+                description: 'Vào ${savedFolder(a.kind)}',
                 onTap: () {
                   Navigator.of(sheet).pop();
                   attachmentDownloads.save(a);
                 },
               ),
-          ]);
-        },
-      ),
+          ],
+        );
+      },
     ),
   );
 }

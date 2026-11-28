@@ -4,6 +4,7 @@
 // The widget test pumps every entry, so a route is dead the moment it stops
 // building.
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import '../prototype/design.dart' show appTheme;
 import 'design.dart';
@@ -12,6 +13,7 @@ import 'setup_tour.dart';
 import 'screens/registration.dart';
 import 'screens/profile.dart';
 import 'screens/duty.dart';
+import '../features/orders/prescription_purchase.dart' show prescriptionPurchaseInboxRoute;
 import 'screens/orders.dart';
 import 'screens/consult_requests.dart';
 import 'screens/consult_room.dart';
@@ -25,6 +27,7 @@ import 'screens/signup.dart';
 import '../features/auth/phone_screens.dart' as auth;
 import 'screens/consultation_queue.dart';
 import 'screens/history.dart';
+import 'screens/order_history.dart';
 import 'screens/clinical_review.dart';
 import 'data/backend.dart';
 import 'data/session.dart';
@@ -76,7 +79,11 @@ final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
   'p28': (_) => const P28ConsultationHistory(),
   'p29': (_) => const P29Earnings(),
   'p30': (_) => const P30PayoutHistory(),
-  'p52': (_) => const P52ConsultationEarning(),
+  'p52': (context) => switch (ModalRoute.of(context)?.settings.arguments) {
+        PharmacyOrderHistoryArgs(:final id) => PharmacyOrderEarning(orderId: id),
+        String paymentId => P52ConsultationEarning(paymentId: paymentId),
+        _ => const PharmacyOrderHistoryScreen(),
+      },
   // I — Payout info, records & settings (UC 19, 74, 47, 49)
   'p32': (_) => const P32PayoutInfo(),
   'p33': (_) => const P33PayoutPeriod(),
@@ -99,6 +106,7 @@ final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
   'p47': (_) => const P47BookingRequest(),
   // DFOI-457 — đơn thuốc
   'p59': (_) => const P59OrdersRoute(),
+  prescriptionPurchaseInboxRoute: (_) => const P59OrdersRoute(prescriptions: true),
   'p48': (_) => const P48ConfirmedAppointment(),
   'p49': (_) => const P49Suspended(),
   // L — đăng ký dược sĩ, hai bước app dược sĩ chưa có
@@ -113,7 +121,7 @@ final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
 };
 
 /// Screens 13 and 45 are sheets: they sit over the screen below them.
-const _transparent = {'p13', 'p45'};
+const _sheetRoutes = {'p13', 'p45'};
 
 class PharmacistApp extends StatefulWidget {
   /// Chế độ dược sĩ mở thẳng vào đâu. Người gọi đã biết trạng thái hồ sơ
@@ -238,9 +246,29 @@ class _PharmacistAppState extends State<PharmacistApp> {
       // y hệt Defect 1 dù đã bọc `NavigatorPopHandler`.
       onNavigationNotification: (_) => false,
       title: 'DrFamilyOi Dược sĩ',
+      locale: const Locale('vi'),
+      supportedLocales: const [Locale('vi')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       debugShowCheckedModeBanner: false,
       // Cùng theme với app người dùng: chữ, hộp thoại, nút và hiệu ứng chuyển màn giống nhau.
-      theme: appTheme(),
+      theme: appTheme().copyWith(
+        popupMenuTheme: const PopupMenuThemeData(
+          color: T.shell,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(14)),
+            side: BorderSide(color: T.line),
+          ),
+        ),
+        timePickerTheme: const TimePickerThemeData(
+          backgroundColor: T.shell,
+          dialBackgroundColor: T.ground,
+          dialHandColor: T.primary,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(24)),
+          ),
+        ),
+      ),
       builder: (_, child) => ValueListenableBuilder<PharmSession>(
         valueListenable: currentSession,
         builder: (_, session, _) => Backend.ready && session.stage == PharmStage.approved
@@ -289,11 +317,14 @@ class _PharmacistAppState extends State<PharmacistApp> {
             settings: settings,
           );
         }
-        return _transparent.contains(settings.name)
-            ? PageRouteBuilder(
-                opaque: false,
-                barrierColor: Colors.transparent,
-                pageBuilder: (c, _, _) => b(c),
+        return _sheetRoutes.contains(settings.name)
+            ? ModalBottomSheetRoute(
+                builder: b,
+                isScrollControlled: true,
+                useSafeArea: true,
+                showDragHandle: true,
+                modalBarrierColor: T.scrim,
+                barrierLabel: 'Đóng bảng chọn',
                 settings: settings,
               )
             : MaterialPageRoute(builder: b, settings: settings);

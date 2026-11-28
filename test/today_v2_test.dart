@@ -10,6 +10,9 @@ import 'package:drfamilyoi_mobile_pharmacist/screens/vitals_tracking/vital_readi
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+
+import 'daily_tip_test.dart' show FakeTipRepository, tipA;
 
 class _NoTips implements DailyTipRepository {
   @override
@@ -26,14 +29,20 @@ class _NoCache implements DailyTipCache {
 String _d(DateTime d) =>
     '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-TodayDose _dose(String name, String time, {String? status}) => TodayDose(
+TodayDose _dose(String name, String time, {String? status, String dosage = '1 viên (Viên nén)'}) => TodayDose(
       scheduleId: name,
       date: _d(DateTime.now()),
       time: time,
       name: name,
-      dosage: '1 viên (Viên nén)',
+      dosage: dosage,
       status: status,
     );
+
+/// Hôm nay lúc [h]:[m], giờ máy — cùng mốc [_dose] dùng.
+DateTime _at(int h, int m) {
+  final n = DateTime.now();
+  return DateTime(n.year, n.month, n.day, h, m);
+}
 
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
@@ -58,8 +67,17 @@ void main() {
           {void Function(List<TodayDose>)? onMark,
           MedicationCheck? check,
           bool vitalsKnown = false,
-          VitalReading? vital}) =>
+          VitalReading? vital,
+          DailyTipController? tips,
+          VoidCallback? onOpenTip,
+          TextScaler? textScaler,
+          DateTime? now}) =>
       MaterialApp(
+        builder: textScaler == null ? null : (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+          child: child!,
+        ),
+        routes: {'s24': (_) => const Scaffold(body: Text('Chi tiết cảnh báo'))},
         home: TodayV2(
           doses: doses,
           failed: false,
@@ -67,13 +85,36 @@ void main() {
           onRetry: () {},
           onMark: (d) async => onMark?.call(d),
           onRefresh: () async {},
-          tips: DailyTipController(DailyTipService(repository: _NoTips(), cache: _NoCache())),
-          onOpenTip: () {},
+          tips: tips ?? DailyTipController(DailyTipService(repository: _NoTips(), cache: _NoCache())),
+          onOpenTip: onOpenTip ?? () {},
           check: check,
           vitalsKnown: vitalsKnown,
           vitalToday: vital,
+          now: now,
         ),
       );
+
+  testWidgets('daily tip uses a full-width cover and tapping the image opens the article', (tester) async {
+    final controller = DailyTipController(
+      DailyTipService(repository: FakeTipRepository([tipA]), cache: _NoCache()),
+    );
+    addTearDown(controller.dispose);
+    await controller.load();
+    var opened = false;
+    await tester.pumpWidget(today([], tips: controller, onOpenTip: () => opened = true));
+    await tester.pumpAndSettle();
+    final card = find.byKey(const Key('daily-tip-card'));
+    final cover = find.descendant(of: card, matching: find.byType(Image));
+    await tester.ensureVisible(cover);
+    await tester.pumpAndSettle();
+    final size = tester.getSize(cover);
+    expect(size.width, greaterThan(200));
+    expect(size.width / size.height, closeTo(16 / 9, 0.01));
+    expect((tester.widget<Image>(cover).image as AssetImage).assetName, 'assets/images/daily_tip_cover.jpg');
+    await tester.tapAt(tester.getCenter(cover));
+    expect(opened, isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('DFOI-319: khối đầu là liều cần uống ngay, một con số tiến độ, nút ≥ 48', (tester) async {
     final hour = DateTime.now().hour;
@@ -88,7 +129,8 @@ void main() {
     ], onMark: marked.add));
     await tester.pump();
 
-    expect(find.text('Cần uống ngay · ${a.time}'), findsOneWidget);
+    expect(find.text('Cần uống ngay'), findsOneWidget);
+    expect(find.text('Giờ hẹn ${a.time}'), findsOneWidget);
     expect(find.text('Đã uống 1/4 liều hôm nay'), findsOneWidget);
     expect(find.textContaining('tuân thủ'), findsNothing);
     expect(find.textContaining(RegExp(r'Còn \d')), findsNothing);
@@ -101,6 +143,41 @@ void main() {
     expect(tester.getSize(pill.first).height, greaterThanOrEqualTo(48));
   });
 
+  testWidgets('agenda groups matching times and separates morning from evening at large text', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(350, 740);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    await tester.pumpWidget(today([
+      _dose('Atorvastatin', '21:00'),
+      _dose('Vitamin C', '09:00'),
+      _dose('Paracetamol 500mg', '08:00', dosage: '1 gói (Bột)'),
+      _dose('Thuốc tên dài cần xem rõ liều dùng', '08:00'),
+    ], now: _at(8, 30)));
+    await tester.pumpAndSettle();
+
+    final morning = find.byKey(const ValueKey('today-period-sang'));
+    final evening = find.byKey(const ValueKey('today-period-toi'));
+    Finder inMorning(String text) => find.descendant(of: morning, matching: find.text(text));
+    expect(find.descendant(of: morning, matching: find.byIcon(PhosphorIconsRegular.sunHorizon)), findsOneWidget);
+    expect(find.descendant(of: evening, matching: find.byIcon(PhosphorIconsRegular.moonStars)), findsOneWidget);
+    expect(inMorning('08:00'), findsOneWidget);
+    expect(inMorning('1 gói Paracetamol 500mg'), findsOneWidget);
+    expect(inMorning('1 viên Vitamin C'), findsOneWidget);
+    expect(inMorning('1 gói'), findsNothing);
+    expect(inMorning('1 viên Thuốc tên dài cần xem rõ liều dùng'), findsOneWidget);
+    expect(tester.getTopLeft(inMorning('08:00')).dy, lessThan(tester.getTopLeft(inMorning('09:00')).dy));
+    for (final period in [morning, evening]) {
+      final card = tester.widget<Material>(period);
+      expect((card.shape! as RoundedRectangleBorder).side, isNot(BorderSide.none));
+      expect(card.borderOnForeground, isTrue);
+    }
+    expect(tester.getTopLeft(evening).dy - tester.getBottomLeft(morning).dy, 10);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('buổi đã xong thu gọn một dòng, chạm để mở lại', (tester) async {
     await tester.pumpWidget(today([
       _dose('Metformin', '06:00', status: 'TAKEN'),
@@ -109,13 +186,44 @@ void main() {
     ]));
     await tester.pump();
 
-    expect(find.text('Sáng · đã uống đủ 2 liều'), findsOneWidget);
-    expect(find.text('Metformin'), findsNothing);
-    expect(find.text('Atorvastatin'), findsWidgets);
-    await tester.ensureVisible(find.text('Sáng · đã uống đủ 2 liều'));
-    await tester.tap(find.text('Sáng · đã uống đủ 2 liều'));
+    expect(find.text('Sáng'), findsOneWidget);
+    expect(find.text('Đã uống đủ 2 liều'), findsOneWidget);
+    expect(find.text('1 viên Metformin'), findsNothing);
+    expect(find.text('1 viên Atorvastatin'), findsWidgets);
+    await tester.ensureVisible(find.text('Đã uống đủ 2 liều'));
+    await tester.tap(find.text('Đã uống đủ 2 liều'));
     await tester.pump();
-    expect(find.text('Metformin'), findsOneWidget);
+    expect(find.text('1 viên Metformin'), findsOneWidget);
+  });
+
+  testWidgets('DFOI-474: buổi chưa tới giờ thu gọn một dòng, buổi tới giờ vẫn mở', (tester) async {
+    tester.view.physicalSize = const Size(400, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final marked = <List<TodayDose>>[];
+    await tester.pumpWidget(today([
+      _dose('Metformin', '08:00'),
+      _dose('Amlodipin', '08:00'),
+      for (var i = 1; i <= 3; i++) _dose('Tối $i', '20:00'),
+      for (var i = 4; i <= 5; i++) _dose('Tối $i', '21:00'),
+    ], now: _at(7, 50), onMark: marked.add));
+    await tester.pump();
+
+    final evening = find.byKey(const ValueKey('today-period-toi'));
+    expect(find.descendant(of: evening, matching: find.text('5 liều · 20:00')), findsOneWidget);
+    expect(find.text('1 viên Tối 1'), findsNothing);
+    final morning = find.byKey(const ValueKey('today-period-sang'));
+    expect(find.descendant(of: morning, matching: find.text('1 viên Metformin')), findsOneWidget);
+
+    await tester.tap(find.text('5 liều · 20:00'));
+    await tester.pump();
+    expect(find.text('1 viên Tối 1'), findsOneWidget);
+    expect(find.text('1 viên Tối 5'), findsOneWidget);
+
+    // Khối "Uống cả N" của buổi hiện tại không đổi.
+    await tester.tap(find.text('Uống cả 2'));
+    await tester.pump();
+    expect(marked.single.map((d) => d.name), ['Metformin', 'Amlodipin']);
   });
 
   testWidgets('uống hết thì khối đầu nói đã uống đủ', (tester) async {
@@ -126,11 +234,28 @@ void main() {
   });
 
   testWidgets('chưa tới giờ thì khối đầu báo liều tiếp theo', (tester) async {
-    if (DateTime.now().hour >= 20) return;
-    final next = rel('Vitamin C', const Duration(hours: 3));
-    await tester.pumpWidget(today([next]));
+    tester.view.physicalSize = const Size(320, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final scheduled = DateTime.now().add(const Duration(hours: 3));
+    final next = TodayDose(
+      scheduleId: 'next',
+      date: _d(scheduled),
+      time: '${scheduled.hour.toString().padLeft(2, '0')}:${scheduled.minute.toString().padLeft(2, '0')}',
+      name: 'Vitamin C',
+      dosage: '1 viên',
+    );
+    await tester.pumpWidget(today([next], textScaler: const TextScaler.linear(1.5)));
     await tester.pump();
-    expect(find.textContaining('Liều tiếp theo: ${next.time}, còn'), findsOneWidget);
+    expect(find.text('Liều tiếp theo'), findsOneWidget);
+    final reminder = find.byKey(const ValueKey('today-dose-reminder'));
+    final art = find.descendant(of: reminder, matching: find.byType(Image));
+    expect(tester.widget<Image>(art).image, const AssetImage('assets/images/next_dose_hand.webp'));
+    expect(tester.widget<Image>(art).excludeFromSemantics, isTrue);
+    final label = find.descendant(of: reminder, matching: find.text('1 viên Vitamin C'));
+    expect(tester.getTopRight(label).dx, lessThan(tester.getTopLeft(art).dx));
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('${next.time}, còn'), findsOneWidget);
     expect(find.text('Ghi đã uống'), findsNothing);
   });
 
@@ -151,6 +276,11 @@ void main() {
     await tester.pump();
     expect(find.text('Có 1 lưu ý về thuốc'), findsOneWidget);
     expect(tester.widget<Text>(find.text('Có 1 lưu ý về thuốc')).style?.color, T2.caution);
+    final banner = find.byKey(const ValueKey('today-medication-alert'));
+    LinearGradient bannerGradient() =>
+        (tester.widget<Ink>(banner).decoration! as BoxDecoration).gradient! as LinearGradient;
+    final cautionGradient = bannerGradient();
+    expect(cautionGradient.colors.first, T2.cautionTint);
 
     const high = MedicationConflict(
         type: 'ALLERGY', risk: 'HIGH', drugs: ['Amoxicillin'], about: 'Penicillin', message: 'Dị ứng');
@@ -158,13 +288,25 @@ void main() {
     await tester.pump();
     expect(find.text('Có 1 cảnh báo thuốc mức cao'), findsOneWidget);
     expect(tester.widget<Text>(find.text('Có 1 cảnh báo thuốc mức cao')).style?.color, T2.alert);
+    expect(bannerGradient().colors.last, T2.alertTint);
+    expect(bannerGradient().colors.first, isNot(cautionGradient.colors.first));
+    final image = find.byWidgetPredicate((widget) =>
+        widget is Image &&
+        widget.image is AssetImage &&
+        (widget.image as AssetImage).assetName == 'assets/images/medication_warning_still_life.webp');
+    await tester.ensureVisible(image);
+    await tester.pumpAndSettle();
+    expect(image.hitTestable(), findsOneWidget);
+    await tester.tap(image);
+    await tester.pumpAndSettle();
+    expect(find.text('Chi tiết cảnh báo'), findsOneWidget);
   });
 
   testWidgets('dòng chỉ số theo dữ liệu thật hôm nay', (tester) async {
     final doses = [_dose('Metformin', '06:00', status: 'TAKEN')];
     await tester.pumpWidget(today(doses));
     await tester.pump();
-    expect(find.text('Huyết áp · đường huyết'), findsOneWidget);
+    expect(find.text('Huyết áp và đường huyết'), findsOneWidget);
 
     await tester.pumpWidget(today(doses, vitalsKnown: true));
     await tester.pump();
@@ -176,13 +318,13 @@ void main() {
         vital: VitalReading.bloodPressure(
             systolic: 120, diastolic: 80, heartRate: 72, measuredAt: DateTime(now.year, now.month, now.day, 8, 10))));
     await tester.pump();
-    expect(find.text('Đã ghi lúc 08:10 · 120/80'), findsOneWidget);
+    expect(find.text('Đã ghi 120/80 lúc 08:10'), findsOneWidget);
   });
 
   testWidgets('chưa có thuốc: hai nút thật, thêm thuốc và chụp đơn', (tester) async {
     await tester.pumpWidget(today(const []));
     await tester.pump();
-    expect(find.text('Thêm thuốc đầu tiên'), findsOneWidget);
+    expect(find.text('Thêm thuốc'), findsOneWidget);
     expect(find.text('Chụp đơn thuốc'), findsOneWidget);
     expect(find.ancestor(of: find.text('Chụp đơn thuốc'), matching: find.byType(InkWell)), findsOneWidget);
   });

@@ -1,4 +1,5 @@
 // DFOI-313: S21 không đọc được toa thì hiện màn dự phòng, không bao giờ một lỗi thô hay S22 rỗng.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_rx.dart';
@@ -21,8 +22,12 @@ void main() {
       (tester) async {
     GoogleFonts.config.allowRuntimeFetching = false;
     // ML Kit trên máy test: kênh native lỗi ngay, như khi plugin hỏng.
+    final recognition = Completer<dynamic>();
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        const MethodChannel('google_mlkit_text_recognizer'), (_) async => throw PlatformException(code: 'unavailable'));
+        const MethodChannel('google_mlkit_text_recognizer'), (call) async {
+      if (call.method == 'vision#startTextRecognizer') return recognition.future;
+      return null;
+    });
     tester.view.physicalSize = const Size(1080, 3200);
     addTearDown(tester.view.reset);
     final photo = File('${Directory.systemTemp.createTempSync('s21').path}/rx.png')..writeAsBytesSync(_png);
@@ -38,14 +43,24 @@ void main() {
     ));
     // initialRoute không mang arguments: đẩy S21 có ảnh lên trên.
     tester.state<NavigatorState>(find.byType(Navigator)).pushReplacementNamed('s21', arguments: photo);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    final progress = tester.widget<LinearProgressIndicator>(
+      find.byKey(const ValueKey('ocr-reading-progress')),
+    );
+    expect(progress.value, isNull);
+    expect(find.text('Đang đọc đơn thuốc'), findsOneWidget);
+    expect(tester.widget<Image>(find.byType(Image).first).fit, BoxFit.contain);
+    recognition.completeError(PlatformException(code: 'unavailable'));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ocr-reading-progress')), findsNothing);
 
     expect(find.text('Không nhận dạng được đơn thuốc. Vui lòng thử lại.'), findsOneWidget);
     expect(find.textContaining('(OCR_003)'), findsOneWidget);
     expect(find.text('Mẹo chụp ảnh'), findsOneWidget);
     expect(find.text('Chụp lại'), findsOneWidget);
     expect(find.text('Chọn ảnh khác'), findsOneWidget);
-    expect(find.textContaining('Ảnh chỉ dùng để đọc đơn thuốc và không được lưu lại.'), findsOneWidget);
+    expect(find.textContaining('Bản sao ảnh trong app được xóa khi bạn rời màn quét.'), findsOneWidget);
 
     await tester.tap(find.text('Nhập tay'));
     await tester.pumpAndSettle();

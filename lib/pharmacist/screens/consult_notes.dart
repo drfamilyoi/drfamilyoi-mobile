@@ -1,4 +1,5 @@
 // Group F — Notes & advice (UC-PHAR-08 · UC 59, 50).
+import '../../prototype/design.dart' show ClinicalConfirmation, showClinicalConfirmation;
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/consultation_actions.dart';
@@ -86,14 +87,14 @@ class _P24ConsultNoteState extends State<P24ConsultNote> {
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
         final nav = Navigator.of(context);
-        final leave = await showDialog<bool>(
-          context: context,
-          builder: (c) => AlertDialog(
-            title: const Text('Bỏ thay đổi chưa lưu?'),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Ở lại')),
-              TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Bỏ')),
-            ],
+        final leave = await showClinicalConfirmation(
+          context,
+          ClinicalConfirmation(
+            title: 'Bỏ thay đổi chưa lưu?',
+            message: 'Nội dung vừa chỉnh sửa sẽ không được lưu vào ghi chú tư vấn.',
+            confirmLabel: 'Bỏ',
+            cancelLabel: 'Ở lại',
+            destructive: true,
           ),
         );
         if (leave == true) nav.pop();
@@ -310,7 +311,7 @@ class P26SessionEnd extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PScreen(
         top: const PharmTopBar(
-            kicker: 'Session completed · UC 73', title: 'Kết thúc phiên #2846'),
+            kicker: 'Session completed', title: 'Kết thúc phiên #2846'),
         padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
         body: gap(16, [
           Container(

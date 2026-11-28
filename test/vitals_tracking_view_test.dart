@@ -6,12 +6,39 @@ import 'package:drfamilyoi_mobile_pharmacist/screens/vitals_tracking/vitals_trac
 import 'package:drfamilyoi_mobile_pharmacist/screens/vitals_tracking/vitals_tracking_view.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
-import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show T;
+import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show T, PrimaryButton;
 import 'package:intl/intl.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   final now = DateTime(2026, 9, 30, 10);
+
+  testWidgets('180 readings show a ten-row preview and a second history page', (tester) async {
+    final repo = PagedMemoryVitals([
+      for (var i = 0; i < 180; i++)
+        VitalReading.bloodPressure(
+          id: 'record-$i', systolic: 120, diastolic: 80, heartRate: 70,
+          measuredAt: now.subtract(Duration(minutes: i * 3)),
+        ),
+    ]);
+    await tester.pumpWidget(MaterialApp(
+      home: VitalsTrackingView(repository: repo, now: () => now),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('export-health-report-from-vitals')).hitTestable(), findsOneWidget);
+    expect(find.byKey(const Key('add-vital-reading')).hitTestable(), findsOneWidget);
+    final all = find.byKey(const Key('vitals-view-all'));
+    await tester.scrollUntilVisible(all, 450, scrollable: find.byType(Scrollable).first);
+    expect(find.byKey(const Key('vital-reading-record-10')), findsNothing);
+    await tester.tap(all);
+    await tester.pumpAndSettle();
+    expect(repo.cursors, [null]);
+    final position = tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+    position.jumpTo(position.maxScrollExtent - 200);
+    await tester.pumpAndSettle();
+    expect(repo.cursors, [null, 'record-23']);
+  });
 
   testWidgets('shows line chart, switches metric and displays warnings', (
     tester,
@@ -232,8 +259,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester
-          .widget<FilledButton>(find.byKey(const Key('save-vital-reading')))
-          .onPressed,
+          .widget<PrimaryButton>(find.byKey(const Key('save-vital-reading')))
+          .onTap,
       isNull,
     );
     for (final key in ['systolic-field', 'diastolic-field']) {
@@ -269,8 +296,8 @@ void main() {
     expect(find.text('Tâm trương phải nhỏ hơn tâm thu.'), findsOneWidget);
     expect(
       tester
-          .widget<FilledButton>(find.byKey(const Key('save-vital-reading')))
-          .onPressed,
+          .widget<PrimaryButton>(find.byKey(const Key('save-vital-reading')))
+          .onTap,
       isNull,
     );
     expect(repository.values, isEmpty);
@@ -290,15 +317,15 @@ void main() {
     await tester.pumpAndSettle();
 
     final saveButton = find.byKey(const Key('save-vital-reading'));
-    expect(tester.widget<FilledButton>(saveButton).onPressed, isNull);
+    expect(tester.widget<PrimaryButton>(saveButton).onTap, isNull);
     await tester.enterText(find.byKey(const Key('systolic-field')), '120');
     await tester.enterText(find.byKey(const Key('diastolic-field')), '80');
     await tester.pump();
-    expect(tester.widget<FilledButton>(saveButton).onPressed, isNull);
+    expect(tester.widget<PrimaryButton>(saveButton).onTap, isNull);
     await tester.enterText(find.byKey(const Key('heart-rate-field')), '72');
     await tester.pump();
 
-    expect(tester.widget<FilledButton>(saveButton).onPressed, isNotNull);
+    expect(tester.widget<PrimaryButton>(saveButton).onTap, isNotNull);
   });
 
   testWidgets('rejects glucose values outside the supported input range', (
@@ -316,7 +343,7 @@ void main() {
     await tester.tap(find.byKey(const Key('add-vital-reading')));
     await tester.pumpAndSettle();
     final saveButton = find.byKey(const Key('save-vital-reading'));
-    expect(tester.widget<FilledButton>(saveButton).onPressed, isNull);
+    expect(tester.widget<PrimaryButton>(saveButton).onTap, isNull);
     final glucoseDecorator = tester.widget<InputDecorator>(
       find.descendant(
         of: find.byKey(const Key('glucose-field')),
@@ -335,7 +362,7 @@ void main() {
       find.text('Đường huyết phải từ 1,0 đến 60,0 mmol/L.'),
       findsOneWidget,
     );
-    expect(tester.widget<FilledButton>(saveButton).onPressed, isNull);
+    expect(tester.widget<PrimaryButton>(saveButton).onTap, isNull);
     await tester.enterText(
       find.byKey(const Key('insulin-units-field')),
       '1000.01',
@@ -345,11 +372,11 @@ void main() {
       find.text('Liều insulin phải từ 0,01 đến 1.000 đơn vị.'),
       findsOneWidget,
     );
-    expect(tester.widget<FilledButton>(saveButton).onPressed, isNull);
+    expect(tester.widget<PrimaryButton>(saveButton).onTap, isNull);
     await tester.enterText(find.byKey(const Key('glucose-field')), '5.5');
     await tester.enterText(find.byKey(const Key('insulin-units-field')), '4.5');
     await tester.pump();
-    expect(tester.widget<FilledButton>(saveButton).onPressed, isNotNull);
+    expect(tester.widget<PrimaryButton>(saveButton).onTap, isNotNull);
     expect(repository.values, isEmpty);
   });
 
@@ -427,7 +454,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const Key('period-custom')),
-        matching: find.byIcon(Icons.tune),
+        matching: find.byIcon(PhosphorIconsRegular.slidersHorizontal),
       ),
       findsOneWidget,
     );
@@ -528,6 +555,8 @@ void main() {
     expect(find.text('Thử lại'), findsOneWidget);
 
     repository.error = null;
+    await tester.ensureVisible(find.text('Thử lại'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Thử lại'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('vitals-error')), findsNothing);
@@ -555,8 +584,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester
-          .widget<FilledButton>(find.byKey(const Key('save-vital-reading')))
-          .onPressed,
+          .widget<PrimaryButton>(find.byKey(const Key('save-vital-reading')))
+          .onTap,
       isNotNull,
     );
     await tester.tap(find.byKey(const Key('save-vital-reading')));
@@ -709,6 +738,8 @@ void main() {
     );
 
     // 12 tháng từ 10/2025, tâm mỗi tháng ở số nguyên, trục tung 34px bên phải.
+    await tester.ensureVisible(find.byType(LineChart));
+    await tester.pumpAndSettle();
     final chart = tester.getRect(find.byType(LineChart));
     const february = 4;
     await tester.tapAt(
@@ -737,7 +768,10 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tap(find.byKey(const Key('vitals-chart-selection-close')));
+    final close = find.byKey(const Key('vitals-chart-selection-close'));
+    await tester.ensureVisible(close);
+    await tester.pumpAndSettle();
+    await tester.tap(close);
     await tester.pumpAndSettle();
     expect(selection, findsNothing);
     expect(summary, findsOneWidget);
@@ -786,6 +820,8 @@ void main() {
     expect(find.text('30/09'), findsOneWidget);
 
     // 7 ngày, tâm mỗi ngày ở số nguyên, trục tung 34px bên phải.
+    await tester.ensureVisible(find.byType(LineChart));
+    await tester.pumpAndSettle();
     final chart = tester.getRect(find.byType(LineChart));
     const monday = 4;
     await tester.tapAt(
@@ -930,6 +966,26 @@ class MemoryVitalRepository implements VitalReadingRepository {
         )
         .toList()
       ..sort((a, b) => b.measuredAt.compareTo(a.measuredAt));
+  }
+}
+
+class PagedMemoryVitals extends MemoryVitalRepository implements VitalReadingPageSource {
+  PagedMemoryVitals(super.values);
+
+  final cursors = <String?>[];
+
+  @override
+  Future<VitalReadingPage> loadPage({
+    required VitalMetricType metricType,
+    required DateTime from,
+    required DateTime to,
+    VitalReading? after,
+  }) async {
+    cursors.add(after?.id);
+    final all = await load(metricType: metricType, from: from, to: to);
+    final start = after == null ? 0 : all.indexWhere((row) => row.id == after.id) + 1;
+    final items = all.skip(start).take(24).toList();
+    return (items: items, next: start + items.length < all.length ? items.last : null);
   }
 }
 

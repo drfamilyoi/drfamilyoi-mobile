@@ -839,6 +839,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
+        scrollable: true,
         title: Text('Tạo nhóm mới', style: serif(18, weight: FontWeight.w700)),
         content: TextField(controller: name, maxLength: 60, autofocus: true, decoration: const InputDecoration(labelText: 'Tên nhóm')),
         actions: [
@@ -893,7 +894,11 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
   Widget _status(Widget body) => Screen(
         tab: 's11',
         onRefresh: refreshPage,
-        masthead: const Masthead(kicker: '', title: 'Gia đình'),
+        masthead: const Masthead(
+          kicker: '',
+          title: 'Gia đình',
+          actions: [ClinicalIllustration(ClinicalArt.family, size: 44)],
+        ),
         body: body,
       );
 
@@ -967,8 +972,8 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('Bạn chưa ở nhóm gia đình nào.', style: serif(17, weight: FontWeight.w600)),
                   const SizedBox(height: 4),
-                  Text('Tạo nhóm để theo dõi thuốc của bố mẹ, con cái, hoặc nhập mã mời để tham gia nhóm có sẵn.',
-                      style: serif(16, color: T.n700, height: 1.5)),
+                  Text('Tạo nhóm để theo dõi lịch uống thuốc của người thân hoặc tham gia bằng mã mời.',
+                      style: serif(15, color: T.n700, height: 1.45)),
                   const SizedBox(height: 16),
                   PrimaryButton('Tạo nhóm mới', onTap: () => _createGroup(context)),
                   const SizedBox(height: 8),
@@ -994,8 +999,6 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
             state: state,
             isLive: true,
             hostUser: hostUser,
-            liveGroups: liveGroups.map((g) => g.$1).toList(),
-            selectedGroup: selectedIdx,
             membersList: members,
           );
         }
@@ -1012,8 +1015,6 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
       state: state,
       isLive: false,
       hostUser: UsersModel(id: '', email: '', fullName: 'Mock Host'),
-      liveGroups: _groups.map((g) => g.$1).toList(),
-      selectedGroup: group,
       membersList: const [],
     );
   }
@@ -1028,46 +1029,228 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
     }
   }
 
-  /// Host row (when given) then members, grouped under section headers once anyone has a section
-  /// (migration 125). Without sections this is the same flat list as before.
-  Widget _sectionedMembers(List<(FamilyRelationshipsModel, UsersModel)> members,
-      {UsersModel? hostUser, void Function((FamilyRelationshipsModel, UsersModel))? onOpen}) {
+  Widget _familyMemberRow({
+    required String name,
+    required String? avatarUrl,
+    required String relationship,
+    MemberToday? today,
+    required DateTime now,
+    bool deputy = false,
+    bool locked = false,
+    bool leaving = false,
+    bool showEmptySchedule = true,
+    VoidCallback? onTap,
+  }) {
+    final doses = today?.doses;
+    final counts = doses == null ? null : familyDoseCounts(doses, now);
+    final progress = switch ((locked, leaving, doses, counts)) {
+      (_, true, _, _) => 'Đang xin rời nhóm',
+      (true, _, _, _) => 'Đang tạm khóa',
+      (_, _, null, _) => today == null ? null : 'Chưa tải được lịch',
+      (_, _, [], _) => showEmptySchedule ? 'Hôm nay không có liều' : null,
+      (_, _, _, final count?) => 'Đã uống ${count.taken}/${count.total} liều',
+      _ => null,
+    };
+    final missed = locked || leaving ? 0 : counts?.missed ?? 0;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ExcludeSemantics(
+              child: Avatar(initials(name), size: 42, url: avatarUrl),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    style: serif(16, weight: FontWeight.w600, height: 1.35),
+                  ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(relationship, style: serif(13, color: T.n700)),
+                      if (deputy)
+                        const Tag('Phó nhóm', bg: T.infoTint, fg: T.infoInk),
+                    ],
+                  ),
+                  if (progress != null) ...[
+                    const SizedBox(height: 7),
+                    Text(
+                      progress,
+                      style: serif(
+                        14,
+                        color: leaving || locked ? T.amber : T.n800,
+                      ),
+                    ),
+                  ],
+                  if (missed > 0) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      'Bỏ lỡ $missed liều',
+                      style: serif(13, color: T.red, weight: FontWeight.w600),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (locked || onTap != null) ...[
+              const SizedBox(width: 8),
+              ExcludeSemantics(
+                child: Icon(
+                  locked
+                      ? PhosphorIconsRegular.lock
+                      : PhosphorIconsRegular.caretRight,
+                  size: 18,
+                  color: T.n700,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _sectionedMembers(
+    List<(FamilyRelationshipsModel, UsersModel)> members, {
+    required UsersModel hostUser,
+    required Map<String, MemberToday> today,
+    required DateTime now,
+    required bool host,
+    bool deputy = false,
+    required BuildContext context,
+    MemberToday? ownToday,
+    bool showEmptySchedule = true,
+  }) {
     final me = familyAccountId;
     final sectioned = members.any((m) => memberSection[m.$1] != null);
-    final rows = <Widget>[
-      if (hostUser != null)
-        HairlineRow(
-          leading: Avatar(initials(hostUser.fullName.isNotEmpty ? hostUser.fullName : 'Chủ nhóm'), url: hostUser.avatarUrl),
-          title: hostUser.fullName.isNotEmpty ? hostUser.fullName : 'Chủ nhóm',
-          subtitle: 'Chủ nhóm',
-          divider: members.isNotEmpty,
-        ),
-    ];
-    final groups = groupBySection(members, (m) => memberSection[m.$1]);
-    for (final (gi, (section, people)) in groups.indexed) {
+    final hostRow = _familyMemberRow(
+      name: hostUser.fullName.trim().isEmpty ? 'Chủ nhóm' : hostUser.fullName,
+      avatarUrl: hostUser.avatarUrl,
+      relationship: 'Chủ nhóm',
+      today: ownToday,
+      showEmptySchedule: showEmptySchedule,
+      now: now,
+      onTap: host ? () => goRoot(context, 's14') : null,
+    );
+    final rows = <Widget>[hostRow];
+
+    for (final (section, people) in groupBySection(
+      members,
+      (m) => memberSection[m.$1],
+    )) {
       if (sectioned) {
-        rows.add(Padding(
-          padding: const EdgeInsets.only(top: 12, bottom: 2),
-          child: Text(section.toUpperCase(), style: serif(12, weight: FontWeight.w700, color: T.n600, spacing: 0.6)),
-        ));
+        rows.add(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 2),
+            child: Semantics(
+              header: true,
+              child: Text(
+                section,
+                style: serif(13, weight: FontWeight.w600, color: T.n700),
+              ),
+            ),
+          ),
+        );
       }
-      for (final (i, m) in people.indexed) {
-        final mine = m.$2.id == me;
-        rows.add(HairlineRow(
-          leading: Avatar(initials(mine ? 'Bạn' : m.$2.fullName), url: m.$2.avatarUrl),
-          title: mine ? 'Bạn' : m.$2.fullName,
-          subtitle: '${m.$1.relationship ?? 'Thành viên'}'
-              '${memberDeputy[m.$1] == true ? ' · Phó nhóm' : ''}'
-              '${(m.$1.leaveRequested ?? false) ? ' · đang xin rời nhóm' : ''}',
-          chevron: onOpen != null && memberLocked[m.$1] != true,
-          onTap: onOpen == null || memberLocked[m.$1] == true ? null : () => onOpen(m),
-          divider: i < people.length - 1 || (!sectioned && gi < groups.length - 1),
-        ));
+      for (final (index, (relationship, user)) in people.indexed) {
+        final status = today[user.id];
+        final locked =
+            memberLocked[relationship] == true || status?.locked == true;
+        final canOpen = (host || deputy) && !locked;
+        if (index > 0 || !sectioned) {
+          rows.add(
+            const Divider(height: 1, indent: 14, endIndent: 14, color: T.n200),
+          );
+        }
+        rows.add(
+          _familyMemberRow(
+            name: user.id == me ? 'Bạn' : user.fullName,
+            avatarUrl: user.avatarUrl,
+            relationship: relationship.relationship ?? 'Thành viên',
+            deputy: memberDeputy[relationship] == true,
+            locked: locked,
+            leaving: relationship.leaveRequested == true,
+            today: status,
+            showEmptySchedule: showEmptySchedule,
+            now: now,
+            onTap: !canOpen
+                ? null
+                : user.id == me
+                ? () => goRoot(context, 's14')
+                : () => go(context, 's13', {
+                    'id': user.id,
+                    'name': user.fullName,
+                    'relationship': ?relationship.relationship,
+                    if (user.avatarUrl != null) 'avatarUrl': user.avatarUrl!,
+                  }),
+          ),
+        );
       }
     }
-    return ShellCard(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionLabel('Thành viên'),
+        ShellCard(
+          padding: EdgeInsets.zero,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: rows,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _dailySummary(List<MemberToday> people, DateTime now, {required bool partial}) {
+    final counts = people.map((member) => familyDoseCounts(member.doses, now)).toList();
+    final taken = counts.fold(0, (total, count) => total + count.taken);
+    final missed = counts.fold(0, (total, count) => total + count.missed);
+    final scheduled = counts.fold(0, (total, count) => total + count.total);
+    return ClinicalSpotlight(
+      tint: T.infoTint,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          const ClinicalGlyph(PhosphorIconsRegular.usersThree, tint: T.infoTint, ink: T.infoInk, size: 36),
+          const SizedBox(width: 10),
+          Expanded(child: Text('Hôm nay của cả nhà', style: serif(18, weight: FontWeight.w600))),
+        ]),
+        const SizedBox(height: 10),
+        if (scheduled == 0)
+          Text(partial ? 'Chưa đủ dữ liệu về lịch hôm nay.' : 'Hôm nay không có liều nào.',
+              style: serif(15, color: T.n700))
+        else ...[
+          Text('$taken/$scheduled liều đã uống', style: serif(24, weight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          LinearProgressIndicator(
+            value: taken / scheduled,
+            minHeight: 5,
+            borderRadius: BorderRadius.circular(3),
+            color: T.green,
+            backgroundColor: T.n200,
+            semanticsLabel: 'Tiến độ uống thuốc hôm nay',
+          ),
+          if (missed > 0) ...[
+            const SizedBox(height: 10),
+            Text('$missed liều bỏ lỡ', style: serif(14, weight: FontWeight.w600, color: T.red)),
+          ],
+          if (partial) ...[
+            const SizedBox(height: 8),
+            Text('Một số lịch chưa tải được.', style: serif(14, color: T.n700)),
+          ],
+        ],
+      ]),
     );
   }
 
@@ -1079,21 +1262,15 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
     required int count,
     required String state,
     required bool isLive,
-    required dynamic hostUser,
-    required List<String> liveGroups,
-    required int selectedGroup,
+    required UsersModel hostUser,
     required List<(FamilyRelationshipsModel, UsersModel)> membersList,
   }) {
     final frozen = state == 'frozen';
     final now = DateTime.now();
-    final memberIds = {for (final m in membersList) m.$2.id};
-    void open(MemberToday m) {
-      if (m.relationship == 'Bạn') {
-        goRoot(context, 's14');
-      } else {
-        go(context, 's13', {'id': m.id, 'name': m.name, if (m.avatarUrl != null) 'avatarUrl': m.avatarUrl!});
-      }
-    }
+    final unlockedIds = {
+      for (final (relationship, user) in membersList)
+        if (memberLocked[relationship] != true) user.id,
+    };
 
     return Screen(
       tab: 's11',
@@ -1102,6 +1279,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
         kicker: '',
         title: 'Gia đình',
         actions: [
+          const ClinicalIllustration(ClinicalArt.family, size: 44),
           if (host || deputy)
             RoundIconButton(PhosphorIconsRegular.userPlus,
                 tooltip: 'Mời thành viên', onTap: () => _invite(context, frozen, count >= cap)),
@@ -1111,89 +1289,73 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (isLive) _PendingInvites(key: _invitesKey),
-          // One family group per person (095): no host/member split, no group switcher.
-          Text(name, style: serif(20, weight: FontWeight.w600, height: 26 / 20)),
-          const SizedBox(height: 4),
-          Text('$count/$cap thành viên · kể cả chủ nhóm', style: serif(14, color: T.n700)),
+          Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(name, style: serif(24, weight: FontWeight.w600, height: 1.2)),
+              const SizedBox(height: 5),
+              Text('$count/$cap thành viên', style: serif(14, color: T.n700)),
+            ])),
+            const SizedBox(width: 12),
+            RoundIconButton(PhosphorIconsRegular.gearSix,
+                tooltip: 'Quản lý nhóm', onTap: () => go(context, 's52')),
+          ]),
           if (deputy) ...[
-            const SizedBox(height: 4),
-            Text('Bạn là phó nhóm: mời thành viên và chăm sóc thuốc cho cả nhà.', style: serif(14, color: T.green)),
+            const SizedBox(height: 8),
+            Text('Bạn là phó nhóm: mời thành viên và chăm sóc thuốc cho cả nhà.',
+                style: serif(14, color: T.green)),
           ],
-          if ((host || deputy) && count >= cap) ...[
-            const SizedBox(height: 4),
-            Text(groupFullText, style: serif(14, color: T.n700)),
+          if (frozen || ((host || deputy) && count >= cap)) ...[
+            const SizedBox(height: 10),
+            Text(frozen ? 'Nhóm đang tạm khoá.' : groupFullText,
+                style: serif(14, color: T.n700)),
           ],
-          const SizedBox(height: 12),
-          if (isLive && (host || deputy))
+          if (isLive && (host || deputy)) ...[
+            const SizedBox(height: 20),
             FutureBuilder<List<MemberToday>>(
               future: _today,
               builder: (context, snap) {
-                // Future mới (làm mới êm) vẫn giữ dữ liệu cũ trong snap: chỉ hiện vòng chờ khi chưa có gì.
-                if (snap.connectionState != ConnectionState.done && !snap.hasData) {
-                  return const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 40),
-                    child: Center(child: CircularProgressIndicator(color: T.green)),
-                  );
-                }
-                if (snap.hasError) {
-                  return Panel(
-                    bg: T.shell,
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('Chưa tải được liều hôm nay của cả nhà.', style: serif(16, color: T.n700, height: 1.5)),
-                      const SizedBox(height: 12),
-                      SecondaryButton('Thử lại', onTap: () => setState(() => _today = _readToday())),
-                    ]),
-                  );
-                }
-                final people = [
-                  for (final m in snap.data!)
-                    if (m.relationship == 'Bạn' || memberIds.contains(m.id)) m,
+                final data = snap.data;
+                final ownToday = data?.where((member) => member.relationship == 'Bạn').firstOrNull;
+                final byMember = {for (final member in data ?? const <MemberToday>[]) member.id: member};
+                final expectedIds = {...unlockedIds};
+                if (ownToday != null) expectedIds.remove(ownToday.id);
+                final known = [
+                  if (ownToday case final member? when member.doses != null) member,
+                  for (final id in expectedIds)
+                    if (byMember[id] case final member? when !member.locked && member.doses != null) member,
                 ];
+                final expected = 1 + expectedIds.where((id) => byMember[id]?.locked != true).length;
+                final summaryCoversEmptySchedules =
+                    known.length == expected && known.every((member) => member.doses!.isEmpty);
                 return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  FamilyRings(members: people, now: now, onOpen: open),
-                  const SizedBox(height: 16),
-                  FamilyTodayCard(members: people, now: now, onOpen: open),
-                  if (host && membersList.any((m) => memberSection[m.$1] != null)) ...[
-                    const SectionLabel('Thành viên theo nhóm nhỏ'),
-                    _sectionedMembers(membersList, hostUser: null,
-                        onOpen: (m) => go(context, 's13', {'id': m.$2.id, 'name': m.$2.fullName,
-                            if (m.$2.avatarUrl != null) 'avatarUrl': m.$2.avatarUrl!})),
-                  ],
+                  if (data != null)
+                    _dailySummary(known, now, partial: known.length < expected)
+                  else
+                    ShellCard(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('Hôm nay của cả nhà', style: serif(18, weight: FontWeight.w600)),
+                        const SizedBox(height: 8),
+                        if (snap.hasError) ...[
+                          Text('Chưa tải được lịch hôm nay.', style: serif(14, color: T.n700)),
+                          TextButton(
+                            onPressed: () => setState(() => _today = _readToday()),
+                            child: const Text('Thử lại'),
+                          ),
+                        ] else
+                          const LinearProgressIndicator(color: T.green, backgroundColor: T.n200),
+                      ]),
+                    ),
+                  _sectionedMembers(membersList,
+                      context: context, hostUser: hostUser,
+                      today: byMember,
+                      ownToday: host ? ownToday : null, now: now, host: host, deputy: deputy,
+                      showEmptySchedule: !summaryCoversEmptySchedules),
                 ]);
               },
             ),
-          if (!host) ...[
-            if (deputy) const SectionLabel('Thành viên'),
-            _sectionedMembers(membersList, hostUser: isLive ? hostUser as UsersModel : null,
-                onOpen: deputy
-                    ? (m) {
-                        if (m.$2.id == familyAccountId) {
-                          goRoot(context, 's14');
-                          return;
-                        }
-                        go(context, 's13', {'id': m.$2.id, 'name': m.$2.fullName,
-                            if (m.$2.avatarUrl != null) 'avatarUrl': m.$2.avatarUrl!});
-                      }
-                    : null),
-          ],
-          const SectionLabel('Nhóm'),
-          ShellCard(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Column(children: [
-              HairlineRow(
-                leading: const Icon(PhosphorIconsRegular.gearSix, size: 22, color: T.green),
-                title: 'Quản lý nhóm',
-                subtitle: host ? 'Tên nhóm, phút cảnh báo bỏ liều, rời hoặc giải tán' : 'Rời nhóm',
-                chevron: true,
-                divider: false,
-                onTap: () => go(context, 's52'),
-              ),
-            ]),
-          ),
-          const SizedBox(height: 12),
-          Text(host ? 'Bạn đang là chủ nhóm. Hãy giải tán nhóm hiện tại trước khi tham gia nhóm mới.' : alreadyInGroupText,
-              style: serif(14, color: T.n700, height: 1.45)
-          ),
+          ] else if (isLive)
+            _sectionedMembers(membersList,
+                context: context, hostUser: hostUser, today: const {}, now: now, host: false),
         ],
       ),
     );
@@ -1351,19 +1513,25 @@ class _S12State extends State<S12> with FamilyRefresh<S12> {
     toast('Đã sao chép liên kết mời.');
   }
 
-  Future<void> _share(String token, String link) => SharePlus.instance.share(ShareParams(
-        subject: 'Lời mời vào nhóm gia đình DrFamilyOi',
-        text: 'Mời bạn vào nhóm gia đình "${_inviteContext?.name ?? 'của tôi'}" trên DrFamilyOi.\n'
-            'Mở liên kết: $link\n'
-            'Hoặc mở DrFamilyOi → Gia đình → "Tham gia bằng mã mời" và nhập mã: $token',
-      ));
+  Future<void> _share(BuildContext buttonContext, String token, String link) async {
+    final box = buttonContext.findRenderObject() as RenderBox?;
+    await SharePlus.instance.share(ShareParams(
+      sharePositionOrigin: box != null && box.hasSize ? box.localToGlobal(Offset.zero) & box.size : null,
+      subject: 'Lời mời vào nhóm gia đình DrFamilyOi',
+      text: 'Mời bạn vào nhóm gia đình "${_inviteContext?.name ?? 'của tôi'}" trên DrFamilyOi.\n'
+          'Mở liên kết: $link\n'
+          'Hoặc mở DrFamilyOi → Gia đình → "Tham gia bằng mã mời" và nhập mã: $token',
+    ));
+  }
 
   Future<void> _inviteByEmail() async {
+    if (_sending) return;
     final email = _email.text.trim();
     if (!email.contains('@')) return toast('Nhập email của người cần mời.', error: true);
     setState(() => _sending = true);
     try {
       await inviteByEmail(email);
+      if (!mounted) return;
       _email.clear();
       toast('Đã gửi lời mời tới $email. Họ sẽ nhận thông báo và chấp nhận trong tab Gia đình.');
       _loadEmailInvites();
@@ -1406,13 +1574,13 @@ class _S12State extends State<S12> with FamilyRefresh<S12> {
         builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done) {
             return const Screen(
-              masthead: Masthead(kicker: '', title: 'Thêm thành viên', back: true),
+              masthead: Masthead(kicker: '', title: 'Mời thành viên', back: true),
               body: Center(child: CircularProgressIndicator(color: T.green)),
             );
           }
           if (snap.hasError) {
             return Screen(
-              masthead: const Masthead(kicker: '', title: 'Thêm thành viên', back: true),
+              masthead: const Masthead(kicker: '', title: 'Mời thành viên', back: true),
               body: Column(children: [
                 if (_inviteContext != null)
                   Text('${_inviteContext!.memberCount}/${_inviteContext!.capacity} thành viên'),
@@ -1423,150 +1591,179 @@ class _S12State extends State<S12> with FamilyRefresh<S12> {
           }
           final invite = snap.data!;
           final link = inviteUrl(invite.token);
-          final timeLeft = invite.expiresAt.difference(DateTime.now());
-          final hours = timeLeft.inHours > 0 ? '${timeLeft.inHours} giờ' : '${timeLeft.inMinutes} phút';
-
-          return _body(context, invite.token, link, 'Hết hạn sau $hours');
+          return _body(context, invite.token, link, expiry: invite.expiresAt);
         }
       );
     }
 
-    return _body(context, 'DFOI-AD10482', inviteUrl('DFOI-AD10482'), 'Hết hạn sau 23:14 · chưa ai dùng');
+    return _body(context, 'DFOI-AD10482', inviteUrl('DFOI-AD10482'));
   }
 
-  Widget _body(BuildContext context, String tokenText, String linkText, String expiryText) {
-    Widget cardTitle(IconData icon, String text) => Row(children: [
-          Icon(icon, size: 22, color: T.green),
-          const SizedBox(width: 8),
-          Expanded(child: Text(text, style: serif(18, weight: FontWeight.w600))),
-        ]);
+  Future<void> _confirmRevokeCode() async {
+    final pending = _future;
+    final confirm = await showClinicalConfirmation(
+      context,
+      ClinicalConfirmation(
+        title: 'Thu hồi mã mời?',
+        message: 'Mã QR, mã nhập tay và liên kết hiện tại sẽ hết hiệu lực. Lời mời qua email được quản lý riêng.',
+        confirmLabel: 'Thu hồi mã',
+        destructive: true,
+      ),
+    );
+    if (confirm != true || !mounted || pending != _future) return;
+    if (!profileLive) return go(context, 's11');
+    try {
+      final invite = await pending;
+      if (mounted && invite != null) await _revoke(invite, leave: true);
+    } catch (e) {
+      if (mounted) toast(authErrorText(e), error: true);
+    }
+  }
+
+  Widget _body(BuildContext context, String token, String link, {DateTime? expiry}) {
+    final group = _inviteContext;
+    final expired = expiry != null && !expiry.isAfter(DateTime.now());
+    final detail = serif(13, color: T.n700, height: 1.45);
     return Screen(
-      masthead: Masthead(kicker: '', title: 'Thêm thành viên', back: true, onBack: () => go(context, 's11')),
+      masthead: Masthead(
+        kicker: '',
+        title: 'Mời thành viên',
+        back: true,
+        onBack: () => Navigator.of(context).canPop() ? back(context) : go(context, 's11'),
+      ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ShellCard(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Tag('Mỗi người một lịch thuốc'),
-              const SizedBox(height: 10),
-              Text('Chăm sóc thuốc cho người thân yêu', style: serif(20, weight: FontWeight.w700, height: 1.3)),
-              const SizedBox(height: 6),
-              Text('${_inviteContext?.name ?? 'Gia đình của tôi'} · ${_inviteContext?.memberCount ?? 1}/${_inviteContext?.capacity ?? 6} thành viên · kể cả chủ nhóm. Lời mời không giữ chỗ.',
-                  style: serif(15, color: T.n700, height: 1.5)),
-            ]),
-          ),
-          const SizedBox(height: 16),
-          ShellCard(
-            child: Column(children: [
-              cardTitle(PhosphorIconsRegular.qrCode, 'Quét mã QR trên máy người thân'),
-              const SizedBox(height: 16),
-              Container(
-                width: 200,
-                height: 200,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: T.shell,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: T.n200),
-                ),
-                child: QrImageView(
-                  // DFOI-421: link https để camera hệ thống mở được; máy quét trong app đọc cùng mã.
-                  data: linkText,
-                  version: QrVersions.auto,
-                  size: 176,
-                  gapless: false,
-                ),
+          ClinicalSpotlight(
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(group?.name ?? 'Gia đình của tôi', style: serif(19, weight: FontWeight.w700, height: 1.3)),
+                  const SizedBox(height: 6),
+                  Text('${group?.memberCount ?? 1} / ${group?.capacity ?? 6} thành viên', style: detail),
+                  Text('Tính cả chủ nhóm', style: detail),
+                ]),
               ),
-              const SizedBox(height: 10),
-              Text('Mã: $tokenText · $expiryText', textAlign: TextAlign.center, style: serif(14, color: T.n700)),
+              const SizedBox(width: 12),
+              const ClinicalIllustration(ClinicalArt.familyInvite, size: 88),
             ]),
           ),
-          const SizedBox(height: 16),
+          const SectionLabel('Chia sẻ lời mời'),
           ShellCard(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              cardTitle(PhosphorIconsRegular.link, 'Gửi liên kết mời'),
-              const SizedBox(height: 12),
-              GestureDetector(
-                key: const ValueKey('s12-copy-link'),
-                onTap: () => _copyLink(linkText),
-                behavior: HitTestBehavior.opaque,
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-                  decoration: BoxDecoration(color: T.ground, borderRadius: BorderRadius.circular(14)),
-                  child: Row(children: [
-                    Expanded(child: SelectableText(linkText, style: serif(15))),
-                    const SizedBox(width: 8),
-                    const Icon(PhosphorIconsRegular.copy, size: 22, color: T.green),
-                  ]),
-                ),
-              ),
+              Text('Mã mời', style: detail),
+              const SizedBox(height: 4),
+              SelectableText(token, style: serif(20, weight: FontWeight.w700)),
               const SizedBox(height: 6),
-              Text(expiryText, style: serif(13, color: T.n700)),
+              if (expiry != null)
+                Text(expired ? 'Mã mời đã hết hạn' : 'Hết hạn lúc ${_hhmmDdmm(expiry)}', style: detail),
               const SizedBox(height: 12),
-              PrimaryButton('Chia sẻ liên kết mời',
-                  key: const ValueKey('s12-share'),
-                  icon: PhosphorIconsRegular.shareNetwork,
-                  onTap: () => _share(tokenText, linkText)),
-            ]),
-          ),
-          if (profileLive) ...[
-            const SizedBox(height: 16),
-            ShellCard(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                cardTitle(PhosphorIconsRegular.envelopeSimple, 'Mời bằng email'),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _email,
-                  keyboardType: TextInputType.emailAddress,
-                  style: serif(16),
-                  decoration: InputDecoration(
-                    hintText: 'Email tài khoản DrFamilyOi của người thân',
-                    hintStyle: serif(16, color: T.n500),
+              if (expired)
+                PrimaryButton('Tạo mã mới', onTap: familyChanged)
+              else ...[
+                Builder(
+                  builder: (buttonContext) => PrimaryButton(
+                    'Chia sẻ liên kết',
+                    key: const ValueKey('s12-share'),
+                    icon: PhosphorIconsRegular.shareNetwork,
+                    onTap: () => _share(buttonContext, token, link),
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text('Người nhận phải chấp nhận thì mới vào nhóm. Trước đó bạn chưa xem hay sửa được gì của họ.',
-                    style: serif(14, color: T.n700, height: 1.45)),
+                SecondaryButton(
+                  'Sao chép liên kết',
+                  key: const ValueKey('s12-copy-link'),
+                  icon: PhosphorIconsRegular.copy,
+                  onTap: () => _copyLink(link),
+                ),
+                const SizedBox(height: 8),
+                const Divider(height: 1, color: T.n200),
+                ExpansionTile(
+                  key: const PageStorageKey('s12-qr'),
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: const EdgeInsets.only(bottom: 4),
+                  shape: const Border(),
+                  collapsedShape: const Border(),
+                  leading: const Icon(PhosphorIconsRegular.qrCode, size: 20, color: T.green),
+                  title: Text('Quét mã QR', style: serif(15, weight: FontWeight.w600)),
+                  children: [
+                    Text('Mở camera trên máy người nhận để quét.', textAlign: TextAlign.center, style: detail),
+                    const SizedBox(height: 8),
+                    Semantics(
+                      label: 'Mã QR mời thành viên',
+                      image: true,
+                      child: QrImageView(data: link, version: QrVersions.auto, size: 178, gapless: false),
+                    ),
+                  ],
+                ),
+              ],
+            ]),
+          ),
+          if (profileLive) ...[
+            const SectionLabel('Mời bằng email'),
+            ShellCard(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                TextField(
+                  controller: _email,
+                  enabled: !_sending,
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.send,
+                  onSubmitted: (_) => _inviteByEmail(),
+                  style: serif(15),
+                  decoration: const InputDecoration(
+                    labelText: 'Email người nhận',
+                    hintText: 'Email tài khoản DrFamilyOi',
+                  ),
+                ),
                 const SizedBox(height: 12),
-                _sending
-                    ? const Center(child: CircularProgressIndicator(color: T.green))
-                    : SecondaryButton('Gửi lời mời', icon: PhosphorIconsRegular.paperPlaneRight, onTap: _inviteByEmail),
+                SecondaryButton(
+                  _sending ? 'Đang gửi…' : 'Gửi lời mời',
+                  icon: PhosphorIconsRegular.paperPlaneRight,
+                  onTap: _sending ? null : _inviteByEmail,
+                ),
               ]),
             ),
             if (_emailInvites.isNotEmpty) ...[
-              const SectionLabel('Lời mời email đang chờ'),
+              const SectionLabel('Lời mời đang chờ'),
               ShellCard(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: Column(children: [
-                  for (final (i, inv) in _emailInvites.indexed)
-                    HairlineRow(
-                      leading: const Icon(PhosphorIconsRegular.envelopeSimple, size: 22, color: T.green),
-                      title: sentInviteEmails[inv.id] ?? 'Lời mời qua email',
-                      subtitle: 'Gửi ${_hhmmDdmm(inv.createdAt)} · hết hạn ${_hhmmDdmm(inv.expiresAt)}',
-                      divider: i < _emailInvites.length - 1,
-                      trailing: GestureDetector(
-                        onTap: _revoking ? null : () => _revoke(inv),
-                        child: Text('Thu hồi', style: serif(14, weight: FontWeight.w600, color: T.red)),
-                      ),
+                  for (final (i, inv) in _emailInvites.indexed) ...[
+                    if (i > 0) const Divider(height: 1, color: T.n200),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        Text(sentInviteEmails[inv.id] ?? 'Lời mời qua email',
+                            style: serif(15, weight: FontWeight.w600)),
+                        if (inv.createdAt != null) Text('Đã gửi lúc ${_hhmmDdmm(inv.createdAt)}', style: detail),
+                        Text('Hết hạn lúc ${_hhmmDdmm(inv.expiresAt)}', style: detail),
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: TextButton(
+                            style: TextButton.styleFrom(foregroundColor: T.red),
+                            onPressed: _revoking ? null : () => _revoke(inv),
+                            child: const Text('Thu hồi lời mời'),
+                          ),
+                        ),
+                      ]),
                     ),
+                  ],
                 ]),
               ),
             ],
           ],
           const SizedBox(height: 16),
-          SecondaryButton('Thu hồi mã QR / liên kết', border: T.red, text: T.red, onTap: _revoking ? null : () async {
-            if (!profileLive) return go(context, 's11');
-            FamilyInvitesModel? invite;
-            try {
-              invite = await _future;
-            } catch (e) {
-              return toast(authErrorText(e), error: true);
-            }
-            if (invite != null) await _revoke(invite, leave: true);
-          }),
-          const SizedBox(height: 10),
-          Text('Thu hồi mã sẽ vô hiệu hoá cả mã QR lẫn liên kết. Lời mời email thu hồi riêng ở danh sách trên.',
-              textAlign: TextAlign.center, style: serif(14, color: T.n700, height: 1.45)),
+          Text('Người nhận cần chấp nhận lời mời để vào nhóm. Lời mời không giữ chỗ.',
+              style: detail),
+          if (!expired)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                style: TextButton.styleFrom(foregroundColor: T.red),
+                onPressed: _revoking ? null : _confirmRevokeCode,
+                child: const Text('Thu hồi mã mời'),
+              ),
+            ),
         ],
       ),
     );
@@ -1642,52 +1839,233 @@ class _S13State extends State<S13> {
       ...?med,
       'patient_id': '${_member!['id']}',
       'patient_name': '${_member!['name']}',
+      if (_member!['avatarUrl'] case final String url) 'patient_avatar_url': url,
+      if (_member!['relationship'] case final String relation) 'patient_relationship': relation,
     });
     if (mounted) _loadMeds();
   }
 
-  /// "1 viên · 07:00, 18:30"
-  static String _medLine(Map<String, dynamic> m) => [
-        '${m['dosage_per_time'] ?? ''}',
-        [for (final t in m['alarm_times'] as List? ?? const []) '$t'.split(':').take(2).join(':')].join(', '),
-      ].where((s) => s.isNotEmpty).join(' · ');
+  static String _shortTime(Object? value) =>
+      (value?.toString() ?? '').trim().split(':').take(2).join(':');
+
+  Widget _medicineRow(Map<String, dynamic> medicine) {
+    final name = (medicine['name']?.toString() ?? '').trim();
+    final amount = (medicine['dosage_per_time']?.toString() ?? '').trim();
+    final times = [
+      for (final time in medicine['alarm_times'] as List? ?? const [])
+        if (_shortTime(time) case final label when label.isNotEmpty) label,
+    ];
+    return InkWell(
+      onTap: _canEdit ? () => _openMed(medicine) : null,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    [
+                      if (amount.isNotEmpty) amount,
+                      name.isEmpty ? 'Thuốc' : name,
+                    ].join(' '),
+                    style: serif(16, weight: FontWeight.w600, height: 1.35),
+                  ),
+                  if (times.isNotEmpty) ...[
+                    const SizedBox(height: 5),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const ExcludeSemantics(
+                          child: Icon(
+                            PhosphorIconsRegular.clock,
+                            size: 16,
+                            color: T.n700,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            times.join(', '),
+                            style: serif(14, color: T.n700, height: 1.35),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (_canEdit) ...[
+              const SizedBox(width: 8),
+              const ExcludeSemantics(
+                child: Icon(
+                  PhosphorIconsRegular.caretRight,
+                  size: 17,
+                  color: T.n700,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _recentDoses(List<dynamic> recent) {
+    final byDay = <String, List<Map>>{};
+    for (final row in recent.whereType<Map>()) {
+      final date = row['scheduled_date']?.toString() ?? '';
+      byDay.putIfAbsent(date, () => []).add(row);
+    }
+
+    if (byDay.isEmpty) {
+      return ShellCard(
+        child: Text(
+          'Không có liều bỏ lỡ trong kỳ này.',
+          style: serif(14, color: T.n700),
+        ),
+      );
+    }
+
+    return ShellCard(
+      key: const ValueKey('member-recent-doses'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (index, day) in byDay.entries.indexed) ...[
+            if (index > 0) const Divider(height: 1, color: T.n200),
+            Padding(
+              padding: const EdgeInsets.only(top: 9, bottom: 2),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  day.key.isEmpty ? 'Chưa rõ ngày' : _ddmm(day.key),
+                  style: serif(13, color: T.n700, weight: FontWeight.w600),
+                ),
+              ),
+            ),
+            for (final (rowIndex, dose) in day.value.indexed) ...[
+              if (rowIndex > 0) const Divider(height: 1, color: T.n200),
+              _recentDose(dose),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _recentDose(Map dose) {
+    final name = (dose['drug_name']?.toString() ?? '').trim();
+    final time = _shortTime(dose['scheduled_time']);
+    final skipped = dose['status'] == 'SKIPPED';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          Semantics(
+            label: skipped ? null : 'Chưa ghi nhận đã uống',
+            excludeSemantics: true,
+            child: ClinicalGlyph(
+              skipped
+                  ? PhosphorIconsRegular.minusCircle
+                  : PhosphorIconsRegular.clockCountdown,
+              tint: skipped ? T.surface : T.redTint,
+              ink: skipped ? T.n700 : T.redDeep,
+              size: 32,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name.isEmpty ? 'Thuốc' : name,
+                  style: serif(16, weight: FontWeight.w600, height: 1.35),
+                ),
+                if (time.isNotEmpty || skipped) ...[
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 3,
+                    children: [
+                      if (time.isNotEmpty)
+                        Text(time, style: serif(13, color: T.n700)),
+                      if (skipped)
+                        Text(
+                          'Đã bỏ qua',
+                          style: serif(
+                            13,
+                            color: T.n700,
+                            weight: FontWeight.w600,
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   List<Widget> _medsSection(String name) => [
-        const SectionLabel('Thuốc đang dùng'),
-        if (_medsFailed)
-          Panel(
-            bg: T.redTint,
-            child: Row(children: [
-              Expanded(child: Text('Chưa tải được thuốc của $name.', style: serif(15, color: T.redDeep))),
-              TextButton(onPressed: _loadMeds, child: const Text('Thử lại')),
-            ]),
-          )
-        else if (_meds == null)
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: Center(child: CircularProgressIndicator(color: T.green)),
-          )
-        else if (_meds!.isEmpty)
-          Panel(child: Text('$name chưa có thuốc nào.', style: serif(16)))
-        else
-          ShellCard(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Column(children: [
-              for (final (i, m) in _meds!.indexed)
-                HairlineRow(
-                  title: '${m['name']}',
-                  subtitle: _medLine(m),
-                  chevron: _canEdit,
-                  divider: i < _meds!.length - 1,
-                  onTap: _canEdit ? () => _openMed(m) : null,
+    const SectionLabel('Thuốc đang dùng'),
+    if (_medsFailed)
+      Panel(
+        bg: T.redTint,
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Chưa tải được thuốc của $name.',
+                style: serif(15, color: T.redDeep),
+              ),
+            ),
+            TextButton(onPressed: _loadMeds, child: const Text('Thử lại')),
+          ],
+        ),
+      )
+    else if (_meds == null)
+      const Padding(
+        padding: EdgeInsets.all(16),
+        child: Center(child: CircularProgressIndicator(color: T.green)),
+      )
+    else if (_meds!.isEmpty)
+      Panel(child: Text('$name chưa có thuốc nào.', style: serif(16)))
+    else
+      ShellCard(
+        key: const ValueKey('member-active-medications'),
+        padding: EdgeInsets.zero,
+        child: Column(
+          children: [
+            for (final (index, medicine) in _meds!.indexed) ...[
+              if (index > 0)
+                const Divider(
+                  height: 1,
+                  indent: 14,
+                  endIndent: 14,
+                  color: T.n200,
                 ),
-            ]),
-          ),
-        if (_canEdit) ...[
-          const SizedBox(height: 12),
-          SecondaryButton('Thêm thuốc cho $name', icon: PhosphorIconsRegular.plus, onTap: _openMed),
-        ],
-      ];
+              _medicineRow(medicine),
+            ],
+          ],
+        ),
+      ),
+    if (_canEdit) ...[
+      const SizedBox(height: 12),
+      SecondaryButton(
+        'Thêm thuốc cho $name',
+        icon: PhosphorIconsRegular.plus,
+        onTap: _openMed,
+      ),
+    ],
+  ];
 
   Future<void> _load() async {
     final days = const [7, 30, 90][period];
@@ -1740,30 +2118,6 @@ class _S13State extends State<S13> {
               Text(value, style: serif(22, weight: FontWeight.w700, color: fg, height: 1.1)),
             ]),
           ),
-        );
-    Widget missedRow(String title, String subtitle) => Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: T.redTint,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: T.redTint2),
-          ),
-          child: Row(children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: const BoxDecoration(color: T.shell, shape: BoxShape.circle),
-              child: const Icon(PhosphorIconsBold.x, size: 16, color: T.red),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, style: serif(16, weight: FontWeight.w600)),
-                Text(subtitle, style: serif(14, color: T.redDeep)),
-              ]),
-            ),
-          ]),
         );
     return Screen(
       masthead: Masthead(kicker: '', title: name, back: true, onBack: () => back(context)),
@@ -1842,7 +2196,7 @@ class _S13State extends State<S13> {
               Text('Tỉ lệ uống đúng giờ của 5 tuần gần nhất', style: serif(14, color: T.n700)),
               const SizedBox(height: 12),
               SizedBox(
-                height: 96,
+                height: 78 + MediaQuery.textScalerOf(context).scale(13) * 1.4,
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
@@ -1855,7 +2209,7 @@ class _S13State extends State<S13> {
                             decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(6)),
                           ),
                           const SizedBox(height: 6),
-                          Text('T${i + 1}', style: serif(13, color: T.n700)),
+                          Text('T${i + 1}', style: serif(13, color: T.n700, height: 1.35)),
                         ]),
                       ),
                   ],
@@ -1864,17 +2218,13 @@ class _S13State extends State<S13> {
             ]),
           ),
           const SectionLabel('Liều bỏ lỡ gần đây'),
-          if (_member == null) ...[
-            missedRow('Insulin Mixtard · 12:00', '22/08 · không xác nhận sau 30 phút'),
-            missedRow('Metformin 500mg · 19:00', '18/08 · bỏ liều'),
-          ] else if (live != null && recent.isEmpty)
-            Panel(child: Text('Không có liều bỏ lỡ trong kỳ này.', style: serif(16)))
-          else
-            for (final r in recent)
-              missedRow(
-                '${r['drug_name']} · ${'${r['scheduled_time']}'.split(':').take(2).join(':')}',
-                '${_ddmm('${r['scheduled_date']}')} · ${r['status'] == 'SKIPPED' ? 'bỏ qua' : 'bỏ liều'}',
-              ),
+          if (_member == null)
+            _recentDoses(const [
+              {'drug_name': 'Insulin Mixtard', 'scheduled_time': '12:00', 'scheduled_date': '22/08'},
+              {'drug_name': 'Metformin 500mg', 'scheduled_time': '19:00', 'scheduled_date': '18/08'},
+            ])
+          else if (live != null)
+            _recentDoses(recent),
           if (_member != null) ..._medsSection(name),
           const SizedBox(height: 12),
           SecondaryButton('Xem cả nhà hôm nay', icon: PhosphorIconsRegular.usersThree, onTap: () => go(context, 's16')),
@@ -2119,19 +2469,34 @@ class _S99State extends State<S99> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Nhập mã mời DFOI để tham gia vào nhóm.',
-              style: serif(12.5, color: T.n700, height: 1.45)),
-          const SizedBox(height: 8),
+          const ClinicalPageIntro(
+            title: 'Tham gia nhóm gia đình',
+            description: 'Dùng mã mời hoặc liên kết do chủ nhóm gửi.',
+            art: ClinicalArt.familyInvite,
+          ),
+          const SizedBox(height: 14),
           // migrations/043: vào nhóm là đồng ý cho chủ nhóm sửa thuốc — nói trước khi bấm.
-          Text('Khi tham gia, chủ nhóm sẽ xem, thêm và sửa được thuốc của bạn, và thấy cảnh báo khi thuốc xung đột với dị ứng hay bệnh nền của bạn.',
-              style: serif(12.5, color: T.n900, weight: FontWeight.w600, height: 1.45)),
+          ShellCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Quyền của chủ nhóm', style: serif(14, weight: FontWeight.w700)),
+                const SizedBox(height: 5),
+                Text('Chủ nhóm có thể xem, thêm và sửa thuốc của bạn, đồng thời nhận cảnh báo xung đột với dị ứng hoặc bệnh nền.',
+                    style: serif(14, color: T.n700, height: 1.45)),
+              ],
+            ),
+          ),
           const SizedBox(height: 22),
           if (_preview?.ok == true && _previewToken == inviteTokenFrom(_token.text)) ...[
             ShellCard(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('Lời mời vào nhóm "${_preview!.groupName}"', style: serif(17, weight: FontWeight.w600)),
                 const SizedBox(height: 4),
-                Text('Chủ nhóm: ${_preview!.hostName} · ${_preview!.memberCount}/${_preview!.capacity} thành viên',
+                Text('Chủ nhóm: ${_preview!.hostName}',
+                    style: serif(14, color: T.n700)),
+                const SizedBox(height: 4),
+                Text('${_preview!.memberCount}/${_preview!.capacity} thành viên',
                     style: serif(14, color: T.n700)),
               ]),
             ),
@@ -2144,7 +2509,8 @@ class _S99State extends State<S99> {
             controller: _token,
             textCapitalization: TextCapitalization.characters,
             decoration: InputDecoration(
-              labelText: 'Mã mời (Ví dụ: DFOI-XXXXXXXXXX)',
+              labelText: 'Mã mời',
+              hintText: 'DFOI-XXXXXXXXXX',
               border: const OutlineInputBorder(),
               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
               // Hiện lỗi format ngay bên dưới field
@@ -2155,6 +2521,7 @@ class _S99State extends State<S99> {
           const SizedBox(height: 16),
           // --- Dropdown mối quan hệ ---
           DropdownButtonFormField<String>(
+            isExpanded: true,
             value: _selectedRel,
             decoration: const InputDecoration(
               labelText: 'Mối quan hệ của bạn với chủ nhóm',

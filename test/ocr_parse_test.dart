@@ -21,8 +21,37 @@ void main() {
     expect(drugs.map((d) => d.name), ['Amlodipin 5mg', 'Metformin 500mg']);
     expect(drugs.map((d) => d.dosage), ['1 viên', '1 viên']);
     expect(drugs.map((d) => mealTimingOf(d.instructions)), ['Sau ăn', 'Trước ăn']);
-    expect(drugs.map((d) => d.durationDays), [null, 30]);
+    expect(drugs.map((d) => d.durationDays), [30, 30]);
+    expect(drugs.map((d) => d.durationInferred), [true, false]);
     expect(drugs.every((d) => !d.isLowConfidence), isTrue);
+  });
+
+  test('tính thời hạn từ số viên, giữ thời hạn đã ghi và để trống khi chưa chắc', () {
+    final drugs = parsePrescription('''
+1. Thuốc A 5mg SL: 30 viên
+Uống Sáng: 1 Chiều 1
+2. Thuốc B 5mg
+SL: 30 viên
+Ngày 2 lần, mỗi lần 1,5 viên
+3. Thuốc C 5mg x 30 viên
+Ngày 2 lần, mỗi lần 1 viên
+Uống trong 7 ngày
+4. Thuốc D 5mg x 31 viên
+Sáng 1 viên, tối 1 viên
+5. Thuốc E 5mg x 30 viên
+Sáng 1 viên, tối 2 viên
+6. Thuốc F 5mg x 30 viên
+Uống 1 viên khi cần
+7. Thuốc G 5mg x 2 hộp
+Sáng 1 viên
+8. Thuốc H 5mg x 30 viên
+Uống 3 viên mỗi ngày
+''');
+    expect(drugs.map((d) => d.durationDays), [15, 10, 7, null, null, null, null, 10]);
+    expect(drugs.take(3).map((d) => d.durationInferred), [true, true, false]);
+    expect(drugs.first.dosage, '1 viên');
+    expect(drugs.last.dosage, isEmpty);
+    expect(ocrScheduleArgs(drugs.first.instructions), {'schedule_mode': 'CUSTOM', 'doses_per_day': 2});
   });
 
   test('dòng hướng dẫn và giờ "10g30" không thành thuốc', () {

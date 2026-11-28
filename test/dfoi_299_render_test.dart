@@ -87,7 +87,7 @@ void main() {
       );
       await t.pumpAndSettle();
       await shot('information-sheet-bottom');
-      await tap(t, find.text('Đóng'));
+      await tap(t, find.byTooltip('Đóng'));
       await finish(t);
       await shot('end-confirmation');
       await tap(t, find.text('Huỷ'));

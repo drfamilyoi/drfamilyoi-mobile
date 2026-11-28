@@ -25,69 +25,156 @@ class _S44State extends State<S44> with NotificationPrefsState<S44> {
   @override
   void prefsToast(String message, {bool error = false}) => toast(message, error: error);
 
+  Widget _group(String title, List<Widget> rows) => Padding(
+        padding: const EdgeInsets.only(bottom: 22),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 8),
+            child: Semantics(
+              header: true,
+              child: Text(title, style: serif(14, color: T.n700, weight: FontWeight.w600)),
+            ),
+          ),
+          Material(
+            color: T.shell,
+            borderRadius: BorderRadius.circular(T.cardRadius),
+            clipBehavior: Clip.antiAlias,
+            child: Column(children: [
+              for (final (index, row) in rows.indexed) ...[
+                if (index > 0) const Divider(height: 1, indent: 16, endIndent: 16, color: T.n200),
+                row,
+              ],
+            ]),
+          ),
+        ]),
+      );
+
+  Widget _link(
+    IconData icon,
+    String title,
+    VoidCallback onTap, {
+    String? subtitle,
+    String? value,
+  }) =>
+      ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+        minLeadingWidth: 22,
+        leading: Icon(icon, size: 22, color: T.ink),
+        title: Text(title, style: serif(16, weight: FontWeight.w600)),
+        subtitle: subtitle == null ? null : Text(subtitle, style: serif(14, color: T.n700, height: 1.4)),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (value != null) ...[
+            Text(value, style: serif(13, color: T.n700)),
+            const SizedBox(width: 8),
+          ],
+          const Icon(PhosphorIconsRegular.caretRight, size: 16, color: T.n700),
+        ]),
+        onTap: onTap,
+      );
+
+  Widget _switch(String title, bool value, ValueChanged<bool> onChanged, {String? subtitle}) =>
+      SwitchListTile.adaptive(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+        title: Text(title, style: serif(16, weight: FontWeight.w600)),
+        subtitle: subtitle == null ? null : Text(subtitle, style: serif(14, color: T.n700, height: 1.4)),
+        activeThumbColor: T.shell,
+        activeTrackColor: T.green,
+        value: value,
+        onChanged: onChanged,
+      );
+
   @override
   Widget build(BuildContext context) {
     return Screen(
-      tab: 's07',
-      masthead: Masthead(kicker: '', title: 'Cài đặt', back: true, onBack: () => go(context, 's07')),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SectionLabel('Thông báo tuỳ chọn'),
-          const ToggleRow(title: 'Báo thức uống thuốc', rationale: 'Chạy cả khi không có mạng.', value: true),
-          const _LockScreenAlarmRows(),
-          HairlineRow(title: 'Nhắc lại khi báo thức reo', subtitle: 'Khoảng cách và số lần nhắc lại', chevron: true, onTap: () => go(context, 's56')),
-          const ToggleRow(title: 'Cảnh báo bỏ liều cho chủ nhóm', rationale: 'Báo nếu thành viên bỏ liều sau 30 phút.', value: true),
-          ToggleRow(title: 'Nhắc uống thuốc từ máy chủ', rationale: 'Gồm cả "Đã uống" của người thân. Báo thức trên máy vẫn reo khi tắt mục này.',
-              value: prefs.medicationReminders, onChanged: (v) => setPrefs(prefs.copyWith(medicationReminders: v))),
-          ToggleRow(title: 'Tin nhắn tư vấn không bắt buộc', rationale: 'Nhắc đọc tin nhắn dược sĩ chưa xem.',
-              value: prefs.consultationMessages, onChanged: (v) => setPrefs(prefs.copyWith(consultationMessages: v))),
-          ToggleRow(title: 'Khuyến mãi', value: prefs.promotions,
-              onChanged: (v) => setPrefs(prefs.copyWith(promotions: v))),
-          const SectionLabel('Thông báo bắt buộc'),
-          const ToggleRow(title: 'Thông báo hệ thống', rationale: 'Thông báo quan trọng từ DrFamilyOi, không thể tắt.',
-              value: true, locked: true),
-          const InkRule(bottom: 12),
-          Panel(
-            bg: T.greenTint,
-            border: T.green,
-            child: Text('Thông báo bảo mật, trạng thái gói dịch vụ và trạng thái phiên tư vấn luôn được gửi '
-                'và không thể tắt.',
-                style: serif(12.5, color: T.n800, height: 1.45)),
+      bottomSafeArea: true,
+      padding: const EdgeInsets.fromLTRB(T.pageH, 20, T.pageH, 20),
+      masthead: ColoredBox(
+        color: T.shell,
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            child: Row(children: [
+              IconButton(
+                tooltip: 'Quay lại',
+                icon: const Icon(PhosphorIconsRegular.caretLeft, size: 22, color: T.ink),
+                onPressed: () => Navigator.of(context).canPop() ? back(context) : goRoot(context, 's07'),
+              ),
+              const SizedBox(width: 4),
+              Expanded(child: Text('Cài đặt', style: serif(18, weight: FontWeight.w600))),
+              const ClinicalIllustration(ClinicalArt.family, size: 38),
+              const SizedBox(width: 8),
+            ]),
           ),
-          const SectionLabel('Ứng dụng'),
-          ValueListenableBuilder<bool>(
-            valueListenable: assistiveTouch,
-            builder: (context, on, _) => GestureDetector(
-              onTap: () => setAssistiveTouch(!on),
-              child: ToggleRow(
-                title: 'Nút trợ lý nổi',
-                rationale: 'Nút kéo thả được như AssistiveTouch, chạm để mở cuộc trò chuyện mới với trợ lý AI.',
-                value: on,
+          const Divider(height: 1, color: T.n200),
+        ]),
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _group('Tài khoản', [
+            _link(PhosphorIconsRegular.shieldCheck, 'Tài khoản & bảo mật', () => go(context, 's53')),
+            _link(PhosphorIconsRegular.creditCard, 'Gói dịch vụ', () => go(context, 's39')),
+          ]),
+          _group('Nhắc thuốc & thông báo', [
+            _link(
+              PhosphorIconsRegular.alarm,
+              'Nhắc lại báo thức',
+              () => go(context, 's56'),
+              subtitle: 'Khoảng cách và số lần nhắc lại.',
+            ),
+            _switch(
+              'Nhắc thuốc từ máy chủ',
+              prefs.medicationReminders,
+              (value) => setPrefs(prefs.copyWith(medicationReminders: value)),
+              subtitle: 'Gồm báo đã uống của người thân. Báo thức trên máy vẫn hoạt động.',
+            ),
+            _switch(
+              'Tin nhắn tư vấn',
+              prefs.consultationMessages,
+              (value) => setPrefs(prefs.copyWith(consultationMessages: value)),
+              subtitle: 'Nhắc khi còn tin nhắn dược sĩ chưa đọc.',
+            ),
+            _switch('Khuyến mãi', prefs.promotions, (value) => setPrefs(prefs.copyWith(promotions: value))),
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+              title: Text('Thông báo hệ thống', style: serif(16, weight: FontWeight.w600)),
+              subtitle: Text('Luôn bật cho bảo mật, gói dịch vụ và trạng thái tư vấn.',
+                  style: serif(14, color: T.n700, height: 1.4)),
+              trailing: const Icon(PhosphorIconsRegular.lockSimple, size: 18, color: T.n700),
+            ),
+          ]),
+          const _LockScreenAlarmRows(),
+          _group('Ứng dụng', [
+            ValueListenableBuilder<TextSize>(
+              valueListenable: textSize,
+              builder: (_, size, _) => KeyedSubtree(
+                key: const ValueKey('s44-text-size'),
+                child: _link(PhosphorIconsRegular.textAa, 'Cỡ chữ', () => _pickTextSize(context), value: size.label),
               ),
             ),
-          ),
-          ValueListenableBuilder<TextSize>(
-            valueListenable: textSize,
-            builder: (context, size, _) => HairlineRow(
-              key: const ValueKey('s44-text-size'),
-              title: 'Cỡ chữ',
-              trailing: Text(size.label, style: serif(13, color: T.n600)),
-              chevron: true,
-              onTap: () => _pickTextSize(context),
+            ValueListenableBuilder<bool>(
+              valueListenable: assistiveTouch,
+              builder: (_, on, _) => _switch(
+                'Nút trợ lý nổi',
+                on,
+                (value) => setAssistiveTouch(value),
+                subtitle: 'Mở nhanh cuộc trò chuyện với trợ lý.',
+              ),
+            ),
+            _link(PhosphorIconsRegular.slidersHorizontal, 'Quyền ứng dụng', () => go(context, 's06')),
+          ]),
+          _group('Hỗ trợ & điều khoản', [
+            _link(PhosphorIconsRegular.chatCircleText, 'Khiếu nại', () => go(context, 's42')),
+            _link(PhosphorIconsRegular.fileText, 'Điều khoản & quyền riêng tư', () => go(context, 's47')),
+          ]),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              style: TextButton.styleFrom(foregroundColor: T.ink, minimumSize: const Size(48, 48)),
+              onPressed: () => confirmSignOutEverywhere(context, message: 'Đã đăng xuất.'),
+              child: Text('Đăng xuất', style: serif(T.bodySize, color: T.ink, weight: FontWeight.w600)),
             ),
           ),
-          HairlineRow(title: 'Khiếu nại', chevron: true, onTap: () => go(context, 's42')),
-          HairlineRow(title: 'Quyền ứng dụng', chevron: true, onTap: () => go(context, 's06')),
-          const SectionLabel('Tài khoản'),
-          HairlineRow(title: 'Gói dịch vụ', chevron: true, onTap: () => go(context, 's39')),
-          HairlineRow(title: 'Tài khoản & bảo mật', subtitle: 'Mật khẩu, số điện thoại, Google', chevron: true, onTap: () => go(context, 's53')),
-          HairlineRow(title: 'Điều khoản & quyền riêng tư', chevron: true, onTap: () => go(context, 's47')),
-          const SizedBox(height: 24),
-          // UC-09 · đăng xuất, thu hồi phiên và access token. Chung một hàm
-          // với nút đăng xuất bên chế độ dược sĩ — xem mode_switch.dart.
-          SecondaryButton('Đăng xuất', border: T.red, text: T.red,
-              onTap: () => confirmSignOutEverywhere(context, message: 'Đã đăng xuất.')),
         ],
       ),
     );
@@ -141,7 +228,7 @@ void _pickTextSize(BuildContext context) => showModalBottomSheet<void>(
               const SizedBox(height: 16),
               Panel(
                 bg: T.greenTint,
-                child: Text('08:00 · Amlodipin 5 mg — uống 1 viên sau ăn sáng.',
+                child: Text('08:00\nAmlodipin 5 mg\nUống 1 viên sau ăn sáng.',
                     style: serif(15, color: T.n800, height: 1.45)),
               ),
             ]),
@@ -200,20 +287,27 @@ class _LockScreenAlarmRowsState extends State<_LockScreenAlarmRows> with Widgets
 
   @override
   Widget build(BuildContext context) {
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      if (!_s.fullScreen)
-        _row('Hiện chuông trên màn hình khoá', 'Đang tắt: chuông vẫn kêu nhưng phải mở khoá mới thấy thuốc. '
-            'Bấm để mở Cài đặt, rồi bật "Cho phép thông báo toàn màn hình".', 'full_screen'),
-      if (_s.popup == false)
-        _row('Cho phép hiện màn chuông', 'Đang tắt: máy giấu màn chuông sau màn hình khoá. Bấm để mở Cài đặt → Quyền → '
-            'Quyền truy cập ứng dụng đặc biệt, rồi bật "Hiển thị ứng dụng bật lên trong khi ở dưới nền".', 'popup'),
-      if (_s.popup != null)
-        _row('Thông báo trên màn hình khoá', 'Trong Thông báo, đánh dấu cả "Màn hình khoá" và "Biểu ngữ". '
-            'Máy OPPO không cho app tự kiểm tra mục này.', 'notifications', off: false),
-      if (_s.popup != null)
-        _row('Khoá DrFamilyOi trong Đa nhiệm', 'Trên OPPO, xoá app khỏi Đa nhiệm là xoá luôn mọi báo thức '
-            'tới khi mở lại app. Mở Đa nhiệm, bấm ••• trên thẻ DrFamilyOi rồi chọn "Khóa".', null, off: false),
-    ]);
+    if (_s.fullScreen && _s.popup == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 22),
+      child: ShellCard(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (!_s.fullScreen)
+            _row('Hiện chuông trên màn hình khoá', 'Đang tắt: chuông vẫn kêu nhưng phải mở khoá mới thấy thuốc. '
+                'Bấm để mở Cài đặt, rồi bật "Cho phép thông báo toàn màn hình".', 'full_screen'),
+          if (_s.popup == false)
+            _row('Cho phép hiện màn chuông', 'Đang tắt: máy giấu màn chuông sau màn hình khoá. Bấm để mở Cài đặt → Quyền → '
+                'Quyền truy cập ứng dụng đặc biệt, rồi bật "Hiển thị ứng dụng bật lên trong khi ở dưới nền".', 'popup'),
+          if (_s.popup != null)
+            _row('Thông báo trên màn hình khoá', 'Trong Thông báo, đánh dấu cả "Màn hình khoá" và "Biểu ngữ". '
+                'Máy OPPO không cho app tự kiểm tra mục này.', 'notifications', off: false),
+          if (_s.popup != null)
+            _row('Khoá DrFamilyOi trong Đa nhiệm', 'Trên OPPO, xoá app khỏi Đa nhiệm là xoá luôn mọi báo thức '
+                'tới khi mở lại app. Mở Đa nhiệm, bấm ••• trên thẻ DrFamilyOi rồi chọn "Khóa".', null, off: false),
+        ]),
+      ),
+    );
   }
 }
 
@@ -251,47 +345,50 @@ class _S56State extends State<S56> {
       SnoozeSettings(enabled: enabled ?? _s.enabled, minutes: minutes ?? _s.minutes, repeat: repeat ?? _s.repeat);
 
   Future<void> _custom() async {
-    final ctrl = TextEditingController(text: '${_s.minutes}');
+    final form = GlobalKey<FormState>();
+    var input = '${_s.minutes}';
     final minutes = await showDialog<int>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Nhắc lại sau bao nhiêu phút?', style: serif(16, weight: FontWeight.w600)),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(suffixText: 'phút', helperText: 'Từ 1 đến 60 phút'),
+        scrollable: true,
+        title: const Text('Khoảng cách nhắc lại'),
+        content: Form(
+          key: form,
+          child: TextFormField(
+            initialValue: input,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Số phút', helperText: 'Từ 1 đến 60 phút'),
+            onChanged: (value) => input = value,
+            validator: (value) {
+              final minutes = int.tryParse(value?.trim() ?? '');
+              return minutes == null || minutes < 1 || minutes > 60 ? 'Nhập từ 1 đến 60 phút.' : null;
+            },
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Huỷ')),
-          TextButton(
+          FilledButton(
             onPressed: () {
-              final m = int.tryParse(ctrl.text.trim());
-              if (m != null && m >= 1 && m <= 60) Navigator.pop(ctx, m);
+              if (form.currentState?.validate() == true) Navigator.pop(ctx, int.parse(input.trim()));
             },
             child: const Text('Lưu'),
           ),
         ],
       ),
     );
-    if (minutes != null) _save(_with(minutes: minutes));
+    if (minutes != null && mounted) _save(_with(minutes: minutes));
   }
 
-  Widget _radio(String label, bool selected, VoidCallback onTap) => Opacity(
-        opacity: _s.enabled ? 1 : 0.45,
-        child: InkWell(
-          onTap: _s.enabled ? onTap : null,
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
-            child: Row(children: [
-              PhosphorIcon(selected ? PhosphorIconsFill.radioButton : PhosphorIconsRegular.circle,
-                  size: 22, color: selected ? T.green : T.n500),
-              const SizedBox(width: 14),
-              Expanded(child: Text(label, style: serif(15))),
-            ]),
-          ),
-        ),
+  Widget _radio(String label, bool selected, VoidCallback onTap, {String? detail}) => ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: Icon(selected ? PhosphorIconsFill.radioButton : PhosphorIconsRegular.circle,
+            size: 22, color: selected ? T.green : T.n500),
+        title: Text(label, style: serif(15)),
+        subtitle: detail == null ? null : Text(detail),
+        selected: selected,
+        enabled: _s.enabled,
+        onTap: _s.enabled ? onTap : null,
       );
 
   @override
@@ -300,26 +397,37 @@ class _S56State extends State<S56> {
     final last = _s.lastRingAfterMinutes;
     final late = doseLateAfter.inMinutes;
     return Screen(
-      tab: 's07',
-      masthead: Masthead(kicker: 'BÁO THỨC · UC-38', title: 'Nhắc lại', back: true, onBack: () => back(context)),
+      masthead: const Masthead(kicker: '', title: 'Nhắc lại', back: true),
       body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          GestureDetector(
-            onTap: () => _save(_with(enabled: !_s.enabled)),
-            child: ToggleRow(
-              title: _s.enabled ? 'Bật' : 'Tắt',
-              rationale: _s.enabled ? 'Màn báo thức có nút "${_s.label}".' : 'Màn báo thức không có nút nhắc lại.',
+          ShellCard(
+            child: SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              secondary: const ClinicalGlyph(PhosphorIconsRegular.alarm),
+              title: Text('Nhắc lại báo thức', style: serif(16, weight: FontWeight.w700)),
+              subtitle: Text(_s.enabled ? 'Có nút "${_s.label}" khi chuông reo.' : 'Tắt nút nhắc lại khi chuông reo.'),
               value: _s.enabled,
+              onChanged: (on) => _save(_with(enabled: on)),
             ),
           ),
           const SectionLabel('KHOẢNG CÁCH'),
-          for (final m in _intervals) _radio('$m phút', _s.minutes == m, () => _save(_with(minutes: m))),
-          _radio(custom ? 'Tuỳ chỉnh · ${_s.minutes} phút' : 'Tuỳ chỉnh', custom, _custom),
+          ShellCard(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Column(children: [
+              for (final m in _intervals) _radio('$m phút', _s.minutes == m, () => _save(_with(minutes: m))),
+              _radio('Tuỳ chỉnh', custom, _custom, detail: custom ? '${_s.minutes} phút' : null),
+            ]),
+          ),
           const SectionLabel('SỐ LẦN'),
-          for (final r in _repeats)
-            _radio(r == 0 ? 'Không giới hạn' : '$r lần', _s.repeat == r, () => _save(_with(repeat: r))),
-          const SizedBox(height: 20),
+          ShellCard(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Column(children: [
+              for (final r in _repeats)
+                _radio(r == 0 ? 'Không giới hạn' : '$r lần', _s.repeat == r, () => _save(_with(repeat: r))),
+            ]),
+          ),
+          const SizedBox(height: 16),
           // Job missed-doses (DFOI-294) tính từ giờ hẹn, không từ lần nhắc lại cuối.
           Panel(
             bg: last == null || last >= late ? T.ground : T.greenTint,
@@ -355,10 +463,11 @@ class S59Inbox extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: T.ground,
-        body: SafeArea(child: Column(children: [
-          Masthead(kicker: 'THÔNG BÁO · DFOI-361', title: 'Thông báo', back: true,
-              onBack: () => Navigator.of(context).maybePop()),
-          Expanded(child: NotificationInboxBody.live(open: (i) => openPushData(i.data, fromInbox: true))),
-        ])),
+        body: SafeArea(
+          child: NotificationInboxBody.live(
+            onBack: () => Navigator.of(context).maybePop(),
+            open: (item) => openPushData(item.data, fromInbox: true),
+          ),
+        ),
       );
 }

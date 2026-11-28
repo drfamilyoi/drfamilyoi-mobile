@@ -1,15 +1,22 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:drfamilyoi_mobile_pharmacist/mode_switch.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/app.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/design.dart' show back;
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/backend.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/session.dart'
-    show PharmStage;
+    show PharmSession, PharmStage, currentSession;
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/registration.dart'
+    show P03ApplicationInfo, P05PendingReview;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -238,6 +245,180 @@ void main() {
     expect(opensPharmacistModeOnHome(PharmStage.user, pending: true), isTrue);
     expect(opensPharmacistModeOnHome(PharmStage.guest, pending: true), isFalse);
   });
+  group('Back from the pharmacist application keeps the user signed in', () {
+    const userId = 'test-applicant';
+    String? applicationStatus;
+    var signOutRequests = 0;
+
+    setUpAll(() async {
+      SharedPreferences.setMockInitialValues({});
+      await Supabase.initialize(
+        url: 'https://example.supabase.co',
+        publishableKey: 'test-key',
+        authOptions: const FlutterAuthClientOptions(
+          detectSessionInUri: false,
+          localStorage: EmptyLocalStorage(),
+        ),
+        httpClient: MockClient((request) async {
+          final path = request.url.path;
+          if (path == '/auth/v1/logout') signOutRequests++;
+          final Object payload = switch (path) {
+            '/auth/v1/token' => {
+              'access_token': 'test-token',
+              'refresh_token': 'test-refresh-token',
+              'expires_in': 3600,
+              'token_type': 'bearer',
+              'user': {
+                'id': userId,
+                'app_metadata': <String, Object>{},
+                'user_metadata': {'terms_accepted_at': '2026-10-01T00:00:00Z'},
+              },
+            },
+            '/rest/v1/users' => [
+              {
+                'role': 'USER',
+                'full_name': 'Applicant',
+                'pharmacist_applications': [
+                  if (applicationStatus != null) {'status': applicationStatus},
+                ],
+              },
+            ],
+            '/rest/v1/pharmacist_applications' => [
+              if (applicationStatus != null) {'status': applicationStatus},
+            ],
+            _ => [],
+          };
+          return http.Response(
+            jsonEncode(payload),
+            200,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          );
+        }),
+      );
+      await Supabase.instance.client.auth.signInWithPassword(
+        email: 'test@example.com',
+        password: 'password',
+      );
+    });
+
+    setUp(() {
+      Backend.ready = true;
+      signOutRequests = 0;
+      pharmacistModePending = false;
+    });
+    tearDown(() {
+      Backend.ready = false;
+      pharmacistModePending = false;
+      currentSession.value = PharmSession.sample;
+    });
+
+    Future<void> start(WidgetTester tester) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: rootNavigatorKey,
+          navigatorObservers: [rootRouteObserver],
+          initialRoute: 's02',
+          onGenerateRoute: (settings) => MaterialPageRoute(
+            settings: settings,
+            builder: (_) => Scaffold(body: Text('route ${settings.name}')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    void expectHome() {
+      expect(rootRouteObserver.top?.settings.name, 's14');
+      expect(find.text('route s14'), findsOneWidget);
+      expect(find.text('route s02'), findsNothing);
+      expect(pharmacistRoute, isNull);
+      expect(Backend.uid, userId);
+      expect(signOutRequests, 0);
+    }
+
+    for (final systemBack in [false, true]) {
+      testWidgets(
+        'pending review returns home with ${systemBack ? 'system Back' : 'the back button'}',
+        (tester) async {
+          applicationStatus = 'PENDING';
+          await start(tester);
+          await goHome(rootNavigatorKey.currentContext!);
+          await tester.pumpAndSettle();
+          expect(find.byType(P05PendingReview), findsOneWidget);
+          expect(find.text('Hồ sơ đang được thẩm định'), findsOneWidget);
+
+          if (systemBack) {
+            await tester.binding.handlePopRoute();
+          } else {
+            await tester.tap(find.byTooltip('Quay lại'));
+          }
+          await tester.pumpAndSettle();
+          expectHome();
+        },
+      );
+    }
+
+    testWidgets(
+      'back from professional information leaves the login route behind',
+      (tester) async {
+        applicationStatus = null;
+        currentSession.value = const PharmSession(
+          stage: PharmStage.user,
+          userId: userId,
+        );
+        await start(tester);
+        unawaited(
+          enterPharmacistMode(rootNavigatorKey.currentContext!, route: 'p03'),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(P03ApplicationInfo), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Quay lại'));
+        await tester.pumpAndSettle();
+        expectHome();
+      },
+    );
+
+    testWidgets(
+      'completed account signup returns directly to the user homepage',
+      (tester) async {
+        applicationStatus = null;
+        final auth = Supabase.instance.client.auth;
+        await tester.runAsync(() => auth.signOut(scope: SignOutScope.local));
+        signOutRequests = 0;
+        currentSession.value = PharmSession.guest;
+        await start(tester);
+        unawaited(
+          enterPharmacistMode(rootNavigatorKey.currentContext!, route: 'p50'),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.runAsync(
+          () => auth.signInWithPassword(
+            email: 'test@example.com',
+            password: 'password',
+          ),
+        );
+        currentSession.value = const PharmSession(
+          stage: PharmStage.user,
+          userId: userId,
+        );
+        pharmacistNavigator!.currentState!.pushNamedAndRemoveUntil(
+          'p03',
+          (_) => false,
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(P03ApplicationInfo), findsOneWidget);
+
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expectHome();
+      },
+    );
+  });
+
   testWidgets('DFOI-324 · tài khoản khác vào phiên thì gỡ chế độ dược sĩ bên dưới',
       (tester) async {
     await tester.pumpWidget(MaterialApp(

@@ -46,7 +46,9 @@ class _FakeStore extends AiChatStore {
   final created = <String>[];
   final saved = <(String, String, String)>[];
   @override
-  Future<List<AiChatSession>> list() async => [];
+  Future<List<AiChatSession>> list({int limit = AiChatStore.pageSize, DateTime? before}) async => [];
+  @override
+  Future<int> count() async => 0;
   @override
   Future<List<AiTurn>> messages(String id) async => [];
   @override
@@ -245,13 +247,16 @@ void main() {
   group('màn hình', () {
     setUp(() => GoogleFonts.config.allowRuntimeFetching = false);
 
-    testWidgets('S28 hiện dòng hạn mức dưới header', (tester) async {
+    testWidgets('S28 mở chi tiết hạn mức theo yêu cầu', (tester) async {
       final chat = AiChatController(
           api: _FakeApi((_) async => const AiReply(reply: 'ok')),
           store: _FakeStore(),
           quota: () async => AiQuota.fromJson(_gold));
       await tester.pumpWidget(MaterialApp(home: S28(chat: chat)));
       await tester.pump();
+      expect(find.textContaining('Còn 3/30'), findsNothing);
+      await tester.tap(find.byTooltip('Hạn mức trò chuyện'));
+      await tester.pumpAndSettle();
       expect(find.text('Còn 3/30 tin nhắn trong 24 giờ · đặt lại 00:00, 10/11'), findsOneWidget);
     });
 
@@ -270,9 +275,15 @@ void main() {
           MaterialApp(home: CustomerTabActivity(active: active, child: S28(chat: chat)));
       await tester.pumpWidget(tab(true));
       await tester.pump();
+      await tester.tap(find.byTooltip('Hạn mức trò chuyện'));
+      await tester.pumpAndSettle();
       expect(find.text('Còn 3/30 tin nhắn trong 24 giờ · đặt lại 00:00, 10/11'), findsOneWidget);
+      await tester.tap(find.text('Đóng'));
+      await tester.pumpAndSettle();
       await tester.pumpWidget(tab(false));
       await tester.pumpWidget(tab(true));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Hạn mức trò chuyện'));
       await tester.pumpAndSettle();
       expect(find.text('Còn 0/30 tin nhắn trong 24 giờ · dùng chung cả nhóm · đặt lại 24 giờ sau tin nhắn đầu tiên'), findsOneWidget);
     });
@@ -314,6 +325,8 @@ void main() {
       final chat = AiChatController(api: api, store: _FakeStore(), quota: () async => null);
       await tester.pumpWidget(MaterialApp(home: S24(api: _FakeCheck(pair), chat: chat)));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Giải thích thêm →'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Giải thích thêm →'));
       await tester.pumpAndSettle();
       expect(find.text('Hai thuốc cùng làm loãng máu.'), findsOneWidget);
@@ -328,6 +341,8 @@ void main() {
       });
       final chat = AiChatController(api: api, store: _FakeStore(), quota: () async => null);
       await tester.pumpWidget(MaterialApp(home: S24(api: _FakeCheck(pair), chat: chat)));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Giải thích thêm →'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Giải thích thêm →'));
       await tester.pumpAndSettle();
@@ -346,6 +361,8 @@ void main() {
           store: _FakeStore(),
           quota: () async => null);
       await tester.pumpWidget(MaterialApp(home: S24(api: _FakeCheck(pair), chat: chat)));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Giải thích thêm →'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Giải thích thêm →'));
       await tester.pumpAndSettle();

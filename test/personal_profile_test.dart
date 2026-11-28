@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:drfamilyoi_mobile_pharmacist/data/models/health_profiles_model.dart';
 import 'package:drfamilyoi_mobile_pharmacist/data/models/users_model.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/session.dart' show PharmSession, currentSession;
 import 'package:drfamilyoi_mobile_pharmacist/screens/personal_profile/avatar_image_flow.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/personal_profile/personal_profile_controller.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/personal_profile/personal_profile_repository.dart';
@@ -86,6 +87,9 @@ void main() {
   });
 
   testWidgets('profile view displays current persisted values', (tester) async {
+    final previous = currentSession.value;
+    currentSession.value = PharmSession.guest;
+    addTearDown(() => currentSession.value = previous);
     final controller = PersonalProfileController(_FakeProfileRepository());
     await controller.load();
 
@@ -97,6 +101,13 @@ void main() {
     expect(find.text('Nguyễn Thị Lan'), findsOneWidget);
     // v2: trang Tôi chỉ hiện tên; số điện thoại và địa chỉ nằm ở S08 (test dưới).
     expect(find.text('Hồ sơ cá nhân của bạn'), findsOneWidget);
+    expect(find.text('Hồ sơ sức khoẻ'), findsOneWidget);
+    expect(find.text('Chỉ số sức khoẻ'), findsOneWidget);
+    expect(find.text('Nhật ký uống thuốc'), findsOneWidget);
+    expect(find.text('Dị ứng, bệnh nền và chỉ số'), findsNothing);
+    expect(find.text('Huyết áp, đường huyết'), findsNothing);
+    expect(find.text('Liều đã uống, uống trễ, bỏ lỡ'), findsNothing);
+    expect(find.text('Nộp hồ sơ để quản trị viên duyệt.'), findsOneWidget);
     expect(find.textContaining('UC-'), findsNothing);
   });
 

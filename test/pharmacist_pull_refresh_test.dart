@@ -11,14 +11,18 @@ import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/bookings.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/profile.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/pharmacist_repo.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/earnings_repo.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/booking_api.dart' show BookingStatus;
 import 'consultation_queue_test.dart' as q;
 import 'booking_test.dart' as b;
 
-Future<void> start(WidgetTester tester, Widget screen) async {
+Future<void> start(WidgetTester tester, Widget screen, {double scale = 1}) async {
   await tester.pumpWidget(
     MaterialApp(
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(disableAnimations: true),
+        data: MediaQuery.of(context).copyWith(
+          disableAnimations: true,
+          textScaler: TextScaler.linear(scale),
+        ),
         child: child!,
       ),
       home: screen,
@@ -29,7 +33,7 @@ Future<void> start(WidgetTester tester, Widget screen) async {
 
 Future<void> pull(WidgetTester tester) async {
   await tester.drag(
-    find.byType(SingleChildScrollView).first,
+    find.byType(Scrollable).first,
     const Offset(0, 400),
   );
   await tester.pump();
@@ -39,6 +43,32 @@ Future<void> pull(WidgetTester tester) async {
 
 void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
+  testWidgets('pharmacist tabs fit a narrow phone with enlarged text', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 760);
+    addTearDown(tester.view.reset);
+    const profile = PharmProfile(
+      fullName: 'Dược sĩ Nguyễn Hoàng Minh Phương',
+      licenceNumber: '257/CCHN-D-SYT-HCM',
+      workplace: 'Nhà thuốc cộng đồng Nguyễn Hoàng Minh Phương',
+      specialties: ['Dược lâm sàng'],
+      yearsExperience: 7,
+      onDuty: true,
+    );
+    final booking = b.FakeBookings()..items = [b.booking(BookingStatus.requested)];
+    for (final (screen, heading) in [
+      (P11DutyConsole(load: () async => profile), 'Đang trong ca'),
+      (P17CallQueue(repository: q.FakeQueue()), 'Yêu cầu tư vấn (1)'),
+      (P46Appointments(repository: booking), 'Chờ duyệt'),
+      (P07Profile(load: () async => profile), 'Chỉnh sửa hồ sơ công khai'),
+    ]) {
+      await start(tester, screen, scale: 1.6);
+      expect(find.text(heading), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: screen.runtimeType.toString());
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('profile pull keeps cached details, applies updates and survives failure', (tester) async {
     var reads = 0;
     Completer<PharmProfile>? held;

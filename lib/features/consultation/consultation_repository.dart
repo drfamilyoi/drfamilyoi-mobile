@@ -276,7 +276,7 @@ class HttpConsultationRepository
     final j = await _request(
       'GET',
       '/pharmacists',
-      query: {'limit': '100', 'ranking': 'ranked-v1', 'cursor': ?afterId},
+      query: {'limit': '24', 'ranking': 'ranked-v1', 'cursor': ?afterId},
     );
     if (!j.containsKey('nextCursor') || j['snapshotCursor'] is! String) {
       throw const ConsultationFailure(502, 4008);

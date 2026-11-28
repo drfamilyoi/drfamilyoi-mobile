@@ -24,6 +24,9 @@ import 'onboarding_preferences.dart';
 // ---------------------------------------------------------------------------
 // Shared bits.
 
+double otpPinWidth(BuildContext context) =>
+    ((MediaQuery.sizeOf(context).width - 2 * T.pageH - 5 * 8) / 6).clamp(12.0, 50.0);
+
 /// Ô nhập v2 gõ được: nhãn phía trên, hộp trắng bo 14; đang nhập viền xanh đậm,
 /// lỗi viền đỏ kèm câu hướng dẫn bên dưới.
 class LiveField extends StatefulWidget {
@@ -235,7 +238,7 @@ class AuthScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: T.ground,
-        body: SafeArea(
+        body: ClinicalBackdrop(child: SafeArea(
           child: Column(children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(T.pageH, 8, T.pageH, 0),
@@ -252,7 +255,7 @@ class AuthScaffold extends StatelessWidget {
             if (bottom != null)
               Padding(padding: const EdgeInsets.fromLTRB(T.pageH, 8, T.pageH, 16), child: bottom),
           ]),
-        ),
+        )),
       );
 }
 
@@ -781,7 +784,7 @@ class _S03State extends State<S03> with AuthForm, ResendCooldown {
         ? Navigator.of(context).pop()
         : go(context, signup ? 's05' : (purpose == OtpPurpose.change ? 's53' : 's04'));
     final theme = PinTheme(
-      width: 50,
+      width: otpPinWidth(context),
       height: 58,
       textStyle: serif(26, weight: FontWeight.w700),
       decoration: BoxDecoration(
@@ -829,6 +832,7 @@ class _S03State extends State<S03> with AuthForm, ResendCooldown {
           const SizedBox(height: 24),
           Pinput(
             length: 6,
+            separatorBuilder: (_) => const SizedBox(width: 8),
             controller: _otp,
             keyboardType: TextInputType.number,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1639,7 +1643,7 @@ class _S47State extends State<S47> with AuthForm {
                   note: termsRead ? null : 'Mở điều khoản ở trên và cuộn xuống cuối để bật ô này.'),
               check('Nhận tin khuyến mãi và mẹo sức khoẻ', marketing,
                   () => setState(() => marketing = !marketing),
-                  note: 'Tuỳ chọn · tắt được bất cứ lúc nào trong Cài đặt'),
+                  note: 'Bạn có thể tắt trong Cài đặt.'),
             ]),
           ),
           const SizedBox(height: 24),
@@ -1684,7 +1688,7 @@ class _TermsReadTile extends StatelessWidget {
                     Text(read ? 'Đã đọc hết điều khoản' : 'Đọc điều khoản sử dụng',
                         style: serif(16, weight: FontWeight.w600)),
                     const SizedBox(height: 2),
-                    Text(read ? 'Chạm để đọc lại' : 'Bắt buộc · mở và cuộn xuống cuối trang',
+                    Text(read ? 'Chạm để đọc lại' : 'Mở và đọc đến cuối trang để tiếp tục',
                         style: serif(13, color: T.n700, height: 1.35)),
                   ]),
                 ),

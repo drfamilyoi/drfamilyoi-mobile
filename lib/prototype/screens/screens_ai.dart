@@ -59,6 +59,7 @@ Future<void> showAiLimitDialog(BuildContext context, AiQuotaExhausted e) {
   return showDialog<void>(
     context: context,
     builder: (c) => AlertDialog(
+      scrollable: true,
       key: const Key('ai-limit-dialog'),
       title: const Text('Đã hết lượt hỏi trợ lý'),
       content: Text(aiLimitMessage(e)),
@@ -75,20 +76,6 @@ Future<void> showAiLimitDialog(BuildContext context, AiQuotaExhausted e) {
           ),
       ],
     ),
-  );
-}
-
-/// Dòng hạn mức dưới header S28 (AC2). Chưa đọc được thì không hiện gì.
-Widget aiQuotaInfo(AiQuota? q) {
-  if (q == null) return const SizedBox.shrink();
-  final lines = aiQuotaLines(q);
-  if (lines.isEmpty) return const SizedBox.shrink();
-  return Padding(
-    padding: const EdgeInsets.only(top: 6),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      for (var i = 0; i < lines.length; i++)
-        Text(lines[i], key: Key('s28-quota-$i'), style: serif(11.5, color: T.n600, height: 1.4)),
-    ]),
   );
 }
 
@@ -120,11 +107,13 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
     }
   }
   final _input = TextEditingController();
+  final _composerFocus = FocusNode();
   final _scroll = ScrollController();
   AiChatController get _chat => widget.chat ?? aiChat;
   VoiceInput get _voice => widget.voice ?? voiceInput;
 
   bool _listening = false;
+  bool _startingMic = false;
   String? _micError;
 
   /// Độ to giọng 0–1. ValueNotifier để chỉ nút mic vẽ lại, không cả màn.
@@ -161,6 +150,7 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
     _chat.removeListener(_toEnd);
     _chat.removeListener(_limitReached);
     _input.dispose();
+    _composerFocus.dispose();
     _scroll.dispose();
     _level.dispose();
     super.dispose();
@@ -168,6 +158,7 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
 
   Future<void> _toggleMic() async {
     if (_listening) {
+      if (_startingMic) _session++;
       await _voice.stop();
       if (mounted) setState(() => _listening = false);
       return;
@@ -184,11 +175,12 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
     _level.value = 0;
     setState(() {
       _listening = true;
+      _startingMic = true;
       _micError = null;
     });
     final ok = await _voice.start(
       onWords: (words) {
-        if (session != _session) return;
+        if (!mounted || session != _session) return;
         _input.text = _before.isEmpty ? words : '$_before $words';
         _input.selection = TextSelection.collapsed(offset: _input.text.length);
         _afterVoice = _input.text;
@@ -200,10 +192,12 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
         if (session == _session) _level.value = level;
       },
     );
-    if (!ok && mounted) {
+    if (!mounted || session != _session) return;
+    _startingMic = false;
+    if (!ok) {
       setState(() {
         _listening = false;
-        _micError = 'Không dùng được micro. Hãy cho phép DrFamilyOi dùng micro trong Cài đặt của máy.';
+        _micError = 'Không dùng được micro. Kiểm tra quyền micro và nhận dạng giọng nói trong Cài đặt.';
       });
     }
   }
@@ -283,23 +277,58 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
     _afterVoice = null;
   }
 
-  Widget _incoming(Widget child, {Color? edge}) => Align(
+  Widget _incoming(Widget child) => Align(
         alignment: Alignment.centerLeft,
         child: Container(
-          constraints: const BoxConstraints(maxWidth: 330),
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          width: double.infinity,
+          constraints: const BoxConstraints(maxWidth: 640),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: T.greenTint,
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(6),
-              topRight: Radius.circular(20),
-              bottomLeft: Radius.circular(20),
-              bottomRight: Radius.circular(20),
-            ),
-            border: Border.all(color: edge ?? T.greenTint2, width: edge == null ? 1 : 1.5),
+            color: T.shell.withValues(alpha: .92),
+            borderRadius: BorderRadius.circular(T.cardRadius),
+            border: Border.all(color: T.n200),
           ),
           child: child,
         ),
+      );
+
+  Widget _emptyConversation(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 32),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text('Bạn muốn hỏi gì về thuốc?',
+                style: serif(T.titleSize, weight: FontWeight.w600, height: 1.25))),
+            const SizedBox(width: 12),
+            const ClinicalIllustration(ClinicalArt.assistant, size: 56),
+          ]),
+          const SizedBox(height: 20),
+          ShellCard(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+            child: Column(children: [
+          HairlineRow(
+            leading: const ClinicalGlyph(PhosphorIconsRegular.pill),
+            key: const Key('s28-explain'),
+            title: 'Giải thích các thuốc đang dùng',
+            chevron: true,
+            onTap: () => go(context, 's27'),
+          ),
+          HairlineRow(
+            leading: const ClinicalGlyph(PhosphorIconsRegular.chatCircleText, tint: T.infoTint, ink: T.infoInk),
+            title: 'Thuốc này có tác dụng phụ gì?',
+            trailing: const Icon(PhosphorIconsRegular.arrowUpLeft, size: 18, color: T.n700),
+            divider: false,
+            onTap: () {
+              const question = 'Thuốc này có tác dụng phụ gì?';
+              _input.value = const TextEditingValue(
+                text: question,
+                selection: TextSelection.collapsed(offset: question.length),
+              );
+              _composerFocus.requestFocus();
+            },
+          ),
+            ]),
+          ),
+        ]),
       );
 
   Widget _outgoing(AiTurn t, {required bool last}) => Align(
@@ -309,15 +338,15 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
             constraints: const BoxConstraints(maxWidth: 300),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: const BoxDecoration(
-              color: T.green,
+              color: T.emerald,
               borderRadius: BorderRadius.only(
-                topLeft: Radius.circular(20),
-                topRight: Radius.circular(20),
-                bottomLeft: Radius.circular(20),
+                topLeft: Radius.circular(T.cardRadius),
+                topRight: Radius.circular(T.cardRadius),
+                bottomLeft: Radius.circular(T.cardRadius),
                 bottomRight: Radius.circular(6),
               ),
             ),
-            child: Text(t.text, style: serif(16, color: T.shell, height: 1.45)),
+            child: Text(t.text, style: serif(T.bodySize, color: T.shell, height: 1.5)),
           ),
           if (t.error != null) ...[
             const SizedBox(height: 6),
@@ -340,16 +369,16 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
     final id = t.id;
     final busy = id == null || _chat.isVoting(id);
     final mine = t.feedback?.vote == (up ? 'up' : 'down');
-    final color = busy ? T.n300 : mine ? (up ? T.green : T.red) : T.n500;
+    final color = busy ? T.n300 : mine ? (up ? T.greenHover : T.infoInk) : T.n500;
     final fill = mine && !busy;
     final icon = up
         ? (fill ? PhosphorIconsFill.thumbsUp : PhosphorIconsRegular.thumbsUp)
         : (fill ? PhosphorIconsFill.thumbsDown : PhosphorIconsRegular.thumbsDown);
-    return GestureDetector(
+    return IconButton(
       key: id == null ? null : Key('s28-${up ? 'up' : 'down'}-$id'),
-      behavior: HitTestBehavior.opaque,
-      onTap: busy ? null : () => _vote(t, up ? 'up' : 'down'),
-      child: Padding(padding: const EdgeInsets.all(6), child: Icon(icon, size: 22, color: color)),
+      tooltip: up ? 'Hữu ích' : 'Chưa hữu ích',
+      onPressed: busy ? null : () => _vote(t, up ? 'up' : 'down'),
+      icon: Icon(icon, size: 19, color: color),
     );
   }
 
@@ -375,7 +404,7 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
   Widget _scheduleCard(AiReply r, String said) => Container(
         key: const Key('s28-schedule'),
         padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(20)),
+        decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(T.cardRadius)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
             const Icon(PhosphorIconsRegular.calendarBlank, size: 22, color: T.green),
@@ -408,25 +437,35 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
   Widget _answer(AiTurn t, {String said = ''}) {
     final r = t.reply!;
     final typing = _chat.isTyping(t);
-    final (Color? edge, String? label) = switch (r.risk) {
-      'HIGH' => (T.red, 'Nguy cơ cao'),
-      'CAUTION' => (T.amber, 'Cần thận trọng'),
-      _ => (null, null),
+    final risk = switch (r.risk) {
+      'HIGH' => (label: 'Nguy cơ cao', icon: PhosphorIconsRegular.warningCircle, tint: T.redTint, ink: T.redDeep),
+      'CAUTION' => (label: 'Cần thận trọng', icon: PhosphorIconsRegular.warning, tint: T.amberTint, ink: T.amber),
+      _ => null,
     };
     return _incoming(
-      edge: edge,
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          const Icon(PhosphorIconsRegular.firstAidKit, size: 18, color: T.green),
-          Text('Trợ lý DrFamilyOi', style: serif(14, weight: FontWeight.w600)),
-          if (label != null) Tag(label, bg: edge == T.red ? T.redTint : T.amberTint, fg: edge!),
-        ]),
-        const SizedBox(height: 8),
+        if (risk != null) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(color: risk.tint, borderRadius: BorderRadius.circular(T.smallRadius)),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(risk.icon, size: 16, color: risk.ink),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(risk.label, style: serif(13, color: risk.ink, weight: FontWeight.w700, height: 1.35)),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
         if (typing)
           _Typewriter(
             key: ObjectKey(r),
             text: r.reply,
-            style: serif(16, height: 1.5),
+            style: serif(T.bodySize, height: 1.55),
             onTick: _followTyping,
             onDone: () {
               _chat.typed(r);
@@ -437,7 +476,7 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
             onDispose: () => _chat.typed(r),
           )
         else
-          Text.rich(aiRichText(r.reply), style: serif(16, height: 1.5)),
+          Text.rich(aiRichText(r.reply), style: serif(T.bodySize, height: 1.55)),
         if (!typing) ...[
         if (r.citations.isNotEmpty) ...[
           const SizedBox(height: 8),
@@ -453,27 +492,16 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
           const SizedBox(height: 10),
           Chip2('Gặp dược sĩ', selected: true, onTap: () => go(context, 's31')),
         ],
-        const SizedBox(height: 10),
-        Text('Thông tin tham khảo, không thay lời khuyên của bác sĩ hay dược sĩ.',
-            style: serif(13, color: T.n700, height: 1.4)),
-        const SizedBox(height: 4),
-        // UC-45 · đánh giá câu trả lời của AI (DFOI-223).
-        Row(children: [
-          Expanded(child: Text('Câu trả lời có hữu ích?', style: serif(13, color: T.n700))),
-          const SizedBox(width: 8),
+        Wrap(children: [
           _thumb(t, up: true),
-          const SizedBox(width: 8),
           _thumb(t, up: false),
-          const SizedBox(width: 8),
-          GestureDetector(
-            onTap: () {
+          IconButton(
+            tooltip: 'Chép câu trả lời',
+            onPressed: () {
               Clipboard.setData(ClipboardData(text: r.reply));
               toast('Đã chép câu trả lời.');
             },
-            child: const Padding(
-              padding: EdgeInsets.all(6),
-              child: Icon(PhosphorIconsRegular.copySimple, size: 22, color: T.n500),
-            ),
+            icon: const Icon(PhosphorIconsRegular.copySimple, size: 19, color: T.n700),
           ),
         ]),
         ],
@@ -481,44 +509,24 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
     );
   }
 
-  /// Nút icon trên title bar; [badge] > 0 thì hiện số góc trên phải.
-  Widget _barIcon({
-    required Key key,
-    required IconData icon,
-    required String tooltip,
-    required VoidCallback? onTap,
-    int badge = 0,
-  }) {
-    return Tooltip(
-      message: tooltip,
-      child: GestureDetector(
-        key: key,
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: Container(
-          width: 44,
-          height: 44,
-          decoration: const BoxDecoration(color: T.greenTint, shape: BoxShape.circle),
-          child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
-            Icon(icon, size: 22, color: onTap == null ? T.n400 : T.ink),
-            if (badge > 0)
-              Positioned(
-                top: 2,
-                right: 0,
-                child: Container(
-                  key: Key('${(key as ValueKey).value}-badge'),
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                  constraints: const BoxConstraints(minWidth: 16),
-                  decoration: BoxDecoration(color: T.green, borderRadius: BorderRadius.circular(8)),
-                  child: Text(badge > 99 ? '99+' : '$badge',
-                      textAlign: TextAlign.center, style: serif(11, weight: FontWeight.w700, color: T.shell)),
-                ),
-              ),
-          ]),
+  Future<void> _showQuota(AiQuota quota) => showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          scrollable: true,
+          title: const Text('Hạn mức trò chuyện'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final line in aiQuotaLines(quota))
+                Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(line)),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Đóng')),
+          ],
         ),
-      ),
-    );
-  }
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -526,8 +534,9 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
       scrollController: _scroll,
       builder: (refreshKey, controller) => Scaffold(
       backgroundColor: T.shell,
-      body: SafeArea(
-        bottom: false,
+      body: ClinicalBackdrop(
+        child: SafeArea(
+        bottom: true,
         child: Column(children: [
           // UC-44 · lối vào lịch sử + cuộc mới, ghim trên title bar: hội thoại dài
           // tự cuộn xuống cuối thì nút vẫn còn đó.
@@ -537,19 +546,28 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 0),
                 child: Row(children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: const BoxDecoration(color: T.greenTint, shape: BoxShape.circle),
-                    child: const Icon(PhosphorIconsRegular.shieldCheck, size: 22, color: T.green),
-                  ),
-                  const SizedBox(width: 10),
+                  if (Navigator.of(context).canPop() || ModalRoute.of(context)?.settings.name == 's28') ...[
+                    IconButton(
+                      key: const Key('s28-close'),
+                      icon: const Icon(PhosphorIconsRegular.caretLeft, size: 22),
+                      tooltip: 'Quay lại',
+                      onPressed: () {
+                        final navigator = Navigator.of(context);
+                        if (navigator.canPop()) {
+                          navigator.maybePop();
+                        } else {
+                          goRoot(context, 's14');
+                        }
+                      },
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('Trợ lý DrFamilyOi', style: serif(20, weight: FontWeight.w700)),
+                      Text('Trợ lý', style: serif(18, weight: FontWeight.w600)),
                       // Phiên đang mở — mở từ S50, phiên nạp lúc vào app, hay cuộc mới.
-                      Text(
-                        _chat.sessionTitle ?? 'Cuộc trò chuyện mới',
+                      if (_chat.sessionTitle != null) Text(
+                        _chat.sessionTitle ?? '',
                         key: const Key('s28-title'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -557,38 +575,32 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
                       ),
                     ]),
                   ),
-                  _barIcon(
+                  IconButton(
                     key: const Key('s28-history'),
-                    icon: PhosphorIconsRegular.clockCounterClockwise,
+                    icon: const Icon(PhosphorIconsRegular.clockCounterClockwise, size: 22),
                     tooltip: 'Lịch sử trò chuyện',
-                    badge: _chat.sessionCount,
-                    onTap: () => go(context, 's50'),
+                    onPressed: () {
+                      if (_listening) _toggleMic();
+                      _composerFocus.unfocus();
+                      go(context, 's50', 'fromAssistant');
+                    },
                   ),
-                  const SizedBox(width: 6),
-                  _barIcon(
-                    key: const Key('s28-new'),
-                    icon: PhosphorIconsRegular.notePencil,
-                    tooltip: 'Cuộc trò chuyện mới',
-                    onTap: _chat.sending ? null : _chat.newSession,
-                  ),
-                  if (Navigator.of(context).canPop()) ...[
-                    const SizedBox(width: 6),
-                    _barIcon(
-                      key: const Key('s28-close'),
-                      icon: PhosphorIconsRegular.x,
-                      tooltip: 'Đóng',
-                      onTap: () => Navigator.of(context).maybePop(),
+                  if (_chat.quota case final quota? when aiQuotaLines(quota).isNotEmpty)
+                    IconButton(
+                      tooltip: 'Hạn mức trò chuyện',
+                      icon: const Icon(PhosphorIconsRegular.info, size: 20),
+                      onPressed: () => _showQuota(quota),
                     ),
-                  ],
+                  IconButton(
+                    key: const Key('s28-new'),
+                    icon: const Icon(PhosphorIconsRegular.notePencil, size: 22),
+                    tooltip: 'Cuộc trò chuyện mới',
+                    onPressed: _chat.sending ? null : _chat.newSession,
+                  ),
                 ]),
               ),
-              // DFOI-318 · còn bao nhiêu tin nhắn, khi nào đặt lại.
-              Padding(
-                padding: const EdgeInsets.fromLTRB(T.pageH, 6, T.pageH, 0),
-                child: Align(alignment: Alignment.centerLeft, child: aiQuotaInfo(_chat.quota)),
-              ),
-              const SizedBox(height: 8),
-              const Divider(),
+              const SizedBox(height: 6),
+              const Divider(height: 1),
             ]),
           ),
           Expanded(
@@ -609,30 +621,7 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.fromLTRB(T.pageH, 16, T.pageH, 16),
                       children: [
-                        // Lời chào cố định, không gửi lên BE.
-                        _incoming(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Row(children: [
-                            const Icon(PhosphorIconsRegular.firstAidKit, size: 18, color: T.green),
-                            const SizedBox(width: 6),
-                            Text('Trợ lý DrFamilyOi', style: serif(14, weight: FontWeight.w600)),
-                          ]),
-                          const SizedBox(height: 8),
-                          Text('Chào bạn! Em có thể giải thích thuốc, kiểm tra tương tác và dị ứng theo hồ sơ của bạn, hoặc soạn lịch nhắc uống thuốc. Bạn cần gì ạ?',
-                              style: serif(16, height: 1.5)),
-                          const SizedBox(height: 10),
-                          // UC-43 · DFOI-57: giải thích các thuốc đang dùng (S27).
-                          GestureDetector(
-                              key: const Key('s28-explain'),
-                              onTap: () => go(context, 's27'),
-                              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                                Flexible(
-                                  child: Text('Giải thích các thuốc bạn đang dùng',
-                                      style: serif(15, weight: FontWeight.w600, decoration: TextDecoration.underline)),
-                                ),
-                                const SizedBox(width: 4),
-                                const Icon(PhosphorIconsRegular.arrowRight, size: 16, color: T.green),
-                              ])),
-                        ])),
+                        if (turns.isEmpty && !_chat.sending) _emptyConversation(context),
                         for (var i = 0; i < turns.length; i++) ...[
                           const SizedBox(height: 11),
                           if (turns[i].reply != null)
@@ -688,43 +677,20 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               const Divider(),
               const SizedBox(height: 10),
-              // Câu hỏi gợi ý: chạm là gửi luôn.
-              ListenableBuilder(
-                listenable: _chat,
-                builder: (context, _) => _chat.sending
-                    ? const SizedBox.shrink()
-                    : SizedBox(
-                        height: 40,
-                        child: ListView(scrollDirection: Axis.horizontal, children: [
-                          for (final (icon, q) in const [
-                            (PhosphorIconsRegular.clockCounterClockwise, 'Quên uống thì uống bù thế nào?'),
-                            (PhosphorIconsRegular.warning, 'Tác dụng phụ thường gặp?'),
-                            (PhosphorIconsRegular.forkKnife, 'Kiêng ăn gì khi uống thuốc?'),
-                          ])
-                            Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: ActionChip(
-                                avatar: Icon(icon, size: 16, color: T.green),
-                                label: Text(q, style: serif(14, weight: FontWeight.w600)),
-                                backgroundColor: T.shell,
-                                side: const BorderSide(color: T.line),
-                                shape: const StadiumBorder(),
-                                onPressed: () {
-                                  _input.text = q;
-                                  _send();
-                                },
-                              ),
-                            ),
-                        ]),
-                      ),
-              ),
-              const SizedBox(height: 10),
               ListenableBuilder(
                 listenable: Listenable.merge([_chat, _input]),
-                builder: (context, _) => Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                builder: (context, _) => Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: T.shell,
+                    border: Border.all(color: T.line),
+                    borderRadius: BorderRadius.circular(T.cardRadius),
+                  ),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   Expanded(
                     child: TextField(
                       controller: _input,
+                      focusNode: _composerFocus,
                       enabled: !_chat.sending,
                       maxLength: 4000, // ChatMessage.MAX_CHARS của BE
                       minLines: 1,
@@ -737,70 +703,63 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
                       },
                       style: serif(16),
                       decoration: InputDecoration(
-                        hintText: 'Nhập câu hỏi…',
-                        hintStyle: serif(16, color: T.n500),
+                        hintText: 'Nhập câu hỏi của bạn',
+                        hintStyle: serif(16, color: T.n700),
                         counterText: '',
                         isDense: true,
-                        filled: true,
-                        fillColor: T.ground,
                         contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
                         // Có chữ thì nút chính thành nút gửi; mic nhỏ ở đây để vẫn nói lại được.
                         suffixIcon: _listening || !_hasText
                             ? null
-                            : GestureDetector(
+                            : IconButton(
                                 key: const Key('s28-mic'),
-                                onTap: _toggleMic,
-                                child: const Icon(PhosphorIconsRegular.microphone, size: 22, color: T.green),
+                                tooltip: 'Nhập bằng giọng nói',
+                                onPressed: _chat.sending ? null : _toggleMic,
+                                icon: const Icon(PhosphorIconsRegular.microphone, size: 22, color: T.green),
                               ),
-                        border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(28), borderSide: const BorderSide(color: T.ground)),
-                        enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(28), borderSide: const BorderSide(color: T.ground)),
-                        focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(28), borderSide: const BorderSide(color: T.green)),
+                        border: InputBorder.none,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  // Một nút đổi vai: đang nghe → sóng âm (bấm để dừng), có chữ → gửi,
-                  // ô trống → mic (AC2). S29 vẫn là prototype.
                   if (_listening)
-                    GestureDetector(key: const Key('s28-mic'), onTap: _toggleMic, child: _MicWave(level: _level))
-                  else if (_hasText)
-                    GestureDetector(
-                      key: const Key('s28-send'),
-                      onTap: _send,
-                      child: Container(
-                        width: 52,
-                        height: 52,
-                        decoration: BoxDecoration(color: _chat.sending ? T.n400 : T.green, shape: BoxShape.circle),
-                        child: const Icon(PhosphorIconsRegular.arrowUp, size: 22, color: T.shell),
+                    Tooltip(
+                      message: 'Dừng nghe',
+                      child: GestureDetector(
+                        key: const Key('s28-mic'),
+                        onTap: _toggleMic,
+                        child: _MicWave(level: _level),
                       ),
                     )
+                  else if (_hasText)
+                    IconButton.filled(
+                      key: const Key('s28-send'),
+                      tooltip: 'Gửi câu hỏi',
+                      style: IconButton.styleFrom(backgroundColor: T.green, foregroundColor: T.shell),
+                      onPressed: _chat.sending ? null : _send,
+                      icon: const Icon(PhosphorIconsRegular.arrowUp, size: 22),
+                    )
                   else
-                    GestureDetector(
+                    IconButton(
                       key: const Key('s28-mic'),
-                      onTap: _toggleMic,
-                      child: Container(
-                        width: 52,
-                        height: 52,
-                        decoration: BoxDecoration(color: _chat.sending ? T.n400 : T.green, shape: BoxShape.circle),
-                        child: const Icon(PhosphorIconsRegular.microphone, size: 22, color: T.shell),
-                      ),
+                      tooltip: 'Nhập bằng giọng nói',
+                      onPressed: _chat.sending ? null : _toggleMic,
+                      icon: const Icon(PhosphorIconsRegular.microphone, size: 22, color: T.green),
                     ),
-                ]),
+                  ]),
+                ),
               ),
               // Không có dòng này thì bị từ chối quyền micro là im lặng (DFOI-45 AC2).
               if (_listening || _micError != null) ...[
                 const SizedBox(height: 8),
                 Text(_listening ? 'Đang nghe… nói xong bấm sóng âm để dừng.' : _micError!,
-                    style: serif(14, color: _listening ? T.green : T.red, height: 1.4)),
+                    style: serif(14, color: _listening ? T.tealInk : T.amber, height: 1.4)),
               ],
               const SizedBox(height: 8),
               Text('Trợ lý không thay thế dược sĩ hay bác sĩ.', style: serif(13, color: T.n700)),
             ]),
           ),
         ]),
+        ),
       ),
       ),
     );
@@ -1009,15 +968,14 @@ class S30 extends StatelessWidget {
   }
 
   Future<void> _delete(BuildContext context, Map<String, dynamic> s) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text('Xoá lịch ${s['name'] ?? ''}?'),
-        content: const Text('Lịch và chuông nhắc của thuốc này sẽ bị gỡ.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Huỷ')),
-          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Xoá')),
-        ],
+    final ok = await showClinicalConfirmation(
+      context,
+      ClinicalConfirmation(
+        title: 'Xoá lịch ${s['name'] ?? ''}?',
+        message: 'Lịch uống và chuông nhắc của thuốc này sẽ bị gỡ.',
+        confirmLabel: 'Xoá',
+        cancelLabel: 'Huỷ',
+        destructive: true,
       ),
     );
     if (ok != true) return;
@@ -1047,7 +1005,7 @@ class S30 extends StatelessWidget {
       return Container(
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(20)),
+        decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(T.cardRadius)),
         child: Row(children: [
           Container(
             width: 44,
@@ -1209,7 +1167,16 @@ class _ReasonSheetState extends State<_ReasonSheet> {
           T.pageH, 20, T.pageH, 20 + MediaQuery.of(context).viewInsets.bottom),
       child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Câu trả lời chưa ổn ở đâu?', style: serif(20, weight: FontWeight.w600)),
+          ClinicalSpotlight(
+            tint: T.infoTint,
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+            child: Row(children: [
+              Expanded(child: Text('Câu trả lời chưa ổn ở đâu?',
+                  style: serif(20, weight: FontWeight.w600, height: 1.3))),
+              Image.asset('assets/images/medication_still_life.png',
+                  width: 74, height: 68, fit: BoxFit.contain, excludeFromSemantics: true),
+            ]),
+          ),
           const SizedBox(height: 14),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final (code, label) in _reasons)

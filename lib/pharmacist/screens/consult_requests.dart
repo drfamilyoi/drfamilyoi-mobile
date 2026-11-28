@@ -378,65 +378,61 @@ class _P17CallQueueState extends State<P17CallQueue>
 
   @override
   Widget build(BuildContext context) => PScreen(
-    bottom: const PharmTabBar(active: 'p17'),
+        bg: T.shell,
+        bottom: const PharmTabBar(active: 'p17'),
         onRefresh: _refreshPage,
-    top: const PharmTopBar(kicker: 'Hàng đợi', title: 'Hàng đợi'),
-    body: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text('Yêu cầu tự hết hạn sau 15 phút nếu chưa ai nhận.',
-            style: serif(15, color: T.n700, height: 1.45)),
-        const SizedBox(height: 14),
-        AnimatedBuilder(
-          animation: _requests,
-          builder: (context, _) {
-            // fix #2: count plan-call requests ("Gọi dược sĩ ngay" / "Tư vấn miễn phí") too.
-            final count = (_requests.accountValid ? _requests.items.length : 0) + _planCount;
-            return Semantics(
-              button: true,
-              child: GestureDetector(
-                onTap: () => go(context, 'p15'),
-                child: ShellCard(
-                  child: Row(children: [
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                          color: count > 0 ? T.redTint : T.tint, shape: BoxShape.circle),
-                      child: Icon(PhosphorIconsRegular.chatCircleText,
-                          size: 24, color: count > 0 ? T.red : T.ink),
+        top: const PharmTopBar(kicker: '', title: 'Hàng đợi'),
+        body: PharmTabContent(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AnimatedBuilder(
+                animation: _requests,
+                builder: (context, _) {
+                  final count = (_requests.accountValid ? _requests.items.length : 0) + _planCount;
+                  return ShellCard(
+                    color: count > 0 ? T.tint : T.ground,
+                    radius: 16,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    child: PharmIllustratedContent(
+                      art: ClinicalArt.pharmacistQueue,
+                      size: 80,
+                      child: PharmLinkRow(
+                        icon: PhosphorIconsRegular.tray,
+                        title: 'Yêu cầu tư vấn ($count)',
+                        subtitle: count == 0 ? 'Chưa có yêu cầu đang chờ' : 'Mở danh sách để phản hồi',
+                        onTap: () => go(context, 'p15'),
+                      ),
                     ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Text('Yêu cầu tư vấn ($count)',
-                          style: serif(17, weight: FontWeight.w600, height: 1.35)),
-                    ),
-                    const Icon(PhosphorIconsRegular.caretRight, size: 20, color: T.n700),
-                  ]),
-                ),
+                  );
+                },
               ),
-            );
-          },
+              const SizedBox(height: 18),
+              const SectionHead('Phiên đang mở'),
+              ActiveConsultations(key: _activeKey, emptyText: 'Chưa có ca đang tư vấn.'),
+              const SizedBox(height: 8),
+              const Divider(height: 1, color: T.n200),
+              PharmLinkRow(
+                key: const ValueKey('p17-history'),
+                icon: PhosphorIconsRegular.clockCounterClockwise,
+                title: 'Lịch sử tư vấn',
+                onTap: () => go(context, 'p34', ConsultHistoryOrigin.queue),
+              ),
+              PlanCallInbox(
+                key: _planKey,
+                api: widget.planCalls ?? planCallApi,
+                active: _shown && (widget.planCalls != null || Backend.ready),
+                onAccepted: openAcceptedPlanSession,
+                headless: true,
+                onCount: (count) {
+                  if (mounted && count != _planCount) setState(() => _planCount = count);
+                },
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 8),
-        // fix #3: ended sessions, reopened as read-only chat.
-        NavRow('Lịch sử tư vấn', key: const ValueKey('p17-history'), onTap: () => go(context, 'p34', ConsultHistoryOrigin.queue)),
-        const SizedBox(height: 14),
-        ActiveConsultations(key: _activeKey, emptyText: 'Chưa có ca đang tư vấn.'),
-        // Polls plan-call requests every 5 s only to count them in the row above (the cards live on p15).
-        PlanCallInbox(
-          key: _planKey,
-          api: widget.planCalls ?? planCallApi,
-          active: _shown && (widget.planCalls != null || Backend.ready),
-          onAccepted: openAcceptedPlanSession,
-          headless: true,
-          onCount: (n) {
-            if (mounted && n != _planCount) setState(() => _planCount = n);
-          },
-        ),
-      ],
-    ),
-  );
+      );
+
 }
 
 /// 18 · Đang kết nối bệnh nhân — the session opening (UC 70).

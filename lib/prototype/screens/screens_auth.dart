@@ -65,7 +65,7 @@ class _S06State extends State<S06> {
 
   @override
   Widget build(BuildContext context) {
-    Widget card(IconData icon, String title, String tag, Color tagBg, Color tagFg, String body, {Widget? extra}) =>
+    Widget card(IconData icon, String title, String tag, Color tagBg, Color tagFg, String body) =>
         ShellCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -86,19 +86,7 @@ class _S06State extends State<S06> {
             ]),
             const SizedBox(height: 10),
             Text(body, style: serif(15, color: T.n700, height: 1.5)),
-            if (extra != null) ...[const SizedBox(height: 12), extra],
           ]),
-        );
-    Widget slot(Color c, String label) => Expanded(
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            decoration: BoxDecoration(color: T.ground, borderRadius: BorderRadius.circular(10)),
-            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Container(width: 8, height: 8, decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
-              const SizedBox(width: 6),
-              Text(label, style: serif(13, weight: FontWeight.w600)),
-            ]),
-          ),
         );
     return Scaffold(
       backgroundColor: T.ground,
@@ -115,37 +103,17 @@ class _S06State extends State<S06> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(T.pageH, 16, T.pageH, 16),
               children: [
-                ShellCard(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Container(
-                      width: 56,
-                      height: 56,
-                      decoration: BoxDecoration(color: T.green, borderRadius: BorderRadius.circular(16)),
-                      child: const Icon(PhosphorIconsRegular.shieldPlus, size: 28, color: T.shell),
-                    ),
-                    const SizedBox(height: 12),
-                    Text('Cấp quyền cho DrFamilyOi', style: serif(24, weight: FontWeight.w700, height: 1.25)),
-                    const SizedBox(height: 8),
-                    Text('DrFamilyOi cần vài quyền để nhắc thuốc đúng giờ, kể cả khi không có mạng. '
-                        'Bạn đổi lại được bất cứ lúc nào trong Cài đặt.',
-                        style: serif(15, color: T.n700, height: 1.5)),
-                  ]),
+                const ClinicalPageIntro(
+                  title: 'Nhắc thuốc trên thiết bị',
+                  description: 'Bật thông báo để nhận lịch uống thuốc. Bạn có thể đổi quyền bất cứ lúc nào trong Cài đặt.',
+                  art: ClinicalArt.inbox,
                 ),
                 const SizedBox(height: 16),
-                card(PhosphorIconsRegular.bellRinging, 'Thông báo & báo thức', 'Cần thiết', T.redTint, T.red,
-                    'Báo thức uống thuốc đúng giờ và cảnh báo an toàn, kể cả khi khoá màn hình hoặc mất mạng.',
-                    extra: Row(children: [
-                      slot(T.slotMorning, 'Sáng'),
-                      const SizedBox(width: 6),
-                      slot(T.slotNoon, 'Trưa'),
-                      const SizedBox(width: 6),
-                      slot(T.slotAfternoon, 'Chiều'),
-                      const SizedBox(width: 6),
-                      slot(T.slotEvening, 'Tối'),
-                    ])),
+                card(PhosphorIconsRegular.bellRinging, 'Thông báo & báo thức', 'Dùng cho nhắc thuốc', T.infoTint, T.infoInk,
+                    'Hiện lời nhắc và cảnh báo an toàn khi khóa màn hình, kể cả khi mất mạng.'),
                 const SizedBox(height: 12),
                 card(PhosphorIconsRegular.camera, 'Máy ảnh', 'Khi chụp đơn', T.greenTint, T.green,
-                    'Quét đơn thuốc bằng OCR. Android sẽ hỏi khi bạn chụp đơn lần đầu.'),
+                    'Dùng để chụp đơn thuốc. Ứng dụng sẽ hỏi quyền khi bạn mở máy ảnh.'),
               ],
             ),
           ),

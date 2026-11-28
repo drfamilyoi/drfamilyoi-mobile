@@ -8,6 +8,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_models.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_checkout_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_repository.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_controller.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_routing.dart';
@@ -148,6 +149,24 @@ Future<void> flush() async {
 }
 
 /// Dược sĩ vào ca giữa chừng; ghi lại cursor của mỗi lần đọc danh sách.
+class PagedDirectory extends FakeConsultations {
+  final cursors = <String?>[];
+  final nextPage = Completer<void>();
+  bool expireCursor = false;
+
+  @override
+  Future<ConsultationPage<ConsultationPharmacist>> directory({String? afterId}) async {
+    cursors.add(afterId);
+    final page = await super.directory();
+    if (afterId == null) {
+      return ConsultationPage([page.items.first], null, now, nextCursor: 'next');
+    }
+    if (expireCursor) throw const ConsultationFailure(410, 4401);
+    await nextPage.future;
+    return page;
+  }
+}
+
 class DutyChanging extends FakeConsultations {
   bool onDuty = false;
   final cursors = <String?>[];
@@ -175,6 +194,35 @@ class DutyChanging extends FakeConsultations {
 }
 
 void main() {
+  test('directory fetches one page then appends ranked results once per cursor', () async {
+    final repo = PagedDirectory();
+    final controller = ConsultationController(repo);
+    addTearDown(controller.dispose);
+    await controller.refresh();
+    expect(repo.cursors, [null]);
+    expect(controller.pharmacists.map((p) => p.id), [pharmacist]);
+    expect(controller.hasMorePharmacists, isTrue);
+
+    final loading = controller.loadMorePharmacists();
+    await controller.loadMorePharmacists();
+    expect(repo.cursors, [null, 'next']);
+    repo.nextPage.complete();
+    await loading;
+
+    expect(controller.pharmacists.map((p) => p.id), [pharmacist, event]);
+    expect(controller.hasMorePharmacists, isFalse);
+  });
+
+  test('expired directory cursor restarts at the first page', () async {
+    final repo = PagedDirectory()..expireCursor = true;
+    final controller = ConsultationController(repo);
+    addTearDown(controller.dispose);
+    await controller.refresh();
+    await controller.loadMorePharmacists();
+    expect(repo.cursors, [null, 'next', null]);
+    expect(controller.pharmacists.map((p) => p.id), [pharmacist]);
+    expect(controller.morePharmacistsError, isNull);
+  });
   GoogleFonts.config.allowRuntimeFetching = false;
   test(
     'cancel versus accept conflict immediately refetches current server state',
@@ -373,7 +421,7 @@ void main() {
         (await repo.directory(afterId: event)).items.single.onDuty,
         isTrue,
       );
-      expect(paths.single.queryParameters, {'limit': '100', 'ranking': 'ranked-v1', 'cursor': event});
+      expect(paths.single.queryParameters, {'limit': '24', 'ranking': 'ranked-v1', 'cursor': event});
       final page = await repo.sessions(
         afterId: session,
         status: ConsultationStatus.pending,
@@ -725,13 +773,28 @@ void main() {
             repository: repo,
             eligibility: HubEligibility(),
             bookings: HubBookings(),
+            quotes: (id) async => ConsultationQuote(
+              id ?? pharmacist,
+              'DS Test',
+              const ConsultationFee(feeVnd: 45000, priceVersion: 1),
+            ),
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(
+    final allPharmacists = find.text('Tất cả').last;
+    await tester.ensureVisible(allPharmacists);
+    await tester.pumpAndSettle();
+    await tester.tap(allPharmacists);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('book-$event')), 220);
+    expect(find.byKey(const ValueKey('book-$event')), findsOneWidget);
+    expect(find.byKey(const ValueKey('message-$event')), findsNothing);
+
+    await tester.scrollUntilVisible(
       find.byKey(const ValueKey('message-$pharmacist')),
+      -220,
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('message-$pharmacist')));
@@ -753,22 +816,6 @@ void main() {
     await tester.pump();
     expect(repo.creates, 0);
     expect(find.textContaining('Nhập chủ đề'), findsNothing);
-    // Sheet không có nút Đóng: vuốt thanh kéo xuống.
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('request-sheet-drag-handle')),
-    );
-    await tester.drag(
-      find.byKey(const ValueKey('request-sheet-drag-handle')),
-      const Offset(0, 180),
-    );
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Tất cả').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Tất cả').last);
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const ValueKey('pharmacist-$event')));
-    expect(find.byKey(const ValueKey('book-$event')), findsOneWidget);
-    expect(find.byKey(const ValueKey('message-$event')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
   testWidgets('accepted request uses typed handoff and never prototype chat', (
