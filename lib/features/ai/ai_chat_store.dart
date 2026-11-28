@@ -56,7 +56,7 @@ class AiChatStore {
   }
 
   /// Huy hiệu số phiên ở S28: đếm riêng, không theo trang.
-  Future<int> count() => _db.from('ai_chat_sessions').count(CountOption.exact);
+  Future<int> count() async => await _db.from('ai_chat_sessions').count(CountOption.exact);
 
   /// Theo thứ tự chèn (`id` bigint). Đọc hàng hỏng theo luật của
   /// [AiReply.fromJson]: dựng lại đúng dạng JSON của BE rồi giao cho nó.
