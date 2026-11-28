@@ -97,12 +97,9 @@ void main() {
     await t.pumpWidget(MaterialApp(home: S66OrderList(api: api)));
     await t.pumpAndSettle();
     expect(api.listCalls, [(null, null)]);
-    await t.scrollUntilVisible(find.text('DH000002'), 200);
+    // Một đơn: footer đã ở trong màn, chưa cuộn nên PageContinuation hiện nút "Tải thêm".
+    await t.tap(find.text('Tải thêm'));
     await t.pumpAndSettle();
-    if (find.text('Tải thêm').evaluate().isNotEmpty) {
-      await t.tap(find.text('Tải thêm'));
-      await t.pumpAndSettle();
-    }
     expect(api.listCalls.last, (null, 'cursor-1'));
     expect(find.text('DH000002'), findsOneWidget);
     final open = find.widgetWithText(FilterChip, 'Đang xử lý');

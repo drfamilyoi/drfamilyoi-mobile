@@ -87,15 +87,18 @@ void main() {
     expect(find.text('Thêm địa chỉ'), findsOneWidget); // form, không phải danh sách
     await t.enterText(find.byKey(const ValueKey('s67-name')), 'An');
     await t.enterText(find.byKey(const ValueKey('s67-phone')), '0912345678');
+    await t.ensureVisible(find.byKey(const ValueKey('s67-province')));
     await t.tap(find.byKey(const ValueKey('s67-province')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('province-79')));
     await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const ValueKey('s67-ward')));
     await t.tap(find.byKey(const ValueKey('s67-ward')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('ward-26734')));
     await t.pumpAndSettle();
     await t.enterText(find.byKey(const ValueKey('s67-street')), '1 Lê Duẩn');
+    await t.ensureVisible(find.byKey(const ValueKey('s67-save')));
     await t.tap(find.byKey(const ValueKey('s67-save')));
     await t.pumpAndSettle();
     expect(find.text('1 Lê Duẩn, Phường Sài Gòn, Thành phố Hồ Chí Minh'), findsOneWidget);

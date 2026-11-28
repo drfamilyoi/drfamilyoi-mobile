@@ -105,6 +105,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<MedicineProductImage>(image).url, url);
     expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.byKey(const ValueKey('s65-plus-1')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('s65-plus-1')));
     await tester.pumpAndSettle();
     expect(cart.value.single.quantity, 2);
