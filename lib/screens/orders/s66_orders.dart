@@ -41,7 +41,9 @@ class S66OrderList extends StatefulWidget {
 class _ListState extends State<S66OrderList> {
   late final OrderApi _api = widget.api ?? orderApi;
   List<Order>? _items;
-  bool _failed = false;
+  String? _next;
+  bool _failed = false, _loadingMore = false, _failedMore = false;
+  int _request = 0;
   String _filter = 'ALL';
   final _filterScroll = ScrollController();
 
@@ -54,13 +56,14 @@ class _ListState extends State<S66OrderList> {
     ('CANCELLED', 'Đã huỷ'),
   ];
 
-  bool _match(Order o) => switch (_filter) {
-    'OPEN' => o.status == OrderStatus.pending || o.status == OrderStatus.accepted || o.status == OrderStatus.cannotFulfil,
-    'PAY' => o.status == OrderStatus.awaitingPayment,
-    'SHIP' => o.status == OrderStatus.shipping,
-    'DONE' => o.status == OrderStatus.delivered,
-    'CANCELLED' => o.status == OrderStatus.cancelled,
-    _ => true,
+  /// Chip → `status` của `GET /api/v1/orders` (DFOI-472: lọc ở máy chủ).
+  static String? _statusOf(String filter) => switch (filter) {
+    'OPEN' => 'PENDING,ACCEPTED,CANNOT_FULFIL',
+    'PAY' => 'AWAITING_PAYMENT',
+    'SHIP' => 'SHIPPING',
+    'DONE' => 'DELIVERED',
+    'CANCELLED' => 'CANCELLED',
+    _ => null,
   };
 
   @override
@@ -75,22 +78,58 @@ class _ListState extends State<S66OrderList> {
     super.dispose();
   }
 
+  void _select(String filter) {
+    if (filter == _filter) return;
+    setState(() {
+      _filter = filter;
+      _items = null;
+      _next = null;
+      _failed = false;
+    });
+    _load();
+  }
+
   void _resetFilter() {
-    setState(() => _filter = 'ALL');
+    _select('ALL');
     if (_filterScroll.hasClients) _filterScroll.jumpTo(0);
   }
 
+  /// Trang đầu của chip đang chọn; kéo làm mới cũng về trang đầu.
   Future<void> _load() async {
+    final request = ++_request;
     try {
-      final items = await _api.mine();
-      if (mounted) {
+      final page = await _api.mine(status: _statusOf(_filter));
+      if (mounted && request == _request) {
         setState(() {
-          _items = items;
+          _items = page.items;
+          _next = page.next;
           _failed = false;
+          _failedMore = false;
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _failed = true);
+      if (mounted && request == _request) setState(() => _failed = true);
+    }
+  }
+
+  Future<void> _more() async {
+    final before = _next;
+    if (before == null || _loadingMore) return;
+    final request = _request;
+    setState(() => _loadingMore = true);
+    try {
+      final page = await _api.mine(status: _statusOf(_filter), before: before);
+      if (mounted && request == _request) {
+        setState(() {
+          _items = [...?_items, ...page.items];
+          _next = page.next;
+          _failedMore = false;
+        });
+      }
+    } catch (_) {
+      if (mounted && request == _request) setState(() => _failedMore = true);
+    } finally {
+      if (mounted) setState(() => _loadingMore = false);
     }
   }
 
@@ -108,7 +147,7 @@ class _ListState extends State<S66OrderList> {
   @override
   Widget build(BuildContext context) {
     final items = _items;
-    final shown = items?.where(_match).toList() ?? const <Order>[];
+    final shown = items ?? const <Order>[];
     return Screen.slivers(
       onRefresh: _load,
       bottomSafeArea: true,
@@ -128,12 +167,13 @@ class _ListState extends State<S66OrderList> {
               ),
             ],
           ),
-          if (items?.isNotEmpty == true)
+          // Chip đang lọc mà rỗng vẫn phải hiện chip để đổi lại.
+          if (_filter != 'ALL' || items?.isNotEmpty == true)
             _OrderFilters(
               controller: _filterScroll,
               filters: _filters,
               selected: _filter,
-              onSelect: (filter) => setState(() => _filter = filter),
+              onSelect: _select,
             ),
         ],
       ),
@@ -154,7 +194,7 @@ class _ListState extends State<S66OrderList> {
         if (!_failed && items != null && shown.isEmpty)
           SliverToBoxAdapter(
             child: _OrdersEmpty(
-              hasOrders: items.isNotEmpty,
+              hasOrders: _filter != 'ALL',
               onShop: _openShop,
               onReset: _resetFilter,
             ),
@@ -168,6 +208,15 @@ class _ListState extends State<S66OrderList> {
               onTap: () => _openOrder(shown[index]),
             ),
           ),
+          footer: shown.isEmpty
+              ? null
+              : PageContinuation(
+                  hasMore: _next != null,
+                  loading: _loadingMore,
+                  onLoad: _more,
+                  endLabel: null,
+                  error: _failedMore ? 'Chưa tải được trang tiếp theo.' : null,
+                ),
         ),
       ],
     );

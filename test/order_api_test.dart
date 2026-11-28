@@ -6,6 +6,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+/// `OrderStatus.awaitingPayment` → `AWAITING_PAYMENT`, như máy chủ.
+String wireStatus(OrderStatus s) => s.name.replaceAllMapped(RegExp('[A-Z]'), (m) => '_${m[0]}').toUpperCase();
+
+/// Lọc như `order_list` của 144 (DFOI-472): [status] cách nhau dấu phẩy, `GONE` = đơn đã rời [me].
+bool serverMatch(Order o, String? status, {String? me}) {
+  if (status == null) return true;
+  final wanted = status.split(',');
+  if (me != null && o.pharmacistId != me) return wanted.contains('GONE');
+  return wanted.contains(wireStatus(o.status));
+}
+
 Map<String, dynamic> orderJson(String status, {String? pharmacist = 'ph', String method = 'DELIVERY'}) => {
   'id': 'o1', 'code': 'DH000001', 'status': status, 'forMemberName': 'Mẹ', 'pharmacistId': pharmacist,
   'pharmacistName': 'NT An', 'pharmacyName': 'Nhà thuốc An', 'sessionId': 's1', 'deliveryMethod': method,
@@ -54,6 +65,26 @@ void main() {
     expect(sent.url.path, '/api/v1/orders/o1/received');
     expect(sent.headers['Authorization'], 'Bearer tok');
     expect(o.status, OrderStatus.delivered);
+  });
+
+  test('DFOI-472: list sends role, status, limit and the cursor; reads next', () async {
+    final sent = <Uri>[];
+    final api = HttpOrderApi(
+      client: MockClient((r) async {
+        sent.add(r.url);
+        return http.Response(jsonEncode({'items': [orderJson('PENDING')], 'next': '2026-11-24T03:00:00.123+00:00'}), 200,
+            headers: {'content-type': 'application/json; charset=utf-8'});
+      }),
+      baseUrl: Uri.parse('https://be.test'),
+      identity: () => const ConsultationIdentity('u', 'tok'),
+    );
+    final page = await api.mine(status: 'PENDING,ACCEPTED,CANNOT_FULFIL');
+    expect(page.items.single.id, 'o1');
+    expect(page.next, '2026-11-24T03:00:00.123+00:00');
+    await api.pharmacistOrders(before: page.next);
+    expect(sent[0].path, '/api/v1/orders');
+    expect(sent[0].queryParameters, {'role': 'USER', 'limit': '${OrderPage.size}', 'status': 'PENDING,ACCEPTED,CANNOT_FULFIL'});
+    expect(sent[1].queryParameters, {'role': 'PHARMACIST', 'limit': '${OrderPage.size}', 'before': '2026-11-24T03:00:00.123+00:00'});
   });
 
   test('a 409 maps to a readable message', () {

@@ -227,8 +227,18 @@ class OrderFailure implements Exception {
   String toString() => 'OrderFailure($status, $error)';
 }
 
+/// Một trang của `GET /api/v1/orders` (DFOI-472, migration 144). [next] null = hết;
+/// truyền nó làm `before` để đọc trang sau.
+class OrderPage {
+  static const size = 20;
+  final List<Order> items;
+  final String? next;
+  const OrderPage(this.items, [this.next]);
+}
+
 abstract class OrderApi {
-  Future<List<Order>> mine();
+  /// [status]: các trạng thái cách nhau dấu phẩy, null = tất cả.
+  Future<OrderPage> mine({String? status, String? before});
   Future<Order> detail(String id);
   Future<Order> cancel(String id);
   Future<Order> transfer(String id);
@@ -243,7 +253,8 @@ abstract class OrderApi {
 
 /// Phía dược sĩ (p59/p60).
 abstract class PharmacistOrderApi {
-  Future<List<Order>> pharmacistOrders();
+  /// [status] như [OrderApi.mine], thêm `GONE` = đơn đã rời mình.
+  Future<OrderPage> pharmacistOrders({String? status, String? before});
   Future<Order> detail(String id);
   Future<Order> accept(String id);
   Future<Order> refuse(String id, String reason);
@@ -260,11 +271,20 @@ class HttpOrderApi implements OrderApi, PharmacistOrderApi {
 
   static const _base = '/api/v1/orders';
 
+  Future<OrderPage> _page(String role, String? status, String? before) async {
+    final j = await _send('GET', Uri(path: _base, queryParameters: {
+      'role': role,
+      'limit': '${OrderPage.size}',
+      'status': ?status,
+      'before': ?before,
+    }).toString());
+    return OrderPage([
+      for (final i in (j['items'] as List? ?? const [])) Order.fromJson(Map<String, dynamic>.from(i as Map)),
+    ], j['next'] as String?);
+  }
+
   @override
-  Future<List<Order>> mine() async => [
-    for (final i in ((await _send('GET', '$_base?role=USER'))['items'] as List? ?? const []))
-      Order.fromJson(Map<String, dynamic>.from(i as Map)),
-  ];
+  Future<OrderPage> mine({String? status, String? before}) => _page('USER', status, before);
   @override
   Future<Order> detail(String id) async => Order.fromJson(await _send('GET', '$_base/$id'));
   @override
@@ -288,10 +308,7 @@ class HttpOrderApi implements OrderApi, PharmacistOrderApi {
   Future<Order> answerSubstitute(String id, String itemId, bool accept) async =>
       Order.fromJson(await _send('POST', '$_base/$id/items/$itemId/substitute/answer', {'accept': accept}));
   @override
-  Future<List<Order>> pharmacistOrders() async => [
-    for (final i in ((await _send('GET', '$_base?role=PHARMACIST'))['items'] as List? ?? const []))
-      Order.fromJson(Map<String, dynamic>.from(i as Map)),
-  ];
+  Future<OrderPage> pharmacistOrders({String? status, String? before}) => _page('PHARMACIST', status, before);
   @override
   Future<Order> accept(String id) async => Order.fromJson(await _send('POST', '$_base/$id/accept'));
   @override

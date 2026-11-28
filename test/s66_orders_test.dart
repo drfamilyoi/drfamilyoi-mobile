@@ -7,7 +7,7 @@ import 'package:drfamilyoi_mobile_pharmacist/screens/orders/s66_orders.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'order_api_test.dart' show orderJson;
+import 'order_api_test.dart' show orderJson, serverMatch;
 
 class FakeOrders implements OrderApi {
   Order current;
@@ -15,13 +15,19 @@ class FakeOrders implements OrderApi {
   int failMine = 0;
   List<Order>? listedOrders;
   FakeOrders(this.current);
+  final listCalls = <(String?, String?)>[]; // status, before
+  /// Có thì trang đầu trả `next` này, trang sau trả [nextPage].
+  String? next;
+  List<Order> nextPage = const [];
   @override
-  Future<List<Order>> mine() async {
+  Future<OrderPage> mine({String? status, String? before}) async {
+    listCalls.add((status, before));
     if (failMine > 0) {
       failMine--;
       throw Exception('offline');
     }
-    return listedOrders ?? [current];
+    if (before != null) return OrderPage(nextPage);
+    return OrderPage([for (final o in listedOrders ?? [current]) if (serverMatch(o, status)) o], next);
   }
   @override
   Future<Order> detail(String id) async => current;
@@ -82,6 +88,29 @@ void main() {
     await t.tap(find.text('Xem tất cả đơn'));
     await t.pumpAndSettle();
     expect(find.text('DH000001'), findsOneWidget);
+  });
+
+  testWidgets('DFOI-472: a chip asks the server for its statuses; the footer loads the next page', (t) async {
+    final api = FakeOrders(Order.fromJson(orderJson('PENDING')))
+      ..next = 'cursor-1'
+      ..nextPage = [Order.fromJson({...orderJson('PENDING'), 'id': 'o2', 'code': 'DH000002'})];
+    await t.pumpWidget(MaterialApp(home: S66OrderList(api: api)));
+    await t.pumpAndSettle();
+    expect(api.listCalls, [(null, null)]);
+    await t.scrollUntilVisible(find.text('DH000002'), 200);
+    await t.pumpAndSettle();
+    if (find.text('Tải thêm').evaluate().isNotEmpty) {
+      await t.tap(find.text('Tải thêm'));
+      await t.pumpAndSettle();
+    }
+    expect(api.listCalls.last, (null, 'cursor-1'));
+    expect(find.text('DH000002'), findsOneWidget);
+    final open = find.widgetWithText(FilterChip, 'Đang xử lý');
+    await t.ensureVisible(open);
+    await t.tap(open);
+    await t.pumpAndSettle();
+    expect(api.listCalls.last, ('PENDING,ACCEPTED,CANNOT_FULFIL', null));
+    expect(find.text('DH000002'), findsNothing); // trang đầu của chip mới, không giữ trang cũ
   });
 
   testWidgets('list shows code, status and total', (t) async {
