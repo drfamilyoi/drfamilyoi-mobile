@@ -11,7 +11,7 @@ import '../../features/rx/medication_tasks.dart';
 import '../design.dart';
 import '../../screens/consultation/booking_views.dart';
 import '../../features/ai/ai_chat_controller.dart';
-import '../../features/ai/ai_chat_store.dart' show AiChatSession;
+import '../../features/ai/ai_chat_store.dart' show AiChatSession, AiChatStore;
 import '../../features/auth/auth_service.dart' show authErrorText, supabaseReady;
 import '../../features/account/account_security.dart';
 import '../../features/profile/profile_service.dart' show initials;
@@ -512,6 +512,8 @@ class _S50State extends State<S50> {
   /// null = đang tải. Xoá thì bớt tại chỗ, không tải lại — khỏi nháy vòng quay.
   List<AiChatSession>? _list;
   bool _failed = false;
+  /// Trang cuối vừa đủ một trang (DFOI-471): hiện "Tải thêm".
+  bool _hasMore = false, _loadingMore = false, _failedMore = false;
 
   @override
   void initState() {
@@ -530,9 +532,23 @@ class _S50State extends State<S50> {
   Future<void> _fetch() async {
     try {
       final all = await _chat.sessions();
-      if (mounted) setState(() => _list = all);
+      if (mounted) setState(() { _list = all; _hasMore = all.length == AiChatStore.pageSize; });
     } catch (_) {
       if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  Future<void> _more() async {
+    final list = _list;
+    if (list == null || list.isEmpty || _loadingMore) return;
+    setState(() => _loadingMore = true);
+    try {
+      final page = await _chat.sessions(before: list.last.updatedAt);
+      if (mounted) setState(() { _list = [...?_list, ...page]; _hasMore = page.length == AiChatStore.pageSize; _failedMore = false; });
+    } catch (_) {
+      if (mounted) setState(() => _failedMore = true);
+    } finally {
+      if (mounted) setState(() => _loadingMore = false);
     }
   }
 
@@ -755,7 +771,20 @@ class _S50State extends State<S50> {
                     textAlign: TextAlign.center, style: serif(16, color: T.n700)),
               ),
             ),
-          _ => CustomScrollView(slivers: [..._groups(sessions), const SliverPadding(padding: EdgeInsets.only(bottom: 24))]),
+          _ => CustomScrollView(slivers: [
+              ..._groups(sessions),
+              SliverToBoxAdapter(
+                child: PageContinuation(
+                  key: const ValueKey('s50-more'),
+                  hasMore: _hasMore,
+                  loading: _loadingMore,
+                  onLoad: _more,
+                  endLabel: null,
+                  error: _failedMore ? 'Chưa tải được trang tiếp theo.' : null,
+                ),
+              ),
+              const SliverPadding(padding: EdgeInsets.only(bottom: 24)),
+            ]),
         },
       ),
     );

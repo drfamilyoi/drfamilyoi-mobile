@@ -125,9 +125,9 @@ class AiChatController extends ChangeNotifier {
     final gen = _generation;
     final created0 = _created;
     try {
-      final all = await _store.list();
+      final (all, count) = await (_store.list(limit: 1), _store.count()).wait;
       if (gen != _generation) return;
-      _sessionCount = all.length + (_created - created0);
+      _sessionCount = count + (_created - created0);
       if (all.isNotEmpty && _turns.isEmpty && _conv.id == null) {
         final id = all.first.id;
         final msgs = await _store.messages(id);
@@ -152,7 +152,7 @@ class AiChatController extends ChangeNotifier {
     await _saving;
     if (gen != _generation || _sending || id != _conv.id) return;
     final original = List<AiTurn>.of(_turns);
-    final all = await _store.list();
+    final count = await _store.count();
     if (gen != _generation || _sending || id != _conv.id) return;
     final messages = id == null ? null : await _store.messages(id);
     if (gen != _generation || _sending || id != _conv.id ||
@@ -160,8 +160,8 @@ class AiChatController extends ChangeNotifier {
         (original.isNotEmpty && !identical(original.last, _turns.last))) {
       return;
     }
-    var changed = _sessionCount != all.length;
-    _sessionCount = all.length;
+    var changed = _sessionCount != count;
+    _sessionCount = count;
     if (messages != null && _voting.isEmpty && !_turns.any((t) => t.error != null)) {
       final next = [for (final message in messages)
         if (message.id != null && original.any((t) => t.id == message.id))
@@ -178,11 +178,14 @@ class AiChatController extends ChangeNotifier {
     if (changed) notifyListeners();
   }
 
-  Future<List<AiChatSession>> sessions() async {
-    final all = await _store.list();
-    _sessionCount = all.length;
-    notifyListeners();
-    return all;
+  /// Một trang cho S50; trang đầu ([before] null) đọc lại cả số phiên.
+  Future<List<AiChatSession>> sessions({DateTime? before}) async {
+    final page = await _store.list(before: before);
+    if (before == null) {
+      _sessionCount = await _store.count();
+      notifyListeners();
+    }
+    return page;
   }
 
   /// Mở phiên [id]. False (không đổi gì) khi đang gửi hoặc nạp lỗi.

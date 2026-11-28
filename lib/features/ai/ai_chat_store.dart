@@ -34,11 +34,15 @@ class AiChatStore {
   SupabaseClient get _db => _client ?? Supabase.instance.client;
   String get _uid => (_userId ?? () => _db.auth.currentUser!.id)();
 
-  Future<List<AiChatSession>> list() async {
-    final rows = await _db
-        .from('ai_chat_sessions')
-        .select('id, title, preview, message_count, updated_at')
-        .order('updated_at', ascending: false);
+  /// Một trang của S50 (DFOI-471). Trang đủ [limit] dòng thì có thể còn trang sau.
+  static const pageSize = 30;
+
+  /// Mới nhất trước; [before] = `updatedAt` của dòng cuối trang trước.
+  // ponytail: cursor chỉ theo updated_at — hai phiên trùng đúng micro giây ở mép trang thì sót một, thêm id vào cursor nếu gặp.
+  Future<List<AiChatSession>> list({int limit = pageSize, DateTime? before}) async {
+    var q = _db.from('ai_chat_sessions').select('id, title, preview, message_count, updated_at');
+    if (before != null) q = q.lt('updated_at', before.toUtc().toIso8601String());
+    final rows = await q.order('updated_at', ascending: false).limit(limit);
     return [
       for (final r in rows)
         AiChatSession(
@@ -50,6 +54,9 @@ class AiChatStore {
         ),
     ];
   }
+
+  /// Huy hiệu số phiên ở S28: đếm riêng, không theo trang.
+  Future<int> count() => _db.from('ai_chat_sessions').count(CountOption.exact);
 
   /// Theo thứ tự chèn (`id` bigint). Đọc hàng hỏng theo luật của
   /// [AiReply.fromJson]: dựng lại đúng dạng JSON của BE rồi giao cho nó.
