@@ -34,19 +34,22 @@ class OrderSubstitute {
 
 class OrderItem {
   final String id, name;
-  final String? drugId;
+  final String? drugId, packaging;
+  final int? prescriptionLine;
   final int quantity;
   final int? unitPriceVnd;
   final bool available;
 
   /// DFOI-464 (138): đề nghị thay thế chưa trả lời.
   final OrderSubstitute? substitute;
-  const OrderItem({required this.id, required this.name, required this.quantity, this.drugId, this.unitPriceVnd,
+  const OrderItem({required this.id, required this.name, required this.quantity, this.drugId, this.unitPriceVnd, this.packaging, this.prescriptionLine,
       this.available = true, this.substitute});
   factory OrderItem.fromJson(Map<String, dynamic> j) => OrderItem(
     id: '${j['id']}',
     name: '${j['name'] ?? ''}',
     drugId: j['drugId'] as String?,
+    packaging: j['packaging'] as String?,
+    prescriptionLine: (j['prescriptionLine'] as num?)?.toInt(),
     quantity: (j['quantity'] as num?)?.toInt() ?? 0,
     unitPriceVnd: (j['unitPriceVnd'] as num?)?.toInt(),
     available: j['available'] != false,
@@ -78,7 +81,7 @@ class Order {
   final DateTime createdAt;
   final DateTime? pricedAt, paidAt, deliveredAt;
   final List<OrderItem> items;
-  final String? forMemberId, userName, note;
+  final String? forMemberId, userName, note, prescriptionId;
   final List<OrderHop> history;
 
   /// Chỉ có trong trả lời của "Đã nhận hàng": số thuốc vừa thêm vào danh sách thuốc.
@@ -106,6 +109,7 @@ class Order {
     this.forMemberId,
     this.userName,
     this.note,
+    this.prescriptionId,
     this.history = const [],
     this.addedPlans,
   });
@@ -134,6 +138,7 @@ class Order {
     forMemberId: j['forMemberId'] as String?,
     userName: j['userName'] as String?,
     note: j['note'] as String?,
+    prescriptionId: j['prescriptionId'] as String?,
     history: [for (final h in (j['history'] as List? ?? const [])) OrderHop.fromJson(Map<String, dynamic>.from(h as Map))],
   );
 
@@ -159,7 +164,7 @@ enum OrderAction { pay, cancel, received, transfer, complain }
 Set<OrderAction> orderActions(Order o) => switch (o.status) {
   OrderStatus.pending || OrderStatus.accepted => {OrderAction.cancel},
   OrderStatus.awaitingPayment => {OrderAction.pay, OrderAction.cancel},
-  OrderStatus.cannotFulfil => {OrderAction.transfer, OrderAction.cancel},
+  OrderStatus.cannotFulfil => {if (o.prescriptionId == null) OrderAction.transfer, OrderAction.cancel},
   OrderStatus.shipping => {OrderAction.received, if (o.sessionId != null) OrderAction.complain},
   OrderStatus.delivered => {if (o.sessionId != null) OrderAction.complain},
   OrderStatus.cancelled => {},
@@ -173,7 +178,7 @@ Set<PharmacistOrderAction> pharmacistOrderActions(Order o, String? me) {
   final chat = {if (o.sessionId != null) PharmacistOrderAction.chat};
   return switch (o.status) {
     OrderStatus.pending => {PharmacistOrderAction.accept, PharmacistOrderAction.refuse},
-    OrderStatus.accepted => {PharmacistOrderAction.price, PharmacistOrderAction.substitute, PharmacistOrderAction.refuse,
+    OrderStatus.accepted => {PharmacistOrderAction.price, if (o.prescriptionId == null) PharmacistOrderAction.substitute, PharmacistOrderAction.refuse,
         PharmacistOrderAction.cancel, ...chat},
     OrderStatus.awaitingPayment => {PharmacistOrderAction.cancel, ...chat},
     OrderStatus.shipping || OrderStatus.delivered || OrderStatus.cannotFulfil => chat,
@@ -183,20 +188,29 @@ Set<PharmacistOrderAction> pharmacistOrderActions(Order o, String? me) {
 
 /// "Gửi cho dược sĩ" (S65). Không có số tiền nào.
 class OrderDraft {
-  final String? forMemberId, deliveryAddress, note;
+  final String? forMemberId, deliveryAddress, note, prescriptionId;
   final bool pickup;
   final List<({String drugId, int quantity})> lines;
-  const OrderDraft({required this.pickup, required this.lines, this.forMemberId, this.deliveryAddress, this.note});
+  final List<({int index, int quantity})> prescriptionLines;
+  const OrderDraft({required this.pickup, required this.lines, this.forMemberId, this.deliveryAddress, this.note,
+    this.prescriptionId, this.prescriptionLines = const []});
   Map<String, Object?> toJson() => {
     'forMemberId': ?forMemberId,
     'deliveryMethod': pickup ? 'PICKUP' : 'DELIVERY',
     if (!pickup) 'deliveryAddress': ?deliveryAddress,
     'note': ?note,
-    'items': [for (final l in lines) {'drugId': l.drugId, 'quantity': l.quantity}],
+    'prescriptionId': ?prescriptionId,
+    'items': prescriptionId == null
+        ? [for (final l in lines) {'drugId': l.drugId, 'quantity': l.quantity}]
+        : [for (final l in prescriptionLines) {'prescriptionLine': l.index, 'quantity': l.quantity}],
   };
 }
 
 typedef OrderPriceLine = ({String id, int? unitPriceVnd, bool available});
+
+abstract interface class PrescriptionOrderPricing {
+  Future<Order> pricePrescription(String id, List<OrderPriceLine> lines, int deliveryFeeVnd, Map<String, String> packaging);
+}
 
 class OrderCheckout {
   final String paymentId;
@@ -214,8 +228,18 @@ class OrderFailure implements Exception {
     (409, 'a paid order cannot be cancelled') => 'Đơn đã thanh toán không huỷ được. Có vấn đề thì gửi khiếu nại.',
     (409, 'a substitute is waiting for the customer') => 'Còn đề nghị thay thuốc đang chờ khách trả lời.',
     (409, 'drug already on the order') => 'Thuốc này đã có trong đơn.',
+    (400, 'only active OTC drugs can be ordered online' ||
+        'only active OTC drugs can be paid online') =>
+      'Đơn có thuốc không thể mua online. Chỉ thuốc không kê đơn còn lưu hành mới có thể đặt mua.',
+    (400, 'only active OTC drugs can be substituted') =>
+      'Chỉ có thể chọn thuốc không kê đơn còn lưu hành để thay thế.',
     (400, 'delivery address required') => 'Nhập địa chỉ giao hàng.',
     (400, 'reason required') => 'Cần nhập lý do.',
+    (400, 'quoted order total too large') => 'Đơn vượt giới hạn thanh toán. Hãy giảm số lượng thuốc.',
+    (400, 'prescription packaging required') => 'Nhập quy cách bán cho từng thuốc có bán.',
+    (400, 'only approved prescription lines can be ordered online') =>
+      'Toa có thuốc chưa được duyệt mua online. Hãy mở lại kết quả toa.',
+    (409, 'prescription pharmacist unavailable') => 'Nhà thuốc đã tư vấn hiện không thể nhận đơn.',
     (400, 'every available line needs a price') => 'Nhập giá cho mọi thuốc có bán.',
     (400, 'at least one line must be available') => 'Đơn cần ít nhất một thuốc có bán.',
     (409, _) => 'Đơn vừa đổi trạng thái. Kéo xuống để tải lại.',
@@ -252,7 +276,7 @@ abstract class PharmacistOrderApi {
   Future<Order> proposeSubstitute(String id, String itemId, {required String drugId, required int quantity, String? note});
 }
 
-class HttpOrderApi implements OrderApi, PharmacistOrderApi {
+class HttpOrderApi implements OrderApi, PharmacistOrderApi, PrescriptionOrderPricing {
   final http.Client client;
   final Uri baseUrl;
   final ConsultationIdentity? Function() identity;
@@ -298,10 +322,13 @@ class HttpOrderApi implements OrderApi, PharmacistOrderApi {
   Future<Order> refuse(String id, String reason) async =>
       Order.fromJson(await _send('POST', '$_base/$id/refuse', {'reason': reason}));
   @override
-  Future<Order> price(String id, List<OrderPriceLine> lines, int deliveryFeeVnd) async =>
+  Future<Order> price(String id, List<OrderPriceLine> lines, int deliveryFeeVnd) =>
+      pricePrescription(id, lines, deliveryFeeVnd, const {});
+  @override
+  Future<Order> pricePrescription(String id, List<OrderPriceLine> lines, int deliveryFeeVnd, Map<String, String> packaging) async =>
       Order.fromJson(await _send('POST', '$_base/$id/price', {
         'items': [
-          for (final l in lines) {'id': l.id, if (l.available) 'unitPriceVnd': l.unitPriceVnd, 'available': l.available},
+          for (final l in lines) {'id': l.id, if (l.available) 'unitPriceVnd': l.unitPriceVnd, 'available': l.available, 'packaging': ?packaging[l.id]},
         ],
         'deliveryFeeVnd': deliveryFeeVnd,
       }));

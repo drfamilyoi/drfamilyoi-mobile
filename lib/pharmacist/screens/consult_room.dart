@@ -74,6 +74,7 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
   CallLogController? _calls; // DFOI-367
   ConsultationDetail? _opened; // chi tiết đi kèm route (p15/push): hiện tên trong lúc tải lượt đầu
   String? _id;
+  Widget? _prescription;
   bool _denied = false; // route mang một đích không phải phòng chat của dược sĩ
   ModalRoute<dynamic>? _route;
   bool _visible = true, _foreground = true;
@@ -87,6 +88,7 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
   }
 
   void _start(Object? arg) {
+    if (arg is ConsultationWorkspaceEntry) _prescription = arg.prescription;
     if (arg is ConsultationDestination) {
       if (arg.role != ConsultationRole.pharmacist || arg.kind != ConsultationDestinationKind.chat) {
         _denied = true;
@@ -225,25 +227,49 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
         ),
       );
 
-  /// Nút nhanh dạng viên thuốc dưới đầu màn; [primary] là nút xanh đậm đầu hàng.
-  Widget _tab(String label, String to, {bool primary = false}) => Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: Material(
-          color: primary ? T.primary : T.shell,
-          shape: const StadiumBorder(),
-          child: InkWell(
-            customBorder: const StadiumBorder(),
-            onTap: () => go(context, to, _id),
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 40),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              alignment: Alignment.center,
-              child: Text(label,
-                  style: serif(14, weight: FontWeight.w600, color: primary ? T.shell : T.ink)),
-            ),
+  Widget _tab(
+    String label,
+    String to, {
+    bool primary = false,
+    bool enabled = true,
+  }) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: Material(
+      color: primary && enabled ? T.primary : T.shell,
+      shape: const StadiumBorder(),
+      child: InkWell(
+        key: ValueKey('p19-shortcut-$to'),
+        customBorder: const StadiumBorder(),
+        onTap: enabled ? () => go(context, to, _id) : null,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 44),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          alignment: Alignment.center,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (primary) ...[
+                Icon(
+                  PhosphorIconsRegular.identificationCard,
+                  size: 17,
+                  color: enabled ? T.shell : T.n700,
+                ),
+                const SizedBox(width: 7),
+              ],
+              Text(
+                label,
+                style: serif(
+                  14,
+                  weight: FontWeight.w600,
+                  color: primary && enabled ? T.shell : T.n700,
+                ),
+              ),
+            ],
           ),
         ),
-      );
+      ),
+    ),
+  );
 
   Widget _request(ConsultationSession s) => Container(
         margin: const EdgeInsets.only(bottom: 14),
@@ -306,7 +332,9 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
     if (_denied) {
       body = _center('Không có quyền mở cuộc tư vấn này.');
     } else if (chat == null) {
-      body = _center('Mở từ một ca đã nhận (Hàng đợi hoặc Yêu cầu tư vấn) để nhắn tin.');
+      body = _center(_prescription == null
+          ? 'Mở từ một ca đã nhận (Hàng đợi hoặc Yêu cầu tư vấn) để nhắn tin.'
+          : 'Toa này chưa có lịch sử trò chuyện.');
     } else if (loaded == null && chat.loading) {
       body = const Center(child: CircularProgressIndicator(color: T.primary));
     } else if (loaded == null) {
@@ -324,92 +352,9 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
         top: _request(loaded),
       );
     }
-    return Scaffold(
-      backgroundColor: T.ground,
-      body: Column(
-        children: [
-          Container(
-            color: T.ground,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const StatusBar(dark: false),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-                  child: Row(
-                    children: [
-                      RoundIconButton(PhosphorIconsRegular.arrowLeft,
-                          tooltip: 'Quay lại', onTap: () => back(context)),
-                      const SizedBox(width: 10),
-                      Avatar(_initials(s?.patientName ?? ''), url: s?.patientAvatarUrl, size: 40),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(s?.patientName ?? '',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: serif(17, weight: FontWeight.w700, height: 1.3)),
-                            Row(children: [
-                              if (status.isNotEmpty) ...[
-                                Container(
-                                  width: 8,
-                                  height: 8,
-                                  decoration: BoxDecoration(
-                                      color: active ? T.green : T.n500, shape: BoxShape.circle),
-                                ),
-                                const SizedBox(width: 6),
-                              ],
-                              Flexible(
-                                child: Text(status,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: serif(13, color: T.n700)),
-                              ),
-                            ]),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      _callButton(PhosphorIconsDuotone.phone, active, video: false, name: s?.patientName, avatarUrl: s?.patientAvatarUrl),
-                      if (s?.videoAllowed != false) ...[
-                        const SizedBox(width: 6),
-                        _callButton(PhosphorIconsDuotone.videoCamera, active, video: true, name: s?.patientName, avatarUrl: s?.patientAvatarUrl),
-                      ],
-                      if (active) ...[
-                        const SizedBox(width: 6),
-                        IconButton(
-                          key: const ValueKey('p19-end-consultation'),
-                          tooltip: 'Kết thúc ca',
-                          onPressed: _end,
-                          constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-                          padding: EdgeInsets.zero,
-                          style: IconButton.styleFrom(
-                            fixedSize: const Size.square(44),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            backgroundColor: T.redTint,
-                            shape: const CircleBorder(),
-                          ),
-                          icon: const ConsultationExitIcon(color: T.red),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.fromLTRB(16, 0, 8, 10),
-                  child: Row(children: [
-                    _tab('Hồ sơ bệnh nhân', 'p20', primary: true),
-                    _tab('Thuốc đang dùng', 'p21'),
-                    _tab('Tra dược thư', 'p23'),
-                    _tab('Ghi chú', 'p24'),
-                  ]),
-                ),
-              ],
-            ),
-          ),
+    final prescription = chat?.accountValid == false ? null : _prescription;
+    final conversation = Column(
+      children: [
           // Lỗi khi đã có lịch sử: giữ tin trên màn, báo ở dải trên cùng.
           if (chat?.error != null && loaded != null)
             Container(
@@ -510,6 +455,97 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
                     ),
             ),
           ),
+      ],
+    );
+    return Scaffold(
+      backgroundColor: T.ground,
+      body: Column(
+        children: [
+          Container(
+            color: T.ground,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const StatusBar(dark: false),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                  child: Row(
+                    children: [
+                      RoundIconButton(PhosphorIconsRegular.arrowLeft,
+                          tooltip: 'Quay lại', onTap: () => back(context)),
+                      const SizedBox(width: 10),
+                      Avatar(_initials(s?.patientName ?? ''), url: s?.patientAvatarUrl, size: 40),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(s?.patientName ?? '',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: serif(17, weight: FontWeight.w700, height: 1.3)),
+                            Row(children: [
+                              if (status.isNotEmpty) ...[
+                                Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: BoxDecoration(
+                                      color: active ? T.green : T.n500, shape: BoxShape.circle),
+                                ),
+                                const SizedBox(width: 6),
+                              ],
+                              Flexible(
+                                child: Text(status,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: serif(13, color: T.n700)),
+                              ),
+                            ]),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      _callButton(PhosphorIconsDuotone.phone, active, video: false, name: s?.patientName, avatarUrl: s?.patientAvatarUrl),
+                      if (s?.videoAllowed != false) ...[
+                        const SizedBox(width: 6),
+                        _callButton(PhosphorIconsDuotone.videoCamera, active, video: true, name: s?.patientName, avatarUrl: s?.patientAvatarUrl),
+                      ],
+                      if (active) ...[
+                        const SizedBox(width: 6),
+                        IconButton(
+                          key: const ValueKey('p19-end-consultation'),
+                          tooltip: 'Kết thúc ca',
+                          onPressed: _end,
+                          constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+                          padding: EdgeInsets.zero,
+                          style: IconButton.styleFrom(
+                            fixedSize: const Size.square(44),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            backgroundColor: T.redTint,
+                            shape: const CircleBorder(),
+                          ),
+                          icon: const ConsultationExitIcon(color: T.red),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(16, 0, 8, 10),
+                  child: Row(children: [
+                    _tab('Hồ sơ bệnh nhân', 'p20', primary: true, enabled: active && _id != null),
+                    _tab('Thuốc đang dùng', 'p21'),
+                    _tab('Tra dược thư', 'p23'),
+                    _tab('Ghi chú', 'p24'),
+                  ]),
+                ),
+              ],
+            ),
+          ),
+          Expanded(child: prescription == null
+              ? conversation
+              : ConsultationPrescriptionTabs(chat: conversation, prescription: prescription)),
         ],
       ),
     );
@@ -583,40 +619,80 @@ const _noData = 'Chưa có dữ liệu';
 Widget _empty() => Text(_noData, style: serif(15, color: T.n700));
 
 /// Dòng nhắc quyền xem (DFOI-28 AC3) trên đầu hồ sơ.
-Widget _accessNote() => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Icon(PhosphorIconsRegular.lockSimple, size: 18, color: T.n700),
-      const SizedBox(width: 8),
-      Expanded(
-        child: Text('Chỉ xem được khi phiên đang mở. Mỗi lần mở đều được ghi nhật ký.',
-            style: serif(13, color: T.n700, height: 1.4)),
+Widget _accessNote() => Row(
+  crossAxisAlignment: CrossAxisAlignment.start,
+  children: [
+    const Icon(PhosphorIconsRegular.lockSimple, size: 18, color: T.n700),
+    const SizedBox(width: 8),
+    Expanded(
+      child: Text(
+        'Chỉ xem được khi phiên đang mở. Mỗi lần mở đều được ghi nhật ký.',
+        style: serif(13, color: T.n700, height: 1.4),
       ),
-    ]);
+    ),
+  ],
+);
 
 /// Thẻ đầu hồ sơ: chữ tắt, tên, giới · tuổi · nhóm máu.
-Widget _patientCard(String initials, String name, String body, {String? avatarUrl}) => ShellCard(
-      radius: 28,
-      padding: const EdgeInsets.all(20),
-      child: Row(children: [
-        Avatar(initials, size: 56, url: avatarUrl),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+Widget _patientCard(
+  String initials,
+  String name,
+  List<String> details, {
+  String? avatarUrl,
+}) => ShellCard(
+  radius: 28,
+  padding: const EdgeInsets.all(20),
+  child: Row(
+    children: [
+      Avatar(initials, size: 56, url: avatarUrl),
+      const SizedBox(width: 14),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
             Text(name, style: serif(20, weight: FontWeight.w700, height: 1.3)),
-            const SizedBox(height: 2),
-            Text(body, style: serif(14, color: T.n700, height: 1.4)),
-          ]),
+            const SizedBox(height: 6),
+            if (details.isEmpty)
+              _empty()
+            else
+              Wrap(
+                spacing: 12,
+                runSpacing: 4,
+                children: [
+                  for (final value in details)
+                    Text(value, style: serif(13, color: T.n700, height: 1.4)),
+                ],
+              ),
+          ],
         ),
-      ]),
-    );
+      ),
+    ],
+  ),
+);
 
 /// Một khối trắng có tiêu đề 17/600.
-Widget _block(String title, List<Widget> children, {Color titleColor = T.ink}) => ShellCard(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: serif(17, weight: FontWeight.w600, color: titleColor, height: 1.4)),
-        const SizedBox(height: 8),
-        ...children,
-      ]),
-    );
+Widget _block(
+  String title,
+  List<Widget> children, {
+  Color titleColor = T.ink,
+}) => ShellCard(
+  child: Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        title,
+        style: serif(
+          17,
+          weight: FontWeight.w600,
+          color: titleColor,
+          height: 1.4,
+        ),
+      ),
+      const SizedBox(height: 8),
+      ...children,
+    ],
+  ),
+);
 
 /// 20 · EMR · hồ sơ bệnh nhân — read-only, scoped to the active session only
 /// (UC 71, BR-34: access is revoked when the session ends).
@@ -626,74 +702,103 @@ class P20PatientRecord extends StatelessWidget {
   const P20PatientRecord({super.key, this.loadEmr = _defaultEmr});
 
   Widget _sample() => gap(14, [
-          _accessNote(),
-          _patientCard('NL', 'Nguyễn Thị Lan', 'Nữ · 68 tuổi · O+ · #AD-10482'),
-          cellGrid([
-            statCell('Huyết áp', '148/92',
-                sub: '3 ngày trước', subColor: T.redDeep, valueSize: 19),
-            statCell('HbA1c', '7.4', unit: '%', sub: 'Tháng 6', valueSize: 19),
-            statCell('eGFR', '62', sub: 'Giảm nhẹ', valueSize: 19),
-          ]),
-          _block('Dị ứng · phải kiểm tra trước khi khuyên', titleColor: T.redDeep, [
-            chips(const [
-              Chip2('Penicillin · Cao', bg: T.redTint, fg: T.redDeep),
-              Chip2('Aspirin · Trung bình', bg: T.redTint, fg: T.redDeep),
-              Chip2('Tôm cua · Cao', bg: T.redTint, fg: T.redDeep),
-            ]),
-          ]),
-          Column(
-            children: [
-              const SectionHead('Bệnh lý nền'),
-              KV('Đái tháo đường type 2', Text('Từ 2016', style: serif(14, color: T.n700)),
-                  kColor: T.ink),
-              KV('Tăng huyết áp độ 1', Text('Từ 2021', style: serif(14, color: T.n700)),
-                  kColor: T.ink),
-              KV('Suy thận mạn giai đoạn 2',
-                  Text('Từ 2024', style: serif(14, color: T.n700)),
-                  kColor: T.ink),
-            ],
-          ),
-          Column(
+    Text('Hồ sơ minh họa', style: serif(13, color: T.n700)),
+    _patientCard('NL', 'Nguyễn Thị Lan', const ['Nữ', '68 tuổi', 'O+']),
+    cellGrid([
+      statCell(
+        'Huyết áp',
+        '148/92',
+        sub: '3 ngày trước',
+        subColor: T.redDeep,
+        valueSize: 19,
+      ),
+      statCell('HbA1c', '7.4', unit: '%', sub: 'Tháng 6', valueSize: 19),
+      statCell('eGFR', '62', sub: 'Giảm nhẹ', valueSize: 19),
+    ]),
+    _block('Dị ứng · phải kiểm tra trước khi khuyên', titleColor: T.redDeep, [
+      chips(const [
+        Chip2('Penicillin · Cao', bg: T.redTint, fg: T.redDeep),
+        Chip2('Aspirin · Trung bình', bg: T.redTint, fg: T.redDeep),
+        Chip2('Tôm cua · Cao', bg: T.redTint, fg: T.redDeep),
+      ]),
+    ]),
+    Column(
+      children: [
+        const SectionHead('Bệnh lý nền'),
+        KV(
+          'Đái tháo đường type 2',
+          Text('Từ 2016', style: serif(14, color: T.n700)),
+          kColor: T.ink,
+        ),
+        KV(
+          'Tăng huyết áp độ 1',
+          Text('Từ 2021', style: serif(14, color: T.n700)),
+          kColor: T.ink,
+        ),
+        KV(
+          'Suy thận mạn giai đoạn 2',
+          Text('Từ 2024', style: serif(14, color: T.n700)),
+          kColor: T.ink,
+        ),
+      ],
+    ),
+    Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionHead('Tuân thủ 30 ngày'),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SectionHead('Tuân thủ 30 ngày'),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 11),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              RichText(
+                text: TextSpan(
+                  text: '86',
+                  style: serif(
+                    32,
+                    weight: FontWeight.w600,
+                    height: 1,
+                    color: T.primary,
+                  ),
                   children: [
-                    RichText(
-                      text: TextSpan(
-                        text: '86',
-                        style: serif(32,
-                            weight: FontWeight.w600, height: 1, color: T.primary),
-                        children: [
-                          TextSpan(
-                              text: '%',
-                              style: serif(14,
-                                  weight: FontWeight.w600, color: T.primary)),
-                        ],
+                    TextSpan(
+                      text: '%',
+                      style: serif(
+                        14,
+                        weight: FontWeight.w600,
+                        color: T.primary,
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text('Bỏ 12 liều, hầu hết là liều tối của Metformin.',
-                          style: serif(12.5, height: 1.45, color: T.n700)),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Bỏ 12 liều, hầu hết là liều tối của Metformin.',
+                  style: serif(12.5, height: 1.45, color: T.n700),
+                ),
+              ),
             ],
           ),
-        ]);
+        ),
+      ],
+    ),
+  ]);
 
   Widget _real(Map<String, dynamic> emr) {
     final pt = (emr['patient'] as Map?)?.cast<String, dynamic>() ?? const {};
-    final dob = pt['date_of_birth'] is String ? DateTime.tryParse(pt['date_of_birth'] as String) : null;
+    final dob = pt['date_of_birth'] is String
+        ? DateTime.tryParse(pt['date_of_birth'] as String)
+        : null;
     String? age;
     if (dob != null) {
       final n = DateTime.now();
-      final months = (n.year - dob.year) * 12 + n.month - dob.month - (n.day >= dob.day ? 0 : 1);
+      final months =
+          (n.year - dob.year) * 12 +
+          n.month -
+          dob.month -
+          (n.day >= dob.day ? 0 : 1);
       if (months >= 24) {
         age = '${months ~/ 12} tuổi';
       } else if (months >= 0) {
@@ -707,27 +812,75 @@ class P20PatientRecord extends StatelessWidget {
       text(pt['blood_type']),
       if (pt['height_cm'] != null) '${_num(pt['height_cm'])} cm',
       if (pt['weight_kg'] != null) '${_num(pt['weight_kg'])} kg',
-    ].whereType<String>().join(' · ');
+    ].whereType<String>().toList();
     final allergies = healthList(emr, 'allergies').toSet().toList();
     final chronic = healthList(emr, 'chronic_conditions').toSet().toList();
     final vitals = [
-      for (final v in (emr['vitals'] is List ? emr['vitals'] as List : const []))
+      for (final v
+          in (emr['vitals'] is List ? emr['vitals'] as List : const []))
         if (v is Map) v.cast<String, dynamic>(),
     ];
     return gap(14, [
-      _accessNote(),
-      _patientCard(_initials(name), name, body.isEmpty ? _noData : body, avatarUrl: text(pt['avatar_url'])),
-      _block('Dị ứng · phải kiểm tra trước khi khuyên', titleColor: T.redDeep, [
-        allergies.isEmpty
-            ? _empty()
-            : chips([for (final a in allergies) Chip2(a, bg: T.redTint, fg: T.redDeep)]),
-      ]),
+      _patientCard(
+        _initials(name),
+        name,
+        body,
+        avatarUrl: text(pt['avatar_url']),
+      ),
+      ShellCard(
+        color: allergies.isEmpty ? T.shell : T.redTint,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  PhosphorIconsRegular.warningCircle,
+                  size: 21,
+                  color: allergies.isEmpty ? T.n700 : T.redDeep,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Dị ứng',
+                    style: serif(
+                      17,
+                      weight: FontWeight.w700,
+                      color: allergies.isEmpty ? T.ink : T.redDeep,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            if (allergies.isEmpty)
+              _empty()
+            else
+              for (final allergy in allergies)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Text(
+                    allergy,
+                    style: serif(15, height: 1.45, color: T.redDeep),
+                  ),
+                ),
+          ],
+        ),
+      ),
       _block('Bệnh lý nền', [
-        chronic.isEmpty ? _empty() : chips([for (final c in chronic) Chip2(c, bg: T.tint)]),
+        if (chronic.isEmpty)
+          _empty()
+        else
+          for (final condition in chronic)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Text(condition, style: serif(15, height: 1.45)),
+            ),
       ]),
       _block('Chỉ số mới nhất', [
         if (vitals.isEmpty) _empty() else for (final v in vitals) _vital(v),
       ]),
+      _accessNote(),
     ]);
   }
 
@@ -740,24 +893,52 @@ class P20PatientRecord extends StatelessWidget {
   Widget _vital(Map<String, dynamic> v) {
     final bp = v['metric_type'] == 'blood_pressure';
     final value = bp
-        ? (v['systolic'] != null && v['diastolic'] != null ? '${_num(v['systolic'])}/${_num(v['diastolic'])} mmHg' : _noData)
-        : (v['glucose_value'] != null ? '${_num(v['glucose_value'])} mmol/L' : _noData);
+        ? (v['systolic'] != null && v['diastolic'] != null
+              ? '${_num(v['systolic'])}/${_num(v['diastolic'])} mmHg'
+              : _noData)
+        : (v['glucose_value'] != null
+              ? '${_num(v['glucose_value'])} mmol/L'
+              : _noData);
     final extra = [
-      if (bp && v['heart_rate'] != null) 'Nhịp tim ${_num(v['heart_rate'])} bpm',
-      if (!bp && text(v['glucose_context']) != null) _contexts[v['glucose_context']] ?? '${v['glucose_context']}',
-      if (!bp && v['insulin_units'] != null) 'Insulin ${_num(v['insulin_units'])} đơn vị',
+      if (bp && v['heart_rate'] != null)
+        'Nhịp tim ${_num(v['heart_rate'])} bpm',
+      if (!bp && text(v['glucose_context']) != null)
+        _contexts[v['glucose_context']] ?? '${v['glucose_context']}',
+      if (!bp && v['insulin_units'] != null)
+        'Insulin ${_num(v['insulin_units'])} đơn vị',
       _vnTime(v['measured_at']),
-    ].where((e) => e.isNotEmpty).join(' · ');
+    ].where((e) => e.isNotEmpty).toList();
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: const BoxDecoration(border: Border(top: BorderSide(color: T.n200))),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(bp ? 'Huyết áp' : (v['metric_type'] == 'blood_glucose' ? 'Đường huyết' : '${v['metric_type']}'),
-            style: serif(13, color: T.n700)),
-        const SizedBox(height: 2),
-        Text(value, style: serif(20, weight: FontWeight.w700)),
-        if (extra.isNotEmpty) Text(extra, style: serif(13, color: T.n700, height: 1.4)),
-      ]),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: T.n200)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            bp
+                ? 'Huyết áp'
+                : (v['metric_type'] == 'blood_glucose'
+                      ? 'Đường huyết'
+                      : '${v['metric_type']}'),
+            style: serif(13, color: T.n700),
+          ),
+          const SizedBox(height: 2),
+          Text(value, style: serif(20, weight: FontWeight.w700)),
+          if (extra.isNotEmpty) ...[
+            const SizedBox(height: 5),
+            Wrap(
+              spacing: 12,
+              runSpacing: 3,
+              children: [
+                for (final detail in extra)
+                  Text(detail, style: serif(13, color: T.n700, height: 1.4)),
+              ],
+            ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -766,214 +947,227 @@ class P20PatientRecord extends StatelessWidget {
     final arg = ModalRoute.of(context)?.settings.arguments;
     final sid = arg is String ? arg : null;
     return PScreen(
-        top: PharmTopBar(
-          kicker: 'EMR · UC-PHAR-06',
-          title: 'Hồ sơ bệnh nhân',
-          back: true,
-          onBack: () => back(context),
-          trailing: 'Chỉ đọc',
-        ),
-        body: sid == null ? _sample() : _EmrGate(sessionId: sid, load: loadEmr, builder: _real),
-        footer: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Btn(sid == null ? 'Xem 4 thuốc đang dùng' : 'Xem thuốc đang dùng',
-                      onTap: () => go(context, 'p21', sid)),
-                ),
-                const SizedBox(width: 9),
-                GestureDetector(
-                  onTap: () => back(context),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
-                    decoration: BoxDecoration(color: T.tint, borderRadius: BorderRadius.circular(999)),
-                    child: Text('Về chat', style: serif(16, weight: FontWeight.w600)),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(
-                sid == null
-                    ? 'Bạn chỉ xem được EMR trong thời gian ca mở và 24 giờ sau khi kết thúc. Mọi lần mở đều được ghi nhật ký.'
-                    : 'Bạn chỉ xem được EMR khi phiên còn mở. Mọi lần mở đều được ghi nhật ký.',
-                style: serif(11, height: 1.5, color: T.n700)),
-          ],
-        ),
-      );
+      top: PharmTopBar(
+        kicker: 'EMR · UC-PHAR-06',
+        title: 'Hồ sơ bệnh nhân',
+        back: true,
+        onBack: () => back(context),
+        trailing: 'Chỉ đọc',
+      ),
+      body: sid == null
+          ? _sample()
+          : _EmrGate(sessionId: sid, load: loadEmr, builder: _real),
+      footer: Btn(
+        sid == null ? 'Xem 4 thuốc đang dùng' : 'Xem thuốc đang dùng',
+        onTap: () => go(context, 'p21', sid),
+      ),
+    );
   }
 }
 
-/// 21 · Thuốc đang dùng — current meds + interaction summary.
+/// 21 · Danh sách thuốc bệnh nhân đã ghi nhận trong hồ sơ.
 class P21CurrentMeds extends StatelessWidget {
-  /// Thay được trong test; mặc định gọi BE (`ConsultationApi.emr`).
   final EmrLoader loadEmr;
   const P21CurrentMeds({super.key, this.loadEmr = _defaultEmr});
 
-  Widget _med(String name, Widget badge, String regimen,
-          {String? note, Color noteColor = T.n700, bool isNew = false, bool first = false}) =>
-      Container(
-        padding: const EdgeInsets.symmetric(vertical: 13),
-        decoration: BoxDecoration(
-          border: Border(
-            top: first ? const BorderSide(color: T.ink) : BorderSide.none,
-            bottom: const BorderSide(color: T.n300),
-          ),
-        ),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(width: 4, color: isNew ? T.red : T.primary),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                            child: Text(name,
-                                style: serif(15.5, weight: FontWeight.w600))),
-                        const SizedBox(width: 8),
-                        badge,
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    Text(regimen, style: serif(12.5, color: T.n700)),
-                    if (note != null) ...[
-                      const SizedBox(height: 4),
-                      Text(note, style: serif(12, color: noteColor, height: 1.4)),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-
-  Widget _sample() => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _med('Amlodipin 5 mg', const Pill.alert('Mới thêm'),
-                '1 viên · sáng sau ăn · từ 03.08',
-                note: 'Theo dõi hạ huyết áp thế đứng — bệnh nhân 68 tuổi.',
-                noteColor: T.redDeepest,
-                isNew: true,
-                first: true),
-            _med('Metformin 850 mg',
-                Text('Tuân thủ 74%', style: serif(11, color: T.n700)),
-                '2 viên · sáng & tối sau ăn · từ 2016',
-                note: 'eGFR 62 — vẫn dùng được, không cần giảm liều.'),
-            _med('Aspirin 81 mg',
-                Text('Tuân thủ 95%', style: serif(11, color: T.n700)),
-                '1 viên · sáng sau ăn · từ 2021',
-                note:
-                    'Hồ sơ ghi dị ứng Aspirin mức trung bình — cần xác nhận lại với bệnh nhân.',
-                noteColor: T.redDeepest),
-            _med('Atorvastatin 20 mg',
-                Text('Tuân thủ 88%', style: serif(11, color: T.n700)),
-                '1 viên · tối · từ 2022'),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(13),
-              decoration:
-                  BoxDecoration(color: T.tint, border: Border.all(color: T.primary)),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  microLabel('Kiểm tra tương tác · 6 cặp',
-                      color: T.deep, size: 10, track: 0.16),
-                  const SizedBox(height: 9),
-                  _pair('Amlodipin × Metformin', 'Cần theo dõi', bold: true),
-                  const SizedBox(height: 6),
-                  _pair('Aspirin × Atorvastatin', 'Không đáng kể'),
-                  const SizedBox(height: 6),
-                  _pair('4 cặp còn lại', 'Không đáng kể'),
-                ],
-              ),
-            ),
-          ],
-        );
+  static const _sampleMeds = [
+    _CurrentMedication(
+      'Amlodipin 5 mg',
+      dose: '1 viên',
+      schedule: 'Buổi sáng',
+      instructions: 'Sau ăn',
+    ),
+    _CurrentMedication(
+      'Metformin 850 mg',
+      dose: '2 viên',
+      schedule: 'Buổi sáng và buổi tối',
+      instructions: 'Sau ăn',
+    ),
+    _CurrentMedication(
+      'Aspirin 81 mg',
+      dose: '1 viên',
+      schedule: 'Buổi sáng',
+      instructions: 'Sau ăn',
+    ),
+    _CurrentMedication(
+      'Atorvastatin 20 mg',
+      dose: '1 viên',
+      schedule: 'Buổi tối',
+    ),
+  ];
 
   Widget _real(Map<String, dynamic> emr) {
-    final meds = [
-      for (final m in (emr['medications'] is List ? emr['medications'] as List : const []))
-        if (m is Map) m.cast<String, dynamic>(),
+    final rows = emr['medications'];
+    final medications = [
+      if (rows is List)
+        for (final row in rows)
+          if (row is Map)
+            _CurrentMedication(
+              text(row['name']) ?? 'Thuốc',
+              dose: _displayDose(row['dosage'], text(row['instructions'])),
+              schedule: row['times'] is List
+                  ? text(
+                      (row['times'] as List)
+                          .whereType<String>()
+                          .where((time) => time.trim().isNotEmpty)
+                          .join(', '),
+                    )
+                  : null,
+              instructions: text(row['instructions']),
+            ),
     ];
-    if (meds.isEmpty) return Padding(padding: const EdgeInsets.only(top: 6), child: _empty());
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      for (var i = 0; i < meds.length; i++)
-        () {
-          final m = meds[i];
-          final times = [for (final t in (m['times'] is List ? m['times'] as List : const [])) '$t'];
-          final regimen = [
-            text(m['dosage']),
-            if (times.isNotEmpty) times.join(', '),
-          ].whereType<String>().join(' · ');
-          return _med(text(m['name']) ?? 'Thuốc', const SizedBox.shrink(), regimen.isEmpty ? _noData : regimen,
-              note: text(m['instructions']), first: i == 0);
-        }(),
-    ]);
+    return _medications(medications);
   }
+
+  static String? _displayDose(Object? value, String? instructions) {
+    final dose = text(value) ?? (value is num ? value.toString() : null);
+    if (dose == null || num.tryParse(dose.replaceAll(',', '.')) == null) {
+      return dose;
+    }
+    if (dose == '1' && instructions?.startsWith('Thêm tự động từ đơn ') == true) {
+      return 'Chưa thiết lập liều dùng';
+    }
+    return 'Liều ghi nhận: $dose (chưa có đơn vị)';
+  }
+
+  Widget _medications(
+    List<_CurrentMedication> medications, {
+    bool sample = false,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (sample || medications.isNotEmpty) ...[
+        Text(
+          sample
+              ? 'Danh sách minh họa'
+              : '${medications.length} thuốc trong hồ sơ',
+          style: serif(14, color: T.n700),
+        ),
+        const SizedBox(height: 10),
+      ],
+      if (medications.isEmpty)
+        ShellCard(child: _empty())
+      else
+        DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            border: Border.all(color: T.n200),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: ShellCard(
+            radius: 16,
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                for (final (index, medication) in medications.indexed) ...[
+                  if (index > 0)
+                    const Divider(
+                      height: 1,
+                      indent: 16,
+                      endIndent: 16,
+                      color: T.n200,
+                    ),
+                  medication,
+                ],
+              ],
+            ),
+          ),
+        ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
     final arg = ModalRoute.of(context)?.settings.arguments;
-    final sid = arg is String ? arg : null;
-    return PScreen(
+    final sessionId = arg is String ? arg : null;
 
-        top: PharmTopBar(
-          kicker: 'Current meds · UC-PHAR-06',
-          title: 'Thuốc đang dùng',
-          back: true,
-          onBack: () => back(context),
-          trailing: sid == null ? '4 thuốc' : null,
+    return PScreen(
+      top: PharmTopBar(
+        kicker: '',
+        title: 'Thuốc đang dùng',
+        back: true,
+        action: IconButton(
+          tooltip: 'Tra dược thư',
+          icon: const Icon(PhosphorIconsRegular.magnifyingGlass),
+          onPressed: () => go(context, 'p23'),
         ),
-        body: sid == null ? _sample() : _EmrGate(sessionId: sid, load: loadEmr, builder: _real),
-        footer: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Btn('Viết lời khuyên',
-                      pad: 13, size: 13, onTap: () => go(context, 'p25')),
-                ),
-                const SizedBox(width: 9),
-                GestureDetector(
-                  onTap: () => go(context, 'p23'),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
-                    decoration: BoxDecoration(
-                        border: Border.all(color: T.ink),
-                        borderRadius: BorderRadius.circular(2)),
-                    child: Text('Tra dược thư', style: serif(13)),
-                  ),
-                ),
-              ],
+      ),
+      body: sessionId == null
+          ? _medications(_sampleMeds, sample: true)
+          : _EmrGate(sessionId: sessionId, load: loadEmr, builder: _real),
+      footer: sessionId == null
+          ? null
+          : Btn.outline(
+              'Ghi chú phiên',
+              icon: PhosphorIconsRegular.note,
+              onTap: () => go(context, 'p24', sessionId),
             ),
-            const SizedBox(height: 9),
-            Text(
-                'Danh sách do bệnh nhân và OCR đơn thuốc tạo ra — không phải hồ sơ kê đơn chính thức của bệnh viện.',
-                style: serif(11, height: 1.5, color: T.n700)),
-          ],
-        ),
+    );
+  }
+}
+
+class _CurrentMedication extends StatelessWidget {
+  const _CurrentMedication(
+    this.name, {
+    this.dose,
+    this.schedule,
+    this.instructions,
+  });
+  final String name;
+  final String? dose, schedule, instructions;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = Text(
+      name,
+      style: serif(16, weight: FontWeight.w700, height: 1.35),
+    );
+    final dosage = dose;
+    final subtitle = dosage == null
+        ? null
+        : Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(dosage, style: serif(14, color: T.n700, height: 1.4)),
+          );
+    final timing = schedule;
+    final directions = instructions;
+    const padding = EdgeInsets.symmetric(horizontal: 16, vertical: 6);
+
+    if (timing == null && directions == null) {
+      return ListTile(
+        title: title,
+        subtitle: subtitle,
+        contentPadding: padding,
+      );
+    }
+
+    return ExpansionTile(
+      title: title,
+      subtitle: subtitle,
+      tilePadding: padding,
+      childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+      shape: const Border(),
+      collapsedShape: const Border(),
+      children: [
+        const Divider(height: 1, color: T.n200),
+        if (timing != null) _detail('Giờ uống', timing),
+        if (directions != null) _detail('Hướng dẫn', directions),
+      ],
     );
   }
 
-  static Widget _pair(String k, String v, {bool bold = false}) => Row(
-        children: [
-          Expanded(child: Text(k, style: serif(13, color: T.deep))),
-          Text(v,
-              style: serif(13,
-                  weight: bold ? FontWeight.w600 : FontWeight.w400, color: T.deep)),
-        ],
-      );
+  Widget _detail(String label, String value) => Padding(
+    padding: const EdgeInsets.only(top: 10),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: serif(13, color: T.n700, height: 1.3)),
+        const SizedBox(height: 3),
+        Text(value, style: serif(14, height: 1.45)),
+      ],
+    ),
+  );
 }
 
 /// Bảng màu + PhosphorIcon của chế độ dược sĩ cho màn cuộc gọi dùng chung (call_screens.dart).

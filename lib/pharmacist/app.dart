@@ -12,6 +12,7 @@ import 'setup_tour.dart';
 import 'screens/registration.dart';
 import 'screens/profile.dart';
 import 'screens/duty.dart';
+import '../features/orders/prescription_purchase.dart' show prescriptionPurchaseInboxRoute;
 import 'screens/orders.dart';
 import 'screens/consult_requests.dart';
 import 'screens/consult_room.dart';
@@ -104,6 +105,7 @@ final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
   'p47': (_) => const P47BookingRequest(),
   // DFOI-457 — đơn thuốc
   'p59': (_) => const P59OrdersRoute(),
+  prescriptionPurchaseInboxRoute: (_) => const P59OrdersRoute(prescriptions: true),
   'p48': (_) => const P48ConfirmedAppointment(),
   'p49': (_) => const P49Suspended(),
   // L — đăng ký dược sĩ, hai bước app dược sĩ chưa có

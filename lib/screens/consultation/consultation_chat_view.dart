@@ -32,6 +32,7 @@ class PatientConsultationChatView extends StatefulWidget {
 
   /// DFOI-464: thẻ thuốc thay thế của chat đơn thuốc, ghim trên danh sách tin.
   final Widget? banner;
+  final Widget? prescription;
   const PatientConsultationChatView({
     super.key,
     required this.destination,
@@ -43,6 +44,7 @@ class PatientConsultationChatView extends StatefulWidget {
     this.callPermissions,
     this.displayNow,
     this.banner,
+    this.prescription,
   });
   @override
   State<PatientConsultationChatView> createState() => _ChatState();
@@ -627,12 +629,9 @@ class _ChatState extends State<PatientConsultationChatView>
       final session = _destinationValid && controller.accountValid
           ? controller.current?.session
           : null;
-      return Scaffold(
-        backgroundColor: T.ground,
-        body: SafeArea(
-          child: Column(
-            children: [
-              _header(session),
+      final prescription = _destinationValid && controller.accountValid ? widget.prescription : null;
+      final conversation = Column(
+        children: [
               ?widget.banner,
               if (!_destinationValid)
                 const Text('Không có quyền mở cuộc tư vấn này.'),
@@ -771,6 +770,19 @@ class _ChatState extends State<PatientConsultationChatView>
                   ),
                 ),
               ],
+        ],
+      );
+      return Scaffold(
+        backgroundColor: T.ground,
+        body: SafeArea(
+          child: Column(
+            children: [
+              _header(session),
+              Expanded(
+                child: prescription == null
+                    ? conversation
+                    : ConsultationPrescriptionTabs(chat: conversation, prescription: prescription),
+              ),
             ],
           ),
         ),

@@ -19,6 +19,7 @@ class DrugDictionaryView extends StatefulWidget {
   final String? detailRoute;
   final String title;
   final Widget? shopCart;
+  final Widget? beforeSearch;
 
   /// Mở màn là bàn phím bật sẵn ở ô tìm — cho lối vào từ một ô tìm kiếm khác
   /// (trang chủ dược sĩ).
@@ -32,6 +33,7 @@ class DrugDictionaryView extends StatefulWidget {
     this.detailRoute,
     this.title = 'Tra cứu dược thư',
     this.shopCart,
+    this.beforeSearch,
     this.autofocus = false,
     this.onPick,
   });
@@ -86,6 +88,7 @@ class _DrugDictionaryViewState extends State<DrugDictionaryView> {
     shopCart: widget.shopCart,
     child: Column(
       children: [
+        ?widget.beforeSearch,
         Padding(
           padding: const EdgeInsets.fromLTRB(T.pageH, 8, T.pageH, 14),
           child: TextField(
