@@ -29,7 +29,9 @@ class _FakeStore extends AiChatStore {
   Completer<void>? saveGate; // nếu có, saveExchange chờ nó
 
   @override
-  Future<List<AiChatSession>> list() async => [];
+  Future<List<AiChatSession>> list({int limit = AiChatStore.pageSize, DateTime? before}) async => [];
+  @override
+  Future<int> count() async => 0;
   @override
   Future<List<AiTurn>> messages(String id) async => msgs[id] ?? [];
   @override
