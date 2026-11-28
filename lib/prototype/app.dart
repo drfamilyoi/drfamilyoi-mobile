@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:internet_connection_checker/internet_connection_checker.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/network/connection_banner.dart';
 import '../core/network/mobile_offline_pages.dart';
@@ -444,6 +445,7 @@ class _DrFamilyOiAppState extends State<DrFamilyOiApp>
         consultationRouteObserver,
         _chatRoutes,
         MedicationTasks.s25Keeper,
+        SentryNavigatorObserver(),
       ],
       scaffoldMessengerKey: scaffoldMessengerKey,
       theme: appTheme(),
