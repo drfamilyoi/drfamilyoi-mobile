@@ -298,10 +298,9 @@ void main() {
     await open(t, hub.HubRepository(), Plans('FREE'));
     await t.pumpAndSettle();
     final instant = t.getRect(find.byKey(const ValueKey('hub-quick-match')));
-    final free = t.getRect(find.byKey(const ValueKey('hub-free-consult')));
+    expect(find.text('Tư vấn miễn phí'), findsNothing);
     final plan = t.getRect(find.widgetWithText(TextButton, 'Xem gói'));
-    expect(instant.bottom, lessThan(free.top));
-    expect(free.bottom, lessThan(plan.top));
+    expect(instant.bottom, lessThan(plan.top));
     expect(plan.right, closeTo(instant.right, 0.5));
     await t.pumpWidget(const SizedBox());
   });

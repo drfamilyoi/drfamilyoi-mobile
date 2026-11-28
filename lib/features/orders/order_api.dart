@@ -76,6 +76,7 @@ class Order {
   final int deliveryFeeVnd;
   final int? subtotalVnd, totalVnd;
   final DateTime createdAt;
+  final DateTime? pricedAt, paidAt, deliveredAt;
   final List<OrderItem> items;
   final String? forMemberId, userName, note;
   final List<OrderHop> history;
@@ -98,6 +99,9 @@ class Order {
     this.subtotalVnd,
     this.totalVnd,
     required this.createdAt,
+    this.pricedAt,
+    this.paidAt,
+    this.deliveredAt,
     this.items = const [],
     this.forMemberId,
     this.userName,
@@ -121,7 +125,10 @@ class Order {
     deliveryFeeVnd: (j['deliveryFeeVnd'] as num?)?.toInt() ?? 0,
     subtotalVnd: (j['subtotalVnd'] as num?)?.toInt(),
     totalVnd: (j['totalVnd'] as num?)?.toInt(),
-    createdAt: DateTime.tryParse('${j['createdAt']}')?.toLocal() ?? DateTime.now(),
+    createdAt: _readTime(j['createdAt']) ?? DateTime.now(),
+    pricedAt: _readTime(j['pricedAt']),
+    paidAt: _readTime(j['paidAt']),
+    deliveredAt: _readTime(j['deliveredAt']),
     items: [for (final i in (j['items'] as List? ?? const [])) OrderItem.fromJson(Map<String, dynamic>.from(i as Map))],
     addedPlans: (j['addedPlans'] as num?)?.toInt(),
     forMemberId: j['forMemberId'] as String?,
@@ -129,6 +136,9 @@ class Order {
     note: j['note'] as String?,
     history: [for (final h in (j['history'] as List? ?? const [])) OrderHop.fromJson(Map<String, dynamic>.from(h as Map))],
   );
+
+  static DateTime? _readTime(Object? value) =>
+      value is String ? DateTime.tryParse(value)?.toLocal() : null;
 
   String get statusLabel => switch (status) {
     OrderStatus.pending => 'Chờ xác nhận',

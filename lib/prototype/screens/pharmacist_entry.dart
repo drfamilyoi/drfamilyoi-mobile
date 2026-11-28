@@ -37,7 +37,7 @@ PharmacistEntry pharmacistEntryFor(PharmStage stage) => switch (stage) {
         ),
       PharmStage.pending || PharmStage.changesRequested => const PharmacistEntry(
           title: 'Hồ sơ dược sĩ đang chờ duyệt',
-          subtitle: 'Admin thẩm định chứng chỉ và thông tin nhận tiền',
+          subtitle: 'Quản trị viên đang xét hồ sơ.',
           route: 'p05',
           isSwitch: false,
         ),
@@ -51,7 +51,7 @@ PharmacistEntry pharmacistEntryFor(PharmStage stage) => switch (stage) {
       // cả hai đều chưa có hồ sơ nào, và cả hai đều bắt đầu từ cùng một chỗ.
       PharmStage.guest || PharmStage.user => const PharmacistEntry(
           title: 'Đăng ký làm dược sĩ',
-          subtitle: 'Nộp chứng chỉ hành nghề & thông tin nhận tiền',
+          subtitle: 'Nộp hồ sơ để quản trị viên duyệt.',
           route: 'p03',
           isSwitch: false,
         ),

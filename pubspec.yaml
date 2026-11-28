@@ -137,7 +137,9 @@ flutter:
     - assets/fonts/be_vietnam_pro/OFL.txt
     - assets/images/logo.png
     - assets/images/assistant_logo.png
+    - assets/images/shop_banner.webp
     - assets/images/medication_still_life.png
+    - assets/images/next_dose_hand.webp
     - assets/images/medication_warning_still_life.webp
     - assets/images/meal_still_life.png
     - assets/images/consultation_still_life.png

@@ -267,6 +267,8 @@ void main() {
       expect(find.textContaining('/ phiên'), findsWidgets);
       await t.ensureVisible(find.byKey(const ValueKey('call-${f.pharmacist}')));
       await t.tap(find.byKey(const ValueKey('call-${f.pharmacist}')));
+      await t.pumpAndSettle();
+      expect(find.text('Gọi dược sĩ'), findsOneWidget);
       await fillSheet(t, topic: 'Tác dụng phụ', note: 'Buồn nôn sau khi uống');
       expect(api.lastPharmacistId, f.pharmacist);
       expect([api.lastNote?.topic, api.lastNote?.note], ['Tác dụng phụ', 'Buồn nôn sau khi uống']);

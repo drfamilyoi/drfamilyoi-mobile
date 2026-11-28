@@ -1029,79 +1029,188 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
     }
   }
 
+  Widget _familyMemberRow({
+    required String name,
+    required String? avatarUrl,
+    required String relationship,
+    MemberToday? today,
+    required DateTime now,
+    bool deputy = false,
+    bool locked = false,
+    bool leaving = false,
+    bool showEmptySchedule = true,
+    VoidCallback? onTap,
+  }) {
+    final doses = today?.doses;
+    final counts = doses == null ? null : familyDoseCounts(doses, now);
+    final progress = switch ((locked, leaving, doses, counts)) {
+      (_, true, _, _) => 'Đang xin rời nhóm',
+      (true, _, _, _) => 'Đang tạm khóa',
+      (_, _, null, _) => today == null ? null : 'Chưa tải được lịch',
+      (_, _, [], _) => showEmptySchedule ? 'Hôm nay không có liều' : null,
+      (_, _, _, final count?) => 'Đã uống ${count.taken}/${count.total} liều',
+      _ => null,
+    };
+    final missed = locked || leaving ? 0 : counts?.missed ?? 0;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ExcludeSemantics(
+              child: Avatar(initials(name), size: 42, url: avatarUrl),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    style: serif(16, weight: FontWeight.w600, height: 1.35),
+                  ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(relationship, style: serif(13, color: T.n700)),
+                      if (deputy)
+                        const Tag('Phó nhóm', bg: T.infoTint, fg: T.infoInk),
+                    ],
+                  ),
+                  if (progress != null) ...[
+                    const SizedBox(height: 7),
+                    Text(
+                      progress,
+                      style: serif(
+                        14,
+                        color: leaving || locked ? T.amber : T.n800,
+                      ),
+                    ),
+                  ],
+                  if (missed > 0) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      'Bỏ lỡ $missed liều',
+                      style: serif(13, color: T.red, weight: FontWeight.w600),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (locked || onTap != null) ...[
+              const SizedBox(width: 8),
+              ExcludeSemantics(
+                child: Icon(
+                  locked
+                      ? PhosphorIconsRegular.lock
+                      : PhosphorIconsRegular.caretRight,
+                  size: 18,
+                  color: T.n700,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _sectionedMembers(
     List<(FamilyRelationshipsModel, UsersModel)> members, {
-    required UsersModel? hostUser,
+    required UsersModel hostUser,
     required Map<String, MemberToday> today,
     required DateTime now,
     required bool host,
     bool deputy = false,
     required BuildContext context,
     MemberToday? ownToday,
+    bool showEmptySchedule = true,
   }) {
     final me = familyAccountId;
     final sectioned = members.any((m) => memberSection[m.$1] != null);
-    String subtitle(String relationship, MemberToday? status, {bool locked = false}) {
-      if (locked) return '$relationship · Đang tạm khoá';
-      if (status == null) return relationship;
-      final doses = status.doses;
-      if (doses == null) return '$relationship · Chưa tải được lịch';
-      if (doses.isEmpty) return '$relationship · Hôm nay không có liều';
-      final count = familyDoseCounts(doses, now);
-      final missed = count.missed > 0 ? ' · Bỏ lỡ ${count.missed} liều' : '';
-      return '$relationship · ${count.taken}/${count.total} đã uống$missed';
-    }
+    final hostRow = _familyMemberRow(
+      name: hostUser.fullName.trim().isEmpty ? 'Chủ nhóm' : hostUser.fullName,
+      avatarUrl: hostUser.avatarUrl,
+      relationship: 'Chủ nhóm',
+      today: ownToday,
+      showEmptySchedule: showEmptySchedule,
+      now: now,
+      onTap: host ? () => goRoot(context, 's14') : null,
+    );
+    final rows = <Widget>[hostRow];
 
-    final rows = <Widget>[
-      if (hostUser != null)
-        HairlineRow(
-          leading: Avatar(initials(hostUser.fullName.isEmpty ? 'Chủ nhóm' : hostUser.fullName),
-              size: 42, url: hostUser.avatarUrl),
-          title: hostUser.fullName.isEmpty ? 'Chủ nhóm' : hostUser.fullName,
-          subtitle: subtitle('Chủ nhóm', ownToday),
-          chevron: host,
-          onTap: host ? () => goRoot(context, 's14') : null,
-          divider: members.isNotEmpty,
-        ),
-    ];
-    for (final (section, people) in groupBySection(members, (m) => memberSection[m.$1])) {
+    for (final (section, people) in groupBySection(
+      members,
+      (m) => memberSection[m.$1],
+    )) {
       if (sectioned) {
-        rows.add(Padding(
-          padding: const EdgeInsets.only(top: 12, bottom: 2),
-          child: Text(section, style: serif(13, weight: FontWeight.w600, color: T.n700)),
-        ));
+        rows.add(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 2),
+            child: Semantics(
+              header: true,
+              child: Text(
+                section,
+                style: serif(13, weight: FontWeight.w600, color: T.n700),
+              ),
+            ),
+          ),
+        );
       }
       for (final (index, (relationship, user)) in people.indexed) {
         final status = today[user.id];
-        final locked = memberLocked[relationship] == true || status?.locked == true;
+        final locked =
+            memberLocked[relationship] == true || status?.locked == true;
         final canOpen = (host || deputy) && !locked;
-        final role = '${relationship.relationship ?? 'Thành viên'}'
-            '${memberDeputy[relationship] == true ? ' · Phó nhóm' : ''}';
-        rows.add(HairlineRow(
-          leading: Avatar(initials(user.id == me ? 'Bạn' : user.fullName), size: 42, url: user.avatarUrl),
-          title: user.id == me ? 'Bạn' : user.fullName,
-          subtitle: relationship.leaveRequested == true
-              ? '$role · Đang xin rời nhóm'
-              : subtitle(role, status, locked: locked),
-          trailing: locked ? const Icon(PhosphorIconsRegular.lock, size: 18, color: T.n700) : null,
-          chevron: canOpen,
-          onTap: !canOpen ? null : user.id == me ? () => goRoot(context, 's14') : () => go(context, 's13', {
-            'id': user.id,
-            'name': user.fullName,
-            if (user.avatarUrl != null) 'avatarUrl': user.avatarUrl!,
-          }),
-          divider: index < people.length - 1,
-        ));
+        if (index > 0 || !sectioned) {
+          rows.add(
+            const Divider(height: 1, indent: 14, endIndent: 14, color: T.n200),
+          );
+        }
+        rows.add(
+          _familyMemberRow(
+            name: user.id == me ? 'Bạn' : user.fullName,
+            avatarUrl: user.avatarUrl,
+            relationship: relationship.relationship ?? 'Thành viên',
+            deputy: memberDeputy[relationship] == true,
+            locked: locked,
+            leaving: relationship.leaveRequested == true,
+            today: status,
+            showEmptySchedule: showEmptySchedule,
+            now: now,
+            onTap: !canOpen
+                ? null
+                : user.id == me
+                ? () => goRoot(context, 's14')
+                : () => go(context, 's13', {
+                    'id': user.id,
+                    'name': user.fullName,
+                    'relationship': ?relationship.relationship,
+                    if (user.avatarUrl != null) 'avatarUrl': user.avatarUrl!,
+                  }),
+          ),
+        );
       }
     }
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const SectionLabel('Thành viên'),
-      if (rows.isNotEmpty)
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionLabel('Thành viên'),
         ShellCard(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
+          padding: EdgeInsets.zero,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: rows,
+          ),
         ),
-    ]);
+      ],
+    );
   }
 
   Widget _dailySummary(List<MemberToday> people, DateTime now, {required bool partial}) {
@@ -1184,8 +1293,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(name, style: serif(24, weight: FontWeight.w600, height: 1.2)),
               const SizedBox(height: 5),
-              Text('$count/$cap thành viên · ${host ? 'Chủ nhóm' : deputy ? 'Phó nhóm' : 'Thành viên'}',
-                  style: serif(14, color: T.n700)),
+              Text('$count/$cap thành viên', style: serif(14, color: T.n700)),
             ])),
             const SizedBox(width: 12),
             RoundIconButton(PhosphorIconsRegular.gearSix,
@@ -1217,6 +1325,8 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
                     if (byMember[id] case final member? when !member.locked && member.doses != null) member,
                 ];
                 final expected = 1 + expectedIds.where((id) => byMember[id]?.locked != true).length;
+                final summaryCoversEmptySchedules =
+                    known.length == expected && known.every((member) => member.doses!.isEmpty);
                 return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   if (data != null)
                     _dailySummary(known, now, partial: known.length < expected)
@@ -1238,7 +1348,8 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
                   _sectionedMembers(membersList,
                       context: context, hostUser: hostUser,
                       today: byMember,
-                      ownToday: host ? ownToday : null, now: now, host: host, deputy: deputy),
+                      ownToday: host ? ownToday : null, now: now, host: host, deputy: deputy,
+                      showEmptySchedule: !summaryCoversEmptySchedules),
                 ]);
               },
             ),
@@ -1728,52 +1839,233 @@ class _S13State extends State<S13> {
       ...?med,
       'patient_id': '${_member!['id']}',
       'patient_name': '${_member!['name']}',
+      if (_member!['avatarUrl'] case final String url) 'patient_avatar_url': url,
+      if (_member!['relationship'] case final String relation) 'patient_relationship': relation,
     });
     if (mounted) _loadMeds();
   }
 
-  /// "1 viên · 07:00, 18:30"
-  static String _medLine(Map<String, dynamic> m) => [
-        '${m['dosage_per_time'] ?? ''}',
-        [for (final t in m['alarm_times'] as List? ?? const []) '$t'.split(':').take(2).join(':')].join(', '),
-      ].where((s) => s.isNotEmpty).join(' · ');
+  static String _shortTime(Object? value) =>
+      (value?.toString() ?? '').trim().split(':').take(2).join(':');
+
+  Widget _medicineRow(Map<String, dynamic> medicine) {
+    final name = (medicine['name']?.toString() ?? '').trim();
+    final amount = (medicine['dosage_per_time']?.toString() ?? '').trim();
+    final times = [
+      for (final time in medicine['alarm_times'] as List? ?? const [])
+        if (_shortTime(time) case final label when label.isNotEmpty) label,
+    ];
+    return InkWell(
+      onTap: _canEdit ? () => _openMed(medicine) : null,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    [
+                      if (amount.isNotEmpty) amount,
+                      name.isEmpty ? 'Thuốc' : name,
+                    ].join(' '),
+                    style: serif(16, weight: FontWeight.w600, height: 1.35),
+                  ),
+                  if (times.isNotEmpty) ...[
+                    const SizedBox(height: 5),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const ExcludeSemantics(
+                          child: Icon(
+                            PhosphorIconsRegular.clock,
+                            size: 16,
+                            color: T.n700,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            times.join(', '),
+                            style: serif(14, color: T.n700, height: 1.35),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (_canEdit) ...[
+              const SizedBox(width: 8),
+              const ExcludeSemantics(
+                child: Icon(
+                  PhosphorIconsRegular.caretRight,
+                  size: 17,
+                  color: T.n700,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _recentDoses(List<dynamic> recent) {
+    final byDay = <String, List<Map>>{};
+    for (final row in recent.whereType<Map>()) {
+      final date = row['scheduled_date']?.toString() ?? '';
+      byDay.putIfAbsent(date, () => []).add(row);
+    }
+
+    if (byDay.isEmpty) {
+      return ShellCard(
+        child: Text(
+          'Không có liều bỏ lỡ trong kỳ này.',
+          style: serif(14, color: T.n700),
+        ),
+      );
+    }
+
+    return ShellCard(
+      key: const ValueKey('member-recent-doses'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (index, day) in byDay.entries.indexed) ...[
+            if (index > 0) const Divider(height: 1, color: T.n200),
+            Padding(
+              padding: const EdgeInsets.only(top: 9, bottom: 2),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  day.key.isEmpty ? 'Chưa rõ ngày' : _ddmm(day.key),
+                  style: serif(13, color: T.n700, weight: FontWeight.w600),
+                ),
+              ),
+            ),
+            for (final (rowIndex, dose) in day.value.indexed) ...[
+              if (rowIndex > 0) const Divider(height: 1, color: T.n200),
+              _recentDose(dose),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _recentDose(Map dose) {
+    final name = (dose['drug_name']?.toString() ?? '').trim();
+    final time = _shortTime(dose['scheduled_time']);
+    final skipped = dose['status'] == 'SKIPPED';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          Semantics(
+            label: skipped ? null : 'Chưa ghi nhận đã uống',
+            excludeSemantics: true,
+            child: ClinicalGlyph(
+              skipped
+                  ? PhosphorIconsRegular.minusCircle
+                  : PhosphorIconsRegular.clockCountdown,
+              tint: skipped ? T.surface : T.redTint,
+              ink: skipped ? T.n700 : T.redDeep,
+              size: 32,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name.isEmpty ? 'Thuốc' : name,
+                  style: serif(16, weight: FontWeight.w600, height: 1.35),
+                ),
+                if (time.isNotEmpty || skipped) ...[
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 3,
+                    children: [
+                      if (time.isNotEmpty)
+                        Text(time, style: serif(13, color: T.n700)),
+                      if (skipped)
+                        Text(
+                          'Đã bỏ qua',
+                          style: serif(
+                            13,
+                            color: T.n700,
+                            weight: FontWeight.w600,
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   List<Widget> _medsSection(String name) => [
-        const SectionLabel('Thuốc đang dùng'),
-        if (_medsFailed)
-          Panel(
-            bg: T.redTint,
-            child: Row(children: [
-              Expanded(child: Text('Chưa tải được thuốc của $name.', style: serif(15, color: T.redDeep))),
-              TextButton(onPressed: _loadMeds, child: const Text('Thử lại')),
-            ]),
-          )
-        else if (_meds == null)
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: Center(child: CircularProgressIndicator(color: T.green)),
-          )
-        else if (_meds!.isEmpty)
-          Panel(child: Text('$name chưa có thuốc nào.', style: serif(16)))
-        else
-          ShellCard(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Column(children: [
-              for (final (i, m) in _meds!.indexed)
-                HairlineRow(
-                  title: '${m['name']}',
-                  subtitle: _medLine(m),
-                  chevron: _canEdit,
-                  divider: i < _meds!.length - 1,
-                  onTap: _canEdit ? () => _openMed(m) : null,
+    const SectionLabel('Thuốc đang dùng'),
+    if (_medsFailed)
+      Panel(
+        bg: T.redTint,
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Chưa tải được thuốc của $name.',
+                style: serif(15, color: T.redDeep),
+              ),
+            ),
+            TextButton(onPressed: _loadMeds, child: const Text('Thử lại')),
+          ],
+        ),
+      )
+    else if (_meds == null)
+      const Padding(
+        padding: EdgeInsets.all(16),
+        child: Center(child: CircularProgressIndicator(color: T.green)),
+      )
+    else if (_meds!.isEmpty)
+      Panel(child: Text('$name chưa có thuốc nào.', style: serif(16)))
+    else
+      ShellCard(
+        key: const ValueKey('member-active-medications'),
+        padding: EdgeInsets.zero,
+        child: Column(
+          children: [
+            for (final (index, medicine) in _meds!.indexed) ...[
+              if (index > 0)
+                const Divider(
+                  height: 1,
+                  indent: 14,
+                  endIndent: 14,
+                  color: T.n200,
                 ),
-            ]),
-          ),
-        if (_canEdit) ...[
-          const SizedBox(height: 12),
-          SecondaryButton('Thêm thuốc cho $name', icon: PhosphorIconsRegular.plus, onTap: _openMed),
-        ],
-      ];
+              _medicineRow(medicine),
+            ],
+          ],
+        ),
+      ),
+    if (_canEdit) ...[
+      const SizedBox(height: 12),
+      SecondaryButton(
+        'Thêm thuốc cho $name',
+        icon: PhosphorIconsRegular.plus,
+        onTap: _openMed,
+      ),
+    ],
+  ];
 
   Future<void> _load() async {
     final days = const [7, 30, 90][period];
@@ -1826,30 +2118,6 @@ class _S13State extends State<S13> {
               Text(value, style: serif(22, weight: FontWeight.w700, color: fg, height: 1.1)),
             ]),
           ),
-        );
-    Widget missedRow(String title, String subtitle) => Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: T.redTint,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: T.redTint2),
-          ),
-          child: Row(children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: const BoxDecoration(color: T.shell, shape: BoxShape.circle),
-              child: const Icon(PhosphorIconsBold.x, size: 16, color: T.red),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, style: serif(16, weight: FontWeight.w600)),
-                Text(subtitle, style: serif(14, color: T.redDeep)),
-              ]),
-            ),
-          ]),
         );
     return Screen(
       masthead: Masthead(kicker: '', title: name, back: true, onBack: () => back(context)),
@@ -1928,7 +2196,7 @@ class _S13State extends State<S13> {
               Text('Tỉ lệ uống đúng giờ của 5 tuần gần nhất', style: serif(14, color: T.n700)),
               const SizedBox(height: 12),
               SizedBox(
-                height: 96,
+                height: 78 + MediaQuery.textScalerOf(context).scale(13) * 1.4,
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
@@ -1941,7 +2209,7 @@ class _S13State extends State<S13> {
                             decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(6)),
                           ),
                           const SizedBox(height: 6),
-                          Text('T${i + 1}', style: serif(13, color: T.n700)),
+                          Text('T${i + 1}', style: serif(13, color: T.n700, height: 1.35)),
                         ]),
                       ),
                   ],
@@ -1950,17 +2218,13 @@ class _S13State extends State<S13> {
             ]),
           ),
           const SectionLabel('Liều bỏ lỡ gần đây'),
-          if (_member == null) ...[
-            missedRow('Insulin Mixtard · 12:00', '22/08 · không xác nhận sau 30 phút'),
-            missedRow('Metformin 500mg · 19:00', '18/08 · bỏ liều'),
-          ] else if (live != null && recent.isEmpty)
-            Panel(child: Text('Không có liều bỏ lỡ trong kỳ này.', style: serif(16)))
-          else
-            for (final r in recent)
-              missedRow(
-                '${r['drug_name']} · ${'${r['scheduled_time']}'.split(':').take(2).join(':')}',
-                '${_ddmm('${r['scheduled_date']}')} · ${r['status'] == 'SKIPPED' ? 'bỏ qua' : 'bỏ liều'}',
-              ),
+          if (_member == null)
+            _recentDoses(const [
+              {'drug_name': 'Insulin Mixtard', 'scheduled_time': '12:00', 'scheduled_date': '22/08'},
+              {'drug_name': 'Metformin 500mg', 'scheduled_time': '19:00', 'scheduled_date': '18/08'},
+            ])
+          else if (live != null)
+            _recentDoses(recent),
           if (_member != null) ..._medsSection(name),
           const SizedBox(height: 12),
           SecondaryButton('Xem cả nhà hôm nay', icon: PhosphorIconsRegular.usersThree, onTap: () => go(context, 's16')),

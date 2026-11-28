@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/cupertino.dart';
 // ponytail: một file cho các màn dược sĩ có logic hiển thị riêng — dựng màn
 // trong khung 390×844 như pharmacist_routes_test, rồi hỏi đúng một điều.
@@ -263,6 +265,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('p05-retry')));
       await tester.pump();
       expect(find.text('Nhận hồ sơ'), findsOneWidget);
+      expect(find.text('Quản trị viên đang xem xét hồ sơ của bạn.'), findsOneWidget);
+      expect(find.text('Bạn sẽ nhận thông báo khi có kết quả.'), findsOneWidget);
+      expect(find.textContaining('Admin'), findsNothing);
     });
 
     // Tràn 2 px của DFOI-420 không tái hiện được bằng font test (bản cũ cũng qua) — kiểm trên máy thật.
@@ -276,6 +281,72 @@ void main() {
       expect(find.textContaining('30.000', findRichText: true), findsNothing);
       expect(find.textContaining('50.000', findRichText: true), findsOneWidget);
     });
+  });
+
+  testWidgets('P04 keeps required progress and optional files clear at large text', (tester) async {
+    final draft = ApplicationDraft.current;
+    draft.clear();
+    addTearDown(draft.clear);
+    tester.view.physicalSize = const Size(350, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    draft
+      ..certificate = PickedDoc('chung-chi.jpg', Uint8List(2000))
+      ..idFront = PickedDoc('mat-truoc.jpg', Uint8List(1500))
+      ..idBack = PickedDoc('mat-sau.jpg', Uint8List(1500))
+      ..termsAccepted = true;
+    final opened = <String>[];
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.5)),
+        child: child!,
+      ),
+      home: P04DocumentUpload(
+        pickDocument: (context, title) async {
+          opened.add(title);
+          return PickedDoc(title == 'Ảnh chân dung' ? 'chan-dung.jpg' : 'bo-sung.jpg', Uint8List(1500));
+        },
+      ),
+      routes: {'p44': (_) => const Scaffold(body: Text('Thông tin nhận tiền'))},
+    ));
+    await tester.pumpAndSettle();
+
+    final next = find.widgetWithText(Btn, 'Tiếp tục');
+    expect(tester.widget<Btn>(next).enabled, isFalse);
+    expect(find.text('Đã chọn 3/4 ảnh'), findsOneWidget);
+    final portrait = find.text('Ảnh chân dung');
+    await tester.ensureVisible(portrait);
+    await tester.tap(portrait);
+    await tester.pumpAndSettle();
+    expect(find.text('chan-dung.jpg'), findsOneWidget);
+    expect(find.text('Đã chọn 4/4 ảnh'), findsOneWidget);
+    expect(tester.widget<Btn>(next).enabled, isTrue);
+
+    await tester.ensureVisible(portrait);
+    await tester.tap(portrait);
+    await tester.pumpAndSettle();
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    final replace = find.widgetWithText(Btn, 'Thay ảnh');
+    await tester.ensureVisible(replace);
+    await tester.tap(replace);
+    await tester.pumpAndSettle();
+    expect(find.byType(InteractiveViewer), findsNothing);
+
+    final addExtra = find.text('Thêm ảnh chứng chỉ');
+    await tester.ensureVisible(addExtra);
+    await tester.tap(addExtra);
+    await tester.pumpAndSettle();
+    expect(draft.extraCertificates.single.name, 'bo-sung.jpg');
+    final remove = find.byTooltip('Bỏ ảnh bo-sung.jpg');
+    await tester.ensureVisible(remove);
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    expect(draft.extraCertificates, isEmpty);
+    expect(opened, ['Ảnh chân dung', 'Ảnh chân dung', 'Chứng chỉ chuyên môn']);
+    expect(tester.takeException(), isNull);
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(find.text('Thông tin nhận tiền'), findsOneWidget);
   });
 
   group('DFOI-384 · p03', () {

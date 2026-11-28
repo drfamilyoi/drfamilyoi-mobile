@@ -468,10 +468,18 @@ void main() {
       expect(find.text('AUG'), findsNothing); // không còn ma trận
       expect(find.text('1 mức cao'), findsOneWidget);
       expect(find.text('1 cần lưu ý'), findsOneWidget);
-      expect(find.text('Augmentin'), findsOneWidget); // thẻ thuốc đã kiểm
-      expect(find.text('Xyzamol'), findsOneWidget);
+      expect(find.text('Danh sách thuốc'), findsNothing);
+      expect(find.text('Augmentin'), findsNothing);
+      expect(find.text('Xyzamol'), findsNothing);
+      expect(find.text('Chưa đối chiếu được 1 thuốc.'), findsOneWidget);
       expect(find.textContaining('Chưa kiểm được với: Gan'), findsOneWidget);
-      expect(find.text('Chuyên luận ghi: “Dùng cùng warfarin có thể làm tăng INR.”'), findsOneWidget);
+      final evidence = find.text('Chuyên luận ghi: “Dùng cùng warfarin có thể làm tăng INR.”');
+      expect(evidence, findsNothing);
+      final sources = find.text('Căn cứ và nguồn').last;
+      await tester.ensureVisible(sources);
+      await tester.tap(sources);
+      await tester.pumpAndSettle();
+      expect(evidence, findsOneWidget);
     });
 
     testWidgets('cảnh báo trùng (A–B và B–A) chỉ hiện một lần', (tester) async {
@@ -485,9 +493,37 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: S24(api: _FakeCheck((_) async => MedicationCheck.fromJson(dup)))));
       await tester.pumpAndSettle();
       expect(find.text(pair['message'].toString().replaceFirst('⚠ ', '')), findsOneWidget);
+      final sources = find.text('Căn cứ và nguồn').last;
+      await tester.ensureVisible(sources);
+      await tester.tap(sources);
+      await tester.pumpAndSettle();
       expect(find.text('Chuyên luận ghi: “Câu thứ hai.”'), findsOneWidget);
       expect(find.text('1 mức cao'), findsOneWidget);
       expect(find.text('1 cần lưu ý'), findsOneWidget);
+    });
+
+    testWidgets('S24 shows food notes and keeps sources expandable at large text', (tester) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(350, 740);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final result = MedicationCheck.fromJson(_curatedJson);
+      await tester.pumpWidget(MaterialApp(home: S24(api: _FakeCheck((_) async => result))));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Mức cao'), findsOneWidget);
+      expect(find.text('Lưu ý thực phẩm'), findsOneWidget);
+      final source = find.text('Nguồn: Tờ HDSD Coumadin (warfarin), FDA');
+      expect(source, findsNothing);
+      final disclosure = find.text('Căn cứ và nguồn');
+      await tester.ensureVisible(disclosure);
+      await tester.tap(disclosure);
+      await tester.pumpAndSettle();
+      expect(source, findsOneWidget);
+      expect(find.text('Chưa được dược sĩ duyệt'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('không có thuốc nào trong lịch thì nói vậy', (tester) async {
@@ -510,7 +546,9 @@ void main() {
                     ingredients: {'Warfarin': ['Warfarin']},
                   )))));
       await tester.pumpAndSettle();
-      expect(find.text('Chưa đối chiếu được với dữ liệu thuốc: Xyzamol.'), findsOneWidget);
+      expect(find.text('Danh sách thuốc'), findsNothing);
+      expect(find.text('Xyzamol'), findsNothing);
+      expect(find.text('Chưa đối chiếu được 1 thuốc.'), findsOneWidget);
       expect(find.textContaining('của các thuốc đã kiểm'), findsOneWidget);
     });
 
@@ -525,7 +563,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Chưa kiểm được thuốc nào'), findsOneWidget);
       expect(find.textContaining('Không thấy tương tác'), findsNothing);
-      expect(find.text('Chưa đối chiếu được với dữ liệu thuốc: Xyzamol, Abcmol.'), findsOneWidget);
+      expect(find.text('Xyzamol'), findsNothing);
+      expect(find.text('Abcmol'), findsNothing);
     });
 
     testWidgets('không thấy xung đột thì nói rõ là chưa đủ để kết luận an toàn', (tester) async {

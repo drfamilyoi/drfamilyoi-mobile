@@ -626,23 +626,59 @@ class _S55State extends State<S55BookingForm>
           style: serif(15, color: T.n700),
         )
       else
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            for (final s in daySlots)
-              SizedBox(
-                width: 92,
-                child: Chip2(
-                  bookingHour(s.start),
-                  key: ValueKey('slot-${s.startsAt}'),
-                  selected: identical(s, _slot),
-                  onTap: () => setState(() => _slot = s),
-                ),
-              ),
-          ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            const gap = 10.0;
+            final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+            final columns = ((constraints.maxWidth + gap) / (84 * scale + gap))
+                .floor()
+                .clamp(1, 4);
+            final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
+            return Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                for (final slot in daySlots)
+                  SizedBox(
+                    width: width,
+                    child: _timeCell(slot),
+                  ),
+              ],
+            );
+          },
         ),
     ];
+  }
+
+  Widget _timeCell(BookingSlot slot) {
+    final selected = identical(slot, _slot);
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(T.smallRadius),
+      side: BorderSide(color: selected ? T.green : T.n300),
+    );
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        key: ValueKey('slot-${slot.startsAt}'),
+        color: selected ? T.green : T.shell,
+        shape: shape,
+        child: InkWell(
+          customBorder: shape,
+          onTap: () => setState(() => _slot = slot),
+          child: Container(
+            alignment: Alignment.center,
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+            child: Text(
+              bookingHour(slot.start),
+              textAlign: TextAlign.center,
+              style: serif(14, weight: FontWeight.w600, color: selected ? T.shell : T.ink),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _dayCell(String key, bool open) {

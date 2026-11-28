@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_models.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_checkout_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_runtime.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype_v2/design.dart' show FloatingTabBar;
@@ -43,6 +44,11 @@ void main() {
               eligibility: HubEligibility(),
               bookings: HubBookings(),
               checkout: paidCheckout(f.session),
+              quotes: (id) async => ConsultationQuote(
+                id ?? f.pharmacist,
+                'DS Hoàng Mai',
+                const ConsultationFee(feeVnd: 45000, priceVersion: 1),
+              ),
             ),
             onGenerateRoute: (settings) => MaterialPageRoute<void>(
               settings: settings,
@@ -70,6 +76,12 @@ void main() {
         await tester.pumpAndSettle();
         nav.currentState!.pop();
         await tester.pumpAndSettle();
+        final card = find.byKey(const ValueKey('session-${f.session}'));
+        await tester.scrollUntilVisible(
+          card.hitTestable(),
+          -160,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(find.text('Đang tư vấn'), findsOneWidget);
         expect(find.text('Đang chờ dược sĩ'), findsNothing);
         await tester.pumpWidget(const SizedBox());

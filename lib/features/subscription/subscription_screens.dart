@@ -154,59 +154,74 @@ class _S39State extends State<S39> {
       _cancelling = true;
     });
     try {
-      await _cancelFlow();
-    } finally {
-      if (mounted) {
+      if (await _cancelFlow() && mounted) {
+        final refreshed = _load();
         setState(() {
-          _cancelling = false;
-          _data = _load();
+          _data = refreshed;
+        });
+        await refreshed.then<void>((_) {}, onError: (Object _, StackTrace _) {
+          // The FutureBuilder displays the refresh error and offers a retry.
         });
       }
+    } finally {
+      if (mounted) setState(() => _cancelling = false);
     }
   }
 
-  Future<void> _cancelFlow() async {
+  Future<bool> _cancelFlow() async {
     final CancelImpact impact;
     try {
       impact = await _api.cancelPreview();
     } on SubscriptionException catch (e) {
       toast(e.message, error: true);
-      return;
+      return false;
     }
-    if (!mounted) return;
-    // ponytail: không dispose — hộp thoại còn đang đóng khi hàm chạy tiếp.
-    final reason = TextEditingController();
-    final ok = await showDialog<bool>(
+    if (!mounted) return false;
+    final endsAt = impact.endsAt;
+    if (endsAt == null) {
+      toast('Máy chủ chưa hỗ trợ dừng gia hạn cuối kỳ.', error: true);
+      return false;
+    }
+    var reason = '';
+    final answer = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
         scrollable: true,
-        title: const Text('Huỷ gói ngay?'),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            for (final line in cancelImpactLines(impact))
-              Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(line, style: serif(14, height: 1.45))),
-            const SizedBox(height: 8),
-            TextField(controller: reason, maxLength: 500, decoration: const InputDecoration(labelText: 'Lý do (không bắt buộc)')),
-        ]),
+        title: const Text('Dừng gia hạn gói?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(stopRenewalSummary(impact.packages, endsAt), style: serif(14, height: 1.45)),
+            const SizedBox(height: 12),
+            TextField(
+              onChanged: (value) => reason = value,
+              maxLength: 500,
+              decoration: const InputDecoration(labelText: 'Lý do (không bắt buộc)'),
+            ),
+          ],
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: Text('Giữ gói', style: serif(15, color: T.n600))),
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Quay lại')),
           FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: T.red),
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('Huỷ gói')),
+            onPressed: () => Navigator.pop(c, reason.trim()),
+            child: const Text('Xác nhận dừng gia hạn'),
+          ),
         ],
       ),
     );
-    if (ok != true || !mounted) return;
-    final text = reason.text.trim();
-    if (text.runes.length > 500) {
+    if (answer == null || !mounted) return false;
+    if (answer.runes.length > 500) {
       toast(SubscriptionApi.reasonTooLong, error: true);
-      return;
+      return false;
     }
     try {
-      await _api.cancel(text.isEmpty ? null : text);
-      toast('Đã huỷ gói. Bạn đang dùng gói Miễn phí.');
+      await _api.cancel(answer.isEmpty ? null : answer);
+      if (mounted) toast('Đã dừng gia hạn. Gói vẫn dùng được đến hết kỳ đã thanh toán.');
+      return true;
     } on SubscriptionException catch (e) {
-      toast(e.message, error: true);
+      if (mounted) toast(e.message, error: true);
+      return false;
     }
   }
 
@@ -241,6 +256,9 @@ class _S39State extends State<S39> {
     final active = activeSubscription(subs, packages, now);
     final current = packages.where((p) => p.code == (active?.package ?? 'FREE')).firstOrNull;
     final until = active == null ? null : paidThrough(active, subs);
+    final renewalStopped = active != null && subs
+        .where((s) => s.package == active.package && s.cancelledAt == null && s.endsAt == until)
+        .every((s) => s.renewalCancelledAt != null);
     final daysLeft = until == null ? 0 : (until.difference(now).inHours / 24).ceil();
     final activeArtwork = current != null && !current.sellable && active != null
         ? _subscriptionArtwork(current.code)
@@ -321,7 +339,9 @@ class _S39State extends State<S39> {
       ShellCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (activeArtwork != null) _PlanBanner(activeArtwork),
-          Tag(active == null ? 'Đang dùng gói miễn phí' : 'Đang hoạt động'),
+          Tag(active == null
+              ? 'Đang dùng gói miễn phí'
+              : renewalStopped ? 'Đã dừng gia hạn' : 'Đang hoạt động'),
           const SizedBox(height: 10),
           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Expanded(child: Text(current?.name ?? 'Miễn phí', style: serif(22, weight: FontWeight.w700, height: 1.2))),
@@ -334,17 +354,19 @@ class _S39State extends State<S39> {
             else ...[
               'Kích hoạt ${ddmmyyyy(active.startsAt)}',
               'Hết hạn ${ddmmyyyy(until!)}',
-              'Không tự động gia hạn',
+              if (!renewalStopped) 'Không tự động gia hạn',
               if (until != active.endsAt) 'Đã gia hạn trước. Kỳ hiện tại tới ${ddmmyyyy(active.endsAt)}.',
             ],
           ])
             Text(line, style: serif(14, color: T.n700, height: 1.45)),
         ]),
       ),
-      if (active != null) ...[
+      if (active != null && !renewalStopped) ...[
         const SizedBox(height: 12),
-        SecondaryButton(_cancelling ? 'Đang kiểm tra…' : 'Huỷ gói ${current?.name ?? ''}',
-            border: T.red, onTap: _cancelling ? null : _cancel),
+        SecondaryButton(
+          _cancelling ? 'Đang kiểm tra…' : 'Dừng gia hạn',
+          onTap: _cancelling ? null : _cancel,
+        ),
       ],
       const SectionLabel('So sánh gói'),
       for (final p in packages.where((p) => p.sellable)) plan(p),
@@ -687,8 +709,6 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
     // Gói không bán theo năm thì luôn là tháng.
     final period = pkg.yearlyPriceVnd == null ? PlanPeriod.monthly : _period;
     final price = pkg.priceFor(period)!;
-    final (from, to) = nextPeriod(pkg.code, subs, now, period: period);
-    final renewing = subs.any((s) => s.package == pkg.code && s.endsAt.isAfter(now));
     final busy = _stage == _Stage.opening;
 
     // Locked to one plan that can still be bought: show that plan only, then its two periods.
@@ -726,22 +746,6 @@ class _S38State extends State<S38> with WidgetsBindingObserver {
         if (p == PlanPeriod.monthly || pkg.yearlyPriceVnd != null)
           paymentRadio(p.label, p == PlanPeriod.yearly ? _yearlyNote(pkg) : 'Trả theo tháng',
               price: vnd(pkg.priceFor(p)!), on: period == p, tap: busy ? () {} : () => setState(() => _period = p)),
-      const SizedBox(height: 8),
-      ShellCard(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(
-                child: Text('${period.label} · ${ddmmyyyy(from)} → ${ddmmyyyy(to)}', style: serif(16, weight: FontWeight.w600))),
-            const Tag('Không tự gia hạn', bg: T.n200, fg: T.n700),
-          ]),
-          const SizedBox(height: 6),
-          Text(
-              renewing
-                  ? 'Bạn đang có ${pkg.name}: kỳ mới nối tiếp ngày hết hạn hiện tại.'
-                  : 'Gói không tự động gia hạn. Khi hết hạn bạn cần mua lại.',
-              style: serif(14, color: T.n700, height: 1.45)),
-        ]),
-      ),
       const SectionLabel('Phương thức thanh toán'),
       for (final (code, name, sub) in paymentGateways)
         paymentRadio(name, sub, on: _gateway == code, tap: busy ? () {} : () => setState(() => _gateway = code)),

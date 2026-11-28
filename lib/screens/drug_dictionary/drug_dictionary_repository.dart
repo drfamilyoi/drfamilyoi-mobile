@@ -28,6 +28,7 @@ class DrugEntry {
 
   String get id => data['id'] as String;
   String get name => data['ten_thuoc'] as String;
+  String? get productImageUrl => drugText(data['image_url']);
   String field(String key) => drugText(data[key]) ?? 'Chưa xác định';
   bool get withdrawn => data['is_da_rut_so_dang_ky'] == true;
   bool get expired => data['is_het_han'] == true;
@@ -49,33 +50,37 @@ class DrugEntry {
     return sections.isEmpty ? null : sections.join('\n\n');
   }
 
-  /// The same content as [section], ready to show as blocks: the product's own text has no
-  /// heading; monograph text is one block per ingredient, headed by the ingredient's name.
-  /// Each block's text is split into readable items by [drugListItems].
-  List<DrugSectionBlock> sectionBlocks(String key) {
-    final productText = drugText(data[key]);
-    if (productText != null) {
-      final items = drugListItems(productText);
-      return items.isEmpty ? const [] : [DrugSectionBlock(null, items)];
-    }
-    return [
-      for (final monograph in monographs)
-        if (drugText(monograph[key]) case final String text)
-          if (drugListItems(text) case final items when items.isNotEmpty)
-            DrugSectionBlock(
-              drugText(monograph['active_ingredient_name']) ?? 'Hoạt chất',
-              items,
-            ),
-    ];
+  /// The existing dictionary fallback, for consumers that display one clinical field.
+  List<DrugSectionBlock> sectionBlocks(String key) =>
+      drugText(data[key]) != null
+      ? productSectionBlocks(key)
+      : monographSectionBlocks(key);
+
+  List<DrugSectionBlock> productSectionBlocks(String key) {
+    final text = drugText(data[key]);
+    if (text == null) return const [];
+    final items = drugListItems(text);
+    return items.isEmpty ? const [] : [DrugSectionBlock(null, items)];
   }
+
+  List<DrugSectionBlock> monographSectionBlocks(String key) => [
+    for (final monograph in monographs)
+      if (drugText(monograph[key]) case final String text)
+        if (drugListItems(text) case final items when items.isNotEmpty)
+          DrugSectionBlock(
+            drugText(monograph['active_ingredient_name']) ?? 'Hoạt chất',
+            items,
+          ),
+  ];
 
   String? sectionSource(String key) {
     if (drugText(data[key]) != null) {
       return drugText(data['source_url']) ?? 'Dữ liệu riêng của sản phẩm';
     }
     // Fu 18/11: no database table names in what the user reads.
-    if (monographs.any((m) => drugText(m[key]) != null))
+    if (monographs.any((m) => drugText(m[key]) != null)) {
       return monographSourceLabel;
+    }
     return null;
   }
 }
@@ -206,6 +211,8 @@ class SupabaseDrugDictionaryRepository implements DrugDictionaryRepository {
   final _cache = <String, _CachedDrugPage>{};
   final _pending = <String, Future<DrugPage>>{};
   final DrugDetailCache detailCache;
+  final Future<Map<String, String>> Function(Iterable<String> ids)?
+  productImages;
   final _pendingDetails = <String, Future<DrugEntry>>{};
   SupabaseDrugDictionaryRepository({
     DictionaryRpc? rpc,
@@ -214,6 +221,7 @@ class SupabaseDrugDictionaryRepository implements DrugDictionaryRepository {
     this.requestTimeout = const Duration(seconds: 20),
     DateTime Function()? now,
     DrugDetailCache? detailCache,
+    this.productImages,
   }) : assert(maxCachedPages > 0),
        // The real client shares one cache across screens; a test's fake rpc gets its own.
        detailCache =
@@ -279,8 +287,12 @@ class SupabaseDrugDictionaryRepository implements DrugDictionaryRepository {
         if (entry.withdrawn || entry.expired) continue;
         unique.putIfAbsent(entry.id, () => entry);
       }
+      final entries = unique.values;
+      final images = await productImages?.call(unique.keys);
       final page = DrugPage(
-        List.unmodifiable(unique.values),
+        List.unmodifiable([
+          for (final entry in entries) _withImage(entry, images?[entry.id]),
+        ]),
         rows.isEmpty ? offset : (rows.first['total_count'] as num).toInt(),
         offset + rows.length,
       );
@@ -296,14 +308,22 @@ class SupabaseDrugDictionaryRepository implements DrugDictionaryRepository {
     }
   }
 
+  DrugEntry _withImage(DrugEntry entry, String? url) =>
+      url == null || url == entry.productImageUrl
+      ? entry
+      : DrugEntry({...entry.data, 'image_url': url});
+
   @override
-  Future<DrugEntry> detail(String id) {
+  Future<DrugEntry> detail(String id) async {
     final cached = detailCache.get(id, _now());
-    if (cached != null) return Future.value(cached);
-    return _pendingDetails[id] ??= _fetchDetail(id).whenComplete(() {
-      // Block body on purpose: returning the removed Future would make whenComplete wait on itself.
-      _pendingDetails.remove(id);
-    });
+    final entry =
+        cached ??
+        await (_pendingDetails[id] ??= _fetchDetail(id).whenComplete(() {
+          _pendingDetails.remove(id);
+        }));
+    if (entry.productImageUrl != null || productImages == null) return entry;
+    final images = await productImages!([id]);
+    return _withImage(entry, images[id]);
   }
 
   Future<DrugEntry> _fetchDetail(String id) async {

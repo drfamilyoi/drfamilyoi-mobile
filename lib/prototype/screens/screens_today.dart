@@ -464,6 +464,7 @@ class _S16State extends State<S16> {
   void _open(MemberToday m) => go(context, 's13', {
         'id': m.id,
         'name': m.name,
+        'relationship': m.relationship,
         if (m.avatarUrl != null) 'avatarUrl': m.avatarUrl!,
       });
 

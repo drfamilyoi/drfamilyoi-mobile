@@ -8,6 +8,7 @@ import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_models.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_repository.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/pharmacist_repo.dart' show complaintTopicCode;
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -80,6 +81,41 @@ void main() {
     expect(complaintFormError('PAYMENT', ' quá ngắn '), 'Mô tả vấn đề tối thiểu 20 ký tự.');
     expect(complaintFormError('PAYMENT', 'Bị trừ tiền hai lần khi mua gói.'), isNull);
     expect(complaintStatus('IN_PROGRESS'), 'Đang xử lý');
+  });
+
+  testWidgets('a complaint opened from a session preserves its link and shows the submitted reference', (t) async {
+    final requests = <String>[];
+    Map<String, dynamic>? sent;
+    final complaintApi = api((request) async {
+      requests.add('${request.method} ${request.url.path}');
+      if (request.url.path.endsWith('/mine')) {
+        return json({'error': 'offline'}, 503);
+      }
+      sent = jsonDecode(request.body) as Map<String, dynamic>;
+      return json({
+        'id': 'complaint',
+        'reference': 'KN000001',
+        'topic': sent!['topic'],
+        'reason': sent!['reason'],
+        'status': 'OPEN',
+        'createdAt': '2026-10-12T02:12:00Z',
+      }, 201);
+    });
+    await t.pumpWidget(MaterialApp(
+      onGenerateRoute: (_) => MaterialPageRoute<void>(
+        settings: const RouteSettings(arguments: sessionId),
+        builder: (_) => S42(api: complaintApi),
+      ),
+    ));
+    await t.pumpAndSettle();
+    expect(find.text('Khiếu nại của tôi'), findsNothing);
+    expect(find.text('Phiên đã được liên kết'), findsOneWidget);
+    await t.enterText(find.byType(TextField), 'Tôi đã gặp sự cố trong phiên tư vấn.');
+    await t.tap(find.widgetWithText(GestureDetector, 'Gửi khiếu nại').last);
+    await t.pumpAndSettle();
+    expect(sent?['sessionId'], sessionId);
+    expect(requests, isNot(contains('GET /api/v1/reports')));
+    expect(find.text('Mã khiếu nại: KN000001'), findsOneWidget);
   });
 
   test('server pushes carry their session and are never taken for a dose alarm', () {
