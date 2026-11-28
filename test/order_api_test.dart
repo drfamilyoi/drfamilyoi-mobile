@@ -9,7 +9,7 @@ import 'package:http/testing.dart';
 /// `OrderStatus.awaitingPayment` → `AWAITING_PAYMENT`, như máy chủ.
 String wireStatus(OrderStatus s) => s.name.replaceAllMapped(RegExp('[A-Z]'), (m) => '_${m[0]}').toUpperCase();
 
-/// Lọc như `order_list` của 144 (DFOI-472): [status] cách nhau dấu phẩy, `GONE` = đơn đã rời [me].
+/// Lọc như `order_list` của 155 (DFOI-472): [status] cách nhau dấu phẩy, `GONE` = đơn đã rời [me].
 bool serverMatch(Order o, String? status, {String? me}) {
   if (status == null) return true;
   final wanted = status.split(',');

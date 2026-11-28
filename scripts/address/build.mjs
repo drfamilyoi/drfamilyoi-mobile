@@ -1,4 +1,4 @@
-// Sinh migrations/146_admin_units_data.sql (DFOI-479) từ danh mục hành chính 2 cấp sau 01/07/2025.
+// Sinh migrations/157_admin_units_data.sql (DFOI-479) từ danh mục hành chính 2 cấp sau 01/07/2025.
 //   node scripts/address/build.mjs
 // Nguồn: github.com/ThangLeQuoc/vietnamese-provinces-database (MIT), bản ghim bên dưới — mã theo
 // Quyết định 19/2025/QĐ-TTg, cập nhật tới Nghị quyết 388/NQ-UBTVQH16 (Bắc Ninh thành thành phố, 09/2026).
@@ -29,10 +29,10 @@ if (provinces.length !== EXPECT.provinces || wards.length !== EXPECT.wards) {
 }
 if (new Set(wards.map(w => w.code)).size !== wards.length) throw new Error('trùng mã xã');
 
-const sql = `-- 146 · DFOI-479: dữ liệu cho 145 (${provinces.length} tỉnh/thành, ${wards.length} xã/phường/đặc khu).
+const sql = `-- 157 · DFOI-479: dữ liệu cho 156 (${provinces.length} tỉnh/thành, ${wards.length} xã/phường/đặc khu).
 -- SINH BỞI scripts/address/build.mjs — đừng sửa tay. Nguồn: ThangLeQuoc/vietnamese-provinces-database ${TAG}
 -- (MIT; mã theo Quyết định 19/2025/QĐ-TTg; tới Nghị quyết 388/NQ-UBTVQH16), lấy ${new Date().toISOString().slice(0, 10)}.
--- Chạy sau 145. Chạy lại được (upsert theo mã; không xoá đơn vị cũ vì sổ địa chỉ có thể đang trỏ tới).
+-- Chạy sau 156. Chạy lại được (upsert theo mã; không xoá đơn vị cũ vì sổ địa chỉ có thể đang trỏ tới).
 begin;
 
 insert into public.admin_provinces (code, name, short_name, kind) values
@@ -49,6 +49,6 @@ commit;
 -- Kiểm: select (select count(*) from public.admin_provinces) tinh, (select count(*) from public.admin_wards) xa;
 --   -- ${provinces.length} / ${wards.length}
 `;
-const out = new URL('../../migrations/146_admin_units_data.sql', import.meta.url);
+const out = new URL('../../migrations/157_admin_units_data.sql', import.meta.url);
 writeFileSync(out, sql);
 console.log(`ok: ${provinces.length} tỉnh, ${wards.length} xã → ${out.pathname}`);

@@ -1,15 +1,15 @@
--- 145 · DFOI-479: sổ địa chỉ ở "Tôi" + danh mục hành chính 2 cấp (từ 01/07/2025).
+-- 156 · DFOI-479: sổ địa chỉ ở "Tôi" + danh mục hành chính 2 cấp (từ 01/07/2025).
 --
 -- Danh mục: admin_provinces (34) / admin_wards (3.321), mã theo Quyết định 19/2025/QĐ-TTg
--- (tỉnh 2 số, xã 5 số). Dữ liệu ở 146, sinh bởi scripts/address/build.mjs. Đọc cho authenticated,
--- không ai ghi qua API (nạp lại bằng 146).
+-- (tỉnh 2 số, xã 5 số). Dữ liệu ở 157, sinh bởi scripts/address/build.mjs. Đọc cho authenticated,
+-- không ai ghi qua API (nạp lại bằng 157).
 --
 -- user_addresses: own-row RLS, tối đa 10 địa chỉ, đúng một mặc định khi sổ có địa chỉ (trigger lo:
 -- địa chỉ đầu tiên là mặc định; đặt mặc định thì bỏ cái cũ; xoá mặc định thì địa chỉ mới nhất lên thay).
 -- Lưu MÃ tỉnh/xã, không lưu tên — đổi tên đơn vị sau này không hỏng địa chỉ đã lưu. Đơn thuốc chụp
 -- lại chuỗi địa chỉ lúc đặt (orders.delivery_address), nên sửa/xoá trong sổ không đổi đơn cũ.
 --
--- Chạy trước 146 và trước khi cài bản app có sổ địa chỉ (thiếu 145 thì "Sổ địa chỉ" báo lỗi tải,
+-- Chạy trước 157 và trước khi cài bản app có sổ địa chỉ (thiếu 156 thì "Sổ địa chỉ" báo lỗi tải,
 -- S65 vẫn cho gõ tay như cũ). Không cần deploy BE. Chạy lại được.
 begin;
 
@@ -127,9 +127,9 @@ create trigger user_addresses_after_delete after delete on public.user_addresses
 commit;
 
 -- Kiểm:
---   select count(*) from public.admin_provinces;  -- 34 (sau 146)
---   select count(*) from public.admin_wards;      -- 3321 (sau 146)
+--   select count(*) from public.admin_provinces;  -- 34 (sau 157)
+--   select count(*) from public.admin_wards;      -- 3321 (sau 157)
 --   select policyname, cmd from pg_policies where tablename = 'user_addresses';  -- 4 dòng
--- RLS bằng JWT thật: tài khoản B `GET /rest/v1/user_addresses` không thấy dòng của A; scripts/address/test145.mjs.
+-- RLS bằng JWT thật: tài khoản B `GET /rest/v1/user_addresses` không thấy dòng của A; scripts/address/test156.mjs.
 -- Gỡ: drop table public.user_addresses; drop table public.admin_wards; drop table public.admin_provinces;
 --     drop function private.user_addresses_before(); drop function private.user_addresses_after_delete();

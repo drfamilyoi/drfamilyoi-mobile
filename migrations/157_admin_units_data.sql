@@ -1,7 +1,7 @@
--- 146 · DFOI-479: dữ liệu cho 145 (34 tỉnh/thành, 3321 xã/phường/đặc khu).
+-- 157 · DFOI-479: dữ liệu cho 156 (34 tỉnh/thành, 3321 xã/phường/đặc khu).
 -- SINH BỞI scripts/address/build.mjs — đừng sửa tay. Nguồn: ThangLeQuoc/vietnamese-provinces-database v5.2.0
 -- (MIT; mã theo Quyết định 19/2025/QĐ-TTg; tới Nghị quyết 388/NQ-UBTVQH16), lấy 2026-11-28.
--- Chạy sau 145. Chạy lại được (upsert theo mã; không xoá đơn vị cũ vì sổ địa chỉ có thể đang trỏ tới).
+-- Chạy sau 156. Chạy lại được (upsert theo mã; không xoá đơn vị cũ vì sổ địa chỉ có thể đang trỏ tới).
 begin;
 
 insert into public.admin_provinces (code, name, short_name, kind) values

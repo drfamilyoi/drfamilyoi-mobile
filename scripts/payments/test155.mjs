@@ -1,5 +1,5 @@
-// Kiểm 144 trên PGlite: chuỗi tới 134 (prelude134.mjs) + 135 + 136 + 138, rồi 144 HAI lần.
-//   cd scripts/payments && npm install --no-save @electric-sql/pglite@0.5.8 && node test144.mjs
+// Kiểm 155 trên PGlite: chuỗi tới 134 (prelude134.mjs) + 135 + 136 + 138, rồi 155 HAI lần.
+//   cd scripts/payments && npm install --no-save @electric-sql/pglite@0.5.8 && node test155.mjs
 import { db, mig, svc, pg, check, seedUser, done } from './harness.mjs';
 import assert from 'node:assert/strict';
 import { seedReadyPharmacist } from './prelude134.mjs';
@@ -13,10 +13,10 @@ await db.exec(mig('135_free_consultation.sql'));
 await db.exec(mig('136_orders.sql'));
 await db.exec(mig('138_order_pushes_and_substitutes.sql'));
 for (const run of [1, 2]) {
-  try { await db.exec(mig('144_order_list_page.sql')); }
-  catch (e) { console.log(`144 lần chạy ${run} lỗi: ${e.message}`); process.exit(1); }
+  try { await db.exec(mig('155_order_list_page.sql')); }
+  catch (e) { console.log(`155 lần chạy ${run} lỗi: ${e.message}`); process.exit(1); }
 }
-console.log('144 chạy hai lần: ok');
+console.log('155 chạy hai lần: ok');
 
 const rpc = (sql, params) => svc(`select ${sql} as r`, params).then(r => r.r);
 const P = await seedUser('Khách', 'PATIENT', 'tok-p');

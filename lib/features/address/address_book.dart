@@ -1,6 +1,6 @@
-// Sổ địa chỉ (DFOI-479, migrations 145/146): danh mục hành chính 2 cấp từ 01/07/2025
+// Sổ địa chỉ (DFOI-479, migrations 156/157): danh mục hành chính 2 cấp từ 01/07/2025
 // (admin_provinces / admin_wards, đọc công khai) và user_addresses (own-row RLS).
-// Gọi thẳng Supabase; trigger của 145 lo mặc định và giới hạn 10 địa chỉ.
+// Gọi thẳng Supabase; trigger của 156 lo mặc định và giới hạn 10 địa chỉ.
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../rx/drug_suggest.dart' show foldVietnamese;

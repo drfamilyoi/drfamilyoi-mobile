@@ -227,7 +227,7 @@ class OrderFailure implements Exception {
   String toString() => 'OrderFailure($status, $error)';
 }
 
-/// Một trang của `GET /api/v1/orders` (DFOI-472, migration 144). [next] null = hết;
+/// Một trang của `GET /api/v1/orders` (DFOI-472, migration 155). [next] null = hết;
 /// truyền nó làm `before` để đọc trang sau.
 class OrderPage {
   static const size = 20;

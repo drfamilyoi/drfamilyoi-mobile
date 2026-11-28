@@ -1,15 +1,15 @@
-// Kiểm 145 + 146 trên PGlite (dùng nền scripts/payments/harness.mjs), mỗi file chạy HAI lần.
-//   cd scripts/payments && npm install --no-save @electric-sql/pglite@0.5.8 && node ../address/test145.mjs
+// Kiểm 156 + 157 trên PGlite (dùng nền scripts/payments/harness.mjs), mỗi file chạy HAI lần.
+//   cd scripts/payments && npm install --no-save @electric-sql/pglite@0.5.8 && node ../address/test156.mjs
 import { db, mig, asUser, pg, fails, check, seedUser, done } from '../payments/harness.mjs';
 import assert from 'node:assert/strict';
 
-for (const f of ['145_address_book.sql', '146_admin_units_data.sql']) {
+for (const f of ['156_address_book.sql', '157_admin_units_data.sql']) {
   for (const run of [1, 2]) {
     try { await db.exec(mig(f)); }
     catch (e) { console.log(`${f} lần chạy ${run} lỗi: ${e.message}`); process.exit(1); }
   }
 }
-console.log('145 + 146 chạy hai lần: ok');
+console.log('156 + 157 chạy hai lần: ok');
 
 const A = await seedUser('An'), B = await seedUser('Bình');
 const add = (uid, label, extra = {}) => asUser(uid, `insert into user_addresses
@@ -18,7 +18,7 @@ const add = (uid, label, extra = {}) => asUser(uid, `insert into user_addresses
   [label, extra.province ?? '01', extra.ward ?? '00004', extra.isDefault ?? false]).then(r => r[0]);
 const mine = uid => asUser(uid, `select label, is_default from user_addresses order by created_at, label`);
 
-await check('146: 34 tỉnh, 3321 xã; ai đăng nhập cũng đọc được, không ghi được', async () => {
+await check('157: 34 tỉnh, 3321 xã; ai đăng nhập cũng đọc được, không ghi được', async () => {
   assert.equal((await asUser(A, `select count(*)::int n from admin_provinces`))[0].n, 34);
   assert.equal((await asUser(A, `select count(*)::int n from admin_wards`))[0].n, 3321);
   await fails(asUser(A, `insert into admin_provinces values ('99', 'Tỉnh X', 'X', 'Tỉnh')`), /permission denied/);
