@@ -33,6 +33,9 @@ class TodayV2 extends StatefulWidget {
   /// false = chưa đọc được `vital_readings` hôm nay: dòng chỉ số không nói trạng thái.
   final bool vitalsKnown;
   final VitalReading? vitalToday; // lần ghi mới nhất hôm nay
+
+  /// Chỉ test truyền vào; app dùng giờ máy.
+  final DateTime? now;
   const TodayV2({
     super.key,
     required this.doses,
@@ -47,13 +50,14 @@ class TodayV2 extends StatefulWidget {
     this.check,
     this.vitalsKnown = false,
     this.vitalToday,
+    this.now,
   });
   @override
   State<TodayV2> createState() => _TodayV2State();
 }
 
 class _TodayV2State extends State<TodayV2> {
-  final _expanded = <Slot>{}; // buổi đã xong mà người dùng mở ra xem lại
+  final _expanded = <Slot>{}; // buổi thu gọn (đã xong / chưa tới giờ) mà người dùng mở ra
 
   static const _weekdays = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật'];
 
@@ -64,7 +68,7 @@ class _TodayV2State extends State<TodayV2> {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
+    final now = widget.now ?? DateTime.now();
     final initial = widget.name.trim().isEmpty ? '' : widget.name.trim().characters.first.toUpperCase();
     return Scaffold(
       backgroundColor: T2.foil,
@@ -217,15 +221,25 @@ class _TodayV2State extends State<TodayV2> {
     ];
   }
 
-  /// Các liều cùng giờ dùng một tiêu đề. Các buổi đã xong có thể mở lại.
+  /// Các liều cùng giờ dùng một tiêu đề. Buổi đã xong và buổi chưa tới giờ (DFOI-474) thu gọn
+  /// một dòng, chạm để mở; buổi đang tới giờ / quá giờ luôn mở.
   Widget _period(Slot slot, Map<String, List<TodayDose>> times, DateTime now) {
     final entries = times.entries.toList()
       ..sort((a, b) => a.key.compareTo(b.key));
     final group = times.values.expand((doses) => doses);
-    final settled = group.every((dose) => dose.isTaken || dose.isSkipped);
-    final open = !settled || _expanded.contains(slot);
+    final pending = [
+      for (final e in entries)
+        for (final dose in e.value)
+          if (!dose.isTaken && !dose.isSkipped) dose,
+    ];
+    final settled = pending.isEmpty;
+    final later = !settled && !pending.any((dose) => dose.canMarkAt(now));
+    final collapsible = settled || later;
+    final open = !collapsible || _expanded.contains(slot);
     final taken = group.where((dose) => dose.isTaken).length;
-    final summary = taken == group.length
+    final summary = later
+        ? '${pending.length} liều · ${pending.first.time}'
+        : taken == group.length
         ? 'Đã uống đủ $taken liều'
         : 'Đã uống $taken/${group.length} liều';
     final icon = switch (slot) {
@@ -262,14 +276,14 @@ class _TodayV2State extends State<TodayV2> {
                     height: 22,
                   ),
                 ),
-                if (settled) ...[
+                if (collapsible) ...[
                   const SizedBox(height: 3),
                   Text(summary, style: vn(13, color: T2.muted, height: 19)),
                 ],
               ],
             ),
           ),
-          if (settled)
+          if (collapsible)
             ExcludeSemantics(
               child: Icon(
                 open
@@ -295,7 +309,7 @@ class _TodayV2State extends State<TodayV2> {
         children: [
           Material(
             color: T2.foil,
-            child: settled
+            child: collapsible
                 ? Semantics(
                     expanded: open,
                     child: InkWell(
