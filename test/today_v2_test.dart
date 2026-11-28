@@ -38,6 +38,12 @@ TodayDose _dose(String name, String time, {String? status, String dosage = '1 vi
       status: status,
     );
 
+/// Hôm nay lúc [h]:[m], giờ máy — cùng mốc [_dose] dùng.
+DateTime _at(int h, int m) {
+  final n = DateTime.now();
+  return DateTime(n.year, n.month, n.day, h, m);
+}
+
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
 
@@ -64,7 +70,8 @@ void main() {
           VitalReading? vital,
           DailyTipController? tips,
           VoidCallback? onOpenTip,
-          TextScaler? textScaler}) =>
+          TextScaler? textScaler,
+          DateTime? now}) =>
       MaterialApp(
         builder: textScaler == null ? null : (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(textScaler: textScaler),
@@ -83,6 +90,7 @@ void main() {
           check: check,
           vitalsKnown: vitalsKnown,
           vitalToday: vital,
+          now: now,
         ),
       );
 
@@ -147,7 +155,7 @@ void main() {
       _dose('Vitamin C', '09:00'),
       _dose('Paracetamol 500mg', '08:00', dosage: '1 gói (Bột)'),
       _dose('Thuốc tên dài cần xem rõ liều dùng', '08:00'),
-    ]));
+    ], now: _at(8, 30)));
     await tester.pumpAndSettle();
 
     final morning = find.byKey(const ValueKey('today-period-sang'));
@@ -186,6 +194,36 @@ void main() {
     await tester.tap(find.text('Đã uống đủ 2 liều'));
     await tester.pump();
     expect(find.text('1 viên Metformin'), findsOneWidget);
+  });
+
+  testWidgets('DFOI-474: buổi chưa tới giờ thu gọn một dòng, buổi tới giờ vẫn mở', (tester) async {
+    tester.view.physicalSize = const Size(400, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final marked = <List<TodayDose>>[];
+    await tester.pumpWidget(today([
+      _dose('Metformin', '08:00'),
+      _dose('Amlodipin', '08:00'),
+      for (var i = 1; i <= 3; i++) _dose('Tối $i', '20:00'),
+      for (var i = 4; i <= 5; i++) _dose('Tối $i', '21:00'),
+    ], now: _at(7, 50), onMark: marked.add));
+    await tester.pump();
+
+    final evening = find.byKey(const ValueKey('today-period-toi'));
+    expect(find.descendant(of: evening, matching: find.text('5 liều · 20:00')), findsOneWidget);
+    expect(find.text('1 viên Tối 1'), findsNothing);
+    final morning = find.byKey(const ValueKey('today-period-sang'));
+    expect(find.descendant(of: morning, matching: find.text('1 viên Metformin')), findsOneWidget);
+
+    await tester.tap(find.text('5 liều · 20:00'));
+    await tester.pump();
+    expect(find.text('1 viên Tối 1'), findsOneWidget);
+    expect(find.text('1 viên Tối 5'), findsOneWidget);
+
+    // Khối "Uống cả N" của buổi hiện tại không đổi.
+    await tester.tap(find.text('Uống cả 2'));
+    await tester.pump();
+    expect(marked.single.map((d) => d.name), ['Metformin', 'Amlodipin']);
   });
 
   testWidgets('uống hết thì khối đầu nói đã uống đủ', (tester) async {
