@@ -346,32 +346,42 @@ class _P46AppointmentsState extends State<P46Appointments>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
+                // Ba tab chia đều hết chiều ngang.
+                Row(
                   children: [
-                    for (final (index, label) in _tabs.indexed)
-                      ChoiceChip(
-                        label: Text(label),
-                        selected: index == _tab,
-                        selectedColor: T.primary,
-                        showCheckmark: false,
-                        backgroundColor: T.shell,
-                        shape: const StadiumBorder(),
-                        side: BorderSide(
-                          color: index == _tab ? Colors.transparent : T.n200,
+                    for (final (index, label) in _tabs.indexed) ...[
+                      if (index > 0) const SizedBox(width: 8),
+                      Expanded(
+                        child: ChoiceChip(
+                          label: SizedBox(
+                            width: double.infinity,
+                            // Chip mặc định một dòng rồi làm mờ: chữ cỡ lớn thì cho xuống dòng.
+                            child: Text(label, textAlign: TextAlign.center, softWrap: true, maxLines: 3),
+                          ),
+                          labelPadding: EdgeInsets.zero,
+                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                          selected: index == _tab,
+                          selectedColor: T.primary,
+                          showCheckmark: false,
+                          backgroundColor: T.shell,
+                          // Bo 24: cao một dòng thì như viên thuốc, nhiều dòng vẫn không thành hình tròn.
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                          side: BorderSide(
+                            color: index == _tab ? Colors.transparent : T.n200,
+                          ),
+                          materialTapTargetSize: MaterialTapTargetSize.padded,
+                          visualDensity: VisualDensity.standard,
+                          labelStyle: serif(
+                            13,
+                            weight: FontWeight.w600,
+                            color: index == _tab ? T.shell : T.n700,
+                          ),
+                          onSelected: (selected) {
+                            if (selected) _show(tab: index);
+                          },
                         ),
-                        materialTapTargetSize: MaterialTapTargetSize.padded,
-                        visualDensity: VisualDensity.standard,
-                        labelStyle: serif(
-                          13,
-                          weight: FontWeight.w600,
-                          color: index == _tab ? T.shell : T.n700,
-                        ),
-                        onSelected: (selected) {
-                          if (selected) _show(tab: index);
-                        },
                       ),
+                    ],
                   ],
                 ),
                 Row(
@@ -384,50 +394,53 @@ class _P46AppointmentsState extends State<P46Appointments>
                     ),
                     const SizedBox(width: 8),
                     Flexible(
-                      child: PopupMenuButton<String>(
-                        tooltip: 'Sắp xếp lịch hẹn',
-                        initialValue: _sort,
-                        onSelected: (sort) {
-                          if (sort != _sort) _show(sort: sort);
-                        },
-                        itemBuilder: (_) => [
-                          CheckedPopupMenuItem(
-                            value: 'startsAt',
-                            checked: _sort == 'startsAt',
-                            child: const Text('Theo giờ hẹn'),
-                          ),
-                          CheckedPopupMenuItem(
-                            value: 'createdAt',
-                            checked: _sort == 'createdAt',
-                            child: const Text('Theo giờ gửi'),
-                          ),
-                        ],
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 48),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                PhosphorIconsRegular.sortAscending,
-                                size: 17,
-                                color: T.n700,
-                              ),
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Text(
-                                  _sort == 'startsAt'
-                                      ? 'Theo giờ hẹn'
-                                      : 'Theo giờ gửi',
-                                  style: serif(13, color: T.n700),
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: PopupMenuButton<String>(
+                          tooltip: 'Sắp xếp lịch hẹn',
+                          initialValue: _sort,
+                          onSelected: (sort) {
+                            if (sort != _sort) _show(sort: sort);
+                          },
+                          itemBuilder: (_) => [
+                            CheckedPopupMenuItem(
+                              value: 'startsAt',
+                              checked: _sort == 'startsAt',
+                              child: const Text('Theo giờ hẹn'),
+                            ),
+                            CheckedPopupMenuItem(
+                              value: 'createdAt',
+                              checked: _sort == 'createdAt',
+                              child: const Text('Theo giờ gửi'),
+                            ),
+                          ],
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  PhosphorIconsRegular.sortAscending,
+                                  size: 17,
+                                  color: T.n700,
                                 ),
-                              ),
-                              const SizedBox(width: 4),
-                              const Icon(
-                                PhosphorIconsRegular.caretDown,
-                                size: 14,
-                                color: T.n700,
-                              ),
-                            ],
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    _sort == 'startsAt'
+                                        ? 'Theo giờ hẹn'
+                                        : 'Theo giờ gửi',
+                                    style: serif(13, color: T.n700),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                const Icon(
+                                  PhosphorIconsRegular.caretDown,
+                                  size: 14,
+                                  color: T.n700,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),

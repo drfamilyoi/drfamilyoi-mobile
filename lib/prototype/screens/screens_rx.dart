@@ -235,28 +235,39 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(T.pageH, 4, T.pageH, 8),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-                  onPressed: () => _openS19(),
-                  icon: const Icon(PhosphorIconsRegular.plus, size: 18),
-                  label: const Text('Thêm thuốc'),
-                ),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                    foregroundColor: T.infoInk,
-                    backgroundColor: T.shell,
-                    side: const BorderSide(color: T.n300),
+            // Hai nút chia đều hết chiều ngang; chữ cỡ lớn xuống dòng thì hai nút vẫn cao bằng nhau.
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      ),
+                      onPressed: () => _openS19(),
+                      icon: const Icon(PhosphorIconsRegular.plus, size: 18),
+                      label: const Text('Thêm thuốc', textAlign: TextAlign.center),
+                    ),
                   ),
-                  onPressed: _scan,
-                  icon: const Icon(PhosphorIconsRegular.scan, size: 18),
-                  label: const Text('Quét đơn thuốc'),
-                ),
-              ],
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        foregroundColor: T.infoInk,
+                        backgroundColor: T.shell,
+                        side: const BorderSide(color: T.n300),
+                      ),
+                      onPressed: _scan,
+                      icon: const Icon(PhosphorIconsRegular.scan, size: 18),
+                      label: const Text('Quét đơn thuốc', textAlign: TextAlign.center),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
