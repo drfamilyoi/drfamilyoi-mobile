@@ -6,7 +6,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../features/ai/medication_check.dart' show ConflictGroup, MedicationCheck, groupConflicts;
 import '../features/notifications/inbox_view.dart' show NotificationBell;
 import '../features/rx/medication_tasks.dart';
-import '../prototype/design.dart' show ClinicalArt, ClinicalBackdrop, ClinicalIllustration, T, go;
+import '../prototype/design.dart' show Avatar, ClinicalArt, ClinicalBackdrop, ClinicalIllustration, T, go;
 import '../prototype/screens/screens_rx.dart' show showPrescriptionSource;
 import '../screens/daily_tips/daily_tip_service.dart';
 import '../screens/vitals_tracking/vital_reading.dart';
@@ -21,6 +21,7 @@ class TodayV2 extends StatefulWidget {
   final bool failed;
   final String greeting;
   final String name; // tên gọi, cho ảnh đại diện góc phải
+  final String? avatarUrl; // users.avatar_url; null hoặc tải lỗi thì hiện chữ cái đầu
   final VoidCallback onRetry;
   final Future<void> Function(List<TodayDose>) onMark;
   final Future<void> Function() onRefresh;
@@ -42,6 +43,7 @@ class TodayV2 extends StatefulWidget {
     required this.failed,
     required this.greeting,
     this.name = '',
+    this.avatarUrl,
     required this.onRetry,
     required this.onMark,
     required this.onRefresh,
@@ -96,16 +98,10 @@ class _TodayV2State extends State<TodayV2> {
                     ]),
                   ),
                   NotificationBell(color: T2.forest, onTap: () => go(context, 's59')),
-                  if (initial.isNotEmpty) ...[
+                  if (initial.isNotEmpty || widget.avatarUrl != null) ...[
                     const SizedBox(width: 4),
                     ExcludeSemantics(
-                      child: Container(
-                        width: 56,
-                        height: 56,
-                        alignment: Alignment.center,
-                        decoration: const BoxDecoration(color: T2.shell, shape: BoxShape.circle),
-                        child: Text(initial, style: vn(20, weight: FontWeight.w700)),
-                      ),
+                      child: Avatar(initial, size: 56, fill: T2.shell, text: T.ink, url: widget.avatarUrl),
                     ),
                   ],
                 ]),

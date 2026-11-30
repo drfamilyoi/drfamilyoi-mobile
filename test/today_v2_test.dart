@@ -71,7 +71,9 @@ void main() {
           DailyTipController? tips,
           VoidCallback? onOpenTip,
           TextScaler? textScaler,
-          DateTime? now}) =>
+          DateTime? now,
+          String name = '',
+          String? avatarUrl}) =>
       MaterialApp(
         builder: textScaler == null ? null : (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(textScaler: textScaler),
@@ -82,6 +84,8 @@ void main() {
           doses: doses,
           failed: false,
           greeting: 'Chào buổi sáng, Lan',
+          name: name,
+          avatarUrl: avatarUrl,
           onRetry: () {},
           onMark: (d) async => onMark?.call(d),
           onRefresh: () async {},
@@ -93,6 +97,23 @@ void main() {
           now: now,
         ),
       );
+
+  testWidgets('góc phải hiện ảnh đại diện thật; chưa có ảnh hoặc tải lỗi thì hiện chữ cái đầu', (tester) async {
+    await tester.pumpWidget(today([], name: 'Một'));
+    await tester.pump();
+    expect(find.text('M'), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is Image && w.image is NetworkImage), findsNothing);
+
+    const url = 'https://example.test/avatars/u/avatar.jpg?v=1';
+    await tester.pumpWidget(today([], name: 'Một', avatarUrl: url));
+    final photo = find.byWidgetPredicate((w) => w is Image && w.image is NetworkImage);
+    expect((tester.widget<Image>(photo).image as NetworkImage).url, url);
+    // flutter_test trả 400 cho mọi ảnh mạng: đúng đường tải lỗi.
+    await tester.pumpAndSettle();
+    expect(find.text('M'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('daily tip uses a full-width cover and tapping the image opens the article', (tester) async {
     final controller = DailyTipController(

@@ -30,6 +30,16 @@ bool get profileLive => supabaseReady && isSignedIn;
 final myFullName = ValueNotifier<String?>(null);
 String? _myFullNameFor;
 
+/// `users.avatar_url` của chính mình, đọc cùng lượt với tên; S14 vẽ ở góc phải.
+final myAvatarUrl = ValueNotifier<String?>(null);
+String? _myAvatarFor;
+
+/// Ảnh đại diện của tài khoản đang đăng nhập; null khi chưa đọc được, chưa đặt ảnh, hay là ảnh của tài khoản trước.
+String? myAvatar() {
+  final user = supabaseReady ? _db.auth.currentUser : null;
+  return user != null && _myAvatarFor == user.id ? myAvatarUrl.value : null;
+}
+
 /// The name to greet the user with: `users.full_name` once read, else the auth metadata.
 String myDisplayName() {
   final user = supabaseReady ? _db.auth.currentUser : null;
@@ -46,20 +56,26 @@ String myGivenName() {
   return name.isEmpty ? '' : name.split(RegExp(r'\s+')).last;
 }
 
-/// Reads `users.full_name` again. Failures keep the last known name.
+/// Reads `users.full_name` and `avatar_url` again. Failures keep the last known values.
 Future<void> refreshMyFullName() async {
   if (!profileLive) return;
   final uid = _uid;
   try {
-    final row = await _db.from('users').select('full_name').eq('id', uid).maybeSingle();
+    final row = await _db.from('users').select('full_name, avatar_url').eq('id', uid).maybeSingle();
     if (_db.auth.currentUser?.id != uid) return;
     _setMyFullName(uid, row?['full_name'] as String?);
+    _setMyAvatar(uid, row?['avatar_url'] as String?);
   } catch (_) {}
 }
 
 void _setMyFullName(String uid, String? name) {
   _myFullNameFor = uid;
   myFullName.value = name?.trim();
+}
+
+void _setMyAvatar(String uid, String? url) {
+  _myAvatarFor = uid;
+  myAvatarUrl.value = url;
 }
 
 /// Both tables in one round trip — PostgREST embeds the child rows through the
@@ -75,6 +91,7 @@ Future<(UsersModel, HealthProfilesModel?)> loadProfile() async {
       .single();
   final health = (row['health_profiles'] as List?) ?? const [];
   _setMyFullName(row['id'] as String, row['full_name'] as String?);
+  _setMyAvatar(row['id'] as String, row['avatar_url'] as String?);
   return (
     UsersModel.fromJson(row),
     health.isEmpty
@@ -203,6 +220,7 @@ Future<String> uploadAvatarBytes(Uint8List bytes, {required String ext}) async {
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       })
       .eq('id', _uid);
+  _setMyAvatar(_uid, url);
   return url;
 }
 

@@ -8,7 +8,8 @@ import '../../data/models/daily_tips_model.dart';
 import '../../features/ai/medication_check.dart' show MedicationCheck, MedicationCheckApi;
 import '../../features/auth/auth_service.dart' as auth;
 import '../../features/family/family_service.dart' show MemberToday, loadFamilyToday;
-import '../../features/profile/profile_service.dart' show profileLive, myFullName, myGivenName, refreshMyFullName;
+import '../../features/profile/profile_service.dart'
+    show profileLive, myAvatar, myAvatarUrl, myFullName, myGivenName, refreshMyFullName;
 import '../../features/rx/medication_tasks.dart';
 import '../../screens/daily_tips/daily_tip_detail_screen.dart';
 import '../../screens/daily_tips/daily_tip_repository.dart';
@@ -67,6 +68,7 @@ class _S14State extends State<S14> with WidgetsBindingObserver, CustomerTabRefre
       if (mounted) _loadCheck();
     });
     myFullName.addListener(_nameChanged);
+    myAvatarUrl.addListener(_nameChanged);
     refreshMyFullName();
   }
 
@@ -146,6 +148,7 @@ class _S14State extends State<S14> with WidgetsBindingObserver, CustomerTabRefre
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     myFullName.removeListener(_nameChanged);
+    myAvatarUrl.removeListener(_nameChanged);
     if (_ownsDailyTipController) _dailyTipController.dispose();
     super.dispose();
   }
@@ -179,6 +182,7 @@ class _S14State extends State<S14> with WidgetsBindingObserver, CustomerTabRefre
         failed: _dosesFailed,
         greeting: _greeting,
         name: _name,
+        avatarUrl: myAvatar(),
         onRetry: () {
           setState(() => _dosesFailed = false);
           _loadDoses();
