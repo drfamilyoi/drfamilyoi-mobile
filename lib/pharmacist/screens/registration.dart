@@ -3,6 +3,7 @@
 // trạng thái Chờ/Duyệt/Từ chối được phân giải ở tầng ứng dụng
 // (`data/session.dart`). Không có p01/p02: đăng nhập chỉ có một cổng là S02
 // của app người dùng — xem `mode_switch.dart`.
+import 'dart:async';
 import '../../core/widgets/date_wheel.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -635,17 +636,46 @@ class P05PendingReview extends StatefulWidget {
   State<P05PendingReview> createState() => _P05PendingReviewState();
 }
 
-class _P05PendingReviewState extends State<P05PendingReview> {
+class _P05PendingReviewState extends State<P05PendingReview> with WidgetsBindingObserver {
   // DFOI-420: null = chưa tải được lần nào. Không có giá trị mẫu: lỗi thì báo lỗi + Thử lại.
   ApplicationStatus? _status;
   String? _error;
   bool _busy = false;
   bool _sending = false;
+  bool _reading = false;
+
+  /// DFOI-407: Admin duyệt trên web, không có push — màn đang mở tự hỏi lại.
+  static const _pollEvery = Duration(seconds: 15);
+  Timer? _poll;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _poll = Timer.periodic(_pollEvery, (_) => _refreshInBackground());
     _refresh();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshInBackground();
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Chỉ khi app ở trước mặt và p05 đang trên cùng. Bị từ chối / cần bổ sung thì lượt tiếp theo là của người nộp.
+  /// Đã duyệt mà chưa chuyển được màn (mất mạng ở bước phân giải phiên) thì vẫn hỏi tiếp.
+  void _refreshInBackground() {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state != null && state != AppLifecycleState.resumed) return;
+    if (_status case final s? when s.isRejected || s.isChangesRequested) return;
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+    _refresh(quiet: true);
   }
 
   // fix #4: "Gửi lại hồ sơ" mở lại form (điền sẵn) để bổ sung / thay giấy tờ theo ghi chú của Admin. Trước đây nút
@@ -664,19 +694,28 @@ class _P05PendingReviewState extends State<P05PendingReview> {
     }
   }
 
-  Future<void> _refresh() async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
+  /// [quiet]: lần hỏi nền — không quay vòng, lỗi thì giữ nguyên màn.
+  Future<void> _refresh({bool quiet = false}) async {
+    if (_reading) return;
+    _reading = true;
+    if (!quiet) {
+      setState(() {
+        _busy = true;
+        _error = null;
+      });
+    }
     try {
       final status = await (widget.load ?? PharmacistRepo.applicationStatus)();
       if (!mounted) return;
-      setState(() => _status = status);
+      setState(() {
+        _status = status;
+        _error = null;
+      });
       if (status.isApproved) {
         await Auth.resolve();
         // Từ giờ là dược sĩ: khoá trong chế độ này như lúc đăng nhập.
         lockPharmacistMode();
+        _poll?.cancel();
         if (mounted) goRoot(context, 'p06');
       }
     } on PharmError catch (e) {
@@ -684,11 +723,12 @@ class _P05PendingReviewState extends State<P05PendingReview> {
       // Đã có trạng thái thật thì giữ nó và chỉ báo; chưa có thì cả màn là lỗi.
       if (_status == null) {
         setState(() => _error = e.message);
-      } else {
+      } else if (!quiet) {
         notify(context, e.message, bad: true);
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      _reading = false;
+      if (mounted && !quiet) setState(() => _busy = false);
     }
   }
 
@@ -851,7 +891,7 @@ class _P05PendingReviewState extends State<P05PendingReview> {
             ? const Panel.alert(
                 'Bạn có thể chỉnh sửa và nộp lại hồ sơ.')
             : const Panel.neutral(
-                'Bạn sẽ nhận thông báo khi có kết quả.'),
+                'Màn hình này tự cập nhật khi có kết quả.'),
       ]),
       footer: Column(
         children: [

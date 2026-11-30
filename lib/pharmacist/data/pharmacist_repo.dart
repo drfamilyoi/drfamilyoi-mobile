@@ -197,7 +197,7 @@ class PharmacistRepo {
   /// DFOI-23 · Nộp hồ sơ. Thứ tự cố ý: kiểm BR-14 trước, rồi mới tải tệp, rồi
   /// mới tạo bản ghi — hồ sơ sai tên không bao giờ để lại rác trong Storage.
   static Future<String> submitApplication(ApplicationDraft draft,
-      {String termsVersion = 'v2.2', http.Client? client}) async {
+      {String termsVersion = pharmacistTermsVersion, http.Client? client}) async {
     if (!draft.step1Complete || !draft.pharmacyComplete || !draft.step2Complete || !draft.step3Complete) {
       throw const PharmError('Hồ sơ còn thiếu thông tin bắt buộc.');
     }
@@ -248,7 +248,7 @@ class PharmacistRepo {
   /// Form multipart đúng `PharmacistApplicationForm` của BE. Chuyên môn là nhiều phần cùng tên `specialties` không
   /// có tên tệp (Spring coi là tham số lặp, ra `List<String>`): `fields` của `http` không lặp được khoá.
   @visibleForTesting
-  static http.MultipartRequest applicationRequest(ApplicationDraft draft, Uri uri, {String termsVersion = 'v2.2'}) {
+  static http.MultipartRequest applicationRequest(ApplicationDraft draft, Uri uri, {String termsVersion = pharmacistTermsVersion}) {
     final issued = draft.licenceIssuedOn!;
     String two(int n) => n.toString().padLeft(2, '0');
     final p = draft.payout;

@@ -91,9 +91,17 @@ class NextTransfer {
   const NextTransfer(this.gross, this.commission, this.net, this.date);
 }
 
+/// Tổng số tiền của các dòng.
+int sumVnd(Iterable<Earning> earnings) => earnings.fold(0, (a, e) => a + e.amountVnd);
+
 /// Tổng các dòng ghi vào [month].
-int earnedIn(List<Earning> earnings, DateTime month) =>
-    earnings.where((e) => e.earnedMonth == month).fold(0, (a, e) => a + e.amountVnd);
+int earnedIn(List<Earning> earnings, DateTime month) => sumVnd(earnings.where((e) => e.earnedMonth == month));
+
+/// Các phiên có thu nhập: phiên trả phí và phiên dùng lượt (gia hạn thêm dòng nhưng vẫn là một phiên).
+Set<String> paidSessions(Iterable<Earning> earnings) => {
+      for (final e in earnings)
+        if (e.kind == 'CONSULTATION' || e.kind == 'PLAN_CALL') e.sessionId ?? e.id,
+    };
 
 /// Kỳ kế tiếp: mọi dòng chưa trả của các tháng trước [todayVn], trừ phí như 083 (`round`).
 NextTransfer nextTransfer(List<Earning> earnings, double rate, DateTime todayVn) {
@@ -110,24 +118,36 @@ NextTransfer nextTransfer(List<Earning> earnings, double rate, DateTime todayVn)
   return NextTransfer(gross, commission, gross - commission, date);
 }
 
-/// Số liệu cho màn ca trực P11: các phiên đã chốt gần đây và kỳ chuyển lỗi gần nhất.
+/// Số liệu cho màn ca trực P11: các dòng sổ gần đây và kỳ chuyển lỗi gần nhất.
 class DutyNumbers {
-  /// (lúc chốt, số tiền) của mỗi dòng CONSULTATION từ ngày 1 của tháng chứa hôm qua.
-  final List<(DateTime, int)> sessions;
+  /// Mọi dòng sổ từ kỳ của tháng chứa hôm qua.
+  final List<Earning> rows;
   final Payout? failedPayout;
-  const DutyNumbers(this.sessions, this.failedPayout);
+  const DutyNumbers(this.rows, this.failedPayout);
 
-  int payableOn(DateTime day) => sessions.where((s) => vnDay(s.$1) == day).length;
-  int earnedOn(DateTime day) => sessions.where((s) => vnDay(s.$1) == day).fold(0, (a, s) => a + s.$2);
-  int earnedIn(DateTime month) => sessions.where((s) => vnMonth(s.$1) == month).fold(0, (a, s) => a + s.$2);
+  Iterable<Earning> _on(DateTime day) => rows.where((e) => vnDay(e.createdAt) == day);
+
+  /// Số phiên được ghi thu nhập trong ngày (giờ VN).
+  int payableOn(DateTime day) => paidSessions(_on(day)).length;
+
+  /// Biến động sổ trong ngày, gồm cả hoàn tiền và điều chỉnh.
+  int earnedOn(DateTime day) => sumVnd(_on(day));
+
+  /// Theo kỳ ghi sổ, nên bằng tổng của P28 / P29 cho cùng tháng (DFOI-404).
+  int earnedIn(DateTime month) => sumVnd(rows.where((e) => e.earnedMonth == month));
 
   /// Bản không có Supabase (prototype, test dựng màn): 4 phiên hôm nay, 7 hôm qua.
   static DutyNumbers sample(DateTime today) {
-    DateTime at(DateTime d) => DateTime.utc(d.year, d.month, d.day, 3); // 10:00 giờ VN
+    Earning row(int i, DateTime d, int amount) => Earning(
+        id: '${d.day}-$i',
+        kind: 'CONSULTATION',
+        amountVnd: amount,
+        earnedMonth: DateTime(d.year, d.month),
+        createdAt: DateTime.utc(d.year, d.month, d.day, 3)); // 10:00 giờ VN
     final yesterday = DateTime(today.year, today.month, today.day - 1);
     return DutyNumbers([
-      for (var i = 0; i < 4; i++) (at(today), 30000),
-      for (var i = 0; i < 7; i++) (at(yesterday), 45000),
+      for (var i = 0; i < 4; i++) row(i, today, 30000),
+      for (var i = 0; i < 7; i++) row(i, yesterday, 45000),
     ], null);
   }
 }
@@ -148,10 +168,6 @@ DateTime _month(Object? v) {
   final d = DateTime.parse('$v');
   return DateTime(d.year, d.month);
 }
-
-/// Nửa đêm giờ VN dưới dạng UTC ("…T17:00:00.000Z"): không để '+07:00' đi qua query string.
-String _vnMidnightIso(DateTime d) =>
-    DateTime.utc(d.year, d.month, d.day).subtract(const Duration(hours: 7)).toIso8601String();
 
 class EarningsRepo {
   static bool get _offline => !Backend.ready || Backend.uid == null;
@@ -220,22 +236,24 @@ class EarningsRepo {
     return (Payout.fromRow(row), [for (final r in rows) Earning.fromRow(r)]);
   }
 
+  /// Mọi dòng sổ từ kỳ [month] tới nay (P11, P14).
+  static Future<List<Earning>> since(DateTime month) async {
+    if (_offline) return Earning.sample;
+    final rows = await Backend.db
+        .from('pharmacist_earnings')
+        .select('id, kind, amount_vnd, earned_month, session_id, payment_id, reason, payout_id, created_at')
+        .eq('pharmacist_id', Backend.uid!)
+        .gte('earned_month', '${month.year}-${month.month.toString().padLeft(2, '0')}-01')
+        .order('created_at', ascending: false);
+    return [for (final r in rows) Earning.fromRow(r)];
+  }
+
   /// Số liệu cho P11 (xem [DutyNumbers]).
   static Future<DutyNumbers> duty() async {
     final today = vnDay();
     if (_offline) return DutyNumbers.sample(today);
     final yesterday = DateTime(today.year, today.month, today.day - 1);
-    final (rows, all) = await (
-      Backend.db
-          .from('pharmacist_earnings')
-          .select('amount_vnd, created_at')
-          .eq('pharmacist_id', Backend.uid!)
-          .eq('kind', 'CONSULTATION')
-          .gte('created_at', _vnMidnightIso(DateTime(yesterday.year, yesterday.month))),
-      payouts(),
-    ).wait;
-    return DutyNumbers([
-      for (final r in rows) (DateTime.parse('${r['created_at']}'), (r['amount_vnd'] as num).toInt()),
-    ], all.where((p) => p.status == 'FAILED').firstOrNull);
+    final (rows, all) = await (since(DateTime(yesterday.year, yesterday.month)), payouts()).wait;
+    return DutyNumbers(rows, all.where((p) => p.status == 'FAILED').firstOrNull);
   }
 }

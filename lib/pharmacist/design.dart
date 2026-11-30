@@ -741,6 +741,8 @@ class KV extends StatelessWidget {
 /// Money / value text, tabular.
 /// 1284000 → "1.284.000 đ". Số tiền luôn đến từ dữ liệu, app không tự đặt giá.
 String vnd(int amount) {
+  // Dấu trừ đứng ngoài phần chấm hàng nghìn, không thì "-200000" ra "-.200.000".
+  if (amount < 0) return '−${vnd(-amount)}';
   final s = amount.toString();
   final b = StringBuffer();
   for (var i = 0; i < s.length; i++) {

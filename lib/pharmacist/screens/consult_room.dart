@@ -1210,12 +1210,14 @@ class P22VideoCall extends StatelessWidget {
   final Future<bool> Function(bool video)? permissions;
   const P22VideoCall({super.key, this.backend, this.engine, this.permissions});
 
-  /// Ghi chú và hồ sơ bệnh nhân của đúng phiên đang gọi, mở đè lên cuộc gọi.
+  /// Ghi chú, hồ sơ bệnh nhân của đúng phiên đang gọi và tra dược thư (DFOI-409), mở đè lên cuộc gọi.
   List<Widget> _extras(BuildContext context, String? sessionId) => [
         callControl(pharmacistCallStyle, CallIcon.phone, 'Ghi chú', () => go(context, 'p24', sessionId),
             child: const PhosphorIcon(PhosphorIconsDuotone.notePencil, size: 22, color: T.onInk)),
         callControl(pharmacistCallStyle, CallIcon.phone, 'Hồ sơ bệnh nhân', () => go(context, 'p20', sessionId),
             child: const PhosphorIcon(PhosphorIconsDuotone.firstAidKit, size: 22, color: T.onInk)),
+        callControl(pharmacistCallStyle, CallIcon.phone, 'Tra dược thư', () => go(context, 'p23'),
+            child: const PhosphorIcon(PhosphorIconsDuotone.magnifyingGlass, size: 22, color: T.onInk)),
       ];
 
   @override

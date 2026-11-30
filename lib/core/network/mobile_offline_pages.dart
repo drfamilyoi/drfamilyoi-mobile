@@ -120,9 +120,7 @@ Widget pharmacistConnectionPage(String? route, Widget child) {
           'p18' ||
           'p19' ||
           'p22' => 'Kết nối Internet để gửi tin nhắn hoặc tiếp tục cuộc gọi.',
-          'p24' ||
-          'p25' ||
-          'p26' => 'Kết nối Internet để lưu nội dung của phiên tư vấn.',
+          'p24' => 'Kết nối Internet để lưu nội dung của phiên tư vấn.',
           'p08' || 'p10' || 'p32' =>
             'Kết nối Internet để lưu thay đổi. Bạn vẫn có thể xem nội dung đã tải.',
           _ =>

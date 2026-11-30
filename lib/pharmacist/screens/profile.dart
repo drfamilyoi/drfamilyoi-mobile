@@ -681,7 +681,7 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
                   onTap: () => go(context, 'p10')),
             ],
           ),
-          const Panel('Phiên trả tiền: bạn nhận 70% sau phí nền tảng 30%. Phiên dùng lượt gói tính theo đơn giá lượt. Chuyển khoản tự động ngày 05 hằng tháng.'),
+          const Panel('Phiên trả phí: bạn nhận 70%, phí nền tảng 30%. Mỗi lượt gọi theo gói: 30.000₫. Phiên miễn phí không có thù lao. Chuyển khoản từ ngày 05 hằng tháng, sau khi kỳ được duyệt.'),
         ]),
         footer: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show kDebugMode, listEquals;
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import '../../core/network/page_connection.dart' show ConnectionRetry;
 import '../../features/notifications/inbox_view.dart' show NotificationBell;
 import '../data/backend.dart';
 import '../data/earnings_repo.dart';
@@ -232,7 +233,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
     try {
       final n = await _loadNumbers();
       final p = n.failedPayout;
-      final key = (n.sessions.map((s) => '${s.$1.toIso8601String()}:${s.$2}').join(','),
+      final key = (n.rows.map((e) => '${e.id}:${e.amountVnd}').join(','),
           p == null ? null : (p.id, p.attempts, p.failureReason));
       if (mounted && key != _numbersKey) {
         setState(() { _numbers = n; _numbersKey = key; });
@@ -791,89 +792,157 @@ class P13DutyToggle extends StatelessWidget {
   }
 }
 
-/// 14 · Thống kê của tôi — pharmacist dashboard analytics (UC 79):
-/// consultation counts, payable call minutes, earnings and average rating.
-class P14Stats extends StatelessWidget {
-  const P14Stats({super.key});
+/// Dữ liệu của P14.
+typedef StatsData = ({List<Earning> earnings, PharmProfile profile});
+
+/// 14 · Thống kê của tôi (UC 79) — tháng này, từ sổ thu nhập (cùng nguồn với P11, P28, P29) và hồ sơ (DFOI-404).
+class P14Stats extends StatefulWidget {
+  /// Chỉ test truyền vào.
+  final Future<StatsData> Function()? load;
+  final DateTime Function()? now;
+  const P14Stats({super.key, this.load, this.now});
   @override
-  Widget build(BuildContext context) => PScreen(
-        top: PharmTopBar(
-          kicker: 'Analytics',
-          title: 'Thống kê của tôi',
-          back: true,
-          onBack: () => back(context),
-          trailing: 'Tháng 08',
-        ),
-        padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
-        body: gap(17, [
-          cellGrid(cols: 2, [
-            statCell('Phiên tư vấn', '41',
-                sub: '18 đặt lịch · 23 tức thì',
-                subColor: T.deep,
-                valueSize: 27,
-                pad: const EdgeInsets.symmetric(horizontal: 13, vertical: 12)),
-            statCell('Phiên tính tiền', '31',
-                sub: 'Có gọi thoại/video ≥ 1 phút',
-                subColor: T.deep,
-                valueColor: T.primary,
-                valueSize: 27,
-                pad: const EdgeInsets.symmetric(horizontal: 13, vertical: 12)),
-            statCell('Thu nhập kỳ này', '930',
-                unit: 'k',
-                sub: '31 phiên × 30.000 đ',
-                valueColor: T.primary,
-                valueSize: 27,
-                pad: const EdgeInsets.symmetric(horizontal: 13, vertical: 12)),
-            statCell('Đánh giá TB', '4.9',
-                sub: 'Trên 213 lượt',
-                valueSize: 27,
-                pad: const EdgeInsets.symmetric(horizontal: 13, vertical: 12)),
+  State<P14Stats> createState() => _P14StatsState();
+}
+
+class _P14StatsState extends State<P14Stats> {
+  static const _shortDays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+
+  /// null khi chưa tải được lần nào: không có số thay thế.
+  StatsData? _data;
+  bool _failed = false;
+
+  DateTime get _today => vnDay((widget.now ?? DateTime.now)());
+
+  @override
+  void initState() {
+    super.initState();
+    _fetch();
+  }
+
+  Future<StatsData> _load() async {
+    final today = _today;
+    // Biểu đồ 7 ngày có thể lấn sang tháng trước.
+    final weekStart = DateTime(today.year, today.month, today.day - 6);
+    final (earnings, profile) = await (
+      EarningsRepo.since(DateTime(weekStart.year, weekStart.month)),
+      PharmacistRepo.profile(),
+    ).wait;
+    return (earnings: earnings, profile: profile);
+  }
+
+  /// Tải lại hỏng khi đã có số thì giữ số đang hiện.
+  Future<void> _fetch() async {
+    try {
+      final data = await (widget.load ?? _load)();
+      if (!mounted) return;
+      setState(() {
+        _data = data;
+        _failed = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final today = _today;
+    final data = _data;
+    return PScreen(
+      onRefresh: _fetch,
+      top: PharmTopBar(
+        kicker: 'Analytics',
+        title: 'Thống kê của tôi',
+        back: true,
+        onBack: () => back(context),
+      ),
+      padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
+      body: data != null
+          ? _body(data, today)
+          : _failed
+              ? ConnectionRetry(
+                  message: 'Chưa tải được thống kê.',
+                  onRetry: () {
+                    setState(() => _failed = false);
+                    return _fetch();
+                  })
+              : const Padding(
+                  padding: EdgeInsets.only(top: 40),
+                  child: Center(child: CircularProgressIndicator(color: T.primary))),
+      footer: footnote('Số liệu theo sổ thu nhập của bạn, trước phí nền tảng.'),
+    );
+  }
+
+  Widget _body(StatsData data, DateTime today) {
+    final month = data.earnings.where((e) => e.earnedMonth == DateTime(today.year, today.month)).toList();
+    int of(String kind) => sumVnd(month.where((e) => e.kind == kind));
+    final total = sumVnd(month);
+    final paid = paidSessions(month.where((e) => e.kind == 'CONSULTATION')).length;
+    final plan = paidSessions(month.where((e) => e.kind == 'PLAN_CALL')).length;
+    final reversed = of('REVERSAL');
+    final other = total - of('CONSULTATION') - of('PLAN_CALL') - reversed;
+
+    final p = data.profile;
+    final fee = p.consultationSetupComplete ? p.consultationFee : null;
+
+    final days = [for (var i = 6; i >= 0; i--) DateTime(today.year, today.month, today.day - i)];
+    final counts = [
+      for (final d in days) paidSessions(data.earnings.where((e) => vnDay(e.createdAt) == d)).length,
+    ];
+    final top = counts.fold(0, (a, b) => b > a ? b : a);
+
+    Widget cell(String label, String value, String sub, {Color color = T.ink}) => statCell(label, value,
+        sub: sub, valueColor: color, pad: const EdgeInsets.symmetric(horizontal: 13, vertical: 12));
+    Widget source(String label, int amount) => KV(label, money(vnd(amount)), kColor: T.ink);
+
+    return gap(17, [
+      Column(
+        children: [
+          // Số tiền chiếm cả hàng: nửa hàng ở 360 px thì "đ" rớt xuống dòng.
+          cellGrid(cols: 1, [
+            cell('Thu nhập tháng ${_two(today.month)}/${today.year}', vnd(total), 'Trước phí nền tảng',
+                color: T.primary),
           ]),
-          Column(
-            children: [
-              const SectionHead('Phiên theo hình thức'),
-              KV('Gọi video · tính tiền',
-                  Text('19 phiên', style: serif(14)),
-                  kColor: T.ink),
-              KV('Gọi thoại · tính tiền',
-                  Text('12 phiên', style: serif(14)),
-                  kColor: T.ink),
-              KV('Tin nhắn · không tính tiền',
-                  Text('10 phiên', style: serif(14, color: T.n600)),
-                  kColor: T.n600),
-            ],
-          ),
-          Column(
-            children: [
-              const SectionHead('Phiên tính tiền theo ngày'),
-              const SizedBox(height: 14),
-              barChart(const [
-                ('T2', 62.0, T.primary),
-                ('T3', 88.0, T.primary),
-                ('T4', 44.0, T.tint2),
-                ('T5', 104.0, T.primary),
-                ('T6', 96.0, T.primary),
-                ('T7', 34.0, T.tint2),
-                ('CN', 8.0, T.n300),
-              ]),
-            ],
-          ),
-          Column(
-            children: [
-              const SectionHead('Chủ đề tư vấn nhiều nhất'),
-              KV('Tương tác thuốc · đa trị liệu',
-                  Text('14', style: serif(14, weight: FontWeight.w600)),
-                  kColor: T.ink),
-              KV('Liều dùng cho người cao tuổi',
-                  Text('11', style: serif(14, weight: FontWeight.w600)),
-                  kColor: T.ink),
-              KV('Tác dụng phụ · dị ứng',
-                  Text('9', style: serif(14, weight: FontWeight.w600)),
-                  kColor: T.ink),
-            ],
-          ),
-        ]),
-        footer: footnote(
-            'Mỗi phiên có cuộc gọi thoại/video kết nối từ 1 phút được tính 30.000 đ, gọi lại trong cùng phiên không tính thêm. Tin nhắn không phát sinh thu nhập.'),
-      );
+          const SizedBox(height: 10),
+          cellGrid(cols: 2, [
+            cell('Phiên có thu nhập', '${paidSessions(month).length}', '$paid trả phí · $plan theo gói'),
+            cell('Đánh giá TB', p.ratingCount == 0 ? '—' : p.ratingAvg.toStringAsFixed(1),
+                p.ratingCount == 0 ? 'Chưa có đánh giá' : 'Trên ${p.ratingCount} lượt'),
+          ]),
+          KV('Giá tư vấn mỗi phiên',
+              money(switch (fee) { null => 'Chưa đặt', 0 => 'Miễn phí', final f => vnd(f) }),
+              kColor: T.ink),
+        ],
+      ),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionHead('Thu nhập theo nguồn'),
+          source('Phiên trả phí', of('CONSULTATION')),
+          source('Cuộc gọi theo gói', of('PLAN_CALL')),
+          if (reversed != 0) source('Hoàn tiền khiếu nại', reversed),
+          if (other != 0) source('Điều chỉnh khác', other),
+        ],
+      ),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionHead('Phiên có thu nhập · 7 ngày qua'),
+          const SizedBox(height: 14),
+          barChart(height: 110, [
+            for (final (i, d) in days.indexed)
+              (
+                _shortDays[d.weekday - 1],
+                top == 0 ? 6.0 : 6 + 96 * counts[i] / top,
+                counts[i] == 0 ? T.n300 : T.primary,
+              ),
+          ]),
+          const SizedBox(height: 8),
+          Text(top == 0 ? 'Chưa có phiên nào trong 7 ngày qua.' : 'Cột cao nhất: $top phiên.',
+              style: serif(13, color: T.n700)),
+        ],
+      ),
+    ]);
+  }
 }

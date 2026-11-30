@@ -37,6 +37,7 @@ import '../features/consultation/consultation_queue_navigation.dart';
 import '../features/consultation/consultation_workspace_navigation.dart';
 import '../core/network/mobile_offline_pages.dart';
 import '../core/widgets/route_not_found.dart';
+import '../features/notifications/inbox.dart' show InboxRepo;
 
 final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
   // A — Registration & vetting (UC 02, 04, 05, 16)
@@ -69,10 +70,8 @@ final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
   'p21': (_) => const P21CurrentMeds(),
   'p22': (_) => const P22VideoCall(),
   'p23': (_) => const P23InCallDrugLookup(),
-  // F — Notes & session end (UC 72, 73)
+  // F — Notes (UC 72). Kết thúc phiên là nút "Kết thúc ca" trên p19; p25/p26 mock đã bỏ (DFOI-405).
   'p24': (_) => const P24ConsultNote(),
-  'p25': (_) => const P25PatientAdvice(),
-  'p26': (_) => const P26SessionEnd(),
   // G — Reviews (UC 76)
   'p27': (_) => const P27Reviews(),
   // H — Earnings & payout (UC 78, 90)
@@ -190,8 +189,12 @@ class _PharmacistAppState extends State<PharmacistApp> {
     consultationDestinationHandlers[_chatKey] = _chat;
     pharmacistWorkspaceRoutes = _workspaces;
     consultationRouter.onUnavailable = _requestUnavailable;
+    // DFOI-414: số trên chuông đếm theo vai — đếm lại khi vào chế độ dược sĩ và khi phiên đổi (vừa được duyệt).
+    currentSession.addListener(InboxRepo.refreshUnread);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) consultationRouter.retryPending();
+      if (!mounted) return;
+      consultationRouter.retryPending();
+      InboxRepo.refreshUnread();
     });
   }
 
@@ -214,6 +217,7 @@ class _PharmacistAppState extends State<PharmacistApp> {
 
   @override
   void dispose() {
+    currentSession.removeListener(InboxRepo.refreshUnread);
     if (identical(consultationRouter.onUnavailable, _requestUnavailable)) {
       consultationRouter.onUnavailable = null;
     }

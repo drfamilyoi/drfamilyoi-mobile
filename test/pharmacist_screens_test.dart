@@ -266,7 +266,7 @@ void main() {
       await tester.pump();
       expect(find.text('Nhận hồ sơ'), findsOneWidget);
       expect(find.text('Quản trị viên đang xem xét hồ sơ của bạn.'), findsOneWidget);
-      expect(find.text('Bạn sẽ nhận thông báo khi có kết quả.'), findsOneWidget);
+      expect(find.text('Màn hình này tự cập nhật khi có kết quả.'), findsOneWidget);
       expect(find.textContaining('Admin'), findsNothing);
     });
 

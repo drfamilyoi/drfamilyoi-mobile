@@ -325,8 +325,8 @@ class _P30PayoutHistoryState extends State<P30PayoutHistory> {
             ]);
           },
         ),
-        footer: footnote('Hệ thống tự chuyển khoản từ ngày 05 hằng tháng. Chuyển lỗi thì thử lại sau 1 ngày, tối đa 3 lần, '
-            'sau đó Admin xử lý.'),
+        footer: footnote('Kỳ chi trả được lập từ ngày 05 hằng tháng và chuyển sau khi Admin duyệt. Chuyển lỗi thì thử lại '
+            'sau 1 ngày, tối đa 3 lần, sau đó Admin xử lý.'),
       );
 }
 

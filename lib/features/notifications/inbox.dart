@@ -3,6 +3,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../pharmacist/data/session.dart' show currentSession, PharmStageX;
+
 DateTime _vn(DateTime t) => t.toUtc().add(const Duration(hours: 7));
 
 /// Tiêu đề nhóm theo ngày lịch giờ VN (bản tham chiếu của ticket).
@@ -68,27 +70,59 @@ class InboxItem {
 /// Số chưa đọc cho chuông; làm mới khi mở app, khi app trở lại, khi có push lúc đang mở.
 final ValueNotifier<int> unreadCount = ValueNotifier(0);
 
+/// Loại chỉ gửi cho người dùng thuốc / người mua. Tài khoản dược sĩ còn các dòng này từ trước khi được duyệt
+/// (DFOI-414). Loại tới cả hai bên (BOOKING_CANCELLED, INVOICE_ISSUED…) lọc theo `role` trong data.
+const patientOnlyNotificationTypes = [
+  'MEDICATION_REMINDER', 'MISSED_DOSE', 'DOSE_TAKEN', //
+  'FAMILY_INVITE', 'FAMILY_MEMBER_LEFT',
+  'SUBSCRIPTION_ACTIVATED', 'SUBSCRIPTION_EXPIRED', 'SUBSCRIPTION_CANCELLED',
+  'CONSULTATION_PAID', 'CONSULTATION_PAYMENT_EXPIRED',
+  'BOOKING_CONFIRMED', 'BOOKING_REJECTED', 'BOOKING_EXPIRED', 'PLAN_CALL_ACCEPTED',
+  'ORDER_ACCEPTED', 'ORDER_PRICED', 'ORDER_CANNOT_FULFIL', 'ORDER_UNASSIGNED', 'ORDER_SUBSTITUTE',
+  'PRESCRIPTION_PURCHASE_REVIEWED',
+];
+
+PostgrestFilterBuilder<T> _forPharmacist<T>(PostgrestFilterBuilder<T> q) => q
+    .not('type', 'in', patientOnlyNotificationTypes)
+    .or('data->>role.is.null,data->>role.neq.PATIENT')
+    .or('data->>recipient_role.is.null,data->>recipient_role.neq.PATIENT');
+
 class InboxRepo {
   InboxRepo._();
   static SupabaseClient get _db => Supabase.instance.client;
   static const pageSize = 20;
 
-  /// Mới nhất trước. Con trỏ = (created_at, id) của mục cuối trang trước.
-  static Future<List<InboxItem>> page({InboxCategory category = InboxCategory.all, InboxItem? after}) async {
-    var q = _db.from('notifications').select('id, category, type, title, body, data, created_at, read_at');
+  /// Tài khoản dược sĩ (đã duyệt / tạm ngưng) luôn ở chế độ dược sĩ: hộp thư và chuông chỉ tính vai đó.
+  static bool get _pharmacist {
+    final session = currentSession.value;
+    return session.stage.isPharmacist && session.userId == _db.auth.currentUser?.id;
+  }
+
+  /// Một trang hộp thư. Mới nhất trước, con trỏ = (created_at, id) của mục cuối trang trước.
+  @visibleForTesting
+  static PostgrestTransformBuilder<PostgrestList> query(SupabaseClient db,
+      {InboxCategory category = InboxCategory.all, InboxItem? after, required bool pharmacist}) {
+    var q = db.from('notifications').select('id, category, type, title, body, data, created_at, read_at');
     if (category.code != null) q = q.eq('category', category.code!);
+    if (pharmacist) q = _forPharmacist(q);
     if (after != null) {
       final at = after.createdAt.toUtc().toIso8601String();
       q = q.or('created_at.lt.$at,and(created_at.eq.$at,id.lt.${after.id})');
     }
-    final rows = await q.order('created_at', ascending: false).order('id', ascending: false).limit(pageSize);
+    return q.order('created_at', ascending: false).order('id', ascending: false).limit(pageSize);
+  }
+
+  static Future<List<InboxItem>> page({InboxCategory category = InboxCategory.all, InboxItem? after}) async {
+    final rows = await query(_db, category: category, after: after, pharmacist: _pharmacist);
     return [for (final r in rows) InboxItem.fromRow(r)];
   }
 
   static Future<void> refreshUnread() async {
     try {
       if (_db.auth.currentUser == null) return;
-      final res = await _db.from('notifications').select('id').isFilter('read_at', null).count(CountOption.exact);
+      var q = _db.from('notifications').select('id').isFilter('read_at', null);
+      if (_pharmacist) q = _forPharmacist(q);
+      final res = await q.count(CountOption.exact);
       unreadCount.value = res.count;
     } catch (_) {/* chuông giữ số cũ khi mất mạng */}
   }

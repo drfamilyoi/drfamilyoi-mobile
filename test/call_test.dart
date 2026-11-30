@@ -788,6 +788,32 @@ void main() {
     testWidgets('không có cuộc gọi: vẫn mở p20 kèm id phiên', (tester) async {
       expect(await pumpP22(tester, 's9'), 's9');
     });
+
+    testWidgets('DFOI-409: đang gọi video vẫn tra dược thư được, quay lại cuộc gọi còn nguyên', (tester) async {
+      tester.view.physicalSize = const Size(360, 640); // máy nhỏ: đủ nút của cuộc gọi video
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final backend = _Backend(), engine = _Engine();
+      await tester.pumpWidget(MaterialApp(
+        onGenerateRoute: (s) => MaterialPageRoute<void>(
+            builder: (context) => s.name == 'p23'
+                ? Scaffold(body: TextButton(onPressed: () => Navigator.pop(context), child: const Text('p23-opened')))
+                : P22VideoCall(backend: backend, engine: engine),
+            settings: RouteSettings(
+                name: s.name, arguments: CallLaunch(_info('c1', type: 'VIDEO'), 'Lan'))),
+      ));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byTooltip('Tra dược thư'));
+      await tester.pumpAndSettle();
+      expect(find.text('p23-opened'), findsOneWidget);
+      await tester.tap(find.text('p23-opened'));
+      await tester.pumpAndSettle();
+      expect(find.byType(P22VideoCall), findsOneWidget);
+      expect(backend.ended, isEmpty);
+      CallRegistry.close('c1');
+      await tester.pumpAndSettle();
+    });
   });
 
   group('âm báo (DFOI-303)', () {

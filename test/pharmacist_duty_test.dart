@@ -43,6 +43,14 @@ ConsultSession _done(DateTime endedAt) => ConsultSession(
     pharmacistName: 'ph',
     endedAt: endedAt);
 
+/// Một dòng sổ phiên trả phí, ghi lúc [at].
+Earning _earned(int i, DateTime at, int amount) => Earning(
+    id: '$i-${at.microsecondsSinceEpoch}',
+    kind: 'CONSULTATION',
+    amountVnd: amount,
+    earnedMonth: vnMonth(at),
+    createdAt: at);
+
 void main() {
   testWidgets('ngoài ca trong dữ liệu thì màn đỏ, có tên thật', (tester) async {
     await _pump(tester, P11DutyConsole(load: () async => _profile(), save: (_) async {}));
@@ -98,7 +106,10 @@ void main() {
   });
 
   test('phiên tính tiền đếm theo ngày giờ Việt Nam', () {
-    final n = DutyNumbers([(DateTime.utc(2026, 10, 10, 17, 30), 60000), (DateTime.utc(2026, 9, 30, 9), 30000)], null);
+    final n = DutyNumbers([
+      _earned(0, DateTime.utc(2026, 10, 10, 17, 30), 60000),
+      _earned(1, DateTime.utc(2026, 9, 30, 9), 30000),
+    ], null);
     expect(n.payableOn(DateTime(2026, 10, 11)), 1);
     expect(n.earnedOn(DateTime(2026, 10, 11)), 60000);
     expect(n.payableOn(DateTime(2026, 10, 10)), 0);
@@ -115,7 +126,7 @@ void main() {
         P11DutyConsole(
             load: () async => _profile(onDuty: true),
             save: (_) async {},
-            loadNumbers: () async => DutyNumbers([(at(today), 30000), (at(today), 30000)], failed)));
+            loadNumbers: () async => DutyNumbers([_earned(0, at(today), 30000), _earned(1, at(today), 30000)], failed)));
     expect(find.text('2 phiên', findRichText: true), findsOneWidget);
     expect(find.text('60.000 đ', findRichText: true), findsNWidgets(2), reason: 'hôm nay và cả tháng');
     expect(find.textContaining('120.000'), findsNothing, reason: 'không còn số cứng');
@@ -156,7 +167,7 @@ void main() {
         P11DutyConsole(
             load: () async => _profile(onDuty: true),
             save: (_) async {},
-            loadNumbers: () async => DutyNumbers([for (var i = 0; i < 7; i++) (at(today), 30000)], null)));
+            loadNumbers: () async => DutyNumbers([for (var i = 0; i < 7; i++) _earned(i, at(today), 30000)], null)));
     await tester.pump(); // dữ liệu về
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('210.000 đ', findRichText: true), findsNothing, reason: 'đang đếm');
@@ -172,7 +183,7 @@ void main() {
         P11DutyConsole(
             load: () async => _profile(onDuty: true),
             save: (_) async {},
-            loadNumbers: () async => DutyNumbers([(at(vnDay()), 30000)], null)));
+            loadNumbers: () async => DutyNumbers([_earned(0, at(vnDay()), 30000)], null)));
     expect(find.text('30.000 đ', findRichText: true), findsNWidgets(2));
     expect(tester.hasRunningAnimations, isFalse);
   });

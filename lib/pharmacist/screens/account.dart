@@ -539,7 +539,7 @@ class _P40ChangePasswordState extends State<P40ChangePassword> {
 class P41Terms extends StatefulWidget {
   const P41Terms({super.key});
 
-  static const version = 'v2.2';
+  static const version = pharmacistTermsVersion;
 
   @override
   State<P41Terms> createState() => _P41TermsState();
@@ -653,9 +653,16 @@ const pharmacistTermsSections = <TermsSection>[
       'Tin nhắn, ghi chú và lời khuyên được lưu tối thiểu 5 năm theo quy định hồ sơ hành nghề.'),
   ('Trách nhiệm chuyên môn',
       'Bạn tư vấn trong phạm vi hành nghề dược. Trường hợp cần chẩn đoán phải chuyển sang bác sĩ.'),
+  // Số khớp platform_settings (086/136) và luật chia của 131/137: đổi ở đó thì đổi ở đây và tăng version (DFOI-415).
   ('Thù lao & hợp đồng cộng tác',
-      'Bạn nhận phần phí của từng phiên tư vấn trả phí sau phí nền tảng, và khoản cố định cho mỗi cuộc gọi theo gói. '
-      'Hệ thống tự chuyển khoản từ ngày 05 hằng tháng cho các phiên của tháng trước.'),
+      'Bạn tự đặt phí tư vấn trong khoảng 0–50.000₫ mỗi phiên. Với phiên trả phí, bạn nhận 70% và DrFamilyOi giữ 30% '
+      'phí nền tảng. Mỗi lượt gọi theo gói được trả cố định 30.000₫. Phiên miễn phí không có thù lao. Từ ngày 05 hằng '
+      'tháng, thu nhập tư vấn của các tháng trước được lập kỳ và chuyển vào tài khoản ngân hàng của bạn sau khi Admin '
+      'duyệt.'),
+  ('Nhà thuốc & đơn thuốc',
+      'Mỗi dược sĩ hành nghề tại một nhà thuốc đã khai trong hồ sơ. Tiền đơn thuốc không nằm trong kỳ chi trả tư vấn: '
+      'khách thanh toán qua DrFamilyOi, nhà thuốc nhận 95% của từng đơn sau khi khách trả, DrFamilyOi giữ 5% phí nền '
+      'tảng.'),
   ('Giấy tờ hành nghề',
       'CCHN, CCCD và thông tin nhận tiền được lưu riêng tư, chỉ Admin thẩm định xem được.'),
   ('Rút lại chấp thuận',

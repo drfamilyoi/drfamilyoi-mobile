@@ -66,7 +66,7 @@ class _P44ApplicationPayoutState extends State<P44ApplicationPayout> {
         body: gap(15, [
           steps(4, of: 5),
           body(
-              'Nền tảng trả tiền cho bạn bằng chuyển khoản thủ công mỗi tháng. Admin xét duyệt chứng chỉ và thông tin nhận tiền cùng lúc — thiếu phần này thì hồ sơ chưa hợp lệ.'),
+              'Từ ngày 05 hằng tháng, thu nhập tư vấn được chuyển vào tài khoản này sau khi kỳ chi trả được duyệt. Admin xét duyệt chứng chỉ và thông tin nhận tiền cùng lúc — thiếu phần này thì hồ sơ chưa hợp lệ.'),
           PayoutFields(
               value: _draft.payout,
               certificateName: _draft.certificateName,

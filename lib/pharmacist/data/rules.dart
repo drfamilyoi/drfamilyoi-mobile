@@ -108,6 +108,9 @@ int? firstBadPeriod(List<({int weekday, String startsAt, String endsAt})> period
   return null;
 }
 
+/// Bản điều khoản dược sĩ đang hiệu lực (P41), gửi kèm hồ sơ. Đổi nội dung điều khoản thì tăng số này.
+const pharmacistTermsVersion = 'v2.3';
+
 /// BR-13 · the private bucket only accepts these, so reject here with a clear
 /// message instead of letting Storage answer with a bare 400.
 const supportedDocExtensions = {'jpg', 'jpeg', 'png', 'webp', 'pdf'};

@@ -203,6 +203,24 @@ class Auth {
   // -------------------------------------------------------------------------
   // Phân giải trạng thái
 
+  /// Hàng [resolve] đọc. Hồ sơ bị từ chối rồi nộp lại có hai dòng: dòng mới nhất quyết định
+  /// (DFOI-410, như `PharmacistService.session` của BE).
+  @visibleForTesting
+  static Future<Map<String, dynamic>?> sessionRow(SupabaseClient db, String uid) async => await db
+      .from('users')
+      .select('full_name, email, avatar_url, role, '
+          // Hint FK bắt buộc: pharmacist_applications trỏ về users bằng HAI
+          // khoá ngoại (user_id và reviewed_by), nên embed trống tay là
+          // PGRST201 — guard() dịch thành 'Máy chủ từ chối yêu cầu' và không
+          // ai đăng nhập được.
+          'pharmacist_applications!pharmacist_applications_user_id_fkey'
+          '(status, rejection_reason), '
+          'pharmacist_profiles(suspended)')
+      .eq('id', uid)
+      .order('created_at', referencedTable: 'pharmacist_applications', ascending: false)
+      .limit(1, referencedTable: 'pharmacist_applications')
+      .maybeSingle();
+
   /// Đọc `users` + `pharmacist_applications` + `pharmacist_profiles` và quy về
   /// một `PharmStage`. Đây là chỗ AC2/AC3 được thực thi.
   static Future<PharmSession> resolve() async {
@@ -213,18 +231,7 @@ class Auth {
       return PharmSession.guest;
     }
 
-    final row = await guard(() => Backend.db
-        .from('users')
-        .select('full_name, email, avatar_url, role, '
-            // Hint FK bắt buộc: pharmacist_applications trỏ về users bằng HAI
-            // khoá ngoại (user_id và reviewed_by), nên embed trống tay là
-            // PGRST201 — guard() dịch thành 'Máy chủ từ chối yêu cầu' và không
-            // ai đăng nhập được.
-            'pharmacist_applications!pharmacist_applications_user_id_fkey'
-            '(status, rejection_reason), '
-            'pharmacist_profiles(suspended)')
-        .eq('id', user.id)
-        .maybeSingle());
+    final row = await guard(() => sessionRow(Backend.db, user.id));
 
     final application = _firstRow(row?['pharmacist_applications']);
     final profile = _firstRow(row?['pharmacist_profiles']);
