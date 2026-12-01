@@ -15,6 +15,7 @@ import '../prototype/design.dart' as clinical
     show ClinicalArt, ClinicalBackdrop, ClinicalIllustration, T, serif;
 export '../prototype/design.dart' show ClinicalArt;
 import '../widgets/page_refresh_gesture.dart';
+import '../mode_switch.dart' show leaveToUserApp;
 
 /// Tên token cũ của giao diện dược sĩ, tham chiếu bảng màu chung.
 class T {
@@ -1653,7 +1654,7 @@ void back(BuildContext context) {
     nested.pop();
     return;
   }
-  Navigator.of(context, rootNavigator: true).maybePop();
+  leaveToUserApp(Navigator.of(context, rootNavigator: true));
 }
 
 // ---------------------------------------------------------------------------

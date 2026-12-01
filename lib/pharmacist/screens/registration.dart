@@ -6,7 +6,7 @@
 import '../../core/widgets/date_wheel.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
-import '../../mode_switch.dart' show lockPharmacistMode;
+import '../../mode_switch.dart' show leaveToUserApp, lockPharmacistMode;
 import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
 import '../data/picker.dart';
@@ -751,6 +751,8 @@ class _P05PendingReviewState extends State<P05PendingReview> {
                 key: const ValueKey('p05-resubmit'),
                 busy: _sending,
                 onTap: _resubmit),
+            const SizedBox(height: 9),
+            _homeButton(context),
           ],
         ),
       );
@@ -859,21 +861,21 @@ class _P05PendingReviewState extends State<P05PendingReview> {
             Btn('Nộp lại hồ sơ', onTap: () => goRoot(context, 'p03'))
           else
             Btn('Kiểm tra lại trạng thái', busy: _busy, onTap: _refresh),
-          if (rejected) ...[
-            const SizedBox(height: 9),
-            // Chế độ dược sĩ đè lên app người dùng; pop gốc là về app đó.
-            Btn('Về DrFamilyOi',
-                bg: Colors.transparent,
-                fg: T.ink,
-                border: T.ink,
-                pad: 12,
-                size: 13.5,
-                onTap: () => Navigator.of(context, rootNavigator: true).maybePop()),
-          ],
+          const SizedBox(height: 9),
+          _homeButton(context),
         ],
       ),
     );
   }
+
+  // DFOI-482: chờ duyệt / cần bổ sung / bị từ chối vẫn là User — màn trạng thái luôn có lối về app người dùng.
+  static Widget _homeButton(BuildContext context) => Btn('Về DrFamilyOi',
+      bg: Colors.transparent,
+      fg: T.ink,
+      border: T.ink,
+      pad: 12,
+      size: 13.5,
+      onTap: () => leaveToUserApp(Navigator.of(context, rootNavigator: true)));
 
   static String? _when(DateTime? at) {
     if (at == null) return null;

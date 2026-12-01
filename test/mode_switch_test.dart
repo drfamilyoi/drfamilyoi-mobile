@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:drfamilyoi_mobile_pharmacist/mode_switch.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/app.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/pharmacist_entry.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/design.dart' show back;
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/backend.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/session.dart'
@@ -359,6 +360,98 @@ void main() {
         },
       );
     }
+
+    // DFOI-482: Admin yêu cầu bổ sung → p05 "Cần bổ sung" vẫn phải về được app người dùng.
+    for (final systemBack in [false, true]) {
+      testWidgets(
+        'changes requested returns home with ${systemBack ? 'system Back' : 'the back button'}',
+        (tester) async {
+          applicationStatus = 'CHANGES_REQUESTED';
+          currentSession.value = const PharmSession(
+            stage: PharmStage.changesRequested,
+            userId: userId,
+          );
+          await start(tester);
+          await goHome(rootNavigatorKey.currentContext!);
+          await tester.pumpAndSettle();
+          expect(rootRouteObserver.top?.settings.name, 's14');
+          // Dòng "Hồ sơ dược sĩ" trong Hồ sơ mở p05.
+          unawaited(openPharmacistModeFromUser(
+              rootNavigatorKey.currentContext!,
+              pharmacistEntryFor(currentSession.value.stage).route));
+          await tester.pumpAndSettle();
+          expect(find.text('Hồ sơ cần bổ sung'), findsOneWidget);
+
+          if (systemBack) {
+            await tester.binding.handlePopRoute();
+          } else {
+            await tester.tap(find.byTooltip('Quay lại'));
+          }
+          await tester.pumpAndSettle();
+          expectHome();
+        },
+      );
+    }
+
+    // DFOI-482: không còn app người dùng bên dưới chế độ dược sĩ (route dưới đã bị gỡ) thì
+    // back / "Về DrFamilyOi" trước đây gọi maybePop() trên Navigator gốc rỗng và đứng im.
+    for (final (status, stage, title) in [
+      ('CHANGES_REQUESTED', PharmStage.changesRequested, 'Hồ sơ cần bổ sung'),
+      ('PENDING', PharmStage.pending, 'Hồ sơ đang được thẩm định'),
+      ('REJECTED', PharmStage.rejected, 'Hồ sơ chưa được duyệt'),
+    ]) {
+      // Back hệ thống ở Navigator gốc rỗng đóng app (như mọi app Android); mở lại là S14.
+      for (final exit in ['button', 'arrow']) {
+        testWidgets('$status with nothing below: $exit returns home',
+            (tester) async {
+          applicationStatus = status;
+          currentSession.value = PharmSession(stage: stage, userId: userId);
+          await start(tester);
+          unawaited(enterPharmacistMode(rootNavigatorKey.currentContext!,
+              route: 'p05'));
+          await tester.pumpAndSettle();
+          rootNavigatorKey.currentState!.removeRouteBelow(pharmacistRoute!);
+          await tester.pumpAndSettle();
+          expect(rootNavigatorKey.currentState!.canPop(), isFalse);
+          expect(find.text(title), findsOneWidget);
+
+          switch (exit) {
+            case 'button':
+              await tester.tap(find.text('Về DrFamilyOi'));
+            default:
+              await tester.tap(find.byTooltip('Quay lại'));
+          }
+          await tester.pumpAndSettle();
+          expectHome();
+        });
+      }
+    }
+
+    testWidgets('changes requested: resubmit form, back twice returns home',
+        (tester) async {
+      applicationStatus = 'CHANGES_REQUESTED';
+      currentSession.value = const PharmSession(
+        stage: PharmStage.changesRequested,
+        userId: userId,
+      );
+      await start(tester);
+      await goHome(rootNavigatorKey.currentContext!);
+      await tester.pumpAndSettle();
+      unawaited(openPharmacistModeFromUser(
+          rootNavigatorKey.currentContext!, 'p05'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('p05-resubmit')));
+      await tester.pumpAndSettle();
+      expect(find.byType(P03ApplicationInfo), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Hồ sơ cần bổ sung'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expectHome();
+    });
 
     testWidgets(
       'back from professional information leaves the login route behind',

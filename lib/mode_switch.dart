@@ -311,6 +311,19 @@ Future<void> enterPharmacistMode(BuildContext context,
   openPendingInvite(); // DFOI-421: link mời tới lúc p05/p03 đang đè lên S14
 }
 
+/// Rời chế độ dược sĩ về app người dùng: lùi khỏi màn đầu ([back] của design.dart dược sĩ) và
+/// "Về DrFamilyOi" ở p05. Có route bên dưới thì pop như cũ. DFOI-482: không còn gì bên dưới
+/// (app người dùng đã bị gỡ) thì người chưa là dược sĩ — đăng ký, chờ duyệt, cần bổ sung,
+/// bị từ chối — vẫn là User, nên dựng lại S14 thay vì đứng im. Dược sĩ thì đứng im như cũ:
+/// lối ra của họ là đăng xuất.
+void leaveToUserApp(NavigatorState root) {
+  if (root.canPop()) {
+    root.maybePop();
+  } else if (Backend.user != null && !currentSession.value.stage.isPharmacist) {
+    openUserMode();
+  }
+}
+
 /// Khoá chế độ dược sĩ đang mở: gỡ app người dùng bên dưới. Dùng khi hồ sơ
 /// vừa được duyệt ngay trong chế độ này (p05 → p06) — người đó từ giờ là dược
 /// sĩ, giống như vừa đăng nhập bằng tài khoản dược sĩ.
