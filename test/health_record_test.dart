@@ -32,6 +32,28 @@ void main() {
       expect(record.bmi, closeTo(25, 0.001));
     });
 
+    test(
+      'keeps entries written by both health editors without duplicating shared names',
+      () {
+        final record = HealthRecord.fromDatabaseJson({
+          'medical_data': {
+            'chronic_conditions': ['Hen suyễn'],
+            'chronic': ['hen suyễn', 'Tăng huyết áp'],
+          },
+        });
+        expect(record.chronicConditions.map((entry) => entry.name), [
+          'Hen suyễn',
+          'Tăng huyết áp',
+        ]);
+        final medical = record.toUpsertJson('user-1')['medical_data'] as Map;
+        expect(medical['chronic_conditions'], [
+          {'name': 'Hen suyễn'},
+          {'name': 'Tăng huyết áp'},
+        ]);
+        expect(medical.containsKey('chronic'), isFalse);
+      },
+    );
+
     test('writes canonical JSON and preserves unrelated AI data', () {
       const record = HealthRecord(
         bloodType: ' A+ ',

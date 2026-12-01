@@ -1,6 +1,7 @@
 // Group F — Notes & advice (UC-PHAR-08 · UC 59, 50).
 import '../../prototype/design.dart' show ClinicalConfirmation, showClinicalConfirmation;
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/consultation_actions.dart';
 import '../../features/consultation/consultation_api.dart';
@@ -22,6 +23,7 @@ class _P24ConsultNoteState extends State<P24ConsultNote> {
   String? _id;
   ConsultNote? _note;
   String? _error;
+  String? _inputError;
   bool _saving = false;
 
   @override
@@ -50,19 +52,30 @@ class _P24ConsultNoteState extends State<P24ConsultNote> {
   }
 
   Future<void> _save() async {
-    if (_text.text.trim().isEmpty) {
-      snack(context, 'Ghi chú đang trống.');
-      return;
-    }
-    setState(() => _saving = true);
+    if (_saving || _note?.editable != true) return;
+    final content = _text.text.trim();
+    final error = content.isEmpty
+        ? 'Nhập nội dung ghi chú.'
+        : content.runes.length > 10000
+        ? 'Ghi chú tối đa 10.000 ký tự.'
+        : null;
+    setState(() {
+      _inputError = error;
+      _saving = error == null;
+      _error = null;
+    });
+    if (error != null) return;
     try {
-      final n = await _api.saveNote(_id!, _text.text);
+      final n = await _api.saveNote(_id!, content);
       if (!mounted) return;
-      setState(() => _note = n);
+      setState(() {
+        _text.text = n.content;
+        _note = n;
+      });
       snack(context, cons015);
     } on ConsultationException catch (e) {
       if (!mounted) return;
-      snack(context, e.message);
+      setState(() => _inputError = e.message);
       if (e.status == 409) _load(); // phiên vừa kết thúc: chuyển sang chỉ đọc
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -77,9 +90,8 @@ class _P24ConsultNoteState extends State<P24ConsultNote> {
 
   @override
   Widget build(BuildContext context) {
-    final sample = _id == null;
     final note = _note;
-    final editable = !sample && (note?.editable ?? false);
+    final editable = note?.editable ?? false;
     final updated = note?.updatedAt;
     final dirty = editable && _text.text != (note?.content ?? '');
     return PopScope(
@@ -100,47 +112,103 @@ class _P24ConsultNoteState extends State<P24ConsultNote> {
         if (leave == true) nav.pop();
       },
       child: PScreen(
-      top: PharmTopBar(
-        kicker: 'Consultation note · UC-72',
-        title: 'Ghi chú phiên tư vấn',
-        back: true,
-        onBack: () => back(context),
-        trailing: sample ? 'Mẫu' : (editable ? 'Đang mở' : 'Chỉ đọc'),
-      ),
-      body: gap(15, [
-        const Panel(
-          'Ghi chú chỉ bạn xem được — bệnh nhân không bao giờ thấy. Sửa được tới khi phiên kết thúc.',
-          icon: PhosphorIconsDuotone.lockSimple,
-          iconColor: T.primary,
+        top: const PharmTopBar(
+          kicker: '',
+          title: 'Ghi chú phiên tư vấn',
+          back: true,
         ),
-        if (_error != null) Text(_error!, style: serif(13, color: T.red)),
-        if (!sample && note == null && _error != null)
-          Btn.outline('Thử lại', onTap: _load)
-        else if (!sample && note == null)
-          const Center(child: CircularProgressIndicator(color: T.primary))
-        else
-          TextField(
-            controller: _text,
-            readOnly: !editable,
-            onChanged: (_) => setState(() {}),
-            minLines: 10,
-            maxLines: null,
-            maxLength: 10000,
-            style: serif(14, height: 1.5),
-            decoration: InputDecoration(
-              border: const OutlineInputBorder(),
-              hintText: 'S: bệnh nhân kể…\nO: dữ liệu…\nA: nhận định…\nP: kế hoạch…',
-              hintStyle: serif(14, color: T.n500, height: 1.5),
+        body: gap(14, [
+          ShellCard(
+            color: T.tint,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(
+                  PhosphorIconsRegular.lockSimple,
+                  size: 20,
+                  color: T.primary,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Ghi chú riêng tư',
+                        style: serif(15, weight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Chỉ bạn xem được. Bạn có thể sửa khi phiên đang mở.',
+                        style: serif(14, color: T.n700, height: 1.4),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
-        if (updated != null)
-          Text(
-              'Lưu lần cuối ${updated.hour.toString().padLeft(2, '0')}:${updated.minute.toString().padLeft(2, '0')} '
-              '${updated.day.toString().padLeft(2, '0')}.${updated.month.toString().padLeft(2, '0')}',
-              style: serif(11.5, color: T.n700)),
-      ]),
-      footer: editable ? Btn('Lưu ghi chú', pad: 14, size: 13.5, busy: _saving, onTap: _saving ? null : _save) : null,
-    ));
+          if (_id == null)
+            const Panel('Ghi chú chỉ có trong phiên tư vấn.')
+          else if (note == null && _error != null) ...[
+            ErrorNote(_error!),
+            Btn.outline('Thử lại', onTap: _load),
+          ] else if (note == null)
+            const LinearProgressIndicator()
+          else
+            ShellCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    editable ? 'Nội dung' : 'Nội dung đã lưu',
+                    style: serif(16, weight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 10),
+                  if (editable)
+                    TextField(
+                      controller: _text,
+                      readOnly: _saving,
+                      onChanged: (_) => setState(() => _inputError = null),
+                      minLines: 7,
+                      maxLines: 12,
+                      maxLength: 10000,
+                      textCapitalization: TextCapitalization.sentences,
+                      style: serif(15, height: 1.5),
+                      decoration: InputDecoration(
+                        hintText:
+                            'Ghi lại vấn đề người dùng trao đổi, nội dung tư vấn và việc cần theo dõi.',
+                        errorText: _inputError,
+                        errorMaxLines: 3,
+                        border: const OutlineInputBorder(),
+                      ),
+                    )
+                  else
+                    Text(
+                      note.content.isEmpty ? 'Chưa có ghi chú.' : note.content,
+                      style: serif(15, height: 1.5),
+                    ),
+                  if (!editable && _inputError != null) ErrorNote(_inputError!),
+                  if (updated != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Lưu lần cuối ${DateFormat('HH:mm · dd/MM/yyyy').format(updated.toLocal())}',
+                      style: serif(13, color: T.n700),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+        ]),
+        footer: editable
+            ? Btn(
+                'Lưu ghi chú',
+                busy: _saving,
+                onTap: dirty && !_saving ? _save : null,
+              )
+            : null,
+      ),
+    );
   }
 }
 

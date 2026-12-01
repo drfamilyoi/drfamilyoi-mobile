@@ -20,9 +20,11 @@ import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_routing.dart';
 import '../../features/consultation/consultation_runtime.dart';
 import '../../features/consultation/consultation_workspace_navigation.dart';
+import '../../features/orders/prescription_purchase.dart';
 import '../../features/profile/profile_service.dart' show healthList, text;
 import '../data/backend.dart';
 import '../design.dart';
+import 'prescription_purchase.dart';
 
 String _hm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
@@ -53,6 +55,7 @@ class P19Chat extends StatefulWidget {
   final Stream<void>? reconnections;
   final Stream<String?>? accounts;
   final Future<bool> Function(bool video)? callPermissions;
+  final PrescriptionPurchaseApi prescriptionApi;
   const P19Chat({
     super.key,
     this.observer,
@@ -62,6 +65,7 @@ class P19Chat extends StatefulWidget {
     this.reconnections,
     this.accounts,
     this.callPermissions,
+    this.prescriptionApi = const PrescriptionPurchaseApi(),
   });
   @override
   State<P19Chat> createState() => _P19ChatState();
@@ -230,12 +234,12 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
   Widget _tab(
     String label,
     String to, {
-    bool primary = false,
+    bool showProfileIcon = false,
     bool enabled = true,
   }) => Padding(
     padding: const EdgeInsets.only(right: 8),
     child: Material(
-      color: primary && enabled ? T.primary : T.shell,
+      color: T.shell,
       shape: const StadiumBorder(),
       child: InkWell(
         key: ValueKey('p19-shortcut-$to'),
@@ -248,11 +252,11 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (primary) ...[
+              if (showProfileIcon) ...[
                 Icon(
                   PhosphorIconsRegular.identificationCard,
                   size: 17,
-                  color: enabled ? T.shell : T.n700,
+                  color: enabled ? T.primary : T.n700,
                 ),
                 const SizedBox(width: 7),
               ],
@@ -261,7 +265,7 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
                 style: serif(
                   14,
                   weight: FontWeight.w600,
-                  color: primary && enabled ? T.shell : T.n700,
+                  color: enabled ? T.ink : T.n700,
                 ),
               ),
             ],
@@ -352,7 +356,16 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
         top: _request(loaded),
       );
     }
-    final prescription = chat?.accountValid == false ? null : _prescription;
+    final prescription = chat?.accountValid == false
+        ? null
+        : _prescription ??
+              (loaded?.prescriptionPurchaseId == null
+                  ? null
+                  : _SessionPrescription(
+                      key: ValueKey(loaded!.id),
+                      sessionId: loaded.id,
+                      api: widget.prescriptionApi,
+                    ));
     final conversation = Column(
       children: [
           // Lỗi khi đã có lịch sử: giữ tin trên màn, báo ở dải trên cùng.
@@ -472,7 +485,15 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
                   child: Row(
                     children: [
                       RoundIconButton(PhosphorIconsRegular.arrowLeft,
-                          tooltip: 'Quay lại', onTap: () => back(context)),
+                          tooltip: 'Quay lại',
+                          onTap: () {
+                            final navigator = Navigator.of(context);
+                            if (prescription != null && navigator.canPop()) {
+                              navigator.maybePop();
+                            } else {
+                              back(context);
+                            }
+                          }),
                       const SizedBox(width: 10),
                       Avatar(_initials(s?.patientName ?? ''), url: s?.patientAvatarUrl, size: 40),
                       const SizedBox(width: 10),
@@ -533,12 +554,19 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.fromLTRB(16, 0, 8, 10),
-                  child: Row(children: [
-                    _tab('Hồ sơ bệnh nhân', 'p20', primary: true, enabled: active && _id != null),
-                    _tab('Thuốc đang dùng', 'p21'),
-                    _tab('Tra dược thư', 'p23'),
-                    _tab('Ghi chú', 'p24'),
-                  ]),
+                  child: Row(
+                    children: [
+                      _tab(
+                        'Hồ sơ bệnh nhân',
+                        'p20',
+                        showProfileIcon: true,
+                        enabled: active && _id != null,
+                      ),
+                      _tab('Thuốc đang dùng', 'p21'),
+                      _tab('Tra dược thư', 'p23'),
+                      _tab('Ghi chú', 'p24'),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -553,6 +581,64 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
 }
 
 typedef EmrLoader = Future<Map<String, dynamic>> Function(String sessionId);
+
+class _SessionPrescription extends StatefulWidget {
+  const _SessionPrescription({
+    super.key,
+    required this.sessionId,
+    required this.api,
+  });
+
+  final String sessionId;
+  final PrescriptionPurchaseApi api;
+
+  @override
+  State<_SessionPrescription> createState() => _SessionPrescriptionState();
+}
+
+class _SessionPrescriptionState extends State<_SessionPrescription> {
+  late var _request = widget.api.forSession(widget.sessionId);
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _request,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (snapshot.data case final request?) {
+        return PrescriptionReviewDetail(request: request, api: widget.api);
+      }
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                snapshot.hasError
+                    ? 'Chưa tải được toa thuốc.'
+                    : 'Toa thuốc không còn thuộc phiên này.',
+                textAlign: TextAlign.center,
+                style: serif(15, color: T.n700),
+              ),
+              if (snapshot.hasError)
+                TextButton(
+                  onPressed: () {
+                    final request = widget.api.forSession(widget.sessionId);
+                    setState(() {
+                      _request = request;
+                    });
+                  },
+                  child: const Text('Tải lại toa thuốc'),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
 
 Future<Map<String, dynamic>> _defaultEmr(String sessionId) => ConsultationApi().emr(sessionId);
 
@@ -809,9 +895,6 @@ class P20PatientRecord extends StatelessWidget {
     final body = [
       if (text(pt['gender']) != null) _gender(text(pt['gender'])),
       age,
-      text(pt['blood_type']),
-      if (pt['height_cm'] != null) '${_num(pt['height_cm'])} cm',
-      if (pt['weight_kg'] != null) '${_num(pt['weight_kg'])} kg',
     ].whereType<String>().toList();
     final allergies = healthList(emr, 'allergies').toSet().toList();
     final chronic = healthList(emr, 'chronic_conditions').toSet().toList();
@@ -827,6 +910,20 @@ class P20PatientRecord extends StatelessWidget {
         body,
         avatarUrl: text(pt['avatar_url']),
       ),
+      _block('Chỉ số cơ bản', [
+        if (text(pt['blood_type']) case final bloodType?)
+          _metric('Nhóm máu', bloodType),
+        if (pt['height_cm'] case final height?)
+          _metric('Chiều cao', '${_num(height)} cm'),
+        if (pt['weight_kg'] case final weight?)
+          _metric('Cân nặng', '${_num(weight)} kg'),
+        if (vitals.isEmpty &&
+            text(pt['blood_type']) == null &&
+            pt['height_cm'] == null &&
+            pt['weight_kg'] == null)
+          _empty(),
+        for (final vital in vitals) _vital(vital),
+      ]),
       ShellCard(
         color: allergies.isEmpty ? T.shell : T.redTint,
         child: Column(
@@ -877,12 +974,25 @@ class P20PatientRecord extends StatelessWidget {
               child: Text(condition, style: serif(15, height: 1.45)),
             ),
       ]),
-      _block('Chỉ số mới nhất', [
-        if (vitals.isEmpty) _empty() else for (final v in vitals) _vital(v),
-      ]),
       _accessNote(),
     ]);
   }
+
+  Widget _metric(String label, String value) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Flexible(
+          child: Text(label, style: serif(14, color: T.n700)),
+        ),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(value, style: serif(15, weight: FontWeight.w700)),
+        ),
+      ],
+    ),
+  );
 
   static const _contexts = {
     'fasting': 'Lúc đói',

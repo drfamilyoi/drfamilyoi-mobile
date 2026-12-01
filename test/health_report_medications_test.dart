@@ -136,6 +136,22 @@ void main() {
     );
   });
 
+  test('removed empty plans stay out of the report, and old doses remain', () async {
+    final data = await loadData(
+      plans: [
+        {...plan(), 'status': 'INACTIVE'},
+        {...plan(id: 'p2'), 'status': 'INACTIVE'},
+      ],
+      schedules: [
+        {'id': 's1', 'plan_id': 'p1'},
+        {'id': 's2', 'plan_id': 'p2'},
+      ],
+      logs: [log(1, schedule: 's2')],
+    );
+    expect(data.medicines.map((medicine) => medicine.id), ['p2']);
+    expect(data.doses.single.planId, 'p2');
+  });
+
   test(
     'frozen mixed reference: 30m boundary, skipped denominator, overdue pending',
     () async {

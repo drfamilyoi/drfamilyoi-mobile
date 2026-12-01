@@ -8,6 +8,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart' show openAppSettings;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/rx/ocr_service.dart';
+import '../../features/rx/prescription_image_source.dart';
+import '../../features/rx/prescription_ocr_progress.dart';
 import '../../features/profile/profile_service.dart' show initials;
 import '../../features/ai/ai_chat_api.dart' show AiChatException;
 import '../../features/ai/medication_check.dart';
@@ -39,6 +41,7 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
   List<Map<String, dynamic>> _meds = [];
   bool _loading = true;
   int _visibleCount = PagedSliverList.pageSize;
+  int _loadSequence = 0;
 
   @override
   void initState() {
@@ -48,17 +51,52 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
 
   /// S19 quay về bằng pop, nên S18 tự tải lại thay vì để S19 đẩy thêm một S18 mới.
   Future<void> _openS19([Map<String, dynamic>? med]) async {
-    await Navigator.of(context).pushNamed('s19', arguments: med);
-    if (mounted) _load();
+    final result = await Navigator.of(context).pushNamed(
+      's19',
+      arguments: med == null ? null : {...med, 'from_cabinet': true},
+    );
+    if (!mounted) return;
+    final action = result is Map ? result['cabinet_action'] : null;
+    if (med != null && action is MedicationCloseAction) {
+      final id = med['id'];
+      setState(() {
+        _meds = [
+          for (final item in _meds)
+            if (item['id'] != id)
+              item
+            else if (action == MedicationCloseAction.finish)
+              {
+                ...item,
+                'status': 'COMPLETED',
+                'tracking_ended_at': DateTime.now(),
+              },
+        ];
+        if (action == MedicationCloseAction.finish) {
+          _filter = 2;
+          _visibleCount = _pageSize;
+        }
+      });
+    }
+    await _load();
   }
 
   Future<void> _load() async {
+    final sequence = ++_loadSequence;
     try {
       final data = await (widget.load ?? MedicationTasks.fetchMedications)();
-      if (mounted) setState(() { _meds = data; _loading = false; _failed = false; });
+      if (!mounted || sequence != _loadSequence) return;
+      setState(() {
+        _meds = data;
+        _loading = false;
+        _failed = false;
+      });
     } catch (_) {
       // Lỗi tải phải hiện ra (DFOI-320); đã có danh sách cũ thì giữ nó.
-      if (mounted) setState(() { _loading = false; _failed = _meds.isEmpty; });
+      if (!mounted || sequence != _loadSequence) return;
+      setState(() {
+        _loading = false;
+        _failed = _meds.isEmpty;
+      });
     }
   }
 
@@ -74,23 +112,32 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
 
   int get _pageSize => _filter == 2 ? endedPage : PagedSliverList.pageSize;
 
-  /// Hết đợt từ ngày sau end_date. Theo end_date chứ không theo duration_days: đợt dài hơn 365 ngày
-  /// fetchMedications để duration_days null. Thuốc INACTIVE (đã ngừng tay) không bao giờ tới đây.
-  static bool _ended(Map<String, dynamic> m) {
-    final end = m['end_date'] as DateTime?;
-    if (m['long_term'] == true || end == null) return false;
-    final today = DateTime.now();
-    return end.isBefore(DateTime(today.year, today.month, today.day));
-  }
+  static bool _ended(Map<String, dynamic> med) =>
+      MedicationTasks.trackingEnded(med);
+
+  static DateTime? _endDate(Map<String, dynamic> med) =>
+      med['tracking_ended_at'] as DateTime? ?? med['end_date'] as DateTime?;
 
   static bool _low(Map<String, dynamic> m) => !MedicationTasks.isRestocked((m['stock_quantity'] as num?) ?? 0);
 
   List<Map<String, dynamic>> _inFilter(int filter) => switch (filter) {
-        1 => [for (final m in _meds) if (!_ended(m) && _low(m)) m],
-        2 => [for (final m in _meds) if (_ended(m)) m]
-          ..sort((a, b) => (b['end_date'] as DateTime).compareTo(a['end_date'] as DateTime)),
-        _ => [for (final m in _meds) if (!_ended(m)) m],
-      };
+    1 => [
+      for (final m in _meds)
+        if (!_ended(m) && _low(m)) m,
+    ],
+    2 =>
+      [
+        for (final m in _meds)
+          if (_ended(m)) m,
+      ]..sort(
+        (a, b) =>
+            (_endDate(b) ?? DateTime(0)).compareTo(_endDate(a) ?? DateTime(0)),
+      ),
+    _ => [
+      for (final m in _meds)
+        if (!_ended(m)) m,
+    ],
+  };
 
   List<Map<String, dynamic>> get _shown {
     final q = foldVietnamese(_query);
@@ -104,13 +151,16 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
 
   Widget _rx(Map<String, dynamic> med) {
     final stock = (med['stock_quantity'] as num?) ?? 0;
-    final perDay = ((med['amount'] as num?) ?? 1) * ((med['doses_per_day'] as num?) ?? 1);
-    final end = med['end_date'] as DateTime?;
+    final perDay =
+        ((med['amount'] as num?) ?? 1) * ((med['doses_per_day'] as num?) ?? 1);
+    final end = _endDate(med);
     final ended = _ended(med);
     final days = perDay > 0 ? (stock / perDay).floor() : null;
     final low = !ended && _low(med);
     final stockLabel = ended
-        ? 'Kết thúc ngày ${end!.day}/${end.month}/${end.year}'
+        ? end == null
+              ? 'Đã kết thúc'
+              : 'Kết thúc ngày ${end.day}/${end.month}/${end.year}'
         : stock <= 0
         ? 'Đã hết thuốc'
         : 'Còn ${_fmt(stock)} ${med['unit'] ?? 'viên'}';
@@ -308,7 +358,7 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
                     if (i > 0) const SizedBox(width: 8),
                     Expanded(
                       child: _FilterPill(
-                        _loading || _failed ? label : '$label · ${_inFilter(i).length}',
+                        label,
                         selected: _filter == i,
                         onTap: () => setState(() {
                           if (_filter != i) {
@@ -625,8 +675,26 @@ class _MedicationOwnerCard extends StatelessWidget {
 }
 
 class S19 extends StatefulWidget {
-  static const mealOptions = ['Sau ăn', 'Trước ăn', 'Trong khi ăn', 'Trước khi ngủ', 'Không phụ thuộc bữa ăn'];
-  const S19({super.key, this.searchDrugs, this.loadMealTimes, this.loadOwners, this.check});
+  static const mealOptions = [
+    'Sau ăn',
+    'Trước ăn',
+    'Trong khi ăn',
+    'Trước khi ngủ',
+    'Không phụ thuộc bữa ăn',
+  ];
+  const S19({
+    super.key,
+    this.searchDrugs,
+    this.loadMealTimes,
+    this.loadOwners,
+    this.check,
+    this.canRemove,
+    this.closeMedication,
+  });
+
+  final Future<bool> Function(String id)? canRemove;
+  final Future<void> Function(String id, MedicationCloseAction action)?
+  closeMedication;
 
   /// Chỉ test truyền vào; app đọc [loadEditableMembers].
   final Future<List<MedicationOwner>> Function()? loadOwners;
@@ -649,6 +717,8 @@ class _S19State extends State<S19> {
   bool remindBefore = false;
   bool offlineAlarm = true;
   bool _saving = false;
+  bool _checkingActions = false;
+  bool _closing = false;
   bool _editingName = false;
   bool _editingCourse = false;
   bool _initialized = false;
@@ -1195,6 +1265,128 @@ class _S19State extends State<S19> {
     }
   }
 
+  Future<void> _showTrackingActions(Map<String, dynamic> plan) async {
+    if (_saving || _closing || _checkingActions) return;
+    final id = plan['id'].toString();
+    final name = plan['name']?.toString() ?? 'Thuốc này';
+    final ended = MedicationTasks.trackingEnded(plan);
+    var canRemove = false;
+    var failed = false;
+    setState(() => _checkingActions = true);
+    try {
+      canRemove =
+          await (widget.canRemove ?? MedicationTasks.canRemoveMedication)(
+            id,
+          ).timeout(const Duration(seconds: 8));
+    } catch (_) {
+      failed = true;
+    } finally {
+      if (mounted) setState(() => _checkingActions = false);
+    }
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    final action = await showModalBottomSheet<MedicationCloseAction>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheet) => ClinicalChoiceSheet(
+        title: 'Quản lý thuốc',
+        description: failed
+            ? 'Chưa kiểm tra được lịch sử. Mở lại menu để thử lại.'
+            : ended && !canRemove
+            ? 'Thuốc đã kết thúc. Bạn vẫn có thể xem các liều đã ghi trong nhật ký.'
+            : null,
+        children: [
+          if (!ended)
+            ClinicalChoiceRow(
+              icon: PhosphorIconsRegular.archive,
+              title: 'Kết thúc theo dõi',
+              description: 'Dừng nhắc và giữ lịch sử uống thuốc.',
+              onTap: () => Navigator.pop(sheet, MedicationCloseAction.finish),
+            ),
+          if (canRemove)
+            ClinicalChoiceRow(
+              icon: PhosphorIconsRegular.trash,
+              title: 'Xoá khỏi tủ thuốc',
+              description: 'Dùng khi thêm nhầm thuốc chưa có lịch sử.',
+              onTap: () => Navigator.pop(sheet, MedicationCloseAction.remove),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || action == null || _saving || _closing) return;
+    final removing = action == MedicationCloseAction.remove;
+    final confirmed = await showClinicalConfirmation(
+      context,
+      ClinicalConfirmation(
+        title: removing ? 'Xoá khỏi tủ thuốc?' : 'Kết thúc theo dõi?',
+        message: removing
+            ? '“$name” sẽ rời tủ thuốc và các lịch nhắc của thuốc sẽ được gỡ.'
+            : 'Các lịch nhắc của “$name” sẽ dừng. Lịch sử uống thuốc vẫn được giữ trong nhật ký.',
+        confirmLabel: removing ? 'Xoá thuốc' : 'Kết thúc theo dõi',
+        cancelLabel: 'Quay lại',
+        destructive: removing,
+        confirmKey: const ValueKey('s19-confirm-tracking-action'),
+      ),
+    );
+    if (!mounted || confirmed != true || _saving || _closing) return;
+    setState(() => _closing = true);
+    try {
+      await (widget.closeMedication ?? MedicationTasks.closeMedication)(
+        id,
+        action,
+      );
+      if (!mounted) return;
+      toast(removing ? 'Đã xoá thuốc khỏi tủ.' : 'Đã kết thúc theo dõi thuốc.');
+      _leave({'cabinet_action': action});
+    } on MedicationHasHistory {
+      if (mounted)
+        toast(
+          'Thuốc đã có lịch sử uống. Bạn có thể kết thúc theo dõi.',
+          error: true,
+        );
+    } catch (_) {
+      if (mounted)
+        toast('Chưa cập nhật được tủ thuốc. Vui lòng thử lại.', error: true);
+    } finally {
+      if (mounted) setState(() => _closing = false);
+    }
+  }
+
+  Widget _closedMedication(Map<String, dynamic> plan) => Screen(
+    masthead: const Masthead(kicker: '', title: 'Chi tiết thuốc', back: true),
+    body: ShellCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Tag('Đã kết thúc'),
+          const SizedBox(height: 10),
+          Text(
+            '${plan['name'] ?? 'Thuốc'}',
+            style: serif(20, weight: FontWeight.w700),
+          ),
+          if (plan['dosage_per_time'] case final String dose
+              when dose.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(dose, style: serif(15, color: T.n700)),
+          ],
+          if (plan['tracking_ended_at'] case final DateTime end) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Kết thúc ngày ${end.day}/${end.month}/${end.year}',
+              style: serif(14, color: T.n700),
+            ),
+          ],
+          const SizedBox(height: 12),
+          Text(
+            'Đã dừng nhắc uống. Bạn vẫn có thể xem lịch sử trong nhật ký uống thuốc.',
+            style: serif(14, color: T.n700, height: 1.45),
+          ),
+        ],
+      ),
+    ),
+  );
+
   Future<void> _addTime() async {
     if (_alarmTimes.length >= _maxDosesPerDay) {
       toast('Tối đa $_maxDosesPerDay lần uống mỗi ngày');
@@ -1217,6 +1409,10 @@ class _S19State extends State<S19> {
   Widget build(BuildContext context) {
     final route = ModalRoute.of(context)?.settings.arguments;
     final edit = route is Map<String, dynamic> && route['id'] != null;
+    if (edit && route['tracking_ended_at'] != null) {
+      return _closedMedication(route);
+    }
+    final cabinet = edit && route['from_cabinet'] == true;
     // A drug read from a prescription (S22) is edited here before it goes into the cabinet: the user tapped
     // "sửa" on it, so the screen says so even though saving creates the plan.
     final ocrReview = route is Map<String, dynamic> && route['ocr_review'] == true;
@@ -1248,17 +1444,45 @@ class _S19State extends State<S19> {
         onChanged: (_) => setState(() {}),
       ),
     );
-    final saveButton = _saving
-        ? const SizedBox(height: 52, child: Center(child: CircularProgressIndicator()))
+    final saveButton = _saving || _closing
+        ? const SizedBox(
+            height: 52,
+            child: Center(child: CircularProgressIndicator()),
+          )
         : PrimaryButton(edit ? 'Lưu thay đổi' : 'Lưu thuốc', onTap: _save);
 
-    return Screen(
+    final screen = Screen(
       masthead: Masthead(
         kicker: '',
         title: edit || ocrReview ? 'Sửa thuốc' : 'Thêm thuốc',
         actions: [
-          const ClinicalIllustration(ClinicalArt.medication, size: 44),
-          RoundIconButton(PhosphorIconsRegular.x, tooltip: 'Đóng', onTap: () => _leave()),
+          if (cabinet && _checkingActions)
+            const SizedBox.square(
+              dimension: 48,
+              child: Padding(
+                padding: EdgeInsets.all(14),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  semanticsLabel: 'Đang kiểm tra lịch sử',
+                ),
+              ),
+            )
+          else if (cabinet)
+            RoundIconButton(
+              PhosphorIconsRegular.dotsThree,
+              key: const ValueKey('s19-tracking-actions'),
+              tooltip: 'Quản lý thuốc',
+              onTap: _saving || _closing
+                  ? null
+                  : () => _showTrackingActions(route),
+            )
+          else
+            const ClinicalIllustration(ClinicalArt.medication, size: 44),
+          RoundIconButton(
+            PhosphorIconsRegular.x,
+            tooltip: 'Đóng',
+            onTap: _closing ? null : () => _leave(),
+          ),
         ],
       ),
       bottomSafeArea: true,
@@ -1531,66 +1755,67 @@ class _S19State extends State<S19> {
         ],
       ),
     );
+    return PopScope(canPop: !_closing, child: screen);
   }
 }
 
-/// Bottom sheet: take a photo of the prescription or pick one from the gallery, then [pickPrescription].
+/// Bottom sheet: take a photo of the prescription or pick one from the gallery.
 /// Shared by S18, the Today tab (v2) and S22 "Chụp lại đơn khác": S21 needs the picked image as its
 /// route argument, so no entry point may open S21 directly.
-Future<void> showPrescriptionSource(BuildContext context) => showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (sheet) => ClinicalChoiceSheet(
-        title: 'Quét đơn thuốc',
-        description: 'Chọn ảnh rõ chữ và thấy trọn trang đơn thuốc.',
-        children: [
-          ClinicalChoiceRow(
-            icon: PhosphorIconsRegular.camera,
-            title: 'Chụp ảnh đơn thuốc',
-            onTap: () {
-              Navigator.of(sheet).pop();
-              pickPrescription(context, ImageSource.camera);
-            },
-          ),
-          ClinicalChoiceRow(
-            icon: PhosphorIconsRegular.image,
-            title: 'Chọn ảnh có sẵn trong máy',
-            onTap: () {
-              Navigator.of(sheet).pop();
-              pickPrescription(context, ImageSource.gallery);
-            },
-          ),
-        ],
-      ),
-    );
+Future<void> showPrescriptionSource(BuildContext context) async {
+  final source = await choosePrescriptionImageSource(
+    context,
+    title: 'Quét đơn thuốc',
+  );
+  if (source == null || !context.mounted) return;
+  final photo = await _pickPrescriptionPhoto(context, source);
+  if (photo == null) return;
+  if (!context.mounted) {
+    _deletePrescriptionPhoto(photo);
+    return;
+  }
+  go(context, 's21', photo);
+}
 
 // 🐴 Ponytail: Xoá S20 (màn hình giả lập khung camera) vì YAGNI. Dùng thẳng native ImagePicker là đủ.
 
-
 /// Ảnh toa từ camera hoặc thư viện (DFOI-314) → S21. Cỡ ảnh như picker.dart: đủ nét để đọc, gửi lên
 /// BE (DFOI-41) nhanh và dưới mức 8 MB. Thư viện mở bộ chọn ảnh của hệ thống, không xin quyền đọc cả
-/// thư viện. [replace]: từ màn dự phòng của S21, ảnh mới thay cho S21 cũ.
-Future<void> pickPrescription(BuildContext context, ImageSource source, {bool replace = false}) async {
+/// thư viện.
+Future<File?> _pickPrescriptionPhoto(
+  BuildContext context,
+  ImageSource source,
+) async {
   final XFile? picked;
   try {
-    picked = await ImagePicker().pickImage(source: source, maxWidth: 2200, imageQuality: 85);
+    picked = await ImagePicker().pickImage(
+      source: source,
+      maxWidth: 2200,
+      imageQuality: 85,
+    );
   } on PlatformException catch (e) {
-    if (!context.mounted) return;
+    if (!context.mounted) return null;
     if (e.code != 'camera_access_denied') {
       toast('Không mở được ảnh. Vui lòng thử lại.', error: true);
-      return;
+      return null;
     }
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
-        title: Text('Chưa có quyền dùng camera', style: serif(18, weight: FontWeight.w600)),
-        content: Text('Bật quyền Camera cho DrFamilyOi trong Cài đặt, hoặc chọn ảnh đơn thuốc có sẵn trong máy. (OCR_004)',
-            style: serif(14)),
+        title: Text(
+          'Chưa có quyền dùng camera',
+          style: serif(18, weight: FontWeight.w600),
+        ),
+        content: Text(
+          'Bật quyền Camera cho DrFamilyOi trong Cài đặt, hoặc chọn ảnh đơn thuốc có sẵn trong máy. (OCR_004)',
+          style: serif(14),
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Để sau')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Để sau'),
+          ),
           TextButton(
             onPressed: () {
               Navigator.pop(ctx);
@@ -1601,10 +1826,16 @@ Future<void> pickPrescription(BuildContext context, ImageSource source, {bool re
         ],
       ),
     );
-    return;
+    return null;
   }
-  if (picked == null || !context.mounted) return;
-  (replace ? goReplace : go)(context, 's21', File(picked.path));
+  return picked == null ? null : File(picked.path);
+}
+
+void _deletePrescriptionPhoto(File? file) {
+  // ImagePicker supplies a cache copy. The original stays in Photos.
+  try {
+    file?.deleteSync();
+  } on FileSystemException catch (_) {}
 }
 
 // 57 · Giờ ăn của bạn (081). Đặt một lần; lưu xong mọi thuốc theo bữa ăn dời giờ theo, thuốc giờ tự chọn giữ nguyên.
@@ -1709,7 +1940,11 @@ class _S57State extends State<S57> {
 
 // 21 · AI đang xử lý (OCR pipeline). Không đọc được thì ở lại đây với màn dự phòng (DFOI-313).
 class S21 extends StatefulWidget {
-  const S21({super.key});
+  const S21({super.key, this.pickPhoto, this.readPrescription});
+
+  final Future<File?> Function(ImageSource source)? pickPhoto;
+  final Future<OcrResult> Function(File photo)? readPrescription;
+
   @override
   State<S21> createState() => _S21State();
 }
@@ -1717,6 +1952,7 @@ class S21 extends StatefulWidget {
 class _S21State extends State<S21> {
   OcrFailure? _failure;
   File? _file;
+  Completer<void>? _photoChoice;
   bool _started = false;
 
   @override
@@ -1733,70 +1969,107 @@ class _S21State extends State<S21> {
 
   @override
   void dispose() {
-    // ImagePicker supplies a cache copy. The original in Photos stays in the library.
-    try {
-      _file?.deleteSync();
-    } on FileSystemException catch (_) {}
+    _deletePrescriptionPhoto(_file);
     super.dispose();
   }
 
   Future<void> _processOcr() async {
     final file = _file;
+    OcrResult? result;
+    OcrFailure? failure;
     try {
       if (file == null) throw OcrFailure.unreadable;
-      final result = await OcrService().analyzePrescription(file);
-      if (!mounted) return;
+      final read = widget.readPrescription ?? OcrService().analyzePrescription;
+      result = await read(file);
+    } catch (e) {
+      failure = e is OcrFailure ? e : OcrFailure.service;
+    }
+    // Let the user finish choosing before accepting this scan's result.
+    while (_photoChoice != null) {
+      await _photoChoice!.future;
+      if (!mounted || !identical(file, _file)) return;
+    }
+    if (!mounted || !identical(file, _file)) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
 
+    if (result != null) {
       goRoot(context, 's14');
       go(context, 's18');
       go(context, 's22', result);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _failure = e is OcrFailure ? e : OcrFailure.service);
+    } else {
+      setState(() => _failure = failure);
     }
   }
 
-  Widget _fallbackImage(bool reading) => Center(
-    child: reading
-        ? const PhosphorIcon(PhosphorIconsRegular.scan, size: 58, color: T.greenTint)
-        : const ClinicalIllustration(ClinicalArt.medication, size: 108),
+  Future<void> _changePhoto() async {
+    if (_photoChoice != null) return;
+    final choice = Completer<void>();
+    setState(() => _photoChoice = choice);
+    try {
+      final source = await choosePrescriptionImageSource(
+        context,
+        title: 'Đổi ảnh toa thuốc',
+      );
+      if (source == null || !mounted) return;
+      final photo =
+          await (widget.pickPhoto?.call(source) ??
+              _pickPrescriptionPhoto(context, source));
+      if (photo == null) return;
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) {
+        _deletePrescriptionPhoto(photo);
+        return;
+      }
+      final previous = _file;
+      setState(() {
+        _file = photo;
+        _failure = null;
+      });
+      if (previous?.path != photo.path) _deletePrescriptionPhoto(previous);
+      unawaited(_processOcr());
+    } catch (_) {
+      if (mounted) toast('Không mở được ảnh. Vui lòng thử lại.', error: true);
+    } finally {
+      if (mounted) setState(() => _photoChoice = null);
+      choice.complete();
+    }
+  }
+
+  Widget _changePhotoButton() => PrimaryButton(
+    'Đổi ảnh',
+    key: const ValueKey('s21-change-photo'),
+    icon: PhosphorIconsRegular.image,
+    onTap: _photoChoice == null ? _changePhoto : null,
   );
 
-  Widget _preview(BuildContext context, bool reading) {
-    final file = _file;
-    final height = (MediaQuery.sizeOf(context).height * (reading ? .40 : .25))
-        .clamp(160.0, 340.0);
-    return Container(
-      key: const ValueKey('ocr-document-preview'),
-      height: height,
-      padding: const EdgeInsets.all(12),
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: reading ? T.dark2 : T.shell,
-        borderRadius: BorderRadius.circular(T.dialogRadius),
-        border: Border.all(color: reading ? T.teal : T.n200),
-      ),
-      child: file == null
-          ? _fallbackImage(reading)
-          : Image.file(
-              file,
-              fit: BoxFit.contain,
-              semanticLabel: 'Ảnh đơn thuốc đã chọn',
-              errorBuilder: (_, _, _) => _fallbackImage(reading),
-            ),
-    );
+  static const _photoNote =
+      'Bản sao ảnh trong app được xóa khi bạn rời màn quét.';
+
+  void _close() {
+    if (Navigator.of(context).canPop()) {
+      back(context);
+    } else {
+      go(context, 's18');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final failure = _failure;
-    final reading = failure == null;
+    if (failure == null) {
+      return PrescriptionOcrProgress(
+        file: _file,
+        description:
+            'Bạn sẽ xem lại tên thuốc, liều và lịch uống trước khi lưu.',
+        footnote: _photoNote,
+        onClose: _close,
+        footer: _changePhotoButton(),
+      );
+    }
     return Scaffold(
-      backgroundColor: reading ? T.dark1 : T.ground,
+      backgroundColor: T.ground,
       body: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: reading ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+        value: SystemUiOverlayStyle.dark,
         child: ClinicalBackdrop(
-          dark: reading,
           child: SafeArea(
             child: Column(
               children: [
@@ -1807,20 +2080,16 @@ class _S21State extends State<S21> {
                       RoundIconButton(
                         PhosphorIconsRegular.x,
                         tooltip: 'Đóng',
-                        fill: reading ? T.dark3 : T.shell,
-                        color: reading ? T.shell : T.ink,
-                        onTap: () => Navigator.of(context).canPop()
-                            ? back(context)
-                            : go(context, 's18'),
+                        onTap: _close,
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          reading ? 'Quét đơn thuốc' : 'Không đọc được đơn',
+                          'Không đọc được đơn',
                           style: serif(
                             20,
                             weight: FontWeight.w700,
-                            color: reading ? T.shell : T.ink,
+                            color: T.ink,
                           ),
                         ),
                       ),
@@ -1831,136 +2100,95 @@ class _S21State extends State<S21> {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(T.pageH, 8, T.pageH, 24),
                     children: [
-                      _preview(context, reading),
+                      PrescriptionOcrPreview(file: _file, scanning: false),
                       const SizedBox(height: 16),
-                      if (reading)
-                        ShellCard(
-                          radius: T.dialogRadius,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Semantics(
-                                liveRegion: true,
-                                child: Text(
-                                  'Đang đọc đơn thuốc',
-                                  style: serif(19, weight: FontWeight.w700),
-                                ),
+                      ClinicalSpotlight(
+                        tint: T.amberTint,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Không nhận dạng được đơn thuốc. Vui lòng thử lại.',
+                              style: serif(
+                                16,
+                                weight: FontWeight.w700,
+                                height: 1.35,
                               ),
-                              const SizedBox(height: 6),
-                              Text(
-                                'Bạn sẽ xem lại tên thuốc, liều và lịch uống trước khi lưu.',
-                                style: serif(14, color: T.n700, height: 1.45),
-                              ),
-                              const SizedBox(height: 16),
-                              const LinearProgressIndicator(
-                                key: ValueKey('ocr-reading-progress'),
-                                borderRadius: BorderRadius.all(
-                                  Radius.circular(4),
-                                ),
-                                minHeight: 6,
-                                color: T.green,
-                                backgroundColor: T.greenTint,
-                                semanticsLabel: 'Đang xử lý ảnh đơn thuốc',
-                              ),
-                            ],
-                          ),
-                        )
-                      else ...[
-                        ClinicalSpotlight(
-                          tint: T.amberTint,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Không nhận dạng được đơn thuốc. Vui lòng thử lại.',
-                                style: serif(
-                                  16,
-                                  weight: FontWeight.w700,
-                                  height: 1.35,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                failure.message,
-                                style: serif(14, color: T.n700, height: 1.45),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SectionLabel('Mẹo chụp ảnh'),
-                        ShellCard(
-                          child: Column(
-                            children: [
-                              for (final tip in const [
-                                'Chụp nơi đủ sáng, tránh loá.',
-                                'Trải phẳng tờ đơn và chụp thẳng từ trên xuống.',
-                                'Để cả tờ đơn trong khung và giữ chữ rõ nét.',
-                              ])
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 4,
-                                  ),
-                                  child: Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      const PhosphorIcon(
-                                        PhosphorIconsRegular.check,
-                                        size: 17,
-                                        color: T.green,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          tip,
-                                          style: serif(
-                                            14,
-                                            color: T.n700,
-                                            height: 1.4,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        PrimaryButton(
-                          'Chụp lại',
-                          icon: PhosphorIconsRegular.camera,
-                          onTap: () => pickPrescription(
-                            context,
-                            ImageSource.camera,
-                            replace: true,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        SecondaryButton(
-                          'Chọn ảnh khác',
-                          icon: PhosphorIconsRegular.image,
-                          onTap: () => pickPrescription(
-                            context,
-                            ImageSource.gallery,
-                            replace: true,
-                          ),
-                        ),
-                        GhostButton(
-                          'Nhập tay',
-                          onTap: () => goReplace(context, 's19'),
-                        ),
-                      ],
-                      const SizedBox(height: 16),
-                      Text(
-                        'Bản sao ảnh trong app được xóa khi bạn rời màn quét.',
-                        style: serif(
-                          13,
-                          color: reading ? T.greenTint : T.n700,
-                          height: 1.45,
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              failure.message,
+                              style: serif(14, color: T.n700, height: 1.45),
+                            ),
+                          ],
                         ),
                       ),
+                      const SectionLabel('Mẹo chụp ảnh'),
+                      ShellCard(
+                        child: Column(
+                          children: [
+                            for (final tip in const [
+                              'Chụp nơi đủ sáng, tránh loá.',
+                              'Trải phẳng tờ đơn và chụp thẳng từ trên xuống.',
+                              'Để cả tờ đơn trong khung và giữ chữ rõ nét.',
+                            ])
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 4,
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const PhosphorIcon(
+                                      PhosphorIconsRegular.check,
+                                      size: 17,
+                                      color: T.green,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        tip,
+                                        style: serif(
+                                          14,
+                                          color: T.n700,
+                                          height: 1.4,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          onPressed: () => goReplace(context, 's19'),
+                          child: const Text('Nhập tay'),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        _photoNote,
+                        style: serif(13, color: T.n700, height: 1.45),
+                      ),
                     ],
+                  ),
+                ),
+                DecoratedBox(
+                  decoration: const BoxDecoration(
+                    color: T.shell,
+                    border: Border(top: BorderSide(color: T.n200)),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      T.pageH,
+                      10,
+                      T.pageH,
+                      12,
+                    ),
+                    child: _changePhotoButton(),
                   ),
                 ),
               ],
@@ -2241,6 +2469,7 @@ class _S22State extends State<S22> {
 
   // shortcut: so tên đã bỏ dấu và khoảng trắng — OCR đọc sai một chữ là không nhận ra; BE vẫn bắt trùng hoạt chất.
   static bool _ongoing(Map<String, dynamic> m, DateTime today) {
+    if (m['status'] == 'COMPLETED') return false;
     if (m['long_term'] == true) return true;
     final start = m['start_date'], days = m['duration_days'];
     if (start is! DateTime || days is! int) return true;

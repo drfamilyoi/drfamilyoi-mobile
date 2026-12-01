@@ -19,7 +19,9 @@ class DrugDictionaryView extends StatefulWidget {
   final String? detailRoute;
   final String title;
   final Widget? shopCart;
-  final Widget? beforeSearch;
+  final Widget? browseIntro;
+  final bool showProductImages;
+  final bool embedded;
 
   /// Mở màn là bàn phím bật sẵn ở ô tìm — cho lối vào từ một ô tìm kiếm khác
   /// (trang chủ dược sĩ).
@@ -33,7 +35,9 @@ class DrugDictionaryView extends StatefulWidget {
     this.detailRoute,
     this.title = 'Tra cứu dược thư',
     this.shopCart,
-    this.beforeSearch,
+    this.browseIntro,
+    this.showProductImages = false,
+    this.embedded = false,
     this.autofocus = false,
     this.onPick,
   });
@@ -76,19 +80,21 @@ class _DrugDictionaryViewState extends State<DrugDictionaryView> {
       Navigator.of(context).push(
         ConnectedMaterialPageRoute<void>(
           offlineMessage: 'Bạn vẫn có thể xem thông tin thuốc đã lưu trên máy.',
-          builder: (_) => DrugDetailView(selection: selection),
+          builder: (_) => DrugDetailView(
+            selection: selection,
+            showProductImages: widget.showProductImages,
+          ),
         ),
       );
     }
   }
 
+  bool get _shopping => widget.shopCart != null || widget.browseIntro != null;
+
   @override
-  Widget build(BuildContext context) => _DictionaryFrame(
-    title: widget.title,
-    shopCart: widget.shopCart,
-    child: Column(
+  Widget build(BuildContext context) {
+    final content = Column(
       children: [
-        ?widget.beforeSearch,
         Padding(
           padding: const EdgeInsets.fromLTRB(T.pageH, 8, T.pageH, 14),
           child: TextField(
@@ -100,25 +106,39 @@ class _DrugDictionaryViewState extends State<DrugDictionaryView> {
             style: serif(15),
             decoration: InputDecoration(
               labelText: 'Tìm thuốc',
-              hintText: widget.shopCart == null
+              hintText: !_shopping
                   ? 'Tên thuốc, hoạt chất hoặc số đăng ký'
                   : 'VD: Paracetamol',
-              helperText: widget.shopCart == null
+              helperText: widget.browseIntro != null
+                  ? 'Tên thuốc, hoạt chất hoặc số đăng ký'
+                  : !_shopping
                   ? 'Nhập ít nhất 2 ký tự'
                   : null,
+              helperMaxLines: 2,
+              enabledBorder: widget.browseIntro == null
+                  ? null
+                  : OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(T.cardRadius),
+                      borderSide: const BorderSide(color: T.line),
+                    ),
               prefixIcon: const PhosphorIcon(
                 PhosphorIconsRegular.magnifyingGlass,
                 size: 22,
                 color: T.green,
               ),
-              suffixIcon: IconButton(
-                tooltip: 'Xóa tìm kiếm',
-                icon: const PhosphorIcon(PhosphorIconsRegular.x, size: 18),
-                onPressed: () {
-                  input.clear();
-                  controller.setQuery('');
-                },
-              ),
+              suffixIcon: widget.browseIntro != null && input.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Xóa tìm kiếm',
+                      icon: const PhosphorIcon(
+                        PhosphorIconsRegular.x,
+                        size: 18,
+                      ),
+                      onPressed: () {
+                        input.clear();
+                        controller.setQuery('');
+                      },
+                    ),
               filled: true,
               fillColor: T.shell,
             ),
@@ -141,9 +161,9 @@ class _DrugDictionaryViewState extends State<DrugDictionaryView> {
                         slivers: [
                           if (controller.query.runes.length < 2)
                             SliverToBoxAdapter(
-                              child: _DictionaryIntro(
-                                shopping: widget.shopCart != null,
-                              ),
+                              child:
+                                  widget.browseIntro ??
+                                  const _DictionaryIntro(),
                             )
                           else if (controller.entries.isEmpty)
                             SliverToBoxAdapter(
@@ -185,9 +205,11 @@ class _DrugDictionaryViewState extends State<DrugDictionaryView> {
                                   padding: const EdgeInsets.only(bottom: 8),
                                   child: ShellCard(
                                     padding: EdgeInsets.zero,
-                                    child: widget.shopCart == null
+                                    child: !_shopping
                                         ? _DrugResult(
                                             entry: entry,
+                                            showProductImage:
+                                                widget.showProductImages,
                                             onTap: () => _open(entry),
                                           )
                                         : _ShopResult(
@@ -214,14 +236,18 @@ class _DrugDictionaryViewState extends State<DrugDictionaryView> {
                 ),
         ),
       ],
-    ),
-  );
+    );
+    if (widget.embedded) return content;
+    return DrugDictionaryFrame(
+      title: widget.title,
+      shopCart: widget.shopCart,
+      child: content,
+    );
+  }
 }
 
 class _DictionaryIntro extends StatelessWidget {
-  const _DictionaryIntro({required this.shopping});
-
-  final bool shopping;
+  const _DictionaryIntro();
 
   @override
   Widget build(BuildContext context) => ClinicalSpotlight(
@@ -231,15 +257,13 @@ class _DictionaryIntro extends StatelessWidget {
         const ClinicalIllustration(ClinicalArt.dictionary, size: 112),
         const SizedBox(height: 8),
         Text(
-          shopping ? 'Tìm thuốc bạn cần' : 'Tìm thông tin thuốc',
+          'Tìm thông tin thuốc',
           textAlign: TextAlign.center,
           style: serif(19, weight: FontWeight.w700),
         ),
         const SizedBox(height: 6),
         Text(
-          shopping
-              ? 'Nhập ít nhất 2 ký tự của tên thuốc, hoạt chất hoặc số đăng ký.'
-              : 'Tìm thuốc theo tên, hoạt chất hoặc số đăng ký.',
+          'Tìm thuốc theo tên, hoạt chất hoặc số đăng ký.',
           textAlign: TextAlign.center,
           style: serif(14, color: T.n700, height: 1.45),
         ),
@@ -251,7 +275,12 @@ class _DictionaryIntro extends StatelessWidget {
 class _DrugResult extends StatelessWidget {
   final DrugEntry entry;
   final VoidCallback onTap;
-  const _DrugResult({required this.entry, required this.onTap});
+  final bool showProductImage;
+  const _DrugResult({
+    required this.entry,
+    required this.onTap,
+    required this.showProductImage,
+  });
 
   @override
   Widget build(BuildContext context) => Material(
@@ -264,14 +293,17 @@ class _DrugResult extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const ExcludeSemantics(
-              child: ClinicalGlyph(
-                PhosphorIconsRegular.pill,
-                size: 38,
-                tint: T.infoTint,
-                ink: T.infoInk,
+            if (showProductImage)
+              MedicineProductImage(url: entry.productImageUrl, size: 76)
+            else
+              const ExcludeSemantics(
+                child: ClinicalGlyph(
+                  PhosphorIconsRegular.pill,
+                  size: 38,
+                  tint: T.infoTint,
+                  ink: T.infoInk,
+                ),
               ),
-            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -389,7 +421,14 @@ class DrugDetailView extends StatefulWidget {
   /// Nút dưới cùng (S64: "Thêm vào giỏ").
   final Widget Function(DrugEntry entry)? action;
   final Widget? shopCart;
-  const DrugDetailView({super.key, this.selection, this.action, this.shopCart});
+  final bool showProductImages;
+  const DrugDetailView({
+    super.key,
+    this.selection,
+    this.showProductImages = false,
+    this.action,
+    this.shopCart,
+  });
   @override
   State<DrugDetailView> createState() => _DrugDetailViewState();
 }
@@ -428,7 +467,7 @@ class _DrugDetailViewState extends State<DrugDetailView> {
   }
 
   @override
-  Widget build(BuildContext context) => _DictionaryFrame(
+  Widget build(BuildContext context) => DrugDictionaryFrame(
     title: widget.shopCart == null
         ? entry?.name ?? 'Chi tiết thuốc'
         : 'Chi tiết thuốc',
@@ -452,24 +491,27 @@ class _DrugDetailViewState extends State<DrugDetailView> {
         : ListView(
             padding: const EdgeInsets.fromLTRB(T.pageH, 8, T.pageH, 28),
             children: [
-              ClinicalSpotlight(
-                tint: T.infoTint,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Thông tin sản phẩm',
-                        style: serif(18, weight: FontWeight.w700),
+              if (widget.showProductImages && entry!.productImageUrl != null)
+                _ProductPhoto(url: entry!.productImageUrl!)
+              else
+                ClinicalSpotlight(
+                  tint: T.infoTint,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Thông tin sản phẩm',
+                          style: serif(18, weight: FontWeight.w700),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    const ClinicalIllustration(
-                      ClinicalArt.dictionary,
-                      size: 64,
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      const ClinicalIllustration(
+                        ClinicalArt.dictionary,
+                        size: 64,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
               const SizedBox(height: 10),
               ShellCard(child: _ProductFacts(entry: entry!)),
               _DrugGuidance(entry: entry!),
@@ -497,6 +539,26 @@ class _DrugDetailViewState extends State<DrugDetailView> {
   );
 }
 
+class _ProductPhoto extends StatelessWidget {
+  const _ProductPhoto({required this.url});
+
+  final String url;
+
+  @override
+  Widget build(BuildContext context) => ShellCard(
+    padding: const EdgeInsets.all(12),
+    child: LayoutBuilder(
+      builder: (_, constraints) => Center(
+        child: MedicineProductImage(
+          url: url,
+          size: constraints.maxWidth.clamp(0.0, 280.0).toDouble(),
+          backgroundColor: T.shell,
+        ),
+      ),
+    ),
+  );
+}
+
 class _ShopProductDetail extends StatelessWidget {
   const _ShopProductDetail({required this.entry});
 
@@ -520,18 +582,7 @@ class _ShopProductDetail extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(T.pageH, 8, T.pageH, 24),
       children: [
         if (entry.productImageUrl case final String url) ...[
-          ShellCard(
-            padding: const EdgeInsets.all(12),
-            child: LayoutBuilder(
-              builder: (_, constraints) => Center(
-                child: MedicineProductImage(
-                  url: url,
-                  size: constraints.maxWidth.clamp(0.0, 280.0).toDouble(),
-                  backgroundColor: T.shell,
-                ),
-              ),
-            ),
-          ),
+          _ProductPhoto(url: url),
           const SizedBox(height: 16),
         ],
         Semantics(
@@ -696,12 +747,13 @@ class _GuidanceSections extends StatelessWidget {
   );
 }
 
-class _DictionaryFrame extends StatelessWidget {
+class DrugDictionaryFrame extends StatelessWidget {
   final String title;
   final Widget child;
   final Widget? shopCart;
   final Widget? footer;
-  const _DictionaryFrame({
+  const DrugDictionaryFrame({
+    super.key,
     required this.title,
     required this.child,
     this.shopCart,

@@ -151,6 +151,20 @@ void main() {
       expect(find.byType(S25), findsNothing);
     });
 
+    testWidgets('màn hẹp với chữ lớn vẫn giữ hai nút xử lý chuông trong tầm chạm', (tester) async {
+      await pumpApp(tester);
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final payload = _p(1, 'Atorvastatin 20mg – viên nén bao phim', dose: '½ viên', note: 'Sau ăn');
+      MedicationTasks.openS25Screen('Atorvastatin', payload);
+      await tester.pumpAndSettle();
+      expect(find.text('Tôi đã uống').hitTestable(), findsOneWidget);
+      expect(find.text('Nhắc lại sau 10 phút').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('tên dài xuống dòng, dấu chấm vẫn thẳng cột', (tester) async {
       await pumpApp(tester);
       const long = 'Atorvastatin 20mg (Lipitor) – viên nén bao phim, uống với nhiều nước';

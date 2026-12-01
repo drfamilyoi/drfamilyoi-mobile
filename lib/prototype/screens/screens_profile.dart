@@ -3,8 +3,7 @@ import '../../features/family/family_refresh.dart';
 //
 // Route s07/s08/s09 giờ trỏ sang TabShell(5), PersonalProfileEditView và
 // HealthProfileView (prototype/app.dart). Các class S07/S08/S09 bên dưới không
-// còn route nào dùng — xoá được khi chắc không ai cần. S10 ghi được dị ứng/bệnh
-// mãn tính; S11–S13 vẫn là mockup.
+// còn route nào dùng. S10 dùng chung trình thêm bản ghi của HealthProfileView.
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -19,6 +18,7 @@ import '../design.dart';
 import '../customer_tab_activity.dart';
 import '../../features/auth/auth_service.dart' show authErrorText;
 import '../../features/profile/profile_service.dart';
+import '../../screens/health_profile/health_profile_view.dart';
 import '../../data/models/health_profiles_model.dart';
 import '../../data/models/users_model.dart';
 import '../../data/models/family_invites_model.dart';
@@ -621,123 +621,12 @@ class _S09State extends State<S09> {
   }
 }
 
-// 10 · Thêm dị ứng (Add record).
-class S10 extends StatefulWidget {
+// 10 · Mở trình thêm bản ghi từ lối vào cũ.
+class S10 extends StatelessWidget {
   const S10({super.key});
   @override
-  State<S10> createState() => _S10State();
-}
-
-class _S10State extends State<S10> {
-  int seg = 0;
-  int sev = 2;
-  final _agent = TextEditingController();
-  bool _saving = false;
-  String? _error;
-
-  static const _severities = ['Nhẹ', 'Trung bình', 'Cao'];
-
-  @override
-  void dispose() {
-    _agent.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    final name = _agent.text.trim();
-    if (name.isEmpty) {
-      setState(() => _error = 'Vui lòng nhập hoạt chất hoặc tác nhân.');
-      return;
-    }
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
-    try {
-      await addHealthRecord(
-        key: seg == 0 ? 'allergies' : 'chronic',
-        name: name,
-        // Severity is an allergy field. A chronic condition carries none, and
-        // storing one would show up as "Tăng huyết áp · Cao" on S09.
-        severity: seg == 0 ? _severities[sev] : null,
-      );
-      if (mounted) go(context, 's09');
-    } catch (e) {
-      if (mounted) setState(() => _error = authErrorText(e));
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    Widget suggestion(String bold, String rest, String cls) => Container(
-          padding: const EdgeInsets.symmetric(vertical: 11),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300, width: 1))),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              RichText(
-                text: TextSpan(children: [
-                  TextSpan(text: bold, style: serif(15, weight: FontWeight.w700)),
-                  TextSpan(text: rest, style: serif(15, color: T.n800)),
-                ]),
-              ),
-              Text(cls, style: serif(11.5, color: T.n600)),
-            ],
-          ),
-        );
-    Widget severity(int i, String label) => GestureDetector(
-          onTap: () => setState(() => sev = i),
-          behavior: HitTestBehavior.opaque,
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 13),
-            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.ink, width: 1))),
-            child: Row(children: [
-              PhosphorIcon(sev == i ? PhosphorIconsDuotone.radioButton : PhosphorIconsDuotone.circle,
-                  size: 20, color: sev == i ? T.red : T.n400),
-              const SizedBox(width: 10),
-              Text(label, style: serif(15, weight: sev == i ? FontWeight.w700 : FontWeight.w400, color: sev == i ? T.red : T.ink)),
-            ]),
-          ),
-        );
-    return Screen(
-      masthead: Masthead(kicker: 'BẢN GHI · UC-29', title: 'Thêm bản ghi', back: true, onBack: () => go(context, 's09')),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Segmented(const ['Dị ứng', 'Bệnh mãn tính'], selected: seg, onTap: (i) => setState(() => seg = i)),
-          const SizedBox(height: 22),
-          UnderlineField('Hoạt chất / tác nhân', 'Ceph|',
-              focused: true,
-              controller: profileLive ? _agent : null,
-              suffix: PhosphorIcon(PhosphorIconsDuotone.magnifyingGlass, size: 18, color: T.n500)),
-          const SizedBox(height: 12),
-          // ponytail: gợi ý vẫn là hai dòng cứng. Nối vào commercial_drugs khi
-          // bảng tra cứu đó có policy đọc công khai (migrations/005).
-          suggestion('Ceph', 'alexin', 'Cephalosporin'),
-          suggestion('Ceph', 'triaxone', 'Cephalosporin'),
-          const SizedBox(height: 10),
-          Text('Chọn đúng hoạt chất — nhập tự do sẽ làm sai kiểm tra xung đột.', style: serif(11.5, color: T.red, height: 1.45)),
-          // Mức độ chỉ áp dụng cho dị ứng.
-          if (seg == 0) ...[
-            const SectionLabel('MỨC ĐỘ'),
-            for (final (i, s) in _severities.indexed) severity(i, s),
-          ],
-          if (_error != null) ...[
-            const SizedBox(height: 18),
-            Text(_error!, style: serif(13, color: T.red, height: 1.45)),
-          ],
-          const SizedBox(height: 24),
-          PrimaryButton(_saving ? 'Đang lưu…' : 'Lưu vào hồ sơ',
-              color: _saving ? T.n400 : T.green,
-              onTap: _saving
-                  ? null
-                  : (profileLive ? _save : () => go(context, 's09'))),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      const HealthProfileView(openEntryOnLoad: true);
 }
 
 // 11 · Nhóm gia đình (UC-20 xem thành viên & tình trạng tuân thủ). Tab: Gia đình.
@@ -1824,7 +1713,7 @@ class _S13State extends State<S13> {
       final owners = await (widget.loadOwners ?? loadEditableMembers)();
       if (!mounted) return;
       setState(() {
-        _meds = meds;
+        _meds = meds.where((med) => med['status'] != 'COMPLETED').toList();
         _medsFailed = false;
         _canEdit = owners.any((o) => o.id == id);
       });

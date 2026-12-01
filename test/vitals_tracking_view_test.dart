@@ -11,8 +11,71 @@ import 'package:intl/intl.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+Future<void> _selectReadingAction(
+  WidgetTester tester,
+  String readingId,
+  String action,
+) async {
+  final menu = find.byKey(Key('vital-actions-$readingId'));
+  await tester.scrollUntilVisible(menu, 180);
+  await tester.ensureVisible(menu);
+  await tester.pumpAndSettle();
+  await tester.tap(menu);
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(Key('$action-vital-$readingId')));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   final now = DateTime(2026, 9, 30, 10);
+
+  testWidgets('groups readings by day and keeps the warning, details and note readable', (tester) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = MemoryVitalRepository([
+      VitalReading.bloodPressure(
+        id: 'urgent', systolic: 300, diastolic: 200, heartRate: 195,
+        isMedicationTaken: false, measuredAt: now, note: 'Đo sau khi nghỉ.',
+      ),
+      VitalReading.bloodPressure(
+        id: 'same-day', systolic: 112, diastolic: 72, heartRate: 70,
+        measuredAt: now.subtract(const Duration(hours: 2)),
+      ),
+    ]);
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.5)),
+        child: child!,
+      ),
+      home: VitalsTrackingView(repository: repo, now: () => now),
+    ));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byKey(const Key('vital-actions-urgent')), 180);
+    final card = find.byKey(const Key('vital-reading-urgent'));
+    for (final text in [
+      '300/200 mmHg',
+      '195 nhịp/phút',
+      'Đã dùng thuốc',
+      'Chưa',
+      'Cao nghiêm trọng',
+      'Cần được đánh giá y tế khẩn cấp.',
+      'Đo sau khi nghỉ.',
+    ]) {
+      expect(find.descendant(of: card, matching: find.text(text)), findsOneWidget);
+    }
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Text &&
+            widget.data == '30/09/2026' &&
+            widget.key != const Key('vitals-chart-period'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('add-vital-reading')).hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('180 readings show a ten-row preview and a second history page', (tester) async {
     final repo = PagedMemoryVitals([
@@ -81,7 +144,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.text(
-        'Chỉ số thuộc vùng tăng huyết áp độ 2. Nên liên hệ bác sĩ hoặc cơ sở y tế để được tư vấn.',
+        'Chỉ số thuộc vùng tăng huyết áp độ 2',
       ),
       findsOneWidget,
     );
@@ -172,10 +235,9 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.textContaining('Insulin: 6.5 đơn vị'), findsOneWidget);
+    expect(find.text('6.5 đơn vị'), findsOneWidget);
     expect(repository.values.single.insulinUnits, 6.5);
-    await tester.tap(find.byKey(const Key('delete-vital-created-1')));
-    await tester.pumpAndSettle();
+    await _selectReadingAction(tester, 'created-1', 'delete');
     expect(find.text('Xóa chỉ số này?'), findsOneWidget);
     await tester.tap(find.byKey(const Key('confirm-delete-vital')));
     await tester.pumpAndSettle();
@@ -418,12 +480,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final edit = find.byKey(const Key('edit-vital-bp-edit'));
-    await tester.scrollUntilVisible(edit, 180);
-    await tester.ensureVisible(edit);
-    await tester.pumpAndSettle();
-    await tester.tap(edit);
-    await tester.pumpAndSettle();
+    await _selectReadingAction(tester, 'bp-edit', 'edit');
 
     expect(find.text('Sửa huyết áp'), findsOneWidget);
     expect(
@@ -642,8 +699,7 @@ void main() {
       const Offset(0, -500),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('delete-vital-bp-delete')));
-    await tester.pumpAndSettle();
+    await _selectReadingAction(tester, 'bp-delete', 'delete');
     await tester.tap(find.byKey(const Key('confirm-delete-vital')));
     await tester.pumpAndSettle();
 
@@ -652,8 +708,7 @@ void main() {
     expect(find.byKey(const Key('vital-reading-bp-delete')), findsOneWidget);
 
     repository.error = null;
-    await tester.tap(find.byKey(const Key('delete-vital-bp-delete')));
-    await tester.pumpAndSettle();
+    await _selectReadingAction(tester, 'bp-delete', 'delete');
     await tester.tap(find.byKey(const Key('confirm-delete-vital')));
     await tester.pumpAndSettle();
     expect(repository.values, isEmpty);

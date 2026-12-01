@@ -606,10 +606,17 @@ Future<void> initNotificationChannel() async {
       sound: false,
     );
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-      final prescription = message.data['type'] == prescriptionPurchaseNewPush;
-      if (prescription) {
-        if (message.data['recipientId'] != _db.auth.currentUser?.id) return;
-        prescriptionPurchasePushes..value = null..value = message.data['prescriptionId'] as String?;
+      final prescriptionEvent = switch (message.data['type']) {
+        prescriptionPurchaseNewPush => prescriptionPurchasePushes,
+        prescriptionPurchaseReviewedPush => prescriptionPurchaseResultPushes,
+        _ => null,
+      };
+      if (prescriptionEvent != null) {
+        final userId = _db.auth.currentUser?.id;
+        if (userId == null || message.data['recipientId'] != userId) return;
+        prescriptionEvent
+          ..value = null
+          ..value = message.data['prescriptionId'] as String?;
       }
       InboxRepo.refreshUnread();
       if (isBookingPush(message.data['type']) || ConsultationPush.isConsultation(message.data) || message.data['type'] == consultEndedPush) {
@@ -698,7 +705,7 @@ Future<void> initNotificationChannel() async {
                   icon: notificationIcon, color: notificationAccent,
                 ),
               )
-            : order || prescription
+            : order || prescriptionEvent != null
             ? const NotificationDetails(
                 android: AndroidNotificationDetails(
                   'orders',

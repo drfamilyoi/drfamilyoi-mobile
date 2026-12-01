@@ -28,7 +28,8 @@ environment:
 # the latest version available on pub.dev. To see which dependencies have newer
 # versions available, run `flutter pub outdated`.
 dependencies:
-  sentry_flutter: ^10.6.0
+  # Sentry 10 requires Dart 3.12 and Flutter 3.44.
+  sentry_flutter: ^9.30.2
   flutter:
     sdk: flutter
   flutter_localizations:
@@ -153,6 +154,7 @@ flutter:
     - assets/images/daily_tip_cover.jpg
     - assets/images/receipt_still_life.png
     - assets/images/dose_log_still_life.png
+    - assets/images/address_still_life.webp
     - assets/images/health_report_still_life.webp
     - assets/images/notification_inbox_still_life.webp
     - assets/images/subscription_gold.png

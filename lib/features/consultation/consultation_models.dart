@@ -71,7 +71,7 @@ class ConsultationPharmacist {
 class ConsultationSession {
   final String id, patientId, pharmacistId, patientName, pharmacistName, topic;
   final String? pharmacistAvatarUrl, patientAvatarUrl;
-  final String? requestNote, endedBy, cancelledBy;
+  final String? requestNote, endedBy, cancelledBy, prescriptionPurchaseId;
   final ConsultationStatus status;
   final DateTime createdAt, expiresAt;
   final DateTime? acceptedAt, endedAt;
@@ -86,6 +86,7 @@ class ConsultationSession {
     this.patientAvatarUrl,
     required this.topic,
     this.requestNote,
+    this.prescriptionPurchaseId,
     required this.status,
     required this.createdAt,
     required this.expiresAt,
@@ -107,6 +108,7 @@ class ConsultationSession {
         patientAvatarUrl: j['patientAvatarUrl'] as String?,
         topic: consultationTopic(j['topic']),
         requestNote: j['requestNote'] as String?,
+        prescriptionPurchaseId: j['prescriptionPurchaseId'] as String?,
         status: ConsultationStatus.values.byName(
           (j['status'] as String).toLowerCase(),
         ),

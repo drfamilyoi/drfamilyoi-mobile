@@ -46,12 +46,18 @@ class Cart extends ValueNotifier<List<CartLine>> {
 
   /// order_create nhận 1–30 dòng.
   static const maxLines = 30;
+
+  /// Matches the order_items quantity constraint.
+  static const maxQuantity = 1000;
+
+  int quantityOf(String drugId) =>
+      value.where((line) => line.drugId == drugId).firstOrNull?.quantity ?? 0;
   int get count => value.length;
 
   bool acceptsSource(String? prescriptionId) =>
       value.isEmpty || value.first.prescriptionId == prescriptionId;
 
-  /// false khi giỏ đã đủ 30 thuốc.
+  /// False if the cart has another source or would exceed either limit.
   bool add(
     String drugId,
     String name, {
@@ -66,6 +72,7 @@ class Cart extends ValueNotifier<List<CartLine>> {
     if (!acceptsSource(prescriptionId)) return false;
     final i = value.indexWhere((l) => l.drugId == drugId);
     if (i >= 0) {
+      if (value[i].quantity >= maxQuantity) return false;
       setQuantity(
         drugId,
         value[i].quantity + 1,
@@ -113,7 +120,7 @@ class Cart extends ValueNotifier<List<CartLine>> {
       for (final line in value)
         if (line.drugId == drugId)
           line.withQuantity(
-            quantity.clamp(1, 1000),
+            quantity.clamp(1, maxQuantity),
             imageUrl: imageUrl,
             packaging: packaging,
             dosageForm: dosageForm,

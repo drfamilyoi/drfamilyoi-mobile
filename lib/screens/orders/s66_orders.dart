@@ -13,11 +13,13 @@ import '../consultation/consultation_views.dart' show openPatientConsultationCha
 import 'order_substitutes.dart';
 import 'medicine_product_image.dart';
 import '../../features/orders/order_api.dart';
+import '../../features/orders/prescription_purchase.dart';
 import '../../features/orders/product_images.dart';
 import '../../features/subscription/payment_webview.dart' show showPaymentPage;
 import '../../features/subscription/subscription_api.dart' show vnd;
 import '../../features/subscription/subscription_screens.dart' show paymentGateways, paymentRadio;
 import '../../prototype/design.dart';
+import 'prescription_purchase.dart';
 
 class S66Orders extends StatelessWidget {
   const S66Orders({super.key});
@@ -30,7 +32,12 @@ class S66Orders extends StatelessWidget {
 
 class S66OrderList extends StatefulWidget {
   final OrderApi? api;
-  const S66OrderList({super.key, this.api});
+  final PrescriptionPurchaseApi prescriptions;
+  const S66OrderList({
+    super.key,
+    this.api,
+    this.prescriptions = const PrescriptionPurchaseApi(),
+  });
   @override
   State<S66OrderList> createState() => _ListState();
 }
@@ -41,6 +48,8 @@ class _ListState extends State<S66OrderList> {
   String? _next;
   bool _failed = false, _loadingMore = false, _failedMore = false;
   int _request = 0;
+  int _section = 0;
+  int _prescriptionVersion = 0;
   String _filter = 'ALL';
   final _filterScroll = ScrollController();
 
@@ -66,13 +75,19 @@ class _ListState extends State<S66OrderList> {
   @override
   void initState() {
     super.initState();
+    orderPushes.addListener(_refreshOnOrderUpdate);
     _load();
   }
 
   @override
   void dispose() {
+    orderPushes.removeListener(_refreshOnOrderUpdate);
     _filterScroll.dispose();
     super.dispose();
+  }
+
+  void _refreshOnOrderUpdate() {
+    if (orderPushes.value != null) unawaited(_load());
   }
 
   void _select(String filter) {
@@ -130,7 +145,12 @@ class _ListState extends State<S66OrderList> {
     }
   }
 
-  void _openShop() => Navigator.of(context).pushNamed('s63');
+  Future<void> _openShop() async {
+    await Navigator.of(context).pushNamed('s63');
+    if (!mounted) return;
+    setState(() => _prescriptionVersion++);
+    await _load();
+  }
 
   Future<void> _openOrder(Order order) async {
     await Navigator.of(context).push(
@@ -145,46 +165,66 @@ class _ListState extends State<S66OrderList> {
   Widget build(BuildContext context) {
     final items = _items;
     final shown = items ?? const <Order>[];
+    final masthead = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Masthead(
+          kicker: '',
+          title: 'Đơn thuốc của tôi',
+          back: true,
+          actions: [
+            RoundIconButton(
+              PhosphorIconsRegular.shoppingCart,
+              key: const ValueKey('s66-shop'),
+              tooltip: 'Mua thuốc',
+              onTap: _openShop,
+            ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(T.pageH, 0, T.pageH, 8),
+          child: Segmented(
+            const ['Đơn mua', 'Toa đã gửi'],
+            selected: _section,
+            onTap: (section) => setState(() => _section = section),
+          ),
+        ),
+        // Chip đang lọc mà rỗng vẫn phải hiện chip để đổi lại.
+        if (_section == 0 && (_filter != 'ALL' || items?.isNotEmpty == true))
+          _OrderFilters(
+            controller: _filterScroll,
+            filters: _filters,
+            selected: _filter,
+            onSelect: _select,
+          ),
+      ],
+    );
+    if (_section == 1) {
+      return PrescriptionRequestsPage(
+        key: ValueKey(_prescriptionVersion),
+        api: widget.prescriptions,
+        masthead: masthead,
+        intro: const _PrescriptionOrdersIntro(),
+      );
+    }
     return Screen.slivers(
       onRefresh: _load,
       bottomSafeArea: true,
-      masthead: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Masthead(
-            kicker: '',
-            title: 'Đơn thuốc của tôi',
-            back: true,
-            actions: [
-              RoundIconButton(
-                PhosphorIconsRegular.shoppingCart,
-                key: const ValueKey('s66-shop'),
-                tooltip: 'Mua thuốc',
-                onTap: _openShop,
-              ),
-            ],
-          ),
-          // Chip đang lọc mà rỗng vẫn phải hiện chip để đổi lại.
-          if (_filter != 'ALL' || items?.isNotEmpty == true)
-            _OrderFilters(
-              controller: _filterScroll,
-              filters: _filters,
-              selected: _filter,
-              onSelect: _select,
-            ),
-        ],
-      ),
+      masthead: masthead,
       slivers: [
         if (items == null && !_failed)
           const SliverToBoxAdapter(
-            child: LinearProgressIndicator(semanticsLabel: 'Đang tải đơn thuốc'),
+            child: LinearProgressIndicator(
+              semanticsLabel: 'Đang tải đơn thuốc',
+            ),
           ),
         if (_failed)
           SliverToBoxAdapter(
             child: ConnectionRetry(
               key: const ValueKey('s66-error'),
               retryKey: const ValueKey('s66-retry'),
-              message: 'Chưa tải được đơn thuốc. Hãy kiểm tra kết nối Internet và thử lại.',
+              message:
+                  'Chưa tải được đơn thuốc. Hãy kiểm tra kết nối Internet và thử lại.',
               onRetry: _load,
             ),
           ),
@@ -218,6 +258,26 @@ class _ListState extends State<S66OrderList> {
       ],
     );
   }
+}
+
+class _PrescriptionOrdersIntro extends StatelessWidget {
+  const _PrescriptionOrdersIntro();
+
+  @override
+  Widget build(BuildContext context) => ClinicalSpotlight(
+    child: Row(
+      children: [
+        const ClinicalIllustration(ClinicalArt.receipt, size: 68),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            'Xem phản hồi và báo giá của dược sĩ cho từng toa.',
+            style: serif(15, color: T.n800, height: 1.4),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _OrderFilters extends StatelessWidget {
@@ -362,6 +422,13 @@ class _OrderListCard extends StatelessWidget {
                 DateFormat('dd/MM/yyyy  HH:mm').format(order.createdAt),
                 style: serif(13, color: T.n700),
               ),
+              if (order.prescriptionId != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Mua theo toa',
+                  style: serif(13, color: T.greenHover, weight: FontWeight.w600),
+                ),
+              ],
               if (firstName != null) ...[
                 const SizedBox(height: 10),
                 Text(firstName, style: serif(15, weight: FontWeight.w600, height: 1.4)),

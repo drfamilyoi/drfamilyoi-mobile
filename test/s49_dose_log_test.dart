@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:drfamilyoi_mobile_pharmacist/features/rx/medication_tasks.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_extra.dart';
+import 'package:drfamilyoi_mobile_pharmacist/screens/health_report/health_report_export_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -67,6 +68,15 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('1 / 2'), findsOneWidget);
+      final art = find.byWidgetPredicate(
+        (widget) =>
+            widget is ClinicalIllustration && widget.art == ClinicalArt.doseLog,
+      );
+      expect(art.hitTestable(), findsOneWidget);
+      expect(
+        find.ancestor(of: art, matching: find.byType(ClinicalSpotlight)),
+        findsOneWidget,
+      );
       expect(opened, ['2026-11-18', '2026-11-17']);
       await tester.scrollUntilVisible(find.text('18/11/2026'), 150);
       expect(find.text('1/1 liều · 1 chưa tới giờ'), findsOneWidget);
@@ -181,7 +191,7 @@ void main() {
     expect(find.text('590 đúng giờ'), findsOneWidget);
     expect(find.text('40 uống trễ'), findsOneWidget);
     expect(find.text('70 không uống'), findsOneWidget);
-    expect(find.text('Xuất báo cáo PDF').hitTestable(), findsOneWidget);
+    expect(find.byTooltip('Xuất báo cáo PDF').hitTestable(), findsOneWidget);
 
     final position = tester.state<ScrollableState>(find.byType(Scrollable)).position;
     position.jumpTo(position.maxScrollExtent - 180);
@@ -205,6 +215,9 @@ void main() {
     expect(listRanges, [7, 30, null, null, 30]);
     expect(summaryRanges, [7, 30, null, 30]);
     expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('Xuất báo cáo PDF'));
+    await tester.pumpAndSettle();
+    expect(find.byType(HealthReportExportScreen), findsOneWidget);
   });
 
   testWidgets('keeps the list visible when statistics fail and retries', (tester) async {

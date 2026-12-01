@@ -19,4 +19,17 @@ void main() {
     expect(c.add('d30', 'T30'), isFalse);
     expect(c.count, 30);
   });
+  test(
+    'a capped line rejects another add and quantity updates stay bounded',
+    () {
+      final c = Cart();
+      addTearDown(c.dispose);
+      c.add('d1', 'Paracetamol');
+      c.setQuantity('d1', Cart.maxQuantity + 1);
+      expect(c.quantityOf('d1'), Cart.maxQuantity);
+      expect(c.add('d1', 'Paracetamol'), isFalse);
+      expect(c.quantityOf('d1'), Cart.maxQuantity);
+      expect(c.add('d2', 'Thuốc khác'), isTrue);
+    },
+  );
 }
