@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/ui/paged_list.dart';
 import '../../core/network/page_connection.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../features/consultation/booking_api.dart';
 import '../../features/consultation/call_quota.dart';
 import '../../features/consultation/consultation_account_scope.dart';
@@ -190,6 +191,26 @@ class _HubState extends State<S31ConsultationDirectory>
   bool _refreshTaskIncludesDirectory = false;
   bool _foreground = true, _routeVisible = true, _visible = false;
   bool _onDuty = true;
+
+  /// Danh sách dược sĩ dạng lưới (mặc định) hoặc dạng danh sách. Chỉ là tiện ích hiển thị
+  /// của người xem: lưu trên máy, đọc lỗi (máy không có bộ nhớ) thì giữ dạng lưới.
+  bool _listLayout = false;
+  static const _layoutKey = 'pharmacist_directory_layout_v1';
+
+  Future<void> _readLayout() async {
+    try {
+      final list = (await SharedPreferences.getInstance()).getString(_layoutKey) == 'list';
+      if (mounted && list != _listLayout) setState(() => _listLayout = list);
+    } catch (_) {}
+  }
+
+  void _setLayout(bool list) {
+    if (list == _listLayout) return;
+    setState(() => _listLayout = list);
+    SharedPreferences.getInstance()
+        .then((p) => p.setString(_layoutKey, list ? 'list' : 'grid'))
+        .catchError((_) => false);
+  }
   String? _specialty;
   int _coverageRead = 0, _bookingRead = 0;
   ModalRoute<dynamic>? _route;
@@ -314,6 +335,7 @@ class _HubState extends State<S31ConsultationDirectory>
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     _createController();
     WidgetsBinding.instance.addObserver(this);
+    _readLayout();
   }
 
   @override
@@ -1063,25 +1085,33 @@ class _HubState extends State<S31ConsultationDirectory>
                                                 : 'Chưa cập nhật được danh sách dược sĩ.',
                                             controller.refresh,
                                           ),
-                                        Wrap(
-                                          spacing: 8,
-                                          runSpacing: 8,
+                                        Row(
                                           children: [
-                                            // Huy 13/11: "Tất cả" bên trái, "Đang trực" bên phải, hàng riêng.
-                                            _directoryFilter(
-                                              'Tất cả',
-                                              selected: !_onDuty,
-                                              onTap: () => setState(
-                                                () => _onDuty = false,
+                                            Expanded(
+                                              child: Wrap(
+                                                spacing: 8,
+                                                runSpacing: 8,
+                                                children: [
+                                                  // Huy 13/11: "Tất cả" bên trái, "Đang trực" bên phải, hàng riêng.
+                                                  _directoryFilter(
+                                                    'Tất cả',
+                                                    selected: !_onDuty,
+                                                    onTap: () => setState(
+                                                      () => _onDuty = false,
+                                                    ),
+                                                  ),
+                                                  _directoryFilter(
+                                                    'Đang trực',
+                                                    selected: _onDuty,
+                                                    onTap: () => setState(
+                                                      () => _onDuty = true,
+                                                    ),
+                                                  ),
+                                                ],
                                               ),
                                             ),
-                                            _directoryFilter(
-                                              'Đang trực',
-                                              selected: _onDuty,
-                                              onTap: () => setState(
-                                                () => _onDuty = true,
-                                              ),
-                                            ),
+                                            const SizedBox(width: 8),
+                                            _layoutToggle(),
                                           ],
                                         ),
                                         if (specialties.isNotEmpty) ...[
@@ -1230,9 +1260,11 @@ class _HubState extends State<S31ConsultationDirectory>
   ) => SliverLayoutBuilder(
     builder: (context, constraints) {
       final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-      final columns = ((constraints.crossAxisExtent + 12) / (150 * scale + 12))
-          .floor()
-          .clamp(1, 4);
+      final columns = _listLayout
+          ? 1
+          : ((constraints.crossAxisExtent + 12) / (150 * scale + 12))
+              .floor()
+              .clamp(1, 4);
       return PagedSliverList(
         itemCount: (pharmacists.length + columns - 1) ~/ columns,
         itemBuilder: (context, row) {
@@ -1241,7 +1273,9 @@ class _HubState extends State<S31ConsultationDirectory>
           return Padding(
             key: ValueKey(first.id),
             padding: const EdgeInsets.only(bottom: 12),
-            child: columns == 1
+            child: _listLayout
+                ? _pharmacistRow(context, first)
+                : columns == 1
                 ? _pharmacistCard(context, first)
                 : IntrinsicHeight(
                     child: Row(
@@ -1275,6 +1309,161 @@ class _HubState extends State<S31ConsultationDirectory>
       );
     },
   );
+
+  /// Hai nút icon chọn dạng hiển thị; nút đang chọn có nền nhạt và được đọc là "đã chọn".
+  Widget _layoutToggle() {
+    Widget option(bool list, IconData icon, String label) {
+      final selected = _listLayout == list;
+      return Semantics(
+        selected: selected,
+        button: true,
+        label: label,
+        excludeSemantics: true,
+        child: IconButton(
+          key: ValueKey(list ? 'directory-layout-list' : 'directory-layout-grid'),
+          tooltip: label,
+          isSelected: selected,
+          style: IconButton.styleFrom(
+            minimumSize: const Size.square(48),
+            backgroundColor: selected ? T.greenTint : Colors.transparent,
+            foregroundColor: selected ? T.greenHover : T.n700,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(T.smallRadius)),
+          ),
+          onPressed: () => _setLayout(list),
+          icon: Icon(icon, size: 20),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: T.shell,
+        borderRadius: BorderRadius.circular(T.buttonRadius),
+        border: Border.all(color: T.n300),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          option(false, PhosphorIconsRegular.squaresFour, 'Xem dạng lưới'),
+          option(true, PhosphorIconsRegular.rows, 'Xem dạng danh sách'),
+        ],
+      ),
+    );
+  }
+
+  String _experienceText(int? years) => switch (years) {
+        null || < 0 => 'Chưa cập nhật kinh nghiệm',
+        0 => 'Dưới 1 năm kinh nghiệm',
+        _ => '$years năm kinh nghiệm',
+      };
+
+  String _availabilityText(ConsultationPharmacist p) => switch ((p.onDuty, p.fee != null)) {
+        (true, true) => 'Sẵn sàng tư vấn ngay',
+        (true, false) => 'Chưa nhận tư vấn ngay, đặt lịch trước',
+        _ => 'Đặt lịch để được tư vấn',
+      };
+
+  /// Dạng danh sách: ảnh trái, thông tin phải, hai nút cùng hàng bên dưới. Cùng thứ tự ưu tiên
+  /// với thẻ lưới (tên, chuyên môn, sẵn sàng tư vấn), cùng khoá để mọi luồng giữ nguyên.
+  Widget _pharmacistRow(BuildContext context, ConsultationPharmacist p) {
+    final metaStyle = serif(13, color: T.n700, height: 1.4);
+    final ready = p.onDuty && p.fee != null;
+    // Cỡ chữ lớn: bỏ cột ảnh đại diện để tên và thông tin dùng hết chiều ngang.
+    final large = MediaQuery.textScalerOf(context).scale(14) > 14 * 1.3;
+    return ShellCard(
+      key: ValueKey('pharmacist-${p.id}'),
+      radius: T.dialogRadius,
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            hint: 'Mở hồ sơ dược sĩ',
+            button: true,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(T.dialogRadius),
+              onTap: () => _profile(p),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (!large) ...[
+                      ExcludeSemantics(
+                        child: Avatar(
+                          pharmacistInitials(p.name),
+                          key: ValueKey('profile-avatar-${p.id}'),
+                          size: 52,
+                          fill: T.greenTint,
+                          text: T.greenHover,
+                          url: p.avatarUrl,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                    ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            p.name,
+                            key: ValueKey('profile-name-${p.id}'),
+                            style: serif(16, weight: FontWeight.w700, height: 1.35),
+                          ),
+                          Text(
+                            p.specialties.isEmpty ? 'Dược sĩ tư vấn' : p.specialties.join(', '),
+                            style: serif(13.5, weight: FontWeight.w500, color: T.n800, height: 1.4),
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              _dutyStatus(p.onDuty),
+                              Text(
+                                _availabilityText(p),
+                                style: serif(12.5, color: ready ? T.greenHover : T.n700, height: 1.35),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(_experienceText(p.yearsExperience), style: metaStyle),
+                          Row(
+                            children: [
+                              if (p.ratingCount > 0) ...[
+                                const Icon(PhosphorIconsFill.star, size: 14, color: T.amber),
+                                const SizedBox(width: 4),
+                              ],
+                              Flexible(
+                                child: Text(
+                                  p.ratingCount == 0
+                                      ? 'Mới'
+                                      : '${consultationRatingText(p.rating)} (${p.ratingCount} đánh giá)',
+                                  style: metaStyle,
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (p.pharmacyName case final name?)
+                            Text(name, style: metaStyle, maxLines: 2, overflow: TextOverflow.ellipsis),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+            child: _pharmacistActions(p, horizontal: true),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _directoryFilter(
     String label, {
@@ -1310,12 +1499,7 @@ class _HubState extends State<S31ConsultationDirectory>
   int get _planWait => (widget.planCooldown ?? planCallCooldown).remaining(currentAccountId);
 
   Widget _pharmacistCard(BuildContext context, ConsultationPharmacist p, {bool alignActions = false}) {
-    final years = p.yearsExperience;
-    final experience = switch (years) {
-      null || < 0 => 'Chưa cập nhật kinh nghiệm',
-      0 => 'Dưới 1 năm kinh nghiệm',
-      _ => '$years năm kinh nghiệm',
-    };
+    final experience = _experienceText(p.yearsExperience);
     final metaStyle = serif(13, color: T.n700, height: 1.4);
     // Thứ tự ưu tiên: tên, chuyên môn, sẵn sàng tư vấn. Kinh nghiệm, đánh giá, nhà thuốc
     // nằm dưới đường kẻ mảnh, mỗi thứ một dòng.
@@ -1366,11 +1550,7 @@ class _HubState extends State<S31ConsultationDirectory>
                       const SizedBox(height: 4),
                       // Chỉ hứa "tư vấn ngay" khi nút đó bấm được (đang trực và đã có giá).
                       Text(
-                        switch ((p.onDuty, p.fee != null)) {
-                          (true, true) => 'Sẵn sàng tư vấn ngay',
-                          (true, false) => 'Chưa nhận tư vấn ngay, đặt lịch trước',
-                          _ => 'Đặt lịch để được tư vấn',
-                        },
+                        _availabilityText(p),
                         textAlign: TextAlign.center,
                         style: serif(12.5, color: p.onDuty && p.fee != null ? T.greenHover : T.n700, height: 1.35),
                       ),
@@ -1416,7 +1596,7 @@ class _HubState extends State<S31ConsultationDirectory>
 
   /// Một nút chính "Tư vấn ngay" khi dược sĩ đang trực. "Đặt lịch" là nút viền phụ
   /// (nút chính khi dược sĩ ngoài ca). Gọi điện mở từ đầu cuộc trò chuyện.
-  Widget _pharmacistActions(ConsultationPharmacist p) {
+  Widget _pharmacistActions(ConsultationPharmacist p, {bool horizontal = false}) {
     final disabled = controller.submitting || controller.uncertainCreate || _opening;
     final cooldown = consultationRequestCooldown.remaining(currentAccountId, p.id);
     final seconds = _planWait > cooldown ? _planWait : cooldown;
@@ -1428,6 +1608,55 @@ class _HubState extends State<S31ConsultationDirectory>
       0 => 'Miễn phí',
       final int fee => '${vnd(fee)} / phiên',
     };
+
+    // Dạng danh sách: hai nút cùng hàng, trừ khi cỡ chữ lớn (lúc đó xếp dọc như thẻ lưới).
+    final row = horizontal && MediaQuery.textScalerOf(context).scale(14) <= 14 * 1.3;
+    if (row) {
+      final consult = p.onDuty
+          ? FilledButton(
+              key: ValueKey('message-${p.id}'),
+              style: FilledButton.styleFrom(minimumSize: minimumSize, padding: buttonPadding),
+              onPressed: instant ? () => _cardConsult(p, autoVoice: false) : null,
+              child: Text(seconds > 0 ? 'Chờ ${seconds}s' : 'Tư vấn ngay', textAlign: TextAlign.center),
+            )
+          : null;
+      final book = OutlinedButton(
+        key: ValueKey('book-${p.id}'),
+        style: OutlinedButton.styleFrom(
+          minimumSize: minimumSize,
+          padding: buttonPadding,
+          foregroundColor: p.onDuty ? T.n800 : T.green,
+          side: BorderSide(color: p.onDuty ? T.n300 : T.green),
+        ),
+        onPressed: disabled ? null : () => _book(p),
+        child: const Text('Đặt lịch'),
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (p.onDuty) ...[
+            Text(feeText, key: ValueKey('fee-${p.id}'), style: serif(13, weight: FontWeight.w600)),
+            const SizedBox(height: 8),
+          ],
+          Row(
+            children: [
+              if (consult != null) ...[
+                Expanded(flex: 3, child: consult),
+                const SizedBox(width: 8),
+              ],
+              Expanded(flex: 2, child: book),
+            ],
+          ),
+          if (p.onDuty && !_hasCalls && cooldown > 0) ...[
+            const SizedBox(height: 6),
+            Text(
+              '${consultationRequestCooldown.notice(currentAccountId, p.id)} Bạn có thể gửi lại trong chốc lát.',
+              style: serif(13, color: T.n700),
+            ),
+          ],
+        ],
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

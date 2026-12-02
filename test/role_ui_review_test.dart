@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'consultation_chat_test.dart' show ChatRepo;
 import 'consultation_test.dart' as f;
@@ -139,6 +140,7 @@ void main() {
   for (final scale in _scales) {
     testWidgets('người dùng S31: tên dài, thiếu thông tin, cỡ chữ $scale', (t) async {
       sized(t);
+      SharedPreferences.setMockInitialValues({}); // mặc định: lưới
       final capture = GlobalKey();
       await t.pumpWidget(MaterialApp(
         theme: appTheme(),
@@ -175,6 +177,66 @@ void main() {
       expect(find.text('Chưa có giá tư vấn'), findsOneWidget);
       expect(t.takeException(), isNull);
       await _shot(t, capture, 's31-$scale');
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('người dùng S31 dạng danh sách: chọn được, nhớ lựa chọn, cỡ chữ $scale', (t) async {
+      sized(t);
+      SharedPreferences.setMockInitialValues({});
+      final capture = GlobalKey();
+      Widget app() => MaterialApp(
+            theme: appTheme(),
+            navigatorObservers: [consultationRouteObserver],
+            builder: (context, child) => RepaintBoundary(key: capture, child: _scaled(scale, child!)),
+            home: S31ConsultationDirectory(
+              repository: _Directory(),
+              bookings: HubBookings(),
+              eligibility: HubEligibility(),
+            ),
+          );
+      await t.pumpWidget(app());
+      await t.pumpAndSettle();
+      final down = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first;
+      final toList = find.byKey(const ValueKey('directory-layout-list'));
+      final toGrid = find.byKey(const ValueKey('directory-layout-grid'));
+      await t.scrollUntilVisible(toList, 120, scrollable: down);
+      await t.pumpAndSettle();
+      _touchTarget(t, toList);
+      _touchTarget(t, toGrid);
+      // Mặc định là lưới: hai thẻ đứng cạnh nhau khi đủ chỗ.
+      final cardB = find.byKey(const ValueKey('pharmacist-${f.event}'));
+      await t.tap(toList);
+      await t.pumpAndSettle();
+      expect(t.widget<IconButton>(toList).isSelected, isTrue);
+      expect((await SharedPreferences.getInstance()).getString('pharmacist_directory_layout_v1'), 'list');
+      await t.scrollUntilVisible(find.byKey(const ValueKey('profile-name-${f.pharmacist}')), 120, scrollable: down);
+      await t.pumpAndSettle();
+      expect(find.text(_longName), findsOneWidget);
+      await _shot(t, capture, 's31-list-$scale');
+      for (final id in [f.pharmacist, f.event]) {
+        final message = find.byKey(ValueKey('message-$id'));
+        final book = find.byKey(ValueKey('book-$id'));
+        await t.scrollUntilVisible(book, 120, scrollable: down);
+        await t.pumpAndSettle();
+        _touchTarget(t, message);
+        _touchTarget(t, book);
+        if (scale <= 1.3) {
+          // Hai nút cùng hàng, nút chính bên trái.
+          expect(t.getRect(message).right, lessThanOrEqualTo(t.getRect(book).left));
+        } else {
+          expect(t.getRect(message).bottom, lessThanOrEqualTo(t.getRect(book).top));
+        }
+      }
+      // Dạng danh sách: mỗi thẻ chiếm cả hàng (lưới ở 360px là hai cột).
+      expect(t.getSize(cardB).width, greaterThan(_view.width * .8));
+      expect(find.text('Chưa nhận tư vấn ngay, đặt lịch trước'), findsOneWidget);
+      expect(t.takeException(), isNull);
+      // Mở lại màn: vẫn là danh sách.
+      await t.pumpWidget(const SizedBox());
+      await t.pumpWidget(app());
+      await t.pumpAndSettle();
+      await t.scrollUntilVisible(toList, 120, scrollable: down);
+      expect(t.widget<IconButton>(toList).isSelected, isTrue);
       await t.pumpWidget(const SizedBox());
     });
 
