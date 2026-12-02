@@ -139,6 +139,7 @@ flutter:
     - assets/fonts/Roboto-Bold.ttf
     - assets/fonts/be_vietnam_pro/OFL.txt
     - assets/images/logo.png
+    - assets/images/logo_transparent.png
     - assets/images/assistant_logo.png
     - assets/images/shop_banner.webp
     - assets/images/medication_still_life.png

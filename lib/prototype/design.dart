@@ -80,7 +80,8 @@ enum ClinicalArt {
   medicationWarning('assets/images/medication_warning_still_life.webp'),
   meal('assets/images/meal_still_life.png'),
   consultation('assets/images/consultation_still_life.png'),
-  assistant('assets/images/assistant_logo.png'),
+  // Logo DrFamilyOi, bản nền trong suốt (logo.png có nền trắng đặc).
+  assistant('assets/images/logo_transparent.png'),
   family('assets/images/family_still_life.png'),
   familyInvite('assets/images/family_invite_still_life.png'),
   dictionary('assets/images/drug_dictionary_still_life.png'),
