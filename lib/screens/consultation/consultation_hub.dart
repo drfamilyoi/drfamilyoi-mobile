@@ -1086,25 +1086,31 @@ class _HubState extends State<S31ConsultationDirectory>
                                         ),
                                         if (specialties.isNotEmpty) ...[
                                           const SizedBox(height: 8),
-                                          Wrap(
-                                            spacing: 8,
-                                            runSpacing: 8,
-                                            children: [
-                                              for (final specialty
-                                                  in specialties)
-                                                _directoryFilter(
-                                                  specialty,
-                                                  selected:
-                                                      _specialty == specialty,
-                                                  onTap: () => setState(
-                                                    () => _specialty =
-                                                        _specialty ==
-                                                            specialty
-                                                        ? null
-                                                        : specialty,
+                                          // Chuyên khoa nằm trên một hàng cuộn ngang, không xuống dòng.
+                                          SingleChildScrollView(
+                                            key: const ValueKey(
+                                              'specialty-filters',
+                                            ),
+                                            scrollDirection: Axis.horizontal,
+                                            child: Row(
+                                              spacing: 8,
+                                              children: [
+                                                for (final specialty
+                                                    in specialties)
+                                                  _directoryFilter(
+                                                    specialty,
+                                                    selected:
+                                                        _specialty == specialty,
+                                                    onTap: () => setState(
+                                                      () => _specialty =
+                                                          _specialty ==
+                                                              specialty
+                                                          ? null
+                                                          : specialty,
+                                                    ),
                                                   ),
-                                                ),
-                                            ],
+                                              ],
+                                            ),
                                           ),
                                         ],
                                         const SizedBox(height: 16),

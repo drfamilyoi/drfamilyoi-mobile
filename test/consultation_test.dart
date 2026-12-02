@@ -788,13 +788,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(allPharmacists);
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.byKey(const ValueKey('book-$event')), 220);
+    // Hàng chuyên khoa cuộn ngang cũng là một Scrollable: chỉ cuộn trang (dọc).
+    final page = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first;
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('book-$event')), 220, scrollable: page);
     expect(find.byKey(const ValueKey('book-$event')), findsOneWidget);
     expect(find.byKey(const ValueKey('message-$event')), findsNothing);
 
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('message-$pharmacist')),
       -220,
+      scrollable: page,
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('message-$pharmacist')));
