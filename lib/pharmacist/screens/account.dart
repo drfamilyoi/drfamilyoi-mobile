@@ -620,30 +620,172 @@ class _P41TermsState extends State<P41Terms> {
   }
 
   @override
-  Widget build(BuildContext context) => PScreen(
-        top: PharmTopBar(
-          kicker: pharmSignupFlow ? 'Đăng ký · bước 5/5' : 'Điều khoản',
-          title: 'Điều khoản & quyền riêng tư',
-          back: true,
-          onBack: () => back(context),
-          trailing: P41Terms.version,
+  Widget build(BuildContext context) {
+    final accepted = !pharmSignupFlow && ApplicationDraft.current.termsAccepted;
+    return PScreen(
+      top: PharmTopBar(
+        kicker: pharmSignupFlow ? 'Đăng ký · bước 5/5' : 'Điều khoản',
+        title: 'Điều khoản & quyền riêng tư',
+        back: true,
+        onBack: () => back(context),
+        trailing: pharmSignupFlow ? 'Bước 5/5' : null,
+      ),
+      padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
+      body: PharmTabContent(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (pharmSignupFlow) ...[steps(5, of: 5), const SizedBox(height: 16)],
+            _TermsHero(accepted: accepted),
+            const SizedBox(height: 18),
+            SectionHead('Bạn cam kết ${pharmacistTermsSections.length} điều',
+                trailing: Text('Tóm tắt', style: serif(13, color: T.n700))),
+            const SizedBox(height: 4),
+            ShellCard(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+              child: Column(children: [
+                for (final (i, (title, text)) in pharmacistTermsSections.indexed)
+                  _Clause(i + 1, title, text,
+                      icon: _clauseIcons[i % _clauseIcons.length],
+                      last: i == pharmacistTermsSections.length - 1),
+              ]),
+            ),
+            const SizedBox(height: 16),
+            const _HowToAgree(),
+          ],
         ),
-        body: gap(15, [
-          body('Đọc toàn bộ điều khoản, cuộn tới cuối và tích "đã đọc" để tiếp tục. '
-              'Bản ${P41Terms.version} là bản đang có hiệu lực.'),
-          Column(children: [
-            const SectionHead('Nội dung chính'),
-            for (final (title, _) in pharmacistTermsSections) _Clause(title),
-          ]),
-        ]),
-        footer: Column(
+      ),
+      footer: PharmTabContent(
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ErrorNote(_error),
-            Btn('Đọc điều khoản', key: const ValueKey('p41-read-terms'), busy: _busy, onTap: _read),
+            Btn(pharmSignupFlow ? 'Đọc toàn bộ & đồng ý' : (accepted ? 'Đọc lại điều khoản' : 'Đọc điều khoản'),
+                key: const ValueKey('p41-read-terms'),
+                icon: PhosphorIconsRegular.bookOpenText,
+                busy: _busy,
+                onTap: _read),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static const _clauseIcons = <IconData>[
+    PhosphorIconsRegular.shieldCheck,
+    PhosphorIconsRegular.archive,
+    PhosphorIconsRegular.stethoscope,
+    PhosphorIconsRegular.handCoins,
+    PhosphorIconsRegular.identificationCard,
+    PhosphorIconsRegular.arrowCounterClockwise,
+  ];
+}
+
+/// Khối mở đầu của P41: logo, lời dẫn và phiên bản đang hiệu lực.
+class _TermsHero extends StatelessWidget {
+  final bool accepted;
+  const _TermsHero({required this.accepted});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [T.tint, T.tint2],
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              Container(
+                width: 52,
+                height: 52,
+                padding: const EdgeInsets.all(8),
+                decoration: const BoxDecoration(color: T.shell, shape: BoxShape.circle),
+                child: Image.asset('assets/images/logo.png',
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) =>
+                        const Icon(PhosphorIconsRegular.firstAidKit, size: 26, color: T.primary)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Cam kết hành nghề', style: serif(19, weight: FontWeight.w700, height: 1.2)),
+                  const SizedBox(height: 2),
+                  Text('Dành cho dược sĩ cộng tác DrFamilyOi', style: serif(13, color: T.n700)),
+                ]),
+              ),
+            ]),
+            const SizedBox(height: 14),
+            Text(
+                'Điều khoản bảo vệ bệnh nhân, bạn và nền tảng. Đọc kỹ trước khi đồng ý — bản đồng ý được lưu '
+                'kèm phiên bản và thời điểm.',
+                style: serif(14, color: T.n800, height: 1.5)),
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              _pill(PhosphorIconsRegular.sealCheck, 'Phiên bản ${P41Terms.version} · đang hiệu lực'),
+              if (accepted) _pill(PhosphorIconsRegular.checkCircle, 'Bạn đã đồng ý'),
+            ]),
           ],
         ),
       );
+
+  static Widget _pill(IconData icon, String text) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(99)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 15, color: T.primary),
+          const SizedBox(width: 5),
+          Flexible(child: Text(text, style: serif(13, weight: FontWeight.w600, color: T.ink))),
+        ]),
+      );
+}
+
+/// Ba bước đồng ý: mở bản đầy đủ → cuộn tới cuối → tích "đã đọc".
+class _HowToAgree extends StatelessWidget {
+  const _HowToAgree();
+
+  @override
+  Widget build(BuildContext context) {
+    const items = [
+      (PhosphorIconsRegular.bookOpenText, 'Mở bản đầy đủ'),
+      (PhosphorIconsRegular.arrowDown, 'Cuộn tới cuối'),
+      (PhosphorIconsRegular.checkSquare, 'Tích "đã đọc"'),
+    ];
+    return ShellCard(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Cách đồng ý', style: serif(15, weight: FontWeight.w700)),
+        const SizedBox(height: 12),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (final (i, (icon, label)) in items.indexed) ...[
+            if (i > 0)
+              const Padding(
+                padding: EdgeInsets.only(top: 12),
+                child: Icon(PhosphorIconsRegular.caretRight, size: 14, color: T.n400),
+              ),
+            Expanded(
+              child: Column(children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(color: T.tint, shape: BoxShape.circle),
+                  child: Icon(icon, size: 19, color: T.primary),
+                ),
+                const SizedBox(height: 6),
+                Text(label, textAlign: TextAlign.center, style: serif(13, color: T.n800, height: 1.3)),
+              ]),
+            ),
+          ],
+        ]),
+      ]),
+    );
+  }
 }
 
 /// Điều khoản dược sĩ (P41), đọc trong [showTermsReader].
@@ -659,22 +801,57 @@ const pharmacistTermsSections = <TermsSection>[
       'Bạn nhận phần phí của từng phiên tư vấn trả phí sau phí nền tảng, và khoản cố định cho mỗi cuộc gọi theo gói. '
       'Hệ thống tự chuyển khoản từ ngày 05 hằng tháng cho các phiên của tháng trước.'),
   ('Giấy tờ hành nghề',
-      'CCHN, CCCD và thông tin nhận tiền được lưu riêng tư, chỉ Admin thẩm định xem được.'),
+      'CCHN, CCCD và thông tin nhận tiền được lưu riêng tư, chỉ quản trị viên thẩm định xem được.'),
   ('Rút lại chấp thuận',
       'Rút lại chấp thuận đồng nghĩa với việc ngừng nhận tư vấn. Lịch sử phiên và các kỳ thanh toán vẫn xem được.'),
 ];
 
 class _Clause extends StatelessWidget {
+  final int number;
   final String title;
-  const _Clause(this.title);
+  final String text;
+  final IconData icon;
+  final bool last;
+  const _Clause(this.number, this.title, this.text, {required this.icon, this.last = false});
+
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(vertical: 11),
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.n300))),
-        child: Row(children: [
-          const PhosphorIcon(PhosphorIconsDuotone.dotOutline, size: 18, color: T.primary),
-          const SizedBox(width: 10),
-          Expanded(child: Text(title, style: serif(14, weight: FontWeight.w600))),
+        padding: const EdgeInsets.symmetric(vertical: 13),
+        decoration: BoxDecoration(
+            border: last ? null : const Border(bottom: BorderSide(color: T.n200))),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Stack(clipBehavior: Clip.none, children: [
+            Container(
+              width: 38,
+              height: 38,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: T.tint, borderRadius: BorderRadius.circular(12)),
+              child: Icon(icon, size: 19, color: T.primary),
+            ),
+            Positioned(
+              right: -5,
+              top: -5,
+              child: Container(
+                width: 18,
+                height: 18,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(color: T.primary, shape: BoxShape.circle),
+                child: Text('$number',
+                    style: serif(11, weight: FontWeight.w700, color: Colors.white, height: 1)),
+              ),
+            ),
+          ]),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: serif(14.5, weight: FontWeight.w700, height: 1.3)),
+              const SizedBox(height: 3),
+              Text(text,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: serif(13, color: T.n700, height: 1.45)),
+            ]),
+          ),
         ]),
       );
 }
