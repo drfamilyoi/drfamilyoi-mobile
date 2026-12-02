@@ -339,7 +339,9 @@ Future<Map<String, dynamic>?> loadJoinedGroup() async {
   // Lấy thông tin caregiver (chủ nhóm)
   final rows = await _db
       .from('family_relationships')
-      .select('*, caregiver:caregiver_id(*), group:group_id(name)')
+      // Not `caregiver_id(*)`: 051 hides users.fcm_token, and `*` asks for it → "permission denied for table users".
+      .select('*, caregiver:caregiver_id(id, email, full_name, role, avatar_url, created_at, updated_at, '
+          'phone, address, deleted_at, rating_avg, rating_count), group:group_id(name)')
       .eq('patient_id', account!)
       .limit(1);
       
