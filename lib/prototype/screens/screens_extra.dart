@@ -1351,16 +1351,16 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
             key: ValueKey('member-${member.$1.id}'),
             leading: Avatar(initials(member.$2.fullName), size: 40, url: member.$2.avatarUrl),
             title: member.$2.fullName,
+            // Như S11: vương miện bạc cạnh tên thay cho chữ "Phó nhóm".
+            titleBadge: memberDeputy[member.$1] == true
+                ? const Icon(PhosphorIconsFill.crown,
+                    key: ValueKey('family-deputy-crown'), size: 18, color: T.n500, semanticLabel: 'Phó nhóm')
+                : null,
             subtitle: '${member.$1.relationship ?? 'Thành viên'}'
-                '${memberDeputy[member.$1] == true ? ' · Phó nhóm' : ''}'
                 '${memberLocked[member.$1] == true ? ' · Tạm khoá' : ''}',
             divider: index < people.length - 1,
             onTap: canAct ? () => _setSection(member.$1, group) : null,
-            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (memberDeputy[member.$1] == true)
-                const Icon(PhosphorIconsFill.crown,
-                    key: ValueKey('family-deputy-crown'), size: 18, color: T.n500, semanticLabel: 'Phó nhóm'),
-              PopupMenuButton<String>(
+            trailing: PopupMenuButton<String>(
               tooltip: 'Tuỳ chọn cho ${member.$2.fullName}',
               enabled: canAct,
               icon: const Icon(PhosphorIconsRegular.dotsThree, size: 22, color: T.n700),
@@ -1381,7 +1381,6 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
                 PopupMenuItem(value: 'remove', child: Text('Xóa thành viên', style: serif(15, color: T.red))),
               ],
             ),
-            ]),
           ),
       ],
     ]);

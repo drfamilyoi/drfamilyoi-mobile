@@ -963,6 +963,7 @@ class GhostButton extends StatelessWidget {
 class HairlineRow extends StatelessWidget {
   final Widget? leading;
   final String? title;
+  final Widget? titleBadge; // biểu tượng nhỏ ngay sau tiêu đề (vd. vương miện phó nhóm)
   final String? subtitle;
   final Widget? trailing;
   final VoidCallback? onTap;
@@ -973,6 +974,7 @@ class HairlineRow extends StatelessWidget {
     super.key,
     this.leading,
     this.title,
+    this.titleBadge,
     this.subtitle,
     this.trailing,
     this.onTap,
@@ -996,8 +998,16 @@ class HairlineRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (title != null)
-                  Text(sentenceCase(title!), style: serif(16, weight: FontWeight.w600, height: 22 / 16)),
+                if (title != null && titleBadge == null)
+                  Text(sentenceCase(title!), style: serif(16, weight: FontWeight.w600, height: 22 / 16))
+                else if (title != null)
+                  Row(children: [
+                    Flexible(
+                      child: Text(sentenceCase(title!), style: serif(16, weight: FontWeight.w600, height: 22 / 16)),
+                    ),
+                    const SizedBox(width: 6),
+                    titleBadge!,
+                  ]),
                 if (subtitle != null) ...[
                   const SizedBox(height: 2),
                   Text(subtitle!.replaceAll(_codes, ''), style: serif(14, color: T.n700, height: 20 / 14)),
