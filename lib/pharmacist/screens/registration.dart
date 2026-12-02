@@ -17,6 +17,7 @@ import '../data/picker.dart';
 import '../data/rules.dart';
 import '../data/session.dart';
 import '../design.dart';
+import '../fireworks.dart';
 import 'profile.dart' show AvailabilityOrigin;
 
 /// 03 · Thông tin hành nghề — pharmacist application step 1/4 (UC 16).
@@ -1230,122 +1231,166 @@ class _P06ApprovedState extends State<P06Approved> {
   // Giữ future ở state: tạo trong build() là gọi lại mỗi lần currentSession đổi.
   late Future<PharmProfile> _profile = PharmacistRepo.profile();
 
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-        valueListenable: currentSession,
-        builder: (context, session, _) => PScreen(
-          bg: T.ink,
-          top: const InkHeaderBare(),
-          padding: const EdgeInsets.fromLTRB(26, 36, 26, 16),
-          body: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              microLabel('Approved · UC-PHAR-01',
-                  color: T.accent, size: 9.5, track: 0.2),
-              const SizedBox(height: 12),
-              Text('Đã xác thực\nhành nghề',
-                  style: serif(40,
-                      weight: FontWeight.w600,
-                      height: 1.0,
-                      spacing: -1.0,
-                      color: T.onInk)),
-              const SizedBox(height: 20),
-              Container(height: 1, color: T.onInk30),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  Avatar(session.initials,
-                      size: 62, fill: T.primary, border: T.accent, text: T.onInk, url: session.avatarUrl),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: FutureBuilder<PharmProfile>(
-                      future: _profile,
-                      builder: (context, snap) {
-                        // DFOI-420: không bao giờ hiện hồ sơ mẫu — đang tải / lỗi + Thử lại.
-                        final profile = snap.data;
-                        final name = session.fullName.isNotEmpty
-                            ? session.fullName
-                            : profile?.fullName ?? '';
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(name,
-                                style: serif(19,
-                                    weight: FontWeight.w600, color: T.onInk)),
-                            const SizedBox(height: 3),
-                            if (profile != null)
-                              microLabel(
-                                  'CCHN ${profile.licenceNumber} · '
-                                  '${profile.specialties.isEmpty ? 'Dược lâm sàng' : profile.specialties.first}',
-                                  color: T.accent,
-                                  size: 11.5,
-                                  track: 0.1)
-                            else if (snap.hasError)
-                              GestureDetector(
-                                key: const ValueKey('p06-retry'),
-                                onTap: () => setState(() {
-                                  _profile = PharmacistRepo.profile();
-                                }),
-                                child: Text(
-                                    'Không tải được hồ sơ · Thử lại',
-                                    style: serif(12.5,
-                                        color: T.accent,
-                                        weight: FontWeight.w600)),
-                              )
-                            else
-                              const SizedBox(
-                                  width: 14,
-                                  height: 14,
-                                  child: CircularProgressIndicator(
-                                      strokeWidth: 2, color: T.accent)),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 24),
-              // Hàng thống kê: không dùng IntrinsicHeight — số serif 22 + đơn vị 12 cao hơn
-              // chiều cao nó tính ra ~2 px (tràn đáy). Mỗi ô tự co theo nội dung, có minHeight chung.
-              Row(
+  Widget _identity(PharmSession session) => FutureBuilder<PharmProfile>(
+    future: _profile,
+    builder: (context, snap) {
+      // DFOI-420: không bao giờ hiện hồ sơ mẫu — đang tải / lỗi + Thử lại.
+      final profile = snap.data;
+      final name = session.fullName.isNotEmpty ? session.fullName : profile?.fullName ?? '';
+      return Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: T.onInk14,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: T.onInk22),
+        ),
+        child: Row(
+          children: [
+            Avatar(
+              session.initials,
+              size: 54,
+              fill: T.primary,
+              border: T.accent,
+              text: T.onInk,
+              url: session.avatarUrl,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: FutureBuilder<PharmProfile>(
-                      future: _profile,
-                      builder: (context, snap) {
-                        final profile = snap.data;
-                        final fee = profile?.consultationSetupComplete == true ? profile?.consultationFee : null;
-                        return _darkStat('Phí tư vấn', switch (fee) {
-                          null => 'Chưa đặt giá',
-                          0 => 'Miễn phí',
-                          final int value => vnd(value).replaceAll(' đ', ''),
-                        }, fee != null && fee > 0 ? ' đ/phiên' : '');
-                      },
-                    ),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          'DS. $name',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: serif(17, weight: FontWeight.w700, color: T.onInk),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      const PhosphorIcon(PhosphorIconsDuotone.sealCheck, size: 18, color: T.accent),
+                    ],
                   ),
-                  Container(width: 1, height: _statHeight, color: T.onInk22),
-                  Expanded(
-                      child: _darkStat('Ngày trả tiền', '05', ' hằng tháng',
-                          left: 13)),
+                  const SizedBox(height: 4),
+                  if (profile != null)
+                    Text(
+                      'CCHN ${profile.licenceNumber} · '
+                      '${profile.specialties.isEmpty ? 'Dược lâm sàng' : profile.specialties.first}',
+                      style: serif(13, color: T.accent, weight: FontWeight.w600),
+                    )
+                  else if (snap.hasError)
+                    GestureDetector(
+                      key: const ValueKey('p06-retry'),
+                      onTap: () => setState(() {
+                        _profile = PharmacistRepo.profile();
+                      }),
+                      child: Text(
+                        'Không tải được hồ sơ · Thử lại',
+                        style: serif(12.5, color: T.accent, weight: FontWeight.w600),
+                      ),
+                    )
+                  else
+                    const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: T.accent),
+                    ),
                 ],
               ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: currentSession,
+    builder: (context, session, _) => Stack(
+      children: [
+        PScreen(
+          bg: T.ink,
+          top: const InkHeaderBare(),
+          padding: const EdgeInsets.fromLTRB(22, 22, 22, 16),
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Center(child: _CelebrationLogo()),
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(PhosphorIconsFill.confetti, size: 18, color: T.accent),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Chúc mừng!',
+                    style: serif(15, weight: FontWeight.w700, color: T.accent),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Đã xác thực hành nghề',
+                textAlign: TextAlign.center,
+                style: serif(31, weight: FontWeight.w700, height: 1.12, spacing: -.6, color: T.onInk),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Hồ sơ của bạn đã được quản trị viên duyệt. Chào mừng bạn đến với đội ngũ dược sĩ DrFamilyOi.',
+                textAlign: TextAlign.center,
+                style: serif(14, color: T.onInk78, height: 1.5),
+              ),
               const SizedBox(height: 22),
+              _identity(session),
+              const SizedBox(height: 12),
+              // Hàng thống kê: không dùng IntrinsicHeight — số serif 22 + đơn vị 12 cao hơn
+              // chiều cao nó tính ra ~2 px (tràn đáy). Mỗi ô tự co theo nội dung, có minHeight chung.
+              Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: T.onInk22),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: FutureBuilder<PharmProfile>(
+                        future: _profile,
+                        builder: (context, snap) {
+                          final profile = snap.data;
+                          final fee = profile?.consultationSetupComplete == true ? profile?.consultationFee : null;
+                          return _darkStat('Phí tư vấn', switch (fee) {
+                            null => 'Chưa đặt giá',
+                            0 => 'Miễn phí',
+                            final int value => vnd(value).replaceAll(' đ', ''),
+                          }, fee != null && fee > 0 ? ' đ/phiên' : '');
+                        },
+                      ),
+                    ),
+                    Container(width: 1, height: _statHeight, color: T.onInk22),
+                    Expanded(child: _darkStat('Ngày trả tiền', '05', ' hằng tháng', left: 13)),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
               RichText(
+                textAlign: TextAlign.center,
                 text: TextSpan(
                   style: serif(13.5, height: 1.6, color: T.onInk78),
                   children: [
                     const TextSpan(text: 'Bạn đã có thể nhận tư vấn. Khi bật '),
                     TextSpan(
-                        text: 'Trong ca',
-                        style: serif(13.5,
-                            weight: FontWeight.w600,
-                            height: 1.6,
-                            color: T.onInk)),
+                      text: 'Trong ca',
+                      style: serif(13.5, weight: FontWeight.w600, height: 1.6, color: T.onInk),
+                    ),
                     const TextSpan(
-                        text:
-                            ', bệnh nhân thấy bạn màu xanh và gọi được ngay. Lịch hẹn thì chạy theo khung giờ bạn cấu hình.'),
+                      text:
+                          ', bệnh nhân thấy bạn màu xanh và gọi được ngay. Lịch hẹn thì chạy theo khung giờ bạn cấu hình.',
+                    ),
                   ],
                 ),
               ),
@@ -1353,56 +1398,119 @@ class _P06ApprovedState extends State<P06Approved> {
           ),
           footer: Column(
             children: [
-              Btn('Vào ca đầu tiên',
-                  bg: T.accent,
-                  fg: T.deep,
-                  pad: 15,
-                  onTap: () => goRoot(context, 'p11')),
+              Btn('Vào ca đầu tiên', bg: T.accent, fg: T.deep, pad: 15, onTap: () => goRoot(context, 'p11')),
               const SizedBox(height: 9),
-              Btn('Đặt lịch trực trước',
-                  bg: Colors.transparent,
-                  fg: T.onInk,
-                  border: T.onInk45,
-                  pad: 12,
-                  size: 13.5,
-                  onTap: () => go(context, 'p10', AvailabilityOrigin.onboarding)),
+              Btn(
+                'Đặt lịch trực trước',
+                bg: Colors.transparent,
+                fg: T.onInk,
+                border: T.onInk45,
+                pad: 12,
+                size: 13.5,
+                onTap: () => go(context, 'p10', AvailabilityOrigin.onboarding),
+              ),
             ],
           ),
         ),
-      );
+        const Positioned.fill(child: Fireworks()),
+      ],
+    ),
+  );
 
   static const double _statHeight = 72;
 
-  static Widget _darkStat(String label, String value, String unit,
-          {double left = 2}) =>
-      Container(
-        color: T.ink,
-        constraints: const BoxConstraints(minHeight: _statHeight),
-        padding: EdgeInsets.fromLTRB(left, 12, 2, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            microLabel(label, color: T.onInk60, size: 9.5, track: 0.14),
-            const SizedBox(height: 3),
-            RichText(
-              text: TextSpan(
-                text: value,
-                style: serif(22,
-                    weight: FontWeight.w600, color: T.onInk, tabular: true),
-                children: [
-                  TextSpan(text: unit, style: serif(12, color: T.onInk60)),
-                ],
+  static Widget _darkStat(String label, String value, String unit, {double left = 2}) => Container(
+    constraints: const BoxConstraints(minHeight: _statHeight),
+    padding: EdgeInsets.fromLTRB(left, 12, 2, 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        microLabel(label, color: T.onInk60, size: 9.5, track: 0.14),
+        const SizedBox(height: 3),
+        RichText(
+          text: TextSpan(
+            text: value,
+            style: serif(22, weight: FontWeight.w600, color: T.onInk, tabular: true),
+            children: [
+              TextSpan(
+                text: unit,
+                style: serif(12, color: T.onInk60),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      );
+      ],
+    ),
+  );
+}
+
+/// Logo trong vòng sáng, có dấu xác thực — tâm điểm của p06. Vòng ngoài "thở" nhẹ một lượt khi mở màn.
+class _CelebrationLogo extends StatelessWidget {
+  const _CelebrationLogo();
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(begin: .6, end: 1),
+    duration: const Duration(milliseconds: 700),
+    curve: Curves.easeOutBack,
+    builder: (context, k, child) => Transform.scale(scale: k, child: child),
+    child: SizedBox(
+      width: 132,
+      height: 132,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(colors: [T.accent.withValues(alpha: .35), T.accent.withValues(alpha: 0)]),
+            ),
+          ),
+          Container(
+            width: 104,
+            height: 104,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: T.accent.withValues(alpha: .55), width: 1.5),
+            ),
+          ),
+          Container(
+            width: 88,
+            height: 88,
+            padding: const EdgeInsets.all(14),
+            decoration: const BoxDecoration(color: T.onInk, shape: BoxShape.circle),
+            child: Image.asset(
+              'assets/images/logo.png',
+              fit: BoxFit.contain,
+              semanticLabel: 'DrFamilyOi',
+              errorBuilder: (_, _, _) =>
+                  const PhosphorIcon(PhosphorIconsDuotone.firstAidKit, size: 40, color: T.primary),
+            ),
+          ),
+          Positioned(
+            right: 18,
+            bottom: 18,
+            child: Container(
+              width: 34,
+              height: 34,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: T.accent,
+                shape: BoxShape.circle,
+                border: Border.all(color: T.ink, width: 3),
+              ),
+              child: const Icon(PhosphorIconsBold.check, size: 17, color: T.deep),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Status bar alone on ink — for full-bleed dark screens with no top bar.
 class InkHeaderBare extends StatelessWidget {
   const InkHeaderBare({super.key});
   @override
-  Widget build(BuildContext context) =>
-      Container(color: T.ink, child: const StatusBar());
+  Widget build(BuildContext context) => Container(color: T.ink, child: const StatusBar());
 }
