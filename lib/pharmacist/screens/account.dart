@@ -650,8 +650,6 @@ class _P41TermsState extends State<P41Terms> {
                       last: i == pharmacistTermsSections.length - 1),
               ]),
             ),
-            const SizedBox(height: 16),
-            const _HowToAgree(),
           ],
         ),
       ),
@@ -743,49 +741,6 @@ class _TermsHero extends StatelessWidget {
           Flexible(child: Text(text, style: serif(13, weight: FontWeight.w600, color: T.ink))),
         ]),
       );
-}
-
-/// Ba bước đồng ý: mở bản đầy đủ → cuộn tới cuối → tích "đã đọc".
-class _HowToAgree extends StatelessWidget {
-  const _HowToAgree();
-
-  @override
-  Widget build(BuildContext context) {
-    const items = [
-      (PhosphorIconsRegular.bookOpenText, 'Mở bản đầy đủ'),
-      (PhosphorIconsRegular.arrowDown, 'Cuộn tới cuối'),
-      (PhosphorIconsRegular.checkSquare, 'Tích "đã đọc"'),
-    ];
-    return ShellCard(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Cách đồng ý', style: serif(15, weight: FontWeight.w700)),
-        const SizedBox(height: 12),
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          for (final (i, (icon, label)) in items.indexed) ...[
-            if (i > 0)
-              const Padding(
-                padding: EdgeInsets.only(top: 12),
-                child: Icon(PhosphorIconsRegular.caretRight, size: 14, color: T.n400),
-              ),
-            Expanded(
-              child: Column(children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  alignment: Alignment.center,
-                  decoration: const BoxDecoration(color: T.tint, shape: BoxShape.circle),
-                  child: Icon(icon, size: 19, color: T.primary),
-                ),
-                const SizedBox(height: 6),
-                Text(label, textAlign: TextAlign.center, style: serif(13, color: T.n800, height: 1.3)),
-              ]),
-            ),
-          ],
-        ]),
-      ]),
-    );
-  }
 }
 
 /// Điều khoản dược sĩ (P41), đọc trong [showTermsReader].
