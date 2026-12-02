@@ -981,6 +981,11 @@ class _HubState extends State<S31ConsultationDirectory>
                 ? priority
                 : b.createdAt.compareTo(a.createdAt);
           });
+    final loaded =
+        !controller.loading &&
+        !_pullRefreshing &&
+        !_backendUnavailable &&
+        !_connectionRetry;
     return PageRefreshGesture(
       builder: (refreshKey, scrollController) => Scaffold(
         backgroundColor: T.ground,
@@ -1062,122 +1067,19 @@ class _HubState extends State<S31ConsultationDirectory>
                                             _bookingError!,
                                             _readBookings,
                                           ),
-                                        SectionLabel(
-                                          'Danh sách dược sĩ',
-                                          trailing: Text(
-                                            controller.hasMorePharmacists
-                                                ? '${controller.pharmacists.where((p) => p.onDuty).length} đang trực · đã tải'
-                                                : '${controller.pharmacists.where((p) => p.onDuty).length} đang trực',
-                                            style: serif(
-                                              14,
-                                              weight: FontWeight.w600,
-                                              color: T.n700,
-                                            ),
-                                          ),
-                                        ),
-                                        if (controller.directoryError != null)
-                                          _notice(
-                                            controller.directoryError!.code ==
-                                                    4401
-                                                ? controller
-                                                      .directoryError!
-                                                      .message
-                                                : 'Chưa cập nhật được danh sách dược sĩ.',
-                                            controller.refresh,
-                                          ),
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                              child: Wrap(
-                                                spacing: 8,
-                                                runSpacing: 8,
-                                                children: [
-                                                  // Huy 13/11: "Tất cả" bên trái, "Đang trực" bên phải, hàng riêng.
-                                                  _directoryFilter(
-                                                    'Tất cả',
-                                                    selected: !_onDuty,
-                                                    onTap: () => setState(
-                                                      () => _onDuty = false,
-                                                    ),
-                                                  ),
-                                                  _directoryFilter(
-                                                    'Đang trực',
-                                                    selected: _onDuty,
-                                                    onTap: () => setState(
-                                                      () => _onDuty = true,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                            const SizedBox(width: 8),
-                                            _layoutToggle(),
-                                          ],
-                                        ),
-                                        if (specialties.isNotEmpty) ...[
-                                          const SizedBox(height: 8),
-                                          // Chuyên khoa nằm trên một hàng cuộn ngang, không xuống dòng.
-                                          SingleChildScrollView(
-                                            key: const ValueKey(
-                                              'specialty-filters',
-                                            ),
-                                            scrollDirection: Axis.horizontal,
-                                            child: Row(
-                                              spacing: 8,
-                                              children: [
-                                                for (final specialty
-                                                    in specialties)
-                                                  _directoryFilter(
-                                                    specialty,
-                                                    selected:
-                                                        _specialty == specialty,
-                                                    onTap: () => setState(
-                                                      () => _specialty =
-                                                          _specialty ==
-                                                              specialty
-                                                          ? null
-                                                          : specialty,
-                                                    ),
-                                                  ),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                        const SizedBox(height: 16),
-                                        if (!controller.loading &&
-                                            pharmacists.isEmpty &&
-                                            !controller.hasMorePharmacists &&
-                                            controller.directoryError == null)
-                                          Text(
-                                            'Không có dược sĩ phù hợp. Hãy thử bộ lọc khác hoặc quay lại sau.',
-                                            style: serif(14),
-                                          ),
-                                        if (controller.uncertainCreate) ...[
-                                          _notice(
-                                            'Chưa xác nhận được yêu cầu trước. Kéo xuống cập nhật và kiểm tra các yêu cầu đang chờ để tránh gửi trùng.',
-                                            controller.refresh,
-                                          ),
-                                          TextButton(
-                                            onPressed: _reconcile,
-                                            child: const Text(
-                                              'Tùy chọn gửi yêu cầu khác',
-                                            ),
-                                          ),
-                                        ],
-                                        if (controller.error != null)
-                                          _notice(
-                                            controller.error!.message,
-                                            controller.refresh,
-                                          ),
                                       ],
                                     ),
                             ),
                           ),
                         ),
-                        if (!controller.loading &&
-                            !_pullRefreshing &&
-                            !_backendUnavailable &&
-                            !_connectionRetry)
+                        if (loaded) ...[
+                          _directoryHeaderSliver(specialties),
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+                            sliver: SliverToBoxAdapter(
+                              child: _directoryNotices(pharmacists),
+                            ),
+                          ),
                           SliverPadding(
                             padding: EdgeInsets.fromLTRB(
                               20,
@@ -1187,6 +1089,7 @@ class _HubState extends State<S31ConsultationDirectory>
                             ),
                             sliver: _pharmacistList(pharmacists),
                           ),
+                        ],
                       ],
                     ),
                   ),
@@ -1198,6 +1101,148 @@ class _HubState extends State<S31ConsultationDirectory>
       ),
     );
   }
+
+  /// Tiêu đề, bộ lọc và nút đổi dạng của danh sách dược sĩ. Ghim ngay dưới Masthead khi cuộn
+  /// để luôn đổi được bộ lọc; cỡ chữ lớn thì không ghim, kẻo thanh này che gần hết danh sách.
+  Widget _directoryHeaderSliver(List<String> specialties) {
+    Widget header(bool pinned) => AnimatedContainer(
+      key: const ValueKey('directory-header'),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 180),
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+      decoration: BoxDecoration(
+        color: pinned ? RolePalette.of(context).ground : Colors.transparent,
+        border: Border(
+          bottom: BorderSide(color: pinned ? T.n200 : Colors.transparent),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SectionLabel(
+            'Danh sách dược sĩ',
+            trailing: Text(
+              controller.hasMorePharmacists
+                  ? '${controller.pharmacists.where((p) => p.onDuty).length} đang trực · đã tải'
+                  : '${controller.pharmacists.where((p) => p.onDuty).length} đang trực',
+              style: serif(
+                14,
+                weight: FontWeight.w600,
+                color: T.n700,
+              ),
+            ),
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    // Huy 13/11: "Tất cả" bên trái, "Đang trực" bên phải, hàng riêng.
+                    _directoryFilter(
+                      'Tất cả',
+                      selected: !_onDuty,
+                      onTap: () => setState(
+                        () => _onDuty = false,
+                      ),
+                    ),
+                    _directoryFilter(
+                      'Đang trực',
+                      selected: _onDuty,
+                      onTap: () => setState(
+                        () => _onDuty = true,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              _layoutToggle(),
+            ],
+          ),
+          if (specialties.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            // Chuyên khoa nằm trên một hàng cuộn ngang, không xuống dòng.
+            SingleChildScrollView(
+              key: const ValueKey(
+                'specialty-filters',
+              ),
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                spacing: 8,
+                children: [
+                  for (final specialty
+                      in specialties)
+                    _directoryFilter(
+                      specialty,
+                      selected:
+                          _specialty == specialty,
+                      onTap: () => setState(
+                        () => _specialty =
+                            _specialty ==
+                                specialty
+                            ? null
+                            : specialty,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+    final large = MediaQuery.textScalerOf(context).scale(14) > 14 * 1.3;
+    if (large) return SliverToBoxAdapter(child: header(false));
+    return SliverLayoutBuilder(
+      builder: (context, constraints) =>
+          PinnedHeaderSliver(child: header(constraints.scrollOffset > 0)),
+    );
+  }
+
+  Widget _directoryNotices(List<ConsultationPharmacist> pharmacists) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      if (controller.directoryError != null)
+        _notice(
+          controller.directoryError!.code ==
+                  4401
+              ? controller
+                    .directoryError!
+                    .message
+              : 'Chưa cập nhật được danh sách dược sĩ.',
+          controller.refresh,
+        ),
+      if (!controller.loading &&
+          pharmacists.isEmpty &&
+          !controller.hasMorePharmacists &&
+          controller.directoryError == null)
+        Text(
+          'Không có dược sĩ phù hợp. Hãy thử bộ lọc khác hoặc quay lại sau.',
+          style: serif(14),
+        ),
+      if (controller.uncertainCreate) ...[
+        _notice(
+          'Chưa xác nhận được yêu cầu trước. Kéo xuống cập nhật và kiểm tra các yêu cầu đang chờ để tránh gửi trùng.',
+          controller.refresh,
+        ),
+        TextButton(
+          onPressed: _reconcile,
+          child: const Text(
+            'Tùy chọn gửi yêu cầu khác',
+          ),
+        ),
+      ],
+      if (controller.error != null)
+        _notice(
+          controller.error!.message,
+          controller.refresh,
+        ),
+    ],
+  );
 
   Widget _pharmacistList(
     List<ConsultationPharmacist> pharmacists,

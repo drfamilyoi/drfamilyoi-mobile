@@ -230,6 +230,15 @@ void main() {
       // Dạng danh sách: mỗi thẻ chiếm cả hàng (lưới ở 360px là hai cột).
       expect(t.getSize(cardB).width, greaterThan(_view.width * .8));
       expect(find.text('Chưa nhận tư vấn ngay, đặt lịch trước'), findsOneWidget);
+      // Cuộn hết danh sách: tiêu đề + bộ lọc vẫn ghim dưới Masthead (cỡ chữ lớn thì không ghim).
+      await t.drag(down, const Offset(0, -2400));
+      await t.pumpAndSettle();
+      if (scale <= 1.3) {
+        expect(find.text('Danh sách dược sĩ').hitTestable(), findsOneWidget);
+        expect(toGrid.hitTestable(), findsOneWidget);
+        expect(t.getRect(find.byKey(const ValueKey('directory-header'))).top, lessThan(_view.height * .25));
+        await _shot(t, capture, 's31-pinned-$scale');
+      }
       expect(t.takeException(), isNull);
       // Mở lại màn: vẫn là danh sách.
       await t.pumpWidget(const SizedBox());
