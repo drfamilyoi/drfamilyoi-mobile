@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:drfamilyoi_mobile_pharmacist/features/subscription/subscription_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/subscription/subscription_screens.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show T;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -39,7 +40,7 @@ class _FakeApi extends SubscriptionApi {
   @override
   Future<List<Subscription>> subscriptions() async => subs;
   @override
-  Future<List<SubscriptionPayment>> payments() async => history;
+  Future<List<SubscriptionPayment>> payments({DateTime? month}) async => history;
   @override
   Future<CheckoutResult> checkout(String package, String gateway, {PlanPeriod period = PlanPeriod.monthly}) async {
     checkouts.add((package, gateway));
@@ -106,7 +107,7 @@ Future<void> _tap(WidgetTester tester, String text) async {
 
 Finder _banner(String name) => find.byWidgetPredicate(
       (widget) => widget is Image && widget.image is AssetImage &&
-          (widget.image as AssetImage).assetName == 'assets/images/subscription_$name.png',
+          (widget.image as AssetImage).assetName.startsWith('assets/images/subscription_$name.'),
     );
 
 void main() {
@@ -343,7 +344,10 @@ void main() {
       expect(find.text('Dùng được khi gói hiện tại hết hạn (01/11/2026)'), findsOneWidget);
       expect(find.text('Dừng gia hạn'), findsOneWidget);
       expect(find.textContaining('không còn bán; dùng tới hết hạn'), findsOneWidget);
-      expect(find.textContaining('#DFOI41'), findsOneWidget);
+      // Thanh toán gói đã chuyển sang tab "Gói cước" của S54; S39 chỉ còn lối đi tới đó.
+      expect(find.textContaining('#DFOI41'), findsNothing);
+      expect(find.byKey(const ValueKey('s39-payment-history')), findsOneWidget);
+      expect(_banner('free'), findsOneWidget, reason: 'thẻ gói Miễn phí có banner riêng');
     });
 
     testWidgets('không có gói nào đang bán thì S38 báo rõ, không lỗi', (tester) async {
@@ -364,7 +368,12 @@ void main() {
     testWidgets('chưa mua gì là Miễn phí', (tester) async {
       await _pump(tester, S39(api: _FakeApi(), now: () => _now));
       expect(find.text('Miễn phí'), findsWidgets);
-      expect(find.text('Chưa có giao dịch nào.'), findsOneWidget);
+      expect(find.text('Gói & thanh toán'), findsOneWidget);
+      // Tên gói đứng đầu thẻ gói hiện tại, màu vàng.
+      final name = tester.widget<Text>(find.byKey(const ValueKey('s39-plan-name')));
+      expect((name.data, name.style?.color), ('Miễn phí', T.warning));
+      expect(_banner('free'), findsOneWidget);
+      expect(find.text('Chưa có giao dịch nào.'), findsNothing);
     });
   });
 

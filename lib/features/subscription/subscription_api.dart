@@ -197,13 +197,20 @@ class SubscriptionApi {
   }
 
   /// Thanh toán gói (bỏ các dòng của luồng 30.000₫ cũ, không có `package`).
-  Future<List<SubscriptionPayment>> payments() async {
-    final rows = await Backend.db
+  /// Plan payments, newest first. [month] (a VN calendar month, as from `vnMonthOf`) limits
+  /// them to that month for the "Gói cước" tab of S54; without it, the latest 20 (S39).
+  Future<List<SubscriptionPayment>> payments({DateTime? month}) async {
+    var query = Backend.db
         .from('payments')
         .select('id, package, gateway, amount, status, reference, created_at')
-        .not('package', 'is', null)
-        .order('created_at', ascending: false)
-        .limit(20);
+        .not('package', 'is', null);
+    if (month != null) {
+      // 00:00 VN on the 1st is 17:00 UTC the day before.
+      final start = DateTime.utc(month.year, month.month).subtract(const Duration(hours: 7));
+      final end = DateTime.utc(month.year, month.month + 1).subtract(const Duration(hours: 7));
+      query = query.gte('created_at', start.toIso8601String()).lt('created_at', end.toIso8601String());
+    }
+    final rows = await query.order('created_at', ascending: false).limit(month == null ? 20 : 100);
     return [for (final r in rows) SubscriptionPayment.fromRow(r)];
   }
 
