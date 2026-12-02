@@ -149,3 +149,41 @@ String? yearsExperienceError(int? years, DateTime? issuedOn, DateTime today) {
 final licenceIssuedFirst = DateTime(1990);
 bool isValidLicenceIssuedOn(DateTime? d, DateTime today) =>
     d != null && !d.isBefore(licenceIssuedFirst) && !DateTime(d.year, d.month, d.day).isAfter(today);
+
+/// Số GPP không khoảng trắng, chữ hoa.
+String normalizeGppNumber(String raw) => raw.replaceAll(RegExp(r'\s+'), '').toUpperCase();
+
+/// Số giấy chứng nhận GPP: `1234/GPP`, `56/HCM-GPP`, `512/ĐNA-GPP`, `GPP-0123`, `01-0123/GPP-SYT`…
+/// Phải có chữ `GPP` và ít nhất một chữ số, chỉ gồm chữ, số và `/ - .`, 4–40 ký tự. Như số CCHN, kiểm thật
+/// là quản trị viên đối chiếu giấy tờ — ở đây chỉ bắt gõ nhầm. Số bắt đầu `TEST` luôn nhận (QA).
+bool isValidGppNumber(String raw) {
+  final n = normalizeGppNumber(raw);
+  if (n.startsWith('TEST') && n.length > 4) return true;
+  return n.length >= 4 &&
+      n.length <= 40 &&
+      n.contains('GPP') &&
+      RegExp(r'\d').hasMatch(n) &&
+      RegExp(r'^[0-9A-ZĐ/.\-]+$').hasMatch(n) &&
+      !RegExp(r'^[/.\-]|[/.\-]$|[/.\-]{2}').hasMatch(n);
+}
+
+/// SĐT nhà thuốc: di động 10 số hoặc cố định 11 số (02x…), nhận `+84`/`84` và dấu cách, chấm, gạch.
+bool isValidPharmacyPhone(String raw) {
+  var d = raw.trim().replaceAll(RegExp(r'[\s.()\-]'), '');
+  if (d.startsWith('+84')) {
+    d = '0${d.substring(3)}';
+  } else if (d.startsWith('84') && d.length >= 11) {
+    d = '0${d.substring(2)}';
+  }
+  return RegExp(r'^0(3|5|7|8|9)\d{8}$').hasMatch(d) || RegExp(r'^02\d{9}$').hasMatch(d);
+}
+
+/// Tên nhà thuốc: 2–150 ký tự, có ít nhất một chữ cái.
+String? pharmacyNameError(String raw) {
+  final v = raw.trim();
+  if (v.isEmpty) return 'Nhập tên nhà thuốc.';
+  if (v.runes.length < 2) return 'Tên nhà thuốc quá ngắn.';
+  if (v.runes.length > 150) return 'Tối đa 150 ký tự.';
+  if (!RegExp(r'\p{L}', unicode: true).hasMatch(v)) return 'Tên nhà thuốc phải có chữ.';
+  return null;
+}

@@ -24,7 +24,7 @@ ApplicationDraft _completeDraft() => ApplicationDraft.current
   ..pharmacyName = 'Nhà thuốc kiểm thử'
   ..pharmacyAddress = 'Địa chỉ kiểm thử'
   ..pharmacyPhone = '0900000000'
-  ..pharmacyGppNumber = 'GPP-TEST'
+  ..pharmacyGppNumber = '1234/HCM-GPP'
   ..pharmacyLogo = _doc()
   ..certificate = _doc()
   ..idDocuments = [_doc(), _doc()]
@@ -163,7 +163,7 @@ void main() {
       expect(r.fields['licenceIssuer'], 'Sở Y tế Trà Vinh');
       expect(r.fields['proposedFeeVnd'], '50000');
       expect(r.fields['pharmacyName'], 'Nhà thuốc kiểm thử');
-      expect(r.fields['pharmacyGppNumber'], 'GPP-TEST');
+      expect(r.fields['pharmacyGppNumber'], '1234/HCM-GPP');
       expect(r.fields['bankBin'], '970436');
       expect(r.fields['accountNumber'], '0071000412');
       expect(r.fields.containsKey('licenceYear'), isFalse);

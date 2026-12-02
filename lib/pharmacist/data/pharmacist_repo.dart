@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart' show FileOptions;
 
+import '../../features/address/address_book.dart' show AdminUnit;
 import '../../features/ai/ai_chat_api.dart' show aiBackendUrl;
 import '../../features/auth/session_guard.dart';
 import '../../features/consultation/consultation_api.dart' as api;
@@ -84,6 +85,13 @@ class PickedDoc {
       name.contains('.') &&
       !supportedDocExtensions.contains(_nameExtension);
 
+  /// Lý do ảnh hồ sơ (giấy tờ, logo) không dùng được, hoặc `null`. Giới hạn 5 MB mỗi ảnh — trần của bucket.
+  String? get imageProblem {
+    if (tooLarge) return 'Ảnh $sizeLabel vượt quá giới hạn 5 MB. Vui lòng chọn ảnh nhỏ hơn.';
+    if (unsupported || extension == 'pdf') return 'Chỉ nhận ảnh JPG, PNG hoặc WEBP.';
+    return null;
+  }
+
   /// Lý do không dùng được làm ảnh đại diện, hoặc `null` nếu dùng được.
   String? get avatarProblem {
     if (tooLarge) return 'Ảnh vượt quá 5 MB.';
@@ -111,7 +119,12 @@ class ApplicationDraft {
   DateTime? licenceIssuedOn;
   List<String> specialties = [];
   String pharmacyName = '';
+  /// Chuỗi gửi lên BE: "số nhà/đường, xã/phường, tỉnh/thành" — ghép từ ba ô dưới ([composePharmacyAddress]).
   String pharmacyAddress = '';
+  String pharmacyStreet = '';
+  /// Chọn từ danh mục hành chính 2 cấp (156/157). `code` rỗng = tên đọc lại từ hồ sơ cũ, chưa khớp danh mục.
+  AdminUnit? pharmacyProvince;
+  AdminUnit? pharmacyWard;
   String pharmacyPhone = '';
   String pharmacyGppNumber = '';
   PickedDoc? pharmacyLogo;
@@ -153,11 +166,32 @@ class ApplicationDraft {
 
   bool get step3Complete => payout.complete;
 
+  void composePharmacyAddress() => pharmacyAddress = [
+        pharmacyStreet.trim(),
+        if (pharmacyWard case final w?) w.name,
+        if (pharmacyProvince case final p?) p.name,
+      ].where((s) => s.isNotEmpty).join(', ');
+
+  /// Địa chỉ đọc lại từ hồ sơ cũ: tách "đường, xã, tỉnh" về ba ô (tên xã/tỉnh chờ khớp danh mục ở màn Nhà thuốc).
+  void splitPharmacyAddress(String address) {
+    pharmacyAddress = address;
+    final parts = address.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+    if (parts.length >= 3) {
+      pharmacyStreet = parts.sublist(0, parts.length - 2).join(', ');
+      pharmacyWard = AdminUnit('', parts[parts.length - 2], parts[parts.length - 2]);
+      pharmacyProvince = AdminUnit('', parts.last, parts.last);
+    } else {
+      pharmacyStreet = address;
+      pharmacyWard = null;
+      pharmacyProvince = null;
+    }
+  }
+
   bool get pharmacyComplete =>
-      pharmacyName.trim().isNotEmpty &&
+      pharmacyNameError(pharmacyName) == null &&
       pharmacyAddress.trim().isNotEmpty &&
-      RegExp(r'^\+?[0-9][0-9 .()-]{6,24}$').hasMatch(pharmacyPhone.trim()) &&
-      pharmacyGppNumber.trim().isNotEmpty &&
+      isValidPharmacyPhone(pharmacyPhone) &&
+      isValidGppNumber(pharmacyGppNumber) &&
       pharmacyLogo != null &&
       !pharmacyLogo!.tooLarge &&
       !pharmacyLogo!.unsupported &&
@@ -175,6 +209,9 @@ class ApplicationDraft {
     specialties = [];
     pharmacyName = '';
     pharmacyAddress = '';
+    pharmacyStreet = '';
+    pharmacyProvince = null;
+    pharmacyWard = null;
     pharmacyPhone = '';
     pharmacyGppNumber = '';
     pharmacyLogo = null;
@@ -427,7 +464,7 @@ class PharmacistRepo {
       ..licenceIssuedOn = DateTime.tryParse(row['licence_issued_on'] as String? ?? '')
       ..specialties = [for (final s in (row['specialties'] as List? ?? const [])) '$s']
       ..pharmacyName = (row['pharmacy_name'] ?? row['workplace']) as String? ?? ''
-      ..pharmacyAddress = row['pharmacy_address'] as String? ?? ''
+      ..splitPharmacyAddress(row['pharmacy_address'] as String? ?? '')
       ..pharmacyPhone = row['pharmacy_phone'] as String? ?? ''
       ..pharmacyGppNumber = row['pharmacy_gpp_number'] as String? ?? ''
       ..yearsExperience = (row['years_experience'] as num?)?.toInt()
