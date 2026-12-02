@@ -502,9 +502,21 @@ class _ChatState extends State<PatientConsultationChatView>
               .skip(words.length > 1 ? words.length - 2 : 0)
               .map((s) => s.characters.first)
               .join();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-      child: Row(
+    final status = session == null
+        ? controller.error != null || !_destinationValid
+              ? 'Không thể mở phiên tư vấn'
+              : 'Đang tải phiên tư vấn…'
+        : controller.error != null
+        ? 'Chưa cập nhật được phiên tư vấn'
+        : session.status == ConsultationStatus.completed
+        ? 'Đã kết thúc'
+        : active
+        ? 'Đang tư vấn'
+        : 'Không nhận tin nhắn mới';
+    final topic = session?.topic.trim() ?? '';
+    // Cỡ chữ lớn: tên được hai dòng, ảnh đại diện ẩn để nhường chỗ, nút video chỉ còn icon.
+    final large = MediaQuery.textScalerOf(context).scale(14) > 14 * 1.3;
+    final header = Row(
         children: [
           RoundIconButton(
             PhosphorIconsRegular.arrowLeft,
@@ -512,15 +524,17 @@ class _ChatState extends State<PatientConsultationChatView>
             onTap: () => Navigator.maybePop(context),
           ),
           const SizedBox(width: 10),
-          Avatar(initials, size: 40, url: session?.pharmacistAvatarUrl),
-          const SizedBox(width: 10),
+          if (!large) ...[
+            Avatar(initials, size: 40, url: session?.pharmacistAvatarUrl),
+            const SizedBox(width: 10),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   name,
-                  maxLines: 1,
+                  maxLines: large ? 2 : 1,
                   overflow: TextOverflow.ellipsis,
                   style: serif(17, weight: FontWeight.w700, height: 1.3),
                 ),
@@ -537,43 +551,23 @@ class _ChatState extends State<PatientConsultationChatView>
                     const SizedBox(width: 6),
                   ],
                   Flexible(child: Text(
-                  session == null
-                      ? controller.error != null || !_destinationValid
-                            ? 'Không thể mở phiên tư vấn'
-                            : 'Đang tải phiên tư vấn…'
-                      : controller.error != null
-                      ? 'Chưa cập nhật được phiên tư vấn'
-                      : '${session.status == ConsultationStatus.completed
-                            ? 'Đã kết thúc'
-                            : active
-                            ? 'Đang tư vấn'
-                            : 'Không nhận tin nhắn mới'} · ${session.topic}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: serif(13, color: T.n700),
-                )),
+                    status,
+                    maxLines: large ? 2 : 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: serif(13, color: T.n700),
+                  )),
                 ]),
+                // Chủ đề một dòng riêng, không ghép với trạng thái.
+                if (topic.isNotEmpty)
+                  Text(
+                    'Chủ đề: $topic',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: serif(13, color: T.n700),
+                  ),
               ],
             ),
           ),
-          if (active) ...[
-            const SizedBox(width: 6),
-            RoundIconButton(
-              PhosphorIconsRegular.phone,
-              key: const ValueKey('consultation-voice-call'),
-              tooltip: 'Gọi thoại',
-              onTap: () => _call(false, name),
-            ),
-            if (session?.videoAllowed != false) ...[
-              const SizedBox(width: 6),
-              RoundIconButton(
-                PhosphorIconsRegular.videoCamera,
-                key: const ValueKey('consultation-video-call'),
-                tooltip: 'Gọi video',
-                onTap: () => _call(true, name),
-              ),
-            ],
-          ],
           if (session != null && _destinationValid && controller.accountValid) ...[
             const SizedBox(width: 6),
             PopupMenuButton<String>(
@@ -584,8 +578,8 @@ class _ChatState extends State<PatientConsultationChatView>
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Container(
-                width: 44,
-                height: 44,
+                width: 48,
+                height: 48,
                 decoration: const BoxDecoration(color: T.shell, shape: BoxShape.circle),
                 child: const Icon(PhosphorIconsBold.dotsThreeVertical, size: 22, color: T.ink),
               ),
@@ -613,6 +607,63 @@ class _ChatState extends State<PatientConsultationChatView>
                       style: TextStyle(color: T.red),
                     ),
                   ),
+              ],
+            ),
+          ],
+        ],
+      );
+    // Gọi là thao tác người dùng chủ động chọn, nên nằm ngay dưới tên dược sĩ:
+    // một nút chính "Gọi dược sĩ", video là nút viền bên cạnh.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          header,
+          if (active) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: Tooltip(
+                    message: 'Gọi thoại',
+                    child: FilledButton.icon(
+                      key: const ValueKey('consultation-voice-call'),
+                      style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+                      onPressed: () => _call(false, name),
+                      icon: const Icon(PhosphorIconsRegular.phoneCall, size: 18),
+                      label: const Text('Gọi dược sĩ', maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
+                  ),
+                ),
+                if (session?.videoAllowed != false) ...[
+                  const SizedBox(width: 8),
+                  Tooltip(
+                    message: 'Gọi video',
+                    child: large
+                        ? IconButton.outlined(
+                            key: const ValueKey('consultation-video-call'),
+                            style: IconButton.styleFrom(
+                              minimumSize: const Size(52, 52),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(T.buttonRadius)),
+                              side: const BorderSide(color: T.line),
+                            ),
+                            onPressed: () => _call(true, name),
+                            icon: const Icon(PhosphorIconsRegular.videoCamera, size: 22),
+                          )
+                        : OutlinedButton.icon(
+                            key: const ValueKey('consultation-video-call'),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                              padding: const EdgeInsets.symmetric(horizontal: 14),
+                            ),
+                            onPressed: () => _call(true, name),
+                            icon: const Icon(PhosphorIconsRegular.videoCamera, size: 18),
+                            label: const Text('Video'),
+                          ),
+                  ),
+                ],
               ],
             ),
           ],

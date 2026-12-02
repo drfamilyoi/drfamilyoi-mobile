@@ -197,12 +197,39 @@ class ConsultationPendingCursor {
       ConsultationPendingCursor(j['createdAt'] as String, j['id'] as String);
 }
 
+/// Thông tin bệnh nhân tự khai khi gửi yêu cầu, để dược sĩ đọc trước khi nhận. Máy chủ
+/// chưa gửi các khoá này thì đều null và bản tóm tắt ghi "Chưa khai báo"; hồ sơ đầy đủ
+/// (p20/p21) chỉ mở sau khi nhận.
+class RequestDeclarations {
+  /// Người gửi khi hỏi hộ (khác người cần tư vấn); null = chính người cần tư vấn.
+  final String? requesterName;
+  final String? allergies, medications, conditions;
+  const RequestDeclarations({this.requesterName, this.allergies, this.medications, this.conditions});
+
+  static String? _text(Object? v) {
+    final t = switch (v) {
+      final List<dynamic> l => l.map((e) => '$e'.trim()).where((e) => e.isNotEmpty).join(', '),
+      null => '',
+      _ => '$v',
+    }.trim();
+    return t.isEmpty ? null : t;
+  }
+
+  factory RequestDeclarations.fromJson(Map<String, dynamic> j) => RequestDeclarations(
+        requesterName: _text(j['requesterName']),
+        allergies: _text(j['allergies']),
+        medications: _text(j['currentMedications'] ?? j['medications']),
+        conditions: _text(j['conditions'] ?? j['medicalConditions']),
+      );
+}
+
 class ConsultationPendingRequest {
   final String? patientAvatarUrl;
   final String id, patientId, patientName, topic;
   final String? requestNote;
   final DateTime createdAt, expiresAt;
   final int waitingSeconds;
+  final RequestDeclarations declarations;
   const ConsultationPendingRequest({
     this.patientAvatarUrl,
     required this.id,
@@ -213,6 +240,7 @@ class ConsultationPendingRequest {
     required this.createdAt,
     required this.expiresAt,
     required this.waitingSeconds,
+    this.declarations = const RequestDeclarations(),
   });
   factory ConsultationPendingRequest.fromJson(Map<String, dynamic> j) =>
       ConsultationPendingRequest(
@@ -224,6 +252,7 @@ class ConsultationPendingRequest {
         createdAt: DateTime.parse(j['createdAt'] as String),
         expiresAt: DateTime.parse(j['expiresAt'] as String),
         waitingSeconds: j['waitingSeconds'] as int,
+        declarations: RequestDeclarations.fromJson(j),
       );
 }
 

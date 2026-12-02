@@ -22,19 +22,20 @@ class T {
   T._();
   // Chữ, nền
   static const ink = clinical.T.ink; // chữ chính = xanh logo
-  static const ground = clinical.T.ground; // nền giấy bạc
+  // Bảng màu riêng của vai dược sĩ (xanh chàm). Chữ, khoảng cách, bo góc, icon dùng chung.
+  static const ground = Color(0xFFF5F7FC); // = RolePalette.pharmacist.ground, nền xanh xám rất nhạt
   static const shell = clinical.T.shell; // thẻ, ô nhập, sheet
   static const line = clinical.T.line; // viền ô nhập
   static const surface = clinical.T.surface;
   static const videoInk = clinical.T.dark1; // màn gọi video vẫn tối
   // Thương hiệu
-  static const primary = clinical.T.green;
-  static const primaryHover = clinical.T.greenHover;
+  static const primary = Color(0xFF304A78); // = RolePalette.pharmacist.primary, xanh chàm
+  static const primaryHover = Color(0xFF253B61);
   static const deep = clinical.T.ink; // chữ trên nền nhạt
-  static const accent = clinical.T.greenMid3; // chữ nhấn trên nền tối
-  static const accentHover = clinical.T.greenTint2;
-  static const tint = clinical.T.greenTint;
-  static const tint2 = clinical.T.greenTint2;
+  static const accent = Color(0xFFB7C5E2); // chữ nhấn trên nền tối
+  static const accentHover = Color(0xFFD5DDEE);
+  static const tint = Color(0xFFE8EDF7);
+  static const tint2 = Color(0xFFD5DDEE);
   // Cảnh báo
   static const red = clinical.T.red;
   static const redDeep = clinical.T.redDeep;
@@ -48,7 +49,7 @@ class T {
   static const greenDeep = clinical.T.greenHover;
   static const greenTint = clinical.T.greenTint;
   // Xám ngả xanh
-  static const n100 = clinical.T.ground;
+  static const n100 = ground;
   static const n200 = clinical.T.n200;
   static const n300 = clinical.T.n300; // đường chia
   static const n400 = clinical.T.n400;
@@ -100,7 +101,7 @@ Widget microLabel(String text,
     Text(sentenceCase(text),
         style: serif(size < 13 ? 13 : size, weight: FontWeight.w600, color: color, height: 1.25));
 
-/// Nút tròn trắng 44px ở đầu màn (quay lại, đóng).
+/// Nút tròn trắng 48px ở đầu màn (quay lại, đóng): đủ vùng chạm tối thiểu.
 class RoundIconButton extends StatelessWidget {
   final IconData icon;
   final String tooltip;
@@ -116,7 +117,7 @@ class RoundIconButton extends StatelessWidget {
           child: InkWell(
             customBorder: const CircleBorder(),
             onTap: onTap,
-            child: SizedBox(width: 44, height: 44, child: Icon(icon, size: 22, color: T.ink)),
+            child: SizedBox(width: 48, height: 48, child: Icon(icon, size: 22, color: T.ink)),
           ),
         ),
       );
@@ -966,7 +967,10 @@ class Avatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final fallback = initials.trim().isEmpty || initials == '?'
         ? Icon(Icons.person_outline, size: size * .58, color: text)
-        : Text(initials, style: serif(size * 0.4, weight: FontWeight.w700, color: text));
+        // Chữ viết tắt trang trí, đã có tên đầy đủ bên cạnh: giữ cỡ theo vòng tròn, không phóng
+        // theo cỡ chữ hệ thống (phóng lên là bị xén).
+        : Text(initials, textScaler: TextScaler.noScaling, maxLines: 1, overflow: TextOverflow.clip,
+            style: serif(size * 0.4, weight: FontWeight.w700, color: text));
     final image = Uri.tryParse(url?.trim() ?? '');
     return Container(
       width: size,

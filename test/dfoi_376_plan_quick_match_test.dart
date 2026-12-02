@@ -265,10 +265,10 @@ void main() {
       await openHub(t, quota(CallSource.groupQuota, group: 2), api);
       expect(find.text('Còn 2 lượt gọi'), findsOneWidget);
       expect(find.textContaining('/ phiên'), findsWidgets);
-      await t.ensureVisible(find.byKey(const ValueKey('call-${f.pharmacist}')));
-      await t.tap(find.byKey(const ValueKey('call-${f.pharmacist}')));
+      await t.ensureVisible(find.byKey(const ValueKey('message-${f.pharmacist}')));
+      await t.tap(find.byKey(const ValueKey('message-${f.pharmacist}')));
       await t.pumpAndSettle();
-      expect(find.text('Gọi dược sĩ'), findsOneWidget);
+      expect(find.text('Tư vấn với dược sĩ'), findsOneWidget);
       await fillSheet(t, topic: 'Tác dụng phụ', note: 'Buồn nôn sau khi uống');
       expect(api.lastPharmacistId, f.pharmacist);
       expect([api.lastNote?.topic, api.lastNote?.note], ['Tác dụng phụ', 'Buồn nôn sau khi uống']);
@@ -531,7 +531,7 @@ void main() {
         final yb = t.getTopLeft(find.byKey(const ValueKey('plan-b'))).dy;
         expect(ya < yb, isTrue);
         expect(find.text('Gọi theo gói'), findsNothing);
-        expect(find.text('Đã chờ 1 phút 10 giây'), findsOneWidget);
+        expect(find.text('1 phút 10 giây'), findsOneWidget);
         await t.pumpWidget(const SizedBox());
       },
     );
@@ -540,6 +540,8 @@ void main() {
       final api = FakePlanCalls()..items = [a];
       final opened = await pump(t, api);
       api.items = [];
+      await t.tap(find.byKey(const ValueKey('plan-detail-a')));
+      await t.pumpAndSettle();
       await t.tap(find.byKey(const ValueKey('plan-accept-a')));
       await t.pump();
       await t.pump();
@@ -556,7 +558,9 @@ void main() {
           ..acceptResult = const PlanCallFailure(409, 'already taken');
         final opened = await pump(t, api);
         api.items = [];
-        await t.tap(find.byKey(const ValueKey('plan-accept-a')));
+        await t.tap(find.byKey(const ValueKey('plan-detail-a')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('plan-accept-a')));
         await t.pump();
         await t.pump();
         expect(opened, isEmpty);
@@ -568,6 +572,8 @@ void main() {
     testWidgets('AC3: từ chối chỉ ẩn khỏi danh sách của mình', (t) async {
       final api = FakePlanCalls()..items = [a, b];
       await pump(t, api);
+      await t.tap(find.byKey(const ValueKey('plan-detail-a')));
+      await t.pumpAndSettle();
       await t.tap(find.byKey(const ValueKey('plan-reject-a')));
       await t.pump();
       expect(find.byKey(const ValueKey('plan-a')), findsNothing);
@@ -758,7 +764,10 @@ void main() {
       }
       clock.t = const Duration(seconds: 30);
       await t.pump(const Duration(seconds: 1));
-      expect(find.text('Tư vấn ngay'), findsOneWidget);
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('hub-quick-match')), matching: find.text('Tư vấn ngay')),
+        findsOneWidget,
+      );
       await t.pumpWidget(const SizedBox());
     });
 
@@ -778,7 +787,10 @@ void main() {
       expect(api.calls, isNot(contains('create')));
       clock.t = const Duration(seconds: 30);
       await t.pump(const Duration(seconds: 1));
-      expect(find.text('Tư vấn ngay'), findsOneWidget);
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('hub-quick-match')), matching: find.text('Tư vấn ngay')),
+        findsOneWidget,
+      );
       await t.pumpWidget(const SizedBox());
     });
   });
@@ -900,9 +912,31 @@ void main() {
       await t.pump();
       expect(find.text('Tương tác thuốc'), findsOneWidget);
       expect(find.text('Đang uống Warfarin'), findsOneWidget);
-      expect(find.byKey(const ValueKey('plan-files-a')), findsOneWidget);
+      expect(find.text('Có, 2 tệp'), findsOneWidget);
       expect(PlanCallPendingItem.fromJson({'id': 'x', 'topic': 'A', 'attachmentCount': 1}).topic, 'A');
+      // Thẻ không nhận ca; chỉ "Nhận tư vấn" trong bản tóm tắt mới nhận.
+      expect(find.byKey(const ValueKey('plan-accept-a')), findsNothing);
+      await t.tap(find.byKey(const ValueKey('plan-detail-a')));
+      await t.pumpAndSettle();
+      expect(find.text('Tóm tắt yêu cầu'), findsOneWidget);
+      expect(find.text('Chưa khai báo'), findsNWidgets(3));
+      expect(find.byKey(const ValueKey('plan-accept-a')), findsOneWidget);
+      expect(api.calls, isNot(contains('accept a')));
       await t.pumpWidget(const SizedBox());
+    });
+
+    test('bản tóm tắt đọc người hỏi hộ, dị ứng, thuốc, bệnh nền khi máy chủ gửi', () {
+      final item = PlanCallPendingItem.fromJson({
+        'id': 'x',
+        'requesterName': 'Minh',
+        'allergies': ['Penicillin', ' '],
+        'currentMedications': 'Warfarin 5mg',
+        'conditions': '',
+      });
+      expect(item.declarations.requesterName, 'Minh');
+      expect(item.declarations.allergies, 'Penicillin');
+      expect(item.declarations.medications, 'Warfarin 5mg');
+      expect(item.declarations.conditions, isNull);
     });
 
     test('dòng lượt thử ẩn với người có gói (trialEligible = false)', () {

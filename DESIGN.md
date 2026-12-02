@@ -1,13 +1,22 @@
 # DrFamilyOi · Design system
 
-The Flutter patient and pharmacist apps use a shared clinical design system. The standard tokens live in `lib/prototype/design.dart`. The pharmacist and Today components reference the same palette and typeface through `lib/pharmacist/design.dart` and `lib/prototype_v2/design.dart`.
+The Flutter patient and pharmacist apps use a shared clinical design system. The standard tokens live in `lib/prototype/design.dart`. The pharmacist and Today components reference the same typeface, spacing, radii and icons through `lib/pharmacist/design.dart` and `lib/prototype_v2/design.dart`.
+
+**Two roles, one product.** Typography, spacing, radii and icons are shared. The roles differ only by palette and by what each screen puts first. `RolePalette` (a `ThemeExtension` in `lib/prototype/design.dart`) holds each role's colours; `appTheme(role: …)` attaches it, and shared widgets (`ClinicalBackdrop`, `ClinicalGlyph`, `ClinicalSpotlight`, `ClinicalChoiceRow`, `PrimaryButton`, `Screen`) read it with `RolePalette.of(context)`. The pharmacist MaterialApp uses `RolePalette.pharmacist`; everything else uses `RolePalette.user`.
+
+| Role palette | Primary action | Page | Background gradient |
+|---|---|---|---|
+| User | teal green #087F6B | #F5FAF8 | mint #E1F4EC → pale sky #EDF6FC |
+| Pharmacist | indigo #304A78 | #F5F7FC | grey-blue #E5EDF8 → grey-violet #F0EDF7 |
+
+Put the gradient on the page background or one overview area, with one or two soft curved bands at the bottom edge. Lists, forms and long reading sit on white cards or a flat light surface. Each screen has one obvious primary action; secondary actions are outlined or text buttons next to the content they act on. Titles name the section; the line below says what the reader can do next. Show several facts as labelled rows, never joined as "a · b · c".
 
 | Role | Token | Value |
 |---|---|---|
 | Main text and headings | `ink` | #17324D |
-| Primary action | `green` | #087F5B |
-| Confirmed state | `greenMid`, `greenTint` | #16845B, #E8F5EF |
-| Page, card, and secondary text | `ground`, `shell`, `n600` | #F8FAFC, #FFFFFF, #64748B |
+| Primary action (user) | `green` | #087F6B |
+| Confirmed state | `greenMid`, `greenTint` | #16845B, #E6F4EF |
+| Page, card, and secondary text | `ground`, `shell`, `n600` | #F5FAF8, #FFFFFF, #586980 |
 | OCR and informational content | `teal`, `info`, `infoTint` | #16A6A1, #3985C8, #DCEFFA |
 | Caution | `warning` | #E5A23B |
 | Medical risk and critical alerts | `error` | #D94F52 |
@@ -16,7 +25,7 @@ Use darker foreground tokens `tealInk`, `infoInk`, `amber`, and `red` for readab
 
 **Typography.** The app bundles Be Vietnam Pro with its SIL Open Font License. The font supports Vietnamese text and uses tabular numerals for doses, times, and counts. The shared scale is 24 semibold for page titles, 18 semibold for sections, 16 medium for card titles, 14 regular for body text, 12 regular for secondary information, and 14 semibold for buttons. Preserve text scaling and minimum touch areas.
 
-**Components.** Use 4-point spacing increments for new styling. Shared radii are 8 for compact elements, 10 for controls, 12 for cards, and 16 for dialogs. Use a pale mint and sky backdrop with neutral, lightly bordered cards. The patient tab bar uses a deep emerald surface and a light active tab. Use the existing shared components for actions, inputs, tags, feedback, and section titles.
+**Components.** Use 4-point spacing increments for new styling. Shared radii are 8 for compact elements, 10 for controls, 12 for cards, and 16 for dialogs. Use the role's backdrop (`ClinicalBackdrop`) with neutral, lightly bordered cards. The patient tab bar uses a deep emerald surface and a light active tab. Use the existing shared components for actions, inputs, tags, feedback, and section titles.
 
 **Screen styling.** Today keeps its date, dose periods, and adherence structure. The medication cabinet and prescription review use the same card scale. OCR uses blue and teal for progress, amber for review issues, and green for completion. Drug interaction surfaces use amber or red according to severity. The alarm screen and outgoing chat bubbles use deep emerald. Incoming chat bubbles and the dose list keep light surfaces. Use the medication illustration sparingly on the Today summary.
 

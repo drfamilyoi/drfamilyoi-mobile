@@ -1299,7 +1299,7 @@ class _HubState extends State<S31ConsultationDirectory>
 
   Widget _dutyStatus(bool onDuty) => Tag(
     onDuty ? 'Đang trực' : 'Ngoài ca',
-    bg: onDuty ? T.greenTint : T.ground,
+    bg: onDuty ? T.greenTint : T.surface,
     fg: onDuty ? T.greenHover : T.n700,
   );
 
@@ -1317,6 +1317,8 @@ class _HubState extends State<S31ConsultationDirectory>
       _ => '$years năm kinh nghiệm',
     };
     final metaStyle = serif(13, color: T.n700, height: 1.4);
+    // Thứ tự ưu tiên: tên, chuyên môn, sẵn sàng tư vấn. Kinh nghiệm, đánh giá, nhà thuốc
+    // nằm dưới đường kẻ mảnh, mỗi thứ một dòng.
     return ShellCard(
       key: ValueKey('pharmacist-${p.id}'),
       radius: T.dialogRadius,
@@ -1333,16 +1335,16 @@ class _HubState extends State<S31ConsultationDirectory>
                 borderRadius: BorderRadius.circular(T.dialogRadius),
                 onTap: () => _profile(p),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 16, 10, 10),
+                  padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
                   child: Column(
                     children: [
                       ExcludeSemantics(
                         child: Avatar(
                           pharmacistInitials(p.name),
                           key: ValueKey('profile-avatar-${p.id}'),
-                          size: 68,
-                          fill: T.infoTint,
-                          text: T.infoInk,
+                          size: 64,
+                          fill: T.greenTint,
+                          text: T.greenHover,
                           url: p.avatarUrl,
                         ),
                       ),
@@ -1351,17 +1353,31 @@ class _HubState extends State<S31ConsultationDirectory>
                         p.name,
                         key: ValueKey('profile-name-${p.id}'),
                         textAlign: TextAlign.center,
-                        style: serif(15, weight: FontWeight.w700, height: 1.35),
+                        style: serif(16, weight: FontWeight.w700, height: 1.35),
                       ),
+                      const SizedBox(height: 2),
+                      Text(
+                        p.specialties.isEmpty ? 'Dược sĩ tư vấn' : p.specialties.join(', '),
+                        textAlign: TextAlign.center,
+                        style: serif(13.5, weight: FontWeight.w500, color: T.n800, height: 1.4),
+                      ),
+                      const SizedBox(height: 10),
+                      _dutyStatus(p.onDuty),
                       const SizedBox(height: 4),
-                      if (p.specialties.isNotEmpty)
-                        Text(p.specialties.join(', '), textAlign: TextAlign.center, style: metaStyle),
+                      // Chỉ hứa "tư vấn ngay" khi nút đó bấm được (đang trực và đã có giá).
+                      Text(
+                        switch ((p.onDuty, p.fee != null)) {
+                          (true, true) => 'Sẵn sàng tư vấn ngay',
+                          (true, false) => 'Chưa nhận tư vấn ngay, đặt lịch trước',
+                          _ => 'Đặt lịch để được tư vấn',
+                        },
+                        textAlign: TextAlign.center,
+                        style: serif(12.5, color: p.onDuty && p.fee != null ? T.greenHover : T.n700, height: 1.35),
+                      ),
+                      const SizedBox(height: 12),
+                      const Divider(height: 1, color: T.n200),
+                      const SizedBox(height: 10),
                       Text(experience, textAlign: TextAlign.center, style: metaStyle),
-                      if (p.pharmacyName case final name?)
-                        Text(name, textAlign: TextAlign.center, style: metaStyle),
-                      if (p.pharmacyAddress case final address?)
-                        Text(address, textAlign: TextAlign.center, style: metaStyle),
-                      const SizedBox(height: 8),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
@@ -1379,8 +1395,9 @@ class _HubState extends State<S31ConsultationDirectory>
                           ),
                         ],
                       ),
-                      const SizedBox(height: 8),
-                      _dutyStatus(p.onDuty),
+                      if (p.pharmacyName case final name?)
+                        Text(name, textAlign: TextAlign.center, style: metaStyle,
+                            maxLines: 2, overflow: TextOverflow.ellipsis),
                     ],
                   ),
                 ),
@@ -1388,9 +1405,8 @@ class _HubState extends State<S31ConsultationDirectory>
             ),
           ),
           if (alignActions) const Spacer(),
-          const Divider(height: 1, indent: 12, endIndent: 12, color: T.n200),
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
             child: _pharmacistActions(p),
           ),
         ],
@@ -1398,6 +1414,8 @@ class _HubState extends State<S31ConsultationDirectory>
     );
   }
 
+  /// Một nút chính "Tư vấn ngay" khi dược sĩ đang trực. "Đặt lịch" là nút viền phụ
+  /// (nút chính khi dược sĩ ngoài ca). Gọi điện mở từ đầu cuộc trò chuyện.
   Widget _pharmacistActions(ConsultationPharmacist p) {
     final disabled = controller.submitting || controller.uncertainCreate || _opening;
     final cooldown = consultationRequestCooldown.remaining(currentAccountId, p.id);
@@ -1418,47 +1436,35 @@ class _HubState extends State<S31ConsultationDirectory>
           Text(feeText, key: ValueKey('fee-${p.id}'), textAlign: TextAlign.center,
               style: serif(13, weight: FontWeight.w600)),
           const SizedBox(height: 8),
-          FilledButton.icon(
+          FilledButton(
             key: ValueKey('message-${p.id}'),
             style: FilledButton.styleFrom(
               minimumSize: minimumSize,
               padding: buttonPadding,
             ),
             onPressed: instant ? () => _cardConsult(p, autoVoice: false) : null,
-            icon: const Icon(PhosphorIconsRegular.chatCircle, size: 16),
-            label: Text(seconds > 0 ? 'Chờ ${seconds}s' : 'Nhắn ngay'),
+            child: Text(seconds > 0 ? 'Chờ ${seconds}s' : 'Tư vấn ngay', textAlign: TextAlign.center),
           ),
           const SizedBox(height: 8),
-          OutlinedButton.icon(
-            key: ValueKey('call-${p.id}'),
-            style: OutlinedButton.styleFrom(
-              minimumSize: minimumSize,
-              padding: buttonPadding,
-              foregroundColor: T.infoInk,
-              side: const BorderSide(color: T.n300),
-            ),
-            onPressed: instant ? () => _cardConsult(p, autoVoice: true) : null,
-            icon: const Icon(PhosphorIconsRegular.phoneCall, size: 16),
-            label: const Text('Gọi ngay'),
-          ),
-          const SizedBox(height: 4),
         ],
-        TextButton.icon(
+        OutlinedButton(
           key: ValueKey('book-${p.id}'),
-          style: TextButton.styleFrom(
+          style: OutlinedButton.styleFrom(
             minimumSize: minimumSize,
             padding: buttonPadding,
-            foregroundColor: T.n800,
+            foregroundColor: p.onDuty ? T.n800 : T.green,
+            side: BorderSide(color: p.onDuty ? T.n300 : T.green),
           ),
           onPressed: disabled ? null : () => _book(p),
-          icon: const Icon(PhosphorIconsRegular.calendarBlank, size: 16),
-          label: const Text('Đặt lịch'),
+          child: const Text('Đặt lịch'),
         ),
-        if (p.onDuty && !_hasCalls && cooldown > 0)
+        if (p.onDuty && !_hasCalls && cooldown > 0) ...[
+          const SizedBox(height: 6),
           Text(
             '${consultationRequestCooldown.notice(currentAccountId, p.id)} Bạn có thể gửi lại trong chốc lát.',
             style: serif(13, color: T.n700),
           ),
+        ],
       ],
     );
   }
@@ -2092,7 +2098,7 @@ class _HubState extends State<S31ConsultationDirectory>
 Widget _requestHeading(BuildContext context, {bool? autoVoice, bool enabled = true}) {
   final (title, icon) = switch (autoVoice) {
     true => ('Gọi dược sĩ', PhosphorIconsRegular.phoneCall),
-    false => ('Nhắn dược sĩ', PhosphorIconsRegular.chatCircleText),
+    false => ('Tư vấn với dược sĩ', PhosphorIconsRegular.chatCircleText),
     null => ('Tư vấn ngay', PhosphorIconsRegular.chatCircleText),
   };
   return Padding(

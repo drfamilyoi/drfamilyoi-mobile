@@ -207,6 +207,8 @@ void main() {
                 existing: routes.find(d.detail.session.id)),
           )));
       await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('detail-${f.session}')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('accept-${f.session}')));
       await tester.pumpAndSettle();
       expect(queue.accepts, 1);

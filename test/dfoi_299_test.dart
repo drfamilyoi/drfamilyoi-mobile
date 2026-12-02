@@ -364,7 +364,9 @@ void main() {
       expect(find.byType(Avatar), findsOneWidget);
       expect(t.widget<Avatar>(find.byType(Avatar)).url, photo);
       expect(find.text('DS. Nguyễn Hoàng Minh Phương'), findsOneWidget);
-      expect(find.textContaining('Đang tư vấn ·'), findsOneWidget);
+      // Trạng thái và chủ đề mỗi thứ một dòng, không ghép bằng dấu chấm giữa.
+      expect(find.text('Đang tư vấn'), findsOneWidget);
+      expect(find.textContaining('Chủ đề: '), findsOneWidget);
       expect(key('opening'), findsOneWidget);
       expect(find.text(note), findsOneWidget);
       expect(find.text('Chưa có tin nhắn.'), findsOneWidget);
