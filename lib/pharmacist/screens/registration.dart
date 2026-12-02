@@ -353,6 +353,21 @@ class _PharmacyApplicationStepState extends State<PharmacyApplicationStep> {
   String? get _logoProblem =>
       _logoError ?? (_attempted && _draft.pharmacyLogo == null ? 'Cần tải logo nhà thuốc.' : null);
 
+  /// Đủ và đúng mọi ô bắt buộc — như p03, nút Tiếp tục mờ tới khi đúng điều này.
+  bool get _complete {
+    final street = _street.text.trim().runes.length;
+    return pharmacyNameError(_name.text) == null &&
+        _draft.pharmacyProvince?.code.isNotEmpty == true &&
+        _draft.pharmacyWard != null &&
+        street >= 3 &&
+        street <= 200 &&
+        isValidPharmacyPhone(_phone.text) &&
+        isValidGppNumber(_gpp.text) &&
+        _draft.pharmacyLogo != null &&
+        _logoError == null &&
+        _draft.pharmacyComplete;
+  }
+
   void _continue() {
     setState(() {
       _attempted = true;
@@ -483,7 +498,7 @@ class _PharmacyApplicationStepState extends State<PharmacyApplicationStep> {
         ),
         ErrorNote(_logoProblem),
       ]),
-      footer: Btn('Tiếp tục · Tải giấy tờ', enabled: !_picking, onTap: _continue),
+      footer: Btn('Tiếp tục · Tải giấy tờ', enabled: !_picking && _complete, onTap: _continue),
     );
   }
 }

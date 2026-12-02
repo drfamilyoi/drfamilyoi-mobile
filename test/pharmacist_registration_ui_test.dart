@@ -11,6 +11,7 @@ import 'package:drfamilyoi_mobile_pharmacist/features/address/address_book.dart'
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/pharmacist_repo.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/picker.dart' show DocTooLargeException;
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/rules.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/design.dart' show Btn;
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/fireworks.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/account.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/registration.dart';
@@ -82,7 +83,7 @@ void main() {
     });
   });
 
-  testWidgets('Nhà thuốc: mọi ô có *, báo lỗi từng ô, chọn tỉnh/xã, logo hiện ảnh không hiện tên tệp',
+  testWidgets('Nhà thuốc: mọi ô có *, nút mờ tới khi đủ, báo lỗi định dạng, chọn tỉnh/xã, logo hiện ảnh không hiện tên tệp',
       (tester) async {
     PickedDoc? nextLogo;
     await _pump(
@@ -96,14 +97,9 @@ void main() {
     }
     expect(find.text(' *'), findsNWidgets(7));
 
-    // Bấm Tiếp tục khi trống: báo từng ô.
-    await tester.tap(find.text('Tiếp tục · Tải giấy tờ'));
-    await tester.pump();
-    expect(find.text('Nhập tên nhà thuốc.'), findsOneWidget);
-    expect(find.text('Chọn tỉnh/thành phố.'), findsOneWidget);
-    expect(find.text('Chọn xã/phường.'), findsOneWidget);
-    expect(find.text('Nhập số giấy chứng nhận GPP.'), findsOneWidget);
-    expect(find.text('Cần tải logo nhà thuốc.'), findsOneWidget);
+    // Như p03: chưa nhập gì thì nút Tiếp tục mờ.
+    Btn next() => tester.widget<Btn>(find.widgetWithText(Btn, 'Tiếp tục · Tải giấy tờ'));
+    expect(next().enabled, isFalse);
 
     await tester.enterText(find.descendant(of: find.byKey(const ValueKey('pharmacy-name')), matching: find.byType(TextField)),
         'Nhà thuốc An Dược');
@@ -133,6 +129,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(ApplicationDraft.current.pharmacyAddress, '12 Nguyễn Văn Linh, Phường Hải Châu, Thành phố Đà Nẵng');
 
+    expect(next().enabled, isFalse); // còn thiếu logo
     // Logo quá 5 MB bị chặn; ảnh hợp lệ hiện ảnh, không hiện tên tệp.
     final logo = find.byKey(const ValueKey('pharmacy-logo'));
     nextLogo = _jpg('logo-to.jpg', 5 * 1024 * 1024 + 10);
@@ -147,9 +144,7 @@ void main() {
     expect(find.text('logo.jpg'), findsNothing);
     expect(find.descendant(of: logo, matching: find.byType(Image)), findsOneWidget);
 
-    // Đợi SnackBar "Kiểm tra lại…" của lần bấm đầu tự tắt — nó nổi đè lên nút.
-    await tester.pump(const Duration(seconds: 4));
-    await tester.pumpAndSettle();
+    expect(next().enabled, isTrue);
     await tester.tap(find.text('Tiếp tục · Tải giấy tờ'));
     await tester.pumpAndSettle();
     expect(find.text('Màn giấy tờ'), findsOneWidget);
