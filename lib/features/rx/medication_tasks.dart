@@ -8,6 +8,7 @@ import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import '../../core/constant/strings.dart' show notificationAccent, notificationIcon;
 import '../../mode_switch.dart' show rootNavigatorKey;
+import '../auth/auth_service.dart' as auth;
 import '../auth/push_notification_service.dart' show openInbox, openServerPush, pharmacistAccountActive;
 import '../consultation/consultation_routing.dart';
 import '../consultation/consultation_runtime.dart';
@@ -316,6 +317,8 @@ class MedicationTasks {
   /// Một S25 cho mọi liều đang reo (DFOI-278/312): [payload] là một liều hoặc nhiều liều
   /// nối bằng '\n'. S25 đang mở thì gộp vào đó.
   static void openS25Screen(String drugName, String payload) {
+    // Prevent stale medication alarms from opening over S02 after the user has signed out.
+    if (auth.supabaseReady && !auth.isSignedIn) return;
     if (isS25Open) {
       incomingAlarm.value = payload;
       return;
@@ -328,6 +331,24 @@ class MedicationTasks {
     }).then((_) {
       if (gen == _s25Gen) isS25Open = false;
     });
+  }
+
+  /// Wipes scheduled native alarms, snooze counters, and offline dose queue on sign-out / account switch.
+  static Future<void> clearLocalData() async {
+    try {
+      await _audioChannel.invokeMethod('clearAllAlarms');
+    } catch (_) {
+      try {
+        await _audioChannel.invokeMethod('stopAlarm');
+      } catch (_) {}
+    }
+    try {
+      await _notifications.cancelAll();
+    } catch (_) {}
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_offlineKey);
+    } catch (_) {}
   }
 
   /// S25 mở/đóng: màn chuông native biết để không chồng lên S25 khi máy đã mở khoá.
@@ -1018,7 +1039,9 @@ class MedicationTasks {
     String scheduledTime = '',
   }) async {
     final now = DateTime.now();
+    final currentUid = auth.supabaseReady ? _db.auth.currentUser?.id : null;
     final entry = <String, dynamic>{
+      'userId': ?currentUid,
       'doseId': doseId,
       'planId': planId,
       'scheduleId': scheduleId,
@@ -1139,6 +1162,7 @@ class MedicationTasks {
       final actions = prefs.getStringList(_offlineKey) ?? [];
       if (actions.isEmpty) return;
 
+      final currentUid = auth.supabaseReady ? _db.auth.currentUser?.id : null;
       final remaining = <String>[];
       for (final act in actions) {
         Map<String, dynamic> entry;
@@ -1146,6 +1170,11 @@ class MedicationTasks {
           entry = jsonDecode(act) as Map<String, dynamic>;
         } catch (_) {
           continue; // hỏng thì bỏ, đừng giữ lại mãi
+        }
+        // Drop queued entries belonging to a previous account on shared devices.
+        final owner = entry['userId']?.toString();
+        if (owner != null && currentUid != null && owner != currentUid) {
+          continue;
         }
         try {
           await _recordTaken(entry);

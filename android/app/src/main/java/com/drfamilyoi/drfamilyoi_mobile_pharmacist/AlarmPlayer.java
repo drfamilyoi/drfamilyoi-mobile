@@ -179,6 +179,12 @@ public class AlarmPlayer {
         snoozeCounts(context).edit().remove(payload != null ? payload : "").apply();
     }
 
+    /** Stops ringing alarms and clears per-dose snooze counters containing medication payloads on logout. */
+    static void clearAll(Context context) {
+        stop(context);
+        snoozeCounts(context).edit().clear().apply();
+    }
+
     static String snoozeLabel(Context context) {
         return "Nhắc lại sau " + snoozeMinutes(context) + " phút";
     }

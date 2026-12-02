@@ -26,7 +26,7 @@ public class AlarmService extends Service {
         String drugName = intent != null ? intent.getStringExtra("drug_name") : null;
         String payload  = intent != null ? intent.getStringExtra("payload") : null;
 
-        Log.i(TAG, "AlarmService onStartCommand for " + drugName);
+        Log.i(TAG, "AlarmService onStartCommand");
 
         try {
             Notification notif = AlarmPlayer.buildNotification(this, drugName, payload);

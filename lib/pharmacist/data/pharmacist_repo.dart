@@ -402,16 +402,23 @@ class PharmacistRepo {
     final d = ApplicationDraft.current..clear();
     d.termsAccepted = true; // đã đồng ý ở lần nộp trước
     if (!Backend.ready || Backend.uid == null) return;
-    final row = await guard(() => Backend.db
-        .from('pharmacist_applications')
-        .select('certificate_name, licence_number, licence_issuer, licence_issued_on, specialties, workplace, '
-            'pharmacy_name, pharmacy_address, pharmacy_phone, pharmacy_gpp_number, '
-            'years_experience, bank_bin, account_number, account_holder_name')
-        .eq('user_id', Backend.uid!)
-        .eq('status', 'CHANGES_REQUESTED')
-        .order('created_at', ascending: false)
-        .limit(1)
-        .maybeSingle());
+    Map<String, dynamic>? row;
+    try {
+      final rpcRow = await guard(() => Backend.db.rpc('my_resubmit_application_draft'));
+      if (rpcRow is Map) row = Map<String, dynamic>.from(rpcRow);
+    } on PharmError {
+      // Fallback for older environments without migration 160.
+      row = await guard(() => Backend.db
+          .from('pharmacist_applications')
+          .select('certificate_name, licence_number, licence_issuer, licence_issued_on, specialties, workplace, '
+              'pharmacy_name, pharmacy_address, pharmacy_phone, pharmacy_gpp_number, '
+              'years_experience, bank_bin, account_number, account_holder_name')
+          .eq('user_id', Backend.uid!)
+          .eq('status', 'CHANGES_REQUESTED')
+          .order('created_at', ascending: false)
+          .limit(1)
+          .maybeSingle());
+    }
     if (row == null) return;
     d
       ..certificateName = row['certificate_name'] as String? ?? ''
@@ -558,12 +565,20 @@ class PharmacistRepo {
     if (!Backend.ready || Backend.uid == null) {
       return PayoutAccount.split([PayoutAccount.sampleVerified]);
     }
-    final rows = await guard(() => Backend.db
-        .from('payout_accounts')
-        .select()
-        .eq('user_id', Backend.uid!)
-        .order('created_at', ascending: false));
-    return PayoutAccount.split(rows.map(PayoutAccount.fromRow).toList());
+    List<dynamic> rows;
+    try {
+      // Migration 160 encrypts account_number at rest; my_payout_accounts decrypts strictly for auth.uid().
+      rows = await guard(() => Backend.db.rpc('my_payout_accounts')) as List<dynamic>;
+    } on PharmError {
+      rows = await guard(() => Backend.db
+          .from('payout_accounts')
+          .select()
+          .eq('user_id', Backend.uid!)
+          .order('created_at', ascending: false));
+    }
+    return PayoutAccount.split(
+      rows.map((r) => PayoutAccount.fromRow(Map<String, dynamic>.from(r as Map))).toList(),
+    );
   }
 
   /// BR-74 · đề nghị thay đổi; bản mới không được dùng cho tới khi Admin duyệt.

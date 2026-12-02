@@ -138,9 +138,25 @@ class SupabaseConsultationAttachments implements ConsultationAttachmentStore {
       });
     } catch (_) {
       throw const ConsultationFailure(0, 4301);
+    } finally {
+      _deleteTempUploadFile(file.path);
     }
     return ConsultationAttachment(id: id, path: path, name: name, mimeType: file.mimeType, sizeBytes: file.sizeBytes);
   }
+
+  /// Removes temporary picker copies stored under app cache/tmp without touching user gallery files.
+  static void _deleteTempUploadFile(String path) {
+    final lower = path.toLowerCase();
+    if (!lower.contains('/cache/') && !lower.contains('\\cache\\') && !lower.contains('/tmp/')) {
+      return;
+    }
+    try {
+      final f = File(path);
+      if (f.existsSync()) f.deleteSync();
+    } catch (_) {}
+  }
+
+  void clearCache() => _urls.clear();
 
   @override
   Future<void> linkToPayment(String paymentId, List<String> ids) async {
@@ -163,14 +179,21 @@ class SupabaseConsultationAttachments implements ConsultationAttachmentStore {
   Future<String> signedUrl(String path) async {
     final cached = _urls[path];
     if (cached != null && cached.$2.isAfter(DateTime.now())) return cached.$1;
-    final url = await Backend.db.storage.from(attachmentBucket).createSignedUrl(path, 3600);
-    _urls[path] = (url, DateTime.now().add(const Duration(minutes: 50)));
+    // Short 5-minute TTL reduces bearer-URL exposure window while keeping viewers smooth.
+    final url = await Backend.db.storage.from(attachmentBucket).createSignedUrl(path, 300);
+    _urls[path] = (url, DateTime.now().add(const Duration(minutes: 4)));
     return url;
   }
 }
 
 /// Đổi được trong test.
 ConsultationAttachmentStore consultationAttachments = SupabaseConsultationAttachments();
+
+/// Clears cached signed URLs on logout or account switch.
+void clearConsultationAttachmentCache() {
+  final store = consultationAttachments;
+  if (store is SupabaseConsultationAttachments) store.clearCache();
+}
 
 String newAttachmentId() {
   final random = Random.secure();
@@ -183,7 +206,7 @@ String newAttachmentId() {
 
 /// Tên tệp làm segment cuối của đường dẫn: bỏ `/` `\` và ký tự điều khiển, tối đa 200 ký tự, giữ đuôi.
 String safeAttachmentName(String name) {
-  var s = name.replaceAll(RegExp(r'[\\/\x00-\x1f]'), '_').trim();
+  var s = name.replaceAll(RegExp(r'[\\/\x00-\x1f]'), '_').replaceAll('..', '_').trim();
   if (s.isEmpty) s = 'tep';
   if (s.length <= 200) return s;
   final dot = s.lastIndexOf('.');
@@ -769,9 +792,19 @@ Future<void> showAttachmentActions(
                     ? 'Lưu thêm một bản về máy'
                     : 'Lưu về máy',
                 description: 'Vào ${savedFolder(a.kind)}',
-                onTap: () {
+                onTap: () async {
                   Navigator.of(sheet).pop();
-                  attachmentDownloads.save(a);
+                  final confirmed = await showClinicalConfirmation(
+                    context,
+                    ClinicalConfirmation(
+                      title: 'Lưu tệp y tế ra bộ nhớ công khai?',
+                      message:
+                          'Tệp "${a.name}" sẽ được lưu vào ${savedFolder(a.kind)} — '
+                          'các ứng dụng khác và sao lưu ảnh đám mây trên thiết bị có thể nhìn thấy tệp này.',
+                      confirmLabel: 'Vẫn lưu',
+                    ),
+                  );
+                  if (confirmed == true) attachmentDownloads.save(a);
                 },
               ),
           ],

@@ -1,6 +1,7 @@
 // DFOI-330 · Trang của cổng thanh toán mở ngay trong app (WebView), không cần trình duyệt ngoài.
 // Dùng chung cho S38 và màn trả trước tư vấn (DFOI-308). Cổng quay về `<BE>/payments/return` thì
 // đóng màn — đó vẫn chưa phải bằng chứng đã trả, màn gọi tự hỏi `GET /payments/{id}`.
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import '../../core/network/page_connection.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -9,9 +10,28 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../../prototype/design.dart';
 import '../ai/ai_chat_api.dart' show aiBackendUrl;
 
+const _ownAndroidPackage = 'com.drfamilyoi.drfamilyoi_mobile_pharmacist';
+const _blockedExternalSchemes = {'javascript', 'file', 'data', 'content', 'blob', 'about'};
+
+/// Allows only HTTPS web URLs (plus local loopback HTTP in debug mode) and `about:blank`.
+bool isAllowedPaymentWebUrl(Uri u, {bool allowLocalHttp = kDebugMode}) {
+  final scheme = u.scheme.toLowerCase();
+  if (scheme == 'https') return u.host.isNotEmpty;
+  if (scheme == 'about' && u.path == 'blank') return true;
+  if (allowLocalHttp && scheme == 'http') {
+    final host = u.host.toLowerCase();
+    return host == 'localhost' || host == '127.0.0.1' || host == '10.0.2.2';
+  }
+  return false;
+}
+
 /// Đẩy trang thanh toán lên và chờ người dùng đóng (hoặc cổng quay về). Luôn true: trang mở được
 /// mà không cần trình duyệt nào.
 Future<bool> showPaymentPage(BuildContext context, Uri url) async {
+  if (!isAllowedPaymentWebUrl(url)) {
+    toast('Liên kết cổng thanh toán không hợp lệ.', error: true);
+    return false;
+  }
   await Navigator.of(context).push(ConnectedMaterialPageRoute<void>(
     requiresConnection: true,
     title: 'Thanh toán',
@@ -24,26 +44,44 @@ Future<bool> showPaymentPage(BuildContext context, Uri url) async {
 void closePaymentPage(BuildContext context) =>
     Navigator.of(context).popUntil((r) => r.settings.name != PaymentWebView.routeName);
 
-/// VNPay `vnp_ReturnUrl`, MoMo `redirectUrl`, PayOS `returnUrl` và `cancelUrl` (`?cancel=1`) đều trỏ về đây.
-bool isPaymentReturn(Uri u, {String backend = aiBackendUrl}) =>
-    (u.scheme == 'http' || u.scheme == 'https') &&
+/// VNPay `vnp_ReturnUrl`, PayOS `returnUrl` và `cancelUrl` (`?cancel=1`) đều trỏ về đây.
+bool isPaymentReturn(Uri u, {String backend = aiBackendUrl, bool allowLocalHttp = kDebugMode}) =>
+    isAllowedPaymentWebUrl(u, allowLocalHttp: allowLocalHttp) &&
     u.host == Uri.parse(backend).host &&
     u.path.replaceAll(RegExp(r'/+$'), '').endsWith('/payments/return');
 
-/// `intent://pay#Intent;scheme=momo;package=…;S.browser_fallback_url=…;end` → (link mở app, trang dự phòng).
-(Uri?, Uri?) parseIntentUrl(String url) {
+/// `intent://pay#Intent;scheme=vcbdigibank;package=…;S.browser_fallback_url=…;end` → (link mở app, trang dự phòng).
+/// Blocks self-targeting package intents and unsafe schemes while preserving VNPay/PayOS bank app handoff.
+(Uri?, Uri?) parseIntentUrl(
+  String url, {
+  String ownPackage = _ownAndroidPackage,
+  bool allowLocalHttp = kDebugMode,
+}) {
   final hash = url.indexOf('#Intent;');
   if (!url.startsWith('intent:') || hash < 0) return (null, null);
   final params = <String, String>{
     for (final p in url.substring(hash + '#Intent;'.length).split(';'))
       if (p.contains('=')) p.substring(0, p.indexOf('=')): p.substring(p.indexOf('=') + 1),
   };
-  final scheme = params['scheme'];
-  final fallback = params['S.browser_fallback_url'];
-  return (
-    scheme == null ? null : Uri.tryParse('$scheme:${url.substring('intent:'.length, hash)}'),
-    fallback == null ? null : Uri.tryParse(Uri.decodeComponent(fallback)),
-  );
+  final targetPkg = params['package']?.toLowerCase();
+  if (targetPkg != null && targetPkg == ownPackage.toLowerCase()) {
+    return (null, null);
+  }
+  final scheme = params['scheme']?.toLowerCase();
+  final rawFallback = params['S.browser_fallback_url'];
+  final parsedApp = (scheme == null || _blockedExternalSchemes.contains(scheme))
+      ? null
+      : Uri.tryParse('$scheme:${url.substring('intent:'.length, hash)}');
+  Uri? parsedFallback;
+  if (rawFallback != null) {
+    try {
+      final candidate = Uri.tryParse(Uri.decodeComponent(rawFallback));
+      if (candidate != null && isAllowedPaymentWebUrl(candidate, allowLocalHttp: allowLocalHttp)) {
+        parsedFallback = candidate;
+      }
+    } catch (_) {}
+  }
+  return (parsedApp, parsedFallback);
 }
 
 class PaymentWebView extends StatefulWidget {
@@ -96,18 +134,22 @@ class _PaymentWebViewState extends State<PaymentWebView> {
       _finish();
       return NavigationDecision.prevent;
     }
-    if (u.scheme == 'http' || u.scheme == 'https' || u.scheme == 'about' || u.scheme == 'data') {
+    if (isAllowedPaymentWebUrl(u)) {
       return NavigationDecision.navigate;
     }
-    // Ví MoMo, app ngân hàng: giao cho hệ điều hành. Không có app thì ở lại trang của cổng.
-    final (app, fallback) = u.scheme == 'intent' ? parseIntentUrl(req.url) : (u, null);
+    final scheme = u.scheme.toLowerCase();
+    if (_blockedExternalSchemes.contains(scheme) || scheme == 'http') {
+      return NavigationDecision.prevent;
+    }
+    // App ngân hàng: giao cho hệ điều hành. Không có app thì ở lại trang của cổng.
+    final (app, fallback) = scheme == 'intent' ? parseIntentUrl(req.url) : (u, null);
     var opened = false;
-    if (app != null) {
+    if (app != null && !_blockedExternalSchemes.contains(app.scheme.toLowerCase())) {
       try {
         opened = await launchUrl(app, mode: LaunchMode.externalNonBrowserApplication);
       } catch (_) {}
     }
-    if (!opened && fallback != null && (fallback.scheme == 'http' || fallback.scheme == 'https')) {
+    if (!opened && fallback != null && isAllowedPaymentWebUrl(fallback)) {
       await _web.loadRequest(fallback);
     }
     return NavigationDecision.prevent;

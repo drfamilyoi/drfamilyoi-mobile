@@ -408,7 +408,7 @@ class S66OrderDetail extends StatefulWidget {
   State<S66OrderDetail> createState() => _DetailState();
 }
 
-class _DetailState extends State<S66OrderDetail> {
+class _DetailState extends State<S66OrderDetail> with WidgetsBindingObserver {
   static const _itemInset = 12.0;
   static final _timestamp = DateFormat('HH:mm dd/MM/yyyy');
 
@@ -416,22 +416,32 @@ class _DetailState extends State<S66OrderDetail> {
   Order? _order;
   final _live = ValueNotifier<Order?>(null);
   Map<String, String> _images = const {};
-  bool _busy = false, _failed = false;
+  bool _busy = false, _failed = false, _checkingPayment = false;
+  String? _pendingPaymentId;
   Timer? _poll;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
     orderPushes.addListener(_onPush);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     orderPushes.removeListener(_onPush);
     _poll?.cancel();
     _live.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _pendingPaymentId != null) {
+      _checkPendingPayment();
+    }
   }
 
   void _onPush() {
@@ -582,28 +592,58 @@ class _DetailState extends State<S66OrderDetail> {
       ),
     );
     if (chosen == null || !mounted) return;
+    if (_busy || _pendingPaymentId != null) return;
     setState(() => _busy = true);
+    var pollingStarted = false;
     try {
       final c = await _api.checkout(widget.orderId, chosen);
       if (!mounted) return;
+      _pendingPaymentId = c.paymentId;
       await showPaymentPage(context, c.url);
-      // Trang cổng quay về chưa phải là đã trả: chỉ GET /payments/{id} nói PAID (BE tự hỏi cổng sau 10 s).
+      if (!mounted) return;
+      // Keep payment button locked while polling GET /payments/{id} so user cannot double-pay
+      // if they close the WebView before the gateway webhook settles.
+      pollingStarted = true;
       _poll?.cancel();
       var tries = 0;
-      _poll = Timer.periodic(const Duration(seconds: 3), (t) async {
+      _poll = Timer.periodic(const Duration(seconds: 3), (_) async {
         tries++;
-        final s = await _api.paymentStatus(c.paymentId).catchError((_) => 'PENDING');
-        if (s != 'PENDING' || tries >= 40) {
-          t.cancel();
-          await _load();
-          if (mounted && s == 'PAID') toast('Đã thanh toán. Nhà thuốc sẽ giao hàng cho bạn.');
-          if (mounted && (s == 'FAILED' || s == 'CANCELLED')) toast('Thanh toán chưa thành công.', error: true);
-        }
+        await _checkPendingPayment(maxReached: tries >= 40);
       });
+      await _checkPendingPayment();
     } on OrderFailure catch (e) {
+      _pendingPaymentId = null;
       toast(e.message, error: true);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && !pollingStarted) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  Future<void> _checkPendingPayment({bool maxReached = false}) async {
+    final paymentId = _pendingPaymentId;
+    if (paymentId == null || _checkingPayment) return;
+    _checkingPayment = true;
+    try {
+      final s = await _api.paymentStatus(paymentId).catchError((_) => 'PENDING');
+      if (s != 'PENDING' || maxReached) {
+        _poll?.cancel();
+        _pendingPaymentId = null;
+        await _load();
+        if (mounted) {
+          setState(() => _busy = false);
+          if (s == 'PAID') {
+            toast('Đã thanh toán. Nhà thuốc sẽ giao hàng cho bạn.');
+          } else if (s == 'FAILED' || s == 'CANCELLED') {
+            toast('Thanh toán chưa thành công.', error: true);
+          } else if (maxReached) {
+            toast('Đang chờ xác nhận từ cổng thanh toán. Kéo để làm mới sau ít phút.');
+          }
+        }
+      }
+    } finally {
+      _checkingPayment = false;
     }
   }
 
@@ -768,7 +808,13 @@ class _DetailState extends State<S66OrderDetail> {
       if (o.sessionId != null && o.status != OrderStatus.cancelled && o.status != OrderStatus.delivered)
         GhostButton('Nhắn nhà thuốc', key: const ValueKey('s66-chat'), onTap: () => _openChat(o)),
       if (a.contains(OrderAction.pay))
-        PrimaryButton('Thanh toán ${vnd(o.totalVnd ?? 0)}', key: const ValueKey('s66-pay'), onTap: _busy ? null : _pay),
+        PrimaryButton(
+          _pendingPaymentId != null
+              ? 'Đang xác nhận thanh toán…'
+              : 'Thanh toán ${vnd(o.totalVnd ?? 0)}',
+          key: const ValueKey('s66-pay'),
+          onTap: (_busy || _pendingPaymentId != null) ? null : _pay,
+        ),
       if (a.contains(OrderAction.received))
         PrimaryButton('Đã nhận hàng', key: const ValueKey('s66-received'),
             onTap: _busy ? null : () => _run(() => _api.received(o.id),

@@ -116,7 +116,7 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
           startsAt: widget.startsAt,
           priceVersion: _fee.priceVersion,
           autoVoice: widget.autoVoice,
-          attemptId: _fee.priceVersion == null ? null : _attempt,
+          attemptId: _attempt,
           gateway: _gateway);
       if (!mounted || _closed) return;
       if (widget.attachmentIds.isNotEmpty) {
@@ -252,6 +252,8 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
                         _stage = _Stage.choose;
                         _error = null;
                         _checkout = null;
+                        // Fresh idempotency attempt after a terminal failed/cancelled payment.
+                        _attempt = newAttachmentId();
                       }))),
         },
       );

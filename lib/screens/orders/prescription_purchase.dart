@@ -197,8 +197,22 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
   bool _reading = false, _sending = false, _uploadStarted = false;
   bool get _busy => _reading || _sending;
 
+  void _deleteTempPhoto(XFile? file) {
+    final path = file?.path;
+    if (path == null || path.isEmpty) return;
+    final lower = path.toLowerCase();
+    if (!lower.contains('/cache/') && !lower.contains('\\cache\\') && !lower.contains('/tmp/')) {
+      return;
+    }
+    try {
+      final f = File(path);
+      if (f.existsSync()) f.deleteSync();
+    } catch (_) {}
+  }
+
   @override
   void dispose() {
+    _deleteTempPhoto(_photo);
     for (final line in _lines) {
       line.dispose();
     }
@@ -242,6 +256,7 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
         setState(() => _error = 'Vui lòng chọn ảnh JPG hoặc PNG.');
         return;
       }
+      final oldPhoto = _photo;
       final oldLines = _lines.toList();
       setState(() {
         _photo = photo;
@@ -250,6 +265,9 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
         _lines.clear();
         _message = null;
       });
+      if (oldPhoto != null && oldPhoto.path != photo.path) {
+        _deleteTempPhoto(oldPhoto);
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         for (final line in oldLines) {
           line.dispose();
@@ -333,6 +351,8 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
         _contentType!,
       );
       await widget.api.submit(_requestId!, lines);
+      _deleteTempPhoto(photo);
+      _photo = null;
       if (!mounted) return;
       toast('Đã gửi toa cho dược sĩ.');
       Navigator.of(context).pushReplacement(

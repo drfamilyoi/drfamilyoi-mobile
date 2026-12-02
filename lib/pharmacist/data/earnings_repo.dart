@@ -95,6 +95,15 @@ class NextTransfer {
 int earnedIn(List<Earning> earnings, DateTime month) =>
     earnings.where((e) => e.earnedMonth == month).fold(0, (a, e) => a + e.amountVnd);
 
+/// Computes exact integer VND commission (half-up) using integer basis points instead of IEEE-754 float math.
+int exactCommissionVnd(int commissionableVnd, double rate) {
+  final bps = (rate * 10000).round();
+  if (commissionableVnd >= 0) {
+    return (commissionableVnd * bps + 5000) ~/ 10000;
+  }
+  return -((-commissionableVnd * bps + 5000) ~/ 10000);
+}
+
 /// Kỳ kế tiếp: mọi dòng chưa trả của các tháng trước [todayVn], trừ phí như 083 (`round`).
 NextTransfer nextTransfer(List<Earning> earnings, double rate, DateTime todayVn) {
   final month = DateTime(todayVn.year, todayVn.month);
@@ -105,7 +114,7 @@ NextTransfer nextTransfer(List<Earning> earnings, double rate, DateTime todayVn)
   final commissionable = earnings
       .where((e) => e.payoutId == null && e.earnedMonth.isBefore(month) && e.kind != 'PLAN_CALL' && e.kind != 'KPI_BONUS')
       .fold(0, (a, e) => a + e.amountVnd);
-  final commission = (commissionable * rate).round();
+  final commission = exactCommissionVnd(commissionable, rate);
   final date = todayVn.day >= 5 ? DateTime(todayVn.year, todayVn.month + 1, 5) : DateTime(todayVn.year, todayVn.month, 5);
   return NextTransfer(gross, commission, gross - commission, date);
 }

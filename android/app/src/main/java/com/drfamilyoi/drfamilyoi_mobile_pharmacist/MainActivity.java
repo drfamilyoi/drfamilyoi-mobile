@@ -165,6 +165,12 @@ public class MainActivity extends FlutterActivity {
                     result.success(AlarmScheduler.list(this));
                     break;
                 }
+                case "clearAllAlarms": {
+                    AlarmScheduler.clearAll(this);
+                    AlarmPlayer.clearAll(this);
+                    result.success(null);
+                    break;
+                }
                 case "startAlarm": {
                     final String drugName = call.argument("drug_name");
                     final String payload  = call.argument("payload");
@@ -364,7 +370,7 @@ public class MainActivity extends FlutterActivity {
         // flutter_local_notifications cũng gắn extra đó vào mọi thông báo, kể cả push tư vấn/lịch hẹn.
         final boolean fromAlarm = intent.getBooleanExtra("from_alarm", false);
 
-        Log.i(TAG, "handleAlarmIntent action=" + intent.getAction() + " fromAlarm=" + fromAlarm + " payload=" + payload);
+        Log.i(TAG, "handleAlarmIntent action=" + intent.getAction() + " fromAlarm=" + fromAlarm);
         if (!fromAlarm) return;
 
         intent.removeExtra("from_alarm");

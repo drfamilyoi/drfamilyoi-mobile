@@ -34,22 +34,39 @@ final class AttachmentDownloads {
                         != PackageManager.PERMISSION_GRANTED;
     }
 
+    /** Strips directory traversal sequences, path separators, and control characters natively. */
+    static String sanitizeFileName(String raw) {
+        if (raw == null) return "tep";
+        String cleaned = raw.replace('\\', '/');
+        int slash = cleaned.lastIndexOf('/');
+        if (slash >= 0) cleaned = cleaned.substring(slash + 1);
+        cleaned = cleaned.replace("..", "_").replaceAll("[\\x00-\\x1f\\x7f]", "_").trim();
+        while (cleaned.startsWith(".")) cleaned = cleaned.substring(1);
+        if (cleaned.isEmpty()) return "tep";
+        return cleaned.length() > 180 ? cleaned.substring(0, 180) : cleaned;
+    }
+
     static long enqueue(Context context, String url, String name, String mime, String kind) {
         DownloadManager dm = manager(context);
+        Uri uri = Uri.parse(url);
+        if (!"https".equalsIgnoreCase(uri.getScheme())) {
+            throw new IllegalArgumentException("Only HTTPS attachment downloads are allowed");
+        }
+        String safeName = sanitizeFileName(name);
         String dir;
         switch (kind) {
             case "image": dir = Environment.DIRECTORY_PICTURES; break;
             case "video": dir = Environment.DIRECTORY_MOVIES; break;
             default: dir = Environment.DIRECTORY_DOWNLOADS;
         }
-        DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url))
-                .setTitle(name)
+        DownloadManager.Request request = new DownloadManager.Request(uri)
+                .setTitle(safeName)
                 .setDescription("Đang lưu từ DrFamilyOi")
                 .setMimeType(mime)
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(true)
-                .setDestinationInExternalPublicDir(dir, FOLDER + "/" + name);
+                .setDestinationInExternalPublicDir(dir, FOLDER + "/" + safeName);
         return dm.enqueue(request);
     }
 

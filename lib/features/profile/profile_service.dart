@@ -62,6 +62,11 @@ void _setMyFullName(String uid, String? name) {
   myFullName.value = name?.trim();
 }
 
+void resetMyFullName() {
+  _myFullNameFor = null;
+  myFullName.value = null;
+}
+
 /// Both tables in one round trip — PostgREST embeds the child rows through the
 /// health_profiles.user_id foreign key. The health record can be null for an
 /// account that signed in with Google before S46 was part of that path.

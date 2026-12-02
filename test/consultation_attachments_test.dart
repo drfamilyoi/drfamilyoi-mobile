@@ -102,7 +102,9 @@ void main() {
     });
 
     test('a file name can never escape its storage folder', () {
-      expect(safeAttachmentName('../../x/y.pdf'), '.._.._x_y.pdf');
+      final sanitized = safeAttachmentName('../../x/y.pdf');
+      expect(sanitized, '____x_y.pdf');
+      expect(sanitized.contains('..'), false);
       final long = safeAttachmentName('${'a' * 300}.docx');
       expect(long.length, 200);
       expect(long.endsWith('.docx'), true);

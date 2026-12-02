@@ -149,13 +149,21 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
     }
 
+    Future<void> confirmPublicSave(WidgetTester tester) async {
+      await tester.tap(find.byKey(const ValueKey('attachment-save')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Lưu tệp y tế ra bộ nhớ công khai?'), findsOneWidget);
+      await tester.tap(find.text('Vẫn lưu'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
     testWidgets('long-press an image, save it, and watch the bar on the tile until the ✓', (tester) async {
       await pumpBubble(tester, [_att('a1', 'anh.jpg', 'image/jpeg'), _att('v1', 'ho.mp4', 'video/mp4')]);
       await openSheet(tester, 'a1');
       expect(find.text('Vào Pictures/DrFamilyOi'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('attachment-save')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
+      await confirmPublicSave(tester);
       expect(d.enqueued.single.$4, 'image');
       expect(find.byKey(const ValueKey('save-progress-a1')), findsOneWidget);
       expect(find.byKey(const ValueKey('save-progress-v1')), findsNothing);
@@ -173,13 +181,24 @@ void main() {
       await saves.poll();
     });
 
+    testWidgets('cancelling the public-storage warning does not enqueue download', (tester) async {
+      await pumpBubble(tester, [_att('a1', 'anh.jpg', 'image/jpeg')]);
+      await openSheet(tester, 'a1');
+      await tester.tap(find.byKey(const ValueKey('attachment-save')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Lưu tệp y tế ra bộ nhớ công khai?'), findsOneWidget);
+      await tester.tap(find.text('Hủy'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(d.enqueued, isEmpty);
+    });
+
     testWidgets('a document row shows its progress and can be cancelled from the long-press sheet', (tester) async {
       await pumpBubble(tester, [_att('d1', 'xet-nghiem.pdf', 'application/pdf')]);
       await openSheet(tester, 'd1');
       expect(find.text('Vào Download/DrFamilyOi'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('attachment-save')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
+      await confirmPublicSave(tester);
 
       d.rows[1] = const DownloadRow(1, 'running', downloaded: 1024, total: 2048);
       await saves.poll();
@@ -201,9 +220,7 @@ void main() {
       d.failEnqueue = true;
       await pumpBubble(tester, [_att('v1', 'ho.mp4', 'video/mp4')]);
       await openSheet(tester, 'v1');
-      await tester.tap(find.byKey(const ValueKey('attachment-save')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
+      await confirmPublicSave(tester);
       expect(find.byKey(const ValueKey('save-failed-v1')), findsOneWidget);
     });
   });

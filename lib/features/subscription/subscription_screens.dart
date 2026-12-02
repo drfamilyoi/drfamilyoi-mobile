@@ -42,7 +42,6 @@ String _yearlyNote(SubscriptionPackage p) {
 /// Cổng thanh toán sandbox: dùng chung cho S38 và màn trả phí tư vấn (DFOI-308).
 const paymentGateways = [
   ('VNPAY', 'VNPay', 'Thẻ ATM, ứng dụng ngân hàng, QR VNPay'),
-  ('MOMO', 'MoMo', 'Ví MoMo, thẻ ATM hoặc thẻ quốc tế'),
   ('PAYOS', 'Chuyển khoản VietQR', 'Quét mã bằng ứng dụng ngân hàng bất kỳ'),
 ];
 

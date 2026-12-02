@@ -328,7 +328,7 @@ void main() {
     testWidgets('người dùng Gold cũ: giữ Gold tới hết hạn, Gia đình (thấp hơn) chỉ mua được khi Gold hết hạn, lịch sử vẫn tên Gold', (tester) async {
       final api = _FakeApi(
         subs: [Subscription('GOLD', DateTime(2026, 10, 1), DateTime(2026, 11, 1))],
-        history: [SubscriptionPayment('p41', 'GOLD', 'MOMO', 399999, 'PAID', 'DFOI41', DateTime(2026, 10, 1))],
+        history: [SubscriptionPayment('p41', 'GOLD', 'VNPAY', 399999, 'PAID', 'DFOI41', DateTime(2026, 10, 1))],
       );
       await _pump(tester, S39(api: api, now: () => _now));
       expect(find.text('Gold Health'), findsWidgets);
@@ -398,9 +398,10 @@ void main() {
           }),
           arg: 'FAMILY');
       expect(find.text('Thanh toán 199.999₫'), findsOneWidget);
-      await _tap(tester, 'MoMo');
+      expect(find.text('MoMo'), findsNothing);
+      await _tap(tester, 'Chuyển khoản VietQR');
       await _tap(tester, 'Thanh toán 199.999₫');
-      expect(api.checkouts, [('FAMILY', 'MOMO')]);
+      expect(api.checkouts, [('FAMILY', 'PAYOS')]);
       expect(opened, [Uri.parse('https://gateway.test/pay')]);
       expect(find.text('Đang chờ xác nhận thanh toán…'), findsOneWidget);
 
@@ -444,7 +445,7 @@ void main() {
     });
 
     group('DFOI-398: một thanh toán gói đang mở mỗi tài khoản', () {
-      final open = SubscriptionPayment('old-1', 'FAMILY', 'MOMO', 199999, 'PENDING', 'DFOI41', DateTime(2026, 10, 10, 8, 55));
+      final open = SubscriptionPayment('old-1', 'FAMILY', 'VNPAY', 199999, 'PENDING', 'DFOI41', DateTime(2026, 10, 10, 8, 55));
       _FakeApi busy() => _FakeApi(history: [open], statuses: [const PaymentState('PENDING')])
         ..checkoutError = const SubscriptionException(SubscriptionApi.checkoutOpen);
 
@@ -454,7 +455,7 @@ void main() {
         await _tap(tester, 'Thanh toán 199.999₫');
         await tester.pumpAndSettle();
         expect(find.text('Giao dịch chưa hoàn tất'), findsOneWidget);
-        expect(find.textContaining('Gia đình\n199.999₫ qua MoMo\nMở lúc 08:55'), findsOneWidget);
+        expect(find.textContaining('Gia đình\n199.999₫ qua VNPay\nMở lúc 08:55'), findsOneWidget);
         await tester.tap(find.text('Huỷ và thanh toán lại'));
         await tester.pump();
         await tester.pump();

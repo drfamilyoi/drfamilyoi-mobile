@@ -6,7 +6,9 @@ import 'package:internet_connection_checker/internet_connection_checker.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'core/monitoring/sentry_scrubber.dart';
 import 'features/auth/auth_service.dart' as auth;
+import 'features/auth/secure_local_storage.dart';
 import 'features/auth/session_guard.dart';
 import 'features/auth/timeout_client.dart';
 import 'features/auth/onboarding_preferences.dart';
@@ -46,7 +48,9 @@ Future<void> main() async {
             ? _productionTracesSampleRate
             : 1.0
         ..debug = _sentryEnvironment == 'local'
-        ..sendDefaultPii = false;
+        ..sendDefaultPii = false
+        ..beforeSend = SentryPiiScrubber.beforeSend
+        ..beforeBreadcrumb = SentryPiiScrubber.beforeBreadcrumb;
       // Chỉ gắn header trace cho server của mình, không lộ sang bên thứ ba (ZEGO, Google...).
       options.tracePropagationTargets
         ..clear()
@@ -57,13 +61,6 @@ Future<void> main() async {
           ].where((u) => u.isNotEmpty),
         );
     });
-    if (_sentryEnvironment != 'local') {
-      final consolePrint = debugPrint;
-      debugPrint = (String? message, {int? wrapWidth}) {
-        consolePrint(message, wrapWidth: wrapWidth);
-        if (message != null) Sentry.logger.info(message);
-      };
-    }
   }
   await MedicationTasks.init();
 
@@ -82,6 +79,11 @@ Future<void> main() async {
     await Supabase.initialize(
       url: supabaseUrl,
       publishableKey: supabaseAnonKey,
+      // Encrypt persisted JWT session and OAuth PKCE verifiers via Android Keystore / iOS Keychain.
+      authOptions: FlutterAuthClientOptions(
+        localStorage: SecureSupabaseLocalStorage.forUrl(supabaseUrl),
+        pkceAsyncStorage: SecureGotrueAsyncStorage(),
+      ),
       // Mất mạng thì báo lỗi sau 10s thay vì treo tới khi TCP bỏ cuộc.
       // DFOI-388: phiên bị thu hồi ở máy khác thì đăng xuất ngay — xem session_guard.dart.
       httpClient: SentryHttpClient(client: SessionGuardClient(TimeoutClient())),

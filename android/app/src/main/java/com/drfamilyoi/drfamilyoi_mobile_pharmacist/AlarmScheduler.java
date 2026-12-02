@@ -65,7 +65,7 @@ public final class AlarmScheduler {
                 Log.w(TAG, "store alarm " + id + ": " + e.getMessage());
             }
         }
-        Log.i(TAG, "Scheduled id=" + id + " at " + triggerAt + (endAt > 0 ? " daily until " + endAt : " once") + " for " + drugName);
+        Log.i(TAG, "Scheduled id=" + id + " at " + triggerAt + (endAt > 0 ? " daily until " + endAt : " once"));
     }
 
     static void cancel(Context context, int id) {
@@ -80,6 +80,21 @@ public final class AlarmScheduler {
             firePi.cancel();
             Log.i(TAG, "Canceled native alarm id=" + id);
         }
+    }
+
+    /** Cancels every stored daily alarm and wipes local alarm metadata on logout / account switch. */
+    static void clearAll(Context context) {
+        SharedPreferences p = prefs(context);
+        List<Integer> ids = new ArrayList<>();
+        for (String key : p.getAll().keySet()) {
+            try {
+                ids.add(Integer.parseInt(key));
+            } catch (NumberFormatException ignored) {}
+        }
+        for (int id : ids) {
+            cancel(context, id);
+        }
+        p.edit().clear().apply();
     }
 
     /** Called when a daily alarm fires: arm the same dose tomorrow, or forget it after end_at. */

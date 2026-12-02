@@ -3,6 +3,8 @@
 // Chế độ dược sĩ là một route toàn màn hình chứa MaterialApp riêng của nó, nên
 // hai theme và hai bảng route giữ nguyên, và thoát ra chỉ là pop. Đổi lại,
 // import phải có prefix: hai design.dart cùng khai báo T, serif, go.
+import 'dart:async' show unawaited;
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -10,8 +12,14 @@ import 'features/ai/ai_chat_controller.dart' show aiChat;
 import 'features/auth/auth_service.dart'
     show signUpCompleted, prefersUserMode, userModeReady, setLastMode, draftForUserMode, lastModeUser,
         lastModePharmacist;
+import 'features/consultation/consultation_attachments.dart' show clearConsultationAttachmentCache;
+import 'features/family/family_service.dart' show sentInviteEmails;
+import 'features/orders/cart.dart' show cart;
+import 'features/profile/profile_service.dart' show resetMyFullName;
+import 'features/rx/medication_tasks.dart' show MedicationTasks;
 import 'pharmacist/app.dart' as pharm;
 import 'pharmacist/data/backend.dart';
+import 'pharmacist/data/pharmacist_repo.dart' show ApplicationDraft;
 import 'pharmacist/data/session.dart'
     show Auth, PharmStage, PharmStageX, clearPharmSignupFlow, currentSession;
 import 'prototype/design.dart' show ClinicalConfirmation, showClinicalConfirmation, toast;
@@ -121,11 +129,27 @@ bool canOpenInvite() =>
 void returnToSignIn() =>
     rootNavigatorKey.currentState?.pushNamedAndRemoveUntil('s02', (_) => false);
 
+/// Wipes all in-memory and device-local user state (alarms, offline dose queue, cart, KYC draft,
+/// signed attachment URLs, invite emails, image cache) so shared devices never leak across accounts.
+void clearUserLocalState() {
+  aiChat.clear();
+  cart.clear();
+  ApplicationDraft.current.clear();
+  clearConsultationAttachmentCache();
+  sentInviteEmails.clear();
+  resetMyFullName();
+  try {
+    PaintingBinding.instance.imageCache.clear();
+    PaintingBinding.instance.imageCache.clearLiveImages();
+  } catch (_) {}
+  unawaited(MedicationTasks.clearLocalData());
+}
+
 /// Phản ứng với việc phiên vừa mất. Tách khỏi [listenForSignOut] để test được
 /// mà không cần Supabase.
 void onSignedOut() {
   consultationRouter.accountChanged(null);
-  aiChat.clear();
+  clearUserLocalState();
   if (_atSignInDoor(rootRouteObserver.top)) return;
   returnToSignIn();
 }
@@ -240,12 +264,17 @@ Route<dynamic>? pharmacistRoute;
 /// nằm dưới — wizard đăng ký bỏ dở sau bước OTP không được lùi về đó. Điều hướng còn lại do
 /// luồng của tài khoản mới lo (goHome / S01).
 void onAccountSwitched() {
-  aiChat.clear();
+  clearUserLocalState();
   final route = pharmacistRoute;
   if (route == null || !route.isActive || route.isCurrent) return;
   pharmacistRoute = null;
   rootNavigatorKey.currentState?.removeRoute(route);
 }
+
+/// Routes reachable before pharmacist approval (signup, application wizard, waiting/rejected status).
+const _applicantPharmacistRoutes = {
+  'p50', 'p38', 'p39', 'p51', 'p41', 'p03', 'p04', 'p05', 'p44', 'p37',
+};
 
 /// Mở chế độ dược sĩ chồng lên app người dùng. Trả về khi người dùng thoát ra.
 ///
@@ -262,6 +291,16 @@ Future<void> enterPharmacistMode(BuildContext context,
     pharmacistModePending = true;
     returnToSignIn();
     return;
+  }
+  // Client-side route guard: non-pharmacist accounts cannot directly open pharmacist workspace routes.
+  if (Backend.ready &&
+      !_applicantPharmacistRoutes.contains(route) &&
+      !currentSession.value.stage.isPharmacist) {
+    final stage = await _resolveStage();
+    if (!context.mounted) return;
+    if (!stage.isPharmacist) {
+      route = stage.landingRoute;
+    }
   }
   // Đã vào được thì lời hẹn cũ, nếu còn, đã xong việc.
   pharmacistModePending = false;

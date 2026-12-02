@@ -1,0 +1,107 @@
+name: Encrypted DB & Storage Backup + Restore Drill
+
+on:
+  schedule:
+    # Daily at 02:00 UTC (09:00 Asia/Ho_Chi_Minh)
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup-and-verify:
+    name: Backup, Verify Restore & Encrypt
+    runs-on: ubuntu-latest
+    services:
+      verify-postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: verify_password
+          POSTGRES_DB: restore_drill
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL 17 client tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17 openssl
+
+      - name: Check required secrets
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ] || [ -z "$BACKUP_ENCRYPTION_KEY" ]; then
+            echo "::error::Missing required secrets SUPABASE_DB_URL and/or BACKUP_ENCRYPTION_KEY. See docs/disaster-recovery-runbook.md."
+            exit 1
+          fi
+
+      - name: Run encrypted PostgreSQL backup
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+        run: |
+          chmod +x scripts/dr/backup.sh scripts/dr/restore.sh
+          bash scripts/dr/backup.sh ./dr-backups
+
+      - name: Automated restore drill (decrypt + pg_restore verification)
+        env:
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+          RESTORE_DB_URL: postgresql://postgres:verify_password@127.0.0.1:5432/restore_drill
+        run: |
+          ARCHIVE=$(ls -1t ./dr-backups/drfamilyoi-db-*.dump.enc | head -n 1)
+          (cd ./dr-backups && sha256sum -c "$(basename "$ARCHIVE").sha256")
+          bash scripts/dr/restore.sh "$ARCHIVE" "$RESTORE_DB_URL" --dry-run-ci
+
+      - name: Backup Supabase Storage buckets (encrypted, optional when secret set)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "[storage-backup] SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY not configured; skipping."
+            exit 0
+          fi
+          node scripts/dr/backup-storage.mjs ./dr-backups
+
+      - name: Upload encrypted backup artifacts (30-day retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: drfamilyoi-encrypted-backup-${{ github.run_number }}
+          path: |
+            ./dr-backups/*.enc
+            ./dr-backups/*.sha256
+          retention-days: 30
+
+      - name: Optional off-site upload to S3 / Cloudflare R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ secrets.AWS_DEFAULT_REGION || 'auto' }}
+          BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+          BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+        run: |
+          if [ -z "$BACKUP_S3_BUCKET" ] || [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then
+            echo "[offsite-upload] S3/R2 secrets not configured; skipping."
+            exit 0
+          fi
+          ENDPOINT_ARG=""
+          if [ -n "$BACKUP_S3_ENDPOINT" ]; then
+            ENDPOINT_ARG="--endpoint-url $BACKUP_S3_ENDPOINT"
+          fi
+          for f in ./dr-backups/*.enc ./dr-backups/*.sha256; do
+            [ -f "$f" ] && aws s3 cp $ENDPOINT_ARG "$f" "s3://${BACKUP_S3_BUCKET}/drfamilyoi/$(basename "$f")"
+          done

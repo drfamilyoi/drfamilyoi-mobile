@@ -95,9 +95,9 @@ void main() {
   test('checkout gửi dược sĩ, nội dung và cổng — không bao giờ gửi số tiền', () async {
     final (api, sent) = _api();
     final c = await api.checkout(
-        pharmacistId: 'd1', topic: 'Liều', note: null, startsAt: '2026-10-30T02:00:00Z', gateway: 'MOMO');
+        pharmacistId: 'd1', topic: 'Liều', note: null, startsAt: '2026-10-30T02:00:00Z', gateway: 'PAYOS');
     expect(jsonDecode(sent.single.body),
-        {'pharmacistId': 'd1', 'topic': 'Liều', 'requestNote': null, 'startsAt': '2026-10-30T02:00:00Z', 'gateway': 'MOMO'});
+        {'pharmacistId': 'd1', 'topic': 'Liều', 'requestNote': null, 'startsAt': '2026-10-30T02:00:00Z', 'gateway': 'PAYOS'});
     expect(sent.single.headers['Authorization'], 'Bearer tok');
     expect((c.paymentId, c.fee.feeVnd, c.checkoutUrl, c.holdExpiresAt), ('pay-1', 60000, 'https://gw.test/pay', null));
   });
