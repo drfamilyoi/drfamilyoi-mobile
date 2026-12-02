@@ -112,6 +112,11 @@ class HubRepository extends f.FakeConsultations {
   }
 }
 
+/// Hàng chuyên khoa của S31 cuộn ngang, nên "Scrollable" thôi không còn chỉ một — tìm theo chiều dọc.
+final _verticalScrollable = find.byWidgetPredicate(
+  (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+);
+
 Future<void> tap(WidgetTester tester, Finder finder) async {
   await tester.scrollUntilVisible(
     finder,
@@ -379,6 +384,7 @@ void main() {
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('session-pending-b')),
         130,
+        scrollable: _verticalScrollable.first,
       );
       await tester.pumpAndSettle();
       await tester.drag(find.byType(CustomScrollView), const Offset(0, 400));
@@ -990,6 +996,7 @@ void main() {
         await tester.scrollUntilVisible(
           find.byKey(const ValueKey('message-${f.pharmacist}')),
           130,
+          scrollable: _verticalScrollable.first,
         );
         await tester.pumpAndSettle();
         for (final (action, icon) in [

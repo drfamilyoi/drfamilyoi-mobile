@@ -924,6 +924,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
     required String relationship,
     MemberToday? today,
     required DateTime now,
+    bool owner = false,
     bool deputy = false,
     bool locked = false,
     bool leaving = false,
@@ -956,21 +957,32 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    name,
-                    style: serif(16, weight: FontWeight.w600, height: 1.35),
-                  ),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
+                  Row(
                     children: [
-                      Text(relationship, style: serif(13, color: T.n700)),
-                      if (deputy)
-                        const Tag('Phó nhóm', bg: T.infoTint, fg: T.infoInk),
+                      Flexible(
+                        child: Text(
+                          name,
+                          style: serif(16, weight: FontWeight.w600, height: 1.35),
+                        ),
+                      ),
+                      if (owner || deputy) ...[
+                        const SizedBox(width: 6),
+                        // Chủ nhóm vương miện vàng, phó nhóm vương miện bạc.
+                        Icon(
+                          PhosphorIconsFill.crown,
+                          key: ValueKey(owner ? 'family-host-crown' : 'family-deputy-crown'),
+                          size: 18,
+                          color: owner ? T.amber : T.n500,
+                          semanticLabel: owner ? 'Chủ nhóm' : 'Phó nhóm',
+                        ),
+                      ],
                     ],
                   ),
+                  // Vương miện đã nói ai là chủ nhóm / phó nhóm: không thêm nhãn. Chủ nhóm không có dòng quan hệ.
+                  if (!owner) ...[
+                    const SizedBox(height: 4),
+                    Text(relationship, style: serif(13, color: T.n700)),
+                  ],
                   if (progress != null) ...[
                     const SizedBox(height: 7),
                     Text(
@@ -1026,6 +1038,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
       name: hostUser.fullName.trim().isEmpty ? 'Chủ nhóm' : hostUser.fullName,
       avatarUrl: hostUser.avatarUrl,
       relationship: 'Chủ nhóm',
+      owner: true,
       today: ownToday,
       showEmptySchedule: showEmptySchedule,
       now: now,

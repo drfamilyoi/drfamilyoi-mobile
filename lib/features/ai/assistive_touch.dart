@@ -108,17 +108,18 @@ class _AssistiveTouchLayerState extends State<AssistiveTouchLayer> {
               child: AnimatedOpacity(
                 opacity: _dragging ? 1 : .8,
                 duration: const Duration(milliseconds: 150),
-                // Vòng trắng, logo chữ thập xanh–đỏ ở giữa.
+                // Vòng trắng, logo DrFamilyOi ở giữa (ảnh nền trắng nên cắt tròn cho khỏi lộ góc).
                 child: Container(
                   width: _size,
                   height: _size,
-                  padding: const EdgeInsets.all(9),
+                  padding: const EdgeInsets.all(6),
+                  clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(
                     color: T.shell,
                     shape: BoxShape.circle,
                     boxShadow: [BoxShadow(color: T.green.withValues(alpha: .25), blurRadius: 12, offset: const Offset(0, 4))],
                   ),
-                  child: Image.asset('assets/images/assistant_logo.png'),
+                  child: Image.asset('assets/images/logo.png'),
                 ),
               ),
             ),

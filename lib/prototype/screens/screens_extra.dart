@@ -978,13 +978,9 @@ class _S50State extends State<S50> {
           icon: const Icon(PhosphorIconsRegular.caretLeft, size: 22),
           onPressed: () => Navigator.of(context).canPop() ? back(context) : goRoot(context, 's28'),
         ),
-        title: Text('Lịch sử trò chuyện', style: serif(18, weight: FontWeight.w600)),
+        title: Text('Lịch sử chat AI', style: serif(18, weight: FontWeight.w600)),
         bottom: const PreferredSize(preferredSize: Size.fromHeight(1), child: Divider(height: 1)),
         actions: [
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 8),
-            child: ClinicalIllustration(ClinicalArt.assistant, size: 36),
-          ),
           if (sessions != null && sessions.isNotEmpty)
             PopupMenuButton<bool>(
               tooltip: 'Tuỳ chọn lịch sử',
@@ -1320,7 +1316,19 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
             const SizedBox(height: 5),
             Text(detail, style: serif(14, color: T.n700, height: 1.4)),
             const SizedBox(height: 4),
-            Tag(role, bg: T.shell, fg: T.green),
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              if (role == 'Chủ nhóm' || role == 'Phó nhóm') ...[
+                // Chủ nhóm vương miện vàng, phó nhóm vương miện bạc.
+                Icon(PhosphorIconsFill.crown,
+                    key: ValueKey(role == 'Chủ nhóm' ? 'family-host-crown' : 'family-deputy-crown'),
+                    size: 18,
+                    color: role == 'Chủ nhóm' ? T.amber : T.n500),
+                const SizedBox(width: 6),
+              ],
+              role == 'Chủ nhóm'
+                  ? Tag(role, bg: frozen ? T.shell : T.amberTint, fg: T.amber)
+                  : Tag(role, bg: T.shell, fg: T.green),
+            ]),
             if (frozen) ...[
               const SizedBox(height: 8),
               Text('Nhóm đang tạm khoá', style: serif(14, color: T.amber, weight: FontWeight.w600)),
@@ -1343,8 +1351,12 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
             key: ValueKey('member-${member.$1.id}'),
             leading: Avatar(initials(member.$2.fullName), size: 40, url: member.$2.avatarUrl),
             title: member.$2.fullName,
+            // Như S11: vương miện bạc cạnh tên thay cho chữ "Phó nhóm".
+            titleBadge: memberDeputy[member.$1] == true
+                ? const Icon(PhosphorIconsFill.crown,
+                    key: ValueKey('family-deputy-crown'), size: 18, color: T.n500, semanticLabel: 'Phó nhóm')
+                : null,
             subtitle: '${member.$1.relationship ?? 'Thành viên'}'
-                '${memberDeputy[member.$1] == true ? ' · Phó nhóm' : ''}'
                 '${memberLocked[member.$1] == true ? ' · Tạm khoá' : ''}',
             divider: index < people.length - 1,
             onTap: canAct ? () => _setSection(member.$1, group) : null,
@@ -1374,12 +1386,14 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
     ]);
   }
 
-  Widget _exitAction(String title, String detail, VoidCallback? onTap, {Key? detailKey}) =>
+  Widget _exitAction(String title, String? detail, VoidCallback? onTap) =>
       Padding(
         padding: const EdgeInsets.only(top: 28),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(detail, key: detailKey, style: serif(14, color: T.n700, height: 1.45)),
-          const SizedBox(height: 12),
+          if (detail != null) ...[
+            Text(detail, style: serif(14, color: T.n700, height: 1.45)),
+            const SizedBox(height: 12),
+          ],
           SecondaryButton(title, border: T.n300, text: onTap == null ? T.n500 : T.red, onTap: onTap),
         ]),
       );
@@ -1471,8 +1485,8 @@ class _S52State extends State<S52> with FamilyRefresh<S52> {
               const SectionLabel('Thành viên'),
               _members(group, canAct: canAct),
             ],
-            _exitAction('Giải tán nhóm', disbandWarningText,
-                canAct ? () => _disband(tg) : null, detailKey: const ValueKey('disband-warning')),
+            // Cảnh báo giải tán chỉ hiện trong hộp xác nhận, không lặp ở cuối trang.
+            _exitAction('Giải tán nhóm', null, canAct ? () => _disband(tg) : null),
           ] else if (joined != null) ...[
             _summary(
               joined['groupName'] as String? ?? 'Nhà ${(joined['caregiver'] as UsersModel).fullName}',
