@@ -89,6 +89,7 @@ class _P50SignupEmailState extends State<P50SignupEmail> {
           body('Chúng tôi sẽ gửi mã 6 số tới email này để xác thực.'),
           Field.input('Email hành nghề',
               controller: _email,
+              required: true,
               hint: 'ban@email.com',
               keyboardType: TextInputType.emailAddress,
               onChanged: (_) => setState(() {}),
@@ -116,7 +117,7 @@ class _P50SignupEmailState extends State<P50SignupEmail> {
           ),
           const Panel(
             'Sau khi có tài khoản, bạn hoàn tất hồ sơ hành nghề: thông tin '
-            'CCHN, giấy tờ và thông tin nhận tiền. Admin sẽ thẩm định trước khi duyệt.',
+            'CCHN, giấy tờ và thông tin nhận tiền. Quản trị viên sẽ thẩm định trước khi duyệt.',
             icon: PhosphorIconsDuotone.identificationCard,
             iconColor: T.primary,
           ),
@@ -215,13 +216,16 @@ class _P51SignupProfileState extends State<P51SignupProfile> {
         body: gap(17, [
           body('Ghi đúng họ tên như trên Chứng chỉ hành nghề. Tên chủ tài khoản '
               'nhận tiền phải trùng tên này.'),
+          const RequiredLegend(),
           Field.input('Họ và tên',
               controller: _name,
+              required: true,
               hint: 'Trần Minh Khoa',
               onChanged: (_) => setState(() {}),
               size: 17),
           Field.input('Số điện thoại',
               controller: _phone,
+              required: true,
               hint: '0912 345 678',
               keyboardType: TextInputType.phone,
               error: _phoneError,
@@ -243,7 +247,8 @@ class _P51SignupProfileState extends State<P51SignupProfile> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SectionHead('Giới tính'),
+              const FieldLabel('Giới tính', required: true),
+              const SizedBox(height: 8),
               chips([
                 for (var i = 0; i < _genders.length; i++)
                   Chip2(_genders[i],

@@ -95,12 +95,15 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
       padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
       body: gap(15, [
         steps(1, of: 5),
+        const RequiredLegend(),
         Field.input('Họ và tên trên chứng chỉ',
             controller: _name,
+            required: true,
             hint: 'Trần Minh Khoa',
             onChanged: (_) => setState(() {})),
         Field.input('Số CCHN',
             controller: _licence,
+            required: true,
             hint: '257/CCHN-D-SYT-ĐNA',
             onChanged: (_) => setState(() => _licenceTaken = null),
             error: licenceTyped && !licenceOk
@@ -111,7 +114,8 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
                     size: 17, color: T.primary)
                 : null),
         Field.input('Nơi cấp',
-            controller: _issuer, hint: 'Sở Y tế Đà Nẵng', onChanged: (_) => setState(() {})),
+            controller: _issuer,
+            required: true, hint: 'Sở Y tế Đà Nẵng', onChanged: (_) => setState(() {})),
         GestureDetector(
           key: const Key('licence-issued-on'),
           behavior: HitTestBehavior.opaque,
@@ -119,6 +123,7 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
           child: AbsorbPointer(
             child: Field.input('Ngày cấp CCHN',
                 controller: _issuedOn,
+                required: true,
                 hint: 'dd/mm/yyyy',
                 readOnly: true,
                 helper: 'Ngày ghi ở dòng "có hiệu lực từ ngày" trên chứng chỉ',
@@ -128,7 +133,7 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            microLabel('Chuyên môn', size: 9.5, track: 0.16),
+            const FieldLabel('Chuyên môn', required: true),
             const SizedBox(height: 8),
             chips([
               for (final s in _allSpecialties)

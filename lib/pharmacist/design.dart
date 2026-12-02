@@ -1141,6 +1141,9 @@ class Field extends StatefulWidget {
   final String? error;
   final String? helper;
 
+  /// Trường bắt buộc: thêm dấu * đỏ sau nhãn.
+  final bool required;
+
   const Field(
     this.label,
     this.value, {
@@ -1160,6 +1163,7 @@ class Field extends StatefulWidget {
     this.readOnly = false,
     this.error,
     this.helper,
+    this.required = false,
   });
 
   /// Ô nhập. `value` trở thành placeholder khi controller còn rỗng.
@@ -1178,6 +1182,7 @@ class Field extends StatefulWidget {
     Widget? suffix,
     double size = 16,
     double? height,
+    bool required = false,
   }) : this(
           label,
           '',
@@ -1194,6 +1199,7 @@ class Field extends StatefulWidget {
           suffix: suffix,
           size: size,
           height: height,
+          required: required,
         );
 
   @override
@@ -1227,8 +1233,7 @@ class _FieldState extends State<Field> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(sentenceCase(widget.label),
-            style: serif(15, weight: FontWeight.w600, color: hasError ? T.redDeep : T.ink)),
+        FieldLabel(widget.label, required: widget.required, error: hasError),
         const SizedBox(height: 8),
         Container(
           constraints: const BoxConstraints(minHeight: 52),
@@ -1297,6 +1302,110 @@ class _FieldState extends State<Field> {
         hintText: widget.hint,
         hintStyle: serif(widget.size, color: T.n500, height: widget.height),
       ),
+    );
+  }
+}
+
+/// Nhãn ô nhập 15/600; `required` thêm dấu * đỏ. Dấu * là Text riêng nên
+/// `find.text(nhãn)` trong test vẫn khớp đúng nhãn.
+class FieldLabel extends StatelessWidget {
+  final String label;
+  final bool required;
+  final bool error;
+  const FieldLabel(this.label, {super.key, this.required = false, this.error = false});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: required ? '${sentenceCase(label)}, bắt buộc' : null,
+        excludeSemantics: required,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Flexible(
+              child: Text(sentenceCase(label),
+                  style: serif(15, weight: FontWeight.w600, color: error ? T.redDeep : T.ink)),
+            ),
+            if (required) Text(' *', style: serif(15, weight: FontWeight.w700, color: T.red)),
+          ],
+        ),
+      );
+}
+
+/// Dòng chú thích dấu * ở đầu form đăng ký.
+class RequiredLegend extends StatelessWidget {
+  const RequiredLegend({super.key});
+  @override
+  Widget build(BuildContext context) => Text.rich(
+        TextSpan(children: [
+          TextSpan(text: '* ', style: serif(13, weight: FontWeight.w700, color: T.red)),
+          const TextSpan(text: 'Thông tin bắt buộc'),
+        ]),
+        style: serif(13, color: T.n700),
+      );
+}
+
+/// Ô chọn (mở sheet) cùng dáng với [Field]: nhãn ở trên, hộp trắng viền mảnh, mũi tên xuống.
+class PickerField extends StatelessWidget {
+  final String label;
+  final String? value;
+  final String hint;
+  final VoidCallback? onTap;
+  final bool required;
+  final String? error;
+  final String? helper;
+  const PickerField(this.label,
+      {super.key, this.value, this.hint = '', this.onTap, this.required = false, this.error, this.helper});
+
+  @override
+  Widget build(BuildContext context) {
+    final hasError = error != null;
+    final enabled = onTap != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        FieldLabel(label, required: required, error: hasError),
+        const SizedBox(height: 8),
+        Semantics(
+          button: true,
+          enabled: enabled,
+          label: '$label: ${value ?? hint}',
+          excludeSemantics: true,
+          child: Material(
+            color: enabled ? T.shell : T.surface,
+            borderRadius: BorderRadius.circular(clinical.T.cardRadius),
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(clinical.T.cardRadius),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 52),
+                padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(clinical.T.cardRadius),
+                  border: Border.all(color: hasError ? T.red : T.line, width: hasError ? 1.5 : 1),
+                ),
+                child: Row(children: [
+                  Expanded(
+                    child: Text(value ?? hint,
+                        style: serif(16, color: value == null ? T.n500 : (enabled ? T.ink : T.n600))),
+                  ),
+                  Icon(PhosphorIconsRegular.caretDown, size: 18, color: enabled ? T.n700 : T.n400),
+                ]),
+              ),
+            ),
+          ),
+        ),
+        if (hasError)
+          Padding(
+            padding: const EdgeInsets.only(top: 5),
+            child: Text(error!, style: serif(13, color: T.redDeep, height: 1.4)),
+          )
+        else if (helper != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 5),
+            child: Text(helper!, style: serif(13, color: T.n700, height: 1.4)),
+          ),
+      ],
     );
   }
 }
