@@ -1185,63 +1185,7 @@ class _HubState extends State<S31ConsultationDirectory>
                               20,
                               navClearance(context),
                             ),
-                            sliver: SliverMainAxisGroup(
-                              slivers: [
-                                _pharmacistList(pharmacists),
-                                SliverToBoxAdapter(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      const SectionLabel(
-                                        'Trước khi trò chuyện',
-                                      ),
-                                      ShellCard(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 16,
-                                          vertical: 4,
-                                        ),
-                                        child: Column(
-                                          children: [
-                                            HairlineRow(
-                                              leading: const ClinicalGlyph(
-                                                PhosphorIconsRegular
-                                                    .listChecks,
-                                              ),
-                                              title:
-                                                  'Chuẩn bị danh sách thuốc',
-                                              subtitle:
-                                                  'Gồm cả thuốc bổ sung đang dùng',
-                                              chevron: true,
-                                              onTap: () => Navigator.of(
-                                                context,
-                                              ).pushNamed('s18'),
-                                            ),
-                                            HairlineRow(
-                                              leading: const ClinicalGlyph(
-                                                PhosphorIconsRegular
-                                                    .clipboardText,
-                                                tint: T.infoTint,
-                                                ink: T.infoInk,
-                                              ),
-                                              title:
-                                                  'Cập nhật hồ sơ sức khoẻ',
-                                              subtitle:
-                                                  'Dị ứng và các chỉ số gần đây',
-                                              chevron: true,
-                                              divider: false,
-                                              onTap: () => Navigator.of(
-                                                context,
-                                              ).pushNamed('s09'),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
+                            sliver: _pharmacistList(pharmacists),
                           ),
                       ],
                     ),
