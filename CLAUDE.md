@@ -372,6 +372,8 @@ và thư mục `migrations/`. Chạy trong Supabase SQL editor, theo thứ tự 
 | 160 | **Đã chạy 02/12/2026.** `160_sensitive_data_encryption`: mã hóa AES-256 (`pgcrypto` `s2k-mode=1` + DEK `dfoi_pii_encryption_key` trong `vault.secrets`) cho `account_number` của `payout_accounts` và `pharmacist_applications`, tách ciphertext sang `private.payout_account_secrets`, mask cột `account_number` (`******1234`) + thêm `account_last4`, backfill 44 dòng hiện có và `pharmacist_payouts.bank_snapshot`, cung cấp `my_payout_accounts()` và `my_resubmit_application_draft()` cho chủ sở hữu |
 | 161 | **Đã chạy 02/12/2026.** `161_private_storage_and_payment_integrity`: đặt `file_size_limit`/`allowed_mime_types` cho bucket `certificates` (5 MB) và `prescriptions` (10 MB), chặn `..` trong `consultation_attachments.file_name`, cron `purge-orphan-attachments` dọn tệp mồ côi > 24h; thêm `UNIQUE (gateway, gateway_txn_id)` chống replay, validate các constraint `NOT VALID`, thêm trigger khoá đảo trạng thái & cột bất biến trên `payments`, trigger bất biến trên `order_payouts` & `call_quota_ledger`, xoá hàm legacy `settle_payment`/`request_withdrawal` |
 | 162 | **Đã chạy 02/12/2026.** `162_security_audit_logs`: bảng `security_audit_logs` bất biến (append-only + hash-chain SHA-256) tự ghi qua trigger đã redacted cho mọi hành động nhạy cảm (`users`, `pharmacist_applications`, `pharmacist_profiles`, `payout_accounts`, `pharmacist_payouts`, `payments`, `family_*`, `temporary_health_reports`, `platform_settings`), khoá append-only + index cho `emr_access_logs`, thêm RPC `admin_security_audit_logs`, `verify_audit_log_chain`, `security_anomaly_summary` (ADMIN/`service_role`) và `my_emr_access_logs` (bệnh nhân) |
+| 164 | Giữ chỗ — `164_medication_duplicate_name` (DFOI-487), nhánh `feat/dfoi-487-duplicate-medication` |
+| 165 | **Chưa chạy** (đã thử trên live trong giao dịch rollback 03/12/2026). Không cần deploy BE; chạy cùng bản app có DFOI-486 (app cũ: thuốc bật chuông vẫn có chuông, chỉ mất push trùng). `165_reminder_push_only_without_alarm` (DFOI-486/416): `claim_due_reminders` chỉ trả (để push `MEDICATION_REMINDER`) liều của thuốc **tắt** chuông (`not alarm_enabled`) — thuốc bật chuông đã có chuông native, push là lời nhắc thứ hai. Dòng `medication_logs` PENDING vẫn tạo cho mọi liều. Giới hạn: chuông chỉ hẹn trên máy người uống, thuốc chủ nhóm vừa thêm mà máy thành viên chưa đồng bộ thì liều đó không có lời nhắc. Gỡ: chạy lại hàm không có dòng `and not p.alarm_enabled` |
 
 Viết migration mới thì đánh số tiếp, để `create or replace` / `if not exists`
 cho chạy lại được, và ghi câu query kiểm tra ở cuối file.
@@ -449,7 +451,18 @@ nhận, xác minh được.
 ## Chuông uống thuốc: một màn, một chuông (DFOI-278/312)
 
 Chuông là native (`android/.../AlarmPlayer.java`), chạy cả khi app tắt và không có mạng.
-`AlarmPlayer` giữ **danh sách các liều đang reo** (payload → tên); mọi màn đọc từ đó:
+`AlarmPlayer` giữ **danh sách các liều đang reo** (payload → tên); mọi màn đọc từ đó.
+
+**Một liều, một cách hiện (DFOI-486)**, quyết ở `AlarmReceiver` lúc tới giờ (`DoseNotice.shouldRing`):
+
+| Lúc tới giờ | Hiện | Chạm |
+|---|---|---|
+| App ở trước mặt, hoặc máy đang dùng (mở khoá, màn sáng) | Chỉ một thông báo thường (`DoseNotice`, kênh `drfamilyoi_dose_notice`): kêu một lần, không chuông lặp, không toàn màn hình, không nhắc lại | Mở Hôm nay (S14) — `openToday` |
+| App không ở trước mặt và máy khoá (hoặc màn tắt) | Chuông: `AlarmPlayer` reo lặp + màn chuông toàn màn hình (bên dưới) | Như dưới |
+
+Push `MEDICATION_REMINDER` của máy chủ chỉ còn cho thuốc **tắt** chuông (165), chạm cũng mở S14.
+App không còn tự mở S25 khi liều tới lúc đang dùng app; S25 chỉ mở từ màn chuông, hoặc khi mở
+khoá vào app lúc chuông còn reo (`MainActivity.onResume`).
 
 - Máy khoá / app không ở trước mặt: `AlarmRingActivity` (singleInstance) liệt kê thuốc,
   liều đến sau gộp vào qua `onNewIntent`. Màn này không ghi "đã uống", chỉ đưa vào S25 sau
@@ -469,9 +482,10 @@ Chuông là native (`android/.../AlarmPlayer.java`), chạy cả khi app tắt v
     khi pin đặt "Cho phép hoạt động dưới nền". Mở lại app thì hẹn lại. Khoá thẻ (••• → Khóa) thì
     "Đóng" chừa app ra; vuốt lên thẻ đã khoá vẫn giết. S44 chỉ hướng dẫn được, không đọc được.
   appop `USE_FULL_SCREEN_INTENT: default; rejectTime` không phải nguyên nhân.
-- App đang ở trước mặt: liều đi thẳng vào S25 (`MainActivity.deliverAlarm`), S25 đang mở
-  thì gộp vào (`MedicationTasks.incomingAlarm`). Không bao giờ mở S25 thứ hai hay màn chuông
-  đè lên S25 — đó là lỗi cũ: bấm "đã uống" ở màn trên, chuông của màn dưới vẫn kêu.
+- Chuông còn reo khi vào app (mở khoá rồi mở app): liều đi thẳng vào S25
+  (`MainActivity.deliverAlarm`), S25 đang mở thì gộp vào (`MedicationTasks.incomingAlarm`). Không
+  bao giờ mở S25 thứ hai hay màn chuông đè lên S25 — đó là lỗi cũ: bấm "đã uống" ở màn trên,
+  chuông của màn dưới vẫn kêu.
 - **Tắt chuông theo liều**: `MedicationTasks.resolveAlarm(payloads)` bỏ đúng các liều đã xử
   lý; chuông chỉ tắt khi không còn liều nào. Đừng gọi `stopAlarmAudio()` từ màn chuông —
   nó tắt cả liều vừa đến mà màn chưa thấy.

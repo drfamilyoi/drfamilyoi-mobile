@@ -46,10 +46,12 @@ void main() {
           'CONSULTATION_CANCELLED:s1:PHARMACIST');
     });
 
-    test('broadcast and unknown types get their type; only the medication reminder stays empty', () {
+    test('broadcast, unknown types and the reminder get their type; only an untyped push stays empty', () {
       expect(foregroundTapPayload({'type': 'BROADCAST', 'broadcast_id': 'b1'}), 'BROADCAST');
       expect(foregroundTapPayload({'type': 'SOMETHING_NEW'}), 'SOMETHING_NEW');
-      expect(foregroundTapPayload({'type': medicationReminderPush, 'log_id': 'l1'}), isNull);
+      // DFOI-486: the reminder is routed by type (it opens Today), never to S25.
+      expect(foregroundTapPayload({'type': medicationReminderPush, 'log_id': 'l1'}), medicationReminderPush);
+      expect(isMedicationTapPayload(foregroundTapPayload({'type': medicationReminderPush})), isFalse);
       expect(foregroundTapPayload({}), isNull);
     });
 

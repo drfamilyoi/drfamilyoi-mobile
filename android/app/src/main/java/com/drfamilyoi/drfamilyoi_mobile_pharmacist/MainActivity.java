@@ -72,6 +72,11 @@ public class MainActivity extends FlutterActivity {
      * Chuông vừa reo trong lúc app đang ở trước mặt: đưa thẳng vào S25 (mở mới hoặc gộp vào
      * S25 đang mở) thay vì mở màn chuông đè lên. Trả về false khi app không ở trước mặt.
      */
+    /** The app is on screen (resumed, so also unlocked). DFOI-486: a due dose is then a plain notification. */
+    static boolean inFront() {
+        return resumed.get() != null;
+    }
+
     static boolean deliverAlarm(String drugName, String payload) {
         MainActivity a = resumed.get();
         if (a == null || a.methodChannel == null) return false;
@@ -364,6 +369,13 @@ public class MainActivity extends FlutterActivity {
 
     private void handleAlarmIntent(Intent intent) {
         if (intent == null) return;
+        // DFOI-486: the dose notification was tapped. A cold start lands on Today anyway (S01 → goHome);
+        // a running app is told to go there. Harmless for anyone to send: it only opens Today.
+        if (DoseNotice.ACTION_OPEN_TODAY.equals(intent.getAction())) {
+            intent.setAction(null);
+            if (methodChannel != null) runOnUiThread(() -> methodChannel.invokeMethod("openToday", null));
+            return;
+        }
         final String payload  = intent.getStringExtra("payload");
         final String drugName = intent.getStringExtra("drug_name");
         // Chỉ chuông thuốc (AlarmRingActivity, AlarmScheduler) đặt from_alarm. Không suy từ "payload":

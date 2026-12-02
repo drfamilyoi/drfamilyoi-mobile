@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -7,7 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import '../../core/constant/strings.dart' show notificationAccent, notificationIcon;
-import '../../mode_switch.dart' show rootNavigatorKey;
+import '../../mode_switch.dart' show canOpenUserScreen, rootNavigatorKey;
 import '../auth/auth_service.dart' as auth;
 import '../auth/push_notification_service.dart' show openInbox, openServerPush, pharmacistAccountActive;
 import '../consultation/consultation_routing.dart';
@@ -316,8 +317,21 @@ class MedicationTasks {
         openS25Screen(drugName, payload);
       } else if (call.method == 'onAlarmHardwareSnooze') {
         hardwareSnooze.value++;
+      } else if (call.method == 'openToday') {
+        openToday();
       }
     });
+  }
+
+  /// DFOI-486: the dose notification (phone in use, DoseNotice.java) was tapped while the app runs: go to Today.
+  /// Waits for the splash / sign-in door like [openInbox]. Never over the pharmacist mode.
+  static void openToday({int attempt = 0}) {
+    if (pharmacistAccountActive) return;
+    if (canOpenUserScreen()) {
+      rootNavigatorKey.currentState?.pushNamedAndRemoveUntil('s14', (_) => false);
+    } else if (attempt < 20) {
+      Timer(const Duration(milliseconds: 500), () => openToday(attempt: attempt + 1));
+    }
   }
 
   /// Một S25 cho mọi liều đang reo (DFOI-278/312): [payload] là một liều hoặc nhiều liều
