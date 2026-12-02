@@ -263,7 +263,8 @@ class HealthReportMedicationRepository {
             .where(
               (plan) =>
                   historyPlans.contains(plan.id) ||
-                  (plan.startDate.compareTo(reportDate(period.end)) <= 0 &&
+                  (plan.status != 'INACTIVE' &&
+                      plan.startDate.compareTo(reportDate(period.end)) <= 0 &&
                       plan.endDate.compareTo(reportDate(period.start)) >= 0),
             )
             .toList()

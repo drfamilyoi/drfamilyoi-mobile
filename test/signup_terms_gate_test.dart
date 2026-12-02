@@ -29,8 +29,19 @@ void main() {
     test('phone_change provider failure reads as Vietnamese, not the raw GoTrue text', () {
       final text = authErrorText(const AuthException(
           'Error sending phone_change OTP to provider: The phone number is unverified. Trial accounts cannot send messages'));
-      expect(text, contains('Chưa gửi được mã xác minh'));
+      expect(text, contains('Dịch vụ SMS thử nghiệm chỉ gửi tới số đã được duyệt'));
       expect(text, isNot(contains('provider')));
+    });
+
+    test('provider code distinguishes delivery failure from a duplicate phone', () {
+      expect(
+        authErrorText(const AuthException('upstream failed', code: 'sms_send_failed')),
+        'Dịch vụ SMS chưa gửi được mã xác minh. Vui lòng thử lại sau hoặc liên hệ hỗ trợ nếu lỗi vẫn tiếp diễn.',
+      );
+      expect(
+        authErrorText(const AuthException('conflict', code: 'phone_exists')),
+        'Số điện thoại này đã được dùng cho một tài khoản khác.',
+      );
     });
   });
 

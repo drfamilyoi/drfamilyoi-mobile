@@ -91,27 +91,33 @@ class _VitalsTrackingViewState extends State<VitalsTrackingView> {
     bottomNavigationBar: SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+        padding: const EdgeInsets.fromLTRB(T.pageH, 6, T.pageH, 8),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          children: [Row(children: [
-            Expanded(
-              child: PrimaryButton(
-                'Ghi chỉ số mới',
-                key: const Key('add-vital-reading'),
-                onTap: controller.saving ? null : _openEntryForm,
-              ),
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: PrimaryButton(
+                    'Ghi chỉ số mới',
+                    key: const Key('add-vital-reading'),
+                    onTap: controller.saving ? null : _openEntryForm,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 2,
+                  child: SecondaryButton(
+                    'Xuất PDF',
+                    key: const Key('export-health-report-from-vitals'),
+                    onTap: _openingReport ? null : _openHealthReport,
+                    icon: PhosphorIconsRegular.filePdf,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: SecondaryButton(
-                'Xuất PDF',
-                key: const Key('export-health-report-from-vitals'),
-                onTap: _openingReport ? null : _openHealthReport,
-                icon: PhosphorIconsRegular.filePdf,
-              ),
-            ),
-          ])],
+          ],
         ),
       ),
     ),
@@ -123,7 +129,7 @@ class _VitalsTrackingViewState extends State<VitalsTrackingView> {
             onRefresh: controller.load,
             child: ListView(
               key: const Key('vitals-scroll'),
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 36),
+              padding: const EdgeInsets.fromLTRB(T.pageH, 10, T.pageH, 20),
               children: [
                 const ClinicalSpotlight(
                   child: Row(
@@ -167,8 +173,7 @@ class _VitalsTrackingViewState extends State<VitalsTrackingView> {
                 const SizedBox(height: 8),
                 _content(),
                 const SizedBox(height: 24),
-                const SectionLabel('LỊCH SỬ ĐO'),
-                const InkRule(bottom: 4),
+                const SectionLabel('Lịch sử đo'),
                 if (!controller.loading && controller.readings.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 24),
@@ -180,13 +185,19 @@ class _VitalsTrackingViewState extends State<VitalsTrackingView> {
                     ),
                   )
                 else
-                  ...controller.readings.take(10).map(
-                    (reading) => _ReadingRow(
+                  for (final (index, reading)
+                      in controller.readings.take(10).indexed)
+                    _ReadingRow(
                       reading: reading,
+                      showDate:
+                          index == 0 ||
+                          !DateUtils.isSameDay(
+                            controller.readings[index - 1].measuredAt,
+                            reading.measuredAt,
+                          ),
                       onEdit: () => _openEntryForm(reading),
                       onDelete: () => _confirmDelete(reading),
                     ),
-                  ),
                 if (controller.readings.length > 10) ...[
                   const SizedBox(height: 12),
                   SecondaryButton(
@@ -1341,7 +1352,9 @@ class _VitalsHistoryState extends State<_VitalsHistory> {
         );
       } else {
         final all = await repo.load(
-          metricType: widget.metric, from: widget.from, to: widget.to,
+          metricType: widget.metric,
+          from: widget.from,
+          to: widget.to,
         );
         final remaining = all.skip(reset ? 0 : _rows.length).toList();
         final items = remaining.take(24).toList();
@@ -1351,20 +1364,29 @@ class _VitalsHistoryState extends State<_VitalsHistory> {
       setState(() {
         if (reset) _rows.clear();
         final seen = _rows.map((row) => row.id).whereType<String>().toSet();
-        _rows.addAll(page.items.where((row) => row.id == null || seen.add(row.id!)));
+        _rows.addAll(
+          page.items.where((row) => row.id == null || seen.add(row.id!)),
+        );
         _next = page.next;
       });
     } catch (e) {
       if (!mounted || generation != _generation) return;
-      setState(() => _error = e is VitalReadingRepositoryException
-          ? e.userMessage
-          : vitalUnknownErrorMessage);
+      setState(
+        () => _error = e is VitalReadingRepositoryException
+            ? e.userMessage
+            : vitalUnknownErrorMessage,
+      );
     } finally {
-      if (mounted && generation == _generation) setState(() => _loading = false);
+      if (mounted && generation == _generation) {
+        setState(() => _loading = false);
+      }
     }
   }
 
-  Future<void> _change(Future<void> Function(VitalReading) action, VitalReading row) async {
+  Future<void> _change(
+    Future<void> Function(VitalReading) action,
+    VitalReading row,
+  ) async {
     await action(row);
     if (mounted) await _load(reset: true);
   }
@@ -1386,12 +1408,22 @@ class _VitalsHistoryState extends State<_VitalsHistory> {
                   final row = _rows[index];
                   return _ReadingRow(
                     reading: row,
+                    showDate:
+                        index == 0 ||
+                        !DateUtils.isSameDay(
+                          _rows[index - 1].measuredAt,
+                          row.measuredAt,
+                        ),
                     onEdit: () => _change(widget.onEdit, row),
                     onDelete: () => _change(widget.onDelete, row),
                   );
                 },
                 footer: !_loading && _rows.isEmpty && _error == null
-                    ? const Center(child: Text('Chưa có chỉ số trong khoảng thời gian này.'))
+                    ? const Center(
+                        child: Text(
+                          'Chưa có chỉ số trong khoảng thời gian này.',
+                        ),
+                      )
                     : PageContinuation(
                         hasMore: _next != null,
                         loading: _loading,
@@ -1407,82 +1439,204 @@ class _VitalsHistoryState extends State<_VitalsHistory> {
   );
 }
 
+enum _ReadingAction { edit, delete }
+
 class _ReadingRow extends StatelessWidget {
-  final VitalReading reading;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
   const _ReadingRow({
     required this.reading,
+    required this.showDate,
     required this.onEdit,
     required this.onDelete,
   });
 
+  final VitalReading reading;
+  final bool showDate;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
   @override
   Widget build(BuildContext context) {
     final flag = VitalReferenceRanges.classify(reading);
-    final value = _readingValue(reading);
-    final details = _readingDetails(reading);
-    return Container(
-      key: Key(
-        'vital-reading-${reading.id ?? reading.measuredAt.microsecondsSinceEpoch}',
-      ),
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: T.n300)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          PhosphorIcon(
-            flag.isOutside
-                ? PhosphorIconsRegular.warning
-                : PhosphorIconsRegular.checkCircle,
-            color: flag.isOutside ? T.red : T.green,
-            size: 21,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(value, style: serif(15, weight: FontWeight.w600)),
-                Text(
-                  '${DateFormat('dd/MM/yyyy HH:mm').format(reading.measuredAt)} · $details',
-                  style: serif(12, color: T.n600),
-                ),
-                Text(
-                  flag.isOutside ? '${flag.label}. ${flag.advice}' : flag.label,
-                  style: serif(11.5, color: flag.isOutside ? T.red : T.green),
-                ),
-              ],
+    final id = reading.id ?? reading.measuredAt.microsecondsSinceEpoch;
+    final note = reading.note?.trim();
+    final isPressure = reading.metricType == VitalMetricType.bloodPressure;
+    final heartRate = reading.heartRate;
+    final units = reading.insulinUnits;
+    final facts = isPressure
+        ? [
+            (
+              'Nhịp tim',
+              heartRate == null ? 'Chưa ghi' : '$heartRate nhịp/phút',
+            ),
+            (
+              'Đã dùng thuốc',
+              switch (reading.isMedicationTaken) {
+                true => 'Có',
+                false => 'Chưa',
+                null => 'Không rõ',
+              },
+            ),
+          ]
+        : [
+            ('Thời điểm đo', reading.glucoseContext!.label),
+            if (units != null)
+              ('Insulin', '${_formatInsulinUnits(units)} đơn vị'),
+          ];
+    final date = DateFormat('dd/MM/yyyy').format(reading.measuredAt);
+    final time = DateFormat('HH:mm').format(reading.measuredAt);
+    final value = isPressure
+        ? '${reading.systolic}/${reading.diastolic} mmHg'
+        : '${reading.glucoseValue!.toStringAsFixed(1)} mmol/L';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (showDate)
+          Padding(
+            padding: const EdgeInsets.only(top: 6, bottom: 8),
+            child: Semantics(
+              header: true,
+              child: Text(
+                date,
+                style: serif(14, color: T.n800, weight: FontWeight.w700),
+              ),
             ),
           ),
-          Column(
+        ShellCard(
+          key: Key('vital-reading-$id'),
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              IconButton(
-                key: Key('edit-vital-${reading.id}'),
-                tooltip: 'Sửa',
-                onPressed: onEdit,
-                icon: const PhosphorIcon(PhosphorIconsRegular.pencilSimple, color: T.green),
+              Row(
+                children: [
+                  Expanded(
+                    child: Wrap(
+                      spacing: 10,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(value, style: serif(18, weight: FontWeight.w700)),
+                        Text(
+                          time,
+                          semanticsLabel: 'Đo lúc $time ngày $date',
+                          style: serif(13, color: T.n700),
+                        ),
+                      ],
+                    ),
+                  ),
+                  PopupMenuButton<_ReadingAction>(
+                    key: Key('vital-actions-$id'),
+                    tooltip: 'Tuỳ chọn chỉ số',
+                    icon: const PhosphorIcon(
+                      PhosphorIconsRegular.dotsThreeVertical,
+                      color: T.n700,
+                    ),
+                    onSelected: (action) => switch (action) {
+                      _ReadingAction.edit => onEdit(),
+                      _ReadingAction.delete => onDelete(),
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        key: Key('edit-vital-$id'),
+                        value: _ReadingAction.edit,
+                        child: const Text('Sửa chỉ số'),
+                      ),
+                      PopupMenuItem(
+                        key: Key('delete-vital-$id'),
+                        value: _ReadingAction.delete,
+                        child: const Text(
+                          'Xóa chỉ số',
+                          style: TextStyle(color: T.redDeep),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              IconButton(
-                key: Key('delete-vital-${reading.id}'),
-                tooltip: 'Xóa',
-                onPressed: onDelete,
-                icon: const PhosphorIcon(PhosphorIconsRegular.trash, color: T.n600),
+              Wrap(
+                spacing: 18,
+                runSpacing: 8,
+                children: [
+                  for (final (label, detail) in facts)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(label, style: serif(12, color: T.n700)),
+                        Text(detail, style: serif(14, weight: FontWeight.w600)),
+                      ],
+                    ),
+                ],
               ),
+              const SizedBox(height: 10),
+              _ReadingClassification(flag: flag),
+              if (note != null && note.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text('Ghi chú', style: serif(12, color: T.n700)),
+                const SizedBox(height: 2),
+                Text(note, style: serif(14, height: 1.4)),
+              ],
             ],
           ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 8),
+      ],
     );
   }
 }
 
-String _readingValue(VitalReading reading) =>
-    reading.metricType == VitalMetricType.bloodPressure
-    ? '${reading.systolic}/${reading.diastolic} mmHg'
-    : '${reading.glucoseValue!.toStringAsFixed(1)} mmol/L';
+class _ReadingClassification extends StatelessWidget {
+  const _ReadingClassification({required this.flag});
+
+  final VitalReferenceFlag flag;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = flag.isUrgent
+        ? T.redDeep
+        : flag.isOutside
+        ? T.amber
+        : T.greenHover;
+    final content = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ExcludeSemantics(
+          child: PhosphorIcon(
+            flag.isOutside
+                ? PhosphorIconsRegular.warning
+                : PhosphorIconsRegular.checkCircle,
+            color: ink,
+            size: 17,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                flag.label,
+                style: serif(13, color: ink, weight: FontWeight.w600),
+              ),
+              if (flag.isOutside) ...[
+                const SizedBox(height: 3),
+                Text(flag.advice, style: serif(13, color: ink, height: 1.4)),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+    if (!flag.isOutside) return content;
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: flag.isUrgent ? T.redTint : T.amberTint,
+        borderRadius: BorderRadius.circular(T.smallRadius),
+      ),
+      child: content,
+    );
+  }
+}
 
 String _readingDetails(VitalReading reading) =>
     reading.metricType == VitalMetricType.bloodPressure

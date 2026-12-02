@@ -5,6 +5,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../core/network/page_connection.dart';
 import '../../features/address/address_book.dart';
+import '../../features/auth/auth_service.dart' show currentUser;
 import '../../features/profile/profile_service.dart' show loadProfile;
 import '../../prototype/design.dart';
 
@@ -22,7 +23,13 @@ class S67AddressBook extends StatefulWidget {
   final String? selectedId;
   final AddressBook? book;
   final Future<AddressOwner> Function()? owner;
-  const S67AddressBook({super.key, this.pick = false, this.selectedId, this.book, this.owner});
+  const S67AddressBook({
+    super.key,
+    this.pick = false,
+    this.selectedId,
+    this.book,
+    this.owner,
+  });
   @override
   State<S67AddressBook> createState() => _BookState();
 }
@@ -47,25 +54,34 @@ class _BookState extends State<S67AddressBook> {
   Future<void> _load() async {
     try {
       final items = await _book.list();
-      if (mounted) setState(() { _items = items; _failed = false; });
+      if (mounted) {
+        setState(() {
+          _items = items;
+          _failed = false;
+        });
+      }
     } catch (_) {
       if (mounted) setState(() => _failed = true);
     }
   }
 
   Future<void> _edit({UserAddress? initial, String? draftStreet}) async {
-    final saved = await Navigator.of(context).push<UserAddress>(MaterialPageRoute(
-      builder: (_) => AddressFormScreen(
-        initial: initial,
-        draftStreet: draftStreet,
-        makeDefault: initial == null && (_items?.isEmpty ?? true),
-        book: _book,
-        owner: () => _me,
+    final saved = await Navigator.of(context).push<UserAddress>(
+      MaterialPageRoute(
+        builder: (_) => AddressFormScreen(
+          initial: initial,
+          draftStreet: draftStreet,
+          makeDefault: initial == null && (_items?.isEmpty ?? true),
+          book: _book,
+          owner: () => _me,
+        ),
       ),
-    ));
+    );
     if (saved == null || !mounted) return;
     if (widget.pick && initial == null) {
-      Navigator.of(context).pop(saved); // thêm mới ở chế độ chọn: quay lại giỏ, đã chọn sẵn
+      Navigator.of(
+        context,
+      ).pop(saved); // thêm mới ở chế độ chọn: quay lại giỏ, đã chọn sẵn
       return;
     }
     await _load();
@@ -108,103 +124,231 @@ class _BookState extends State<S67AddressBook> {
     return Screen(
       onRefresh: _load,
       bottomSafeArea: true,
-      masthead: Masthead(kicker: '', title: widget.pick ? 'Chọn địa chỉ giao hàng' : 'Sổ địa chỉ', back: true),
-      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (items == null && !_failed) const LinearProgressIndicator(semanticsLabel: 'Đang tải sổ địa chỉ'),
-        if (_failed)
-          ConnectionRetry(
-            key: const ValueKey('s67-error'),
-            message: 'Chưa tải được sổ địa chỉ. Hãy kiểm tra kết nối Internet và thử lại.',
-            onRetry: _load,
-          ),
-        if (items != null && items.isEmpty) ...[
-          Panel(
-            key: const ValueKey('s67-empty'),
-            bg: T.shell,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Chưa có địa chỉ nào', style: serif(16, weight: FontWeight.w600)),
-              const SizedBox(height: 4),
-              Text('Lưu địa chỉ để chọn nhanh khi mua thuốc giao tận nơi.', style: serif(14, color: T.n700)),
-            ]),
-          ),
-          // users.address cũ là chữ tự do, có thể còn cấp huyện: chỉ gợi ý làm nháp, bắt chọn lại tỉnh/xã.
-          if (_legacy case final legacy?) ...[
-            const SizedBox(height: 12),
-            ShellCard(
-              key: const ValueKey('s67-legacy'),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Địa chỉ trong hồ sơ', style: serif(14, color: T.n700)),
-                const SizedBox(height: 4),
-                Text(legacy, style: serif(15)),
-                const SizedBox(height: 6),
-                Text('Từ 01/07/2025 địa chỉ chỉ còn tỉnh/thành và xã/phường. Chép làm nháp rồi chọn lại.',
-                    style: serif(13, color: T.n700, height: 1.4)),
-                const SizedBox(height: 8),
-                GhostButton('Chép làm nháp', key: const ValueKey('s67-legacy-copy'),
-                    onTap: () => _edit(draftStreet: legacy)),
-              ]),
+      masthead: Masthead(
+        kicker: '',
+        title: widget.pick ? 'Chọn địa chỉ giao hàng' : 'Sổ địa chỉ',
+        back: true,
+      ),
+      footer: items == null || full
+          ? null
+          : Padding(
+              padding: const EdgeInsets.fromLTRB(T.pageH, 8, T.pageH, 12),
+              child: SizedBox(
+                width: double.infinity,
+                child: PrimaryButton(
+                  'Thêm địa chỉ mới',
+                  key: const ValueKey('s67-add'),
+                  icon: PhosphorIconsRegular.plus,
+                  onTap: () => _edit(),
+                ),
+              ),
             ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (items == null && !_failed)
+            const LinearProgressIndicator(
+              semanticsLabel: 'Đang tải sổ địa chỉ',
+            ),
+          if (_failed)
+            ConnectionRetry(
+              key: const ValueKey('s67-error'),
+              message:
+                  'Chưa tải được sổ địa chỉ. Hãy kiểm tra kết nối Internet và thử lại.',
+              onRetry: _load,
+            ),
+          if (items != null && (!widget.pick || items.isEmpty)) ...[
+            _AddressBookIntro(
+              key: items.isEmpty ? const ValueKey('s67-empty') : null,
+              empty: items.isEmpty,
+            ),
+            const SizedBox(height: 14),
           ],
+          if (items?.isEmpty == true) ...[
+            // users.address cũ là chữ tự do, có thể còn cấp huyện: chỉ gợi ý làm nháp, bắt chọn lại tỉnh/xã.
+            if (_legacy case final legacy?) ...[
+              ShellCard(
+                key: const ValueKey('s67-legacy'),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Địa chỉ trong hồ sơ',
+                      style: serif(14, color: T.n700),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(legacy, style: serif(15)),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Dùng địa chỉ này làm nháp rồi chọn lại tỉnh/thành và xã/phường.',
+                      style: serif(13, color: T.n700, height: 1.4),
+                    ),
+                    const SizedBox(height: 8),
+                    GhostButton(
+                      'Chép làm nháp',
+                      key: const ValueKey('s67-legacy-copy'),
+                      onTap: () => _edit(draftStreet: legacy),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+          for (final a in items ?? const <UserAddress>[])
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _AddressCard(
+                address: a,
+                selected: widget.pick ? a.id == widget.selectedId : null,
+                onTap: () => widget.pick
+                    ? Navigator.of(context).pop(a)
+                    : _edit(initial: a),
+                onEdit: () => _edit(initial: a),
+                onDefault: a.isDefault ? null : () => _setDefault(a),
+                onDelete: () => _delete(a),
+              ),
+            ),
+          if (full)
+            Text(
+              'Sổ đã đủ ${AddressBook.max} địa chỉ. Xoá bớt để thêm mới.',
+              style: serif(13.5, color: T.n700),
+            ),
         ],
-        for (final a in items ?? const <UserAddress>[])
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: _AddressCard(
-              address: a,
-              selected: widget.pick && a.id == widget.selectedId,
-              onTap: () => widget.pick ? Navigator.of(context).pop(a) : _edit(initial: a),
-              onEdit: () => _edit(initial: a),
-              onDefault: a.isDefault ? null : () => _setDefault(a),
-              onDelete: () => _delete(a),
+      ),
+    );
+  }
+}
+
+class _AddressBookIntro extends StatelessWidget {
+  const _AddressBookIntro({super.key, required this.empty});
+
+  final bool empty;
+
+  @override
+  Widget build(BuildContext context) {
+    final largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
+    return ClinicalSpotlight(
+      tint: T.greenTint2,
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  empty ? 'Chưa có địa chỉ nào' : 'Giao thuốc tận nơi',
+                  style: serif(18, weight: FontWeight.w700, height: 1.25),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  empty
+                      ? 'Lưu địa chỉ nhận thuốc để dùng cho lần đặt hàng sau.'
+                      : 'Địa chỉ mặc định được chọn sẵn khi đặt giao hàng.',
+                  style: serif(14, color: T.n700, height: 1.4),
+                ),
+              ],
             ),
           ),
-        if (items != null) ...[
-          const SizedBox(height: 8),
-          if (full)
-            Text('Sổ đã đủ ${AddressBook.max} địa chỉ. Xoá bớt để thêm mới.', style: serif(13.5, color: T.n700))
-          else
-            PrimaryButton('Thêm địa chỉ mới', key: const ValueKey('s67-add'), onTap: () => _edit()),
+          const SizedBox(width: 12),
+          ClinicalIllustration(ClinicalArt.address, size: largeText ? 56 : 84),
         ],
-      ]),
+      ),
     );
   }
 }
 
 class _AddressCard extends StatelessWidget {
   final UserAddress address;
-  final bool selected;
+  final bool? selected;
   final VoidCallback onTap, onEdit, onDelete;
   final VoidCallback? onDefault;
-  const _AddressCard({required this.address, required this.selected, required this.onTap,
-      required this.onEdit, required this.onDefault, required this.onDelete});
+  const _AddressCard({
+    required this.address,
+    required this.selected,
+    required this.onTap,
+    required this.onEdit,
+    required this.onDefault,
+    required this.onDelete,
+  });
 
   @override
   Widget build(BuildContext context) => ShellCard(
+    color: selected == true ? T.greenTint : T.shell,
     padding: EdgeInsets.zero,
-    child: InkWell(
-      key: ValueKey('s67-address-${address.id}'),
-      borderRadius: BorderRadius.circular(T.cardRadius),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 2, right: 10),
-            child: Icon(selected ? PhosphorIconsFill.checkCircle : PhosphorIconsRegular.mapPin,
-                size: 22, color: T.green),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Semantics(
+            selected: selected,
+            child: InkWell(
+              key: ValueKey('s67-address-${address.id}'),
+              borderRadius: BorderRadius.circular(T.cardRadius),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 14, 4, 14),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ExcludeSemantics(
+                      child: ClinicalGlyph(
+                        selected == true
+                            ? PhosphorIconsFill.checkCircle
+                            : PhosphorIconsRegular.mapPin,
+                        size: 34,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                address.label,
+                                style: serif(16, weight: FontWeight.w700),
+                              ),
+                              if (address.isDefault)
+                                const Tag(
+                                  'Mặc định',
+                                  fg: T.greenHover,
+                                  bg: T.greenTint,
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(address.line, style: serif(14, height: 1.4)),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 2,
+                            children: [
+                              Text(
+                                address.recipientName,
+                                style: serif(13, color: T.n700),
+                              ),
+                              Text(
+                                address.recipientPhone,
+                                style: serif(13, color: T.n700),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                Text(address.label, style: serif(16, weight: FontWeight.w600)),
-                if (address.isDefault) Text('Mặc định', style: serif(13, color: T.green, weight: FontWeight.w600)),
-              ]),
-              const SizedBox(height: 2),
-              Text(address.line, style: serif(14, height: 1.4)),
-              Text('${address.recipientName} · ${address.recipientPhone}', style: serif(13.5, color: T.n700)),
-            ]),
-          ),
-          PopupMenuButton<String>(
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 7, right: 2),
+          child: PopupMenuButton<String>(
             key: ValueKey('s67-menu-${address.id}'),
             tooltip: 'Tuỳ chọn',
             icon: const Icon(PhosphorIconsRegular.dotsThreeVertical, size: 22),
@@ -215,12 +359,19 @@ class _AddressCard extends StatelessWidget {
             },
             itemBuilder: (_) => [
               const PopupMenuItem(value: 'edit', child: Text('Sửa')),
-              if (onDefault != null) const PopupMenuItem(value: 'default', child: Text('Đặt làm mặc định')),
-              PopupMenuItem(value: 'delete', child: Text('Xoá', style: TextStyle(color: T.red))),
+              if (onDefault != null)
+                const PopupMenuItem(
+                  value: 'default',
+                  child: Text('Đặt làm mặc định'),
+                ),
+              PopupMenuItem(
+                value: 'delete',
+                child: Text('Xoá', style: TextStyle(color: T.red)),
+              ),
             ],
           ),
-        ]),
-      ),
+        ),
+      ],
     ),
   );
 }
@@ -245,7 +396,10 @@ class _FormState extends State<AddressFormScreen> {
   late final _customLabel = TextEditingController(text: _labels.contains(_label) ? '' : _label);
   late bool _custom = !_labels.contains(_label);
   late final _name = TextEditingController(text: widget.initial?.recipientName);
-  late final _phone = TextEditingController(text: widget.initial?.recipientPhone);
+  late final _phone = TextEditingController(
+    text: widget.initial?.recipientPhone ?? localPhone(currentUser?.phone),
+  );
+  bool _phoneEdited = false;
   late final _street = TextEditingController(text: widget.initial?.street ?? widget.draftStreet);
   late AdminUnit? _province = widget.initial == null
       ? null
@@ -261,10 +415,12 @@ class _FormState extends State<AddressFormScreen> {
   void initState() {
     super.initState();
     if (widget.initial == null) {
+      final accountId = currentUser?.id;
       (widget.owner ?? _owner)().then((o) {
-        if (!mounted) return;
+        if (!mounted || currentUser?.id != accountId) return;
         if (_name.text.isEmpty) _name.text = o.name;
-        if (_phone.text.isEmpty) _phone.text = localPhone(o.phone) ?? '';
+        final phone = localPhone(o.phone);
+        if (!_phoneEdited && phone != null) _phone.text = phone;
       }, onError: (_) {});
     }
   }
@@ -369,6 +525,7 @@ class _FormState extends State<AddressFormScreen> {
       TextField(key: const ValueKey('s67-name'), controller: _name, maxLength: 100,
           decoration: const InputDecoration(labelText: 'Họ và tên')),
       TextField(key: const ValueKey('s67-phone'), controller: _phone, keyboardType: TextInputType.phone,
+          onChanged: (_) => _phoneEdited = true,
           decoration: const InputDecoration(labelText: 'Số điện thoại')),
       const SectionLabel('Địa chỉ'),
       _picker('Tỉnh/thành phố', _province, _pickProvince, const ValueKey('s67-province')),

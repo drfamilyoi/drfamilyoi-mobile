@@ -23,36 +23,42 @@ class PharmacistEntry {
 }
 
 PharmacistEntry pharmacistEntryFor(PharmStage stage) => switch (stage) {
-      PharmStage.approved => const PharmacistEntry(
-          title: 'Chuyển sang chế độ dược sĩ',
-          subtitle: 'Bảng trực, phiên tư vấn và thu nhập',
-          route: 'p11',
-          isSwitch: true,
-        ),
-      PharmStage.suspended => const PharmacistEntry(
-          title: 'Tài khoản dược sĩ đang tạm ngưng',
-          subtitle: 'Đăng nhập được, phần tư vấn bị khoá',
-          route: 'p49',
-          isSwitch: true,
-        ),
-      PharmStage.pending || PharmStage.changesRequested => const PharmacistEntry(
-          title: 'Hồ sơ dược sĩ đang chờ duyệt',
-          subtitle: 'Quản trị viên đang xét hồ sơ.',
-          route: 'p05',
-          isSwitch: false,
-        ),
-      PharmStage.rejected => const PharmacistEntry(
-          title: 'Hồ sơ bị từ chối · nộp lại',
-          subtitle: 'Xem lý do và nộp lại hồ sơ',
-          route: 'p05',
-          isSwitch: false,
-        ),
-      // Khách chưa đăng nhập nhìn giống người đã đăng nhập mà chưa nộp hồ sơ:
-      // cả hai đều chưa có hồ sơ nào, và cả hai đều bắt đầu từ cùng một chỗ.
-      PharmStage.guest || PharmStage.user => const PharmacistEntry(
-          title: 'Đăng ký làm dược sĩ',
-          subtitle: 'Nộp hồ sơ để quản trị viên duyệt.',
-          route: 'p03',
-          isSwitch: false,
-        ),
-    };
+  PharmStage.approved => const PharmacistEntry(
+    title: 'Chế độ dược sĩ',
+    subtitle: 'Mở bảng điều khiển dược sĩ',
+    route: 'p11',
+    isSwitch: true,
+  ),
+  PharmStage.suspended => const PharmacistEntry(
+    title: 'Chế độ dược sĩ',
+    subtitle: 'Xem thông tin tạm ngưng',
+    route: 'p49',
+    isSwitch: true,
+  ),
+  PharmStage.pending => const PharmacistEntry(
+    title: 'Hồ sơ dược sĩ',
+    subtitle: 'Xem tiến độ xét duyệt',
+    route: 'p05',
+    isSwitch: false,
+  ),
+  PharmStage.changesRequested => const PharmacistEntry(
+    title: 'Hồ sơ dược sĩ',
+    subtitle: 'Xem yêu cầu bổ sung và gửi lại hồ sơ',
+    route: 'p05',
+    isSwitch: false,
+  ),
+  PharmStage.rejected => const PharmacistEntry(
+    title: 'Hồ sơ dược sĩ',
+    subtitle: 'Xem lý do và nộp lại hồ sơ',
+    route: 'p05',
+    isSwitch: false,
+  ),
+  // Khách chưa đăng nhập nhìn giống người đã đăng nhập mà chưa nộp hồ sơ:
+  // cả hai đều chưa có hồ sơ nào, và cả hai đều bắt đầu từ cùng một chỗ.
+  PharmStage.guest || PharmStage.user => const PharmacistEntry(
+    title: 'Hồ sơ dược sĩ',
+    subtitle: 'Bắt đầu đăng ký làm dược sĩ',
+    route: 'p03',
+    isSwitch: false,
+  ),
+};

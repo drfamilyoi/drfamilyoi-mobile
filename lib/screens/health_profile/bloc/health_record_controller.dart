@@ -14,6 +14,7 @@ class HealthRecordController extends ChangeNotifier {
   String? error;
 
   Future<void> load() async {
+    if (saving) return;
     loading = true;
     error = null;
     notifyListeners();
@@ -61,6 +62,16 @@ class HealthRecordController extends ChangeNotifier {
     );
   }
 
+  Future<bool> addEntries({MedicalEntry? allergy, MedicalEntry? chronic}) {
+    if (allergy == null && chronic == null) return Future.value(false);
+    return _persist(
+      record.copyWith(
+        allergies: [...record.allergies, ?allergy],
+        chronicConditions: [...record.chronicConditions, ?chronic],
+      ),
+    );
+  }
+
   Future<bool> removeEntry({required bool allergy, required int index}) {
     final list = List<MedicalEntry>.from(
       allergy ? record.allergies : record.chronicConditions,
@@ -73,6 +84,7 @@ class HealthRecordController extends ChangeNotifier {
   }
 
   Future<bool> _persist(HealthRecord next) async {
+    if (saving || loading) return false;
     saving = true;
     error = null;
     notifyListeners();

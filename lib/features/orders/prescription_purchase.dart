@@ -11,6 +11,7 @@ const prescriptionPurchaseInboxRoute = 'p59-prescriptions';
 const prescriptionPurchaseReviewedPush = 'PRESCRIPTION_PURCHASE_REVIEWED';
 const prescriptionPurchaseResultRoute = 's63-prescription-result';
 final prescriptionPurchasePushes = ValueNotifier<String?>(null);
+final prescriptionPurchaseResultPushes = ValueNotifier<String?>(null);
 
 class PrescriptionLine {
   const PrescriptionLine({
@@ -68,6 +69,7 @@ class PrescriptionRequest {
     this.drugCount,
     this.reviewNote,
     this.pharmacy,
+    this.counterAddress,
     this.quoteDeliveryFeeVnd,
     this.lines = const [],
   });
@@ -77,6 +79,11 @@ class PrescriptionRequest {
   final String? imagePath, sessionId, patientName, reviewNote;
   final int? drugCount, quoteDeliveryFeeVnd;
   final PurchasePharmacy? pharmacy;
+  final String? counterAddress;
+
+  bool get needsClaim =>
+      status == 'WAITING' ||
+      (status == 'REVIEWING' && sessionId == null && imagePath == null);
   final List<PrescriptionLine> lines;
 
   bool get reviewed => status == 'REVIEWED';
@@ -96,6 +103,7 @@ class PrescriptionRequest {
         patientName: json['patientName'] as String?,
         drugCount: (json['drugCount'] as num?)?.toInt(),
         reviewNote: json['reviewNote'] as String?,
+        counterAddress: json['counterAddress'] as String?,
         quoteDeliveryFeeVnd: (json['quoteDeliveryFeeVnd'] as num?)?.toInt(),
         pharmacy: switch (json['pharmacy']) {
           {'name': final String name, 'address': final String address} => (
@@ -123,13 +131,7 @@ class PrescriptionPurchaseInbox {
   factory PrescriptionPurchaseInbox.fromList(List<PrescriptionRequest> items) =>
       PrescriptionPurchaseInbox(
         items: items,
-        pendingCount: items
-            .where(
-              (item) =>
-                  item.status == 'WAITING' ||
-                  (item.status == 'REVIEWING' && item.imagePath == null),
-            )
-            .length,
+        pendingCount: items.where((item) => item.needsClaim).length,
       );
 }
 
@@ -166,6 +168,10 @@ String prescriptionInboxError(Object? error) {
 }
 
 typedef PurchasePharmacy = ({String name, String address});
+
+class PrescriptionClaimed implements Exception {
+  const PrescriptionClaimed();
+}
 
 class PrescriptionPurchaseApi {
   const PrescriptionPurchaseApi();
@@ -248,6 +254,33 @@ class PrescriptionPurchaseApi {
     await _db.rpc<void>('prescription_purchase_claim', params: {'p_id': id});
   }
 
+  Future<PrescriptionRequest?> forSession(String sessionId) async {
+    final data = await _db.rpc<Map<String, dynamic>?>(
+      'prescription_purchase_for_session',
+      params: {'p_session': sessionId},
+    );
+    return data == null ? null : PrescriptionRequest.fromJson(data);
+  }
+
+  Future<PrescriptionRequest> claimAndOpen(String id) async {
+    try {
+      final data = await _db.rpc<Map<String, dynamic>>(
+        'prescription_purchase_claim_and_open',
+        params: {'p_id': id},
+      );
+      return PrescriptionRequest.fromJson(data);
+    } on PostgrestException catch (error) {
+      if (error.code != 'PGRST202') rethrow;
+    }
+    await claim(id);
+    try {
+      final requests = await list(queue: true);
+      return requests.firstWhere((item) => item.id == id && !item.needsClaim);
+    } catch (_) {
+      throw const PrescriptionClaimed();
+    }
+  }
+
   Future<void> release(String id) async {
     await _db.rpc<void>('prescription_purchase_release', params: {'p_id': id});
   }
@@ -257,9 +290,10 @@ class PrescriptionPurchaseApi {
     List<PrescriptionReviewLine> lines,
     String note, {
     required int deliveryFeeVnd,
+    String? counterAddress,
   }) async {
     await _db.rpc<void>(
-      'prescription_purchase_quote',
+      'prescription_purchase_quote_with_counter',
       params: {
         'p_id': id,
         'p_lines': [
@@ -272,6 +306,7 @@ class PrescriptionPurchaseApi {
         ],
         'p_delivery_fee_vnd': deliveryFeeVnd,
         'p_note': note,
+        'p_counter_address': counterAddress,
       },
     );
   }

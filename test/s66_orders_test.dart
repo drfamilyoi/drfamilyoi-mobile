@@ -1,5 +1,6 @@
 import 'package:drfamilyoi_mobile_pharmacist/features/ai/medication_check.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/orders/order_api.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/orders/prescription_purchase.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/subscription/subscription_api.dart' show vnd;
 import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show ClinicalIllustration, ShellCard;
 import 'package:drfamilyoi_mobile_pharmacist/screens/orders/medicine_product_image.dart';
@@ -64,7 +65,65 @@ Future<void> openDetail(WidgetTester t, FakeOrders api) async {
   await t.pumpAndSettle();
 }
 
+class _SentPrescriptions extends PrescriptionPurchaseApi {
+  List<PrescriptionRequest> requests = [];
+
+  @override
+  Future<List<PrescriptionRequest>> list({required bool queue}) async => requests;
+}
+
 void main() {
+  testWidgets('refreshes new prescriptions and their orders after returning from the shop', (t) async {
+    final order = Order.fromJson({
+      ...orderJson('AWAITING_PAYMENT'),
+      'prescriptionId': 'rx1',
+    });
+    final orders = FakeOrders(order)..listedOrders = [];
+    final prescriptions = _SentPrescriptions();
+    await t.pumpWidget(MaterialApp(
+      home: S66OrderList(api: orders, prescriptions: prescriptions),
+      routes: {
+        's63': (context) => Scaffold(
+          body: TextButton(
+            onPressed: () {
+              prescriptions.requests = [
+                PrescriptionRequest(
+                  id: 'rx1',
+                  createdAt: DateTime(2026, 12, 2),
+                  status: 'REVIEWED',
+                  drugCount: 3,
+                ),
+              ];
+              orders.listedOrders = [order];
+              Navigator.of(context).pop();
+            },
+            child: const Text('Quay về đơn thuốc'),
+          ),
+        ),
+      },
+    ));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Toa đã gửi'));
+    await t.pumpAndSettle();
+    expect(find.text('Bạn chưa gửi toa nào.'), findsOneWidget);
+    expect(find.byType(ClinicalIllustration), findsOneWidget);
+
+    await t.tap(find.byKey(const ValueKey('s66-shop')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Quay về đơn thuốc'));
+    await t.pumpAndSettle();
+    expect(find.text('Đã có phản hồi'), findsOneWidget);
+    expect(find.textContaining('3 dòng thuốc'), findsOneWidget);
+
+    await t.tap(find.text('Đơn mua'));
+    await t.pumpAndSettle();
+    expect(find.text('DH000001'), findsOneWidget);
+    expect(find.text('Mua theo toa'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('s66-order-o1')));
+    await t.pumpAndSettle();
+    expect(find.byType(S66OrderDetail), findsOneWidget);
+  });
+
   testWidgets('DFOI-478: list load failure shows ConnectionRetry, retry reloads', (t) async {
     final api = FakeOrders(Order.fromJson(orderJson('AWAITING_PAYMENT')))..failMine = 1;
     await t.pumpWidget(MaterialApp(home: S66OrderList(api: api)));

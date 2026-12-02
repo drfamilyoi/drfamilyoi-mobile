@@ -9,6 +9,7 @@ import '../../features/family/family_service.dart'
 import '../../features/orders/cart.dart';
 import '../../features/orders/order_api.dart';
 import '../../features/orders/product_images.dart';
+import '../../features/orders/prescription_purchase.dart';
 import '../../features/address/address_book.dart';
 import '../../prototype/design.dart';
 import '../../features/subscription/subscription_api.dart' show vnd;
@@ -16,31 +17,177 @@ import '../drug_dictionary/drug_dictionary_repository.dart';
 import '../drug_dictionary/drug_dictionary_view.dart';
 import '../address/address_book_views.dart';
 import 'medicine_product_image.dart';
+import 'cart_button.dart';
 import 'prescription_purchase.dart';
 
 class S63Shop extends StatefulWidget {
-  const S63Shop({super.key, this.repository});
+  const S63Shop({
+    super.key,
+    this.repository,
+    this.prescriptions = const PrescriptionPurchaseApi(),
+  });
 
   final DrugDictionaryRepository? repository;
+  final PrescriptionPurchaseApi prescriptions;
 
   @override
   State<S63Shop> createState() => _S63ShopState();
 }
 
-class _S63ShopState extends State<S63Shop> {
+class _S63ShopState extends State<S63Shop> with SingleTickerProviderStateMixin {
   late final _repository =
       widget.repository ??
       SupabaseDrugDictionaryRepository(productImages: loadProductImages);
+  late final _tabs = TabController(length: 2, vsync: this)
+    ..addListener(_tabChanged);
+  int _selected = 0;
+  int _historyVersion = 0;
+  bool _openedHistory = false;
+
+  void _tabChanged() {
+    if (_selected == _tabs.index) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _selected = _tabs.index;
+      _openedHistory = _openedHistory || _selected == 1;
+    });
+  }
+
+  Future<void> _openPrescription() async {
+    final sent = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => PrescriptionComposePage(
+          api: widget.prescriptions,
+          returnOnSent: true,
+        ),
+      ),
+    );
+    if (sent != true || !mounted) return;
+    setState(() => _historyVersion++);
+    _tabs.animateTo(1);
+  }
 
   @override
-  Widget build(BuildContext context) => DrugDictionaryView(
-    repository: _repository,
-    detailRoute: 's64',
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => DrugDictionaryFrame(
     title: 'Mua thuốc',
-    shopCart: const _ShopCartButton(),
-    beforeSearch: const Padding(
-      padding: EdgeInsets.fromLTRB(T.pageH, 2, T.pageH, 4),
-      child: _PrescriptionPurchaseButton(secondary: true),
+    shopCart: const CartButton(key: ValueKey('s63-cart')),
+    child: Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(T.pageH, 0, T.pageH, 8),
+          child: TabBar(
+            controller: _tabs,
+            labelColor: T.green,
+            unselectedLabelColor: T.n700,
+            labelStyle: serif(14, weight: FontWeight.w700, height: 1.2),
+            indicatorColor: T.green,
+            dividerColor: T.n200,
+            labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+            tabs: [
+              Padding(
+                key: const ValueKey('shop-search-tab'),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                child: const Text('Mua thuốc', textAlign: TextAlign.center),
+              ),
+              Padding(
+                key: const ValueKey('prescription-history'),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                child: const Text(
+                  'Lịch sử toa thuốc',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: IndexedStack(
+            index: _selected,
+            sizing: StackFit.expand,
+            children: [
+              ExcludeFocus(
+                excluding: _selected != 0,
+                child: DrugDictionaryView(
+                  repository: _repository,
+                  detailRoute: 's64',
+                  embedded: true,
+                  browseIntro: _ShopPrescriptionAction(
+                    onOpen: _openPrescription,
+                  ),
+                ),
+              ),
+              if (_openedHistory)
+                PrescriptionRequestsPage(
+                  key: ValueKey(_historyVersion),
+                  api: widget.prescriptions,
+                  embedded: true,
+                )
+              else
+                const SizedBox.shrink(),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _ShopPrescriptionAction extends StatelessWidget {
+  const _ShopPrescriptionAction({required this.onOpen});
+
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) => ClinicalSpotlight(
+    padding: EdgeInsets.zero,
+    child: Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        key: const ValueKey('prescription-purchase'),
+        borderRadius: BorderRadius.circular(T.dialogRadius),
+        onTap: onOpen,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Mua thuốc theo toa',
+                      style: serif(17, weight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Gửi ảnh toa để dược sĩ kiểm tra và báo giá.',
+                      style: serif(14, color: T.n700, height: 1.45),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              const ClinicalIllustration(
+                ClinicalArt.medication,
+                key: ValueKey('shop-medication-illustration'),
+                size: 76,
+              ),
+              const SizedBox(width: 8),
+              const Icon(
+                PhosphorIconsRegular.caretRight,
+                color: T.green,
+                size: 18,
+              ),
+            ],
+          ),
+        ),
+      ),
     ),
   );
 }
@@ -53,7 +200,7 @@ class S64DrugToBuy extends StatelessWidget {
     final args = ModalRoute.of(context)?.settings.arguments;
     return DrugDetailView(
       selection: args is DrugSelection ? args : null,
-      shopCart: const _ShopCartButton(),
+      shopCart: const CartButton(key: ValueKey('s63-cart')),
       action: (entry) => _AddToCart(entry: entry),
     );
   }
@@ -101,7 +248,14 @@ class _AddToCart extends StatelessWidget {
                   )) {
                     toast('Đã thêm ${entry.name} vào giỏ.');
                   } else {
-                    toast('Giỏ đã đủ ${Cart.maxLines} thuốc.', error: true);
+                    final atLimit =
+                        cart.quantityOf(entry.id) >= Cart.maxQuantity;
+                    toast(
+                      atLimit
+                          ? 'Mỗi loại thuốc có thể thêm tối đa ${Cart.maxQuantity} đơn vị.'
+                          : 'Giỏ đã đủ ${Cart.maxLines} loại thuốc.',
+                      error: true,
+                    );
                   }
                 },
               ),
@@ -129,8 +283,7 @@ class _AddToCart extends StatelessWidget {
 }
 
 class _PrescriptionPurchaseButton extends StatelessWidget {
-  const _PrescriptionPurchaseButton({this.secondary = false});
-  final bool secondary;
+  const _PrescriptionPurchaseButton();
 
   @override
   Widget build(BuildContext context) {
@@ -140,36 +293,8 @@ class _PrescriptionPurchaseButton extends StatelessWidget {
     const label = 'Mua thuốc theo toa';
     const key = ValueKey('prescription-purchase');
     const icon = Icons.receipt_long_outlined;
-    return secondary
-        ? SecondaryButton(label, key: key, icon: icon, onTap: open)
-        : PrimaryButton(label, key: key, icon: icon, onTap: open);
+    return PrimaryButton(label, key: key, icon: icon, onTap: open);
   }
-}
-
-class _ShopCartButton extends StatelessWidget {
-  const _ShopCartButton();
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder<List<CartLine>>(
-    valueListenable: cart,
-    builder: (context, lines, _) => IconButton(
-      key: const ValueKey('s63-cart'),
-      tooltip: lines.isEmpty ? 'Giỏ thuốc' : 'Giỏ thuốc (${lines.length} loại)',
-      style: IconButton.styleFrom(
-        foregroundColor: T.green,
-        backgroundColor: T.shell,
-        minimumSize: const Size.square(48),
-        side: const BorderSide(color: T.n200),
-      ),
-      onPressed: () => Navigator.of(context).pushNamed('s65'),
-      icon: Badge.count(
-        count: lines.length,
-        isLabelVisible: lines.isNotEmpty,
-        backgroundColor: T.green,
-        child: const Icon(PhosphorIconsRegular.shoppingCart, size: 22),
-      ),
-    ),
-  );
 }
 
 typedef CartMember = ({String id, String name});
@@ -242,6 +367,22 @@ class _CartState extends State<S65Cart> {
   void dispose() {
     _note.dispose();
     super.dispose();
+  }
+
+  Future<bool> _confirmRemove(CartLine line) async {
+    if (_busy) return false;
+    final confirmed = await showClinicalConfirmation(
+      context,
+      ClinicalConfirmation(
+        title: 'Xoá thuốc khỏi giỏ?',
+        message: line.name,
+        confirmLabel: 'Xoá thuốc',
+        cancelLabel: 'Giữ lại',
+        destructive: true,
+        confirmKey: const ValueKey('s65-confirm-remove'),
+      ),
+    );
+    return confirmed == true && mounted && !_busy;
   }
 
   Future<MedicationCheck> _check(List<String> names) =>
@@ -439,8 +580,40 @@ class _CartState extends State<S65Cart> {
                     ],
                     for (final line in lines)
                       Padding(
+                        key: ValueKey(line.drugId),
                         padding: const EdgeInsets.only(bottom: 8),
-                        child: _CartProduct(line: line),
+                        child: Dismissible(
+                          key: ValueKey('s65-swipe-${line.drugId}'),
+                          direction: _busy
+                              ? DismissDirection.none
+                              : DismissDirection.endToStart,
+                          confirmDismiss: (_) => _confirmRemove(line),
+                          onDismissed: (_) => cart.remove(line.drugId),
+                          background: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: T.redTint,
+                              borderRadius: BorderRadius.circular(T.cardRadius),
+                            ),
+                            child: const Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: Padding(
+                                padding: EdgeInsetsDirectional.only(end: 20),
+                                child: Icon(
+                                  PhosphorIconsRegular.trash,
+                                  color: T.red,
+                                ),
+                              ),
+                            ),
+                          ),
+                          child: _CartProduct(
+                            line: line,
+                            enabled: !_busy,
+                            onRemove: () async {
+                              if (await _confirmRemove(line))
+                                cart.remove(line.drugId);
+                            },
+                          ),
+                        ),
                       ),
                     const SectionLabel('Người dùng thuốc'),
                     ShellCard(
@@ -531,9 +704,15 @@ class _CartState extends State<S65Cart> {
 }
 
 class _CartProduct extends StatelessWidget {
-  const _CartProduct({required this.line});
+  const _CartProduct({
+    required this.line,
+    required this.enabled,
+    required this.onRemove,
+  });
 
   final CartLine line;
+  final bool enabled;
+  final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) => ShellCard(
@@ -568,6 +747,15 @@ class _CartProduct extends StatelessWidget {
                 ],
               ),
             ),
+            IconButton(
+              tooltip: 'Xoá ${line.name} khỏi giỏ',
+              onPressed: enabled ? onRemove : null,
+              icon: const Icon(
+                PhosphorIconsRegular.trash,
+                color: T.n700,
+                size: 19,
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 5),
@@ -577,15 +765,23 @@ class _CartProduct extends StatelessWidget {
             Expanded(child: Text('Số lượng', style: serif(14, color: T.n700))),
             IconButton(
               key: ValueKey('s65-minus-${line.drugId}'),
-              onPressed: () => cart.setQuantity(line.drugId, line.quantity - 1),
-              tooltip: line.quantity == 1 ? 'Bỏ thuốc khỏi giỏ' : 'Giảm số lượng',
+              onPressed: enabled
+                  ? () => cart.setQuantity(line.drugId, line.quantity - 1)
+                  : null,
+              tooltip: line.quantity == 1
+                  ? 'Bỏ thuốc khỏi giỏ'
+                  : 'Giảm số lượng',
               icon: const Icon(PhosphorIconsRegular.minus, size: 18),
             ),
             Text('${line.quantity}', style: serif(15, weight: FontWeight.w700)),
             IconButton(
               key: ValueKey('s65-plus-${line.drugId}'),
-              onPressed: line.quantity >= 1000 ? null : () => cart.setQuantity(line.drugId, line.quantity + 1),
-              tooltip: 'Tăng số lượng',
+              onPressed: !enabled || line.quantity >= Cart.maxQuantity
+                  ? null
+                  : () => cart.setQuantity(line.drugId, line.quantity + 1),
+              tooltip: line.quantity >= Cart.maxQuantity
+                  ? 'Đã đạt tối đa ${Cart.maxQuantity} đơn vị'
+                  : 'Tăng số lượng',
               icon: const Icon(PhosphorIconsRegular.plus, size: 18),
             ),
           ],

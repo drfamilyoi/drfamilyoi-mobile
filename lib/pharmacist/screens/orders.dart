@@ -209,28 +209,42 @@ class _ListState extends State<P59Orders> {
   Widget _inboxTab(String label, bool prescriptions) {
     final selected = _showPrescriptions == prescriptions;
     final count = prescriptions ? _prescriptionPendingCount ?? 0 : 0;
-    final button = TextButton(
-      style: TextButton.styleFrom(
-        backgroundColor: selected ? T.shell : Colors.transparent,
-        foregroundColor: selected ? T.primary : T.n700,
-        minimumSize: const Size(0, 48),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+    return Semantics(
+      selected: selected,
+      child: TextButton(
+        style: TextButton.styleFrom(
+          backgroundColor: selected ? T.shell : Colors.transparent,
+          foregroundColor: selected ? T.primary : T.n700,
+          minimumSize: const Size(0, 48),
+          padding: const EdgeInsets.all(8),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+        onPressed: () => _selectInbox(prescriptions),
+        child: Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 6,
+          runSpacing: 4,
+          children: [
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            if (count > 0)
+              Semantics(
+                label: '$count toa chờ tiếp nhận',
+                excludeSemantics: true,
+                child: Badge(
+                  backgroundColor: T.redDeep,
+                  label: Text(count > 99 ? '99+' : '$count'),
+                ),
+              ),
+          ],
+        ),
       ),
-      onPressed: () => _selectInbox(prescriptions),
-      child: Text(
-        label,
-        textAlign: TextAlign.center,
-        style: const TextStyle(fontWeight: FontWeight.w700),
-      ),
-    );
-    if (count == 0) return button;
-    return Badge(
-      label: Text(count > 99 ? '99+' : '$count'),
-      backgroundColor: T.redDeep,
-      alignment: Alignment.topRight,
-      offset: const Offset(0, -3),
-      child: Semantics(label: '$count toa chờ tiếp nhận', child: button),
     );
   }
 
@@ -240,20 +254,94 @@ class _ListState extends State<P59Orders> {
     if (showPrescriptions) _loadPrescriptions();
   }
 
+  Future<void> _previewPrescription(PrescriptionRequest request) async {
+    final name = request.patientName ?? 'Người gửi toa';
+    final count = request.drugCount ?? request.lines.length;
+    final open = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: T.shell,
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(T.pageH, 0, T.pageH, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Chi tiết toa thuốc',
+                style: serif(22, weight: FontWeight.w700),
+              ),
+              const SizedBox(height: 16),
+              Text(name, style: serif(17, weight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              Text(
+                'Gửi lúc ${DateFormat('HH:mm · dd/MM/yyyy').format(request.createdAt)}',
+                style: serif(14, color: T.n700),
+              ),
+              const SizedBox(height: 14),
+              ShellCard(
+                color: T.ground,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      count > 0
+                          ? '$count dòng thuốc trong toa'
+                          : 'Ảnh toa thuốc',
+                      style: serif(14, weight: FontWeight.w600),
+                    ),
+                    if (request.needsClaim) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'Ảnh toa gốc và danh sách thuốc sẽ mở sau khi bạn nhận tư vấn.',
+                        style: serif(14, color: T.n700, height: 1.4),
+                      ),
+                    ] else
+                      for (final line in request.lines)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            line.productName ?? line.name,
+                            style: serif(14),
+                          ),
+                        ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              Btn(
+                request.needsClaim ? 'Nhận tư vấn' : 'Mở phiên tư vấn',
+                onTap: () => Navigator.pop(sheetContext, true),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (open == true && mounted) await _openPrescription(request);
+  }
+
   Future<void> _openPrescription(PrescriptionRequest request) async {
     if (_claiming != null) return;
-    final receiving = request.imagePath == null;
-    if (receiving) {
+    if (request.needsClaim) {
       setState(() => _claiming = request.id);
       try {
-        await widget.prescriptionApi.claim(request.id);
-        final requests = await widget.prescriptionApi.list(queue: true);
-        request = requests.firstWhere((item) => item.id == request.id);
+        request = await widget.prescriptionApi.claimAndOpen(request.id);
+      } on PrescriptionClaimed {
+        if (mounted) {
+          notify(context, 'Đã nhận toa. Mở mục Đang xử lý để tiếp tục.');
+          await _loadPrescriptions();
+        }
+        return;
       } catch (_) {
         if (mounted) {
           notify(
             context,
-            'Không nhận được toa. Vui lòng làm mới hàng đợi.',
+            'Chưa xác nhận được trạng thái toa. Vui lòng kiểm tra lại hàng đợi.',
             bad: true,
           );
           await _loadPrescriptions();
@@ -346,10 +434,7 @@ class _ListState extends State<P59Orders> {
         'REVIEWED': [],
       };
       for (final request in requests) {
-        final status =
-            request.status == 'REVIEWING' && request.imagePath == null
-            ? 'WAITING'
-            : request.status;
+        final status = request.needsClaim ? 'WAITING' : request.status;
         final group = grouped[status];
         if (group == null) continue;
         if (request.id == highlightedId) {
@@ -395,8 +480,6 @@ class _ListState extends State<P59Orders> {
                 final request = group.value[index];
                 final name = request.patientName ?? 'Người gửi toa';
                 final count = request.drugCount ?? request.lines.length;
-                final waiting =
-                    request.status == 'WAITING' || request.imagePath == null;
                 return _OrderInboxCard(
                   key: ValueKey('p59-prescription-${request.id}'),
                   title: name,
@@ -408,12 +491,12 @@ class _ListState extends State<P59Orders> {
                       : '$count dòng thuốc trong toa',
                   status: null,
                   avatar: initials(name),
-                  action: waiting ? 'Nhận tư vấn' : null,
+                  action: 'Xem chi tiết',
                   highlighted: request.id == highlightedId,
                   loading: _claiming == request.id,
                   onTap: _claiming != null
                       ? null
-                      : () => _openPrescription(request),
+                      : () => _previewPrescription(request),
                 );
               },
             ),
@@ -725,20 +808,37 @@ class _DetailState extends State<P59OrderDetail> {
 
   /// AC3: lý do bắt buộc; bấm "Xác nhận" khi trống thì không đóng.
   Future<String?> _reason(String title) {
-    final c = TextEditingController();
+    final form = GlobalKey<FormState>();
+    var reason = '';
     return showDialog<String>(
       context: context,
-      builder: (d) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: Text(title),
-        content: TextField(key: const ValueKey('p59-reason'), controller: c, maxLength: 500, autofocus: true,
-            decoration: const InputDecoration(hintText: 'Lý do (bắt buộc)')),
+        content: Form(
+          key: form,
+          child: TextFormField(
+            key: const ValueKey('p59-reason'),
+            maxLength: 500,
+            autofocus: true,
+            onChanged: (value) => reason = value.trim(),
+            validator: (_) => reason.isEmpty ? 'Nhập lý do.' : null,
+            decoration: const InputDecoration(labelText: 'Lý do'),
+          ),
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(d).pop(), child: const Text('Thôi')),
-          TextButton(key: const ValueKey('p59-reason-ok'),
-              onPressed: () {
-                if (c.text.trim().isNotEmpty) Navigator.of(d).pop(c.text.trim());
-              },
-              child: const Text('Xác nhận')),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Thôi'),
+          ),
+          TextButton(
+            key: const ValueKey('p59-reason-ok'),
+            onPressed: () {
+              if (form.currentState!.validate()) {
+                Navigator.pop(dialogContext, reason);
+              }
+            },
+            child: const Text('Xác nhận'),
+          ),
         ],
       ),
     );
@@ -755,27 +855,68 @@ class _DetailState extends State<P59OrderDetail> {
       builder: (c) => DrugDictionaryView(title: 'Thuốc thay cho ${line.name}', onPick: (e) => Navigator.of(c).pop(e)),
     ));
     if (picked == null || !mounted) return;
-    final qty = TextEditingController(text: '${line.quantity}');
-    final note = TextEditingController();
+    final form = GlobalKey<FormState>();
+    var quantity = line.quantity.toString();
+    var note = '';
     final ok = await showDialog<bool>(
       context: context,
-      builder: (d) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: Text('Đề nghị ${picked.name}'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: qty, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Số lượng')),
-          TextField(controller: note, maxLength: 300, decoration: const InputDecoration(labelText: 'Ghi chú cho khách')),
-        ]),
+        scrollable: true,
+        content: Form(
+          key: form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                initialValue: quantity,
+                onChanged: (value) => quantity = value.trim(),
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Số lượng'),
+                validator: (value) {
+                  final amount = int.tryParse(value?.trim() ?? '');
+                  return amount == null || amount < 1 || amount > 1000
+                      ? 'Nhập số lượng từ 1 đến 1.000.'
+                      : null;
+                },
+              ),
+              TextFormField(
+                onChanged: (value) => note = value.trim(),
+                maxLength: 300,
+                decoration: const InputDecoration(
+                  labelText: 'Ghi chú cho khách',
+                ),
+              ),
+            ],
+          ),
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(d).pop(false), child: const Text('Thôi')),
-          TextButton(onPressed: () => Navigator.of(d).pop(true), child: const Text('Gửi đề nghị')),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Thôi'),
+          ),
+          TextButton(
+            onPressed: () {
+              if (form.currentState!.validate()) {
+                Navigator.pop(dialogContext, true);
+              }
+            },
+            child: const Text('Gửi đề nghị'),
+          ),
         ],
       ),
     );
-    if (ok != true) return;
-    await _run(() => _api.proposeSubstitute(o.id, line.id, drugId: picked.id,
-        quantity: int.tryParse(qty.text.trim()) ?? line.quantity,
-        note: note.text.trim().isEmpty ? null : note.text.trim()),
-        done: 'Đã gửi đề nghị cho khách.');
+    if (ok != true || !mounted) return;
+    await _run(
+      () => _api.proposeSubstitute(
+        o.id,
+        line.id,
+        drugId: picked.id,
+        quantity: int.parse(quantity),
+        note: note.isEmpty ? null : note,
+      ),
+      done: 'Đã gửi đề nghị cho khách.',
+    );
   }
 
   @override
@@ -1085,6 +1226,7 @@ class _PriceState extends State<P60PriceOrder> {
       if (line.prescriptionLine != null)
         line.id: TextEditingController(text: line.packaging ?? ''),
   };
+  final _form = GlobalKey<FormState>();
   final _fee = TextEditingController(text: '0');
   bool _busy = false;
 
@@ -1101,16 +1243,12 @@ class _PriceState extends State<P60PriceOrder> {
   }
 
   Future<void> _submit() async {
-    if (_busy) return;
+    if (_busy || !_form.currentState!.validate()) return;
     final api = _api;
     final packaging = {
       for (final entry in _packaging.entries)
         if (_sells[entry.key]!) entry.key: entry.value.text.trim(),
     };
-    if (packaging.values.any((value) => value.isEmpty)) {
-      notify(context, 'Nhập quy cách bán cho từng thuốc có bán.', bad: true);
-      return;
-    }
     final lines = [
       for (final item in widget.order.items)
         (
@@ -1119,7 +1257,7 @@ class _PriceState extends State<P60PriceOrder> {
           unitPriceVnd: _sells[item.id]! ? int.tryParse(_price[item.id]!.text.trim()) : null,
         ),
     ];
-    final fee = widget.order.pickup ? 0 : int.tryParse(_fee.text.trim()) ?? 0;
+    final fee = widget.order.pickup ? 0 : int.parse(_fee.text.trim());
     setState(() => _busy = true);
     try {
       final o = api is PrescriptionOrderPricing && _packaging.isNotEmpty
@@ -1136,51 +1274,92 @@ class _PriceState extends State<P60PriceOrder> {
   @override
   Widget build(BuildContext context) => PScreen(
     top: PharmTopBar(kicker: 'Lên đơn', title: widget.order.code, back: true),
-    body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      for (final i in widget.order.items) ...[
-        ToggleRow(i.name, value: _sells[i.id]!, onChanged: (v) => setState(() => _sells[i.id] = v)),
-        Text('Khách đặt ${i.quantity}', style: serif(14, weight: FontWeight.w600)),
-        if (i.packaging case final packaging? when i.prescriptionLine == null && packaging.trim().isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(packaging, style: serif(14, color: T.n700)),
-          ),
-        if (_sells[i.id]!) ...[
-          if (_packaging[i.id] case final controller?) ...[
-            const SizedBox(height: 8),
-            TextField(
-              key: ValueKey('p60-packaging-${i.id}'),
-              controller: controller,
-              maxLength: 250,
-              decoration: const InputDecoration(
-                labelText: 'Quy cách bán',
-                hintText: 'Ví dụ: Hộp 10 vỉ',
+    body: Form(
+      key: _form,
+      autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final i in widget.order.items) ...[
+            ToggleRow(
+              i.name,
+              value: _sells[i.id]!,
+              onChanged: (v) => setState(() => _sells[i.id] = v),
+            ),
+            Text(
+              'Khách đặt ${i.quantity}',
+              style: serif(14, weight: FontWeight.w600),
+            ),
+            if (i.packaging case final packaging?
+                when i.prescriptionLine == null && packaging.trim().isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(packaging, style: serif(14, color: T.n700)),
               ),
-            ),
+            if (_sells[i.id]!) ...[
+              if (_packaging[i.id] case final controller?) ...[
+                const SizedBox(height: 8),
+                TextFormField(
+                  key: ValueKey('p60-packaging-${i.id}'),
+                  controller: controller,
+                  maxLength: 250,
+                  validator: (value) => (value ?? '').trim().isEmpty
+                      ? 'Nhập quy cách bán.'
+                      : null,
+                  decoration: const InputDecoration(
+                    labelText: 'Quy cách bán',
+                    hintText: 'Ví dụ: Hộp 10 vỉ',
+                  ),
+                ),
+              ],
+              const SizedBox(height: 8),
+              TextFormField(
+                key: ValueKey('p60-price-${i.id}'),
+                controller: _price[i.id],
+                validator: (value) {
+                  final price = int.tryParse(value?.trim() ?? '');
+                  return price == null || price < 1 || price > 100000000
+                      ? 'Nhập đơn giá từ 1 đến 100.000.000 ₫.'
+                      : null;
+                },
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: 'Đơn giá (₫)',
+                  helperText: i.packaging?.trim().isNotEmpty == true
+                      ? 'Giá cho một đơn vị theo quy cách trên'
+                      : 'Giá cho một đơn vị',
+                  helperMaxLines: 3,
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
           ],
-          const SizedBox(height: 8),
-          TextField(
-            key: ValueKey('p60-price-${i.id}'),
-            controller: _price[i.id],
-            keyboardType: TextInputType.number,
-            decoration: InputDecoration(
-              labelText: 'Đơn giá (₫)',
-              helperText: i.packaging?.trim().isNotEmpty == true
-                  ? 'Giá cho một đơn vị theo quy cách trên'
-                  : 'Giá cho một đơn vị',
-              helperMaxLines: 3,
+          if (!widget.order.pickup)
+            TextFormField(
+              key: const ValueKey('p60-fee'),
+              controller: _fee,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Phí giao hàng (₫)'),
+              validator: (value) {
+                final fee = int.tryParse(value?.trim() ?? '');
+                return fee == null || fee < 0 || fee > 1000000
+                    ? 'Nhập phí giao hàng từ 0 đến 1.000.000 ₫.'
+                    : null;
+              },
             ),
+          const SizedBox(height: 20),
+          Btn(
+            'Gửi giá cho khách',
+            key: const ValueKey('p60-submit'),
+            busy: _busy,
+            onTap: _submit,
+          ),
+          const SizedBox(height: 6),
+          footnote(
+            'Khách thanh toán qua DrFamilyOi; nhà thuốc nhận 95% sau khi khách trả (5% phí nền tảng).',
           ),
         ],
-        const SizedBox(height: 12),
-      ],
-      if (!widget.order.pickup)
-        TextField(key: const ValueKey('p60-fee'), controller: _fee, keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'Phí giao hàng (₫)')),
-      const SizedBox(height: 20),
-      Btn('Gửi giá cho khách', key: const ValueKey('p60-submit'), busy: _busy, onTap: _submit),
-      const SizedBox(height: 6),
-      footnote('Khách thanh toán qua DrFamilyOi; nhà thuốc nhận 95% sau khi khách trả (5% phí nền tảng).'),
-    ]),
+      ),
+    ),
   );
 }

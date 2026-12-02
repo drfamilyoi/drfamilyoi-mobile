@@ -618,7 +618,7 @@ class _S24State extends State<S24> {
   );
 }
 
-// 25 · Nhắc uống thuốc (Offline alarm) — full-bleed green. Một màn cho mọi liều đang reo
+// 25 · Nhắc uống thuốc (Offline alarm). Một màn cho mọi liều đang reo
 // (DFOI-278): liều đến sau gộp vào đây, từng thuốc có đã uống / bỏ qua (DFOI-312).
 class S25 extends StatefulWidget {
   const S25({super.key});
@@ -819,26 +819,29 @@ class _S25State extends State<S25> {
               children: [
                 Text(d.name,
                     style: serif(18, weight: FontWeight.w600, height: 1.3, color: skipped ? T.n500 : T.ink)),
-                if (d.dose.isNotEmpty || d.note.isNotEmpty)
-                  Text([d.dose, d.note.toLowerCase()].where((s) => s.isNotEmpty).join('\n'),
-                      style: serif(15, color: T.n700, height: 1.4)),
+                if (d.meta.isNotEmpty)
+                  Text(d.meta, style: serif(15, color: T.n700, height: 1.4)),
                 if (skipped)
                   Text('Đã bỏ qua', style: serif(14, color: T.n700))
                 else if (status == null)
-                  GestureDetector(
-                    onTap: busy ? null : () => _skip(d),
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text('Bỏ qua',
-                          style: serif(14, weight: FontWeight.w600, decoration: TextDecoration.underline)),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                      padding: EdgeInsets.zero,
+                      alignment: Alignment.centerLeft,
+                      foregroundColor: T.n700,
                     ),
+                    onPressed: busy ? null : () => _skip(d),
+                    child: const Text('Bỏ qua'),
                   ),
               ],
             ),
           ),
           const SizedBox(width: 12),
           Semantics(
+            container: true,
             button: true,
+            enabled: !busy && status == null,
             label: taken ? 'Đã uống ${d.name}' : 'Đánh dấu đã uống ${d.name}',
             child: GestureDetector(
               onTap: busy || status != null ? null : () => _take(d),
@@ -856,13 +859,7 @@ class _S25State extends State<S25> {
                         ? const Icon(PhosphorIconsBold.check, size: 22, color: T.green)
                         : skipped
                             ? const Icon(PhosphorIconsBold.minus, size: 20, color: T.n500)
-                            : Center(
-                                child: Container(
-                                  width: 14,
-                                  height: 14,
-                                  decoration: BoxDecoration(color: slot.color, shape: BoxShape.circle),
-                                ),
-                              ),
+                            : const Icon(PhosphorIconsRegular.checkCircle, size: 24, color: T.green),
               ),
             ),
           ),
@@ -877,104 +874,95 @@ class _S25State extends State<S25> {
     final slot = Slot.of(_time);
     final name = myGivenName();
     return Scaffold(
-      backgroundColor: T.emerald,
+      backgroundColor: T.ground,
       body: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.light,
+        value: SystemUiOverlayStyle.dark,
         child: ClinicalBackdrop(
-          dark: true,
           child: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(T.pageH, 8, T.pageH, 0),
-              child: Row(children: [
-                const Icon(PhosphorIconsRegular.alarm, size: 22, color: T.greenTint),
-                const SizedBox(width: 8),
-                Expanded(child: Text('Nhắc uống thuốc', style: serif(15, weight: FontWeight.w600, color: T.shell))),
-                const ClinicalIllustration(ClinicalArt.medication, size: 44),
-                const SizedBox(width: 8),
-                RoundIconButton(PhosphorIconsRegular.x, tooltip: 'Đóng', onTap: () => Navigator.of(context).maybePop()),
-              ]),
-            ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 12),
-                children: [
-                  ShellCard(
-                    color: T.greenHover,
-                    radius: T.dialogRadius,
-                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-                    child: Column(children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        decoration: BoxDecoration(color: T.greenTint, borderRadius: BorderRadius.circular(T.smallRadius)),
-                        child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          Container(
-                              width: 8, height: 8, decoration: BoxDecoration(color: slot.color, shape: BoxShape.circle)),
-                          const SizedBox(width: 6),
-                          Text('Buổi ${slot.label}\n$_time', style: serif(14, weight: FontWeight.w600)),
-                        ]),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(_time, style: serif(64, weight: FontWeight.w700, height: 1, spacing: -2, color: T.shell)),
-                      const SizedBox(height: 10),
-                      Text(name.isEmpty ? 'Đến giờ uống thuốc rồi!' : 'Đến giờ uống thuốc rồi $name ơi!',
-                          textAlign: TextAlign.center, style: serif(22, weight: FontWeight.w700, height: 1.25, color: T.shell)),
-                      const SizedBox(height: 6),
-                      Text(alarmHeadline(_doses),
-                          textAlign: TextAlign.center, style: serif(16, color: T.greenTint, height: 1.4)),
-                    ]),
-                  ),
-                  const SizedBox(height: 20),
-                  Row(children: [
-                    const Icon(PhosphorIconsRegular.firstAidKit, size: 20, color: T.greenTint),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text('Cần uống ${_doses.length} loại thuốc',
-                          style: serif(16, weight: FontWeight.w600, color: T.shell)),
-                    ),
-                  ]),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 28, top: 2),
-                    child: Text('Chạm từng viên để đánh dấu', style: serif(14, color: T.greenTint)),
-                  ),
-                  const SizedBox(height: 10),
-                  for (final d in _doses) _row(d),
-                  const SizedBox(height: 4),
-                  Panel(
-                    bg: T.amberTint,
-                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Icon(PhosphorIconsRegular.info, size: 20, color: T.amber),
-                      const SizedBox(width: 8),
+            bottom: false,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(T.pageH, 8, T.pageH, 4),
+                  child: Row(
+                    children: [
+                      const Icon(PhosphorIconsRegular.alarm, size: 22, color: T.green),
+                      const SizedBox(width: 10),
                       Expanded(
-                        child: Text('Người nhà sẽ được báo nếu bạn chưa uống sau 30 phút.',
-                            style: serif(15, color: T.amber, height: 1.45)),
+                        child: Text('Nhắc uống thuốc', style: serif(20, weight: FontWeight.w700)),
                       ),
-                    ]),
+                      RoundIconButton(PhosphorIconsRegular.x,
+                          tooltip: 'Đóng', onTap: () => Navigator.of(context).maybePop()),
+                    ],
                   ),
-                ],
-              ),
+                ),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 12),
+                    children: [
+                      ShellCard(
+                        color: T.greenTint,
+                        radius: T.dialogRadius,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Tag('Buổi ${slot.label.toLowerCase()}', bg: T.shell, fg: T.greenHover),
+                                      const SizedBox(height: 6),
+                                      Text(_time, style: serif(52, weight: FontWeight.w700, height: 1.05)),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                const ClinicalIllustration(ClinicalArt.medication, size: 68),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              name.isEmpty ? 'Đến giờ uống thuốc' : 'Đến giờ uống thuốc, $name ơi!',
+                              style: serif(22, weight: FontWeight.w700, height: 1.25),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(alarmHeadline(_doses), style: serif(15, color: T.n700, height: 1.4)),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      const SectionLabel('Thuốc cần uống'),
+                      for (final d in _doses) _row(d),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 12),
+                  decoration: const BoxDecoration(
+                    color: T.shell,
+                    border: Border(top: BorderSide(color: T.n200)),
+                  ),
+                  child: SafeArea(
+                    top: false,
+                    child: Column(
+                      children: [
+                        PrimaryButton(pending.length > 1 ? 'Tôi đã uống tất cả' : 'Tôi đã uống',
+                            icon: PhosphorIconsRegular.checkCircle,
+                            onTap: pending.isEmpty || _busy.isNotEmpty ? null : _takeAll),
+                        if (_snooze.enabled && _snooze.canSnooze) ...[
+                          const SizedBox(height: 8),
+                          SecondaryButton(_snooze.label,
+                              icon: PhosphorIconsRegular.alarm,
+                              onTap: pending.isEmpty || _busy.isNotEmpty ? null : _snoozeNow),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
-            Container(
-              padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 12),
-              decoration: const BoxDecoration(
-                color: T.shell,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-              ),
-              child: Column(children: [
-                PrimaryButton(pending.length > 1 ? 'Tôi đã uống tất cả' : 'Tôi đã uống',
-                    icon: PhosphorIconsRegular.checkCircle,
-                    onTap: pending.isEmpty || _busy.isNotEmpty ? null : _takeAll),
-                if (_snooze.enabled && _snooze.canSnooze) ...[
-                  const SizedBox(height: 10),
-                  SecondaryButton(_snooze.label,
-                      icon: PhosphorIconsRegular.alarm,
-                      onTap: pending.isEmpty || _busy.isNotEmpty ? null : _snoozeNow),
-                ],
-              ]),
-            ),
-          ],
-        ),
           ),
         ),
       ),

@@ -1,6 +1,10 @@
-import 'dart:io';
+import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:drfamilyoi_mobile_pharmacist/features/auth/push_notification_service.dart'
+    show prescriptionPushDestination, serverPushPayload;
+import 'package:drfamilyoi_mobile_pharmacist/features/notifications/inbox.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/orders/cart.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/orders/prescription_purchase.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/rx/ocr_service.dart';
@@ -56,6 +60,7 @@ class _PrescriptionApi extends PrescriptionPurchaseApi {
       status: reviewed ? 'REVIEWED' : 'REVIEWING',
       sessionId: sessionId,
       quoteDeliveryFeeVnd: 12000,
+      counterAddress: '12 Nguyễn Trãi, TP.HCM',
       lines: const [
         PrescriptionLine(
           name: 'Thuốc đọc từ toa',
@@ -68,6 +73,7 @@ class _PrescriptionApi extends PrescriptionPurchaseApi {
           name: 'Thuốc ETC đã xác nhận',
           drugId: 'etc',
           classification: 'ETC',
+          packaging: 'Hộp',
         ),
         PrescriptionLine(name: 'Tên thuốc bị mờ'),
       ],
@@ -76,8 +82,94 @@ class _PrescriptionApi extends PrescriptionPurchaseApi {
   ];
 }
 
+class _UnconfirmedSubmitApi extends _PrescriptionApi {
+  String? storedId;
+
+  @override
+  Future<void> submit(String id, List<PrescriptionLine> lines) async {
+    storedId = id;
+    throw StateError('Response lost');
+  }
+
+  @override
+  Future<List<PrescriptionRequest>> list({required bool queue}) async => [
+    if (storedId case final id?)
+      PrescriptionRequest(
+        id: id,
+        status: 'WAITING',
+        createdAt: DateTime(2026, 12, 2),
+      ),
+  ];
+}
+
+OcrResult _scanResult(String name) => OcrResult(
+  drugs: [
+    OcrDrug(
+      name: name,
+      dosage: '1 viên',
+      instructions: '',
+      confidence: 1,
+      isLowConfidence: false,
+    ),
+  ],
+  sourceInfo: '',
+  rawText: '',
+);
+
 void main() {
+  test(
+    'a stored result and its push both open the same patient prescription',
+    () {
+      const payload = {'prescriptionId': 'rx-1', 'recipientId': 'patient-1'};
+      final item = InboxItem.fromRow({
+        'id': 'notification-1',
+        'category': 'GENERAL',
+        'type': prescriptionPurchaseReviewedPush,
+        'title': 'Đã có kết quả tư vấn toa',
+        'body': 'Mở toa để xem kết quả',
+        'created_at': '2026-12-02T03:00:00Z',
+        'data': payload,
+      });
+      final inbox = prescriptionPushDestination(serverPushPayload(item.data));
+      final push = prescriptionPushDestination(
+        serverPushPayload({
+          ...payload,
+          'type': prescriptionPurchaseReviewedPush,
+        }),
+      );
+      expect(inbox, push);
+      expect(inbox, (
+        pharmacist: false,
+        route: prescriptionPurchaseResultRoute,
+        bookingId: 'rx-1',
+      ));
+    },
+  );
+
   GoogleFonts.config.allowRuntimeFetching = false;
+
+  testWidgets('tapping the original photo opens the full-screen zoom viewer', (
+    tester,
+  ) async {
+    final image = MemoryImage(
+      base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=',
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: PrescriptionPhoto(image: image, fullScreen: true)),
+      ),
+    );
+    await tester.tap(find.byType(Image));
+    await tester.pumpAndSettle();
+    expect(find.text('Ảnh toa gốc'), findsOneWidget);
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    expect(find.byType(Dialog), findsNothing);
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Ảnh toa gốc'), findsNothing);
+  });
 
   testWidgets('mixed prescriptions only add confirmed OTC items to the cart', (
     tester,
@@ -95,6 +187,14 @@ void main() {
     expect(add, findsOneWidget);
     expect(find.text('Chưa xác định được thuốc'), findsOneWidget);
     expect(find.text('Mua tại quầy. Mang theo toa thuốc.'), findsOneWidget);
+    expect(find.text('Đơn vị: Hộp'), findsOneWidget);
+    expect(find.textContaining('/hộp 10 viên'), findsOneWidget);
+    expect(find.text('Địa chỉ mua tại quầy'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('prescription-counter-divider')),
+      findsOneWidget,
+    );
+    expect(find.text('12 Nguyễn Trãi, TP.HCM'), findsOneWidget);
     expect(find.text('Tìm nhà thuốc'), findsNothing);
 
     await tester.ensureVisible(add);
@@ -147,6 +247,11 @@ void main() {
       await tester.pump();
 
       expect(find.text('Đã thêm 1 sản phẩm vào giỏ'), findsOneWidget);
+      expect(find.byTooltip('Giỏ thuốc (1 đơn vị)'), findsOneWidget);
+      await tester.ensureVisible(add);
+      await tester.tap(add);
+      await tester.pump();
+      expect(find.byTooltip('Giỏ thuốc (2 đơn vị)'), findsOneWidget);
       expect(find.byType(SnackBar), findsNothing);
       final openCart = find.text('Mở giỏ thuốc');
       expect(openCart.hitTestable(), findsOneWidget);
@@ -179,7 +284,82 @@ void main() {
   });
 
   testWidgets(
-    'readable OCR rows open editing inline and send the corrected name',
+    'change photo stays visible during OCR and ignores a superseded scan',
+    (tester) async {
+      final first = Completer<OcrResult>();
+      var reads = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PrescriptionComposePage(
+            api: _PrescriptionApi(),
+            pickImage: (_) async => _TestPhoto(),
+            readPrescription: (_) => ++reads == 1
+                ? first.future
+                : Future.value(_scanResult('Thuốc từ ảnh mới')),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Chọn từ thư viện'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Đang đọc đơn thuốc'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('ocr-reading-progress')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('ocr-document-preview')),
+        findsOneWidget,
+      );
+      final change = find.byKey(const ValueKey('rx-change-photo'));
+      expect(change.hitTestable(), findsOneWidget);
+      await tester.tap(change);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Chọn ảnh có sẵn trong máy'));
+      await tester.pumpAndSettle();
+      first.complete(_scanResult('Thuốc từ ảnh cũ'));
+      await tester.pumpAndSettle();
+      expect(find.text('Thuốc từ ảnh mới'), findsOneWidget);
+      expect(find.text('Thuốc từ ảnh cũ'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'changing photo after an unconfirmed submit checks whether the original was sent',
+    (tester) async {
+      final api = _UnconfirmedSubmitApi();
+      var picks = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PrescriptionComposePage(
+            api: api,
+            pickImage: (_) async {
+              picks++;
+              return _TestPhoto();
+            },
+            readPrescription: (_) async => _scanResult('Thuốc từ toa'),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Chọn từ thư viện'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gửi dược sĩ miễn phí'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Chưa xác nhận được toa đã gửi.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('rx-change-photo')));
+      await tester.pumpAndSettle();
+      expect(picks, 1);
+      expect(find.text('Lịch sử toa thuốc'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'readable OCR rows send the corrected name and return success to the shop',
     (tester) async {
       tester.view.physicalSize = const Size(320, 720);
       tester.view.devicePixelRatio = 1;
@@ -188,6 +368,28 @@ void main() {
       const replacement = 'Farzincol 10mg';
       final photo = _TestPhoto();
       final api = _PrescriptionApi();
+      bool? sent;
+      final compose = PrescriptionComposePage(
+        api: api,
+        returnOnSent: true,
+        pickImage: (source) async {
+          expect(source, ImageSource.gallery);
+          return photo;
+        },
+        readPrescription: (_) async => OcrResult(
+          drugs: [
+            OcrDrug(
+              name: name,
+              dosage: '1 viên',
+              instructions: 'Uống sáng',
+              confidence: 1,
+              isLowConfidence: false,
+            ),
+          ],
+          sourceInfo: '',
+          rawText: '',
+        ),
+      );
 
       await tester.pumpWidget(
         MaterialApp(
@@ -197,31 +399,34 @@ void main() {
             ).copyWith(textScaler: const TextScaler.linear(1.5)),
             child: child!,
           ),
-          home: PrescriptionComposePage(
-            api: api,
-            pickImage: (source) async {
-              expect(source, ImageSource.gallery);
-              return photo;
-            },
-            readPrescription: (File _) async => OcrResult(
-              drugs: [
-                OcrDrug(
-                  name: name,
-                  dosage: '1 viên',
-                  instructions: 'Uống sáng',
-                  confidence: 1,
-                  isLowConfidence: false,
-                ),
-              ],
-              sourceInfo: '',
-              rawText: '',
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () async {
+                  sent = await Navigator.of(
+                    context,
+                  ).push<bool>(MaterialPageRoute(builder: (_) => compose));
+                },
+                child: const Text('Mua thuốc theo toa'),
+              ),
             ),
           ),
         ),
       );
+      await tester.tap(find.text('Mua thuốc theo toa'));
+      await tester.pumpAndSettle();
       final gallery = find.text('Chọn từ thư viện');
       await tester.ensureVisible(gallery);
       await tester.tap(gallery);
+      await tester.pumpAndSettle();
+
+      final change = find.byKey(const ValueKey('rx-change-photo'));
+      expect(change.hitTestable(), findsOneWidget);
+      expect(find.text('Chụp lại'), findsNothing);
+      await tester.tap(change);
+      await tester.pumpAndSettle();
+      expect(find.text('Chụp ảnh đơn thuốc'), findsOneWidget);
+      await tester.tap(find.text('Chọn ảnh có sẵn trong máy'));
       await tester.pumpAndSettle();
 
       final title = find.text(name);
@@ -243,7 +448,8 @@ void main() {
       await tester.tap(find.text('Gửi dược sĩ miễn phí'));
       await tester.pumpAndSettle();
       expect(api.submitted?.single.name, replacement);
-      expect(find.text('Toa đã gửi'), findsOneWidget);
+      expect(sent, isTrue);
+      expect(find.text('Mua thuốc theo toa'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

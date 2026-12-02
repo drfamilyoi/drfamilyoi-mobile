@@ -94,6 +94,60 @@ void main() {
     },
   );
 
+  testWidgets('allergy and chronic drafts stay separate and save together', (tester) async {
+    final repo = MemoryHealthRecordRepository(const HealthRecord(id: 'health-1'));
+    await tester.pumpWidget(MaterialApp(home: HealthProfileView(repository: repo)));
+    await tester.pumpAndSettle();
+    final add = find.byKey(const Key('add-record'));
+    await tester.scrollUntilVisible(add, 180);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+
+    final field = find.byKey(const Key('entry-name-field'));
+    String draft() => tester.widget<TextFormField>(field).controller!.text;
+    await tester.enterText(field, 'Penicillin');
+    await tester.tap(find.text('Bệnh mãn tính').last);
+    await tester.pumpAndSettle();
+    expect(draft(), isEmpty);
+    await tester.enterText(field, 'Tăng huyết áp');
+    await tester.tap(find.text('Dị ứng'));
+    await tester.pumpAndSettle();
+    expect(draft(), 'Penicillin');
+    await tester.tap(find.text('Bệnh mãn tính').last);
+    await tester.pumpAndSettle();
+    expect(draft(), 'Tăng huyết áp');
+
+    final save = find.byKey(const Key('save-entry'));
+    await tester.ensureVisible(save);
+    repo.failure = StateError('Mất kết nối');
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(draft(), 'Tăng huyết áp');
+    expect(repo.saveCount, 0);
+    expect(repo.current!.allergies, isEmpty);
+
+    repo.failure = null;
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(repo.saveCount, 1);
+    expect(repo.current!.allergies.single.name, 'Penicillin');
+    expect(repo.current!.chronicConditions.single.name, 'Tăng huyết áp');
+    expect(repo.current!.chronicConditions.single.severity, isNull);
+  });
+
+  testWidgets('the legacy add-record entry point opens the shared editor', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: HealthProfileView(
+        repository: MemoryHealthRecordRepository(const HealthRecord(id: 'health-1')),
+        openEntryOnLoad: true,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('entry-name-field')), findsOneWidget);
+    expect(find.text('Dị ứng'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('allergy severity stays inline and rows fit enlarged text', (
     tester,
   ) async {
@@ -191,6 +245,7 @@ void main() {
 class MemoryHealthRecordRepository implements HealthRecordRepository {
   HealthRecord? current;
   Object? failure;
+  int saveCount = 0;
 
   MemoryHealthRecordRepository(this.current);
 
@@ -203,6 +258,7 @@ class MemoryHealthRecordRepository implements HealthRecordRepository {
   @override
   Future<HealthRecord> save(HealthRecord record) async {
     if (failure != null) throw failure!;
+    saveCount++;
     current = record.copyWith(id: record.id ?? 'health-1');
     return current!;
   }

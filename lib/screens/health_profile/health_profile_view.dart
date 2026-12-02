@@ -29,8 +29,9 @@ const _bloodTypes = <String>['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
 class HealthProfileView extends StatefulWidget {
   final HealthRecordRepository? repository;
+  final bool openEntryOnLoad;
 
-  const HealthProfileView({super.key, this.repository});
+  const HealthProfileView({super.key, this.repository, this.openEntryOnLoad = false});
 
   @override
   State<HealthProfileView> createState() => _HealthProfileViewState();
@@ -38,11 +39,13 @@ class HealthProfileView extends StatefulWidget {
 
 class _HealthProfileViewState extends State<HealthProfileView> {
   late final HealthRecordController controller;
+  late bool _openEntryPending = widget.openEntryOnLoad;
 
   @override
   void initState() {
     super.initState();
-    controller = HealthRecordController(widget.repository ?? _appRepository())
+    controller = HealthRecordController(widget.repository ?? _appRepository());
+    controller
       ..addListener(_refresh)
       ..load();
   }
@@ -56,7 +59,14 @@ class _HealthProfileViewState extends State<HealthProfileView> {
   }
 
   void _refresh() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    if (_openEntryPending && !controller.loading && controller.error == null) {
+      _openEntryPending = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _editEntry();
+      });
+    }
   }
 
   @override
@@ -216,7 +226,7 @@ class _HealthProfileViewState extends State<HealthProfileView> {
     final source = allergy
         ? controller.record.allergies
         : controller.record.chronicConditions;
-    final result = await showModalBottomSheet<_EntryValue>(
+    final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: _paper,
@@ -224,15 +234,22 @@ class _HealthProfileViewState extends State<HealthProfileView> {
         initialAllergy: allergy,
         entry: index == null ? null : source[index],
         editing: index != null,
+        save: (allergyEntry, chronicEntry) async {
+          final saved = index == null
+              ? await controller.addEntries(
+                  allergy: allergyEntry,
+                  chronic: chronicEntry,
+                )
+              : await controller.saveEntry(
+                  allergy: allergy,
+                  index: index,
+                  entry: (allergy ? allergyEntry : chronicEntry)!,
+                );
+          return saved ? null : controller.error ?? 'Chưa lưu được bản ghi.';
+        },
       ),
     );
-    if (result == null) return;
-    final saved = await controller.saveEntry(
-      allergy: result.allergy,
-      index: index,
-      entry: result.entry,
-    );
-    if (saved && mounted) _showSaved();
+    if (saved == true && mounted) _showSaved();
   }
 
   Future<void> _deleteEntry({required bool allergy, required int index}) async {
@@ -835,22 +852,17 @@ class _VitalsEditorState extends State<_VitalsEditor> {
   }
 }
 
-class _EntryValue {
-  final bool allergy;
-  final MedicalEntry entry;
-
-  const _EntryValue({required this.allergy, required this.entry});
-}
-
 class _EntryEditor extends StatefulWidget {
   final bool initialAllergy;
   final MedicalEntry? entry;
   final bool editing;
+  final Future<String?> Function(MedicalEntry?, MedicalEntry?) save;
 
   const _EntryEditor({
     required this.initialAllergy,
     required this.entry,
     required this.editing,
+    required this.save,
   });
 
   @override
@@ -861,114 +873,162 @@ class _EntryEditorState extends State<_EntryEditor> {
   final formKey = GlobalKey<FormState>();
   late bool allergy;
   late String severity;
-  late final TextEditingController name;
+  late final TextEditingController allergyName;
+  late final TextEditingController chronicName;
+  bool _saving = false;
+  String? _error;
 
   @override
   void initState() {
     super.initState();
     allergy = widget.initialAllergy;
     severity = widget.entry?.severity ?? 'Cao';
-    name = TextEditingController(text: widget.entry?.name ?? '');
+    allergyName = TextEditingController(
+      text: allergy ? widget.entry?.name : null,
+    );
+    chronicName = TextEditingController(
+      text: allergy ? null : widget.entry?.name,
+    );
   }
 
   @override
   void dispose() {
-    name.dispose();
+    allergyName.dispose();
+    chronicName.dispose();
     super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving || !formKey.currentState!.validate()) return;
+    final allergyText = allergyName.text.trim();
+    final chronicText = chronicName.text.trim();
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final error = await widget.save(
+      allergyText.isEmpty
+          ? null
+          : MedicalEntry(name: allergyText, severity: severity),
+      chronicText.isEmpty ? null : MedicalEntry(name: chronicText),
+    );
+    if (!mounted) return;
+    if (error == null) {
+      Navigator.pop(context, true);
+    } else {
+      setState(() {
+        _saving = false;
+        _error = error;
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          22,
-          20,
-          20 + MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: Form(
-          key: formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                widget.editing ? 'Chỉnh sửa bản ghi' : 'Thêm bản ghi',
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 18),
-              if (!widget.editing)
-                SegmentedButton<bool>(
-                  segments: const [
-                    ButtonSegment(value: true, label: Text('Dị ứng')),
-                    ButtonSegment(value: false, label: Text('Bệnh mãn tính')),
-                  ],
-                  selected: {allergy},
-                  onSelectionChanged: (value) =>
-                      setState(() => allergy = value.first),
-                  style: SegmentedButton.styleFrom(
-                    selectedBackgroundColor: _green,
-                    selectedForegroundColor: _paper,
+    return PopScope(
+      canPop: !_saving,
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            22,
+            20,
+            20 + MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  widget.editing ? 'Chỉnh sửa bản ghi' : 'Thêm bản ghi',
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-              const SizedBox(height: 18),
-              TextFormField(
-                key: const Key('entry-name-field'),
-                controller: name,
-                autofocus: !widget.editing,
-                decoration: InputDecoration(
-                  labelText: allergy ? 'Hoạt chất / tác nhân' : 'Bệnh mãn tính',
-                ),
-                validator: (value) => value == null || value.trim().isEmpty
-                    ? 'Vui lòng nhập tên bản ghi.'
-                    : null,
-              ),
-              if (allergy) ...[
                 const SizedBox(height: 18),
-                const _SectionLabel('MỨC ĐỘ', color: _red),
-                RadioGroup<String>(
-                  groupValue: severity,
-                  onChanged: (next) => setState(() => severity = next!),
-                  child: Column(
-                    children: [
-                      for (final value in const ['Nhẹ', 'Trung bình', 'Cao'])
-                        RadioListTile<String>(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(value),
-                          value: value,
-                          activeColor: _red,
-                        ),
+                if (!widget.editing)
+                  SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment(value: true, label: Text('Dị ứng')),
+                      ButtonSegment(value: false, label: Text('Bệnh mãn tính')),
                     ],
+                    selected: {allergy},
+                    onSelectionChanged: _saving
+                        ? null
+                        : (values) {
+                            setState(() => allergy = values.first);
+                          },
+                    style: SegmentedButton.styleFrom(
+                      selectedBackgroundColor: _green,
+                      selectedForegroundColor: _paper,
+                    ),
                   ),
+                if (!widget.editing) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Có thể nhập ở cả hai tab rồi lưu một lần.',
+                    style: serif(13, color: _muted),
+                  ),
+                ],
+                const SizedBox(height: 18),
+                TextFormField(
+                  key: const Key('entry-name-field'),
+                  controller: allergy ? allergyName : chronicName,
+                  readOnly: _saving,
+                  autofocus: !widget.editing,
+                  decoration: InputDecoration(
+                    labelText: allergy
+                        ? 'Hoạt chất / tác nhân'
+                        : 'Bệnh mãn tính',
+                  ),
+                  validator: (_) =>
+                      allergyName.text.trim().isEmpty &&
+                          chronicName.text.trim().isEmpty
+                      ? 'Vui lòng nhập tên bản ghi.'
+                      : null,
+                ),
+                if (allergy) ...[
+                  const SizedBox(height: 18),
+                  const _SectionLabel('MỨC ĐỘ', color: _red),
+                  RadioGroup<String>(
+                    groupValue: severity,
+                    onChanged: (next) {
+                      if (!_saving && next != null) {
+                        setState(() => severity = next);
+                      }
+                    },
+                    child: Column(
+                      children: [
+                        for (final value in const ['Nhẹ', 'Trung bình', 'Cao'])
+                          RadioListTile<String>(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(value),
+                            value: value,
+                            activeColor: _red,
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 18),
+                if (_error case final error?) ...[
+                  Text(error, style: const TextStyle(color: _red)),
+                  const SizedBox(height: 8),
+                ],
+                FilledButton(
+                  key: const Key('save-entry'),
+                  onPressed: _saving ? null : _save,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _green,
+                    minimumSize: const Size.fromHeight(50),
+                  ),
+                  child: Text(_saving ? 'Đang lưu…' : 'Lưu vào hồ sơ'),
                 ),
               ],
-              const SizedBox(height: 18),
-              FilledButton(
-                key: const Key('save-entry'),
-                onPressed: () {
-                  if (!formKey.currentState!.validate()) return;
-                  Navigator.pop(
-                    context,
-                    _EntryValue(
-                      allergy: allergy,
-                      entry: MedicalEntry(
-                        name: name.text.trim(),
-                        severity: allergy ? severity : null,
-                      ),
-                    ),
-                  );
-                },
-                style: FilledButton.styleFrom(
-                  backgroundColor: _green,
-                  minimumSize: const Size.fromHeight(50),
-                ),
-                child: const Text('Lưu vào hồ sơ'),
-              ),
-            ],
+            ),
           ),
         ),
       ),

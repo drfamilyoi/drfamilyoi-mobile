@@ -55,6 +55,7 @@ class _FakePrescriptionInbox extends PrescriptionPurchaseApi {
   final _created = DateTime(2026, 11, 28, 13, 30);
   String? _note;
   int claims = 0;
+  bool detailsUnavailable = false;
   bool visible = true;
   Object? inboxError;
   int? pendingCount;
@@ -62,17 +63,24 @@ class _FakePrescriptionInbox extends PrescriptionPurchaseApi {
 
   @override
   Future<List<PrescriptionRequest>> list({required bool queue}) async => [
-    if (visible) PrescriptionRequest(
-      id: 'rx1',
-      createdAt: _created,
-      status: _note != null ? 'REVIEWED' : claims == 0 ? 'WAITING' : 'REVIEWING',
-      imagePath: claims == 0 ? null : 'user/rx1',
-      sessionId: claims == 0 ? null : 'rx-chat1',
-      patientName: claims == 0 ? 'Lan' : 'Nguyễn Thị Lan',
-      drugCount: 3,
-      lines: claims == 0 ? [] : const [PrescriptionLine(name: 'Thuốc nhận diện từ toa')],
-      reviewNote: _note,
-    ),
+    if (visible)
+      PrescriptionRequest(
+        id: 'rx1',
+        createdAt: _created,
+        status: _note != null
+            ? 'REVIEWED'
+            : claims == 0
+            ? 'WAITING'
+            : 'REVIEWING',
+        imagePath: claims == 0 ? null : 'user/rx1',
+        sessionId: claims == 0 ? null : 'rx-chat1',
+        patientName: 'Nguyễn Thị Lan',
+        drugCount: 3,
+        lines: claims == 0
+            ? []
+            : const [PrescriptionLine(name: 'Thuốc nhận diện từ toa')],
+        reviewNote: _note,
+      ),
   ];
 
   @override
@@ -89,14 +97,27 @@ class _FakePrescriptionInbox extends PrescriptionPurchaseApi {
   Future<void> claim(String id) async => claims++;
 
   @override
+  Future<PrescriptionRequest> claimAndOpen(String id) async {
+    await claim(id);
+    if (detailsUnavailable) throw const PrescriptionClaimed();
+    return (await list(queue: true)).single;
+  }
+
+  @override
   Future<String> photoUrl(String path) async {
     photoRequests.add(path);
     throw StateError('No network image in widget test');
   }
 
   @override
-  Future<void> review(String id, List<PrescriptionReviewLine> lines, String note,
-      {required int deliveryFeeVnd}) async {
+  Future<void> review(
+    String id,
+    List<PrescriptionReviewLine> lines,
+    String note, {
+    required int deliveryFeeVnd,
+    String? counterAddress,
+  }) async {
+    submittedCounterAddress = counterAddress;
     submittedLines = lines;
     submittedDeliveryFee = deliveryFeeVnd;
     _note = note;
@@ -104,6 +125,7 @@ class _FakePrescriptionInbox extends PrescriptionPurchaseApi {
 
   List<PrescriptionReviewLine> submittedLines = [];
   int? submittedDeliveryFee;
+  String? submittedCounterAddress;
 }
 
 Future<void> _detail(WidgetTester t, FakePharmacistOrders api) async {
@@ -165,24 +187,33 @@ void main() {
         (pharmacist: false, route: prescriptionPurchaseResultRoute, bookingId: 'rx1'));
   });
 
-  testWidgets('targeted inbox shows sender and number of lines before accepting', (t) async {
-    GoogleFonts.config.allowRuntimeFetching = false;
-    final api = _FakePrescriptionInbox()..visible = false;
-    await t.pumpWidget(MaterialApp(home: P59Orders(
-      api: FakePharmacistOrders(Order.fromJson(orderJson('PENDING'))),
-      me: 'ph', prescriptionApi: api, prescriptions: true,
-      highlightedPrescription: 'rx1',
-    )));
-    await t.pumpAndSettle();
-    api.visible = true;
-    prescriptionPurchasePushes.value = 'rx1';
-    await t.pumpAndSettle();
-    expect(find.text('Lan'), findsOneWidget);
-    expect(find.text('3 dòng thuốc trong toa'), findsOneWidget);
-    expect(api.claims, 0);
-    expect(api.photoRequests, isEmpty);
-    prescriptionPurchasePushes.value = null;
-  });
+  testWidgets(
+    'targeted inbox shows sender and number of lines before accepting',
+    (t) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      final api = _FakePrescriptionInbox()..visible = false;
+      await t.pumpWidget(
+        MaterialApp(
+          home: P59Orders(
+            api: FakePharmacistOrders(Order.fromJson(orderJson('PENDING'))),
+            me: 'ph',
+            prescriptionApi: api,
+            prescriptions: true,
+            highlightedPrescription: 'rx1',
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      api.visible = true;
+      prescriptionPurchasePushes.value = 'rx1';
+      await t.pumpAndSettle();
+      expect(find.text('Nguyễn Thị Lan'), findsOneWidget);
+      expect(find.text('3 dòng thuốc trong toa'), findsOneWidget);
+      expect(api.claims, 0);
+      expect(api.photoRequests, isEmpty);
+      prescriptionPurchasePushes.value = null;
+    },
+  );
 
   testWidgets('pending prescription badge appears in the purchases tab and refreshes on push', (t) async {
     GoogleFonts.config.allowRuntimeFetching = false;
@@ -249,11 +280,12 @@ void main() {
     expect(find.text('Chưa có toa cần tư vấn.'), findsOneWidget);
     expect(find.textContaining('Trong ca'), findsOneWidget);
 
-    api.visible = true;
-    await t.tap(find.text('Làm mới'));
-    await t.pumpAndSettle();
-    expect(find.text('Nhận tư vấn'), findsOneWidget);
-  });
+      api.visible = true;
+      await t.tap(find.text('Làm mới'));
+      await t.pumpAndSettle();
+      expect(find.text('Xem chi tiết'), findsOneWidget);
+    },
+  );
 
   testWidgets('receives and reviews a prescription in the existing order inbox', (t) async {
     final prescriptionApi = _FakePrescriptionInbox();
@@ -286,43 +318,102 @@ void main() {
     expect(find.text('DH000001'), findsNothing);
     expect(prescriptionApi.photoRequests, isEmpty);
 
-    await t.tap(find.text('Nhận tư vấn'));
-    await t.pumpAndSettle();
-    expect(prescriptionApi.claims, 1);
-    expect(openedChats, ['rx-chat1']);
-    expect(find.text('Phòng chat tư vấn'), findsOneWidget);
-    expect(prescriptionApi.photoRequests, isEmpty);
-    await t.tap(find.text('Toa thuốc'));
-    await t.pumpAndSettle();
-    expect(find.text('Phòng chat tư vấn').hitTestable(), findsNothing);
-    expect(prescriptionApi.photoRequests, ['user/rx1']);
-    expect(find.text('Thuốc nhận diện từ toa'), findsOneWidget);
-    await t.enterText(find.byType(TextField), 'Vui lòng gửi ảnh rõ hơn.');
-    await t.tap(find.text('Trò chuyện'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Toa thuốc'));
-    await t.pumpAndSettle();
-    expect(find.text('Vui lòng gửi ảnh rõ hơn.'), findsOneWidget);
-    expect(find.text('Chọn thuốc từ dược thư'), findsNothing);
-    await t.tap(find.text('Mua online'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Gửi kết quả'));
-    await t.pumpAndSettle();
-    expect(prescriptionApi.submittedLines, isEmpty);
-    await t.enterText(find.byKey(const ValueKey('rx-quote-packaging-0')), 'Hộp 1 vỉ');
-    await t.enterText(find.byKey(const ValueKey('rx-quote-price-0')), '25000');
-    await t.enterText(find.byKey(const ValueKey('rx-quote-delivery')), '10000');
-    await t.tap(find.text('Gửi kết quả'));
-    await t.pumpAndSettle();
-    expect(prescriptionApi.submittedLines.single.unitPriceVnd, 25000);
-    expect(prescriptionApi.submittedLines.single.packaging, 'Hộp 1 vỉ');
-    expect(prescriptionApi.submittedDeliveryFee, 10000);
+      expect(find.text('Nguyễn Thị Lan'), findsOneWidget);
+      await t.tap(find.text('Xem chi tiết'));
+      await t.pumpAndSettle();
+      expect(find.text('Chi tiết toa thuốc'), findsOneWidget);
+      expect(prescriptionApi.claims, 0);
+      expect(prescriptionApi.photoRequests, isEmpty);
+      expect(openedChats, isEmpty);
+      await t.tap(find.text('Nhận tư vấn'));
+      await t.pumpAndSettle();
+      expect(prescriptionApi.claims, 1);
+      expect(openedChats, ['rx-chat1']);
+      expect(find.text('Phòng chat tư vấn'), findsOneWidget);
+      expect(prescriptionApi.photoRequests, isEmpty);
+      await t.tap(find.text('Toa thuốc'));
+      await t.pumpAndSettle();
+      expect(find.text('Phòng chat tư vấn').hitTestable(), findsNothing);
+      expect(prescriptionApi.photoRequests, ['user/rx1']);
+      expect(find.text('Thuốc nhận diện từ toa'), findsOneWidget);
+      await t.enterText(find.byType(TextField), 'Vui lòng gửi ảnh rõ hơn.');
+      await t.tap(find.text('Trò chuyện'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Toa thuốc'));
+      await t.pumpAndSettle();
+      expect(find.text('Vui lòng gửi ảnh rõ hơn.'), findsOneWidget);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(find.text('Bỏ phần đã nhập?'), findsOneWidget);
+      await t.tap(find.text('Ở lại'));
+      await t.pumpAndSettle();
+      expect(find.text('Vui lòng gửi ảnh rõ hơn.'), findsOneWidget);
+      expect(find.text('Chọn thuốc từ dược thư'), findsNothing);
+      await t.tap(find.text('Mua online'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Gửi kết quả'));
+      await t.pumpAndSettle();
+      expect(prescriptionApi.submittedLines, isEmpty);
+      expect(find.text('Chọn đơn vị thuốc.'), findsOneWidget);
+      final units = find.byKey(const ValueKey('rx-quote-packaging-0'));
+      await t.ensureVisible(units);
+      await t.tap(units);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Vỉ').last);
+      await t.pumpAndSettle();
+      await t.enterText(
+        find.byKey(const ValueKey('rx-quote-price-0')),
+        '25000',
+      );
+      await t.enterText(
+        find.byKey(const ValueKey('rx-quote-delivery')),
+        '10000',
+      );
+      await t.tap(find.text('Gửi kết quả'));
+      await t.pumpAndSettle();
+      expect(find.text('Xem lại kết quả toa'), findsOneWidget);
+      expect(prescriptionApi.submittedLines, isEmpty);
+      await t.tap(find.text('Chỉnh sửa'));
+      await t.pumpAndSettle();
+      expect(find.text('25000'), findsOneWidget);
+      await t.tap(find.text('Gửi kết quả'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Gửi kết quả và kết thúc tư vấn'));
+      await t.pumpAndSettle();
+      expect(prescriptionApi.submittedLines.single.unitPriceVnd, 25000);
+      expect(prescriptionApi.submittedLines.single.packaging, 'Vỉ');
+      expect(prescriptionApi.submittedDeliveryFee, 10000);
 
     expect(find.text('Đã phản hồi'), findsOneWidget);
     await t.tap(find.text('Đơn mua thuốc'));
     await t.pumpAndSettle();
     expect(find.text('DH000001'), findsOneWidget);
     expect(orderApi.calls, isEmpty);
+  });
+
+  testWidgets('a claimed prescription can be reopened after loading its details failed', (t) async {
+    final api = _FakePrescriptionInbox()..detailsUnavailable = true;
+    final opened = <String?>[];
+    await t.pumpWidget(MaterialApp(home: P59Orders(
+      api: FakePharmacistOrders(Order.fromJson(orderJson('PENDING'))),
+      me: 'ph',
+      prescriptions: true,
+      prescriptionApi: api,
+      openPrescriptionChat: (_, id, _) async => opened.add(id),
+    )));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Xem chi tiết'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Nhận tư vấn'));
+    await t.pumpAndSettle();
+    expect(find.text('Đã nhận toa. Mở mục Đang xử lý để tiếp tục.'), findsOneWidget);
+    expect(find.text('Đang xử lý'), findsOneWidget);
+    await t.tap(find.text('Xem chi tiết'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Mở phiên tư vấn'));
+    await t.pumpAndSettle();
+    expect(opened, ['rx-chat1']);
+    expect(api.claims, 1);
   });
 
   testWidgets('prescription review fits large text and keeps send visible', (t) async {
@@ -425,6 +516,72 @@ void main() {
     await _detail(t, FakePharmacistOrders(Order.fromJson(orderJson('SHIPPING'))));
     expect(find.byKey(const ValueKey('p59-cancel')), findsNothing);
   });
+
+  testWidgets(
+    'counter result requires a pharmacy address and sends the selected unit',
+    (t) async {
+      final api = _FakePrescriptionInbox();
+      t.view.physicalSize = const Size(360, 800);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => Scaffold(
+                      body: PrescriptionReviewDetail(
+                        request: PrescriptionRequest(
+                          id: 'rx-counter',
+                          status: 'REVIEWING',
+                          createdAt: DateTime(2026, 11, 28),
+                          lines: const [
+                            PrescriptionLine(
+                              name: 'Thuốc trong toa',
+                              classification: 'ETC',
+                            ),
+                          ],
+                        ),
+                        api: api,
+                      ),
+                    ),
+                  ),
+                ),
+                child: const Text('Mở toa'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.tap(find.text('Mở toa'));
+      await t.pumpAndSettle();
+      final units = find.byKey(const ValueKey('rx-quote-packaging-0'));
+      await t.tap(units);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Hộp').last);
+      await t.pumpAndSettle();
+
+      await t.tap(find.text('Gửi kết quả'));
+      await t.pumpAndSettle();
+      expect(find.text('Nhập địa chỉ nhà thuốc.'), findsOneWidget);
+      expect(api.submittedLines, isEmpty);
+
+      await t.enterText(
+        find.byKey(const ValueKey('rx-counter-address')),
+        ' 12 Nguyễn Trãi, TP.HCM ',
+      );
+      await t.tap(find.text('Gửi kết quả'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Địa chỉ nhà thuốc: 12 Nguyễn Trãi, TP.HCM'), findsOneWidget);
+      await t.tap(find.text('Gửi kết quả và kết thúc tư vấn'));
+      await t.pumpAndSettle();
+      expect(api.submittedCounterAddress, '12 Nguyễn Trãi, TP.HCM');
+      expect(api.submittedLines.single.packaging, 'Hộp');
+      expect(api.submittedLines.single.unitPriceVnd, isNull);
+    },
+  );
 
   testWidgets('AC2: p60 sends the typed price and fee', (t) async {
     final api = FakePharmacistOrders(Order.fromJson({...orderJson('ACCEPTED'),

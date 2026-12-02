@@ -1,5 +1,6 @@
 // DFOI-320: tab Thuốc (S18) và lối thử chuông chuyển sang S56.
 import 'package:drfamilyoi_mobile_pharmacist/core/ui/paged_list.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/rx/medication_tasks.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_misc.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_rx.dart';
 import 'package:flutter/material.dart';
@@ -48,14 +49,97 @@ void main() {
     expect(find.text('Amoxicillin'), findsNothing);
     expect(find.text('Vitamin D'), findsNothing);
 
-    expect(find.text('Đã kết thúc · 2'), findsOneWidget);
-    await tester.tap(find.text('Đã kết thúc · 2'));
+    expect(find.text('Đã kết thúc'), findsOneWidget);
+    await tester.tap(find.text('Đã kết thúc'));
     await tester.pumpAndSettle();
     expect(find.text('Amoxicillin'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Vitamin D').hitTestable(), 110);
     expect(find.text('Vitamin D'), findsOneWidget);
     expect(find.text('Metformin'), findsNothing);
     expect(find.text('Đã ngừng'), findsNothing);
+  });
+
+  testWidgets('thuốc đã có lịch sử chỉ cho kết thúc và chuyển qua tủ đã kết thúc', (tester) async {
+    var med = _med('Thuốc dùng lâu dài', end: DateTime(9999, 12, 31), longTerm: true);
+    final actions = <MedicationCloseAction>[];
+    await tester.pumpWidget(MaterialApp(
+      home: S18(load: () async {
+        if (actions.isNotEmpty) throw StateError('reload failed');
+        return [med];
+      }),
+      routes: {
+        's19': (_) => S19(
+          canRemove: (_) async => false,
+          closeMedication: (_, action) async {
+            actions.add(action);
+            med = {...med, 'status': 'COMPLETED', 'tracking_ended_at': _day(0)};
+          },
+        ),
+      },
+    ));
+    await tester.pumpAndSettle();
+    final name = find.text('Thuốc dùng lâu dài');
+    await tester.scrollUntilVisible(name.hitTestable(), 100);
+    await tester.tap(name);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Quản lý thuốc'));
+    await tester.pumpAndSettle();
+    expect(find.text('Xoá khỏi tủ thuốc'), findsNothing);
+    await tester.tap(find.text('Kết thúc theo dõi'));
+    await tester.pumpAndSettle();
+    expect(actions, isEmpty);
+    expect(find.textContaining('Lịch sử uống thuốc vẫn được giữ'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('s19-confirm-tracking-action')));
+    await tester.pumpAndSettle();
+    expect(actions, [MedicationCloseAction.finish]);
+    await tester.scrollUntilVisible(name.hitTestable(), 100);
+    await tester.tap(name);
+    await tester.pumpAndSettle();
+    expect(find.text('Chi tiết thuốc'), findsOneWidget);
+    expect(find.textContaining('Đã dừng nhắc uống'), findsOneWidget);
+    expect(find.text('Lưu thay đổi'), findsNothing);
+  });
+
+  testWidgets('xoá thuốc nhập nhầm đòi xác nhận và chỉ gỡ thuốc đã chọn', (tester) async {
+    final meds = [
+      _med('Thuốc thêm nhầm', end: _day(8)),
+      _med('Thuốc còn lại', end: _day(9)),
+    ];
+    final actions = <MedicationCloseAction>[];
+    await tester.pumpWidget(MaterialApp(
+      home: S18(load: () async => [...meds]),
+      routes: {
+        's19': (_) => S19(
+          canRemove: (_) async => true,
+          closeMedication: (id, action) async {
+            actions.add(action);
+            meds.removeWhere((item) => item['id'] == id);
+          },
+        ),
+      },
+    ));
+    await tester.pumpAndSettle();
+    final mistaken = find.text('Thuốc thêm nhầm');
+    await tester.scrollUntilVisible(mistaken.hitTestable(), 100);
+    await tester.tap(mistaken);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Quản lý thuốc'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Xoá khỏi tủ thuốc'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('các lịch nhắc của thuốc sẽ được gỡ'), findsOneWidget);
+    await tester.tap(find.text('Quay lại'));
+    await tester.pumpAndSettle();
+    expect(actions, isEmpty);
+    await tester.tap(find.byTooltip('Quản lý thuốc'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Xoá khỏi tủ thuốc'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('s19-confirm-tracking-action')));
+    await tester.pumpAndSettle();
+    expect(actions, [MedicationCloseAction.remove]);
+    expect(mistaken, findsNothing);
+    expect(meds.single['name'], 'Thuốc còn lại');
   });
 
   testWidgets('thẻ thuốc đang dùng chỉ hiện tên và tóm tắt số thuốc còn lại', (tester) async {
@@ -91,8 +175,8 @@ void main() {
     await tester.scrollUntilVisible(find.text('Vitamin C 500 mg').hitTestable(), 90);
     expect(find.text('Vitamin C 500 mg'), findsOneWidget);
     expect(find.text('Còn 1 viên'), findsOneWidget);
-    expect(find.text('Sắp hết · 1'), findsOneWidget);
-    expect(find.text('Sắp hết'), findsOneWidget);
+    expect(find.text('Sắp hết · 1'), findsNothing);
+    expect(find.text('Sắp hết'), findsNWidgets(2));
     expect(tester.takeException(), isNull);
   });
 
@@ -122,7 +206,7 @@ void main() {
     expect(find.text('Trang mua thuốc'), findsOneWidget);
   });
 
-  testWidgets('DFOI-470: 30 thuốc đã kết thúc — nút lọc ghi số, tab chỉ 20 dòng mới nhất, "Xem thêm" mở tiếp',
+  testWidgets('DFOI-470: nhãn lọc không có số, tab chỉ 20 dòng mới nhất, "Xem thêm" mở tiếp',
       (tester) async {
     await _pump(tester, [
       for (var i = 1; i <= 30; i++) _med('Cũ ${i.toString().padLeft(2, '0')}', end: _day(-i), days: 7),
@@ -130,12 +214,13 @@ void main() {
       _med('Amlodipin', end: _day(5), days: 30, stock: 1),
     ]);
     final page = find.byType(Scrollable).first;
-    expect(find.text('Đang dùng · 2'), findsOneWidget);
-    expect(find.text('Sắp hết · 1'), findsOneWidget);
-    expect(find.text('Đã kết thúc · 30'), findsOneWidget);
+    expect(find.text('Đang dùng'), findsOneWidget);
+    expect(find.text('Sắp hết'), findsWidgets);
+    expect(find.text('Đã kết thúc'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^(Đang dùng|Sắp hết|Đã kết thúc) ·')), findsNothing);
 
-    await tester.scrollUntilVisible(find.text('Đã kết thúc · 30').hitTestable(), 110, scrollable: page);
-    await tester.tap(find.text('Đã kết thúc · 30'));
+    await tester.scrollUntilVisible(find.text('Đã kết thúc').hitTestable(), 110, scrollable: page);
+    await tester.tap(find.text('Đã kết thúc'));
     await tester.pumpAndSettle();
     expect(tester.widget<PagedSliverList>(find.byType(PagedSliverList)).itemCount, 20);
     // Kết thúc gần nhất lên đầu.
@@ -149,7 +234,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('DFOI-470: từ 8 thuốc mới có ô tìm, tìm không dấu, số trên nút lọc không đổi', (tester) async {
+  testWidgets('DFOI-470: từ 8 thuốc mới có ô tìm và tìm được tên thuốc không dấu', (tester) async {
     final seven = [for (var i = 1; i <= 6; i++) _med('Thuốc $i', end: _day(10), days: 40), _med('Thuốc Hạ Áp', end: _day(10), days: 40)];
     await _pump(tester, seven);
     expect(find.byKey(const ValueKey('s18-search')), findsNothing);
@@ -162,7 +247,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Thuốc Hạ Áp'), findsOneWidget);
     expect(find.text('Vitamin C'), findsNothing);
-    expect(find.text('Đang dùng · 8'), findsOneWidget);
+    expect(find.text('Đang dùng'), findsOneWidget);
 
     await tester.enterText(search, 'xyz');
     await tester.pumpAndSettle();

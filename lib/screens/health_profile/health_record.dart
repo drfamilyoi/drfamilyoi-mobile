@@ -83,6 +83,10 @@ class HealthRecord {
     final medical = Map<String, dynamic>.from(
       (json['medical_data'] as Map?) ?? const <String, dynamic>{},
     );
+    final chronic = _entries(medical['chronic_conditions']);
+    final chronicNames = chronic
+        .map((entry) => entry.name.toLowerCase())
+        .toSet();
     return HealthRecord(
       id: json['id'] as String?,
       patientName: _text(json['patient_name'] ?? json['full_name']),
@@ -92,11 +96,11 @@ class HealthRecord {
       heightCm: _number(json['height_cm']),
       weightKg: _number(json['weight_kg']),
       allergies: _entries(medical['allergies']),
-      chronicConditions: _entries(
-        medical.containsKey('chronic_conditions')
-            ? medical['chronic_conditions']
-            : medical['chronic'],
-      ),
+      chronicConditions: [
+        ...chronic,
+        for (final entry in _entries(medical['chronic']))
+          if (chronicNames.add(entry.name.toLowerCase())) entry,
+      ],
       sourceMedicalData: medical,
     );
   }

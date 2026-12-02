@@ -3,7 +3,8 @@ import 'package:intl/intl.dart';
 
 import '../../features/consultation/consultation_workspace_navigation.dart';
 import '../../features/orders/prescription_purchase.dart';
-import '../../prototype/design.dart' show PrimaryButton;
+import '../../prototype/design.dart'
+    show ClinicalConfirmation, PrimaryButton, showClinicalConfirmation;
 import '../../screens/orders/prescription_purchase.dart'
     show StoredPrescriptionPhoto;
 import '../design.dart';
@@ -34,72 +35,145 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
       !widget.request.reviewed ||
       (widget.request.quoteDeliveryFeeVnd == null &&
           widget.request.lines.any((line) => line.classification != 'ETC'));
+  static const _units = ['Vỉ', 'Hộp', 'Gói', 'Viên'];
+  final _form = GlobalKey<FormState>();
+  bool get _hasCounterLines => _decisions.contains('ETC');
   bool get _hasOnlineLines => _decisions.contains('OTC');
   late final _note = TextEditingController(text: widget.request.reviewNote);
   late final _deliveryFee = TextEditingController(
     text: widget.request.quoteDeliveryFeeVnd?.toString() ?? '',
   );
+  late final _counterAddress = TextEditingController(text: _initialAddress);
   late final _prices = [
     for (final line in widget.request.lines)
       TextEditingController(text: line.unitPriceVnd?.toString()),
   ];
   late final _packaging = [
-    for (final line in widget.request.lines)
-      TextEditingController(text: line.packaging),
+    for (final line in widget.request.lines) line.packaging,
   ];
+  String get _initialAddress =>
+      widget.request.counterAddress ?? widget.request.pharmacy?.address ?? '';
   bool _busy = false;
+  bool _confirming = false;
+  bool _confirmingExit = false;
   String? _error;
+
+  bool get _dirty {
+    final request = widget.request;
+    return _editable &&
+        (_note.text != (request.reviewNote ?? '') ||
+            _counterAddress.text != _initialAddress ||
+            _deliveryFee.text !=
+                (request.quoteDeliveryFeeVnd?.toString() ?? '') ||
+            request.lines.indexed.any((entry) {
+              final (index, line) = entry;
+              return _decisions[index] != line.classification ||
+                  _packaging[index] != line.packaging ||
+                  _prices[index].text != (line.unitPriceVnd?.toString() ?? '');
+            }));
+  }
+
+  void _draftChanged(String _) => setState(() => _error = null);
+
+  Future<void> _confirmDiscard() async {
+    if (_busy || !_dirty || _confirming || _confirmingExit) return;
+    final navigator = Navigator.of(context);
+    _confirmingExit = true;
+    try {
+      final discard = await showClinicalConfirmation(
+        context,
+        const ClinicalConfirmation(
+          title: 'Bỏ phần đã nhập?',
+          message: 'Đơn vị, giá và nội dung chưa gửi trong toa sẽ bị mất.',
+          confirmLabel: 'Bỏ phần đã nhập',
+          cancelLabel: 'Ở lại',
+          destructive: true,
+        ),
+      );
+      if (discard == true && mounted) navigator.pop();
+    } finally {
+      _confirmingExit = false;
+    }
+  }
+
+  Future<bool> _confirmReview(
+    List<PrescriptionReviewLine> lines,
+    int fee,
+  ) async {
+    final summary = [
+      for (final (index, line) in lines.indexed)
+        '${widget.request.lines[index].productName ?? widget.request.lines[index].name}\n'
+            '${line.classification == 'OTC' ? '${vnd(line.unitPriceVnd!)}/${line.packaging!.toLowerCase()}' : 'Mua tại quầy · ${line.packaging}'}',
+      if (_hasOnlineLines) 'Phí giao hàng: ${vnd(fee)}',
+      if (_hasCounterLines) 'Địa chỉ nhà thuốc: ${_counterAddress.text.trim()}',
+      if (_note.text.trim().isNotEmpty) 'Lời nhắn: ${_note.text.trim()}',
+      if (!widget.request.reviewed)
+        'Sau khi gửi, phiên tư vấn sẽ kết thúc và cuộc trò chuyện chuyển sang chỉ đọc.',
+    ];
+    final confirmed = await showClinicalConfirmation(
+      context,
+      ClinicalConfirmation(
+        title: 'Xem lại kết quả toa',
+        message: summary.join('\n\n'),
+        confirmLabel: widget.request.reviewed
+            ? 'Gửi kết quả'
+            : 'Gửi kết quả và kết thúc tư vấn',
+        cancelLabel: 'Chỉnh sửa',
+      ),
+    );
+    return confirmed == true;
+  }
 
   @override
   void dispose() {
     _note.dispose();
     _deliveryFee.dispose();
-    for (final controller in [..._prices, ..._packaging]) {
+    _counterAddress.dispose();
+    for (final controller in _prices) {
       controller.dispose();
     }
     super.dispose();
   }
 
   Future<void> _finish({bool release = false}) async {
-    if (_busy) return;
-    if (!release && _decisions.contains(null)) {
-      setState(() => _error = 'Chọn cách mua cho từng thuốc.');
-      return;
-    }
-    if (!release && _decisions.isEmpty && _note.text.trim().isEmpty) {
-      setState(() => _error = 'Nhập lời nhắn hướng dẫn người dùng.');
-      return;
+    if (_busy || _confirming || _confirmingExit) return;
+    if (!release) {
+      final invalidFields = _form.currentState!.validateGranularly();
+      if (invalidFields.isNotEmpty) {
+        final fieldContext = invalidFields.first.context;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (fieldContext.mounted) {
+            Scrollable.ensureVisible(
+              fieldContext,
+              alignment: 0.2,
+              duration: const Duration(milliseconds: 200),
+            );
+          }
+        });
+        return;
+      }
     }
     final fee = !release && _hasOnlineLines
-        ? int.tryParse(_deliveryFee.text.trim())
+        ? int.parse(_deliveryFee.text.trim())
         : 0;
-    if (fee == null || fee < 0 || fee > 1000000) {
-      setState(() => _error = 'Nhập phí giao hàng từ 0 đến 1.000.000 ₫.');
-      return;
-    }
-    final lines = <PrescriptionReviewLine>[];
+    final lines = <PrescriptionReviewLine>[
+      if (!release)
+        for (final (index, decision) in _decisions.indexed)
+          (
+            classification: decision!,
+            packaging: _packaging[index],
+            unitPriceVnd: decision == 'OTC'
+                ? int.parse(_prices[index].text.trim())
+                : null,
+          ),
+    ];
     if (!release) {
-      for (final (index, decision) in _decisions.indexed) {
-        final online = decision == 'OTC';
-        final price = online ? int.tryParse(_prices[index].text.trim()) : null;
-        final packaging = online ? _packaging[index].text.trim() : null;
-        if (online &&
-            (price == null ||
-                price < 1 ||
-                price > 100000000 ||
-                packaging!.isEmpty ||
-                packaging.length > 250)) {
-          setState(
-            () => _error =
-                'Điền quy cách và đơn giá hợp lệ cho ${widget.request.lines[index].name}.',
-          );
-          return;
-        }
-        lines.add((
-          classification: decision!,
-          packaging: packaging,
-          unitPriceVnd: price,
-        ));
+      FocusScope.of(context).unfocus();
+      _confirming = true;
+      try {
+        if (!await _confirmReview(lines, fee) || !mounted) return;
+      } finally {
+        _confirming = false;
       }
     }
     setState(() {
@@ -115,6 +189,7 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
           lines,
           _note.text.trim(),
           deliveryFeeVnd: fee,
+          counterAddress: _hasCounterLines ? _counterAddress.text.trim() : null,
         );
       }
       if (!mounted) return;
@@ -159,62 +234,75 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
   Widget build(BuildContext context) {
     final request = widget.request;
     final pane = PopScope(
-      canPop: !_busy,
+      canPop: !_busy && !_dirty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmDiscard();
+      },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(T.pageH, 14, T.pageH, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _summary(request),
-                  if (request.imagePath case final path?) ...[
-                    const SizedBox(height: 12),
-                    _surface(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            'Ảnh toa gốc',
-                            style: serif(15, weight: FontWeight.w700),
-                          ),
-                          const SizedBox(height: 8),
-                          StoredPrescriptionPhoto(api: widget.api, path: path),
-                        ],
+              child: Form(
+                key: _form,
+                autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _summary(request),
+                    if (request.imagePath case final path?) ...[
+                      const SizedBox(height: 12),
+                      _surface(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              'Ảnh toa gốc',
+                              style: serif(15, weight: FontWeight.w700),
+                            ),
+                            const SizedBox(height: 8),
+                            StoredPrescriptionPhoto(
+                              api: widget.api,
+                              path: path,
+                              fullScreen: true,
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
+                    ],
+                    const SizedBox(height: 20),
+                    _heading('Thuốc trong toa'),
+                    if (request.lines.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          'Toa chưa có danh sách thuốc.',
+                          style: serif(14, color: T.n700),
+                        ),
+                      ),
+                    for (var index = 0; index < request.lines.length; index++)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: _line(index),
+                      ),
+                    const SizedBox(height: 20),
+                    if (_editable ||
+                        request.reviewNote != null ||
+                        request.counterAddress != null ||
+                        (request.quoteDeliveryFeeVnd != null &&
+                            _hasOnlineLines))
+                      _responseSection(request),
+                    if (!request.reviewed)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          onPressed: _busy ? null : _confirmRelease,
+                          child: const Text('Trả toa về hàng đợi'),
+                        ),
+                      ),
                   ],
-                  const SizedBox(height: 20),
-                  _heading('Thuốc trong toa'),
-                  if (request.lines.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(
-                        'Toa chưa có danh sách thuốc.',
-                        style: serif(14, color: T.n700),
-                      ),
-                    ),
-                  for (var index = 0; index < request.lines.length; index++)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 10),
-                      child: _line(index),
-                    ),
-                  const SizedBox(height: 20),
-                  if (_editable ||
-                      request.reviewNote != null ||
-                      (request.quoteDeliveryFeeVnd != null && _hasOnlineLines))
-                    _responseSection(request),
-                  if (!request.reviewed)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton(
-                        onPressed: _busy ? null : _confirmRelease,
-                        child: const Text('Trả toa về hàng đợi'),
-                      ),
-                    ),
-                ],
+                ),
               ),
             ),
           ),
@@ -338,9 +426,16 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
           children: [
             if (_hasOnlineLines) ...[
               if (_editable)
-                TextField(
+                TextFormField(
                   key: const ValueKey('rx-quote-delivery'),
+                  validator: (value) => _amountError(
+                    value,
+                    0,
+                    1000000,
+                    'Nhập phí giao hàng từ 0 đến 1.000.000 ₫.',
+                  ),
                   controller: _deliveryFee,
+                  onChanged: _draftChanged,
                   enabled: !_busy,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
@@ -356,9 +451,42 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
               if (_editable || request.reviewNote != null)
                 const SizedBox(height: 12),
             ],
+            if (_hasCounterLines && _editable) ...[
+              TextFormField(
+                key: const ValueKey('rx-counter-address'),
+                controller: _counterAddress,
+                onChanged: _draftChanged,
+                enabled: !_busy,
+                minLines: 1,
+                maxLines: 3,
+                maxLength: 500,
+                textCapitalization: TextCapitalization.sentences,
+                validator: (value) => (value ?? '').trim().isEmpty
+                    ? 'Nhập địa chỉ nhà thuốc.'
+                    : null,
+                decoration: const InputDecoration(
+                  labelText: 'Địa chỉ nhà thuốc',
+                  hintText: 'Số nhà, đường, phường/xã, tỉnh/thành phố',
+                ),
+              ),
+              const SizedBox(height: 12),
+            ] else if (request.counterAddress case final address?) ...[
+              Text(
+                'Địa chỉ nhà thuốc',
+                style: serif(14, weight: FontWeight.w700),
+              ),
+              const SizedBox(height: 4),
+              Text(address, style: serif(14, height: 1.45)),
+              const SizedBox(height: 12),
+            ],
             if (_editable)
-              TextField(
+              TextFormField(
                 controller: _note,
+                onChanged: _draftChanged,
+                validator: (value) =>
+                    _decisions.isEmpty && (value ?? '').trim().isEmpty
+                    ? 'Nhập lời nhắn hướng dẫn người dùng.'
+                    : null,
                 enabled: !_busy,
                 maxLength: 1000,
                 minLines: 2,
@@ -378,23 +506,50 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
     ],
   );
 
-  Widget _quoteFields(int index) {
-    final packaging = TextField(
+  String? _amountError(String? value, int min, int max, String message) {
+    final amount = int.tryParse(value?.trim() ?? '');
+    return amount == null || amount < min || amount > max ? message : null;
+  }
+
+  Widget _quoteFields(int index, {required bool online}) {
+    final initial = widget.request.lines[index].packaging;
+    final packaging = DropdownButtonFormField<String>(
       key: ValueKey('rx-quote-packaging-$index'),
-      controller: _packaging[index],
-      enabled: !_busy,
-      maxLength: 250,
-      decoration: const InputDecoration(
-        counterText: '',
-        labelText: 'Quy cách bán',
-        hintText: 'Ví dụ: Hộp 10 vỉ',
-      ),
+      isExpanded: true,
+      initialValue: _packaging[index],
+      decoration: const InputDecoration(labelText: 'Đơn vị'),
+      items: [
+        for (final unit in [
+          ..._units,
+          if (initial != null && !_units.contains(initial)) initial,
+        ])
+          DropdownMenuItem(
+            value: unit,
+            child: Text(unit, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      validator: (value) =>
+          value == null || value.trim().isEmpty ? 'Chọn đơn vị thuốc.' : null,
+      onChanged: _busy
+          ? null
+          : (value) => setState(() {
+              _packaging[index] = value;
+              _error = null;
+            }),
     );
-    final price = TextField(
+    if (!online) return packaging;
+    final price = TextFormField(
       key: ValueKey('rx-quote-price-$index'),
       controller: _prices[index],
+      onChanged: _draftChanged,
       enabled: !_busy,
       keyboardType: TextInputType.number,
+      validator: (value) => _amountError(
+        value,
+        1,
+        100000000,
+        'Nhập đơn giá từ 1 đến 100.000.000 ₫.',
+      ),
       decoration: const InputDecoration(labelText: 'Đơn giá (₫)'),
     );
     return LayoutBuilder(
@@ -445,35 +600,52 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
                     }),
             )
           else
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final (value, label) in [
-                  ('OTC', 'Mua online'),
-                  ('ETC', 'Mua tại quầy'),
-                ])
-                  ChoiceChip(
-                    label: Text(label),
-                    materialTapTargetSize: MaterialTapTargetSize.padded,
-                    selected: decision == value,
-                    onSelected: _busy
-                        ? null
-                        : (_) => setState(() {
-                            _decisions[index] = value;
-                            _error = null;
-                          }),
+            FormField<String>(
+              initialValue: decision,
+              validator: (value) =>
+                  value == null ? 'Chọn cách mua thuốc.' : null,
+              builder: (field) => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final (value, label) in const [
+                        ('OTC', 'Mua online'),
+                        ('ETC', 'Mua tại quầy'),
+                      ])
+                        ChoiceChip(
+                          label: Text(label),
+                          materialTapTargetSize: MaterialTapTargetSize.padded,
+                          selected: decision == value,
+                          onSelected: _busy
+                              ? null
+                              : (_) {
+                                  field.didChange(value);
+                                  setState(() {
+                                    _decisions[index] = value;
+                                    _error = null;
+                                  });
+                                },
+                        ),
+                    ],
                   ),
-              ],
+                  if (field.errorText case final error?)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(error, style: serif(12, color: T.red)),
+                    ),
+                ],
+              ),
             ),
-          if (decision == 'OTC' && _editable) ...[
+          if (_editable) ...[
             const Divider(height: 22, color: T.line),
-            _quoteFields(index),
-          ] else if (line.unitPriceVnd case final amount?
-              when !counterOnly) ...[
-            const SizedBox(height: 6),
-            if (line.packaging case final packaging?)
-              Text(packaging, style: serif(14, color: T.n700)),
-            Text(vnd(amount), style: serif(15, weight: FontWeight.w700)),
+            _quoteFields(index, online: decision == 'OTC'),
+          ] else ...[
+            if (line.packaging case final unit?)
+              Text('Đơn vị: $unit', style: serif(14, color: T.n700)),
+            if (line.unitPriceVnd case final amount? when !counterOnly)
+              Text(vnd(amount), style: serif(15, weight: FontWeight.w700)),
           ],
         ],
       ),
