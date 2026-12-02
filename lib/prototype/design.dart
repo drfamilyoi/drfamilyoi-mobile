@@ -3,7 +3,7 @@
 // Tên class/hàm giữ nguyên từ bản Broadsheet để 40-odd màn không phải đổi lời gọi.
 import 'package:flutter/material.dart';
 import '../widgets/page_refresh_gesture.dart';
-import 'package:flutter/rendering.dart' show OverflowBoxFit;
+import 'package:flutter/rendering.dart' show OverflowBoxFit, RenderProxyBox;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 /// DrFamily clinical palette and shared component dimensions.
@@ -199,19 +199,66 @@ class ClinicalBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final role = RolePalette.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: dark
-              ? const [T.emerald, Color(0xFF073F36), Color(0xFF083234)]
-              : [tint ?? role.washFrom, role.ground, role.washTo],
-          stops: const [0, 0.47, 1],
-        ),
-      ),
-      child: CustomPaint(painter: _ClinicalWaves(dark, role), child: child),
+    final gradient = LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: dark
+          ? const [T.emerald, Color(0xFF073F36), Color(0xFF083234)]
+          : [tint ?? role.washFrom, role.ground, role.washTo],
+      stops: const [0, 0.47, 1],
     );
+    return DecoratedBox(
+      decoration: BoxDecoration(gradient: gradient),
+      child: _BackdropAnchor(
+        gradient: gradient,
+        child: CustomPaint(painter: _ClinicalWaves(dark, role), child: child),
+      ),
+    );
+  }
+}
+
+/// Đánh dấu khung của [ClinicalBackdrop] để [BackdropFill] tìm lại gradient và vị trí của nó.
+class _BackdropAnchor extends SingleChildRenderObjectWidget {
+  final Gradient gradient;
+  const _BackdropAnchor({required this.gradient, super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderBackdropAnchor(gradient);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderBackdropAnchor renderObject) =>
+      renderObject.gradient = gradient;
+}
+
+class _RenderBackdropAnchor extends RenderProxyBox {
+  Gradient gradient;
+  _RenderBackdropAnchor(this.gradient);
+}
+
+/// Tô đúng phần gradient của [ClinicalBackdrop] nằm sau widget này. Dùng cho thanh ghim: nội dung
+/// cuộn khuất bên dưới mà thanh không thành một dải màu khác nền. Sóng ở mép dưới không được tô.
+class BackdropFill extends SingleChildRenderObjectWidget {
+  const BackdropFill({super.key, super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderBackdropFill();
+}
+
+class _RenderBackdropFill extends RenderProxyBox {
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    RenderObject? node = parent;
+    while (node != null && node is! _RenderBackdropAnchor) {
+      node = node.parent;
+    }
+    if (node is _RenderBackdropAnchor) {
+      final origin = localToGlobal(Offset.zero, ancestor: node);
+      context.canvas.drawRect(
+        offset & size,
+        Paint()..shader = node.gradient.createShader((offset - origin) & node.size),
+      );
+    }
+    super.paint(context, offset);
   }
 }
 

@@ -1104,19 +1104,12 @@ class _HubState extends State<S31ConsultationDirectory>
 
   /// Tiêu đề, bộ lọc và nút đổi dạng của danh sách dược sĩ. Ghim ngay dưới Masthead khi cuộn
   /// để luôn đổi được bộ lọc; cỡ chữ lớn thì không ghim, kẻo thanh này che gần hết danh sách.
+  /// Nền là chính gradient phía sau ([BackdropFill]): thẻ khuất bên dưới, không thành dải màu riêng.
   Widget _directoryHeaderSliver(List<String> specialties) {
-    Widget header(bool pinned) => AnimatedContainer(
+    final header = BackdropFill(
       key: const ValueKey('directory-header'),
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 180),
+      child: Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-      decoration: BoxDecoration(
-        color: pinned ? RolePalette.of(context).ground : Colors.transparent,
-        border: Border(
-          bottom: BorderSide(color: pinned ? T.n200 : Colors.transparent),
-        ),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -1194,13 +1187,12 @@ class _HubState extends State<S31ConsultationDirectory>
           ],
         ],
       ),
+    ),
     );
     final large = MediaQuery.textScalerOf(context).scale(14) > 14 * 1.3;
-    if (large) return SliverToBoxAdapter(child: header(false));
-    return SliverLayoutBuilder(
-      builder: (context, constraints) =>
-          PinnedHeaderSliver(child: header(constraints.scrollOffset > 0)),
-    );
+    return large
+        ? SliverToBoxAdapter(child: header)
+        : PinnedHeaderSliver(child: header);
   }
 
   Widget _directoryNotices(List<ConsultationPharmacist> pharmacists) => Column(
