@@ -160,6 +160,7 @@ flutter:
     - assets/images/notification_inbox_still_life.webp
     - assets/images/subscription_gold.png
     - assets/images/subscription_family.png
+    - assets/images/subscription_free.webp
     - assets/images/pharmacist/
 
   fonts:

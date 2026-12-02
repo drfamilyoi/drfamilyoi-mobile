@@ -1,6 +1,7 @@
 import 'package:drfamilyoi_mobile_pharmacist/features/auth/push_notification_service.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/payments/consultation_history_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/payments/invoice_pdf.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/subscription/subscription_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/payments/consultation_history_views.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,6 +37,23 @@ class FakeHistoryApi extends HistoryApi {
 
   @override
   Future<HistoryDetail?> item(String paymentId) async => detail == null ? null : HistoryDetail.fromJson(detail!);
+}
+
+class FakePlanApi extends SubscriptionApi {
+  final List<SubscriptionPayment> history;
+  final months = <DateTime?>[];
+  FakePlanApi(this.history) : super(accessToken: () => 'tok');
+
+  @override
+  Future<List<SubscriptionPackage>> packages() async => const [
+        SubscriptionPackage(code: 'FAMILY', name: 'Gia đình là số 1', priceVnd: 179000, groupCapacity: 6, includesConsultation: false, sort: 2),
+      ];
+
+  @override
+  Future<List<SubscriptionPayment>> payments({DateTime? month}) async {
+    months.add(month);
+    return history;
+  }
 }
 
 Map<String, dynamic> _detail(Map<String, dynamic> base, {Map<String, dynamic>? refund, bool canRate = false}) => {
@@ -104,6 +122,39 @@ void main() {
   testWidgets('S54: tháng trống', (tester) async {
     await _pump(tester, S54ConsultationHistory(api: FakeHistoryApi(const []), now: () => DateTime.utc(2026, 10, 20)));
     expect(find.text('Chưa có phiên tư vấn nào trong tháng này.'), findsOneWidget);
+  });
+
+  testWidgets('S54: tab Gói cước — tháng, tổng đã chi, lọc trạng thái', (tester) async {
+    final plans = FakePlanApi([
+      SubscriptionPayment('p2', 'FAMILY', 'PAYOS', 179000, 'FAILED', 'DFOI52', DateTime.utc(2026, 10, 15, 3)),
+      SubscriptionPayment('p1', 'FAMILY', 'VNPAY', 179000, 'PAID', 'DFOI51', DateTime.utc(2026, 10, 14, 3)),
+    ]);
+    await _pump(tester, S54ConsultationHistory(
+        api: FakeHistoryApi(const []), subscriptionApi: plans, now: () => DateTime.utc(2026, 10, 20)));
+    expect(plans.months, isEmpty, reason: 'chỉ tải khi mở tab');
+
+    await tester.tap(find.text('Gói cước'));
+    await tester.pumpAndSettle();
+    expect(plans.months, [DateTime(2026, 10)]);
+    expect(find.text('Tháng 10/2026'), findsOneWidget);
+    expect(find.text('179.000₫'), findsNWidgets(3)); // Đã chi + hai dòng.
+    expect(find.text('Gia đình là số 1'), findsNWidgets(2));
+    expect(find.textContaining('#DFOI51'), findsOneWidget);
+
+    await tester.tap(find.text('Thành công').first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('#DFOI52'), findsNothing);
+    expect(find.textContaining('#DFOI51'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Tháng trước'));
+    await tester.pumpAndSettle();
+    expect(plans.months.last, DateTime(2026, 9));
+  });
+
+  testWidgets('S54: mở thẳng tab Gói cước, tháng không có giao dịch', (tester) async {
+    await _pump(tester, S54ConsultationHistory(api: FakeHistoryApi(const []), subscriptionApi: FakePlanApi(const []),
+        subscriptionTab: true, now: () => DateTime.utc(2026, 10, 20)));
+    expect(find.text('Chưa có giao dịch gói cước nào trong tháng này.'), findsOneWidget);
   });
 
   testWidgets('S58: bảng tính, hoàn theo khiếu nại, không cho báo cáo lại', (tester) async {

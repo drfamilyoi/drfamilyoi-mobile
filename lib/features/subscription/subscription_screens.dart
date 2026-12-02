@@ -88,8 +88,11 @@ const _statusText = {'PAID': 'Thành công', 'PENDING': 'Đang chờ', 'FAILED':
 String? _subscriptionArtwork(String code) => switch (code) {
       'GOLD' => 'assets/images/subscription_gold.png',
       'FAMILY' => 'assets/images/subscription_family.png',
+      'FREE' => _freeArtwork,
       _ => null,
     };
+
+const _freeArtwork = 'assets/images/subscription_free.webp';
 
 class _PlanBanner extends StatelessWidget {
   final String asset;
@@ -101,12 +104,62 @@ class _PlanBanner extends StatelessWidget {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(T.cardRadius),
           child: AspectRatio(
-            aspectRatio: 756 / 528,
-            child: Image.asset(asset, fit: BoxFit.contain, excludeFromSemantics: true),
+            // The free-plan banner is a 16:9 photo, the paid ones are 756×528 cards.
+            aspectRatio: asset == _freeArtwork ? 1672 / 941 : 756 / 528,
+            child: Image.asset(asset,
+                fit: asset == _freeArtwork ? BoxFit.cover : BoxFit.contain, excludeFromSemantics: true),
           ),
         ),
       );
 }
+
+/// One plan payment: plan name, gateway, reference, status and amount. S54 "Gói cước" tab.
+class SubscriptionPaymentTile extends StatelessWidget {
+  final SubscriptionPayment payment;
+  final String planName;
+  const SubscriptionPaymentTile(this.payment, {super.key, required this.planName});
+
+  @override
+  Widget build(BuildContext context) {
+    final pay = payment;
+    return Padding(
+      padding: const EdgeInsets.all(14),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const ExcludeSemantics(
+            child: ClinicalGlyph(PhosphorIconsRegular.receipt, tint: T.infoTint, ink: T.infoInk, size: 36)),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(planName, style: serif(15, weight: FontWeight.w600)),
+            const SizedBox(height: 3),
+            Text(
+                'Giờ thanh toán ${_hhmm(pay.createdAt.toUtc().add(const Duration(hours: 7)))} · '
+                '${_gatewayName(pay.gateway)}',
+                style: serif(13, color: T.n700)),
+            Text('#${pay.reference}', style: serif(13, color: T.n700)),
+            const SizedBox(height: 8),
+            OverflowBar(
+              alignment: MainAxisAlignment.spaceBetween,
+              spacing: 8,
+              overflowSpacing: 6,
+              overflowAlignment: OverflowBarAlignment.start,
+              children: [
+                Tag(subscriptionPaymentStatus(pay.status),
+                    bg: pay.status == 'PAID' ? T.greenTint : T.ground,
+                    fg: pay.status == 'PAID' ? T.greenHover : T.n700),
+                Text(vnd(pay.amount), style: serif(15, weight: FontWeight.w700)),
+              ],
+            ),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+String _hhmm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+
+String subscriptionPaymentStatus(String status) => _statusText[status] ?? status;
 
 // 39 · Gói dịch vụ
 
@@ -323,12 +376,6 @@ class _S39State extends State<S39> {
       );
     }
 
-    final paymentDays = <String, List<SubscriptionPayment>>{};
-    for (final payment in payments) {
-      final date = payment.createdAt.toUtc().add(const Duration(hours: 7));
-      (paymentDays[ddmmyyyy(date)] ??= []).add(payment);
-    }
-
     Widget rows(List<Widget> children) => ShellCard(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           child: Column(children: children),
@@ -343,7 +390,11 @@ class _S39State extends State<S39> {
               : renewalStopped ? 'Đã dừng gia hạn' : 'Đang hoạt động'),
           const SizedBox(height: 10),
           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Expanded(child: Text(current?.name ?? 'Miễn phí', style: serif(22, weight: FontWeight.w700, height: 1.2))),
+            // The page has no title; the plan name heads it, in gold.
+            Expanded(
+                child: Text(current?.name ?? 'Miễn phí',
+                    key: const ValueKey('s39-plan-name'),
+                    style: serif(22, weight: FontWeight.w700, height: 1.2, color: T.warning))),
             if (active != null) Text('còn $daysLeft ngày', style: serif(14, weight: FontWeight.w600, color: T.green)),
           ]),
           const SizedBox(height: 8),
@@ -409,56 +460,11 @@ class _S39State extends State<S39> {
             child: GhostButton('Lịch hẹn bị huỷ khi gói kết thúc →', onTap: () => Navigator.of(context).pushNamed('s51')),
           ),
       ],
-      const SectionLabel('Lịch sử thanh toán'),
-      if (payments.isEmpty)
-        ClinicalSpotlight(
-          tint: T.infoTint,
-          child: Row(children: [
-            Expanded(child: Text('Chưa có giao dịch nào.', style: serif(14, color: T.n700))),
-            const SizedBox(width: 12),
-            const ClinicalIllustration(ClinicalArt.receipt, size: 58),
-          ]),
-        )
-      else
-        for (final day in paymentDays.entries) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(0, 10, 0, 8),
-            child: Text(day.key, style: serif(14, weight: FontWeight.w600, color: T.n700)),
-          ),
-          rows([
-            for (final (index, pay) in day.value.indexed) ...[
-              if (index > 0) const Divider(height: 1, color: T.n200),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const ClinicalGlyph(PhosphorIconsRegular.receipt, tint: T.infoTint, ink: T.infoInk, size: 36),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      Text(packages.where((p) => p.code == pay.package).firstOrNull?.name ?? pay.package,
-                          style: serif(15, weight: FontWeight.w600)),
-                      Text(_gatewayName(pay.gateway), style: serif(13, color: T.n700)),
-                      Text('#${pay.reference}', style: serif(13, color: T.n700)),
-                      const SizedBox(height: 8),
-                      OverflowBar(
-                        alignment: MainAxisAlignment.spaceBetween,
-                        spacing: 8,
-                        overflowSpacing: 6,
-                        overflowAlignment: OverflowBarAlignment.start,
-                        children: [
-                          Tag(_statusText[pay.status] ?? pay.status,
-                              bg: pay.status == 'PAID' ? T.greenTint : T.ground,
-                              fg: pay.status == 'PAID' ? T.greenHover : T.n700),
-                          Text(vnd(pay.amount), style: serif(15, weight: FontWeight.w700)),
-                        ],
-                      ),
-                    ]),
-                  ),
-                ]),
-              ),
-            ],
-          ]),
-        ],
+      // Plan payments moved to the "Gói cước" tab of S54.
+      const SizedBox(height: 8),
+      GhostButton('Lịch sử thanh toán gói cước →',
+          key: const ValueKey('s39-payment-history'),
+          onTap: () => Navigator.of(context).pushNamed('s54', arguments: 'subscription')),
     ]);
   }
 }

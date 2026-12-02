@@ -171,7 +171,7 @@ class _PersonalProfileViewState extends State<PersonalProfileView>
             const SizedBox(height: 16),
             _group([
               _row(PhosphorIconsRegular.calendarCheck, 'Lịch hẹn & tư vấn của tôi', () => go(context, 's51')),
-              _row(PhosphorIconsRegular.receipt, 'Lịch sử thanh toán tư vấn', () => go(context, 's54')),
+              _row(PhosphorIconsRegular.receipt, 'Lịch sử thanh toán', () => go(context, 's54')),
               _row(PhosphorIconsRegular.package, 'Đơn thuốc của tôi', () => go(context, 's66')),
               _row(PhosphorIconsRegular.mapPin, 'Sổ địa chỉ', () => go(context, 's67')),
               _row(PhosphorIconsRegular.creditCard, 'Gói & thanh toán', () => go(context, 's39'),
