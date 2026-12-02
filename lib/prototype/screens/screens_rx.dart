@@ -347,31 +347,52 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
                   ),
                 ),
               ),
-              const SectionLabel('Tủ thuốc'),
-              Row(
+            ],
+          ),
+        ),
+        // Cuộn xuống thì "Tủ thuốc" + ba nút lọc ghim lại ở đầu, danh sách trôi bên dưới.
+        PinnedHeaderSliver(
+          child: ColoredBox(
+            key: const ValueKey('s18-cabinet-header'),
+            color: T.ground,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final (i, label) in const [
-                    'Đang dùng',
-                    'Sắp hết',
-                    'Đã kết thúc',
-                  ].indexed) ...[
-                    if (i > 0) const SizedBox(width: 8),
-                    Expanded(
-                      child: _FilterPill(
-                        label,
-                        selected: _filter == i,
-                        onTap: () => setState(() {
-                          if (_filter != i) {
-                            _filter = i;
-                            _visibleCount = _pageSize;
-                          }
-                        }),
-                      ),
-                    ),
-                  ],
+                  const SectionLabel('Tủ thuốc'),
+                  Row(
+                    children: [
+                      for (final (i, label) in const [
+                        'Đang dùng',
+                        'Sắp hết',
+                        'Đã kết thúc',
+                      ].indexed) ...[
+                        if (i > 0) const SizedBox(width: 8),
+                        Expanded(
+                          child: _FilterPill(
+                            label,
+                            selected: _filter == i,
+                            onTap: () => setState(() {
+                              if (_filter != i) {
+                                _filter = i;
+                                _visibleCount = _pageSize;
+                              }
+                            }),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ],
               ),
-              const SizedBox(height: 12),
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
               if (_meds.length >= searchFrom) ...[
                 TextField(
                   key: const ValueKey('s18-search'),

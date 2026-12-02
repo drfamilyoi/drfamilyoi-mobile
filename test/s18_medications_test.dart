@@ -245,6 +245,8 @@ void main() {
     expect(search, findsOneWidget);
     await tester.enterText(search, 'ha ap');
     await tester.pumpAndSettle();
+    // Danh sách nằm dưới phần "Tủ thuốc" ghim, ngoài màn 800×600: cuộn tới kết quả trước khi tìm.
+    await tester.scrollUntilVisible(find.text('Thuốc Hạ Áp'), 110, scrollable: find.byType(Scrollable).first);
     expect(find.text('Thuốc Hạ Áp'), findsOneWidget);
     expect(find.text('Vitamin C'), findsNothing);
     expect(find.text('Đang dùng'), findsOneWidget);
