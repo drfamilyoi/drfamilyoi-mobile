@@ -1339,27 +1339,19 @@ class _HubState extends State<S31ConsultationDirectory>
         _ => '$years năm kinh nghiệm',
       };
 
-  /// Tên dược sĩ và số sao ngay cạnh. Tên dài thì số sao xuống dòng ngay dưới tên.
-  Widget _nameWithRating(ConsultationPharmacist p, {required bool center}) => Wrap(
-        alignment: center ? WrapAlignment.center : WrapAlignment.start,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 8,
-        runSpacing: 2,
-        children: [
-          Text(
-            p.name,
-            key: ValueKey('profile-name-${p.id}'),
-            textAlign: center ? TextAlign.center : TextAlign.start,
-            style: serif(16, weight: FontWeight.w700, height: 1.35),
-          ),
-          _ratingBadge(p, compact: center),
-        ],
+  Widget _nameText(ConsultationPharmacist p, {required bool center}) => Text(
+        p.name,
+        key: ValueKey('profile-name-${p.id}'),
+        textAlign: center ? TextAlign.center : TextAlign.start,
+        style: serif(16, weight: FontWeight.w700, height: 1.35),
       );
 
-  /// [compact]: thẻ lưới hẹp chỉ ghi số lượt trong ngoặc; trình đọc màn hình vẫn đọc đủ.
-  Widget _ratingBadge(ConsultationPharmacist p, {bool compact = false}) {
+  /// Số sao ở góc trên bên phải thẻ: chỉ điểm trung bình, không ghi số lượt đánh giá.
+  /// Chưa có đánh giá thì nhãn "Mới".
+  Widget _ratingBadge(ConsultationPharmacist p) {
     if (p.ratingCount == 0) {
       return Semantics(
+        key: ValueKey('profile-rating-${p.id}'),
         label: 'Chưa có đánh giá',
         excludeSemantics: true,
         child: Tag('Mới', bg: T.surface, fg: T.n700),
@@ -1368,19 +1360,14 @@ class _HubState extends State<S31ConsultationDirectory>
     final value = consultationRatingText(p.rating);
     return Semantics(
       key: ValueKey('profile-rating-${p.id}'),
-      label: '$value trên 5 sao, ${p.ratingCount} đánh giá',
+      label: '$value trên 5 sao',
       excludeSemantics: true,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           const Icon(PhosphorIconsFill.star, size: 15, color: T.amber),
           const SizedBox(width: 3),
-          Flexible(
-            child: Text(
-              compact ? '$value (${p.ratingCount})' : '$value (${p.ratingCount} đánh giá)',
-              style: serif(13, weight: FontWeight.w600, color: T.n800, height: 1.35),
-            ),
-          ),
+          Text(value, style: serif(13.5, weight: FontWeight.w700, color: T.n800, height: 1.35)),
         ],
       ),
     );
@@ -1434,7 +1421,14 @@ class _HubState extends State<S31ConsultationDirectory>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _nameWithRating(p, center: false),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: _nameText(p, center: false)),
+                              const SizedBox(width: 8),
+                              Padding(padding: const EdgeInsets.only(top: 2), child: _ratingBadge(p)),
+                            ],
+                          ),
                           Text(
                             p.specialties.isEmpty ? 'Dược sĩ tư vấn' : p.specialties.join(', '),
                             style: serif(13.5, weight: FontWeight.w500, color: T.n800, height: 1.4),
@@ -1509,7 +1503,7 @@ class _HubState extends State<S31ConsultationDirectory>
   Widget _pharmacistCard(BuildContext context, ConsultationPharmacist p, {bool alignActions = false}) {
     final experience = _experienceText(p.yearsExperience);
     final metaStyle = serif(13, color: T.n700, height: 1.4);
-    // Thứ tự ưu tiên: tên (kèm số sao), chuyên môn, sẵn sàng tư vấn. Kinh nghiệm, nhà thuốc
+    // Thứ tự ưu tiên: tên, chuyên môn, sẵn sàng tư vấn; số sao ở góc trên bên phải. Kinh nghiệm, nhà thuốc
     // nằm dưới đường kẻ mảnh, mỗi thứ một dòng.
     return ShellCard(
       key: ValueKey('pharmacist-${p.id}'),
@@ -1530,18 +1524,27 @@ class _HubState extends State<S31ConsultationDirectory>
                   padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
                   child: Column(
                     children: [
-                      ExcludeSemantics(
-                        child: Avatar(
-                          pharmacistInitials(p.name),
-                          key: ValueKey('profile-avatar-${p.id}'),
-                          size: 64,
-                          fill: T.greenTint,
-                          text: T.greenHover,
-                          url: p.avatarUrl,
+                      SizedBox(
+                        width: double.infinity,
+                        child: Stack(
+                          alignment: Alignment.topCenter,
+                          children: [
+                            ExcludeSemantics(
+                              child: Avatar(
+                                pharmacistInitials(p.name),
+                                key: ValueKey('profile-avatar-${p.id}'),
+                                size: 64,
+                                fill: T.greenTint,
+                                text: T.greenHover,
+                                url: p.avatarUrl,
+                              ),
+                            ),
+                            Positioned(top: -4, right: 0, child: _ratingBadge(p)),
+                          ],
                         ),
                       ),
                       const SizedBox(height: 10),
-                      _nameWithRating(p, center: true),
+                      _nameText(p, center: true),
                       const SizedBox(height: 2),
                       Text(
                         p.specialties.isEmpty ? 'Dược sĩ tư vấn' : p.specialties.join(', '),
