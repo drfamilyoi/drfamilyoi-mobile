@@ -978,13 +978,9 @@ class _S50State extends State<S50> {
           icon: const Icon(PhosphorIconsRegular.caretLeft, size: 22),
           onPressed: () => Navigator.of(context).canPop() ? back(context) : goRoot(context, 's28'),
         ),
-        title: Text('Lịch sử trò chuyện', style: serif(18, weight: FontWeight.w600)),
+        title: Text('Lịch sử chat AI', style: serif(18, weight: FontWeight.w600)),
         bottom: const PreferredSize(preferredSize: Size.fromHeight(1), child: Divider(height: 1)),
         actions: [
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 8),
-            child: ClinicalIllustration(ClinicalArt.assistant, size: 36),
-          ),
           if (sessions != null && sessions.isNotEmpty)
             PopupMenuButton<bool>(
               tooltip: 'Tuỳ chọn lịch sử',
