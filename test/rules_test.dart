@@ -234,7 +234,8 @@ void main() {
 
     test('chưa tick điều khoản thì chặn', () {
       final draft = _completeDraft()..termsAccepted = false;
-      expect(draft.step2Complete, isFalse);
+      // Điều khoản là bước riêng sau p04: giấy tờ vẫn đủ, nhưng không nộp được.
+      expect(draft.step2Complete, isTrue);
       expect(PharmacistRepo.submitApplication(draft),
           throwsA(isA<PharmError>()));
     });

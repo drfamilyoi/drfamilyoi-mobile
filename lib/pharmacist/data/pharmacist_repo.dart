@@ -156,13 +156,13 @@ class ApplicationDraft {
       yearsExperienceError(yearsExperience, licenceIssuedOn, DateTime.now()) == null &&
       specialties.isNotEmpty;
 
-  /// Ảnh chân dung và CCHN là bắt buộc; chứng chỉ chuyên môn thì không.
+  /// Ảnh chân dung và CCHN là bắt buộc; chứng chỉ chuyên môn thì không. Điều khoản là bước riêng (P41) sau
+  /// p04, không còn nằm trong màn giấy tờ — chặn ở [PharmacistRepo.submitApplication].
   bool get step2Complete =>
       certificate != null &&
       idFront != null &&
       idBack != null &&
-      portrait != null &&
-      termsAccepted;
+      portrait != null;
 
   bool get step3Complete => payout.complete;
 
@@ -235,7 +235,11 @@ class PharmacistRepo {
   /// mới tạo bản ghi — hồ sơ sai tên không bao giờ để lại rác trong Storage.
   static Future<String> submitApplication(ApplicationDraft draft,
       {String termsVersion = 'v2.2', http.Client? client}) async {
-    if (!draft.step1Complete || !draft.pharmacyComplete || !draft.step2Complete || !draft.step3Complete) {
+    if (!draft.step1Complete ||
+        !draft.pharmacyComplete ||
+        !draft.step2Complete ||
+        !draft.termsAccepted ||
+        !draft.step3Complete) {
       throw const PharmError('Hồ sơ còn thiếu thông tin bắt buộc.');
     }
     if (!draft.payoutNameMatches) {

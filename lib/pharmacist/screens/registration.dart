@@ -18,6 +18,7 @@ import '../data/rules.dart';
 import '../data/session.dart';
 import '../design.dart';
 import '../fireworks.dart';
+import 'account.dart' show P41Terms;
 import 'profile.dart' show AvailabilityOrigin;
 
 /// 03 · Thông tin hành nghề — pharmacist application step 1/4 (UC 16).
@@ -941,19 +942,15 @@ class _P04DocumentUploadState extends State<P04DocumentUpload> {
           _extraCertificates(),
           const SizedBox(height: 16),
           const Panel.neutral('Chỉ người thẩm định được xem ảnh giấy tờ của bạn.', icon: PhosphorIconsRegular.lock),
-          if (!_draft.termsAccepted)
-            TextButton(
-              onPressed: () async {
-                await go(context, 'p41');
-                if (mounted) setState(() {});
-              },
-              child: const Text('Đọc và đồng ý điều khoản'),
-            ),
         ],
       ),
     ),
     footer: PharmTabContent(
-      child: Btn('Tiếp tục', enabled: _draft.step2Complete, onTap: () => go(context, 'p44')),
+      // Điều khoản là bước riêng: chưa đồng ý (vào thẳng p03, không qua wizard tài khoản p50) thì qua P41 rồi
+      // mới tới p44; đã đồng ý (wizard tài khoản, hoặc hồ sơ gửi lại) thì thẳng p44.
+      child: Btn('Tiếp tục',
+          enabled: _draft.step2Complete,
+          onTap: () => go(context, _draft.termsAccepted ? 'p44' : 'p41', _draft.termsAccepted ? null : P41Terms.application)),
     ),
   );
 }

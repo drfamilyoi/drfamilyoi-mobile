@@ -163,6 +163,27 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 5));
   });
 
+  testWidgets('P04 không còn điều khoản; chưa đồng ý thì Tiếp tục mở P41 như một bước riêng', (tester) async {
+    ApplicationDraft.current
+      ..certificate = _jpg('a.jpg', 100)
+      ..idFront = _jpg('b.jpg', 100)
+      ..idBack = _jpg('c.jpg', 100)
+      ..portrait = _jpg('d.jpg', 100);
+    Object? arg;
+    await _pump(tester, const P04DocumentUpload(), routes: {
+      'p41': (c) {
+        arg = ModalRoute.of(c)!.settings.arguments;
+        return const Scaffold(body: Text('Màn điều khoản'));
+      },
+      'p44': (_) => const Scaffold(body: Text('Màn nhận tiền')),
+    });
+    expect(find.textContaining('điều khoản'), findsNothing);
+    await tester.tap(find.text('Tiếp tục'));
+    await tester.pumpAndSettle();
+    expect(find.text('Màn điều khoản'), findsOneWidget);
+    expect(arg, P41Terms.application);
+  });
+
   testWidgets('p41 liệt kê đủ điều khoản kèm tóm tắt, không còn chữ Admin', (tester) async {
     await _pump(tester, const P41Terms());
     expect(find.text('Cam kết hành nghề'), findsOneWidget);

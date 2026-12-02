@@ -543,6 +543,9 @@ class P41Terms extends StatefulWidget {
 
   static const version = 'v2.2';
 
+  /// Route arg: P41 là một bước của hồ sơ hành nghề (sau p04). Đồng ý xong thì sang p44 thay vì quay lại.
+  static const application = 'application';
+
   @override
   State<P41Terms> createState() => _P41TermsState();
 }
@@ -551,9 +554,12 @@ class _P41TermsState extends State<P41Terms> {
   bool _busy = false;
   String? _error;
 
+  bool get _inApplication => !pharmSignupFlow && ModalRoute.of(context)?.settings.arguments == P41Terms.application;
+
   Future<void> _accept() async {
     ApplicationDraft.current.termsAccepted = true;
 
+    if (_inApplication) return goReplace(context, 'p44');
     if (!pharmSignupFlow) return back(context);
 
     auth.signUpDraft.acceptedTerms = true;
@@ -615,16 +621,19 @@ class _P41TermsState extends State<P41Terms> {
         title: 'Điều khoản & quyền riêng tư dành cho dược sĩ',
         version: P41Terms.version,
         sections: pharmacistTermsSections,
-        agreeLabel: pharmSignupFlow ? 'Đồng ý & tạo tài khoản' : 'Đồng ý');
+        agreeLabel: pharmSignupFlow
+            ? 'Đồng ý & tạo tài khoản'
+            : (_inApplication ? 'Đồng ý & tiếp tục' : 'Đồng ý'));
     if (ok && mounted) await _accept();
   }
 
   @override
   Widget build(BuildContext context) {
     final accepted = !pharmSignupFlow && ApplicationDraft.current.termsAccepted;
+    final inApplication = _inApplication;
     return PScreen(
       top: PharmTopBar(
-        kicker: pharmSignupFlow ? 'Đăng ký · bước 5/5' : 'Điều khoản',
+        kicker: pharmSignupFlow ? 'Đăng ký · bước 5/5' : (inApplication ? 'Hồ sơ hành nghề' : 'Điều khoản'),
         title: 'Điều khoản & quyền riêng tư',
         back: true,
         onBack: () => back(context),
@@ -658,7 +667,9 @@ class _P41TermsState extends State<P41Terms> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ErrorNote(_error),
-            Btn(pharmSignupFlow ? 'Đọc toàn bộ & đồng ý' : (accepted ? 'Đọc lại điều khoản' : 'Đọc điều khoản'),
+            Btn(pharmSignupFlow || inApplication
+                    ? 'Đọc toàn bộ & đồng ý'
+                    : (accepted ? 'Đọc lại điều khoản' : 'Đọc điều khoản'),
                 key: const ValueKey('p41-read-terms'),
                 icon: PhosphorIconsRegular.bookOpenText,
                 busy: _busy,
