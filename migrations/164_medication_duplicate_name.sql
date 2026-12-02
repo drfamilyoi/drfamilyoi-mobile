@@ -38,6 +38,13 @@ begin
   if new.status is distinct from 'ACTIVE' or new.end_date < v_today or v_key = '' then
     return new;
   end if;
+  -- Trigger BEFORE chạy trước WITH CHECK của RLS và hàm này là security definer: không trả lời cho
+  -- người không được ghi thuốc của patient_id này, nếu không MED_017 thành cách dò thuốc người khác
+  -- đang dùng (chèn patient_id của họ + tên đoán). Im lặng ở đây, RLS ("plans write editable", cùng
+  -- hàm) từ chối sau. service_role (auth.uid() null) đi qua.
+  if auth.uid() is not null and not private.can_edit_patient(new.patient_id) then
+    return new;
+  end if;
   -- Sửa mà không đổi gì liên quan (liều, giờ, tồn kho…): không kiểm, để hàng trùng cũ vẫn sửa được.
   if tg_op = 'UPDATE'
      and old.patient_id = new.patient_id
