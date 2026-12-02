@@ -302,7 +302,7 @@ void main() {
         child: child!,
       ),
       home: P04DocumentUpload(
-        pickDocument: (context, title) async {
+        pickDocument: (context, title, _) async {
           opened.add(title);
           return PickedDoc(title == 'Ảnh chân dung' ? 'chan-dung.jpg' : 'bo-sung.jpg', Uint8List(1500));
         },
@@ -314,13 +314,18 @@ void main() {
     final next = find.widgetWithText(Btn, 'Tiếp tục');
     expect(tester.widget<Btn>(next).enabled, isFalse);
     expect(find.text('Đã chọn 3/4 ảnh'), findsOneWidget);
-    final portrait = find.text('Ảnh chân dung');
+    final portrait = find.byKey(const ValueKey('doc-Ảnh chân dung'));
     await tester.ensureVisible(portrait);
     await tester.tap(portrait);
     await tester.pumpAndSettle();
-    expect(find.text('chan-dung.jpg'), findsOneWidget);
+    // Ảnh là nội dung chính, không hiện tên tệp.
+    expect(find.text('chan-dung.jpg'), findsNothing);
+    expect(find.descendant(of: portrait, matching: find.byType(Image)), findsOneWidget);
     expect(find.text('Đã chọn 4/4 ảnh'), findsOneWidget);
     expect(tester.widget<Btn>(next).enabled, isTrue);
+    // CCCD có lớp xám che, chân dung thì không.
+    expect(find.byKey(const ValueKey('doc-mask')), findsNWidgets(2));
+    expect(find.descendant(of: portrait, matching: find.byKey(const ValueKey('doc-mask'))), findsNothing);
 
     await tester.ensureVisible(portrait);
     await tester.tap(portrait);
@@ -337,7 +342,8 @@ void main() {
     await tester.tap(addExtra);
     await tester.pumpAndSettle();
     expect(draft.extraCertificates.single.name, 'bo-sung.jpg');
-    final remove = find.byTooltip('Bỏ ảnh bo-sung.jpg');
+    expect(find.text('bo-sung.jpg'), findsNothing);
+    final remove = find.byTooltip('Bỏ ảnh chứng chỉ 1');
     await tester.ensureVisible(remove);
     await tester.tap(remove);
     await tester.pumpAndSettle();
