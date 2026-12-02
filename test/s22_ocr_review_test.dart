@@ -1,6 +1,7 @@
 import 'package:drfamilyoi_mobile_pharmacist/features/ai/medication_check.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/rx/meal_schedule.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/rx/medication_draft.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/rx/medication_tasks.dart' show DuplicateMedication;
 import 'package:drfamilyoi_mobile_pharmacist/features/rx/ocr_service.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show scaffoldMessengerKey;
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_rx.dart';
@@ -527,6 +528,22 @@ void main() {
       await tester.pumpAndSettle();
       expect(saved, ['Augmentin', 'Hapacol']);
       expect(find.text('Đã lưu'), findsNWidgets(2));
+    });
+
+    testWidgets('máy chủ từ chối thuốc trùng tên (MED_017): thuốc khác vẫn lưu, dòng trùng báo lý do', (tester) async {
+      final saved = <String>[];
+      await _batch(tester, four, save: (d, _) async {
+        if (d.name == 'Hapacol') throw const DuplicateMedication('Hapacol');
+        saved.add(d.name);
+      }, tick: ['Augmentin', 'Hapacol']);
+      await tester.tap(find.text('Xác nhận & lưu (2)'));
+      await tester.pumpAndSettle();
+      expect(saved, ['Augmentin']);
+      expect(find.textContaining('Không lưu Hapacol: đã có trong tủ thuốc đang dùng. (MED_017)'), findsOneWidget);
+      // Not a network failure: no "retry" status, the row is unticked and says why.
+      expect(find.text('Chưa lưu được'), findsNothing);
+      expect(_box(tester, 'Hapacol').value, isFalse);
+      expect(find.textContaining('đã có trong tủ thuốc đang dùng. Hãy sửa thuốc cũ'), findsWidgets);
     });
 
     testWidgets('thuốc đang dùng cùng tên: không chọn, chạm để cập nhật thuốc cũ', (tester) async {
