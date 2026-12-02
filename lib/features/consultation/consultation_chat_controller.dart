@@ -525,6 +525,7 @@ class ConsultationChatController extends ChangeNotifier {
         patientAvatarUrl: s.patientAvatarUrl,
         topic: s.topic,
         requestNote: s.requestNote,
+        prescriptionPurchaseId: s.prescriptionPurchaseId,
         status: ConsultationStatus.completed,
         createdAt: s.createdAt,
         expiresAt: s.expiresAt,

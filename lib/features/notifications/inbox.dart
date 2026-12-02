@@ -52,17 +52,28 @@ class InboxItem {
   const InboxItem({required this.id, required this.category, required this.type, required this.title,
       required this.body, required this.data, required this.createdAt, required this.read});
   factory InboxItem.fromRow(Map<String, dynamic> r) => InboxItem(
-        id: r['id'] as String,
-        category: r['category'] as String,
-        type: r['type'] as String,
-        title: r['title'] as String,
-        body: r['body'] as String,
-        data: Map<String, dynamic>.from(r['data'] as Map? ?? const {}),
-        createdAt: DateTime.parse(r['created_at'] as String),
-        read: r['read_at'] != null,
-      );
-  InboxItem markedRead() => InboxItem(id: id, category: category, type: type, title: title, body: body,
-      data: data, createdAt: createdAt, read: true);
+    id: r['id'] as String,
+    category: r['category'] as String,
+    type: r['type'] as String,
+    title: r['title'] as String,
+    body: r['body'] as String,
+    data: {
+      'type': r['type'],
+      ...Map<String, dynamic>.from(r['data'] as Map? ?? const {}),
+    },
+    createdAt: DateTime.parse(r['created_at'] as String),
+    read: r['read_at'] != null,
+  );
+  InboxItem markedRead() => InboxItem(
+    id: id,
+    category: category,
+    type: type,
+    title: title,
+    body: body,
+    data: data,
+    createdAt: createdAt,
+    read: true,
+  );
 }
 
 /// Số chưa đọc cho chuông; làm mới khi mở app, khi app trở lại, khi có push lúc đang mở.

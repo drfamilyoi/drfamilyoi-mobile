@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:drfamilyoi_mobile_pharmacist/features/orders/cart.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/orders/prescription_purchase.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/orders/medicine_product_image.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/orders/shop.dart';
 import 'package:flutter/material.dart';
@@ -25,6 +26,22 @@ Map<String, dynamic> row(String id, {int total = 2}) => {
   'so_dang_ky': 'VD-$id',
   'monographs': <dynamic>[],
 };
+
+class _ShopHistoryApi extends PrescriptionPurchaseApi {
+  int loads = 0;
+
+  @override
+  Future<List<PrescriptionRequest>> list({required bool queue}) async {
+    loads++;
+    return [
+      PrescriptionRequest(
+        id: 'rx-shop',
+        createdAt: DateTime(2026, 12, 2),
+        status: 'WAITING',
+      ),
+    ];
+  }
+}
 
 void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
@@ -58,6 +75,59 @@ void main() {
     expect(find.text('Chụp ảnh toa thuốc'), findsOneWidget);
     expect(find.text('Chọn từ thư viện'), findsOneWidget);
     expect(find.text('Tìm nhà thuốc'), findsNothing);
+  });
+
+  testWidgets('shop tabs preserve search and show prescription statuses', (tester) async {
+    final api = _ShopHistoryApi();
+    await tester.pumpWidget(MaterialApp(
+      home: S63Shop(
+        repository: SupabaseDrugDictionaryRepository(rpc: (_, _) async => [row('1', total: 1)]),
+        prescriptions: api,
+      ),
+    ));
+    await search(tester);
+    expect(api.loads, 0);
+    await tester.tap(find.byKey(const ValueKey('prescription-history')));
+    await tester.pumpAndSettle();
+    expect(find.text('Lịch sử toa thuốc'), findsOneWidget);
+    expect(find.text('Chờ dược sĩ').hitTestable(), findsOneWidget);
+    expect(find.byType(TextField).hitTestable(), findsNothing);
+    expect(find.byKey(const ValueKey('s63-cart')).hitTestable(), findsOneWidget);
+    expect(api.loads, 1);
+
+    await tester.tap(find.byKey(const ValueKey('shop-search-tab')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField).hitTestable()).controller?.text, 'Pa');
+    expect(find.text('Panadol 1').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('shop prioritizes search and swaps prescription shortcuts for results', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.5)),
+        child: child!,
+      ),
+      home: S63Shop(repository: SupabaseDrugDictionaryRepository(
+        rpc: (_, _) async => [row('1', total: 1)],
+      )),
+    ));
+    final searchBox = find.byType(TextField);
+    final purchase = find.byKey(const ValueKey('prescription-purchase'));
+    final illustration = find.byKey(const ValueKey('shop-medication-illustration'));
+    expect(tester.getTopLeft(searchBox).dy, lessThan(tester.getTopLeft(purchase).dy));
+    expect(illustration.hitTestable(), findsOneWidget);
+    expect(tester.getRect(purchase).contains(tester.getCenter(illustration)), isTrue);
+    expect(find.text('Lịch sử toa thuốc'), findsOneWidget);
+    expect(find.text('Tìm thuốc bạn cần'), findsNothing);
+    await search(tester);
+    expect(find.text('Panadol 1'), findsOneWidget);
+    expect(purchase, findsNothing);
+    expect(illustration, findsNothing);
+    expect(find.byKey(const ValueKey('s63-cart')), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   for (final classification in [1, null]) {

@@ -286,7 +286,7 @@ Future<void> createAccount() async {
 }
 
 // ---------------------------------------------------------------------------
-// Phone (DFOI-353). Supabase Auth sinh và kiểm mã; Send SMS Hook (send-sms-zns) gửi qua Zalo.
+// Phone (DFOI-353). Supabase Auth chuyển yêu cầu OTP cho nhà cung cấp SMS đã cấu hình.
 // Mục đích = loại mã của GoTrue: đăng ký/đổi số là phone_change, khôi phục là sms; mã loại này
 // không xác minh được loại kia. users.phone do trigger 088 ghi, app không ghi.
 
@@ -392,8 +392,12 @@ String authErrorText(Object e) {
   if (_isOffline(e)) return _offlineText;
   if (e is AuthException) {
     final m = e.message.toLowerCase();
+    final code = e.code;
     if (m.contains('invalid login credentials')) {
       return 'Email hoặc mật khẩu không đúng.';
+    }
+    if (code == 'phone_exists') {
+      return 'Số điện thoại này đã được dùng cho một tài khoản khác.';
     }
     if (m.contains('already registered') ||
         m.contains('already been registered')) {
@@ -406,21 +410,29 @@ String authErrorText(Object e) {
     if (m.contains('should be different')) {
       return 'Mật khẩu mới phải khác mật khẩu đang dùng.';
     }
-    if (m.contains('expired') || m.contains('invalid') && m.contains('token')) {
-      return 'Mã không đúng hoặc đã hết hạn. Bấm "Gửi lại mã".';
-    }
     // "For security purposes, you can only request this after 42 seconds." —
     // khoảng cách 60s mỗi user giữa hai mail, không chứa chữ "rate limit".
-    if (m.contains('rate limit') ||
+    if (code == 'over_sms_send_rate_limit' ||
+        m.contains('rate limit') ||
         m.contains('too many') ||
         m.contains('security purposes')) {
       return 'Bạn thử quá nhiều lần. Vui lòng đợi một lát.';
     }
-    // GoTrue relays SMS provider failures verbatim, e.g. "Error sending
-    // phone_change OTP to provider: ..." (Twilio trial number not verified,
-    // quota spent, invalid number). Never show that raw text to a patient.
-    if (m.contains('sending') && (m.contains('otp') || m.contains('sms') || m.contains('provider'))) {
-      return 'Chưa gửi được mã xác minh tới số này. Vui lòng kiểm tra lại số điện thoại hoặc thử lại sau ít phút.';
+    if (code == 'phone_provider_disabled') {
+      return 'Dịch vụ xác minh số điện thoại hiện chưa khả dụng. Vui lòng liên hệ hỗ trợ.';
+    }
+    if (code == 'sms_send_failed' ||
+        (m.contains('sending') &&
+            (m.contains('otp') || m.contains('sms') || m.contains('provider')))) {
+      // Twilio can reject a valid, unused number when the SMS account is in trial mode.
+      if (RegExp(r'\b(?:21608|14111)\b').hasMatch(m) ||
+          (m.contains('trial') && (m.contains('verified') || m.contains('invalid to')))) {
+        return 'Chưa gửi được mã xác minh. Dịch vụ SMS thử nghiệm chỉ gửi tới số đã được duyệt. Vui lòng liên hệ nhóm hỗ trợ để dùng số thử nghiệm.';
+      }
+      return 'Dịch vụ SMS chưa gửi được mã xác minh. Vui lòng thử lại sau hoặc liên hệ hỗ trợ nếu lỗi vẫn tiếp diễn.';
+    }
+    if (code == 'otp_expired' || m.contains('expired') || m.contains('invalid') && m.contains('token')) {
+      return 'Mã không đúng hoặc đã hết hạn. Bấm "Gửi lại mã".';
     }
     if (m.contains('invalid phone') || (m.contains('phone number') && m.contains('invalid'))) {
       return 'Số điện thoại không hợp lệ. Vui lòng kiểm tra lại.';

@@ -96,6 +96,7 @@ enum ClinicalArt {
   pharmacistProfile('assets/images/pharmacist/profile.webp'),
   pharmacistSettings('assets/images/pharmacist/settings.webp'),
   pharmacistInbox('assets/images/pharmacist/notifications.webp'),
+  address('assets/images/address_still_life.webp'),
   doseLog('assets/images/dose_log_still_life.png');
 
   final String asset;

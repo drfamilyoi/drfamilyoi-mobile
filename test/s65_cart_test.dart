@@ -46,6 +46,30 @@ Future<void> _open(WidgetTester t, _Orders api, MedicationCheck check) async {
 }
 
 void main() {
+  testWidgets('swiping left exposes deletion and removes the entire chosen line', (t) async {
+    await _open(t, _Orders(), const MedicationCheck(risk: 'NONE'));
+    cart.setQuantity('d1', Cart.maxQuantity);
+    cart.add('d2', 'Thuốc khác');
+    await t.pumpAndSettle();
+    final plus = find.byKey(const ValueKey('s65-plus-d1'));
+    expect(t.widget<IconButton>(plus).onPressed, isNull);
+
+    final row = find.byKey(const ValueKey('s65-swipe-d1'));
+    await t.drag(row, const Offset(-550, 0));
+    await t.pumpAndSettle();
+    expect(find.text('Xoá thuốc khỏi giỏ?'), findsOneWidget);
+    await t.tap(find.text('Giữ lại'));
+    await t.pumpAndSettle();
+    expect(cart.quantityOf('d1'), Cart.maxQuantity);
+
+    await t.drag(row, const Offset(-550, 0));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('s65-confirm-remove')));
+    await t.pumpAndSettle();
+    expect(cart.value.single.drugId, 'd2');
+    expect(row, findsNothing);
+  });
+
   testWidgets('AC2: a conflict warns, the user can still send; AC3: order goes out, cart empties', (t) async {
     final api = _Orders();
     const conflict = MedicationCheck(risk: 'HIGH', conflicts: [

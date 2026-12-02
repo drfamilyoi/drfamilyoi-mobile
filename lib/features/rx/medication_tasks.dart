@@ -23,6 +23,12 @@ abstract final class DoseStatus {
   static const skipped = 'SKIPPED';
 }
 
+enum MedicationCloseAction { finish, remove }
+
+class MedicationHasHistory implements Exception {
+  const MedicationHasHistory();
+}
+
 /// Một liều trong nhật ký, nhìn từ phía người dùng.
 enum DoseOutcome { onTime, late, missed, skipped, upcoming }
 
@@ -1338,6 +1344,14 @@ class MedicationTasks {
 
   // ── CRUD ─────────────────────────────────────────────────────────────────────
 
+  static bool trackingEnded(Map<String, dynamic> medication, {DateTime? now}) {
+    if (medication['status'] == 'COMPLETED') return true;
+    final end = medication['end_date'] as DateTime?;
+    if (medication['long_term'] == true || end == null) return false;
+    final today = now ?? DateTime.now();
+    return end.isBefore(DateTime(today.year, today.month, today.day));
+  }
+
   /// Thuốc của chính người dùng, hoặc của thành viên [patientId] (S13). Lọc theo patient_id: RLS cho
   /// chủ nhóm đọc cả thuốc của thành viên, trước đây lẫn vào tủ thuốc của chủ nhóm.
   static Future<List<Map<String, dynamic>>> fetchMedications({String? patientId}) async {
@@ -1373,6 +1387,8 @@ class MedicationTasks {
       return {
         'id': r['id'],
         'patient_id': r['patient_id'],
+        'status': r['status'],
+        'tracking_ended_at': DateTime.tryParse(r['tracking_ended_at']?.toString() ?? '')?.toLocal(),
         'name': r['custom_medicine_name'] ?? 'Thuốc',
         'commercial_drug_id': r['commercial_drug_id'],
         'dosage_per_time': dosage.perTime,
@@ -1790,9 +1806,53 @@ class MedicationTasks {
     }
   }
 
-  /// Ngừng thuốc: gỡ chuông, plan về INACTIVE. Không xoá hàng — medication_logs →
-  /// medication_schedules → medication_plans đều ON DELETE CASCADE, xoá là mất cả nhật ký
-  /// uống thuốc mà người nhà, dược sĩ và S49 còn cần. Job 008, S14, resync đều chỉ lấy ACTIVE.
+  static Future<bool> _hasQueuedDose(String planId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final unknownSchedules = <String>{};
+    for (final value in prefs.getStringList(_offlineKey) ?? const <String>[]) {
+      Object? decoded;
+      try {
+        decoded = jsonDecode(value);
+      } on FormatException {
+        continue;
+      }
+      if (decoded is! Map) continue;
+      final queuedPlan = decoded['planId']?.toString() ?? '';
+      if (queuedPlan == planId) return true;
+      final schedule = decoded['scheduleId']?.toString() ?? '';
+      if (queuedPlan.isEmpty && _isUuid(schedule)) unknownSchedules.add(schedule);
+    }
+    if (unknownSchedules.isEmpty) return false;
+    final rows = await _db.from('medication_schedules').select('id')
+        .eq('plan_id', planId).inFilter('id', unknownSchedules.toList());
+    return rows.isNotEmpty;
+  }
+
+  static Future<bool> canRemoveMedication(String planId) async {
+    if (await _hasQueuedDose(planId)) return false;
+    return await _db.rpc<bool>(
+      'medication_plan_can_remove',
+      params: {'p_plan_id': planId},
+    );
+  }
+
+  static Future<void> closeMedication(String planId, MedicationCloseAction action) async {
+    final remove = action == MedicationCloseAction.remove;
+    if (remove && await _hasQueuedDose(planId)) throw const MedicationHasHistory();
+    try {
+      await _db.rpc<void>(
+        'close_medication_plan',
+        params: {'p_plan_id': planId, 'p_remove': remove},
+      );
+    } on PostgrestException catch (error) {
+      if (error.message == 'MEDICATION_HAS_HISTORY') throw const MedicationHasHistory();
+      rethrow;
+    }
+    await _cancelPlan(planId);
+    try { await _notifications.cancel(refillNotifId(planId.hashCode)); } catch (_) {}
+  }
+
+  /// Legacy assistant action. Hide its plan while leaving the dose history intact.
   static Future<void> deleteMedication(String planId) async {
     await _db.from('medication_plans').update({'status': 'INACTIVE'}).eq('id', planId);
     await _cancelPlan(planId);
@@ -1812,7 +1872,8 @@ class MedicationTasks {
         .from('medication_plans')
         .select('id, custom_medicine_name, stock_quantity, dosage, instructions, medication_schedules(reminder_time)')
         .eq('patient_id', uid)
-        .neq('status', 'INACTIVE')
+        .eq('status', 'ACTIVE')
+        .gte('end_date', _date(DateTime.now()))
         .order('stock_quantity');
     return rows.map((r) {
       final schedules = r['medication_schedules'] as List? ?? [];

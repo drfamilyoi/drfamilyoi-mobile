@@ -14,12 +14,13 @@ import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_routing.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_workspace_navigation.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/consult_room.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/orders/prescription_purchase.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/consultation_queue.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/design.dart' as pharm;
 
 import 'consultation_chat_test.dart' show ChatRepo, msg;
 import 'consultation_queue_test.dart' show FakeQueue;
-import 'consultation_test.dart' as f show patient, pharmacist, session, event, detail;
+import 'consultation_test.dart' as f show patient, pharmacist, session, event, detail, sessionJson;
 
 ConsultationDestination _dest([ConsultationStatus status = ConsultationStatus.active]) =>
     ConsultationDestination(ConsultationRole.pharmacist, ConsultationDestinationKind.chat, f.detail(status));
@@ -54,6 +55,24 @@ Widget _app(
 
 int _p19Count(WidgetTester tester) =>
     find.textContaining('p19 ', skipOffstage: false).evaluate().length;
+
+class _PrescriptionForSession extends PrescriptionPurchaseApi {
+  final loads = <String>[];
+
+  @override
+  Future<PrescriptionRequest?> forSession(String sessionId) async {
+    loads.add(sessionId);
+    if (loads.length == 1) throw StateError('network unavailable');
+    return PrescriptionRequest(
+      id: 'rx',
+      sessionId: sessionId,
+      createdAt: DateTime(2026, 12, 2),
+      status: 'REVIEWING',
+      pharmacy: (name: 'Nhà thuốc', address: '12 Nguyễn Trãi'),
+      lines: const [PrescriptionLine(name: 'Thuốc kiểm tra', classification: 'ETC')],
+    );
+  }
+}
 
 void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
@@ -197,6 +216,50 @@ void main() {
     });
   });
 
+  testWidgets('opening a session by id restores the prescription and prefills its pharmacy address', (tester) async {
+    final key = GlobalKey<NavigatorState>();
+    final repo = _repo()
+      ..value = ConsultationDetail(
+        ConsultationSession.fromJson({
+          ...f.sessionJson(),
+          'status': 'ACTIVE',
+          'prescriptionPurchaseId': 'rx',
+        }),
+        DateTime.utc(2026, 12, 2),
+      );
+    final api = _PrescriptionForSession();
+    await tester.pumpWidget(_app(
+      key,
+      p19: (_) => P19Chat(repository: repo, prescriptionApi: api),
+    ));
+    unawaited(openPharmacistWorkspace(key.currentState!, f.session));
+    await tester.pumpAndSettle();
+    expect(find.text('Toa thuốc'), findsOneWidget);
+    expect(api.loads, isEmpty);
+    await tester.tap(find.text('Toa thuốc'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chưa tải được toa thuốc.'), findsOneWidget);
+    await tester.tap(find.text('Tải lại toa thuốc'));
+    await tester.pumpAndSettle();
+    expect(find.text('Thuốc kiểm tra'), findsOneWidget);
+    expect(find.text('12 Nguyễn Trãi'), findsOneWidget);
+    expect(api.loads, [f.session, f.session]);
+    final address = find.byKey(const ValueKey('rx-counter-address'));
+    await tester.ensureVisible(address);
+    await tester.enterText(address, '15 Nguyễn Trãi');
+    await tester.tap(find.text('Trò chuyện'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Quay lại'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bỏ phần đã nhập?'), findsOneWidget);
+    await tester.tap(find.text('Ở lại'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Toa thuốc'));
+    await tester.pumpAndSettle();
+    expect(find.text('15 Nguyễn Trãi'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   group('p19 chat', () {
     late ChatRepo repo;
     late StreamController<ConsultationPush> pushes;
@@ -256,35 +319,54 @@ void main() {
       return key;
     }
 
-    testWidgets('renders history from the shared repository and sends with the composer', (tester) async {
-      await open(tester, _dest());
-      expect(find.text('Chào dược sĩ'), findsOneWidget);
-      expect(find.text('Chào chị, tôi nghe đây'), findsOneWidget);
-      expect(find.text('Patient'), findsOneWidget);
-      expect(find.text('Đang tư vấn'), findsOneWidget);
-      final record = find.byKey(const ValueKey('p19-shortcut-p20'));
-      expect(tester.widget<InkWell>(record).onTap, isNotNull);
-      expect(find.ancestor(
-        of: record,
-        matching: find.byWidgetPredicate((widget) => widget is Material && widget.color == pharm.T.primary),
-      ), findsOneWidget);
-      expect(find.text('Kết thúc ca'), findsNothing);
-      final notes = tester.getCenter(find.text('Ghi chú'));
-      final lookup = tester.getCenter(find.text('Tra dược thư'));
-      expect(notes.dx, greaterThan(lookup.dx));
-      expect(lookup.dy, closeTo(notes.dy, 1));
-      expect(tester.getCenter(find.byKey(const ValueKey('p19-end-consultation'))).dx,
-          greaterThan(tester.getCenter(find.byKey(const ValueKey('p19-video-call'))).dx));
-      final voice = tester.getRect(find.byKey(const ValueKey('p19-voice-call')));
-      final video = tester.getRect(find.byKey(const ValueKey('p19-video-call')));
-      final exit = tester.getRect(find.byKey(const ValueKey('p19-end-consultation')));
-      // Ba nút tròn cùng cỡ (so có sai số: phép tính bố cục lệch vài phần triệu pixel).
-      for (final r in [exit, video]) {
-        expect(r.width, closeTo(voice.width, .01));
-        expect(r.height, closeTo(voice.height, .01));
-      }
-      expect(video.left - voice.right, closeTo(6, .1));
-      expect(exit.left - video.right, closeTo(6, .1));
+    testWidgets(
+      'renders history from the shared repository and sends with the composer',
+      (tester) async {
+        await open(tester, _dest());
+        expect(find.text('Chào dược sĩ'), findsOneWidget);
+        expect(find.text('Chào chị, tôi nghe đây'), findsOneWidget);
+        expect(find.text('Patient'), findsOneWidget);
+        expect(find.text('Đang tư vấn'), findsOneWidget);
+        final record = find.byKey(const ValueKey('p19-shortcut-p20'));
+        expect(tester.widget<InkWell>(record).onTap, isNotNull);
+        expect(
+          find.ancestor(
+            of: record,
+            matching: find.byWidgetPredicate(
+              (widget) => widget is Material && widget.color == pharm.T.primary,
+            ),
+          ),
+          findsNothing,
+        );
+        expect(find.text('Kết thúc ca'), findsNothing);
+        final notes = tester.getCenter(find.text('Ghi chú'));
+        final lookup = tester.getCenter(find.text('Tra dược thư'));
+        expect(notes.dx, greaterThan(lookup.dx));
+        expect(lookup.dy, closeTo(notes.dy, 1));
+        expect(
+          tester
+              .getCenter(find.byKey(const ValueKey('p19-end-consultation')))
+              .dx,
+          greaterThan(
+            tester.getCenter(find.byKey(const ValueKey('p19-video-call'))).dx,
+          ),
+        );
+        final voice = tester.getRect(
+          find.byKey(const ValueKey('p19-voice-call')),
+        );
+        final video = tester.getRect(
+          find.byKey(const ValueKey('p19-video-call')),
+        );
+        final exit = tester.getRect(
+          find.byKey(const ValueKey('p19-end-consultation')),
+        );
+        // Ba nút tròn cùng cỡ (so có sai số: phép tính bố cục lệch vài phần triệu pixel).
+        for (final r in [exit, video]) {
+          expect(r.width, closeTo(voice.width, .01));
+          expect(r.height, closeTo(voice.height, .01));
+        }
+        expect(video.left - voice.right, closeTo(6, .1));
+        expect(exit.left - video.right, closeTo(6, .1));
 
       await tester.enterText(find.byKey(const ValueKey('consultation-message-input')), 'Chị uống sau ăn nhé');
       await _settle(tester);

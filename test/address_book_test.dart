@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:drfamilyoi_mobile_pharmacist/features/address/address_book.dart';
+import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show ClinicalArt, ClinicalIllustration;
 import 'package:drfamilyoi_mobile_pharmacist/screens/address/address_book_views.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -91,6 +94,12 @@ void main() {
     await t.pumpWidget(MaterialApp(home: S67AddressBook(book: book, owner: _me)));
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('s67-empty')), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is ClinicalIllustration && widget.art == ClinicalArt.address,
+      ),
+      findsOneWidget,
+    );
     await t.tap(find.byKey(const ValueKey('s67-legacy-copy')));
     await t.pumpAndSettle();
     // Nháp chỉ điền số nhà/đường; người nhận lấy từ hồ sơ; tỉnh/xã phải chọn lại.
@@ -120,6 +129,19 @@ void main() {
     final saved = book.items.single;
     expect((saved.provinceCode, saved.wardCode, saved.street, saved.isDefault), ('01', '00004', '5 Trần Phú', true));
     expect(find.text('5 Trần Phú, Phường Ba Đình, Thành phố Hà Nội'), findsOneWidget);
+  });
+
+  testWidgets('a delayed account phone does not overwrite a recipient phone edited by the user', (t) async {
+    final owner = Completer<AddressOwner>();
+    await t.pumpWidget(MaterialApp(home: AddressFormScreen(
+      book: FakeAddressBook(),
+      owner: () => owner.future,
+    )));
+    final phone = find.byKey(const ValueKey('s67-phone'));
+    await t.enterText(phone, '0987654321');
+    owner.complete(await _me());
+    await t.pumpAndSettle();
+    expect(t.widget<TextField>(phone).controller!.text, '0987654321');
   });
 
   testWidgets('changing province clears the ward', (t) async {
@@ -162,9 +184,17 @@ void main() {
   });
 
   testWidgets('pick mode returns the tapped address', (t) async {
+    t.view.physicalSize = const Size(320, 650);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
     final book = FakeAddressBook()..items.add(home);
     UserAddress? picked;
-    await t.pumpWidget(MaterialApp(home: Builder(builder: (c) => TextButton(
+    await t.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.5)),
+        child: child!,
+      ),
+      home: Builder(builder: (c) => TextButton(
       onPressed: () async => picked = await Navigator.of(c).push<UserAddress>(
           MaterialPageRoute(builder: (_) => S67AddressBook(pick: true, book: book, owner: _me))),
       child: const Text('open'),
@@ -172,6 +202,7 @@ void main() {
     await t.tap(find.text('open'));
     await t.pumpAndSettle();
     expect(find.text('Chọn địa chỉ giao hàng'), findsOneWidget);
+    expect(find.byKey(const ValueKey('s67-add')).hitTestable(), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('s67-address-h')));
     await t.pumpAndSettle();
     expect(picked?.id, 'h');

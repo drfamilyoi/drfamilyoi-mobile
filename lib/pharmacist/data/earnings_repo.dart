@@ -234,17 +234,43 @@ class EarningsRepo {
     final today = vnDay();
     if (_offline) return DutyNumbers.sample(today);
     final yesterday = DateTime(today.year, today.month, today.day - 1);
-    final (rows, all) = await (
-      Backend.db
-          .from('pharmacist_earnings')
-          .select('amount_vnd, created_at')
-          .eq('pharmacist_id', Backend.uid!)
-          .eq('kind', 'CONSULTATION')
-          .gte('created_at', _vnMidnightIso(DateTime(yesterday.year, yesterday.month))),
+    final (sessions, all) = await (
+      consultationEarnings(DateTime(yesterday.year, yesterday.month)),
       payouts(),
     ).wait;
-    return DutyNumbers([
-      for (final r in rows) (DateTime.parse('${r['created_at']}'), (r['amount_vnd'] as num).toInt()),
-    ], all.where((p) => p.status == 'FAILED').firstOrNull);
+    return DutyNumbers(
+      sessions,
+      all.where((p) => p.status == 'FAILED').firstOrNull,
+    );
+  }
+
+  static Future<List<(DateTime, int)>> consultationEarnings(
+    DateTime from,
+  ) async {
+    final uid = Backend.uid;
+    if (!Backend.ready || uid == null) {
+      throw StateError('No pharmacist session');
+    }
+    final sessions = <(DateTime, int)>[];
+    const pageSize = 500;
+    for (var offset = 0; ; offset += pageSize) {
+      final rows = await Backend.db
+          .from('pharmacist_earnings')
+          .select('amount_vnd, created_at')
+          .eq('pharmacist_id', uid)
+          .eq('kind', 'CONSULTATION')
+          .gte('created_at', _vnMidnightIso(from))
+          .order('created_at')
+          .order('id')
+          .range(offset, offset + pageSize - 1);
+      sessions.addAll([
+        for (final row in rows)
+          (
+            DateTime.parse(row['created_at'] as String),
+            (row['amount_vnd'] as num).toInt(),
+          ),
+      ]);
+      if (rows.length < pageSize) return sessions;
+    }
   }
 }

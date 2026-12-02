@@ -3,15 +3,19 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../features/orders/cart.dart';
 import '../../features/orders/prescription_purchase.dart';
 import '../../features/rx/ocr_service.dart';
+import '../../features/rx/prescription_image_source.dart';
+import '../../features/rx/prescription_ocr_progress.dart';
 import '../../features/subscription/subscription_api.dart' show vnd;
 import '../../prototype/design.dart';
 import '../consultation/consultation_views.dart'
     show openPatientConsultationChat;
+import 'cart_button.dart';
 
 typedef OpenPrescriptionChat =
     Future<void> Function(
@@ -26,10 +30,16 @@ class PrescriptionRequestsPage extends StatefulWidget {
     this.api = const PrescriptionPurchaseApi(),
     this.openChat = openPatientConsultationChat,
     this.requestId,
+    this.embedded = false,
+    this.masthead,
+    this.intro,
   });
   final PrescriptionPurchaseApi api;
   final OpenPrescriptionChat openChat;
   final String? requestId;
+  final bool embedded;
+  final Widget? masthead;
+  final Widget? intro;
 
   @override
   State<PrescriptionRequestsPage> createState() =>
@@ -40,6 +50,24 @@ class _PrescriptionRequestsPageState extends State<PrescriptionRequestsPage> {
   late Future<List<PrescriptionRequest>> _requests = widget.api.list(
     queue: false,
   );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.requestId == null) {
+      prescriptionPurchaseResultPushes.addListener(_refreshOnResult);
+    }
+  }
+
+  @override
+  void dispose() {
+    prescriptionPurchaseResultPushes.removeListener(_refreshOnResult);
+    super.dispose();
+  }
+
+  void _refreshOnResult() {
+    if (prescriptionPurchaseResultPushes.value != null) _reload();
+  }
 
   Future<void> _reload() async {
     setState(() {
@@ -106,56 +134,109 @@ class _PrescriptionRequestsPageState extends State<PrescriptionRequestsPage> {
         },
       );
     }
-    return Screen(
-      masthead: const Masthead(kicker: '', title: 'Toa đã gửi', back: true),
-      onRefresh: _reload,
-      bottomSafeArea: true,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          FutureBuilder(
-            future: _requests,
-            builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const LinearProgressIndicator();
-              }
-              if (snapshot.hasError) {
-                return SecondaryButton(
-                  'Không tải được toa. Thử lại',
-                  onTap: _reload,
-                );
-              }
-              final requests = snapshot.data!;
-              if (requests.isEmpty) {
-                return Text(
-                  'Bạn chưa gửi toa nào.',
-                  style: serif(14, color: T.n700),
-                );
-              }
-              return ShellCard(
-                padding: EdgeInsets.zero,
-                child: Column(
-                  children: [
-                    for (final request in requests)
-                      ListTile(
-                        leading: const Icon(Icons.receipt_long_outlined),
-                        title: Text(
-                          DateFormat(
-                            'dd/MM/yyyy HH:mm',
-                          ).format(request.createdAt),
+    final history = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.intro case final intro?) ...[
+          intro,
+          const SizedBox(height: 12),
+        ],
+        FutureBuilder(
+          future: _requests,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting &&
+                !snapshot.hasData) {
+              return const LinearProgressIndicator();
+            }
+            if (snapshot.hasError) {
+              return SecondaryButton(
+                'Không tải được toa. Thử lại',
+                onTap: _reload,
+              );
+            }
+            final requests = snapshot.data!;
+            if (requests.isEmpty) {
+              return Text(
+                'Bạn chưa gửi toa nào.',
+                style: serif(14, color: T.n700),
+              );
+            }
+            return Column(
+              children: [
+                for (final request in requests)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: ShellCard(
+                      padding: EdgeInsets.zero,
+                      child: ListTile(
+                        key: ValueKey('prescription-request-${request.id}'),
+                        leading: const Icon(
+                          PhosphorIconsRegular.receipt,
+                          color: T.green,
                         ),
-                        subtitle: Text(request.statusLabel),
-                        trailing: const Icon(Icons.chevron_right),
+                        title: Text(
+                          'Toa ngày ${DateFormat('dd/MM/yyyy').format(request.createdAt)}',
+                          style: serif(15, weight: FontWeight.w700),
+                        ),
+                        subtitle: Padding(
+                          padding: const EdgeInsets.only(top: 5),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                request.statusLabel,
+                                style: serif(
+                                  14,
+                                  weight: FontWeight.w600,
+                                  color: request.reviewed ? T.green : T.ink,
+                                ),
+                              ),
+                              Text(
+                                '${DateFormat('HH:mm').format(request.createdAt)}'
+                                ' · ${_requestContents(request)}',
+                                style: serif(13, color: T.n700),
+                              ),
+                            ],
+                          ),
+                        ),
+                        trailing: const Icon(
+                          PhosphorIconsRegular.caretRight,
+                          color: T.n600,
+                          size: 18,
+                        ),
                         onTap: () => _openRequest(request),
                       ),
-                  ],
-                ),
-              );
-            },
-          ),
-        ],
-      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
     );
+    if (widget.embedded) {
+      return RefreshIndicator(
+        onRefresh: _reload,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(T.pageH, 8, T.pageH, 24),
+          children: [history],
+        ),
+      );
+    }
+    return Screen(
+      masthead:
+          widget.masthead ??
+          const Masthead(kicker: '', title: 'Lịch sử toa thuốc', back: true),
+      onRefresh: _reload,
+      bottomSafeArea: true,
+      body: history,
+    );
+  }
+
+  String _requestContents(PrescriptionRequest request) {
+    final count = request.drugCount ?? request.lines.length;
+    return count > 0 ? '$count dòng thuốc' : 'Ảnh toa thuốc';
   }
 }
 
@@ -165,10 +246,12 @@ class PrescriptionComposePage extends StatefulWidget {
     this.api = const PrescriptionPurchaseApi(),
     this.pickImage,
     this.readPrescription,
+    this.returnOnSent = false,
   });
   final PrescriptionPurchaseApi api;
   final Future<XFile?> Function(ImageSource)? pickImage;
   final Future<OcrResult> Function(File)? readPrescription;
+  final bool returnOnSent;
 
   @override
   State<PrescriptionComposePage> createState() => _PrescriptionComposeState();
@@ -194,8 +277,12 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
   final _lines = <_DraftLine>[];
   XFile? _photo;
   String? _requestId, _contentType, _message, _error;
-  bool _reading = false, _sending = false, _uploadStarted = false;
-  bool get _busy => _reading || _sending;
+  bool _reading = false, _sending = false, _picking = false;
+  bool _submitAttempted = false, _checkingSubmission = false;
+  int _readVersion = 0;
+
+  bool get _canChangePhoto => !_sending && !_picking && !_checkingSubmission;
+  bool get _busy => _reading || !_canChangePhoto;
 
   void _deleteTempPhoto(XFile? file) {
     final path = file?.path;
@@ -219,12 +306,49 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
     super.dispose();
   }
 
+  Future<void> _changePhoto() async {
+    if (!_canChangePhoto) return;
+    if (_submitAttempted) {
+      setState(() {
+        _checkingSubmission = true;
+        _error = null;
+      });
+      try {
+        final requests = await widget.api.list(queue: false);
+        if (!mounted) return;
+        if (requests.any((request) => request.id == _requestId)) {
+          toast('Toa này đã được gửi cho dược sĩ.');
+          _openHistory();
+          return;
+        }
+      } catch (_) {
+        if (mounted) {
+          setState(
+            () => _error =
+                'Chưa kiểm tra được toa đã gửi. Hãy thử lại trước khi đổi ảnh.',
+          );
+        }
+        return;
+      } finally {
+        if (mounted) setState(() => _checkingSubmission = false);
+      }
+    }
+    if (!mounted) return;
+    final source = await choosePrescriptionImageSource(
+      context,
+      title: 'Đổi ảnh toa thuốc',
+    );
+    if (mounted && source != null) await _pick(source);
+  }
+
   Future<void> _pick(ImageSource source) async {
-    if (_busy) return;
+    if (!_canChangePhoto) return;
     setState(() {
-      _reading = true;
+      _picking = true;
       _error = null;
     });
+    XFile? photo;
+    String? type;
     try {
       final picker =
           widget.pickImage ??
@@ -234,7 +358,7 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
             maxHeight: 3200,
             imageQuality: 90,
           );
-      final photo = await picker(source);
+      photo = await picker(source);
       if (photo == null || !mounted) return;
       if (await photo.length() > PrescriptionPurchaseApi.maxPhotoBytes) {
         if (mounted) {
@@ -246,7 +370,7 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
       }
 
       final bytes = await photo.openRead(0, 8).first;
-      final type = switch (bytes.toList()) {
+      type = switch (bytes.toList()) {
         [255, 216, 255, ...] => 'image/jpeg',
         [137, 80, 78, 71, 13, 10, 26, 10] => 'image/png',
         _ => null,
@@ -256,64 +380,72 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
         setState(() => _error = 'Vui lòng chọn ảnh JPG hoặc PNG.');
         return;
       }
-      final oldPhoto = _photo;
-      final oldLines = _lines.toList();
-      setState(() {
-        _photo = photo;
-        _contentType = type;
-        _requestId = widget.api.createRequestId();
-        _lines.clear();
-        _message = null;
-      });
-      if (oldPhoto != null && oldPhoto.path != photo.path) {
-        _deleteTempPhoto(oldPhoto);
-      }
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        for (final line in oldLines) {
-          line.dispose();
-        }
-      });
-      try {
-        final read =
-            widget.readPrescription ?? OcrService().analyzePrescription;
-        final result = await read(File(photo.path));
-        if (!mounted) return;
-        setState(() {
-          for (final drug in result.drugs.take(
-            PrescriptionPurchaseApi.maxLines,
-          )) {
-            _lines.add(
-              _DraftLine(
-                name: _truncate(drug.name, 250),
-                details: _truncate(
-                  [
-                    drug.dosage,
-                    drug.instructions,
-                  ].where((text) => text.trim().isNotEmpty).join('\n'),
-                  500,
-                ),
-              ),
-            );
-          }
-          if (result.drugs.length > PrescriptionPurchaseApi.maxLines) {
-            _message =
-                'Hiển thị 50 dòng đầu. Dược sĩ vẫn nhận được toàn bộ ảnh toa.';
-          }
-        });
-      } catch (_) {
-        if (mounted) {
-          setState(
-            () => _message =
-                'Chưa đọc được chữ trên ảnh. Bạn vẫn có thể gửi ảnh để dược sĩ xem.',
-          );
-        }
-      }
     } catch (_) {
       if (mounted) {
         setState(() => _error = 'Không mở được ảnh. Vui lòng thử lại.');
       }
+      return;
     } finally {
-      if (mounted) setState(() => _reading = false);
+      if (mounted) setState(() => _picking = false);
+    }
+    await _readPhoto(photo, type);
+  }
+
+  Future<void> _readPhoto(XFile photo, String contentType) async {
+    final version = ++_readVersion;
+    final oldPhoto = _photo;
+    final oldLines = _lines.toList();
+    setState(() {
+      _photo = photo;
+      _contentType = contentType;
+      _requestId = widget.api.createRequestId();
+      _submitAttempted = false;
+      _reading = true;
+      _lines.clear();
+      _message = null;
+    });
+    if (oldPhoto != null && oldPhoto.path != photo.path) {
+      _deleteTempPhoto(oldPhoto);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final line in oldLines) {
+        line.dispose();
+      }
+    });
+    try {
+      final read = widget.readPrescription ?? OcrService().analyzePrescription;
+      final result = await read(File(photo.path));
+      if (!mounted || version != _readVersion) return;
+      setState(() {
+        for (final drug in result.drugs.take(
+          PrescriptionPurchaseApi.maxLines,
+        )) {
+          _lines.add(
+            _DraftLine(
+              name: _truncate(drug.name, 250),
+              details: _truncate(
+                [
+                  drug.dosage,
+                  drug.instructions,
+                ].where((text) => text.trim().isNotEmpty).join('\n'),
+                500,
+              ),
+            ),
+          );
+        }
+        if (result.drugs.length > PrescriptionPurchaseApi.maxLines) {
+          _message =
+              'Hiển thị 50 dòng đầu. Dược sĩ vẫn nhận được toàn bộ ảnh toa.';
+        }
+      });
+    } catch (_) {
+      if (!mounted || version != _readVersion) return;
+      setState(
+        () => _message =
+            'Chưa đọc được chữ trên ảnh. Bạn vẫn có thể đổi ảnh hoặc gửi ảnh hiện tại.',
+      );
+    } finally {
+      if (mounted && version == _readVersion) setState(() => _reading = false);
     }
   }
 
@@ -341,7 +473,6 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
     ];
     setState(() {
       _sending = true;
-      _uploadStarted = true;
       _error = null;
     });
     try {
@@ -350,23 +481,37 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
         await photo.readAsBytes(),
         _contentType!,
       );
+      if (!mounted) return;
+      _submitAttempted = true;
       await widget.api.submit(_requestId!, lines);
       _deleteTempPhoto(photo);
       _photo = null;
       if (!mounted) return;
       toast('Đã gửi toa cho dược sĩ.');
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(
-          builder: (_) => PrescriptionRequestsPage(api: widget.api),
-        ),
-      );
+      _openHistory();
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'Chưa gửi được toa. Vui lòng thử lại.');
+        setState(
+          () => _error = _submitAttempted
+              ? 'Chưa xác nhận được toa đã gửi. Bạn có thể thử lại hoặc đổi ảnh.'
+              : 'Chưa gửi được toa. Vui lòng thử lại.',
+        );
       }
     } finally {
       if (mounted) setState(() => _sending = false);
     }
+  }
+
+  void _openHistory() {
+    if (widget.returnOnSent) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => PrescriptionRequestsPage(api: widget.api),
+      ),
+    );
   }
 
   void _removeLine(_DraftLine line) {
@@ -375,78 +520,96 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_sending,
-    child: Screen(
-      masthead: Masthead(
-        kicker: '',
-        title: 'Gửi toa thuốc',
-        back: true,
-        actions: [
-          IconButton(
-            tooltip: 'Toa đã gửi',
-            onPressed: _sending
-                ? null
-                : () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => PrescriptionRequestsPage(api: widget.api),
-                    ),
-                  ),
-            icon: const Icon(Icons.history),
-          ),
-        ],
-      ),
-      bottomSafeArea: true,
-      footer: _photo == null || _reading
-          ? null
-          : DecoratedBox(
-              decoration: const BoxDecoration(
-                color: T.shell,
-                border: Border(top: BorderSide(color: T.n200)),
+  Widget build(BuildContext context) {
+    final photo = _photo;
+    if (_reading && photo != null) {
+      return PrescriptionOcrProgress(
+        file: File(photo.path),
+        description:
+            'Bạn sẽ xem lại tên thuốc và liều trước khi gửi cho dược sĩ.',
+        onClose: () => Navigator.of(context).maybePop(),
+        footer: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_error case final error?) ...[
+              Semantics(
+                liveRegion: true,
+                child: Text(error, style: serif(14, color: T.shell)),
               ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 12),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (_error case final error?) ...[
-                      Text(error, style: serif(14, color: T.red)),
-                      const SizedBox(height: 8),
-                    ],
-                    PrimaryButton(
-                      _sending ? 'Đang gửi toa…' : 'Gửi dược sĩ miễn phí',
-                      onTap: _busy ? null : _send,
-                    ),
-                  ],
-                ),
-              ),
+              const SizedBox(height: 8),
+            ],
+            PrimaryButton(
+              'Đổi ảnh',
+              key: const ValueKey('rx-change-photo'),
+              icon: Icons.image_outlined,
+              onTap: _canChangePhoto ? _changePhoto : null,
             ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ShellCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Ảnh toa thuốc',
-                  style: serif(18, weight: FontWeight.w700),
+          ],
+        ),
+      );
+    }
+    return PopScope(
+      canPop: !_sending,
+      child: Screen(
+        masthead: Masthead(kicker: '', title: 'Gửi toa thuốc', back: true),
+        bottomSafeArea: true,
+        footer: _photo == null
+            ? null
+            : DecoratedBox(
+                decoration: const BoxDecoration(
+                  color: T.shell,
+                  border: Border(top: BorderSide(color: T.n200)),
                 ),
-                const SizedBox(height: 6),
-                if (_photo case final photo?)
-                  PrescriptionPhoto(
-                    image: FileImage(File(photo.path)),
-                    height: 112,
-                  )
-                else
-                  Text(
-                    'Chụp rõ cả trang toa. JPG hoặc PNG, tối đa 10 MB.',
-                    style: serif(14, color: T.n700),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_error case final error?) ...[
+                        Text(error, style: serif(14, color: T.red)),
+                        const SizedBox(height: 8),
+                      ],
+                      SecondaryButton(
+                        _checkingSubmission ? 'Đang kiểm tra toa…' : 'Đổi ảnh',
+                        key: const ValueKey('rx-change-photo'),
+                        icon: Icons.image_outlined,
+                        onTap: _canChangePhoto ? _changePhoto : null,
+                      ),
+                      const SizedBox(height: 8),
+                      PrimaryButton(
+                        _sending ? 'Đang gửi toa…' : 'Gửi dược sĩ miễn phí',
+                        onTap: _busy ? null : _send,
+                      ),
+                    ],
                   ),
-                if (!_uploadStarted) ...[
-                  const SizedBox(height: 12),
+                ),
+              ),
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ShellCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Ảnh toa thuốc',
+                    style: serif(18, weight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 6),
+                  if (_photo case final photo?)
+                    PrescriptionPhoto(
+                      image: FileImage(File(photo.path)),
+                      height: 112,
+                    )
+                  else
+                    Text(
+                      'Chụp rõ cả trang toa. JPG hoặc PNG, tối đa 10 MB.',
+                      style: serif(14, color: T.n700),
+                    ),
                   if (_photo == null) ...[
+                    const SizedBox(height: 12),
                     PrimaryButton(
                       'Chụp ảnh toa thuốc',
                       icon: Icons.photo_camera_outlined,
@@ -458,76 +621,55 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
                       icon: Icons.photo_library_outlined,
                       onTap: _busy ? null : () => _pick(ImageSource.gallery),
                     ),
-                  ] else
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: [
-                        TextButton(
-                          onPressed: _busy
-                              ? null
-                              : () => _pick(ImageSource.camera),
-                          child: const Text('Chụp lại'),
-                        ),
-                        TextButton(
-                          onPressed: _busy
-                              ? null
-                              : () => _pick(ImageSource.gallery),
-                          child: const Text('Đổi ảnh'),
-                        ),
-                      ],
-                    ),
+                  ],
                 ],
-              ],
-            ),
-          ),
-          if (_reading) ...[
-            const SizedBox(height: 16),
-            const LinearProgressIndicator(),
-            const SizedBox(height: 8),
-            const Text('Đang đọc ảnh toa thuốc…'),
-          ],
-          if (_photo == null && _error != null) ...[
-            const SizedBox(height: 12),
-            Text(_error!, style: serif(14, color: T.red)),
-          ],
-          if (_photo != null && !_reading) ...[
-            const SizedBox(height: 22),
-            Text('Thuốc trong toa', style: serif(18, weight: FontWeight.w700)),
-            const SizedBox(height: 6),
-            Text(
-              _message ?? 'Chạm vào dòng thuốc nếu cần chỉnh thông tin.',
-              style: serif(14, color: T.n700),
-            ),
-            const SizedBox(height: 12),
-            for (final line in _lines)
-              Padding(
-                key: ObjectKey(line),
-                padding: const EdgeInsets.only(bottom: 10),
-                child: _PrescriptionDraftRow(
-                  line: line,
-                  enabled: !_sending,
-                  onRemove: () => _removeLine(line),
-                ),
               ),
-            if (_lines.length < PrescriptionPurchaseApi.maxLines)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: _sending
-                      ? null
-                      : () => setState(
-                          () => _lines.add(_DraftLine(startsExpanded: true)),
-                        ),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Thêm dòng thuốc'),
-                ),
+            ),
+            if (_photo == null && _error != null) ...[
+              const SizedBox(height: 12),
+              Text(_error!, style: serif(14, color: T.red)),
+            ],
+            if (_photo != null) ...[
+              const SizedBox(height: 22),
+              Text(
+                'Thuốc trong toa',
+                style: serif(18, weight: FontWeight.w700),
               ),
+              const SizedBox(height: 6),
+              Text(
+                _message ?? 'Chạm vào dòng thuốc nếu cần chỉnh thông tin.',
+                style: serif(14, color: T.n700),
+              ),
+              const SizedBox(height: 12),
+              for (final line in _lines)
+                Padding(
+                  key: ObjectKey(line),
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: _PrescriptionDraftRow(
+                    line: line,
+                    enabled: !_sending,
+                    onRemove: () => _removeLine(line),
+                  ),
+                ),
+              if (_lines.length < PrescriptionPurchaseApi.maxLines)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: _sending
+                        ? null
+                        : () => setState(
+                            () => _lines.add(_DraftLine(startsExpanded: true)),
+                          ),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Thêm dòng thuốc'),
+                  ),
+                ),
+            ],
           ],
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _PrescriptionDraftRow extends StatefulWidget {
@@ -627,46 +769,97 @@ class _PrescriptionDraftRowState extends State<_PrescriptionDraftRow> {
 }
 
 class PrescriptionPhoto extends StatelessWidget {
-  const PrescriptionPhoto({super.key, required this.image, this.height = 160});
+  const PrescriptionPhoto({
+    super.key,
+    required this.image,
+    this.height = 160,
+    this.fullScreen = false,
+  });
+
   final ImageProvider image;
   final double height;
+  final bool fullScreen;
 
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
     label: 'Phóng to ảnh toa thuốc',
     child: InkWell(
-      onTap: () => showDialog<void>(
-        context: context,
-        builder: (context) => Dialog(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Align(
-                alignment: Alignment.centerRight,
-                child: IconButton(
-                  tooltip: 'Đóng ảnh',
-                  icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.pop(context),
+      onTap: () => fullScreen ? _expand(context) : _openDialog(context),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Center(
+            child: SizedBox(height: height, child: _image()),
+          ),
+          if (fullScreen)
+            Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: ExcludeSemantics(
+                  child: Text(
+                    'Xem toàn màn hình',
+                    style: serif(14, weight: FontWeight.w600, color: T.green),
+                  ),
                 ),
               ),
-              Flexible(child: InteractiveViewer(maxScale: 5, child: _image())),
-            ],
-          ),
-        ),
-      ),
-      child: Center(
-        child: SizedBox(height: height, child: _image()),
+            ),
+        ],
       ),
     ),
   );
 
-  Widget _image() => Image(
+  Future<void> _openDialog(BuildContext context) => showDialog<void>(
+    context: context,
+    builder: (context) => Dialog(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Align(
+            alignment: Alignment.centerRight,
+            child: IconButton(
+              tooltip: 'Đóng ảnh',
+              icon: const Icon(Icons.close),
+              onPressed: () => Navigator.pop(context),
+            ),
+          ),
+          Flexible(child: InteractiveViewer(maxScale: 5, child: _image())),
+        ],
+      ),
+    ),
+  );
+
+  Future<void> _expand(BuildContext context) =>
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (context) => Scaffold(
+            backgroundColor: Colors.black,
+            appBar: AppBar(
+              backgroundColor: Colors.black,
+              foregroundColor: Colors.white,
+              title: const Text('Ảnh toa gốc'),
+              leading: const CloseButton(),
+            ),
+            body: SafeArea(
+              top: false,
+              child: InteractiveViewer(
+                maxScale: 5,
+                child: Center(child: _image(textColor: Colors.white)),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  Widget _image({Color? textColor}) => Image(
     image: image,
     semanticLabel: 'Ảnh toa thuốc',
     fit: BoxFit.contain,
-    errorBuilder: (_, _, _) =>
-        const Center(child: Text('Chưa tải được ảnh toa.')),
+    errorBuilder: (_, _, _) => Center(
+      child: Text('Chưa tải được ảnh toa.', style: TextStyle(color: textColor)),
+    ),
   );
 }
 
@@ -675,7 +868,9 @@ class StoredPrescriptionPhoto extends StatefulWidget {
     super.key,
     required this.api,
     required this.path,
+    this.fullScreen = false,
   });
+  final bool fullScreen;
   final PrescriptionPurchaseApi api;
   final String path;
 
@@ -704,7 +899,10 @@ class _StoredPrescriptionPhotoState extends State<StoredPrescriptionPhoto> {
           },
         );
       }
-      return PrescriptionPhoto(image: NetworkImage(snapshot.data!));
+      return PrescriptionPhoto(
+        image: NetworkImage(snapshot.data!),
+        fullScreen: widget.fullScreen,
+      );
     },
   );
 }
@@ -731,6 +929,22 @@ class _PrescriptionResultState extends State<_PrescriptionResult> {
   bool _openingChat = false;
   String? _cartError;
 
+  @override
+  void initState() {
+    super.initState();
+    prescriptionPurchaseResultPushes.addListener(_onResult);
+  }
+
+  @override
+  void dispose() {
+    prescriptionPurchaseResultPushes.removeListener(_onResult);
+    super.dispose();
+  }
+
+  void _onResult() {
+    if (prescriptionPurchaseResultPushes.value == request.id) _reload();
+  }
+
   void _addToCart(int index, PrescriptionLine line) {
     if (!cart.acceptsSource(request.id)) {
       setState(
@@ -749,7 +963,13 @@ class _PrescriptionResultState extends State<_PrescriptionResult> {
       quoteDeliveryFeeVnd: request.quoteDeliveryFeeVnd,
     );
     if (!added || _cartError != null) {
-      setState(() => _cartError = added ? null : 'Giỏ thuốc đã đầy.');
+      setState(() {
+        _cartError = added
+            ? null
+            : cart.quantityOf('${request.id}:$index') >= Cart.maxQuantity
+            ? 'Mỗi loại thuốc có thể thêm tối đa ${Cart.maxQuantity} đơn vị.'
+            : 'Giỏ đã đủ ${Cart.maxLines} loại thuốc.';
+      });
     }
   }
 
@@ -786,10 +1006,10 @@ class _PrescriptionResultState extends State<_PrescriptionResult> {
                 ),
                 const SizedBox(height: 8),
               ],
-              PrimaryButton(
-                'Mở giỏ thuốc',
-                onTap: () async {
-                  await Navigator.of(context).pushNamed('s65');
+              CartButton(
+                key: const ValueKey('prescription-cart'),
+                label: 'Mở giỏ thuốc',
+                onReturn: () {
                   if (mounted && _cartError != null) {
                     setState(() => _cartError = null);
                   }
@@ -839,8 +1059,32 @@ class _PrescriptionResultState extends State<_PrescriptionResult> {
     }
   }
 
+  Widget _counterLocation() => ShellCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          request.counterAddress != null
+              ? 'Địa chỉ mua tại quầy'
+              : request.pharmacy!.name,
+          style: serif(16, weight: FontWeight.w700),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          request.counterAddress ?? request.pharmacy!.address,
+          style: serif(14, color: T.n700),
+        ),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
+    final counterIndex =
+        request.reviewed &&
+            (request.counterAddress != null || request.pharmacy != null)
+        ? request.lines.indexWhere((line) => line.classification == 'ETC')
+        : -1;
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -887,7 +1131,7 @@ class _PrescriptionResultState extends State<_PrescriptionResult> {
             request.reviewed ? 'Kết quả từng thuốc' : 'Danh sách gửi dược sĩ',
             style: serif(18, weight: FontWeight.w700),
           ),
-          for (final (index, line) in request.lines.indexed)
+          for (final (index, line) in request.lines.indexed) ...[
             Padding(
               padding: const EdgeInsets.only(top: 10),
               child: ShellCard(
@@ -911,15 +1155,21 @@ class _PrescriptionResultState extends State<_PrescriptionResult> {
                         when details.trim().isNotEmpty)
                       Text(details, style: serif(14, color: T.n700)),
                     if (request.reviewed &&
+                        line.packaging != null &&
+                        (!line.canAddToCart || line.unitPriceVnd == null))
+                      Text(
+                        'Đơn vị: ${line.packaging}',
+                        style: serif(14, color: T.n700),
+                      ),
+                    if (request.reviewed &&
                         line.canAddToCart &&
                         line.unitPriceVnd != null) ...[
                       const SizedBox(height: 6),
-                      if (line.packaging case final packaging?)
-                        Text(packaging, style: serif(14, color: T.n700)),
-                      Text(
-                        vnd(line.unitPriceVnd!),
-                        style: serif(16, weight: FontWeight.w700),
-                      ),
+                      Text(switch (line.packaging) {
+                        final unit? =>
+                          '${vnd(line.unitPriceVnd!)}/${unit.toLowerCase()}',
+                        null => vnd(line.unitPriceVnd!),
+                      }, style: serif(16, weight: FontWeight.w700)),
                     ],
                     if (request.reviewed && line.canAddToCart) ...[
                       const SizedBox(height: 8),
@@ -932,27 +1182,17 @@ class _PrescriptionResultState extends State<_PrescriptionResult> {
                 ),
               ),
             ),
-        ],
-        if (request.reviewed &&
-            request.lines.any((line) => line.classification == 'ETC') &&
-            request.pharmacy != null) ...[
-          const SizedBox(height: 12),
-          ShellCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  request.pharmacy!.name,
-                  style: serif(16, weight: FontWeight.w700),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  request.pharmacy!.address,
-                  style: serif(14, color: T.n700),
-                ),
-              ],
-            ),
-          ),
+            if (index == counterIndex) ...[
+              const SizedBox(height: 12),
+              const Divider(
+                key: ValueKey('prescription-counter-divider'),
+                height: 1,
+                color: T.n200,
+              ),
+              const SizedBox(height: 12),
+              _counterLocation(),
+            ],
+          ],
         ],
       ],
     );
