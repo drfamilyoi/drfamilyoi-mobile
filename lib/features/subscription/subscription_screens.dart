@@ -279,8 +279,8 @@ class _S39State extends State<S39> {
 
   @override
   Widget build(BuildContext context) => Screen(
-        // Fu 16/11: no 'Gói dịch vụ' heading; the current-plan card already names the plan.
-        masthead: const Masthead(kicker: '', title: '', back: true),
+        // Same name as the profile-menu row that opens it.
+        masthead: const Masthead(kicker: '', title: 'Gói & thanh toán', back: true),
         body: FutureBuilder(
           future: _data,
           builder: (context, snap) {
@@ -390,7 +390,7 @@ class _S39State extends State<S39> {
               : renewalStopped ? 'Đã dừng gia hạn' : 'Đang hoạt động'),
           const SizedBox(height: 10),
           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            // The page has no title; the plan name heads it, in gold.
+            // The plan name heads the current-plan card, in gold.
             Expanded(
                 child: Text(current?.name ?? 'Miễn phí',
                     key: const ValueKey('s39-plan-name'),

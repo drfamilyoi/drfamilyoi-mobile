@@ -368,7 +368,8 @@ void main() {
     testWidgets('chưa mua gì là Miễn phí', (tester) async {
       await _pump(tester, S39(api: _FakeApi(), now: () => _now));
       expect(find.text('Miễn phí'), findsWidgets);
-      // Không có tiêu đề: tên gói đứng đầu trang, màu vàng.
+      expect(find.text('Gói & thanh toán'), findsOneWidget);
+      // Tên gói đứng đầu thẻ gói hiện tại, màu vàng.
       final name = tester.widget<Text>(find.byKey(const ValueKey('s39-plan-name')));
       expect((name.data, name.style?.color), ('Miễn phí', T.warning));
       expect(_banner('free'), findsOneWidget);
