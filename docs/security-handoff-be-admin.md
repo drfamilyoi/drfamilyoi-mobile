@@ -55,6 +55,42 @@ Controls that live **outside** `drfamilyoi-mobile` (and therefore could not be d
     - `escalatedRefunds > 0` or `failedPayouts > 0`
     - `highVolumeEmrAccesses` is non-empty (`> 20` EMR views/pharmacist/24h).
 - **Sentry Backend PII Scrubbing:** Configure `beforeSend` in Spring Boot `sentry-spring-boot-starter` to strip `Authorization`, `Cookie`, `account_number`, phone/email, and `medical_data`.
+- **Application-Level HTTP Honeypot (`163_application_honeypot.sql`):**
+  - Register a `OncePerRequestFilter` (`HoneypotFilter`) before auth/routing for decoy paths (`/.env`, `/wp-login.php`, `/actuator/env`, `/api/v1/debug/env`, `/api/v1/admin/export-all-patients`).
+  - On match: asynchronously invoke `POST /rest/v1/rpc/report_honeypot_hit` (`service_role`) with `{p_path, p_method, p_ip, p_user_agent, p_actor_id}`, emit `Sentry.captureMessage("HONEYPOT_TRIGGERED: " + path, SentryLevel.FATAL)`, and return `404 Not Found` (never reveal it is a trap).
+  ```java
+  @Component
+  @Order(Ordered.HIGHEST_PRECEDENCE + 5)
+  public class HoneypotFilter extends OncePerRequestFilter {
+      private static final Set<String> TRAPS = Set.of(
+          "/.env", "/wp-login.php", "/actuator/env",
+          "/api/v1/debug/env", "/api/v1/admin/export-all-patients"
+      );
+      private final SupabaseAdminClient supabase; // service_role RPC caller
+
+      public HoneypotFilter(SupabaseAdminClient supabase) { this.supabase = supabase; }
+
+      @Override
+      protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
+              throws ServletException, IOException {
+          String path = req.getRequestURI();
+          if (TRAPS.contains(path)) {
+              String ip = Optional.ofNullable(req.getHeader("X-Forwarded-For"))
+                  .map(v -> v.split(",")[0].trim()).orElse(req.getRemoteAddr());
+              CompletableFuture.runAsync(() -> supabase.rpc("report_honeypot_hit", Map.of(
+                  "p_path", path,
+                  "p_method", req.getMethod(),
+                  "p_ip", ip,
+                  "p_user_agent", Objects.toString(req.getHeader("User-Agent"), "unknown")
+              )));
+              Sentry.captureMessage("HONEYPOT_TRIGGERED: " + req.getMethod() + " " + path, SentryLevel.FATAL);
+              res.sendError(HttpServletResponse.SC_NOT_FOUND);
+              return;
+          }
+          chain.doFilter(req, res);
+      }
+  }
+  ```
 
 ---
 
