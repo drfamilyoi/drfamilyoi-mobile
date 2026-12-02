@@ -54,13 +54,16 @@ void main() {
     await t.pumpAndSettle();
     expect(find.textContaining('VÙNG NGUY HIỂM'), findsNothing);
     expect(find.text('Tôi hiểu và muốn giải tán nhóm'), findsNothing);
-    expect(find.byKey(const ValueKey('disband-warning')), findsOneWidget);
+    // Cảnh báo giải tán chỉ còn trong hộp xác nhận, không hiện ở cuối trang.
+    expect(find.textContaining('gỡ toàn bộ thành viên'), findsNothing);
+    expect(find.byKey(const ValueKey('family-host-crown')), findsOneWidget);
     await t.ensureVisible(find.text('Giải tán nhóm'));
     await t.tap(find.text('Giải tán nhóm'));
     await t.pumpAndSettle();
     expect(find.byType(AlertDialog), findsOneWidget);
     expect(find.text('Giải tán nhóm "Current family"?'), findsOneWidget);
     expect(find.byKey(const ValueKey('disband-confirm')), findsOneWidget);
+    expect(find.textContaining('gỡ toàn bộ thành viên'), findsOneWidget);
     await t.tap(find.text('Hủy'));
     await t.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);

@@ -924,6 +924,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
     required String relationship,
     MemberToday? today,
     required DateTime now,
+    bool owner = false,
     bool deputy = false,
     bool locked = false,
     bool leaving = false,
@@ -956,9 +957,26 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    name,
-                    style: serif(16, weight: FontWeight.w600, height: 1.35),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          name,
+                          style: serif(16, weight: FontWeight.w600, height: 1.35),
+                        ),
+                      ),
+                      if (owner || deputy) ...[
+                        const SizedBox(width: 6),
+                        // Chủ nhóm vương miện vàng, phó nhóm vương miện bạc.
+                        Icon(
+                          PhosphorIconsFill.crown,
+                          key: ValueKey(owner ? 'family-host-crown' : 'family-deputy-crown'),
+                          size: 18,
+                          color: owner ? T.amber : T.n500,
+                          semanticLabel: owner ? 'Chủ nhóm' : 'Phó nhóm',
+                        ),
+                      ],
+                    ],
                   ),
                   const SizedBox(height: 4),
                   Wrap(
@@ -966,7 +984,10 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
                     runSpacing: 4,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text(relationship, style: serif(13, color: T.n700)),
+                      if (owner)
+                        Tag(relationship, bg: T.amberTint, fg: T.amber)
+                      else
+                        Text(relationship, style: serif(13, color: T.n700)),
                       if (deputy)
                         const Tag('Phó nhóm', bg: T.infoTint, fg: T.infoInk),
                     ],
@@ -1026,6 +1047,7 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
       name: hostUser.fullName.trim().isEmpty ? 'Chủ nhóm' : hostUser.fullName,
       avatarUrl: hostUser.avatarUrl,
       relationship: 'Chủ nhóm',
+      owner: true,
       today: ownToday,
       showEmptySchedule: showEmptySchedule,
       now: now,
