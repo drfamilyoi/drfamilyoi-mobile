@@ -28,7 +28,9 @@ class PickedDoc {
   final Uint8List bytes;
   const PickedDoc(this.name, this.bytes);
 
-  static const _maxBytes = 5 * 1024 * 1024;
+  /// Trần 5 MB mỗi ảnh hồ sơ (bucket `pharmacist-docs`).
+  static const maxBytes = 5 * 1024 * 1024;
+  static const _maxBytes = maxBytes;
 
   String get sizeLabel {
     final kb = bytes.length / 1024;

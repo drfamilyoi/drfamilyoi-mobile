@@ -368,7 +368,7 @@ class _PharmacyApplicationStepState extends State<PharmacyApplicationStep> {
         _logoProblem == null &&
         _draft.pharmacyComplete;
     if (!ok) {
-      notify(context, 'Kiểm tra lại các ô được đánh dấu đỏ.', bad: true);
+      notify(context, 'Vui lòng kiểm tra lại các trường bắt buộc.', bad: true);
       return;
     }
     go(context, 'p04');
@@ -504,6 +504,9 @@ class DocPhotoTile extends StatelessWidget {
   final VoidCallback? onRemove;
   final String? removeTooltip;
 
+  /// Đang đọc ảnh: 0..1 hiện thanh tiến độ + phần trăm ở đáy ô, chạm bị khoá. `null` = không tải gì.
+  final double? progress;
+
   const DocPhotoTile({
     super.key,
     required this.title,
@@ -518,6 +521,7 @@ class DocPhotoTile extends StatelessWidget {
     this.onTap,
     this.onRemove,
     this.removeTooltip,
+    this.progress,
   });
 
   @override
@@ -628,7 +632,11 @@ class DocPhotoTile extends StatelessWidget {
         Semantics(
           button: true,
           image: picked != null,
-          label: picked == null ? '$title, $hint' : '$title, đã chọn ảnh. Chạm để xem hoặc thay',
+          label: progress != null
+              ? '$title, đang tải ảnh ${(progress! * 100).round()} phần trăm'
+              : picked == null
+                  ? '$title, $hint'
+                  : '$title, đã chọn ảnh. Chạm để xem hoặc thay',
           excludeSemantics: true,
           child: AspectRatio(
             aspectRatio: aspectRatio,
@@ -645,8 +653,37 @@ class DocPhotoTile extends StatelessWidget {
                     ),
                   ),
                   clipBehavior: Clip.antiAlias,
-                  child: InkWell(onTap: onTap, child: image),
+                  child: InkWell(onTap: progress == null ? onTap : null, child: image),
                 ),
+                if (progress case final value?)
+                  Positioned(
+                    left: 8,
+                    right: 8,
+                    bottom: 8,
+                    child: Container(
+                      key: const ValueKey('doc-progress'),
+                      padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
+                      decoration: BoxDecoration(
+                        color: T.shell.withValues(alpha: .94),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('Đang tải ảnh ${(value * 100).round()}%',
+                              style: serif(13, weight: FontWeight.w600, color: T.ink)),
+                        ),
+                        const SizedBox(height: 5),
+                        LinearProgressIndicator(
+                          value: value,
+                          minHeight: 5,
+                          borderRadius: BorderRadius.circular(3),
+                          color: T.primary,
+                          backgroundColor: T.n200,
+                        ),
+                      ]),
+                    ),
+                  ),
                 if (picked != null && onRemove != null)
                   Positioned(
                     top: 4,
@@ -675,7 +712,9 @@ class DocPhotoTile extends StatelessWidget {
 class P04DocumentUpload extends StatefulWidget {
   const P04DocumentUpload({super.key, this.pickDocument});
 
-  final Future<PickedDoc?> Function(BuildContext context, String title)? pickDocument;
+  /// Thay bộ chọn ảnh trong test. `onProgress` nhận 0..1 trong lúc đọc tệp; ném [DocTooLargeException] khi > 5 MB.
+  final Future<PickedDoc?> Function(BuildContext context, String title, void Function(double) onProgress)?
+      pickDocument;
 
   @override
   State<P04DocumentUpload> createState() => _P04DocumentUploadState();
@@ -684,16 +723,43 @@ class P04DocumentUpload extends StatefulWidget {
 class _P04DocumentUploadState extends State<P04DocumentUpload> {
   final _draft = ApplicationDraft.current;
 
+  /// Ô đang đọc ảnh (theo tiêu đề) và tiến độ 0..1 — một ô một lúc.
+  String? _loading;
+  double _progress = 0;
+
   Future<void> _pickOne(void Function(PickedDoc) assign, String title) async {
-    final doc = await (widget.pickDocument?.call(context, title) ?? askForDoc(context, title: title));
-    if (doc == null || !mounted) return;
+    if (_loading != null) return;
+    void onProgress(double value) {
+      if (mounted) {
+        setState(() {
+          _loading = title;
+          _progress = value;
+        });
+      }
+    }
+
+    PickedDoc? doc;
+    try {
+      doc = await (widget.pickDocument?.call(context, title, onProgress) ??
+          askForDoc(context, title: title, original: true, onProgress: onProgress));
+    } on DocTooLargeException catch (e) {
+      if (mounted) notify(context, e.message, bad: true);
+      return;
+    } catch (_) {
+      if (mounted) notify(context, 'Không đọc được ảnh. Vui lòng thử lại.', bad: true);
+      return;
+    } finally {
+      if (mounted) setState(() => _loading = null);
+    }
+    final picked = doc;
+    if (picked == null || !mounted) return;
     // Mọi ảnh hồ sơ ≤ 5 MB và đúng định dạng — chặn ngay lúc chọn, không đợi tới lúc nộp.
-    final problem = doc.imageProblem;
+    final problem = picked.imageProblem;
     if (problem != null) {
       notify(context, problem, bad: true);
       return;
     }
-    setState(() => assign(doc));
+    setState(() => assign(picked));
   }
 
   Future<void> _preview(String title, PickedDoc doc, {VoidCallback? replace}) async {
@@ -757,6 +823,7 @@ class _P04DocumentUploadState extends State<P04DocumentUpload> {
       aspectRatio: aspectRatio,
       masked: masked,
       hint: hint,
+      progress: _loading == title ? _progress : null,
       onTap: doc == null ? pick : () => _preview(title, doc, replace: pick),
     );
   }
@@ -891,6 +958,7 @@ class _P04DocumentUploadState extends State<P04DocumentUpload> {
                     doc: null,
                     icon: PhosphorIconsRegular.plus,
                     hint: 'Thêm ảnh chứng chỉ',
+                    progress: _loading == 'Chứng chỉ chuyên môn' ? _progress : null,
                     onTap: add,
                   ),
                 ),

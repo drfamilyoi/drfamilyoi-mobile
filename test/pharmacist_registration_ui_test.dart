@@ -1,5 +1,6 @@
 // Đăng ký dược sĩ — phần giao diện của đợt sửa 02/12/2026: dấu * bắt buộc, màn Nhà thuốc (tỉnh/xã, số GPP,
 // SĐT, logo là ảnh), giới hạn 5 MB, p41 mới và pháo hoa ở p06.
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'package:drfamilyoi_mobile_pharmacist/features/address/address_book.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/pharmacist_repo.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/picker.dart' show DocTooLargeException;
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/rules.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/fireworks.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/account.dart';
@@ -154,13 +156,47 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('P04 chặn ảnh quá 5 MB ngay lúc chọn', (tester) async {
-    await _pump(tester, P04DocumentUpload(pickDocument: (_, _) async => _jpg('cchn.jpg', 6 * 1024 * 1024)));
+  testWidgets('P04 chặn tệp gốc quá 5 MB ngay lúc chọn', (tester) async {
+    await _pump(tester, P04DocumentUpload(pickDocument: (_, _, _) async => throw const DocTooLargeException('cchn.jpg', 7 * 1024 * 1024)));
+    await tester.tap(find.byKey(const ValueKey('doc-Chứng chỉ hành nghề (CCHN)')));
+    await tester.pump();
+    expect(ApplicationDraft.current.certificate, isNull);
+    expect(find.text('Ảnh 7.0 MB vượt quá giới hạn 5 MB. Vui lòng chọn ảnh nhỏ hơn.'), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 5));
+  });
+
+  testWidgets('P04 vẫn chặn ảnh đã đọc mà quá 5 MB (bộ chọn khác)', (tester) async {
+    await _pump(tester, P04DocumentUpload(pickDocument: (_, _, _) async => _jpg('cchn.jpg', 6 * 1024 * 1024)));
     await tester.tap(find.byKey(const ValueKey('doc-Chứng chỉ hành nghề (CCHN)')));
     await tester.pump();
     expect(ApplicationDraft.current.certificate, isNull);
     expect(find.textContaining('vượt quá giới hạn 5 MB'), findsOneWidget);
     await tester.pumpAndSettle(const Duration(seconds: 5));
+  });
+
+  testWidgets('P04 hiện thanh tiến độ trên ô đang tải, xong thì hiện ảnh', (tester) async {
+    final done = Completer<PickedDoc?>();
+    late void Function(double) report;
+    await _pump(tester, P04DocumentUpload(pickDocument: (_, _, onProgress) {
+      report = onProgress;
+      return done.future;
+    }));
+    final tile = find.byKey(const ValueKey('doc-Chứng chỉ hành nghề (CCHN)'));
+    await tester.tap(tile);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('doc-progress')), findsNothing); // chưa đọc byte nào (đang chọn ảnh)
+    report(.45);
+    await tester.pump();
+    expect(find.descendant(of: tile, matching: find.byKey(const ValueKey('doc-progress'))), findsOneWidget);
+    expect(find.text('Đang tải ảnh 45%'), findsOneWidget);
+    expect(tester.widget<LinearProgressIndicator>(
+            find.descendant(of: tile, matching: find.byType(LinearProgressIndicator))).value, .45);
+    report(1);
+    done.complete(_jpg('cchn.jpg', 2048));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('doc-progress')), findsNothing);
+    expect(ApplicationDraft.current.certificate, isNotNull);
+    expect(find.descendant(of: tile, matching: find.byType(Image)), findsOneWidget);
   });
 
   testWidgets('P04 không còn điều khoản; chưa đồng ý thì Tiếp tục mở P41 như một bước riêng', (tester) async {

@@ -302,7 +302,7 @@ void main() {
         child: child!,
       ),
       home: P04DocumentUpload(
-        pickDocument: (context, title) async {
+        pickDocument: (context, title, _) async {
           opened.add(title);
           return PickedDoc(title == 'Ảnh chân dung' ? 'chan-dung.jpg' : 'bo-sung.jpg', Uint8List(1500));
         },
