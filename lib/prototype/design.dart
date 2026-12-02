@@ -3,7 +3,7 @@
 // Tên class/hàm giữ nguyên từ bản Broadsheet để 40-odd màn không phải đổi lời gọi.
 import 'package:flutter/material.dart';
 import '../widgets/page_refresh_gesture.dart';
-import 'package:flutter/rendering.dart' show OverflowBoxFit;
+import 'package:flutter/rendering.dart' show OverflowBoxFit, RenderProxyBox;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 /// DrFamily clinical palette and shared component dimensions.
@@ -11,16 +11,21 @@ class T {
   T._();
 
   static const ink = Color(0xFF17324D);
-  static const ground = Color(0xFFF8FAFC);
+  // Nền sáng ngả bạc hà của vai người dùng. Dược sĩ có bảng riêng (RolePalette.pharmacist).
+  static const ground = Color(0xFFF5FAF8);
   static const shell = Color(0xFFFFFFFF);
   static const line = Color(0xFFCBD5E1);
   static const surface = Color(0xFFF1F5F9);
 
-  static const green = Color(0xFF087F5B);
-  static const greenHover = Color(0xFF07654A);
-  static const emerald = Color(0xFF034A37);
-  static const greenTint = Color(0xFFE8F5EF);
-  static const greenTint2 = Color(0xFFD5EBE1);
+  // Xanh ngọc: nút chính của người dùng.
+  static const green = Color(0xFF087F6B);
+  static const greenHover = Color(0xFF066555);
+  static const emerald = Color(0xFF034A3E);
+  static const greenTint = Color(0xFFE6F4EF);
+  static const greenTint2 = Color(0xFFD2EBE3);
+  // Hai đầu gradient nền: bạc hà → xanh trời nhạt.
+  static const mintWash = Color(0xFFE1F4EC);
+  static const skyWash = Color(0xFFEDF6FC);
   static const greenMid = Color(0xFF16845B);
   static const greenMid2 = Color(0xFF70AD98);
   static const greenMid3 = Color(0xFFA3CDBF);
@@ -45,7 +50,8 @@ class T {
   static const n300 = line;
   static const n400 = Color(0xFFBAC5D3);
   static const n500 = Color(0xFF8795A7);
-  static const n600 = Color(0xFF64748B);
+  // Đậm hơn slate-500 một chút: ≥ 4.5:1 cả trên hai đầu gradient của hai vai và trên nền n200.
+  static const n600 = Color(0xFF586980);
   static const n700 = Color(0xFF53647B);
   static const n800 = Color(0xFF3B4C63);
   static const n900 = Color(0xFF25374B);
@@ -119,32 +125,147 @@ class ClinicalIllustration extends StatelessWidget {
       );
 }
 
-/// Shared mint and sky background. The shapes stay behind the scroll surface.
+/// Màu theo vai. Hai vai dùng chung chữ, khoảng cách, bo góc và icon; chỉ bảng màu
+/// và nền khác nhau. App người dùng và chế độ dược sĩ là hai MaterialApp, mỗi bên gắn
+/// một bảng qua [appTheme], nên widget dùng chung đọc màu bằng [RolePalette.of].
+@immutable
+class RolePalette extends ThemeExtension<RolePalette> {
+  final Color primary;
+  final Color primaryHover;
+  final Color tint;
+  final Color tint2;
+  final Color ground;
+  final Color washFrom;
+  final Color washTo;
+  final Color waveA;
+  final Color waveB;
+
+  const RolePalette({
+    required this.primary,
+    required this.primaryHover,
+    required this.tint,
+    required this.tint2,
+    required this.ground,
+    required this.washFrom,
+    required this.washTo,
+    required this.waveA,
+    required this.waveB,
+  });
+
+  /// Người dùng: xanh ngọc, nền bạc hà → xanh trời nhạt.
+  static const user = RolePalette(
+    primary: T.green,
+    primaryHover: T.greenHover,
+    tint: T.greenTint,
+    tint2: T.greenTint2,
+    ground: T.ground,
+    washFrom: T.mintWash,
+    washTo: T.skyWash,
+    waveA: Color(0x66CBEBDD),
+    waveB: Color(0x5CC8E3F4),
+  );
+
+  /// Dược sĩ: xanh chàm, nền xanh xám → tím xám nhạt.
+  static const pharmacist = RolePalette(
+    primary: Color(0xFF304A78),
+    primaryHover: Color(0xFF253B61),
+    tint: Color(0xFFE8EDF7),
+    tint2: Color(0xFFD5DDEE),
+    ground: Color(0xFFF5F7FC),
+    washFrom: Color(0xFFE5EDF8),
+    washTo: Color(0xFFF0EDF7),
+    waveA: Color(0x5CCFDAEE),
+    waveB: Color(0x52DCD5EC),
+  );
+
+  static RolePalette of(BuildContext context) => Theme.of(context).extension<RolePalette>() ?? user;
+
+  @override
+  RolePalette copyWith() => this;
+
+  @override
+  RolePalette lerp(RolePalette? other, double t) => t < .5 || other == null ? this : other;
+}
+
+/// Nền gradient theo vai, kèm hai vệt cong mờ ở chân màn hình. Chỉ dùng cho nền
+/// trang; danh sách và biểu mẫu nằm trên thẻ trắng phía trên.
 class ClinicalBackdrop extends StatelessWidget {
   final Widget child;
   final bool dark;
-  final Color tint;
-  const ClinicalBackdrop({super.key, required this.child, this.dark = false, this.tint = const Color(0xFFE7F5F0)});
+  /// Đầu gradient phía trên. Để trống thì lấy theo vai ([RolePalette.washFrom]).
+  final Color? tint;
+  const ClinicalBackdrop({super.key, required this.child, this.dark = false, this.tint});
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: dark
-                ? const [T.emerald, Color(0xFF073F36), Color(0xFF083234)]
-                : [tint, T.ground, const Color(0xFFE6F3FA)],
-            stops: const [0, 0.47, 1],
-          ),
-        ),
-        child: CustomPaint(painter: _ClinicalWaves(dark), child: child),
+  Widget build(BuildContext context) {
+    final role = RolePalette.of(context);
+    final gradient = LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: dark
+          ? const [T.emerald, Color(0xFF073F36), Color(0xFF083234)]
+          : [tint ?? role.washFrom, role.ground, role.washTo],
+      stops: const [0, 0.47, 1],
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(gradient: gradient),
+      child: _BackdropAnchor(
+        gradient: gradient,
+        child: CustomPaint(painter: _ClinicalWaves(dark, role), child: child),
+      ),
+    );
+  }
+}
+
+/// Đánh dấu khung của [ClinicalBackdrop] để [BackdropFill] tìm lại gradient và vị trí của nó.
+class _BackdropAnchor extends SingleChildRenderObjectWidget {
+  final Gradient gradient;
+  const _BackdropAnchor({required this.gradient, super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderBackdropAnchor(gradient);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderBackdropAnchor renderObject) =>
+      renderObject.gradient = gradient;
+}
+
+class _RenderBackdropAnchor extends RenderProxyBox {
+  Gradient gradient;
+  _RenderBackdropAnchor(this.gradient);
+}
+
+/// Tô đúng phần gradient của [ClinicalBackdrop] nằm sau widget này. Dùng cho thanh ghim: nội dung
+/// cuộn khuất bên dưới mà thanh không thành một dải màu khác nền. Sóng ở mép dưới không được tô.
+class BackdropFill extends SingleChildRenderObjectWidget {
+  const BackdropFill({super.key, super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderBackdropFill();
+}
+
+class _RenderBackdropFill extends RenderProxyBox {
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    RenderObject? node = parent;
+    while (node != null && node is! _RenderBackdropAnchor) {
+      node = node.parent;
+    }
+    if (node is _RenderBackdropAnchor) {
+      final origin = localToGlobal(Offset.zero, ancestor: node);
+      context.canvas.drawRect(
+        offset & size,
+        Paint()..shader = node.gradient.createShader((offset - origin) & node.size),
       );
+    }
+    super.paint(context, offset);
+  }
 }
 
 class _ClinicalWaves extends CustomPainter {
   final bool dark;
-  const _ClinicalWaves(this.dark);
+  final RolePalette role;
+  const _ClinicalWaves(this.dark, this.role);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -162,17 +283,19 @@ class _ClinicalWaves extends CustomPainter {
       ..lineTo(w, h)
       ..lineTo(0, h)
       ..close();
-    canvas.drawPath(mist, Paint()..color = dark ? const Color(0x2D16845B) : const Color(0x7FD5ECE8));
-    canvas.drawPath(blue, Paint()..color = dark ? const Color(0x3216A6A1) : const Color(0x77C5E5F5));
+    canvas.drawPath(mist, Paint()..color = dark ? const Color(0x2D16845B) : role.waveA);
+    canvas.drawPath(blue, Paint()..color = dark ? const Color(0x3216A6A1) : role.waveB);
   }
 
   @override
-  bool shouldRepaint(covariant _ClinicalWaves oldDelegate) => oldDelegate.dark != dark;
+  bool shouldRepaint(covariant _ClinicalWaves oldDelegate) =>
+      oldDelegate.dark != dark || oldDelegate.role != role;
 }
 
 /// Theme Material cho cả app: widget Material (TextButton, TextField, AlertDialog,
 /// bottom sheet…) cũng theo v2 mà không phải sửa từng màn.
-ThemeData appTheme() {
+ThemeData appTheme({RolePalette role = RolePalette.user}) {
+  final primary = role.primary;
   final baseText = ThemeData(fontFamily: 'Be Vietnam Pro').textTheme.apply(bodyColor: T.ink, displayColor: T.ink);
   final text = baseText.copyWith(
     headlineSmall: serif(T.titleSize, weight: FontWeight.w600),
@@ -192,31 +315,35 @@ ThemeData appTheme() {
       OutlineInputBorder(borderRadius: BorderRadius.circular(T.buttonRadius), borderSide: BorderSide(color: c));
   return ThemeData(
     useMaterial3: true,
+    extensions: [role],
     fontFamily: 'Be Vietnam Pro',
-    scaffoldBackgroundColor: T.ground,
+    scaffoldBackgroundColor: role.ground,
     textTheme: text,
     colorScheme: ColorScheme.fromSeed(
-      seedColor: T.green,
-      primary: T.green,
+      seedColor: primary,
+      primary: primary,
       onPrimary: T.shell,
       secondary: T.tealInk,
       secondaryContainer: T.infoTint,
       onSecondaryContainer: T.ink,
-      surface: T.ground,
+      primaryContainer: role.tint,
+      onPrimaryContainer: role.primaryHover,
+      surface: role.ground,
       onSurface: T.ink,
       error: T.red,
       outline: T.line,
     ),
     textButtonTheme: TextButtonThemeData(
       style: ButtonStyle(
-          shape: control, minimumSize: minSize, textStyle: label, foregroundColor: controlColor(T.green, T.n600)),
+          // Nút chữ hay nằm thẳng trên nền gradient: dùng sắc đậm của màu vai để chữ đủ tương phản.
+          shape: control, minimumSize: minSize, textStyle: label, foregroundColor: controlColor(role.primaryHover, T.n600)),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: ButtonStyle(
         shape: control,
         minimumSize: const WidgetStatePropertyAll(Size(48, 52)),
         textStyle: label,
-        backgroundColor: controlColor(T.green, T.n200),
+        backgroundColor: controlColor(primary, T.n200),
         foregroundColor: controlColor(T.shell, T.n700),
       ),
     ),
@@ -226,7 +353,7 @@ ThemeData appTheme() {
         minimumSize: const WidgetStatePropertyAll(Size(48, 52)),
         textStyle: label,
         elevation: const WidgetStatePropertyAll(0),
-        backgroundColor: controlColor(T.green, T.n200),
+        backgroundColor: controlColor(primary, T.n200),
         foregroundColor: controlColor(T.shell, T.n700),
       ),
     ),
@@ -235,7 +362,7 @@ ThemeData appTheme() {
         shape: control,
         minimumSize: const WidgetStatePropertyAll(Size(48, 52)),
         textStyle: label,
-        foregroundColor: controlColor(T.green, T.n600),
+        foregroundColor: controlColor(role.primaryHover, T.n600),
         side: const WidgetStatePropertyAll(BorderSide(color: T.line)),
       ),
     ),
@@ -267,7 +394,7 @@ ThemeData appTheme() {
       titleTextStyle: serif(19, weight: FontWeight.w700, height: 1.3),
       contentTextStyle: serif(14, color: T.n700, height: 1.5),
     ),
-    progressIndicatorTheme: const ProgressIndicatorThemeData(color: T.green, linearTrackColor: T.n300),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: primary, linearTrackColor: T.n300),
     // Every snackbar floats (toast() and the screens that call showSnackBar directly), so the Scaffold that
     // shows it decides where it sits: low on plain screens, above the tab bar on TabShell (tabBarSnackBars).
     snackBarTheme: const SnackBarThemeData(
@@ -277,11 +404,11 @@ ThemeData appTheme() {
     ),
     switchTheme: SwitchThemeData(
       thumbColor: const WidgetStatePropertyAll(T.shell),
-      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? T.green : T.n300),
+      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? primary : T.n300),
       trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
     ),
     checkboxTheme: CheckboxThemeData(
-      fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? T.green : T.shell),
+      fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? primary : T.shell),
       side: const BorderSide(color: T.line, width: 1.5),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
     ),
@@ -482,7 +609,7 @@ class Screen extends StatelessWidget {
   final String? tab; // route của tab nếu đây là màn gốc
   final EdgeInsets padding;
   final bool bottomSafeArea;
-  final Color backdropTint;
+  final Color? backdropTint;
   const Screen({
     super.key,
     this.onRefresh,
@@ -492,7 +619,7 @@ class Screen extends StatelessWidget {
     this.tab,
     this.padding = const EdgeInsets.fromLTRB(T.pageH, 8, T.pageH, 28),
     this.bottomSafeArea = false,
-    this.backdropTint = const Color(0xFFE7F5F0),
+    this.backdropTint,
   }) : _slivers = null;
 
   /// Long lists share the page viewport and refresh slot. Put page actions in
@@ -506,7 +633,7 @@ class Screen extends StatelessWidget {
     this.tab,
     this.padding = const EdgeInsets.fromLTRB(T.pageH, 8, T.pageH, 28),
     this.bottomSafeArea = false,
-    this.backdropTint = const Color(0xFFE7F5F0),
+    this.backdropTint,
   }) : body = const SizedBox.shrink(),
        _slivers = slivers;
 
@@ -546,7 +673,7 @@ class Screen extends StatelessWidget {
             ],
           );
     return Scaffold(
-      backgroundColor: T.ground,
+      backgroundColor: RolePalette.of(context).ground,
       body: ClinicalBackdrop(
         tint: backdropTint,
         child: SafeArea(
@@ -560,7 +687,7 @@ class Screen extends StatelessWidget {
                     : RefreshIndicator(
                         key: refreshKey,
                         onRefresh: onRefresh!,
-                        color: T.green,
+                        color: RolePalette.of(context).primary,
                         backgroundColor: T.shell,
                         semanticsLabel: 'Làm mới trang',
                         triggerMode: RefreshIndicatorTriggerMode.anywhere,
@@ -579,25 +706,29 @@ class Screen extends StatelessWidget {
 /// Decorative icon for a clinical action or state. Its label sits beside it.
 class ClinicalGlyph extends StatelessWidget {
   final IconData icon;
-  final Color tint;
-  final Color ink;
+  /// Để trống thì lấy màu theo vai.
+  final Color? tint;
+  final Color? ink;
   final double size;
 
   const ClinicalGlyph(this.icon, {
     super.key,
-    this.tint = T.greenTint,
-    this.ink = T.greenHover,
+    this.tint,
+    this.ink,
     this.size = 40,
   });
 
   @override
-  Widget build(BuildContext context) => Container(
-        width: size,
-        height: size,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(T.smallRadius)),
-        child: Icon(icon, size: size * .52, color: ink),
-      );
+  Widget build(BuildContext context) {
+    final role = RolePalette.of(context);
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: tint ?? role.tint, borderRadius: BorderRadius.circular(T.smallRadius)),
+      child: Icon(icon, size: size * .52, color: ink ?? role.primaryHover),
+    );
+  }
 }
 
 /// The route owner may also build this directly when it needs to track dismissal.
@@ -632,8 +763,8 @@ class ClinicalConfirmation extends StatelessWidget {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ClinicalGlyph(icon, tint: destructive ? T.redTint : T.greenTint,
-                ink: destructive ? T.red : T.greenHover),
+            ClinicalGlyph(icon, tint: destructive ? T.redTint : null,
+                ink: destructive ? T.red : null),
             const SizedBox(height: 12),
             Semantics(header: true, child: Text(title)),
           ],
@@ -748,7 +879,7 @@ class ClinicalChoiceRow extends StatelessWidget {
       borderRadius: BorderRadius.circular(T.smallRadius),
     ),
     selected: selected ?? false,
-    selectedTileColor: T.greenTint,
+    selectedTileColor: RolePalette.of(context).tint,
     contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
     leading: ExcludeSemantics(child: ClinicalGlyph(icon, size: 36)),
     title: Text(title, style: serif(15, weight: FontWeight.w600)),
@@ -764,11 +895,11 @@ class ClinicalChoiceRow extends StatelessWidget {
             ),
           )
         : selected!
-        ? const ExcludeSemantics(
+        ? ExcludeSemantics(
             child: PhosphorIcon(
               PhosphorIconsRegular.check,
               size: 20,
-              color: T.greenHover,
+              color: RolePalette.of(context).primaryHover,
             ),
           )
         : const SizedBox(width: 20),
@@ -819,13 +950,14 @@ class ClinicalPageIntro extends StatelessWidget {
 /// A light accent surface for the main action, explanation, or clinical warning.
 class ClinicalSpotlight extends StatelessWidget {
   final Widget child;
-  final Color tint;
+  /// Để trống thì lấy màu theo vai.
+  final Color? tint;
   final EdgeInsets padding;
 
   const ClinicalSpotlight({
     super.key,
     required this.child,
-    this.tint = T.greenTint,
+    this.tint,
     this.padding = const EdgeInsets.all(16),
   });
 
@@ -837,7 +969,7 @@ class ClinicalSpotlight extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [T.shell, tint],
+            colors: [T.shell, tint ?? RolePalette.of(context).tint],
           ),
           borderRadius: BorderRadius.circular(T.dialogRadius),
           border: Border.all(color: T.shell),
@@ -914,15 +1046,16 @@ class _Pill extends StatelessWidget {
 class PrimaryButton extends StatelessWidget {
   final String label;
   final VoidCallback? onTap;
-  final Color color;
+  /// Để trống thì lấy màu nút chính theo vai.
+  final Color? color;
   final Color textColor;
   final IconData? icon;
   final bool expand;
   const PrimaryButton(this.label,
-      {super.key, this.onTap, this.color = T.green, this.textColor = T.shell, this.icon, this.expand = true});
+      {super.key, this.onTap, this.color, this.textColor = T.shell, this.icon, this.expand = true});
   @override
-  Widget build(BuildContext context) =>
-      _Pill(label, onTap: onTap, fill: color, text: textColor, icon: icon, expand: expand);
+  Widget build(BuildContext context) => _Pill(label,
+      onTap: onTap, fill: color ?? RolePalette.of(context).primary, text: textColor, icon: icon, expand: expand);
 }
 
 /// Nút phụ có viền, dùng nền cảnh báo khi caller yêu cầu.
@@ -1077,7 +1210,10 @@ class Avatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final fallback = initials.trim().isEmpty || initials == '?'
         ? PhosphorIcon(PhosphorIconsRegular.user, size: size * .58, color: text)
-        : Text(initials, style: serif(size * 0.4, weight: FontWeight.w700, color: text));
+        // Chữ viết tắt trang trí, đã có tên đầy đủ bên cạnh: giữ cỡ theo vòng tròn, không phóng
+        // theo cỡ chữ hệ thống (phóng lên là bị xén).
+        : Text(initials, textScaler: TextScaler.noScaling, maxLines: 1, overflow: TextOverflow.clip,
+            style: serif(size * 0.4, weight: FontWeight.w700, color: text));
     final image = Uri.tryParse(url?.trim() ?? '');
     return Container(
         width: size,

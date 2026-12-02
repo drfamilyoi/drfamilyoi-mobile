@@ -9,6 +9,7 @@ import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_routing.dart';
 import '../../features/consultation/consultation_runtime.dart';
 import '../data/backend.dart';
+import 'request_summary.dart';
 import '../design.dart';
 import '../data/session.dart';
 import 'plan_call_inbox.dart';
@@ -255,7 +256,7 @@ class _QueueState extends State<P15ConsultationQueue>
                     ),
                   ),
                   Text(
-                    'Yêu cầu cũ nhất trước. Cần đang trong ca trực để chấp nhận; ngoài ca vẫn có thể xem và từ chối.',
+                    'Yêu cầu cũ nhất xếp trước. Xem chi tiết để đọc tóm tắt và nhận tư vấn. Ngoài ca vẫn xem và từ chối được.',
                     style: serif(14, height: 1.5, color: T.n700),
                   ),
                   const SizedBox(height: 14),
@@ -312,10 +313,11 @@ class _QueueState extends State<P15ConsultationQueue>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Đã chấp nhận · ${s.patientName}',
+            'Đã nhận tư vấn',
             style: serif(17, weight: FontWeight.w600),
           ),
           const SizedBox(height: 2),
+          Text(s.patientName, style: serif(15, weight: FontWeight.w600, color: T.n800)),
           Text(s.topic, style: serif(15, color: T.n800)),
           const SizedBox(height: 2),
           Text('Phiên đã được lưu.', style: serif(14, color: T.n700)),
@@ -333,101 +335,39 @@ class _QueueState extends State<P15ConsultationQueue>
     );
   }
 
-  Widget _request(ConsultationPendingRequest item) {
-    final acting = controller.actingId == item.id;
-    return Container(
-      key: ValueKey(item.id),
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(color: T.shell, borderRadius: BorderRadius.circular(20)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Avatar(_initials(item.patientName), size: 44, url: item.patientAvatarUrl),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        item.patientName,
-                        style: serif(17, weight: FontWeight.w600, height: 1.3),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: T.amberTint,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        'Chờ ${item.waitingSeconds ~/ 60} phút ${item.waitingSeconds % 60} giây',
-                        style: serif(13, weight: FontWeight.w600, color: T.amber, tabular: true),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  item.topic,
-                  style: serif(16, weight: FontWeight.w600, height: 1.4),
-                ),
-                if (item.requestNote != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    item.requestNote!,
-                    style: serif(14, height: 1.5, color: T.n700),
-                  ),
-                ],
-                NoteAttachments(sessionId: item.id),
-                const SizedBox(height: 8),
-                Text('Hết hạn sau 15 phút theo thời gian máy chủ.',
-                    style: serif(13, color: T.n700)),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Btn.outline(
-                        'Từ chối',
-                        key: ValueKey('reject-${item.id}'),
-                        pad: 13,
-                        size: 15,
-                        onTap: controller.canAct
-                            ? () => _decide(item.id, false)
-                            : null,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Btn(
-                        acting ? 'Đang xử lý…' : 'Chấp nhận',
-                        key: ValueKey('accept-${item.id}'),
-                        pad: 13,
-                        size: 15,
-                        busy: acting,
-                        onTap: controller.canAct
-                            ? () => _decide(item.id, true)
-                            : null,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
+  WaitingRequest _summary(ConsultationPendingRequest item) => WaitingRequest(
+        id: item.id,
+        patientName: item.patientName,
+        patientAvatarUrl: item.patientAvatarUrl,
+        topic: item.topic,
+        note: item.requestNote,
+        waitingSeconds: item.waitingSeconds,
+        declarations: item.declarations,
+        attachmentCounter: (label) => NoteAttachments(sessionId: item.id, countBuilder: label),
+        attachmentGallery: NoteAttachments(sessionId: item.id),
+        footnote: 'Yêu cầu hết hạn sau 15 phút theo thời gian máy chủ.',
+      );
 
-String _initials(String name) {
-  final parts = name.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
-  if (parts.isEmpty) return '?';
-  final first = parts.length > 1 ? parts.first[0] : '';
-  return (first + parts.last[0]).toUpperCase();
+  Future<void> _detail(ConsultationPendingRequest item) async {
+    final decision = await showWaitingRequestSummary(
+      context,
+      _summary(item),
+      acceptKey: ValueKey('accept-${item.id}'),
+      rejectKey: ValueKey('reject-${item.id}'),
+      canAccept: controller.canAct,
+      cannotAcceptReason: 'Cần đang trong ca trực để nhận tư vấn.',
+    );
+    if (!mounted || decision == null || !controller.canAct) return;
+    await _decide(item.id, decision == RequestDecision.accept);
+  }
+
+  Widget _request(ConsultationPendingRequest item) => KeyedSubtree(
+        key: ValueKey(item.id),
+        child: WaitingRequestCard(
+          request: _summary(item),
+          detailKey: ValueKey('detail-${item.id}'),
+          busy: controller.actingId == item.id,
+          onDetail: controller.actingId == null ? () => _detail(item) : null,
+        ),
+      );
 }

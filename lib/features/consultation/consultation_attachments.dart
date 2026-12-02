@@ -1043,7 +1043,10 @@ class _FileRow extends StatelessWidget {
 /// Tệp kèm ghi chú của một phiên hoặc lịch hẹn. Không có tệp thì không chiếm chỗ.
 class NoteAttachments extends StatefulWidget {
   final String? sessionId, bookingId;
-  const NoteAttachments({super.key, this.sessionId, this.bookingId});
+
+  /// Chỉ hiện số tệp (danh sách ca chờ), không hiện ảnh.
+  final Widget Function(int count)? countBuilder;
+  const NoteAttachments({super.key, this.sessionId, this.bookingId, this.countBuilder});
   @override
   State<NoteAttachments> createState() => _NoteAttachmentsState();
 }
@@ -1071,6 +1074,9 @@ class _NoteAttachmentsState extends State<NoteAttachments> {
             );
           }
           final files = snap.data ?? const [];
+          if (widget.countBuilder case final count?) {
+            return snap.connectionState == ConnectionState.done ? count(files.length) : const SizedBox.shrink();
+          }
           if (files.isEmpty) return const SizedBox.shrink();
           return Padding(
             key: const ValueKey('note-attachments'),

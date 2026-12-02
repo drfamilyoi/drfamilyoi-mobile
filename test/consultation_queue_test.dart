@@ -467,11 +467,15 @@ void main() {
       await tester.pump();
       expect(find.text('Patient'), findsOneWidget);
       expect(find.text('Manual note'), findsOneWidget);
-      expect(find.textContaining('Chờ 1 phút'), findsOneWidget);
+      expect(find.textContaining('1 phút'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('detail-$id')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('accept-$id')));
+      // Nút đang xử lý quay liên tục: không pumpAndSettle, chỉ chờ bảng tóm tắt đóng.
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       final button = tester.widget<Btn>(
-        find.byKey(const ValueKey('accept-$id')),
+        find.byKey(const ValueKey('detail-$id')),
       );
       expect(button.onTap, isNull);
       repo.held!.complete(fixtures.detail(ConsultationStatus.active));
@@ -480,7 +484,7 @@ void main() {
       expect(destination?.role, ConsultationRole.pharmacist);
       expect(destination?.detail.session.id, id);
       expect(find.textContaining('chưa sẵn sàng'), findsOneWidget);
-      expect(find.text('Đã chấp nhận · Patient'), findsOneWidget);
+      expect(find.text('Đã nhận tư vấn'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -609,9 +613,10 @@ void main() {
         MaterialApp(home: P15ConsultationQueue(repository: repo)),
       );
       await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('detail-$id')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('accept-$id')));
-      await tester.pump();
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.textContaining('chưa sẵn sàng'), findsOneWidget);
       expect(find.byType(P15ConsultationQueue), findsOneWidget);
       await tester.pumpWidget(const SizedBox());

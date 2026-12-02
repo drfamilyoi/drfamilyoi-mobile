@@ -94,7 +94,6 @@ void main() {
       final message = find.byKey(
         const ValueKey('message-${fixtures.pharmacist}'),
       );
-      final call = find.byKey(const ValueKey('call-${fixtures.pharmacist}'));
       final book = find.byKey(const ValueKey('book-${fixtures.pharmacist}'));
       final card = find.byKey(
         const ValueKey('pharmacist-${fixtures.pharmacist}'),
@@ -116,13 +115,10 @@ void main() {
         closeTo(16 * size.factor, 0.001),
       );
       expect(t.widget(message), isA<FilledButton>());
-      expect(t.widget(call), isA<OutlinedButton>());
-      expect(t.widget(book), isA<TextButton>());
-      expect(t.getTopLeft(call).dy - t.getBottomLeft(message).dy, 8);
-      expect(t.getTopLeft(book).dy - t.getBottomLeft(call).dy, 4);
+      expect(t.widget(book), isA<OutlinedButton>());
+      expect(t.getTopLeft(book).dy - t.getBottomLeft(message).dy, 8);
       for (final (button, label) in [
-        (message, 'Nhắn ngay'),
-        (call, 'Gọi ngay'),
+        (message, 'Tư vấn ngay'),
         (book, 'Đặt lịch'),
       ]) {
         expect(t.getSize(button).height, greaterThanOrEqualTo(48));
