@@ -49,7 +49,9 @@ void main() {
     expect(find.byTooltip('Mời thành viên'), findsOneWidget);
     expect(find.textContaining('Bạn là phó nhóm'), findsOneWidget);
     expect(find.text('Con'), findsNWidgets(2));
-    expect(find.text('Phó nhóm'), findsOneWidget);
+    // S11 không còn nhãn "Phó nhóm": chỉ vương miện bạc.
+    expect(find.text('Phó nhóm'), findsNothing);
+    expect(find.byKey(const ValueKey('family-deputy-crown')), findsOneWidget);
     expect(find.text('Con · Phó nhóm'), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
@@ -61,7 +63,9 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byTooltip('Mời thành viên'), findsNothing);
     expect(find.text('Con'), findsNWidgets(2));
-    expect(find.text('Phó nhóm'), findsOneWidget);
+    // S11 không còn nhãn "Phó nhóm": chỉ vương miện bạc.
+    expect(find.text('Phó nhóm'), findsNothing);
+    expect(find.byKey(const ValueKey('family-deputy-crown')), findsOneWidget);
     expect(find.text('Con · Phó nhóm'), findsNothing);
     await t.pumpWidget(const SizedBox());
   });

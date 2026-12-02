@@ -978,20 +978,11 @@ class _S11State extends State<S11> with CustomerTabRefresh<S11>, FamilyRefresh<S
                       ],
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      if (owner)
-                        Tag(relationship, bg: T.amberTint, fg: T.amber)
-                      else
-                        Text(relationship, style: serif(13, color: T.n700)),
-                      if (deputy)
-                        const Tag('Phó nhóm', bg: T.infoTint, fg: T.infoInk),
-                    ],
-                  ),
+                  // Vương miện đã nói ai là chủ nhóm / phó nhóm: không thêm nhãn. Chủ nhóm không có dòng quan hệ.
+                  if (!owner) ...[
+                    const SizedBox(height: 4),
+                    Text(relationship, style: serif(13, color: T.n700)),
+                  ],
                   if (progress != null) ...[
                     const SizedBox(height: 7),
                     Text(
