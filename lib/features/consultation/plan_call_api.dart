@@ -37,6 +37,10 @@ class PlanCallRequest {
   /// (130) Yêu cầu đã trả phí (tìm nhanh của người hết lượt): huỷ / hết hạn thì hoàn tiền, không nói về lượt.
   final bool paid;
   final bool free, autoVoice;
+
+  /// DFOI-492 (168): "Tư vấn ngay" — mỗi dược sĩ 60 giây rồi chuyển người; [handoffs] = số lần đã chuyển.
+  final bool quick;
+  final int handoffs;
   const PlanCallRequest({
     required this.id,
     required this.status,
@@ -48,6 +52,8 @@ class PlanCallRequest {
     this.paid = false,
     this.free = false,
     this.autoVoice = false,
+    this.quick = false,
+    this.handoffs = 0,
   });
   factory PlanCallRequest.fromJson(Map<String, dynamic> j) => PlanCallRequest(
     id: '${j['id']}',
@@ -60,6 +66,8 @@ class PlanCallRequest {
     paid: j['paid'] == true,
     free: j['free'] == true,
     autoVoice: j['autoVoice'] == true,
+    quick: j['quick'] == true,
+    handoffs: (j['handoffs'] as num?)?.toInt() ?? 0,
   );
 }
 
@@ -188,10 +196,12 @@ class HttpPlanCallApi implements PlanCallApi {
     required int priceVersion,
     required bool autoVoice,
     required PlanRequestNote note,
+    bool quick = false,
   }) async => PlanCallRequest.fromJson(await _send('POST', _base, {
     'pharmacistId': pharmacistId,
     'priceVersion': priceVersion,
     'autoVoice': autoVoice,
+    if (quick) 'quick': true,
     ...note.toJson(),
   }));
   @override
