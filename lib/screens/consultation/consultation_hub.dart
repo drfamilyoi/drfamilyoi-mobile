@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../features/consultation/booking_api.dart';
 import '../../features/consultation/call_quota.dart';
 import '../../features/consultation/consultation_account_scope.dart';
+import '../../features/consultation/pharmacist_directory_live.dart';
 import '../../features/consultation/consultation_attachments.dart';
 import '../../features/consultation/consultation_attention.dart';
 import '../../features/consultation/consultation_checkout_api.dart';
@@ -119,6 +120,9 @@ class S31ConsultationDirectory extends StatefulWidget {
   /// Chỉ test: bảng tệp giả cho bảng yêu cầu dùng lượt.
   final NoteAttachmentUploads Function()? planUploads;
   final Stream<ConsultationPush>? pushes;
+  /// DFOI-491: thay đổi thẻ dược sĩ theo thời gian thực. Để trống thì dùng kênh Realtime thật khi chạy với
+  /// repository mặc định (không mở kênh trong test có repository giả).
+  final Stream<PharmacistDirectoryChange>? directoryChanges;
   final Duration Function()? elapsedNow;
   final bool visible;
   final Future<bool> Function(ConsultationDestination)? onChat;
@@ -139,6 +143,7 @@ class S31ConsultationDirectory extends StatefulWidget {
     this.planCooldown,
     this.planUploads,
     this.pushes,
+    this.directoryChanges,
     this.elapsedNow,
     this.visible = true,
     this.onChat,
@@ -325,6 +330,8 @@ class _HubState extends State<S31ConsultationDirectory>
       reconnections: widget.repository == null
           ? consultationReconnections
           : null,
+      directoryChanges: widget.directoryChanges ??
+          (widget.repository == null ? pharmacistDirectoryChanges() : null),
     );
     controller.addListener(_changed);
     _recoveryOwner = ConsultationRecoveryOwner(controller);
