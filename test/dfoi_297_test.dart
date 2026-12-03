@@ -576,7 +576,7 @@ void main() {
     expect(find.byKey(const ValueKey('specialty-filters')), findsNothing);
     expect(find.descendant(of: chips, matching: find.text('Dược lâm sàng')), findsNothing);
     expect(find.descendant(of: chips, matching: find.textContaining('QA ONLY')), findsNothing);
-    // Task 3 thêm ở đây: expect(find.textContaining('QA ONLY'), findsNothing);
+    expect(find.textContaining('QA ONLY'), findsNothing); // thẻ cũng không hiện chuyên môn
     // Hai bộ lọc ca trực giữ nguyên vị trí.
     expect(tester.getTopLeft(duty).dy, tester.getTopLeft(all).dy);
     expect(tester.getTopLeft(all).dx, lessThan(tester.getTopLeft(duty).dx));

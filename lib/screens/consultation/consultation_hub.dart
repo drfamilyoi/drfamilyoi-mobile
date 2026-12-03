@@ -1450,8 +1450,9 @@ class _HubState extends State<S31ConsultationDirectory>
                               Padding(padding: const EdgeInsets.only(top: 2), child: _ratingBadge(p)),
                             ],
                           ),
+                          // Chuyên môn không xác minh được nên không hiện; giữ dòng để thẻ không đổi chiều cao.
                           Text(
-                            p.specialties.isEmpty ? 'Dược sĩ tư vấn' : p.specialties.join(', '),
+                            'Dược sĩ tư vấn',
                             style: serif(13.5, weight: FontWeight.w500, color: T.n800, height: 1.4),
                           ),
                           const SizedBox(height: 8),
@@ -1568,7 +1569,7 @@ class _HubState extends State<S31ConsultationDirectory>
                       _nameText(p, center: true),
                       const SizedBox(height: 2),
                       Text(
-                        p.specialties.isEmpty ? 'Dược sĩ tư vấn' : p.specialties.join(', '),
+                        'Dược sĩ tư vấn',
                         textAlign: TextAlign.center,
                         style: serif(13.5, weight: FontWeight.w500, color: T.n800, height: 1.4),
                       ),
@@ -2315,8 +2316,6 @@ class _HubState extends State<S31ConsultationDirectory>
                         key: ValueKey('plan-book-${p.id}'),
                         title: Text(p.name, style: serif(15.5, weight: FontWeight.w600)),
                         subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          if (p.specialties.isNotEmpty)
-                            Text(p.specialties.take(2).join(', '), style: serif(13, color: T.n700)),
                           _dutyStatus(p.onDuty),
                         ]),
                         trailing: const PhosphorIcon(PhosphorIconsDuotone.caretRight, size: 16, color: T.n600),
