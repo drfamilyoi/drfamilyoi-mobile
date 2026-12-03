@@ -100,11 +100,16 @@ class _ListState extends State<P59Orders> {
     'CANCELLED,CANNOT_FULFIL,GONE',
   ];
 
+  // DFOI-488: a push that lands while the app is in the background never reaches onMessage; reload
+  // the inbox when the pharmacist comes back.
+  late final AppLifecycleListener _life;
+
   @override
   void initState() {
     super.initState();
     orderPushes.addListener(_onPush);
     prescriptionPurchasePushes.addListener(_onPrescriptionPush);
+    _life = AppLifecycleListener(onResume: _loadPrescriptions);
     _loadPrescriptions();
     _load();
   }
@@ -113,6 +118,7 @@ class _ListState extends State<P59Orders> {
   void dispose() {
     orderPushes.removeListener(_onPush);
     prescriptionPurchasePushes.removeListener(_onPrescriptionPush);
+    _life.dispose();
     super.dispose();
   }
 

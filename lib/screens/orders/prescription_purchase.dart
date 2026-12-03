@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -51,22 +52,44 @@ class _PrescriptionRequestsPageState extends State<PrescriptionRequestsPage> {
     queue: false,
   );
 
+  // DFOI-488: the result push is sent by the orders-routing cron (up to a minute after the pharmacist
+  // answers) and never reaches onMessage while the app is in the background. So: reload on resume, and
+  // ask again every 10 s while a request still waits for the pharmacist.
+  AppLifecycleListener? _life;
+  Timer? _poll;
+
   @override
   void initState() {
     super.initState();
     if (widget.requestId == null) {
       prescriptionPurchaseResultPushes.addListener(_refreshOnResult);
+      _life = AppLifecycleListener(onResume: _refreshQuietly);
+      _poll = Timer.periodic(resultPollInterval, (_) async {
+        final waiting = await _requests.then((all) => all.any((r) => !r.reviewed), onError: (_) => false);
+        if (waiting) _refreshQuietly();
+      });
     }
   }
 
   @override
   void dispose() {
     prescriptionPurchaseResultPushes.removeListener(_refreshOnResult);
+    _life?.dispose();
+    _poll?.cancel();
     super.dispose();
   }
 
   void _refreshOnResult() {
     if (prescriptionPurchaseResultPushes.value != null) _reload();
+  }
+
+  /// Poll / resume: swap the list in only when it loaded, so a network blip does not replace the list
+  /// with the retry button.
+  Future<void> _refreshQuietly() async {
+    try {
+      final fresh = await widget.api.list(queue: false);
+      if (mounted) setState(() { _requests = Future.value(fresh); });
+    } catch (_) {}
   }
 
   Future<void> _reload() async {
@@ -929,15 +952,27 @@ class _PrescriptionResultState extends State<_PrescriptionResult> {
   bool _openingChat = false;
   String? _cartError;
 
+  // DFOI-488: same as the list page — reload on resume, and every 10 s until the pharmacist answers.
+  late final AppLifecycleListener _life;
+  Timer? _poll;
+
   @override
   void initState() {
     super.initState();
     prescriptionPurchaseResultPushes.addListener(_onResult);
+    _life = AppLifecycleListener(onResume: () => _reload(quiet: true));
+    if (!request.reviewed) {
+      _poll = Timer.periodic(resultPollInterval, (t) {
+        request.reviewed ? t.cancel() : _reload(quiet: true);
+      });
+    }
   }
 
   @override
   void dispose() {
     prescriptionPurchaseResultPushes.removeListener(_onResult);
+    _life.dispose();
+    _poll?.cancel();
     super.dispose();
   }
 
@@ -1022,7 +1057,8 @@ class _PrescriptionResultState extends State<_PrescriptionResult> {
     },
   );
 
-  Future<void> _reload() async {
+  /// [quiet]: a background poll or resume — no toast every 10 s while offline.
+  Future<void> _reload({bool quiet = false}) async {
     try {
       final requests = await api.list(queue: false);
       if (!mounted) return;
@@ -1033,7 +1069,7 @@ class _PrescriptionResultState extends State<_PrescriptionResult> {
         }
       }
     } catch (_) {
-      if (mounted) toast('Chưa tải lại được toa thuốc.', error: true);
+      if (mounted && !quiet) toast('Chưa tải lại được toa thuốc.', error: true);
     }
   }
 
