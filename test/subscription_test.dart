@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drfamilyoi_mobile_pharmacist/features/subscription/subscription_api.dart';
@@ -82,6 +83,17 @@ class _FakeApi extends SubscriptionApi {
     final s = statuses[polled < statuses.length ? polled : statuses.length - 1];
     polled++;
     return s;
+  }
+}
+
+/// DFOI-494: GET /payments/{id} that never answers (gateway hanging).
+class _HangingStatus extends _FakeApi {
+  _HangingStatus({super.history});
+  int asked = 0;
+  @override
+  Future<PaymentState> status(String paymentId) {
+    asked++;
+    return Completer<PaymentState>().future;
   }
 }
 
@@ -363,6 +375,21 @@ void main() {
       );
       await _pump(tester, S39(api: api, now: () => _now));
       expect(api.polled, 1, reason: 'BE hỏi cổng và kích hoạt nếu đã trả');
+    });
+
+    testWidgets('DFOI-494: cổng thanh toán treo thì màn vẫn hiện ngay, không chờ', (tester) async {
+      final api = _HangingStatus(
+        history: [SubscriptionPayment('p42', 'GOLD', 'VNPAY', 399000, 'PENDING', 'DFOI42', _now.subtract(const Duration(hours: 2)))],
+      );
+      GoogleFonts.config.allowRuntimeFetching = false;
+      await tester.pumpWidget(MaterialApp(home: S39(api: api, now: () => _now)));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const ValueKey('s39-plan-name')), findsOneWidget, reason: 'không chờ BE / cổng');
+      expect(api.asked, 1);
+      // Hết 8 giây vẫn treo: bỏ, màn giữ nguyên.
+      await tester.pump(const Duration(seconds: 9));
+      expect(find.byKey(const ValueKey('s39-plan-name')), findsOneWidget);
     });
 
     testWidgets('chưa mua gì là Miễn phí', (tester) async {

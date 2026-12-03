@@ -198,17 +198,37 @@ class _S39State extends State<S39> {
   late final _api = widget.api ?? SubscriptionApi();
   late Future<(List<SubscriptionPackage>, List<Subscription>, List<SubscriptionPayment>)> _data = _load();
 
+  /// DFOI-494: màn hiện ngay khi đọc xong gói / kỳ gói / lịch sử (cùng lúc, đều từ Supabase). Trước đây màn chờ
+  /// BE hỏi cổng thanh toán cho từng thanh toán còn chờ rồi mới vẽ — 10–15 giây khi cổng chậm hoặc lỗi.
   Future<(List<SubscriptionPackage>, List<Subscription>, List<SubscriptionPayment>)> _load() async {
-    var payments = await _api.payments();
-    // Ai trả xong rồi đóng màn chờ: hỏi lại các thanh toán còn chờ trong ngày — BE tự hỏi cổng và
-    // kích hoạt nếu đã trả, kể cả khi callback của cổng (IPN) không tới.
+    final (packages, subs, payments) = await (_api.packages(), _api.subscriptions(), _api.payments()).wait;
+    _checkPending(payments);
+    return (packages, subs, payments);
+  }
+
+  /// Ai trả xong rồi đóng màn chờ: hỏi lại các thanh toán còn chờ trong ngày — BE tự hỏi cổng và kích hoạt nếu
+  /// đã trả, kể cả khi callback của cổng (IPN) không tới. Chạy nền, mỗi lần hỏi tối đa [_pendingCheckFor]; có cái
+  /// đã trả thì tải lại màn. Mỗi thanh toán chỉ hỏi một lần mỗi lần mở màn.
+  static const _pendingCheckFor = Duration(seconds: 8);
+  final _checkedPending = <String>{};
+
+  void _checkPending(List<SubscriptionPayment> payments) {
     final now = (widget.now ?? DateTime.now)();
-    final pending = payments.where((p) => p.status == 'PENDING' && now.difference(p.createdAt) < const Duration(days: 1));
-    if (pending.isNotEmpty) {
-      final settled = await Future.wait(pending.map((p) => _api.status(p.id).then((s) => s.settled, onError: (_) => false)));
-      if (settled.contains(true)) payments = await _api.payments();
-    }
-    return (await _api.packages(), await _api.subscriptions(), payments);
+    final pending = payments
+        .where((p) => p.status == 'PENDING' && now.difference(p.createdAt) < const Duration(days: 1))
+        .where((p) => _checkedPending.add(p.id))
+        .toList();
+    if (pending.isEmpty) return;
+    Future.wait(pending.map((p) => _api
+        .status(p.id)
+        .timeout(_pendingCheckFor)
+        .then((s) => s.settled, onError: (_) => false))).then((settled) {
+      if (settled.contains(true) && mounted) {
+        setState(() {
+          _data = _load();
+        });
+      }
+    });
   }
 
   Future<void> _buy([String? package]) async {
