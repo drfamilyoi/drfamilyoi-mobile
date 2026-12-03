@@ -36,6 +36,7 @@ import '../consultation/consultation_workspace_navigation.dart';
 import '../notifications/inbox.dart';
 import '../orders/order_api.dart' show orderPushes;
 import '../orders/prescription_purchase.dart';
+import '../rx/medication_tasks.dart' show MedicationTasks;
 
 SupabaseClient get _db => Supabase.instance.client;
 
@@ -383,19 +384,19 @@ void openPushData(Map<String, dynamic> data, {bool fromInbox = false}) {
 
 /// The local-notification payload for a server push shown while the app is in the foreground.
 ///
-/// Every typed server push gets a non-empty payload, so a tap is routed by its type. Only the medication reminder
-/// keeps the empty payload, which is what opens S25 ([isMedicationTapPayload]). Before this, any type missing from a
+/// Every typed server push gets a non-empty payload, so a tap is routed by its type — the medication reminder too
+/// (DFOI-486: it opens Today). Only an untyped push keeps the empty payload ([isMedicationTapPayload]). Before this, any type missing from a
 /// hand-written list (PLAN_CALL_REQUEST, CONSULTATION_CANCELLED, ...) got a null payload and its tap opened the
 /// medication alarm screen, even for a pharmacist.
 String? foregroundTapPayload(Map<String, dynamic> data) {
   if (ConsultationPush.isConsultation(data)) return consultationLocalPayload(data);
   final type = '${data['type'] ?? ''}';
-  if (type.isEmpty || type == medicationReminderPush) return null;
+  if (type.isEmpty) return null;
   return serverPushPayload(data);
 }
 
 /// A notification-tap payload that belongs to the medication alarm (S25): a dose payload from the alarm
-/// (`dose_...`), or the empty payload of a medication reminder push. Everything else is routed by type.
+/// (`dose_...`), or the empty payload of an untyped push. Everything else is routed by type.
 bool isMedicationTapPayload(String? payload) =>
     payload == null || payload.isEmpty || payload.startsWith('dose_');
 
@@ -489,7 +490,7 @@ bool openServerPush(String? payload, {bool fallbackToInbox = true}) {
         openInbox();
       }
     case medicationReminderPush:
-      break; // a reminder tapped from the tray or the inbox only opens the app, as before
+      MedicationTasks.openToday(); // DFOI-486: a dose reminder opens Today, the alarm is the only way to S25
     case planCallAcceptedPush:
       _openBookingWhenReady(payload!, (pharmacist: false, route: 's31', bookingId: null));
     case final t when feeChangePushes.contains(t):
@@ -776,8 +777,8 @@ Future<void> initNotificationChannel() async {
                   presentSound: true,
                 ),
               )),
-        // Only the medication reminder keeps an empty payload (tap opens S25 in MedicationTasks._onNotificationTap);
-        // every other push is routed by its type.
+        // Every typed push is routed by its type (the reminder opens Today, DFOI-486); only an untyped one keeps
+        // the empty payload.
         payload: foregroundTapPayload(message.data),
       );
     });

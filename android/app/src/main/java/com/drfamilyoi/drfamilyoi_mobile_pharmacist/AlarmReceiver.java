@@ -9,10 +9,11 @@ import android.util.Log;
 /**
  * Catches AlarmManager.setAlarmClock() broadcasts.
  * Runs whether app is open, in background, or completely terminated.
+ * Phone in use (app in front, or unlocked with the screen on): a plain notification only, tap → Today
+ * (DoseNotice, DFOI-486). Phone locked:
  * 1. Plays looping alarm audio via USAGE_ALARM (AlarmPlayer).
  * 2. Posts fullScreenIntent notification with high priority.
- * 3. Wakes screen and launches AlarmRingActivity (never MainActivity: see there), or hands
- *    the dose to the app's S25 when the app is already in front.
+ * 3. Wakes screen and launches AlarmRingActivity (never MainActivity: see there).
  */
 public class AlarmReceiver extends BroadcastReceiver {
     private static final String TAG = "DrFamilyOiAlarm";
@@ -47,6 +48,14 @@ public class AlarmReceiver extends BroadcastReceiver {
                     intent.getLongExtra("trigger_at", System.currentTimeMillis()), endAt);
         }
 
+        // DFOI-486: app in front or phone in use → one plain notification (tap → Today), no ringing and no
+        // full-screen. The alarm below is only for a locked phone. Never both for the same dose.
+        if (!DoseNotice.shouldRing(context)) {
+            DoseNotice.post(context, drugName, payload);
+            Log.i(TAG, "AlarmReceiver posted a dose notice (phone in use)");
+            return;
+        }
+
         // 1. Wake screen up immediately
         try {
             PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
@@ -66,15 +75,7 @@ public class AlarmReceiver extends BroadcastReceiver {
         //    A dose due while another still rings joins that alarm instead (DFOI-278).
         final String[] merged = AlarmPlayer.play(context, drugName, payload);
 
-        // 3. App đang mở trước mặt (đã mở khoá): đưa liều vào S25 của app, S25 đang mở thì
-        //    gộp vào đó. Không mở thêm màn chuông đè lên app: hai màn chồng nhau là bấm
-        //    "đã uống" ở màn này mà chuông của màn kia vẫn kêu.
-        if (MainActivity.deliverAlarm(merged[0], merged[1])) {
-            Log.i(TAG, "AlarmReceiver delivered alarm to the open app");
-            return;
-        }
-
-        // 4. Ring screen over the lock screen. From the background Android 10+ blocks this
+        // 3. Ring screen over the lock screen. From the background Android 10+ blocks this
         //    (BAL_BLOCK) unless "display over other apps" is on; the real path is the
         //    notification's full-screen intent, which needs USE_FULL_SCREEN_INTENT (S44).
         try {
