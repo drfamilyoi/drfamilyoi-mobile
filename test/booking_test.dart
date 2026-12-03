@@ -480,6 +480,38 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('S51 history opens for the customer and retains their own completed session', (tester) async {
+    final consultations = fixtures.FakeConsultations()
+      ..value = fixtures.detail(ConsultationStatus.completed);
+    final completed = {
+      'id': fixtures.session,
+      'patientId': fixtures.patient,
+      'pharmacistName': 'Dược sĩ lịch sử',
+      'status': 'COMPLETED',
+      'topic': 'Tư vấn cũ',
+      'acceptedAt': '2026-10-13T20:30:00Z',
+    };
+    await tester.pumpWidget(app('s51', null, S51Bookings(
+      showHistory: true,
+      repository: FakeBookings()..items = [],
+      consultations: consultations,
+      workspace: ConsultationApi(
+        client: MockClient((_) async => json([
+          completed,
+          {...completed, 'patientId': 'other', 'pharmacistName': 'Phiên khác'},
+        ])),
+        accessToken: () => 'tok',
+      ),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Lịch sử tư vấn'), findsOneWidget);
+    expect(find.text('Dược sĩ lịch sử'), findsOneWidget);
+    expect(find.text('Phiên khác'), findsNothing);
+    await tester.tap(find.text('Xem phiên tư vấn'));
+    await tester.pumpAndSettle();
+    expect(find.text('route $consultationChatRoute ${fixtures.session}'), findsOneWidget);
+  });
+
   testWidgets('p46 tabs and sort toggle map to status and sort queries', (tester) async {
     final repo = FakeBookings();
     await tester.pumpWidget(app('p46', null, P46Appointments(repository: repo)));

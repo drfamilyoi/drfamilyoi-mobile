@@ -747,6 +747,7 @@ class S51Bookings extends StatefulWidget {
   final ConsultationRepository? consultations;
   final ConsultationApi? workspace;
   final String? Function()? accountId;
+  final bool showHistory;
 
   /// Injectable elapsed time for deterministic boundary tests.
   final Duration Function()? elapsed;
@@ -757,6 +758,7 @@ class S51Bookings extends StatefulWidget {
     this.workspace,
     this.accountId,
     this.elapsed,
+    this.showHistory = false,
   });
   @override
   State<S51Bookings> createState() => _S51State();
@@ -789,6 +791,7 @@ class _S51State extends State<S51Bookings>
   @override
   void initState() {
     super.initState();
+    _tab = widget.showHistory ? 1 : 0;
     WidgetsBinding.instance.addObserver(this);
     _load();
   }
@@ -893,15 +896,14 @@ class _S51State extends State<S51Bookings>
                   'COMPLETED',
                 );
             if (!valid()) return;
-            if (sessions.any(
-              (s) =>
-                  s.status != 'COMPLETED' ||
-                  (currentAccountId != null && s.patientId != currentAccountId),
-            )) {
-              throw const FormatException('Unexpected history');
-            }
+            final account = ticket.$1;
             setState(() {
-              _completed = sessions;
+              _completed = [
+                for (final session in sessions)
+                  if (session.status == 'COMPLETED' &&
+                      (account == null || session.patientId == account))
+                    session,
+              ];
               _historyError = null;
             });
           } catch (_) {
@@ -1324,13 +1326,18 @@ class _S51State extends State<S51Bookings>
 
   Widget _historyRow(ConsultationHistoryEntry entry) {
     final session = entry.session, booking = entry.booking;
+    final timeLabel = session == null
+        ? 'Giờ hẹn'
+        : session.endedAt != null
+        ? 'Kết thúc lúc'
+        : 'Bắt đầu lúc';
     return _card(
       key: ValueKey('history-${entry.id}'),
       name: session?.pharmacistName ?? booking!.pharmacistName,
       avatarUrl: session?.pharmacistAvatarUrl ?? booking?.pharmacistAvatarUrl,
       time: entry.date == null
           ? 'Chưa có thời điểm kết thúc'
-          : '${session != null ? 'Kết thúc lúc' : 'Giờ hẹn'} ${bookingHour(entry.date!)}',
+          : '$timeLabel ${bookingHour(entry.date!)}',
       topic: session?.topic ?? booking!.topic,
       label: session != null
           ? 'Đã kết thúc'

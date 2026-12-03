@@ -1037,7 +1037,7 @@ class _S50State extends State<S50> {
 
 // 51 · Lịch hẹn của tôi (UC-74) — màn thật ở consultation/booking_views.dart (DFOI-232).
 class S51 extends S51Bookings {
-  const S51({super.key});
+  const S51({super.key, super.showHistory});
 }
 
 // 52 · Nhóm gia đình (UC-19 tạo, 21/22 mời & thu hồi, 23 tham gia, 24 rời, 25 giải tán).

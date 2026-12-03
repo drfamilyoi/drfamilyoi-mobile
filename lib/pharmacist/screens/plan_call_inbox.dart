@@ -41,10 +41,14 @@ class PlanCallInboxState extends State<PlanCallInbox> {
   String? _acting, _message;
   bool _loading = false;
   Timer? _poll;
+  StreamSubscription<({String id, bool accepted})>? _pushes;
 
   @override
   void initState() {
     super.initState();
+    _pushes = planCallPushEvents.listen((event) {
+      if (widget.active && !event.accepted) unawaited(refresh());
+    });
     _sync();
   }
 
@@ -117,6 +121,7 @@ class PlanCallInboxState extends State<PlanCallInbox> {
   @override
   void dispose() {
     _poll?.cancel();
+    _pushes?.cancel();
     super.dispose();
   }
 
@@ -147,8 +152,8 @@ class PlanCallInboxState extends State<PlanCallInbox> {
         waitingSeconds: item.waitingSeconds,
         declarations: item.declarations,
         attachmentCount: item.attachmentCount,
-        mode: item.free ? 'Miễn phí, nhắn tin và gọi thoại' : 'Trừ 1 lượt của gói',
-        footnote: item.free ? null : 'Nhận là mở phiên tư vấn, người dùng bị trừ 1 lượt.',
+        mode: item.paid ? 'Đã thanh toán' : item.free ? 'Miễn phí, nhắn tin và gọi thoại' : 'Trừ 1 lượt của gói',
+        footnote: item.free || item.paid ? null : 'Nhận là mở phiên tư vấn, người dùng bị trừ 1 lượt.',
       );
 
   Future<void> _detail(PlanCallPendingItem item) async {

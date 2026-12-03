@@ -802,7 +802,7 @@ void main() {
       await t.ensureVisible(find.byKey(const ValueKey('hub-quick-match')));
       await t.tap(find.byKey(const ValueKey('hub-quick-match')));
       await t.pumpAndSettle();
-      expect(find.text('DS Hoàng Mai'), findsOneWidget);
+      expect(find.byKey(const ValueKey('plan-request-sheet')), findsOneWidget);
       expect(find.byKey(const ValueKey('plan-sheet-quota')), findsOneWidget);
       await t.ensureVisible(find.byKey(const ValueKey('plan-sheet-submit')));
       await t.tap(find.byKey(const ValueKey('plan-sheet-submit')));

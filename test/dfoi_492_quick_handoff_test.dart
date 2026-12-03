@@ -1,4 +1,4 @@
-// DFOI-492 (migration 168): "Tư vấn ngay" — mỗi dược sĩ 60 giây rồi tự chuyển; hết người thì "Tìm lại" báo giá lại.
+// "Tư vấn ngay" offers expire after 30 seconds and move to the next pharmacist.
 import 'dart:convert';
 
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_checkout_api.dart';
@@ -13,14 +13,15 @@ import 'package:http/testing.dart';
 
 import 'dfoi_376_plan_quick_match_test.dart' show FakePlanCalls;
 
-PlanCallRequest quickReq(PlanCallStatus s, {int handoffs = 0, String? reason, bool paid = false}) => PlanCallRequest(
+PlanCallRequest quickReq(PlanCallStatus s, {int handoffs = 0, String? reason, bool paid = false, bool free = false}) => PlanCallRequest(
       id: 'r1',
       status: s,
-      remainingSeconds: 60,
+      remainingSeconds: 30,
       closeReason: reason,
       quick: true,
       handoffs: handoffs,
       paid: paid,
+      free: free,
     );
 
 Future<void> openQuick(WidgetTester t, FakePlanCalls api, {bool paid = false}) async {
@@ -53,15 +54,37 @@ Future<void> openQuick(WidgetTester t, FakePlanCalls api, {bool paid = false}) a
 }
 
 void main() {
-  testWidgets('quick wait explains the 60 s hand-off and shows when it moved', (t) async {
+  testWidgets('quick wait explains the 30-second handoff and shows when it moved', (t) async {
     final api = FakePlanCalls()..created = quickReq(PlanCallStatus.open);
     api.details.addAll([quickReq(PlanCallStatus.open, handoffs: 1)]);
     await openQuick(t, api);
-    expect(find.textContaining('sau 60 giây'), findsOneWidget);
+    expect(find.textContaining('sau 30 giây'), findsOneWidget);
     expect(find.byKey(const ValueKey('plan-wait-handoff')), findsNothing);
     await t.pump(const Duration(seconds: 3));
     await t.pump();
     expect(find.text('Đã chuyển sang dược sĩ khác.'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('an exhausted free search returns to the quote without charging', (t) async {
+    final api = FakePlanCalls()..created = quickReq(PlanCallStatus.open, free: true);
+    api.details.add(quickReq(PlanCallStatus.expired, reason: 'NO_PHARMACIST', free: true));
+    await openQuick(t, api);
+    await t.pump(const Duration(seconds: 3));
+    await t.pumpAndSettle();
+    expect(find.text('result $planWaitRequote'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('an acceptance push prompts an immediate status check', (t) async {
+    final api = FakePlanCalls()..created = quickReq(PlanCallStatus.open);
+    api.details.add(const PlanCallRequest(
+      id: 'r1', status: PlanCallStatus.accepted, sessionId: 's1',
+    ));
+    await openQuick(t, api);
+    notifyPlanCallPush('r1', accepted: true);
+    await t.pumpAndSettle();
+    expect(find.text('result s1'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 

@@ -248,7 +248,7 @@ class _HubState extends State<S31ConsultationDirectory>
 
   Future<void> _refreshInstantQuote() async {
     final entries = controller.pharmacists.where((p) => p.onDuty && p.fee != null);
-    final key = entries.map((p) => (p.id, p.fee!.feeVnd)).join('|');
+    final key = entries.map((p) => (p.id, p.fee!.feeVnd, p.fee!.priceVersion)).join('|');
     if (_quoteDirectoryKey == key) return;
     _quoteDirectoryKey = key;
     _instantQuote = null;
@@ -450,8 +450,9 @@ class _HubState extends State<S31ConsultationDirectory>
             _zeroRefreshed.remove(s.id);
           }
         }
-        // Vẽ lại cả hub (mọi thẻ dược sĩ) mỗi giây chỉ khi có đếm ngược trên màn; "Gọi lại sau Ns" có ticker riêng.
-        if (mounted && _hasCountdown) setState(() {});
+        if (mounted && (_hasCountdown || (_planWait > 0 && _cooldownTicker == null))) {
+          setState(() {});
+        }
       });
     }
   }
@@ -691,7 +692,7 @@ class _HubState extends State<S31ConsultationDirectory>
     }
     _opening = true;
     final ticket = accountTicket;
-    // DFOI-492: không chọn dược sĩ = "Tư vấn ngay" — máy chủ chọn và tự chuyển người sau 60 giây / khi từ chối.
+    // DFOI-492: máy chủ chọn dược sĩ cho "Tư vấn ngay".
     final quick = pharmacist == null;
     final draftKey = 'instant:${pharmacist?.id ?? '*'}';
     String? sessionId;
@@ -699,11 +700,13 @@ class _HubState extends State<S31ConsultationDirectory>
     try {
       var quote = await _readQuote(pharmacist?.id);
       if (!mounted || !ownsTicket(ticket)) return;
+      if (quick && quote.fee.feeVnd > 0 && _trial == null) await _readTrial();
+      if (!mounted || !ownsTicket(ticket)) return;
       final paid = quote.fee.feeVnd > 0 && !_hasCalls;
       final note = await showPlanRequestSheet(
         context,
         account: currentAccountId,
-        pharmacistName: quote.pharmacistName,
+        pharmacistName: quick ? null : quote.pharmacistName,
         pharmacistAvatarUrl: pharmacist?.avatarUrl,
         autoVoice: pharmacist == null ? null : autoVoice,
         paidFeeVnd: paid ? quote.fee.feeVnd : null,
@@ -716,9 +719,9 @@ class _HubState extends State<S31ConsultationDirectory>
         uploads: widget.planUploads?.call(),
       );
       if (note == null || !ownsTicket(ticket)) return;
-      final updated = await _readQuote(quote.pharmacistId);
+      final updated = await _readQuote(quick ? null : quote.pharmacistId);
       if (!mounted || !ownsTicket(ticket)) return;
-      if (quote.fee.priceVersion != updated.fee.priceVersion &&
+      if (quote.fee.feeVnd != updated.fee.feeVnd &&
           !await _confirmPriceChange(quote.fee, updated.fee)) {
         return;
       }
@@ -751,7 +754,7 @@ class _HubState extends State<S31ConsultationDirectory>
         if (payment?.freeQuote case final freeFee?) {
           if (!mounted || !ownsTicket(ticket)) return;
           sessionId = await _waitForQuote(
-            ConsultationQuote(quote.pharmacistId, quote.pharmacistName, freeFee), note, autoVoice);
+            ConsultationQuote(quote.pharmacistId, quote.pharmacistName, freeFee), note, autoVoice, quick: quick);
         }
       } else {
         sessionId = await _waitForQuote(quote, note, autoVoice, quick: quick);
@@ -1063,8 +1066,8 @@ class _HubState extends State<S31ConsultationDirectory>
                   actions: [
                     RoundIconButton(
                       PhosphorIconsRegular.clockCounterClockwise,
-                      tooltip: 'Tư vấn của tôi',
-                      onTap: () => Navigator.of(context).pushNamed('s51'),
+                      tooltip: 'Lịch sử tư vấn',
+                      onTap: () => Navigator.of(context).pushNamed('s51', arguments: 'history'),
                     ),
                   ],
                 ),
@@ -2174,7 +2177,7 @@ class _HubState extends State<S31ConsultationDirectory>
             padding: const EdgeInsets.only(bottom: 6),
             child: Text(quota.hubLabel, style: serif(13, color: T.n700)),
           ),
-        _action(label, waiting || (_planWait == 0 && quota != null) ? () => _consultNow() : null,
+        _action(label, waiting || (_planWait == 0 && currentAccountId != null) ? () => _consultNow() : null,
           key: const ValueKey('hub-quick-match'),
           secondary: _bgRequest != null && _bgFree),
       ]),

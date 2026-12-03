@@ -117,7 +117,9 @@ final Map<String, WidgetBuilder> kRoutes = {
   's48': (_) => const S48(),
   's49': (_) => const S49(),
   's50': (_) => const S50(),
-  's51': (_) => const S51(),
+  's51': (context) => S51(
+    showHistory: ModalRoute.of(context)?.settings.arguments == 'history',
+  ),
   's52': (_) => const S52(),
   's53': (_) => const S53(),
   's54': (_) => const S54ConsultationHistory(),

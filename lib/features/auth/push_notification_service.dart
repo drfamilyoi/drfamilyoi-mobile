@@ -32,6 +32,7 @@ import '../consultation/consultation_chat_controller.dart';
 import '../consultation/consultation_queue_navigation.dart' show QueueTapTarget, queueTapTarget;
 import '../consultation/consultation_routing.dart';
 import '../consultation/consultation_runtime.dart';
+import '../consultation/plan_call_api.dart' show notifyPlanCallPush;
 import '../consultation/consultation_workspace_navigation.dart';
 import '../notifications/inbox.dart';
 import '../orders/order_api.dart' show orderPushes;
@@ -492,7 +493,14 @@ bool openServerPush(String? payload, {bool fallbackToInbox = true}) {
     case medicationReminderPush:
       MedicationTasks.openToday(); // DFOI-486: a dose reminder opens Today, the alarm is the only way to S25
     case planCallAcceptedPush:
-      _openBookingWhenReady(payload!, (pharmacist: false, route: 's31', bookingId: null));
+      if (parts.length > 1 && parts[1].isNotEmpty) {
+        consultationRouter.receive({
+          'type': 'CONSULTATION_STATE',
+          'session_id': parts[1],
+          'event_id': parts[1],
+          'recipient_role': 'PATIENT',
+        }, open: true);
+      }
     case final t when feeChangePushes.contains(t):
       break;
     default:
@@ -659,6 +667,13 @@ Future<void> initNotificationChannel() async {
         return;
       }
       final type = message.data['type'];
+      if (planCallPushes.contains(type)) {
+        final rawExpiry = message.data['offerExpiresAt'];
+        final expiry = rawExpiry is String ? DateTime.tryParse(rawExpiry) : null;
+        if (type == planCallRequestPush && expiry != null && !DateTime.now().isBefore(expiry)) return;
+        final requestId = message.data['requestId'];
+        if (requestId is String) notifyPlanCallPush(requestId, accepted: type == planCallAcceptedPush);
+      }
       // DFOI-376: bệnh nhân đang ở màn chờ thì màn đó tự vào phiên.
       if (type == planCallAcceptedPush && rootRouteObserver.top?.settings.name == 'plan-call-waiting') return;
       final invite = type == familyInvitePush;

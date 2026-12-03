@@ -10,6 +10,12 @@ import 'package:http/http.dart' as http;
 import 'consultation_models.dart' show RequestDeclarations;
 import 'consultation_repository.dart' show ConsultationIdentity;
 
+final _planCallPushes = StreamController<({String id, bool accepted})>.broadcast();
+Stream<({String id, bool accepted})> get planCallPushEvents => _planCallPushes.stream;
+void notifyPlanCallPush(String id, {required bool accepted}) {
+  if (id.isNotEmpty) _planCallPushes.add((id: id, accepted: accepted));
+}
+
 enum PlanCallStatus { open, accepted, cancelled, expired }
 
 PlanCallStatus _status(Object? v) => switch (v) {
@@ -38,7 +44,7 @@ class PlanCallRequest {
   final bool paid;
   final bool free, autoVoice;
 
-  /// DFOI-492 (168): "Tư vấn ngay" — mỗi dược sĩ 60 giây rồi chuyển người; [handoffs] = số lần đã chuyển.
+  /// Số lần chuyển yêu cầu sang dược sĩ khác trong "Tư vấn ngay".
   final bool quick;
   final int handoffs;
   const PlanCallRequest({
@@ -91,7 +97,7 @@ class PlanCallPendingItem {
 
   /// (110) Chủ đề và ghi chú bệnh nhân điền; tệp chỉ mở được sau khi nhận.
   final String? topic, requestNote;
-  final bool free;
+  final bool free, paid;
   final RequestDeclarations declarations;
   const PlanCallPendingItem({
     this.patientAvatarUrl,
@@ -103,6 +109,7 @@ class PlanCallPendingItem {
     this.topic,
     this.requestNote,
     this.free = false,
+    this.paid = false,
     this.declarations = const RequestDeclarations(),
   });
   factory PlanCallPendingItem.fromJson(Map<String, dynamic> j) =>
@@ -115,6 +122,7 @@ class PlanCallPendingItem {
         topic: j['topic'] as String?,
         requestNote: j['requestNote'] as String?,
         free: j['free'] == true,
+        paid: j['paid'] == true,
         declarations: RequestDeclarations.fromJson(j),
       );
 }
