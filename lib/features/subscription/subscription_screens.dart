@@ -85,6 +85,28 @@ bool _sold(SubscriptionPackage p) => p.priceVnd > 0 && p.sellable;
 const _statusText = {'PAID': 'Thành công', 'PENDING': 'Đang chờ', 'FAILED': 'Không thành công', 'CANCELLED': 'Đã huỷ'};
 
 // ---------------------------------------------------------------------------
+/// DFOI-493: dòng mời mua dưới thẻ "Đang dùng gói miễn phí" — lấy từ gói trả phí rẻ nhất đang bán (096/098/102), nên
+/// đổi số lượt / số tin trong `subscription_packages` là câu này đổi theo. Không có gói nào đang bán thì không hiện.
+String? freePlanUpsell(List<SubscriptionPackage> packages) {
+  final next = (packages.where((p) => p.sellable && p.priceVnd > 0).toList()..sort((a, b) => a.sort.compareTo(b.sort)))
+      .firstOrNull;
+  if (next == null) return null;
+  final perks = [
+    if (next.monthlyCallQuota > 0) '${next.monthlyCallQuota} lượt gọi dược sĩ mỗi tháng cho cả nhóm gia đình',
+    if (next.aiDailyLimit > 0) '${next.aiDailyLimit} tin nhắn trợ lý AI mỗi ngày',
+  ];
+  return perks.isEmpty
+      ? 'Nâng cấp lên ${next.name} để dùng thêm tính năng.'
+      : 'Nâng cấp lên ${next.name} để có ${perks.join(' và ')}, thay vì trả phí từng phiên tư vấn.';
+}
+
+/// DFOI-493: màu tên gói ở thẻ gói hiện tại của S39 — Miễn phí xám, Gia đình xanh, Sức khỏe là Vàng vàng.
+Color planNameColor(String? code) => switch (code) {
+      'GOLD' => T.warning,
+      'FAMILY' => T.green,
+      _ => T.n600,
+    };
+
 String? _subscriptionArtwork(String code) => switch (code) {
       'GOLD' => 'assets/images/subscription_gold.png',
       'FAMILY' => 'assets/images/subscription_family.png',
@@ -390,17 +412,17 @@ class _S39State extends State<S39> {
               : renewalStopped ? 'Đã dừng gia hạn' : 'Đang hoạt động'),
           const SizedBox(height: 10),
           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            // The plan name heads the current-plan card, in gold.
+            // The plan name heads the current-plan card, in the plan's own colour (as its artwork): DFOI-493.
             Expanded(
                 child: Text(current?.name ?? 'Miễn phí',
                     key: const ValueKey('s39-plan-name'),
-                    style: serif(22, weight: FontWeight.w700, height: 1.2, color: T.warning))),
+                    style: serif(22, weight: FontWeight.w700, height: 1.2, color: planNameColor(current?.code)))),
             if (active != null) Text('còn $daysLeft ngày', style: serif(14, weight: FontWeight.w600, color: T.green)),
           ]),
           const SizedBox(height: 8),
           for (final line in [
             if (active == null)
-              'Mua gói Gia đình để mở thêm nhóm gia đình.'
+              ?freePlanUpsell(packages)
             else ...[
               'Kích hoạt ${ddmmyyyy(active.startsAt)}',
               'Hết hạn ${ddmmyyyy(until!)}',

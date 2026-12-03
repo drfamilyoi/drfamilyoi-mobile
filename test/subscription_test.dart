@@ -369,12 +369,32 @@ void main() {
       await _pump(tester, S39(api: _FakeApi(), now: () => _now));
       expect(find.text('Miễn phí'), findsWidgets);
       expect(find.text('Gói & thanh toán'), findsOneWidget);
-      // Tên gói đứng đầu thẻ gói hiện tại, màu vàng.
+      // Tên gói đứng đầu thẻ gói hiện tại; Miễn phí màu xám (DFOI-493).
       final name = tester.widget<Text>(find.byKey(const ValueKey('s39-plan-name')));
-      expect((name.data, name.style?.color), ('Miễn phí', T.warning));
+      expect((name.data, name.style?.color), ('Miễn phí', T.n600));
       expect(_banner('free'), findsOneWidget);
       expect(find.text('Chưa có giao dịch nào.'), findsNothing);
     });
+  });
+
+  test('DFOI-493: plan name colour follows the plan — free grey, family green, gold gold', () {
+    expect(planNameColor(null), T.n600);
+    expect(planNameColor('FREE'), T.n600);
+    expect(planNameColor('FAMILY'), T.green);
+    expect(planNameColor('GOLD'), T.warning);
+  });
+
+  test('DFOI-493: free-plan line sells the cheapest paid plan from live package data', () {
+    const free = SubscriptionPackage(code: 'FREE', name: 'Miễn phí', priceVnd: 0, groupCapacity: 6, includesConsultation: false, sort: 1);
+    const family = SubscriptionPackage(code: 'FAMILY', name: 'Gia đình là số 1', priceVnd: 179000, groupCapacity: 6,
+        includesConsultation: false, sort: 2, monthlyCallQuota: 4, aiDailyLimit: 15);
+    const gold = SubscriptionPackage(code: 'GOLD', name: 'Sức khỏe là Vàng', priceVnd: 399000, groupCapacity: 6,
+        includesConsultation: false, sort: 3, monthlyCallQuota: 6, aiDailyLimit: 30);
+    expect(freePlanUpsell([gold, free, family]),
+        'Nâng cấp lên Gia đình là số 1 để có 4 lượt gọi dược sĩ mỗi tháng cho cả nhóm gia đình và '
+        '15 tin nhắn trợ lý AI mỗi ngày, thay vì trả phí từng phiên tư vấn.');
+    expect(freePlanUpsell([free]), isNull);
+    expect(freePlanUpsell([free, family, gold])!.contains('nhóm gia đình để mở'), isFalse);
   });
 
   group('S38', () {
