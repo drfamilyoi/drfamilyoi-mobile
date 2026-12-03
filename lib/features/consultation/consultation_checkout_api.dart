@@ -104,6 +104,14 @@ class ConsultationCheckoutApi {
     return ConsultationQuote.fromJson(json['data'] as Map<String, dynamic>);
   }
 
+  Future<ConsultationQuote> paidFallbackQuote() async {
+    final json = await _send('GET', '/api/v1/consultations/quote', null,
+        query: {'paidOnly': 'true'});
+    final quote = ConsultationQuote.fromJson(json['data'] as Map<String, dynamic>);
+    if (quote.fee.feeVnd <= 0) throw const ConsultationFailure(409, 4004);
+    return quote;
+  }
+
   Future<ConsultationPaymentStatus> status(String paymentId) async =>
       ConsultationPaymentStatus.fromJson(await _send('GET', '/payments/$paymentId', null));
 

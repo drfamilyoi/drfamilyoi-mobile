@@ -284,7 +284,6 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
     }
   }
 
-  /// Đổi màu ngay rồi mới lưu; lưu hỏng thì trả về như cũ và báo lỗi.
   Future<void> _setDuty(bool value) async {
     if (_saving) return;
     final setup = PharmacistSetup.of(context);
@@ -292,17 +291,27 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
       if (value) setup?.tap(PharmacistSetupStep.duty);
       return;
     }
-    final showAfterSave = value && setup?.step == PharmacistSetupStep.duty;
+    final showAfterSave = _readsDutyState || (value && setup?.step == PharmacistSetupStep.duty);
     _profileRead++;
     setState(() {
       if (!showAfterSave) _onDuty = value;
       _saving = true;
     });
     try {
-      await _save(value);
+      PharmacistDutyState? saved;
+      if (_readsDutyState && widget.save == null) {
+        saved = await _dutyApi(value ? 'START' : 'STOP');
+      } else {
+        await _save(value);
+      }
       if (mounted) {
-        if (showAfterSave) setState(() => _onDuty = true);
-        if (value) setup?.tap(PharmacistSetupStep.duty);
+        if (showAfterSave) {
+          setState(() {
+            _onDuty = saved == null ? value : saved == PharmacistDutyState.on;
+            _dutyState = saved ?? _dutyState;
+          });
+        }
+        if (_onDuty) setup?.tap(PharmacistSetupStep.duty);
         _fetchExtras();
       }
     } on PharmError catch (e) {
@@ -321,7 +330,13 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
     ++_profileRead;
     setState(() => _saving = true);
     try {
-      await _dutyApi(action);
+      final saved = await _dutyApi(action);
+      if (mounted) {
+        setState(() {
+          _dutyState = saved;
+          _onDuty = saved == PharmacistDutyState.on;
+        });
+      }
     } on PharmError catch (e) {
       if (mounted) notify(context, e.message, bad: true);
     } finally {

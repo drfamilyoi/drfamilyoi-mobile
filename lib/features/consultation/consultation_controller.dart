@@ -9,6 +9,7 @@ import 'pharmacist_directory_live.dart';
 class ConsultationController extends ChangeNotifier {
   final ConsultationRepository repository;
   final String? sessionId;
+  final Future<List<ConsultationPharmacist>> Function()? readOnDuty;
   final String? _account;
   StreamSubscription<ConsultationPush>? _pushes;
   StreamSubscription<void>? _reconnections;
@@ -21,12 +22,16 @@ class ConsultationController extends ChangeNotifier {
   Timer? _freshDirectoryTimer;
   bool _freshNext = false;
   Timer? _timer;
+  Timer? _dutyPoll;
+  bool _dutyReading = false, _dutyResync = false;
+  List<ConsultationPharmacist>? _onDuty;
   Completer<void>? _readDone;
   bool _invalidated = false;
   String? _nextDirectoryCursor;
   final _directoryCursors = <String>{};
   bool _directoryLoaded = false;
   bool get directoryLoaded => _valid && _directoryLoaded;
+  bool get hasDutySnapshot => _valid && _onDuty != null;
   int _directoryGeneration = 0;
   bool loadingMorePharmacists = false;
   ConsultationFailure? morePharmacistsError;
@@ -37,7 +42,24 @@ class ConsultationController extends ChangeNotifier {
   ConsultationFailure? _refreshError, _actionError;
   ConsultationFailure? get error => _actionError ?? _refreshError;
   String? validation, selectedId;
-  List<ConsultationPharmacist> pharmacists = [];
+  List<ConsultationPharmacist> _pharmacists = [];
+  List<ConsultationPharmacist> get pharmacists {
+    final onDuty = _onDuty;
+    if (onDuty == null) return _pharmacists;
+    final active = {for (final card in onDuty) card.id: card};
+    final listed = _pharmacists.map((p) => p.id).toSet();
+    final now = _elapsed;
+    bool isOnDuty(String id) {
+      final override = _dutyOverrides[id];
+      return override != null && override.$2 > now ? override.$1 : active.containsKey(id);
+    }
+    return [
+      for (final card in onDuty)
+        if (!listed.contains(card.id) && isOnDuty(card.id)) card,
+      for (final card in _pharmacists)
+        (active[card.id] ?? card).withDuty(isOnDuty(card.id)),
+    ];
+  }
   List<ConsultationSession> requests = [];
   ConsultationDetail? current;
   // Additive read metadata only: each page is anchored at receipt, not fetch time.
@@ -55,6 +77,7 @@ class ConsultationController extends ChangeNotifier {
     this.repository, {
     this.sessionId,
     this.elapsedNow,
+    this.readOnDuty,
     Stream<ConsultationPush>? pushes,
     Stream<void>? reconnections,
     Stream<String?>? accounts,
@@ -76,7 +99,10 @@ class ConsultationController extends ChangeNotifier {
       _invalidated = true;
       _timer?.cancel();
       _timer = null;
-      pharmacists = [];
+      _dutyPoll?.cancel();
+      _dutyPoll = null;
+      _onDuty = null;
+      _pharmacists = [];
       requests = [];
       _anchors.clear();
       current = null;
@@ -89,7 +115,14 @@ class ConsultationController extends ChangeNotifier {
   void _directoryChanged(PharmacistDirectoryChange change) {
     if (!_valid || sessionId != null) return;
     _dutyOverrides[change.pharmacistId] = (change.onDuty, _elapsed + _overrideFor);
-    if (_applyDutyOverrides()) _notify();
+    final changed = _applyDutyOverrides();
+    if (readOnDuty != null) {
+      if (_dutyReading) _dutyResync = true;
+      _notify();
+      unawaited(_refreshDuty());
+      return;
+    }
+    if (changed) _notify();
     // Chỉ mới có trang đầu: đọc lại trang đó bỏ qua cache (dược sĩ chưa có trong trang, giá đổi, thứ hạng đổi).
     // Đã tải thêm trang thì chỉ sửa thẻ tại chỗ, không đặt lại danh sách dưới tay người đang cuộn.
     if (!_visible || _directoryCursors.length > 1 || loadingMorePharmacists) return;
@@ -108,7 +141,7 @@ class ConsultationController extends ChangeNotifier {
     if (_dutyOverrides.isEmpty) return false;
     var changed = false;
     final next = [
-      for (final p in pharmacists)
+      for (final p in _pharmacists)
         if (_dutyOverrides[p.id] case (final onDuty, _) when onDuty != p.onDuty)
           (() {
             changed = true;
@@ -117,8 +150,29 @@ class ConsultationController extends ChangeNotifier {
         else
           p,
     ];
-    if (changed) pharmacists = next;
+    if (changed) _pharmacists = next;
     return changed;
+  }
+
+  Future<void> _refreshDuty() async {
+    final read = readOnDuty;
+    if (read == null || !validAccount || !_visible || _dutyReading) return;
+    _dutyReading = true;
+    try {
+      final latest = await read();
+      if (!_valid || !_visible || _dutyResync) return;
+      _onDuty = latest;
+      _dutyOverrides.clear();
+      _notify();
+    } catch (_) {
+      // Keep the last result during a transient outage.
+    } finally {
+      _dutyReading = false;
+      if (_dutyResync) {
+        _dutyResync = false;
+        unawaited(_refreshDuty());
+      }
+    }
   }
 
   bool get _valid =>
@@ -154,6 +208,12 @@ class ConsultationController extends ChangeNotifier {
     _timer = null;
     // Danh sách dược sĩ: mỗi lần hiện lại là snapshot mới (snapshot cũ giữ nguyên danh sách tới 15 phút). Khi đang
     // hiện, hub S31 làm mới cả màn mỗi 5 giây (`reconcile(refreshDirectory: true)`).
+    _dutyPoll?.cancel();
+    _dutyPoll = null;
+    if (visible && readOnDuty != null) {
+      unawaited(_refreshDuty());
+      _dutyPoll = Timer.periodic(const Duration(seconds: 2), (_) => _refreshDuty());
+    }
     if (visible) refresh(refreshDirectory: sessionId == null);
   }
 
@@ -188,8 +248,8 @@ class ConsultationController extends ChangeNotifier {
       if (next != null && !_directoryCursors.add(next)) {
         throw const ConsultationFailure(502, 4008);
       }
-      final seen = pharmacists.map((p) => p.id).toSet();
-      pharmacists = [...pharmacists, ...page.items.where((p) => seen.add(p.id))];
+      final seen = _pharmacists.map((p) => p.id).toSet();
+      _pharmacists = [..._pharmacists, ...page.items.where((p) => seen.add(p.id))];
       _applyDutyOverrides();
       _nextDirectoryCursor = next;
     } catch (e) {
@@ -249,7 +309,7 @@ class ConsultationController extends ChangeNotifier {
                 : await repository.directory();
             if (!_valid) return;
             final seen = <String>{};
-            pharmacists = page.items.where((p) => seen.add(p.id)).toList();
+            _pharmacists = page.items.where((p) => seen.add(p.id)).toList();
             _applyDutyOverrides();
             _nextDirectoryCursor = page.nextCursor ?? page.nextAfterId;
             _directoryCursors.clear();
@@ -444,6 +504,7 @@ class ConsultationController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _dutyPoll?.cancel();
     _clock.stop();
     _timer?.cancel();
     _timer = null;

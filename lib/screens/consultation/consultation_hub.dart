@@ -237,8 +237,10 @@ class _HubState extends State<S31ConsultationDirectory>
   String? _quoteDirectoryKey;
 
   ConsultationCheckoutApi get _checkoutApi => widget.checkout ?? consultationCheckoutApi;
-  Future<ConsultationQuote> _readQuote(String? id) =>
-      widget.quotes?.call(id) ?? _checkoutApi.quote(pharmacistId: id);
+  Future<ConsultationQuote> _readQuote(String? id, {bool paidOnly = false}) =>
+      paidOnly
+          ? _checkoutApi.paidFallbackQuote()
+          : widget.quotes?.call(id) ?? _checkoutApi.quote(pharmacistId: id);
 
   Future<void> _cardConsult(ConsultationPharmacist pharmacist, {required bool autoVoice}) =>
       (pharmacist.fee?.feeVnd ?? 0) > 0 && !_hasCalls && _bgRequest == null
@@ -331,6 +333,7 @@ class _HubState extends State<S31ConsultationDirectory>
           : null,
       directoryChanges: widget.directoryChanges ??
           (widget.repository == null ? pharmacistDirectoryChanges() : null),
+      readOnDuty: widget.repository == null ? readOnDutyPharmacists : null,
     );
     controller.addListener(_changed);
     _recoveryOwner = ConsultationRecoveryOwner(controller);
@@ -674,7 +677,11 @@ class _HubState extends State<S31ConsultationDirectory>
     }
   }
 
-  Future<void> _consultNow({ConsultationPharmacist? pharmacist, bool autoVoice = false}) async {
+  Future<void> _consultNow({
+    ConsultationPharmacist? pharmacist,
+    bool autoVoice = false,
+    bool paidOnly = false,
+  }) async {
     if (_opening || controller.submitting || controller.uncertainCreate) return;
     if (_bgRequest != null) {
       await _quickMatch(pharmacistId: pharmacist?.id, pharmacistName: pharmacist?.name);
@@ -688,7 +695,7 @@ class _HubState extends State<S31ConsultationDirectory>
     String? sessionId;
     bool paidSession = false;
     try {
-      var quote = await _readQuote(pharmacist?.id);
+      var quote = await _readQuote(pharmacist?.id, paidOnly: paidOnly);
       if (!mounted || !ownsTicket(ticket)) return;
       if (quick && quote.fee.feeVnd > 0 && _trial == null) await _readTrial();
       if (!mounted || !ownsTicket(ticket)) return;
@@ -709,7 +716,7 @@ class _HubState extends State<S31ConsultationDirectory>
         uploads: widget.planUploads?.call(),
       );
       if (note == null || !ownsTicket(ticket)) return;
-      final updated = await _readQuote(quick ? null : quote.pharmacistId);
+      final updated = await _readQuote(quick ? null : quote.pharmacistId, paidOnly: paidOnly);
       if (!mounted || !ownsTicket(ticket)) return;
       if (quote.fee.feeVnd != updated.fee.feeVnd &&
           !await _confirmPriceChange(quote.fee, updated.fee)) {
@@ -755,10 +762,10 @@ class _HubState extends State<S31ConsultationDirectory>
       _opening = false;
     }
     if (!mounted || !ownsTicket(ticket)) return;
-    if (sessionId == planWaitRequote) {
+    if (sessionId == planWaitRequote || sessionId == planWaitPaidRequote) {
       // Hết dược sĩ phù hợp: báo giá lại (người kế tiếp, có thể giá khác) — bảng yêu cầu hiện lại giá trước khi gửi.
       _returnedToHub();
-      await _consultNow(autoVoice: autoVoice);
+      await _consultNow(autoVoice: autoVoice, paidOnly: sessionId == planWaitPaidRequote);
       return;
     }
     if (sessionId == planWaitBookInstead) {
@@ -1036,10 +1043,11 @@ class _HubState extends State<S31ConsultationDirectory>
                 ? priority
                 : b.createdAt.compareTo(a.createdAt);
           });
-    final loaded =
-        !controller.loading &&
-        !_backendUnavailable &&
-        !_connectionRetry;
+    final showLoading =
+        controller.loading && !controller.directoryLoaded && !controller.hasDutySnapshot;
+    final showConnectionError =
+        !controller.hasDutySnapshot && (_backendUnavailable || _connectionRetry);
+    final loaded = !showLoading && !showConnectionError;
     return PageRefreshGesture(
       builder: (refreshKey, scrollController) => Scaffold(
         backgroundColor: T.ground,
@@ -1088,9 +1096,9 @@ class _HubState extends State<S31ConsultationDirectory>
                                   ?current,
                                 ],
                               ),
-                              child: controller.loading
+                              child: showLoading
                                   ? _hubSkeleton()
-                                  : _backendUnavailable || _connectionRetry
+                                  : showConnectionError
                                   ? _connectionError()
                                   : Column(
                                       key: const ValueKey('hub-loaded'),
@@ -1170,7 +1178,7 @@ class _HubState extends State<S31ConsultationDirectory>
         children: [
           SectionLabel(
             'Danh sách dược sĩ',
-            trailing: !controller.directoryLoaded ? null : Text(
+            trailing: controller.directoryLoaded || controller.hasDutySnapshot ? Text(
               controller.hasMorePharmacists
                   ? '${controller.pharmacists.where((p) => p.onDuty).length} đang trực · đã tải'
                   : '${controller.pharmacists.where((p) => p.onDuty).length} đang trực',
@@ -1179,7 +1187,7 @@ class _HubState extends State<S31ConsultationDirectory>
                 weight: FontWeight.w600,
                 color: T.n700,
               ),
-            ),
+            ) : null,
           ),
           Row(
             children: [

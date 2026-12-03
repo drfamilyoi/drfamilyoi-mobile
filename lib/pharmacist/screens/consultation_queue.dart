@@ -342,6 +342,7 @@ class _QueueState extends State<P15ConsultationQueue>
         topic: item.topic,
         note: item.requestNote,
         waitingSeconds: item.waitingSeconds,
+        waitingObservedAt: controller.waitingObservedAt,
         declarations: item.declarations,
         attachmentCounter: (label) => NoteAttachments(sessionId: item.id, countBuilder: label),
         attachmentGallery: NoteAttachments(sessionId: item.id),

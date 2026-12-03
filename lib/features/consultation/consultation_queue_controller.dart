@@ -20,6 +20,7 @@ class ConsultationQueueController extends ChangeNotifier {
   String? actingId;
   ConsultationFailure? error;
   DateTime? serverNow;
+  DateTime? waitingObservedAt;
   List<ConsultationPendingRequest> items = [];
   final Map<String, ConsultationDetail> accepted = {};
   ConsultationQueueController(
@@ -152,6 +153,7 @@ class ConsultationQueueController extends ChangeNotifier {
           return time == 0 ? a.id.compareTo(b.id) : time;
         });
       serverNow = now;
+      waitingObservedAt = DateTime.now();
       authorized = true;
       error = null;
     } on ConsultationFailure catch (e) {
