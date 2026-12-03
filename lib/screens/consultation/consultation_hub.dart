@@ -684,6 +684,8 @@ class _HubState extends State<S31ConsultationDirectory>
     }
     _opening = true;
     final ticket = accountTicket;
+    // DFOI-492: không chọn dược sĩ = "Tư vấn ngay" — máy chủ chọn và tự chuyển người sau 60 giây / khi từ chối.
+    final quick = pharmacist == null;
     final draftKey = 'instant:${pharmacist?.id ?? '*'}';
     String? sessionId;
     bool paidSession = false;
@@ -726,6 +728,7 @@ class _HubState extends State<S31ConsultationDirectory>
               pharmacistName: quote.pharmacistName,
               fee: quote.fee,
               autoVoice: autoVoice,
+              quick: quick,
               topic: note.topic,
               note: note.note,
               attachmentIds: note.attachmentIds,
@@ -734,13 +737,17 @@ class _HubState extends State<S31ConsultationDirectory>
         );
         sessionId = payment?.sessionId;
         paidSession = sessionId != null;
+        if (payment?.planRequestId case final requestId? when mounted && ownsTicket(ticket)) {
+          // Tìm nhanh trả phí theo báo giá: yêu cầu đã mở, chờ ở màn chờ như yêu cầu dùng lượt.
+          sessionId = await _waitPaidQuick(requestId, quote.pharmacistId);
+        }
         if (payment?.freeQuote case final freeFee?) {
           if (!mounted || !ownsTicket(ticket)) return;
           sessionId = await _waitForQuote(
             ConsultationQuote(quote.pharmacistId, quote.pharmacistName, freeFee), note, autoVoice);
         }
       } else {
-        sessionId = await _waitForQuote(quote, note, autoVoice);
+        sessionId = await _waitForQuote(quote, note, autoVoice, quick: quick);
       }
     } on ConsultationFailure catch (error) {
       if (ownsTicket(ticket)) setState(() => _openError = error.message);
@@ -748,6 +755,12 @@ class _HubState extends State<S31ConsultationDirectory>
       _opening = false;
     }
     if (!mounted || !ownsTicket(ticket)) return;
+    if (sessionId == planWaitRequote) {
+      // Hết dược sĩ phù hợp: báo giá lại (người kế tiếp, có thể giá khác) — bảng yêu cầu hiện lại giá trước khi gửi.
+      _returnedToHub();
+      await _consultNow(autoVoice: autoVoice);
+      return;
+    }
     if (sessionId == planWaitBookInstead) {
       _returnedToHub();
       await _bookInstead(pharmacist?.id, pharmacist?.name);
@@ -764,7 +777,27 @@ class _HubState extends State<S31ConsultationDirectory>
     if (ownsTicket(ticket)) await _readTrial();
   }
 
-  Future<String?> _waitForQuote(ConsultationQuote quote, PlanRequestNote note, bool autoVoice) {
+  Future<String?> _waitPaidQuick(String requestId, String pharmacistId) {
+    final api = widget.planCalls ?? planCallApi;
+    return Navigator.of(context).push<String>(
+      ConnectedMaterialPageRoute(
+        offlineMessage: 'Kết nối Internet để cập nhật yêu cầu tư vấn.',
+        settings: const RouteSettings(name: planCallWaitingRoute),
+        builder: (_) => PlanCallWaitingView(
+          api: api,
+          pharmacistId: pharmacistId,
+          resumeRequestId: requestId,
+          paid: true,
+          quick: true,
+          onBackground: (id) => _startBackground(id, null, null),
+          account: currentAccountId,
+          cooldown: widget.planCooldown ?? planCallCooldown,
+        ),
+      ),
+    );
+  }
+
+  Future<String?> _waitForQuote(ConsultationQuote quote, PlanRequestNote note, bool autoVoice, {bool quick = false}) {
     final version = quote.fee.priceVersion;
     if (version == null) throw const ConsultationFailure(502, 4008);
     final api = widget.planCalls ?? planCallApi;
@@ -780,8 +813,10 @@ class _HubState extends State<S31ConsultationDirectory>
           free: quote.fee.feeVnd == 0,
           autoVoice: autoVoice,
           createRequest: api is HttpPlanCallApi
-              ? () => api.createQuoted(pharmacistId: id, priceVersion: version, autoVoice: autoVoice, note: note)
+              ? () => api.createQuoted(
+                  pharmacistId: id, priceVersion: version, autoVoice: autoVoice, note: note, quick: quick)
               : null,
+          quick: quick,
           onBackground: (requestId) => _startBackground(requestId, id, name),
           account: currentAccountId,
           cooldown: widget.planCooldown ?? planCallCooldown,

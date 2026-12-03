@@ -18,6 +18,9 @@ const planCallWaitingRoute = 'plan-call-waiting';
 /// Kết quả pop khi bấm "đặt ngay": yêu cầu đã huỷ, hub mở màn đặt lịch.
 const planWaitBookInstead = '__plan_wait_book__';
 
+/// DFOI-492: "Tư vấn ngay" hết dược sĩ phù hợp — hub báo giá lại (người kế tiếp, có thể giá khác) và hỏi trước khi gửi.
+const planWaitRequote = '__plan_wait_requote__';
+
 /// Sau bao lâu chưa ai nhận thì hiện mũi tên chỉ vào nút "đặt ngay".
 const planWaitHintAfter = Duration(minutes: 1);
 
@@ -43,6 +46,10 @@ class PlanCallWaitingView extends StatefulWidget {
   /// Tư vấn miễn phí, không lượt. Không có [createRequest] (135, DFOI-445): gửi chung, không chọn dược sĩ — không ai
   /// nhận được thì gợi ý đặt lịch / trả phí. Có [createRequest] (DFOI-454): dược sĩ 0₫ đã chọn.
   final bool free;
+
+  /// DFOI-492 (168): "Tư vấn ngay" — máy chủ chọn dược sĩ, mỗi người 60 giây rồi tự chuyển. Hết người thì "Tìm lại"
+  /// trả [planWaitRequote] để hub báo giá lại thay vì gửi lại đúng yêu cầu cũ.
+  final bool quick;
   final bool autoVoice;
 
   /// Bấm back khi đang chờ: yêu cầu vẫn chờ, hub nhận id để hỏi tiếp ở nền.
@@ -61,6 +68,7 @@ class PlanCallWaitingView extends StatefulWidget {
     this.paid = false,
     this.createRequest,
     this.free = false,
+    this.quick = false,
     this.autoVoice = false,
     this.onBackground,
     this.account,
@@ -83,6 +91,8 @@ class _WaitingState extends State<PlanCallWaitingView> {
   PlanCallCooldown get _cooldown => widget.cooldown ?? planCallCooldown;
   bool get _paid => widget.paid || (_request?.paid ?? false);
   bool get _free => widget.free || (_request?.free ?? false);
+  bool get _quick => widget.quick || (_request?.quick ?? false);
+  int get _handoffs => _request?.handoffs ?? 0;
   static const _refund = 'Tiền sẽ được hoàn tự động về phương thức thanh toán ban đầu.';
   int get _wait => _cooldown.remaining(widget.account);
 
@@ -317,12 +327,24 @@ class _WaitingState extends State<PlanCallWaitingView> {
       ),
       const SizedBox(height: 12),
       Text(
-        widget.pharmacistId != null
+        _quick
+            ? 'Đã gửi tới dược sĩ phù hợp nhất đang trực. Nếu dược sĩ bận, sau 60 giây yêu cầu tự chuyển sang '
+                  'người kế tiếp — bạn không cần làm gì.'
+            : widget.pharmacistId != null
             ? 'Đã gửi yêu cầu tới dược sĩ bạn chọn. Dược sĩ nhận là bắt đầu tư vấn.'
             : 'Mọi dược sĩ đang trực đều thấy yêu cầu của bạn. Người nhận đầu tiên sẽ tư vấn cho bạn.',
         textAlign: TextAlign.center,
         style: serif(15, color: T.n700, height: 1.5),
       ),
+      if (_quick && _handoffs > 0) ...[
+        const SizedBox(height: 10),
+        Text(
+          _handoffs == 1 ? 'Đã chuyển sang dược sĩ khác.' : 'Đã chuyển sang dược sĩ khác ($_handoffs lần).',
+          key: const ValueKey('plan-wait-handoff'),
+          textAlign: TextAlign.center,
+          style: serif(14, weight: FontWeight.w600, color: T.green),
+        ),
+      ],
       const Divider(height: 36, color: T.n300),
       Container(
         padding: const EdgeInsets.all(14),
@@ -351,6 +373,12 @@ class _WaitingState extends State<PlanCallWaitingView> {
         text: T.red,
       ),
     ],
+    _Phase.noPharmacist when _quick => _ended(
+      'Hiện chưa có dược sĩ rảnh',
+      '${_paid ? '$_refund ' : _free ? '' : 'Bạn chưa bị trừ lượt. '}'
+          'Các dược sĩ phù hợp đều đang bận. "Tìm lại" sẽ báo giá dược sĩ kế tiếp — bạn xem giá trước khi gửi.',
+      requote: true,
+    ),
     _Phase.noPharmacist when _paid => _ended('Hiện chưa có dược sĩ rảnh', _refund, retry: false),
     _Phase.closed when _paid => _ended('Đã huỷ yêu cầu', _refund, retry: false),
     _Phase.noPharmacist =>
@@ -387,7 +415,7 @@ class _WaitingState extends State<PlanCallWaitingView> {
     ),
   };
 
-  List<Widget> _ended(String title, String body, {bool retry = true}) => [
+  List<Widget> _ended(String title, String body, {bool retry = true, bool requote = false}) => [
     const SizedBox(height: 32),
     Text(
       title,
@@ -402,7 +430,19 @@ class _WaitingState extends State<PlanCallWaitingView> {
       style: serif(14, color: T.n700, height: 1.5),
     ),
     const SizedBox(height: 28),
-    if (retry) ...[
+    if (requote) ...[
+      PrimaryButton(
+        'Tìm lại',
+        key: const ValueKey('plan-wait-requote'),
+        onTap: () {
+          if (_done) return;
+          _done = true;
+          _stopTimers();
+          Navigator.of(context).pop(planWaitRequote);
+        },
+      ),
+      const SizedBox(height: 10),
+    ] else if (retry) ...[
       PrimaryButton(
         _wait > 0 ? 'Thử lại sau ${_wait}s' : 'Thử lại',
         key: const ValueKey('plan-wait-retry'),

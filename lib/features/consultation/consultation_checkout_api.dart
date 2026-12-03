@@ -81,7 +81,7 @@ class ConsultationCheckoutApi {
   /// [pharmacistId] null (130) = tìm nhanh trả phí: trả xong, mọi dược sĩ đang trực thấy yêu cầu.
   Future<ConsultationCheckout> checkout(
       {String? pharmacistId, required String topic, String? note, String? startsAt, required String gateway,
-      int? priceVersion, bool autoVoice = false, String? attemptId}) async {
+      int? priceVersion, bool autoVoice = false, String? attemptId, bool quick = false}) async {
     final j = await _send('POST', '/api/v1/consultations/checkout', {
       'pharmacistId': ?pharmacistId,
       'topic': topic.trim(),
@@ -91,6 +91,8 @@ class ConsultationCheckoutApi {
       'priceVersion': ?priceVersion,
       'attemptId': ?attemptId,
       if (autoVoice) 'autoVoice': true,
+      // DFOI-492 (168): "Tư vấn ngay" — không ai nhận trong 60 giây thì chuyển sang dược sĩ giá ≤ số đã trả.
+      if (quick) 'quick': true,
     });
     if (j['code'] != 0) throw ConsultationFailure(500, (j['code'] as num?)?.toInt() ?? 0);
     return ConsultationCheckout.fromJson(j['data'] as Map<String, dynamic>);
