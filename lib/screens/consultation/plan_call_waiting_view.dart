@@ -47,8 +47,7 @@ class PlanCallWaitingView extends StatefulWidget {
   /// nhận được thì gợi ý đặt lịch / trả phí. Có [createRequest] (DFOI-454): dược sĩ 0₫ đã chọn.
   final bool free;
 
-  /// DFOI-492 (168): "Tư vấn ngay" — máy chủ chọn dược sĩ, mỗi người 60 giây rồi tự chuyển. Hết người thì "Tìm lại"
-  /// trả [planWaitRequote] để hub báo giá lại thay vì gửi lại đúng yêu cầu cũ.
+  /// Máy chủ cho mỗi dược sĩ 30 giây. [planWaitRequote] mở lại báo giá khi hết người phù hợp.
   final bool quick;
   final bool autoVoice;
 
@@ -88,6 +87,7 @@ class _WaitingState extends State<PlanCallWaitingView> {
   bool _cancelling = false, _polling = false, _done = false, _canRetry = true;
   bool _noFree = false;
   Timer? _tick, _poll, _cooldownTick;
+  StreamSubscription<({String id, bool accepted})>? _pushes;
   PlanCallCooldown get _cooldown => widget.cooldown ?? planCallCooldown;
   bool get _paid => widget.paid || (_request?.paid ?? false);
   bool get _free => widget.free || (_request?.free ?? false);
@@ -99,6 +99,9 @@ class _WaitingState extends State<PlanCallWaitingView> {
   @override
   void initState() {
     super.initState();
+    _pushes = planCallPushEvents.listen((event) {
+      if (event.accepted && event.id == _request?.id) unawaited(_check());
+    });
     final resume = widget.resumeRequestId;
     if (resume != null) {
       _request = PlanCallRequest(id: resume, status: PlanCallStatus.open);
@@ -207,6 +210,10 @@ class _WaitingState extends State<PlanCallWaitingView> {
         _finish(r.sessionId);
       case PlanCallStatus.expired:
         _stopTimers();
+        if (_quick && _free && r.closeReason == 'NO_PHARMACIST') {
+          _finish(planWaitRequote);
+          return;
+        }
         setState(() => _phase = _Phase.noPharmacist);
       case PlanCallStatus.cancelled:
         _stopTimers();
@@ -260,6 +267,7 @@ class _WaitingState extends State<PlanCallWaitingView> {
     _tick?.cancel();
     _poll?.cancel();
     _cooldownTick?.cancel();
+    _pushes?.cancel();
     super.dispose();
   }
 
@@ -328,7 +336,7 @@ class _WaitingState extends State<PlanCallWaitingView> {
       const SizedBox(height: 12),
       Text(
         _quick
-            ? 'Đã gửi tới dược sĩ phù hợp nhất đang trực. Nếu dược sĩ bận, sau 60 giây yêu cầu tự chuyển sang '
+            ? 'Đã gửi tới dược sĩ phù hợp nhất đang trực. Nếu dược sĩ bận, sau 30 giây yêu cầu tự chuyển sang '
                   'người kế tiếp — bạn không cần làm gì.'
             : widget.pharmacistId != null
             ? 'Đã gửi yêu cầu tới dược sĩ bạn chọn. Dược sĩ nhận là bắt đầu tư vấn.'

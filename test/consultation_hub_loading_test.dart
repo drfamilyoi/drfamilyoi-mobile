@@ -229,15 +229,9 @@ void main() {
       await t.pump(const Duration(seconds: 1));
       await t.pump();
       await t.pump(const Duration(milliseconds: 300));
-      expect(find.byKey(const ValueKey('hub-loading')), findsOneWidget);
+      expect(find.byKey(const ValueKey('hub-loading')), findsNothing);
+      expect(find.byKey(const ValueKey('hub-loaded')), findsOneWidget);
       expect(find.byType(RefreshProgressIndicator), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byKey(const ValueKey('hub-loading')),
-          matching: find.byType(CircularProgressIndicator),
-        ),
-        findsNothing,
-      );
       repo.holdDirectory!.complete();
       await t.pumpAndSettle();
       expect(find.byKey(const ValueKey('hub-loading')), findsNothing);
@@ -247,7 +241,7 @@ void main() {
   );
 
   testWidgets(
-    'quiet tab refresh keeps content while explicit pull uses skeleton',
+    'quiet tab refresh keeps loaded content',
     (t) async {
       final repo = hub.HubRepository();
       await open(t, repo, Plans('GOLD'), covered: true);

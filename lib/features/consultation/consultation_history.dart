@@ -20,7 +20,7 @@ class ConsultationHistoryEntry {
   const ConsultationHistoryEntry(this.booking, this.session);
   String get id => session?.id ?? booking!.id;
   String? get sessionId => session?.id ?? booking?.sessionId;
-  DateTime? get date => session != null ? session!.endedAt : booking!.startsAt;
+  DateTime? get date => session?.endedAt ?? session?.acceptedAt ?? booking?.startsAt;
 }
 
 List<ConsultationHistoryEntry> consultationHistoryEntries(

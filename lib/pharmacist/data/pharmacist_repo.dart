@@ -16,6 +16,7 @@ import '../../features/ai/ai_chat_api.dart' show aiBackendUrl;
 import '../../features/auth/session_guard.dart';
 import '../../features/consultation/consultation_api.dart' as api;
 import 'backend.dart';
+import '../../features/auth/device_id.dart';
 import 'rules.dart';
 import 'session.dart' show currentSession;
 import 'vietqr.dart';
@@ -486,12 +487,23 @@ class PharmacistRepo {
     await guard(() => Backend.db.rpc('resubmit_pharmacist_application'));
   }
 
-  /// BR-59 · toggle Trong ca / Ngoài ca.
+  /// Ca trực được máy chủ cấp cho phiên đăng nhập trên thiết bị này.
   static Future<void> setDuty(bool onDuty) async {
-    if (!Backend.ready || Backend.uid == null) return;
-    await guard(() => Backend.db
-        .from('pharmacist_profiles')
-        .update({'on_duty': onDuty}).eq('user_id', Backend.uid!));
+    await duty(onDuty ? 'START' : 'STOP');
+  }
+
+  static Future<PharmacistDutyState> duty([String action = 'STATUS']) async {
+    if (!Backend.ready || Backend.uid == null) return PharmacistDutyState.off;
+    final id = await deviceId();
+    final row = await guard(() => Backend.db.rpc<Map<String, dynamic>>(
+      'pharmacist_duty', params: {'p_device': id, 'p_action': action},
+    ));
+    return switch (row['state']) {
+      'ON' => PharmacistDutyState.on,
+      'CONFIRM' => PharmacistDutyState.confirm,
+      'OTHER_DEVICE' => PharmacistDutyState.otherDevice,
+      _ => PharmacistDutyState.off,
+    };
   }
 
   /// DFOI-445 · "Nhận khách hàng mới": nhận phiên tư vấn miễn phí (nhắn tin + gọi thoại, không được trả tiền).
@@ -701,6 +713,8 @@ class PharmacistRepo {
     }
   }
 }
+
+enum PharmacistDutyState { off, on, confirm, otherDevice }
 
 // ---------------------------------------------------------------------------
 // Kiểu dữ liệu đọc ra. Dữ liệu mẫu trùng với số liệu prototype đang hiển thị.

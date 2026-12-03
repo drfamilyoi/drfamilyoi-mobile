@@ -44,6 +44,47 @@ ConsultSession _done(DateTime endedAt) => ConsultSession(
     endedAt: endedAt);
 
 void main() {
+  testWidgets('ca tạm dừng cho tới khi thiết bị xác nhận', (tester) async {
+    var state = PharmacistDutyState.confirm;
+    final actions = <String>[];
+    await _pump(tester, P11DutyConsole(
+      load: () async => _profile(onDuty: true),
+      duty: (action) async {
+        if (action != 'STATUS') {
+          actions.add(action);
+          state = PharmacistDutyState.on;
+        }
+        return state;
+      },
+    ));
+    expect(find.textContaining('Yêu cầu mới đang tạm dừng'), findsOneWidget);
+    expect(find.text('Vào ca'), findsNothing);
+    await tester.tap(find.text('Tôi vẫn đang trực'));
+    await tester.pumpAndSettle();
+    expect(actions, ['CONFIRM']);
+    expect(find.text('Đang trong ca'), findsOneWidget);
+  });
+
+  testWidgets('máy thứ hai cần chủ động chuyển ca', (tester) async {
+    var state = PharmacistDutyState.otherDevice;
+    final actions = <String>[];
+    await _pump(tester, P11DutyConsole(
+      load: () async => _profile(onDuty: true),
+      duty: (action) async {
+        if (action != 'STATUS') {
+          actions.add(action);
+          state = PharmacistDutyState.on;
+        }
+        return state;
+      },
+    ));
+    expect(find.text('Tôi vẫn đang trực'), findsNothing);
+    await tester.tap(find.text('Chuyển ca sang máy này'));
+    await tester.pumpAndSettle();
+    expect(actions, ['TAKEOVER']);
+    expect(find.text('Đang trong ca'), findsOneWidget);
+  });
+
   testWidgets('ngoài ca trong dữ liệu thì màn đỏ, có tên thật', (tester) async {
     await _pump(tester, P11DutyConsole(load: () async => _profile(), save: (_) async {}));
     expect(find.text('Ngoài ca'), findsOneWidget);

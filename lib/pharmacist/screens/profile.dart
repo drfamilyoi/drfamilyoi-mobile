@@ -24,9 +24,13 @@ import 'records_settings.dart' show ConsultHistoryOrigin;
 Future<String?> userAccountBlocker({
   required Future<PharmProfile> Function() profile,
   required Future<int> Function() activeSessions,
+  Future<PharmacistDutyState> Function()? duty,
 }) async {
   try {
-    if ((await profile()).onDuty) return 'Hãy ra ca trước khi chuyển sang tài khoản người dùng.';
+    final hasShift = duty == null
+        ? (await profile()).onDuty
+        : await duty() != PharmacistDutyState.off;
+    if (hasShift) return 'Hãy ra ca trước khi chuyển sang tài khoản người dùng.';
     if (await activeSessions() > 0) {
       return 'Bạn còn phiên tư vấn chưa kết thúc. Kết thúc phiên trước khi chuyển tài khoản.';
     }
@@ -89,6 +93,7 @@ class _P07ProfileState extends State<P07Profile>
     try {
       final blocked = await userAccountBlocker(
         profile: PharmacistRepo.profile,
+        duty: PharmacistRepo.duty,
         activeSessions: () async => (await consultationWorkspaceApi.mine('ACTIVE')).length,
       );
       if (!mounted) return;
@@ -136,16 +141,6 @@ class _P07ProfileState extends State<P07Profile>
       Navigator.of(context, rootNavigator: true).pushNamed(route, arguments: 'switch');
     } finally {
       if (mounted) setState(() => _switching = false);
-    }
-  }
-
-  Future<void> _setDuty(bool value) async {
-    _read++;
-    try {
-      await PharmacistRepo.setDuty(value);
-      _reload();
-    } on PharmError catch (e) {
-      if (mounted) notify(context, e.message, bad: true);
     }
   }
 
@@ -260,20 +255,10 @@ class _P07ProfileState extends State<P07Profile>
             ),
           ]),
           _profileSection('Công việc', [
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              activeThumbColor: T.shell,
-              activeTrackColor: T.primary,
-              title: Text('Nhận tư vấn tức thì',
-                  style: serif(14, weight: FontWeight.w600)),
-              subtitle: Text(
-                profile.suspended
-                    ? 'Tài khoản đang tạm ngưng'
-                    : profile.onDuty ? 'Trong ca' : 'Ngoài ca',
-                style: serif(13, color: profile.suspended ? T.redDeep : T.n700),
-              ),
-              value: profile.onDuty,
-              onChanged: profile.suspended ? null : _setDuty,
+            PharmLinkRow(
+              icon: PhosphorIconsRegular.broadcast,
+              title: 'Ca trực tư vấn',
+              onTap: () => goTab(context, 'p11'),
             ),
             PharmLinkRow(
               icon: PhosphorIconsRegular.calendarBlank,
