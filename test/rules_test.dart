@@ -199,6 +199,10 @@ void main() {
       expect((_completeDraft()..licenceIssuedOn = DateTime.now().add(const Duration(days: 2))).step1Complete, isFalse);
     });
 
+    test('chuyên môn không còn bắt buộc ở bước 1', () {
+      expect((_completeDraft()..specialties = []).step1Complete, isTrue);
+    });
+
     tearDown(ApplicationDraft.current.clear);
 
     test('DFOI-442: thiếu logo nhà thuốc thì không nộp hồ sơ', () async {

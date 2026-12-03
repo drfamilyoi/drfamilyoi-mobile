@@ -155,8 +155,7 @@ class ApplicationDraft {
       isValidLicenceNumber(licenceNumber) &&
       licenceIssuer.trim().isNotEmpty &&
       isValidLicenceIssuedOn(licenceIssuedOn, DateTime.now()) &&
-      yearsExperienceError(yearsExperience, licenceIssuedOn, DateTime.now()) == null &&
-      specialties.isNotEmpty;
+      yearsExperienceError(yearsExperience, licenceIssuedOn, DateTime.now()) == null;
 
   /// Ảnh chân dung và CCHN là bắt buộc; chứng chỉ chuyên môn thì không. Điều khoản là bước riêng (P41) sau
   /// p04, không còn nằm trong màn giấy tờ — chặn ở [PharmacistRepo.submitApplication].

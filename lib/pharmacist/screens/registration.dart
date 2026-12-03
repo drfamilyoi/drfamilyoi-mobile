@@ -42,14 +42,6 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
 
   int? get _yearsValue => int.tryParse(_years.text.replaceAll(RegExp(r'\D'), ''));
 
-  static const _allSpecialties = [
-    'Dược lâm sàng',
-    'Tim mạch · Nội tiết',
-    'Nhi khoa',
-    'Ung thư',
-    'Sản phụ khoa',
-  ];
-
   @override
   void dispose() {
     for (final c in [_name, _licence, _issuer, _issuedOn, _years]) {
@@ -136,29 +128,6 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
                 suffix: const PhosphorIcon(PhosphorIconsDuotone.calendarBlank, size: 17, color: T.primary)),
           ),
         ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const FieldLabel('Chuyên môn', required: true),
-            const SizedBox(height: 8),
-            chips([
-              for (final s in _allSpecialties)
-                Chip2(s,
-                    selected: _draft.specialties.contains(s),
-                    onTap: () => setState(() {
-                          _draft.specialties.contains(s)
-                              ? _draft.specialties.remove(s)
-                              : _draft.specialties.add(s);
-                        })),
-            ]),
-            if (_draft.specialties.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 7),
-                child: Text('Chọn ít nhất một chuyên môn.',
-                    style: serif(11.5, color: T.n700)),
-              ),
-          ],
-        ),
         Field.input('Số năm hành nghề',
             controller: _years,
             hint: '6',
@@ -172,8 +141,7 @@ class _P03ApplicationInfoState extends State<P03ApplicationInfo> {
               _issuer.text.trim().isNotEmpty &&
               isValidLicenceIssuedOn(_draft.licenceIssuedOn, DateTime.now()) &&
               yearsError == null &&
-              _licenceTaken == null &&
-              _draft.specialties.isNotEmpty,
+              _licenceTaken == null,
           busy: _checking,
           onTap: () async {
             setState(() => _checking = true);
