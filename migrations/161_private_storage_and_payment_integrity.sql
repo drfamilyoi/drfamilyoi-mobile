@@ -15,7 +15,8 @@
 --   4. Adds immutability triggers on `public.order_payouts` and `public.call_quota_ledger`.
 --   5. Drops dead legacy money functions `settle_payment` and `request_withdrawal` (retired 09/10/2026).
 --
--- Idempotent; safe to re-run.
+-- Idempotent; safe to re-run. 166 removed the generated columns (reference, net_vnd) from the
+-- guards here: as first run on live they rejected every UPDATE of payments / order_payouts.
 
 begin;
 
@@ -131,7 +132,6 @@ begin
      or new.purpose is distinct from old.purpose
      or new.amount is distinct from old.amount
      or new.currency is distinct from old.currency
-     or new.reference is distinct from old.reference
      or new.order_code is distinct from old.order_code
      or new.list_price_vnd is distinct from old.list_price_vnd
      or new.package is distinct from old.package
@@ -189,7 +189,6 @@ begin
      or new.gross_vnd is distinct from old.gross_vnd
      or new.commission_rate is distinct from old.commission_rate
      or new.commission_vnd is distinct from old.commission_vnd
-     or new.net_vnd is distinct from old.net_vnd
      or new.status not in ('NO_ACCOUNT', 'PAID') then
     raise exception 'invalid order_payouts mutation' using errcode = '23514';
   end if;
