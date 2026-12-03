@@ -34,9 +34,11 @@ class _FakeApi extends AiChatApi {
   _FakeApi(this.handler) : super(accessToken: () => 'tok');
   final Future<AiReply> Function(List<AiTurn> turns) handler;
   final sent = <List<AiTurn>>[];
+  final routes = <bool>[];
   @override
-  Future<AiReply> send(List<AiTurn> turns) {
+  Future<AiReply> send(List<AiTurn> turns, {bool fallback = false}) {
     sent.add(List.of(turns));
+    routes.add(fallback);
     return handler(turns);
   }
 }
@@ -185,6 +187,23 @@ void main() {
       }
     });
 
+    test('502 → reroute; fallback gửi X-AI-Route, mặc định thì không', () async {
+      final headers = <Map<String, String>>[];
+      final api = _api(MockClient((req) async {
+        headers.add(req.headers);
+        return _json({'error': 'assistant unavailable'}, 502);
+      }));
+      await expectLater(api.send(_q), throwsA(isA<AiChatException>().having((e) => e.reroute, 'reroute', isTrue)));
+      await expectLater(api.send(_q, fallback: true), throwsA(isA<AiChatException>()));
+      expect(headers.first.containsKey('X-AI-Route'), isFalse);
+      expect(headers.last['X-AI-Route'], 'fallback');
+    });
+
+    test('lỗi khác 502 không reroute', () async {
+      final api = _api(MockClient((_) async => _json({'error': 'x'}, 500)));
+      await expectLater(api.send(_q), throwsA(isA<AiChatException>().having((e) => e.reroute, 'reroute', isFalse)));
+    });
+
     test('quá timeout → busy', () async {
       final api = _api(
           MockClient((_) => Completer<http.Response>().future),
@@ -234,6 +253,39 @@ void main() {
       expect(chat.turns.map((t) => (t.text, t.error)), [('q', null), ('ok', null)]);
       expect(chat.canRetry, isFalse);
       expect(api.sent.last.map((t) => t.text), ['q']);
+    });
+
+    test('502 thì gửi lại một lần qua đường khác, báo "đang thử lại", rồi nhận câu trả lời', () async {
+      var calls = 0;
+      final retrying = <bool>[];
+      final api = _FakeApi((turns) async {
+        if (calls++ == 0) throw const AiChatException(AiChatApi.busy, reroute: true);
+        return const AiReply(reply: 'ok');
+      });
+      final chat = AiChatController(api: api);
+      chat.addListener(() => retrying.add(chat.rerouting));
+      await chat.send('q');
+      expect(chat.turns.map((t) => (t.text, t.error)), [('q', null), ('ok', null)]);
+      expect(api.routes, [false, true]);
+      expect(api.sent.first, api.sent.last);
+      expect(retrying, contains(true));
+      expect(chat.rerouting, isFalse);
+    });
+
+    test('gửi lại cũng hỏng thì lỗi gắn vào lượt user, chỉ thử lại một lần', () async {
+      final api = _FakeApi((_) async => throw const AiChatException(AiChatApi.busy, reroute: true));
+      final chat = AiChatController(api: api);
+      await chat.send('q');
+      expect(chat.turns.single.error, AiChatApi.busy);
+      expect(api.routes, [false, true]);
+      expect(chat.rerouting, isFalse);
+    });
+
+    test('lỗi không reroute (vd. hết phiên) thì không gửi lại', () async {
+      final api = _FakeApi((_) async => throw const AiChatException(AiChatApi.expired));
+      final chat = AiChatController(api: api);
+      await chat.send('q');
+      expect(api.routes, [false]);
     });
 
     test('lượt hỏng không vào body của câu sau', () async {
@@ -299,6 +351,29 @@ void main() {
       expect(shown(1), 'ab cd ef');
       final half = aiRichText('ab **cd** ef', reveal: 0.5).children!.cast<TextSpan>();
       expect(half.last.style?.fontWeight, FontWeight.w600);
+    });
+
+    testWidgets('502 thì S28 hiện "Đang thử lại qua đường truyền khác…" trong lúc gửi lại', (tester) async {
+      final second = Completer<AiReply>();
+      var calls = 0;
+      final chat = AiChatController(api: _FakeApi((_) {
+        if (calls++ == 0) return Future.error(const AiChatException(AiChatApi.busy, reroute: true));
+        return second.future;
+      }));
+      GoogleFonts.config.allowRuntimeFetching = false;
+
+      await tester.pumpWidget(MaterialApp(home: S28(chat: chat)));
+      await tester.enterText(find.byType(TextField), 'Amoxicilin?');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('s28-send')));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text(AiChatApi.rerouting), findsOneWidget);
+      expect(find.text('Đang tra dữ liệu thuốc…'), findsNothing);
+
+      second.complete(const AiReply(reply: 'ok'));
+      await tester.pumpAndSettle();
+      expect(find.text(AiChatApi.rerouting), findsNothing);
     });
 
     testWidgets('câu trả lời mới hiện dần, xong mới có nút đánh giá; chạm thì hiện hết', (tester) async {

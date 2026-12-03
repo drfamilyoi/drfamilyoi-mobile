@@ -48,13 +48,29 @@ class AiChatController extends ChangeNotifier {
   /// Ném [AiChatException] (hết lượt là [AiQuotaExhaustedException]) cho màn gọi xử lý.
   Future<AiReply> explain(String question) async {
     try {
-      final r = await _api.send([AiTurn.user(question)]);
+      final r = await _sendRerouting([AiTurn.user(question)]);
       _enqueueSave(_Conv()..title = question, question, AiTurn.assistant(r));
       return r;
     } finally {
       refreshQuota();
     }
   }
+  /// 502 thì gửi lại đúng một lần qua đường thứ hai của máy chủ; [onReroute] báo lúc bắt đầu.
+  /// Tin hỏng đã được BE trả lại hạn mức, nên lần thử lại không tốn thêm tin.
+  Future<AiReply> _sendRerouting(List<AiTurn> body, {void Function()? onReroute}) async {
+    try {
+      return await _api.send(body);
+    } on AiChatException catch (e) {
+      if (!e.reroute) rethrow;
+      onReroute?.call();
+      return _api.send(body, fallback: true);
+    }
+  }
+
+  /// Đang gửi lại qua đường thứ hai: S28 hiện [AiChatApi.rerouting] thay cho dòng chờ.
+  bool _rerouting = false;
+  bool get rerouting => _rerouting;
+
   final List<AiTurn> _turns = [];
   bool _sending = false;
   _Conv _conv = _Conv();
@@ -315,7 +331,11 @@ class AiChatController extends ChangeNotifier {
     final ok = [for (final t in _turns) if (t.error == null) t];
     final body = ok.length > maxTurns ? ok.sublist(ok.length - maxTurns) : ok;
     try {
-      final r = await _api.send(body);
+      final r = await _sendRerouting(body, onReroute: () {
+        if (gen != _generation) return;
+        _rerouting = true;
+        notifyListeners();
+      });
       if (gen != _generation) return;
       final question = _turns.last.text;
       final turn = AiTurn.assistant(r);
@@ -329,6 +349,7 @@ class AiChatController extends ChangeNotifier {
     } finally {
       if (gen == _generation) {
         _sending = false;
+        _rerouting = false;
         notifyListeners();
       }
       refreshQuota();

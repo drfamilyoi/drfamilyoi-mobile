@@ -9,7 +9,7 @@ class _FakeApi extends AiChatApi {
   _FakeApi(this.reply) : super(accessToken: () => 'tok');
   final AiReply reply;
   @override
-  Future<AiReply> send(List<AiTurn> turns) async => reply;
+  Future<AiReply> send(List<AiTurn> turns, {bool fallback = false}) async => reply;
 }
 
 const _create = {
