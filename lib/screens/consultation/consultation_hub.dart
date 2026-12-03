@@ -193,7 +193,6 @@ class _HubState extends State<S31ConsultationDirectory>
   String? _bookingError, _openError;
   bool _opening = false;
   bool _refreshing = false;
-  bool _pullRefreshing = false;
   bool _connectionRetry = false;
   Future<void>? _refreshTask;
   bool _refreshTaskIncludesDirectory = false;
@@ -591,15 +590,6 @@ class _HubState extends State<S31ConsultationDirectory>
     return task.whenComplete(() {
       if (_refreshTask == task) _refreshTask = null;
     });
-  }
-
-  Future<void> _pullRefresh() async {
-    setState(() => _pullRefreshing = true);
-    try {
-      await refreshPage();
-    } finally {
-      if (mounted) setState(() => _pullRefreshing = false);
-    }
   }
 
   Future<void> _refreshAll({required bool refreshDirectory}) async {
@@ -1048,7 +1038,6 @@ class _HubState extends State<S31ConsultationDirectory>
           });
     final loaded =
         !controller.loading &&
-        !_pullRefreshing &&
         !_backendUnavailable &&
         !_connectionRetry;
     return PageRefreshGesture(
@@ -1074,7 +1063,7 @@ class _HubState extends State<S31ConsultationDirectory>
                 Expanded(
                   child: RefreshIndicator(
                     key: refreshKey,
-                    onRefresh: _pullRefresh,
+                    onRefresh: refreshPage,
                     triggerMode: RefreshIndicatorTriggerMode.anywhere,
                     child: CustomScrollView(
                       controller: scrollController,
@@ -1099,7 +1088,7 @@ class _HubState extends State<S31ConsultationDirectory>
                                   ?current,
                                 ],
                               ),
-                              child: controller.loading || _pullRefreshing
+                              child: controller.loading
                                   ? _hubSkeleton()
                                   : _backendUnavailable || _connectionRetry
                                   ? _connectionError()
@@ -1181,7 +1170,7 @@ class _HubState extends State<S31ConsultationDirectory>
         children: [
           SectionLabel(
             'Danh sách dược sĩ',
-            trailing: Text(
+            trailing: !controller.directoryLoaded ? null : Text(
               controller.hasMorePharmacists
                   ? '${controller.pharmacists.where((p) => p.onDuty).length} đang trực · đã tải'
                   : '${controller.pharmacists.where((p) => p.onDuty).length} đang trực',
@@ -1344,14 +1333,16 @@ class _HubState extends State<S31ConsultationDirectory>
                   ),
           );
         },
-        footer: PageContinuation(
-          hasMore: controller.hasMorePharmacists,
-          loading: controller.loadingMorePharmacists,
-          error: controller.morePharmacistsError == null
-              ? null
-              : 'Chưa tải được thêm dược sĩ.',
-          onLoad: controller.loadMorePharmacists,
-        ),
+        footer: controller.directoryLoaded
+            ? PageContinuation(
+                hasMore: controller.hasMorePharmacists,
+                loading: controller.loadingMorePharmacists,
+                error: controller.morePharmacistsError == null
+                    ? null
+                    : 'Chưa tải được thêm dược sĩ.',
+                onLoad: controller.loadMorePharmacists,
+              )
+            : null,
       );
     },
   );

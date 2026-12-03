@@ -31,6 +31,7 @@ class P11DutyConsole extends StatefulWidget {
   /// Thay cho Supabase trong test.
   final Future<PharmProfile> Function()? load;
   final Future<void> Function(bool onDuty)? save;
+  final Future<PharmacistDutyState> Function(String action)? duty;
   final Future<DutyNumbers> Function()? loadNumbers;
   /// (số yêu cầu ở trang đầu, còn trang sau không).
   final Future<(int, bool)> Function()? loadPending;
@@ -44,6 +45,7 @@ class P11DutyConsole extends StatefulWidget {
     super.key,
     this.load,
     this.save,
+    this.duty,
     this.loadNumbers,
     this.loadPending,
     this.pendingRepository,
@@ -78,7 +80,17 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
     ]);
   }
   late final _load = widget.load ?? PharmacistRepo.profile;
-  late final _save = widget.save ?? PharmacistRepo.setDuty;
+  late final _save = widget.save ?? (bool onDuty) async {
+    if (widget.duty == null) {
+      await PharmacistRepo.setDuty(onDuty);
+    } else {
+      await _dutyApi(onDuty ? 'START' : 'STOP');
+    }
+  };
+  late final Future<PharmacistDutyState> Function(String) _dutyApi =
+      widget.duty ?? PharmacistRepo.duty;
+  bool get _readsDutyState => widget.duty != null || (widget.load == null && Backend.ready);
+  PharmacistDutyState? _dutyState;
   late final _loadNumbers = widget.loadNumbers ?? EarningsRepo.duty;
   late final _loadPending = widget.loadPending ?? _defaultPending;
   late final _loadCompleted = widget.loadCompleted ?? _defaultCompleted;
@@ -120,6 +132,7 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
     _pendingVisibility();
+    if (_foreground && _tabVisible) unawaited(_fetch());
     if (mounted) setState(() {});
   }
 
@@ -245,21 +258,28 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
   Future<void> _fetch() async {
     final read = ++_profileRead;
     try {
-      final p = await _load();
+      final (p, duty) = await (
+        _load(),
+        _readsDutyState
+            ? _dutyApi('STATUS')
+            : Future<PharmacistDutyState?>.value(),
+      ).wait;
+      final onDuty = duty == null ? p.onDuty : duty == PharmacistDutyState.on;
       if (!mounted || read != _profileRead || _saving) return;
-      if (_profile?.fullName == p.fullName &&
+      if (!_failed && _profile?.fullName == p.fullName &&
           _profile?.suspended == p.suspended &&
           _profile?.licenceNumber == p.licenceNumber &&
           _profile?.ratingAvg == p.ratingAvg && _profile?.ratingCount == p.ratingCount &&
-          _profile?.slotMinutes == p.slotMinutes && _onDuty == p.onDuty) {
+          _profile?.slotMinutes == p.slotMinutes && _onDuty == onDuty && _dutyState == duty) {
         return;
       }
       setState(() {
         _profile = p;
-        _onDuty = p.onDuty;
+        _onDuty = onDuty;
+        _dutyState = duty;
         _failed = false;
       });
-    } on PharmError {
+    } catch (_) {
       if (mounted && read == _profileRead) setState(() => _failed = true);
     }
   }
@@ -292,6 +312,23 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
       }
     } finally {
       if (mounted) setState(() => _saving = false);
+      if (mounted && _readsDutyState) await _fetch();
+    }
+  }
+
+  Future<void> _changeDeviceDuty(String action) async {
+    if (_saving) return;
+    ++_profileRead;
+    setState(() => _saving = true);
+    try {
+      await _dutyApi(action);
+    } on PharmError catch (e) {
+      if (mounted) notify(context, e.message, bad: true);
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+        await _fetch();
+      }
     }
   }
 
@@ -356,6 +393,18 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
 
   /// Nút trực ở chân màn. [toggle] null khi đang tạm ngưng hoặc đang lưu.
   Widget _dutyButton(bool onDuty, VoidCallback? toggle) {
+    if (_dutyState == PharmacistDutyState.confirm) {
+      return Column(mainAxisSize: MainAxisSize.min, children: [
+        Btn('Tôi vẫn đang trực', busy: _saving, enabled: !_saving,
+            onTap: () => _changeDeviceDuty('CONFIRM')),
+        const SizedBox(height: 8),
+        Btn.outline('Ra ca', enabled: !_saving, onTap: () => _changeDeviceDuty('STOP')),
+      ]);
+    }
+    if (_dutyState == PharmacistDutyState.otherDevice) {
+      return Btn('Chuyển ca sang máy này', busy: _saving, enabled: !_saving,
+          onTap: () => _changeDeviceDuty('TAKEOVER'));
+    }
     final setup = PharmacistSetup.of(context);
     final showStart = !onDuty || setup?.step == PharmacistSetupStep.duty;
     return !showStart
@@ -606,8 +655,18 @@ class _P11DutyConsoleState extends State<P11DutyConsole>
         top: _header(name),
         body: PharmTabContent(
           child: gap(12, [
-            _dutyCard(false,
-                Text(_windowsText(), style: serif(13, color: T.n700, height: 1.4))),
+            if (_dutyState == PharmacistDutyState.confirm ||
+                _dutyState == PharmacistDutyState.otherDevice)
+              ShellCard(
+                child: Text(
+                  _dutyState == PharmacistDutyState.confirm
+                      ? 'Yêu cầu mới đang tạm dừng. Xác nhận để tiếp tục ca trực.'
+                      : 'Một thiết bị khác đang giữ ca trực của bạn.',
+                ),
+              )
+            else
+              _dutyCard(false,
+                  Text(_windowsText(), style: serif(13, color: T.n700, height: 1.4))),
             const _DrugSearchEntry(),
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

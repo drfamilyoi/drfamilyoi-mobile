@@ -153,6 +153,7 @@ const bookingPatientPushes = {'BOOKING_CONFIRMED', 'BOOKING_REJECTED', 'BOOKING_
 const planCallRequestPush = 'PLAN_CALL_REQUEST';
 const planCallAcceptedPush = 'PLAN_CALL_ACCEPTED';
 const planCallPushes = {planCallRequestPush, planCallAcceptedPush};
+const pharmacistDutyConfirmPush = 'PHARMACIST_DUTY_CONFIRM';
 
 /// Admin cancelled a consultation because the patient's account was suspended (BE `UserManagementService`), data
 /// `sessionId` + `role`. The pharmacist opens the read-only workspace of that session.
@@ -331,6 +332,7 @@ String serverPushPayload(Map<String, dynamic> data) {
   // PLAN_CALL_REQUEST carries `requestId` (p15 checks it is still open); PLAN_CALL_ACCEPTED carries `sessionId`.
   if (type == planCallRequestPush) return '$type:${data['requestId'] ?? ''}';
   if (planCallPushes.contains(type)) return '$type:${data['sessionId'] ?? ''}';
+  if (type == pharmacistDutyConfirmPush) return '$type:${data['recipientId'] ?? ''}';
   if (type == consultationCancelledPush) return '$type:${data['sessionId'] ?? ''}:${data['role'] ?? ''}';
   if (type == incomingCallPush) return IncomingCall.fromData(data)?.toPayload(type) ?? type;
   if (payoutPushes.contains(type)) return '$type:${data['payoutId'] ?? ''}';
@@ -359,6 +361,7 @@ bool isServerPushPayload(String? payload) {
         callMissedType,
         incomingCallPush,
         ...planCallPushes,
+        pharmacistDutyConfirmPush,
         prescriptionPurchaseNewPush,
         prescriptionPurchaseReviewedPush,
         'BROADCAST',
@@ -484,6 +487,8 @@ bool openServerPush(String? payload, {bool fallbackToInbox = true}) {
       // expired) instead of showing an empty list without explanation.
       if (parts.length > 1 && parts[1].isNotEmpty) queueTapTarget.value = QueueTapTarget.planRequest(parts[1]);
       _openBookingWhenReady(payload!, (pharmacist: true, route: 'p15', bookingId: null));
+    case pharmacistDutyConfirmPush when parts.length == 2 && parts[1].isNotEmpty:
+      _openBookingWhenReady(payload!, (pharmacist: true, route: 'p11', bookingId: null));
     case consultationCancelledPush:
       if (parts.length == 3 && parts[1].isNotEmpty && parts[2] == 'PHARMACIST') {
         openConsultationEnded(parts[1], parts[2]);
@@ -526,6 +531,7 @@ void _openBookingWhenReady(String payload,
   final parts = payload.split(':');
   final recipient = switch (parts.first) {
     bookingDuePush when parts.length > 3 && parts[3].isNotEmpty => parts[3],
+    pharmacistDutyConfirmPush when parts.length == 2 => parts[1],
     prescriptionPurchaseNewPush || prescriptionPurchaseReviewedPush when parts.length > 2 && parts[2].isNotEmpty => parts[2],
     _ => null,
   };
@@ -667,6 +673,11 @@ Future<void> initNotificationChannel() async {
         return;
       }
       final type = message.data['type'];
+      if (type == pharmacistDutyConfirmPush) {
+        final expiresAt = DateTime.tryParse('${message.data['expiresAt']}');
+        if (message.data['recipientId'] != Backend.uid ||
+            expiresAt == null || !DateTime.now().isBefore(expiresAt)) return;
+      }
       if (planCallPushes.contains(type)) {
         final rawExpiry = message.data['offerExpiresAt'];
         final expiry = rawExpiry is String ? DateTime.tryParse(rawExpiry) : null;
@@ -694,7 +705,7 @@ Future<void> initNotificationChannel() async {
         message.hashCode,
         title,
         body,
-        foregroundNotificationDetails(consultation || planCallPushes.contains(type)
+        foregroundNotificationDetails(consultation || planCallPushes.contains(type) || type == pharmacistDutyConfirmPush
             ? NotificationDetails(android: AndroidNotificationDetails(
                 message.data['type'] == 'CONSULTATION_MESSAGE' ? 'consultation_messages' : 'consultation_requests',
                 message.data['type'] == 'CONSULTATION_MESSAGE' ? 'Tin nhắn tư vấn' : 'Yêu cầu tư vấn',

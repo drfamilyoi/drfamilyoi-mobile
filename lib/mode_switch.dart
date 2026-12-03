@@ -19,6 +19,7 @@ import 'features/profile/profile_service.dart' show resetMyFullName;
 import 'features/rx/medication_tasks.dart' show MedicationTasks;
 import 'pharmacist/app.dart' as pharm;
 import 'pharmacist/data/backend.dart';
+import 'pharmacist/data/pharmacist_repo.dart' show PharmacistRepo, PharmacistDutyState;
 import 'pharmacist/data/pharmacist_repo.dart' show ApplicationDraft;
 import 'pharmacist/data/session.dart'
     show Auth, PharmStage, PharmStageX, clearPharmSignupFlow, currentSession;
@@ -190,6 +191,20 @@ Future<void> confirmSignOutEverywhere(
       ),
     );
     if (confirmed == true && context.mounted) {
+      if (Backend.ready && currentSession.value.stage.isPharmacist) {
+        PharmacistDutyState duty;
+        try {
+          duty = await PharmacistRepo.duty();
+        } on PharmError {
+          toast('Không kiểm tra được ca trực. Vui lòng thử lại.');
+          return;
+        }
+        if (duty == PharmacistDutyState.on || duty == PharmacistDutyState.confirm) {
+          toast('Hãy ra ca trên thiết bị này trước khi đăng xuất.');
+          return;
+        }
+        if (!context.mounted) return;
+      }
       await signOutEverywhere(message: message);
     }
   } finally {

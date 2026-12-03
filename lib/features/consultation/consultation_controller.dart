@@ -26,6 +26,7 @@ class ConsultationController extends ChangeNotifier {
   String? _nextDirectoryCursor;
   final _directoryCursors = <String>{};
   bool _directoryLoaded = false;
+  bool get directoryLoaded => _valid && _directoryLoaded;
   int _directoryGeneration = 0;
   bool loadingMorePharmacists = false;
   ConsultationFailure? morePharmacistsError;
@@ -260,6 +261,11 @@ class ConsultationController extends ChangeNotifier {
             directoryError = e is ConsultationFailure
                 ? e
                 : const ConsultationFailure(0, 0);
+          } finally {
+            if (_valid) {
+              loading = false;
+              _notify();
+            }
           }
         }
 
