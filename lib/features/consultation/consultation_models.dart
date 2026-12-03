@@ -52,6 +52,20 @@ class ConsultationPharmacist {
     this.yearsExperience,
     this.fee,
   });
+  /// DFOI-491: thẻ vừa vào/ra ca theo broadcast Realtime, trước khi đọc lại danh bạ.
+  ConsultationPharmacist withDuty(bool onDuty) => ConsultationPharmacist(
+        id: id,
+        name: name,
+        avatarUrl: avatarUrl,
+        pharmacyName: pharmacyName,
+        pharmacyAddress: pharmacyAddress,
+        specialties: specialties,
+        rating: rating,
+        ratingCount: ratingCount,
+        onDuty: onDuty,
+        yearsExperience: yearsExperience,
+        fee: fee,
+      );
   factory ConsultationPharmacist.fromJson(Map<String, dynamic> j) =>
       ConsultationPharmacist(
         id: j['id'] as String,

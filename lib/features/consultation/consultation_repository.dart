@@ -15,6 +15,11 @@ class ConsultationIdentity {
   const ConsultationIdentity(this.userId, this.accessToken);
 }
 
+/// DFOI-491: trang đầu danh bạ bỏ qua cache 30 s của BE (`fresh=true`), dùng ngay sau broadcast của 167.
+abstract interface class FreshDirectoryReader {
+  Future<ConsultationPage<ConsultationPharmacist>> freshDirectory();
+}
+
 abstract interface class ConsultationRepository {
   String? get accountId;
   Future<ConsultationPage<ConsultationPharmacist>> directory({String? afterId});
@@ -66,6 +71,7 @@ abstract interface class ConsultationQueueRepository {
 class HttpConsultationRepository
     implements
         ConsultationRepository,
+        FreshDirectoryReader,
         ConsultationProfileRepository,
         ConsultationChatRepository,
         ConsultationMessageReadCancellation,
@@ -270,13 +276,18 @@ class HttpConsultationRepository
   // The directory-only adapter keeps the Dart port compatible with existing consumers.
   // afterId here carries the opaque directory cursor; it is sent as cursor, never as UUID afterId.
   @override
+  Future<ConsultationPage<ConsultationPharmacist>> freshDirectory() => _directory(null, fresh: true);
+
+  @override
   Future<ConsultationPage<ConsultationPharmacist>> directory({
     String? afterId,
-  }) async {
+  }) => _directory(afterId);
+
+  Future<ConsultationPage<ConsultationPharmacist>> _directory(String? afterId, {bool fresh = false}) async {
     final j = await _request(
       'GET',
       '/pharmacists',
-      query: {'limit': '24', 'ranking': 'ranked-v1', 'cursor': ?afterId},
+      query: {'limit': '24', 'ranking': 'ranked-v1', 'cursor': ?afterId, if (fresh) 'fresh': 'true'},
     );
     if (!j.containsKey('nextCursor') || j['snapshotCursor'] is! String) {
       throw const ConsultationFailure(502, 4008);
