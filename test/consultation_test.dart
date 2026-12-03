@@ -322,6 +322,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      // Từ khi ghim thanh "Danh sách dược sĩ" (4dd8543), dòng báo nằm ở sliver riêng dưới mép màn test 800×600:
+      // cuộn tới rồi mới kiểm, để vẫn kiểm được là người dùng thấy nó khi cuộn xuống.
+      await tester.ensureVisible(
+        find.textContaining('Không có dược sĩ phù hợp', skipOffstage: false),
+      );
+      await tester.pumpAndSettle();
       expect(find.textContaining('Không có dược sĩ phù hợp'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       repo.failure = const ConsultationFailure(502, 4008);
@@ -337,16 +343,21 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      // Thẻ yêu cầu đang chờ ở đầu trang: kiểm trước khi cuộn xuống phần báo lỗi.
+      expect(find.byKey(const ValueKey('session-$session')), findsOneWidget);
+      await tester.ensureVisible(
+        find.textContaining('Chưa cập nhật được danh sách', skipOffstage: false),
+      );
+      await tester.pumpAndSettle();
       expect(
         find.textContaining('Chưa cập nhật được danh sách'),
         findsOneWidget,
       );
       expect(find.text('Thử lại'), findsWidgets);
       expect(
-        find.byKey(const ValueKey('pharmacist-$pharmacist')),
+        find.byKey(const ValueKey('pharmacist-$pharmacist'), skipOffstage: false),
         findsNothing,
       );
-      expect(find.byKey(const ValueKey('session-$session')), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );
