@@ -631,7 +631,7 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
                         ],
                         if (_chat.sending) ...[
                           const SizedBox(height: 11),
-                          _incoming(Text('Đang tra dữ liệu thuốc…',
+                          _incoming(Text(_chat.rerouting ? AiChatApi.rerouting : 'Đang tra dữ liệu thuốc…',
                               style: serif(15, color: T.n700, italic: true, height: 1.4))),
                         ],
                       ],

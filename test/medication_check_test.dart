@@ -59,7 +59,7 @@ class _FakeChat extends AiChatApi {
   final AiReply reply;
   final sent = <List<AiTurn>>[];
   @override
-  Future<AiReply> send(List<AiTurn> turns) async {
+  Future<AiReply> send(List<AiTurn> turns, {bool fallback = false}) async {
     sent.add(turns);
     return reply;
   }

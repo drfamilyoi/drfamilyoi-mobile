@@ -105,7 +105,10 @@ class AiReply {
 
 class AiChatException implements Exception {
   final String message;
-  const AiChatException(this.message);
+
+  /// 502: máy chủ không gọi được Gemini. Gửi lại một lần bằng `send(..., fallback: true)`.
+  final bool reroute;
+  const AiChatException(this.message, {this.reroute = false});
   @override
   String toString() => message;
 }
@@ -122,6 +125,7 @@ class AiChatApi {
   static const off = 'Trợ lý chưa được bật trên máy chủ.';
   static const invalid = 'Câu hỏi không hợp lệ.';
   static const busy = 'Trợ lý đang bận. Vui lòng thử lại.';
+  static const rerouting = 'Đang thử lại qua đường truyền khác…';
 
   final http.Client _client;
   final String _baseUrl;
@@ -140,14 +144,19 @@ class AiChatApi {
         _accessToken = accessToken ??
             (() => Backend.ready ? Backend.auth.currentSession?.accessToken : null);
 
-  Future<AiReply> send(List<AiTurn> turns) async {
+  /// [fallback]: máy chủ gọi Gemini qua đường thứ hai (`X-AI-Route`, BE `GEMINI_FALLBACK_URL`).
+  Future<AiReply> send(List<AiTurn> turns, {bool fallback = false}) async {
     final token = await _accessToken();
     if (token == null || token.isEmpty) throw const AiChatException(expired);
     try {
       final res = await _client
           .post(
             Uri.parse('$_baseUrl/ai/chat'),
-            headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Content-Type': 'application/json',
+              if (fallback) 'X-AI-Route': 'fallback',
+            },
             body: jsonEncode({
               'messages': [for (final t in turns) {'role': t.role, 'content': t.text}],
             }),
@@ -157,6 +166,7 @@ class AiChatApi {
         final q = AiQuotaExhausted.fromJson(_json(res));
         if (q != null) throw AiQuotaExhaustedException(q);
       }
+      if (res.statusCode == 502) throw const AiChatException(busy, reroute: true);
       if (res.statusCode != 200) throw AiChatException(_messageFor(res.statusCode));
       // bodyBytes chứ không phải body: không có charset thì `http` đọc latin1.
       final decoded = jsonDecode(utf8.decode(res.bodyBytes));

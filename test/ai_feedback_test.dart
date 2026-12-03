@@ -16,7 +16,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 class _FakeApi extends AiChatApi {
   _FakeApi() : super(accessToken: () => 'tok');
   @override
-  Future<AiReply> send(List<AiTurn> turns) async => const AiReply(reply: 'trả lời');
+  Future<AiReply> send(List<AiTurn> turns, {bool fallback = false}) async => const AiReply(reply: 'trả lời');
 }
 
 class _FakeStore extends AiChatStore {
