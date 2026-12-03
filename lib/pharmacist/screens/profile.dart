@@ -1155,7 +1155,7 @@ class _P10AvailabilityState extends State<P10Availability> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  count == 0 ? 'Nghỉ' : '$count',
+                  count == 0 ? 'Nghỉ' : '$count ca',
                   style: serif(12, color: selected ? T.greenDeep : T.n700),
                 ),
               ],

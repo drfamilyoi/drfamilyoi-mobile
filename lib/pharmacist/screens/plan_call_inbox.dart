@@ -38,8 +38,9 @@ class PlanCallInbox extends StatefulWidget {
 
 class PlanCallInboxState extends State<PlanCallInbox> {
   List<PlanCallPendingItem> _items = const [];
+  final _hiddenDeclines = <String>{};
   DateTime? _waitingObservedAt;
-  String? _acting, _message;
+  String? _acting, _declining, _message;
   bool _loading = false;
   Timer? _poll;
   StreamSubscription<({String id, bool accepted})>? _pushes;
@@ -72,11 +73,14 @@ class PlanCallInboxState extends State<PlanCallInbox> {
     try {
       final items = await widget.api.pending();
       if (mounted) {
+        final pendingIds = items.map((item) => item.id).toSet();
+        // A poll can finish with an old snapshot after the pharmacist declines.
+        _hiddenDeclines.removeWhere((id) => id != _declining && !pendingIds.contains(id));
         setState(() {
-          _items = items;
+          _items = items.where((item) => !_hiddenDeclines.contains(item.id)).toList();
           _waitingObservedAt = DateTime.now();
         });
-        widget.onCount?.call(items.length);
+        widget.onCount?.call(_items.length);
       }
     } catch (_) {
       // Không phải dược sĩ đã duyệt, mất mạng: giữ danh sách cũ, lần sau thử lại.
@@ -110,15 +114,27 @@ class PlanCallInboxState extends State<PlanCallInbox> {
   Future<void> _reject(PlanCallPendingItem item) async {
     setState(() {
       _acting = item.id;
+      _declining = item.id;
+      _hiddenDeclines.add(item.id);
       _message = null;
       _items = _items.where((i) => i.id != item.id).toList();
     });
+    widget.onCount?.call(_items.length);
     try {
       await widget.api.reject(item.id);
     } on PlanCallFailure catch (e) {
-      if (mounted) setState(() => _message = e.message);
+      if (mounted) {
+        _hiddenDeclines.remove(item.id);
+        setState(() => _message = e.message);
+      }
     } finally {
-      if (mounted) setState(() => _acting = null);
+      if (mounted) {
+        setState(() {
+          _acting = null;
+          _declining = null;
+        });
+        await refresh();
+      }
     }
   }
 

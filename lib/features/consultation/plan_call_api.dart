@@ -46,6 +46,7 @@ class PlanCallRequest {
 
   /// Số lần chuyển yêu cầu sang dược sĩ khác trong "Tư vấn ngay".
   final bool quick;
+  final bool? canTryPaidFallback;
   final int handoffs;
   const PlanCallRequest({
     required this.id,
@@ -59,6 +60,7 @@ class PlanCallRequest {
     this.free = false,
     this.autoVoice = false,
     this.quick = false,
+    this.canTryPaidFallback,
     this.handoffs = 0,
   });
   factory PlanCallRequest.fromJson(Map<String, dynamic> j) => PlanCallRequest(
@@ -73,6 +75,7 @@ class PlanCallRequest {
     free: j['free'] == true,
     autoVoice: j['autoVoice'] == true,
     quick: j['quick'] == true,
+    canTryPaidFallback: j['canTryPaidFallback'] as bool?,
     handoffs: (j['handoffs'] as num?)?.toInt() ?? 0,
   );
 }
@@ -205,11 +208,13 @@ class HttpPlanCallApi implements PlanCallApi {
     required bool autoVoice,
     required PlanRequestNote note,
     bool quick = false,
+    String? previousQuickSearchId,
   }) async => PlanCallRequest.fromJson(await _send('POST', _base, {
     'pharmacistId': pharmacistId,
     'priceVersion': priceVersion,
     'autoVoice': autoVoice,
     if (quick) 'quick': true,
+    'previousQuickSearchId': ?previousQuickSearchId,
     ...note.toJson(),
   }));
   @override

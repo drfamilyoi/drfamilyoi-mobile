@@ -35,6 +35,7 @@ class ConsultationPaymentView extends StatefulWidget {
   final bool autoVoice;
   /// DFOI-492: "Tư vấn ngay" trả phí — trả xong là một yêu cầu chờ (planRequestId), tự chuyển dược sĩ.
   final bool quick;
+  final String? previousQuickSearchId;
   final List<String> attachmentIds;
 
   /// Chỉ test truyền vào.
@@ -49,6 +50,7 @@ class ConsultationPaymentView extends StatefulWidget {
     required this.fee,
     this.autoVoice = false,
     this.quick = false,
+    this.previousQuickSearchId,
     required this.topic,
     this.note,
     this.startsAt,
@@ -121,6 +123,7 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
           autoVoice: widget.autoVoice,
           attemptId: _attempt,
           quick: widget.quick,
+          previousQuickSearchId: widget.previousQuickSearchId,
           gateway: _gateway);
       if (!mounted || _closed) return;
       if (widget.attachmentIds.isNotEmpty) {
