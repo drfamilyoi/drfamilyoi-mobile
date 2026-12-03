@@ -1324,8 +1324,7 @@ class _P06ApprovedState extends State<P06Approved> {
                   const SizedBox(height: 4),
                   if (profile != null)
                     Text(
-                      'CCHN ${profile.licenceNumber} · '
-                      '${profile.specialties.isEmpty ? 'Dược lâm sàng' : profile.specialties.first}',
+                      'CCHN ${profile.licenceNumber}',
                       style: serif(13, color: T.accent, weight: FontWeight.w600),
                     )
                   else if (snap.hasError)

@@ -182,7 +182,7 @@ class _P07ProfileState extends State<P07Profile>
 
   Widget _profileContent(PharmProfile profile) {
     final session = currentSession.value;
-    final specialty = profile.specialties.firstOrNull ?? 'Dược sĩ';
+    const specialty = 'Dược sĩ'; // chuyên môn không xác minh được nên không hiện
     final years = profile.yearsExperience;
     return PharmTabContent(
       child: Column(
