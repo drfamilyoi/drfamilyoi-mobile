@@ -301,7 +301,8 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('S31 re-reads the plan every 5 s while shown', (t) async {
+  // DFOI-491: the plan changes rarely; it is read on reveal / pull / after actions and every 60 s, not every 5 s.
+  testWidgets('S31 re-reads the plan every 60 s while shown', (t) async {
     final plans = Plans('FREE');
     await open(t, hub.HubRepository(), plans);
     await t.pumpAndSettle();
@@ -309,6 +310,9 @@ void main() {
     expect(badge(), 'Miễn Phí');
     plans.code = 'GOLD';
     await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
+    expect(badge(), 'Miễn Phí');
+    await t.pump(const Duration(seconds: 55));
     await t.pumpAndSettle();
     expect(badge(), 'Sức Khỏe Là Vàng');
     await t.pumpWidget(const SizedBox());
