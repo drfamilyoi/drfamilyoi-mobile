@@ -38,6 +38,7 @@ class PlanCallInbox extends StatefulWidget {
 
 class PlanCallInboxState extends State<PlanCallInbox> {
   List<PlanCallPendingItem> _items = const [];
+  DateTime? _waitingObservedAt;
   String? _acting, _message;
   bool _loading = false;
   Timer? _poll;
@@ -71,7 +72,10 @@ class PlanCallInboxState extends State<PlanCallInbox> {
     try {
       final items = await widget.api.pending();
       if (mounted) {
-        setState(() => _items = items);
+        setState(() {
+          _items = items;
+          _waitingObservedAt = DateTime.now();
+        });
         widget.onCount?.call(items.length);
       }
     } catch (_) {
@@ -150,6 +154,7 @@ class PlanCallInboxState extends State<PlanCallInbox> {
         topic: item.topic,
         note: item.requestNote,
         waitingSeconds: item.waitingSeconds,
+        waitingObservedAt: _waitingObservedAt,
         declarations: item.declarations,
         attachmentCount: item.attachmentCount,
         mode: item.paid ? 'Đã thanh toán' : item.free ? 'Miễn phí, nhắn tin và gọi thoại' : 'Trừ 1 lượt của gói',

@@ -72,7 +72,7 @@ void main() {
     await openQuick(t, api);
     await t.pump(const Duration(seconds: 3));
     await t.pumpAndSettle();
-    expect(find.text('result $planWaitRequote'), findsOneWidget);
+    expect(find.text('result $planWaitPaidRequote'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 

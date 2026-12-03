@@ -15,6 +15,7 @@ class LiveFake extends fixture.FakeConsultations implements FreshDirectoryReader
   bool liveOnDuty = false;
   int cached = 0, fresh = 0;
   String? next;
+  Completer<void>? holdDirectory;
 
   ConsultationPage<ConsultationPharmacist> _page(bool onDuty) => ConsultationPage(
         [
@@ -36,6 +37,7 @@ class LiveFake extends fixture.FakeConsultations implements FreshDirectoryReader
   @override
   Future<ConsultationPage<ConsultationPharmacist>> directory({String? afterId}) async {
     cached++;
+    if (holdDirectory case final hold?) await hold.future;
     return _page(false);
   }
 
@@ -47,6 +49,52 @@ class LiveFake extends fixture.FakeConsultations implements FreshDirectoryReader
 }
 
 void main() {
+  const newCard = ConsultationPharmacist(
+    id: 'p2', name: 'DS Hai', specialties: [], rating: 0, ratingCount: 0, onDuty: true,
+  );
+
+  test('the 2-second fallback surfaces a new on-duty card outside the cached page', () {
+    fakeAsync((async) {
+      final repo = LiveFake();
+      var onDuty = <ConsultationPharmacist>[];
+      final c = ConsultationController(repo, readOnDuty: () async => onDuty);
+      c.setVisible(true);
+      async.flushMicrotasks();
+      expect(c.pharmacists.single.onDuty, isFalse);
+      onDuty = [newCard];
+      async.elapse(const Duration(seconds: 2));
+      expect(c.pharmacists.first.id, 'p2');
+      expect(c.pharmacists.first.onDuty, isTrue);
+      expect(repo.cached, 1);
+      onDuty = [];
+      async.elapse(const Duration(seconds: 2));
+      expect(c.pharmacists.single.id, 'p1');
+      c.dispose();
+    });
+  });
+
+  test('a duty broadcast reads the current card immediately', () {
+    fakeAsync((async) {
+      final changes = StreamController<PharmacistDirectoryChange>.broadcast();
+      final repo = LiveFake()..holdDirectory = Completer<void>();
+      var onDuty = <ConsultationPharmacist>[];
+      final c = ConsultationController(
+        repo, directoryChanges: changes.stream, readOnDuty: () async => onDuty,
+      );
+      c.setVisible(true);
+      async.flushMicrotasks();
+      onDuty = [newCard];
+      changes.add(const PharmacistDirectoryChange('p2', true));
+      async.flushMicrotasks();
+      expect(c.reading, isTrue);
+      expect(c.pharmacists.first.id, 'p2');
+      repo.holdDirectory!.complete();
+      async.flushMicrotasks();
+      c.dispose();
+      changes.close();
+    });
+  });
+
   test('a duty broadcast flips the card at once, then re-reads page one past the cache', () {
     fakeAsync((async) {
       final repo = LiveFake();

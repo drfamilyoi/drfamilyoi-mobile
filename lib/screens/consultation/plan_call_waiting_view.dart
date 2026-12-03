@@ -20,6 +20,7 @@ const planWaitBookInstead = '__plan_wait_book__';
 
 /// DFOI-492: "Tư vấn ngay" hết dược sĩ phù hợp — hub báo giá lại (người kế tiếp, có thể giá khác) và hỏi trước khi gửi.
 const planWaitRequote = '__plan_wait_requote__';
+const planWaitPaidRequote = '__plan_wait_paid_requote__';
 
 /// Sau bao lâu chưa ai nhận thì hiện mũi tên chỉ vào nút "đặt ngay".
 const planWaitHintAfter = Duration(minutes: 1);
@@ -211,7 +212,7 @@ class _WaitingState extends State<PlanCallWaitingView> {
       case PlanCallStatus.expired:
         _stopTimers();
         if (_quick && _free && r.closeReason == 'NO_PHARMACIST') {
-          _finish(planWaitRequote);
+          _finish(planWaitPaidRequote);
           return;
         }
         setState(() => _phase = _Phase.noPharmacist);

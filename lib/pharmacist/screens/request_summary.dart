@@ -1,6 +1,7 @@
 // Ca chờ tư vấn, dùng chung cho yêu cầu trả phí (p15) và yêu cầu dùng lượt / miễn phí
 // (PlanCallInbox). Thẻ trong danh sách chỉ để quét mắt và có một nút "Xem chi tiết";
 // bản tóm tắt mới có "Nhận tư vấn" — đó là thao tác duy nhất nhận ca và mở trò chuyện.
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/consultation_models.dart' show RequestDeclarations;
@@ -17,6 +18,7 @@ class WaitingRequest {
   final String? topic;
   final String? note;
   final int waitingSeconds;
+  final DateTime? waitingObservedAt;
   final RequestDeclarations declarations;
 
   /// Số ảnh toa / tệp đính kèm khi đã biết sẵn (yêu cầu dùng lượt).
@@ -39,6 +41,7 @@ class WaitingRequest {
     this.topic,
     this.note,
     required this.waitingSeconds,
+    this.waitingObservedAt,
     this.declarations = const RequestDeclarations(),
     this.attachmentCount,
     this.attachmentCounter,
@@ -47,8 +50,60 @@ class WaitingRequest {
     this.footnote,
   });
 
-  String get waitingText => '${waitingSeconds ~/ 60} phút ${waitingSeconds % 60} giây';
+  int get waitingNow {
+    final observedAt = waitingObservedAt;
+    if (observedAt == null) return waitingSeconds;
+    final elapsed = DateTime.now().difference(observedAt).inSeconds;
+    return waitingSeconds + (elapsed < 0 ? 0 : elapsed);
+  }
   String get topicText => (topic?.trim().isNotEmpty ?? false) ? topic!.trim() : 'Chưa nêu chủ đề';
+}
+
+class _WaitingTime extends StatefulWidget {
+  final WaitingRequest request;
+  final TextStyle style;
+  const _WaitingTime(this.request, this.style);
+
+  @override
+  State<_WaitingTime> createState() => _WaitingTimeState();
+}
+
+class _WaitingTimeState extends State<_WaitingTime> {
+  late int _seconds = widget.request.waitingNow;
+  late int _base = _seconds;
+  int _baseTick = 0;
+  late final Timer _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    // Preserve the server's elapsed time while updating the display between queue reads.
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      setState(() => _seconds = _base + timer.tick - _baseTick);
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _WaitingTime oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final now = widget.request.waitingNow;
+    if (oldWidget.request.id != widget.request.id || now > _seconds) {
+      _base = _seconds = now;
+      _baseTick = _timer.tick;
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Text(
+        '${_seconds ~/ 60} phút ${_seconds % 60} giây',
+        style: widget.style,
+      );
 }
 
 String _initials(String name) {
@@ -137,7 +192,7 @@ class WaitingRequestCard extends StatelessWidget {
           _Field('Người cần tư vấn', Text(r.patientName)),
           _Field(
             'Thời gian chờ',
-            Text(r.waitingText, style: serif(13.5, weight: FontWeight.w600, color: T.amber, tabular: true)),
+            _WaitingTime(r, serif(13.5, weight: FontWeight.w600, color: T.amber, tabular: true)),
           ),
           if (r.attachmentCount case final count?)
             _Field('Ảnh toa, tệp', Text(_filesText(count)))
@@ -281,7 +336,7 @@ class _Summary extends StatelessWidget {
                   const SizedBox(height: 14),
                   const Divider(height: 1, color: T.n200),
                   const SizedBox(height: 8),
-                  _Field('Thời gian chờ', Text(r.waitingText, style: serif(13.5, weight: FontWeight.w600, tabular: true))),
+                  _Field('Thời gian chờ', _WaitingTime(r, serif(13.5, weight: FontWeight.w600, tabular: true))),
                   if (r.attachmentCount case final count?) ...[
                     _Field('Ảnh toa, tệp', Text(_filesText(count))),
                     if (count > 0) Text('Xem được sau khi nhận tư vấn.', style: serif(13, color: T.n700)),
