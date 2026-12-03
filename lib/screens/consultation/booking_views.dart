@@ -108,9 +108,16 @@ class _S55State extends State<S55BookingForm>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       syncAccount();
-      if (_target != null) _load();
+      // DFOI-491: mở lại app ngay sau đó không tải lại (hai request BE mỗi lần). Quay về từ thanh toán có lần tải
+      // riêng; khung vừa bị đặt thì máy chủ trả 4101 khi gửi và màn tự tải lại.
+      final loadedAt = _loadedAt;
+      final stale = loadedAt == null || DateTime.now().difference(loadedAt) >= _reloadAfter;
+      if (_target != null && stale) _load();
     }
   }
+
+  static const _reloadAfter = Duration(seconds: 60);
+  DateTime? _loadedAt;
 
   BookingRepository get _repo => widget.repository ?? bookingRepository;
   final _topic = TextEditingController(), _note = TextEditingController();
@@ -183,10 +190,15 @@ class _S55State extends State<S55BookingForm>
       _slotsUnavailable = false;
     });
     try {
-      final slots = await _repo.slots(_target!.id);
-      final quote = _repo is HttpBookingRepository
-          ? await (widget.checkout ?? consultationCheckoutApi).quote(pharmacistId: _target!.id)
+      // DFOI-491: khung giờ và giá đọc song song (trước đó nối tiếp: hai lượt đi về BE mới hết khung xương).
+      // Lỗi của khung giờ vẫn được báo trước; lỗi của giá không thành lỗi "chưa xử lý" khi khung giờ lỗi.
+      final quoteRead = _repo is HttpBookingRepository
+          ? (widget.checkout ?? consultationCheckoutApi).quote(pharmacistId: _target!.id)
           : null;
+      quoteRead?.ignore();
+      final slots = await _repo.slots(_target!.id);
+      final quote = await quoteRead;
+      _loadedAt = DateTime.now();
       if (!ownsTicket(ticket) || request != _slotRequest) return;
       setState(() {
         _slots = slots;

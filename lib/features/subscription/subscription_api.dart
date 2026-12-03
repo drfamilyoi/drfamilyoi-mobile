@@ -177,9 +177,20 @@ class SubscriptionApi {
         _baseUrl = baseUrl.trim().replaceAll(RegExp(r'/+$'), ''),
         _accessToken = accessToken ?? (() => Backend.ready ? Backend.auth.currentSession?.accessToken : null);
 
+  /// Bảng gói giống nhau với mọi người và hiếm khi đổi, nên giữ trong bộ nhớ [packagesTtl] (DFOI-491: S31 từng đọc
+  /// lại mỗi 5 giây). Giá ở đây chỉ để hiển thị — BE tự tính số tiền khi mở thanh toán.
+  static const packagesTtl = Duration(minutes: 10);
+  static List<SubscriptionPackage>? _packages;
+  static DateTime? _packagesAt;
+
   Future<List<SubscriptionPackage>> packages() async {
+    final cached = _packages, at = _packagesAt;
+    if (cached != null && at != null && DateTime.now().difference(at) < packagesTtl) return cached;
     final rows = await Backend.db.from('subscription_packages').select().order('sort');
-    return [for (final r in rows) SubscriptionPackage.fromRow(r)];
+    final list = List<SubscriptionPackage>.unmodifiable([for (final r in rows) SubscriptionPackage.fromRow(r)]);
+    _packages = list;
+    _packagesAt = DateTime.now();
+    return list;
   }
 
   Future<List<Subscription>> subscriptions() async {

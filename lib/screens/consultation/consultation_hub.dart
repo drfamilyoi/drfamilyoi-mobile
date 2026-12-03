@@ -158,11 +158,14 @@ class _HubState extends State<S31ConsultationDirectory>
   @override
   Future<void> refreshTab() => _refresh();
 
-  /// Không dùng làm mới 5 giây chung của tab: [_ticker] làm mới cả màn (danh sách dược sĩ, gói, lượt, lịch hẹn) mỗi
-  /// [_refreshEvery] khi hub đang hiện.
+  /// Không dùng làm mới 5 giây chung của tab. Khi hub đang hiện, [_ticker] hỏi lại yêu cầu chờ / phiên đang mở mỗi
+  /// [_refreshEvery] giây (thứ người dùng chờ thấy ngay). Gói, lượt gọi và lịch hẹn ít đổi: đọc khi hub hiện lại,
+  /// khi kéo làm mới, sau mỗi thao tác, và tối đa mỗi [_accountRefreshEvery] giây (DFOI-491 — trước đó 7 request
+  /// mỗi 5 giây, mỗi phản hồi vẽ lại cả hub).
   @override
   Duration? get tabRefreshEvery => null;
   static const _refreshEvery = 5;
+  static const _accountRefreshEvery = 60;
   int _ticks = 0;
   ConsultationRepository get repository =>
       widget.repository ?? consultationRepository;
@@ -418,7 +421,16 @@ class _HubState extends State<S31ConsultationDirectory>
       _ticks = 0;
       _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
         syncAccount();
-        if (++_ticks % _refreshEvery == 0) _refresh(refreshDirectory: false);
+        ++_ticks;
+        // Controller tự hỏi mỗi 5 giây khi có yêu cầu đang chờ ([ConsultationController.polling]); không hỏi trùng.
+        if (_ticks % _refreshEvery == 0 && !controller.polling) {
+          controller.refresh(refreshDirectory: false);
+        }
+        if (_ticks % _accountRefreshEvery == 0) {
+          _readBookings();
+          _readSubscription();
+          _readTrial();
+        }
         for (final s in controller.requests) {
           final now = controller.serverTimeFor(s.id);
           if (s.status == ConsultationStatus.pending &&
@@ -489,7 +501,9 @@ class _HubState extends State<S31ConsultationDirectory>
   Future<void> _readSubscription() async {
     if (!_readsSubscription) return;
     final ticket = accountTicket, read = ++_subscriptionRead;
-    setState(() => _readingSubscription = true);
+    // Cờ đang đọc chỉ hiện khi đang báo lỗi (nút thử lại); không có lỗi thì không vẽ lại hub vì nó.
+    _readingSubscription = true;
+    if (_subscriptionError != null) setState(() {});
     try {
       final api = widget.subscriptions ?? SubscriptionApi();
       final values = await Future.wait<Object>([
@@ -514,7 +528,8 @@ class _HubState extends State<S31ConsultationDirectory>
       setState(() => _subscriptionError = 'Chưa tải được gói dịch vụ.');
     } finally {
       if (ownsTicket(ticket) && read == _subscriptionRead) {
-        setState(() => _readingSubscription = false);
+        _readingSubscription = false;
+        if (_subscriptionError != null) setState(() {});
       }
     }
   }
