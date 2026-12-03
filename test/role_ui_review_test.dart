@@ -172,7 +172,9 @@ void main() {
         // Nút chính đứng trên nút phụ.
         expect(t.getRect(message).bottom, lessThanOrEqualTo(t.getRect(book).top));
       }
-      expect(find.text('Dược sĩ tư vấn'), findsOneWidget, reason: 'thiếu chuyên môn vẫn có dòng thay thế');
+      // Chuyên môn không xác minh được: mọi thẻ cùng một dòng cố định, không lộ chuyên môn đã khai.
+      expect(find.text('Dược sĩ tư vấn'), findsWidgets); // cỡ chữ lớn: thẻ đầu đã cuộn khỏi danh sách lười
+      expect(find.textContaining('Nhi khoa'), findsNothing);
       expect(find.text('Chưa cập nhật kinh nghiệm'), findsOneWidget);
       expect(find.text('Chưa có giá tư vấn'), findsOneWidget);
       expect(t.takeException(), isNull);

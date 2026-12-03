@@ -359,13 +359,12 @@ void main() {
     tearDown(ApplicationDraft.current.clear);
 
     testWidgets('Nơi cấp và Ngày cấp CCHN tách riêng; chưa chọn ngày thì chưa đi tiếp được', (tester) async {
-      ApplicationDraft.current
-        ..clear()
-        ..specialties = ['Dược lâm sàng'];
+      ApplicationDraft.current.clear();
       await _pump(tester, const P03ApplicationInfo());
       expect(find.text('Nơi cấp'), findsOneWidget);
       expect(find.text('Ngày cấp CCHN'), findsOneWidget);
       expect(find.textContaining('NĂM CẤP'), findsNothing);
+      expect(find.text('Chuyên môn'), findsNothing);
 
       final fields = find.byType(TextField);
       await tester.enterText(fields.at(0), 'Trần Minh Khoa');
@@ -382,6 +381,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(ApplicationDraft.current.licenceIssuedOn, isNotNull);
       expect(ApplicationDraft.current.licenceIssuedOn!.isAfter(DateTime.now()), isFalse);
+      // Không chọn chuyên môn vẫn đi tiếp được.
+      expect(tester.widget<Btn>(find.widgetWithText(Btn, 'Tiếp tục · Nhà thuốc')).enabled, isTrue);
     });
 
     testWidgets('số kiểu cũ 04-1198/HCM-CCHN báo sai định dạng', (tester) async {

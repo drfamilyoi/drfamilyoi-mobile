@@ -177,7 +177,7 @@ class _P07ProfileState extends State<P07Profile>
 
   Widget _profileContent(PharmProfile profile) {
     final session = currentSession.value;
-    final specialty = profile.specialties.firstOrNull ?? 'Dược sĩ';
+    const specialty = 'Dược sĩ'; // chuyên môn không xác minh được nên không hiện
     final years = profile.yearsExperience;
     return PharmTabContent(
       child: Column(
@@ -348,22 +348,11 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
   final _languages = TextEditingController();
   Future<String?>? _pharmacyLogo;
   PharmProfile _profile = PharmProfile.sample;
-  List<String> _specialties = [];
   bool _loading = true;
   bool _loaded = false; // chưa tải được thì không hiện số năm của hồ sơ mẫu
   bool _busy = false;
   int? _consultationFee;
   String? _error;
-
-  static const _catalogue = [
-    'Dược lâm sàng',
-    'Tim mạch',
-    'Nội tiết · ĐTĐ',
-    'Nhi khoa',
-    'Ung thư',
-    'Sản phụ khoa',
-    'Hô hấp',
-  ];
 
   @override
   void initState() {
@@ -393,7 +382,6 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
             ? null
             : Backend.db.storage.from(Backend.docsBucket).createSignedUrl(logoPath, 300)
                 .then<String?>((url) => url, onError: (Object _) => null);
-        _specialties = [...p.specialties];
         _loading = false;
       });
     } on PharmError catch (e) {
@@ -413,7 +401,7 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
     try {
       await PharmacistRepo.saveProfile(
         bio: _bio.text,
-        specialties: _specialties,
+        // Không gửi specialties: giá trị cũ trong DB giữ nguyên (chuyên môn không còn hiện/sửa).
         languages: _languages.text
             .split(RegExp(r'[·,]'))
             .map((s) => s.trim())
@@ -627,21 +615,6 @@ class _P08PublicProfileState extends State<P08PublicProfile> {
                 key: const ValueKey('p08-years'), style: serif(15)),
             Text('Đã xác minh khi duyệt hồ sơ. Liên hệ Admin để cập nhật.', style: serif(12, color: T.n600)),
           ]),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              microLabel('Chuyên môn hiển thị', size: 9.5, track: 0.16),
-              const SizedBox(height: 8),
-              chips([
-                for (final s in _catalogue)
-                  Chip2(s,
-                      selected: _specialties.contains(s),
-                      onTap: () => setState(() => _specialties.contains(s)
-                          ? _specialties.remove(s)
-                          : _specialties.add(s))),
-              ]),
-            ],
-          ),
           Field.input('Ngôn ngữ tư vấn',
               controller: _languages, hint: 'Tiếng Việt · English'),
           Column(

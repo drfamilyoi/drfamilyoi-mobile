@@ -254,11 +254,6 @@ class _ProfileState extends State<CustomerPharmacistProfile>
               child: Column(children: [
                 Text(p.name, textAlign: TextAlign.center,
                     style: serif(23, weight: FontWeight.w700, height: 1.25)),
-                if (p.specialties.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text(p.specialties.join(', '), textAlign: TextAlign.center,
-                      style: serif(14, color: T.n700)),
-                ],
                 const SizedBox(height: 10),
                 Tag(p.onDuty ? 'Đang trực' : 'Ngoài ca',
                     bg: p.onDuty ? T.greenTint : T.ground, fg: p.onDuty ? T.greenHover : T.n700),

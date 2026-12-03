@@ -82,4 +82,27 @@ void main() {
     expect(_years(t), '—');
     await t.pumpWidget(const SizedBox());
   });
+  testWidgets('p08 không còn mục chuyên môn', (t) async {
+    await _pump(t, () async => const PharmProfile(
+      fullName: 'DS',
+      licenceNumber: '1',
+      specialties: ['Tim mạch'],
+    ));
+    await t.pumpAndSettle();
+    expect(find.text('Chuyên môn hiển thị'), findsNothing);
+    expect(find.text('Tim mạch'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+  testWidgets('p07 đầu trang không hiện chuyên môn', (t) async {
+    await t.pumpWidget(MaterialApp(home: P07Profile(load: () async => const PharmProfile(
+      fullName: 'DS',
+      licenceNumber: '1',
+      specialties: ['Tim mạch'],
+      yearsExperience: 7,
+    ))));
+    await t.pumpAndSettle();
+    expect(find.text('Dược sĩ · 7 năm kinh nghiệm'), findsOneWidget);
+    expect(find.textContaining('Tim mạch'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
 }

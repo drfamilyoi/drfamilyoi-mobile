@@ -185,6 +185,7 @@ void main() {
       final repo = Profiles()..value = profileJson(next: 20);
       await open(t, repo);
       expect(find.text('DS. Nguyễn Hoàng Mai'), findsOneWidget);
+      expect(find.text('Dược lâm sàng, Tim mạch'), findsNothing);
       expect(find.text('4.5'), findsOneWidget);
       await reveal(t, find.text('6 năm'));
       expect(find.text('6 năm'), findsOneWidget);

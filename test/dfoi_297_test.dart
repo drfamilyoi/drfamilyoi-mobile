@@ -565,7 +565,7 @@ void main() {
       await stop(tester);
     },
   );
-  testWidgets('specialty is a real toggle and empty filters are honest', (
+  testWidgets('no specialty filter or label: duty filters only, every pharmacist listed', (
     tester,
   ) async {
     final repo = HubRepository()..includeQaSpecialty = true;
@@ -573,23 +573,18 @@ void main() {
     final chips = find.byType(ChoiceChip);
     final duty = find.descendant(of: chips, matching: find.text('Đang trực'));
     final all = find.descendant(of: chips, matching: find.text('Tất cả'));
-    final clinical = find.descendant(of: chips, matching: find.text('Dược lâm sàng'));
-    expect(
-      find.byWidgetPredicate(
-        (widget) => widget is ChoiceChip && widget.label is Text &&
-            (widget.label as Text).data?.trim().toUpperCase() == 'QA ONLY',
-      ),
-      findsNothing,
-    );
+    expect(find.byKey(const ValueKey('specialty-filters')), findsNothing);
+    expect(find.descendant(of: chips, matching: find.text('Dược lâm sàng')), findsNothing);
+    expect(find.descendant(of: chips, matching: find.textContaining('QA ONLY')), findsNothing);
+    expect(find.textContaining('QA ONLY'), findsNothing); // thẻ cũng không hiện chuyên môn
+    // Hai bộ lọc ca trực giữ nguyên vị trí.
     expect(tester.getTopLeft(duty).dy, tester.getTopLeft(all).dy);
     expect(tester.getTopLeft(all).dx, lessThan(tester.getTopLeft(duty).dx));
-    expect(tester.getTopLeft(clinical).dy, greaterThan(tester.getBottomLeft(duty).dy));
-    await tap(tester, clinical);
-    expect(
-      find.byKey(const ValueKey('pharmacist-${f.pharmacist}')),
-      findsOneWidget,
-    );
-    expect(find.byKey(const ValueKey('pharmacist-${f.event}')), findsNothing);
+    await tap(tester, all);
+    await tester.ensureVisible(find.byKey(const ValueKey('pharmacist-${f.pharmacist}')));
+    expect(find.byKey(const ValueKey('pharmacist-${f.pharmacist}')), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('pharmacist-${f.event}')));
+    expect(find.byKey(const ValueKey('pharmacist-${f.event}')), findsOneWidget);
     await stop(tester);
   });
   testWidgets(
