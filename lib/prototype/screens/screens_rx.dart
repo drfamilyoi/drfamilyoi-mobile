@@ -1278,6 +1278,8 @@ class _S19State extends State<S19> {
             ? _leave(plan)
             : Navigator.of(context).pushReplacementNamed('s23', arguments: notes, result: plan);
       }
+    } on DuplicateMedication catch (e) {
+      toast(e.message, error: true, duration: const Duration(seconds: 6));
     } catch (_) {
       // Không còn "lưu offline" giả: thuốc chưa lên server thì nói thẳng, form giữ nguyên.
       toast('Chưa lưu được — kiểm tra kết nối mạng rồi thử lại.', error: true);
@@ -2734,6 +2736,7 @@ class _S22State extends State<S22> {
       }
       final saved = <int>[];
       final plans = <int, Map<String, dynamic>>{};
+      final duplicates = <int, String>{}; // DFOI-487: the server refused it, the rest still save
       for (final i in rows) {
         try {
           if (widget.save != null) {
@@ -2743,6 +2746,8 @@ class _S22State extends State<S22> {
             plans[i] = await _drafts[i].save(_mealTimes);
           }
           saved.add(i);
+        } on DuplicateMedication catch (e) {
+          duplicates[i] = e.message;
         } catch (_) {
           _failed.add(i);
         }
@@ -2753,9 +2758,18 @@ class _S22State extends State<S22> {
         _savedPlans.addAll(plans);
         _ticked.removeAll(saved);
         _failed.removeAll(saved);
+        _ticked.removeAll(duplicates.keys);
+        _flagged.addAll(duplicates.keys);
+        _errors.addAll(duplicates);
       });
       final failed = rows.where(_failed.contains).toList();
-      if (failed.isNotEmpty) {
+      if (duplicates.isNotEmpty) {
+        toast(
+            'Đã lưu ${saved.length}/${rows.length} thuốc. Không lưu '
+            '${duplicates.keys.map((i) => _drugs[i].name).join(', ')}: đã có trong tủ thuốc đang dùng. (MED_017)',
+            error: true,
+            duration: const Duration(seconds: 6));
+      } else if (failed.isNotEmpty) {
         toast(
             'Đã lưu ${saved.length}/${rows.length} thuốc. Chưa lưu được: '
             '${failed.map((i) => _drugs[i].name).join(', ')} — kiểm tra mạng rồi bấm lưu lại.',

@@ -82,6 +82,18 @@ class _PrescriptionApi extends PrescriptionPurchaseApi {
   ];
 }
 
+/// The pharmacist answers on the server while the screen is open, and no push arrives.
+class _AnsweredLaterApi extends _PrescriptionApi {
+  bool answered = false;
+  int lists = 0;
+
+  @override
+  Future<List<PrescriptionRequest>> list({required bool queue}) {
+    lists++;
+    return _PrescriptionApi(reviewed: answered).list(queue: queue);
+  }
+}
+
 class _UnconfirmedSubmitApi extends _PrescriptionApi {
   String? storedId;
 
@@ -169,6 +181,41 @@ void main() {
     await tester.tap(find.byType(CloseButton));
     await tester.pumpAndSettle();
     expect(find.text('Ảnh toa gốc'), findsNothing);
+  });
+
+  testWidgets('DFOI-488: the list catches a result without a push', (tester) async {
+    final api = _AnsweredLaterApi();
+    await tester.pumpWidget(MaterialApp(home: PrescriptionRequestsPage(api: api)));
+    await tester.pumpAndSettle();
+    api.answered = true;
+    await tester.pump(resultPollInterval);
+    await tester.pumpAndSettle();
+    expect(find.text('Đã có phản hồi'), findsOneWidget);
+  });
+
+  testWidgets('DFOI-488: a result shows up without a push, list and open request', (tester) async {
+    final api = _AnsweredLaterApi();
+    await tester.pumpWidget(MaterialApp(home: PrescriptionRequestsPage(api: api)));
+    await tester.pumpAndSettle();
+    expect(find.text('Dược sĩ đang xem'), findsOneWidget);
+
+    // Open the waiting request, then the pharmacist answers.
+    await tester.tap(find.text('Dược sĩ đang xem'));
+    await tester.pumpAndSettle();
+    expect(find.text('Thêm vào giỏ'), findsNothing);
+    api.answered = true;
+    await tester.pump(resultPollInterval);
+    await tester.pumpAndSettle();
+    expect(find.text('Thêm vào giỏ'), findsOneWidget);
+
+    // Back on the list: it caught up too, and stops asking once nothing waits.
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('Đã có phản hồi'), findsOneWidget);
+    final calls = api.lists;
+    await tester.pump(resultPollInterval * 3);
+    await tester.pumpAndSettle();
+    expect(api.lists, calls);
   });
 
   testWidgets('mixed prescriptions only add confirmed OTC items to the cart', (

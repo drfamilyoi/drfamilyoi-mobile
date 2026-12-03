@@ -214,7 +214,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.byKey(const ValueKey('request-sheet-drag-handle')), findsOneWidget);
-      expect(find.text('Nhắn dược sĩ'), findsOneWidget);
+      expect(find.text('Tư vấn với dược sĩ'), findsOneWidget);
       expect(find.byKey(const ValueKey('consultation-topic')), findsNothing);
       expect(repo.creates, 0);
       held.complete(coverage.value);
@@ -999,19 +999,20 @@ void main() {
           scrollable: _verticalScrollable.first,
         );
         await tester.pumpAndSettle();
-        for (final (action, icon) in [
-          ('message', PhosphorIconsRegular.chatCircle),
-          ('call', PhosphorIconsRegular.phoneCall),
-          ('book', PhosphorIconsRegular.calendarBlank),
+        // Một nút chính "Tư vấn ngay"; "Đặt lịch" là nút phụ. Gọi điện nằm trong trò chuyện.
+        for (final (action, label) in [
+          ('message', 'Tư vấn ngay'),
+          ('book', 'Đặt lịch'),
         ]) {
           expect(
             find.descendant(
               of: find.byKey(ValueKey('$action-${f.pharmacist}')),
-              matching: find.byIcon(icon),
+              matching: find.text(label),
             ),
             findsOneWidget,
           );
         }
+        expect(find.byKey(const ValueKey('call-${f.pharmacist}')), findsNothing);
         await shot('directory-360x640-$scale');
         final held = coverage.held = Completer<ConsultationCoverage>();
         await tester.tap(find.byKey(const ValueKey('message-${f.pharmacist}')));

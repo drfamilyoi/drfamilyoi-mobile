@@ -13,6 +13,11 @@ const prescriptionPurchaseResultRoute = 's63-prescription-result';
 final prescriptionPurchasePushes = ValueNotifier<String?>(null);
 final prescriptionPurchaseResultPushes = ValueNotifier<String?>(null);
 
+/// DFOI-488: how often an open screen asks again while a request waits for the pharmacist. The result
+/// push only goes out with the orders-routing cron (once a minute) and is lost while the app is in the
+/// background, so the screen cannot rely on it alone.
+const resultPollInterval = Duration(seconds: 10);
+
 class PrescriptionLine {
   const PrescriptionLine({
     required this.name,

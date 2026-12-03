@@ -6,7 +6,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
-import '../prototype/design.dart' show appTheme;
+import '../prototype/design.dart' show RolePalette, appTheme;
 import 'design.dart';
 import 'tab_shell.dart';
 import 'setup_tour.dart';
@@ -250,8 +250,8 @@ class _PharmacistAppState extends State<PharmacistApp> {
       supportedLocales: const [Locale('vi')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       debugShowCheckedModeBanner: false,
-      // Cùng theme với app người dùng: chữ, hộp thoại, nút và hiệu ứng chuyển màn giống nhau.
-      theme: appTheme().copyWith(
+      // Cùng chữ, hộp thoại, nút và hiệu ứng chuyển màn với app người dùng; khác bảng màu.
+      theme: appTheme(role: RolePalette.pharmacist).copyWith(
         popupMenuTheme: const PopupMenuThemeData(
           color: T.shell,
           surfaceTintColor: Colors.transparent,

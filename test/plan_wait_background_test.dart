@@ -124,7 +124,7 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('hub: "Nhắn ngay" during a background quick search asks to cancel it first; yes starts the cooldown', (t) async {
+  testWidgets('hub: "Tư vấn ngay" during a background quick search asks to cancel it first; yes starts the cooldown', (t) async {
     final clock = q.ManualClock();
     final cooldown = PlanCallCooldown(clock.call);
     final api = q.FakePlanCalls();
@@ -164,7 +164,10 @@ void main() {
     expect(find.text('Chờ 30s'), findsWidgets);
     clock.t = const Duration(minutes: 1);
     await t.pump(const Duration(seconds: 1));
-    expect(find.text('Tư vấn ngay'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('hub-quick-match')), matching: find.text('Tư vấn ngay')),
+      findsOneWidget,
+    );
     await t.pumpWidget(const SizedBox());
   });
 }

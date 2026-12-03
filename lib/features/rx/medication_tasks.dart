@@ -255,6 +255,21 @@ class TodayDose {
   }
 }
 
+/// DFOI-487 (MED_017): the person already has an ongoing medicine with this name. Raised by the
+/// server (migration 164, trigger on `medication_plans`) whatever screen saves; nothing was saved.
+class DuplicateMedication implements Exception {
+  final String name;
+  const DuplicateMedication(this.name);
+
+  String get message => 'Thuốc "$name" đã có trong tủ thuốc đang dùng. Hãy sửa thuốc cũ thay vì thêm mới. (MED_017)';
+
+  /// The trigger's error: hint MED_017 (409 from PostgREST).
+  static bool matches(Object e) => e is PostgrestException && e.hint == 'MED_017';
+
+  @override
+  String toString() => message;
+}
+
 class MedicationTasks {
   static final _notifications = FlutterLocalNotificationsPlugin();
   static SupabaseClient get _db => Supabase.instance.client;
@@ -1595,7 +1610,7 @@ class MedicationTasks {
       'alarm_enabled': offlineAlarm,
       'schedule_mode': scheduleMode,
       'meal_offset_minutes': scheduleMode == 'MEAL' ? mealOffsetMinutes : null,
-    }).select().single();
+    }).select().single().catchError((Object e) => throw DuplicateMedication.matches(e) ? DuplicateMedication(name) : e);
 
     final planId = row['id'] as String;
     final slots = await _insertSlots(planId, alarmTimes, scheduleMode == 'MEAL' ? slotMeals : null);
@@ -1711,7 +1726,7 @@ class MedicationTasks {
       'status': 'ACTIVE',
       'remind_before': remindBefore,
       'alarm_enabled': offlineAlarm,
-    }).eq('id', id);
+    }).eq('id', id).catchError((Object e) => throw DuplicateMedication.matches(e) ? DuplicateMedication(name) : e);
     // Sửa ở S19 cũng có thể là nạp thêm thuốc: gỡ thông báo sắp hết nếu đã vượt ngưỡng.
     await _clearRefillIfRestocked(id, stockQuantity);
 

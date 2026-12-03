@@ -9,7 +9,8 @@ import '../../features/consultation/consultation_api.dart';
 import '../../features/consultation/consultation_checkout_api.dart' show refundReasonText;
 import '../../features/payments/consultation_history_api.dart';
 import '../../features/payments/invoice_pdf.dart';
-import '../../features/subscription/subscription_api.dart' show vnd;
+import '../../features/subscription/subscription_api.dart' show SubscriptionApi, SubscriptionPayment, vnd;
+import '../../features/subscription/subscription_screens.dart' show SubscriptionPaymentTile;
 import '../../prototype/design.dart';
 import '../consultation/booking_views.dart' show BookingPharmacist;
 
@@ -20,12 +21,15 @@ final _day = DateFormat('dd/MM/yyyy');
 final _clock = DateFormat('HH:mm');
 String _minutes(int seconds) => '${(seconds / 60).ceil()} phút';
 
-/// S54 · Lịch sử tư vấn & thanh toán.
+/// S54 · Lịch sử thanh toán: tab "Tư vấn" (phiên tư vấn, 084) và tab "Gói cước" (thanh toán gói,
+/// trước đây nằm cuối S39). Route arg `'subscription'` mở thẳng tab Gói cước.
 class S54ConsultationHistory extends StatefulWidget {
   /// Chỉ test truyền vào.
   final HistoryApi? api;
+  final SubscriptionApi? subscriptionApi;
   final DateTime Function()? now;
-  const S54ConsultationHistory({super.key, this.api, this.now});
+  final bool subscriptionTab;
+  const S54ConsultationHistory({super.key, this.api, this.subscriptionApi, this.now, this.subscriptionTab = false});
   @override
   State<S54ConsultationHistory> createState() => _S54State();
 }
@@ -44,11 +48,80 @@ class _S54State extends State<S54ConsultationHistory> {
   String? _moreError;
   int _request = 0;
 
+  /// 0 = Tư vấn, 1 = Gói cước.
+  late int _tab = widget.subscriptionTab ? 1 : 0;
+  bool _argRead = false;
+
+  // Tab Gói cước: thanh toán gói theo tháng (giờ VN), lọc trạng thái ngay trên máy.
+  late final SubscriptionApi _plans = widget.subscriptionApi ?? SubscriptionApi();
+  late DateTime _planMonth = _thisMonth;
+  String _planFilter = 'ALL';
+  Map<String, String>? _planNames;
+  List<SubscriptionPayment>? _planPayments;
+  bool _planLoading = false;
+  bool _planFailed = false;
+  int _planRequest = 0;
+
   @override
   void initState() {
     super.initState();
     _load();
+    if (_tab == 1) _loadPlans();
   }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_argRead) return;
+    _argRead = true;
+    if (ModalRoute.of(context)?.settings.arguments == 'subscription' && _tab != 1) {
+      _tab = 1;
+      _loadPlans();
+    }
+  }
+
+  void _openTab(int tab) {
+    if (tab == _tab) return;
+    setState(() => _tab = tab);
+    if (tab == 1 && _planPayments == null && !_planLoading) _loadPlans();
+  }
+
+  Future<void> _loadPlans() async {
+    final request = ++_planRequest;
+    final month = _planMonth;
+    setState(() {
+      _planLoading = true;
+      _planFailed = false;
+    });
+    try {
+      final names = _planNames ?? {for (final p in await _plans.packages()) p.code: p.name};
+      final payments = await _plans.payments(month: month);
+      if (!mounted || request != _planRequest) return;
+      setState(() {
+        _planNames = names;
+        _planPayments = payments;
+        _planLoading = false;
+      });
+    } catch (_) {
+      if (!mounted || request != _planRequest) return;
+      setState(() {
+        _planLoading = false;
+        _planFailed = true;
+      });
+    }
+  }
+
+  void _shiftPlans(int months) {
+    _planMonth = DateTime(_planMonth.year, _planMonth.month + months);
+    _planPayments = null;
+    _loadPlans();
+  }
+
+  static bool _planMatches(String filter, SubscriptionPayment p) => switch (filter) {
+        'PAID' => p.status == 'PAID',
+        'FAILED' => p.status == 'FAILED' || p.status == 'CANCELLED',
+        _ => true,
+      };
 
   Future<void> _load({bool more = false, bool reset = false}) async {
     if (more && (_loading || _next == null)) return;
@@ -110,21 +183,153 @@ class _S54State extends State<S54ConsultationHistory> {
     _load(reset: true);
   }
 
-  Widget _stat(String label, int? value) => Column(
+  Widget _stat(String label, int? value) => _statText(label, value == null ? null : vnd(value));
+
+  Widget _statText(String label, String? value) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(label, style: serif(13, color: T.n700)),
           const SizedBox(height: 4),
-          Text(value == null ? '—' : vnd(value), style: serif(21, weight: FontWeight.w700), softWrap: true),
+          Text(value ?? '—', style: serif(21, weight: FontWeight.w700), softWrap: true),
         ],
       );
 
+  /// Thẻ tháng dùng chung cho hai tab: lùi/tiến tháng, rồi các số tổng.
+  Widget _monthCard({required DateTime month, required void Function(int) onShift, required List<Widget> stats}) =>
+      ClinicalSpotlight(
+        tint: T.infoTint,
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 16),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                IconButton(
+                  tooltip: 'Tháng trước',
+                  onPressed: () => onShift(-1),
+                  icon: const Icon(
+                    PhosphorIconsRegular.caretLeft,
+                    size: 18,
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    'Tháng ${DateFormat('MM/yyyy').format(month)}',
+                    textAlign: TextAlign.center,
+                    style: serif(15, weight: FontWeight.w600),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Tháng sau',
+                  onPressed: month == _thisMonth ? null : () => onShift(1),
+                  icon: const Icon(
+                    PhosphorIconsRegular.caretRight,
+                    size: 18,
+                  ),
+                ),
+              ],
+            ),
+            const Divider(height: 12, color: T.n200),
+            Row(
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Wrap(spacing: 20, runSpacing: 10, children: stats),
+                  ),
+                ),
+                const ClinicalIllustration(
+                  ClinicalArt.receipt,
+                  size: 64,
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+
+  Widget _chips(List<(String, String)> options, String selected, void Function(String) onSelect) => Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        children: [
+          for (final (f, label) in options)
+            Chip2(
+              label,
+              selected: selected == f,
+              onTap: () {
+                if (f != selected) onSelect(f);
+              },
+            ),
+        ],
+      );
+
+  List<Widget> _planSlivers() {
+    final all = _planPayments;
+    final shown = [for (final p in all ?? const <SubscriptionPayment>[]) if (_planMatches(_planFilter, p)) p];
+    final spent = all?.where((p) => p.status == 'PAID').fold<int>(0, (sum, p) => sum + p.amount);
+    return [
+      SliverToBoxAdapter(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _monthCard(month: _planMonth, onShift: _shiftPlans, stats: [
+              _stat('Đã chi', spent),
+              _statText('Giao dịch', all == null ? null : '${all.length}'),
+            ]),
+            const SizedBox(height: 14),
+            _chips(const [('ALL', 'Tất cả'), ('PAID', 'Thành công'), ('FAILED', 'Không thành công')], _planFilter,
+                (f) => setState(() => _planFilter = f)),
+            if (_planLoading)
+              const Padding(
+                padding: EdgeInsets.only(top: 12),
+                child: LinearProgressIndicator(),
+              ),
+            if (_planFailed)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: ConnectionRetry(
+                  message: 'Chưa tải được lịch sử gói cước.',
+                  onRetry: _loadPlans,
+                ),
+              ),
+            if (!_planLoading && !_planFailed && all != null && shown.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 24),
+                child: Text(
+                  all.isEmpty ? 'Chưa có giao dịch gói cước nào trong tháng này.' : 'Không có giao dịch phù hợp.',
+                  style: serif(14, color: T.n700),
+                ),
+              ),
+          ],
+        ),
+      ),
+      if (shown.isNotEmpty)
+        SliverList.builder(
+          itemCount: shown.length,
+          itemBuilder: (_, index) {
+            final pay = shown[index];
+            final day = _day.format(_vnTime(pay.createdAt));
+            final firstOfDay = index == 0 || day != _day.format(_vnTime(shown[index - 1].createdAt));
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (firstOfDay) SectionLabel(day),
+                ShellCard(
+                  padding: EdgeInsets.zero,
+                  child: SubscriptionPaymentTile(pay, planName: _planNames?[pay.package] ?? pay.package),
+                ),
+                const SizedBox(height: 4),
+              ],
+            );
+          },
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
-    final last = _month == _thisMonth;
     return Screen.slivers(
       backdropTint: T.infoTint,
-      onRefresh: _load,
+      onRefresh: () => _tab == 0 ? _load() : _loadPlans(),
       masthead: const Masthead(
         kicker: '',
         title: 'Lịch sử thanh toán',
@@ -132,87 +337,30 @@ class _S54State extends State<S54ConsultationHistory> {
       ),
       slivers: [
         SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: Segmented(const ['Tư vấn', 'Gói cước'], selected: _tab, onTap: _openTab),
+          ),
+        ),
+        if (_tab == 1) ..._planSlivers() else ..._consultationSlivers(),
+      ],
+    );
+  }
+
+  List<Widget> _consultationSlivers() => [
+        SliverToBoxAdapter(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ClinicalSpotlight(
-                tint: T.infoTint,
-                padding: const EdgeInsets.fromLTRB(12, 6, 12, 16),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        IconButton(
-                          tooltip: 'Tháng trước',
-                          onPressed: () => _shift(-1),
-                          icon: const Icon(
-                            PhosphorIconsRegular.caretLeft,
-                            size: 18,
-                          ),
-                        ),
-                        Expanded(
-                          child: Text(
-                            'Tháng ${DateFormat('MM/yyyy').format(_month)}',
-                            textAlign: TextAlign.center,
-                            style: serif(15, weight: FontWeight.w600),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Tháng sau',
-                          onPressed: last ? null : () => _shift(1),
-                          icon: const Icon(
-                            PhosphorIconsRegular.caretRight,
-                            size: 18,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const Divider(height: 12, color: T.n200),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            child: Wrap(
-                              spacing: 20,
-                              runSpacing: 10,
-                              children: [
-                                _stat('Đã chi', _totals?.spentVnd),
-                                _stat('Đã hoàn', _totals?.refundedVnd),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const ClinicalIllustration(
-                          ClinicalArt.receipt,
-                          size: 64,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
+              _monthCard(month: _month, onShift: _shift, stats: [
+                _stat('Đã chi', _totals?.spentVnd),
+                _stat('Đã hoàn', _totals?.refundedVnd),
+              ]),
               const SizedBox(height: 14),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  for (final (f, label) in const [
-                    ('ALL', 'Tất cả'),
-                    ('COMPLETED', 'Hoàn thành'),
-                    ('REFUNDED', 'Hoàn tiền'),
-                  ])
-                    Chip2(
-                      label,
-                      selected: _filter == f,
-                      onTap: () {
-                        if (f == _filter) return;
-                        _filter = f;
-                        _load(reset: true);
-                      },
-                    ),
-                ],
-              ),
+              _chips(const [('ALL', 'Tất cả'), ('COMPLETED', 'Hoàn thành'), ('REFUNDED', 'Hoàn tiền')], _filter, (f) {
+                _filter = f;
+                _load(reset: true);
+              }),
               if (_loading && !_loadingMore)
                 const Padding(
                   padding: EdgeInsets.only(top: 12),
@@ -273,9 +421,7 @@ class _S54State extends State<S54ConsultationHistory> {
                     onLoad: () => _load(more: true),
                   ),
           ),
-      ],
-    );
-  }
+      ];
 }
 
 class _HistoryCard extends StatelessWidget {

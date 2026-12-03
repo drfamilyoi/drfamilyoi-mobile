@@ -7,6 +7,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'consultation_models.dart' show RequestDeclarations;
 import 'consultation_repository.dart' show ConsultationIdentity;
 
 enum PlanCallStatus { open, accepted, cancelled, expired }
@@ -83,6 +84,7 @@ class PlanCallPendingItem {
   /// (110) Chủ đề và ghi chú bệnh nhân điền; tệp chỉ mở được sau khi nhận.
   final String? topic, requestNote;
   final bool free;
+  final RequestDeclarations declarations;
   const PlanCallPendingItem({
     this.patientAvatarUrl,
     required this.id,
@@ -93,6 +95,7 @@ class PlanCallPendingItem {
     this.topic,
     this.requestNote,
     this.free = false,
+    this.declarations = const RequestDeclarations(),
   });
   factory PlanCallPendingItem.fromJson(Map<String, dynamic> j) =>
       PlanCallPendingItem(
@@ -104,6 +107,7 @@ class PlanCallPendingItem {
         topic: j['topic'] as String?,
         requestNote: j['requestNote'] as String?,
         free: j['free'] == true,
+        declarations: RequestDeclarations.fromJson(j),
       );
 }
 
