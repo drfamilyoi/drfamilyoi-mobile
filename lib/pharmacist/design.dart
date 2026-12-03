@@ -988,6 +988,8 @@ class Avatar extends StatelessWidget {
               width: size,
               height: size,
               fit: BoxFit.cover,
+              // Giải mã đúng cỡ vẽ, không phải nguyên ảnh 2200 px.
+              cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
               frameBuilder: (_, child, frame, sync) => sync || frame != null ? child : fallback,
               errorBuilder: (_, _, _) => fallback),
     );

@@ -431,10 +431,15 @@ class _HubState extends State<S31ConsultationDirectory>
             _zeroRefreshed.remove(s.id);
           }
         }
-        if (mounted) setState(() {});
+        // Vẽ lại cả hub (mọi thẻ dược sĩ) mỗi giây chỉ khi có đếm ngược trên màn; "Gọi lại sau Ns" có ticker riêng.
+        if (mounted && _hasCountdown) setState(() {});
       });
     }
   }
+
+  bool get _hasCountdown =>
+      controller.requests.any((s) => s.status == ConsultationStatus.pending) ||
+      controller.pharmacists.any((p) => consultationRequestCooldown.remaining(currentAccountId, p.id) > 0);
 
   @override
   void didPush() {

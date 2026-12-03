@@ -1227,7 +1227,10 @@ class Avatar extends StatelessWidget {
           border: Border.all(color: border, width: 1),
         ),
         child: image != null && image.scheme == 'https' && image.host.isNotEmpty
+            // Giải mã đúng cỡ vẽ: ảnh tải lên tới 2200 px, giải mã nguyên cỡ là ~20 MB mỗi ảnh (S31 tụt khung).
+            // ponytail: chỉ chặn chiều ngang — ảnh ngang hơi mờ ở cỡ nhỏ; cần sắc hơn thì đặt cacheHeight theo tỉ lệ.
             ? Image.network(image.toString(), width: size, height: size, fit: BoxFit.cover,
+                cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
                 frameBuilder: (_, child, frame, sync) => sync || frame != null ? child : fallback,
                 errorBuilder: (_, _, _) => fallback)
             : fallback,
